@@ -1,0 +1,260 @@
+import type { Page } from '@playwright/test';
+import { signIn } from './console-session';
+import {
+  DENSE_CANDLES,
+  DENSE_EVENTS,
+  DENSE_EXTERNAL,
+  DENSE_LAYOUT,
+  DENSE_NOW,
+  DENSE_ORDER,
+  DENSE_PAPER,
+  DENSE_POSITION,
+  DENSE_SYMBOL,
+} from '../../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
+import type { ChartWorkspaceState } from '../../src/app/features/chart-analysis/workspace/workspace-state';
+
+const bars = DENSE_CANDLES.map((c) => ({
+  t: Date.parse(c.timestamp),
+  o: c.open,
+  h: c.high,
+  l: c.low,
+  c: c.close,
+  v: c.volume,
+}));
+const x = (index: number) => ({ barIndex: index, time: bars[index].t, value: index });
+
+/** Fixed mock outputs on the fixture clock. No engine run or Pine evaluation is required. */
+export function denseRun(boxes: boolean) {
+  const title = boxes ? 'Risk boxes' : 'H1 levels';
+  const common = {
+    id: 1,
+    xloc: 'bar_index',
+    forceOverlay: false,
+    createdBar: 360,
+    fontFamily: 'default',
+    bold: false,
+    italic: false,
+    textColor: '#FFFFFFFF',
+  };
+  return {
+    compile: {
+      success: true,
+      diagnostics: [],
+      inputs: [],
+      declaration: {
+        kind: 'indicator',
+        title,
+        overlay: true,
+        behindChart: true,
+        languageVersion: 6,
+      },
+    },
+    bars,
+    outputs: {
+      schemaVersion: 1,
+      bars: { firstIndex: 0, times: bars.map((b) => b.t), timeframe: '60' },
+      plots: boxes
+        ? []
+        : [
+            {
+              id: 0,
+              title: 'High',
+              plotNumber: 0,
+              style: 'line',
+              lineStyle: 'solid',
+              lineWidth: 1,
+              color: '#2962FFFF',
+              values: bars.map((b) => b.h),
+              offset: 0,
+              display: ['all'],
+              editable: true,
+            },
+          ],
+      boxes: boxes
+        ? [
+            {
+              ...common,
+              left: x(360),
+              right: x(371),
+              top: 1.151,
+              bottom: 1.149,
+              extend: 'none',
+              borderColor: '#7E57C2FF',
+              borderWidth: 1,
+              borderStyle: 'solid',
+              bgColor: '#7E57C22A',
+              text: '',
+              textSizePoints: 10,
+              textHAlign: 'center',
+              textVAlign: 'center',
+              textWrap: 'none',
+            },
+          ]
+        : [],
+      labels: boxes
+        ? [
+            {
+              ...common,
+              x: x(360),
+              y: 1.151,
+              yloc: 'price',
+              style: 'label_down',
+              text: 'Plan A',
+              color: '#7E57C2FF',
+              sizePoints: 10,
+              textAlign: 'center',
+            },
+          ]
+        : [],
+      markers: [],
+      candles: [],
+      backgrounds: [],
+      barColors: [],
+      hlines: [],
+      fills: [],
+      lines: [],
+      polylines: [],
+      linefills: [],
+      tables: [],
+      alerts: [],
+      alertConditions: [],
+      logs: [],
+    },
+  };
+}
+
+interface DenseOptions {
+  enabled?: boolean;
+  state?: ChartWorkspaceState;
+  stale?: boolean;
+}
+
+export async function chartDenseEngine(page: Page, baseURL: string, options: DenseOptions = {}) {
+  const local = new URL(baseURL);
+  if (!['localhost', '127.0.0.1'].includes(local.hostname) || local.port === '8080')
+    throw new Error('A local test server is required');
+  const requests: string[] = [];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.clock.setFixedTime(new Date(DENSE_NOW));
+  // Only local static GETs can leave Chromium. Install before signIn, whose routes
+  // handle the entire mocked engine origin, including the session and sockets.
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.origin !== local.origin ||
+      route.request().method() !== 'GET' ||
+      /^\/(api|bff|scim|health)(\/|$)/.test(url.pathname)
+    )
+      return route.abort();
+    return route.continue();
+  });
+  await signIn(page);
+  await page.route('**/config.json', (route) =>
+    route.fulfill({
+      json: {
+        apiBaseUrl: 'http://localhost:5081',
+        featureFlags: { bffAuth: true, 'chart-readability': { enabled: options.enabled ?? false } },
+      },
+    }),
+  );
+  const layout = {
+    id: 81,
+    name: 'EURUSD dense',
+    version: 11,
+    isActive: true,
+    state: options.state ?? DENSE_LAYOUT,
+  };
+  const account = {
+    id: 71,
+    accountName: 'Fixture account',
+    accountId: '71',
+    currency: 'USD',
+    accountType: 'Demo',
+    brokerServer: 'Mock',
+    balance: 10000,
+    equity: 10003.3,
+    isActive: true,
+    isPaper: false,
+    lastSyncedAt: new Date(DENSE_NOW).toISOString(),
+    externalExposure: options.stale
+      ? { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 74_000, isStale: true }
+      : DENSE_EXTERNAL,
+  };
+  await page.route('http://localhost:5081/**', (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace(/^\/api\/v1\/lascodia-trading-engine\//, '');
+    const key = req.method() + ' ' + path;
+    requests.push(key);
+    const ok = (data: unknown) =>
+      route.fulfill({ json: { status: true, responseCode: '00', data } });
+    const list = (data: unknown[]) =>
+      ok({
+        data,
+        pager: {
+          totalItemCount: data.length,
+          filter: {},
+          currentPage: 1,
+          itemCountPerPage: 500,
+          pageNo: 1,
+          pageSize: 500,
+        },
+        totalRecords: data.length,
+        currentPage: 1,
+        totalPages: 1,
+        itemCountPerPage: 500,
+      });
+    switch (key) {
+      case 'GET chart/layouts/active':
+        return ok(layout);
+      case 'GET chart/layouts':
+        return ok([{ ...layout, state: undefined }]);
+      case 'GET chart/preferences':
+      case 'GET scripting/indicators':
+        return ok([]);
+      case 'GET ea/instances':
+        return ok([{ id: 91, tradingAccountId: account.id, status: 'Active' }]);
+      case 'POST trading-account/list':
+        return list([account]);
+      case 'GET trading-account/71':
+        return ok(account);
+      case 'POST position/list':
+        return list(req.postDataJSON().filter?.status === 'Open' ? [DENSE_POSITION] : []);
+      case 'POST order/list':
+        return list(req.postDataJSON().filter?.status === 'Pending' ? [DENSE_ORDER] : []);
+      case 'GET paper-trading/executions/chart':
+        return ok(
+          new URL(req.url()).searchParams.get('symbol') === DENSE_SYMBOL ? DENSE_PAPER : [],
+        );
+      case 'POST economic-event/list':
+        return list(DENSE_EVENTS);
+      case 'POST market-data/candle/list': {
+        const { filter, itemCountPerPage } = req.postDataJSON();
+        if (filter.symbol !== DENSE_SYMBOL) return list([]);
+        return list(
+          DENSE_CANDLES.filter((c) => !filter.to || c.timestamp <= filter.to)
+            .reverse()
+            .slice(0, itemCountPerPage),
+        );
+      }
+      case 'POST scripting/chart-bars':
+        return ok({
+          symbol: DENSE_SYMBOL,
+          timeframe: req.postDataJSON().timeframe,
+          session: '1700-1700:23456',
+          timeZone: 'America/New_York',
+          assetClass: 'Fx',
+          calendarCode: 'fx-24x5',
+          source: { id: 'mock', kind: 'mt5', label: 'Fixture MT5' },
+          volumeKind: 'tick',
+          firstBarMs: bars[0].t,
+          bars: [],
+        });
+      case 'POST scripting/run':
+        return ok(denseRun(req.postDataJSON().source?.includes('Risk boxes')));
+      default:
+        return route.fallback();
+    }
+  });
+  return { requests, errors };
+}

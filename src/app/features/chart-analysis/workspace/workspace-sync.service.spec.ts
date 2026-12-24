@@ -3,6 +3,7 @@ import { Injector } from '@angular/core';
 import { of, throwError } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
+import { appStorage } from '@core/storage/app-storage';
 import { ChartLayoutStore, LEGACY_LAST_KEY, LEGACY_LAYOUTS_KEY } from './layout-store.service';
 import { ChartWorkspaceSync, WORKSPACE_CACHE_KEY } from './workspace-sync.service';
 import type { ChartWorkspaceState } from './workspace-state';
@@ -70,6 +71,104 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.active()).toEqual({ id: 7, name: 'Scalping', version: 3 });
     expect(sync.status()).toBe('saved');
     expect(JSON.parse(localStorage.getItem(WORKSPACE_CACHE_KEY)!).state).toEqual(S('GBPUSD'));
+  });
+
+  const future = {
+    v: 4,
+    symbol: 'EURUSD',
+    display: { fit: 'orders' as const, custom: [1, null, 'x'] },
+    overlays: { showPositions: true, futureOverlay: { enabled: false } },
+    futurePanel: { theme: 'blue' },
+  };
+  const capture = { v: 2, symbol: 'EURUSD', overlays: { showPositions: true } };
+  const cached = () => JSON.parse(appStorage.getItem(WORKSPACE_CACHE_KEY)!);
+
+  it('keeps newer settings through baseline, cache, unload, save and offline reopen', async () => {
+    const update = vi.fn(() => ok(layout(7, 3, null)));
+    const { sync, api } = make({ active: () => ok(layout(7, 2, future)), update });
+    await sync.load();
+    expect(sync.initialState).toEqual(future);
+    sync.rebase(capture);
+    sync.markDirty(capture);
+    await sync.flush();
+    expect(update).not.toHaveBeenCalled();
+    expect(cached().state).toEqual(future);
+    sync.markDirty({ ...capture, symbol: 'USDJPY', panel: { width: 400, watchlistOpen: true } });
+    const expected = { ...future, symbol: 'USDJPY', panel: { watchlistOpen: true } };
+    window.dispatchEvent(new Event('pagehide'));
+    expect(api.sendOnUnload).toHaveBeenCalledWith('/chart/layouts/7', 'PUT', {
+      state: expected,
+      expectedVersion: 2,
+    });
+    await sync.flush();
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, { state: expected, expectedVersion: 2 });
+    const offline = make({ active: () => throwError(() => new Error('offline')) }).sync;
+    await offline.load();
+    expect(offline.initialState).toEqual({ ...expected, panel: { width: 400, watchlistOpen: true } });
+  });
+
+  it('reapplies a v2-only offline edit without losing the server extensions before page rebase', async () => {
+    appStorage.setItem(
+      WORKSPACE_CACHE_KEY,
+      JSON.stringify({ layoutId: 7, name: 'London', version: 2, state: { ...capture, symbol: 'GBPUSD' }, dirty: true }),
+    );
+    const update = vi.fn(() => ok(layout(7, 3, null)));
+    const { sync } = make({ active: () => ok(layout(7, 2, future)), update });
+    await sync.load();
+    const expected = { ...future, symbol: 'GBPUSD' };
+    expect(sync.initialState).toEqual(expected);
+    await sync.flush();
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, { state: expected, expectedVersion: 2 });
+    expect(cached()).toMatchObject({ dirty: false, version: 3, state: expected });
+  });
+
+  it('does not carry a previous layout’s extensions into a fresh R0 layout', async () => {
+    const create = vi.fn(() => ok(layout(8, 1, { v: 2 })));
+    const update = vi.fn(() => ok(layout(8, 2, null)));
+    const { sync } = make({ active: () => ok(layout(7, 2, future)), create, update });
+    await sync.load();
+    sync.rebase(capture);
+    await sync.newLayout('Empty');
+    expect(create).toHaveBeenCalledExactlyOnceWith({ name: 'Empty', state: { v: 2 } });
+    sync.rebase(capture);
+    const edited = { ...capture, symbol: 'AUDUSD' };
+    sync.markDirty(edited);
+    await sync.flush();
+    expect(update).toHaveBeenCalledExactlyOnceWith(8, { expectedVersion: 1, state: edited });
+    expect(cached().state).toEqual(edited);
+  });
+
+  it('retains fields from a newer writer on a conflict while applying the local edit', async () => {
+    const update = vi.fn()
+      .mockReturnValueOnce(of({ status: false, responseCode: '-409', data: layout(7, 4, future) }))
+      .mockReturnValueOnce(ok(layout(7, 5, null)));
+    const { sync } = make({ active: () => ok(layout(7, 1, capture)), update });
+    await sync.load();
+    sync.rebase(capture);
+    sync.markDirty({ ...capture, symbol: 'GBPUSD' });
+    await sync.flush();
+    const state = { ...future, symbol: 'GBPUSD' };
+    expect(update).toHaveBeenLastCalledWith(7, { expectedVersion: 4, state });
+    expect(cached()).toMatchObject({ dirty: false, version: 5, state });
+  });
+
+  it.each(['rename', 'duplicate'] as const)('keeps newer fields returned by %s before the next edit', async (action) => {
+    const id = action === 'rename' ? 7 : 8;
+    const changed = layout(id, 4, future, 'London');
+    const update = vi.fn((_id: number, body: { name?: string }) =>
+      ok(body.name ? changed : layout(id, 5, null, 'London')),
+    );
+    const { sync } = make({ active: () => ok(layout(7, 2, capture)), duplicate: () => ok(changed), update });
+    await sync.load();
+    sync.rebase(capture);
+    expect(await sync[action]('London')).toBe(true);
+    expect(cached()).toMatchObject({ layoutId: id, version: 4, state: future });
+    sync.markDirty({ ...capture, symbol: 'USDJPY' });
+    await sync.flush();
+    expect(update).toHaveBeenLastCalledWith(id, {
+      expectedVersion: 4,
+      state: { ...future, symbol: 'USDJPY' },
+    });
   });
 
   it('first load uploads this browser’s legacy layouts once and clears them', async () => {
@@ -214,7 +313,10 @@ describe('ChartWorkspaceSync', () => {
     await sync.load();
     sync.markDirty(S('GONE'));
     window.dispatchEvent(new Event('pagehide'));
-    expect(api.sendOnUnload).toHaveBeenCalledWith('/chart/layouts/7', 'PUT', { state: S('GONE') });
+    expect(api.sendOnUnload).toHaveBeenCalledWith('/chart/layouts/7', 'PUT', {
+      state: S('GONE'),
+      expectedVersion: 1,
+    });
   });
 
   it('switching flushes the current layout, then applies the other', async () => {

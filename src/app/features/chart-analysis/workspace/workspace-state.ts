@@ -13,6 +13,7 @@ import type { LegacyChartLayout } from './layout-store.service';
 import type { ChartAppearance } from '../chart/appearance';
 import type { CompareSeriesSpec } from '../compare/compare-series';
 import type { PersistedLayerGroups } from '../overlays/layer-groups';
+import type { DisplayState } from '../display/display-state';
 
 /** A Pine script on the chart, as a layout restores it. */
 export interface WorkspaceScript {
@@ -93,8 +94,9 @@ export interface ChartSync {
   time?: boolean;
 }
 
-/** The layout state version this console writes. */
+/** R0 still creates v2 layouts. The display writer is enabled separately after R0 ships. */
 export const WORKSPACE_VERSION = 2;
+export const DISPLAY_WORKSPACE_VERSION = 3;
 
 /**
  * Everything a chart-analysis workspace restores (engine `ChartLayout.state`). Versioned with
@@ -105,7 +107,10 @@ export const WORKSPACE_VERSION = 2;
  * what linked charts follow. v1's `split.panels` (symbol and timeframe only) become `charts` ({@link migrateWorkspaceState}).
  */
 export interface ChartWorkspaceState {
-  v: 1 | 2;
+  /** Positive integer. Newer writers can add fields which this reader must carry through. */
+  v: number;
+  /** v3. A v2 capture cannot edit these preferences. */
+  display?: DisplayState;
   symbol?: string;
   resolution?: TvResolution;
   style?: ChartStyle;
@@ -294,16 +299,13 @@ export function legacyToState(l: LegacyChartLayout): ChartWorkspaceState {
 }
 
 export function isWorkspaceState(x: unknown): x is ChartWorkspaceState {
-  const v = !!x && typeof x === 'object' ? (x as { v?: unknown }).v : undefined;
-  return v === 1 || v === 2;
+  if (!x || typeof x !== 'object' || Array.isArray(x) || !Object.hasOwn(x, 'v')) return false;
+  const { v } = x as { v?: unknown };
+  return typeof v === 'number' && Number.isInteger(v) && v > 0;
 }
 
-/**
- * A layout state as v2 (CC-I5). A v1 state loses nothing: every field stays where it was and its split panels'
- * series become `charts` (the arrangement stays in `split.layout`). A v2 state comes back as it is.
- */
-export function migrateWorkspaceState(s: ChartWorkspaceState): ChartWorkspaceState {
-  if (s.v === 2) return s;
+/** Only v1 needs split panels moved into charts. Never run this step on a newer layout. */
+function migrateSplit(s: ChartWorkspaceState): ChartWorkspaceState {
   const { split, ...rest } = s;
   const charts: ChartPanelState[] = (split?.panels ?? [])
     .filter((p) => p && typeof p.symbol === 'string' && typeof p.resolution === 'string')
@@ -314,6 +316,78 @@ export function migrateWorkspaceState(s: ChartWorkspaceState): ChartWorkspaceSta
     ...(split ? { split: { ...(split.layout !== undefined ? { layout: split.layout } : {}) } } : {}),
     ...(charts.length ? { charts } : {}),
   };
+}
+
+/** Keep the v2 mirrors in place. The old fitTradeLines key was a default, never a choice. */
+export function migrateWorkspaceState(s: ChartWorkspaceState, readability = false): ChartWorkspaceState {
+  const state = s.v === 1 ? migrateSplit(s) : s;
+  if (!readability || state.v >= DISPLAY_WORKSPACE_VERSION) return state;
+  return {
+    ...state,
+    v: DISPLAY_WORKSPACE_VERSION,
+    display: {
+      fit: state.overlays?.tradeLinesFit === true ? 'all' : 'candles',
+      strategyFilter: { ids: [...(state.overlays?.paperStrategies ?? [])] },
+      ...state.display,
+    },
+  };
+}
+
+function record(x: unknown): x is Record<string, unknown> {
+  return !!x && typeof x === 'object' && !Array.isArray(x);
+}
+
+/**
+ * The page rebuilds its snapshot from signals. Keep fields it never captured, including
+ * inside surviving scripts and studies. An optional key that the page previously captured
+ * and now omits was deliberately cleared (e.g. Show all). Arrays belong to the new snapshot,
+ * with metadata matched by stable id, or pane slot for the ordered charts array.
+ */
+function carryFields(saved: unknown, previous: unknown, next: unknown, field: string): unknown {
+  if (Array.isArray(saved) && Array.isArray(next)) {
+    const key = field === 'scripts' ? 'key' : field === 'indicators' ? 'uid' : field === 'compare' ? 'id' : null;
+    if (!key && field !== 'charts') return next;
+    const byId = (rows: unknown[], item: unknown, index: number) =>
+      key && record(item) ? rows.find((row) => record(row) && row[key] === item[key]) : rows[index];
+    return next.map((item, i) =>
+      carryFields(byId(saved, item, i), Array.isArray(previous) ? byId(previous, item, i) : undefined, item, ''),
+    );
+  }
+  if (!record(saved) || !record(next)) return next;
+  const before = record(previous) ? previous : {};
+  const out = { ...saved, ...next };
+  for (const key of Object.keys(before)) {
+    if (Object.hasOwn(next, key)) continue;
+    // Clearing the last visible option (e.g. a custom colour) can omit its
+    // entire parent. Retain any sibling options owned by the newer client.
+    if (record(saved[key]) && record(before[key])) {
+      const extras = carryFields(saved[key], before[key], {}, key) as Record<string, unknown>;
+      if (Object.keys(extras).length) {
+        out[key] = extras;
+        continue;
+      }
+    }
+    delete out[key];
+  }
+  for (const [key, value] of Object.entries(next)) {
+    if (Object.hasOwn(saved, key)) out[key] = carryFields(saved[key], before[key], value, key);
+  }
+  return out;
+}
+
+/** Merge at the persistence boundary so opaque fields never become page settings or undo steps. */
+export function workspaceForSave(
+  saved: ChartWorkspaceState | null,
+  previous: ChartWorkspaceState | null,
+  capture: ChartWorkspaceState,
+): ChartWorkspaceState {
+  if (!saved || saved.v < DISPLAY_WORKSPACE_VERSION) return capture;
+  const state = carryFields(saved, previous, capture, '') as ChartWorkspaceState;
+  state.v = Math.max(saved.v, capture.v);
+  if (capture.v < DISPLAY_WORKSPACE_VERSION && Object.hasOwn(saved, 'display')) {
+    state.display = saved.display;
+  }
+  return state;
 }
 
 /** A link group as a layout may hold it: 1 … 3, else 0 (not linked). */

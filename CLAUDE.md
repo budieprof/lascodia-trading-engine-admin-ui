@@ -128,6 +128,25 @@ npm test         # vitest, one-shot
 npm run lint     # eslint
 ```
 
+**Visual baselines are Linux renders — check and refresh them in Docker, not on macOS.**
+`e2e/__screenshots__/v2-pages.visual.spec.ts/` (14 pages) diff against macOS font antialiasing, so
+`npx playwright test e2e/v2-pages.visual.spec.ts` fails natively on the laptop. With no hosted CI:
+
+```bash
+scripts/visual-linux.sh            # check against the committed baselines (exit 1 on any diff)
+scripts/visual-linux.sh update     # regenerate them (--update-snapshots), then review before committing
+```
+
+It runs the spec in `mcr.microsoft.com/playwright:v<lockfile version>-noble` (Ubuntu 24.04, as the
+CI jobs) with `CI=1`, under `/tmp/lascodia-heavy.sh`; `node_modules` and `.angular/cache` are Docker
+volumes per checkout, so the Mac's own `node_modules` is never touched. Needs ≥ 9 GiB for Docker (`ng serve` was OOM-killed at 6).
+On a diff, `test-results/` holds expected / actual / diff PNGs — look at each one side by side before
+an `update`: a redesign is a reason to refresh, a broken page is not. Text renders in the image's
+fallback font (WenQuanYi Zen Hei, no bold face — `e2e/support/console-session.ts` blocks Google Fonts
+on purpose so runs are identical), so the shots catch layout, not weight. Baselines refreshed
+2026-12-23 on linux/arm64 (Apple silicon); a hosted x86_64 runner may differ slightly — if one comes
+back, check there first and refresh from it if needed (`VISUAL_PLATFORM=linux/amd64` emulates it).
+
 `ng serve` reads `public/config.json`, which points at `http://localhost:5081` for local dev.
 That file is the source of truth for **feature flags**; `release.sh` copies them into each
 release verbatim, so a flag change ships on the next publish.
