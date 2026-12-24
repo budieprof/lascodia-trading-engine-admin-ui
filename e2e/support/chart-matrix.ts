@@ -32,6 +32,13 @@ interface Host {
   };
 }
 interface ChartPage {
+  scriptRuns(): { item: { key: string } }[];
+  engine: {
+    formingByKey: Map<string, number | null>;
+    scriptRepaints(): ReadonlyMap<string, string>;
+    warmSessions: { all(): unknown[] };
+    resyncing: { size: number };
+  };
   liveQuote(): { bid: number } | null;
   subscribedSymbols: Set<string>;
   realtime: { messages: { observers: unknown[] }; standing: Map<string, unknown> };

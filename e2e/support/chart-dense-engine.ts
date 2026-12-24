@@ -456,7 +456,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       );
       return true;
     },
-    nextLayout: (alternate: boolean) => {
+    nextLayout: (alternate: boolean, firstScriptId?: number) => {
       layout = {
         ...layout,
         id: alternate ? 82 : 81,
@@ -465,6 +465,15 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
           ? { ...DENSE_LAYOUT, v: 3, display: { fit: 'orders', density: { paper: 'markers' } } }
           : DENSE_LAYOUT,
       };
+      if (firstScriptId !== undefined) {
+        layout.state = {
+          ...layout.state,
+          scripts: DENSE_LAYOUT.scripts!.map((script, i) => ({
+            ...script,
+            key: 'mine:' + (firstScriptId + i),
+          })),
+        };
+      }
       return layout.id;
     },
     staleSnapshot: () => {

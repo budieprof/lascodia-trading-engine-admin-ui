@@ -8,10 +8,17 @@
 - WS-K defines the mark, placement, obstacle and sparse display contracts. The `chart-readability` flag is off.
 - The R0 reader in local commit `9b9d479d` accepts positive integer versions. R0 alone still creates v2 layouts. The branch now opts into v3 only with the flag enabled. Sync retains future fields across page recapture, saves, conflicts, reloads, cache recovery, switching, rename and duplicate. Unload now includes the active revision so a closing tab cannot overwrite a newer layout blindly. A conflicting unconfirmed edit on unload loses to the newer server save on reopen.
 - A direct Node smoke check passed all 27 combinations of v3, v4 and v100 with three fit states and three strategy selections. Zero opaque fields were lost through recapture, symbol change and clearing the selection. This covers the pure helpers only. Targeted ESLint and `git diff --check` passed.
-- Wrapped Vitest passed **441/441 tests across 53 files**. Counts use the latest targeted run of each spec, excluding repeats. R0 was handed to the operator with 61 tests in seven files. This turn covered 127 distinct cases in 18 files. The initial 86 unit and 23 component cases passed. The later engine refresh checks passed 22 unit and 5 component cases, including 9 repeated loader tests.
+- Wrapped Vitest passed **536/536 tests across 60 files**. Counts use the latest targeted run of each spec, excluding repeats. R0 was handed to the operator with 61 tests in seven files. The shared script lifecycle checks passed 95/95 across seven files. The matrix and refresh work covered 127 distinct cases in 18 files. The initial 86 unit and 23 component cases passed. The later engine refresh checks passed 22 unit and 5 component cases, including 9 repeated loader tests.
 
 | Spec | Passed |
 | --- | ---: |
+| `chart-analysis-page.editor.spec.ts` | 10 |
+| `chart-analysis-page.live.spec.ts` | 5 |
+| `chart-analysis-page.runs.spec.ts` | 28 |
+| `chart-analysis-page.strategy.spec.ts` | 5 |
+| `replay-script-sessions.spec.ts` | 7 |
+| `live-bar.spec.ts` | 27 |
+| `warm-sessions.spec.ts` | 13 |
 | `workspace-state.spec.ts` | 24 |
 | `workspace-sync.service.spec.ts` | 22 |
 | `device-sizes.spec.ts` | 4 |
@@ -85,7 +92,7 @@
 
 - WS-0 uses the dense EURUSD fixture, a mocked engine and a local Playwright config with an isolated loopback dev server. The reference build inputs in ignored `tmp/chart-reference` were extracted with `git archive f4635f24` inside this checkout. The Linux visual matrix passed twice on the merged checkout. The pinned offline mock in `bad85187` is Git blob `0474c7da152b06c9a98f90acdd79c0689613a19f`.
 - WS-A and WS-B now supply the primary chart with a shared frame, Pine box, label and marker obstacles, true-price tags, age fading and the hidden list. Per-script box and label opacity is opt-in on display copies. Event flags and trade links consume display settings.
-- WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Name filtering stays local and numeric ID lookup uses debounced GET. The operator requested a read-POST exception in `OPERATOR.md`. The user's unchanged display control rule takes precedence pending clarification. A typed name does not trigger a POST.
+- WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Name filtering stays local and numeric ID lookup uses debounced GET. The binding operator amendment allows all four NFR-CH01 reads. The picker’s debounced name POST is on hold while the shared heap fix takes priority.
 - WS-E and WS-F now connect capture-phase read-only hits, edge chips, keyboard and hover inspection, fit modes, density, commands and v3 mirrors behind disabled `chart-readability`. Display-only preferences wait in the device cache to accompany the next ordinary edit. The temporary edge fit is outside the saved preferences.
 - The mocked browser journeys pass, including symbol and replay changes. The 30-minute feed returned subscriptions to baseline but failed the retained heap criterion in all four enabled observations and the legacy control. P1 follows P0. C20–C22 remain untouched and P2 stays out of scope.
 
@@ -161,10 +168,19 @@ Growth also occurs in the legacy path. Neither a specific application leak nor a
 /tmp/lascodia-heavy.sh env CHART_VISUAL=1 CHART_SUSTAINED=1 CHART_CONTROL=1 node_modules/.bin/playwright test --config playwright.chart.config.ts e2e/chart-sustained.spec.ts -g '30 minutes' --reporter=list
 ```
 
-- Typed name lookup by POST is pending explicit resolution of the user's display request restriction. The browser gate uses the existing symbol catalogue and numeric GET. Matching recorded Pine overlays are unavailable locally. The gate uses mock outputs with recorded candles. Live review and rollout belong to the operator. `chart-readability` remains false. No P0 sign-off or DONE file.
+- Matching recorded Pine overlays are unavailable locally. The gate uses mock outputs with recorded candles. Live review and rollout belong to the operator. `chart-readability` remains false. No P0 sign-off or DONE file.
+
+## Shared chart heap investigation
+
+- The operator's note on `b8c65932` prioritises both chart paths. The typed search draft and tests are set aside in ignored `tmp/strategy-search-20261224.patch` inside this worktree. Its queued Vitest invocation was cancelled before it acquired the lock. No test results are claimed for that draft.
+- The unmodified flag-off build in `tmp/chart-visual` passed one 30-minute diagnostic control with four snapshots (warm-up and every 10 minutes). Raw heap **46,819,396 → 47,765,572 → 46,684,452** bytes, delta −134,944. All 30 subscription comparisons passed, 1,793 ticks, 7,946 DOM nodes, one pane, two series, two script layers, zero failed polls. The final sample coincided with two pending reads. The earlier snapshot-free failure remains relevant.
+- Across its three timed snapshots there was one page, host, live scheduler and undo history, two script renderers, nine ResizeObservers, 517 OperatorSubscribers, 164 RxJS subscriptions and 1,147 native EventListeners at every sample. The enabled snapshots from the preceding turn had one in-flight paper history XHR in the first snapshot with five additional listeners. These disappeared on the next sample. The raw gate still counts all memory.
+- In both flag states the largest native growth comes from `blink::DevToolsSession → InspectorNetworkAgent → NetworkResourcesData → ResourceData → XHRReplayData`. Compiled V8 code grew by 443,008 bytes off and 469,420 bytes on. Angular’s `TRACKED_LVIEWS → Map.table` grew 57,344 bytes in each case with the same edge counts (2,107 off, 2,122 on). Lightweight Charts’ bounded text-width cache retains new label metrics. No category is subtracted from the gate.
+- The original layouts alternate density and fit, retaining the same two script keys. A separate regression now changes the keys on each switch. Before the fix, both new browser cases failed. The count of retained forming-bar keys grew **2 → 12 → 22** across zero, five and ten switches, with just two active scripts, two series and one pane at each sample. Both CDP traces show `_ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table` growing **76 → 244 → 468** shallow bytes. This is a separate reproducible leak. It cannot explain the entire fixed-key feed increase.
+- Layout replacement now releases forming and repaint history, cancels pending warm reads and retires old replay sessions. Replaced scripts lose their warm subscription and per-key history. A late replay start cannot reattach a retired session. A failed stale replay step cannot retire a new session using the same script key. Page destruction cancels busy-retry timers between requests. These lifecycle changes apply in both flag states. Wrapped strict Angular compilation, 95/95 targeted Vitest cases in `tmp/heap-unit.log` and 5/5 unchanged Linux chart baselines in `tmp/heap-linux.log` passed.
 
 ## Next
 
-1. Profile the additional listeners and the common 30-minute feed path in both builds. Separate browser network tracking and compilation costs from retained chart objects in a diagnostic run. Keep raw post-GC heap as the gate measure and rerun the full 30-minute test after a fix.
-2. Resolve the typed strategy search conflict. The operator requests a four-read exception, while the user restated the original absolute restriction. Until confirmed, keep typed names local and numeric lookup GET-only. Matching captured Pine overlays and live owner review remain external to this checkout.
+1. Verify the distinct-script regression before and after the shared script cleanup. Run targeted Vitest, strict compilation and local browser checks, then both unchanged 30-minute gates with CDP snapshots. Record before and after diffs and the new gate values.
+2. Resume the typed name search after the operator’s heap priority. Verify its exact read-POST contract, immediate local results, numeric GET, debounce and both engines. Keep the flag off.
 3. P1 follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
-import type { PineBar, PineReplayFrame } from '@shared/pine-chart/model/pine-outputs.types';
+import type { PineBar, PineReplayFrame, PineReplayStartResponse } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ReplayApi } from '@shared/pine-chart/replay/replay-session';
 import type { ChartScriptResult } from '../scripts/chart-script.model';
 import { ReplayScriptSessions, foldReplayFrame, type ReplayStepPlan } from './replay-script-sessions';
@@ -75,6 +75,38 @@ describe('ReplayScriptSessions', () => {
     a.stepReplay.mockImplementationOnce(() => throwError(() => new Error('busy')));
     expect(await s.step(plan({ fromTime: 11 * H, toTime: 12 * H, steps: 1 }), result())).toBeNull();
     expect(s.has('mine:1')).toBe(false);
+  });
+
+  it('releases a late open after the old layout was stopped, without stepping it', async () => {
+    const a = api();
+    const opening = new Subject<PineReplayStartResponse>();
+    a.startReplay.mockReturnValueOnce(opening);
+    const s = new ReplayScriptSessions(a);
+    const old = s.step(plan(), result());
+    s.stopAll();
+    await s.step(plan(), result());
+    opening.next({ sessionId: 'old', frame: frame(0, 10) });
+    expect(await old).toBeNull();
+    expect(a.stopReplay).toHaveBeenCalledExactlyOnceWith('old');
+    expect(a.stepReplay).toHaveBeenCalledTimes(1);
+    expect(s.has('mine:1')).toBe(true);
+  });
+
+  it('does not retire the replacement session on an old step failure', async () => {
+    const a = api();
+    const stepping = new Subject<PineReplayFrame>();
+    a.stepReplay.mockReturnValueOnce(stepping);
+    const s = new ReplayScriptSessions(a);
+    const old = s.step(plan(), result());
+    await Promise.resolve();
+    expect(stepping.observed).toBe(true);
+    s.stop('mine:1');
+    a.startReplay.mockReturnValueOnce(of({ sessionId: 'fresh', frame: frame(0, 10) }));
+    await s.step(plan(), result());
+    stepping.error(new Error('expired'));
+    expect(await old).toBeNull();
+    expect(a.stopReplay).toHaveBeenCalledExactlyOnceWith('s1');
+    expect(s.has('mine:1')).toBe(true);
   });
 
   it('refuses moves the step endpoint does not take', () => {

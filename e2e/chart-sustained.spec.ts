@@ -1,8 +1,8 @@
 import { createWriteStream } from 'node:fs';
 import { finished } from 'node:stream/promises';
-import { expect, test, type CDPSession } from '@playwright/test';
+import { expect, test, type CDPSession, type Request } from '@playwright/test';
 import { chartDenseEngine } from './support/chart-dense-engine';
-import { instrumentChart } from './support/chart-matrix';
+import { instrumentChart, type Probe } from './support/chart-matrix';
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
 
@@ -23,6 +23,75 @@ async function snapshot(cdp: CDPSession, file: string) {
   }
 }
 
+const chartResources = (probe: Probe) =>
+  probe.evaluate(({ host, chartPage }) => {
+    const panes = host.chart.panes();
+    const series = panes.flatMap((pane) => pane.getSeries());
+    return {
+      panes: panes.length,
+      series: series.length,
+      lines: series.reduce((count, item) => count + item.priceLines().length, 0),
+      scripts: host.scriptLayers.list().length,
+      forming: chartPage.engine.formingByKey.size,
+      repaints: chartPage.engine.scriptRepaints().size,
+      warm: chartPage.engine.warmSessions.all().length,
+      resyncs: chartPage.engine.resyncing.size,
+      observers: chartPage.realtime.messages.observers.length,
+    };
+  });
+
+// Switching only fit and density reuses the same two script IDs. Exercise
+// the separate case of loading layouts with unrelated scripts as well.
+for (const enabled of [false, true]) {
+  test(
+    'readability releases retired script keys with the flag ' + (enabled ? 'on' : 'off'),
+    async ({ page, baseURL }, info) => {
+      const mock = await chartDenseEngine(page, baseURL!, { enabled, syntheticFeed: true });
+      await page.goto('/chart-analysis');
+      await expect(page.locator('app-chart-host canvas').first()).toBeVisible({ timeout: 20000 });
+      const probe = await instrumentChart(page);
+      const cdp = await page.context().newCDPSession(page);
+      const readKeys = () =>
+        probe.evaluate(({ chartPage }) =>
+          chartPage
+            .scriptRuns()
+            .map((run) => run.item.key)
+            .sort(),
+        );
+      await expect.poll(() => mock.requests).toContain('GET paper-trading/executions/chart');
+      // Allow initial script restoration and the legacy viewport save to finish.
+      await page.waitForTimeout(2500);
+      const samples = [];
+      for (let cycle = 0; cycle <= 10; cycle++) {
+        const first = 101 + cycle * 2;
+        if (cycle) {
+          if (!enabled) await probe.evaluate(({ chartPage }) => chartPage.workspace.flush());
+          const id = mock.nextLayout(cycle % 2 === 1, first);
+          await probe.evaluate(({ chartPage }) => chartPage.workspace.refreshIfNewer());
+          await expect
+            .poll(() => probe.evaluate(({ chartPage }) => chartPage.workspace.active().id))
+            .toBe(id);
+        }
+        await expect.poll(readKeys).toEqual(['mine:' + first, 'mine:' + (first + 1)]);
+        await probe.evaluate(({ settle }) => settle());
+        const resources = await chartResources(probe);
+        samples.push(resources);
+        if (cycle % 5 === 0 && process.env['CHART_HEAP_DIAGNOSTICS'] === '1') {
+          await cdp.send('HeapProfiler.collectGarbage');
+          await snapshot(cdp, info.outputPath('keys-' + cycle + '.heapsnapshot'));
+        }
+      }
+      console.log(JSON.stringify({ enabled, layouts: samples }));
+      expect(mock.errors).toEqual([]);
+      expect(samples[0]).toMatchObject({ scripts: 2, forming: 2, warm: 0, resyncs: 0 });
+      for (const sample of samples) expect(sample).toEqual(samples[0]);
+      expect(
+        await probe.evaluate(({ chartPage }) => [...chartPage.engine.formingByKey.keys()].sort()),
+      ).toEqual(await readKeys());
+    },
+  );
+}
+
 for (const mode of ['smoke', 'sustained', 'control'] as const) {
   const sustained = mode !== 'smoke';
   const enabled = mode !== 'control';
@@ -38,6 +107,11 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
         'Run explicitly under the laptop lock',
       );
       test.skip(!enabled && process.env['CHART_CONTROL'] !== '1', 'Optional flag-off comparison');
+      const diagnostics = sustained && process.env['CHART_HEAP_DIAGNOSTICS'] === '1';
+      const pending = new Set<Request>();
+      page.on('request', (r) => pending.add(r));
+      page.on('requestfinished', (r) => pending.delete(r));
+      page.on('requestfailed', (r) => pending.delete(r));
       const duration = sustained ? 30 * 60000 : 18000;
       test.setTimeout(duration + 90000);
       const mock = await chartDenseEngine(page, baseURL!, { enabled, syntheticFeed: true });
@@ -62,8 +136,12 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
       const cdp = await page.context().newCDPSession(page);
       const collect = async () => {
         await cdp.send('HeapProfiler.collectGarbage');
-        const { usedSize } = await cdp.send('Runtime.getHeapUsage');
-        return usedSize;
+        const usage = await cdp.send('Runtime.getHeapUsage');
+        return {
+          heap: usage.usedSize,
+          usage,
+          pending: [...pending].map((r) => r.method() + ' ' + new URL(r.url()).pathname),
+        };
       };
       const switchLayout = async (alternate: boolean) => {
         // A normal legacy viewport save can still be pending during the
@@ -99,7 +177,11 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
       expect(baseline.symbols).toContain('EURUSD');
       await switchLayout(true);
       await switchLayout(false);
-      await collect();
+      const warmup = await collect();
+      if (diagnostics) {
+        console.log(JSON.stringify({ warmup, enabled, resources: await chartResources(probe) }));
+        await snapshot(cdp, info.outputPath('heap-0.heapsnapshot'));
+      }
       const pollFailures = new Set<string>();
       page.on('response', (response) => {
         if (response.status() >= 400)
@@ -121,7 +203,7 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
           await until((i + 1) * period);
           expect(await subscriptions()).toEqual(baseline);
           if ((i + 1) % (cycles / 3) === 0) {
-            const heap = await collect();
+            const { heap, usage, pending } = await collect();
             samples.push(heap);
             console.log(
               JSON.stringify({
@@ -130,12 +212,15 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
                 cycles: i + 1,
                 ticks,
                 heap,
+                usage,
+                pending,
+                resources: await chartResources(probe),
                 dom: await cdp.send('Memory.getDOMCounters'),
                 baseline,
                 pollFailures: [...pollFailures],
               }),
             );
-            if (sustained && process.env['CHART_HEAP_DIAGNOSTICS'] === '1')
+            if (diagnostics)
               await snapshot(cdp, info.outputPath('heap-' + samples.length + '.heapsnapshot'));
           }
         }

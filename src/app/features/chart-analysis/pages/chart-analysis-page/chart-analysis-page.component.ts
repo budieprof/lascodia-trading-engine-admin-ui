@@ -2503,7 +2503,7 @@ export class ChartAnalysisPageComponent {
     document.addEventListener('visibilitychange', resumeReruns);
     this.destroyRef.onDestroy(() => {
       document.removeEventListener('visibilitychange', resumeReruns);
-      this.runScheduler.dispose();
+      this.engine.disposeRuns();
     });
     /**
      * Quiet re-runs of the scripts on this chart (`filter`: which of them). A hidden indicator is not

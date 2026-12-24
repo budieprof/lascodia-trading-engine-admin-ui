@@ -44,6 +44,8 @@ export const MAX_REPLAY_STEP = 500;
 
 export class ReplayScriptSessions {
   private readonly held = new Map<string, Held>();
+  /** An open or step can resolve after a layout switch, even under a reused script key. */
+  private readonly pending = new Map<string, symbol>();
   /** Signatures whose engine window did not line up with the chart's: full runs for them. */
   private readonly unaligned = new Set<string>();
 
@@ -66,9 +68,16 @@ export class ReplayScriptSessions {
       this.stop(plan.key);
       held = undefined;
     }
+    const ticket = Symbol();
+    this.pending.set(plan.key, ticket);
+    const current = () => this.pending.get(plan.key) === ticket;
     try {
       if (!held) {
         const start = await firstValueFrom(this.api.startReplay({ ...plan.request, startBar: plan.startBar }));
+        if (!current()) {
+          this.api.stopReplay(start.sessionId).subscribe({ error: () => undefined });
+          return null;
+        }
         const bars = start.frame.bars;
         const aligned =
           bars.length === plan.startBar + 1 &&
@@ -83,6 +92,7 @@ export class ReplayScriptSessions {
         this.held.set(plan.key, held);
       }
       const frame = await firstValueFrom(this.api.stepReplay(held.sessionId, { bars: plan.steps }));
+      if (!current()) return null;
       if (frame.bars.at(-1)?.t !== plan.toTime) {
         this.stop(plan.key);
         return null;
@@ -95,14 +105,17 @@ export class ReplayScriptSessions {
       held.atTime = plan.toTime;
       return folded;
     } catch {
-      // Busy, refused, expired: the full run decides what to say.
-      this.stop(plan.key);
+      // A refused old step cannot retire its replacement.
+      if (current()) this.stop(plan.key);
       return null;
+    } finally {
+      if (current()) this.pending.delete(plan.key);
     }
   }
 
   /** End `key`'s session (the script left the chart, or the head moved back). */
   stop(key: string): void {
+    this.pending.delete(key);
     const held = this.held.get(key);
     if (!held) return;
     this.held.delete(key);
@@ -111,6 +124,7 @@ export class ReplayScriptSessions {
 
   /** End every session (replay ended, the series changed). */
   stopAll(): void {
+    this.pending.clear();
     for (const key of [...this.held.keys()]) this.stop(key);
     this.unaligned.clear();
   }
