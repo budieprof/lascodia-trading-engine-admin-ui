@@ -21,9 +21,8 @@ describe('LabShellComponent — the module state every page leads with', () => {
   let feed: FakeLabActivity;
   const open = () => {
     feed = new FakeLabActivity();
-    TestBed.overrideComponent(LabShellComponent, {
-      set: { providers: [{ provide: LabActivityService, useValue: feed }, LabContextService] },
-    });
+    // overrideProvider also replaces a component-level provider, without recompiling the component's styles.
+    TestBed.overrideProvider(LabActivityService, { useValue: feed });
     return setupLab(LabShellComponent);
   };
 
