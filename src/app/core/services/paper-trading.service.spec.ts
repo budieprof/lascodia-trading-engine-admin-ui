@@ -1,6 +1,23 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { describe, it, expect, vi } from 'vitest';
+import { ApiService } from '@core/api/api.service';
 
-import { normalisePaperStatus } from './paper-trading.service';
+import { normalisePaperStatus, PaperTradingService } from './paper-trading.service';
+
+it('keeps the chart GET unchanged unless strategy IDs are supplied', () => {
+  const get = vi.fn();
+  const injector = Injector.create({ providers: [{ provide: ApiService, useValue: { get } }] });
+  const service = runInInjectionContext(injector, () => new PaperTradingService());
+  service.getChartTrades('EURUSD');
+  service.getChartTrades('EUR/USD', 30, [1208, 1209, 1208]);
+  expect(get.mock.calls).toEqual([
+    ['/paper-trading/executions/chart?symbol=EURUSD&days=30', { silent: true }],
+    [
+      '/paper-trading/executions/chart?symbol=EUR%2FUSD&days=30&strategyIds=1208&strategyIds=1209',
+      { silent: true },
+    ],
+  ]);
+});
 
 describe('normalisePaperStatus', () => {
   it('turns the engine’s bare boolean into a status (true = paper mode)', () => {

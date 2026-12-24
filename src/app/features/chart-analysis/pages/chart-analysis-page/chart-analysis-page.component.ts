@@ -91,7 +91,7 @@ import { FxFundamentalsService } from '../../panels/fx-fundamentals.service';
 import { DailyBarsService } from '../../panels/daily-bars.service';
 import type { ChartViewState } from '../../chart/chart-host.component';
 import { ChartFundamentalsLoader } from './chart-fundamentals-loader';
-import { map } from 'rxjs';
+import { auditTime, filter, map, merge } from 'rxjs';
 import {
   ChartScriptService,
   editorRunKey,
@@ -1336,13 +1336,18 @@ export class ChartAnalysisPageComponent {
 
   readonly pickerData = computed(() => {
     if (!this.strategiesOnChart) return null;
-    const paper = this.liveSymbol() && this.strategiesOnChart.allowed() ? this.tradeLayers.paperTrades() : [];
-    const candidates = this.strategiesOnChart.allowed() && this.liveSymbol() ? strategyCandidates(
-      this.symbol(), paper, this.tradeTimeline.data(), this.strategiesOnChart.candidates(),
+    const allowed = this.liveSymbol() && this.strategiesOnChart.allowed();
+    const paper = allowed ? this.tradeLayers.paperTrades() : [];
+    const selected = allowed ? this.tradeLayers.isolatedPaper() : null;
+    const candidates = allowed ? strategyCandidates(
+      this.symbol(), selected ? [
+        ...paper.filter((row) => !this.overlaySettings.paperStrategyIds().includes(row.strategyId)),
+        ...selected.rows,
+      ] : paper, this.tradeTimeline.data(), this.strategiesOnChart.candidates(),
     ) : [];
     return {
       symbol: this.symbol(), candidates,
-      chip: strategyChip(this.overlaySettings.strategyFilter(), candidates, paper.length),
+      chip: strategyChip(this.overlaySettings.strategyFilter(), candidates, selected?.received ?? paper.length),
       notice: this.liveSymbol() ? this.strategiesOnChart.notice() : 'Live strategy catalogue unavailable in this view',
     };
   });
@@ -1375,7 +1380,8 @@ export class ChartAnalysisPageComponent {
       if (!this.liveSymbol() || !this.strategiesOnChart?.allowed()) return [];
       if (this.overlaySettings.strategyScope()?.paper === false) return rows;
       const hidden = this.unavailableIds();
-      return ids.length ? rows.filter((t) => ids.includes(t.strategyId) && !hidden.has(t.strategyId)) : rows;
+      const source = this.tradeLayers.isolatedPaper()?.rows ?? rows;
+      return ids.length ? source.filter((t) => ids.includes(t.strategyId) && !hidden.has(t.strategyId)) : rows;
     }
     return ids.length ? rows.filter((t) => ids.includes(t.strategyId)) : rows;
   });
@@ -2371,6 +2377,13 @@ export class ChartAnalysisPageComponent {
       }
       untracked(() => this.loadTradingOverlays());
     });
+    if (this.readability) {
+      effect(() => {
+        const ids = this.overlaySettings.strategyScope()?.paper === false
+          ? [] : this.overlaySettings.paperStrategyIds();
+        untracked(() => this.tradeLayers.selectPaper(ids));
+      });
+    }
     // Each trade toggle (menu, assistant command, restored layout) loads or clears its own layer.
     effect(() => {
       if (this.readability) {
@@ -2950,6 +2963,19 @@ export class ChartAnalysisPageComponent {
         .subscribe((payload) => this.scheduleTradeRefresh(payload));
     }
     this.destroyRef.onDestroy(() => clearTimeout(this.tradeRefreshTimer));
+    if (this.readability) {
+      // No signal or script reload for a broker price/stops update. Engines
+      // without these events retain the lifecycle and reconnect paths above.
+      merge(
+        this.realtime.on('positionUpdated'),
+        this.realtime.on('orderCancelled'),
+        this.realtime.on('orderModified'),
+      ).pipe(
+        filter((payload) => !!this.liveSymbol() && concernsSymbol(payload, this.liveSymbol())),
+        auditTime(400),
+        takeUntilDestroyed(this.destroyRef),
+      ).subscribe(() => this.tradeLayers.refreshBook());
+    }
 
     // Re-read the forming bar every minute — folded from M1 on 1m … 1h, the engine's newest bars on
     // the session grid. Ticks arrive throttled to ~1 Hz, so a spike between two of them never reaches

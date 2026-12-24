@@ -107,6 +107,18 @@ describe('external exposure on the chart', () => {
     expect(list).toHaveBeenCalledTimes(4);
   });
 
+  it('reads the scoped snapshot on an external change and retains the fallback poll', () => {
+    const { list, events, read } = setup();
+    TestBed.tick();
+    const change = events.get('externalExposureChanged')!;
+    change.next();
+    vi.advanceTimersByTime(1);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(read()).toEqual({ kind: 'ready', rows: [account], capped: false });
+    vi.advanceTimersByTime(15000);
+    expect(list).toHaveBeenCalledTimes(3);
+  });
+
   it('aborts old symbol, account and organisation reads, including when permission disappears', () => {
     const { list, symbol, ids, identity, permitted, read } = setup();
     const requests = Array.from({ length: 4 }, () => new Subject());

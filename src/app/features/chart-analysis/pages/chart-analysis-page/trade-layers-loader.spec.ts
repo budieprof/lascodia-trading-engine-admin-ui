@@ -240,6 +240,79 @@ describe('readability data independent of chart visibility', () => {
     expect(loader.paperNotice()).toContain('strategies.read');
   });
 
+  it('coalesces book events while a read is pending and drops the queue on a scope switch', () => {
+    const { loader, account, open, orders, paper } = readable();
+    loader.load();
+    loader.refreshBook();
+    loader.refreshBook();
+    expect(open[0].observed).toBe(true);
+    expect(open).toHaveLength(1);
+    open[0].next(response);
+    open[0].complete();
+    expect(open).toHaveLength(2);
+    expect(orders).toHaveBeenCalledTimes(6);
+    expect(paper).toHaveLength(1);
+    loader.refreshBook();
+    account.set(8);
+    loader.load();
+    expect(open).toHaveLength(3);
+    expect(open[1].observed).toBe(false);
+    open[2].complete();
+    expect(open).toHaveLength(3);
+  });
+
+  it('keeps the original page for restore and isolates locally when the engine ignores IDs', () => {
+    const { loader, paper, getChartTrades, orders } = readable();
+    loader.load();
+    const data = Array.from({ length: 300 }, (_, i) => ({
+      id: i,
+      symbol: 'EURUSD',
+      strategyId: i ? 42 : 1208,
+    }));
+    paper[0].next({ status: true, data });
+    loader.selectPaper([1208, 1208]);
+    expect(getChartTrades).toHaveBeenLastCalledWith('EURUSD', 30, [1208]);
+    expect(paper[0].observed).toBe(false);
+    paper[1].next({ status: true, data });
+    expect(loader.isolatedPaper()).toEqual({ rows: [data[0]], received: 300 });
+    loader.selectPaper([9999]);
+    expect(paper[1].observed).toBe(false);
+    paper[2].next({ status: true, data });
+    expect(loader.isolatedPaper()).toEqual({ rows: [], received: 300 });
+    loader.selectPaper([]);
+    expect(getChartTrades).toHaveBeenLastCalledWith('EURUSD', 30);
+    expect(loader.isolatedPaper()).toBeNull();
+    expect(loader.paperTrades()).toEqual(data);
+    expect(orders).toHaveBeenCalledTimes(3);
+  });
+
+  it('can read older isolated trades and rechecks IDs on a 404 fallback, never on denial', () => {
+    const { loader, paper, getChartTrades } = readable();
+    const trade = { id: 2, strategyId: 1208, symbol: 'EURUSD' };
+    loader.load();
+    loader.selectPaper([1208]);
+    paper[1].next({ status: true, data: [trade] });
+    expect(loader.isolatedPaper()?.rows).toEqual([trade]);
+    loader.loadPaper();
+    paper[2].error({ status: 404 });
+    expect(getChartTrades).toHaveBeenLastCalledWith('EURUSD', 30);
+    paper[3].next({ status: true, data: [trade, { ...trade, strategyId: 42 }] });
+    expect(loader.isolatedPaper()?.rows).toEqual([trade]);
+    loader.loadPaper();
+    paper[4].error({ status: 403 });
+    expect(getChartTrades).toHaveBeenCalledTimes(5);
+    expect(loader.isolatedPaper()).toBeNull();
+    expect(loader.paperNotice()).toContain('needs strategies.read');
+  });
+
+  it('makes no event or selection reads on the legacy path', () => {
+    const { loader, deps } = setup();
+    loader.refreshBook();
+    loader.selectPaper([1208]);
+    expect(deps.positions.list).not.toHaveBeenCalled();
+    expect(deps.orders.list).not.toHaveBeenCalled();
+  });
+
   it('performs no reads without permission', () => {
     const { loader, allowed, positions, orders, getChartTrades } = readable();
     allowed.set(false);

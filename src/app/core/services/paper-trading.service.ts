@@ -142,9 +142,14 @@ export class PaperTradingService {
    * One symbol's paper trades for the chart: every strategy's paper executions on `symbol` filled in the last `days`
    * days (open ones whatever their age), newest first. Paper trades belong to strategies, not accounts.
    */
-  getChartTrades(symbol: string, days = 30): Observable<ResponseData<PaperChartTradeDto[]>> {
+  getChartTrades(
+    symbol: string,
+    days = 30,
+    strategyIds: readonly number[] = [],
+  ): Observable<ResponseData<PaperChartTradeDto[]>> {
+    const ids = [...new Set(strategyIds)].map((id) => '&strategyIds=' + encodeURIComponent(id));
     return this.api.get(
-      `/paper-trading/executions/chart?symbol=${encodeURIComponent(symbol)}&days=${days}`,
+      `/paper-trading/executions/chart?symbol=${encodeURIComponent(symbol)}&days=${days}${ids.join('')}`,
       { silent: true },
     );
   }

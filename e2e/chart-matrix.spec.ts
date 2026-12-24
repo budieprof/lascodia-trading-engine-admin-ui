@@ -378,3 +378,64 @@ test('readability preserves the strip and exposure on a 390 px phone', async ({
   }
   expect(errors).toEqual([]);
 });
+
+for (const filteredHistory of [false, true]) {
+  test(
+    'readability isolates paper via GET with engine filtering ' + filteredHistory,
+    async ({ page, baseURL }) => {
+      const mock = await chartDenseEngine(page, baseURL!, { enabled: true, filteredHistory });
+      await page.goto('/chart-analysis');
+      await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+      const probe = await instrumentChart(page);
+      const count = () => probe.evaluate(({ host }) => host.displayData()?.records.size);
+      await expect.poll(count).toBe(120);
+      const verify = await watchDisplayRequests(page);
+      const at = mock.requests.length;
+      await probe.evaluate(({ chartPage }) => chartPage.overlaySettings.isolateStrategy(1208));
+      await expect.poll(() => mock.paperQueries.at(-1)).toEqual(['1208']);
+      await expect.poll(count).toBe(filteredHistory ? 22 : 20);
+      await expect(page.getByTestId('strategy-chip')).toContainText('Strategy #1208');
+      await probe.evaluate(({ chartPage }) => chartPage.overlaySettings.restoreStrategyFilter());
+      await expect.poll(() => mock.paperQueries.at(-1)).toEqual([]);
+      await expect.poll(count).toBe(120);
+      expect(mock.requests.slice(at).filter((r) => !r.startsWith('GET '))).toEqual([]);
+      await verify();
+      expect(mock.errors).toEqual([]);
+    },
+  );
+}
+
+test('readability refreshes scoped exposure and the book on new engine events', async ({
+  page,
+  baseURL,
+}) => {
+  const mock = await chartDenseEngine(page, baseURL!, { enabled: true, syntheticFeed: true });
+  await page.goto('/chart-analysis');
+  const strip = page.getByTestId('exposure-strip');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await expect(strip).toContainText('1 pending');
+  await expect.poll(() => mock.pushQuote(1.14858)).toBe(true);
+  const verify = await watchDisplayRequests(page);
+  const count = (path: string) =>
+    mock.requests.filter((r) => r === 'POST ' + path + '/list').length;
+  const accounts = count('trading-account');
+  mock.staleSnapshot();
+  mock.pushEvent('externalExposureChanged', { tradingAccountId: 71, symbols: ['EURUSD'] });
+  await expect.poll(() => count('trading-account'), { timeout: 2500 }).toBeGreaterThan(accounts);
+  await expect(strip).toContainText('stale');
+  let orders = count('order');
+  let positions = count('position');
+  mock.pushEvent('positionUpdated', { symbol: 'GBPUSD', kind: 'price' });
+  await page.waitForTimeout(600);
+  expect(count('order')).toBe(orders);
+  for (const event of ['orderCancelled', 'orderModified', 'positionUpdated']) {
+    mock.pushEvent(event, { symbol: 'EURUSD', tradingAccountId: 71, kind: 'stops' });
+    await expect.poll(() => count('order')).toBe(orders + 3);
+    await expect.poll(() => count('position')).toBe(positions + 2);
+    orders += 3;
+    positions += 2;
+  }
+  await expect(strip).toContainText('External protection not reported');
+  await verify();
+  expect(mock.errors).toEqual([]);
+});

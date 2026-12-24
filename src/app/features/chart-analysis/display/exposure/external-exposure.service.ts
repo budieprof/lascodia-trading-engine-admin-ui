@@ -64,7 +64,12 @@ export function externalExposureFor(symbol: Signal<string>): Signal<AccountFeed>
       active: computed(() => !!key()),
       runImmediately: false,
       key,
-      refreshOn: ['positionOpened', 'positionClosed', 'positionLifecycleEvent'],
+      refreshOn: [
+        'positionOpened',
+        'positionClosed',
+        'positionLifecycleEvent',
+        'externalExposureChanged',
+      ],
       refreshDebounceMs: 0,
     },
   );

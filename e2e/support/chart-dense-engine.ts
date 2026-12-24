@@ -155,6 +155,7 @@ function testerRun() {
 }
 
 interface DenseOptions {
+  filteredHistory?: boolean;
   orderedScripts?: boolean;
   syntheticFeed?: boolean;
   tester?: boolean;
@@ -169,6 +170,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   if (!['localhost', '127.0.0.1'].includes(local.hostname) || local.port === '8080')
     throw new Error('A local test server is required');
   const requests: string[] = [];
+  const paperQueries: string[][] = [];
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   // Chromium inherits the laptop's online status. Keep the offline warning
@@ -364,10 +366,16 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
         return list(req.postDataJSON().filter?.status === 'Open' ? [DENSE_POSITION] : []);
       case 'POST order/list':
         return list(req.postDataJSON().filter?.status === 'Pending' ? [DENSE_ORDER] : []);
-      case 'GET paper-trading/executions/chart':
-        return ok(
-          new URL(req.url()).searchParams.get('symbol') === DENSE_SYMBOL ? DENSE_PAPER : [],
-        );
+      case 'GET paper-trading/executions/chart': {
+        const params = new URL(req.url()).searchParams;
+        const ids = params.getAll('strategyIds');
+        paperQueries.push(ids);
+        if (params.get('symbol') !== DENSE_SYMBOL) return ok([]);
+        if (!ids.length || !options.filteredHistory) return ok(DENSE_PAPER);
+        // The filtered result can include a fill older than the unfiltered page.
+        const older = { ...DENSE_PAPER[0], id: 6000, entryAt: DENSE_PAPER[14].entryAt };
+        return ok([...DENSE_PAPER, older].filter((row) => ids.includes(String(row.strategyId))));
+      }
       case 'POST economic-event/list':
         return list(DENSE_EVENTS);
       case 'POST market-data/candle/list': {
@@ -413,7 +421,12 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   });
   return {
     requests,
+    paperQueries,
     errors,
+    pushEvent: (target: string, payload: unknown) => {
+      if (!publish) throw new Error('The local feed has not connected');
+      publish(JSON.stringify({ type: 1, target, arguments: [payload] }) + '\x1e');
+    },
     pushQuote: (bid: number) => {
       if (!publish) return false;
       const timeUtc = epoch + Date.now() - started;

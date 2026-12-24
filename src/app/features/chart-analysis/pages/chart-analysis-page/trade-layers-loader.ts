@@ -1,6 +1,6 @@
 import { signal, type DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin, Subscription } from 'rxjs';
+import { catchError, forkJoin, Subscription, throwError } from 'rxjs';
 import type { ReadState } from '../../display/exposure/exposure-model';
 import type { OrderDto } from '@core/api/api.types';
 import type { PositionsService } from '@core/services/positions.service';
@@ -54,12 +54,17 @@ export class TradeLayersLoader {
   readonly rungMarkers = signal<ChartMarker[]>([]);
   /** The symbol's paper trades (open and recently closed), drawn when positions or closed trades are shown. */
   readonly paperTrades = signal<PaperChartTradeDto[]>([]);
+  /** Keep the last whole-symbol page for picker counts and immediate restore. */
+  readonly isolatedPaper = signal<{ rows: PaperChartTradeDto[]; received: number } | null>(null);
+  private paperIds: number[] = [];
 
   readonly positionFeed = signal<ReadState<ChartPosition>>({ kind: 'loading' });
   readonly orderFeed = signal<ReadState<OrderDto>>({ kind: 'loading' });
   readonly paperNotice = signal('');
   readonly closedNotice = signal('');
   private book = new Subscription();
+  private pendingReads = 0;
+  private bookDue = false;
   private paperRequest?: Subscription;
   private context = '';
 
@@ -85,6 +90,14 @@ export class TradeLayersLoader {
       : '';
   }
 
+  /** One trailing refresh if the engine changed the book while it was
+   * loading. A stream of price events cannot keep cancelling the same read. */
+  refreshBook(): void {
+    if (!this.deps.readability || !this.context || this.context !== this.key()) return;
+    if (this.pendingReads) this.bookDue = true;
+    else this.readBook();
+  }
+
   /** Only symbol, account, session and realtime changes reload the book.
    * Retain last known data on a failure within the same context. A denied
    * read or a change of context always drops the previous rows. */
@@ -96,6 +109,8 @@ export class TradeLayersLoader {
     const ids = [...d.accountScope.accountIds()];
     this.book.unsubscribe();
     this.book = new Subscription();
+    this.bookDue = false;
+    this.pendingReads = 0;
     if (!key || key !== this.context) {
       this.context = key;
       this.paperRequest?.unsubscribe();
@@ -103,6 +118,7 @@ export class TradeLayersLoader {
       this.workingOrders.set([]);
       this.closedPositions.set([]);
       this.paperTrades.set([]);
+      this.isolatedPaper.set(null);
       this.positionFeed.set({ kind: 'loading' });
       this.orderFeed.set({ kind: 'loading' });
       this.closedNotice.set('');
@@ -140,7 +156,17 @@ export class TradeLayersLoader {
           : { kind: 'unavailable', reason: 'order read failed', previous: this.workingOrders() },
       );
     };
-    this.book.add(
+    const book = this.book;
+    this.pendingReads = 3; // open positions, working order group and closed positions
+    const track = (read: Subscription) => {
+      book.add(read);
+      read.add(() => {
+        if (book.closed || book !== this.book) return;
+        this.pendingReads--;
+        if (!this.pendingReads && this.bookDue) this.refreshBook();
+      });
+    };
+    track(
       d.positions
         .list({
           currentPage: 1,
@@ -170,7 +196,7 @@ export class TradeLayersLoader {
           error: (err) => failedPositions(err?.status === 403),
         }),
     );
-    this.book.add(
+    track(
       forkJoin(
         WORKING_ORDER_STATUSES.map((status) =>
           d.orders.list({
@@ -207,7 +233,7 @@ export class TradeLayersLoader {
         denied ? 'Closed trades hidden · needs orders.read' : 'Closed trades unavailable',
       );
     };
-    this.book.add(
+    track(
       d.positions
         .list({
           currentPage: 1,
@@ -460,6 +486,16 @@ export class TradeLayersLoader {
       });
   }
 
+  /** This control can only re-read the paper GET. It never reloads the book. */
+  selectPaper(ids: readonly number[]): void {
+    if (!this.deps.readability) return;
+    const next = [...new Set(ids)].sort((a, b) => a - b);
+    if (next.join(',') === this.paperIds.join(',')) return;
+    this.paperIds = next;
+    this.isolatedPaper.set(null);
+    this.loadPaper();
+  }
+
   /**
    * The symbol's paper trades (2026-12-03): every strategy's paper executions on it — the open ones as lines, the
    * filled and closed ones as markers. Not account-scoped. Loaded with the other layers and on the page's own timer
@@ -474,28 +510,53 @@ export class TradeLayersLoader {
       this.paperRequest?.unsubscribe();
       if (!key || this.context !== key || !d.paper || !d.readability.paper()) {
         this.paperTrades.set([]);
+        this.isolatedPaper.set(null);
         this.paperNotice.set(
           !d.readability.paper() ? 'Paper trades hidden · needs strategies.read' : '',
         );
         return;
       }
-      const failed = (hidden: boolean) => {
+      const failed = (hidden: boolean, missing = false) => {
         if (this.key() !== key) return;
-        if (hidden) this.paperTrades.set([]);
+        if (hidden) {
+          this.paperTrades.set([]);
+          this.isolatedPaper.set(null);
+        }
         this.paperNotice.set(
-          hidden ? 'Paper trades hidden · needs strategies.read' : 'Paper trades unavailable',
+          hidden
+            ? 'Paper trades hidden · needs strategies.read'
+            : missing
+              ? 'Paper trades not available on this engine'
+              : 'Paper trades unavailable',
         );
       };
-      this.paperRequest = d.paper.getChartTrades(symbol, 30).subscribe({
+      const ids = this.paperIds;
+      const api = d.paper;
+      const read = ids.length
+        ? api
+            .getChartTrades(symbol, 30, ids)
+            .pipe(
+              catchError((err) =>
+                err?.status === 404 ? api.getChartTrades(symbol, 30) : throwError(() => err),
+              ),
+            )
+        : api.getChartTrades(symbol, 30);
+      this.paperRequest = read.subscribe({
         next: (res) => {
-          if (key !== this.key()) return;
+          if (key !== this.key() || ids !== this.paperIds) return;
           if (!res?.status || !Array.isArray(res.data)) return failed(res?.responseCode === '-403');
-          this.paperTrades.set(
-            res.data.filter((row) => row.symbol?.toUpperCase() === symbol.toUpperCase()),
-          );
+          const rows = res.data.filter((row) => row.symbol?.toUpperCase() === symbol.toUpperCase());
+          // A rolled-back engine can ignore strategyIds. Always apply the
+          // selected IDs locally too, including while the new read is pending.
+          if (ids.length)
+            this.isolatedPaper.set({
+              rows: rows.filter((row) => ids.includes(row.strategyId)),
+              received: res.data.length,
+            });
+          else this.paperTrades.set(rows);
           this.paperNotice.set('');
         },
-        error: (error) => failed(error?.status === 403),
+        error: (error) => failed(error?.status === 403, error?.status === 404),
       });
       return;
     }
