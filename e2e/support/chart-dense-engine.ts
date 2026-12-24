@@ -197,7 +197,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     return route.continue();
   });
   await signIn(page);
-  if (options.enabled) {
+  if (options.enabled || options.syntheticFeed) {
     // Finish the local SignalR handshake so its retry loop doesn't mask a
     // display-triggered POST. The socket has no upstream connection.
     await page.routeWebSocket(/^ws:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
@@ -273,12 +273,21 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
         totalPages: 1,
         itemCountPerPage: 500,
       });
-    if (options.enabled && key === 'POST /bff/ws-ticket')
+    if ((options.enabled || options.syntheticFeed) && key === 'POST /bff/ws-ticket')
       return route.fulfill({ json: { ticket: 'dense-fixture' } });
     // A 30-minute feed exercises background polls the fixed-clock visual
     // fixture never needs. Give them real fixture replies. Repeated 404s
     // otherwise populate Chromium's console throughout the heap observation.
     if (options.syntheticFeed) {
+      // Only the legacy control autosaves its restored viewport. A failed
+      // save would leave it dirty and block the next simulated remote layout.
+      if (!options.enabled && key === 'PUT chart/layouts/' + layout.id) {
+        const body = req.postDataJSON();
+        if (body.expectedVersion !== layout.version || !body.state)
+          return route.fulfill({ status: 409 });
+        layout = { ...layout, state: body.state, version: layout.version + 1 };
+        return ok(layout);
+      }
       switch (key) {
         case 'GET instruments/EURUSD/session-state':
           return ok({

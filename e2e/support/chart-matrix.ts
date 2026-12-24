@@ -36,7 +36,11 @@ interface ChartPage {
   subscribedSymbols: Set<string>;
   realtime: { messages: { observers: unknown[] }; standing: Map<string, unknown> };
   scheduler: { jobs: Map<string, unknown> };
-  workspace: { refreshIfNewer(): Promise<void>; active(): { id: number | null } };
+  workspace: {
+    flush(): Promise<void>;
+    refreshIfNewer(): Promise<void>;
+    active(): { id: number | null };
+  };
   overlaySettings: ChartOverlaySettings;
   chooseFit(mode: FitMode): void;
   scaleMode: { set(mode: 'normal' | 'log' | 'percent' | 'indexed'): void };

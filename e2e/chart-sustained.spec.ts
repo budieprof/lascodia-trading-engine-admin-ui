@@ -23,23 +23,33 @@ async function snapshot(cdp: CDPSession, file: string) {
   }
 }
 
-for (const sustained of [false, true]) {
+for (const mode of ['smoke', 'sustained', 'control'] as const) {
+  const sustained = mode !== 'smoke';
+  const enabled = mode !== 'control';
   test(
-    sustained
-      ? 'readability sustained synthetic feed for 30 minutes'
-      : 'readability synthetic feed and layout smoke',
+    !enabled
+      ? 'readability flag-off control feed for 30 minutes'
+      : sustained
+        ? 'readability sustained synthetic feed for 30 minutes'
+        : 'readability synthetic feed and layout smoke',
     async ({ page, baseURL }, info) => {
       test.skip(
         sustained && process.env['CHART_SUSTAINED'] !== '1',
         'Run explicitly under the laptop lock',
       );
+      test.skip(!enabled && process.env['CHART_CONTROL'] !== '1', 'Optional flag-off comparison');
       const duration = sustained ? 30 * 60000 : 18000;
       test.setTimeout(duration + 90000);
-      const mock = await chartDenseEngine(page, baseURL!, { enabled: true, syntheticFeed: true });
+      const mock = await chartDenseEngine(page, baseURL!, { enabled, syntheticFeed: true });
       await page.goto('/chart-analysis');
-      await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD', {
-        timeout: 20000,
-      });
+      if (enabled) {
+        await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD', {
+          timeout: 20000,
+        });
+      } else {
+        await expect(page.locator('app-chart-host canvas').first()).toBeVisible({ timeout: 20000 });
+        await expect(page.getByTestId('exposure-strip')).toHaveCount(0);
+      }
       await expect.poll(() => mock.requests).toContain('GET paper-trading/executions/chart');
       const probe = await instrumentChart(page);
       const subscriptions = () =>
@@ -56,11 +66,19 @@ for (const sustained of [false, true]) {
         return usedSize;
       };
       const switchLayout = async (alternate: boolean) => {
+        // A normal legacy viewport save can still be pending during the
+        // back-to-back warmup. Finish it before changing the mock active ID.
+        if (!enabled) await probe.evaluate(({ chartPage }) => chartPage.workspace.flush());
         const id = mock.nextLayout(alternate);
         await probe.evaluate(({ chartPage }) => chartPage.workspace.refreshIfNewer());
         await expect
           .poll(() => probe.evaluate(({ chartPage }) => chartPage.workspace.active().id))
           .toBe(id);
+        if (!enabled) {
+          expect(await probe.evaluate(({ host }) => host.displayData())).toBeNull();
+          await expect.poll(() => probe.evaluate(({ host }) => host.markers().length)).toBe(120);
+          return;
+        }
         await expect
           .poll(() => probe.evaluate(({ host }) => host.displayData()?.fit))
           .toBe(alternate ? 'orders' : 'candles');
@@ -108,6 +126,7 @@ for (const sustained of [false, true]) {
             console.log(
               JSON.stringify({
                 elapsedMs: Math.round(performance.now() - started),
+                enabled,
                 cycles: i + 1,
                 ticks,
                 heap,
