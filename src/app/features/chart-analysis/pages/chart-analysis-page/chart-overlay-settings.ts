@@ -16,6 +16,7 @@ import {
   restoredOrderFlow,
   type OrderFlowSettings,
 } from '../../orderflow/orderflow.types';
+import type { StrategyFilter, StrategyScope } from '../../display/display-state';
 import type { ChartWorkspaceState } from '../../workspace/workspace-state';
 
 /** A layout's `overlays` block, as the page saves it. */
@@ -23,13 +24,7 @@ export type SavedOverlays = NonNullable<ChartWorkspaceState['overlays']>;
 
 /** An order-flow layer the overlays menu switches on and off. */
 export type OrderFlowLayer =
-  | 'heatmap'
-  | 'cvd'
-  | 'footprint'
-  | 'ribbon'
-  | 'fills'
-  | 'trades'
-  | 'cmeFlow';
+  'heatmap' | 'cvd' | 'footprint' | 'ribbon' | 'fills' | 'trades' | 'cmeFlow';
 
 /**
  * US02b: the chart's overlay settings that are saved with a layout — trade lines, analytical overlays and the volume
@@ -56,6 +51,33 @@ export class ChartOverlaySettings {
    * the layout.
    */
   readonly paperStrategyIds = signal<readonly number[]>([]);
+  readonly strategyScope = signal<StrategyScope | undefined>(undefined);
+  readonly strategyMode = computed(() => (this.paperStrategyIds().length ? 'selected' : 'all'));
+  readonly strategyFilter = computed<StrategyFilter>(() => {
+    const scope = this.strategyScope();
+    return { ids: [...this.paperStrategyIds()], ...(scope ? { scope: { ...scope } } : {}) };
+  });
+  /** One-step restore is session-only and never crosses a layout boundary. */
+  readonly previousStrategyFilter = signal<StrategyFilter | null>(null);
+
+  setStrategyFilter(next: StrategyFilter): void {
+    this.previousStrategyFilter.set(null);
+    this.paperStrategyIds.set([...new Set(next.ids)]);
+    this.strategyScope.set(next.scope ? { ...next.scope } : undefined);
+  }
+
+  isolateStrategy(id: number): void {
+    const previous = this.strategyFilter();
+    if (previous.ids.length === 1 && previous.ids[0] === id) return;
+    this.previousStrategyFilter.set(previous);
+    this.paperStrategyIds.set([id]);
+  }
+
+  restoreStrategyFilter(): void {
+    const previous = this.previousStrategyFilter();
+    if (previous) this.setStrategyFilter(previous);
+  }
+
   /**
    * Whether the trade lines widen the price scale's fit (CC-10). Off by default since 2026-11-29
    * (operator choice): an open trade's stop or target far from the candles in view — panning back
@@ -176,7 +198,7 @@ export class ChartOverlaySettings {
     this.minEventImpact.set(o.minEventImpact ?? 'Medium');
     this.showBlackout.set(o.showBlackout ?? true);
     this.showClosedTrades.set(o.showClosedTrades ?? false);
-    this.paperStrategyIds.set(parsePaperStrategyIds(o.paperStrategies ?? []));
+    this.setStrategyFilter({ ids: parsePaperStrategyIds(o.paperStrategies ?? []) });
     // Saved under a new key since the default flipped to off (2026-11-29): every layout until then
     // stored `fitTradeLines: true` only because it was the default, so the old key is not read.
     this.fitTradeLines.set(o.tradeLinesFit ?? false);

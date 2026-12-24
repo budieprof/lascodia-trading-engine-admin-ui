@@ -73,7 +73,32 @@
       >
         <app-chart-icon name="trades" [size]="28" /> Closed trades
       </button>
-      @if (overlays.showClosedTrades() || overlays.showPositions()) {
+      @if (strategyPicker(); as data) {
+        <button
+          class="tb-menu-item strategy-filter"
+          type="button"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="pickerOpen()"
+          (click)="pickerOpen.set(!pickerOpen())"
+          data-testid="strategy-filter"
+        >{{ data.chip || 'Filter strategy fills' }}</button>
+        @if (overlays.previousStrategyFilter()) {
+          <button class="tb-menu-item" type="button" (click)="overlays.restoreStrategyFilter()">
+            Restore previous filter
+          </button>
+        }
+        @if (pickerOpen()) {
+          <app-strategy-picker
+            [symbol]="data.symbol"
+            [candidates]="data.candidates"
+            [filter]="overlays.strategyFilter()"
+            (lookedUp)="strategyLookedUp.emit($event)"
+            (changeFilter)="overlays.setStrategyFilter($event)"
+            (isolate)="overlays.isolateStrategy($event)"
+            (dismiss)="pickerOpen.set(false)"
+          />
+        }
+      } @else if (overlays.showClosedTrades() || overlays.showPositions()) {
         <label
           class="tb-menu-field"
           title="Draw only these strategies' paper trades (ids, comma-separated); blank = every strategy's on this symbol"

@@ -226,3 +226,13 @@
     }
   }
 }
+
+.tb-menu-item.strategy-filter {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  height: auto;
+  max-width: min(300px, 82vw);
+  font-variant-numeric: tabular-nums;
+}

@@ -172,6 +172,7 @@ export class StrategyPickerComponent {
   readonly symbol = input.required<string>();
   readonly changeFilter = output<StrategyFilter>();
   readonly lookedUp = output<StrategyCandidate>();
+  readonly isolate = output<number>();
   readonly dismiss = output<void>();
 
   protected readonly query = signal('');
@@ -246,7 +247,7 @@ export class StrategyPickerComponent {
   }
 
   protected only(id: number): void {
-    this.changeFilter.emit({ ...this.filter(), ids: [id] });
+    this.isolate.emit(id);
     this.dismiss.emit();
   }
 

@@ -1,6 +1,16 @@
 import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { ChangeDetectionStrategy, Component, inject, input, model, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  output,
+} from '@angular/core';
+import { StrategyPickerComponent } from '../../display/strategy-filter/strategy-picker.component';
+import type { StrategyCandidate } from '../../display/strategy-filter/strategy-filter';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { LayerGroupsMenuComponent } from '../../overlays/layer-groups-menu.component';
 import type { MdSource } from '@core/realtime/marketdata.types';
@@ -33,6 +43,7 @@ export interface AutoAnalysisLayer {
     ModalA11yDirective,
     ChartIconComponent,
     LayerGroupsMenuComponent,
+    StrategyPickerComponent,
   ],
   templateUrl: './chart-overlays-menu.component.html',
   styleUrl: './chart-overlays-menu.component.scss',
@@ -51,6 +62,17 @@ export class ChartOverlaysMenuComponent {
 
   /** The menu is open (the page's toolbar menu is 'overlays'). */
   readonly open = input.required<boolean>();
+  /** Only the enabled chart supplies this, leaving the original text field intact elsewhere. */
+  readonly strategyPicker = input<{
+    symbol: string;
+    candidates: readonly StrategyCandidate[];
+    chip: string;
+  } | null>(null);
+  readonly strategyLookedUp = output<StrategyCandidate>();
+  protected readonly pickerOpen = linkedSignal({
+    source: this.open,
+    computation: () => false as boolean,
+  });
   readonly overlayCount = input.required<number>();
   readonly showVolume = model.required<boolean>();
   readonly sessionBreaks = model.required<boolean>();

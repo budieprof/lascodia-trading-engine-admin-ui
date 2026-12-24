@@ -25,6 +25,8 @@ function setup(allowed = true) {
   const changed = vi.fn();
   const dismissed = vi.fn();
   const lookedUp = vi.fn();
+  const isolated = vi.fn();
+  fixture.componentInstance.isolate.subscribe(isolated);
   fixture.componentInstance.changeFilter.subscribe(changed);
   fixture.componentInstance.dismiss.subscribe(dismissed);
   fixture.componentInstance.lookedUp.subscribe(lookedUp);
@@ -36,7 +38,7 @@ function setup(allowed = true) {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
   };
-  return { fixture, root, changed, dismissed, lookedUp, type, getById };
+  return { fixture, root, changed, dismissed, lookedUp, isolated, type, getById };
 }
 
 describe('strategy picker', () => {
@@ -49,13 +51,14 @@ describe('strategy picker', () => {
   });
 
   it('keeps hidden selections when adding to them and emits only a choice on isolate and clear', () => {
-    const { root, type, changed, dismissed, getById } = setup();
+    const { root, type, changed, dismissed, isolated, getById } = setup();
     expect(root.textContent).toContain('#9999 · not found or hidden');
     type('break');
     root.querySelector<HTMLInputElement>('.row input')!.click();
     expect(changed).toHaveBeenCalledWith({ ids: [9999, 1208] });
     root.querySelector<HTMLButtonElement>('.row button')!.click();
-    expect(changed).toHaveBeenLastCalledWith({ ids: [1208] });
+    expect(isolated).toHaveBeenCalledExactlyOnceWith(1208);
+    expect(changed).toHaveBeenCalledOnce();
     expect(dismissed).toHaveBeenCalledTimes(1);
     root.querySelector<HTMLButtonElement>('header button')!.click();
     expect(changed).toHaveBeenLastCalledWith({ ids: [] });
