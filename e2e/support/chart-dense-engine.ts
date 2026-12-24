@@ -136,6 +136,11 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   const requests: string[] = [];
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  // Chromium inherits the laptop's online status. Keep the offline warning
+  // visible on both builds so a network change cannot resize the price pane.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  });
   await page.clock.setFixedTime(new Date(DENSE_NOW));
   // Only local static GETs can leave Chromium. Install before signIn, whose routes
   // handle the entire mocked engine origin, including the session and sockets.

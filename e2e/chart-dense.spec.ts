@@ -46,6 +46,7 @@ test('dense chart baseline records flag-off labels, scale and pan time', async (
   await expect
     .poll(() => mock.requests.filter((r) => r === 'POST scripting/run').length)
     .toBeGreaterThanOrEqual(2);
+  await expect(page.getByText('You are offline. Some features may be unavailable.')).toBeVisible();
   await page.evaluate(async () => {
     await document.fonts.ready;
     // The shell fades in after route activation. Compare fully painted frames.
