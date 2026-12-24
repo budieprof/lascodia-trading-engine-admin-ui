@@ -635,7 +635,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   recorded"), `app-ri-pager`. Filters and the page live in the URL (`model/ri-url.ts`). The stop reopen event and the
   method registration take a reason (5–1000, `writeReasonProblem`) AND the typed REOPEN / REGISTER (engine gaps/ri stores it).
   **Engine gap closure (gaps/ri, 2026-12-23).** KPIs read the engine's `totals` (`types/ri-totals.types.ts`, `RiPage<T,
-TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the strip's as-of) — never count the rows shown,
+  TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the strip's as-of) — never count the rows shown,
   never use the browser's clock as an as-of; a missing `totals` (older engine) reads "not counted by the engine". View key
   `proposals` (`proposal.*`). By-id reads `proposals/{id}` / `imports/{id}` for `?proposal=` / `?candidate=` not on the page;
   `llm-invocations/{id}` on the agent run; `run-state` drives the shell's halt row. Link states: boundary checks
@@ -991,7 +991,7 @@ TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the s
   width) or `.live-chip` in a cell. Shots: `tools/visual-review/ux-shots/pi.ux-shots.spec.ts` (every PI route + dialog).
 - **PI gap closure (gaps/pi, engine contract `pi-gaps-contract.md`, 23 Dec 2026).** Every field is optional in the types
   (an older engine omits it and the page falls back as before — never a guess). Shell: `app-pi-pause-banner` (`GET
-pause-status`, portfolio.read; `rk-notice` + `rk-chip`, "Paused for this organisation / platform-wide since …" in UTC,
+  pause-status`, portfolio.read; `rk-notice` + `rk-chip`, "Paused for this organisation / platform-wide since …" in UTC,
   the engine's `note` and `readAtUtc`; re-read on `admin.paused|resumed`; a plain 404 shows nothing; portfolio.admin gets
   a link to Admin, never a control; `pauseBanner` in pi-logic). Lists are `PortfolioListPage` (`totals`, `model/pi-totals.ts`
   `totalOf` / `totalIn` / `filteredCaption`): decisions, applications, policies, commissions, proposals, comparisons (home
