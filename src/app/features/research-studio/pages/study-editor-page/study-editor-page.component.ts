@@ -1309,6 +1309,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   @HostListener('document:keydown', ['$event'])
   onKeydown(e: KeyboardEvent): void {
     if (!this.study() || e.defaultPrevented) return;
+    // Alt+G then a number typed at once: the list takes focus a tick after it opens, so digits typed before then (outside
+    // the list) still pick the tab instead of being lost.
+    if (
+      this.tabMenuOpen() &&
+      /^[0-9]$/.test(e.key) &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !(e.target instanceof Node && document.getElementById('rs-tab-menu')?.contains(e.target))
+    ) {
+      this.onTabMenuKey(e);
+      return;
+    }
     const typing = isTypingTarget(e.target);
     const action = matchShortcut(e, this.isMac, typing);
     if (!action) return;
@@ -2419,10 +2432,16 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   openTabMenu(): void {
+    // Digits typed in an earlier opening never prefix this one's (Alt+G, 1, 5 is tab 15 however fast it follows).
+    this.typedDigits = '';
+    this.typedAt = 0;
+    this.tabMenuPick.set(null);
     this.tabMenuOpen.set(true);
   }
 
   /** Keys inside the "All tabs" list: ↑ ↓ Home End move, a digit 1–9 (or 1 then 0–4 quickly) jumps, Enter opens. */
+  /** The tab number typed in the open list (it takes the list's initial focus when typed before the list rendered). */
+  readonly tabMenuPick = signal<number | null>(null);
   private typedDigits = '';
   private typedAt = 0;
   onTabMenuKey(e: KeyboardEvent): void {
@@ -2439,10 +2458,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       const now = Date.now();
       this.typedDigits = now - this.typedAt < 800 ? this.typedDigits + e.key : e.key;
       this.typedAt = now;
-      const n = Number(this.typedDigits);
-      // The menu is grouped; a digit still names the tab's number (12 = Deploy), not its place in the list.
-      const at2 = items.findIndex((it) => it.dataset['tabN'] === String(n));
-      if (at2 >= 0) next = at2;
+      // The menu is grouped; a digit still names the tab's number (12 = Deploy), not its place in the list. Typed digits
+      // that name no tab start over from this key (1, 2, then 5 quickly is tab 5, not "125").
+      const named = (d: string) =>
+        this.tabGroups.some((g) => g.items.some((t) => t.n === Number(d)));
+      if (!named(this.typedDigits) && this.typedDigits.length > 1) this.typedDigits = e.key;
+      if (named(this.typedDigits)) {
+        const n = Number(this.typedDigits);
+        // Typed before the list has rendered: it opens focused on that tab instead (its initial focus).
+        this.tabMenuPick.set(n);
+        const at2 = items.findIndex((it) => it.dataset['tabN'] === String(n));
+        if (at2 >= 0) next = at2;
+        else e.preventDefault();
+      }
     }
     if (next == null) return;
     e.preventDefault();

@@ -490,7 +490,9 @@
                   data-tab-menu-item
                   [attr.data-tab-n]="t.n"
                   [attr.aria-checked]="tab() === t.value"
-                  [attr.data-autofocus]="tab() === t.value ? '' : null"
+                  [attr.data-autofocus]="
+                    (tabMenuPick() === null ? tab() === t.value : tabMenuPick() === t.n) ? '' : null
+                  "
                   (click)="onTab(t.value, true)"
                 >
                   <span class="tabmenu__n">{{ t.n }}</span> {{ t.label }}
@@ -1754,10 +1756,11 @@
                 <!-- Follow-up (2026-12-23): the selected model in sub-tabs, not one long scroll. A tab mounts on first visit (each
                      examples page is a data-access event) and keeps its state while hidden; the decision inspector stays below. -->
                 <div class="trial-detail mt" id="rs-trial-detail" tabindex="-1">
-                  <h4 class="trial-detail__title">
-                    Model <code>{{ t.key }}</code>
-                  </h4>
+                  <!-- The model's name and its sub-tabs read as one block (the e2e finds the model by name in it). -->
                   <div data-testid="rs-model-links">
+                    <h4 class="trial-detail__title">
+                      Model <code>{{ t.key }}</code>
+                    </h4>
                     <rk-tab-list
                       [label]="'Model ' + t.key"
                       idPrefix="rs-trial-tab"

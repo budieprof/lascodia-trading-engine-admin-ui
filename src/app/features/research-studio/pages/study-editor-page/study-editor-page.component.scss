@@ -1065,3 +1065,13 @@ h4 {
 .rev-actions select {
   max-width: min(100%, 320px);
 }
+/* The revision picker's options carry the full revision note: a select is as wide as its longest option, so its label is
+   bounded instead (a long note never widens the page at 200 % zoom). */
+.rev-actions > label {
+  flex: 0 1 320px;
+  min-width: 0;
+  max-width: 100%;
+}
+.rev-actions > label select {
+  width: 100%;
+}

@@ -3331,6 +3331,7 @@ test.describe('review fixes (editor shell)', () => {
     await expect(help).toContainText('15. Target');
     await expect(help).toContainText('Go to any of the 15 tabs');
     await page.keyboard.press('Escape');
+    await expect(help).toBeHidden();
     await page.keyboard.press('Alt+g');
     await page.keyboard.press('1');
     await page.keyboard.press('5');
@@ -3458,7 +3459,8 @@ test.describe('review fixes (engine contracts)', () => {
     // No sort asked: the engine's search ranking (no sort key sent).
     expect(calls[0].searchParams.get('sortBy')).toBeNull();
     // Only the engine's keys are sortable columns.
-    await expect(table.locator('.ag-header-cell[col-id="pipSize"]')).not.toHaveClass(
+    // (The sortable columns come first; the next one, stored history, is not an engine key.)
+    await expect(table.locator('.ag-header-cell[col-id="history"]')).not.toHaveClass(
       /ag-header-cell-sortable/,
     );
     await expect(table.locator('.ag-header-cell[col-id="lastUpdate"]')).toHaveClass(
@@ -5725,7 +5727,12 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
     const bounds = page.getByTestId('rs-candidate-bounds');
     await expect(bounds.getByRole('row', { name: /momentum/ })).toContainText('pips');
     await expect(bounds.getByRole('row', { name: /rsi/ })).toContainText('unknown');
-    expect(engine.calls.some((c) => c.method === 'POST')).toBe(false);
+    // Nothing is written: the only POST is the editor's read-only draft check that runs on every open.
+    expect(
+      engine.calls
+        .filter((c) => c.method === 'POST' && c.path !== '/studies/7/validate')
+        .map((c) => c.path),
+    ).toEqual([]);
   });
 
   test('History: a ?revision= deep link opens the Table view with that revision chosen in the action row', async ({
