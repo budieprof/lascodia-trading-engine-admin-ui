@@ -2,6 +2,26 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · engine gaps E1–E6 answered (plan §5.2, revision 1)
+
+The engine built E1–E6 on `feat/chart-engine-gaps`. It ships as its own engine release, **which is not live yet**. Plan §5.2 now lists the answers. When your work reaches each item, adopt it as follows:
+
+- **REALTIME_EVENTS:** add `externalExposureChanged`, `orderCancelled`, `orderModified` and `positionUpdated` (`core/realtime`). Otherwise they never reach the page.
+  - `externalExposureChanged` triggers the external-exposure refresh. Keep the 15 s poll as the safety net.
+  - `orderCancelled`, `orderModified` and `positionUpdated` refresh the trade book. `positionUpdated` carries `kind: stops|price` and arrives at most once per second; one reload in flight is enough.
+- **E3:** `GET risk/exposure/symbol?symbol=&tradingAccountId=` (`risk.read`) may feed the strip's account summary.
+  - Without `risk.read`, the strip says so in words.
+  - A plain 404 means an older engine. Fall back to the client sum.
+- **E4:** `strategy/list` search is case-insensitive and matches ids. Drop the upper-case retry once the engine is live. Until then the retry is harmless; keep it or gate it.
+- **E5:** send `strategyIds` to `GET paper-trading/executions/chart` while isolating, and keep the client filter. An older engine ignores the parameter, so the result stays correct.
+  - The cursor-paged `/chart/page` may lift the 300-row cap. Keep the "capped" chip whenever the answer is still capped.
+- **E1:** external protection stays "not reported" while `protectionReported` is false. EA 8.47.321 comes later.
+- **Rules:**
+  - Every new read and event must degrade cleanly on today's engine: a 404 or unknown route is "not available on this engine", never an error state and never a blank.
+  - Mock both engines in specs: with the gap closed and without.
+  - **Do not make any READY increment depend on these without listing that in its READY file.** The operator ships nothing that needs them until the engine release is confirmed live.
+  - The reads stay GET. These events add no non-GET.
+
 ## 2026-12-24 · R0 shipped; main merged into this branch
 
 - **R0 is live in production:** main `1bbc8215`, releaseId `20261224-090210-1bbc8215`, `chart-readability` `{ "enabled": false }`. From now on, layouts written by any later build stay readable on every rollback target.

@@ -413,6 +413,17 @@ None blocks P0. Each is filed on the engine pending-items tracker when P0 starts
 | E8 | The laboratory's scanner route (AL-2) is not specified | — | P2 (C29) |
 | E9 | No laboratory link back to a chart viewport (saved definition → selection id) | — | P2 (C34) |
 
+**Engine status of E1–E6 (2026-12-24, plan revision 1).** These are built on engine branch `feat/chart-engine-gaps` and ship as their own engine release. Until that release is confirmed live, the console keeps every P0 workaround above as the working path. A console increment that depends on any of these may not ship before then.
+
+| Id | Engine answer |
+|---|---|
+| E1 | External SL/TP is reported once EA 8.47.321 rolls out (later). Until then `protectionReported` is false, and the console keeps "Protection not reported" |
+| E2 | Hub event `externalExposureChanged` (to `accounts.read` holders): `{tenantId, tradingAccountId, asOfMs, positionCount, grossLots, symbols, symbolsTruncated}`. It triggers a refresh; the 15 s poll stays as the safety net |
+| E3 | `GET risk/exposure/symbol?symbol=&tradingAccountId=` (`risk.read`): engine positions, working orders and external positions, with freshness and `protectionReported` |
+| E4 | `strategy/list` search is already case-insensitive and matches ids. The upper-case retry and id lookup can go |
+| E5 | `GET paper-trading/executions/chart` takes `strategyIds`, plus cursor-paged `GET paper-trading/executions/chart/page` |
+| E6 | Hub events `orderCancelled`, `orderModified`, `positionUpdated` (`kind: stops \| price`, throttled to 1/s) |
+
 ## 6. P0 in full
 
 ### 6.1 Workstreams and ownership
@@ -681,6 +692,7 @@ No decision is required; the plan runs on these until they are changed. The owne
 | Date | Decision | By |
 |---|---|---|
 | 2026-12-23 | Plan defaults D-CH1–D-CH20 adopted under the owner's delegation | Claude (delegated) |
+| 2026-12-24 | Revision 1: engine answers to E1–E6 recorded (§5.2). The console adopts them behind fallbacks, and nothing that depends on them ships before the engine release is live | Claude (operator) |
 
 ## 11. Risks
 
