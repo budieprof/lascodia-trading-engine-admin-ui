@@ -118,3 +118,111 @@ describe('ConfirmDialogComponent (template)', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 });
+
+// Tracker U2 (2026-12-24): a tall confirmation pushed Confirm below a 720 px screen. jsdom lays nothing out, so this
+// pins the structure and the rules that make the body the one scrolling part; e2e/confirm-dialog-scroll.spec.ts
+// checks the real layout in Chromium.
+describe('ConfirmDialogComponent (short screens)', () => {
+  const realResizeObserver = globalThis.ResizeObserver;
+  let resizeCallbacks: Array<() => void> = [];
+
+  afterEach(() => {
+    globalThis.ResizeObserver = realResizeObserver;
+    resizeCallbacks = [];
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  function render(fixtureSetup?: () => void) {
+    fixtureSetup?.();
+    const fixture = TestBed.createComponent(ConfirmDialogComponent);
+    fixture.componentRef.setInput('title', 'Post this reopening event?');
+    fixture.componentRef.setInput('message', 'A long explanation. '.repeat(40));
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    return { fixture, root: fixture.nativeElement as HTMLElement };
+  }
+
+  /** Every rule the component injected (emulated encapsulation adds attribute selectors). */
+  function styleText(): string {
+    return [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n');
+  }
+
+  function rule(selector: string): string {
+    const css = styleText();
+    const re = new RegExp(`\\.${selector}(\\[[^\\]]+\\])?\\s*\\{([^}]*)\\}`, 'g');
+    return [...css.matchAll(re)].map((m) => m[2]).join(';');
+  }
+
+  it('keeps the header and the actions outside the body, in order', () => {
+    const { root } = render();
+    const dialog = root.querySelector('[role="dialog"]')!;
+    expect([...dialog.children].map((c) => c.className)).toEqual([
+      'dialog-header',
+      'dialog-body',
+      'dialog-actions',
+    ]);
+    expect(dialog.querySelector('.dialog-body .dialog-actions')).toBeNull();
+    expect(dialog.querySelector('.dialog-body h3')).toBeNull();
+  });
+
+  it('bounds the dialog to the overlay and lets only the body scroll', () => {
+    render();
+    expect(rule('overlay')).toMatch(/padding:/);
+    const dialog = rule('dialog');
+    expect(dialog).toMatch(/max-height:\s*100%/);
+    expect(dialog).toMatch(/display:\s*flex/);
+    expect(dialog).toMatch(/flex-direction:\s*column/);
+    const body = rule('dialog-body');
+    expect(body).toMatch(/overflow-y:\s*auto/);
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(styleText()).toMatch(/\.dialog-actions[^{]*\{[^}]*flex:\s*none/);
+  });
+
+  it('keeps the initial focus on the safe button', async () => {
+    const { root } = render();
+    const cancel = root.querySelector<HTMLButtonElement>('.dialog-actions .btn-secondary')!;
+    expect(cancel.hasAttribute('data-autofocus')).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(cancel));
+  });
+
+  it('gives an overflowing body a Tab stop, and a short one none', () => {
+    const { fixture, root } = render(() => {
+      globalThis.ResizeObserver = class {
+        constructor(private readonly cb: ResizeObserverCallback) {
+          resizeCallbacks.push(() => this.cb([], this as unknown as ResizeObserver));
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof ResizeObserver;
+    });
+    const body = root.querySelector<HTMLElement>('.dialog-body')!;
+    expect(body.hasAttribute('tabindex')).toBe(false);
+
+    let scrollHeight = 900;
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+    Object.defineProperty(body, 'clientHeight', { configurable: true, get: () => 400 });
+    resizeCallbacks.forEach((cb) => cb());
+    fixture.detectChanges();
+    expect(body.getAttribute('tabindex')).toBe('0');
+
+    scrollHeight = 400;
+    resizeCallbacks.forEach((cb) => cb());
+    fixture.detectChanges();
+    expect(body.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('returns focus to the trigger when it closes', async () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Post event';
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const { fixture, root } = render();
+    const cancel = root.querySelector<HTMLButtonElement>('.btn-secondary')!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(cancel));
+    fixture.componentRef.setInput('open', false);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+  });
+});
