@@ -1,0 +1,231 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import type { Rect } from '../mark-model';
+import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-model';
+
+/** The passive preview must not move focus on pointer hover. Clicking a mark
+ * or pressing Enter opens the same content in the non-modal dialog. */
+@Component({
+  selector: 'app-mark-inspector',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ModalA11yDirective, NgTemplateOutlet],
+  host: {
+    '[style.left.px]': 'box().x',
+    '[style.top.px]': 'box().y',
+    '[style.width.px]': 'box().width',
+    '[style.max-height.px]': 'box().height',
+    '[class.preview]': '!pinned()',
+    '(pointerdown)': '$event.stopPropagation()',
+    '(pointermove)': '$event.stopPropagation()',
+    '(pointerup)': '$event.stopPropagation()',
+    '(mousedown)': '$event.stopPropagation()',
+    '(mouseup)': '$event.stopPropagation()',
+    '(touchstart)': '$event.stopPropagation()',
+    '(touchend)': '$event.stopPropagation()',
+    '(click)': '$event.stopPropagation()',
+    '(dblclick)': '$event.stopPropagation()',
+    '(wheel)': '$event.stopPropagation()',
+    '(contextmenu)': '$event.stopPropagation()',
+  },
+  template: `
+    @if (pinned()) {
+      <section
+        role="dialog"
+        aria-label="Chart mark details"
+        appModalA11y
+        [appModalA11yTrap]="false"
+        (dismiss)="dismiss.emit()"
+      >
+        <header>
+          <strong>{{ page().total === 1 ? 'Mark details' : page().total + ' marks' }}</strong>
+          <button type="button" class="btn btn-sm" data-autofocus (click)="dismiss.emit()">
+            Close
+          </button>
+        </header>
+        <ng-container *ngTemplateOutlet="details" />
+        @if (page().lastPage) {
+          <nav aria-label="Cluster pages">
+            <span aria-live="polite"
+              >{{ page().start + 1 }}–{{ page().start + page().rows.length }} of
+              {{ page().total }}</span
+            >
+            @if (page().index > 0) {
+              <button type="button" class="btn btn-sm" (click)="changePage.emit(page().index - 1)">
+                Previous
+              </button>
+            }
+            @if (page().index < page().lastPage) {
+              <button type="button" class="btn btn-sm" (click)="changePage.emit(page().index + 1)">
+                {{ page().index === 0 ? 'Show all ' + page().total : 'Next' }}
+              </button>
+            }
+          </nav>
+        }
+        <span role="status">{{ notice() }}</span>
+      </section>
+    } @else {
+      <section role="tooltip">
+        @if (page().total > 1) {
+          <strong>{{ page().total }} marks · select to inspect</strong>
+        }
+        <ng-container *ngTemplateOutlet="details" />
+      </section>
+    }
+    <ng-template #details>
+      @for (row of pinned() ? page().rows : page().rows.slice(0, 1); track row.id) {
+        <article>
+          <header>
+            <strong>{{ row.badge }}</strong>
+            @if (pinned() && page().total > 1) {
+              <button type="button" class="btn btn-sm" (click)="focusMark.emit(row.id)">
+                Focus #{{ row.recordId }}
+              </button>
+            } @else {
+              <span>#{{ row.recordId }}</span>
+            }
+          </header>
+          <div>{{ row.summary }}</div>
+          <dl>
+            @for (field of row.fields; track field.name) {
+              <dt>{{ field.name }}</dt>
+              <dd>
+                {{
+                  field.name === 'Strategy' && !canReadStrategies()
+                    ? 'Hidden · needs strategies.read'
+                    : field.value
+                }}
+              </dd>
+            }
+          </dl>
+          @if (pinned()) {
+            <footer>
+              @if (row.strategyId !== undefined && canReadStrategies()) {
+                <button type="button" class="btn btn-sm" (click)="isolate.emit(row.strategyId)">
+                  Only this strategy
+                </button>
+              }
+              @if (filtered()) {
+                <button type="button" class="btn btn-sm" (click)="showAll.emit()">Show all</button>
+              }
+              @if (row.tester; as tester) {
+                <button type="button" class="btn btn-sm" (click)="tradeDetail.emit(tester)">
+                  Open in trade detail
+                </button>
+              }
+              <button type="button" class="btn btn-sm" (click)="copy(row)">Copy ID</button>
+            </footer>
+          }
+        </article>
+      } @empty {
+        <span role="status">This mark is no longer in view.</span>
+      }
+    </ng-template>
+  `,
+  styles: [
+    `
+      :host {
+        position: absolute;
+        display: block;
+        z-index: 6;
+        box-sizing: border-box;
+        overflow: auto;
+        overscroll-behavior: contain;
+        overflow-wrap: anywhere;
+        color: var(--text-primary);
+        font: 12px/1.45 var(--font-family);
+        font-variant-numeric: tabular-nums;
+        background: var(--rk-surface);
+        border: 1px solid var(--rk-hairline-strong);
+        border-radius: 8px;
+      }
+      :host(.preview) {
+        pointer-events: none;
+      }
+      section > header,
+      nav {
+        position: sticky;
+        background: var(--rk-surface-sunken);
+        padding: 5px 10px;
+      }
+      section > header {
+        top: 0;
+      }
+      nav {
+        bottom: 0;
+      }
+      article,
+      [role='status']:not(:empty) {
+        display: block;
+        padding: 8px 10px;
+      }
+      article + article {
+        border-top: 1px solid var(--rk-hairline);
+      }
+      header,
+      nav,
+      footer {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      header,
+      nav {
+        justify-content: space-between;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+        gap: 3px 6px;
+        margin: 6px 0;
+      }
+      dt {
+        color: var(--text-secondary);
+      }
+      dd {
+        margin: 0;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--rk-focus);
+        outline-offset: 1px;
+      }
+    `,
+  ],
+})
+export class MarkInspectorComponent {
+  private readonly auth = inject(AuthService);
+  protected readonly canReadStrategies = computed(() =>
+    this.auth.hasPermission(Permission.StrategiesRead),
+  );
+  readonly box = input.required<Rect>();
+  readonly page = input.required<InspectorPage>();
+  readonly pinned = input(false);
+  readonly filtered = input(false);
+  readonly dismiss = output<void>();
+  readonly focusMark = output<string>();
+  readonly changePage = output<number>();
+  readonly isolate = output<number>();
+  readonly showAll = output<void>();
+  readonly tradeDetail = output<NonNullable<InspectorRecord['tester']>>();
+  protected readonly notice = signal('');
+
+  protected async copy(row: InspectorRow): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(row.recordId);
+      this.notice.set('Copied ID ' + row.recordId);
+    } catch {
+      this.notice.set('Copy unavailable. ID ' + row.recordId);
+    }
+  }
+}

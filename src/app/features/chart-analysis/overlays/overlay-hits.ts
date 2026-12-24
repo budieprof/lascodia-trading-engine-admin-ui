@@ -1,3 +1,8 @@
+import type { EdgeHit } from '../display/edge-indicators-primitive';
+import type { Rect } from '../display/mark-model';
+import type { MarkHit } from '../display/trade-marks-primitive';
+import { TRADE_GRAB_TOLERANCE_PX } from '../trading/trade-lines';
+import type { LineHit } from './overlay-renderer';
 import type { ProvenanceFacts, ProvenanceKey } from './provenance';
 
 /**
@@ -57,7 +62,11 @@ export const LINE_TOLERANCE = 4;
 /** How far a right-click may be from a level's line and still mean it. */
 export const LEVEL_TOLERANCE = 6;
 
-function inside(r: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number): boolean {
+function inside(
+  r: { x0: number; y0: number; x1: number; y1: number },
+  x: number,
+  y: number,
+): boolean {
   return (
     x >= Math.min(r.x0, r.x1) &&
     x <= Math.max(r.x0, r.x1) &&
@@ -89,9 +98,7 @@ export class HitRegistry {
   }
 
   add(region: HitRegion): void {
-    if (
-      [region.x0, region.y0, region.x1, region.y1].every((v) => Number.isFinite(v))
-    )
+    if ([region.x0, region.y0, region.x1, region.y1].every((v) => Number.isFinite(v)))
       this.regions.push(region);
   }
 
@@ -141,4 +148,43 @@ export class HitRegistry {
     }
     return best;
   }
+}
+
+/** These regions have no alert, drawing or order action. Keep them distinct
+ * from derived study levels, even when the same pixel intersects both. */
+export type DisplayHitRegion = MarkHit | EdgeHit | (LineHit & { type: 'exposure' });
+
+export interface DisplayHits {
+  readonly marks: readonly MarkHit[];
+  readonly edges: readonly EdgeHit[];
+  readonly lines: readonly LineHit[];
+}
+
+function contains(box: Rect, x: number, y: number): boolean {
+  return x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height;
+}
+
+/** Pane coordinates only. Check this *before* the order-line pointer listener.
+ * Read-only lines must win against a coincident actionable level across the
+ * whole grab band, even when their own label is elsewhere or in overflow. */
+export function displayHitAt(hits: DisplayHits, x: number, y: number): DisplayHitRegion | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  for (const edge of hits.edges) if (contains(edge, x, y)) return edge;
+  for (const mark of hits.marks) if (contains(mark, x, y)) return mark;
+  let nearest: LineHit | undefined;
+  let distance = TRADE_GRAB_TOLERANCE_PX + 1e-9;
+  for (const line of hits.lines) {
+    if (line.line.source !== 'external') continue;
+    if (line.box && contains(line.box, x, y)) return { type: 'exposure', ...line };
+    const d = Math.abs(y - line.y);
+    if (d <= distance) {
+      nearest = line;
+      distance = d;
+    }
+  }
+  if (nearest) return { type: 'exposure', ...nearest };
+  for (const line of hits.lines) {
+    if (line.box && contains(line.box, x, y)) return { type: 'exposure', ...line };
+  }
+  return null;
 }

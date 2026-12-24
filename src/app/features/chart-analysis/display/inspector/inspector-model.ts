@@ -1,0 +1,226 @@
+import type { DisplayHitRegion, DisplayHits } from '../../overlays/overlay-hits';
+import { timezoneOffsetMinutes } from '../../workspace/layout-store.service';
+import type { DisplayMark, Obstacle, Rect } from '../mark-model';
+import type { ExternalEntry } from '../exposure/exposure-model';
+import type { Pane } from '../placement/placement';
+
+export interface RecordedFill {
+  readonly timeMs: number | null;
+  readonly price: number | null;
+}
+
+/** Lookup by leg id, never by price or rounded bar time. Only recorded values
+ * belong here. No current exchange rate or inferred external stop is used. */
+export interface InspectorRecord {
+  readonly mark: DisplayMark;
+  readonly entry?: RecordedFill;
+  readonly exit?: RecordedFill;
+  readonly pips?: number;
+  readonly pnl?: number;
+  readonly currency?: string;
+  readonly reason?: string;
+  readonly tester?: { readonly scriptKey: string; readonly tradeIndex: number };
+}
+
+export interface InspectorContext {
+  readonly zone: string;
+  readonly nowMs: number;
+  readonly strategiesReadable: boolean;
+  /** Exclusive end of the observable bar, matching DisplayFrame. */
+  readonly cutMs?: number;
+}
+
+export interface InspectorRow {
+  readonly id: string;
+  readonly recordId: string;
+  readonly badge: string;
+  readonly summary: string;
+  readonly fields: readonly { name: string; value: string }[];
+  readonly strategyId?: number;
+  readonly tester?: InspectorRecord['tester'];
+}
+
+export const INSPECTOR_PAGE_SIZE = 50;
+export interface InspectorPage {
+  readonly total: number;
+  readonly start: number;
+  readonly index: number;
+  readonly lastPage: number;
+  readonly rows: readonly InspectorRow[];
+}
+const BADGE = {
+  account: 'Account',
+  external: 'External',
+  paper: 'Paper',
+  closed: 'Closed',
+  timeline: 'Timeline',
+  replay: 'Replay',
+  events: 'Event',
+};
+
+function when(ms: number | null, zone: string): string {
+  if (ms === null || !Number.isFinite(new Date(ms).getTime())) return 'time unknown';
+  const stamp = (time: number) => new Date(time).toISOString().replace('T', ' ').slice(0, -1);
+  const utc = stamp(ms) + ' UTC';
+  if (zone === 'UTC') return utc;
+  return utc + ' · ' + stamp(ms + timezoneOffsetMinutes(zone, ms) * 60_000) + ' ' + zone;
+}
+
+function fillText(fill: RecordedFill, zone: string): string {
+  return (
+    (Number.isFinite(fill.price) ? String(fill.price) : 'price unknown') +
+    ' · ' +
+    when(fill.timeMs, zone)
+  );
+}
+
+function visible(fill: RecordedFill | undefined, cutMs?: number): fill is RecordedFill {
+  return !!fill && (cutMs === undefined || (fill.timeMs !== null && fill.timeMs < cutMs));
+}
+
+function inspectorRow(record: InspectorRecord, context: InspectorContext): InspectorRow {
+  const { mark, pips, pnl, currency, reason } = record;
+  const { zone, cutMs, strategiesReadable } = context;
+  const fields: { name: string; value: string }[] = [];
+  const strategyId = strategiesReadable ? mark.strategyId : undefined;
+  if (mark.strategyId != null || mark.strategyName) {
+    fields.push({
+      name: 'Strategy',
+      value: strategiesReadable
+        ? [
+            strategyId == null ? 'ID unknown' : '#' + strategyId,
+            mark.strategyName || 'name unknown',
+          ].join(' · ')
+        : 'Hidden · needs strategies.read',
+    });
+  }
+  const quantity = Number.isFinite(mark.quantity)
+    ? mark.quantity + ' ' + (mark.quantityUnit || 'unit unknown')
+    : 'quantity unknown';
+  const summary =
+    mark.symbol + ' · ' + (mark.side || 'side unknown') + ' ' + quantity + ' · ' + mark.kind;
+  const anchor = { price: mark.price, timeMs: mark.timeMs };
+  const entry = record.entry ?? (mark.kind === 'entry' ? anchor : undefined);
+  const exit = record.exit ?? (mark.kind === 'exit' ? anchor : undefined);
+  if (mark.kind !== 'entry' && mark.kind !== 'exit')
+    fields.push({ name: 'Level', value: fillText(anchor, zone) });
+  if (visible(entry, cutMs)) fields.push({ name: 'Entry', value: fillText(entry, zone) });
+  const canSeeExit = visible(exit, cutMs);
+  if (canSeeExit) fields.push({ name: 'Exit', value: fillText(exit, zone) });
+  if (canSeeExit || cutMs === undefined) {
+    const outcome = [];
+    if (Number.isFinite(pips)) outcome.push(pips + ' pips');
+    if (Number.isFinite(pnl) && currency) outcome.push(pnl + ' ' + currency);
+    if (outcome.length) fields.push({ name: 'Outcome', value: outcome.join(' · ') });
+    if (reason) fields.push({ name: 'Exit reason', value: reason });
+  }
+  return {
+    id: mark.id,
+    recordId: String(mark.recordId),
+    summary,
+    fields,
+    badge:
+      mark.source === mark.sourceClass
+        ? BADGE[mark.source]
+        : [BADGE[mark.source], mark.sourceClass].filter(Boolean).join(' · '),
+    strategyId,
+    tester: canSeeExit || cutMs === undefined ? record.tester : undefined,
+  };
+}
+
+export function inspectorPage(
+  ids: readonly string[],
+  records: ReadonlyMap<string, InspectorRecord>,
+  context: InspectorContext,
+  page = 0,
+): InspectorPage {
+  const ordered: InspectorRecord[] = [];
+  for (const id of new Set(ids)) {
+    const row = records.get(id);
+    if (row && (context.cutMs === undefined || row.mark.timeMs < context.cutMs)) ordered.push(row);
+  }
+  ordered.sort(
+    (a, b) =>
+      a.mark.timeMs - b.mark.timeMs || (a.mark.id < b.mark.id ? -1 : a.mark.id > b.mark.id ? 1 : 0),
+  );
+  const total = ordered.length;
+  const lastPage = Math.max(0, Math.ceil(total / INSPECTOR_PAGE_SIZE) - 1);
+  const index = Math.min(lastPage, Math.max(0, Math.floor(page)));
+  const start = index * INSPECTOR_PAGE_SIZE;
+  const rows = ordered
+    .slice(start, start + INSPECTOR_PAGE_SIZE)
+    .map((r) => inspectorRow(r, context));
+  return { total, start, index, lastPage, rows };
+}
+
+/** The snapshot has an observation time, not an execution time. */
+export function externalInspectorRow(
+  entry: ExternalEntry,
+  context: InspectorContext,
+): InspectorRow | null {
+  const { position, accountId, asOfMs } = entry;
+  if (context.cutMs !== undefined && !(asOfMs < context.cutMs)) return null;
+  const age = Math.floor((context.nowMs - asOfMs) / 1000);
+  const ageText = Number.isFinite(age) && age >= 0 ? age + ' s ago' : 'age unknown';
+  return {
+    id: 'external:' + accountId + ':' + position.ticket,
+    recordId: String(position.ticket),
+    badge: 'External · not engine-managed',
+    summary:
+      position.symbol + ' · ' + (position.side || 'side unknown') + ' ' + position.volume + ' lots',
+    fields: [
+      { name: 'Account', value: String(accountId) },
+      { name: 'Ticket', value: String(position.ticket) },
+      { name: 'Magic', value: String(position.magic) },
+      { name: 'Entry', value: String(position.entryPrice) },
+      { name: 'Protection', value: 'Not reported' },
+      {
+        name: 'Snapshot',
+        value: when(asOfMs, context.zone) + ' · ' + ageText + (entry.stale ? ' · stale' : ''),
+      },
+    ],
+  };
+}
+
+export function navigationTargets(hits: DisplayHits) {
+  const targets: { id: string; timeMs: number; region: DisplayHitRegion }[] = [];
+  for (const hit of hits.marks) {
+    const { id, timeMs } = hit.cluster.primary.mark;
+    targets.push({ id, timeMs, region: hit });
+  }
+  for (const hit of hits.lines) {
+    if (!hit.line.overlayId) continue;
+    targets.push({
+      id: hit.line.overlayId,
+      timeMs: hit.line.timeMs ?? hit.line.external?.asOfMs ?? 0,
+      region: { type: 'exposure', ...hit },
+    });
+  }
+  for (const hit of hits.edges) {
+    const { id, timeMs } = hit.indicator;
+    targets.push({ id, timeMs, region: hit });
+  }
+  return targets.sort((a, b) => a.timeMs - b.timeMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Reserve the full wick, not just the projected mark. The host can set
+ * max-height / max-width from this box and scroll within it. */
+export function inspectorBox(pane: Pane, candle: Rect, desired: Pane): Obstacle | null {
+  const gap = 8;
+  const left = Math.min(pane.width, Math.max(0, candle.x - gap));
+  const right = Math.min(pane.width, Math.max(0, pane.width - candle.x - candle.width - gap));
+  const above = Math.min(pane.height, Math.max(0, candle.y - gap));
+  const below = Math.min(pane.height, Math.max(0, pane.height - candle.y - candle.height - gap));
+  const w = Math.min(pane.width, desired.width);
+  const h = Math.min(pane.height, desired.height);
+  const y = Math.max(0, Math.min(candle.y, pane.height - h));
+  const x = Math.max(0, Math.min(candle.x - w / 2, pane.width - w));
+  const options = [
+    { x: pane.width - right, y, width: Math.min(right, w), height: h },
+    { x: left - Math.min(left, w), y, width: Math.min(left, w), height: h },
+    { x, y: pane.height - below, width: w, height: Math.min(h, below) },
+    { x, y: above - Math.min(above, h), width: w, height: Math.min(h, above) },
+  ];
+  const best = options.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  return best.width > 0 && best.height > 0 ? { kind: 'inspector', ...best } : null;
+}
