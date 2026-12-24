@@ -1,6 +1,7 @@
 import { closeSync, openSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type CDPSession, type Request } from '@playwright/test';
+import { emptyControl } from './support/chart-empty-control';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import { instrumentChart, type Probe } from './support/chart-matrix';
 
@@ -93,21 +94,41 @@ for (const enabled of [false, true]) {
   );
 }
 
-for (const mode of ['smoke', 'sustained', 'control'] as const) {
-  const sustained = mode !== 'smoke';
-  const enabled = mode !== 'control';
+for (const mode of [
+  'smoke',
+  'sustained',
+  'control',
+  'rotate-on',
+  'rotate-off',
+  'rotate-smoke-on',
+  'rotate-smoke-off',
+] as const) {
+  const rotating = mode.startsWith('rotate-');
+  const sustained = !mode.includes('smoke');
+  const enabled = mode !== 'control' && !mode.endsWith('-off');
   test(
-    !enabled
-      ? 'readability flag-off control feed for 30 minutes'
-      : sustained
-        ? 'readability sustained synthetic feed for 30 minutes'
-        : 'readability synthetic feed and layout smoke',
+    rotating
+      ? 'readability rotating scripts flag ' +
+          (enabled ? 'on' : 'off') +
+          (sustained ? ' for 30 minutes' : ' smoke')
+      : !enabled
+        ? 'readability flag-off control feed for 30 minutes'
+        : sustained
+          ? 'readability sustained synthetic feed for 30 minutes'
+          : 'readability synthetic feed and layout smoke',
     async ({ page, baseURL }, info) => {
       test.skip(
         sustained && process.env['CHART_SUSTAINED'] !== '1',
         'Run explicitly under the laptop lock',
       );
-      test.skip(!enabled && process.env['CHART_CONTROL'] !== '1', 'Optional flag-off comparison');
+      test.skip(
+        rotating && sustained && process.env['CHART_ROTATING'] !== '1',
+        'Run rotation separately',
+      );
+      test.skip(
+        sustained && !enabled && process.env['CHART_CONTROL'] !== '1',
+        'Optional flag-off comparison',
+      );
       const diagnostics = sustained && process.env['CHART_HEAP_DIAGNOSTICS'] === '1';
       const pending = new Set<Request>();
       page.on('request', (r) => pending.add(r));
@@ -144,15 +165,44 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
           pending: [...pending].map((r) => r.method() + ' ' + new URL(r.url()).pathname),
         };
       };
+      let nextKey = 103;
       const switchLayout = async (alternate: boolean) => {
         // A normal legacy viewport save can still be pending during the
         // back-to-back warmup. Finish it before changing the mock active ID.
         if (!enabled) await probe.evaluate(({ chartPage }) => chartPage.workspace.flush());
-        const id = mock.nextLayout(alternate);
+        const resolution = alternate ? '15' : '60';
+        const first = nextKey;
+        const id = rotating
+          ? mock.nextLayout(alternate, first, resolution)
+          : mock.nextLayout(alternate);
         await probe.evaluate(({ chartPage }) => chartPage.workspace.refreshIfNewer());
         await expect
           .poll(() => probe.evaluate(({ chartPage }) => chartPage.workspace.active().id))
           .toBe(id);
+        if (rotating) {
+          nextKey += 2;
+          const keys = ['mine:' + first, 'mine:' + (first + 1)];
+          await expect
+            .poll(() =>
+              probe.evaluate(({ chartPage, host }) => ({
+                resolution: chartPage.resolution(),
+                bars: chartPage.barsFor()?.resolution,
+                runs: chartPage
+                  .scriptRuns()
+                  .map((r) => r.item.key + '/' + r.resolution)
+                  .sort(),
+                forming: [...chartPage.engine.formingByKey.keys()].sort(),
+                layers: host.scriptLayers.list().length,
+              })),
+            )
+            .toEqual({
+              resolution,
+              bars: resolution,
+              runs: keys.map((key) => key + '/' + resolution),
+              forming: keys,
+              layers: 2,
+            });
+        }
         if (!enabled) {
           expect(await probe.evaluate(({ host }) => host.displayData())).toBeNull();
           await expect.poll(() => probe.evaluate(({ host }) => host.markers().length)).toBe(120);
@@ -188,6 +238,15 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
           pollFailures.add(response.status() + ' ' + new URL(response.url()).pathname);
       });
       const started = performance.now();
+      // Only timing and API kind, never request contents. The empty-route
+      // profiler control replays this cadence with local GETs.
+      const traffic: [number, string][] = [];
+      if (rotating)
+        page.on('request', (r) => {
+          const kind = r.resourceType();
+          if (kind === 'xhr' || kind === 'fetch')
+            traffic.push([Math.round(performance.now() - started), kind]);
+        });
       const samples: number[] = [];
       let ticks = 0;
       const feed = setInterval(() => mock.pushQuote(1.14856 + ((++ticks % 7) - 3) * 0.00001), 1000);
@@ -210,6 +269,7 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
                 elapsedMs: Math.round(performance.now() - started),
                 enabled,
                 cycles: i + 1,
+                ...(rotating ? { lastKey: nextKey - 1, requests: traffic.length } : {}),
                 ticks,
                 heap,
                 usage,
@@ -226,6 +286,8 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
         }
       } finally {
         clearInterval(feed);
+        if (rotating)
+          writeFileSync(info.outputPath('traffic.json'), JSON.stringify({ duration, traffic }));
       }
       await verifyQuote(1.14863);
       const elapsed = performance.now() - started;
@@ -248,6 +310,86 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
           'Monotonic retained heap growth',
         ).toBe(false);
       expect([...pollFailures], 'Mock poll failures during heap observation').toEqual([]);
+    },
+  );
+}
+
+// A separate attribution experiment. Its measurements never adjust chart samples.
+for (const sustained of [false, true]) {
+  test(
+    'readability empty profiler control ' + (sustained ? 'for 30 minutes' : 'smoke'),
+    async ({ page, baseURL }, info) => {
+      const file = process.env['CHART_EMPTY_TRACE'];
+      test.skip(
+        !file || (sustained && process.env['CHART_SUSTAINED'] !== '1'),
+        'Needs a rotating-run traffic.json',
+      );
+      const duration = sustained ? 30 * 60000 : 18000;
+      test.setTimeout(duration + 90000);
+      const { mock, driver, switchLayout, requests, quote } = await emptyControl(
+        page,
+        baseURL!,
+        file!,
+        duration,
+      );
+      const cdp = await page.context().newCDPSession(page);
+      const collect = async () => {
+        await cdp.send('HeapProfiler.collectGarbage');
+        return cdp.send('Runtime.getHeapUsage');
+      };
+      await quote(1.14857);
+      await page.waitForTimeout(2500);
+      await switchLayout(true);
+      await switchLayout(false);
+      console.log(JSON.stringify({ warmup: await collect() }));
+      const started = performance.now();
+      await driver.evaluate((d) => d.start());
+      const samples: number[] = [];
+      let ticks = 0;
+      const feed = setInterval(() => mock.pushQuote(1.14856 + ((++ticks % 7) - 3) * 0.00001), 1000);
+      const until = async (ms: number) =>
+        page.waitForTimeout(Math.max(0, started + ms - performance.now()));
+      try {
+        const cycles = sustained ? 30 : 3;
+        const period = duration / cycles;
+        for (let i = 0; i < cycles; i++) {
+          await switchLayout(true);
+          await until((i + 0.5) * period);
+          await switchLayout(false);
+          await until((i + 1) * period);
+          if ((i + 1) % (cycles / 3) === 0) {
+            const usage = await collect();
+            samples.push(usage.usedSize);
+            console.log(
+              JSON.stringify({
+                elapsedMs: Math.round(performance.now() - started),
+                cycles: i + 1,
+                ticks,
+                heap: usage.usedSize,
+                usage,
+                dom: await cdp.send('Memory.getDOMCounters'),
+                requests: requests(),
+                replay: await driver.evaluate((d) => d.status()),
+              }),
+            );
+            if (sustained)
+              await snapshot(cdp, info.outputPath('heap-' + samples.length + '.heapsnapshot'));
+          }
+        }
+      } finally {
+        clearInterval(feed);
+      }
+      await quote(1.14863);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(duration);
+      expect(mock.errors).toEqual([]);
+      const status = await driver.evaluate((d) => d.status());
+      await expect.poll(requests).toBe(status.total);
+      expect(status.errors).toBe(0);
+      if (sustained)
+        expect(
+          samples[0] < samples[1] && samples[1] < samples[2],
+          'Monotonic retained heap growth on empty route',
+        ).toBe(false);
     },
   );
 }

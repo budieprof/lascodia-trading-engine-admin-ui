@@ -4,7 +4,7 @@
 
 ## Done
 
-- The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The script cleanup is still local.
+- The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The operator accepted the script cleanup through `94339e42` for a separate release.
 
 - Read the console guide, implementation plan, roadmap and research UI kit. Installed the locked dependencies offline through the heavy-job wrapper.
 - WS-K defines the mark, placement, obstacle and sparse display contracts. The `chart-readability` flag is off.
@@ -218,8 +218,14 @@ Both `chart-sustained.spec.ts` cases failed the unchanged heap assertion (**0/2 
 
 [Script lifecycle fix ready for review](READY-heap-fix.md) covers only the confirmed retired-key and session cleanup. **CH-0.sustained remains open.** The ordinary measurement still grows. No display feature has been added on top of the cleanup.
 
+### Separating causes of retained heap
+
+- Interpreter diagnostic only, `tmp/heap-off-interpreter.log`. Wrapped Chromium with `--js-flags=--jitless`, same mocked flag-off fixed-key feed for 30 minutes, no snapshots. One case passed with 1,796 ticks and 30 cycles. GC samples at minutes 10, 20 and 30 were 38,424,276 → 37,374,548 → 38,376,300 bytes (−47,976 bytes). This changes V8 execution and provides no passing evidence for standard Chromium.
+- In progress per operator review of `94339e42` — the rotating feed restores two fresh keys on each switch and alternates H1 with synthetic M15. A separate empty-route control replays only request timings and transport kinds as mocked GETs with the same quote cadence. Offline `chart-heap.test.mjs` passed 3/3, including a population that grows across disjoint object IDs. Targeted ESLint passed.
+- Wrapped `chart-sustained.spec.ts` short cases passed 6/6 in `tmp/heap-rotate-check.log` after the rotating mock answered the drawings read. This includes the original fixed-key smoke and two retirement checks, both new rotating cases and one empty-route replay. Strict Angular compilation with the new harness passed.
+
 ## Next
 
-1. Compare the ordinary flag-off result with a separate interpreter-only profiling run to assess V8 compilation costs. Keep the standard Chromium gate and the measured failures unchanged.
+1. Run 30 minutes per flag state with rotating keys and three forced-GC snapshots. Compare each report with the fixed-key captures and the empty-route control. Delete each set after analysis. Address confirmed application retainers before new P0 work. Keep all bytes in the raw gate.
 2. Resume the typed name search after the operator’s heap priority. Verify its exact read-POST contract, immediate local results, numeric GET, debounce and both engines. Keep the flag off.
 3. P1 follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.

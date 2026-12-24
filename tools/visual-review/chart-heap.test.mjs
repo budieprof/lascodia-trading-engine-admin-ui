@@ -9,7 +9,7 @@ const tool = join(import.meta.dirname, 'chart-heap.mjs');
 
 // A small mock V8 graph with a long numeric section split across gzip
 // members, the same framing as the CDP capture. All IDs are synthetic.
-function graph(extra, truncated = false) {
+function graph(extra, truncated = false, startId = 9) {
   const snapshot = {
     meta: {
       node_fields: ['type', 'name', 'id', 'self_size', 'edge_count'],
@@ -23,7 +23,7 @@ function graph(extra, truncated = false) {
   const nodes = [0, 0, 1, 0, 1, 1, 1, 3, 64, 1, 1, 2, 5, 32, 1, 2, 3, 7, 76, extra];
   const edges = [0, 4, 5, 0, 5, 10, 1, 6, 15];
   for (let i = 0; i < extra; i++) {
-    nodes.push(1, 7, 9 + i * 2, 20, 0);
+    nodes.push(1, 7, startId + i * 2, 20, 0);
     edges.push(2, i, (i + 4) * 5);
   }
   if (truncated) edges.pop();
@@ -51,13 +51,13 @@ function graph(extra, truncated = false) {
   return Buffer.concat([gzipSync(data.slice(0, 199)), gzipSync(data.slice(199))]);
 }
 
-function report(t, truncated = false) {
+function report(t, truncated = false, rotate = false) {
   mkdirSync(join(process.cwd(), 'tmp'), { recursive: true });
   const dir = mkdtempSync(join(process.cwd(), 'tmp', 'mock-graph-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const files = [1, 7000, 7001].map((n) => {
     const file = join(dir, n + '.json.gz');
-    writeFileSync(file, graph(n, truncated));
+    writeFileSync(file, graph(n, truncated, rotate ? 9 + n * 20000 : 9));
     return file;
   });
   return JSON.parse(execFileSync(process.execPath, [tool, ...files], { stdio: 'pipe' }));
@@ -74,4 +74,16 @@ test('streams compressed snapshots in order and follows the table back to its sc
 
 test('refuses a truncated edge array instead of reporting a zero', (t) => {
   assert.throws(() => report(t, true), /Incomplete edges/);
+});
+
+test('reports constructor growth even when every sample has fresh object IDs', (t) => {
+  const result = report(t, false, true);
+  assert.equal(result.survivors.object, undefined);
+  assert.deepEqual(result.growingObjects.Object.counts, [1, 7000, 7001]);
+  assert.equal(result.growingObjects.Object.deltaBytes, 140000);
+  assert.match(
+    result.growingObjects.Object.examplePath,
+    /ChartScriptEngine\.formingByKey → Map\.table/,
+  );
+  assert.equal(result.growingObjects.Map, undefined);
 });

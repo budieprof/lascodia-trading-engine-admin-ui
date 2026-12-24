@@ -32,7 +32,9 @@ interface Host {
   };
 }
 interface ChartPage {
-  scriptRuns(): { item: { key: string } }[];
+  resolution(): string;
+  barsFor(): { resolution: string } | null;
+  scriptRuns(): { item: { key: string }; resolution: string }[];
   engine: {
     formingByKey: Map<string, number | null>;
     scriptRepaints(): ReadonlyMap<string, string>;

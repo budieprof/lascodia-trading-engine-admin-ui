@@ -13,18 +13,36 @@ import {
 } from '../../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
 import type { ChartWorkspaceState } from '../../src/app/features/chart-analysis/workspace/workspace-state';
 
-const bars = DENSE_CANDLES.map((c) => ({
-  t: Date.parse(c.timestamp),
-  o: c.open,
-  h: c.high,
-  l: c.low,
-  c: c.close,
-  v: c.volume,
-}));
-const x = (index: number) => ({ barIndex: index, time: bars[index].t, value: index });
+// Independent synthetic M15 input for the rotating feed only. Four quarters
+// reconstruct each recorded hour, retaining the full paper trade window.
+const quarters = DENSE_CANDLES.slice(-128).flatMap((bar, i) =>
+  [0, 1, 2, 3].map((part) => ({
+    ...bar,
+    id: 4 * i + part + 1,
+    timeframe: 'M15',
+    timestamp: new Date(Date.parse(bar.timestamp) + part * 900000).toISOString(),
+    high: part === 3 ? bar.high : bar.open,
+    low: part === 3 ? bar.low : bar.open,
+    close: part === 3 ? bar.close : bar.open,
+    volume: part === 3 ? bar.volume : 0,
+  })),
+);
+const scriptBars = (candles: typeof DENSE_CANDLES) =>
+  candles.map((c) => ({
+    t: Date.parse(c.timestamp),
+    o: c.open,
+    h: c.high,
+    l: c.low,
+    c: c.close,
+    v: c.volume,
+  }));
+const hourlyBars = scriptBars(DENSE_CANDLES);
+const quarterBars = scriptBars(quarters);
 
 /** Fixed mock outputs on the fixture clock. No engine run or Pine evaluation is required. */
-export function denseRun(boxes: boolean) {
+export function denseRun(boxes: boolean, timeframe = '60') {
+  const bars = timeframe === '15' ? quarterBars : hourlyBars;
+  const x = (index: number) => ({ barIndex: index, time: bars[index].t, value: index });
   const title = boxes ? 'Risk boxes' : 'H1 levels';
   const common = {
     id: 1,
@@ -52,7 +70,7 @@ export function denseRun(boxes: boolean) {
     bars,
     outputs: {
       schemaVersion: 1,
-      bars: { firstIndex: 0, times: bars.map((b) => b.t), timeframe: '60' },
+      bars: { firstIndex: 0, times: bars.map((b) => b.t), timeframe },
       plots: boxes
         ? []
         : [
@@ -141,13 +159,13 @@ function testerRun() {
           entryId: 'Fixture',
           entrySignal: 'Fixture',
           entryBarIndex: 346,
-          entryTime: bars[346].t + 123,
-          entryPrice: bars[346].o,
+          entryTime: hourlyBars[346].t + 123,
+          entryPrice: hourlyBars[346].o,
           exitId: 'Exit',
           exitSignal: 'Exit',
           exitBarIndex: 352,
-          exitTime: bars[352].t + 456,
-          exitPrice: bars[352].c,
+          exitTime: hourlyBars[352].t + 456,
+          exitPrice: hourlyBars[352].c,
         },
       ],
     },
@@ -158,6 +176,7 @@ interface DenseOptions {
   filteredHistory?: boolean;
   orderedScripts?: boolean;
   syntheticFeed?: boolean;
+  emptyControl?: boolean;
   tester?: boolean;
   enabled?: boolean;
   state?: ChartWorkspaceState;
@@ -200,7 +219,10 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   if (options.enabled || options.syntheticFeed) {
     // Finish the local SignalR handshake so its retry loop doesn't mask a
     // display-triggered POST. The socket has no upstream connection.
-    await page.routeWebSocket(/^ws:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
+    const hub = options.emptyControl
+      ? 'ws://' + local.host + '/chart-empty/hub'
+      : /^ws:\/\/localhost:5081\/api\/hubs\/trading/;
+    await page.routeWebSocket(hub, (ws) => {
       ws.onMessage((message) => {
         if (String(message).includes('"protocol"')) {
           ws.send('{}\x1e');
@@ -234,6 +256,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     isActive: true,
     state: options.state ?? DENSE_LAYOUT,
   };
+  let rotating = false;
   const account = {
     id: 71,
     accountName: 'Fixture account',
@@ -279,6 +302,8 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     // fixture never needs. Give them real fixture replies. Repeated 404s
     // otherwise populate Chromium's console throughout the heap observation.
     if (options.syntheticFeed) {
+      // Restoring a different interval also restores saved drawings.
+      if (rotating && key === 'POST chart-drawings/list') return ok([]);
       // Only the legacy control autosaves its restored viewport. A failed
       // save would leave it dirty and block the next simulated remote layout.
       if (!options.enabled && key === 'PUT chart/layouts/' + layout.id) {
@@ -390,8 +415,10 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       case 'POST market-data/candle/list': {
         const { filter, itemCountPerPage } = req.postDataJSON();
         if (filter.symbol !== DENSE_SYMBOL) return list([]);
+        const data = rotating && filter.timeframe === 'M15' ? quarters : DENSE_CANDLES;
         return list(
-          DENSE_CANDLES.filter((c) => !filter.to || c.timestamp <= filter.to)
+          data
+            .filter((c) => !filter.to || c.timestamp <= filter.to)
             .reverse()
             .slice(0, itemCountPerPage),
         );
@@ -406,7 +433,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
           calendarCode: 'fx-24x5',
           source: { id: 'mock', kind: 'mt5', label: 'Fixture MT5' },
           volumeKind: 'tick',
-          firstBarMs: bars[0].t,
+          firstBarMs: hourlyBars[0].t,
           bars: [],
         });
       case 'POST scripting/run': {
@@ -422,7 +449,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
             .first()
             .waitFor({ state: 'visible', timeout: 10000 })
             .then(() => ok(denseRun(true)));
-        return ok(denseRun(boxes));
+        return ok(denseRun(boxes, rotating ? req.postDataJSON().timeframe : '60'));
       }
       default:
         return route.fallback();
@@ -456,7 +483,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       );
       return true;
     },
-    nextLayout: (alternate: boolean, firstScriptId?: number) => {
+    nextLayout: (alternate: boolean, firstScriptId?: number, resolution?: '15' | '60') => {
       layout = {
         ...layout,
         id: alternate ? 82 : 81,
@@ -473,6 +500,10 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
             key: 'mine:' + (firstScriptId + i),
           })),
         };
+      }
+      if (resolution) {
+        rotating = true;
+        layout.state = { ...layout.state, resolution };
       }
       return layout.id;
     },

@@ -19,6 +19,17 @@ const watchedObjects = new Set([
   'ScriptRenderer',
   'ScriptLayers',
   'ChartScriptEngine',
+  'ChartSessionStore',
+  'ChartWorkspaceSync',
+  'CandleFeedService',
+  'WarmSessionBook',
+  'ChartReplayRuns',
+  'ReplayScriptSessions',
+  'EventMarksRenderer',
+  'TradeLinkRenderer',
+  'TradeMarksPrimitive',
+  'Map',
+  'Set',
   'Subscriber',
   'SafeSubscriber',
   'OperatorSubscriber',
@@ -29,21 +40,27 @@ const watchedObjects = new Set([
 ]);
 const watchedNative = new Set([
   'blink::XHRReplayData',
+  'blink::DevToolsSession',
+  'blink::InspectorNetworkAgent',
+  'blink::NetworkResourcesData',
   'blink::NetworkResourcesData::ResourceData',
   'XMLHttpRequest',
   'EventListener',
   'V8EventListener',
   'ResizeObserver',
   'TextMetrics',
-  'system / WeakArrayList',
 ]);
 const tracked = new Map([
   ['system / Context', ['TRACKED_LVIEWS']],
   ['LabelMetrics', ['widths']],
   ['ChartScriptEngine', ['formingByKey', 'resyncing', 'runsInFlight']],
   ['LiveRerunScheduler', ['state']],
-  ['ScriptLayers', ['renderers']],
-  ['_ChartHostComponent', ['computedCache', 'tradingDates']],
+  ['ScriptLayers', ['renderers', 'given']],
+  ['ChartHostComponent', ['computedCache', 'tradingDates']],
+  ['ChartAnalysisPageComponent', ['subscribedSymbols', 'calendars', 'panelFactsMemo']],
+  ['ChartScheduler', ['jobs']],
+  ['CandleFeedService', ['cache', 'learning', 'gridCalendars', 'adjustments', 'syntheticBuilds']],
+  ['ReplayScriptSessions', ['held', 'pending', 'unaligned']],
   ['WarmSessionBook', ['byKey']],
 ]);
 const first = new Set();
@@ -147,6 +164,8 @@ async function sample(file, index) {
   const totals = {};
   const watched = {};
   const tables = {};
+  const constructors = Object.create(null);
+  const constructorPaths = Object.create(null);
   const groups = {};
   const largest = {};
   // Only the final snapshot needs paths. Walk from GC roots in breadth-first
@@ -200,13 +219,22 @@ async function sample(file, index) {
     if (
       (t === 'object' && watchedObjects.has(n.replace(/^_/, ''))) ||
       (t === 'native' && watchedNative.has(n)) ||
-      (t === 'code' && n === 'system / InstructionStream')
+      (t === 'code' &&
+        /^system \/ (InstructionStream|FeedbackVector|BytecodeArray|Code)$/.test(n)) ||
+      n === 'system / WeakArrayList'
     ) {
       add(watched, n, size);
       if (index === 2 && !paths[n]) paths[n] = path(i);
     }
+    // Count other JS constructors too. Replacing every instance between
+    // samples defeats an ID-only comparison even if the population grows.
+    if (t === 'object' && /^[\w$]{1,80}$/.test(n)) {
+      add(constructors, n, size);
+      if (index === 2 && !constructorPaths[n]) constructorPaths[n] = path(i);
+    }
     const properties =
-      t === 'object' && tracked.get(n.startsWith('system / Context') ? 'system / Context' : n);
+      t === 'object' &&
+      tracked.get(n.startsWith('system / Context') ? 'system / Context' : n.replace(/^_/, ''));
     if (properties) {
       for (let k = offsets[i]; k < offsets[i + 1]; k += stride) {
         const label = edgeName(k);
@@ -216,7 +244,9 @@ async function sample(file, index) {
         for (let j = offsets[map]; j < offsets[map + 1]; j += stride) {
           if (edgeName(j) !== 'table') continue;
           const table = target(j);
-          tables[label] = { edges: length(table), selfBytes: bytes(table) };
+          const stats = (tables[label] ??= { edges: 0, selfBytes: 0 });
+          stats.edges += length(table);
+          stats.selfBytes += bytes(table);
           if (index === 2) paths[label] = path(table);
         }
       }
@@ -239,7 +269,13 @@ async function sample(file, index) {
       }
     }
   }
-  return { totals, watched, tables, ...(index === 2 ? { groups } : {}) };
+  return {
+    totals,
+    watched,
+    tables,
+    constructors,
+    ...(index === 2 ? { groups, constructorPaths } : {}),
+  };
 }
 
 const samples = [];
@@ -267,6 +303,11 @@ console.log(
       totals: rows('totals'),
       watched: rows('watched'),
       tables: rows('tables'),
+      growingObjects: Object.fromEntries(
+        Object.entries(rows('constructors'))
+          .filter(([, row]) => row.deltaBytes > 0 || row.counts[2] > row.counts[0])
+          .map(([name, row]) => [name, { ...row, examplePath: samples[2].constructorPaths[name] }]),
+      ),
       survivors,
       survivorPaths: samples[2].groups,
       paths,
