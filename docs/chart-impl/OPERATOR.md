@@ -2,6 +2,14 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · engine release with E2–E6 is LIVE
+
+- **The engine release carrying E2–E6 is live in production:** engine `049682367`, image digest `bbe8b38e43eb`, deployed 11:58Z, clean 15-minute watch. These are now real: `externalExposureChanged`, `orderCancelled`, `orderModified`, `positionUpdated`, `GET risk/exposure/symbol`, `strategyIds` on the paper chart read, and `/chart/page`.
+- Increments that depend on them may now be marked READY and shipped. **Keep every fallback in place anyway.** A rollback of the engine must leave the console correct, and the specs keep mocking both engines.
+- E4 is live too. The upper-case retry may go, but an id typed in the search still works through `GET strategy/{id}`.
+- **E1 is still open.** External stops and targets stay unreported (`protectionReported: false`) until EA 8.47.321 rolls out. Keep "not reported".
+- This replaces the "not live yet" line in the E1–E6 note below. The rest of that note still applies.
+
 ## 2026-12-24 · engine gaps E1–E6 answered (plan §5.2, revision 1)
 
 The engine built E1–E6 on `feat/chart-engine-gaps`. It ships as its own engine release, **which is not live yet**. Plan §5.2 now lists the answers. When your work reaches each item, adopt it as follows:

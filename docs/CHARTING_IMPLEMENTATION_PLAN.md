@@ -413,7 +413,7 @@ None blocks P0. Each is filed on the engine pending-items tracker when P0 starts
 | E8 | The laboratory's scanner route (AL-2) is not specified | — | P2 (C29) |
 | E9 | No laboratory link back to a chart viewport (saved definition → selection id) | — | P2 (C34) |
 
-**Engine status of E1–E6 (2026-12-24, plan revision 1).** These are built on engine branch `feat/chart-engine-gaps` and ship as their own engine release. Until that release is confirmed live, the console keeps every P0 workaround above as the working path. A console increment that depends on any of these may not ship before then.
+**Engine status of E1–E6 (2026-12-24, plan revision 1).** These were built on engine branch `feat/chart-engine-gaps`. E2–E6 are live in production since 2026-12-24 11:58Z (engine `049682367`, digest `bbe8b38e43eb`). The console uses them and keeps every P0 workaround as its fallback for an engine rollback. E1 waits for EA 8.47.321.
 
 | Id | Engine answer |
 |---|---|
