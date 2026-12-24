@@ -85,7 +85,6 @@ export function labSummary(
     remainingComputeSeconds: 7200,
     budgetState: 'Available',
     closestPriorFindingId: null,
-    closestPriorSummary: null,
     closestPriorState: 'Fresh',
     closestPriorSummary: 'No visible precedent covers the whole question.',
     createdAtUtc: '2026-12-23T08:00:00Z',
@@ -354,10 +353,15 @@ export function labAttribution(over: Partial<LabAttributionWire> = {}): LabAttri
       OpportunityId: 'sig-118',
       FirstDivergenceLabel: 'Fill price differs',
       Chain: [
+        // PI `ChainLink`
         {
-          Label: 'Next entry blocked',
+          Sequence: 1,
+          Kind: 'Next entry blocked',
           AtUtc: '2024-01-03T05:00:00Z',
-          Detail: 'position still open',
+          OpportunityId: 'sig-119',
+          MemberKey: 'design:31',
+          NetEffect: -0.05,
+          Mechanism: 'position still open',
         },
       ],
       Residual: 0.001,

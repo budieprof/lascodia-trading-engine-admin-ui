@@ -175,7 +175,7 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(a.firstLoss?.chain[0]).toEqual({
       label: 'Next entry blocked',
       atUtc: '2024-01-03T05:00:00Z',
-      detail: 'position still open',
+      detail: 'position still open · net effect −0.05 R · opportunity sig-119',
     });
     expect(a.links.portfolioDivergence).toEqual({ state: 'hidden' });
     expect(a.links.executionChains).toEqual({ state: 'none' });
