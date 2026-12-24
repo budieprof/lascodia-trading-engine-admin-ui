@@ -1,5 +1,5 @@
-import { createWriteStream } from 'node:fs';
-import { finished } from 'node:stream/promises';
+import { closeSync, openSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { expect, test, type CDPSession, type Request } from '@playwright/test';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import { instrumentChart, type Probe } from './support/chart-matrix';
@@ -9,17 +9,18 @@ test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, service
 // Diagnostics on the mock only. Keep the large snapshots out of reports and
 // source control. Capture after measuring, never instead of the heap check.
 async function snapshot(cdp: CDPSession, file: string) {
-  const output = createWriteStream(file);
+  // Each CDP chunk becomes a gzip member immediately. Avoid buffering the
+  // whole snapshot in the worker while Chromium is also holding the graph.
+  const output = openSync(file + '.gz', 'wx', 0o600);
   const chunk = (event: { chunk: string }) => {
-    output.write(event.chunk);
+    writeFileSync(output, gzipSync(event.chunk, { level: 1 }));
   };
   cdp.on('HeapProfiler.addHeapSnapshotChunk', chunk);
   try {
     await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
   } finally {
     cdp.off('HeapProfiler.addHeapSnapshotChunk', chunk);
-    output.end();
-    await finished(output);
+    closeSync(output);
   }
 }
 
@@ -180,7 +181,6 @@ for (const mode of ['smoke', 'sustained', 'control'] as const) {
       const warmup = await collect();
       if (diagnostics) {
         console.log(JSON.stringify({ warmup, enabled, resources: await chartResources(probe) }));
-        await snapshot(cdp, info.outputPath('heap-0.heapsnapshot'));
       }
       const pollFailures = new Set<string>();
       page.on('response', (response) => {

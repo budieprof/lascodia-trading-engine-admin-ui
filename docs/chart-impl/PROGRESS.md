@@ -145,7 +145,7 @@ Preliminary Node 24.15.0 measurements on the dev laptop after 40 warmups. These 
 | [Background poll mocks](evidence/feed-missing-session.json) | 46,571,208 | 46,894,456 | 47,167,324 | +596,116 |
 | [Session mock and diagnostics](evidence/feed-merged.json) | 46,542,948 | 46,876,420 | 47,211,748 | +668,800 |
 
-The second run uncovered a periodic 404 for the session-state GET. The third run added that fixture response and recorded no poll errors, 1,796 synthetic ticks and 8,015 DOM nodes at every sample. Listener counts were 1,189, 1,189 and 1,203. [Heap snapshot categories](evidence/heap-categories.json) show one chart page, host, display layer, label cache and loader throughout. V8 code self size increased by 469,420 bytes. Object and closure counts fell by 78 and 77. Angular’s tracked view map doubled its backing storage with 2,122 edges unchanged. Chromium retained 1,860 more network resource and XHR replay entries each. These categories have different accounting from the JS heap measurement. They do not establish the cause or offset any growth in the gate. Raw snapshots are local under ignored `tmp/heap-30m`, collected after each measured sample with `CHART_HEAP_DIAGNOSTICS=1`. The 30-minute assertion is unchanged.
+The second run uncovered a periodic 404 for the session-state GET. The third run added that fixture response and recorded no poll errors, 1,796 synthetic ticks and 8,015 DOM nodes at every sample. Listener counts were 1,189, 1,189 and 1,203. [Heap snapshot categories](evidence/heap-categories.json) show one chart page, host, display layer, label cache and loader throughout. V8 code self size increased by 469,420 bytes. Object and closure counts fell by 78 and 77. Angular’s tracked view map doubled its backing storage with 2,122 edges unchanged. Chromium retained 1,860 more network resource and XHR replay entries each. These categories have different accounting from the JS heap measurement. They do not establish the cause or offset any growth in the gate. The raw snapshots were collected after each measured sample with `CHART_HEAP_DIAGNOSTICS=1` and deleted after analysis. The 30-minute assertion is unchanged.
 
 ## Final targeted regression on `aa00cee2`
 
@@ -179,8 +179,20 @@ Growth also occurs in the legacy path. Neither a specific application leak nor a
 - The original layouts alternate density and fit, retaining the same two script keys. A separate regression now changes the keys on each switch. Before the fix, both new browser cases failed. The count of retained forming-bar keys grew **2 → 12 → 22** across zero, five and ten switches, with just two active scripts, two series and one pane at each sample. Both CDP traces show `_ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table` growing **76 → 244 → 468** shallow bytes. This is a separate reproducible leak. It cannot explain the entire fixed-key feed increase.
 - Layout replacement now releases forming and repaint history, cancels pending warm reads and retires old replay sessions. Replaced scripts lose their warm subscription and per-key history. A late replay start cannot reattach a retired session. A failed stale replay step cannot retire a new session using the same script key. Page destruction cancels busy-retry timers between requests. These lifecycle changes apply in both flag states. Wrapped strict Angular compilation, 95/95 targeted Vitest cases in `tmp/heap-unit.log` and 5/5 unchanged Linux chart baselines in `tmp/heap-linux.log` passed.
 
+### Verification after the reboot
+
+- The operator recovered the lifecycle changes in `c6db82d2`. The interrupted Playwright invocation had produced no output. Reviewed the diff and checked the restored local development bundle includes the new cleanup. The flag remains disabled. Removed all 13 previously analysed heap snapshots, recovering 2,035,281,969 bytes. Each new run takes three gzip-compressed snapshots, only after forced GC. Each set is analysed after Chromium exits and deleted before the next run.
+- [Distinct-script regression](evidence/heap-script-keys.json) on mocked Chromium 1440×900, DPR 2. The two `chart-sustained.spec.ts` cases failed on the old bundle as expected and passed **2/2** after the change. The same 22 script IDs were used over the initial layout and ten switches. Snapshot readings are at zero, five and ten switches.
+
+| Mode | Retained keys before | Retained keys after | Map table bytes before | Map table bytes after | Native listeners after |
+| --- | --- | --- | --- | --- | --- |
+| Off | 2 / 12 / 22 | 2 / 2 / 2 | 76 / 244 / 468 | 76 / 76 / 76 | 1,147 / 1,147 / 1,147 |
+| On | 2 / 12 / 22 | 2 / 2 / 2 | 76 / 244 / 468 | 76 / 76 / 76 | 1,179 / 1,178 / 1,179 |
+
+- Each switch kept two active script renderers, one chart pane, two series and one realtime observer. Each snapshot contained nine ResizeObservers and 517 (off) or 545 (on) OperatorSubscribers. The analyzer tests in `tools/visual-review/chart-heap.test.mjs` passed 2/2 under Node. The compressed captures took 31–32 MiB each. Both isolated static servers exited. No heap snapshots were added to Git.
+
 ## Next
 
-1. Verify the distinct-script regression before and after the shared script cleanup. Run targeted Vitest, strict compilation and local browser checks, then both unchanged 30-minute gates with CDP snapshots. Record before and after diffs and the new gate values.
+1. Complete the two full 30-minute runs with CDP snapshots and record the diffs. Check the production build, strict compilation, mocked safety and dense chart regressions on the recovered source.
 2. Resume the typed name search after the operator’s heap priority. Verify its exact read-POST contract, immediate local results, numeric GET, debounce and both engines. Keep the flag off.
 3. P1 follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.
