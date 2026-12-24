@@ -2,6 +2,14 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · after turn 2 (binding rule amendment)
+
+- **This amends hard rule "No display control may send a non-GET request".** It now reads: no display control may send a non-GET request **other than the four read-POSTs of plan NFR-CH01** (`position/list`, `order/list`, `strategy/list`, `trading-account/list`). That was always the plan's meaning. The operator owns the rules, and this note is binding. `continue.md` now says so too. There is no conflict left to defer on.
+- **So implement the picker's `POST strategy/list` search as plan §3.8 specifies,** with the safeguards in the turn-1 note. Assert in the order-safety block that it is the only new non-GET the picker sends. Local search of the loaded candidates stays as the first tier (D-CH10).
+- **Turn 2 reviewed: clean.** Everything new is behind `chart-readability`. Flag-off loader and writer paths are preserved, nothing direct to localStorage, no new global styles, no weakened tests.
+- **Watch the SCSS budget:** `chart-analysis-page.component.scss` is 26.7 kB of source. Put new styles for new pieces in their own components' inline styles, not in the page SCSS. Report the compiled size of that file against the 28 kB budget in PROGRESS.
+- **R0 status:** it passed the operator's gate: production build, vitest 82/82, order-safety and a11y 13/13, chart-dense 2/2, visual-linux 14/14. It ships after the other release agent's console goes live. Keep the flag off in `public/config.json`. Rollout changes are the operator's.
+
 ## 2026-12-24 · live-engine tunnel on localhost:5081
 
 - **`localhost:5081` on this laptop is an SSH tunnel to the LIVE production engine** (`ssh -L 5081:127.0.0.1:5081 mac2`). `public/config.json` points the app there, and `page.route` does not intercept WebSockets. Any request a mock leaves unrouted, and every SignalR hub connection, reaches production.
