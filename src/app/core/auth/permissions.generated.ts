@@ -1000,7 +1000,7 @@ export const PERMISSION_CATALOG = [
     key: 'sd.admin',
     category: 'Strategy Discovery',
     description:
-      "Strategy discovery switches and the organisation's strategy discovery pause (GET/PUT strategy-discovery/settings). Grants no mandate, budget, data rights or protocol step.",
+      "Strategy discovery operations: change the organisation's strategy discovery switches, including its discovery pause (while paused no campaign starts and no new evaluation begins). It grants no mandate, budget, data right, risk limit or protocol step.",
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1010,7 +1010,7 @@ export const PERMISSION_CATALOG = [
     key: 'sd.build',
     category: 'Strategy Discovery',
     description:
-      'Create and edit strategy discovery rule designs, compile them, run isolated development evaluations (each one is a counted trial) and export the replay package. Grants no mandate, budget, data rights or protocol step.',
+      'Create and edit strategy discovery rule designs (every edit is a new revision with its lock verdicts), compile them, run isolated development evaluations on development folds only, import Pine scripts into the rule model (nothing is silently dropped) and export or replay replay packages. Nothing here confirms, hands off or activates a strategy.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1020,7 +1020,7 @@ export const PERMISSION_CATALOG = [
     key: 'sd.campaign',
     category: 'Strategy Discovery',
     description:
-      'Commission, pause, resume, cancel and fork strategy discovery campaigns within an existing research mandate. Grants no mandate, budget, data rights or protocol step: confirmation and handoff run only as gateway protocol tools.',
+      'Commission, pause, resume, cancel and fork strategy discovery campaigns within an existing research mandate and design record. It grants no mandate, budget, data right or protocol step: confirmation and handoff run only as governed protocol tools inside a campaign, and admission stays the autonomous Phase 0 path.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1030,7 +1030,7 @@ export const PERMISSION_CATALOG = [
     key: 'sd.read',
     category: 'Strategy Discovery',
     description:
-      'Read strategy discovery: the block catalogue, rule designs and their exact Pine, campaigns, attempts (rejected included), families, the shortlist, reports and the confirmation and handoff records.',
+      "Read the organisation's strategy discovery: the rule-block catalogue, rule designs with their exact generated Pine, inputs, locks and problems, trade comparisons, campaigns with their attempts (rejected ones included), behavioural families, shortlists and reports, the organisation's discovery switches, and the confirmation and handoff protocol records (read-only).",
     scopeable: false,
     stepUp: false,
     twoPerson: false,
