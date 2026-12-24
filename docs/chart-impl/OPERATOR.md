@@ -2,6 +2,18 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · after turn 3 · NEXT PRIORITY: the sustained-heap leak
+
+- **Turn 3 reviewed: clean.** The operator is shipping `e3724ed9` dark (READY-chart-matrix + READY-engine-refresh) as `release/chart-dark1`. The flag stays off.
+- **Before any new P0 feature, find and fix the retained-heap growth in CH-0.sustained.** Your own measurement shows the legacy, flag-off chart grows more (1,332,056 bytes) than the flag-on one (623,868 bytes). So the leak is in the chart code operators run today, and it must be fixed there as well as in the new path. The console ships with the flag off.
+  1. Take heap snapshots with Chromium's CDP `HeapProfiler`. Take them after a warm-up, mid-run and at the end of the sustained run, each after forced GC. Diff them, and name the retainers: the constructor and retaining path of the objects that grow.
+  2. Likely suspects: RxJS subscriptions or `effect`s not torn down on symbol or timeframe switch, Lightweight Charts series, primitives or price lines not removed, `ResizeObserver`s, `document.fonts` or window listeners, SignalR handlers, `LiveRerunScheduler` or warm-session state, undo history, and caches that only grow (text metrics, markers, script layers).
+  3. Fix each retainer at its source. Never raise the bar, and never shorten or relax the run.
+  4. Add a vitest or e2e regression where feasible: for example, a destroy/switch cycle that asserts listeners, subscriptions and series return to baseline.
+  5. Record the before and after snapshot diffs and the re-measured CH-0.sustained (3 samples, both flag states) in PROGRESS.
+  6. Write the fix up as its own `READY-heap-fix.md`, so the operator can ship it on its own. It is a flag-off live fix.
+- **Strategy name search:** use `POST strategy/list`. See the binding amendment in the turn-2 note. That conflict is closed.
+
 ## 2026-12-24 · Docker runs on demand only
 
 - The laptop's Docker is no longer always on; it is quit after 10 idle minutes (owner's request).
