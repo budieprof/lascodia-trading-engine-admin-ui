@@ -425,6 +425,36 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'lab.admin',
+    category: 'Alpha Research Laboratory',
+    description:
+      "Alpha Research Laboratory operations: change the organisation's laboratory switches, including its laboratory pause (while paused no investigation starts and no new evaluation begins). It grants no mandate, budget, data right or protocol step.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'lab.investigate',
+    category: 'Alpha Research Laboratory',
+    description:
+      'Open, cancel and run Alpha Research Laboratory investigations, failure attributions, synthetic calibration sets and calibrations within an existing research mandate. Every evaluation is a recorded trial on development history only; it grants no mandate, budget, data right or protocol step, and no route records an outcome by hand.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'lab.read',
+    category: 'Alpha Research Laboratory',
+    description:
+      "Read the organisation's Alpha Research Laboratory: investigations with their decision, counter-evidence, cost and reopening condition, every trial (refused ones included), failure attributions with their coalition values, calibration curves, synthetic calibration set specs and digests (never their answers) and the laboratory switches.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'llm.keys.manage',
     category: 'LLM usage and providers',
     description:
@@ -1406,6 +1436,9 @@ export const Permission = {
   IntelRead: 'intel.read',
   IntelRegister: 'intel.register',
   IntelReview: 'intel.review',
+  LabAdmin: 'lab.admin',
+  LabInvestigate: 'lab.investigate',
+  LabRead: 'lab.read',
   LlmKeysManage: 'llm.keys.manage',
   LlmUsageRead: 'llm.usage.read',
   LlmbacktestCancel: 'llmbacktest.cancel',

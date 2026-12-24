@@ -82,6 +82,8 @@ const ANALYST: readonly PermissionKey[] = [
   P.SmxRead,
   // Strategy discovery (engine plan §5.15): analysts read designs, campaigns, families and reports.
   P.SdRead,
+  // Alpha Research Laboratory (engine plan D-AL2): analysts read investigations, trials, attributions and calibrations.
+  P.LabRead,
 ];
 
 const OPERATOR: readonly PermissionKey[] = [
@@ -188,6 +190,11 @@ const ADMIN: readonly PermissionKey[] = [
   P.SdBuild,
   P.SdCampaign,
   P.SdAdmin,
+  // Alpha Research Laboratory (engine plan D-AL2: Owner/Admin get every lab.* key). No lab.* key grants a mandate, a
+  // budget, data rights or a protocol step.
+  P.LabRead,
+  P.LabInvestigate,
+  P.LabAdmin,
 ];
 
 const EA: readonly PermissionKey[] = [

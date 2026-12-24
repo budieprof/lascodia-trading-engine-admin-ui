@@ -131,6 +131,10 @@ export const ROUTE_ACCESS = {
   'research-studio/discover': standalone(P.SdRead), // GET strategy-discovery/settings + campaigns
   'research-studio/campaigns': standalone(P.SdRead), // GET strategy-discovery/campaigns[/{id}]
   'research-studio/builder': standalone(P.SdRead), // GET strategy-discovery/designs/{id} + catalogue
+  // Alpha Research Laboratory (engine plan §5.9, D-AL2): every GET alpha-lab/* read needs lab.read only (standalone, as
+  // SD and RI). Writes are gated in the pages: lab.investigate (cancel an investigation), lab.admin (switches, pause).
+  // Investigations, attributions, calibrations and synthetic sets are sub-pages of the one entry.
+  'research-studio/lab': standalone(P.LabRead), // GET alpha-lab/settings + investigations
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),

@@ -64,6 +64,8 @@ describe('re-review B6: only a study id opens the editor', () => {
       'discover',
       'campaigns',
       'builder',
+      // The Alpha Research Laboratory (`lab/*`) comes before the study matcher too.
+      'lab',
       '<study id>',
       '**',
     ]);
