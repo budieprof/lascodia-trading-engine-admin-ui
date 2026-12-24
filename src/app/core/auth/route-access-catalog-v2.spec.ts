@@ -168,6 +168,15 @@ describe('route table after catalog v2', () => {
       expect(canSee(page, riskManager), page).toBe(true);
     }
     expect(canSee('/engine-config', riskManager)).toBe(false);
+    // Gaps round 2: the RiskManager holds ea.read (watch the fleet it steers kill switches for), not access.operator.
+    const riskManagerWithEaRead = subject(
+      [...permissionsForLegacyRoles(['Viewer']), P.RiskManage, P.EngineKillswitch, P.EaRead],
+      true,
+      false,
+    );
+    expect(canSee('/ea-instances', riskManagerWithEaRead)).toBe(true);
+    expect(canSee('/terminals', riskManagerWithEaRead)).toBe(false);
+    expect(canSee('/ea-instances', riskManager)).toBe(false);
     expect(canSee('/dead-letter', riskManager)).toBe(false);
     // h8-harden: an organisation's Operator (outside House the engine honours no platform.* key) no longer sees the
     // engine-wide log or the workers' error text; House's Operator still does (the House specs above).

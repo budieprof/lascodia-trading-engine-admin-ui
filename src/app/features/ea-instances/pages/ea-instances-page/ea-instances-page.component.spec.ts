@@ -10,6 +10,7 @@ import { NEVER } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { Permission } from '@core/auth/permissions.generated';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { EAInstancesPageComponent } from './ea-instances-page.component';
@@ -23,14 +24,14 @@ describe('EAInstancesPageComponent — a failed fleet read is not an empty fleet
 
   /** Renders the page and answers its `GET admin/ea` (the fleet list) with `answer`. */
   // The real TestRequest: its `flush` takes Angular's body union, which an `unknown` body parameter is not assignable to.
-  function render(answer: (req: TestRequest) => void) {
+  function render(answer: (req: TestRequest) => void, permissions: string[] = []) {
     TestBed.configureTestingModule({
       imports: [EAInstancesPageComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        provideAuthWithPermissions(),
+        provideAuthWithPermissions(...permissions),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         { provide: RealtimeService, useValue: { on: () => NEVER } },
       ],
@@ -76,5 +77,25 @@ describe('EAInstancesPageComponent — a failed fleet read is not an empty fleet
     );
     expect(root.textContent).toContain('No EA instances registered');
     expect(root.textContent).not.toContain('Could not load the EA fleet');
+  });
+
+  // Gaps round 2: the page opens on ea.read; the fleet actions (every one a write) need access.operator.
+  it('opens for ea.read with the fleet bar read-only', () => {
+    const root = render(
+      (req) => req.flush({ status: true, data: [], message: null, responseCode: '00' }),
+      [Permission.EaRead],
+    );
+    expect(root.textContent).toContain('No EA instances registered');
+    expect(root.querySelector('[data-testid="ea-readonly-fleet-actions"]')).not.toBeNull();
+    expect(root.querySelectorAll('app-fleet-actions-bar button.action')).toHaveLength(0);
+  });
+
+  it('keeps the fleet actions for an operator', () => {
+    const root = render(
+      (req) => req.flush({ status: true, data: [], message: null, responseCode: '00' }),
+      [Permission.EaRead, Permission.AccessOperator],
+    );
+    expect(root.querySelector('[data-testid="ea-readonly-fleet-actions"]')).toBeNull();
+    expect(root.querySelectorAll('app-fleet-actions-bar button.action').length).toBeGreaterThan(0);
   });
 });

@@ -64,6 +64,35 @@ describe('EiStrategyPageComponent (decomposition + health input; ids ei-sg-*)', 
     expect(s.el.querySelectorAll('app-chart-card').length).toBe(1);
   });
 
+  it('the rail links into SX-2 for this strategy: regime labels over the analysed window at the applied as-of', async () => {
+    s = await setupPiAsync(
+      EiStrategyPageComponent,
+      {
+        permissions: ['smx.read'],
+        query: { strategyId: '42', symbol: 'EURUSD', asOf: '2026-12-20T12:00:00.000Z' },
+      },
+      KIT_CHARTS,
+    );
+    s.http.expectOne(isDec(42)).flush(ok(eiAnalysis()));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${EI_URL}/strategies/42/health-input`))
+      .flush(ok([eiHealthInput()]));
+    await s.render();
+    const rec = s.q('ei-sg-market-records')!.getAttribute('href')!;
+    expect(rec).toContain('/strategy-intelligence/market/records?');
+    expect(rec).toContain('strategyId=42');
+    expect(rec).toContain('symbol=EURUSD');
+    expect(rec).toContain('from=');
+    expect(rec).toContain('to=');
+    expect(rec).toContain('asOf=2026-12-20T12:00:00.000Z');
+    expect(s.q('ei-sg-market-declines')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/declines?strategyId=42',
+    );
+    expect(s.q('ei-sg-market-comparisons')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/comparisons?strategyId=42',
+    );
+  });
+
   it('the venue control sends paper=true; Decompose writes nothing but the URL', async () => {
     s = await setupPiAsync(EiStrategyPageComponent, { permissions: ['smx.read'] }, KIT_CHARTS);
     await s.render();

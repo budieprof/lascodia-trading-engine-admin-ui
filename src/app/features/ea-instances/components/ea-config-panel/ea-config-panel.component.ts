@@ -64,6 +64,7 @@ import {
   type ReloadBadge,
 } from './ea-config-fields';
 import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.component';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 
 /**
  * EA configuration editor (EA detail page). Two tabs:
@@ -86,6 +87,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
     SkeletonComponent,
     EaActionDialogComponent,
     EaSymbolPickerComponent,
+    EaReadOnlyNoteComponent,
   ],
   styleUrl: './ea-config-panel.component.scss',
   template: `
@@ -100,6 +102,9 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
               Read when the EA starts. Applying restarts the EA (offline for a few seconds).
             }
           </p>
+          @if (!canOperate()) {
+            <app-ea-read-only-note what="this EA's settings" testId="config" />
+          }
         </div>
         <div class="tabs" role="tablist">
           <button
@@ -189,37 +194,39 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
             Changed only
           </label>
           <div class="grow"></div>
-          @if (dirtyCount() > 0 || errorCount() > 0) {
+          @if (canOperate()) {
+            @if (dirtyCount() > 0 || errorCount() > 0) {
+              <button
+                type="button"
+                class="btn btn-quiet"
+                (click)="clearEdits()"
+                [disabled]="submitting()"
+              >
+                Discard
+              </button>
+            }
             <button
               type="button"
-              class="btn btn-quiet"
-              (click)="clearEdits()"
-              [disabled]="submitting()"
+              class="btn btn-primary"
+              [disabled]="submitting() || !hasDirty() || errorCount() > 0"
+              (click)="openReview()"
+              [title]="
+                errorCount() > 0
+                  ? 'Fix the highlighted values first'
+                  : hasDirty()
+                    ? 'Review, then push (⌘/Ctrl + S)'
+                    : 'Change a setting to enable'
+              "
             >
-              Discard
+              @if (submitting()) {
+                Pushing…
+              } @else if (hasDirty()) {
+                Review & push {{ dirtyCount() }}
+              } @else {
+                No changes
+              }
             </button>
           }
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="submitting() || !hasDirty() || errorCount() > 0"
-            (click)="openReview()"
-            [title]="
-              errorCount() > 0
-                ? 'Fix the highlighted values first'
-                : hasDirty()
-                  ? 'Review, then push (⌘/Ctrl + S)'
-                  : 'Change a setting to enable'
-            "
-          >
-            @if (submitting()) {
-              Pushing…
-            } @else if (hasDirty()) {
-              Review & push {{ dirtyCount() }}
-            } @else {
-              No changes
-            }
-          </button>
         </div>
 
         @if (filteredGroups().length === 0) {
@@ -288,100 +295,110 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                       </div>
 
                       <div class="row-ctl">
-                        @switch (field.kind) {
-                          @case ('symbols') {
-                            <app-ea-symbol-picker
-                              [value]="symbolValue()"
-                              [original]="symbolOriginal()"
-                              [options]="symbolOptions()"
-                              [disabled]="submitting()"
-                              (valueChange)="setSymbols($event)"
-                            />
+                        <!-- Gaps round 2: an ea.read viewer reads the EA's value, with no control. -->
+                        @if (!canOperate()) {
+                          <span class="mono ro-value" data-testid="ea-config-ro-value">{{
+                            currentText(field)
+                          }}</span>
+                          @if (!hasCurrent(field)) {
+                            <span class="was">This EA build does not report it.</span>
                           }
-                          @case ('bool') {
+                        } @else {
+                          @switch (field.kind) {
+                            @case ('symbols') {
+                              <app-ea-symbol-picker
+                                [value]="symbolValue()"
+                                [original]="symbolOriginal()"
+                                [options]="symbolOptions()"
+                                [disabled]="submitting()"
+                                (valueChange)="setSymbols($event)"
+                              />
+                            }
+                            @case ('bool') {
+                              <button
+                                type="button"
+                                role="switch"
+                                class="switch"
+                                [class.on]="boolValue(field)"
+                                [attr.aria-checked]="boolValue(field)"
+                                [attr.aria-label]="field.label"
+                                (click)="setBool(field, !boolValue(field))"
+                              >
+                                <span class="knob"></span>
+                              </button>
+                              <span class="switch-text">{{ boolValue(field) ? 'On' : 'Off' }}</span>
+                            }
+                            @case ('enum') {
+                              <div
+                                class="seg seg-ctl"
+                                role="radiogroup"
+                                [attr.aria-label]="field.label"
+                              >
+                                @for (opt of field.options ?? []; track opt) {
+                                  <button
+                                    type="button"
+                                    role="radio"
+                                    [class.on]="display(field) === opt"
+                                    [attr.aria-checked]="display(field) === opt"
+                                    (click)="setChoice(field, opt)"
+                                  >
+                                    {{ opt }}
+                                  </button>
+                                }
+                              </div>
+                            }
+                            @case ('int') {
+                              <ng-container
+                                *ngTemplateOutlet="numberCtl; context: { $implicit: field }"
+                              />
+                            }
+                            @case ('double') {
+                              <ng-container
+                                *ngTemplateOutlet="numberCtl; context: { $implicit: field }"
+                              />
+                            }
+                            @default {
+                              <input
+                                type="text"
+                                class="input text"
+                                autocomplete="off"
+                                spellcheck="false"
+                                [class.mono]="field.kind === 'url'"
+                                [placeholder]="field.kind === 'url' ? 'https://…' : 'not set'"
+                                [ngModel]="display(field)"
+                                (ngModelChange)="setEdit(field, $event)"
+                                (blur)="onBlur(field)"
+                                (keydown)="onFieldKey($event, field)"
+                              />
+                            }
+                          }
+                          @if (fieldError(field); as err) {
+                            <span class="err">{{ err }}</span>
+                          } @else if (isDirty(field) && field.kind !== 'symbols') {
+                            <span class="was">
+                              was <span class="mono">{{ currentText(field) }}</span>
+                              <button type="button" class="link-btn" (click)="revertField(field)">
+                                Undo
+                              </button>
+                            </span>
+                          } @else if (!hasCurrent(field)) {
+                            <span class="was">This EA build does not report it.</span>
+                          }
+                          @if (field.key === 'maxDailyLossPerSymbolPct' && !dailyLossGateOff()) {
                             <button
                               type="button"
-                              role="switch"
-                              class="switch"
-                              [class.on]="boolValue(field)"
-                              [attr.aria-checked]="boolValue(field)"
-                              [attr.aria-label]="field.label"
-                              (click)="setBool(field, !boolValue(field))"
+                              class="link-btn gate-off"
+                              (click)="askGateOff()"
+                              [disabled]="submitting()"
                             >
-                              <span class="knob"></span>
+                              Switch off the gate…
                             </button>
-                            <span class="switch-text">{{ boolValue(field) ? 'On' : 'Off' }}</span>
                           }
-                          @case ('enum') {
-                            <div
-                              class="seg seg-ctl"
-                              role="radiogroup"
-                              [attr.aria-label]="field.label"
-                            >
-                              @for (opt of field.options ?? []; track opt) {
-                                <button
-                                  type="button"
-                                  role="radio"
-                                  [class.on]="display(field) === opt"
-                                  [attr.aria-checked]="display(field) === opt"
-                                  (click)="setChoice(field, opt)"
-                                >
-                                  {{ opt }}
-                                </button>
-                              }
-                            </div>
-                          }
-                          @case ('int') {
-                            <ng-container
-                              *ngTemplateOutlet="numberCtl; context: { $implicit: field }"
-                            />
-                          }
-                          @case ('double') {
-                            <ng-container
-                              *ngTemplateOutlet="numberCtl; context: { $implicit: field }"
-                            />
-                          }
-                          @default {
-                            <input
-                              type="text"
-                              class="input text"
-                              autocomplete="off"
-                              spellcheck="false"
-                              [class.mono]="field.kind === 'url'"
-                              [placeholder]="field.kind === 'url' ? 'https://…' : 'not set'"
-                              [ngModel]="display(field)"
-                              (ngModelChange)="setEdit(field, $event)"
-                              (blur)="onBlur(field)"
-                              (keydown)="onFieldKey($event, field)"
-                            />
-                          }
-                        }
-                        @if (fieldError(field); as err) {
-                          <span class="err">{{ err }}</span>
-                        } @else if (isDirty(field) && field.kind !== 'symbols') {
-                          <span class="was">
-                            was <span class="mono">{{ currentText(field) }}</span>
-                            <button type="button" class="link-btn" (click)="revertField(field)">
-                              Undo
-                            </button>
-                          </span>
-                        } @else if (!hasCurrent(field)) {
-                          <span class="was">This EA build does not report it.</span>
-                        }
-                        @if (field.key === 'maxDailyLossPerSymbolPct' && !dailyLossGateOff()) {
-                          <button
-                            type="button"
-                            class="link-btn gate-off"
-                            (click)="askGateOff()"
-                            [disabled]="submitting()"
-                          >
-                            Switch off the gate…
-                          </button>
                         }
                       </div>
 
                       <div class="row-act">
-                        @if (isDirty(field)) {
+                        @if (canOperate() && isDirty(field)) {
                           <button
                             type="button"
                             class="btn btn-save"
@@ -426,112 +443,114 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                         {{ gapFill().maxAgeHours ?? '—' }} h back
                       }
                     </p>
-                    <div class="row" [class.dirty]="gapFillEdit.mode !== undefined">
-                      <div class="row-text">
-                        <div class="row-label"><span class="label">Gap fill</span></div>
-                        <p class="help">
-                          On / Off override the chart input on this EA (kept across restarts).
-                        </p>
+                    @if (canOperate()) {
+                      <div class="row" [class.dirty]="gapFillEdit.mode !== undefined">
+                        <div class="row-text">
+                          <div class="row-label"><span class="label">Gap fill</span></div>
+                          <p class="help">
+                            On / Off override the chart input on this EA (kept across restarts).
+                          </p>
+                        </div>
+                        <div class="row-ctl">
+                          <div class="seg seg-ctl" role="radiogroup" aria-label="Tick gap fill">
+                            @for (m of GAP_FILL_MODES; track m.value) {
+                              <button
+                                type="button"
+                                role="radio"
+                                [class.on]="gapFillMode() === m.value"
+                                [attr.aria-checked]="gapFillMode() === m.value"
+                                [disabled]="submitting()"
+                                (click)="setGapFill({ mode: m.value })"
+                              >
+                                {{ m.label }}
+                              </button>
+                            }
+                          </div>
+                        </div>
+                        <div class="row-act"></div>
                       </div>
-                      <div class="row-ctl">
-                        <div class="seg seg-ctl" role="radiogroup" aria-label="Tick gap fill">
-                          @for (m of GAP_FILL_MODES; track m.value) {
+                      <div class="row" [class.dirty]="gapFillEdit.remote !== undefined">
+                        <div class="row-text">
+                          <div class="row-label">
+                            <span class="label">Fill remote holes</span>
+                          </div>
+                          <p class="help">
+                            Also holes that span a broker disconnect, a stalled read or a restart —
+                            their ticks may need a history download from the broker.
+                          </p>
+                        </div>
+                        <div class="row-ctl">
+                          <button
+                            type="button"
+                            role="switch"
+                            class="switch"
+                            [class.on]="gapFillRemote()"
+                            [attr.aria-checked]="gapFillRemote()"
+                            aria-label="Fill remote holes"
+                            [disabled]="gapFillMode() === 'inputs' || submitting()"
+                            (click)="setGapFill({ remote: !gapFillRemote() })"
+                          >
+                            <span class="knob"></span>
+                          </button>
+                          <span class="switch-text">{{ gapFillRemote() ? 'On' : 'Off' }}</span>
+                        </div>
+                        <div class="row-act"></div>
+                      </div>
+                      <div
+                        class="row"
+                        [class.dirty]="gapFillEdit.maxAgeHours !== undefined && !gapFillAgeError()"
+                        [class.invalid]="!!gapFillAgeError()"
+                      >
+                        <div class="row-text">
+                          <div class="row-label"><span class="label">Max age</span></div>
+                          <p class="help">Holes older than this are not filled (1–168 h).</p>
+                        </div>
+                        <div class="row-ctl">
+                          <div class="num">
+                            <input
+                              type="text"
+                              inputmode="numeric"
+                              class="input"
+                              autocomplete="off"
+                              aria-label="Gap fill max age"
+                              [disabled]="gapFillMode() === 'inputs' || submitting()"
+                              [ngModel]="gapFillMaxAge()"
+                              (ngModelChange)="setGapFill({ maxAgeHours: $event })"
+                            />
+                            <span class="unit">h</span>
+                          </div>
+                          @if (gapFillAgeError(); as err) {
+                            <span class="err">{{ err }}</span>
+                          }
+                          @if (gapFillMode() === 'inputs') {
+                            <span class="was"
+                              >Set by the chart input while no override is in force.</span
+                            >
+                          }
+                        </div>
+                        <div class="row-act">
+                          @if (gapFillPatch()) {
                             <button
                               type="button"
-                              role="radio"
-                              [class.on]="gapFillMode() === m.value"
-                              [attr.aria-checked]="gapFillMode() === m.value"
+                              class="btn btn-save"
                               [disabled]="submitting()"
-                              (click)="setGapFill({ mode: m.value })"
+                              (click)="saveGapFill()"
                             >
-                              {{ m.label }}
+                              Save
+                            </button>
+                          }
+                          @if (
+                            gapFillEdit.mode !== undefined ||
+                            gapFillEdit.remote !== undefined ||
+                            gapFillEdit.maxAgeHours !== undefined
+                          ) {
+                            <button type="button" class="link-btn" (click)="revertGapFill()">
+                              Undo
                             </button>
                           }
                         </div>
                       </div>
-                      <div class="row-act"></div>
-                    </div>
-                    <div class="row" [class.dirty]="gapFillEdit.remote !== undefined">
-                      <div class="row-text">
-                        <div class="row-label">
-                          <span class="label">Fill remote holes</span>
-                        </div>
-                        <p class="help">
-                          Also holes that span a broker disconnect, a stalled read or a restart —
-                          their ticks may need a history download from the broker.
-                        </p>
-                      </div>
-                      <div class="row-ctl">
-                        <button
-                          type="button"
-                          role="switch"
-                          class="switch"
-                          [class.on]="gapFillRemote()"
-                          [attr.aria-checked]="gapFillRemote()"
-                          aria-label="Fill remote holes"
-                          [disabled]="gapFillMode() === 'inputs' || submitting()"
-                          (click)="setGapFill({ remote: !gapFillRemote() })"
-                        >
-                          <span class="knob"></span>
-                        </button>
-                        <span class="switch-text">{{ gapFillRemote() ? 'On' : 'Off' }}</span>
-                      </div>
-                      <div class="row-act"></div>
-                    </div>
-                    <div
-                      class="row"
-                      [class.dirty]="gapFillEdit.maxAgeHours !== undefined && !gapFillAgeError()"
-                      [class.invalid]="!!gapFillAgeError()"
-                    >
-                      <div class="row-text">
-                        <div class="row-label"><span class="label">Max age</span></div>
-                        <p class="help">Holes older than this are not filled (1–168 h).</p>
-                      </div>
-                      <div class="row-ctl">
-                        <div class="num">
-                          <input
-                            type="text"
-                            inputmode="numeric"
-                            class="input"
-                            autocomplete="off"
-                            aria-label="Gap fill max age"
-                            [disabled]="gapFillMode() === 'inputs' || submitting()"
-                            [ngModel]="gapFillMaxAge()"
-                            (ngModelChange)="setGapFill({ maxAgeHours: $event })"
-                          />
-                          <span class="unit">h</span>
-                        </div>
-                        @if (gapFillAgeError(); as err) {
-                          <span class="err">{{ err }}</span>
-                        }
-                        @if (gapFillMode() === 'inputs') {
-                          <span class="was"
-                            >Set by the chart input while no override is in force.</span
-                          >
-                        }
-                      </div>
-                      <div class="row-act">
-                        @if (gapFillPatch()) {
-                          <button
-                            type="button"
-                            class="btn btn-save"
-                            [disabled]="submitting()"
-                            (click)="saveGapFill()"
-                          >
-                            Save
-                          </button>
-                        }
-                        @if (
-                          gapFillEdit.mode !== undefined ||
-                          gapFillEdit.remote !== undefined ||
-                          gapFillEdit.maxAgeHours !== undefined
-                        ) {
-                          <button type="button" class="link-btn" (click)="revertGapFill()">
-                            Undo
-                          </button>
-                        }
-                      </div>
-                    </div>
+                    }
                   }
                 </section>
               }
@@ -578,7 +597,11 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                     }
                   </div>
                   <div class="row-ctl">
-                    @if (field.key === 'timeframes') {
+                    @if (!canOperate()) {
+                      <span class="mono ro-value" data-testid="ea-config-ro-restart-value">{{
+                        restartCurrentText(field)
+                      }}</span>
+                    } @else if (field.key === 'timeframes') {
                       <div class="tf-grid" role="group" aria-label="Timeframes">
                         @for (tf of MT5_TIMEFRAMES; track tf) {
                           <button
@@ -676,15 +699,17 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                         }
                       </div>
                     }
-                    @if (restartError(field); as err) {
-                      <span class="err">{{ err }}</span>
-                    } @else if (restartDirty(field)) {
-                      <span class="was">
-                        was <span class="mono">{{ restartCurrentText(field) }}</span>
-                        <button type="button" class="link-btn" (click)="revertRestart(field)">
-                          Undo
-                        </button>
-                      </span>
+                    @if (canOperate()) {
+                      @if (restartError(field); as err) {
+                        <span class="err">{{ err }}</span>
+                      } @else if (restartDirty(field)) {
+                        <span class="was">
+                          was <span class="mono">{{ restartCurrentText(field) }}</span>
+                          <button type="button" class="link-btn" (click)="revertRestart(field)">
+                            Undo
+                          </button>
+                        </span>
+                      }
                     }
                   </div>
                   <div class="row-act"></div>
@@ -693,36 +718,38 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
             </section>
           }
         </div>
-        <div class="ro-foot">
-          <span class="muted">
-            @if (restartChangeCount() === 0) {
-              No changes.
-            } @else {
-              {{ restartChangeCount() }} change{{ restartChangeCount() === 1 ? '' : 's' }} ready.
-            }
-          </span>
-          <button
-            type="button"
-            class="btn btn-quiet"
-            (click)="clearRestartEdits()"
-            [disabled]="restartChangeCount() === 0 || applyingInputs()"
-          >
-            Discard
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary"
-            (click)="askApplyInputs()"
-            [disabled]="
-              restartChangeCount() === 0 ||
-              restartHasErrors() ||
-              applyingInputs() ||
-              restartReady() === false
-            "
-          >
-            Apply &amp; restart
-          </button>
-        </div>
+        @if (canOperate()) {
+          <div class="ro-foot">
+            <span class="muted">
+              @if (restartChangeCount() === 0) {
+                No changes.
+              } @else {
+                {{ restartChangeCount() }} change{{ restartChangeCount() === 1 ? '' : 's' }} ready.
+              }
+            </span>
+            <button
+              type="button"
+              class="btn btn-quiet"
+              (click)="clearRestartEdits()"
+              [disabled]="restartChangeCount() === 0 || applyingInputs()"
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="askApplyInputs()"
+              [disabled]="
+                restartChangeCount() === 0 ||
+                restartHasErrors() ||
+                applyingInputs() ||
+                restartReady() === false
+              "
+            >
+              Apply &amp; restart
+            </button>
+          </div>
+        }
       }
     </section>
 
@@ -860,6 +887,8 @@ export class EAConfigPanelComponent {
   /** Follows the command each push / input change queues (provided by the EA detail page). */
   private readonly ops = inject(EaOpsService, { optional: true });
   private readonly admin = inject(EAAdminService);
+  /** Gaps round 2: every save here is a write (`access.operator`); `ea.read` reads the values only. */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly pairsApi = inject(CurrencyPairsService);
   private readonly notify = inject(NotificationService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -1184,7 +1213,7 @@ export class EAConfigPanelComponent {
   @HostListener('document:keydown', ['$event'])
   onKey(ev: KeyboardEvent): void {
     if ((ev.metaKey || ev.ctrlKey) && (ev.key === 's' || ev.key === 'S')) {
-      if (this.tab() === 'editable' && this.hasDirty() && !this.submitting()) {
+      if (this.canOperate() && this.tab() === 'editable' && this.hasDirty() && !this.submitting()) {
         ev.preventDefault();
         this.openReview();
       }
@@ -1224,11 +1253,12 @@ export class EAConfigPanelComponent {
   // ── Push ─────────────────────────────────────────────────────────────
 
   protected openReview(): void {
-    if (!this.hasDirty() || this.errorCount() > 0) return;
+    if (!this.canOperate() || !this.hasDirty() || this.errorCount() > 0) return;
     this.reviewing.set(true);
   }
 
   protected submit(): void {
+    if (!this.canOperate()) return;
     if (!this.hasDirty() || this.errorCount() > 0) return;
     const fields = HOT_RELOAD_FIELDS.filter((f) => this.isDirty(f));
     const body = buildConfigBody(this.instanceId(), fields, this.edits);
@@ -1236,6 +1266,7 @@ export class EAConfigPanelComponent {
   }
 
   protected saveField(f: FieldDef): void {
+    if (!this.canOperate()) return;
     if (!this.isDirty(f) || this.submitting()) return;
     const body = buildConfigBody(this.instanceId(), [f], this.edits);
     if (body) this.pushBody(body, [f]);
@@ -1252,6 +1283,7 @@ export class EAConfigPanelComponent {
   }
 
   protected askGateOff(): void {
+    if (!this.canOperate()) return;
     if (this.submitting() || this.dailyLossGateOff()) return;
     this.gateOffAck = false;
     this.confirmingGateOff.set(true);
@@ -1304,6 +1336,7 @@ export class EAConfigPanelComponent {
     this.markEdited();
   }
   protected saveGapFill(): void {
+    if (!this.canOperate()) return;
     const patch = this.gapFillPatch();
     if (!patch || this.submitting()) return;
     this.pushBody({ instanceId: this.instanceId(), ...patch }, [], {
@@ -1585,6 +1618,7 @@ export class EAConfigPanelComponent {
   });
 
   protected askApplyInputs(): void {
+    if (!this.canOperate()) return;
     if (this.restartChangeCount() === 0 || this.restartHasErrors()) return;
     this.dangerAck = false;
     this.confirmingInputs.set(true);

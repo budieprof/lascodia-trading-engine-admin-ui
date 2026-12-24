@@ -72,4 +72,19 @@ describe('StrategyDetailPageComponent (update refusals, route changes)', () => {
     expect(cmp.showEditForm()).toBe(false);
     expect(cmp.cloneTarget()).toBeNull();
   });
+
+  it('links into the SX-2 market pages filtered to this strategy (symbol + timeframe for a one-symbol strategy)', () => {
+    cmp.strategy.set({ id: 42, name: 'S42', symbol: 'EURUSD', timeframe: 'H1' });
+    const links = cmp.marketLinks();
+    expect(links.map((l: { testId: string }) => l.testId)).toEqual([
+      'strategy-market-records',
+      'strategy-market-declines',
+      'strategy-market-comparisons',
+    ]);
+    expect(links[0].queryParams).toEqual({ strategyId: 42, symbol: 'EURUSD', timeframe: 'H1' });
+    expect(links[1].queryParams).toEqual({ strategyId: 42 });
+    expect(links[2].queryParams).toEqual({ strategyId: 42 });
+    cmp.strategy.set(null);
+    expect(cmp.marketLinks()).toEqual([]);
+  });
 });

@@ -14,6 +14,7 @@ import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
 import { TargetEditorComponent, typedNumber } from './target-editor.component';
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
+import { buildStudyModel } from '../../model/study-model';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
 const ok = <T>(data: T, message = 'Successful') => ({
@@ -355,5 +356,97 @@ describe('TargetEditorComponent (W4 targets)', () => {
     expect(q('rs-te-rows')!.textContent).toContain('Entry (price)');
     (q('rs-te-open-inspection') as HTMLButtonElement).click();
     expect(opened).toEqual([12]);
+  });
+  // ── Build › Target (owner decision 2026-12-23): the visual form's features, ported ─────────
+
+  async function withModel(text = STUDY_JSON, diagnostics: unknown[] = []): Promise<void> {
+    fixture.componentRef.setInput('studyJson', text);
+    fixture.componentRef.setInput('model', buildStudyModel(text));
+    fixture.componentRef.setInput('diagnostics', diagnostics);
+    req('/target-catalog').flush(ok(CATALOG));
+    await render();
+  }
+
+  it('says per member whether it is written (explicit) or the engine default (inherited), and resets to default', async () => {
+    setup();
+    await withModel();
+    expect(q('rs-te-meta-horizonBars')!.textContent).toContain('explicit');
+    expect(q('rs-te-meta-atrPeriod')!.textContent).toContain('inherited: 14');
+    q('rs-te-reset-horizonBars')!.click();
+    await render();
+    expect(q('rs-te-meta-horizonBars')!.textContent).toContain('inherited: 24');
+    q('rs-te-apply')!.click();
+    expect(edits).toHaveLength(1);
+    expect(edits[0].text).not.toContain('horizonBars');
+    // Only that member went: the comment and the rest of the document stay byte for byte.
+    expect(edits[0].text).toContain(
+      '// the target is edited here; this comment must survive an applied edit',
+    );
+    expect(edits[0].text).toContain('"type": "longBarrierFirst"');
+  });
+
+  it('refuses a value outside the schema’s range: the field says why and Apply / Save stay disabled', async () => {
+    setup();
+    await withModel();
+    await stageHorizon('0');
+    expect(q('rs-te-range-horizonBars')!.textContent).toContain(
+      'Horizon (bars) must be at least 1',
+    );
+    expect((q('rs-te-horizon') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+    expect((q('rs-te-apply') as HTMLButtonElement).disabled).toBe(true);
+    await stageHorizon('2001');
+    expect(q('rs-te-range-horizonBars')!.textContent).toContain('at most 2000');
+    await stageHorizon('48');
+    expect(q('rs-te-range-horizonBars')).toBeNull();
+    expect((q('rs-te-apply') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('shows the engine’s diagnostics at their member, and the rest of the target’s once above', async () => {
+    setup();
+    await withModel(STUDY_JSON, [
+      {
+        severity: 'Error',
+        code: 'target.horizon',
+        message: 'Horizon exceeds the data.',
+        path: '$.target.horizonBars',
+      },
+      { severity: 'Warning', code: 'target.x', message: 'Target note.', path: '$.target' },
+    ]);
+    expect(q('rs-te-diag-horizonBars')!.textContent).toContain('Horizon exceeds the data.');
+    expect(q('rs-te-diags')!.textContent).toContain('Target note.');
+    expect(q('rs-te-diags')!.textContent).not.toContain('Horizon exceeds');
+  });
+
+  it('a member written in a form the editor cannot show is source-only: locked, linked to the source, never overwritten', async () => {
+    const text = STUDY_JSON.replace('"horizonBars": 24', '"horizonBars": "24"');
+    setup();
+    const lines: number[] = [];
+    fixture.componentInstance.revealSource.subscribe((l) => lines.push(l));
+    await withModel(text);
+    expect((q('rs-te-horizon') as HTMLInputElement).readOnly).toBe(true);
+    q('rs-te-source-horizonBars')!.click();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toBeGreaterThan(1);
+    // Another change is applied around it: the source-only member stays as written.
+    const atr = el.querySelector<HTMLInputElement>('input[placeholder="14"]')!;
+    atr.value = '20';
+    atr.dispatchEvent(new Event('input'));
+    await render();
+    q('rs-te-apply')!.click();
+    expect(edits[0].text).toContain('"horizonBars": "24"');
+    expect(edits[0].text).toContain('"atrPeriod": 20');
+    // "Save target only" would send the member-only target without it: refused with the reason.
+    expect(el.textContent).toContain('written in a form this editor cannot show');
+  });
+
+  it('shows entry, both barriers on one bar and expiry as fixed (read-only) values', async () => {
+    setup();
+    await withModel();
+    const fixed = q('rs-te-locked')!;
+    expect((q('rs-te-locked-entry') as HTMLInputElement).value).toBe('nextOpen');
+    expect((q('rs-te-locked-simultaneous') as HTMLInputElement).value).toBe('stopFirst');
+    expect((q('rs-te-locked-timeout') as HTMLInputElement).value).toBe('negative');
+    expect([...fixed.querySelectorAll('input')].every((i) => i.readOnly)).toBe(true);
+    expect(fixed.textContent).toContain('Expiry');
   });
 });

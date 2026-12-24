@@ -22,7 +22,7 @@ export type GraphNodeKind =
 /** Where opening a node leads: a section of the visual editor, another tab's editor, or the node's source line. */
 export type GraphOpen =
   | { kind: 'form'; node: string }
-  | { kind: 'tab'; tab: 'data' | 'featureStudio' | 'models' }
+  | { kind: 'tab'; tab: 'data' | 'featureStudio' | 'models' | 'target' }
   | { kind: 'source'; line: number };
 
 export interface GraphNode {
@@ -215,7 +215,8 @@ export function buildStudyGraph(
       .filter(Boolean)
       .join(' · '),
     badges: target['classMap'] ? ['class map'] : [],
-    open: { kind: 'form', node: 'section:target' },
+    // Build › Target (2026-12-23): the target is edited on its own tab; the Study tab shows a summary.
+    open: { kind: 'tab', tab: 'target' },
     sourceOnly: false,
     key: null,
     index: null,

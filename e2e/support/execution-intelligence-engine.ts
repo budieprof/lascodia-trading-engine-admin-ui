@@ -19,6 +19,21 @@ import {
   eiStatus,
 } from '../../src/app/features/strategy-intelligence/execution/testing/execution-fixtures';
 
+/**
+ * Divergence 62: routable, its route names hidden research (F-4, routeId withheld), and its chains span two accounts,
+ * two signals and two regime classifications (gaps round 2) — so its market link falls back to the window and says so.
+ */
+const SPREAD_62 = {
+  id: 62,
+  routeId: null,
+  tradingAccountId: null,
+  tradingAccountIds: [7, 9],
+  tradeSignalId: null,
+  tradeSignalIds: [3101, 3102],
+  classificationKey: null,
+  classificationKeys: ['EURUSD|H1|7781', 'EURUSD|H1|7790'],
+};
+
 export const EI = 'http://localhost:5081/api/v1/lascodia-trading-engine/execution-intelligence';
 export const EI_AREA = '/strategy-intelligence/execution';
 
@@ -107,7 +122,7 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
       const venue = c.query.get('venue');
       if (venue && venue !== 'paper' && venue !== 'live')
         return { json: refused('venue must be paper or live.', '-11') };
-      const rows = [eiDivergence(), eiDivergence({ id: 62, routeId: null })].filter(
+      const rows = [eiDivergence(), eiDivergence(SPREAD_62)].filter(
         (r) => !venue || r.isPaperAccount === (venue === 'paper'),
       );
       return {
@@ -115,7 +130,18 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
           eiPagedWithTotals(
             rows,
             venue === 'paper'
-              ? eiDivergenceTotals({ total: 0, material: 0, persistent: 0, byClassification: { WithinAssumption: 0, InsufficientEvidence: 0, EconomicChange: 0, FeedDefect: 0, ExecutionDefect: 0 } })
+              ? eiDivergenceTotals({
+                  total: 0,
+                  material: 0,
+                  persistent: 0,
+                  byClassification: {
+                    WithinAssumption: 0,
+                    InsufficientEvidence: 0,
+                    EconomicChange: 0,
+                    FeedDefect: 0,
+                    ExecutionDefect: 0,
+                  },
+                })
               : eiDivergenceTotals(),
             venue === 'paper' ? 0 : 7,
           ),
@@ -130,7 +156,7 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
           ? {
               json: ok(
                 eiDivergenceDetail({
-                  divergence: eiDivergence({ id: 62, routeId: null }),
+                  divergence: eiDivergence(SPREAD_62),
                   route: null,
                 }),
               ),
@@ -141,7 +167,15 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
       if (venue && venue !== 'paper' && venue !== 'live')
         return { json: refused('venue must be paper or live.', '-11') };
       const rows = venue === 'paper' ? [] : [eiRoute()];
-      return { json: ok(eiPagedWithTotals(rows, eiRouteTotals({ total: rows.length ? 3 : 0 }), rows.length ? 3 : 0)) };
+      return {
+        json: ok(
+          eiPagedWithTotals(
+            rows,
+            eiRouteTotals({ total: rows.length ? 3 : 0 }),
+            rows.length ? 3 : 0,
+          ),
+        ),
+      };
     }
     // One route by id (GET routes/{id}): 11 is the listed one, 12 is on another page, 13 rests on hidden research (-14).
     m = /^\/routes\/(\d+)$/.exec(path);
@@ -149,7 +183,18 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
       return m[1] === '11'
         ? { json: ok(eiRouteDetail()) }
         : m[1] === '12'
-          ? { json: ok(eiRouteDetail({ route: eiRoute({ id: 12, state: 'Stopped', stopRecordId: 77, stoppedAtUtc: '2026-12-20T00:00:00Z' }) })) }
+          ? {
+              json: ok(
+                eiRouteDetail({
+                  route: eiRoute({
+                    id: 12,
+                    state: 'Stopped',
+                    stopRecordId: 77,
+                    stoppedAtUtc: '2026-12-20T00:00:00Z',
+                  }),
+                }),
+              ),
+            }
           : { json: refused('Execution route not found', '-14') };
     m = /^\/strategies\/(\d+)\/decomposition$/.exec(path);
     if (m)

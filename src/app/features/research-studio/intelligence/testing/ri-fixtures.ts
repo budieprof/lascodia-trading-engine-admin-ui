@@ -664,6 +664,7 @@ export function riQuestionSummary(
     createdAtUtc: T0,
     findingCount: 1,
     identityKeys: 'study:7 dataset:eurusd/h1',
+    programmeId: 3,
     ...over,
   };
 }

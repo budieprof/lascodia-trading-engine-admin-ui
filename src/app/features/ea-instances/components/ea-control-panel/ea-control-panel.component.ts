@@ -20,6 +20,7 @@ import { EaOpsService } from '../../selfheal/ea-ops.service';
 import type { Observable } from 'rxjs';
 import type { AdminCommandQueueResult, ResponseData } from '@core/api/api.types';
 import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 
 /**
  * Per-instance operator control panel.  Surfaces all nine admin commands as
@@ -42,7 +43,7 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
   // page visited after an EA detail page.  The <dialog> stays a DOM descendant
   // of the host in the top layer, so `::backdrop` still matches.
   encapsulation: ViewEncapsulation.None,
-  imports: [FormsModule],
+  imports: [FormsModule, EaReadOnlyNoteComponent],
   template: `
     <section class="panel" aria-label="EA control panel">
       <header class="panel-head">
@@ -53,41 +54,46 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
         </span>
       </header>
 
-      <div class="group">
-        <h4 class="group-title">Safety</h4>
-        <div class="cards">
-          @for (action of safetyActions; track action.key) {
-            <button
-              type="button"
-              class="action"
-              [attr.data-tone]="action.tone"
-              (click)="openDialog(action.key)"
-              [disabled]="submitting()"
-            >
-              <span class="action-label">{{ action.label }}</span>
-              <span class="action-hint">{{ action.hint }}</span>
-            </button>
-          }
+      <!-- Gaps round 2: every card here queues a command (access.operator); an ea.read viewer gets the note. -->
+      @if (!canOperate()) {
+        <app-ea-read-only-note testId="control-panel" />
+      } @else {
+        <div class="group">
+          <h4 class="group-title">Safety</h4>
+          <div class="cards">
+            @for (action of safetyActions; track action.key) {
+              <button
+                type="button"
+                class="action"
+                [attr.data-tone]="action.tone"
+                (click)="openDialog(action.key)"
+                [disabled]="submitting()"
+              >
+                <span class="action-label">{{ action.label }}</span>
+                <span class="action-hint">{{ action.hint }}</span>
+              </button>
+            }
+          </div>
         </div>
-      </div>
 
-      <div class="group">
-        <h4 class="group-title">Maintenance</h4>
-        <div class="cards">
-          @for (action of maintenanceActions; track action.key) {
-            <button
-              type="button"
-              class="action"
-              [attr.data-tone]="action.tone"
-              (click)="openDialog(action.key)"
-              [disabled]="submitting()"
-            >
-              <span class="action-label">{{ action.label }}</span>
-              <span class="action-hint">{{ action.hint }}</span>
-            </button>
-          }
+        <div class="group">
+          <h4 class="group-title">Maintenance</h4>
+          <div class="cards">
+            @for (action of maintenanceActions; track action.key) {
+              <button
+                type="button"
+                class="action"
+                [attr.data-tone]="action.tone"
+                (click)="openDialog(action.key)"
+                [disabled]="submitting()"
+              >
+                <span class="action-label">{{ action.label }}</span>
+                <span class="action-hint">{{ action.hint }}</span>
+              </button>
+            }
+          </div>
         </div>
-      </div>
+      }
 
       <!--
         Native <dialog> + showModal() promotes the element into the browser's
@@ -515,6 +521,8 @@ export class EAControlPanelComponent {
   @ViewChild('dialog') private dialogRef!: ElementRef<HTMLDialogElement>;
 
   private readonly admin = inject(EAAdminService);
+  /** Gaps round 2: the commands need `access.operator`; `ea.read` alone sees none. */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly notify = inject(NotificationService);
   private readonly cdr = inject(ChangeDetectorRef);
   /** Follows each command to its real outcome (provided by the EA detail page). */
@@ -670,6 +678,7 @@ export class EAControlPanelComponent {
   }
 
   protected openDialog(key: ActionKey): void {
+    if (!this.canOperate()) return;
     this.reason = '';
     this.forceCategory = 'COMPLIANCE';
     this.killClosePositions = true;

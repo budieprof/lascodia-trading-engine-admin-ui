@@ -11,6 +11,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+import { ChartCardStubComponent } from '@features/scripting/testing/stubs';
+import { RkMiniChartComponent } from '@shared/components/research-kit';
 
 import { settle } from './ri-fixtures';
 
@@ -39,6 +41,9 @@ export async function routedPage(
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
     ],
   });
+  // The kit's reliability / mini charts render on an echarts canvas, which jsdom lacks: swap the chart card for the
+  // scripting stub inside rk-mini-chart (the PI testbed's pattern). Assertions read the wrapper, its table and toggles.
+  TestBed.overrideComponent(RkMiniChartComponent, { set: { imports: [ChartCardStubComponent] } });
   const http = TestBed.inject(HttpTestingController);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);

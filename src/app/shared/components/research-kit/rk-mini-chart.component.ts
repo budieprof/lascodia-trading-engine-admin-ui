@@ -126,6 +126,8 @@ export interface RkChartTable {
         font-size: 11px;
       }
       .tbl-wrap {
+        /* Kit policy (v4): every scroller contains its absolutely positioned descendants (sr-only words). */
+        position: relative;
         max-height: var(--rk-mini-table-h, 240px);
         overflow: auto;
       }

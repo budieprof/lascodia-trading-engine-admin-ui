@@ -49,7 +49,14 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     expect(p.q('ri-sc-coverage-DecisionChange')!.textContent).toContain('20 scored of 24');
     expect(p.q('ri-sc-skill-Resolution')!.className).toContain('tone-bad');
     expect(p.q('ri-sc-missing-DecisionChange')!.textContent).toContain('never counted as 0');
+    // Calibration is a reliability chart first; its band table sits behind the Table toggle (same test id).
+    const rel = p.q('ri-sc-reliability-DecisionChange')!;
+    expect(rel).not.toBeNull();
+    expect(p.q('ri-sc-bands-DecisionChange')).toBeNull();
+    (rel.querySelector('button[aria-pressed]') as HTMLButtonElement).click();
+    await p.render();
     expect(p.q('ri-sc-bands-DecisionChange')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(p.q('ri-sc-band-DecisionChange-0')).not.toBeNull();
     expect(p.q('ri-sc-group-family:compression')).not.toBeNull();
     expect(p.q('ri-sc-group-EURUSD')).not.toBeNull();
     expect(p.q('ri-sc-group-paired-comparison')).not.toBeNull();
@@ -128,7 +135,10 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     await p.render();
     // the reason is required (5–1000): without it the confirm stays disabled
     expect(confirm().disabled).toBe(true);
-    typeInto(doc.querySelector('[data-testid="ri-ml-reason"]'), 'fresh evidence after the reversion');
+    typeInto(
+      doc.querySelector('[data-testid="ri-ml-reason"]'),
+      'fresh evidence after the reversion',
+    );
     await p.render();
     confirm().click();
     await p.render();

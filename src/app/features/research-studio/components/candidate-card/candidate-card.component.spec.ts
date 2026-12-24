@@ -3,7 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { CandidateCardComponent } from './candidate-card.component';
+import { CandidateCardComponent, boundUnit } from './candidate-card.component';
 import type { ResearchCandidate } from '../../types/deploy.types';
 
 function candidate(extra: Partial<ResearchCandidate> = {}): ResearchCandidate {
@@ -119,9 +119,62 @@ describe('CandidateCardComponent (W6 promotion record)', () => {
     expect(el.textContent).toContain('bundle:v2;pine:1;learners:studio-learners/3');
   });
 
+  it('gaps round 2: each bound carries the unit the engine observed; “unknown” when it states none', () => {
+    render(
+      candidate({
+        observedBounds: {
+          zeta: { min: 0, max: 2, mean: 1 },
+          alpha: { min: -1, max: 1, mean: 0 },
+          rsi: { min: 5, max: 95, mean: 50 },
+        },
+        observedBoundUnits: { alpha: 'pips', zeta: 'unknown' },
+      }),
+    );
+    const rows = q('rs-candidate-bounds')!.querySelectorAll('tbody tr');
+    const unitOf = (i: number) =>
+      rows[i].querySelector('[data-testid="rs-candidate-bound-unit"]')!.textContent!.trim();
+    expect(q('rs-candidate-bounds')!.querySelector('thead')!.textContent).toContain('Unit');
+    expect(unitOf(0)).toBe('pips');
+    // Not in the engine's map (an older engine): unknown, never derived from the name.
+    expect(unitOf(1)).toBe('unknown');
+    expect(unitOf(2)).toBe('unknown');
+    expect(rows[2].querySelector('[data-testid="rs-candidate-bound-unit"]')!.className).toContain(
+      'muted',
+    );
+    expect(q('rs-candidate-bounds')!.querySelector('caption')!.textContent).toContain(
+      'the study definition',
+    );
+    expect(q('rs-candidate-bounds')!.textContent).not.toContain("each feature's own units");
+    expect(boundUnit('  ')).toBe('unknown');
+    expect(boundUnit(undefined)).toBe('unknown');
+    expect(boundUnit('price')).toBe('price');
+  });
+
+  it('shows each digest in full (follow-up 2026-12-23) and the bounds in a labelled scroll region', () => {
+    render(
+      candidate({
+        digests: {
+          featureManifest: 'a'.repeat(64),
+          model: 'b'.repeat(64),
+          calibrator: 'c'.repeat(64),
+        },
+        observedBounds: { momentum: { min: -0.5, max: 0.75, mean: 0.01 } },
+      }),
+    );
+    expect(q('rs-candidate-digest-features')!.textContent!.trim()).toBe('a'.repeat(64));
+    expect(q('rs-candidate-digest-model')!.textContent!.trim()).toBe('b'.repeat(64));
+    expect(q('rs-candidate-digest-calibrator')!.textContent!.trim()).toBe('c'.repeat(64));
+    const region = el.querySelector('[role="region"][aria-label="Observed feature bounds table"]')!;
+    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(region.textContent).toContain('1 feature(s)');
+    expect(region.querySelectorAll('td.num')).toHaveLength(3);
+  });
+
   it('renders null sections as placeholders, with no bounds table and no parity row', () => {
     render(candidate());
     expect(q('rs-candidate-bounds')).toBeNull();
+    expect(q('rs-candidate-bounds-none')).not.toBeNull();
+    expect(q('rs-candidate-digests-none')!.textContent).toContain('not sent');
     expect(el.textContent).toContain('not built yet');
     expect(el.textContent).not.toContain('Parity');
     expect(el.textContent).not.toContain('Protocol');

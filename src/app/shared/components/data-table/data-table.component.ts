@@ -28,7 +28,14 @@ import type {
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  Subscription,
+  debounceTime,
+  distinctUntilChanged,
+  takeUntil,
+} from 'rxjs';
 import type { PagedData, PagerRequest } from '@core/api/api.types';
 import { structuralEqual } from '@core/signals/structural-equal';
 import { loadErrorMessage } from '@core/api/load-error';
@@ -55,19 +62,25 @@ type SortDir = 'asc' | 'desc';
       @if (searchable() || columnChooser()) {
         <div class="table-toolbar">
           @if (searchable()) {
-          <label class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
-            <span class="sr-only">Search within table</span>
-            <input
-              type="search"
-              [ngModel]="searchTerm()"
-              (ngModelChange)="onSearchChange($event)"
-              placeholder="Search…"
-              class="search-input"
-              aria-label="Search within table"
-              autocomplete="off"
-            />
-          </label>
+            <div class="search-wrap">
+              <label class="search-box">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <span class="sr-only">Search within table</span>
+                <input
+                  type="search"
+                  [ngModel]="searchTerm()"
+                  (ngModelChange)="onSearchChange($event)"
+                  [attr.placeholder]="searchPlaceholder()"
+                  class="search-input"
+                  aria-label="Search within table"
+                  [attr.aria-describedby]="searchHint() ? searchHintId : null"
+                  autocomplete="off"
+                />
+              </label>
+              @if (searchHint(); as hint) {
+                <span class="search-hint" [id]="searchHintId">{{ hint }}</span>
+              }
+            </div>
           } @else {
             <span></span>
           }
@@ -84,7 +97,9 @@ type SortDir = 'asc' | 'desc';
                   (click)="chooserOpen.set(!chooserOpen())"
                 >
                   Columns
-                  <span class="col-count">{{ visibleColumnCount() }}/{{ chooserColumns().length }}</span>
+                  <span class="col-count"
+                    >{{ visibleColumnCount() }}/{{ chooserColumns().length }}</span
+                  >
                 </button>
                 @if (chooserOpen()) {
                   <div
@@ -148,7 +163,9 @@ type SortDir = 'asc' | 'desc';
       @if (!loading() && shownError(); as err) {
         @if (totalItems() > 0) {
           <div class="table-error-banner" role="alert">
-            <span>Could not refresh: {{ err }} Showing the rows from the last successful read.</span>
+            <span
+              >Could not refresh: {{ err }} Showing the rows from the last successful read.</span
+            >
             <button type="button" class="table-error-retry" (click)="onRetry()">Retry</button>
           </div>
         }
@@ -179,6 +196,7 @@ type SortDir = 'asc' | 'desc';
           (gridSizeChanged)="fitToContent()"
           [tooltipShowDelay]="400"
           [getRowId]="getRowIdFn()"
+          [getRowClass]="getRowClassFn()"
           (sortChanged)="onSortChanged($event)"
           (rowClicked)="onRowClicked($event)"
           (rowSelected)="onRowSelected($event)"
@@ -251,10 +269,9 @@ type SortDir = 'asc' | 'desc';
               (ngModelChange)="onPageSizeChange($event)"
               aria-label="Rows per page"
             >
-              <option [value]="10">10</option>
-              <option [value]="25">25</option>
-              <option [value]="50">50</option>
-              <option [value]="100">100</option>
+              @for (n of pageSizes(); track n) {
+                <option [value]="n">{{ n }}</option>
+              }
             </select>
           </label>
         </nav>
@@ -309,6 +326,24 @@ type SortDir = 'asc' | 'desc';
         color: var(--text-tertiary);
       }
 
+      .search-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        min-width: 0;
+      }
+      .search-hint {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      :host ::ng-deep .ag-theme-alpine .rk-row-active {
+        background: color-mix(in srgb, var(--accent) 9%, transparent);
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+      :host ::ng-deep .ag-theme-alpine .rk-row-muted {
+        color: var(--text-secondary);
+      }
       .toolbar-actions {
         display: flex;
         gap: var(--space-2);
@@ -617,6 +652,11 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
    * to opt out. Defaults to the current pathname (one state slot per route).
    */
   stateKey = input<string | null>(null);
+  /**
+   * The sort to start with when none is restored (a page that keeps its sort in the URL seeds it here); read once on
+   * init, sent with the first fetch and shown on the column header. Null (default) = no initial sort.
+   */
+  initialSort = input<{ sortBy: string; sortDirection: SortDir } | null>(null);
 
   rowClick = output<T>();
   selectionChange = output<T[]>();
@@ -637,6 +677,23 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
    * refresh keeps selection and focus on the same record). Null = ag-grid's own ids.
    */
   rowId = input<((row: T) => string) | null>(null);
+  /**
+   * Research kit v4: class(es) for a row from its record (`rk-row-active` for the record open in a drawer,
+   * `rk-row-muted` for an archived one). Null = none. The kit styles `rk-row-active` / `rk-row-muted`.
+   */
+  rowClass = input<((row: T) => string | string[] | undefined) | null>(null);
+  readonly getRowClassFn = computed(() => {
+    const f = this.rowClass();
+    return f ? (p: { data?: T }) => (p.data ? f(p.data) : undefined) : undefined;
+  });
+  /** Research kit v4: the page sizes offered (up to 200 — the engine's paged-list ceiling). */
+  pageSizes = input<readonly number[]>([10, 25, 50, 100, 200]);
+  /** Research kit v4: the search box's placeholder — say what it searches ("Name, symbol or id"). */
+  searchPlaceholder = input('Search…');
+  /** Research kit v4: one line beside the search box about what the search matches (read with the box). */
+  searchHint = input<string | null>(null);
+  static nextHintId = 0;
+  readonly searchHintId = `dt-search-hint-${DataTableComponent.nextHintId++}`;
   readonly getRowIdFn = computed(() => {
     const f = this.rowId();
     return f ? (p: { data: T }) => f(p.data) : undefined;
@@ -704,7 +761,10 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
       const avail = range.right - range.left;
       if (avail <= 0) return;
       api.autoSizeAllColumns(false);
-      const used = (api.getAllDisplayedColumns() ?? []).reduce((n, col) => n + col.getActualWidth(), 0);
+      const used = (api.getAllDisplayedColumns() ?? []).reduce(
+        (n, col) => n + col.getActualWidth(),
+        0,
+      );
       // Room to spare: fill the card. A little short (≤ 20 %): squeeze to fit — no column goes below its header, and a
       // cut cell keeps its tooltip and its full DOM text. Far wider: the grid scrolls inside the card instead.
       if (used <= avail * 1.2) api.sizeColumnsToFit();
@@ -818,6 +878,11 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
       ),
     );
     this.restoreState();
+    const seed = this.initialSort();
+    if (seed && !this.sortBy()) {
+      this.sortBy.set(seed.sortBy);
+      this.sortDirection.set(seed.sortDirection);
+    }
 
     this.search$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
@@ -975,13 +1040,13 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
 
   onSortChanged(event: SortChangedEvent) {
     const sortModel = event.api.getColumnState().filter((c) => c.sort);
-    if (sortModel.length > 0) {
-      this.sortBy.set(sortModel[0].colId);
-      this.sortDirection.set(sortModel[0].sort as SortDir);
-    } else {
-      this.sortBy.set(undefined);
-      this.sortDirection.set(undefined);
-    }
+    const nextBy = sortModel.length > 0 ? sortModel[0].colId : undefined;
+    const nextDir = sortModel.length > 0 ? (sortModel[0].sort as SortDir) : undefined;
+    // Re-applying the restored / seeded sort on grid-ready fires sortChanged with the sort already in use: the first
+    // request has gone out with it, so do not send the same page twice.
+    if (nextBy === this.sortBy() && nextDir === this.sortDirection()) return;
+    this.sortBy.set(nextBy);
+    this.sortDirection.set(nextDir);
     this.persistState();
     this.loadData();
   }

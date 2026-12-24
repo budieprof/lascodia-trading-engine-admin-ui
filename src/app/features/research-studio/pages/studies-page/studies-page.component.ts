@@ -140,7 +140,10 @@ import { isActivityPayload, pollIntervalMs } from '../../model/activity';
       >
         <span class="related__label">Related</span>
         @if (canSee('/research-studio/bindings')) {
-          <a class="related__link" routerLink="/research-studio/bindings" data-testid="rs-link-bindings"
+          <a
+            class="related__link"
+            routerLink="/research-studio/bindings"
+            data-testid="rs-link-bindings"
             >Model bindings</a
           >
         }
@@ -188,9 +191,9 @@ import { isActivityPayload, pollIntervalMs } from '../../model/activity';
             </p>
           }
           <p class="note muted">
-            A new study starts from the worked example — EURUSD H1, momentum vs momentum + volatility
-            compression, a 2-ATR / 1-ATR long barrier over 24 bars, eight rolling folds and 2024
-            reserved. Change anything in the editor.
+            A new study starts from the worked example — EURUSD H1, momentum vs momentum +
+            volatility compression, a 2-ATR / 1-ATR long barrier over 24 bars, eight rolling folds
+            and 2024 reserved. Change anything in the editor.
           </p>
           <div class="form-row">
             <label class="field">
@@ -259,7 +262,9 @@ import { isActivityPayload, pollIntervalMs } from '../../model/activity';
                 <input type="file" accept=".csv,text/csv" (change)="onLedgerFile($event)" />
               </label>
               <div class="form-actions">
-                <button type="button" class="btn btn-sm" (click)="importing.set(false)">Cancel</button>
+                <button type="button" class="btn btn-sm" (click)="importing.set(false)">
+                  Cancel
+                </button>
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
@@ -339,7 +344,12 @@ import { isActivityPayload, pollIntervalMs } from '../../model/activity';
               <p class="note muted">No ledger imported: N counts Studio trials only.</p>
             }
           } @else if (censusError()) {
-            <rk-state status="error" [message]="censusError()" [compact]="true" (retry)="loadCensus()" />
+            <rk-state
+              status="error"
+              [message]="censusError()"
+              [compact]="true"
+              (retry)="loadCensus()"
+            />
           } @else {
             <rk-skeleton shape="facts" [count]="4" label="Loading the trial census…" />
           }
@@ -352,7 +362,11 @@ import { isActivityPayload, pollIntervalMs } from '../../model/activity';
           hint="Read-only: you cannot edit, run, fork, release or share these on, and you read only what each share's rights allow."
           testId="rs-shared-with-me"
         >
-          <app-refresh-button rkToolbar [refreshing]="shared().status === 'loading'" (refresh)="loadShared()" />
+          <app-refresh-button
+            rkToolbar
+            [refreshing]="shared().status === 'loading'"
+            (refresh)="loadShared()"
+          />
           <app-rs-panel-state
             [state]="shared()"
             emptyText="Nothing is shared with you."
@@ -360,7 +374,10 @@ import { isActivityPayload, pollIntervalMs } from '../../model/activity';
           />
           @if (shared().data?.length) {
             <ul class="shares">
-              @for (x of shared().data!; track x.studyId + ':' + x.scope + ':' + (x.subjectId ?? 0)) {
+              @for (
+                x of shared().data!;
+                track x.studyId + ':' + x.scope + ':' + (x.subjectId ?? 0)
+              ) {
                 <li class="share" [attr.data-testid]="'rs-shared-' + x.studyId">
                   <a [routerLink]="['/research-studio', x.studyId]">{{ x.studyName }}</a>
                   <span class="muted share__meta">
@@ -651,7 +668,9 @@ export class StudiesPageComponent implements OnInit {
         label: 'Imported trials',
         value: c ? num(c.importedTrials) : null,
         unit: 'trials',
-        caption: c ? `${num(c.ledgers.length)} ledger${c.ledgers.length === 1 ? '' : 's'}` : 'census not read',
+        caption: c
+          ? `${num(c.ledgers.length)} ledger${c.ledgers.length === 1 ? '' : 's'}`
+          : 'census not read',
       },
       {
         label: 'Families',
@@ -1053,7 +1072,8 @@ export class StudiesPageComponent implements OnInit {
           this.busy.set(false);
           if (res.status && res.data)
             void this.router.navigate(['/research-studio', res.data.studyId], {
-              queryParams: { tab: 'featureStudio' },
+              // The new study's copied feature is checked first (Target is no longer Feature studio's default).
+              queryParams: { tab: 'featureStudio', section: 'diagnostics' },
             });
           else {
             this.mineCopyRefused = true;

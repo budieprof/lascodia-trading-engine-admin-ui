@@ -56,7 +56,9 @@ import { RK_TONES, type RkState, type RkTone } from './rk-states';
         --c: var(--rk-tone-neutral, #636366);
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        /* Kit v4 policy: one fixed 5 px between glyph, key and word, none between wrapped lines. */
+        column-gap: 5px;
+        row-gap: 0;
         max-width: 100%;
         min-height: 20px;
         padding: 1px 8px;
@@ -78,7 +80,11 @@ import { RK_TONES, type RkState, type RkTone } from './rk-states';
         outline: 2px solid var(--rk-focus, var(--accent));
         outline-offset: 2px;
       }
+      /* The glyph keeps its own box and never leaves its word (a wrapping chip moves both). */
       .g {
+        flex: none;
+        width: 8px;
+        text-align: center;
         font-size: 8px;
         line-height: 1;
       }

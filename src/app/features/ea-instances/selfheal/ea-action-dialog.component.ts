@@ -9,6 +9,8 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access';
+
 /**
  * Confirm step for the self-heal actions (terminal start/stop/restart,
  * update EA, force recovery, the health card's fixes). A native `<dialog>`
@@ -21,7 +23,7 @@ import { FormsModule } from '@angular/forms';
   selector: 'app-ea-action-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, EaReadOnlyNoteComponent],
   template: `
     <dialog
       #dlg
@@ -39,7 +41,10 @@ import { FormsModule } from '@angular/forms';
             <p class="warning" role="note">{{ warning() }}</p>
           }
           <ng-content />
-          @if (askReason()) {
+          @if (!canOperate()) {
+            <!-- Gaps round 2: every action this dialog confirms is a write (access.operator). -->
+            <app-ea-read-only-note testId="action-dialog" />
+          } @else if (askReason()) {
             <label class="field">
               <span>Reason {{ reasonRequired() ? '(required)' : '(optional)' }}</span>
               <textarea
@@ -61,16 +66,18 @@ import { FormsModule } from '@angular/forms';
                 Cancel
               </button>
             }
-            <button
-              type="button"
-              class="btn"
-              [class.btn-primary]="tone() !== 'bad'"
-              [class.btn-danger]="tone() === 'bad'"
-              (click)="onConfirm()"
-              [disabled]="busy() || confirmDisabled() || (reasonRequired() && !reason.trim())"
-            >
-              {{ busy() ? 'Sending…' : confirmLabel() }}
-            </button>
+            @if (canOperate()) {
+              <button
+                type="button"
+                class="btn"
+                [class.btn-primary]="tone() !== 'bad'"
+                [class.btn-danger]="tone() === 'bad'"
+                (click)="onConfirm()"
+                [disabled]="busy() || confirmDisabled() || (reasonRequired() && !reason.trim())"
+              >
+                {{ busy() ? 'Sending…' : confirmLabel() }}
+              </button>
+            }
           </footer>
         </div>
       }
@@ -196,6 +203,8 @@ export class EaActionDialogComponent {
   readonly cancelled = output<void>();
 
   protected reason = '';
+  /** Gaps round 2: an ea.read viewer never gets a Confirm here. */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
 
   protected paragraphs(): string[] {
@@ -224,7 +233,7 @@ export class EaActionDialogComponent {
   }
 
   protected onConfirm(): void {
-    if (this.busy() || this.confirmDisabled()) return;
+    if (!this.canOperate() || this.busy() || this.confirmDisabled()) return;
     if (this.reasonRequired() && !this.reason.trim()) return;
     this.confirmed.emit(this.reason.trim());
   }

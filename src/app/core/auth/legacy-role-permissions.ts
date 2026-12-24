@@ -80,6 +80,8 @@ const ANALYST: readonly PermissionKey[] = [
   P.PortfolioRead,
   // SMX (plan §6): analysts read the discovery queues, outcomes and monthly reports.
   P.SmxRead,
+  // Strategy discovery (engine plan §5.15): analysts read designs, campaigns, families and reports.
+  P.SdRead,
 ];
 
 const OPERATOR: readonly PermissionKey[] = [
@@ -93,6 +95,8 @@ const OPERATOR: readonly PermissionKey[] = [
   P.EngineConfig,
   P.EngineKillswitch,
   P.EnginePaper,
+  // Gaps round 2 (engine de9288c8e): the read-only EA instance views (the controls keep their own keys).
+  P.EaRead,
   // Broker module: the organisation's own trade-feed registrations.
   P.DealingManage,
   P.RiskManage,
@@ -178,6 +182,12 @@ const ADMIN: readonly PermissionKey[] = [
   P.SmxRead,
   P.SmxManage,
   P.SmxAdmin,
+  // Strategy discovery (engine plan §5.15: Owner/Admin get every sd.* key). No sd.* key grants a mandate, a budget,
+  // data rights or a protocol step.
+  P.SdRead,
+  P.SdBuild,
+  P.SdCampaign,
+  P.SdAdmin,
 ];
 
 const EA: readonly PermissionKey[] = [

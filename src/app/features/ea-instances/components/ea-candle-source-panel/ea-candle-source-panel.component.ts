@@ -17,6 +17,7 @@ import { Permission } from '@core/auth/permissions.generated';
 import { ConfigService } from '@core/services/config.service';
 import type { CandleStreamInstance, CandleStreamSource } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 import {
   CANDLE_SOURCE_KEY_PREFIX,
   FORCE_REASON_MAX,
@@ -65,7 +66,7 @@ interface PendingChange {
   selector: 'app-ea-candle-source-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ConfirmDialogComponent, DatePipe],
+  imports: [FormsModule, ConfirmDialogComponent, DatePipe, EaReadOnlyNoteComponent],
   template: `
     <section class="csp-panel">
       <div class="csp-head">
@@ -93,30 +94,37 @@ interface PendingChange {
           <div class="csp-row">
             <!-- Plain (change) rather than ngModel: a cancelled confirm has to put the select
                  back, and ngModel never re-writes a value its binding did not change. -->
-            <select
-              #globalSel
-              class="csp-select"
-              [disabled]="saving() || !canManage()"
-              (change)="askGlobal(globalSel)"
-              aria-label="Global candle source"
-            >
-              <option value="" [selected]="!data()!.globalInstanceId">
-                — Unmanaged (every instance streams — causes duplicates)
-              </option>
-              @if (data()!.globalInstanceId && !inFleet(data()!.globalInstanceId)) {
-                <option [value]="data()!.globalInstanceId" selected>
-                  {{ data()!.globalInstanceId }} · not in the fleet list
+            @if (!canManage()) {
+              <!-- Read only: the designation as text, no control (gaps round 2). -->
+              <span class="csp-ro mono" data-testid="csp-ro-global">{{
+                labelFor(data()!.globalInstanceId)
+              }}</span>
+            } @else {
+              <select
+                #globalSel
+                class="csp-select"
+                [disabled]="saving() || !canManage()"
+                (change)="askGlobal(globalSel)"
+                aria-label="Global candle source"
+              >
+                <option value="" [selected]="!data()!.globalInstanceId">
+                  — Unmanaged (every instance streams — causes duplicates)
                 </option>
-              }
-              @for (inst of fleet(); track inst.instanceId) {
-                <option
-                  [value]="inst.instanceId"
-                  [selected]="inst.instanceId === data()!.globalInstanceId"
-                >
-                  {{ instanceLabel(inst) }}
-                </option>
-              }
-            </select>
+                @if (data()!.globalInstanceId && !inFleet(data()!.globalInstanceId)) {
+                  <option [value]="data()!.globalInstanceId" selected>
+                    {{ data()!.globalInstanceId }} · not in the fleet list
+                  </option>
+                }
+                @for (inst of fleet(); track inst.instanceId) {
+                  <option
+                    [value]="inst.instanceId"
+                    [selected]="inst.instanceId === data()!.globalInstanceId"
+                  >
+                    {{ instanceLabel(inst) }}
+                  </option>
+                }
+              </select>
+            }
           </div>
           <span class="csp-desc muted small">
             Applies to any symbol without a per-symbol override below.
@@ -156,39 +164,45 @@ interface PendingChange {
               @for (ov of visibleOverrides(); track ov.symbol) {
                 <div class="csp-override">
                   <span class="csp-sym mono">{{ ov.symbol }}</span>
-                  <select
-                    #ovSel
-                    class="csp-select csp-select-sm"
-                    [disabled]="saving() || !canManage()"
-                    (change)="askOverride(ov.symbol, ov.instanceId, ovSel)"
-                    [attr.aria-label]="'Candle source for ' + ov.symbol"
-                  >
-                    @if (!inFleet(ov.instanceId)) {
-                      <option [value]="ov.instanceId" selected>
-                        {{ ov.instanceId }} · not in the fleet list
-                      </option>
-                    }
-                    @for (inst of fleet(); track inst.instanceId) {
-                      <option
-                        [value]="inst.instanceId"
-                        [selected]="inst.instanceId === ov.instanceId"
-                      >
-                        {{ instanceLabel(inst) }}
-                      </option>
-                    }
-                  </select>
-                  <button
-                    type="button"
-                    class="btn btn-ghost"
-                    [disabled]="saving() || !canManage()"
-                    (click)="askRemoveOverride(ov.symbol)"
-                    [title]="
-                      'Remove the ' + ov.symbol + ' override (falls back to the global default)'
-                    "
-                    [attr.aria-label]="'Remove the ' + ov.symbol + ' override'"
-                  >
-                    ✕
-                  </button>
+                  @if (!canManage()) {
+                    <span class="csp-ro mono" data-testid="csp-ro-override">{{
+                      labelFor(ov.instanceId)
+                    }}</span>
+                  } @else {
+                    <select
+                      #ovSel
+                      class="csp-select csp-select-sm"
+                      [disabled]="saving() || !canManage()"
+                      (change)="askOverride(ov.symbol, ov.instanceId, ovSel)"
+                      [attr.aria-label]="'Candle source for ' + ov.symbol"
+                    >
+                      @if (!inFleet(ov.instanceId)) {
+                        <option [value]="ov.instanceId" selected>
+                          {{ ov.instanceId }} · not in the fleet list
+                        </option>
+                      }
+                      @for (inst of fleet(); track inst.instanceId) {
+                        <option
+                          [value]="inst.instanceId"
+                          [selected]="inst.instanceId === ov.instanceId"
+                        >
+                          {{ instanceLabel(inst) }}
+                        </option>
+                      }
+                    </select>
+                    <button
+                      type="button"
+                      class="btn btn-ghost"
+                      [disabled]="saving() || !canManage()"
+                      (click)="askRemoveOverride(ov.symbol)"
+                      [title]="
+                        'Remove the ' + ov.symbol + ' override (falls back to the global default)'
+                      "
+                      [attr.aria-label]="'Remove the ' + ov.symbol + ' override'"
+                    >
+                      ✕
+                    </button>
+                  }
                 </div>
               }
             </div>
@@ -223,7 +237,9 @@ interface PendingChange {
             </div>
           }
         </div>
-        @if (!canManage()) {
+        @if (!canOperate()) {
+          <app-ea-read-only-note what="the candle source" testId="candle-source" />
+        } @else if (!canManage()) {
           <span class="csp-desc muted small" data-testid="csp-readonly"
             >Read only: changing the candle source needs <code>platform.data.manage</code>.</span
           >
@@ -460,6 +476,10 @@ interface PendingChange {
          the native select paints its chevron over the last ~24px of the
          box, so reserve that strip and clip the label with an ellipsis
          instead of letting it run under the arrow. */
+      .csp-ro {
+        font-size: var(--text-sm);
+        color: var(--text-primary);
+      }
       .csp-select {
         flex: 1;
         min-width: 0;
@@ -579,9 +599,11 @@ export class EACandleSourcePanelComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly config = inject(ConfigService);
 
-  /** PUT admin/ea/candle-source needs `platform.data.manage` (the GET only `access.operator`). */
-  protected readonly canManage = computed(() =>
-    this.auth.hasPermission(Permission.PlatformDataManage),
+  /** Gaps round 2: the GET is `ea.read`; every EA write also needs `access.operator`. */
+  protected readonly canOperate = injectEaCanOperate();
+  /** PUT admin/ea/candle-source needs `platform.data.manage` — AND the operator key (gaps round 2). */
+  protected readonly canManage = computed(
+    () => this.canOperate() && this.auth.hasPermission(Permission.PlatformDataManage),
   );
 
   /** Force past the pre-flight (with a reason) for the change being confirmed. */
@@ -651,6 +673,7 @@ export class EACandleSourcePanelComponent implements OnInit {
   protected readonly pending = signal<PendingChange | null>(null);
 
   private ask(change: PendingChange): void {
+    if (!this.canManage()) return;
     this.force.set(false);
     this.forceReason.set('');
     this.refusal.set(null);
@@ -661,7 +684,7 @@ export class EACandleSourcePanelComponent implements OnInit {
     return !!instanceId && this.fleet().some((i) => i.instanceId === instanceId);
   }
 
-  private labelFor(instanceId: string | null | undefined): string {
+  protected labelFor(instanceId: string | null | undefined): string {
     if (!instanceId) return 'unmanaged (every instance streams)';
     const inst = this.fleet().find((i) => i.instanceId === instanceId);
     return inst ? this.instanceLabel(inst) : instanceId;

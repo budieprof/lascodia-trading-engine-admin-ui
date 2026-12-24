@@ -30,7 +30,7 @@ describe('editor confirmations (review 2026-12-16)', () => {
     expect(c.message).toContain('study #7 “Compression”');
     expect(c.details.join(' ')).toMatch(/quota/);
     expect(c.details.join(' ')).toMatch(/server’s maximum lifetime/);
-    expect(c.details.join(' ')).toMatch(/Notebooks list/);
+    expect(c.details.join(' ')).toMatch(/Notebooks tab/);
     expect(c.variant).toBe('primary');
     const unbound = notebookConfirm(null, 45);
     expect(unbound.message).toMatch(/not bound to a study/);

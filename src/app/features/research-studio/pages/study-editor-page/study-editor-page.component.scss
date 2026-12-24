@@ -1035,3 +1035,43 @@ h4 {
 .rs-rev-linked > th:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
+/* Follow-ups 2026-12-23: the selected model's sub-tabs and the History timeline's action row. */
+.trial-detail {
+  border-top: 1px solid var(--rk-hairline, var(--border));
+  padding-top: 8px;
+  min-width: 0;
+}
+.trial-detail:focus-visible {
+  outline: 2px solid var(--rk-focus, var(--accent));
+  outline-offset: 2px;
+}
+.trial-detail__title {
+  margin: 0 0 4px;
+}
+.trial-panel {
+  padding-top: 8px;
+  min-width: 0;
+}
+.rev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: flex-end;
+  padding: 8px 10px;
+  border: 1px solid var(--rk-hairline, var(--border));
+  border-radius: 8px;
+  background: var(--rk-surface-sunken, transparent);
+}
+.rev-actions select {
+  max-width: min(100%, 320px);
+}
+/* The revision picker's options carry the full revision note: a select is as wide as its longest option, so its label is
+   bounded instead (a long note never widens the page at 200 % zoom). */
+.rev-actions > label {
+  flex: 0 1 320px;
+  min-width: 0;
+  max-width: 100%;
+}
+.rev-actions > label select {
+  width: 100%;
+}

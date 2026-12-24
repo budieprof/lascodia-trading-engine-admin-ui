@@ -20,6 +20,12 @@ import { AGENT_ROLES, OUTCOME_FAMILIES_V1, type MandateSpec } from '../../types/
 
 let nextId = 0;
 
+/** One choice in the programme / question pickers (label from the engine's own list rows). */
+export interface RiPickOption {
+  readonly id: number;
+  readonly label: string;
+}
+
 /**
  * The fields of a `ResearchMandateSpec` (issue a mandate; narrow or extend one): title, level (only levels the policy
  * allows), agent role, the four budgets, expiry (UTC), eligible and protected material, allowed tools, per-step caps and
@@ -86,6 +92,101 @@ let nextId = 0;
           />
         </label>
       </div>
+
+      @if (linkable()) {
+        <h4>Programme and question</h4>
+        <p class="muted small">
+          Optional: what the mandate is for. Set once, when it is issued — narrowing or extending
+          keeps them.
+        </p>
+        <div class="grid2" [attr.data-testid]="testId() + '-links'">
+          <div class="col">
+            <label [for]="id + '-psearch'">Find a programme (name, question or #id)</label>
+            <input
+              class="input"
+              type="search"
+              maxlength="200"
+              [id]="id + '-psearch'"
+              [ngModel]="programmeQuery()"
+              (ngModelChange)="programmeQuery.set($event); programmeSearch.emit($event)"
+              [attr.data-testid]="testId() + '-programme-search'"
+            />
+            <label [for]="id + '-prog'">Programme</label>
+            <select
+              [id]="id + '-prog'"
+              [ngModel]="f().programmeId"
+              (ngModelChange)="patch({ programmeId: $event })"
+              [attr.data-testid]="testId() + '-programme'"
+            >
+              <option [ngValue]="null">None</option>
+              @for (o of programmeChoices(); track o.id) {
+                <option [ngValue]="o.id">{{ o.label }}</option>
+              }
+            </select>
+            @if (programmesNote()) {
+              <span class="cell-sub" [attr.data-testid]="testId() + '-programme-note'">{{
+                programmesNote()
+              }}</span>
+            }
+            @if (programmesMore()) {
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                (click)="morePrograms.emit()"
+                [attr.data-testid]="testId() + '-programme-more'"
+              >
+                Show more programmes
+              </button>
+            }
+          </div>
+          <div class="col">
+            <label [for]="id + '-qsearch'">Find a question (title words or #id)</label>
+            <input
+              class="input"
+              type="search"
+              maxlength="200"
+              [id]="id + '-qsearch'"
+              [ngModel]="questionQuery()"
+              (ngModelChange)="questionQuery.set($event); questionSearch.emit($event)"
+              [attr.data-testid]="testId() + '-question-search'"
+            />
+            <label [for]="id + '-q'">Question</label>
+            <select
+              [id]="id + '-q'"
+              [ngModel]="f().questionId"
+              (ngModelChange)="patch({ questionId: $event })"
+              [attr.data-testid]="testId() + '-question'"
+            >
+              <option [ngValue]="null">None</option>
+              @for (o of questionChoices(); track o.id) {
+                <option [ngValue]="o.id">{{ o.label }}</option>
+              }
+            </select>
+            @if (questionsNote()) {
+              <span class="cell-sub" [attr.data-testid]="testId() + '-question-note'">{{
+                questionsNote()
+              }}</span>
+            }
+            @if (questionsMore()) {
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                (click)="moreQuestions.emit()"
+                [attr.data-testid]="testId() + '-question-more'"
+              >
+                Show more questions
+              </button>
+            }
+          </div>
+        </div>
+      } @else if (f().programmeId || f().questionId) {
+        <p class="muted small" [attr.data-testid]="testId() + '-links-kept'">
+          Kept as issued:
+          {{ f().programmeId ? 'programme #' + f().programmeId : 'no programme' }} ·
+          {{ f().questionId ? 'question #' + f().questionId : 'no question' }}
+          (the engine does not change them on narrow or extend).
+        </p>
+      }
 
       <h4>Budgets</h4>
       <div class="grid2">
@@ -300,7 +401,33 @@ export class RiMandateFormComponent {
   readonly titleLocked = input(false);
   readonly testId = input('ri-mandate-form');
   readonly legend = input('Mandate');
+  /** Issue only: the programme and question pickers (the engine ignores both on narrow / extend). */
+  readonly linkable = input(false);
+  readonly programmeOptions = input<readonly RiPickOption[]>([]);
+  readonly questionOptions = input<readonly RiPickOption[]>([]);
+  /** A sentence under a picker: loading, a failed read, whose questions are listed, or "200 of N". */
+  readonly programmesNote = input<string | null>(null);
+  readonly questionsNote = input<string | null>(null);
+  /** The engine holds more rows than listed: show the "Show more" button (the page reads the next page). */
+  readonly programmesMore = input(false);
+  readonly questionsMore = input(false);
   readonly specChange = output<MandateSpec>();
+  /** The programme search text (the page re-reads `programmes/list?search=`; name, question or #id). */
+  readonly programmeSearch = output<string>();
+  /** The question search text (the page re-reads `questions/list?search=`, within the chosen programme). */
+  readonly questionSearch = output<string>();
+  /** "Show more": the page appends the next page of the list. */
+  readonly morePrograms = output<void>();
+  readonly moreQuestions = output<void>();
+  readonly programmeQuery = signal('');
+  readonly questionQuery = signal('');
+  /** The options, plus the current value when the list read does not hold it — named as such, never guessed. */
+  readonly programmeChoices = computed(() =>
+    withCurrent(this.programmeOptions(), this.f().programmeId, 'Programme'),
+  );
+  readonly questionChoices = computed(() =>
+    withCurrent(this.questionOptions(), this.f().questionId, 'Question'),
+  );
 
   readonly id = `ri-mf-${++nextId}`;
   readonly roles = AGENT_ROLES;
@@ -340,4 +467,19 @@ export class RiMandateFormComponent {
     this.f.set({ ...this.f(), ...p });
     this.specChange.emit(specFromForm(this.f()));
   }
+}
+
+function withCurrent(
+  options: readonly RiPickOption[],
+  current: number | null,
+  noun: string,
+): RiPickOption[] {
+  if (current == null || options.some((o) => o.id === current)) return [...options];
+  return [
+    {
+      id: current,
+      label: `${noun} #${current} — not in the list read (hidden from you, missing or not shown)`,
+    },
+    ...options,
+  ];
 }

@@ -121,6 +121,12 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       method: 'GET',
       url: '/programmes/list?status=Dormant&currentPage=1&itemCountPerPage=20',
     },
+    {
+      name: 'programmes (search, a page of 200)',
+      call: () => gov.programmes({ search: '#3', currentPage: 2, itemCountPerPage: 200 }),
+      method: 'GET',
+      url: '/programmes/list?search=%233&currentPage=2&itemCountPerPage=200',
+    },
     { name: 'programme', call: () => gov.programme(3), method: 'GET', url: '/programmes/3' },
     {
       name: 'createProgramme',
@@ -331,6 +337,12 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       call: () => mem.questions({ search: 'T19' }),
       method: 'GET',
       url: '/questions/list?search=T19&currentPage=1&itemCountPerPage=20',
+    },
+    {
+      name: 'questions (by programme, a page of 200)',
+      call: () => mem.questions({ search: 'momentum', programmeId: 3, itemCountPerPage: 200 }),
+      method: 'GET',
+      url: '/questions/list?search=momentum&programmeId=3&currentPage=1&itemCountPerPage=200',
     },
     { name: 'question', call: () => mem.question(41), method: 'GET', url: '/questions/41' },
     {

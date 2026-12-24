@@ -5,6 +5,7 @@
  * never reconstructed: a withheld record reads "hidden from you or does not exist", a withheld timeline item is counted
  * apart, and a null link is shown as missing.
  */
+import { rkHiddenMessage } from '@shared/components/research-kit/rk-state-alias';
 import type { ResponseData } from '@core/api/api.types';
 import type { RkState, RkTone } from '@shared/components/research-kit/rk-states';
 import { spaced } from '@shared/components/research-kit/rk-states';
@@ -33,7 +34,7 @@ export const HIDDEN_OR_MISSING = 'Hidden from you or does not exist.';
 
 /** A not-found panel's message, worded for withheld records (`-14` covers hidden research too). */
 export function hiddenMessage(what: string): string {
-  return `This ${what} is hidden from you or does not exist.`;
+  return rkHiddenMessage(what); // kit v4: the shared wording
 }
 
 export function words(name: string | null | undefined): string {
@@ -550,7 +551,10 @@ export interface AskOutcome {
 /** `-11` is the engine's code for "switched off" AND "invalid": only words that say off read as switched off. */
 const OFF_WORDS = /\b(are|is) off\b|switched off|disabled|not enabled/i;
 
-export function isSwitchedOff(code: string | null | undefined, message: string | null | undefined): boolean {
+export function isSwitchedOff(
+  code: string | null | undefined,
+  message: string | null | undefined,
+): boolean {
   return code === '-11' && OFF_WORDS.test(message ?? '');
 }
 
@@ -602,8 +606,7 @@ export function askOutcome(r: ResponseData<StrategyInvestigation> | null | undef
       tone: 'warn',
       text: m || 'Another ask on the same inputs is in progress; read the list again.',
     };
-  if (isSwitchedOff(r?.responseCode, m))
-    return { ...base, kind: 'off', tone: 'neutral', text: m };
+  if (isSwitchedOff(r?.responseCode, m)) return { ...base, kind: 'off', tone: 'neutral', text: m };
   return { ...base, kind: 'refused', tone: 'bad', text: m || 'The engine refused the question.' };
 }
 
@@ -653,12 +656,20 @@ export const STATE_SHORT: Record<string, string> = {
 /** The cause as a chip: short label, the full sentence as its hint. */
 export function causeState(c: string | null | undefined): RkState {
   if (!c) return { tone: 'neutral', label: 'Not sent' };
-  return { tone: CAUSE_TONE[c] ?? 'neutral', label: CAUSE_SHORT[c] ?? spaced(c), hint: causeText(c) };
+  return {
+    tone: CAUSE_TONE[c] ?? 'neutral',
+    label: CAUSE_SHORT[c] ?? spaced(c),
+    hint: causeText(c),
+  };
 }
 
 export function stateState(s: string | null | undefined): RkState {
   if (!s) return { tone: 'neutral', label: 'Not sent' };
-  return { tone: STATE_TONE[s] ?? 'neutral', label: STATE_SHORT[s] ?? spaced(s), hint: stateText(s) };
+  return {
+    tone: STATE_TONE[s] ?? 'neutral',
+    label: STATE_SHORT[s] ?? spaced(s),
+    hint: stateText(s),
+  };
 }
 
 /** The Critic's verdict: Agrees ok, Blocked bad, None neutral "Not assessed". */
@@ -667,12 +678,20 @@ export function criticState(v: string | null | undefined): RkState {
     case 'Agrees':
       return { tone: 'ok', label: 'Agrees' };
     case 'Blocked':
-      return { tone: 'bad', label: 'Blocked', hint: 'A blocking objection: the recommendation is not accepted.' };
+      return {
+        tone: 'bad',
+        label: 'Blocked',
+        hint: 'A blocking objection: the recommendation is not accepted.',
+      };
     case 'None':
     case null:
     case undefined:
     case '':
-      return { tone: 'neutral', label: 'Not assessed', hint: 'The Critic has not checked a recommendation.' };
+      return {
+        tone: 'neutral',
+        label: 'Not assessed',
+        hint: 'The Critic has not checked a recommendation.',
+      };
     default:
       return { tone: 'neutral', label: spaced(v) };
   }
@@ -682,7 +701,11 @@ export function criticState(v: string | null | undefined): RkState {
 export function evidenceState(present: boolean): RkState {
   return present
     ? { tone: 'ok', label: 'Present' }
-    : { tone: 'warn', label: 'Missing', hint: 'Not every required piece appeared: no downstream action is taken.' };
+    : {
+        tone: 'warn',
+        label: 'Missing',
+        hint: 'Not every required piece appeared: no downstream action is taken.',
+      };
 }
 
 /** A diagnosis check outcome: Passed ok, Failed bad, NotApplicable neutral. */
@@ -787,13 +810,17 @@ export function refKnown(ref: string | null | undefined): boolean {
  * The query a ref's link carries: SMX targets that read `?asOf` (subagent link contract; other areas take no as-of), and an
  * SX-5 route opens itself on the routes page by `?id=` (engine `GET routes/{id}`, UX gaps 2026-12-23).
  */
-export function refQuery(ref: string | null | undefined, asOf: string | null): Record<string, string> | null {
+export function refQuery(
+  ref: string | null | undefined,
+  asOf: string | null,
+): Record<string, string> | null {
   const route = ref ? /^execution-route:(\d+)$/.exec(ref) : null;
   if (route) return { id: route[1] };
   if (!asOf || !ref) return null;
   const r = refRoute(ref);
   const first = r ? String(r[0]) : '';
-  return first === INVESTIGATION_AREA || first.startsWith('/strategy-intelligence/dossier/strategies')
+  return first === INVESTIGATION_AREA ||
+    first.startsWith('/strategy-intelligence/dossier/strategies')
     ? { asOf }
     : null;
 }
@@ -847,13 +874,7 @@ export function actionTally(actions: readonly ActionRow[]): string {
 
 /** The read states every SX-6 page shows through `rk-state`. */
 export type CiViewStatus =
-  | 'loading'
-  | 'empty'
-  | 'hidden'
-  | 'noPermission'
-  | 'disabled'
-  | 'error'
-  | null;
+  'loading' | 'empty' | 'hidden' | 'noPermission' | 'disabled' | 'error' | null;
 
 /** A panel state's `rk-state` status: `-14` = hidden (no Retry), forbidden names smx.read, idle / ready = nothing. */
 export function viewStatus(status: string): CiViewStatus {

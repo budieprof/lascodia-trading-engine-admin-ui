@@ -44,11 +44,28 @@ export interface StudyDataSourcesPager {
   filter?: string | null;
 }
 
+/**
+ * Gaps round 2: the engine's sort keys of the data-source list (`?sortBy=`): `symbol`; `timeframes` (how many timeframes
+ * have stored history); `coverage` (the stored span, first → last closed candle, on `sortTimeframe`); `lastUpdate` (the
+ * last closed candle on `sortTimeframe`). A symbol with no history on the timeframe sorts last either way; ties by symbol.
+ */
+export const DATA_SOURCE_SORT_KEYS = ['symbol', 'timeframes', 'coverage', 'lastUpdate'] as const;
+export type DataSourceSortKey = (typeof DATA_SOURCE_SORT_KEYS)[number];
+/** The timeframes `coverage` / `lastUpdate` can read (`?sortTimeframe=`, engine default H1; M30 is not stored). */
+export const DATA_SOURCE_SORT_TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
+export type DataSourceSortTimeframe = (typeof DATA_SOURCE_SORT_TIMEFRAMES)[number];
+
 /** Query of the searched, paged list (engine: ≤ 200 per page, default 50; separators ignored: EUR/USD = EURUSD). */
 export interface DataSourcesQuery {
   search?: string | null;
   currentPage?: number;
   itemCountPerPage?: number;
+  /** Gaps round 2: the engine sorts the whole searched list; absent keeps its search ranking (exact match first). */
+  sortBy?: DataSourceSortKey | null;
+  /** `asc` | `desc` (engine default: asc for symbol, desc otherwise). */
+  sortDirection?: 'asc' | 'desc' | null;
+  /** The timeframe `coverage` / `lastUpdate` read (engine default H1); sent only with those keys. */
+  sortTimeframe?: DataSourceSortTimeframe | null;
 }
 
 export interface StudyDataSources {

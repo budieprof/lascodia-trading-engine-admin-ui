@@ -19,6 +19,10 @@ import {
   DATA_SOURCES_DEBOUNCE_MS,
   DataSourcesComponent,
 } from '../data-sources/data-sources.component';
+import { storedHistoryText } from '../../model/data-coverage';
+import { DataTableComponent } from '@shared/components/data-table/data-table.component';
+import type { PagedData } from '@core/api/api.types';
+import type { StudyDataSource } from '../../types/data.types';
 import type { ResearchStudyDetail, ResearchStudyRun } from '../../research-studio.types';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
@@ -290,16 +294,22 @@ describe('DataTabComponent (W3 data & costs)', () => {
 
   afterEach(() => http.verify());
 
-  it('renders the data sources with their identity and the external dependencies', async () => {
+  /** The data-sources panel (its grid adapter is driven directly: jsdom paints only part of an auto-height grid). */
+  const sources = () =>
+    fixture.debugElement.query(By.directive(DataSourcesComponent))
+      .componentInstance as DataSourcesComponent;
+
+  it('renders the data sources in the shared server-paged grid with the external dependencies', async () => {
     setup();
-    expect(q('rs-panel-loading')).not.toBeNull();
+    expect(el.querySelector('[data-testid="rs-data-sources"] app-data-table')).not.toBeNull();
     req('/data-sources').flush(ok(SOURCES));
     catalog();
     await render();
     expect(q('rs-data-tab')).not.toBeNull();
-    expect(q('rs-data-sources')!.textContent).toContain('EURUSD');
-    expect(q('rs-data-sources')!.textContent).toContain('mt5:ea');
+    expect(sources().last()!.instruments[0].source).toBe('mt5:ea');
     expect(q('rs-ds-external')!.textContent).toContain('Exchange depth needs a depth vendor.');
+    // The column chooser of the compact grid.
+    expect(q('table-columns')).not.toBeNull();
   });
 
   it('re-review B5: each row shows its own stored history, "none stored" only when the engine says so, in server order', async () => {
@@ -325,14 +335,139 @@ describe('DataTabComponent (W3 data & costs)', () => {
     );
     catalog();
     await render();
-    expect(q('rs-ds-history-EURUSD')!.textContent).toContain('H1: Jan 2015 → 15 Dec 2026');
-    expect(q('rs-ds-history-EURUSDm')!.textContent!.trim()).toBe('none stored');
-    expect(q('rs-ds-history-AEURUSD')!.textContent).toContain('not reported by this engine');
-    expect(el.textContent).not.toContain('on the study');
-    const symbols = [...el.querySelectorAll('[data-testid="rs-ds-table"] tbody th')].map((t) =>
-      t.textContent!.trim(),
+    // The grid page keeps the engine's order; each row's history comes from its own coverage.
+    let page: PagedData<StudyDataSource> | null = null;
+    sources()
+      .fetch({ currentPage: 1, itemCountPerPage: 50 })
+      .subscribe((p) => (page = p));
+    req('/data-sources').flush(
+      ok({
+        ...SOURCES,
+        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 3 },
+        instruments: [
+          row,
+          {
+            ...row,
+            symbol: 'EURUSDm',
+            coverage: {
+              M1: { firstUtc: null, lastUtc: null },
+              H1: { firstUtc: null, lastUtc: null },
+            },
+          },
+          { ...row, symbol: 'AEURUSD', coverage: null },
+        ],
+      }),
     );
-    expect(symbols).toEqual(['EURUSD', 'EURUSDm', 'AEURUSD']);
+    const rows = page!.data;
+    expect(rows.map((r) => r.symbol)).toEqual(['EURUSD', 'EURUSDm', 'AEURUSD']);
+    expect(storedHistoryText(rows[0])).toBe('H1: Jan 2015 → 15 Dec 2026');
+    expect(storedHistoryText(rows[1])).toBe('none stored');
+    expect(storedHistoryText(rows[2])).toBe('not reported by this engine');
+    expect(page!.pager.totalItemCount).toBe(3);
+    expect(el.textContent).not.toContain('on the study');
+  });
+
+  it('gaps round 2: exactly the engine’s sort keys are sortable; the engine is asked to sort and the page is told', async () => {
+    setup();
+    req('/data-sources').flush(ok(SOURCES));
+    catalog();
+    await render();
+    const sortable = sources()
+      .columns()
+      .filter((c) => c.sortable)
+      .map((c) => c.colId);
+    expect(sortable).toEqual(['symbol', 'timeframes', 'coverage', 'lastUpdate']);
+    expect(
+      sources()
+        .columns()
+        .find((c) => c.colId === 'lastUpdate')!.headerName,
+    ).toBe('Last candle on H1 (UTC)');
+    const told: unknown[] = [];
+    fixture.componentInstance.sourceSortChanged.subscribe((s) => told.push(s));
+
+    // The grid's header sort (what a click on "Last candle" sets), read through the grid's own request.
+    const table = fixture.debugElement.query(By.directive(DataTableComponent))
+      .componentInstance as DataTableComponent<StudyDataSource>;
+    table.currentPage.set(2);
+    table.sortBy.set('lastUpdate');
+    table.sortDirection.set('desc');
+    sources().reload();
+    const sorted = req('/data-sources');
+    expect(sorted.request.urlWithParams).toContain('currentPage=2');
+    expect(sorted.request.urlWithParams).toContain('sortBy=lastUpdate');
+    expect(sorted.request.urlWithParams).toContain('sortDirection=desc');
+    expect(sorted.request.urlWithParams).toContain('sortTimeframe=H1');
+    sorted.flush(
+      ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }),
+    );
+    await render();
+    expect(told).toEqual([{ by: 'lastUpdate', direction: 'desc', timeframe: 'H1' }]);
+    expect(q('rs-ds-sorted')!.textContent).toContain('last candle on H1, newest first');
+
+    // Another timeframe: the headers say it and the engine sorts again on it.
+    sources().setTimeframe('D1');
+    await render();
+    expect(
+      sources()
+        .columns()
+        .find((c) => c.colId === 'coverage')!.headerName,
+    ).toBe('Stored span on D1 (days)');
+    const again = req('/data-sources');
+    expect(again.request.urlWithParams).toContain('sortTimeframe=D1');
+    again.flush(
+      ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }),
+    );
+    await render();
+    expect(told.at(-1)).toEqual({ by: 'lastUpdate', direction: 'desc', timeframe: 'D1' });
+
+    // A column the engine cannot sort is never sent as a key.
+    sources()
+      .fetch({ currentPage: 1, itemCountPerPage: 25, sortBy: 'pipSize', sortDirection: 'asc' })
+      .subscribe();
+    const unsorted = req('/data-sources');
+    expect(unsorted.request.urlWithParams).not.toContain('sortBy');
+    expect(unsorted.request.urlWithParams).not.toContain('sortTimeframe');
+    unsorted.flush(ok(SOURCES));
+    await render();
+    expect(told.at(-1)).toEqual({ by: null, direction: null, timeframe: 'D1' });
+    expect(q('rs-ds-sorted')).toBeNull();
+  });
+
+  it('gaps round 2: the URL’s sort seeds the grid’s first request', async () => {
+    TestBed.configureTestingModule({
+      imports: [DataTabComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions('studio.read', 'studio.edit', 'studio.run'),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DataTabComponent);
+    fixture.componentRef.setInput('studyId', 7);
+    fixture.componentRef.setInput('study', study());
+    fixture.componentRef.setInput('studyJson', STUDY_JSON);
+    fixture.componentRef.setInput('readOnly', false);
+    fixture.componentRef.setInput('runs', []);
+    fixture.componentRef.setInput('sourceSort', {
+      by: 'coverage',
+      direction: null,
+      timeframe: 'H4',
+    });
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    const first = req('/data-sources');
+    // No direction in the URL: the engine's default for the key (desc for coverage), shown on the header.
+    expect(first.request.urlWithParams).toContain('sortBy=coverage');
+    expect(first.request.urlWithParams).toContain('sortDirection=desc');
+    expect(first.request.urlWithParams).toContain('sortTimeframe=H4');
+    first.flush(ok(SOURCES));
+    catalog();
+    await render();
+    expect(sources().timeframe()).toBe('H4');
+    expect(q('rs-ds-sorted')!.textContent).toContain('stored span on H4, longest first');
   });
 
   it('says empty only for a successful answer with nothing in it', async () => {
@@ -340,8 +475,9 @@ describe('DataTabComponent (W3 data & costs)', () => {
     req('/data-sources').flush(ok({ ...SOURCES, instruments: [], externalDependencies: [] }));
     catalog();
     await render();
-    expect(q('rs-panel-empty')).not.toBeNull();
-    expect(q('rs-panel-error')).toBeNull();
+    const ds = q('rs-data-sources')!;
+    expect(ds.querySelector('.empty-title')!.textContent).toContain('No instrument');
+    expect(ds.querySelector('[data-testid="rs-panel-error"]')).toBeNull();
   });
 
   it('shows a refusal as an error, never as empty', async () => {
@@ -365,10 +501,7 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(q('rs-panel-forbidden')!.querySelector('button')).toBeNull();
 
     // Refresh after a forbidden answer (the data-sources panel's own reload).
-    (
-      fixture.debugElement.query(By.directive(DataSourcesComponent))
-        .componentInstance as DataSourcesComponent
-    ).reload();
+    sources().reload();
     await render();
     req('/data-sources').flush(
       fail("Research Studio 'previews' is disabled by a platform operator.", '-503'),
@@ -583,32 +716,37 @@ describe('DataTabComponent (W3 data & costs)', () => {
   const sourcesReq = () =>
     http.expectOne((r) => r.method === 'GET' && r.url.startsWith(`${BASE}/data-sources`));
 
-  it('asks the engine for the first page and shows "N of total" with a pager', async () => {
+  it('asks the engine for the first page (the grid’s 25) and shows "N of total"; the grid pages on the engine', async () => {
     setup();
     const first = sourcesReq();
     expect(first.request.url).toContain('currentPage=1');
-    expect(first.request.url).toContain('itemCountPerPage=50');
+    expect(first.request.url).toContain('itemCountPerPage=25');
     expect(first.request.url).not.toContain('search=');
-    first.flush(PAGED(['AUDCAD', 'AUDCHF'], 1234));
+    first.flush(PAGED(['AUDCAD', 'AUDCHF'], 1234, 1, 25));
     catalog();
     await render();
     expect(q('rs-ds-count')!.textContent).toContain('1–2 of 1,234 instrument(s)');
-    expect(q('rs-ds-page')!.textContent).toContain('Page 1 of 25');
-    q('rs-ds-next')!.click();
+    expect(q('rs-data-sources')!.textContent).toContain('Showing 1–25 of 1,234');
+    (
+      el.querySelector(
+        '[data-testid="rs-data-sources"] button[aria-label="Next page"]',
+      ) as HTMLButtonElement
+    ).click();
     const next = sourcesReq();
     expect(next.request.url).toContain('currentPage=2');
-    next.flush(PAGED(['EURUSD'], 1234, 2));
+    next.flush(PAGED(['EURUSD'], 1234, 2, 25));
     await render();
-    expect(q('rs-ds-count')!.textContent).toContain('51–51 of 1,234');
-    expect(q('rs-ds-page')!.textContent).toContain('Page 2 of 25');
+    expect(q('rs-ds-count')!.textContent).toContain('26–26 of 1,234');
   });
 
-  it('searches on the server (debounced), aborts the previous search and resets to page 1', async () => {
+  it('searches on the server from the grid’s box (debounced), aborts the previous search and resets to page 1', async () => {
     setup();
-    sourcesReq().flush(PAGED(['AUDCAD'], 1234));
+    sourcesReq().flush(PAGED(['AUDCAD'], 1234, 1, 25));
     catalog();
     await render();
-    const box = q('rs-ds-filter') as HTMLInputElement;
+    const box = el.querySelector(
+      '[data-testid="rs-data-sources"] input[aria-label="Search within table"]',
+    ) as HTMLInputElement;
     box.value = 'EUR';
     box.dispatchEvent(new Event('input'));
     await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
@@ -621,28 +759,31 @@ describe('DataTabComponent (W3 data & costs)', () => {
     const second = sourcesReq();
     expect(second.request.url).toContain('search=EUR%2FUSD');
     expect(second.request.url).toContain('currentPage=1');
-    second.flush(PAGED(['EURUSD'], 1, 1, 50, 'EUR/USD'));
+    second.flush(PAGED(['EURUSD'], 1, 1, 25, 'EUR/USD'));
     await render();
-    expect(q('rs-ds-table')!.textContent).toContain('EURUSD');
+    expect(sources().last()!.instruments[0].symbol).toBe('EURUSD');
     expect(q('rs-ds-count')!.textContent).toContain('matching “EUR/USD”');
-    expect(q('rs-ds-pager')).toBeNull();
   });
 
   it('says "no instrument matches" only from the engine’s answer for that search', async () => {
     setup();
-    sourcesReq().flush(PAGED(['AUDCAD'], 3));
+    sourcesReq().flush(PAGED(['AUDCAD'], 3, 1, 25));
     catalog();
     await render();
-    const box = q('rs-ds-filter') as HTMLInputElement;
+    const box = el.querySelector(
+      '[data-testid="rs-data-sources"] input[aria-label="Search within table"]',
+    ) as HTMLInputElement;
     box.value = 'ZZZ';
     box.dispatchEvent(new Event('input'));
     await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
-    sourcesReq().flush(PAGED([], 0, 1, 50, 'ZZZ'));
+    sourcesReq().flush(PAGED([], 0, 1, 25, 'ZZZ'));
     await render();
-    expect(q('rs-ds-none')!.textContent).toContain('No instrument matches “ZZZ”.');
+    expect(q('rs-data-sources')!.querySelector('.empty-title')!.textContent).toContain(
+      'No instrument matches “ZZZ”',
+    );
   });
 
-  it('keeps reading an older engine’s whole list (no pager), filtered and paged here', async () => {
+  it('keeps reading an older engine’s whole list (no pager), paged here and said so', async () => {
     setup();
     sourcesReq().flush(
       ok({
@@ -656,7 +797,7 @@ describe('DataTabComponent (W3 data & costs)', () => {
     catalog();
     await render();
     expect(q('rs-ds-count')!.textContent).toContain('1–3 of 3');
-    expect(q('rs-ds-count')!.textContent).toContain('filtered here');
+    expect(q('rs-ds-count')!.textContent).toContain('paged here');
   });
 
   it('suggests context-series symbols from an engine search (debounced, previous aborted, no cap)', async () => {
