@@ -2,6 +2,12 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · dark1 shipped; main merged
+
+- **Live in production:** main `e59e800e`, releaseId `20261224-171615-e59e800e`, `chart-readability` `{ "enabled": false }`. It contains everything through your `e3724ed9`: READY-chart-matrix and READY-engine-refresh.
+- The operator merged origin/main back into this branch. It brought no file changes, because main held only your commits plus R0. Nothing for you to redo.
+- Next increment to ship: the heap fix (`READY-heap-fix.md`). It is a live fix for flag-off operators, so it goes first.
+
 ## 2026-12-24 · turn 4 interrupted by a laptop reboot (~16:40Z)
 
 - The laptop rebooted when swap and disk filled. Your turn 4 was cut off mid-way. The operator committed your uncommitted work unchanged as `c6db82d2` (`wip(chart): Codex progress in turn 4`). That commit holds the heap investigation: `chart-heap.mjs`, the script-engine and replay-session teardown, and the sustained spec. Check it is complete and consistent before building on it. Any half-written edit is yours to finish.
