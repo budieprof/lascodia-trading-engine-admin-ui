@@ -1,0 +1,871 @@
+{
+  "case": "e2e/chart-sustained.spec.ts, 30 minutes at 1440 × 900 DPR 2, raw Runtime.getHeapUsage.usedSize after GC",
+  "fixture": "6afc6307100a301d52c08633cb7004baa2b3e40d",
+  "mock": "232ee92184cdd2c824ce021bb03f54341e9607be",
+  "harness": "82adc52e",
+  "app": "c6db82d2",
+  "notes": [
+    "Each set of three samples comes from one Chromium process, at minutes 10, 20 and 30.",
+    "Survivors are node IDs and types first seen in sample two and still present in sample three. Paths illustrate one non-weak route through the final graph.",
+    "Native and V8 shallow bytes do not share the accounting of raw usedSize. No growth is discounted."
+  ],
+  "off": {
+    "beforeDiagnostics": {
+      "usedSize": [46819396, 47765572, 46684452],
+      "profile": {
+        "shallowByteChanges": {
+          "code": 443008,
+          "object": 492,
+          "array": 59308,
+          "closure": 124,
+          "string": -1540,
+          "native": 1018370
+        },
+        "counts": {
+          "EventListener": [1147, 1147, 1147],
+          "ResizeObserver": [9, 9, 9],
+          "_ChartHostComponent": [1, 1, 1],
+          "_ChartAnalysisPageComponent": [1, 1, 1],
+          "ChartScriptEngine": [1, 1, 1],
+          "LiveRerunScheduler": [1, 1, 1],
+          "ScriptRenderer": [2, 2, 2],
+          "ChartUndoController": [1, 1, 1],
+          "UndoHistory": [1, 1, 1],
+          "LabelMetrics": [0, 0, 0],
+          "OperatorSubscriber": [517, 517, 517],
+          "_Subscription": [164, 164, 164],
+          "TextMetrics": [56, 60, 64],
+          "blink::NetworkResourcesData::ResourceData": [1095, 1994, 2901],
+          "blink::XHRReplayData": [971, 1870, 2777]
+        },
+        "mapEdges": {
+          "TRACKED_LVIEWS": [2107, 2107, 2107],
+          "byKey": [1, 1, 1],
+          "computedCache": [1, 1, 1],
+          "formingByKey": [3, 3, 3],
+          "renderers": [5, 5, 5],
+          "resyncing": [1, 1, 1],
+          "runsInFlight": [1, 1, 1],
+          "state": [5, 5, 5],
+          "tradingDates": [1, 1, 1]
+        },
+        "mapSelfBytes": {
+          "TRACKED_LVIEWS": [57364, 57364, 114708],
+          "byKey": [76, 76, 76],
+          "computedCache": [76, 76, 76],
+          "formingByKey": [76, 76, 76],
+          "renderers": [76, 76, 76],
+          "resyncing": [60, 60, 60],
+          "runsInFlight": [76, 76, 76],
+          "state": [76, 76, 76],
+          "tradingDates": [76, 76, 76]
+        },
+        "representativePaths": {
+          "TRACKED_LVIEWS": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array",
+          "formingByKey": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+          "system / InstructionStream": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.__proto__ → Object.sync → sync.code → system / Code.instruction_stream → system / InstructionStream",
+          "system / WeakArrayList": "Window [JSGlobalObject].properties → array → system / PropertyCell.dependent_code → system / WeakArrayList",
+          "TextMetrics": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object.Fs → TextMetrics",
+          "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData"
+        },
+        "survivingObjectIds": {
+          "count": 5,
+          "selfBytes": 96
+        },
+        "survivingObjectPaths": {
+          "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object": {
+            "count": 4,
+            "selfBytes": 80
+          },
+          "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.extension → system / SourceTextModule → array → system / SourceTextModule → Generator.context → system / Context / scope.formatDistance2 → formatDistance2.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Array": {
+            "count": 1,
+            "selfBytes": 16
+          }
+        }
+      }
+    },
+    "afterDiagnostics": {
+      "samples": [
+        {
+          "elapsedMs": 600058,
+          "enabled": false,
+          "cycles": 10,
+          "ticks": 598,
+          "heap": 45783132,
+          "usage": {
+            "usedSize": 45783132,
+            "totalSize": 47415296,
+            "embedderHeapUsedSize": 8976544,
+            "backingStorageSize": 59301128
+          },
+          "pending": [],
+          "resources": {
+            "panes": 1,
+            "series": 2,
+            "lines": 0,
+            "scripts": 2,
+            "forming": 2,
+            "repaints": 0,
+            "warm": 0,
+            "resyncs": 0,
+            "observers": 1
+          },
+          "dom": {
+            "documents": 4,
+            "nodes": 7946,
+            "jsEventListeners": 1163
+          },
+          "baseline": {
+            "observers": 1,
+            "symbols": ["EURUSD"],
+            "rooms": ["price:EURUSD"],
+            "jobs": [
+              "clock",
+              "forming-resync",
+              "headline-age",
+              "market-clock",
+              "paper-trades",
+              "script-reruns"
+            ]
+          },
+          "pollFailures": []
+        },
+        {
+          "elapsedMs": 1200076,
+          "enabled": false,
+          "cycles": 20,
+          "ticks": 1197,
+          "heap": 46081480,
+          "usage": {
+            "usedSize": 46081480,
+            "totalSize": 48463872,
+            "embedderHeapUsedSize": 8807136,
+            "backingStorageSize": 59304914
+          },
+          "pending": [
+            "POST /api/v1/lascodia-trading-engine/scripting/run",
+            "POST /api/v1/lascodia-trading-engine/scripting/run"
+          ],
+          "resources": {
+            "panes": 1,
+            "series": 2,
+            "lines": 0,
+            "scripts": 2,
+            "forming": 2,
+            "repaints": 0,
+            "warm": 0,
+            "resyncs": 0,
+            "observers": 1
+          },
+          "dom": {
+            "documents": 4,
+            "nodes": 7946,
+            "jsEventListeners": 1163
+          },
+          "baseline": {
+            "observers": 1,
+            "symbols": ["EURUSD"],
+            "rooms": ["price:EURUSD"],
+            "jobs": [
+              "clock",
+              "forming-resync",
+              "headline-age",
+              "market-clock",
+              "paper-trades",
+              "script-reruns"
+            ]
+          },
+          "pollFailures": []
+        },
+        {
+          "elapsedMs": 1800074,
+          "enabled": false,
+          "cycles": 30,
+          "ticks": 1796,
+          "heap": 46350272,
+          "usage": {
+            "usedSize": 46350272,
+            "totalSize": 48201728,
+            "embedderHeapUsedSize": 8989216,
+            "backingStorageSize": 59301188
+          },
+          "pending": [],
+          "resources": {
+            "panes": 1,
+            "series": 2,
+            "lines": 0,
+            "scripts": 2,
+            "forming": 2,
+            "repaints": 0,
+            "warm": 0,
+            "resyncs": 0,
+            "observers": 1
+          },
+          "dom": {
+            "documents": 4,
+            "nodes": 7946,
+            "jsEventListeners": 1163
+          },
+          "baseline": {
+            "observers": 1,
+            "symbols": ["EURUSD"],
+            "rooms": ["price:EURUSD"],
+            "jobs": [
+              "clock",
+              "forming-resync",
+              "headline-age",
+              "market-clock",
+              "paper-trades",
+              "script-reruns"
+            ]
+          },
+          "pollFailures": []
+        }
+      ],
+      "profile": {
+        "shallowByteChanges": {
+          "code": 388948,
+          "object": 168,
+          "array": 66724,
+          "closure": 0,
+          "string": 676,
+          "native": 1021344
+        },
+        "counts": {
+          "EventListener": [1147, 1147, 1147],
+          "ResizeObserver": [9, 9, 9],
+          "_ChartHostComponent": [1, 1, 1],
+          "_ChartAnalysisPageComponent": [1, 1, 1],
+          "ChartScriptEngine": [1, 1, 1],
+          "LiveRerunScheduler": [1, 1, 1],
+          "ScriptRenderer": [2, 2, 2],
+          "ChartUndoController": [1, 1, 1],
+          "UndoHistory": [1, 1, 1],
+          "LabelMetrics": [0, 0, 0],
+          "OperatorSubscriber": [517, 517, 517],
+          "_Subscription": [164, 164, 164],
+          "TextMetrics": [55, 59, 63],
+          "blink::NetworkResourcesData::ResourceData": [1080, 1974, 2869],
+          "blink::XHRReplayData": [956, 1850, 2745]
+        },
+        "mapEdges": {
+          "TRACKED_LVIEWS": [2107, 2107, 2107],
+          "byKey": [1, 1, 1],
+          "computedCache": [1, 1, 1],
+          "formingByKey": [3, 3, 3],
+          "renderers": [5, 5, 5],
+          "resyncing": [1, 1, 1],
+          "runsInFlight": [1, 1, 1],
+          "state": [5, 5, 5],
+          "tradingDates": [1, 1, 1]
+        },
+        "mapSelfBytes": {
+          "TRACKED_LVIEWS": [57364, 57364, 114708],
+          "byKey": [76, 76, 76],
+          "computedCache": [76, 76, 76],
+          "formingByKey": [76, 76, 76],
+          "renderers": [76, 76, 76],
+          "resyncing": [76, 76, 76],
+          "runsInFlight": [76, 76, 76],
+          "state": [76, 76, 76],
+          "tradingDates": [76, 76, 76]
+        },
+        "representativePaths": {
+          "TRACKED_LVIEWS": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array",
+          "formingByKey": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+          "system / InstructionStream": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.__proto__ → Object.sync → sync.code → system / Code.instruction_stream → system / InstructionStream",
+          "system / WeakArrayList": "Window [JSGlobalObject].properties → array → system / PropertyCell.dependent_code → system / WeakArrayList",
+          "TextMetrics": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object.Fs → TextMetrics",
+          "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData"
+        },
+        "survivingObjectIds": {
+          "count": 6,
+          "selfBytes": 116
+        },
+        "survivingObjectPaths": {
+          "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object": {
+            "count": 4,
+            "selfBytes": 80
+          },
+          "synthetic → Object.chartPage → _ChartAnalysisPageComponent.session → ChartSessionStore.__proto__ → Object.syncFormingBars → syncFormingBars.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / ClosureFeedbackCellArray → system / FeedbackCell.value → system / FeedbackVector → system / ClosureFeedbackCellArray → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Object": {
+            "count": 1,
+            "selfBytes": 20
+          },
+          "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.extension → system / SourceTextModule → array → system / SourceTextModule → Generator.context → system / Context / scope.formatDistance2 → formatDistance2.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Array": {
+            "count": 1,
+            "selfBytes": 16
+          }
+        }
+      }
+    },
+    "afterWithoutSnapshots": [
+      {
+        "elapsedMs": 600058,
+        "enabled": false,
+        "cycles": 10,
+        "ticks": 598,
+        "heap": 45801932,
+        "usage": {
+          "usedSize": 45801932,
+          "totalSize": 47677440,
+          "embedderHeapUsedSize": 7826712,
+          "backingStorageSize": 59301103
+        },
+        "pending": ["POST /api/v1/lascodia-trading-engine/scripting/run"],
+        "resources": {
+          "panes": 1,
+          "series": 2,
+          "lines": 0,
+          "scripts": 2,
+          "forming": 2,
+          "repaints": 0,
+          "warm": 0,
+          "resyncs": 0,
+          "observers": 1
+        },
+        "dom": {
+          "documents": 4,
+          "nodes": 7946,
+          "jsEventListeners": 1163
+        },
+        "baseline": {
+          "observers": 1,
+          "symbols": ["EURUSD"],
+          "rooms": ["price:EURUSD"],
+          "jobs": [
+            "clock",
+            "forming-resync",
+            "headline-age",
+            "market-clock",
+            "paper-trades",
+            "script-reruns"
+          ]
+        },
+        "pollFailures": []
+      },
+      {
+        "elapsedMs": 1200047,
+        "enabled": false,
+        "cycles": 20,
+        "ticks": 1197,
+        "heap": 46045680,
+        "usage": {
+          "usedSize": 46045680,
+          "totalSize": 48201728,
+          "embedderHeapUsedSize": 8265440,
+          "backingStorageSize": 59301045
+        },
+        "pending": [],
+        "resources": {
+          "panes": 1,
+          "series": 2,
+          "lines": 0,
+          "scripts": 2,
+          "forming": 2,
+          "repaints": 0,
+          "warm": 0,
+          "resyncs": 0,
+          "observers": 1
+        },
+        "dom": {
+          "documents": 4,
+          "nodes": 7946,
+          "jsEventListeners": 1147
+        },
+        "baseline": {
+          "observers": 1,
+          "symbols": ["EURUSD"],
+          "rooms": ["price:EURUSD"],
+          "jobs": [
+            "clock",
+            "forming-resync",
+            "headline-age",
+            "market-clock",
+            "paper-trades",
+            "script-reruns"
+          ]
+        },
+        "pollFailures": []
+      },
+      {
+        "elapsedMs": 1800054,
+        "enabled": false,
+        "cycles": 30,
+        "ticks": 1796,
+        "heap": 46283416,
+        "usage": {
+          "usedSize": 46283416,
+          "totalSize": 48463872,
+          "embedderHeapUsedSize": 9144624,
+          "backingStorageSize": 59304818
+        },
+        "pending": [],
+        "resources": {
+          "panes": 1,
+          "series": 2,
+          "lines": 0,
+          "scripts": 2,
+          "forming": 2,
+          "repaints": 0,
+          "warm": 0,
+          "resyncs": 0,
+          "observers": 1
+        },
+        "dom": {
+          "documents": 4,
+          "nodes": 7946,
+          "jsEventListeners": 1147
+        },
+        "baseline": {
+          "observers": 1,
+          "symbols": ["EURUSD"],
+          "rooms": ["price:EURUSD"],
+          "jobs": [
+            "clock",
+            "forming-resync",
+            "headline-age",
+            "market-clock",
+            "paper-trades",
+            "script-reruns"
+          ]
+        },
+        "pollFailures": []
+      }
+    ]
+  },
+  "on": {
+    "beforeDiagnostics": {
+      "usedSize": [46542948, 46876420, 47211748],
+      "profile": {
+        "shallowByteChanges": {
+          "code": 469420,
+          "object": -2336,
+          "array": 57276,
+          "closure": -2228,
+          "string": 464,
+          "native": 1040268
+        },
+        "counts": {
+          "EventListener": [1184, 1179, 1179],
+          "ResizeObserver": [9, 9, 9],
+          "_ChartHostComponent": [1, 1, 1],
+          "_ChartAnalysisPageComponent": [1, 1, 1],
+          "ChartScriptEngine": [1, 1, 1],
+          "LiveRerunScheduler": [1, 1, 1],
+          "ScriptRenderer": [2, 2, 2],
+          "ChartUndoController": [1, 1, 1],
+          "UndoHistory": [1, 1, 1],
+          "LabelMetrics": [1, 1, 1],
+          "OperatorSubscriber": [539, 530, 530],
+          "_Subscription": [168, 168, 168],
+          "TextMetrics": [17, 22, 26],
+          "blink::NetworkResourcesData::ResourceData": [1108, 2036, 2968],
+          "blink::XHRReplayData": [984, 1912, 2844]
+        },
+        "mapEdges": {
+          "TRACKED_LVIEWS": [2122, 2122, 2122],
+          "byKey": [1, 1, 1],
+          "computedCache": [1, 1, 1],
+          "formingByKey": [3, 3, 3],
+          "renderers": [5, 5, 5],
+          "resyncing": [1, 1, 1],
+          "runsInFlight": [1, 1, 1],
+          "state": [5, 5, 5],
+          "tradingDates": [1, 1, 1],
+          "widths": [327, 327, 327]
+        },
+        "mapSelfBytes": {
+          "TRACKED_LVIEWS": [57364, 57364, 114708],
+          "byKey": [76, 76, 76],
+          "computedCache": [76, 76, 76],
+          "formingByKey": [76, 76, 76],
+          "renderers": [76, 76, 76],
+          "resyncing": [60, 60, 60],
+          "runsInFlight": [76, 76, 76],
+          "state": [76, 76, 76],
+          "tradingDates": [76, 76, 76],
+          "widths": [7188, 7188, 7188]
+        },
+        "representativePaths": {
+          "TRACKED_LVIEWS": "Window [JSGlobalObject].ng → Object.getRootComponents → getRootComponents.context → system / Context / scope.TRACKED_LVIEWS → Map.table → array",
+          "formingByKey": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+          "system / InstructionStream": "Window [JSGlobalObject].__pwWebSocketBinding → closure.context → system / Context / scope.previous → system / Context / scope.previous → system / Context / scope.innerSerialize → innerSerialize.code → system / Code.instruction_stream → system / InstructionStream",
+          "system / WeakArrayList": "synthetic → synthetic.script_list → system / WeakArrayList",
+          "TextMetrics": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object.Fs → TextMetrics",
+          "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData"
+        },
+        "survivingObjectIds": {
+          "count": 7,
+          "selfBytes": 136
+        },
+        "survivingObjectPaths": {
+          "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object": {
+            "count": 5,
+            "selfBytes": 100
+          },
+          "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.extension → system / SourceTextModule → array → system / SourceTextModule → Generator.context → system / Context / scope.formatDistance2 → formatDistance2.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Array": {
+            "count": 1,
+            "selfBytes": 16
+          },
+          "synthetic → synthetic → system / Context / scope.ChartSessionStore → ChartSessionStore.prototype → Object.syncFormingBars → syncFormingBars.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / ClosureFeedbackCellArray → system / FeedbackCell.value → system / FeedbackVector → system / ClosureFeedbackCellArray → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Object": {
+            "count": 1,
+            "selfBytes": 20
+          }
+        }
+      }
+    },
+    "afterDiagnostics": {
+      "samples": [
+        {
+          "elapsedMs": 600063,
+          "enabled": true,
+          "cycles": 10,
+          "ticks": 598,
+          "heap": 46557836,
+          "usage": {
+            "usedSize": 46557836,
+            "totalSize": 48726016,
+            "embedderHeapUsedSize": 8189144,
+            "backingStorageSize": 59301344
+          },
+          "pending": ["POST /api/v1/lascodia-trading-engine/scripting/run"],
+          "resources": {
+            "panes": 1,
+            "series": 2,
+            "lines": 0,
+            "scripts": 2,
+            "forming": 2,
+            "repaints": 0,
+            "warm": 0,
+            "resyncs": 0,
+            "observers": 1
+          },
+          "dom": {
+            "documents": 4,
+            "nodes": 8015,
+            "jsEventListeners": 1195
+          },
+          "baseline": {
+            "observers": 1,
+            "symbols": ["EURUSD"],
+            "rooms": ["price:EURUSD"],
+            "jobs": [
+              "clock",
+              "forming-resync",
+              "headline-age",
+              "market-clock",
+              "paper-trades",
+              "script-reruns"
+            ]
+          },
+          "pollFailures": []
+        },
+        {
+          "elapsedMs": 1200084,
+          "enabled": true,
+          "cycles": 20,
+          "ticks": 1198,
+          "heap": 46847352,
+          "usage": {
+            "usedSize": 46847352,
+            "totalSize": 48726016,
+            "embedderHeapUsedSize": 8643512,
+            "backingStorageSize": 59301364
+          },
+          "pending": [],
+          "resources": {
+            "panes": 1,
+            "series": 2,
+            "lines": 0,
+            "scripts": 2,
+            "forming": 2,
+            "repaints": 0,
+            "warm": 0,
+            "resyncs": 0,
+            "observers": 1
+          },
+          "dom": {
+            "documents": 4,
+            "nodes": 8015,
+            "jsEventListeners": 1195
+          },
+          "baseline": {
+            "observers": 1,
+            "symbols": ["EURUSD"],
+            "rooms": ["price:EURUSD"],
+            "jobs": [
+              "clock",
+              "forming-resync",
+              "headline-age",
+              "market-clock",
+              "paper-trades",
+              "script-reruns"
+            ]
+          },
+          "pollFailures": []
+        },
+        {
+          "elapsedMs": 1800081,
+          "enabled": true,
+          "cycles": 30,
+          "ticks": 1797,
+          "heap": 47269596,
+          "usage": {
+            "usedSize": 47269596,
+            "totalSize": 49512448,
+            "embedderHeapUsedSize": 9331040,
+            "backingStorageSize": 59301391
+          },
+          "pending": [
+            "POST /api/v1/lascodia-trading-engine/scripting/run",
+            "POST /api/v1/lascodia-trading-engine/scripting/run"
+          ],
+          "resources": {
+            "panes": 1,
+            "series": 2,
+            "lines": 0,
+            "scripts": 2,
+            "forming": 2,
+            "repaints": 0,
+            "warm": 0,
+            "resyncs": 0,
+            "observers": 1
+          },
+          "dom": {
+            "documents": 4,
+            "nodes": 8015,
+            "jsEventListeners": 1195
+          },
+          "baseline": {
+            "observers": 1,
+            "symbols": ["EURUSD"],
+            "rooms": ["price:EURUSD"],
+            "jobs": [
+              "clock",
+              "forming-resync",
+              "headline-age",
+              "market-clock",
+              "paper-trades",
+              "script-reruns"
+            ]
+          },
+          "pollFailures": []
+        }
+      ],
+      "profile": {
+        "shallowByteChanges": {
+          "code": 457072,
+          "object": 816,
+          "array": 58948,
+          "closure": 248,
+          "string": 1252,
+          "native": 927100
+        },
+        "counts": {
+          "EventListener": [1179, 1179, 1179],
+          "ResizeObserver": [9, 9, 9],
+          "_ChartHostComponent": [1, 1, 1],
+          "_ChartAnalysisPageComponent": [1, 1, 1],
+          "ChartScriptEngine": [1, 1, 1],
+          "LiveRerunScheduler": [1, 1, 1],
+          "ScriptRenderer": [2, 2, 2],
+          "ChartUndoController": [1, 1, 1],
+          "UndoHistory": [1, 1, 1],
+          "LabelMetrics": [1, 1, 1],
+          "OperatorSubscriber": [545, 545, 545],
+          "_Subscription": [172, 172, 172],
+          "TextMetrics": [18, 22, 26],
+          "blink::NetworkResourcesData::ResourceData": [1113, 2037, 2962],
+          "blink::XHRReplayData": [989, 1913, 2838]
+        },
+        "mapEdges": {
+          "TRACKED_LVIEWS": [2122, 2122, 2122],
+          "byKey": [1, 1, 1],
+          "computedCache": [1, 1, 1],
+          "formingByKey": [3, 3, 3],
+          "renderers": [5, 5, 5],
+          "resyncing": [1, 1, 1],
+          "runsInFlight": [1, 1, 1],
+          "state": [5, 5, 5],
+          "tradingDates": [1, 1, 1],
+          "widths": [329, 329, 329]
+        },
+        "mapSelfBytes": {
+          "TRACKED_LVIEWS": [57364, 57364, 114708],
+          "byKey": [76, 76, 76],
+          "computedCache": [76, 76, 76],
+          "formingByKey": [76, 76, 76],
+          "renderers": [76, 76, 76],
+          "resyncing": [76, 76, 76],
+          "runsInFlight": [76, 76, 76],
+          "state": [76, 76, 76],
+          "tradingDates": [76, 76, 76],
+          "widths": [7188, 7188, 7188]
+        },
+        "representativePaths": {
+          "TRACKED_LVIEWS": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array",
+          "formingByKey": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+          "system / InstructionStream": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.__proto__ → Object.sync → sync.code → system / Code.instruction_stream → system / InstructionStream",
+          "system / WeakArrayList": "synthetic → synthetic → Object.host → _ChartHostComponent.price → ne.ae → Jt.__proto__ → yt.map → object shape.dependent_code → system / WeakArrayList",
+          "TextMetrics": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object.Fs → TextMetrics",
+          "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData"
+        },
+        "survivingObjectIds": {
+          "count": 6,
+          "selfBytes": 116
+        },
+        "survivingObjectPaths": {
+          "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object": {
+            "count": 4,
+            "selfBytes": 80
+          },
+          "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.extension → system / SourceTextModule → array → system / SourceTextModule → Generator.context → system / Context / scope.formatDistance2 → formatDistance2.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Array": {
+            "count": 1,
+            "selfBytes": 16
+          },
+          "synthetic → Object.chartPage → _ChartAnalysisPageComponent.session → ChartSessionStore.__proto__ → Object.syncFormingBars → syncFormingBars.feedback_cell → system / FeedbackCell.value → system / FeedbackVector → system / ClosureFeedbackCellArray → system / FeedbackCell.value → system / FeedbackVector → system / ClosureFeedbackCellArray → system / FeedbackCell.value → system / FeedbackVector → system / AllocationSite.transition_info → Object": {
+            "count": 1,
+            "selfBytes": 20
+          }
+        }
+      }
+    },
+    "afterWithoutSnapshots": [
+      {
+        "elapsedMs": 600044,
+        "enabled": true,
+        "cycles": 10,
+        "ticks": 599,
+        "heap": 46636792,
+        "usage": {
+          "usedSize": 46636792,
+          "totalSize": 48988160,
+          "embedderHeapUsedSize": 8107864,
+          "backingStorageSize": 59301335
+        },
+        "pending": [],
+        "resources": {
+          "panes": 1,
+          "series": 2,
+          "lines": 0,
+          "scripts": 2,
+          "forming": 2,
+          "repaints": 0,
+          "warm": 0,
+          "resyncs": 0,
+          "observers": 1
+        },
+        "dom": {
+          "documents": 4,
+          "nodes": 8015,
+          "jsEventListeners": 1195
+        },
+        "baseline": {
+          "observers": 1,
+          "symbols": ["EURUSD"],
+          "rooms": ["price:EURUSD"],
+          "jobs": [
+            "clock",
+            "forming-resync",
+            "headline-age",
+            "market-clock",
+            "paper-trades",
+            "script-reruns"
+          ]
+        },
+        "pollFailures": []
+      },
+      {
+        "elapsedMs": 1200044,
+        "enabled": true,
+        "cycles": 20,
+        "ticks": 1198,
+        "heap": 46940912,
+        "usage": {
+          "usedSize": 46940912,
+          "totalSize": 48988160,
+          "embedderHeapUsedSize": 8681416,
+          "backingStorageSize": 59301355
+        },
+        "pending": [],
+        "resources": {
+          "panes": 1,
+          "series": 2,
+          "lines": 0,
+          "scripts": 2,
+          "forming": 2,
+          "repaints": 0,
+          "warm": 0,
+          "resyncs": 0,
+          "observers": 1
+        },
+        "dom": {
+          "documents": 4,
+          "nodes": 8015,
+          "jsEventListeners": 1195
+        },
+        "baseline": {
+          "observers": 1,
+          "symbols": ["EURUSD"],
+          "rooms": ["price:EURUSD"],
+          "jobs": [
+            "clock",
+            "forming-resync",
+            "headline-age",
+            "market-clock",
+            "paper-trades",
+            "script-reruns"
+          ]
+        },
+        "pollFailures": []
+      },
+      {
+        "elapsedMs": 1800058,
+        "enabled": true,
+        "cycles": 30,
+        "ticks": 1797,
+        "heap": 47199980,
+        "usage": {
+          "usedSize": 47199980,
+          "totalSize": 49512448,
+          "embedderHeapUsedSize": 9308872,
+          "backingStorageSize": 59301375
+        },
+        "pending": [
+          "POST /api/v1/lascodia-trading-engine/scripting/run",
+          "POST /api/v1/lascodia-trading-engine/scripting/run"
+        ],
+        "resources": {
+          "panes": 1,
+          "series": 2,
+          "lines": 0,
+          "scripts": 2,
+          "forming": 2,
+          "repaints": 0,
+          "warm": 0,
+          "resyncs": 0,
+          "observers": 1
+        },
+        "dom": {
+          "documents": 4,
+          "nodes": 8015,
+          "jsEventListeners": 1195
+        },
+        "baseline": {
+          "observers": 1,
+          "symbols": ["EURUSD"],
+          "rooms": ["price:EURUSD"],
+          "jobs": [
+            "clock",
+            "forming-resync",
+            "headline-age",
+            "market-clock",
+            "paper-trades",
+            "script-reruns"
+          ]
+        },
+        "pollFailures": []
+      }
+    ]
+  }
+}

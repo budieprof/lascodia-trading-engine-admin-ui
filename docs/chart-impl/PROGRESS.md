@@ -4,6 +4,8 @@
 
 ## Done
 
+- The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The script cleanup is still local.
+
 - Read the console guide, implementation plan, roadmap and research UI kit. Installed the locked dependencies offline through the heavy-job wrapper.
 - WS-K defines the mark, placement, obstacle and sparse display contracts. The `chart-readability` flag is off.
 - The R0 reader in local commit `9b9d479d` accepts positive integer versions. R0 alone still creates v2 layouts. The branch now opts into v3 only with the flag enabled. Sync retains future fields across page recapture, saves, conflicts, reloads, cache recovery, switching, rename and duplicate. Unload now includes the active revision so a closing tab cannot overwrite a newer layout blindly. A conflicting unconfirmed edit on unload loses to the newer server save on reopen.
@@ -94,7 +96,7 @@
 - WS-A and WS-B now supply the primary chart with a shared frame, Pine box, label and marker obstacles, true-price tags, age fading and the hidden list. Per-script box and label opacity is opt-in on display copies. Event flags and trade links consume display settings.
 - WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Name filtering stays local and numeric ID lookup uses debounced GET. The binding operator amendment allows all four NFR-CH01 reads. The picker’s debounced name POST is on hold while the shared heap fix takes priority.
 - WS-E and WS-F now connect capture-phase read-only hits, edge chips, keyboard and hover inspection, fit modes, density, commands and v3 mirrors behind disabled `chart-readability`. Display-only preferences wait in the device cache to accompany the next ordinary edit. The temporary edge fit is outside the saved preferences.
-- The mocked browser journeys pass, including symbol and replay changes. The 30-minute feed returned subscriptions to baseline but failed the retained heap criterion in all four enabled observations and the legacy control. P1 follows P0. C20–C22 remain untouched and P2 stays out of scope.
+- The mocked browser journeys pass, including symbol and replay changes. The latest full diagnostic feeds restored subscriptions and failed the raw heap bar in both modes. See the shared chart heap investigation below. P1 follows P0. C20–C22 remain untouched and P2 stays out of scope.
 
 ## Measurements and blockers
 
@@ -155,7 +157,7 @@ The second run uncovered a periodic 404 for the session-state GET. The third run
 
 ## Blocked
 
-- **CH-0.sustained** is still below the acceptance bar. [Latest comparison](evidence/feed-comparison.json) on app `aa00cee2`, harness through `227cf8b5`, dense mock `4659f63deda1709f08a6377c3431c4cb8b5a7445`. Both cold runs used the same browser, fixture, real-time duration, 30 layout cycles and 1,797 periodic quotes. No diagnostic heap snapshots ran in this pair. No failed polls. Both passed all subscription comparisons and failed the unchanged heap assertion in `e2e/chart-sustained.spec.ts`. Two earlier control starts failed before the observation window because the existing v2 viewport save was still dirty. The flag-off control now answers the existing PUT in memory, checks its version and waits for the save to finish before switching. The enabled harness does not use this route.
+- **CH-0.sustained** is still below the acceptance bar. [Pre-fix comparison](evidence/feed-comparison.json) on app `aa00cee2`, harness through `227cf8b5`, dense mock `4659f63deda1709f08a6377c3431c4cb8b5a7445`. Both cold runs used the same browser, fixture, real-time duration, 30 layout cycles and 1,797 periodic quotes. No diagnostic heap snapshots ran in this pair. No failed polls. Both passed all subscription comparisons and failed the unchanged heap assertion in `e2e/chart-sustained.spec.ts`. Two earlier control starts failed before the observation window because the existing v2 viewport save was still dirty. The flag-off control now answers the existing PUT in memory, checks its version and waits for the save to finish before switching. The enabled harness does not use this route.
 
 | Run | 10 min bytes | 20 min bytes | 30 min bytes | Growth from 10 min | DOM nodes | Listener samples |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -191,8 +193,33 @@ Growth also occurs in the legacy path. Neither a specific application leak nor a
 
 - Each switch kept two active script renderers, one chart pane, two series and one realtime observer. Each snapshot contained nine ResizeObservers and 517 (off) or 545 (on) OperatorSubscribers. The analyzer tests in `tools/visual-review/chart-heap.test.mjs` passed 2/2 under Node. The compressed captures took 31–32 MiB each. Both isolated static servers exited. No heap snapshots were added to Git.
 
+### Full feed on the fixed build
+
+App `c6db82d2`, harness `82adc52e`. Chromium 160.0.8195.19, 1440×900, DPR 2. Dense EURUSD fixture blob `6afc6307100a301d52c08633cb7004baa2b3e40d` and mocked engine blob `232ee92184cdd2c824ce021bb03f54341e9607be`. [Before and after profiles and measured samples](evidence/heap-feed-retainers.json). Both diagnostic runs lasted the full 30 minutes and failed the original `Runtime.getHeapUsage().usedSize` criterion. No bytes are excluded from the comparison.
+
+| Mode with CDP snapshots | 10 min bytes | 20 min bytes | 30 min bytes | Net bytes | Ticks | DOM nodes | JS listeners |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 45,783,132 | 46,081,480 | 46,350,272 | +567,140 | 1,796 | 7,946 | 1,163 |
+| On | 46,557,836 | 46,847,352 | 47,269,596 | +711,760 | 1,797 | 8,015 | 1,195 |
+
+- The 30 subscription checks and final check passed per run. Every sample had one active symbol, one realtime room, one observer, six scheduler jobs, two forming-bar keys and a 76-byte map table. No failed polls. Each of the six snapshots had one chart page and host, two script renderers, one undo history, one live rerun scheduler and nine ResizeObservers. Native EventListeners stayed at 1,147 off and 1,179 on. The enabled label map kept 329 edges and 7,188 bytes. Both sets of three snapshots were deleted after analysis.
+- V8 code self size increased **388,948** bytes off and **457,072** on. One retaining path was `ChartHostComponent.scriptLayers → ScriptLayers.prototype.sync → Code → InstructionStream`. Both Angular `TRACKED_LVIEWS` map tables again added 57,344 bytes with unchanged edge counts. Each mode had six surviving JavaScript objects totalling 116 shallow bytes whose IDs and types first appeared at 20 minutes and remained at 30. Four were cached Lightweight Charts text measurements and two were V8 allocation-site objects. This comparison does not classify all retained bytes.
+- DevTools’ network inspector held an additional 1,789 resource records and XHR replay entries each off and 1,849 each on. Native counts cannot explain the JS heap directly. The readings establish that retired script keys no longer accumulate. They do not establish a cause for all of the measured heap growth.
+- The wrapped production build passed in 55.201 s. Initial bundle 1.99 MB, chart page scoped CSS **20,716 bytes** in `chunk-BJWMyy5s.js` against 28 kB. The existing analysis monitors warning exceeded its 16 kB threshold by 36 bytes. Wrapped `tmp/heap-fixed-regression.log` passed 22/22. The counts were 8 `chart-dense.spec.ts`, 11 `chart-matrix.spec.ts`, 2 `order-safety.spec.ts` and 1 `a11y.spec.ts`. All 36 geometry rows passed and the full flag-off PNG matched `f4635f24` byte for byte. Pan p95 was 18 ms in both modes. Inspector p95 was 36 ms over 24 samples and the stale warning appeared in 12.845 s.
+
+### Standard feed without snapshots
+
+Both `chart-sustained.spec.ts` cases failed the unchanged heap assertion (**0/2 passed**) in `tmp/heap-fixed-ordinary.log`. All 30 cycle checks and the final subscription comparison passed in each mode. No mock poll failures. The test used the same bundle, clock, mock, browser, duration, viewport and GC calls without the optional heap profiler captures. [Full samples](evidence/heap-feed-retainers.json) are retained. Strict compilation of the updated harness and lint across all changed TypeScript and analysis tools passed.
+
+| Mode | 10 min bytes | 20 min bytes | 30 min bytes | Net bytes | Ticks | DOM nodes | Listener samples |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Off | 45,801,932 | 46,045,680 | 46,283,416 | +481,484 | 1,796 | 7,946 | 1,163 / 1,147 / 1,147 |
+| On | 46,636,792 | 46,940,912 | 47,199,980 | +563,188 | 1,797 | 8,015 | 1,195 / 1,195 / 1,195 |
+
+[Script lifecycle fix ready for review](READY-heap-fix.md) covers only the confirmed retired-key and session cleanup. **CH-0.sustained remains open.** The ordinary measurement still grows. No display feature has been added on top of the cleanup.
+
 ## Next
 
-1. Complete the two full 30-minute runs with CDP snapshots and record the diffs. Check the production build, strict compilation, mocked safety and dense chart regressions on the recovered source.
+1. Compare the ordinary flag-off result with a separate interpreter-only profiling run to assess V8 compilation costs. Keep the standard Chromium gate and the measured failures unchanged.
 2. Resume the typed name search after the operator’s heap priority. Verify its exact read-POST contract, immediate local results, numeric GET, debounce and both engines. Keep the flag off.
 3. P1 follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.
