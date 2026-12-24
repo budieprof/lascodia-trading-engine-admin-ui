@@ -94,6 +94,17 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
         : 'Hidden · needs strategies.read',
     });
   }
+  if (mark.annotation) {
+    fields.push({ name: 'Time', value: when(mark.timeMs, zone) });
+    if (mark.price != null) fields.push({ name: 'Price', value: String(mark.price) });
+    return {
+      id: mark.id,
+      recordId: String(mark.recordId),
+      summary: mark.symbol + ' · ' + mark.label,
+      badge: mark.annotation.type,
+      fields,
+    };
+  }
   const quantity = Number.isFinite(mark.quantity)
     ? mark.quantity + ' ' + (mark.quantityUnit || 'unit unknown')
     : 'quantity unknown';
@@ -119,8 +130,9 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
     recordId: String(mark.recordId),
     summary,
     fields,
-    badge:
-      mark.source === mark.sourceClass
+    badge: record.tester
+      ? 'Tester · backtest'
+      : mark.source === mark.sourceClass
         ? BADGE[mark.source]
         : [BADGE[mark.source], mark.sourceClass].filter(Boolean).join(' · '),
     strategyId,
@@ -205,22 +217,46 @@ export function navigationTargets(hits: DisplayHits) {
 
 /** Reserve the full wick, not just the projected mark. The host can set
  * max-height / max-width from this box and scroll within it. */
-export function inspectorBox(pane: Pane, candle: Rect, desired: Pane): Obstacle | null {
-  const gap = 8;
-  const left = Math.min(pane.width, Math.max(0, candle.x - gap));
-  const right = Math.min(pane.width, Math.max(0, pane.width - candle.x - candle.width - gap));
-  const above = Math.min(pane.height, Math.max(0, candle.y - gap));
-  const below = Math.min(pane.height, Math.max(0, pane.height - candle.y - candle.height - gap));
-  const w = Math.min(pane.width, desired.width);
-  const h = Math.min(pane.height, desired.height);
-  const y = Math.max(0, Math.min(candle.y, pane.height - h));
-  const x = Math.max(0, Math.min(candle.x - w / 2, pane.width - w));
-  const options = [
-    { x: pane.width - right, y, width: Math.min(right, w), height: h },
-    { x: left - Math.min(left, w), y, width: Math.min(left, w), height: h },
-    { x, y: pane.height - below, width: w, height: Math.min(h, below) },
-    { x, y: above - Math.min(above, h), width: w, height: Math.min(h, above) },
-  ];
-  const best = options.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-  return best.width > 0 && best.height > 0 ? { kind: 'inspector', ...best } : null;
+export function inspectorBox(
+  pane: Pane,
+  candle: Rect,
+  desired: Pane,
+  required: readonly Rect[] = [],
+): Obstacle | null {
+  // Cut away the full wick, then the placed price and selection boxes. Each
+  // remaining rectangle is a possible side of the popover, largest usable area
+  // first. Bound intermediate candidates even for a very large account.
+  let spaces: Rect[] = [{ x: 0, y: 0, width: pane.width, height: pane.height }];
+  const area = (r: Rect) => Math.min(desired.width, r.width) * Math.min(desired.height, r.height);
+  for (const item of [candle, ...required]) {
+    const gap = item === candle ? 8 : 3;
+    const l = Math.floor(item.x - gap),
+      r = Math.ceil(item.x + item.width + gap);
+    const t = Math.floor(item.y - gap),
+      b = Math.ceil(item.y + item.height + gap);
+    const next: Rect[] = [];
+    for (const space of spaces) {
+      const { x, y, width, height } = space;
+      if (l >= x + width || r <= x || t >= y + height || b <= y) {
+        next.push(space);
+        continue;
+      }
+      if (r < x + width) next.push({ x: r, y, width: x + width - r, height });
+      if (l > x) next.push({ x, y, width: l - x, height });
+      if (b < y + height) next.push({ x, y: b, width, height: y + height - b });
+      if (t > y) next.push({ x, y, width, height: t - y });
+    }
+    spaces = next.sort((a, b) => area(b) - area(a)).slice(0, 32);
+  }
+  const best = spaces[0];
+  if (!best || !area(best)) return null;
+  const width = Math.min(best.width, desired.width);
+  const height = Math.min(best.height, desired.height);
+  return {
+    kind: 'inspector',
+    x: Math.max(best.x, Math.min(Math.round(candle.x - width / 2), best.x + best.width - width)),
+    y: Math.max(best.y, Math.min(Math.round(candle.y), best.y + best.height - height)),
+    width,
+    height,
+  };
 }

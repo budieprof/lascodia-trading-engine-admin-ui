@@ -67,6 +67,9 @@ describe('price tag placement', () => {
       renderer.bindPlacement({ placed: () => solved, publish });
       draw();
       const hits = publish.mock.calls[0][0];
+      const firstLabel = ctx.ops.findIndex((op) => op.op === 'fillText');
+      expect(firstLabel).toBeGreaterThan(0);
+      expect(ctx.ops.slice(firstLabel).some((op) => op.op === 'stroke')).toBe(false);
       expect(hits.map((hit) => hit.y)).toEqual([100, 100]);
       expect(
         ctx
@@ -138,13 +141,27 @@ describe('price tag placement', () => {
 
 it('keeps source badges, stop warnings and true prices across the exposure density floor', () => {
   const { renderer } = setup();
-  renderer.setOverlays([external, { ...account, label:'ACCT LONG · NO STOP' }]);
-  for (const level of ['off', 'markers','compact','full'] as const) {
-    const tags = renderer.priceTags(pane, 'right', measure, {account:level, external:level});
+  renderer.setOverlays([external, { ...account, label: 'ACCT LONG · NO STOP' }]);
+  for (const level of ['off', 'markers', 'compact', 'full'] as const) {
+    const tags = renderer.priceTags(pane, 'right', measure, { account: level, external: level });
     expect(tags).toHaveLength(2);
-    expect(tags.every(t => t.y === 100)).toBe(true);
-    expect(tags.find(t=>t.id===account.overlayId)?.text).toMatch(/^ACCT .*NO STOP/);
-    expect(tags.find(t=>t.id===external.overlayId)?.text).toMatch(/^EXT /);
-    if (level === 'compact') expect(tags.every(t=> t.text.includes('1.10000'))).toBe(true);
+    expect(tags.every((t) => t.y === 100)).toBe(true);
+    expect(tags.find((t) => t.id === account.overlayId)?.text).toMatch(/^ACCT .*NO STOP/);
+    expect(tags.find((t) => t.id === external.overlayId)?.text).toMatch(/^EXT /);
+    if (level === 'compact') expect(tags.every((t) => t.text.includes('1.10000'))).toBe(true);
   }
+});
+
+it('keeps axis view identity between LWC alignment and paint only while placement is enabled', () => {
+  const { renderer } = setup();
+  renderer.setOverlays([account, external]);
+  renderer.bindPlacement({ placed: () => null, publish: () => {} });
+  const first = renderer.priceAxisViews();
+  expect(renderer.priceAxisViews()).toBe(first);
+  expect(first.map((view) => view.coordinate())).toEqual([100, 100]);
+  renderer.setOverlays([account]);
+  expect(renderer.priceAxisViews()).not.toBe(first);
+  expect(renderer.priceAxisViews()).toHaveLength(1);
+  renderer.bindPlacement(undefined);
+  expect(renderer.priceAxisViews()).not.toBe(renderer.priceAxisViews());
 });

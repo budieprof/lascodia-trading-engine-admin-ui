@@ -1254,3 +1254,10 @@ $strip-width: 46px;
     flex: none;
   }
 }
+
+@media (max-width: 767px) {
+  .chart-page.readable .chart-area.primary > app-chart-host {
+    position: absolute;
+    inset: 34px 0 0;
+  }
+}

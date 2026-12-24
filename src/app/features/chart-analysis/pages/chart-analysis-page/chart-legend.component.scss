@@ -143,3 +143,21 @@
 .market-status {
   font-size: 12px;
 }
+
+// On a phone the floating rows can consume both the pane and the axis.
+// Keep every value reachable in a strip above the plot.
+@media (max-width: 767px) {
+  :host(.readable) .legend {
+    inset: 0 4px auto;
+    height: 34px;
+    max-width: none;
+    overflow-x: auto;
+    pointer-events: auto;
+    white-space: nowrap;
+    flex-wrap: nowrap;
+    align-items: center;
+    > * {
+      flex: none;
+    }
+  }
+}

@@ -309,6 +309,16 @@ describe('StrategyTesterPanelComponent — report, List of trades, deep backtest
     expect(host.querySelector('.tl__trade [role="cell"]')?.textContent?.trim()).toBe('300');
   });
 
+  it('opens only the selected trade detail from the inspector without a dock or a chart focus change', async () => {
+    const { host, cmp, fixture, focus } = render({ detailOnly: signal(TRADES[0]) });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(cmp.detailTrade()).toEqual(TRADES[0]);
+    expect(host.querySelector('section.tester')).toBeNull();
+    expect(host.querySelector('dialog.td')?.textContent).toContain('147.123');
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it('a click frames the trade on the chart; a right-click opens its detail at the symbol’s precision', () => {
     const { host, cmp, fixture, focus } = render();
     cmp.tab.set('trades');

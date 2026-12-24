@@ -49,8 +49,12 @@ export class BarCountdownPrimitive implements ISeriesPrimitive<Time> {
     this.requestUpdate = null;
   }
 
+  private readonly aligned = [this.view];
+
+  constructor(private readonly alignLabels: () => boolean = () => false) {}
+
   priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
-    return [this.view];
+    return this.alignLabels() ? this.aligned : [this.view];
   }
 
   /**

@@ -15,6 +15,7 @@ export interface PlacedLabel {
 
 export interface Placement {
   readonly placed: PlacedLabel[];
+  inspector?: Rect;
   /** Hand these to same-class grouping or the accessible list. Never discard an input. */
   readonly overflow: PlacementRequest[];
   /** The pane physically cannot accommodate one or more required labels. */
@@ -38,14 +39,26 @@ export function placeLabels(
   pane: Pane,
   requests: readonly PlacementRequest[],
   obstacles: readonly Obstacle[],
+  inspector?: (required: readonly PlacedLabel[]) => Rect | null,
 ): Placement {
   const result: Placement = { placed: [], overflow: [], requiredOverflow: [] };
   const grid = new OccupancyGrid(pane.width, pane.height);
   for (const obstacle of obstacles) grid.add(obstacle);
+  // The popover participates at priority 2. It can move out of the way of
+  // required tags and the selected label, and reserves its space before history.
+  const reserveInspector = () => {
+    const box = inspector?.(result.placed);
+    if (box) {
+      result.inspector = box;
+      grid.add(box);
+    }
+    inspector = undefined;
+  };
   for (const request of [...requests].sort(order)) {
+    if (inspector && request.priority > 2) reserveInspector();
     const { x, y, side, priority } = request;
     const tag = side === 'left' || side === 'right';
-    const attempt = (width: number, height: number, icon: boolean) => {
+    const attempt = (width: number, height: number, icon: boolean, label = request) => {
       if (width > pane.width || height > pane.height || width <= 0 || height <= 0) return false;
       const box = { x: 0, y: 0, width, height };
       const offer = (left: number, top: number, natural: boolean): boolean => {
@@ -59,7 +72,12 @@ export function placeLabels(
           dy = y - endY;
         if (dx * dx + dy * dy > MAX_LEADER * MAX_LEADER || grid.occupied(box)) return false;
         grid.add(box);
-        result.placed.push({ request, box, icon, leader: natural ? null : { x: endX, y: endY } });
+        result.placed.push({
+          request: label,
+          box,
+          icon,
+          leader: natural ? null : { x: endX, y: endY },
+        });
         return true;
       };
       if (tag) {
@@ -67,6 +85,21 @@ export function placeLabels(
         const left = side === 'left' ? x : x - width;
         const base = clamp(y - height / 2, 0, pane.height - height);
         if (offer(left, base, base === y - height / 2)) return true;
+        // Fractional differences between price anchors can leave a sliver
+        // of overlap at every fixed step. Try the exact adjoining edges before
+        // jumping past a nearer neighbouring price. Keep the same leader bound.
+        if (priority <= 2) {
+          for (const other of result.placed) {
+            const { y: top, height: h } = other.box;
+            if (top >= base + height || top + h <= base) continue;
+            if (
+              base > top
+                ? offer(left, top + h, false) || offer(left, top - height, false)
+                : offer(left, top - height, false) || offer(left, top + h, false)
+            )
+              return true;
+          }
+        }
         for (let step = 1; step <= 3; step++) {
           const delta = height * step;
           if (offer(left, base - delta, false) || offer(left, base + delta, false)) return true;
@@ -102,8 +135,16 @@ export function placeLabels(
       continue;
     }
     if (attempt(request.width, request.height, false)) continue;
+    if (
+      tag &&
+      request.compact &&
+      request.compact.width < request.width &&
+      attempt(request.compact.width, request.height, false, { ...request, ...request.compact })
+    )
+      continue;
     if (priority <= 2) result.requiredOverflow.push(request);
     else if (!attempt(ICON, ICON, true)) result.overflow.push(request);
   }
+  if (inspector) reserveInspector();
   return result;
 }

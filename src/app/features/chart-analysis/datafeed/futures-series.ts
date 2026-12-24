@@ -62,6 +62,8 @@ export function rollMarkers(
     const gap = Number.isFinite(r.gap) ? r.gap : 0;
     out.push({
       time: bars[lo].time,
+      sourceTime: at,
+      recordId: r.fromContract + '→' + r.toContract,
       position: 'aboveBar',
       shape: 'square',
       color: '#7e57c2',

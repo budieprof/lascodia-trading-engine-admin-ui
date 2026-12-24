@@ -18,6 +18,7 @@ export interface MarkHit extends Rect {
 
 function symbol(cluster: MarkCluster): string {
   const mark = cluster.primary.mark;
+  if (mark.annotation) return mark.annotation.glyph;
   if (mark.kind === 'exit') return '●';
   return mark.side === 'buy' ? '▲' : '▼';
 }

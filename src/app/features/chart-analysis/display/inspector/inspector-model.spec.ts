@@ -139,3 +139,24 @@ describe('inspector rows', () => {
     }
   });
 });
+
+it('moves a pinned list clear of the selected label and right-edge account and external tags', () => {
+  const candle = { x: 584.5, y: 110.5, width: 18, height: 100 };
+  const required = [
+    { x: 544, y: 160, width: 110, height: 16 },
+    { x: 824, y: 40, width: 170, height: 16 },
+    { x: 824, y: 56, width: 170, height: 16 },
+  ];
+  const box = inspectorBox(
+    { width: 1000, height: 400 },
+    candle,
+    { width: 324, height: 370 },
+    required,
+  )!;
+  expect(box.width).toBe(324);
+  expect(box.height).toBe(370);
+  for (const protectedArea of [candle, ...required])
+    expect(overlaps(box, protectedArea)).toBe(false);
+  expect(Number.isInteger(box.x)).toBe(true);
+  expect(Number.isInteger(box.y)).toBe(true);
+});

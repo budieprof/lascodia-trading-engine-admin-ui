@@ -49,7 +49,7 @@ function appendGroup(group: ProjectedMark[], result: MarkCluster[], selected?: s
 export function clusterMarks(input: readonly ProjectedMark[], selected?: string): MarkCluster[] {
   const buckets = new Map<string, ProjectedMark[]>();
   for (const item of input) {
-    const key = item.mark.sourceClass + ':' + item.mark.barSide;
+    const key = (item.mark.annotation?.type ?? item.mark.sourceClass) + ':' + item.mark.barSide;
     const bucket = buckets.get(key);
     if (bucket) bucket.push(item);
     else buckets.set(key, [item]);

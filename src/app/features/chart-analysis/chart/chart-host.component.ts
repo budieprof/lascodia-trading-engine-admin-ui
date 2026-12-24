@@ -457,7 +457,7 @@ interface ExternalLineSeries {
           (changePage)="layer.page($event)" (focusMark)="layer.focus($event)"
           (dismiss)="layer.close()" (isolate)="layer.close(); isolateStrategy.emit($event)"
           (showAll)="layer.close(); clearFilter.emit()"
-          (tradeDetail)="layer.close(); scriptTradeClick.emit({key: $event.scriptKey, trades: [$event.tradeIndex]})"
+          (tradeDetail)="layer.close(); inspectTrade.emit($event)"
         />
       }
     }
@@ -947,6 +947,7 @@ export class ChartHostComponent implements OnDestroy {
    * A strategy's fill arrow was clicked on the chart: the run's key and the trades the arrow stands
    * for (one, or several merged into one order) — the Strategy Tester selects that row (PC-I5).
    */
+  readonly inspectTrade = output<{scriptKey:string;tradeIndex:number}>();
   readonly scriptTradeClick = output<{ key: string; trades: readonly number[] }>();
   /** A script's status line asked for something: hide/show, Settings, source, remove, a line. */
   readonly scriptAction = output<ScriptAction>();
@@ -1155,11 +1156,11 @@ export class ChartHostComponent implements OnDestroy {
     const plotted = seconds * 1000;
     return tradingDateOf({ time: plotted - this.timezoneShiftMs(plotted) }, resolution);
   }
-  private readonly countdown = new BarCountdownPrimitive();
+  private readonly countdown = new BarCountdownPrimitive(() => !!this.displayData());
   private readonly serverClock = inject(ServerClock);
   private readonly zone = inject(NgZone);
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
-  private readonly feedAgeLabelView = new FeedAgePrimitive();
+  private readonly feedAgeLabelView = new FeedAgePrimitive(() => !!this.displayData());
   private feedAgeTimer: ReturnType<typeof setInterval> | undefined;
   /** Whether the countdown label shows (the feed-age label then sits under it). */
   private countdownShown = false;
@@ -2373,6 +2374,9 @@ export class ChartHostComponent implements OnDestroy {
     };
     // This chart's labels are not formatted yet, whatever an earlier chart's were.
     this.labelsFor = null;
+    // Leave room below the last price for stacked account and external
+    // chips. LWC otherwise shifts the last price back into the upper stack.
+    const bottomMargin = this.displayData() ? 0.15 : 0.08;
     const options: DeepPartial<ChartOptions> = {
       // createChart()'s one default, which createChartEx() leaves to its caller.
       localization: { dateFormat: "dd MMM 'yy" },
@@ -2388,8 +2392,8 @@ export class ChartHostComponent implements OnDestroy {
         vertLines: { color: p.grid, visible: gridVisibility(this.appearance()).vert },
         horzLines: { color: p.grid, visible: gridVisibility(this.appearance()).horz },
       },
-      rightPriceScale: { borderColor: p.border, scaleMargins: { top: 0.1, bottom: 0.08 } },
-      leftPriceScale: { borderColor: p.border, scaleMargins: { top: 0.1, bottom: 0.08 } },
+      rightPriceScale: { borderColor: p.border, scaleMargins: { top: 0.1, bottom: bottomMargin } },
+      leftPriceScale: { borderColor: p.border, scaleMargins: { top: 0.1, bottom: bottomMargin } },
       timeScale: {
         borderColor: p.border,
         timeVisible: true,
@@ -3137,14 +3141,15 @@ export class ChartHostComponent implements OnDestroy {
       this.drawings.selectedId(),
       this.drawings.selectedIds(),
     );
-    this.price.attachPrimitive(this.overlayRenderer);
     const layer = this.readable();
+    if (layer) this.price.attachPrimitive(this.tradeLinkRenderer);
+    this.price.attachPrimitive(this.overlayRenderer);
     if (layer) {
       this.price.attachPrimitive(layer.marks);
       this.price.attachPrimitive(layer.edges);
       layer.invalidate();
     }
-    this.price.attachPrimitive(this.tradeLinkRenderer);
+    if (!layer) this.price.attachPrimitive(this.tradeLinkRenderer);
     this.price.attachPrimitive(this.analysisRenderer);
     this.price.attachPrimitive(this.eventRenderer);
     this.price.attachPrimitive(this.patternRenderer);
@@ -3154,9 +3159,7 @@ export class ChartHostComponent implements OnDestroy {
     for (const primitive of this.extraPricePrimitives) this.price.attachPrimitive(primitive);
     for (const r of this.profileRenderers.values()) this.price.attachPrimitive(r);
     this.lastValueColor = ''; // a new series starts on the library's own colouring
-    this.markerApi = this.displayData()
-      ? createSeriesMarkers(this.price, [], { autoScale: this.displayData()?.fit === 'all' })
-      : createSeriesMarkers(this.price, []);
+    this.markerApi = this.displayData() ? null : createSeriesMarkers(this.price, []);
     this.markersFor = '';
   }
 
@@ -4297,8 +4300,12 @@ export class ChartHostComponent implements OnDestroy {
     // An armed drawing tool owns clicks.
     if (this.tool() !== null) return;
     const found = this.scriptHitAt(param);
-    if (found?.hit.trades?.length)
-      this.scriptTradeClick.emit({ key: found.key, trades: found.hit.trades });
+    if (!found?.hit.trades?.length) return;
+    const layer = this.readable();
+    if (layer) {
+      const time = param.logical == null ? undefined : this.plottedUtc[Math.round(param.logical)]?.time;
+      layer.inspectTester(found.key, found.hit.trades, time);
+    } else this.scriptTradeClick.emit({ key: found.key, trades: found.hit.trades });
   }
 
   // ── Pick on chart: a script's time / price input (PC-I12) ──────────────────
@@ -4971,6 +4978,9 @@ export class ChartHostComponent implements OnDestroy {
 
 /** A marker pinned to a bar — trade signals, fills, economic events. */
 export interface ChartMarker {
+  /** Unprojected source metadata for inspection. The legacy renderer ignores it. */
+  recordId?: string | number;
+  sourceTime?: number;
   time: number;
   position: 'aboveBar' | 'belowBar' | 'inBar';
   shape: 'circle' | 'square' | 'arrowUp' | 'arrowDown';

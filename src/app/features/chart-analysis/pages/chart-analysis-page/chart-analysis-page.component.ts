@@ -1436,12 +1436,37 @@ export class ChartAnalysisPageComponent {
     closed: this.showClosedTrades() ? this.closedPositions() : [],
     timeline: this.showTradeTimeline() && this.strategiesOnChart?.allowed() ? this.tradeTimeline.data() : null,
     replay: this.replayActive() ? this.replay.trades() : null,
+    annotations: {
+      Signal: this.signalMarkers(), Rung: this.rungMarkers(),
+      Analysis: this.analysisMarkers(), Rollover: this.rollMarkers(),
+    },
   }));
+
+  private readonly inspectorSource = computed(() => {
+    const run = this.strategyRun();
+    const strategy = run?.result.strategy;
+    if (!strategy || !run || this.testerSuspended() || run.symbol !== this.symbol() ||
+        run.resolution !== this.resolution() || !this.scriptResults().some((s) => s.key === run.item.key && !s.suspended)) return undefined;
+    return { key: run.item.key, symbol: run.symbol, strategyId: run.item.strategyId ?? undefined, strategy };
+  });
+  readonly inspectorDetail = signal<{run: ChartScriptRun; trade:ChartTrade} | null>(null);
+  readonly activeInspectorDetail = computed(() => {
+    const detail = this.inspectorDetail();
+    return detail && detail.run === this.strategyRun() && this.inspectorSource() ? detail : null;
+  });
+
+  inspectTrade({ scriptKey, tradeIndex }: {scriptKey:string;tradeIndex:number}): void {
+    const run = this.strategyRun();
+    if (!this.readability || !run || this.inspectorSource()?.key !== scriptKey) return;
+    const trade = run.result.strategy?.trades.find((t) => t.number === tradeIndex);
+    if (trade) this.inspectorDetail.set({run,trade});
+  }
 
   readonly chartDisplay = computed<ChartDisplayData | null>(() => this.readability ? {
     context: JSON.stringify([this.displayIdentity(), this.accountScope.accountIdsKey(), this.symbol(), this.resolution(), this.replayActive() ? this.replay.cursor() : null]),
     preferences: this.overlaySettings.display(), fit: this.overlaySettings.fit(),
-    records: this.displayRecords(), unavailable: this.unavailableIds(),
+    tester: this.inspectorSource(), records: this.displayRecords(), unavailable: this.unavailableIds(),
+    eventOpacity: this.overlaySettings.layerGroupOpacity('events'),
     units: this.facts(), strategiesReadable: !!this.strategiesOnChart?.allowed(),
   } : null);
 
@@ -1464,14 +1489,12 @@ export class ChartAnalysisPageComponent {
     ...this.orderOverlays(),
     ...this.paperOverlays(),
   ]);
-  readonly markers = computed(() => [
+  readonly markers = computed(() => this.readability ? [] : [
     ...this.signalMarkers(),
     ...this.rungMarkers(),
-    ...(this.readability ? [] : [
-      ...this.closedTradeMarkers(), ...this.paperMarkers(), ...this.tradeTimeline.markers(),
-    ]),
+    ...this.closedTradeMarkers(), ...this.paperMarkers(), ...this.tradeTimeline.markers(),
     ...this.analysisMarkers(),
-    ...(this.readability ? [] : this.replay.markers()),
+    ...this.replay.markers(),
     ...this.rollMarkers(),
   ]);
 

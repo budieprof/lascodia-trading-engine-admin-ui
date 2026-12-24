@@ -123,7 +123,40 @@ export function denseRun(boxes: boolean) {
   };
 }
 
+/** Separate strategy run for the real Pine arrow → inspector → Tester journey. */
+function testerRun() {
+  const run = denseRun(false);
+  run.compile.declaration.kind = 'strategy';
+  return {
+    ...run,
+    report: {
+      meta: { symbol: DENSE_SYMBOL, accountCurrency: 'USD' },
+      trades: [
+        {
+          number: 7,
+          direction: 'long',
+          isOpen: false,
+          qty: 1000,
+          profit: 12,
+          entryId: 'Fixture',
+          entrySignal: 'Fixture',
+          entryBarIndex: 346,
+          entryTime: bars[346].t + 123,
+          entryPrice: bars[346].o,
+          exitId: 'Exit',
+          exitSignal: 'Exit',
+          exitBarIndex: 352,
+          exitTime: bars[352].t + 456,
+          exitPrice: bars[352].c,
+        },
+      ],
+    },
+  };
+}
+
 interface DenseOptions {
+  syntheticFeed?: boolean;
+  tester?: boolean;
   enabled?: boolean;
   state?: ChartWorkspaceState;
   stale?: boolean;
@@ -142,7 +175,12 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
   });
-  await page.clock.setFixedTime(new Date(DENSE_NOW));
+  const started = Date.now();
+  // Run wall-clock timers inside the last H1 bar for the sustained test.
+  const epoch = DENSE_NOW - 35 * 60000;
+  if (options.syntheticFeed) await page.clock.install({ time: new Date(epoch) });
+  else await page.clock.setFixedTime(new Date(DENSE_NOW));
+  let publish: ((body: string) => void) | undefined;
   // Only local static GETs can leave Chromium. Install before signIn, whose routes
   // handle the entire mocked engine origin, including the session and sockets.
   await page.route('**/*', (route) => {
@@ -161,7 +199,15 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     // display-triggered POST. The socket has no upstream connection.
     await page.routeWebSocket(/^ws:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
       ws.onMessage((message) => {
-        if (String(message).includes('"protocol"')) ws.send('{}\x1e');
+        if (String(message).includes('"protocol"')) {
+          ws.send('{}\x1e');
+          if (options.syntheticFeed) publish = (body) => ws.send(body);
+        } else if (options.syntheticFeed) {
+          for (const frame of String(message).split('\x1e').filter(Boolean)) {
+            const { invocationId } = JSON.parse(frame);
+            if (invocationId) ws.send(JSON.stringify({ type: 3, invocationId }) + '\x1e');
+          }
+        }
       });
     });
   }
@@ -178,7 +224,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       },
     }),
   );
-  const layout = {
+  let layout = {
     id: 81,
     name: 'EURUSD dense',
     version: 11,
@@ -292,7 +338,11 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
           bars: [],
         });
       case 'POST scripting/run':
-        return ok(denseRun(req.postDataJSON().source?.includes('Risk boxes')));
+        return ok(
+          options.tester
+            ? testerRun()
+            : denseRun(req.postDataJSON().source?.includes('Risk boxes')),
+        );
       default:
         return route.fallback();
     }
@@ -300,6 +350,37 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   return {
     requests,
     errors,
+    pushQuote: (bid: number) => {
+      if (!publish) return false;
+      const timeUtc = epoch + Date.now() - started;
+      publish(
+        JSON.stringify({
+          type: 1,
+          target: 'priceUpdated',
+          arguments: [
+            {
+              symbol: DENSE_SYMBOL,
+              bid,
+              ask: bid + 0.00012,
+              timeUtc,
+              serverUtc: timeUtc,
+            },
+          ],
+        }) + '\x1e',
+      );
+      return true;
+    },
+    nextLayout: (alternate: boolean) => {
+      layout = {
+        ...layout,
+        id: alternate ? 82 : 81,
+        name: alternate ? 'Alternate' : 'EURUSD dense',
+        state: alternate
+          ? { ...DENSE_LAYOUT, v: 3, display: { fit: 'orders', density: { paper: 'markers' } } }
+          : DENSE_LAYOUT,
+      };
+      return layout.id;
+    },
     staleSnapshot: () => {
       account.externalExposure = { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 74_000, isStale: true };
     },

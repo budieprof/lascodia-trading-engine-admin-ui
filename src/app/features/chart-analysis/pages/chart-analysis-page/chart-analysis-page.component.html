@@ -1027,6 +1027,7 @@
         (pointerdown)="drawingMenu.set(null)"
       >
         <app-chart-legend
+          [class.readable]="readability"
           [marketView]="marketView()"
           [symbolChips]="symbolChips()"
           [seriesOptions]="seriesOptions()"
@@ -1120,6 +1121,7 @@
           [scriptResults]="scriptResults()"
           (scriptAction)="onScriptAction($event)"
           (scriptTradeClick)="onScriptTradeClick($event)"
+          (inspectTrade)="inspectTrade($event)"
           [externalPanes]="chartExternalPanes()"
           [orderFlow]="orderFlowFeed.model()"
           (loadMore)="loadOlder()"
@@ -1860,3 +1862,15 @@
     </form>
   }
 </dialog>
+
+@if (activeInspectorDetail(); as detail) {
+  <!-- Reuse the Tester's modal without opening or saving the workspace dock. -->
+  <app-strategy-tester-panel
+    [detailOnly]="detail.trade"
+    [result]="detail.run.result"
+    [values]="detail.run.values"
+    [resolution]="detail.run.resolution"
+    [precision]="precision()"
+    (closed)="inspectorDetail.set(null)"
+  />
+}

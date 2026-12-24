@@ -75,6 +75,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   private fit = false;
   private fitMode: FitMode | null = null;
   private placement?: LinePlacement;
+  private axisViews?: readonly ISeriesPrimitiveAxisView[];
   /** The Trades layer group's opacity (PR-5); 0 hides the lines and their axis chips. */
   private opacity = 1;
 
@@ -97,6 +98,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   bindPlacement(placement?: LinePlacement): void {
     this.placement?.publish([]);
     this.placement = placement;
+    this.axisViews = undefined;
     this.requestUpdate?.();
   }
 
@@ -121,7 +123,9 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
       const text = level === 'markers' || level === 'off' ? marker
         : level === 'compact' ? marker + ' ' + o.price.toFixed(this.precision())
         : o.label + (o.pnl ? ' · ' + o.pnl : '');
-      const label = measure(text, Math.min(220, pane.width - 22));
+      const cap = Math.min(220, pane.width - 22);
+      const label = measure(text, cap);
+      const compact = measure(marker + ' ' + o.price.toFixed(this.precision()), cap);
       out.push({
         id: o.overlayId,
         // The snapshot has no entry time. Order it by the broker observation,
@@ -132,6 +136,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
         y,
         side,
         text: label.text,
+        compact: { text: compact.text, width: compact.width + 10 },
         width: label.width + 10,
         height: 16,
       });
@@ -142,6 +147,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   setOverlays(overlays: PriceOverlay[]): void {
     // Sorted so a stop and an entry at nearly the same price stack in a stable
     // order rather than flickering as the fetch order changes.
+    this.axisViews = undefined;
     this.overlays = [...overlays].sort(
       (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.price - b.price,
     );
@@ -200,17 +206,22 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
     const series = this.series();
     if (!series || this.opacity <= 0) return [];
+    // LWC stores the adjusted y on wrappers keyed by the *array* identity.
+    // A fresh array between alignment and paint loses every collision offset.
+    if (this.placement && this.axisViews) return this.axisViews;
     const dp = this.precision();
     // Read at paint time: the views may outlive a scroll or a zoom of the price scale.
-    const y = (o: PriceOverlay) => series.priceToCoordinate(o.price);
-    return this.overlays.map((o) => ({
+    const y = (o: PriceOverlay) => (this.placement ? this.series() : series)?.priceToCoordinate(o.price) ?? null;
+    const views = this.overlays.map((o) => ({
       coordinate: () => y(o) ?? -1000,
-      text: () => o.price.toFixed(dp),
+      text: () => o.price.toFixed(this.placement ? this.precision() : dp),
       textColor: () => '#FFFFFF',
       backColor: () => o.color,
       visible: () => y(o) !== null,
       tickVisible: () => true,
     }));
+    if (this.placement) this.axisViews = views;
+    return views;
   }
 
   paneViews() {
@@ -262,7 +273,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
           hits?.push({ line: o, y, box: placed?.box });
           // Unplaceable labels stay in the frame overflow and the exposure list.
           if (!placed) continue;
-          const { box, request, leader, icon } = placed;
+          const { request, leader } = placed;
           if (leader) {
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -270,10 +281,6 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
             ctx.lineTo(leader.x, leader.y);
             ctx.stroke();
           }
-          ctx.fillStyle = o.color;
-          ctx.fillRect(box.x, box.y, box.width, box.height);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillText(icon ? '●' : request.text, box.x + (icon ? 1 : 5), box.y + box.height / 2);
           continue;
         }
 
@@ -296,6 +303,16 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
           ctx.fillStyle = '#FFFFFF';
           ctx.fillText(pnl, px + 5, y);
         }
+      }
+      // Paint opaque tags after every line and leader. A later, near-equal
+      // price must never draw a dashed stroke through earlier required text.
+      if (tags && hits) for (const {line, box} of hits) {
+        if (!box) continue;
+        const {request, icon} = tags.get(line.overlayId!)!;
+        ctx.fillStyle = line.color;
+        ctx.fillRect(box.x, box.y, box.width, box.height);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(icon ? '●' : request.text, box.x + (icon ? 1 : 5), box.y + box.height / 2);
       }
       ctx.restore();
       if (hits) this.placement?.publish(hits);

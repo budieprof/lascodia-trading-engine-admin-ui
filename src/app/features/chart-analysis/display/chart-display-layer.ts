@@ -3,6 +3,7 @@ import type { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts
 import { barContaining } from '../chart/plotted-bars';
 import type { Bar } from '../datafeed/candle-feed.service';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
+import { testerRecords, type TesterSource } from './inspector/tester-records';
 import { displayHitAt, type DisplayHitRegion, type DisplayHits } from '../overlays/overlay-hits';
 import type { OverlayRenderer, PriceOverlay } from '../overlays/overlay-renderer';
 import { ageAlpha } from './fade';
@@ -25,11 +26,13 @@ import {
 } from './inspector/inspector-model';
 import type { DisplayMark, Obstacle, Rect } from './mark-model';
 import { LabelMetrics } from './placement/text-metrics';
-import type { Pane } from './placement/placement';
+import type { Pane, PlacedLabel } from './placement/placement';
 import { MARK_FONT, TradeMarksPrimitive, type MarkPalette } from './trade-marks-primitive';
 
 export interface ChartDisplayData {
   readonly context: string;
+  readonly eventOpacity?: number;
+  readonly tester?: TesterSource;
   readonly records: ReadonlyMap<string, InspectorRecord>;
   readonly preferences: DisplayState;
   readonly fit: FitMode;
@@ -54,6 +57,7 @@ interface Host {
 }
 
 interface Inspection {
+  testerRows?: ReadonlyMap<string, InspectorRecord>;
   ids: string[];
   page: InspectorPage;
   box: Rect;
@@ -173,6 +177,7 @@ export class ChartDisplayLayer {
     if (
       this.data?.records !== data.records ||
       this.data?.preferences !== data.preferences ||
+      this.data?.eventOpacity !== data.eventOpacity ||
       this.data?.unavailable !== data.unavailable ||
       opacity !== this.opacity
     ) {
@@ -182,8 +187,12 @@ export class ChartDisplayLayer {
       this.navigation = undefined;
       this.lastFrame = null;
       this.cancelHover();
-      if (this.inspection()?.ids.some((id) => !data.records.has(id))) this.close(false);
+      const current = this.inspection();
+      if (!current?.testerRows && current?.ids.some((id) => !data.records.has(id)))
+        this.close(false);
     }
+    if (this.inspection()?.testerRows && this.data?.tester?.strategy !== data.tester?.strategy)
+      this.close(false);
     if (this.data?.preferences.strategyFilter !== data.preferences.strategyFilter)
       this.close(false);
     if (this.data?.records !== data.records) {
@@ -191,10 +200,11 @@ export class ChartDisplayLayer {
     }
     if (
       this.data?.preferences !== data.preferences ||
+      this.data?.eventOpacity !== data.eventOpacity ||
       this.data?.unavailable !== data.unavailable ||
       this.opacity !== opacity
     )
-      this.frame.setState(data.preferences, opacity, data.unavailable);
+      this.frame.setState(data.preferences, opacity, data.unavailable, data.eventOpacity);
     this.data = data;
     this.lines = lines;
     this.opacity = opacity;
@@ -252,8 +262,7 @@ export class ChartDisplayLayer {
     this.metrics.setPixelRatio(pixelRatio);
     const obstacles = this.host.obstacles(pane, this.left(), this.measure);
     const inspection = this.inspection();
-    if (inspection)
-      obstacles.push({ ...inspection.box, x: inspection.box.x - this.left(), kind: 'inspector' });
+
     this.indicators =
       this.opacity > 0 ? edgeIndicators(this.lines, pane, price, this.data.units, this.label) : [];
     this.frame.setPriceTags([
@@ -285,10 +294,20 @@ export class ChartDisplayLayer {
       project,
       measure: this.label,
       obstacles,
+      inspector: inspection
+        ? (required) => this.inspectorPlacement(inspection, required, obstacles)
+        : undefined,
       obstacleRevision: this.revision,
     });
     this.lastKey = key;
     this.lastFrame = result;
+    if (inspection && result.inspector) {
+      const { x, y, width, height } = result.inspector;
+      const old = inspection.box;
+      const left = x + this.left();
+      if (left !== old.x || y !== old.y || width !== old.width || height !== old.height)
+        this.inspection.set({ ...inspection, box: { x: left, y, width, height } });
+    }
     this.hiddenCount.set(result.hidden.length);
     this.overflowCount.set(result.requiredOverflow.length);
     return result;
@@ -460,13 +479,22 @@ export class ChartDisplayLayer {
     }
   }
 
-  private show(page: InspectorPage, ids: string[], pinned: boolean, focus?: string): void {
+  private inspectorPlacement(
+    {
+      page,
+      pinned,
+      focus,
+      testerRows,
+    }: Pick<Inspection, 'page' | 'pinned' | 'focus' | 'testerRows'>,
+    required: readonly PlacedLabel[],
+    obstacles: readonly Obstacle[],
+  ): Obstacle | null {
     const chart = this.host.chart(),
       price = this.host.price();
-    if (!chart || !price || !page.total) return;
+    if (!chart || !price || !page.total) return null;
     const pane = chart.paneSize(0);
     const scale = chart.timeScale();
-    const mark = focus && this.data.records.get(focus)?.mark;
+    const mark = focus && (testerRows ?? this.data.records).get(focus)?.mark;
     const i = mark ? barContaining(this.host.bars(), mark.timeMs, this.host.cut()) : -1;
     const bar = this.host.bars()[i];
     const w = scale.options().barSpacing;
@@ -479,13 +507,52 @@ export class ChartDisplayLayer {
       x != null && hi != null && lo != null
         ? { x: x - w / 2, width: w, y: Math.min(hi, lo), height: Math.abs(hi - lo) }
         : { x: 0, y: 0, width: 0, height: pane.height };
-    const box = inspectorBox(pane, candle, {
-      width: 324,
-      height: page.total > 1 && pinned ? 370 : 255,
-    });
+    return inspectorBox(
+      pane,
+      candle,
+      {
+        width: 324,
+        height: page.total > 1 && pinned ? 370 : 255,
+      },
+      [
+        ...required.filter((label) => label.request.priority <= 2).map((label) => label.box),
+        ...obstacles.filter((r) => r.kind !== 'pine' && r.kind !== 'events'),
+      ],
+    );
+  }
+
+  inspectTester(scriptKey: string, numbers: readonly number[], bar: number | undefined): void {
+    const source = this.data.tester;
+    if (!source || source.key !== scriptKey) return;
+    const rows = testerRecords(source, numbers, bar, this.host.cut());
+    const ids = [...rows.keys()];
+    if (!ids.length) return;
+    this.show(inspectorPage(ids, rows, this.context()), ids, true, ids[0], rows);
+  }
+
+  private show(
+    page: InspectorPage,
+    ids: string[],
+    pinned: boolean,
+    focus?: string,
+    testerRows?: ReadonlyMap<string, InspectorRecord>,
+  ): void {
+    const mark = focus && this.data.records.get(focus)?.mark;
+    const box = this.inspectorPlacement(
+      { page, pinned, focus, testerRows },
+      this.lastFrame?.placed ?? [],
+      [],
+    );
     if (!box) return;
     if (pinned && !this.inspection()?.pinned) this.host.container.focus({ preventScroll: true });
-    this.inspection.set({ page, ids, pinned, focus, box: { ...box, x: box.x + this.left() } });
+    this.inspection.set({
+      page,
+      ids,
+      pinned,
+      focus,
+      testerRows,
+      box: { ...box, x: box.x + this.left() },
+    });
     const row = page.rows[0];
     this.announcement.set(
       [
@@ -519,17 +586,19 @@ export class ChartDisplayLayer {
   }
 
   focus(id: string): void {
-    this.show(inspectorPage([id], this.data.records, this.context()), [id], true, id);
+    const rows = this.inspection()?.testerRows;
+    this.show(inspectorPage([id], rows ?? this.data.records, this.context()), [id], true, id, rows);
   }
 
   page(index: number): void {
     const current = this.inspection();
     if (!current) return;
     this.show(
-      inspectorPage(current.ids, this.data.records, this.context(), index),
+      inspectorPage(current.ids, current.testerRows ?? this.data.records, this.context(), index),
       current.ids,
       true,
       current.focus,
+      current.testerRows,
     );
   }
 

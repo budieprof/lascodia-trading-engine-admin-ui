@@ -4,6 +4,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import type { ResponseData } from '@core/api/api.types';
+import { forgetDisplay, stageDisplay, stagedDisplay } from './staged-display';
 import { ChartLayoutStore } from './layout-store.service';
 import { readDeviceSizes, rememberDeviceSizes, withDeviceSizes, withoutDeviceSizes } from './device-sizes';
 import {
@@ -253,6 +254,7 @@ export class ChartWorkspaceSync {
   async remove(id: number): Promise<boolean> {
     const res = await this.call(this.remote.remove(id));
     if (!res?.status) return this.fail(res);
+    forgetDisplay(id);
     if (id === this.active().id) {
       this.dirty = false;
       const next = await this.call(this.remote.active());
@@ -313,10 +315,12 @@ export class ChartWorkspaceSync {
         if (this.dirty) this.schedule(0);
         else this.status.set('saved');
       } else {
-        this.initialState = serverState;
+        const local = stagedDisplay(l.id, l.version, serverState ?? { v: WORKSPACE_VERSION });
+        this.stagedDisplay = !!local;
+        this.initialState = local ?? serverState;
         this.active.set({ id: l.id, name: l.name, version: l.version });
-        this.current = serverState;
-        this.lastJson = serverState ? sharedJson(serverState) : null;
+        this.current = this.initialState;
+        this.lastJson = this.current ? sharedJson(this.current) : null;
         this.dirty = false;
         this.writeCache();
         this.status.set('saved');
@@ -420,6 +424,7 @@ export class ChartWorkspaceSync {
       this.active.set({ id: res.data.id, name: res.data.name, version: res.data.version });
       // Edits made while this save was in flight are still unsaved.
       const changed = this.lastJson !== sentJson;
+      if (this.stagedDisplay && !changed) forgetDisplay(res.data.id);
       this.stagedDisplay = changed && displayOnly(captured, this.lastCapture);
       this.dirty = changed && !this.stagedDisplay;
       this.writeCache();
@@ -483,10 +488,12 @@ export class ChartWorkspaceSync {
   private adopt(res: ResponseData<ChartLayoutDto | null> | null, apply = true): boolean {
     if (!res?.status || !res.data) return this.fail(res);
     const l = res.data;
-    const state = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
+    const server = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
     this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
-      this.stagedDisplay = false;
+      const local = stagedDisplay(l.id, l.version, server ?? { v: WORKSPACE_VERSION });
+      const state = local ?? server;
+      this.stagedDisplay = !!local;
       this.baseline = null;
       this.lastCapture = null;
       this.current = state;
@@ -538,6 +545,8 @@ export class ChartWorkspaceSync {
       dirty: this.dirty,
       ...(this.stagedDisplay ? { stagedDisplay: true } : {}),
     };
+    if (id !== null && this.stagedDisplay && this.current)
+      stageDisplay(id, version, this.current);
     try {
       appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cache));
     } catch {

@@ -1,0 +1,380 @@
+import { normalizeOutputs } from '../src/app/shared/pine-chart/model/normalize';
+import { createHash } from 'node:crypto';
+import {
+  DENSE_CANDLES,
+  DENSE_LAYOUT,
+  DENSE_ORDER,
+  DENSE_PAPER,
+  DENSE_POSITION,
+} from '../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
+import { chartDenseEngine, denseRun } from './support/chart-dense-engine';
+import { expect, test } from '@playwright/test';
+import {
+  openReadableChart,
+  paintedLabels,
+  stepToSharedCluster,
+  watchDisplayRequests,
+} from './support/chart-readability';
+import { anchors, instrumentChart, snapshot } from './support/chart-matrix';
+
+test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+
+const viewports = [
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 900 },
+  { width: 1280, height: 720 },
+];
+
+test('readability geometry and history matrix', async ({ page, baseURL }, info) => {
+  test.setTimeout(150000);
+  const { errors, dialog } = await openReadableChart(page, baseURL!, true);
+  await paintedLabels(page);
+  const probe = await instrumentChart(page, true);
+  const report: unknown[] = [];
+  const union = new Set<string>();
+  for (const theme of ['light', 'dark'] as const) {
+    for (const size of viewports) {
+      await page.setViewportSize(size);
+      for (const spacing of [4, 8, 18]) {
+        const key = [theme, size.width, spacing].join('/');
+        await probe.evaluate(
+          async ({ host, chartPage, settle }, opts) => {
+            chartPage.theme.setTheme(opts.theme);
+            await settle();
+            host.chart.timeScale().applyOptions({ barSpacing: opts.spacing, rightOffset: 5 });
+          },
+          { theme, spacing },
+        );
+        const inspect = async (pinned: boolean) => {
+          const { expected, recovered, point, ...result } = await snapshot(probe);
+          expected.forEach((id) => union.add(id));
+          const item = { key, ...result, total: expected.length };
+          report.push(item);
+          console.log(JSON.stringify(item));
+          expect.soft(result.errors, key).toEqual([]);
+          expect.soft(result.theme, key).toBe(theme);
+          expect.soft(result.spacing, key).toBeCloseTo(spacing, 3);
+          expect.soft(result.prices, key).toEqual([1.1468, 1.14832, 1.14845, 1.14849, 1.16645]);
+          expect.soft(result.pinned, key).toBe(pinned);
+          if (pinned) expect.soft(result.selected, key).toBeTruthy();
+          expect.soft(recovered, key).toEqual(expected);
+          return point;
+        };
+        const point = await inspect(false);
+        expect.soft(point, key).toBeTruthy();
+        if (point) {
+          await page.mouse.click(point.x, point.y);
+          await expect(dialog).toBeVisible();
+          await inspect(true);
+          if (theme === 'light' && size.width === 1920 && spacing === 8)
+            await page.screenshot({ path: info.outputPath('desktop-inspector.png'), scale: 'css' });
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          await page.mouse.move(0, 0);
+        }
+      }
+    }
+  }
+  expect([...union].sort()).toEqual(anchors.map((m) => m.id).sort());
+  expect(errors).toEqual([]);
+  await info.attach('geometry.json', {
+    body: JSON.stringify(report, null, 2),
+    contentType: 'application/json',
+  });
+});
+
+function hash(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+for (const enabled of [true, false]) {
+  test(
+    'readability record and Pine invariance with flag ' + (enabled ? 'on' : 'off'),
+    async ({ page, baseURL }) => {
+      test.setTimeout(100000);
+      const mock = await chartDenseEngine(page, baseURL!, { enabled });
+      await page.goto('/chart-analysis');
+      await expect(page.locator('app-chart-host canvas').first()).toBeVisible({ timeout: 20000 });
+      await expect
+        .poll(() => mock.requests.filter((r) => r === 'POST scripting/run').length)
+        .toBeGreaterThanOrEqual(2);
+      await expect.poll(() => mock.requests).toContain('GET paper-trading/executions/chart');
+      const probe = await instrumentChart(page);
+      const verify = enabled ? await watchDisplayRequests(page) : null;
+      const expected = {
+        records: hash([DENSE_PAPER, [DENSE_POSITION], [DENSE_ORDER]]),
+        pine: hash([
+          normalizeOutputs(denseRun(false).outputs),
+          normalizeOutputs(denseRun(true).outputs),
+        ]),
+        fills: hash(anchors.map((m) => [m.timeMs, m.price]).sort()),
+      };
+      let cases = 0;
+      for (const density of ['off', 'markers', 'compact', 'full', 'auto'] as const)
+        for (const fade of [false, true])
+          for (const fit of ['candles', 'orders', 'all'] as const) {
+            const result = await probe.evaluate(
+              async ({ chartPage, host, settle }, prefs) => {
+                const settings = chartPage.overlaySettings;
+                settings.setDensity('paper', prefs.density);
+                settings.setFade(prefs.fade);
+                settings.setScriptFade('mine:101', prefs.fade);
+                settings.setScriptFade('mine:102', prefs.fade);
+                // The legacy flag consumes only the binary v2 fit mirror.
+                if (prefs.enabled) chartPage.chooseFit(prefs.fit);
+                else settings.setFit(prefs.fit);
+                await settle();
+                const data = host.displayData();
+                const trades = chartPage.tradeLayers;
+                return {
+                  records: [trades.paperTrades(), trades.openPositions(), trades.workingOrders()],
+                  pine: host
+                    .scriptResults()
+                    .slice()
+                    .sort((a, b) => a.key.localeCompare(b.key))
+                    .map((s) => s.result.run?.outputs),
+                  fills: (data
+                    ? [...data.records.values()]
+                        .filter(({ mark }) => mark.source === 'paper')
+                        .map(({ mark }) => [mark.timeMs, mark.price])
+                    : host.markers().map((m) => [m.time, m.price])
+                  ).sort(),
+                  prices: host
+                    .overlays()
+                    .map((line) => line.price)
+                    .sort(),
+                  preferences: data && [
+                    data.preferences.density?.paper,
+                    data.preferences.fade?.on,
+                    data.fit,
+                  ],
+                  overflow: data && host.readable().lastFrame.requiredOverflow.map((r) => r.id),
+                };
+              },
+              { enabled, density, fade, fit },
+            );
+            const key = [enabled, density, fade, fit].join('/');
+            const actual = {
+              records: hash(result.records),
+              pine: hash(result.pine),
+              fills: hash(result.fills),
+            };
+            expect(actual, key).toEqual(expected);
+            expect(result.preferences, key).toEqual(enabled ? [density, fade, fit] : null);
+            expect(result.prices, key).toEqual(
+              enabled
+                ? [1.1468, 1.14832, 1.14845, 1.14849, 1.16645]
+                : [1.1468, 1.14832, 1.14845, 1.16645],
+            );
+            expect.soft(result.overflow, key).toEqual(enabled ? [] : null);
+            cases++;
+          }
+      await verify?.();
+      expect(mock.errors).toEqual([]);
+      console.log(JSON.stringify({ enabled, cases, ...expected }));
+    },
+  );
+}
+
+test('readability recovers every suppressed leg through the paged list', async ({
+  page,
+  baseURL,
+}) => {
+  const { errors, dialog, strip } = await openReadableChart(page, baseURL!);
+  await paintedLabels(page);
+  const probe = await instrumentChart(page, true);
+  await probe.evaluate(({ host }) =>
+    host.chart.timeScale().applyOptions({ barSpacing: 4, rightOffset: 5 }),
+  );
+  const verify = await watchDisplayRequests(page);
+  await probe.evaluate(({ chartPage }) => chartPage.overlaySettings.setDensity('paper', 'off'));
+  await strip.getByRole('button', { name: '120 hidden marks' }).click();
+  const rows = dialog.locator('article');
+  const ids: string[] = [];
+  for (const count of [50, 50, 20]) {
+    await expect(rows).toHaveCount(count);
+    ids.push(
+      ...(await probe.evaluate(({ host }) =>
+        host
+          .readable()
+          .inspection()!
+          .page.rows.map((row) => row.id),
+      )),
+    );
+    const { errors, hidden, prices } = await snapshot(probe);
+    expect(errors).toEqual([]);
+    expect(hidden).toBe(120);
+    expect(prices).toHaveLength(5);
+    if (ids.length < 120)
+      await dialog
+        .getByRole('button', { name: ids.length === 50 ? 'Show all 120' : 'Next' })
+        .click();
+  }
+  expect(ids.sort()).toEqual(anchors.map((m) => m.id).sort());
+  await page.keyboard.press('Escape');
+  await verify();
+  expect(errors).toEqual([]);
+});
+
+test('readability candle fit shows visible highs and lows on five scales', async ({
+  page,
+  baseURL,
+}) => {
+  const { errors } = await openReadableChart(page, baseURL!);
+  await paintedLabels(page);
+  const probe = await instrumentChart(page);
+  for (const [mode, inverted, code] of [
+    ['normal', false, 0],
+    ['log', false, 1],
+    ['percent', false, 2],
+    ['indexed', false, 3],
+    ['normal', true, 0],
+  ] as const) {
+    const result = await probe.evaluate(
+      async ({ host, chartPage, settle }, testCase) => {
+        chartPage.scaleMode.set(testCase.mode);
+        chartPage.invertScale.set(testCase.inverted);
+        await settle();
+        chartPage.chooseFit('candles');
+        await settle();
+        const scale = host.chart.timeScale();
+        const pane = host.chart.paneSize(0);
+        const options = host.price.priceScale().options();
+        let count = 0;
+        const missing: number[] = [];
+        for (const [i, bar] of testCase.candles.entries()) {
+          const x = scale.logicalToCoordinate(i as Parameters<typeof scale.logicalToCoordinate>[0]);
+          if (
+            x === null ||
+            x < -scale.options().barSpacing / 2 ||
+            x > pane.width + scale.options().barSpacing / 2
+          )
+            continue;
+          count++;
+          for (const p of [bar.high, bar.low]) {
+            const y = host.price.priceToCoordinate(p);
+            if (y === null || !Number.isFinite(y) || y < 0 || y > pane.height) missing.push(i);
+          }
+        }
+        return { count, missing, mode: options.mode, inverted: options.invertScale };
+      },
+      { mode, inverted, candles: DENSE_CANDLES },
+    );
+    console.log(JSON.stringify(result));
+    expect.soft(result.count).toBeGreaterThan(50);
+    expect.soft(result.missing).toEqual([]);
+    expect.soft(result.mode).toBe(code);
+    expect.soft(result.inverted).toBe(inverted);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('readability keyboard selection remains reachable across a resize', async ({
+  page,
+  baseURL,
+}) => {
+  const { plot, dialog, errors } = await openReadableChart(page, baseURL!);
+  await paintedLabels(page);
+  const probe = await instrumentChart(page, true);
+  await plot.focus();
+  await stepToSharedCluster(page);
+  await page.setViewportSize(viewports[2]);
+  const preview = await snapshot(probe);
+  expect(preview.errors).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('article')).toHaveCount(14);
+  await page.setViewportSize(viewports[0]);
+  const pinned = await snapshot(probe);
+  expect(pinned.selected).toBe(preview.selected);
+  expect(pinned.errors).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(plot).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('readability opens Tester details from an actual Pine hit without saving the dock', async ({
+  page,
+  baseURL,
+}) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true,
+    tester: true,
+    state: {
+      ...DENSE_LAYOUT,
+      v: 3,
+      display: { density: { paper: 'off' } },
+      scripts: [
+        {
+          ...DENSE_LAYOUT.scripts![0],
+          kind: 'strategy',
+          pineSource: '//@version=6\nstrategy("Fixture", overlay=true)\nplot(high)',
+        },
+      ],
+    },
+  });
+  await page.goto('/chart-analysis');
+  await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD', {
+    timeout: 20000,
+  });
+  await expect.poll(() => mock.requests).toContain('POST scripting/run');
+  const probe = await instrumentChart(page);
+  const verify = await watchDisplayRequests(page);
+  const target = await probe.evaluate(async ({ host, settle }) => {
+    await settle();
+    const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
+    const hit = host.scriptLayers
+      .list()
+      .flatMap((renderer) => renderer.mainLayers.hits)
+      .find((h) => h.trades?.includes(7));
+    return (
+      hit && {
+        x: bounds.x + host.chart.priceScale('left').width() + hit.x + hit.w / 2,
+        y: bounds.y + hit.y + hit.h / 2,
+      }
+    );
+  });
+  expect(target).toBeTruthy();
+  await page.mouse.click(target!.x, target!.y);
+  const inspector = page.getByRole('dialog', { name: 'Chart mark details' });
+  await expect(inspector).toContainText('Tester · backtest');
+  await expect(inspector).toContainText('.123 UTC');
+  await expect(inspector).toContainText('.456 UTC');
+  await inspector.getByRole('button', { name: 'Open in trade detail' }).click();
+  const detail = page.locator('dialog.td[open]');
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText('Fixture');
+  await detail.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(detail).toHaveCount(0);
+  await verify();
+  expect(mock.errors).toEqual([]);
+});
+
+test('readability preserves the strip and exposure on a 390 px phone', async ({
+  page,
+  baseURL,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { strip, errors } = await openReadableChart(page, baseURL!, true);
+  await paintedLabels(page);
+  const probe = await instrumentChart(page, true);
+  for (const collapse of [false, true]) {
+    if (collapse) await strip.getByRole('button', { name: 'Collapse exposure' }).click();
+    await probe.evaluate(async ({ host, settle }) => {
+      host.chart.timeScale().applyOptions({ barSpacing: 8, rightOffset: 5 });
+      await settle();
+    });
+    const { errors: problems, expected, recovered, prices } = await snapshot(probe);
+    await info.attach('phone-' + collapse + '.png', {
+      body: await page.screenshot({
+        path: info.outputPath('phone-' + collapse + '.png'),
+        scale: 'css',
+      }),
+      contentType: 'image/png',
+    });
+    expect.soft(problems).toEqual([]);
+    expect.soft(recovered).toEqual(expected);
+    expect.soft(prices).toEqual([1.1468, 1.14832, 1.14845, 1.14849, 1.16645]);
+    await expect(strip).toContainText('stale');
+  }
+  expect(errors).toEqual([]);
+});

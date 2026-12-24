@@ -87,6 +87,7 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartIconComponent, StrategyReportComponent, RouterLink],
   template: `
+    @if (!detailOnly()) {
     <section class="tester" aria-label="Strategy tester">
       <header class="tester__bar">
         <strong class="tester__title">{{ result()?.title ?? 'Strategy tester' }}</strong>
@@ -561,12 +562,13 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       </div>
     </section>
 
+    }
     <!-- A trade's detail: a native modal (the top layer — no ancestor transform can misplace it). -->
     <dialog
       #detailBox
       class="td"
       [attr.aria-label]="(detail()?.title ?? 'Trade') + ' details'"
-      (close)="detail.set(null)"
+      (close)="detail.set(null); detailOnly() && closed.emit()"
     >
       @if (detail(); as d) {
         <header class="td__head">
@@ -575,7 +577,7 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
             d.side === 'long' ? 'Long' : 'Short'
           }}</span>
           <span class="td__spacer"></span>
-          <button type="button" class="td__btn" (click)="focusTrade(detailTrade()!); closeDetail()">
+          <button [hidden]="detailOnly() !== null" type="button" class="td__btn" (click)="focusTrade(detailTrade()!); closeDetail()">
             Show on chart
           </button>
           <button type="button" class="td__x" aria-label="Close" (click)="closeDetail()">×</button>
@@ -1126,6 +1128,8 @@ export class StrategyTesterPanelComponent implements OnDestroy {
   readonly deep = input<DeepBacktestTarget | null>(null);
   /** Trades to show — a fill arrow clicked on the chart (PC-I5). */
   readonly reveal = input<TradeReveal | null>(null);
+  /** The chart inspector opens this modal without activating the dock. */
+  readonly detailOnly = input<ChartTrade | null>(null);
   /** The `strategy()` property overrides the strategy runs with on this chart (PC-I5); null = its own. */
   readonly properties = input<ScriptStrategyPropertyOverrides | null>(null);
 
@@ -1227,7 +1231,11 @@ export class StrategyTesterPanelComponent implements OnDestroy {
         if (r && r.numbers.length) this.showTrades(r.numbers);
       });
     });
-    afterNextRender(() => this.observeViewport(this.viewport()?.nativeElement ?? null));
+    afterNextRender(() => {
+      const trade = this.detailOnly();
+      if (trade && !this.suspended()) this.openDetail(trade);
+      else this.observeViewport(this.viewport()?.nativeElement ?? null);
+    });
   }
 
   ngOnDestroy(): void {

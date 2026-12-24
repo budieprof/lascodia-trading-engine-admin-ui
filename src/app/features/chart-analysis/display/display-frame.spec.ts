@@ -134,3 +134,29 @@ describe('shared display frame', () => {
     expect(result.hidden.map((m) => m.id)).toEqual(['a', 'b']);
   });
 });
+
+it('groups like annotations without mixing fills, taking event opacity and the replay cut independently', () => {
+  const frame = new DisplayFrame(true);
+  const annotation = {
+    source: 'events' as const,
+    sourceClass: null,
+    kind: 'event' as const,
+    annotation: { type: 'Rung' as const, glyph: '■' },
+  };
+  frame.setRecords([
+    mark('a', annotation),
+    mark('b', annotation),
+    mark('c', { ...annotation, annotation: { type: 'Signal', glyph: '▲' } }),
+    mark('d'),
+    mark('future', { ...annotation, timeMs: 130 }),
+  ]);
+  frame.setState({}, 0, new Set(), 0.6);
+  const view = { ...viewport(), cutMs: 125 };
+  const shown = frame.placed(view);
+  expect(shown.hidden.map((m) => m.id)).toEqual(['d']);
+  expect(shown.glyphs.size).toBe(2);
+  expect(shown.glyphs.get('b')?.cluster.members).toHaveLength(2);
+  expect(shown.glyphs.get('c')?.alpha).toBeCloseTo(0.3);
+  frame.setState({ density: { events: 'off' } }, 1);
+  expect(frame.placed(view).hidden.map((m) => m.id)).toEqual(['a', 'b', 'c']);
+});

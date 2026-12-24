@@ -114,3 +114,42 @@ describe('chart record adapter', () => {
     expect(timeline.fills[0].id).toBe('a');
   });
 });
+
+it('retains console annotations separately, including duplicate rungs and the original rollover instant', () => {
+  const base = {
+    time: 3000,
+    color: 'blue',
+    shape: 'square' as const,
+    position: 'aboveBar' as const,
+    text: 'R2',
+  };
+  const options = {
+    ...rows,
+    paper: [],
+    annotations: {
+      Rung: [
+        { ...base, recordId: 88 },
+        { ...base, recordId: 88 },
+      ],
+      Signal: [{ ...base, recordId: 123, text: '#123', shape: 'arrowUp' as const }],
+      Analysis: [{ ...base, text: 'W24 fired', price: 1.5 }],
+      Rollover: [{ ...base, text: 'Roll A→B', sourceTime: 3045 }],
+    },
+  };
+  const records = chartRecords(options);
+  expect(records.size).toBe(5);
+  expect([...records.values()].map((r) => r.mark.recordId)).toEqual([
+    123,
+    88,
+    88,
+    '24',
+    expect.any(String),
+  ]);
+  expect([...records.values()][4].mark.timeMs).toBe(3045);
+  expect([...records.values()][0].mark.annotation).toEqual({ type: 'Signal', glyph: '▲' });
+  expect([...records.values()][3].mark.price).toBe(1.5);
+  expect(
+    [...records.values()].every(({ mark }) => mark.kind === 'event' && mark.sourceClass === null),
+  ).toBe(true);
+  expect(chartRecords({ ...options, replay: [] }).size).toBe(0);
+});

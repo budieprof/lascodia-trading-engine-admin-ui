@@ -406,6 +406,7 @@ export class TradeLayersLoader {
               const loss = String(entry.outcome) === 'Loss';
               marks.push({
                 time: at,
+                ...(d.readability ? { recordId: entry.positionId } : {}),
                 position: 'belowBar',
                 shape: 'square',
                 color: loss ? '#EF5350' : '#26A69A',
@@ -448,6 +449,7 @@ export class TradeLayersLoader {
           const long = String(s.direction).toLowerCase().includes('buy');
           marks.push({
             time: at,
+            ...(d.readability ? { recordId: s.id } : {}),
             position: long ? 'belowBar' : 'aboveBar',
             shape: long ? 'arrowUp' : 'arrowDown',
             color: long ? '#26A69A' : '#EF5350',

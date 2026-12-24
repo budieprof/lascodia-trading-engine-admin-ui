@@ -10,7 +10,7 @@ import {
 } from './clusters';
 import { densityFor, type DensityReading } from './density';
 import { markAlpha } from './fade';
-import { placeLabels, type Pane, type Placement } from './placement/placement';
+import { placeLabels, type Pane, type Placement, type PlacedLabel } from './placement/placement';
 import { overlaps } from './placement/grid';
 import { includesMark } from './strategy-filter/strategy-filter';
 
@@ -26,6 +26,7 @@ export interface FrameViewport extends Pane {
   readonly project: (mark: DisplayMark) => { x: number; y: number; index: number } | null;
   readonly measure: (text: string) => { text: string; width: number };
   readonly obstacles: readonly Obstacle[];
+  readonly inspector?: (required: readonly PlacedLabel[]) => Obstacle | null;
   /** DOM/Pine change revision (a frame can be asked for by several primitives in either order). */
   readonly obstacleRevision: number;
 }
@@ -62,6 +63,7 @@ export class DisplayFrame {
   private state: DisplayState = {};
   private focus: FrameFocus = {};
   private opacity = 1;
+  private eventOpacity = 1;
   private readonly history: History = new Map();
   private readonly fallback = new Map<MarkSource, number>();
   private tags: readonly PlacementRequest[] = [];
@@ -85,6 +87,7 @@ export class DisplayFrame {
     state: DisplayState,
     opacity: number,
     unavailable: ReadonlySet<number> = new Set(),
+    eventOpacity = 1,
   ): void {
     for (const source of MARK_SOURCES) {
       if (this.state.density?.[source] !== state.density?.[source]) {
@@ -94,6 +97,7 @@ export class DisplayFrame {
     }
     this.state = state;
     this.opacity = opacity;
+    this.eventOpacity = eventOpacity;
     this.unavailable = unavailable;
     this.invalidate();
   }
@@ -143,6 +147,7 @@ export class DisplayFrame {
     const tags = placeLabels(view, this.tags, view.obstacles);
     const marks = last.placed.filter((p) => last.glyphs.has(p.request.id));
     for (const tag of tags.placed) {
+      if (last.inspector && overlaps(last.inspector, tag.box)) return null;
       if (marks.some((p) => overlaps(p.box, tag.box))) return null;
     }
     return {
@@ -179,7 +184,12 @@ export class DisplayFrame {
       if (!point || point.x < 0 || point.x > view.width) continue;
       records.push(mark);
       const level = this.history.get(mark.source)!.level;
-      if (level === 'off' || point.y < 0 || point.y > view.height || this.opacity <= 0) {
+      if (
+        level === 'off' ||
+        point.y < 0 ||
+        point.y > view.height ||
+        (mark.annotation ? this.eventOpacity : this.opacity) <= 0
+      ) {
         hidden.push(mark);
         continue;
       }
@@ -211,6 +221,7 @@ export class DisplayFrame {
       enabled: this.state.fade?.on !== false,
       opacity: this.opacity,
     };
+    const eventFade = { ...fade, opacity: this.eventOpacity };
     const counts = new Map<MarkSource, number>();
     for (const cluster of clusters) {
       const p = cluster.primary;
@@ -228,15 +239,18 @@ export class DisplayFrame {
         y: p.y + p.height / 2,
         width: badge ? badge.width + 10 : p.width,
         height: badge ? HEIGHT : p.height,
-        priority: selected ? 2 : mark.open ? 3 : age <= 50 ? 4 : 5,
+        priority: selected ? 2 : mark.annotation ? 5 : mark.open ? 3 : age <= 50 ? 4 : 5,
         side: mark.barSide,
       });
       let alpha = 0;
       for (const item of cluster.members)
-        alpha = Math.max(alpha, markAlpha(item.mark, indices.get(item.mark.id)!, fade));
+        alpha = Math.max(
+          alpha,
+          markAlpha(item.mark, indices.get(item.mark.id)!, item.mark.annotation ? eventFade : fade),
+        );
       glyphs.set(mark.id, { cluster, alpha, selected });
     }
-    const solved = placeLabels(view, requests, view.obstacles);
+    const solved = placeLabels(view, requests, view.obstacles, view.inspector);
     this.fallback.clear();
     for (const { request, icon } of solved.placed) {
       const source = glyphs.get(request.id)?.cluster.primary.mark.source;

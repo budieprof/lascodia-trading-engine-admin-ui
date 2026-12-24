@@ -12,6 +12,8 @@ export default defineConfig({
   timeout: 60_000,
   testMatch: [
     'chart-dense.spec.ts',
+    'chart-matrix.spec.ts',
+    'chart-sustained.spec.ts',
     'order-safety.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
@@ -36,6 +38,8 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     timeout: 240_000,
-    command: 'node_modules/.bin/ng serve --host 127.0.0.1 --port 4372 --no-hmr --no-live-reload',
+    command: process.env['CHART_VISUAL']
+      ? 'node e2e/support/chart-static.cjs'
+      : 'node_modules/.bin/ng serve --host 127.0.0.1 --port 4372 --no-hmr --no-live-reload',
   },
 });

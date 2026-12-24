@@ -94,3 +94,42 @@ describe('placement', () => {
     expect(icon.placed[0].icon).toBe(true);
   });
 });
+
+it('packs fractional prices beside a stop and retains readable text next to Pine', () => {
+  const fixed: Obstacle = { kind: 'pine', x: 620, y: 105, width: 60, height: 36 };
+  const tags = [150, 181.25, 153, 149.5].map((y, i) =>
+    request('tag' + i, {
+      priority: 1,
+      side: 'right',
+      x: 794,
+      y,
+      width: 200,
+      compact: { text: 'EXT 1.14849', width: 89 },
+    }),
+  );
+  const result = placeLabels(pane, tags, [fixed]);
+  verify(result, [fixed]);
+  expect(result.placed).toHaveLength(4);
+  expect(result.placed[3].request.text).toBe('EXT 1.14849');
+  expect(result.placed[3].request.y).toBe(149.5);
+  expect(result).toEqual(placeLabels(pane, tags.reverse(), [fixed]));
+});
+
+it('reserves the inspector after required text and before optional marks', () => {
+  const box = { x: 260, y: 100, width: 200, height: 200 };
+  const result = placeLabels(
+    pane,
+    [
+      request('old'),
+      request('selected', { priority: 2, x: 160 }),
+      request('entry', { priority: 1, side: 'right', x: 794 }),
+    ],
+    [],
+    (required) => {
+      expect(required.map((row) => row.request.id)).toEqual(['entry', 'selected']);
+      return box;
+    },
+  );
+  expect(result.inspector).toEqual(box);
+  verify(result, [{ ...box, kind: 'inspector' }]);
+});

@@ -115,6 +115,64 @@ describe('ChartWorkspaceSync', () => {
     expect(cached().stagedDisplay).toBeUndefined();
   });
 
+  it('restores only staged display fields by layout and revision after switching or reopening', async () => {
+    const update = vi.fn();
+    const one = layout(7, 3, future);
+    const two = layout(8, 1, { v: 2, symbol: 'XAUUSD' });
+    const remote = { active: () => ok(one), update,
+      activate: (id: number) => ok(id === 7 ? one : two) };
+    const { sync } = make(remote);
+    await sync.load();
+    const start = { ...capture, v: 3, display: { fit: 'orders' as const } };
+    const edited = { ...start, display: { fit: 'all' as const, density: { paper: 'compact' as const },
+      strategyFilter: { ids: [1208] } }, overlays: { showPositions: true, paperStrategies: [1208], tradeLinesFit: true } };
+    sync.rebase(start);
+    sync.markDirty(edited);
+    await sync.switchTo(8);
+    expect(sync.incoming()?.state).toEqual(two.state);
+    const gold = { v: 3, symbol: 'XAUUSD' };
+    sync.rebase(gold);
+    sync.markDirty({ ...gold, display: { fade: { on: false } } });
+    const reopened = make(remote).sync;
+    await reopened.load();
+    expect(reopened.initialState).toMatchObject({ ...future,
+      display: { ...edited.display, custom: future.display.custom },
+      overlays: { ...edited.overlays, futureOverlay: future.overlays.futureOverlay } });
+    await sync.switchTo(7);
+    expect(sync.incoming()?.state).toEqual(reopened.initialState);
+    await sync.switchTo(8);
+    expect(sync.incoming()?.state).toMatchObject({ ...gold, display: { fade: { on: false } } });
+    one.version++;
+    await sync.switchTo(7);
+    expect(sync.incoming()?.state).toEqual(future);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('forgets cleared mirrors, removed layouts and broken staged data', async () => {
+    const state = { v: 3, symbol: 'EURUSD', display: { strategyFilter: { ids: [1208] } },
+      overlays: { paperStrategies: [1208], showPositions: true } };
+    const one = layout(7, 1, state);
+    const two = layout(8, 1, { v: 2 });
+    const { sync } = make({ active: () => ok(one), remove: () => ok(true),
+      activate: (id: number) => ok(id === 7 ? one : two) });
+    await sync.load();
+    sync.rebase(state);
+    sync.markDirty({ ...state, display: { strategyFilter: { ids: [] } }, overlays: { showPositions: true } });
+    await sync.switchTo(8);
+    await sync.switchTo(7);
+    expect(sync.incoming()?.state?.overlays?.paperStrategies).toBeUndefined();
+    expect(sync.incoming()?.state?.display?.strategyFilter?.ids).toEqual([]);
+    await sync.switchTo(8);
+    await sync.remove(7);
+    await sync.switchTo(7);
+    expect(sync.incoming()?.state).toEqual(state);
+    await sync.switchTo(8);
+    appStorage.setItem('lascodia.chart.stagedDisplay.v1.7', 'broken');
+    await sync.switchTo(7);
+    expect(sync.incoming()?.state).toEqual(state);
+  });
+
   it('does not start a follow-up PUT for a display gesture during an ordinary save', async () => {
     const pending = new Subject<unknown>();
     const update = vi.fn(() => pending);

@@ -14,6 +14,9 @@ import type { InspectorRecord, RecordedFill } from './inspector-model';
 
 interface SourceRows {
   symbol: string;
+  annotations?: Partial<
+    Record<NonNullable<DisplayMark['annotation']>['type'], readonly ChartMarker[]>
+  >;
   units: TradeUnits;
   paper: readonly PaperChartTradeDto[];
   closed: readonly ChartPosition[];
@@ -123,6 +126,49 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
       );
     }
     return records;
+  }
+
+  // These markers have no fill or outcome. Keep coincident observations
+  // distinct even when their source supplied the same label and timestamp.
+  const glyphs = { circle: '●', square: '■', arrowUp: '▲', arrowDown: '▼' };
+  const occurrences = new Map<string, number>();
+  for (const type of ['Signal', 'Rung', 'Analysis', 'Rollover'] as const) {
+    for (const item of input.annotations?.[type] ?? []) {
+      const time = item.sourceTime ?? item.time;
+      if (!Number.isFinite(time)) continue;
+      const key = JSON.stringify([
+        type,
+        item.recordId,
+        time,
+        item.price,
+        item.text,
+        item.position,
+        item.shape,
+      ]);
+      const ordinal = (occurrences.get(key) ?? 0) + 1;
+      occurrences.set(key, ordinal);
+      const id = 'event:' + key + ':' + ordinal;
+      const monitor = type === 'Analysis' ? /^W(\d+)\b/.exec(item.text) : null;
+      records.set(id, {
+        mark: {
+          id,
+          symbol,
+          source: 'events',
+          kind: 'event',
+          sourceClass: null,
+          annotation: { type, glyph: glyphs[item.shape] },
+          recordId: item.recordId ?? monitor?.[1] ?? id,
+          timeMs: time,
+          price: Number.isFinite(item.price) ? item.price! : null,
+          barSide: item.position === 'belowBar' ? 'below' : 'above',
+          open: false,
+          color: item.color,
+          side: null,
+          compact: item.text,
+          label: item.text || type,
+        },
+      });
+    }
   }
 
   for (const row of input.paper) {
