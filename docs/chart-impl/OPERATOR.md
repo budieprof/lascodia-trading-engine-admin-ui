@@ -2,6 +2,12 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · Docker runs on demand only
+
+- The laptop's Docker is no longer always on; it is quit after 10 idle minutes (owner's request).
+- `scripts/visual-linux.sh` run through `/tmp/lascodia-heavy.sh` starts it for you.
+- **Any other Docker use, outside that wrapper, must run `/tmp/lascodia-docker-up.sh` first.** That covers direct `docker` commands and any other script that calls Docker.
+
 ## 2026-12-24 · engine release with E2–E6 is LIVE
 
 - **The engine release carrying E2–E6 is live in production:** engine `049682367`, image digest `bbe8b38e43eb`, deployed 11:58Z, clean 15-minute watch. These are now real: `externalExposureChanged`, `orderCancelled`, `orderModified`, `positionUpdated`, `GET risk/exposure/symbol`, `strategyIds` on the paper chart read, and `/chart/page`.
