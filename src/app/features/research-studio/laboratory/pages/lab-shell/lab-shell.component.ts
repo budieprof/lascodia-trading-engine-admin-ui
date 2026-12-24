@@ -8,7 +8,12 @@ import { SWITCH_LABELS } from '../../model/lab.logic';
 import { LabContextService, LabPollService } from '../../services/lab-context.service';
 
 const TABS: RkTab[] = [
-  { path: '/research-studio/lab', label: 'Investigations', exact: true, testId: 'lab-tab-investigations' },
+  {
+    path: '/research-studio/lab',
+    label: 'Investigations',
+    exact: true,
+    testId: 'lab-tab-investigations',
+  },
   { path: '/research-studio/lab/synthetic-sets', label: 'Synthetic sets', testId: 'lab-tab-sets' },
 ];
 
@@ -52,8 +57,8 @@ const TABS: RkTab[] = [
       @case ('paused') {
         <p class="notice notice--bad" role="status" data-testid="lab-shell-paused">
           <span
-            ><strong>The laboratory is paused for this organisation:</strong> no investigation starts
-            and no new evaluation begins.</span
+            ><strong>The laboratory is paused for this organisation:</strong> no investigation
+            starts and no new evaluation begins.</span
           >
         </p>
       }

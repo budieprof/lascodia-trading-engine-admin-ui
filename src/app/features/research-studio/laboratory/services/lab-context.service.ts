@@ -6,7 +6,13 @@ import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { LOADING } from '@features/research-studio/model/panel-state';
 
-import { labEnvelope, labFailure, moduleState, type LabState, type ModuleState } from '../model/lab.logic';
+import {
+  labEnvelope,
+  labFailure,
+  moduleState,
+  type LabState,
+  type ModuleState,
+} from '../model/lab.logic';
 import type { LabSettings } from '../types/lab.types';
 import { LabApiService } from './lab-api.service';
 

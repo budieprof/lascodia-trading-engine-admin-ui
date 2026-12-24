@@ -64,7 +64,10 @@ export function sdCompareRoute(
   const to = q.get('toUtc') ?? q.get('to');
   if (from) queryParams['from'] = from;
   if (to) queryParams['to'] = to;
-  return { route: ['/research-studio/builder', Number(m[1]), 'compare', Number(m[2])], queryParams };
+  return {
+    route: ['/research-studio/builder', Number(m[1]), 'compare', Number(m[2])],
+    queryParams,
+  };
 }
 
 /**
@@ -136,7 +139,8 @@ export function sdCompareRoute(
               <span
                 ><strong>Not every step could take part.</strong>
                 @for (m of at.missing; track m.id; let last = $last) {
-                  <code>{{ m.id }}</code> held {{ m.heldAt ?? 'at a fixed level' }}{{ m.reason ? ' — ' + m.reason : '' }}{{ last ? '.' : '; ' }}
+                  <code>{{ m.id }}</code> held {{ m.heldAt ?? 'at a fixed level'
+                  }}{{ m.reason ? ' — ' + m.reason : '' }}{{ last ? '.' : '; ' }}
                 }
                 Their effect is in no share.</span
               >
@@ -185,7 +189,9 @@ export function sdCompareRoute(
                 />
                 <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Shares table">
                   <table class="rk-table" data-testid="lab-attr-shares-rows">
-                    <caption class="sr-only">Shares, largest loss first</caption>
+                    <caption class="sr-only">
+                      Shares, largest loss first
+                    </caption>
                     <thead>
                       <tr>
                         <th scope="col">Step</th>
@@ -197,9 +203,13 @@ export function sdCompareRoute(
                     <tbody>
                       @for (sh of byLoss(); track sh.player) {
                         <tr [attr.data-testid]="'lab-share-' + sh.player">
-                          <th scope="row"><code>{{ sh.player }}</code></th>
+                          <th scope="row">
+                            <code>{{ sh.player }}</code>
+                          </th>
                           <td class="num">{{ r(sh.value, true) }}</td>
-                          <td class="num">{{ r(sh.minMarginal, true) }} to {{ r(sh.maxMarginal, true) }}</td>
+                          <td class="num">
+                            {{ r(sh.minMarginal, true) }} to {{ r(sh.maxMarginal, true) }}
+                          </td>
                           <td class="num">{{ r(sh.singleStep, true) }}</td>
                         </tr>
                       }
@@ -222,21 +232,22 @@ export function sdCompareRoute(
                     <code data-testid="lab-attr-responsible">{{ fl.responsibleStep }}</code>
                   }
                   @if (at.knownRuleMatch !== null) {
-                    <rk-chip
-                      [state]="knownRule()"
-                      size="sm"
-                      testId="lab-attr-known-rule"
-                    />
+                    <rk-chip [state]="knownRule()" size="sm" testId="lab-attr-known-rule" />
                   }
                 </p>
                 @if (fl.rule) {
                   <p class="side">Rule: {{ fl.rule }}</p>
                 }
-                <rk-timeline [items]="timeline()" emptyText="No divergence between the idealised and realistic runs." />
+                <rk-timeline
+                  [items]="timeline()"
+                  emptyText="No divergence between the idealised and realistic runs."
+                />
                 @if (fl.residual !== null) {
                   <p class="side" data-testid="lab-attr-chain-residual">
                     Labelled residual {{ r(fl.residual, true) }} ·
-                    {{ fl.residualExplained ? 'explained by the chain' : 'not explained by the chain' }}
+                    {{
+                      fl.residualExplained ? 'explained by the chain' : 'not explained by the chain'
+                    }}
                     @if (fl.unmatchedLabels.length) {
                       · unmatched: {{ fl.unmatchedLabels.join(', ') }}
                     }
@@ -273,7 +284,9 @@ export function sdCompareRoute(
                       </p>
                       <p class="m0 small">
                         @for (id of ch.chainIds.slice(0, 12); track id) {
-                          <a [routerLink]="['/strategy-intelligence/execution/chains/by-id', id]">#{{ id }}</a>
+                          <a [routerLink]="['/strategy-intelligence/execution/chains/by-id', id]"
+                            >#{{ id }}</a
+                          >
                           {{ ' ' }}
                         }
                       </p>
@@ -308,7 +321,11 @@ export function sdCompareRoute(
                     @if (visible(at.links.crossInvestigation); as x) {
                       <p class="m0">
                         @if (x.investigationId) {
-                          <a [routerLink]="['/strategy-intelligence/investigations', x.investigationId]"
+                          <a
+                            [routerLink]="[
+                              '/strategy-intelligence/investigations',
+                              x.investigationId,
+                            ]"
                             >SX-6 investigation #{{ x.investigationId }}</a
                           >
                         }
@@ -317,7 +334,9 @@ export function sdCompareRoute(
                       @if (x.summary) {
                         <p class="side">{{ x.summary }}</p>
                       }
-                      <p class="side">The cause is SX-6's; the laboratory assigns none to a live strategy.</p>
+                      <p class="side">
+                        The cause is SX-6's; the laboratory assigns none to a live strategy.
+                      </p>
                     }
                   }
                 }
@@ -333,7 +352,10 @@ export function sdCompareRoute(
                   }
                   @case ('visible') {
                     @if (compareLink(); as cl) {
-                      <a [routerLink]="cl.route" [queryParams]="cl.queryParams" data-testid="lab-link-sd-compare"
+                      <a
+                        [routerLink]="cl.route"
+                        [queryParams]="cl.queryParams"
+                        data-testid="lab-link-sd-compare"
                         >Idealised vs realistic revision</a
                       >
                     } @else {
@@ -423,7 +445,11 @@ export class LabAttributionTabComponent {
   readonly byLoss = computed(() => sharesByLoss(this.a()?.shares ?? []));
   readonly efficiency = computed(() => {
     const at = this.a();
-    return efficiencyState(at?.efficiencyError ?? null, at?.efficiencyTolerance ?? null, at?.withinTolerance ?? null);
+    return efficiencyState(
+      at?.efficiencyError ?? null,
+      at?.efficiencyTolerance ?? null,
+      at?.withinTolerance ?? null,
+    );
   });
   readonly stage = computed(() => stageState(this.a()?.firstLoss?.stage ?? 'None'));
   readonly knownRule = computed<RkState>(() =>
@@ -441,7 +467,9 @@ export class LabAttributionTabComponent {
     if (!at) return [];
     const total =
       at.total ??
-      (at.idealisedValue !== null && at.realisticValue !== null ? at.realisticValue - at.idealisedValue : null);
+      (at.idealisedValue !== null && at.realisticValue !== null
+        ? at.realisticValue - at.idealisedValue
+        : null);
     return [
       { label: 'Status', value: at.status, empty: 'not sent' },
       {
@@ -453,14 +481,33 @@ export class LabAttributionTabComponent {
       },
       {
         label: 'Development window (UTC)',
-        value: at.windowFromUtc && at.windowToUtc ? `${utcStamp(at.windowFromUtc, false)} – ${utcStamp(at.windowToUtc, false)}` : null,
+        value:
+          at.windowFromUtc && at.windowToUtc
+            ? `${utcStamp(at.windowFromUtc, false)} – ${utcStamp(at.windowToUtc, false)}`
+            : null,
         empty: 'not sent',
       },
-      { label: 'Interventions', value: at.interventionSetVersion, mono: true, aside: at.grouped ? 'grouped (more than 6)' : `${at.players.length} steps`, empty: 'not sent' },
+      {
+        label: 'Interventions',
+        value: at.interventionSetVersion,
+        mono: true,
+        aside: at.grouped ? 'grouped (more than 6)' : `${at.players.length} steps`,
+        empty: 'not sent',
+      },
       { label: 'Eligible opportunities', value: at.opportunityCount, empty: 'not recorded' },
       { label: 'Reference risk', value: at.referenceRisk, empty: 'not recorded' },
-      { label: 'Idealised value', value: rText(at.idealisedValue), aside: 'no costs, signal-bar close', testId: 'lab-attr-idealised' },
-      { label: 'Realistic value', value: rText(at.realisticValue), aside: `total change ${rText(total, true)}`, testId: 'lab-attr-realistic' },
+      {
+        label: 'Idealised value',
+        value: rText(at.idealisedValue),
+        aside: 'no costs, signal-bar close',
+        testId: 'lab-attr-idealised',
+      },
+      {
+        label: 'Realistic value',
+        value: rText(at.realisticValue),
+        aside: `total change ${rText(total, true)}`,
+        testId: 'lab-attr-realistic',
+      },
     ];
   });
 
@@ -475,9 +522,10 @@ export class LabAttributionTabComponent {
         kind: 'First divergence',
         title: fl.firstDivergenceLabel ?? 'First changed signal or fill',
         tone: 'warn',
-        detail: [fl.fillDivergenceCause, fl.opportunityId ? `opportunity ${fl.opportunityId}` : null]
-          .filter(Boolean)
-          .join(' · ') || null,
+        detail:
+          [fl.fillDivergenceCause, fl.opportunityId ? `opportunity ${fl.opportunityId}` : null]
+            .filter(Boolean)
+            .join(' · ') || null,
         testId: 'lab-attr-tl-first',
       });
     fl.chain.forEach((s, i) =>
@@ -515,7 +563,11 @@ export class LabAttributionTabComponent {
     const id = Number(v);
     if (!id || id === this.selected()) return;
     this.selected.set(id);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { attribution: id }, replaceUrl: true });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { attribution: id },
+      replaceUrl: true,
+    });
     this.load();
   }
 
@@ -524,8 +576,12 @@ export class LabAttributionTabComponent {
     if (!id) return;
     this.state.set(LOADING);
     this.api.attribution(id).subscribe({
-      next: (r) => this.state.set(labEnvelope(r, 'attribution', 'The engine refused to read the attribution.')),
-      error: (e) => this.state.set(labFailure(e, 'attribution', 'The attribution could not be read.')),
+      next: (r) =>
+        this.state.set(
+          labEnvelope(r, 'attribution', 'The engine refused to read the attribution.'),
+        ),
+      error: (e) =>
+        this.state.set(labFailure(e, 'attribution', 'The attribution could not be read.')),
     });
     this.loadCoalitions(id);
   }
@@ -533,8 +589,12 @@ export class LabAttributionTabComponent {
   loadCoalitions(id: number): void {
     this.coalitions.set(LOADING);
     this.api.coalitions(id).subscribe({
-      next: (r) => this.coalitions.set(labEnvelope(r, 'attribution', 'The engine refused to read the coalitions.')),
-      error: (e) => this.coalitions.set(labFailure(e, 'attribution', 'The coalitions could not be read.')),
+      next: (r) =>
+        this.coalitions.set(
+          labEnvelope(r, 'attribution', 'The engine refused to read the coalitions.'),
+        ),
+      error: (e) =>
+        this.coalitions.set(labFailure(e, 'attribution', 'The coalitions could not be read.')),
     });
   }
 

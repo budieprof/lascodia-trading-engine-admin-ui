@@ -48,7 +48,8 @@ export function routeNotServed(err: unknown): boolean {
 
 /** A thrown failure as a lab state (route not served = UNAVAILABLE; `-14` reads hidden-or-missing for `what`). */
 export function labFailure<T>(err: unknown, what: string, fallback: string): LabState<T> {
-  if (routeNotServed(err)) return { status: 'unavailable', data: null, message: NOT_SERVED_MESSAGE };
+  if (routeNotServed(err))
+    return { status: 'unavailable', data: null, message: NOT_SERVED_MESSAGE };
   return rkWithHidden(failureState<T>(err, fallback), what);
 }
 
@@ -102,7 +103,8 @@ export function moduleState(settings: LabState<LabSettings>): ModuleState {
   const s = settings;
   if (s.status === 'loading' || s.status === 'idle')
     return { kind: 'loading', capabilitiesOff: [], message: null };
-  if (s.status === 'unavailable') return { kind: 'unavailable', capabilitiesOff: [], message: s.message };
+  if (s.status === 'unavailable')
+    return { kind: 'unavailable', capabilitiesOff: [], message: s.message };
   if (s.status !== 'ready' || !s.data)
     return { kind: 'unknown', capabilitiesOff: [], message: s.message };
   const d = s.data;
@@ -307,7 +309,11 @@ export function outcomeState(o: LabOutcome | null, raw: string | null = null): R
     default:
       return raw
         ? { tone: 'neutral', label: raw }
-        : { tone: 'neutral', label: 'No outcome yet', hint: 'Decided when the investigation ends.' };
+        : {
+            tone: 'neutral',
+            label: 'No outcome yet',
+            hint: 'Decided when the investigation ends.',
+          };
   }
 }
 
@@ -318,7 +324,8 @@ export function cancelBlock(
   module: ModuleKind,
 ): string | null {
   if (module === 'unavailable') return 'The engine does not serve the laboratory yet.';
-  if (status !== 'Queued' && status !== 'Running') return `It is ${status.toLowerCase()}: nothing left to stop.`;
+  if (status !== 'Queued' && status !== 'Running')
+    return `It is ${status.toLowerCase()}: nothing left to stop.`;
   if (!canInvestigate) return 'Cancelling needs the permission lab.investigate.';
   return null;
 }
@@ -434,8 +441,10 @@ export const STAGE_LABELS: Record<string, string> = {
 
 export const STAGE_HINTS: Record<string, string> = {
   None: 'The rule survived the replay (and, where the records say, validation and the campaign).',
-  Expressibility: 'The rule cannot express the effect, or does not earn even under idealised execution.',
-  CostSurvival: 'It earns under idealised execution and loses under realistic execution: execution ate the effect.',
+  Expressibility:
+    'The rule cannot express the effect, or does not earn even under idealised execution.',
+  CostSurvival:
+    'It earns under idealised execution and loses under realistic execution: execution ate the effect.',
   Validation: 'It earns after costs and fails a validation check.',
   SearchProposal: 'It passes alone and the normal campaign never proposed an equivalent rule.',
   CampaignLoss: 'It passes alone, the campaign proposed an equivalent, and the campaign lost it.',
@@ -457,14 +466,25 @@ export function efficiencyState(
   const ok = within ?? (error === null ? null : Math.abs(error) <= tol);
   if (ok === null) return { tone: 'neutral', label: 'not recorded' };
   return ok
-    ? { tone: 'ok', label: 'Shares sum to the total', hint: `|Σ shares − total| ≤ ${tol} R per opportunity.` }
-    : { tone: 'bad', label: 'Shares do not sum to the total', hint: `Above the ${tol} R tolerance.` };
+    ? {
+        tone: 'ok',
+        label: 'Shares sum to the total',
+        hint: `|Σ shares − total| ≤ ${tol} R per opportunity.`,
+      }
+    : {
+        tone: 'bad',
+        label: 'Shares do not sum to the total',
+        hint: `Above the ${tol} R tolerance.`,
+      };
 }
 
 /** A decimal R value: up to 4 places, a true minus, an explicit sign on changes. */
 export function rText(v: number | null | undefined, sign = false): string {
   if (v === null || v === undefined) return 'not recorded';
-  const s = Math.abs(v).toLocaleString('en-GB', { maximumFractionDigits: 4, minimumFractionDigits: 2 });
+  const s = Math.abs(v).toLocaleString('en-GB', {
+    maximumFractionDigits: 4,
+    minimumFractionDigits: 2,
+  });
   const neg = v < 0 && Number(s) !== 0;
   return `${neg ? '−' : sign && v > 0 ? '+' : ''}${s} R`;
 }
@@ -493,7 +513,11 @@ export function nullPointState(p: LabCurveNull, bar: number, minNulls = 20): RkS
   const within = p.withinBar ?? (r.rate === null ? null : r.rate <= bar);
   const words = `${r.positive ?? '?'} of ${r.n} admitted`;
   if (r.n < minNulls)
-    return { tone: 'warn', label: `${words} — too few nulls`, hint: `At least ${minNulls} null cases per point.` };
+    return {
+      tone: 'warn',
+      label: `${words} — too few nulls`,
+      hint: `At least ${minNulls} null cases per point.`,
+    };
   if (within === null) return { tone: 'neutral', label: words };
   return within
     ? { tone: 'ok', label: `${words} · within ${pct(bar)}` }

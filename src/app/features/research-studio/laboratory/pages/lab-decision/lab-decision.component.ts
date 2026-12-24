@@ -59,8 +59,8 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
           }
           @if (inv.outcome === 'WorthStrategyExperiment') {
             <p class="side" data-testid="lab-decision-not-claim">
-              This recommends a bounded strategy discovery campaign under the same mandate. It is not a
-              discovery claim: SD-3 and SD-5 remain the gate.
+              This recommends a bounded strategy discovery campaign under the same mandate. It is
+              not a discovery claim: SD-3 and SD-5 remain the gate.
             </p>
           }
         </div>
@@ -82,7 +82,11 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               }
             } @else {
               <p class="muted m0">
-                {{ inv.outcome ? 'Not recorded for this investigation.' : 'Recorded with the decision.' }}
+                {{
+                  inv.outcome
+                    ? 'Not recorded for this investigation.'
+                    : 'Recorded with the decision.'
+                }}
               </p>
             }
           </div>
@@ -139,7 +143,9 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
             }
           </ul>
           @if (inv.outcomeFacts?.rule; as r) {
-            <p class="side">The classifier's own rule: <code>{{ r }}</code></p>
+            <p class="side">
+              The classifier's own rule: <code>{{ r }}</code>
+            </p>
           }
         </div>
       </rk-section>
@@ -153,7 +159,9 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
                 <p class="m0">{{ d.reason }}</p>
               }
               @if (d.precedent) {
-                <p class="side">Closest precedent: <code>{{ d.precedent }}</code></p>
+                <p class="side">
+                  Closest precedent: <code>{{ d.precedent }}</code>
+                </p>
               }
             } @else {
               <p class="muted m0">Not recorded.</p>
@@ -178,7 +186,11 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
             Attributions:
             @for (a of inv.attributionIds; track a; let last = $last) {
               <a
-                [routerLink]="['/research-studio/lab/investigations', inv.investigationId, 'attribution']"
+                [routerLink]="[
+                  '/research-studio/lab/investigations',
+                  inv.investigationId,
+                  'attribution',
+                ]"
                 [queryParams]="{ attribution: a }"
                 [attr.data-testid]="'lab-attr-link-' + a"
                 >#{{ a }}</a
@@ -241,9 +253,24 @@ export class LabDecisionTabComponent {
     const iv = (x: LabInterval | null) =>
       x ? `${rText(x.estimate)} (95%: ${rText(x.low)} to ${rText(x.high)})` : null;
     return [
-      { label: 'Minimum useful gain', value: f.minimumUsefulGain === null ? null : rText(f.minimumUsefulGain), aside: 'from the design record', empty: 'not recorded' },
-      { label: 'Idealised value', value: iv(f.idealised), empty: 'not recorded', testId: 'lab-fact-idealised' },
-      { label: 'Realistic value', value: iv(f.realistic), empty: 'not recorded', testId: 'lab-fact-realistic' },
+      {
+        label: 'Minimum useful gain',
+        value: f.minimumUsefulGain === null ? null : rText(f.minimumUsefulGain),
+        aside: 'from the design record',
+        empty: 'not recorded',
+      },
+      {
+        label: 'Idealised value',
+        value: iv(f.idealised),
+        empty: 'not recorded',
+        testId: 'lab-fact-idealised',
+      },
+      {
+        label: 'Realistic value',
+        value: iv(f.realistic),
+        empty: 'not recorded',
+        testId: 'lab-fact-realistic',
+      },
       { label: 'Independent episodes', value: f.independentEpisodes, empty: 'not recorded' },
     ];
   });
@@ -258,13 +285,21 @@ export class LabDecisionTabComponent {
       { label: 'Elapsed', value: computeText(i.elapsedSeconds) },
       {
         label: 'Finding',
-        value: i.finding.state === 'linked' && i.finding.id ? `Finding #${i.finding.id}` : this.refText(i.finding.state),
+        value:
+          i.finding.state === 'linked' && i.finding.id
+            ? `Finding #${i.finding.id}`
+            : this.refText(i.finding.state),
         ...(i.finding.state === 'linked' && i.finding.id
           ? { route: ['/research-studio/intelligence/findings', i.finding.id] }
           : {}),
         testId: 'lab-fact-finding',
       },
-      { label: 'Opened by', value: i.createdByActor, aside: i.createdAtUtc ? utcStamp(i.createdAtUtc) : undefined, empty: 'not sent' },
+      {
+        label: 'Opened by',
+        value: i.createdByActor,
+        aside: i.createdAtUtc ? utcStamp(i.createdAtUtc) : undefined,
+        empty: 'not sent',
+      },
     ];
   });
 

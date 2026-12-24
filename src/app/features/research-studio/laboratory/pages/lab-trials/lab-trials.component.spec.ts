@@ -35,7 +35,9 @@ describe('LabTrialsTabComponent', () => {
     s = setupLab(LabTrialsTabComponent, { investigationId: 21 });
     s.http.expectOne(TRIALS).flush(ok(paged([])));
     await s.render();
-    expect(s.el.querySelector('[data-testid="rs-panel-empty"]')!.textContent).toContain('Trials appear');
+    expect(s.el.querySelector('[data-testid="rs-panel-empty"]')!.textContent).toContain(
+      'Trials appear',
+    );
     teardownLab(s);
     s = setupLab(LabTrialsTabComponent, { investigationId: 21 });
     s.http.expectOne(TRIALS).flush(refused('denied', '-403'));
@@ -52,7 +54,9 @@ describe('LabTrialsTabComponent', () => {
     s.poll.tick();
     s.http.expectNone(TRIALS);
     TestBed.inject(LabInvestigationContext).load();
-    s.http.expectOne(`${LAB_URL}/investigations/21`).flush(ok(labInvestigation({ status: 'Running' })));
+    s.http
+      .expectOne(`${LAB_URL}/investigations/21`)
+      .flush(ok(labInvestigation({ status: 'Running' })));
     await s.render();
     s.poll.tick();
     s.http.expectOne(TRIALS).flush(ok(paged(labTrials())));

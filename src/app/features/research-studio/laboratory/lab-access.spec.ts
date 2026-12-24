@@ -64,11 +64,17 @@ describe('Alpha Research Laboratory access, routes and wiring', () => {
       '**',
     ]);
     const inv = children[2];
-    expect(inv.matcher!(seg('investigations', '21', 'trials'), {} as never, {} as never)?.posParams?.['id'].path).toBe('21');
+    expect(
+      inv.matcher!(seg('investigations', '21', 'trials'), {} as never, {} as never)?.posParams?.[
+        'id'
+      ].path,
+    ).toBe('21');
     expect(inv.matcher!(seg('investigations', 'abc'), {} as never, {} as never)).toBeNull();
     expect(inv.children!.map((c) => c.path)).toEqual(['', 'attribution', 'trials']);
     const cal = children[3];
-    expect(cal.matcher!(seg('calibrations', '3'), {} as never, {} as never)?.posParams?.['id'].path).toBe('3');
+    expect(
+      cal.matcher!(seg('calibrations', '3'), {} as never, {} as never)?.posParams?.['id'].path,
+    ).toBe('3');
     expect(cal.matcher!(seg('calibrations', '0'), {} as never, {} as never)).toBeNull();
   });
 });

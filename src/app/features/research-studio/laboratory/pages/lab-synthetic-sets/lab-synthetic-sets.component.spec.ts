@@ -26,12 +26,16 @@ describe('LabSyntheticSetsPageComponent', () => {
     s.http.expectOne(`${LAB_URL}/synthetic-sets/3`).flush(ok(labSyntheticSets()[0]));
     await s.render();
     const doc = s.el.ownerDocument;
-    expect(doc.querySelector('[data-testid="lab-set-answer-digest"]')!.textContent).toContain('a11ce5ea1ed');
+    expect(doc.querySelector('[data-testid="lab-set-answer-digest"]')!.textContent).toContain(
+      'a11ce5ea1ed',
+    );
     const spec = doc.querySelector('[data-testid="lab-set-spec-0"]')!.textContent ?? '';
     expect(spec).toContain('FeedGapRate');
     expect(spec).not.toContain('StrengthPips');
     expect(spec).not.toContain('NullTwinOf');
-    expect(doc.querySelector('[data-testid="lab-set-sealed"]')!.textContent).toContain('calibration scorer alone');
+    expect(doc.querySelector('[data-testid="lab-set-sealed"]')!.textContent).toContain(
+      'calibration scorer alone',
+    );
   });
 
   it('?set= opens a set on arrival; a hidden one reads hidden-or-missing', async () => {
@@ -39,6 +43,8 @@ describe('LabSyntheticSetsPageComponent', () => {
     s.http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok([]));
     s.http.expectOne(`${LAB_URL}/synthetic-sets/9`).flush(refused('Not found', '-14'));
     await s.render();
-    expect(s.el.ownerDocument.body.textContent).toContain('This synthetic set is hidden from you or does not exist.');
+    expect(s.el.ownerDocument.body.textContent).toContain(
+      'This synthetic set is hidden from you or does not exist.',
+    );
   });
 });

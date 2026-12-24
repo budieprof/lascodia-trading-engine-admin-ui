@@ -42,14 +42,20 @@ describe('LabDecisionTabComponent', () => {
 
   it('while running: no outcome yet, nothing recorded is "not recorded", not empty success', async () => {
     const t = await show(labRunningInvestigation(), 22);
-    expect(t.q('lab-decision-headline')!.textContent).toContain('Decided when the investigation ends');
+    expect(t.q('lab-decision-headline')!.textContent).toContain(
+      'Decided when the investigation ends',
+    );
     expect(t.q('lab-stop-link')!.textContent).toContain('none');
     expect(t.q('lab-cal-link-3')).not.toBeNull();
   });
 
   it('a withheld finding reads "hidden from you"; worth an experiment is not a discovery claim', async () => {
     const t = await show(
-      labInvestigation({ outcome: 'WorthStrategyExperiment', findingId: null, findingState: 'withheld' }),
+      labInvestigation({
+        outcome: 'WorthStrategyExperiment',
+        findingId: null,
+        findingState: 'withheld',
+      }),
     );
     expect(t.q('lab-fact-finding')!.textContent).toContain('hidden from you');
     expect(t.q('lab-decision-not-claim')!.textContent).toContain('not a discovery claim');

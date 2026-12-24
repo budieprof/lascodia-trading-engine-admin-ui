@@ -30,7 +30,9 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test('not available yet: a plain 404 is its own state — not off, not empty, not hidden', async ({ page }) => {
+test('not available yet: a plain 404 is its own state — not off, not empty, not hidden', async ({
+  page,
+}) => {
   const engine = await mockLabEngine(page, { mode: 'unserved' });
   await open(page, '');
   await expect(page.getByTestId('lab-shell-unavailable')).toContainText('Not available yet');
@@ -53,10 +55,14 @@ test('module off (the shipped state): records stay readable; the list, switches 
   await page.getByTestId('lab-f-kind').selectOption('Calibration');
   await expect(page.getByTestId('lab-row-21')).toHaveCount(0);
   await expect(page).toHaveURL(/kind=Calibration/);
-  expect(engine.calls.some((c) => c.path === '/investigations' && c.query.get('kind') === 'Calibration')).toBe(true);
+  expect(
+    engine.calls.some((c) => c.path === '/investigations' && c.query.get('kind') === 'Calibration'),
+  ).toBe(true);
 
   await open(page, '/investigations/21');
-  await expect(page.getByTestId('lab-decision-headline')).toContainText('Predictive but uneconomic');
+  await expect(page.getByTestId('lab-decision-headline')).toContainText(
+    'Predictive but uneconomic',
+  );
   await expect(page.getByTestId('lab-rule-PredictiveButUneconomic')).toHaveClass(/applied/);
   await expect(page.getByTestId('lab-counter')).toContainText('Spread share');
   await expect(page.getByTestId('lab-stop-link')).toContainText('RI-10 stop #301');
@@ -65,7 +71,9 @@ test('module off (the shipped state): records stay readable; the list, switches 
   await expect(page.getByTestId('lab-share-spread')).toContainText('−0.20 R to −0.15 R');
   await expect(page.getByTestId('lab-attr-efficiency')).toContainText('Shares sum to the total');
   await expect(page.getByTestId('lab-attr-stage')).toContainText('Cost survival');
-  await expect(page.getByTestId('lab-link-divergence')).toContainText('Hidden from you or does not exist');
+  await expect(page.getByTestId('lab-link-divergence')).toContainText(
+    'Hidden from you or does not exist',
+  );
 
   await page.getByTestId('lab-itab-trials').click();
   await expect(page.getByTestId('lab-trial-ledger-0')).toContainText('Awaiting backfill');
@@ -74,10 +82,14 @@ test('module off (the shipped state): records stay readable; the list, switches 
   expect(engine.blocked).toEqual([]);
 });
 
-test('hidden: -14 reads "hidden from you or does not exist"; a non-id path calls nothing', async ({ page }) => {
+test('hidden: -14 reads "hidden from you or does not exist"; a non-id path calls nothing', async ({
+  page,
+}) => {
   const engine = await mockLabEngine(page);
   await open(page, '/investigations/999');
-  await expect(page.locator('main')).toContainText('This investigation is hidden from you or does not exist.');
+  await expect(page.locator('main')).toContainText(
+    'This investigation is hidden from you or does not exist.',
+  );
   const before = engine.calls.length;
   await open(page, '/investigations/abc');
   await expect(page.locator('main')).not.toContainText('Investigation #');
@@ -85,7 +97,9 @@ test('hidden: -14 reads "hidden from you or does not exist"; a non-id path calls
   expect(engine.calls.length).toBeGreaterThanOrEqual(before);
 });
 
-test('cancel: a reason and the typed CANCEL; the version read is sent; it then reads Cancelled', async ({ page }) => {
+test('cancel: a reason and the typed CANCEL; the version read is sent; it then reads Cancelled', async ({
+  page,
+}) => {
   const engine = await mockLabEngine(page, { settings: labSettingsOn() });
   await open(page, '/investigations/22');
   await expect(page.getByTestId('lab-inv-status')).toContainText('Running');
@@ -106,7 +120,9 @@ test('cancel: a reason and the typed CANCEL; the version read is sent; it then r
   expect(engine.blocked).toEqual([]);
 });
 
-test('switches: lab.admin sends only the change, with a reason and the typed CHANGE', async ({ page }) => {
+test('switches: lab.admin sends only the change, with a reason and the typed CHANGE', async ({
+  page,
+}) => {
   const engine = await mockLabEngine(page, { settings: labSettingsOn() });
   await open(page, '');
   await page.getByTestId('lab-switches-change').click();
@@ -120,9 +136,17 @@ test('switches: lab.admin sends only the change, with a reason and the typed CHA
   expect(sent[0]).toMatchObject({
     method: 'PUT',
     path: '/settings',
-    body: { calibrationEnabled: false, reason: 'incident 42: stop calibrations', expectedVersion: 3 },
+    body: {
+      calibrationEnabled: false,
+      reason: 'incident 42: stop calibrations',
+      expectedVersion: 3,
+    },
   });
-  expect(Object.keys(sent[0].body as object).sort()).toEqual(['calibrationEnabled', 'expectedVersion', 'reason']);
+  expect(Object.keys(sent[0].body as object).sort()).toEqual([
+    'calibrationEnabled',
+    'expectedVersion',
+    'reason',
+  ]);
   expect(engine.blocked).toEqual([]);
 });
 

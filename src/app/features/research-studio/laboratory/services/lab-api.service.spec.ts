@@ -46,7 +46,9 @@ describe('LabApiService — the alpha-lab routes (plan §5.9)', () => {
 
   it('GET investigations: flat filters, newest first, mapped rows', () => {
     let got: unknown;
-    api.investigations({ kind: 'Calibration', currentPage: 2 }).subscribe((r) => (got = r.data?.data[0].kind));
+    api
+      .investigations({ kind: 'Calibration', currentPage: 2 })
+      .subscribe((r) => (got = r.data?.data[0].kind));
     const req = http.expectOne(
       `${LAB_URL}/investigations?kind=Calibration&currentPage=2&itemCountPerPage=25&sortBy=createdAtUtc&sortDirection=desc`,
     );
@@ -84,7 +86,9 @@ describe('LabApiService — the alpha-lab routes (plan §5.9)', () => {
 
   it('trials, attribution, coalitions, sets and calibrations read their routes', () => {
     api.trials(21, 2, 50).subscribe();
-    http.expectOne(`${LAB_URL}/investigations/21/trials?currentPage=2&itemCountPerPage=50`).flush(ok(paged([])));
+    http
+      .expectOne(`${LAB_URL}/investigations/21/trials?currentPage=2&itemCountPerPage=50`)
+      .flush(ok(paged([])));
     let n = 0;
     api.attribution(7).subscribe((r) => (n = r.data?.shares.length ?? -1));
     http.expectOne(`${LAB_URL}/attributions/7`).flush(ok(labAttribution()));

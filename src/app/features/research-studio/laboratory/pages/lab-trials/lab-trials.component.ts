@@ -69,7 +69,9 @@ const PAGE_SIZE = 50;
       } @else if (rows().length) {
         <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Trials table">
           <table class="rk-table" data-testid="lab-trial-table">
-            <caption class="sr-only">Trials</caption>
+            <caption class="sr-only">
+              Trials
+            </caption>
             <thead>
               <tr>
                 <th scope="col">Trial</th>
@@ -111,7 +113,11 @@ const PAGE_SIZE = 50;
                   </td>
                   <td class="wrap mono">{{ t.variant ?? 'not sent' }}</td>
                   <td class="wrap">
-                    <rk-chip [state]="ledger(t)" size="sm" [testId]="'lab-trial-ledger-' + $index" />
+                    <rk-chip
+                      [state]="ledger(t)"
+                      size="sm"
+                      [testId]="'lab-trial-ledger-' + $index"
+                    />
                     @if (t.refused) {
                       <div class="cell-sub" [attr.data-testid]="'lab-trial-refusal-' + $index">
                         @if (t.refusalCode) {
@@ -138,7 +144,12 @@ const PAGE_SIZE = 50;
         </div>
         @if (pages() > 1) {
           <nav class="pager" aria-label="Trial pages" style="padding: 0 14px 10px">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span>Page {{ page() }} of {{ pages() }}</span>
@@ -175,7 +186,9 @@ export class LabTrialsTabComponent implements OnInit {
   readonly pager = computed(() => this.state().data?.pager ?? null);
   readonly pages = computed(() => {
     const p = this.pager();
-    return p && p.itemCountPerPage > 0 ? Math.max(1, Math.ceil(p.totalItemCount / p.itemCountPerPage)) : 1;
+    return p && p.itemCountPerPage > 0
+      ? Math.max(1, Math.ceil(p.totalItemCount / p.itemCountPerPage))
+      : 1;
   });
 
   ngOnInit(): void {
@@ -197,7 +210,9 @@ export class LabTrialsTabComponent implements OnInit {
     this.state.update((s) => (s.data ? s : LOADING));
     this.api.trials(id, this.page(), PAGE_SIZE).subscribe({
       next: (r) =>
-        this.state.set(labEnvelope(r, 'investigation', 'The engine refused the trials.', (d) => !d.data?.length)),
+        this.state.set(
+          labEnvelope(r, 'investigation', 'The engine refused the trials.', (d) => !d.data?.length),
+        ),
       error: (e) => this.state.set(labFailure(e, 'investigation', 'The trials could not be read.')),
     });
   }
@@ -209,7 +224,9 @@ export class LabTrialsTabComponent implements OnInit {
     return ledgerState(t);
   }
   window(t: LabTrial): string {
-    return t.fromUtc && t.toUtc ? `${utcStamp(t.fromUtc, false)} – ${utcStamp(t.toUtc, false)}` : 'window not sent';
+    return t.fromUtc && t.toUtc
+      ? `${utcStamp(t.fromUtc, false)} – ${utcStamp(t.toUtc, false)}`
+      : 'window not sent';
   }
   sha(h: string): string {
     return shortSha(h);

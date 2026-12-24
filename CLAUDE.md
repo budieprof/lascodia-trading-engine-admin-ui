@@ -579,6 +579,22 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `model/sd-logic.ts` (spec); realtime `strategyDiscoveryActivity` → `SdActivityService` (shell); fixtures
   `testing/sd-fixtures.ts` (wire shapes), testbed `testing/sd-testbed.ts`; E2E `e2e/strategy-discovery.spec.ts` (mock
   `e2e/support/sd-engine.ts`).
+- **Alpha Research Laboratory (engine module AL, phase 1; plan `docs/strategy-discovery/alpha-research-laboratory-implementation-plan.md`
+  §5.9/§5.11/§5.12, workstream LW-G).** `features/research-studio/laboratory/` — `/research-studio/lab` (investigations:
+  question, closest prior result, outcome, trials, cost, remaining budget; filters kind / outcome / status in the URL, last
+  filter via `appStorage`; the switches), `/research-studio/lab/investigations/:id` (tabs Decision · Attribution · Trials),
+  `/research-studio/lab/calibrations/:id`, `/research-studio/lab/synthetic-sets` (`?set=`). Route `lab.read` ONLY (standalone
+  rule); cancel = `lab.investigate` (reason + typed CANCEL, sends `expectedVersion`), switches = `lab.admin` (reason + typed
+  CHANGE, only changed switches). ZERO-TOUCH: no route opens an investigation or records an outcome by hand. THREE distinct
+  states: a plain 404 with no envelope = NOT AVAILABLE YET (re-probed every 60 s; production until LW-F ships), effective master
+  off = MODULE OFF (records stay readable), `-14` = "hidden from you or does not exist"; a composed attribution section the
+  caller may not see (`hiddenSections`) is labelled hidden, never empty. PROVISIONAL CONTRACT: LW-F's DTOs did not exist when
+  this was built — `types/lab.types.ts` mirrors plan §4 and `model/lab-wire.ts` (the ONLY reader of `*Wire` shapes) accepts JSON
+  columns as objects or text, PascalCase or camelCase; reconcile it with `AlphaLabController` when it lands. Answer-like spec
+  fields are dropped even if sent (`SEALED_FIELD`). No realtime method yet (none in `REALTIME_EVENTS`): `LabPollService`
+  re-reads live work every 15 s while visible. Decisions `model/lab.logic.ts`, charts `model/lab-charts.ts` (one recovery chart
+  per k, ≤ 3 series), fixtures `testing/lab-fixtures.ts` (wire shapes), testbed `testing/lab-testbed.ts`; E2E
+  `e2e/alpha-lab.spec.ts` (mock `e2e/support/alpha-lab-engine.ts`, which also aborts every non-local request).
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route
@@ -619,7 +635,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   recorded"), `app-ri-pager`. Filters and the page live in the URL (`model/ri-url.ts`). The stop reopen event and the
   method registration take a reason (5–1000, `writeReasonProblem`) AND the typed REOPEN / REGISTER (engine gaps/ri stores it).
   **Engine gap closure (gaps/ri, 2026-12-23).** KPIs read the engine's `totals` (`types/ri-totals.types.ts`, `RiPage<T,
-  TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the strip's as-of) — never count the rows shown,
+TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the strip's as-of) — never count the rows shown,
   never use the browser's clock as an as-of; a missing `totals` (older engine) reads "not counted by the engine". View key
   `proposals` (`proposal.*`). By-id reads `proposals/{id}` / `imports/{id}` for `?proposal=` / `?candidate=` not on the page;
   `llm-invocations/{id}` on the agent run; `run-state` drives the shell's halt row. Link states: boundary checks
@@ -975,7 +991,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   width) or `.live-chip` in a cell. Shots: `tools/visual-review/ux-shots/pi.ux-shots.spec.ts` (every PI route + dialog).
 - **PI gap closure (gaps/pi, engine contract `pi-gaps-contract.md`, 23 Dec 2026).** Every field is optional in the types
   (an older engine omits it and the page falls back as before — never a guess). Shell: `app-pi-pause-banner` (`GET
-  pause-status`, portfolio.read; `rk-notice` + `rk-chip`, "Paused for this organisation / platform-wide since …" in UTC,
+pause-status`, portfolio.read; `rk-notice` + `rk-chip`, "Paused for this organisation / platform-wide since …" in UTC,
   the engine's `note` and `readAtUtc`; re-read on `admin.paused|resumed`; a plain 404 shows nothing; portfolio.admin gets
   a link to Admin, never a control; `pauseBanner` in pi-logic). Lists are `PortfolioListPage` (`totals`, `model/pi-totals.ts`
   `totalOf` / `totalIn` / `filteredCaption`): decisions, applications, policies, commissions, proposals, comparisons (home

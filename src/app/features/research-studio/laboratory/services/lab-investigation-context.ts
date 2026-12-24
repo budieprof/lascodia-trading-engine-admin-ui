@@ -37,7 +37,11 @@ export class LabInvestigationContext {
         this.readAt.set(new Date().toISOString());
       },
       error: (e) => {
-        const s = labFailure<LabInvestigation>(e, 'investigation', 'The investigation could not be read.');
+        const s = labFailure<LabInvestigation>(
+          e,
+          'investigation',
+          'The investigation could not be read.',
+        );
         if (quiet && this.state().data) {
           this.stale.set(s.message ?? 'The investigation could not be read again.');
           return;

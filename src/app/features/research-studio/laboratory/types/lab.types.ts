@@ -44,10 +44,7 @@ export type LabOutcome = (typeof LAB_OUTCOMES)[number];
 
 /** `LabTrialKind` (phase 1). */
 export type LabTrialKind =
-  | 'AttributionCoalition'
-  | 'CalibrationEvaluation'
-  | 'SyntheticRun'
-  | (string & {});
+  'AttributionCoalition' | 'CalibrationEvaluation' | 'SyntheticRun' | (string & {});
 
 /** `LabLossStage` (K1's five categories + None). */
 export type LabLossStage =
@@ -325,7 +322,11 @@ export interface LabInvestigationSummary {
   remainingTrials: number | null;
   remainingComputeSeconds: number | null;
   budgetState: LabLinkState | 'unknown';
-  closestPrior: { findingId: number | null; summary: string | null; state: LabLinkState | 'unknown' };
+  closestPrior: {
+    findingId: number | null;
+    summary: string | null;
+    state: LabLinkState | 'unknown';
+  };
   createdAtUtc: UtcString | null;
   updatedAtUtc: UtcString | null;
 }
@@ -442,9 +443,7 @@ export interface LabFirstLoss {
 
 /** A composed section: visible with its value, hidden from the caller (never shown as empty), or genuinely none. */
 export type LabSection<T> =
-  | { state: 'visible'; value: T }
-  | { state: 'hidden' }
-  | { state: 'none' };
+  { state: 'visible'; value: T } | { state: 'hidden' } | { state: 'none' };
 
 export interface LabChainLinks {
   chains: number | null;

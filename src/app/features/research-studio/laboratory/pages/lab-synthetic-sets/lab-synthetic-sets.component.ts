@@ -78,7 +78,12 @@ import type { LabSyntheticSet } from '../../types/lab.types';
         testId="lab-set-detail"
         (closed)="select(null)"
       >
-        <rk-section title="Every set" [count]="rows().length || null" countNoun="sets" [flush]="rows().length > 0">
+        <rk-section
+          title="Every set"
+          [count]="rows().length || null"
+          countNoun="sets"
+          [flush]="rows().length > 0"
+        >
           @if (s.status === 'unavailable') {
             <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
           } @else if (s.status === 'loading' && !rows().length) {
@@ -86,7 +91,9 @@ import type { LabSyntheticSet } from '../../types/lab.types';
           } @else if (rows().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Synthetic sets table">
               <table class="rk-table" data-testid="lab-set-table">
-                <caption class="sr-only">Synthetic sets</caption>
+                <caption class="sr-only">
+                  Synthetic sets
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">Set</th>
@@ -109,14 +116,23 @@ import type { LabSyntheticSet } from '../../types/lab.types';
                     >
                       <th scope="row" class="wrap">
                         {{ r.name }}
-                        <div class="cell-sub">#{{ r.syntheticSetId }} · {{ r.purpose ?? 'purpose not sent' }}</div>
+                        <div class="cell-sub">
+                          #{{ r.syntheticSetId }} · {{ r.purpose ?? 'purpose not sent' }}
+                        </div>
                       </th>
-                      <td><code>{{ r.generatorVersion ?? 'not sent' }}</code></td>
+                      <td>
+                        <code>{{ r.generatorVersion ?? 'not sent' }}</code>
+                      </td>
                       <td>{{ r.platform ? 'Platform (House)' : 'This organisation' }}</td>
                       <td class="num">{{ r.specs.length }}</td>
                       <td>
                         @if (r.answerKeyDigest) {
-                          <rk-chip kind="fact" [label]="'sealed · ' + sha(r.answerKeyDigest)" [mono]="true" size="sm" />
+                          <rk-chip
+                            kind="fact"
+                            [label]="'sealed · ' + sha(r.answerKeyDigest)"
+                            [mono]="true"
+                            size="sm"
+                          />
                         } @else {
                           <span class="muted">not sent</span>
                         }
@@ -142,7 +158,8 @@ import type { LabSyntheticSet } from '../../types/lab.types';
             <rk-fact-grid [facts]="detailFacts()" [columns]="2" />
             <p class="side" data-testid="lab-set-sealed">
               The answer key is stored only as its SHA-256 digest here; its contents are read by the
-              calibration scorer alone. Seeds come from a namespace disjoint from every sealed benchmark.
+              calibration scorer alone. Seeds come from a namespace disjoint from every sealed
+              benchmark.
             </p>
             <h4 class="small">Markets ({{ set.specs.length }})</h4>
             @for (sp of set.specs; track sp.index) {
@@ -157,7 +174,8 @@ import type { LabSyntheticSet } from '../../types/lab.types';
                   @for (f of sp.fields; track f[0]) {
                     <div>
                       <dt style="display: inline">{{ f[0] }}</dt>
-                      : <dd style="display: inline; margin: 0">{{ f[1] }}</dd>
+                      :
+                      <dd style="display: inline; margin: 0">{{ f[1] }}</dd>
                     </div>
                   }
                 </dl>
@@ -189,7 +207,9 @@ export class LabSyntheticSetsPageComponent implements OnInit {
   readonly selectedId = signal<number | null>(null);
   readonly detail = signal<LabState<LabSyntheticSet>>(LOADING);
   readonly detailPanel = computed(() => asPanel(this.detail()));
-  readonly detailTitle = computed(() => this.detail().data?.name ?? `Set #${this.selectedId() ?? ''}`);
+  readonly detailTitle = computed(
+    () => this.detail().data?.name ?? `Set #${this.selectedId() ?? ''}`,
+  );
 
   readonly detailFacts = computed<RkFact[]>(() => {
     const d = this.detail().data;
@@ -199,8 +219,19 @@ export class LabSyntheticSetsPageComponent implements OnInit {
       { label: 'Purpose', value: d.purpose, empty: 'not sent' },
       { label: 'Owner', value: d.platform ? 'Platform (House)' : 'This organisation' },
       { label: 'Seed namespace', value: d.seedNamespace, mono: true, empty: 'not sent' },
-      { label: 'Answer-key digest', value: d.answerKeyDigest, mono: true, empty: 'not sent', wide: true, testId: 'lab-set-answer-digest' },
-      { label: 'Frozen (UTC)', value: d.frozenAtUtc ? utcStamp(d.frozenAtUtc) : null, empty: 'not frozen' },
+      {
+        label: 'Answer-key digest',
+        value: d.answerKeyDigest,
+        mono: true,
+        empty: 'not sent',
+        wide: true,
+        testId: 'lab-set-answer-digest',
+      },
+      {
+        label: 'Frozen (UTC)',
+        value: d.frozenAtUtc ? utcStamp(d.frozenAtUtc) : null,
+        empty: 'not frozen',
+      },
     ];
   });
 
@@ -220,13 +251,20 @@ export class LabSyntheticSetsPageComponent implements OnInit {
         this.state.set(labEnvelope(r, 'synthetic set list', 'The engine refused the list.'));
         this.readAt.set(new Date().toISOString());
       },
-      error: (e) => this.state.set(labFailure(e, 'synthetic set list', 'The synthetic sets could not be read.')),
+      error: (e) =>
+        this.state.set(
+          labFailure(e, 'synthetic set list', 'The synthetic sets could not be read.'),
+        ),
     });
   }
 
   select(id: number | null): void {
     this.selectedId.set(id);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { set: id }, replaceUrl: true });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { set: id },
+      replaceUrl: true,
+    });
     if (id) this.loadDetail();
   }
 
@@ -235,7 +273,8 @@ export class LabSyntheticSetsPageComponent implements OnInit {
     if (!id) return;
     this.detail.set(LOADING);
     this.api.syntheticSet(id).subscribe({
-      next: (r) => this.detail.set(labEnvelope(r, 'synthetic set', 'The engine refused to read the set.')),
+      next: (r) =>
+        this.detail.set(labEnvelope(r, 'synthetic set', 'The engine refused to read the set.')),
       error: (e) => this.detail.set(labFailure(e, 'synthetic set', 'The set could not be read.')),
     });
   }

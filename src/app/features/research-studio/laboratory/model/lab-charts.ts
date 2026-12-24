@@ -99,7 +99,11 @@ export function recoveryOption(
     series.push(
       rkIntervalSeries(
         `${e} episodes · 95% interval`,
-        cells.map((c, i) => ({ x: cats[i], low: as(c?.recovered.low), high: as(c?.recovered.high) })),
+        cells.map((c, i) => ({
+          x: cats[i],
+          low: as(c?.recovered.low),
+          high: as(c?.recovered.high),
+        })),
         dark,
         slot,
       ),
@@ -120,7 +124,10 @@ export function recoveryOption(
 export function recoveryTable(curve: LabProtocolCurve, k: number): RkChartTable {
   const rows = curve.cells
     .filter((c) => c.variants === k)
-    .sort((a, b) => (a.episodes ?? 0) - (b.episodes ?? 0) || (a.strengthPips ?? 0) - (b.strengthPips ?? 0));
+    .sort(
+      (a, b) =>
+        (a.episodes ?? 0) - (b.episodes ?? 0) || (a.strengthPips ?? 0) - (b.strengthPips ?? 0),
+    );
   return {
     columns: ['Strength (pips)', 'Episodes', 'Recovered', 'Rate', 'Wilson 95% (low–high)'],
     rows: rows.map((c) => [

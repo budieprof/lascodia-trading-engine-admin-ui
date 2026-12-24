@@ -92,7 +92,9 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               label="Cancel investigation…"
               title="Cancel this investigation"
               summary="It starts no new evaluation. Trials already recorded stay recorded and counted; the outcome is still classified from what was measured (an interrupted investigation is not a scientific result)."
-              [changes]="['Investigation #' + inv.investigationId + ' stops: no new evaluation starts']"
+              [changes]="[
+                'Investigation #' + inv.investigationId + ' stops: no new evaluation starts',
+              ]"
               [unchanged]="[
                 'Every trial already recorded (it stays counted against its family)',
                 'The mandate, its budget and the question',
@@ -112,8 +114,8 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
           }
         </ng-container>
         <p rkLede class="lede">
-          {{ kind() }} · {{ trigger() }}. The decision is classified from the facts by the four-outcome
-          rule; no person or agent records it.
+          {{ kind() }} · {{ trigger() }}. The decision is classified from the facts by the
+          four-outcome rule; no person or agent records it.
           <strong>It runs on its own inside its mandate — this view is for an observer.</strong>
         </p>
         <ng-container rkNotice>
@@ -197,9 +199,24 @@ export class LabInvestigationPageComponent implements OnInit {
     const i = this.c.investigation();
     if (!i) return [];
     const t: RkCrumb[] = [];
-    if (i.mandateId) t.push({ kind: 'Mandate', label: `#${i.mandateId}`, route: ['/research-studio/intelligence/mandates', i.mandateId] });
-    if (i.questionId) t.push({ kind: 'Question', label: `#${i.questionId}`, route: ['/research-studio/intelligence/questions', i.questionId] });
-    if (i.designRecordId) t.push({ kind: 'Design record', label: `#${i.designRecordId}`, route: ['/research-studio/intelligence/designs', i.designRecordId] });
+    if (i.mandateId)
+      t.push({
+        kind: 'Mandate',
+        label: `#${i.mandateId}`,
+        route: ['/research-studio/intelligence/mandates', i.mandateId],
+      });
+    if (i.questionId)
+      t.push({
+        kind: 'Question',
+        label: `#${i.questionId}`,
+        route: ['/research-studio/intelligence/questions', i.questionId],
+      });
+    if (i.designRecordId)
+      t.push({
+        kind: 'Design record',
+        label: `#${i.designRecordId}`,
+        route: ['/research-studio/intelligence/designs', i.designRecordId],
+      });
     t.push({ kind: 'Investigation', label: `#${i.investigationId}` });
     return t;
   });
@@ -208,10 +225,30 @@ export class LabInvestigationPageComponent implements OnInit {
     const i = this.c.investigation();
     if (!i) return [];
     return [
-      { label: 'Trials', value: i.trialCount ?? 'not recorded', unit: i.trialCount === null ? undefined : 'trials', caption: 'every evaluation is a recorded trial', testId: 'lab-kpi-trials' },
-      { label: 'Compute', value: computeText(i.computeSeconds), caption: 'charged to the mandate and the discovery allowance', testId: 'lab-kpi-compute' },
-      { label: 'LLM tokens', value: i.llmTokens ?? 'not recorded', unit: i.llmTokens === null ? undefined : 'tokens', testId: 'lab-kpi-tokens' },
-      { label: 'Elapsed', value: computeText(i.elapsedSeconds), caption: 'from opening to the decision' },
+      {
+        label: 'Trials',
+        value: i.trialCount ?? 'not recorded',
+        unit: i.trialCount === null ? undefined : 'trials',
+        caption: 'every evaluation is a recorded trial',
+        testId: 'lab-kpi-trials',
+      },
+      {
+        label: 'Compute',
+        value: computeText(i.computeSeconds),
+        caption: 'charged to the mandate and the discovery allowance',
+        testId: 'lab-kpi-compute',
+      },
+      {
+        label: 'LLM tokens',
+        value: i.llmTokens ?? 'not recorded',
+        unit: i.llmTokens === null ? undefined : 'tokens',
+        testId: 'lab-kpi-tokens',
+      },
+      {
+        label: 'Elapsed',
+        value: computeText(i.elapsedSeconds),
+        caption: 'from opening to the decision',
+      },
     ];
   });
 

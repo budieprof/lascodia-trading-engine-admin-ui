@@ -50,7 +50,8 @@ export async function guardNetwork(page: Page, engine: Pick<LabEngine, 'blocked'
   // Google Fonts is answered locally (empty CSS) by `signIn`'s isolation and never reaches the network; leave it to that.
   const fonts = /^fonts\.(googleapis|gstatic)\.com$/;
   await page.route(
-    (url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1' && !fonts.test(url.hostname),
+    (url) =>
+      url.hostname !== 'localhost' && url.hostname !== '127.0.0.1' && !fonts.test(url.hostname),
     async (route) => {
       engine.blocked.push(new URL(route.request().url()).host);
       await route.abort();
@@ -86,7 +87,12 @@ export async function mockLabEngine(page: Page, init: Partial<LabEngine> = {}): 
     };
     engine.calls.push(c);
     if (engine.mode === 'unserved') return route.fulfill({ status: 404, body: '' });
-    const r = answer(engine, c, () => (cancelled = true), () => cancelled);
+    const r = answer(
+      engine,
+      c,
+      () => (cancelled = true),
+      () => cancelled,
+    );
     if (!r) return route.fulfill({ json: refused('Not found', '-14') });
     return route.fulfill({ status: r.status ?? 200, json: r.json });
   });
@@ -103,11 +109,21 @@ function answer(
   if (method === 'GET') {
     if (path === '/settings') return { json: ok(e.settings) };
     if (path === '/investigations') {
-      const rows = [labSummary(), { ...labRunningSummary(), status: isCancelled() ? 'Cancelled' : 'Running' }];
+      const rows = [
+        labSummary(),
+        { ...labRunningSummary(), status: isCancelled() ? 'Cancelled' : 'Running' },
+      ];
       const k = c.query.get('kind');
       const o = c.query.get('outcome');
       return {
-        json: ok(paged(rows.filter((r) => (!k || r.kind === k) && (!o || r.outcome === o)), undefined, 1, 25)),
+        json: ok(
+          paged(
+            rows.filter((r) => (!k || r.kind === k) && (!o || r.outcome === o)),
+            undefined,
+            1,
+            25,
+          ),
+        ),
       };
     }
     if (path === '/investigations/21') return { json: ok(labInvestigation()) };

@@ -68,9 +68,9 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
       summary: 'sd-eval/1 recovered 8-pip effects at 250 episodes',
       state: 'linked',
     });
-    expect(investigationSummaryOf({ ...labRunningSummary(), outcome: 'SomethingNew' }).outcomeRaw).toBe(
-      'SomethingNew',
-    );
+    expect(
+      investigationSummaryOf({ ...labRunningSummary(), outcome: 'SomethingNew' }).outcomeRaw,
+    ).toBe('SomethingNew');
     const bare = investigationSummaryOf({ investigationId: 1, kind: 'X', status: 'Queued' });
     expect(bare.trialCount).toBeNull();
     expect(bare.budgetState).toBe('unknown');
@@ -88,14 +88,18 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     const bare = investigationOf({ investigationId: 2, kind: 'Calibration', status: 'Queued' });
     expect(bare.stop.state).toBe('none');
     expect(bare.counterEvidence).toBeNull();
-    expect(investigationOf({ ...labInvestigation(), findingState: 'withheld', findingId: null }).finding.state).toBe(
-      'withheld',
-    );
+    expect(
+      investigationOf({ ...labInvestigation(), findingState: 'withheld', findingId: null }).finding
+        .state,
+    ).toBe('withheld');
   });
 
   it('counter-evidence and the duplicate check accept their likely shapes', () => {
     expect(counterEvidenceOf('plain words')).toEqual({ summary: 'plain words', items: [] });
-    expect(counterEvidenceOf(['a', { Summary: 'b' }])).toEqual({ summary: null, items: ['a', 'b'] });
+    expect(counterEvidenceOf(['a', { Summary: 'b' }])).toEqual({
+      summary: null,
+      items: ['a', 'b'],
+    });
     expect(duplicateCheckOf({ refused: true, reason: 'duplicate of #3' })).toEqual({
       passed: false,
       reason: 'duplicate of #3',
@@ -118,7 +122,13 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(a.players.map((p) => p.id)).toContain('spread');
     expect(a.entryDelayBars).toBe(1);
     expect(a.shares).toHaveLength(6);
-    expect(a.shares[0]).toEqual({ player: 'spread', value: -0.178, minMarginal: -0.2, maxMarginal: -0.15, singleStep: -0.19 });
+    expect(a.shares[0]).toEqual({
+      player: 'spread',
+      value: -0.178,
+      minMarginal: -0.2,
+      maxMarginal: -0.15,
+      singleStep: -0.19,
+    });
     expect(a.interactionResidual).toBe(0.019);
     expect(a.withinTolerance).toBe(true);
     expect(a.idealisedValue).toBeCloseTo(0.21);
@@ -134,7 +144,10 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
   });
 
   it('links: hidden can also come inside the links document', () => {
-    const l = linksOf({ ExecutionChains: { Chains: 2, ChainIds: [4, 5] }, Hidden: ['crossInvestigation'] });
+    const l = linksOf({
+      ExecutionChains: { Chains: 2, ChainIds: [4, 5] },
+      Hidden: ['crossInvestigation'],
+    });
     expect(l.executionChains).toEqual({
       state: 'visible',
       value: expect.objectContaining({ chains: 2, chainIds: [4, 5] }),

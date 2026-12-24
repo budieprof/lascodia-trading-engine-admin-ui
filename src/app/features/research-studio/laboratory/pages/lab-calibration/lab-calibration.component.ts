@@ -77,8 +77,12 @@ const MIN_NULLS = 20;
     @let s = state();
     @if (run(); as r) {
       <rk-page-shell
-        [eyebrow]="'Calibration run #' + r.calibrationRunId + ' · ' + (r.schema ?? 'lab-calibration/1')"
-        [title]="r.setName ? 'Calibration on ' + r.setName : 'Calibration run #' + r.calibrationRunId"
+        [eyebrow]="
+          'Calibration run #' + r.calibrationRunId + ' · ' + (r.schema ?? 'lab-calibration/1')
+        "
+        [title]="
+          r.setName ? 'Calibration on ' + r.setName : 'Calibration run #' + r.calibrationRunId
+        "
         [trail]="trail()"
         [facts]="facts()"
         [kpis]="kpis()"
@@ -95,9 +99,10 @@ const MIN_NULLS = 20;
         </ng-container>
         <p rkLede class="lede">
           How often each evaluation protocol recovers a known effect as signal strength, independent
-          episodes and correlated variants change — with the null false-admission rate held against the
-          {{ bar() }} bar at every point. The rule is given; the search is not run. Protocols are never
-          edited here.
+          episodes and correlated variants change — with the null false-admission rate held against
+          the
+          {{ bar() }} bar at every point. The rule is given; the search is not run. Protocols are
+          never edited here.
         </p>
 
         @for (p of r.protocols; track p.protocol) {
@@ -159,14 +164,18 @@ const MIN_NULLS = 20;
             @if (r.evidenceLinks.length) {
               <ul class="list">
                 @for (l of r.evidenceLinks; track l) {
-                  <li><code>{{ l }}</code></li>
+                  <li>
+                    <code>{{ l }}</code>
+                  </li>
                 }
               </ul>
             } @else {
               <p class="muted m0">No evidence file named.</p>
             }
             @if (r.outcomesDigest) {
-              <p class="side">Outcomes digest <code [title]="r.outcomesDigest">{{ sha(r.outcomesDigest) }}</code></p>
+              <p class="side">
+                Outcomes digest <code [title]="r.outcomesDigest">{{ sha(r.outcomesDigest) }}</code>
+              </p>
             }
             @if (r.caseRefusals.length) {
               <details data-testid="lab-cal-refusals">
@@ -218,9 +227,18 @@ export class LabCalibrationPageComponent implements OnInit {
     if (!r) return [];
     const t: RkCrumb[] = [];
     if (r.investigationId)
-      t.push({ kind: 'Investigation', label: `#${r.investigationId}`, route: ['/research-studio/lab/investigations', r.investigationId] });
+      t.push({
+        kind: 'Investigation',
+        label: `#${r.investigationId}`,
+        route: ['/research-studio/lab/investigations', r.investigationId],
+      });
     if (r.syntheticSetId)
-      t.push({ kind: 'Synthetic set', label: `#${r.syntheticSetId}`, route: '/research-studio/lab/synthetic-sets', queryParams: { set: r.syntheticSetId } });
+      t.push({
+        kind: 'Synthetic set',
+        label: `#${r.syntheticSetId}`,
+        route: '/research-studio/lab/synthetic-sets',
+        queryParams: { set: r.syntheticSetId },
+      });
     t.push({ kind: 'Calibration', label: `#${r.calibrationRunId}` });
     return t;
   });
@@ -229,10 +247,23 @@ export class LabCalibrationPageComponent implements OnInit {
     const r = this.run();
     if (!r) return [];
     return [
-      { label: 'Protocols', value: r.protocols.map((p) => p.protocol).join(', ') || r.protocolVersion, mono: true, empty: 'not sent' },
+      {
+        label: 'Protocols',
+        value: r.protocols.map((p) => p.protocol).join(', ') || r.protocolVersion,
+        mono: true,
+        empty: 'not sent',
+      },
       { label: 'Source', value: r.source, empty: 'not sent' },
-      { label: 'Grid', value: `${r.strengths.length} strengths × ${r.episodes.length} episode counts × ${r.variants.length} k`, aside: r.strengths.length ? `strengths ${r.strengths.join(', ')} pips` : undefined },
-      { label: 'Completed (UTC)', value: r.completedAtUtc ? utcStamp(r.completedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Grid',
+        value: `${r.strengths.length} strengths × ${r.episodes.length} episode counts × ${r.variants.length} k`,
+        aside: r.strengths.length ? `strengths ${r.strengths.join(', ')} pips` : undefined,
+      },
+      {
+        label: 'Completed (UTC)',
+        value: r.completedAtUtc ? utcStamp(r.completedAtUtc) : null,
+        empty: 'not yet',
+      },
     ];
   });
 
@@ -242,8 +273,18 @@ export class LabCalibrationPageComponent implements OnInit {
     const cells = r.strengths.length * r.episodes.length * r.variants.length;
     const nullPoints = r.episodes.length * r.variants.length;
     return [
-      { label: 'Evaluations', value: r.evaluations, caption: 'each a recorded trial', testId: 'lab-cal-kpi-evaluations' },
-      { label: 'Trials recorded', value: r.trialsRecorded, unit: 'trials', testId: 'lab-cal-kpi-trials' },
+      {
+        label: 'Evaluations',
+        value: r.evaluations,
+        caption: 'each a recorded trial',
+        testId: 'lab-cal-kpi-evaluations',
+      },
+      {
+        label: 'Trials recorded',
+        value: r.trialsRecorded,
+        unit: 'trials',
+        testId: 'lab-cal-kpi-trials',
+      },
       ...r.protocols.map<RkKpi>((p) => ({
         label: `${p.protocol} cells`,
         value: p.cellsProduced ?? p.cells.length,
@@ -277,25 +318,46 @@ export class LabCalibrationPageComponent implements OnInit {
     this.state.update((s) => (s.data ? s : LOADING));
     this.api.calibration(this.id()).subscribe({
       next: (r) => {
-        this.state.set(labEnvelope(r, 'calibration run', 'The engine refused to read the calibration.'));
+        this.state.set(
+          labEnvelope(r, 'calibration run', 'The engine refused to read the calibration.'),
+        );
         this.readAt.set(new Date().toISOString());
       },
-      error: (e) => this.state.set(labFailure(e, 'calibration run', 'The calibration could not be read.')),
+      error: (e) =>
+        this.state.set(labFailure(e, 'calibration run', 'The calibration could not be read.')),
     });
   }
 
   protocolFacts(p: LabProtocolCurve): RkFact[] {
     return [
       { label: 'Cells produced', value: p.cellsProduced ?? p.cells.length },
-      { label: 'Worst null admission', value: pct(p.worstNullAdmission, 1), aside: `bar ${this.bar()}` },
-      { label: 'Fewest nulls at a point', value: p.minNullsPerPoint, aside: `at least ${MIN_NULLS} needed`, asideTone: p.minNullsPerPoint !== null && p.minNullsPerPoint < MIN_NULLS ? 'warn' : undefined, empty: 'not recorded' },
-      { label: 'Null points within the bar', value: p.nullPointsWithinBar, aside: `of ${p.nulls.length}`, empty: 'not recorded' },
+      {
+        label: 'Worst null admission',
+        value: pct(p.worstNullAdmission, 1),
+        aside: `bar ${this.bar()}`,
+      },
+      {
+        label: 'Fewest nulls at a point',
+        value: p.minNullsPerPoint,
+        aside: `at least ${MIN_NULLS} needed`,
+        asideTone:
+          p.minNullsPerPoint !== null && p.minNullsPerPoint < MIN_NULLS ? 'warn' : undefined,
+        empty: 'not recorded',
+      },
+      {
+        label: 'Null points within the bar',
+        value: p.nullPointsWithinBar,
+        aside: `of ${p.nulls.length}`,
+        empty: 'not recorded',
+      },
     ];
   }
 
   protocolTone(p: LabProtocolCurve): 'bad' | null {
     const bar = this.run()?.nullAdmissionBar ?? 0.05;
-    return p.nulls.some((n) => n.withinBar === false || (n.admitted.rate !== null && n.admitted.rate > bar))
+    return p.nulls.some(
+      (n) => n.withinBar === false || (n.admitted.rate !== null && n.admitted.rate > bar),
+    )
       ? 'bad'
       : null;
   }
@@ -314,7 +376,8 @@ export class LabCalibrationPageComponent implements OnInit {
     const r = this.run();
     const out: Record<string, RkChartTable> = {};
     if (!r) return out;
-    for (const p of r.protocols) for (const k of r.variants) out[`${p.protocol}|${k}`] = recoveryTable(p, k);
+    for (const p of r.protocols)
+      for (const k of r.variants) out[`${p.protocol}|${k}`] = recoveryTable(p, k);
     return out;
   });
   hasK(p: LabProtocolCurve, k: number): boolean {

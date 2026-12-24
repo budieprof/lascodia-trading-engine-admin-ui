@@ -57,25 +57,40 @@ describe('lab.logic — read states', () => {
   });
 
   it('the envelope decides, not the transport: -14 hidden, -503 disabled, empty only after success', () => {
-    expect(labEnvelope({ status: false, data: null, message: 'x', responseCode: '-14' }, 'attribution', 'f').message).toBe(
-      'This attribution is hidden from you or does not exist.',
-    );
-    expect(labEnvelope({ status: false, data: null, message: 'off', responseCode: '-503' }, 'a', 'f').status).toBe(
-      'disabled',
-    );
-    expect(labEnvelope({ status: true, data: [], message: null, responseCode: '00' }, 'a', 'f').status).toBe('empty');
+    expect(
+      labEnvelope(
+        { status: false, data: null, message: 'x', responseCode: '-14' },
+        'attribution',
+        'f',
+      ).message,
+    ).toBe('This attribution is hidden from you or does not exist.');
+    expect(
+      labEnvelope({ status: false, data: null, message: 'off', responseCode: '-503' }, 'a', 'f')
+        .status,
+    ).toBe('disabled');
+    expect(
+      labEnvelope({ status: true, data: [], message: null, responseCode: '00' }, 'a', 'f').status,
+    ).toBe('empty');
     expect(new HttpErrorResponse({ status: 503 }).status).toBe(503);
-    expect(labFailure(new HttpErrorResponse({ status: 503, error: { status: false, responseCode: '-503' } }), 'a', 'f').status).toBe(
-      'disabled',
-    );
+    expect(
+      labFailure(
+        new HttpErrorResponse({ status: 503, error: { status: false, responseCode: '-503' } }),
+        'a',
+        'f',
+      ).status,
+    ).toBe('disabled');
   });
 });
 
 describe('lab.logic — module state and switches', () => {
   it('unavailable, off (the shipped state), paused, on with capabilities off', () => {
-    expect(moduleState({ status: 'unavailable', data: null, message: 'm' }).kind).toBe('unavailable');
+    expect(moduleState({ status: 'unavailable', data: null, message: 'm' }).kind).toBe(
+      'unavailable',
+    );
     expect(moduleState(ready(settingsOf(labSettingsOff()))).kind).toBe('off');
-    expect(moduleState(ready(settingsOf(labSettingsOn({ organisationPaused: true })))).kind).toBe('paused');
+    expect(moduleState(ready(settingsOf(labSettingsOn({ organisationPaused: true })))).kind).toBe(
+      'paused',
+    );
     const on = moduleState(
       ready(settingsOf(labSettingsOn({ effective: { enabled: true, calibrationEnabled: false } }))),
     );
@@ -88,7 +103,12 @@ describe('lab.logic — module state and switches', () => {
   it('says where an effective value comes from', () => {
     const off = settingsOf(labSettingsOff());
     expect(switchSource(off, 'enabled')).toBe('off on the platform (master)');
-    const org = settingsOf(labSettingsOn({ attributionEnabled: false, effective: { enabled: true, attributionEnabled: false } }));
+    const org = settingsOf(
+      labSettingsOn({
+        attributionEnabled: false,
+        effective: { enabled: true, attributionEnabled: false },
+      }),
+    );
     expect(switchSource(org, 'attributionEnabled')).toBe('off for this organisation');
     expect(switchSource(org, 'enabled')).toBe('on');
   });
@@ -118,16 +138,25 @@ describe('lab.logic — module state and switches', () => {
   });
 
   it('a write: -202-approval is pending, -409 a conflict, -503 off — none a failure', () => {
-    expect(writeOutcome({ status: true, data: true, message: null, responseCode: '00' }).kind).toBe('done');
-    expect(writeOutcome({ status: false, data: null, message: null, responseCode: '-202-approval' }).kind).toBe(
-      'pending',
+    expect(writeOutcome({ status: true, data: true, message: null, responseCode: '00' }).kind).toBe(
+      'done',
     );
-    expect(writeOutcome({ status: false, data: null, message: null, responseCode: '-409' }).kind).toBe('conflict');
-    expect(writeOutcome({ status: false, data: null, message: 'off', responseCode: '-503' })).toEqual({
+    expect(
+      writeOutcome({ status: false, data: null, message: null, responseCode: '-202-approval' })
+        .kind,
+    ).toBe('pending');
+    expect(
+      writeOutcome({ status: false, data: null, message: null, responseCode: '-409' }).kind,
+    ).toBe('conflict');
+    expect(
+      writeOutcome({ status: false, data: null, message: 'off', responseCode: '-503' }),
+    ).toEqual({
       kind: 'off',
       text: 'off',
     });
-    expect(writeOutcome({ status: true, data: false, message: 'Already ended', responseCode: '00' })).toEqual({
+    expect(
+      writeOutcome({ status: true, data: false, message: 'Already ended', responseCode: '00' }),
+    ).toEqual({
       kind: 'refused',
       text: 'Already ended',
     });
@@ -154,10 +183,16 @@ describe('lab.logic — investigations', () => {
   });
 
   it('budget and compute: the engine figures, hidden, or not sent — never 0 by default', () => {
-    const base = { budgetState: 'linked', remainingTrials: 136, remainingComputeSeconds: 7200 } as LabInvestigationSummary;
+    const base = {
+      budgetState: 'linked',
+      remainingTrials: 136,
+      remainingComputeSeconds: 7200,
+    } as LabInvestigationSummary;
     expect(budgetText(base)).toBe('136 trials · 2 h 00 min');
     expect(budgetText({ ...base, budgetState: 'withheld' })).toBe('hidden from you');
-    expect(budgetText({ ...base, remainingTrials: null, remainingComputeSeconds: null })).toBe('not sent');
+    expect(budgetText({ ...base, remainingTrials: null, remainingComputeSeconds: null })).toBe(
+      'not sent',
+    );
     expect(computeText(null)).toBe('not recorded');
     expect(computeText(42)).toBe('42 s');
     expect(computeText(200)).toBe('3 min 20 s');
@@ -192,20 +227,27 @@ describe('lab.logic + lab-charts — attribution and calibration', () => {
       { player: 'stop', value: 0.004 },
     ]);
     expect(s.map((x) => x.player)).toEqual(['spread', 'exit', 'stop']);
-    expect(maskPlayers(0b10001, ['stop', 'spread', 'commission', 'entry', 'exit', 'slippage'])).toEqual([
-      'commission',
-      'spread',
-    ]);
-    expect(sharesTable([{ player: 'spread', value: -0.1, minMarginal: -0.2, maxMarginal: 0, singleStep: null }]).rows[0]).toEqual([
-      'spread',
-      '−0.10 R',
-      '−0.20 R',
-      '0.00 R',
-      'not recorded',
-    ]);
-    expect(coalitionsTable([{ mask: 0, present: [], designId: 1, value: 0.2, trades: null, trialId: 9, replayed: false }]).rows[0][1]).toBe(
-      'none (idealised)',
-    );
+    expect(
+      maskPlayers(0b10001, ['stop', 'spread', 'commission', 'entry', 'exit', 'slippage']),
+    ).toEqual(['commission', 'spread']);
+    expect(
+      sharesTable([
+        { player: 'spread', value: -0.1, minMarginal: -0.2, maxMarginal: 0, singleStep: null },
+      ]).rows[0],
+    ).toEqual(['spread', '−0.10 R', '−0.20 R', '0.00 R', 'not recorded']);
+    expect(
+      coalitionsTable([
+        {
+          mask: 0,
+          present: [],
+          designId: 1,
+          value: 0.2,
+          trades: null,
+          trialId: 9,
+          replayed: false,
+        },
+      ]).rows[0][1],
+    ).toBe('none (idealised)');
   });
 
   it('efficiency: within tolerance, above it, or not recorded', () => {
@@ -222,24 +264,36 @@ describe('lab.logic + lab-charts — attribution and calibration', () => {
     expect(nullPointState(bad, 0.05).tone).toBe('bad');
     expect(nullPointState(bad, 0.05).label).toBe('3 of 20 admitted · above 5 %');
     expect(nullPointState(good, 0.05).tone).toBe('ok');
-    expect(nullPointState({ ...good, admitted: { ...good.admitted, n: 12 } }, 0.05).tone).toBe('warn');
-    expect(nullPointState({ ...good, admitted: { positive: null, n: 0, rate: null, low: null, high: null } }, 0.05).label).toBe(
-      'not measured',
+    expect(nullPointState({ ...good, admitted: { ...good.admitted, n: 12 } }, 0.05).tone).toBe(
+      'warn',
     );
+    expect(
+      nullPointState(
+        { ...good, admitted: { positive: null, n: 0, rate: null, low: null, high: null } },
+        0.05,
+      ).label,
+    ).toBe('not measured');
     expect(pct(null)).toBe('—');
   });
 
   it('recovery chart: one line per episodes count for one k, values in %, gaps as null', () => {
     const c = calibrationOf(labCalibration());
     const p = c.protocols[1];
-    const opt = recoveryOption(p, 10, c.strengths, c.episodes, false) as { series: { type: string; data: unknown[] }[] };
+    const opt = recoveryOption(p, 10, c.strengths, c.episodes, false) as {
+      series: { type: string; data: unknown[] }[];
+    };
     const lines = opt.series.filter((s) => s.type === 'line');
     expect(lines).toHaveLength(3);
     expect(lines[0].data).toHaveLength(4);
     const missing = recoveryOption({ ...p, cells: [] }, 10, c.strengths, c.episodes, false) as {
       series: { type: string; data: unknown[] }[];
     };
-    expect(missing.series.filter((s) => s.type === 'line')[0].data).toEqual([null, null, null, null]);
+    expect(missing.series.filter((s) => s.type === 'line')[0].data).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(recoveryTable(p, 10).rows).toHaveLength(12);
   });
 });

@@ -35,7 +35,8 @@ describe('LabInvestigationPageComponent', () => {
     expect(t.q('lab-inv-outcome')!.textContent).toContain('Predictive but uneconomic');
     expect(t.q('lab-kpi-trials')!.textContent).toContain('64');
     expect(t.q('lab-kpi-compute')!.textContent).toContain('30 min 10 s');
-    for (const tab of ['decision', 'attribution', 'trials']) expect(t.q('lab-itab-' + tab)).not.toBeNull();
+    for (const tab of ['decision', 'attribution', 'trials'])
+      expect(t.q('lab-itab-' + tab)).not.toBeNull();
     expect(t.q('lab-cancel')).toBeNull();
   });
 
@@ -57,7 +58,9 @@ describe('LabInvestigationPageComponent', () => {
     expect(req.request.body).toEqual({ reason: 'budget needed elsewhere', expectedVersion: 4 });
     req.flush(ok(true));
     await t.render();
-    t.http.expectOne(`${LAB_URL}/investigations/22`).flush(ok({ ...labRunningInvestigation(), status: 'Cancelled' }));
+    t.http
+      .expectOne(`${LAB_URL}/investigations/22`)
+      .flush(ok({ ...labRunningInvestigation(), status: 'Cancelled' }));
     await t.render();
     expect(t.q('lab-inv-notice')!.textContent).toContain('Cancelled');
   });
@@ -74,9 +77,13 @@ describe('LabInvestigationPageComponent', () => {
     await t.render();
     (doc.querySelector('[data-testid="lab-cancel-confirm"]') as HTMLButtonElement).click();
     await t.render();
-    t.http.expectOne(`${LAB_URL}/investigations/22/cancel`).flush(refused('It already completed.', '-11'));
+    t.http
+      .expectOne(`${LAB_URL}/investigations/22/cancel`)
+      .flush(refused('It already completed.', '-11'));
     await t.render();
-    expect(doc.querySelector('[data-testid="lab-cancel-error"]')!.textContent).toContain('already completed');
+    expect(doc.querySelector('[data-testid="lab-cancel-error"]')!.textContent).toContain(
+      'already completed',
+    );
   });
 
   it('without lab.investigate a running investigation says why it cannot be cancelled', async () => {
@@ -94,7 +101,9 @@ describe('LabInvestigationPageComponent', () => {
     expect(t.el.textContent).toContain('This investigation is hidden from you or does not exist.');
     teardownLab(s);
     const u = open();
-    u.http.expectOne(`${LAB_URL}/investigations/21`).flush(null, { status: 404, statusText: 'Not Found' });
+    u.http
+      .expectOne(`${LAB_URL}/investigations/21`)
+      .flush(null, { status: 404, statusText: 'Not Found' });
     await u.render();
     expect(u.q('lab-unavailable')!.textContent).toContain('Not available yet');
   });

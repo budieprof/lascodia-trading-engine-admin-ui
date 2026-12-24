@@ -67,7 +67,10 @@ describe('LabAttributionTabComponent', () => {
           sharesJson: null,
           firstLossJson: null,
           refusalJson: { Code: 'protected-window', Reason: 'The window overlaps confirmation.' },
-          interventionsJson: { Players: [], Missing: [{ Id: 'entry', HeldAt: 'realistic', Reason: 'K7 delay not available' }] },
+          interventionsJson: {
+            Players: [],
+            Missing: [{ Id: 'entry', HeldAt: 'realistic', Reason: 'K7 delay not available' }],
+          },
         }),
       ),
     );

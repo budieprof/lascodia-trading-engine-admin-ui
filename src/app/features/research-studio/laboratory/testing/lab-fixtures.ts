@@ -65,7 +65,9 @@ export function labSettingsOn(over: Partial<LabSettingsWire> = {}): LabSettingsW
   };
 }
 
-export function labSummary(over: Partial<LabInvestigationSummaryWire> = {}): LabInvestigationSummaryWire {
+export function labSummary(
+  over: Partial<LabInvestigationSummaryWire> = {},
+): LabInvestigationSummaryWire {
   return {
     investigationId: 21,
     questionId: 41,
@@ -124,7 +126,10 @@ export function labInvestigation(over: Partial<LabInvestigationWire> = {}): LabI
       Summary: 'With spread at half the model the realistic value would clear the minimum gain.',
       Items: ['Spread share is 71% of the total change', 'Only 46 independent episodes'],
     }),
-    duplicateCheckJson: JSON.stringify({ Passed: true, Reason: 'No visible precedent covers the whole question.' }),
+    duplicateCheckJson: JSON.stringify({
+      Passed: true,
+      Reason: 'No visible precedent covers the whole question.',
+    }),
     outcomeFactsJson: JSON.stringify({
       MinimumUsefulGain: 0.05,
       Idealised: { Estimate: 0.21, Low: 0.09, High: 0.33 },
@@ -230,7 +235,13 @@ export function labAttribution(over: Partial<LabAttributionWire> = {}): LabAttri
     interventionSetVersion: 'lab-interventions/1',
     interventionsJson: JSON.stringify({
       Version: 'lab-interventions/1',
-      Players: PLAYERS.map((p) => ({ Id: p, Group: 'Execution', Idealised: 'absent', Realistic: 'present', ImplementedThrough: 'DiscoveryStress' })),
+      Players: PLAYERS.map((p) => ({
+        Id: p,
+        Group: 'Execution',
+        Idealised: 'absent',
+        Realistic: 'present',
+        ImplementedThrough: 'DiscoveryStress',
+      })),
       Missing: [],
       EntryDelayBars: 1,
       ReferenceRiskBasis: 'stop distance',
@@ -242,12 +253,42 @@ export function labAttribution(over: Partial<LabAttributionWire> = {}): LabAttri
     sharesJson: JSON.stringify({
       Method: 'exact-shapley/1',
       Shares: [
-        { Player: 'spread', Value: -0.178, MinMarginal: -0.2, MaxMarginal: -0.15, SingleStep: -0.19 },
-        { Player: 'entry', Value: -0.041, MinMarginal: -0.06, MaxMarginal: -0.02, SingleStep: -0.05 },
-        { Player: 'commission', Value: -0.021, MinMarginal: -0.021, MaxMarginal: -0.021, SingleStep: -0.021 },
-        { Player: 'slippage', Value: -0.012, MinMarginal: -0.02, MaxMarginal: -0.005, SingleStep: -0.01 },
+        {
+          Player: 'spread',
+          Value: -0.178,
+          MinMarginal: -0.2,
+          MaxMarginal: -0.15,
+          SingleStep: -0.19,
+        },
+        {
+          Player: 'entry',
+          Value: -0.041,
+          MinMarginal: -0.06,
+          MaxMarginal: -0.02,
+          SingleStep: -0.05,
+        },
+        {
+          Player: 'commission',
+          Value: -0.021,
+          MinMarginal: -0.021,
+          MaxMarginal: -0.021,
+          SingleStep: -0.021,
+        },
+        {
+          Player: 'slippage',
+          Value: -0.012,
+          MinMarginal: -0.02,
+          MaxMarginal: -0.005,
+          SingleStep: -0.01,
+        },
         { Player: 'stop', Value: 0.004, MinMarginal: -0.01, MaxMarginal: 0.02, SingleStep: 0.003 },
-        { Player: 'exit', Value: -0.002, MinMarginal: -0.01, MaxMarginal: 0.004, SingleStep: -0.001 },
+        {
+          Player: 'exit',
+          Value: -0.002,
+          MinMarginal: -0.01,
+          MaxMarginal: 0.004,
+          SingleStep: -0.001,
+        },
       ],
       Total: -0.25,
       InteractionResidual: 0.019,
@@ -264,7 +305,13 @@ export function labAttribution(over: Partial<LabAttributionWire> = {}): LabAttri
       FillDivergenceCause: 'entry price moved by the spread',
       OpportunityId: 'sig-118',
       FirstDivergenceLabel: 'Fill price differs',
-      Chain: [{ Label: 'Next entry blocked', AtUtc: '2024-01-03T05:00:00Z', Detail: 'position still open' }],
+      Chain: [
+        {
+          Label: 'Next entry blocked',
+          AtUtc: '2024-01-03T05:00:00Z',
+          Detail: 'position still open',
+        },
+      ],
       Residual: 0.001,
       ResidualExplained: true,
       UnmatchedLabels: [],
@@ -274,7 +321,8 @@ export function labAttribution(over: Partial<LabAttributionWire> = {}): LabAttri
       ExecutionChains: null,
       PortfolioDivergenceIds: null,
       CrossInvestigation: null,
-      SdComparison: 'strategy-discovery/designs/31/compare/30?fromUtc=2024-01-01T00:00:00Z&toUtc=2025-06-30T23:00:00Z',
+      SdComparison:
+        'strategy-discovery/designs/31/compare/30?fromUtc=2024-01-01T00:00:00Z&toUtc=2025-06-30T23:00:00Z',
       DiscoveryHandoffId: null,
     }),
     hiddenSections: ['portfolioDivergence'],
@@ -304,7 +352,14 @@ export function labSyntheticSets(): LabSyntheticSetWire[] {
       name: 'lab-calibration-grid-v1',
       generatorVersion: 'sd-synthetic/2',
       specsJson: JSON.stringify([
-        { Symbol: 'ZAAUSD', Seed: 11, Bars: 8760, FeedGapRate: 0.01, StrengthPips: 4, NullTwinOf: null },
+        {
+          Symbol: 'ZAAUSD',
+          Seed: 11,
+          Bars: 8760,
+          FeedGapRate: 0.01,
+          StrengthPips: 4,
+          NullTwinOf: null,
+        },
         { Symbol: 'ZABUSD', Seed: 12, Bars: 8760, FeedGapRate: 0 },
       ]),
       specDigestsJson: JSON.stringify(['d1d1d1d1d1d1', 'd2d2d2d2d2d2']),
@@ -332,7 +387,13 @@ export function labCalibration(over: Partial<LabCalibrationRunWire> = {}): LabCa
             StrengthPips: s,
             Episodes: e,
             Variants: k,
-            Recovered: { Positive: Math.max(0, pos), N: 10, Rate: Math.max(0, pos) / 10, Low: Math.max(0, pos / 10 - 0.25), High: Math.min(1, pos / 10 + 0.2) },
+            Recovered: {
+              Positive: Math.max(0, pos),
+              N: 10,
+              Rate: Math.max(0, pos) / 10,
+              Low: Math.max(0, pos / 10 - 0.25),
+              High: Math.min(1, pos / 10 + 0.2),
+            },
           };
         }),
       ),
@@ -344,7 +405,13 @@ export function labCalibration(over: Partial<LabCalibrationRunWire> = {}): LabCa
           Point: `null-e${e}-k${k}`,
           Episodes: e,
           Variants: k,
-          Admitted: { Positive: bad ? 3 : 0, N: 20, Rate: bad ? worst : 0, Low: 0, High: bad ? 0.36 : 0.16 },
+          Admitted: {
+            Positive: bad ? 3 : 0,
+            N: 20,
+            Rate: bad ? worst : 0,
+            Low: 0,
+            High: bad ? 0.36 : 0.16,
+          },
           WithinBar: !bad,
         };
       }),
@@ -365,7 +432,13 @@ export function labCalibration(over: Partial<LabCalibrationRunWire> = {}): LabCa
       Schema: 'lab-calibration/1',
       SetName: 'lab-calibration-grid-v1',
       Source: 'SyntheticMarkets',
-      Grid: { StrengthsPips: STRENGTHS, Episodes: EPISODES, Variants: KS, RecoverablePerCell: 10, NullsPerPoint: 20 },
+      Grid: {
+        StrengthsPips: STRENGTHS,
+        Episodes: EPISODES,
+        Variants: KS,
+        RecoverablePerCell: 10,
+        NullsPerPoint: 20,
+      },
       SignificanceBar: 0.95,
       NullAdmissionBar: 0.05,
       Protocols: [proto('sd-eval/1', 0.15), proto('sd-eval/2', 0)],

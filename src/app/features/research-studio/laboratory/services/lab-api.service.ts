@@ -139,11 +139,7 @@ export class LabApiService {
     );
   }
 
-  trials(
-    id: number,
-    page = 1,
-    size = 50,
-  ): Observable<ResponseData<PagedData<LabTrial>>> {
+  trials(id: number, page = 1, size = 50): Observable<ResponseData<PagedData<LabTrial>>> {
     return this.api
       .get<ResponseData<PagedData<LabTrialWire>>>(
         `${LAB_BASE}/investigations/${id}/trials` +

@@ -57,7 +57,9 @@ describe('LabHomePageComponent', () => {
     s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn()));
     s.http.expectOne(LIST).flush(ok(paged([])));
     await s.render();
-    expect(s.el.querySelector('[data-testid="rs-panel-empty"]')!.textContent).toContain('agent inside a mandate');
+    expect(s.el.querySelector('[data-testid="rs-panel-empty"]')!.textContent).toContain(
+      'agent inside a mandate',
+    );
     teardownLab(s);
     s = setupLab(LabHomePageComponent);
     s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn()));
@@ -76,7 +78,9 @@ describe('LabHomePageComponent', () => {
     sel.dispatchEvent(new Event('change'));
     await s.render();
     s.http
-      .expectOne(`${LAB_URL}/investigations?outcome=Unresolved&currentPage=1&itemCountPerPage=25&sortBy=createdAtUtc&sortDirection=desc`)
+      .expectOne(
+        `${LAB_URL}/investigations?outcome=Unresolved&currentPage=1&itemCountPerPage=25&sortBy=createdAtUtc&sortDirection=desc`,
+      )
       .flush(ok(paged([])));
     expect(JSON.parse(appStorage.getItem(LAB_FILTER_KEY) ?? '{}').outcome).toBe('Unresolved');
   });
@@ -89,10 +93,15 @@ describe('LabHomePageComponent', () => {
     s.q('lab-switches-change')!.click();
     await s.render();
     const doc = s.el.ownerDocument;
-    const box = doc.querySelector('[data-testid="lab-sw-input-calibrationEnabled"]') as HTMLInputElement;
+    const box = doc.querySelector(
+      '[data-testid="lab-sw-input-calibrationEnabled"]',
+    ) as HTMLInputElement;
     box.checked = false;
     box.dispatchEvent(new Event('change'));
-    typeInto(doc.querySelector('[data-testid="lab-switches-change-reason"]'), 'incident 42: stop calibrations');
+    typeInto(
+      doc.querySelector('[data-testid="lab-switches-change-reason"]'),
+      'incident 42: stop calibrations',
+    );
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'CHANGE');
     await s.render();
     (doc.querySelector('[data-testid="lab-switches-change-confirm"]') as HTMLButtonElement).click();

@@ -208,9 +208,10 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                     </th>
                     <td class="wrap">
                       @if (r.questionId) {
-                        <a [routerLink]="['/research-studio/intelligence/questions', r.questionId]">{{
-                          r.questionTitle || 'Question #' + r.questionId
-                        }}</a>
+                        <a
+                          [routerLink]="['/research-studio/intelligence/questions', r.questionId]"
+                          >{{ r.questionTitle || 'Question #' + r.questionId }}</a
+                        >
                       } @else {
                         <span class="muted">not sent</span>
                       }
@@ -308,12 +309,9 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
             <rk-confirm-action
               label="Change switches…"
               title="Change the laboratory switches"
-              summary="Only the switches you change are sent, with your reason. This is the organisation's own setting; the platform's switches are not changed here."
+              summary="Only the switches you change are sent, with your reason. The platform's switches are not changed here."
               [changes]="diff()"
-              [unchanged]="[
-                'No investigation, trial, attribution or calibration already recorded',
-                'Mandates, budgets and data rights',
-              ]"
+              [unchanged]="['Records already made; mandates, budgets and data rights']"
               undo="Change them back the same way."
               [word]="changeWord"
               [reason]="reasonSpec"
@@ -326,7 +324,9 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
               (confirmedWith)="save($event)"
             >
               <fieldset class="switch-form" data-testid="lab-switches-form">
-                <legend class="small">This organisation's values</legend>
+                <legend class="small">
+                  This organisation's values (what each does is in the table)
+                </legend>
                 @for (k of switchKeys; track k) {
                   <label>
                     <input
@@ -335,9 +335,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                       (change)="toggle(k, $any($event.target).checked)"
                       [attr.data-testid]="'lab-sw-input-' + k"
                     />
-                    <span
-                      >{{ switchLabels[k] }}<span class="hint">{{ switchHints[k] }}</span></span
-                    >
+                    <span>{{ switchLabels[k] }}</span>
                   </label>
                 }
                 <label>
@@ -347,12 +345,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                     (change)="togglePause($any($event.target).checked)"
                     data-testid="lab-sw-input-paused"
                   />
-                  <span
-                    >Pause the laboratory for this organisation<span class="hint"
-                      >While paused no investigation starts and no new evaluation begins (the
-                      incident switch).</span
-                    ></span
-                  >
+                  <span>Pause the laboratory for this organisation</span>
                 </label>
               </fieldset>
             </rk-confirm-action>
@@ -363,7 +356,12 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
           }
         </div>
         @if (saveNotice(); as n) {
-          <p class="notice" [class]="'notice notice--' + n.tone" role="status" data-testid="lab-switches-notice">
+          <p
+            class="notice"
+            [class]="'notice notice--' + n.tone"
+            role="status"
+            data-testid="lab-switches-notice"
+          >
             <span>{{ n.text }}</span>
           </p>
         }
@@ -371,7 +369,12 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
         @if (st.status === 'unavailable') {
           <rk-state status="unavailable" [message]="st.message" testId="lab-switches-unavailable" />
         } @else if (ctx.settings(); as set) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Laboratory switches table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Laboratory switches table"
+          >
             <table class="rk-table">
               <caption class="sr-only">
                 Laboratory switches
@@ -411,9 +414,10 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
             </table>
           </div>
           <p class="side body-pad">
-            Worker {{ set.workerEnabled === null ? 'not sent' : set.workerEnabled ? 'on' : 'off' }} ·
-            at most {{ set.maxActiveInvestigations ?? 'not sent' }} active investigation(s) ·
-            at most {{ set.maxInterventions ?? 'not sent' }} interventions and
+            Worker
+            {{ set.workerEnabled === null ? 'not sent' : set.workerEnabled ? 'on' : 'off' }} · at
+            most {{ set.maxActiveInvestigations ?? 'not sent' }} active investigation(s) · at most
+            {{ set.maxInterventions ?? 'not sent' }} interventions and
             {{ set.maxCoalitions ?? 'not sent' }} coalition replays per attribution
             @if (set.updatedAtUtc) {
               · changed {{ stamp(set.updatedAtUtc) }}
@@ -560,12 +564,19 @@ export class LabHomePageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.state.set(
-            labEnvelope(r, 'investigation list', 'The engine refused the list.', (d) => !d.data?.length),
+            labEnvelope(
+              r,
+              'investigation list',
+              'The engine refused the list.',
+              (d) => !d.data?.length,
+            ),
           );
           this.readAt.set(new Date().toISOString());
         },
         error: (e) =>
-          this.state.set(labFailure(e, 'investigation list', 'The investigations could not be read.')),
+          this.state.set(
+            labFailure(e, 'investigation list', 'The investigations could not be read.'),
+          ),
       });
   }
 

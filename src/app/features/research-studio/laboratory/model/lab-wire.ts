@@ -241,7 +241,8 @@ export function investigationOf(w: LabInvestigationWire): LabInvestigation {
     counterEvidence: counterEvidenceOf(w.counterEvidence ?? w.counterEvidenceJson),
     duplicateCheck: duplicateCheckOf(w.duplicateCheck ?? w.duplicateCheckJson),
     outcomeFacts: outcomeFactsOf(w.outcomeFacts ?? w.outcomeFactsJson),
-    reopenCondition: strOf(w.reopenCondition) ?? strOf(pick(jsonOf(w.reopenTriggerJson), 'summary')),
+    reopenCondition:
+      strOf(w.reopenCondition) ?? strOf(pick(jsonOf(w.reopenTriggerJson), 'summary')),
     stop: {
       id: numOf(w.stopRecordId),
       state: linkOrNone(numOf(w.stopRecordId), w.stopRecordState),
@@ -454,7 +455,8 @@ export function coalitionOf(w: LabCoalitionWire): LabCoalition {
  * shows one even if it did — a spec field whose name says it is part of the answer (strength, plant, null-ness, the known
  * rule, drift, an answer) is dropped before rendering.
  */
-export const SEALED_FIELD = /answer|mechanism|plant|knownrule|strength|isnull|nulltwin|drift|recoverable/i;
+export const SEALED_FIELD =
+  /answer|mechanism|plant|knownrule|strength|isnull|nulltwin|drift|recoverable/i;
 
 function specText(v: unknown): string {
   if (v === null || v === undefined) return 'not sent';

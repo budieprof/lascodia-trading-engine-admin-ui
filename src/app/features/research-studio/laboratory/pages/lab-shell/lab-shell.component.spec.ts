@@ -41,9 +41,13 @@ describe('LabShellComponent — the module state every page leads with', () => {
     expect(s.q('lab-shell-paused')).not.toBeNull();
     teardownLab(s);
     s = open();
-    s.http
-      .expectOne(`${LAB_URL}/settings`)
-      .flush(ok(labSettingsOn({ effective: { enabled: true, attributionEnabled: true, calibrationEnabled: false } })));
+    s.http.expectOne(`${LAB_URL}/settings`).flush(
+      ok(
+        labSettingsOn({
+          effective: { enabled: true, attributionEnabled: true, calibrationEnabled: false },
+        }),
+      ),
+    );
     await s.render();
     expect(s.q('lab-shell-capabilities')!.textContent).toContain('Calibration runs');
   });
