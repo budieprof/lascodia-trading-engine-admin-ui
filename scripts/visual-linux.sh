@@ -18,7 +18,7 @@
 # On a diff, test-results/ holds <name>-expected / -actual / -diff PNGs; playwright-report/ the HTML report.
 #
 # Env: VISUAL_PLATFORM (default: Docker's native one, linux/arm64 on Apple silicon; linux/amd64 renders like the
-# x86_64 hosted runners but runs under emulation and is far slower), VISUAL_MEMORY (default 9g; ng serve's webpack dev build was OOM-killed at 6g).
+# x86_64 hosted runners but runs under emulation and is far slower), VISUAL_MEMORY (default 10g; ng serve's dev build was OOM-killed at 6g, and on 2026-12-24 — ~5 GB RSS plus Chromium — by the container memory cgroup at 9g mid-run, showing as ERR_CONNECTION_REFUSED on every later page).
 # Runs under the laptop's heavy-job lock (/tmp/lascodia-heavy.sh, or VISUAL_HEAVY_WRAPPER) when present: `ng serve`
 # + Chromium is heavy.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -91,7 +91,7 @@ E2E_BASE_URL=http://localhost:4200 npx playwright test "$@"'
 
 # NODE_OPTIONS: node sizes its default heap from the container'"'"'s memory (~1/4), smaller than on a 16 GB Mac or CI
 # runner — the Angular compiler worker died of JS heap OOM without it.
-RUN=(docker run --rm --init --ipc=host ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} --memory "${VISUAL_MEMORY:-9g}"
+RUN=(docker run --rm --init --ipc=host ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} --memory "${VISUAL_MEMORY:-10g}"
   -e CI=1 -e NG_CLI_ANALYTICS=false -e npm_config_update_notifier=false -e NODE_OPTIONS=--max-old-space-size=4096
   -v "$REPO:/work" -v "$NM_VOL:/work/node_modules" -v "$NG_VOL:/work/.angular/cache" -v "$NPM_VOL:/root/.npm"
   -w /work "$IMAGE" bash -c "$INNER" visual-linux "${PW_ARGS[@]}")
