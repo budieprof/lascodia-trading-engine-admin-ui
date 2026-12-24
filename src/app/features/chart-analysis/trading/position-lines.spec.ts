@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { OrderDto } from '@core/api/api.types';
 
-import type { ChartPosition } from '../overlays/trade-layer';
+import { DENSE_EXTERNAL } from '../overlays/__fixtures__/eurusd-h1-dense';
+import { externalLines, type ChartPosition } from '../overlays/trade-layer';
 import {
   actionableLines,
   dragSideProblem,
@@ -49,6 +50,25 @@ const order = (over: Partial<OrderDto> = {}): OrderDto =>
 const inScope = (id: number | null | undefined) => id === 17;
 
 describe('actionable position and order lines (SP-I3)', () => {
+  it('keeps external snapshot tickets out of the clickable and draggable sets', () => {
+    const rows = DENSE_EXTERNAL.positions.map((position) => ({
+      accountId: 17,
+      position,
+      stale: false,
+      asOfMs: DENSE_EXTERNAL.asOfMs,
+    }));
+    const visible = externalLines(rows, 'EURUSD', inScope);
+    expect(visible).toHaveLength(1);
+    expect(visible[0].price).toBe(rows[0].position.entryPrice);
+    const actions = actionableLines([pos()], [order()], 'EURUSD', inScope, []);
+    expect(actions.every((line) => line.refId === 501 || line.refId === 601)).toBe(true);
+    expect(actions.some((line) => line.refId === 9002 || line.refId === 9003)).toBe(false);
+    const toY = (price: number) => price * 10000;
+    for (const kind of ['draggable', 'any'] as const)
+      expect(grabbedTradeLine(actions, toY(visible[0].price), toY, 5, kind)).toBeNull();
+    expect(grabbedTradeLine(actions, toY(pos().averageEntryPrice), toY)?.refId).toBe(501);
+  });
+
   it('makes a position’s stop and target draggable and its entry clickable, drawn by the trade layer', () => {
     const lines = actionableLines([pos()], [], 'EURUSD', inScope, []);
     expect(lines.map((l) => [l.kind, l.draggable, !!l.clickable, l.drawn])).toEqual([

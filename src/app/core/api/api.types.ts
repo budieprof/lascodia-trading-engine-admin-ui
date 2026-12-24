@@ -758,7 +758,29 @@ export type TradeSignalSource = 'Strategy' | 'Manual' | 'SpotAnalysis';
 export type AccountType = 'Demo' | 'Real' | 'Contest';
 export type MarginMode = 'Hedging' | 'Netting';
 
+/** Broker exposure outside engine management. Tickets are scoped to their account. */
+export interface ExternalBrokerPosition {
+  readonly ticket: number | string;
+  readonly identifier: number | string;
+  readonly magic: number | string;
+  readonly symbol: string;
+  readonly side: string;
+  readonly volume: number;
+  readonly entryPrice: number;
+  readonly currentPrice: number;
+  readonly profit: number;
+}
+
+export interface ExternalExposureSnapshot {
+  readonly positions: readonly ExternalBrokerPosition[];
+  readonly grossLots: number;
+  readonly asOfMs: number;
+  readonly isStale: boolean;
+}
+
 export interface TradingAccountDto {
+  /** Missing or null means unreported, never a flat account. */
+  externalExposure?: ExternalExposureSnapshot | null;
   id: number;
   accountId: string | null;
   accountName: string | null;

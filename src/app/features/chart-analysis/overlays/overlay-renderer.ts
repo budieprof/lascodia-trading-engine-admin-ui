@@ -1,3 +1,6 @@
+import type { PlacementRequest, Rect } from '../display/mark-model';
+import type { Pane, Placement } from '../display/placement/placement';
+import type { ExternalEntry } from '../display/exposure/exposure-model';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type {
   ISeriesApi,
@@ -30,6 +33,12 @@ import type {
 export type OverlayKind = 'entry' | 'stop' | 'target' | 'order';
 
 export interface PriceOverlay {
+  /** Readability metadata belongs to the display primitive, never to an order action. */
+  overlayId?: string;
+  timeMs?: number;
+  source?: 'account' | 'paper' | 'external';
+  style?: 'external';
+  external?: ExternalEntry;
   kind: OverlayKind;
   price: number;
   /** The line's name, e.g. `LONG 0.50` or `SL`. */
@@ -41,12 +50,26 @@ export interface PriceOverlay {
   pnlUp?: boolean;
 }
 
+export interface LineHit {
+  readonly line: PriceOverlay;
+  readonly y: number;
+  readonly box?: Rect;
+}
+
+export interface LinePlacement {
+  placed(pane: Pane): Placement | null;
+  publish(hits: readonly LineHit[]): void;
+}
+
+type MeasureLabel = (text: string, cap: number) => { text: string; width: number };
+
 const KIND_ORDER: Record<OverlayKind, number> = { stop: 0, entry: 1, target: 2, order: 3 };
 
 export class OverlayRenderer implements ISeriesPrimitive<Time> {
   private overlays: PriceOverlay[] = [];
   private requestUpdate?: () => void;
   private fit = false;
+  private placement?: LinePlacement;
   /** The Trades layer group's opacity (PR-5); 0 hides the lines and their axis chips. */
   private opacity = 1;
 
@@ -60,7 +83,44 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   }
 
   detached(): void {
+    this.placement?.publish([]);
     this.requestUpdate = undefined;
+  }
+
+  /** The host supplies the same lazy frame as the historical mark primitive.
+   * With no frame connected the existing renderer is unchanged. */
+  bindPlacement(placement?: LinePlacement): void {
+    this.placement?.publish([]);
+    this.placement = placement;
+    this.requestUpdate?.();
+  }
+
+  /** Generate before the shared solve, independently of which primitive draws first.
+   * Offscreen levels go to the edge indicator layer, never a clamped price label. */
+  priceTags(pane: Pane, side: 'left' | 'right', measure: MeasureLabel): PlacementRequest[] {
+    const series = this.series();
+    if (!series || this.opacity <= 0 || pane.width <= 22) return [];
+    const out: PlacementRequest[] = [];
+    for (const o of this.overlays) {
+      if (!o.overlayId) continue;
+      const y = series.priceToCoordinate(o.price);
+      if (y === null || !Number.isFinite(y) || y < 0 || y > pane.height) continue;
+      const label = measure(o.label + (o.pnl ? ' · ' + o.pnl : ''), Math.min(220, pane.width - 22));
+      out.push({
+        id: o.overlayId,
+        // The snapshot has no entry time. Order it by the broker observation,
+        // never expose this tie-break as an execution timestamp.
+        timeMs: o.timeMs ?? o.external?.asOfMs ?? 0,
+        priority: o.source === 'paper' ? 3 : 1,
+        x: side === 'left' ? 6 : pane.width - 6,
+        y,
+        side,
+        text: label.text,
+        width: label.width + 10,
+        height: 16,
+      });
+    }
+    return out;
   }
 
   setOverlays(overlays: PriceOverlay[]): void {
@@ -132,10 +192,16 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
 
   private draw(target: CanvasRenderingTarget2D): void {
     const series = this.series();
-    if (!series || this.overlays.length === 0 || this.opacity <= 0) return;
+    if (!series || this.overlays.length === 0 || this.opacity <= 0) {
+      this.placement?.publish([]);
+      return;
+    }
 
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const w = mediaSize.width;
+      const layout = this.placement?.placed(mediaSize);
+      const tags = layout && new Map(layout.placed.map((p) => [p.request.id, p]));
+      const hits: LineHit[] | undefined = this.placement ? [] : undefined;
       ctx.save();
       ctx.globalAlpha = this.opacity;
       ctx.font = '11px -apple-system, system-ui, sans-serif';
@@ -149,12 +215,33 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
         ctx.lineWidth = o.kind === 'entry' ? 2 : 1;
         // Stops and targets are dashed so they read as levels price has not
         // reached, while the entry is solid because it already happened.
-        ctx.setLineDash(o.kind === 'entry' ? [] : [5, 4]);
+        ctx.setLineDash(o.style === 'external' ? [1, 3] : o.kind === 'entry' ? [] : [5, 4]);
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(w, y);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        if (tags && o.overlayId) {
+          if (y < 0 || y > mediaSize.height) continue;
+          const placed = tags.get(o.overlayId);
+          hits?.push({ line: o, y, box: placed?.box });
+          // Unplaceable labels stay in the frame overflow and the exposure list.
+          if (!placed) continue;
+          const { box, request, leader, icon } = placed;
+          if (leader) {
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(request.x, y);
+            ctx.lineTo(leader.x, leader.y);
+            ctx.stroke();
+          }
+          ctx.fillStyle = o.color;
+          ctx.fillRect(box.x, box.y, box.width, box.height);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(icon ? '●' : request.text, box.x + (icon ? 1 : 5), box.y + box.height / 2);
+          continue;
+        }
 
         // The label at the right, against the axis (its price is the axis chip): name, then the
         // P&L in its own colour.
@@ -177,6 +264,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
         }
       }
       ctx.restore();
+      if (hits) this.placement?.publish(hits);
     });
   }
 }
