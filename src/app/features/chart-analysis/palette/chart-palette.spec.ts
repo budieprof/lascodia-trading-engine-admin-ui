@@ -54,3 +54,16 @@ describe('chart command palette (CC-I11)', () => {
     expect(filterActions(actions, '', [recentId])[0].id).toBe(recentId);
   });
 });
+
+it('offers named fits and symbol strategies without exposure-off entries', () => {
+  const options = buildPaletteActions(commands, {
+    symbols: [], indicators: [], active: [], tools: [], timezones: [],
+    strategies: [{ id:1208, name:'Breakout' }],
+  });
+  expect(options.find((a) => a.commandId === 'chart.isolate')).toMatchObject({
+    title: 'Only this strategy: #1208 Breakout', args: { id:1208 },
+  });
+  expect(options.filter((a) => a.commandId === 'chart.fit')).toHaveLength(3);
+  const off = options.filter((a) => a.commandId === 'chart.density' && a.args['level'] === 'off');
+  expect(off.map((a) => a.args['source'])).toEqual(['paper','closed','timeline','replay','events']);
+});

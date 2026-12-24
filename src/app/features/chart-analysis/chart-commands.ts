@@ -1,3 +1,6 @@
+import type { DensityChoice, FitMode } from './display/display-state';
+import { MARK_SOURCES, type MarkSource } from './display/mark-model';
+import { FIT_CHOICES } from './display/scale-fit';
 import type { UiCommand, UiCommandOutcome } from '@core/assistant/ui-command.types';
 import { INDICATORS, indicatorById, indicatorLabel } from './indicators/registry';
 import { SUPPORTED_RESOLUTIONS } from './datafeed/resolution';
@@ -13,6 +16,13 @@ import type { ActiveIndicator, ChartStyle } from './chart/chart-host.component';
  * (`chart.clearDrawings`) is marked `confirm`.</p>
  */
 export interface ChartCommandHost {
+  display?: {
+    fit(mode: FitMode): void;
+    density(source: MarkSource, choice: DensityChoice): void;
+    fade(on: boolean): void;
+    isolate(id: number): boolean;
+    showAll(): void;
+  };
   symbol: { (): string; set(v: string): void };
   resolution: { (): string; set(v: string): void };
   style: { (): ChartStyle; set(v: ChartStyle): void };
@@ -268,9 +278,72 @@ function matchByName<T extends { id: string; name: string }>(
   return `Nothing matches "${query}". Available: ${all.map((x) => x.name).join(', ')}.`;
 }
 
+function displayCommands(display: NonNullable<ChartCommandHost['display']>): UiCommand[] {
+  const levels: DensityChoice[] = ['full', 'compact', 'markers', 'auto', 'off'];
+  return [
+    {
+      id: 'chart.fit',
+      description: 'Choose which visible layers set the price range.',
+      params: [{ name: 'mode', type: 'enum', required: true, values: FIT_CHOICES.map((c) => c.id), description: 'Fit mode.' }],
+      run: (args) => {
+        const fit = FIT_CHOICES.find((c) => c.id === args['mode']);
+        if (!fit) return fail('Unknown price fit.');
+        display.fit(fit.id);
+        return ok(fit.label);
+      },
+    },
+    {
+      id: 'chart.density',
+      description: 'Set the label density for one chart source. Account and external exposure always remain visible.',
+      params: [
+        { name: 'source', type: 'enum', required: true, values: [...MARK_SOURCES], description: 'Label source.' },
+        { name: 'level', type: 'enum', required: true, values: levels, description: 'Density.' },
+      ],
+      run: (args) => {
+        const source = MARK_SOURCES.find((s) => s === args['source']);
+        const level = levels.find((l) => l === args['level']);
+        if (!source || !level) return fail('Unknown source or density.');
+        if ((source === 'account' || source === 'external') && level === 'off')
+          return fail('Exposure cannot be switched off.');
+        display.density(source, level);
+        return ok(source + ' labels set to ' + level + '.');
+      },
+    },
+    {
+      id: 'chart.fade',
+      description: 'Fade older historical marks.',
+      params: [{ name: 'enabled', type: 'boolean', required: true, description: 'Fade historical marks.' }],
+      run: (args) => {
+        if (typeof args['enabled'] !== 'boolean') return fail('Choose whether to fade history.');
+        display.fade(args['enabled']);
+        return ok(args['enabled'] ? 'History fading on.' : 'History fading off.');
+      },
+    },
+    {
+      id: 'chart.isolate',
+      description: 'Filter selected sources to one strategy on this chart. An unknown ID shows no matching fills.',
+      params: [{ name: 'id', type: 'number', required: true, description: 'Strategy ID.' }],
+      run: (args) => {
+        const id = args['id'];
+        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return fail('Choose a positive strategy ID.');
+        return display.isolate(id) ? ok('Filtering fills to strategy #' + id + '.') : fail('Strategy filtering needs strategies.read.');
+      },
+    },
+    {
+      id: 'chart.showAll',
+      description: 'Clear the chart strategy filter.',
+      run: () => {
+        display.showAll();
+        return ok('Strategy filter cleared.');
+      },
+    },
+  ];
+}
+
 /** Every command the chart page offers the assistant. */
 export function chartCommands(host: ChartCommandHost): UiCommand[] {
   return [
+    ...(host.display ? displayCommands(host.display) : []),
     {
       id: 'chart.describe',
       description:

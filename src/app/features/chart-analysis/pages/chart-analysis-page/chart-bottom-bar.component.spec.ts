@@ -54,6 +54,22 @@ describe('ChartBottomBarComponent', () => {
     fixture.detectChanges();
   };
 
+  it('adds a three-way fit selector only for an enabled page without switching scale mode or resetting', () => {
+    const change = spy(bar.fitChange);
+    const reset = spy(bar.autoScale);
+    const scale = spy(bar.scaleModeChange);
+    expect(el().querySelector('[data-testid="chart-fit"]')).toBeNull();
+    set('fitMode', 'orders');
+    const control = el().querySelector<HTMLSelectElement>('[data-testid="chart-fit"]')!;
+    expect(control.value).toBe('orders');
+    expect([...control.options].map((option) => option.value)).toEqual(['candles', 'orders', 'all']);
+    control.value = 'candles';
+    control.dispatchEvent(new Event('change'));
+    expect(change).toHaveBeenCalledExactlyOnceWith('candles');
+    expect(reset).not.toHaveBeenCalled();
+    expect(scale).not.toHaveBeenCalled();
+  });
+
   it('shows the page’s values: bars loaded and the clock on the chart’s zone', () => {
     expect(el().querySelector('.bb-status')!.textContent!.trim()).toBe('1501 bars');
     expect(el().querySelector('.bb-clock')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(

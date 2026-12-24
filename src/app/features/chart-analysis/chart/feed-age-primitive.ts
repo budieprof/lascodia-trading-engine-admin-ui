@@ -45,8 +45,12 @@ export class FeedAgePrimitive implements ISeriesPrimitive<Time> {
     this.requestUpdate = null;
   }
 
+  private readonly aligned = [this.view];
+
+  constructor(private readonly alignLabels: () => boolean = () => false) {}
+
   priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
-    return [this.view];
+    return this.alignLabels() ? this.aligned : [this.view];
   }
 
   /** `offset`: px below the last price's coordinate (one label height, two with the countdown under it). */

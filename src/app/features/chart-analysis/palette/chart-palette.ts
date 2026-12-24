@@ -26,6 +26,7 @@ export interface PaletteAction {
 
 /** Choices for the commands' free-text parameters, from the page. */
 export interface PaletteChoices {
+  strategies?: readonly { id: number; name: string | null }[];
   symbols: readonly string[];
   /** Indicator definitions (id, name) the chart can add. */
   indicators: readonly { id: string; name: string }[];
@@ -42,6 +43,11 @@ const READS = new Set(['chart.describe', 'chart.listIndicators', 'chart.listDraw
 
 /** What each command is called in the palette (its subject); the value follows after a colon. */
 const SUBJECT: Record<string, string> = {
+  'chart.fit': 'Price fit',
+  'chart.density': 'Label density',
+  'chart.fade': 'Fade historical marks',
+  'chart.isolate': 'Only this strategy',
+  'chart.showAll': 'Show all strategies',
   'chart.setSymbol': 'Symbol',
   'chart.setTimeframe': 'Timeframe',
   'chart.setStyle': 'Style',
@@ -71,6 +77,7 @@ const SUBJECT: Record<string, string> = {
 
 /** How an enum value reads, per command and parameter. */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
+  'chart.fit.mode': { candles: 'Fit visible candles', orders: 'Include active orders', all: 'Fit all visible layers' },
   'chart.setScaleMode.mode': { normal: 'Regular', log: 'Logarithmic', percent: 'Percent', indexed: 'Indexed to 100' },
   'chart.setSplit.layout': {
     '1': 'One chart',
@@ -159,6 +166,10 @@ function expand(cmd: UiCommand, c: PaletteChoices): Combo[] {
   const single = (name: string, values: readonly { value: string; label: string; keywords?: string }[]): Combo[] =>
     values.map((v) => ({ label: v.label, args: { [name]: v.value }, keywords: v.keywords ?? '' }));
   switch (cmd.id) {
+    case 'chart.isolate':
+      return (c.strategies ?? []).map((s) => ({
+        label: '#' + s.id + (s.name ? ' ' + s.name : ''), args: { id: s.id }, keywords: 'strategy filter',
+      }));
     case 'chart.setSymbol':
       return single('symbol', c.symbols.map((s) => ({ value: s, label: s })));
     case 'chart.addIndicator':
@@ -199,6 +210,8 @@ function expand(cmd: UiCommand, c: PaletteChoices): Combo[] {
       })),
     );
   }
+  if (cmd.id === 'chart.density')
+    return combos.filter(({ args }) => args['level'] !== 'off' || !['account', 'external'].includes(String(args['source'])));
   return combos;
 }
 

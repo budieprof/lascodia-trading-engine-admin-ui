@@ -1,0 +1,156 @@
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MarkInspectorComponent } from './mark-inspector.component';
+import type { InspectorPage, InspectorRow } from './inspector-model';
+
+const row: InspectorRow = {
+  id: 'entry:2',
+  recordId: '2',
+  badge: 'Tester · backtest',
+  summary: 'EURUSD · Sell 0.1 lots · entry',
+  fields: [{ name: 'Entry', value: '1.14000 · 2026-10-07 12:30:00 UTC' }],
+  strategyId: 1208,
+  tester: { scriptKey: 'K', tradeIndex: 0 },
+};
+const page: InspectorPage = { total: 1, index: 0, start: 0, lastPage: 0, rows: [row] };
+function setup(pinned = true, model = page, grants = ['strategies.read']) {
+  TestBed.configureTestingModule({
+    imports: [MarkInspectorComponent],
+    providers: [provideAuthWithPermissions(...grants)],
+  });
+  const fixture = TestBed.createComponent(MarkInspectorComponent);
+  fixture.componentRef.setInput('page', model);
+  fixture.componentRef.setInput('box', { x: 10, y: 20, width: 340, height: 390 });
+  fixture.componentRef.setInput('pinned', pinned);
+  fixture.componentRef.setInput('filtered', true);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const buttons = () => [...root.querySelectorAll('button')];
+  const button = (text: string) => buttons().find((b) => b.textContent?.trim() === text)!;
+  return { fixture, root, inspector: fixture.componentInstance, button, buttons };
+}
+
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('MarkInspectorComponent', () => {
+  it('shows the same fill on hover without taking focus or offering any action', () => {
+    const active = document.activeElement;
+    const { root } = setup(false);
+    expect(root.querySelector('[role=tooltip]')?.textContent).toContain('1.14000');
+    expect(root.querySelector('button')).toBeNull();
+    expect(document.activeElement).toBe(active);
+  });
+
+  it('offers only local actions and stops pointer, click and double-click events at the chart boundary', () => {
+    const { root, inspector, button, buttons } = setup();
+    const leaked = vi.fn();
+    const isolate = vi.fn(),
+      detail = vi.fn(),
+      all = vi.fn();
+    inspector.isolate.subscribe(isolate);
+    inspector.tradeDetail.subscribe(detail);
+    inspector.showAll.subscribe(all);
+    const events = [
+      'pointerdown',
+      'pointerup',
+      'mousedown',
+      'mouseup',
+      'touchstart',
+      'touchend',
+      'click',
+      'dblclick',
+      'wheel',
+    ];
+    for (const name of events) {
+      root.parentElement!.addEventListener(name, leaked);
+      root.querySelector('article')!.dispatchEvent(new Event(name, { bubbles: true }));
+    }
+    expect(buttons().map((b) => b.textContent?.trim())).toEqual([
+      'Close',
+      'Only this strategy',
+      'Show all',
+      'Open in trade detail',
+      'Copy ID',
+    ]);
+    button('Only this strategy').click();
+    button('Show all').click();
+    button('Open in trade detail').click();
+    expect(isolate).toHaveBeenCalledExactlyOnceWith(1208);
+    expect(detail).toHaveBeenCalledExactlyOnceWith(row.tester);
+    expect(all).toHaveBeenCalledOnce();
+    expect(leaked).not.toHaveBeenCalled();
+    for (const name of events) root.parentElement!.removeEventListener(name, leaked);
+  });
+
+  it('hides strategy details and isolation if permission has gone since selection', () => {
+    const rows = [{ ...row, fields: [{ name: 'Strategy', value: 'Private #1208' }] }];
+    const { root, button } = setup(true, { ...page, rows }, []);
+    expect(root.textContent).toContain('Hidden · needs strategies.read');
+    expect(root.textContent).not.toContain('Private');
+    expect(button('Only this strategy')).toBeUndefined();
+  });
+
+  it('leaves Tab free and returns focus to the chart on Escape', () => {
+    vi.useFakeTimers();
+    const chart = document.createElement('div');
+    chart.tabIndex = 0;
+    document.body.append(chart);
+    try {
+      chart.focus();
+      const { fixture, inspector, button } = setup();
+      const dismiss = vi.fn();
+      inspector.dismiss.subscribe(dismiss);
+      vi.advanceTimersByTime(1);
+      const close = button('Close');
+      expect(document.activeElement).toBe(close);
+      const press = (key: string) =>
+        close.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      expect(press('Tab')).toBe(true);
+      expect(press('Escape')).toBe(false);
+      expect(dismiss).toHaveBeenCalledOnce();
+      fixture.destroy();
+      expect(document.activeElement).toBe(chart);
+    } finally {
+      chart.remove();
+    }
+  });
+
+  it('lets a cluster member take focus and requests the remaining rows without rendering more than 50', () => {
+    const rows = Array.from({ length: 50 }, (_, i) => ({
+      ...row,
+      id: 'm' + i,
+      recordId: String(i),
+    }));
+    const { inspector, root, button } = setup(true, { ...page, total: 60, lastPage: 1, rows });
+    const focus = vi.fn(),
+      more = vi.fn();
+    inspector.focusMark.subscribe(focus);
+    inspector.changePage.subscribe(more);
+    expect(root.querySelectorAll('article')).toHaveLength(50);
+    button('Focus #17').click();
+    button('Show all 60').click();
+    expect(focus).toHaveBeenCalledExactlyOnceWith('m17');
+    expect(more).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('copies just the record id and leaves the id readable on clipboard failure', async () => {
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('denied'));
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { fixture, root, button } = setup();
+    for (const text of ['Copied ID 2', 'Copy unavailable. ID 2']) {
+      button('Copy ID').click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector('[role=status]')?.textContent).toContain(text);
+    }
+    expect(writeText.mock.calls).toEqual([['2'], ['2']]);
+  });
+});

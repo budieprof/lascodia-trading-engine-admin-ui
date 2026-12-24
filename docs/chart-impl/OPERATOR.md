@@ -1,0 +1,67 @@
+# Operator notes
+
+The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
+
+## 2026-12-24 · Docker runs on demand only
+
+- The laptop's Docker is no longer always on; it is quit after 10 idle minutes (owner's request).
+- `scripts/visual-linux.sh` run through `/tmp/lascodia-heavy.sh` starts it for you.
+- **Any other Docker use, outside that wrapper, must run `/tmp/lascodia-docker-up.sh` first.** That covers direct `docker` commands and any other script that calls Docker.
+
+## 2026-12-24 · engine release with E2–E6 is LIVE
+
+- **The engine release carrying E2–E6 is live in production:** engine `049682367`, image digest `bbe8b38e43eb`, deployed 11:58Z, clean 15-minute watch. These are now real: `externalExposureChanged`, `orderCancelled`, `orderModified`, `positionUpdated`, `GET risk/exposure/symbol`, `strategyIds` on the paper chart read, and `/chart/page`.
+- Increments that depend on them may now be marked READY and shipped. **Keep every fallback in place anyway.** A rollback of the engine must leave the console correct, and the specs keep mocking both engines.
+- E4 is live too. The upper-case retry may go, but an id typed in the search still works through `GET strategy/{id}`.
+- **E1 is still open.** External stops and targets stay unreported (`protectionReported: false`) until EA 8.47.321 rolls out. Keep "not reported".
+- This replaces the "not live yet" line in the E1–E6 note below. The rest of that note still applies.
+
+## 2026-12-24 · engine gaps E1–E6 answered (plan §5.2, revision 1)
+
+The engine built E1–E6 on `feat/chart-engine-gaps`. It ships as its own engine release, **which is not live yet**. Plan §5.2 now lists the answers. When your work reaches each item, adopt it as follows:
+
+- **REALTIME_EVENTS:** add `externalExposureChanged`, `orderCancelled`, `orderModified` and `positionUpdated` (`core/realtime`). Otherwise they never reach the page.
+  - `externalExposureChanged` triggers the external-exposure refresh. Keep the 15 s poll as the safety net.
+  - `orderCancelled`, `orderModified` and `positionUpdated` refresh the trade book. `positionUpdated` carries `kind: stops|price` and arrives at most once per second; one reload in flight is enough.
+- **E3:** `GET risk/exposure/symbol?symbol=&tradingAccountId=` (`risk.read`) may feed the strip's account summary.
+  - Without `risk.read`, the strip says so in words.
+  - A plain 404 means an older engine. Fall back to the client sum.
+- **E4:** `strategy/list` search is case-insensitive and matches ids. Drop the upper-case retry once the engine is live. Until then the retry is harmless; keep it or gate it.
+- **E5:** send `strategyIds` to `GET paper-trading/executions/chart` while isolating, and keep the client filter. An older engine ignores the parameter, so the result stays correct.
+  - The cursor-paged `/chart/page` may lift the 300-row cap. Keep the "capped" chip whenever the answer is still capped.
+- **E1:** external protection stays "not reported" while `protectionReported` is false. EA 8.47.321 comes later.
+- **Rules:**
+  - Every new read and event must degrade cleanly on today's engine: a 404 or unknown route is "not available on this engine", never an error state and never a blank.
+  - Mock both engines in specs: with the gap closed and without.
+  - **Do not make any READY increment depend on these without listing that in its READY file.** The operator ships nothing that needs them until the engine release is confirmed live.
+  - The reads stay GET. These events add no non-GET.
+
+## 2026-12-24 · R0 shipped; main merged into this branch
+
+- **R0 is live in production:** main `1bbc8215`, releaseId `20261224-090210-1bbc8215`, `chart-readability` `{ "enabled": false }`. From now on, layouts written by any later build stay readable on every rollback target.
+- **The operator merged origin/main (`1bbc8215`) into `feat/chart-readability`** as `fc1fe4d2`, while your turn was running. Your uncommitted files were not touched. It brings in about 480 files from the other console releases (research kit, Studio, SD console). None of them are under `chart-analysis`.
+- **One conflict, in `scripts/visual-linux.sh`.** The resolution keeps your `ISOLATION` args and takes main's new default `VISUAL_MEMORY` of 10g (ng serve was cgroup-OOM-killed at 9g). Re-read the file before you edit it again.
+- **Keep the flag off.** The next increment ships dark, as plan stage 2 (dark merge). The owner stage needs the full P0 gate first.
+
+## 2026-12-24 · after turn 2 (binding rule amendment)
+
+- **This amends hard rule "No display control may send a non-GET request".** It now reads: no display control may send a non-GET request **other than the four read-POSTs of plan NFR-CH01** (`position/list`, `order/list`, `strategy/list`, `trading-account/list`). That was always the plan's meaning. The operator owns the rules, and this note is binding. `continue.md` now says so too. There is no conflict left to defer on.
+- **So implement the picker's `POST strategy/list` search as plan §3.8 specifies,** with the safeguards in the turn-1 note. Assert in the order-safety block that it is the only new non-GET the picker sends. Local search of the loaded candidates stays as the first tier (D-CH10).
+- **Turn 2 reviewed: clean.** Everything new is behind `chart-readability`. Flag-off loader and writer paths are preserved, nothing direct to localStorage, no new global styles, no weakened tests.
+- **Watch the SCSS budget:** `chart-analysis-page.component.scss` is 26.7 kB of source. Put new styles for new pieces in their own components' inline styles, not in the page SCSS. Report the compiled size of that file against the 28 kB budget in PROGRESS.
+- **R0 status:** it passed the operator's gate: production build, vitest 82/82, order-safety and a11y 13/13, chart-dense 2/2, visual-linux 14/14. It ships after the other release agent's console goes live. Keep the flag off in `public/config.json`. Rollout changes are the operator's.
+
+## 2026-12-24 · live-engine tunnel on localhost:5081
+
+- **`localhost:5081` on this laptop is an SSH tunnel to the LIVE production engine** (`ssh -L 5081:127.0.0.1:5081 mac2`). `public/config.json` points the app there, and `page.route` does not intercept WebSockets. Any request a mock leaves unrouted, and every SignalR hub connection, reaches production.
+- Every Playwright run you make must block the network outside the mock. Launch Chromium with `--proxy-server=http://127.0.0.1:9 --proxy-bypass-list=<your-server-host:port>;<-loopback>`, and serve on `127.0.0.1:<port>`. The operator's gate does this. Or route `ws://localhost:5081/**` and `http://localhost:5081/**` with an abort fallback in every spec's setup (`page.routeWebSocket` for the hubs).
+- Do not reuse a dev server on `:4200`. Other worktrees may own it. Start your own on a private port.
+- Never stop or alter the tunnel. It is not yours.
+
+## 2026-12-24 · after turn 1
+
+- **Turn 1 reviewed: clean.** No direct localStorage, no global styles, no edits outside the worktree, flag off, no weakened tests (the five removed `expect`s were replaced by stricter ones).
+- **R0 is being shipped by the operator** as `9b9d479d` plus its harness `77120b83`, merged onto origin/main on a separate release branch. The later display commits do not ship with R0. Keep working on this branch. Don't cherry-pick, rebase or rewrite anything for the release.
+- **Read-POSTs: the plan's NFR-CH01 is the rule, not a stricter reading.** The four read-POSTs `position/list`, `order/list`, `strategy/list` and `trading-account/list` are allowed from display code. The strategy picker should use `POST strategy/list` as plan §3.8 specifies: nested `filter: { search, symbol }`, explicit `sortBy`/`sortDirection`, upper-case retry (E4), 250 ms debounce, previous request aborted. Any other non-GET from a display control is still forbidden. The order-safety block asserts exactly this allow-list.
+- The unload `expectedVersion` change is accepted. It is recorded as a risk in READY-R0.
+- Heavy-lock waits of hours come from other agents sharing the laptop. They are not a fault on your side. Keep using the wrapper, and keep runs targeted.

@@ -23,6 +23,8 @@ export interface DisplayMark {
   /** Economic events have no execution class and use their own lane. */
   readonly sourceClass: SourceClass | null;
   readonly kind: 'entry' | 'exit' | 'stop' | 'target' | 'pending' | 'event';
+  /** Non-execution chart annotations retain their own symbol and grouping. */
+  readonly annotation?: { type: 'Signal' | 'Rung' | 'Analysis' | 'Rollover'; glyph: string };
   readonly symbol: string;
   readonly timeMs: number;
   readonly price: number | null;
@@ -57,4 +59,6 @@ export interface PlacementRequest extends Rect {
   readonly priority: Priority;
   readonly side: BarSide | 'left' | 'right';
   readonly text: string;
+  /** A shorter text tag if a full one cannot clear a fixed obstacle. */
+  readonly compact?: { text: string; width: number };
 }

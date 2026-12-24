@@ -3,6 +3,15 @@
 function observeChartLabels() {
   const prototype = CanvasRenderingContext2D.prototype;
   const paint = prototype.fillText;
+  const lineTo = prototype.lineTo;
+  const external = new WeakMap();
+  prototype.lineTo = function (x, y) {
+    if (this.strokeStyle === '#7651ac' && this.getLineDash().join() === '1,3') {
+      const t = this.getTransform();
+      external.set(this.canvas, y * t.d + t.f);
+    }
+    lineTo.call(this, x, y);
+  };
   const frames = new WeakMap();
   let frame = 0;
   let raf;
@@ -13,7 +22,12 @@ function observeChartLabels() {
   tick();
   prototype.fillText = function (value, x, y, ...rest) {
     paint.call(this, value, x, y, ...rest);
-    if (!/^(LONG |SHORT |LIMIT |TP$|SL$|paper #|Plan A|ACCT |EXT )/.test(value)) return;
+    if (
+      !/^(LONG |SHORT |LIMIT |TP$|SL$|paper #|Plan A|ACCT |EXT |[▲▼] (?:ACCT|EXT) |\d+[▲▼●])/.test(
+        value,
+      )
+    )
+      return;
     let latest = frames.get(this.canvas);
     if (!latest || latest.frame !== frame) {
       latest = { frame, labels: [] };
@@ -33,17 +47,29 @@ function observeChartLabels() {
   window.readChartLabels = () => {
     cancelAnimationFrame(raf);
     prototype.fillText = paint;
+    prototype.lineTo = lineTo;
     const labels = [];
     for (const canvas of document.querySelectorAll('app-chart-host canvas')) {
       const rect = canvas.getBoundingClientRect();
       if (!rect.height || !rect.width) continue;
       const sx = rect.width / canvas.width,
         sy = rect.height / canvas.height;
+      const line = external.get(canvas);
+      if (line !== undefined) {
+        labels.push({
+          text: 'external entry line',
+          clientX: rect.x + rect.width * 0.37,
+          clientY: rect.y + line * sy,
+          visible: line >= 0 && line < canvas.height,
+        });
+      }
       for (const label of frames.get(canvas)?.labels ?? []) {
         const y = label.y * sy;
         labels.push({
           text: label.text,
           x: label.x * sx,
+          clientX: rect.x + (label.x + label.width / 2) * sx,
+          clientY: rect.y + y,
           y,
           width: label.width * sx,
           height: label.height * sy,

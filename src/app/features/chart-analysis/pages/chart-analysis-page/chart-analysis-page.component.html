@@ -1,5 +1,6 @@
 <div
   class="chart-page"
+  [class.readable]="readability"
   [class.dock-max]="!!dockTab() && dockMode() === 'max'"
   [class.dock-side]="!!dockTab() && dockMode() === 'side'"
   [style.--dock-h.px]="dockHeight()"
@@ -477,6 +478,9 @@
 
     <!-- On-chart data: volume, trades, events, analysis overlays -->
     <app-chart-overlays-menu
+      [strategyPicker]="pickerData()"
+      [fadeScripts]="readability ? scriptResults() : []"
+      (strategyLookedUp)="strategiesOnChart?.accept($event)"
       [open]="openMenu() === 'overlays'"
       [overlayCount]="overlayCount()"
       [(showVolume)]="showVolume"
@@ -946,6 +950,38 @@
     </div>
   </header>
 
+  @if (exposure(); as summary) {
+    <app-exposure-strip
+      [symbol]="symbol()"
+      [summary]="summary"
+      [collapsed]="overlaySettings.display().exposureStrip?.collapsed === true"
+      (collapseChange)="overlaySettings.collapseExposure($event)"
+      (show)="revealExposure()"
+    >
+      @if (hiddenMarks()) {
+        <button type="button" class="btn btn-sm" (click)="inspectHidden()">{{ hiddenMarks() }} hidden marks</button>
+      }
+      @if (requiredOverflow()) {
+        <span role="status">{{ requiredOverflow() }} labels need more space</span>
+      }
+      @if (hiddenEvents().length) {
+        <details>
+          <summary>{{ hiddenEvents().length }} hidden events</summary>
+          @for (event of hiddenEvents(); track $index) { <div>{{ event }}</div> }
+        </details>
+      }
+      @if (historyNotice()) { <span role="status">{{ historyNotice() }}</span> }
+      @if (pickerData()?.chip; as chip) {
+        <span data-testid="strategy-chip">{{ chip }}</span>
+        @if (overlaySettings.strategyMode() === 'selected') {
+          <button type="button" class="btn btn-sm" (click)="overlaySettings.setStrategyFilter({ ids: [], scope: overlaySettings.strategyScope() })">Show all</button>
+        }
+      }
+      @if (overlaySettings.previousStrategyFilter()) {
+        <button type="button" class="btn btn-sm" (click)="overlaySettings.restoreStrategyFilter()">Restore previous filter</button>
+      }
+    </app-exposure-strip>
+  }
   <div class="chart-body" [style.--dock-width.px]="dockWidth()">
     <app-chart-drawing-rail />
 
@@ -991,6 +1027,7 @@
         (pointerdown)="drawingMenu.set(null)"
       >
         <app-chart-legend
+          [class.readable]="readability"
           [marketView]="marketView()"
           [symbolChips]="symbolChips()"
           [seriesOptions]="seriesOptions()"
@@ -1020,6 +1057,10 @@
 
         <app-chart-host
           #host
+          [displayData]="chartDisplay()"
+          (includeOrders)="temporaryOrdersFit()"
+          (isolateStrategy)="overlaySettings.isolateStrategy($event)"
+          (clearFilter)="overlaySettings.setStrategyFilter({ids: [], scope: overlaySettings.strategyScope()})"
           (viewChanged)="onViewChanged()"
           [showCountdown]="showCountdown()"
           [appearance]="appearance()"
@@ -1080,6 +1121,7 @@
           [scriptResults]="scriptResults()"
           (scriptAction)="onScriptAction($event)"
           (scriptTradeClick)="onScriptTradeClick($event)"
+          (inspectTrade)="inspectTrade($event)"
           [externalPanes]="chartExternalPanes()"
           [orderFlow]="orderFlowFeed.model()"
           (loadMore)="loadOlder()"
@@ -1487,6 +1529,8 @@
   </div>
 
   <app-chart-bottom-bar
+    [fitMode]="readability ? overlaySettings.fit() : null"
+    (fitChange)="chooseFit($event)"
     [presets]="timeNav.rangePresets"
     [barCount]="bars().length"
     [clock]="clock()"
@@ -1818,3 +1862,15 @@
     </form>
   }
 </dialog>
+
+@if (activeInspectorDetail(); as detail) {
+  <!-- Reuse the Tester's modal without opening or saving the workspace dock. -->
+  <app-strategy-tester-panel
+    [detailOnly]="detail.trade"
+    [result]="detail.run.result"
+    [values]="detail.run.values"
+    [resolution]="detail.run.resolution"
+    [precision]="precision()"
+    (closed)="inspectorDetail.set(null)"
+  />
+}

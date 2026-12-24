@@ -1240,3 +1240,24 @@ $strip-width: 46px;
   padding: 6px;
   font-size: 12px;
 }
+
+.chart-page.readable {
+  --tv-muted: color-mix(in srgb, var(--tv-ink) 75%, var(--tv-bg));
+  --text-muted: var(--tv-muted);
+  --accent: color-mix(in srgb, var(--tv-blue) 50%, var(--tv-ink));
+  --chart-legend-reserve: min(38%, 320px);
+
+  .sync-warn, .layout-status--warn {
+    color: color-mix(in srgb, #ffa726 40%, var(--tv-ink));
+  }
+  > app-exposure-strip {
+    flex: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .chart-page.readable .chart-area.primary > app-chart-host {
+    position: absolute;
+    inset: 34px 0 0;
+  }
+}

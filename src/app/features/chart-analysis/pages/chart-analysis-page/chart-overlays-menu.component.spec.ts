@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
@@ -6,17 +6,21 @@ import { resolve } from 'node:path';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
 import { declareSignalIo } from '@shared/testing/jit-signal-io';
+import { AuthService } from '@core/auth/auth.service';
+import { StrategiesService } from '@core/services/strategies.service';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { LayerGroupsMenuComponent } from '../../overlays/layer-groups-menu.component';
 import { ChartOverlaySettings } from './chart-overlay-settings';
 import { ChartOverlaysMenuComponent } from './chart-overlays-menu.component';
 
 declareSignalIo(ChartIconComponent, { inputs: ['name', 'size'] });
-declareSignalIo(LayerGroupsMenuComponent, { inputs: ['groups'], outputs: ['groupsChange'] });
+declareSignalIo(LayerGroupsMenuComponent, { inputs: ['groups','inDialog'], outputs: ['groupsChange'] });
 const MODELS = ['showVolume', 'sessionBreaks', 'showTradeTimeline'];
 declareSignalIo(ChartOverlaysMenuComponent, {
   inputs: [
     'open',
+    'strategyPicker',
+    'fadeScripts',
     'overlayCount',
     'tradeTimelineInfo',
     'blackoutTitle',
@@ -33,6 +37,7 @@ declareSignalIo(ChartOverlaysMenuComponent, {
   outputs: [
     ...MODELS.map((m) => `${m}Change`),
     'menuToggle',
+    'strategyLookedUp',
     'eventsToggle',
     'eventImpactCycle',
     'deltaToggle',
@@ -95,7 +100,14 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     const overlays = new ChartOverlaySettings();
     TestBed.configureTestingModule({
       imports: [ChartOverlaysMenuComponent],
-      providers: [{ provide: ChartOverlaySettings, useValue: overlays }],
+      providers: [
+        { provide: ChartOverlaySettings, useValue: overlays },
+        {
+          provide: AuthService,
+          useValue: { hasPermission: (key: string) => key === 'strategies.read' },
+        },
+        { provide: StrategiesService, useValue: { getById: vi.fn() } },
+      ],
     });
     const fixture = TestBed.createComponent(ChartOverlaysMenuComponent);
     const set = (name: string, value: unknown) => fixture.componentRef.setInput(name, value);
@@ -118,6 +130,38 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     set('consolidatableSources', []);
     return { fixture, overlays, mdSources, refusal };
   }
+
+  it('only replaces the old input when supplied with picker data and restores a hidden selection', async () => {
+    const { fixture, overlays } = await openMenu();
+    const el = fixture.nativeElement as HTMLElement;
+    overlays.showPositions.set(true);
+    overlays.setStrategyFilter({ ids: [9999] });
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('[data-testid="paper-strategy-filter"]')?.value).toBe(
+      '9999',
+    );
+    expect(el.querySelector('[data-testid="strategy-filter"]')).toBeNull();
+    fixture.componentRef.setInput('strategyPicker', {
+      symbol: 'EURUSD',
+      candidates: [{ id: 1208, name: 'Breakout' }],
+      chip: 'Strategy #9999 · not found or hidden',
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="paper-strategy-filter"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-testid="strategy-filter"]')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[aria-label="Only this strategy #1208"]')!.click();
+    fixture.detectChanges();
+    expect(overlays.strategyFilter()).toEqual({ ids: [1208] });
+    expect(el.querySelector('app-strategy-picker')).toBeNull();
+    const restore = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Restore previous filter'),
+    );
+    restore!.click();
+    fixture.detectChanges();
+    expect(overlays.strategyFilter()).toEqual({ ids: [9999] });
+    expect(TestBed.inject(StrategiesService).getById).not.toHaveBeenCalled();
+  });
 
   it('updates sources and entitlements without replacing the page’s feed', async () => {
     const { fixture, overlays, mdSources, refusal } = await openMenu();

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
+import { openReadableChart, stepToSharedCluster } from './support/chart-readability';
 import { signedOut } from './support/console-session';
 
 /**
@@ -34,3 +35,43 @@ for (const route of ROUTES) {
     expect.soft(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
   });
 }
+
+test.describe('chart readability accessibility', () => {
+  test.use({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    serviceWorkers: 'block',
+  });
+  test('exposure, picker, cluster list and pinned details have no critical or serious findings', async ({
+    page,
+    baseURL,
+  }) => {
+    const { plot, dialog, errors } = await openReadableChart(page, baseURL!);
+    const scan = async (view: string) => {
+      const report = await new AxeBuilder({ page }).analyze();
+      const failures = report.violations
+        .filter((item) => item.impact === 'critical' || item.impact === 'serious')
+        .map(({ id, nodes }) => ({
+          id,
+          nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+        }));
+      expect.soft(failures, view).toEqual([]);
+    };
+    await scan('Exposure strip');
+    await page.getByTestId('overlays-button').click();
+    await page.getByTestId('strategy-filter').click();
+    await expect(page.getByTestId('strategy-picker')).toBeVisible();
+    await scan('Strategy picker');
+    await page.keyboard.press('Escape');
+    if (await page.getByTestId('strategy-filter').isVisible()) await page.keyboard.press('Escape');
+    await plot.focus();
+    await stepToSharedCluster(page);
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('article')).toHaveCount(14);
+    await scan('Cluster list');
+    await dialog.getByRole('button', { name: 'Focus #7001' }).click();
+    await expect(dialog.getByRole('article')).toHaveCount(1);
+    await scan('Pinned mark');
+    expect(errors).toEqual([]);
+  });
+});

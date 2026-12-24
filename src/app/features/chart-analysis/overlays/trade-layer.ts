@@ -1,3 +1,4 @@
+import type { ExternalEntry } from '../display/exposure/exposure-model';
 import type { OrderDto, PositionDto } from '@core/api/api.types';
 import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
 import type { ChartMarker } from '../chart/chart-host.component';
@@ -259,7 +260,7 @@ export function paperTradeMarkers(
 }
 
 /** Closed paper trades' entry → exit segments: green when the trade gained, red when it lost. */
-export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string): TradeLink[] {
+export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string, withId = false): TradeLink[] {
   const out: TradeLink[] = [];
   for (const t of rows) {
     if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
@@ -268,6 +269,7 @@ export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: str
     if (!Number.isFinite(from) || !Number.isFinite(to) || t.exitPrice == null) continue;
     const gain = (t.exitPrice - t.entryPrice) * (isLong(t.direction) ? 1 : -1);
     out.push({
+      ...(withId ? { recordId: t.id } : {}),
       fromTime: from,
       fromPrice: t.entryPrice,
       toTime: to,
@@ -332,4 +334,96 @@ function paperExitWord(reason: string | null | undefined): string | null {
 export function concernsSymbol(payload: unknown, symbol: string): boolean {
   const s = (payload as { symbol?: unknown } | null)?.symbol;
   return typeof s !== 'string' || !s || s.toUpperCase() === symbol.toUpperCase();
+}
+
+/** Read-only external entries. A broker snapshot describes current exposure. Its
+ * timestamp is the observation time, never a synthetic fill instant. */
+export function externalLines(
+  entries: readonly ExternalEntry[],
+  symbol: string,
+  inScope: (accountId: number) => boolean,
+): PriceOverlay[] {
+  const out: PriceOverlay[] = [];
+  for (const entry of entries) {
+    const { accountId, position: row } = entry;
+    if (!inScope(accountId) || row.symbol.toUpperCase() !== symbol.toUpperCase()) continue;
+    if (!Number.isFinite(row.entryPrice)) continue;
+    out.push({
+      kind: 'entry',
+      style: 'external',
+      source: 'external',
+      recordId: row.ticket,
+      overlayId: 'external:' + accountId + ':' + row.ticket,
+      external: entry,
+      price: row.entryPrice,
+      label:
+        'EXT #' +
+        row.ticket +
+        ' ' +
+        (row.side || 'side unknown') +
+        ' ' +
+        row.volume +
+        ' · protection not reported' +
+        (entry.stale ? ' · stale' : ''),
+      color: '#7651AC',
+    });
+  }
+  return out;
+}
+
+/** The flag-on projection reuses the original line builders for all economic
+ * values and P&L. Only the display metadata and labels are different. */
+export function readableTradeLines(input: {
+  symbol: string;
+  positions: readonly ChartPosition[];
+  orders: readonly OrderDto[];
+  paper: readonly PaperChartTradeDto[];
+  external: readonly ExternalEntry[];
+  inScope: (accountId: number | null | undefined) => boolean;
+  quote: LiveQuote | null;
+  units: TradeUnits;
+  currencyOf: (accountId: number) => string | null;
+}): PriceOverlay[] {
+  const { symbol, inScope, quote, units, currencyOf } = input;
+  const result: PriceOverlay[] = [];
+  function add(
+    lines: PriceOverlay[],
+    prefix: string,
+    recordId: number,
+    paper: boolean,
+    timestamp: string,
+    missingStop = false,
+  ) {
+    for (const line of lines) {
+      const badge = paper ? 'PAPER ' : 'ACCT ';
+      const label = line.label.startsWith(badge) ? line.label : badge + line.label;
+      const time = Date.parse(timestamp);
+      result.push({
+        ...line,
+        label: label + (line.kind === 'entry' && missingStop ? ' · NO STOP' : ''),
+        source: paper ? 'paper' : 'account',
+        recordId,
+        overlayId: prefix + ':' + recordId + ':' + line.kind,
+        timeMs: Number.isFinite(time) ? time : undefined,
+      });
+    }
+  }
+  for (const p of input.positions)
+    add(
+      positionLines([p], symbol, inScope, quote, units, currencyOf),
+      'position', p.id,
+      p.isPaper,
+      p.openedAt,
+      !(p.stopLoss != null && p.stopLoss > 0),
+    );
+  for (const o of input.orders)
+    add(orderLines([o], symbol, inScope), 'order', o.id, o.isPaper, o.createdAt);
+  for (const trade of input.paper)
+    add(
+      paperTradeLines([trade], symbol, units.quantityDecimals),
+      'paper', trade.id,
+      true,
+      trade.entryAt,
+    );
+  return result.concat(externalLines(input.external, symbol, inScope));
 }

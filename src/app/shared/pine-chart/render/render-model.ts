@@ -156,6 +156,8 @@ export interface FillLayer extends LayerBase {
 export type SeriesLayer = PlotLayer | CandleLayer;
 
 export interface LabelDrawing {
+  /** Optional client-side style, applied only when painting this drawing. */
+  renderOpacity?: number;
   id: number;
   /** Logical index (fractional for xloc.bar_time between bars). */
   x: number;
@@ -187,6 +189,8 @@ export interface LineDrawing {
 }
 
 export interface BoxDrawing {
+  /** Optional client-side style, applied only when painting this drawing. */
+  renderOpacity?: number;
   id: number;
   left: number;
   top: number;
