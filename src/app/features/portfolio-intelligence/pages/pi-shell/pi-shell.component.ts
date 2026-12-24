@@ -6,6 +6,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 
+import { PiPauseBannerComponent } from '../../components/pi-pause-banner/pi-pause-banner.component';
 import { PiActivityService } from '../../services/pi-activity.service';
 
 interface Tab {
@@ -35,18 +36,22 @@ const TABS: Tab[] = [
  * Portfolio Intelligence (engine module PI; plan §7, vision §6): the account as the unit of decision. The module runs
  * with nobody watching — objectives are derived, timelines and reconciliations are built by workers, comparisons are
  * queued by the pipeline — so every view here is for an OPTIONAL observer and every action is an optional override.
- * The shell holds the area's navigation and the realtime feed (`PiActivityService`, provided here so every page
- * shares one subscription and one safety poll).
+ * The shell holds the area's navigation, the realtime feed (`PiActivityService`, provided here so every page
+ * shares one subscription and one safety poll) and the pause banner (`app-pi-pause-banner`, `GET pause-status`) —
+ * account views are its children, so one banner covers them too.
  */
 @Component({
   selector: 'app-pi-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent],
+  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent, PiPauseBannerComponent],
   providers: [PiActivityService],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
     `
+      .pause {
+        margin: 8px 0;
+      }
     `,
   ],
   template: `
@@ -60,6 +65,9 @@ const TABS: Tab[] = [
     </app-page-header>
 
     <rk-tab-nav label="Portfolio Intelligence" [tabs]="navTabs()" testIdPrefix="pi-tab-" />
+
+    <!-- The run-state row (GET pause-status): shown only while work is paused; every page and account view sits below it. -->
+    <app-pi-pause-banner class="pause" />
 
     <router-outlet />
   `,

@@ -6,6 +6,7 @@ import {
   ciInvestigation,
   ciPaged,
   ciTimeline,
+  ciTotals,
 } from '../../src/app/features/strategy-intelligence/investigations/testing/investigation-fixtures';
 
 export const CI = 'http://localhost:5081/api/v1/lascodia-trading-engine/strategy-intelligence';
@@ -78,10 +79,19 @@ function answer(c: CiCall): { status?: number; json: unknown } | undefined {
         return { json: refused('Unknown cause.', '-11') };
       let rows = [ciInvestigation(), ciIncomplete()];
       if (sid) rows = rows.filter((x) => String(x.strategyId) === sid);
+      // UX gaps 2026-12-23 back-link filters: 71 was asked from RI investigation 640 and cites PI comparison 9.
+      const ri = c.query.get('researchInvestigationId');
+      if (ri) rows = rows.filter((x) => String(x.researchInvestigationId ?? '') === ri);
+      const pc = c.query.get('portfolioComparisonId');
+      if (pc) rows = rows.filter((x) => x.id === 71 && pc === '9');
+      // Like the engine: the cause totals are counted before the cause filter.
+      const byCause = ciTotals(rows).byCause;
       if (cause) rows = rows.filter((x) => x.cause === cause);
+      const totals = { ...ciTotals(rows), byCause };
       return {
-        json: ok(
-          ciPaged(
+        json: ok({
+          totals,
+          ...ciPaged(
             rows.map((x) => ({
               ...x,
               checks: null,
@@ -91,7 +101,7 @@ function answer(c: CiCall): { status?: number; json: unknown } | undefined {
               effects: null,
             })),
           ),
-        ),
+        }),
       };
     }
     let m = /^\/investigations\/(\d+)\/timeline$/.exec(path);

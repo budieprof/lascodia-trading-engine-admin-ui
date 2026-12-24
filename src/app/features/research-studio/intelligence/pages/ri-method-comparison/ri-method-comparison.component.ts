@@ -702,6 +702,14 @@ export class RiMethodComparisonPageComponent implements OnInit {
       title,
       tone: at ? 'ok' : 'neutral',
       detail: at ? null : 'not reached yet',
+      // Engine gaps/ri: who registered it and why (null when the worker registered it).
+      details:
+        i === 0 && (s.registeredBy || s.registrationReason)
+          ? [
+              ...(s.registeredBy ? [`by ${s.registeredBy}`] : []),
+              ...(s.registrationReason ? [`reason: ${s.registrationReason}`] : []),
+            ]
+          : undefined,
     }));
     for (const e of c.events)
       items.push({

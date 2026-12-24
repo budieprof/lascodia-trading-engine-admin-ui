@@ -28,10 +28,14 @@ import {
   warnBeforeUnload,
 } from '@features/scripting/shared/unsaved-changes';
 import { errorText } from '@features/iam/iam.logic';
+import { linkedRevisionOf, linkedRevisionPresent } from '../../model/revision-link';
 import type { ResponseData } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { TypedConfirmComponent, typedMatches } from '@shared/components/typed-confirm/typed-confirm.component';
+import {
+  TypedConfirmComponent,
+  typedMatches,
+} from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   RkChipComponent,
   RkFactGridComponent,
@@ -309,7 +313,11 @@ export const TAB_GROUPS: readonly { label: string; hint: string; tabs: readonly 
     hint: 'the program, the document, its data, features and models',
     tabs: ['features', 'study', 'data', 'featureStudio', 'models'],
   },
-  { label: 'Results', hint: 'runs, candidates and paired comparisons', tabs: ['results', 'compare'] },
+  {
+    label: 'Results',
+    hint: 'runs, candidates and paired comparisons',
+    tabs: ['results', 'compare'],
+  },
   { label: 'Ship', hint: 'holdout, releases and bindings', tabs: ['final', 'releases', 'deploy'] },
   {
     label: 'Record',
@@ -477,6 +485,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   readonly id = signal(0);
   readonly study = signal<ResearchStudyDetail | null>(null);
+
+  /** `?revision=` (SMX UX gaps 2026-12-23): the frozen revision another area linked to, marked in the History tab. */
+  readonly linkedRevisionId = signal<number | null>(null);
+  private linkedRevisionScrolled = false;
+  /** Brings the linked revision's row into view once, when the History tab shows it. */
+  private readonly scrollToLinkedRevision = effect(() => {
+    const id = this.linkedRevisionId();
+    if (this.tab() !== 'history' || !linkedRevisionPresent(this.study()?.revisions, id) || this.linkedRevisionScrolled) return;
+    this.linkedRevisionScrolled = true;
+    setTimeout(() =>
+      this.host.nativeElement.querySelector<HTMLElement>(`[data-revision-id="${id}"]`)?.scrollIntoView({ block: 'center' }),
+    );
+  });
   readonly caps = signal<StudioCapabilities | null>(null);
   readonly loadError = signal<string | null>(null);
 
@@ -649,10 +670,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     if (!s.forkedFromStudyId) return [];
     const out: RkCrumb[] = [{ label: 'Research Studio', route: '/research-studio' }];
     out.push({
-        kind: 'Forked from',
-        label: `study #${s.forkedFromStudyId}${s.forkedFromRevisionId ? ` (revision id ${s.forkedFromRevisionId})` : ''}`,
-        route: ['/research-studio', s.forkedFromStudyId],
-      });
+      kind: 'Forked from',
+      label: `study #${s.forkedFromStudyId}${s.forkedFromRevisionId ? ` (revision id ${s.forkedFromRevisionId})` : ''}`,
+      route: ['/research-studio', s.forkedFromStudyId],
+    });
     out.push({ label: s.name });
     return out;
   });
@@ -685,7 +706,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   /** One row per run from its list summary (W11c), newest first as the engine sends them. */
   readonly runRows = computed(() => this.runs().map(runRow));
   /** One read-only reason (archived / shared read-only / quarantined), most binding first — the notice says only this. */
-  readonly readOnlyNotice = computed<{ kind: 'shared' | 'quarantined' | 'archived'; tone: 'info' | 'warn' | 'neutral' } | null>(() => {
+  readonly readOnlyNotice = computed<{
+    kind: 'shared' | 'quarantined' | 'archived';
+    tone: 'info' | 'warn' | 'neutral';
+  } | null>(() => {
     const s = this.study();
     if (!s) return null;
     if (this.readOnlyShare()) return { kind: 'shared', tone: 'info' };
@@ -695,7 +719,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   });
   readonly moreOpen = signal(false);
   /** The KPI strip is open on a wide screen and one line at 200 % zoom (it can be opened there too). */
-  readonly glanceOpen = signal(typeof window === 'undefined' || (window.innerWidth ?? 1024) >= 1000);
+  readonly glanceOpen = signal(
+    typeof window === 'undefined' || (window.innerWidth ?? 1024) >= 1000,
+  );
   readonly glanceLine = computed(() => {
     const s = this.study();
     const parts = this.headerKpis().map(
@@ -708,15 +734,28 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const d = run.summary?.dataset;
     const holdoutRun = run.kind === 'FinalEvaluation';
     return [
-      { label: 'Kind', value: run.kind === 'FinalEvaluation' ? 'Final evaluation (holdout)' : run.kind },
-      { label: 'Revision', value: `R${run.revisionNumber}`, aside: `revision id ${run.researchStudyRevisionId}` },
+      {
+        label: 'Kind',
+        value: run.kind === 'FinalEvaluation' ? 'Final evaluation (holdout)' : run.kind,
+      },
+      {
+        label: 'Revision',
+        value: `R${run.revisionNumber}`,
+        aside: `revision id ${run.researchStudyRevisionId}`,
+      },
       { label: 'Status', value: null, state: runRow(run).state },
       { label: 'Queued', value: utcStamp(run.queuedAtUtc), aside: run.queuedBy },
-      { label: 'Started', value: run.startedAtUtc ? utcStamp(run.startedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Started',
+        value: run.startedAtUtc ? utcStamp(run.startedAtUtc) : null,
+        empty: 'not yet',
+      },
       {
         label: 'Completed',
         value: run.completedAtUtc ? utcStamp(run.completedAtUtc) : null,
-        empty: run.cancelRequestedAtUtc ? 'cancel requested ' + utcStamp(run.cancelRequestedAtUtc) : 'not yet',
+        empty: run.cancelRequestedAtUtc
+          ? 'cancel requested ' + utcStamp(run.cancelRequestedAtUtc)
+          : 'not yet',
       },
       { label: 'Fits', value: `${run.fitsExecuted} executed · ${run.fitsReused} reused` },
       ...(d
@@ -727,7 +766,12 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
               aside: `${d.decisionBars} decision bars · ${d.gaps} gaps`,
               wide: true,
             } as RkFact,
-            { label: 'Data hash', value: shortSha(d.contentHash, 8), mono: true, hint: d.contentHash } as RkFact,
+            {
+              label: 'Data hash',
+              value: shortSha(d.contentHash, 8),
+              mono: true,
+              hint: d.contentHash,
+            } as RkFact,
           ]
         : []),
       ...(holdoutRun && run.researchHoldoutEvaluationId
@@ -740,11 +784,31 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const p = this.validation()?.plan;
     if (!p) return [];
     return [
-      { label: 'Candidates', value: p.candidates, unit: p.candidates === 1 ? 'config' : 'configs', caption: 'feature set × learner' },
-      { label: 'Folds', value: p.folds.length, unit: p.folds.length === 1 ? 'fold' : 'folds', caption: 'outer, walk-forward' },
+      {
+        label: 'Candidates',
+        value: p.candidates,
+        unit: p.candidates === 1 ? 'config' : 'configs',
+        caption: 'feature set × learner',
+      },
+      {
+        label: 'Folds',
+        value: p.folds.length,
+        unit: p.folds.length === 1 ? 'fold' : 'folds',
+        caption: 'outer, walk-forward',
+      },
       { label: 'Outer fits', value: p.outerFits, unit: 'fits', caption: 'candidates × folds' },
-      { label: 'Baseline fits', value: p.baselineFits, unit: 'fits', caption: 'training-only baseline' },
-      { label: 'Calibration fits', value: p.calibrationFits, unit: 'fits', caption: 'one per fold and candidate' },
+      {
+        label: 'Baseline fits',
+        value: p.baselineFits,
+        unit: 'fits',
+        caption: 'training-only baseline',
+      },
+      {
+        label: 'Calibration fits',
+        value: p.calibrationFits,
+        unit: 'fits',
+        caption: 'one per fold and candidate',
+      },
     ];
   });
   // `readOnlyReason` (the study's block in words) is the write gate's — declared with `writable()` above.
@@ -778,7 +842,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         aside: `${d.weekendGaps} weekend`,
         state: d.gaps > 0 ? { tone: 'warn', label: `${d.gaps} unexpected` } : undefined,
       },
-      { label: 'Development cutoff', value: utcStamp(d.developmentCutoffUtc, false), aside: 'nothing on or after it is read' },
+      {
+        label: 'Development cutoff',
+        value: utcStamp(d.developmentCutoffUtc, false),
+        aside: 'nothing on or after it is read',
+      },
       { label: 'Content hash', value: shortSha(d.contentHash, 8), mono: true, hint: d.contentHash },
     ];
   });
@@ -796,7 +864,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       },
       {
         label: 'Mean net R',
-        value: l?.meanNetR == null ? '—' : (l.meanNetR >= 0 ? '+' : '−') + Math.abs(l.meanNetR).toFixed(3),
+        value:
+          l?.meanNetR == null
+            ? '—'
+            : (l.meanNetR >= 0 ? '+' : '−') + Math.abs(l.meanNetR).toFixed(3),
         unit: l?.meanNetR == null ? undefined : 'R',
         caption: 'per labelled bar, after costs',
       },
@@ -822,10 +893,28 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       { label: 'Revision', value: `R${r.revisionNumber}` },
       { label: 'Training cutoff', value: utcStamp(r.trainingCutoffUtc) },
       { label: 'Created', value: utcStamp(r.createdAtUtc), aside: r.createdBy },
-      { label: 'Bundle', value: r.bundleHash ? shortSha(r.bundleHash, 8) : null, empty: 'not built yet', mono: true, hint: r.bundleHash ?? undefined },
-      { label: 'Shadow since', value: r.shadowStartedAtUtc ? utcStamp(r.shadowStartedAtUtc) : null, empty: 'not started' },
-      { label: 'Paper since', value: r.paperStartedAtUtc ? utcStamp(r.paperStartedAtUtc) : null, empty: 'not started' },
-      { label: 'Released since', value: r.releasedAtUtc ? utcStamp(r.releasedAtUtc) : null, empty: 'not released' },
+      {
+        label: 'Bundle',
+        value: r.bundleHash ? shortSha(r.bundleHash, 8) : null,
+        empty: 'not built yet',
+        mono: true,
+        hint: r.bundleHash ?? undefined,
+      },
+      {
+        label: 'Shadow since',
+        value: r.shadowStartedAtUtc ? utcStamp(r.shadowStartedAtUtc) : null,
+        empty: 'not started',
+      },
+      {
+        label: 'Paper since',
+        value: r.paperStartedAtUtc ? utcStamp(r.paperStartedAtUtc) : null,
+        empty: 'not started',
+      },
+      {
+        label: 'Released since',
+        value: r.releasedAtUtc ? utcStamp(r.releasedAtUtc) : null,
+        empty: 'not released',
+      },
       { label: 'Ended', value: r.endedAtUtc ? utcStamp(r.endedAtUtc) : null, empty: 'live' },
       { label: 'Version', value: r.version, aside: 'edit token' },
     ];
@@ -1011,6 +1100,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.loadStudy(true);
     this.loadRuns(false, positiveIdOrNull(q.get('run')), positiveIdOrNull(q.get('trial')));
     if (this.tab() === 'final') this.onTab('final');
+    this.followRevisionLink(q.get('revision'));
     // The header names the furthest release, so the list is read once on open (its polling still runs only while a
     // release is Building). `?release=` selects one.
     this.pendingReleaseId = positiveIdOrNull(q.get('release'));
@@ -1048,9 +1138,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const rest = Object.entries(this.queryPatch).filter(
       ([k, v]) => (m.get(k) ?? null) !== (v == null ? null : String(v)),
     );
-    if (rest.length !== Object.keys(this.queryPatch).length) this.queryPatch = Object.fromEntries(rest);
+    if (rest.length !== Object.keys(this.queryPatch).length)
+      this.queryPatch = Object.fromEntries(rest);
     const tab = m.get('tab') as Tab | null;
     if (tab && TABS.some((t) => t.value === tab) && tab !== this.tab()) this.onTab(tab);
+    this.followRevisionLink(m.get('revision'));
     const run = positiveIdOrNull(m.get('run'));
     const trial = positiveIdOrNull(m.get('trial'));
     if (run && run !== this.selectedRun()?.id) this.selectRun(run, trial);
@@ -1072,7 +1164,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       const v = k in this.queryPatch ? this.queryPatch[k] : (cur.get(k) ?? null);
       return v == null ? null : String(v);
     };
-    if (Object.entries(params).every(([k, v]) => want(k) === (v == null ? null : String(v)))) return;
+    if (Object.entries(params).every(([k, v]) => want(k) === (v == null ? null : String(v))))
+      return;
     this.patchQuery(params);
   }
 
@@ -1096,6 +1189,15 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       .then((done) => {
         if (done && this.queryPatch === patch) this.queryPatch = {};
       });
+  }
+
+  /** `?revision=`: open History with that revision marked (an invalid value is ignored). */
+  private followRevisionLink(v: string | null): void {
+    const id = linkedRevisionOf(v);
+    if (id === null || id === this.linkedRevisionId()) return;
+    this.linkedRevisionId.set(id);
+    this.linkedRevisionScrolled = false;
+    if (this.tab() !== 'history') this.onTab('history');
   }
 
   onTab(t: Tab, focus = false): void {
@@ -1511,7 +1613,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           this.validating.set(false);
           if (r.data) {
             this.validation.set(r.data);
-            this.validatedAt.set(new Date().toISOString());
+            // The engine's compute time (2026-12-23), not when this browser received it.
+            this.validatedAt.set(r.data.computedAtUtc ?? null);
             if (this.errors() === 0 && this.banner()?.text === FIX_ERRORS) this.banner.set(null);
             if (!this.previewFeatures().length)
               this.previewFeatures.set(r.data.featureOutputs.slice(0, 2));
@@ -1900,7 +2003,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           const prevTime =
             this.selectedBar() != null ? this.preview()?.times[this.selectedBar()!] : null;
           this.preview.set(r.data);
-          this.previewAt.set(new Date().toISOString());
+          // The engine's compute time (2026-12-23), not when this browser received it.
+          this.previewAt.set(r.data.computedAtUtc ?? null);
           if (!this.previewFeatures().length)
             this.previewFeatures.set(Object.keys(r.data.features).slice(0, 2));
           if (prevTime) {
@@ -2129,9 +2233,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Confirmations of one-click consequential actions ───────────────────────
 
-  readonly pendingConfirm = signal<(ConfirmCopy & { action: (input: { reason: string }) => void }) | null>(
-    null,
-  );
+  readonly pendingConfirm = signal<
+    (ConfirmCopy & { action: (input: { reason: string }) => void }) | null
+  >(null);
   /** The typed word, reason and acknowledgement of the open confirmation (reset each time one opens). */
   readonly confirmTyped = signal('');
   readonly confirmReason = signal('');
@@ -2170,8 +2274,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   askDiscardRecovery(): void {
     const rec = this.recovery();
     if (rec.kind === 'none') return;
-    this.ask(discardRecoveryConfirm(formatUtc(rec.draft.savedAtUtc, 'd MMM y, HH:mm') + ' UTC'), () =>
-      this.discardRecovery(),
+    this.ask(
+      discardRecoveryConfirm(formatUtc(rec.draft.savedAtUtc, 'd MMM y, HH:mm') + ' UTC'),
+      () => this.discardRecovery(),
     );
   }
 
@@ -2308,7 +2413,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   selectTrial(t: ResearchStudyTrial): void {
     this.selectedTrialId.set(t.id);
-    if (this.tab() === 'results') this.writeQuery({ run: this.selectedRun()?.id ?? null, trial: t.id });
+    if (this.tab() === 'results')
+      this.writeQuery({ run: this.selectedRun()?.id ?? null, trial: t.id });
     this.replay.set(t.metrics?.replay ?? null);
     if (t.metrics) this.threshold.set(t.metrics.replay.threshold);
     this.loadPredictions(t);
@@ -2474,7 +2580,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly candidateRows = computed(() => {
     const run = this.sourceRun();
     const loaded = this.sourceTrials();
-    return run && loaded?.runId === run.id ? (loaded.rows ?? loaded.keys.map((key, i) => ({ id: -i - 1, key, skill: null, testRows: 0, learner: '' }))) : [];
+    return run && loaded?.runId === run.id
+      ? (loaded.rows ??
+          loaded.keys.map((key, i) => ({ id: -i - 1, key, skill: null, testRows: 0, learner: '' })))
+      : [];
   });
   readonly candidateKeys = computed(() => {
     const run = this.sourceRun();
@@ -3126,7 +3235,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           if (this.copiedKey() === key) this.copiedKey.set(null);
         }, 1500);
       },
-      () => this.banner.set({ kind: 'error', text: 'The browser refused the clipboard: select the hash and copy it.' }),
+      () =>
+        this.banner.set({
+          kind: 'error',
+          text: 'The browser refused the clipboard: select the hash and copy it.',
+        }),
     );
   }
   /** The run a release's trial came from (from the trial ledger or a run already read), null when not known yet. */

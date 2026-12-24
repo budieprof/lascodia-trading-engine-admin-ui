@@ -110,6 +110,33 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(s!.q('fc-e-eval-form')).toBeNull();
   });
 
+  it('links the counterpart and implementation by id, the Studio revision it was read from, and says "not scanned" from the engine', async () => {
+    open('41');
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(
+      ok(
+        fcEntry({
+          counterpartFeatureKey: 'declared:fill-slippage',
+          counterpartEntryId: 44,
+          implementationFeatureKey: 'studio:7:missing',
+          implementationEntryId: null,
+          novelty: {},
+          summary: { ...fcEntry().summary, equivalents: 0, equivalentsState: 'notScanned', equivalentsKnown: null },
+          equivalences: [],
+        }),
+      ),
+    );
+    await s!.render();
+    const counterpart = s!.q('fc-e-rail-counterpart')!;
+    expect(counterpart.querySelector('a')!.getAttribute('href')).toBe('/strategy-intelligence/features/entries/44');
+    const impl = s!.q('fc-e-rail-implementation')!;
+    expect(impl.querySelector('a')).toBeNull();
+    expect(impl.textContent).toContain('not catalogued, or hidden from you');
+    const rev = s!.q('fc-e-revision-link')!;
+    expect(rev.getAttribute('href')).toBe('/research-studio/7?tab=history&revision=3');
+    expect(rev.textContent).toContain('revision 4');
+    expect(s!.q('fc-e-not-scanned')).not.toBeNull();
+  });
+
   it('a hidden (private-study) or missing feature is not found', async () => {
     open('99');
     s!.http.expectOne(`${FC_URL}/entries/99`).flush(refused('Feature not found', '-14'));

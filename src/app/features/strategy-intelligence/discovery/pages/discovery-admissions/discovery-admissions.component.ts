@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, type ParamMap } from '@angular/router';
 
@@ -14,6 +14,7 @@ import {
 import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
 import { DqResourcesComponent } from '../../components/dq-resources/dq-resources.component';
 import { DqStateComponent } from '../../components/dq-state/dq-state.component';
+import { DqTotalsComponent, totalsOf, type DqTotalsGroup } from '../../components/dq-totals/dq-totals.component';
 import { asOfIso, basesOf, isMonth, monthKey } from '../../model/discovery-logic';
 import {
   BASIS_SHORT,
@@ -25,7 +26,11 @@ import {
   type QueryValue,
 } from '../../model/discovery-view';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
-import { DISCOVERY_QUEUES, type DiscoveryAdmission } from '../../types/discovery.types';
+import {
+  DISCOVERY_QUEUES,
+  type DiscoveryAdmission,
+  type DiscoveryAdmissionTotals,
+} from '../../types/discovery.types';
 import { DqListPage } from '../dq-list-page';
 
 const RI = '/research-studio/intelligence';
@@ -52,6 +57,7 @@ const RI = '/research-studio/intelligence';
     DqPagerComponent,
     DqResourcesComponent,
     DqStateComponent,
+    DqTotalsComponent,
   ],
   styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../discovery-lists.scss'],
   template: `
@@ -103,6 +109,17 @@ const RI = '/research-studio/intelligence';
           Would refuse only
         </label>
         <label>
+          RI investigation
+          <input
+            class="input"
+            name="investigationId"
+            inputmode="numeric"
+            [(ngModel)]="investigationId"
+            placeholder="id"
+            data-testid="dq-adm-investigation"
+          />
+        </label>
+        <label>
           As of (UTC)
           <input
             class="input"
@@ -117,6 +134,7 @@ const RI = '/research-studio/intelligence';
           <span class="problem" role="alert">{{ problem() }}</span>
         }
       </form>
+      <dq-totals [groups]="totalGroups()" noun="admission" testId="dq-adm-totals" />
       <dq-state
         [state]="state()"
         what="the admissions"
@@ -191,6 +209,12 @@ const RI = '/research-studio/intelligence';
                         <a [routerLink]="[ri + '/investigations', a.investigationId]"
                           >investigation #{{ a.investigationId }}</a
                         >
+                        <a
+                          [routerLink]="['/strategy-intelligence/discovery/outcomes']"
+                          [queryParams]="{ investigationId: a.investigationId, asOf: asOfParam() }"
+                          [attr.data-testid]="'dq-adm-outcome-link-' + a.id"
+                          >its outcome</a
+                        >
                       }
                       @if (a.priorInvestigationId) {
                         <a [routerLink]="[ri + '/investigations', a.priorInvestigationId]"
@@ -264,7 +288,15 @@ const RI = '/research-studio/intelligence';
 })
 export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmission> {
   private readonly api = inject(DiscoveryApiService);
-  protected override readonly keys = ['queue', 'decision', 'period', 'wouldRefuse', 'asOf', 'page'] as const;
+  protected override readonly keys = [
+    'queue',
+    'decision',
+    'period',
+    'wouldRefuse',
+    'investigationId',
+    'asOf',
+    'page',
+  ] as const;
   protected override readonly what = 'the admissions';
   override readonly size = 50;
   readonly queues = DISCOVERY_QUEUES;
@@ -279,12 +311,42 @@ export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmiss
   decision = '';
   period = '';
   wouldRefuse = false;
+  /** UX gaps 2026-12-23: only one RI investigation's admissions (`?investigationId`). */
+  investigationId = '';
+
+  /** The engine's per-decision / per-queue totals over the filtered set (never this page). */
+  readonly totalGroups = computed<DqTotalsGroup[]>(() => {
+    const t = this.totals() as DiscoveryAdmissionTotals | null;
+    if (!t) return [];
+    return [
+      {
+        title: 'Decision',
+        items: totalsOf(t.byDecision, ['Admitted', 'Refused'], (k) => k, (k) => this.withFilter('decision', k)),
+      },
+      {
+        title: 'Queue',
+        items: totalsOf(t.byQueue, DISCOVERY_QUEUES, (k) => k, (k) => this.withFilter('queue', k)),
+      },
+      {
+        title: 'Report mode',
+        items: [
+          {
+            key: 'wouldRefuse',
+            label: 'Would refuse',
+            n: t.wouldRefuse,
+            queryParams: this.withFilter('wouldRefuse', true),
+          },
+        ],
+      },
+    ];
+  });
 
   protected override fromParams(m: ParamMap): void {
     this.queue = m.get('queue') ?? '';
     this.decision = m.get('decision') ?? '';
     this.period = m.get('period') ?? '';
     this.wouldRefuse = m.get('wouldRefuse') === 'true';
+    this.investigationId = m.get('investigationId') ?? '';
     this.asOf = asOfInput(m.get('asOf'));
     this.selected.set(null);
   }
@@ -295,13 +357,16 @@ export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmiss
       decision: this.decision,
       period: this.period.trim(),
       wouldRefuse: this.wouldRefuse,
+      investigationId: this.investigationId.trim(),
       asOf: asOfIso(this.asOf),
     };
   }
 
   protected override problemOf(): string | null {
     const p = this.period.trim();
-    return p && !isMonth(p) ? 'The month is yyyy-MM.' : null;
+    if (p && !isMonth(p)) return 'The month is yyyy-MM.';
+    const inv = this.investigationId.trim();
+    return inv && !/^[1-9]\d*$/.test(inv) ? 'The investigation is a positive id.' : null;
   }
 
   protected override fetch() {
@@ -310,6 +375,7 @@ export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmiss
       decision: this.decision || null,
       period: this.period.trim() || null,
       wouldRefuse: this.wouldRefuse ? true : null,
+      investigationId: this.investigationId.trim() ? Number(this.investigationId.trim()) : null,
       asOf: asOfIso(this.asOf),
       currentPage: this.page(),
       itemCountPerPage: this.size,
@@ -334,6 +400,12 @@ export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmiss
         value: a.mandateId ? `mandate #${a.mandateId}` : null,
         route: a.mandateId ? [RI + '/mandates', a.mandateId] : undefined,
         empty: 'none',
+      },
+      {
+        label: 'Programme',
+        value: a.programmeId ? `programme #${a.programmeId}` : null,
+        route: a.programmeId ? [RI + '/programmes', a.programmeId] : undefined,
+        empty: a.mandateId ? 'outside a programme' : 'none',
       },
       { label: 'Actor', value: a.actor, mono: true },
       { label: 'Known', value: this.stamp(a.knownAtUtc) },

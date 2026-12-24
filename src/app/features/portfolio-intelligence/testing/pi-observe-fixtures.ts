@@ -26,7 +26,14 @@ import type {
 } from '../types/pi-govern.types';
 
 const T0 = '2026-12-22T08:00:00Z';
-const m = (value: number | null, n: number, units = 'R'): Measured => ({ value, n, units });
+const m = (value: number | null, n: number, units = 'R'): Measured => ({ value, n, units, currency: null });
+/** A money measure (contract §4: `currency` set ONLY on money measures). */
+const money = (value: number | null, n: number, units = 'account currency'): Measured => ({
+  value,
+  n,
+  units,
+  currency: 'USD',
+});
 
 export function piScore(p: Partial<PortfolioDecisionScore> = {}): PortfolioDecisionScore {
   return {
@@ -91,6 +98,9 @@ export function piDecision(p: Partial<PortfolioDecision> = {}): PortfolioDecisio
     quantityViolations: 0,
     appliedAtUtc: null,
     version: 3,
+    currency: 'USD',
+    applicationId: null,
+    applicationStatus: null,
     stateDigest: 'a1b2c3d4',
     state: { equity: 10000, members: 3 },
     stateContext: { currency: 'USD', externalPositions: 0 },
@@ -301,9 +311,9 @@ function group(p: Partial<ScorecardGroup> = {}): ScorecardGroup {
     changes: 5,
     noChange: 7,
     outcomes: { Beneficial: 3, NoChangeValuable: 6, Harmful: 1 },
-    incrementalNetTotal: m(310, 5),
-    incrementalNetMean: m(62, 5),
-    noChangeValueMean: m(18, 7),
+    incrementalNetTotal: money(310, 5),
+    incrementalNetMean: money(62, 5, 'account currency per proposal'),
+    noChangeValueMean: money(18, 7),
     drawdownDepthPct: m(1.4, 12, '%'),
     drawdownDepthChangePct: m(-0.2, 5, '%'),
     drawdownDurationDays: m(3.1, 12, 'days'),
@@ -311,7 +321,7 @@ function group(p: Partial<ScorecardGroup> = {}): ScorecardGroup {
     jointLossDays: m(2, 12, 'days'),
     jointLossDaysChange: m(-1, 5, 'days'),
     turnover: m(4.2, 12, 'changes'),
-    actualCosts: m(42, 12, 'USD'),
+    actualCosts: money(42, 12, 'USD'),
     unusedCapacityShare: m(null, 0, 'ratio'),
     falseAdmissions: { count: 1, denominator: 9 },
     missedOpportunities: { count: 0, denominator: 0 },
@@ -353,6 +363,11 @@ export function piScorecard(p: Partial<ScorecardReport> = {}): ScorecardReport {
     ],
     cells: [],
     notes: ['Only prospective scores count.'],
+    computedAtUtc: '2026-12-22T10:15:00Z',
+    latestScoredAtUtc: '2026-12-21T17:00:00Z',
+    currency: 'USD',
+    currencies: ['USD'],
+    currencyMixed: false,
     ...p,
   };
 }
@@ -451,6 +466,8 @@ export function piAuthority(p: Partial<PortfolioAuthority> = {}): PortfolioAutho
     },
     maxLevel: 'P2',
     note: 'Granting P2 only enables the Shadow disposition.',
+    computedAtUtc: '2026-12-22T10:20:00Z',
+    currency: 'USD',
     ...p,
   };
 }
@@ -517,6 +534,9 @@ export function piApplication(p: Partial<PortfolioApplication> = {}): PortfolioA
     increasesExposure: false,
     attempts: 1,
     version: 2,
+    capacity: 1,
+    claimUnit: 'weight',
+    currency: 'USD',
     fromMembers: [
       { strategyId: 31, memberKey: 'eurusd-momentum', baselineWeight: 0.3333, multiplier: 1 },
       { strategyId: 32, memberKey: 'gbpusd-carry', baselineWeight: 0.3333, multiplier: 1 },
@@ -621,6 +641,10 @@ export function piAccountAuthority(
             3,
           ),
           ...bar('incrementalNet', 140, 0, '>', 'accountCurrency', true),
+          currency: 'USD',
+          parts: [
+            { name: 'incrementalNet', current: 140, required: 0, comparator: '>', unit: 'accountCurrency', met: true, currency: 'USD' },
+          ],
         },
         {
           // a compound criterion: no top-level numbers, every bar in parts
@@ -689,6 +713,8 @@ export function piAccountAuthority(
     governEnabled: false,
     governDetail: 'PortfolioGovernOptions:Enabled is false',
     note: 'P3 is never granted by a configuration default.',
+    computedAtUtc: '2026-12-22T10:25:00Z',
+    currency: 'USD',
     ...p,
   };
 }

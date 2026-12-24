@@ -72,7 +72,7 @@ import type { RegimeVersionSummary } from '../../types/market.types';
       } @else if (state().status === 'ready') {
         <rk-kpi-strip
           [kpis]="kpis()"
-          [asOf]="readAt()"
+          [asOf]="asOf() ?? undefined"
           [source]="'engine GET market-intelligence/classifier-versions' + (asOf() ? ' · as known at ' + stamp(asOf()) : '')"
           label="Classifier versions at a glance"
         />
@@ -210,7 +210,6 @@ export class MiClassifiersPageComponent implements OnInit {
 
   readonly asOf = signal<string | null>(null);
   readonly state = signal<PanelState<RegimeVersionSummary[]>>(LOADING);
-  readonly readAt = signal<string | null | undefined>(undefined);
   picked = '';
   sideBySide = false;
 
@@ -286,7 +285,6 @@ export class MiClassifiersPageComponent implements OnInit {
     this.api.classifierVersions(this.asOf()).subscribe({
       next: (r) => {
         this.state.set(envelopeState(r, 'The engine refused the classifier versions.'));
-        this.readAt.set(new Date().toISOString());
       },
       error: (e) => this.state.set(failureState(e, 'Could not load the classifier versions.')),
     });

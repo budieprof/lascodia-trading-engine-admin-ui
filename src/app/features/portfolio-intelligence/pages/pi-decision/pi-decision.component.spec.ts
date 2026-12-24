@@ -105,6 +105,24 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     expect(s!.q('pi-d-hints')!.textContent).toContain("changed the live account's allocation");
   });
 
+  it("links the decision's application with its status (contract §8); none reads none", async () => {
+    open();
+    s!.http
+      .expectOne(D)
+      .flush(ok(piDecision({ applicationId: 81, applicationStatus: 'Applied', appliedAtUtc: '2026-12-22T09:00:00Z' })));
+    s!.http.expectOne(FU).flush(ok([]));
+    await s!.render();
+    const f = s!.q('pi-d-application')!;
+    expect(f.querySelector('a')!.getAttribute('href')).toBe('/portfolio-intelligence/applications/81');
+    expect(f.textContent).toContain('Applied');
+    close();
+    open();
+    s!.http.expectOne(D).flush(ok(piDecision()));
+    s!.http.expectOne(FU).flush(ok([]));
+    await s!.render();
+    expect(s!.q('pi-d-application')!.textContent).toContain('none');
+  });
+
   it('an id that is not a decision id is refused with no engine call', async () => {
     s = setupPi(PiDecisionPageComponent, { params: { id: 'abc' } });
     await s.render();

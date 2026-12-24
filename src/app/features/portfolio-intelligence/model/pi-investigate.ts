@@ -2,7 +2,7 @@
  * Portfolio Intelligence PI-4 "Investigate" decisions, pure (specs drive them directly). Every payload is the engine's;
  * nothing here computes a quantity, a verdict or a decision. A payload that is not the expected shape is unavailable.
  */
-import type { RkState, RkTone } from '@shared/components/research-kit';
+import { num, signed, type RkState, type RkTone } from '@shared/components/research-kit';
 
 import type {
   CommissionAlternativePayload,
@@ -489,25 +489,14 @@ export function observationCounts(
   };
 }
 
-/** Counts over ONE page of commissions (derived from the rows shown; the engine's total is the pager's). */
-export interface CommissionPageCounts {
-  open: number;
-  returned: number;
-  refusedOrMemory: number;
-  replays: number;
-}
-
-const OPEN_STATUSES = new Set(['Commissioned', 'Returning']);
-const REFUSED_STATUSES = new Set(['RefusedDuplicate', 'RefusedLoop', 'AnsweredFromMemory', 'Declined']);
-
-export function commissionPageCounts(rows: readonly PortfolioCommissionDto[]): CommissionPageCounts {
-  return {
-    open: rows.filter((r) => OPEN_STATUSES.has(r.status)).length,
-    returned: rows.filter((r) => r.returnComparisonId !== null).length,
-    refusedOrMemory: rows.filter((r) => REFUSED_STATUSES.has(r.status)).length,
-    replays: rows.reduce((n, r) => n + (r.replayCount > 0 ? r.replayCount : 0), 0),
-  };
-}
+/** Commission statuses still researching / refused or answered without new research (the KPIs' engine-total groups). */
+export const COMMISSION_OPEN_STATUSES = ['Commissioned', 'Returning'] as const;
+export const COMMISSION_REFUSED_STATUSES = [
+  'RefusedDuplicate',
+  'RefusedLoop',
+  'AnsweredFromMemory',
+  'Declined',
+] as const;
 
 /** The returned verdict of a list row (the list carries `returnVerdict`), or null. */
 export function returnVerdictOf(c: PortfolioCommissionDto): CommissionReturnVerdictPayload | null {
@@ -534,6 +523,65 @@ export function numberLabel(key: string): string {
   const s = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_.]/g, ' ');
   const lower = s.toLowerCase();
   return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/** One observation number in words: its value formatted for its unit, the unit, and the engine's note on a sentinel. */
+export interface ObservationNumber {
+  value: string;
+  unit: string;
+  /** The engine's `numberNotes[key]` (e.g. "−1 = no control available"), or null. */
+  note: string | null;
+  /** True when the engine named a unit (`numberUnits[key]`, not `unspecified`). */
+  known: boolean;
+}
+
+const COUNT_UNITS: Record<string, string> = {
+  opportunities: 'opportunities',
+  decisions: 'decisions',
+  strategies: 'strategies',
+  days: 'days',
+  episodes: 'episodes',
+  events: 'events',
+  groups: 'groups',
+};
+
+/**
+ * An observation number with the unit the engine names (contract §5 `numberUnits`): money in the scope's currency (else
+ * "account currency"), `share` (0..1) and `fractionChange` (−0.1 = −10 %) as %, `percent` as already ×100, counts with
+ * their noun, `flag` as yes / no, `turnover` as Σ|Δ multiplier|. A missing / `unspecified` unit shows the bare number and
+ * says the engine names none. A sentinel note (`numberNotes`) is carried beside — never applied to the value.
+ */
+export function observationNumber(
+  key: string,
+  value: number,
+  units: Record<string, string> | null | undefined,
+  notes: Record<string, string> | null | undefined,
+  currency: string | null | undefined,
+): ObservationNumber {
+  const unit = units?.[key] ?? null;
+  const note = notes?.[key]?.trim() || null;
+  const ccy = currency || 'account currency';
+  switch (unit) {
+    case 'accountCurrency':
+      return { value: num(value, 2), unit: ccy, note, known: true };
+    case 'accountCurrencyPerTrade':
+      return { value: num(value, 2), unit: `${ccy} per trade`, note, known: true };
+    case 'R':
+      return { value: num(value, 2), unit: 'R', note, known: true };
+    case 'share':
+      return { value: num(value * 100, 1), unit: '%', note, known: true };
+    case 'fractionChange':
+      return { value: signed(value * 100, '', 1), unit: '%', note, known: true };
+    case 'percent':
+      return { value: num(value, 2), unit: '%', note, known: true };
+    case 'turnover':
+      return { value: num(value, 2), unit: 'turnover (Σ |Δ multiplier|)', note, known: true };
+    case 'flag':
+      return { value: value === 1 ? 'yes' : value === 0 ? 'no' : num(value), unit: '', note, known: true };
+    default:
+      if (unit && COUNT_UNITS[unit]) return { value: num(value), unit: COUNT_UNITS[unit], note, known: true };
+      return { value: num(value), unit: '', note, known: false };
+  }
 }
 
 /**

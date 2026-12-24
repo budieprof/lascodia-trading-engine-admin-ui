@@ -198,7 +198,9 @@ import { StudioUtcPipe } from '../studio-pipes';
                           <div class="muted small">{{ s.stopReason }}</div>
                         }
                       </td>
-                      <td><code>{{ s.image }}</code></td>
+                      <td>
+                        <code>{{ s.image }}</code>
+                      </td>
                       <td>{{ stamp(s.requestedAtUtc) }}</td>
                       <td>{{ s.startedAtUtc ? stamp(s.startedAtUtc) : 'not started' }}</td>
                       <td>
@@ -474,7 +476,8 @@ export class NotebooksTabComponent {
     this.gov.notebookQuota().subscribe({
       next: (r) => {
         this.quota.set(envelopeState(r, 'The notebook quota could not be read.'));
-        this.quotaReadAt.set(new Date().toISOString());
+        // The engine's measurement time (2026-12-23), not this console's clock.
+        this.quotaReadAt.set(r.data?.computedAtUtc ?? null);
       },
       error: (e: unknown) =>
         this.quota.set(failureState(e, 'The notebook quota could not be read.')),

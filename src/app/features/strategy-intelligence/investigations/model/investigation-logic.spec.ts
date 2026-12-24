@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { ciIncomplete, ciInvestigation, ciTimeline } from '../testing/investigation-fixtures';
 import {
+  checkNumberText,
+  checksOf,
+  strategyWords,
   actionsOf,
   areaCounts,
   askBody,
@@ -256,6 +259,10 @@ describe('SX-6 cross-capability investigation model', () => {
       asOf: '2026-12-15T09:00:00.000Z',
     });
     expect(refQuery('finding:101', '2026-12-15T09:00:00.000Z')).toBeNull();
+    // An SX-5 route opens itself on the routes page (engine GET routes/{id}), with or without an as-of.
+    expect(refRoute('execution-route:12')).toEqual(['/strategy-intelligence/execution/routes']);
+    expect(refQuery('execution-route:12', null)).toEqual({ id: '12' });
+    expect(refQuery('execution-route:12', '2026-12-15T09:00:00.000Z')).toEqual({ id: '12' });
   });
 
   it('as-of in the URL round-trips through the form; counts come only from what was sent', () => {
@@ -289,5 +296,36 @@ describe('SX-6 cross-capability investigation model', () => {
     expect(off.status).toBe('disabled');
     expect(viewStatus('forbidden')).toBe('noPermission');
     expect(viewStatus('ready')).toBeNull();
+  });
+});
+
+describe('UX gaps 2026-12-23: check units and strategy names from the engine', () => {
+  it('a check number takes its unit from the engine units map, else from {value, unit}, else none', () => {
+    const rows = checksOf({
+      checks: [
+        { id: 'a', question: 'q', outcome: 'yes', numbers: { fills: 34, excessRatio: 0.4, x: 1 }, units: { fills: 'fills', excessRatio: 'ratio' }, detail: '' },
+        { id: 'b', question: 'q', outcome: 'yes', numbers: { trades: { value: 12, unit: 'trades' } }, detail: '' },
+      ],
+    });
+    expect(rows[0].numbers).toEqual([
+      { name: 'fills', value: 34, unit: 'fills' },
+      { name: 'excessRatio', value: 0.4, unit: 'ratio' },
+      { name: 'x', value: 1, unit: null },
+    ]);
+    expect(rows[1].numbers[0].unit).toBe('trades');
+  });
+
+  it('a ratio reads as a percentage, an id as #N, a unit after the figure, none as the bare figure', () => {
+    expect(checkNumberText({ value: 0.667, unit: 'ratio' })).toBe('66.7 %');
+    expect(checkNumberText({ value: 61, unit: 'id' })).toBe('#61');
+    expect(checkNumberText({ value: -0.12, unit: 'R' })).toBe('-0.12 R');
+    expect(checkNumberText({ value: 34, unit: 'fills' })).toBe('34 fills');
+    expect(checkNumberText({ value: 3, unit: null })).toBe('3');
+    expect(checkNumberText({ value: null, unit: 'R' })).toBe('unknown');
+  });
+
+  it('a strategy is named by the engine when it can be, never guessed', () => {
+    expect(strategyWords(ciInvestigation())).toBe('strategy EURUSD H1 compression (#1209, EURUSD)');
+    expect(strategyWords({ strategyId: 1209, strategyName: null })).toBe('strategy #1209');
   });
 });

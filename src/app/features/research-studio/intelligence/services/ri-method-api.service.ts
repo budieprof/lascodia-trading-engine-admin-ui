@@ -1,3 +1,4 @@
+import type { BoundaryCheckTotals, MethodDecisionTotals, RiPage } from '../types/ri-totals.types';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
@@ -39,7 +40,7 @@ export class RiMethodApiService {
 
   decisions(
     q: MethodDecisionQuery = {},
-  ): Observable<ResponseData<PagedData<ResearchMethodDecision>>> {
+  ): Observable<ResponseData<RiPage<ResearchMethodDecision, MethodDecisionTotals>>> {
     return this.api.get(
       `${ML}/decisions/list${riQuery({
         investigationId: q.investigationId,
@@ -136,7 +137,7 @@ export class RiMethodApiService {
     return this.api.get(`${ML}/protocol`, SILENT);
   }
 
-  boundaryChecks(q: BoundaryCheckQuery = {}): Observable<ResponseData<PagedData<BoundaryCheck>>> {
+  boundaryChecks(q: BoundaryCheckQuery = {}): Observable<ResponseData<RiPage<BoundaryCheck, BoundaryCheckTotals>>> {
     return this.api.get(
       `${RI_BASE}/boundary-checks/list${riQuery({
         boundary: q.boundary,

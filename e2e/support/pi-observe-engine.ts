@@ -17,6 +17,7 @@ import {
   piScore,
   piScorecard,
 } from '../../src/app/features/portfolio-intelligence/testing/pi-observe-fixtures';
+import { listPage } from '../../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 import { type Call, type Engine, type Reply, mockEngine } from './pi-engine';
 
 const ok = <T>(data: T, message = 'Successful') => ({
@@ -54,10 +55,18 @@ export function observeAnswer(c: Call): Reply | undefined {
     if (path === '/decisions/list')
       return {
         json: ok(
-          paged([
-            piDecision(),
-            piDecision({ id: 42, status: 'Scored', appliedAtUtc: '2026-12-22T09:00:00Z' }),
-          ]),
+          listPage(
+            [
+              piDecision(),
+              piDecision({ id: 42, status: 'Scored', appliedAtUtc: '2026-12-22T09:00:00Z' }),
+            ],
+            {
+              // contract §8: counted over the whole filtered list
+              byStatus: { Registered: 0, Shadowing: 1, AwaitingScore: 0, Scored: 1, Unscorable: 0, Halted: 0 },
+              byDisposition: { Keep: 0, Defer: 0, Shadow: 2, Restrict: 0, Apply: 0 },
+              flags: { proposedChange: 2, applied: 1 },
+            },
+          ),
         ),
       };
     let m = /^\/decisions\/(\d+)$/.exec(path);
@@ -78,7 +87,17 @@ export function observeAnswer(c: Call): Reply | undefined {
     if (path === '/authority') return { json: ok(piAuthority()) };
     if (path === '/authority/evaluations') return { json: ok(paged([piAuthorityEvaluation()])) };
     if (path === '/applications/list')
-      return { json: ok(paged([piApplication(), piRefusedApplication()])) };
+      return {
+        json: ok(
+          listPage([piApplication(), piRefusedApplication()], {
+            // contract §9: counted over the whole filtered list
+            byStatus: { Proposed: 0, Applied: 1, Refused: 1, Expired: 0, Superseded: 0, Revoked: 0, Reverted: 0 },
+            byKind: { Apply: 2, Revert: 0 },
+            byFailureKind: { None: 1, NotEligible: 1 },
+            flags: { increasesExposure: 0 },
+          }),
+        ),
+      };
     m = /^\/applications\/(\d+)$/.exec(path);
     if (m)
       return m[1] === '81'

@@ -41,7 +41,6 @@ import {
   decisionLabel,
   formatSeconds,
   isRefusal,
-  isRunLive,
 } from '../../model/ri-logic';
 import { riLabel, riOptions, riState } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
@@ -56,6 +55,12 @@ import {
   type ResearchIdentity,
   type ResearchRole,
 } from '../../types/ri.types';
+import {
+  countOf,
+  type AgentActionTotals,
+  type AgentRunTotals,
+  type RiPage,
+} from '../../types/ri-totals.types';
 
 const RUN_PAGE = 20;
 const ACTION_PAGE = 50;
@@ -69,6 +74,8 @@ function positiveInt(v: unknown): number | null {
 
 /** Refusals that are security signals (plan §12 alert "refusals by permission > 0"). */
 const SECURITY_REFUSALS = new Set(['RefusedPermission', 'RefusedIrreversible']);
+/** A KPI the engine did not count (an older engine without list totals) — never counted over the page. */
+const NOT_COUNTED = 'not counted by the engine';
 
 /**
  * Agent activity (plan §10 "Agent activity", FR-17; engine A3 `agent-runs/list`, `agent-actions/list`,
@@ -175,8 +182,8 @@ const SECURITY_REFUSALS = new Set(['RefusedPermission', 'RefusedIrreversible']);
       title="Agent activity"
       [kpis]="kpis()"
       kpiLabel="Agent fleet at a glance"
-      [asOf]="readAt()"
-      source="agent-runs/list · agent-actions/list"
+      [asOf]="kpiAsOf()"
+      source="agent-runs/list · agent-actions/list (engine totals)"
       testId="ri-agents-summary"
     >
       <ng-container rkActions>
@@ -355,7 +362,7 @@ const SECURITY_REFUSALS = new Set(['RefusedPermission', 'RefusedIrreversible']);
           [count]="actions().data?.pager?.totalItemCount ?? null"
           countNoun="tool calls"
           hint="Append-only: every tool call with the gateway's decision. Permission and irreversibility refusals are security signals (■)."
-          [tone]="securityRefusals() > 0 ? 'bad' : null"
+          [tone]="(securityRefusals() ?? 0) > 0 ? 'bad' : null"
           [flush]="!!actions().data?.data?.length"
         >
           <div rkToolbar class="tb">
@@ -672,8 +679,8 @@ export class RiAgentsPageComponent implements OnInit {
   readonly actionPage = signal(1);
   private toolTimer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly runs = signal<PanelState<PagedData<ResearchAgentRun>>>(IDLE);
-  readonly actions = signal<PanelState<PagedData<ResearchAgentAction>>>(IDLE);
+  readonly runs = signal<PanelState<RiPage<ResearchAgentRun, AgentRunTotals>>>(IDLE);
+  readonly actions = signal<PanelState<RiPage<ResearchAgentAction, AgentActionTotals>>>(IDLE);
   readonly identities = signal<PanelState<ResearchIdentity[]>>(IDLE);
   readonly roleCatalog = signal<PanelState<ResearchRole[]>>(IDLE);
   /** A quiet refresh that failed: the rows stay, the bar says so. */
@@ -693,33 +700,38 @@ export class RiAgentsPageComponent implements OnInit {
     return [...names].sort();
   });
 
-  readonly securityRefusals = computed(
-    () => (this.actions().data?.data ?? []).filter((a) => SECURITY_REFUSALS.has(a.decision)).length,
-  );
+  /** Security refusals over the WHOLE filtered action set (engine totals; null = the engine did not count them). */
+  readonly securityRefusals = computed<number | null>(() => {
+    const t = this.actions().data?.totals;
+    if (!t) return null;
+    return [...SECURITY_REFUSALS].reduce((n, k) => n + countOf(t.byDecision, k), 0);
+  });
 
   readonly eyebrow = computed(() => {
     const t = this.runs().data?.pager?.totalItemCount;
     return `Research Intelligence · agents${t != null ? ` · ${count(t, 'run')}` : ''}`;
   });
 
+  /** The engine's count time (engine gaps/ri) — the strip's as-of; the read time only when the engine sent no totals. */
+  readonly kpiAsOf = computed(
+    () => this.runs().data?.totals?.computedAtUtc ?? this.actions().data?.totals?.computedAtUtc ?? this.readAt(),
+  );
+
   readonly kpis = computed<RkKpi[]>(() => {
     const runs = this.runs().data;
     const acts = this.actions().data;
-    const shownRuns = runs?.data ?? [];
-    const shownActs = acts?.data ?? [];
-    const live = shownRuns.filter((r) => isRunLive(r.status)).length;
-    const refused = shownActs.filter((a) => isRefusal(a.decision)).length;
+    const rt = runs?.totals ?? null;
+    const at = acts?.totals ?? null;
     const security = this.securityRefusals();
-    const tokIn = shownRuns.reduce((n, r) => n + r.tokensIn, 0);
-    const tokOut = shownRuns.reduce((n, r) => n + r.tokensOut, 0);
-    const compute = shownRuns.reduce((n, r) => n + r.computeSeconds, 0);
+    const scope = this.filtered() ? 'matching the filters, all pages' : 'visible to you, all pages';
     const ids = this.identities().data;
     const out: RkKpi[] = [
       {
         label: 'Live runs',
-        value: runs ? live : null,
-        caption: runs ? `running or awaiting evidence, of the ${shownRuns.length} shown` : 'not read',
-        tone: live > 0 ? 'info' : undefined,
+        value: rt ? rt.live : null,
+        caption: runs ? (rt ? `running or awaiting evidence · ${scope}` : NOT_COUNTED) : 'not read',
+        tone: rt && rt.live > 0 ? 'info' : undefined,
+        testId: 'ri-agents-kpi-live',
       },
       {
         label: 'Runs',
@@ -728,22 +740,24 @@ export class RiAgentsPageComponent implements OnInit {
       },
       {
         label: 'Refused calls',
-        value: acts ? refused : null,
+        value: at ? at.refused : null,
         caption: acts
-          ? `of ${shownActs.length} calls shown · ${count(security, 'security refusal')}`
+          ? at
+            ? `of ${num(at.total)} calls · ${count(security ?? 0, 'security refusal')}`
+            : NOT_COUNTED
           : 'not read',
-        tone: security > 0 ? 'bad' : refused > 0 ? 'warn' : undefined,
+        tone: security ? 'bad' : at && at.refused > 0 ? 'warn' : undefined,
         testId: 'ri-agents-kpi-refused',
       },
       {
         label: 'Tokens in / out',
-        value: runs ? `${compactNumber(tokIn)} / ${compactNumber(tokOut)}` : null,
-        caption: `over the ${shownRuns.length} runs shown`,
+        value: rt ? `${compactNumber(rt.tokensIn)} / ${compactNumber(rt.tokensOut)}` : null,
+        caption: runs ? (rt ? `over every run · ${scope}` : NOT_COUNTED) : 'not read',
       },
       {
         label: 'Compute',
-        value: runs ? formatSeconds(compute) : null,
-        caption: `over the ${shownRuns.length} runs shown`,
+        value: rt ? formatSeconds(rt.computeSeconds) : null,
+        caption: runs ? (rt ? `over every run · ${scope}` : NOT_COUNTED) : 'not read',
       },
       {
         label: 'Active identities',
@@ -892,9 +906,9 @@ export class RiAgentsPageComponent implements OnInit {
     });
   }
 
-  private read<T>(
-    target: WritableSignal<PanelState<PagedData<T>>>,
-    call: Observable<ResponseData<PagedData<T>>>,
+  private read<P extends PagedData<unknown>>(
+    target: WritableSignal<PanelState<P>>,
+    call: Observable<ResponseData<P>>,
     fallback: string,
     quiet: boolean,
   ): void {
@@ -902,7 +916,7 @@ export class RiAgentsPageComponent implements OnInit {
     if (!quiet || !had) target.set(LOADING);
     call.subscribe({
       next: (r) => {
-        const s = envelopeState<PagedData<T>>(r, fallback, (d) => !d.data?.length);
+        const s = envelopeState<P>(r, fallback, (d) => !d.data?.length);
         if (quiet && had && s.status !== 'ready' && s.status !== 'empty') {
           this.refreshError.set(s.message ?? fallback);
           return;
@@ -915,7 +929,7 @@ export class RiAgentsPageComponent implements OnInit {
           this.refreshError.set(failureState(e, fallback).message ?? fallback);
           return;
         }
-        target.set(failureState<PagedData<T>>(e, fallback));
+        target.set(failureState<P>(e, fallback));
       },
     });
   }

@@ -69,6 +69,13 @@ export type RegimeAwareMode = (typeof REGIME_AWARE_MODES)[number];
 /** The timeframes the records filter accepts (engine `Timeframe` names; anything else answers `-11`). */
 export const MI_TIMEFRAMES: readonly Timeframe[] = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'];
 
+/**
+ * Whether a row's strategy name was sent (engine gap G6, closed 2026-12-23): `named`, `withheld` (the strategy rests on
+ * research hidden from you — the id stays, the name does not) or `notFound`. null when the row names no strategy.
+ */
+export const MI_STRATEGY_NAME_STATES = ['named', 'withheld', 'notFound'] as const;
+export type MiStrategyNameState = (typeof MI_STRATEGY_NAME_STATES)[number];
+
 // ── Status and consumers ──
 
 /** `MarketIntelligenceStatusDto` — the switches, THIS API process's capture state and the organisation's totals. */
@@ -165,6 +172,9 @@ export interface RegimeRecord {
   effect: string | null;
   knownAtUtc: string;
   interpretations: RegimeInterpretation[];
+  /** The strategy's name (gap G6); null when withheld / not found / no strategy. */
+  strategyName?: string | null;
+  strategyNameState?: MiStrategyNameState | null;
 }
 
 /** One dimension of a record (parsed from `dimensionsJson`). */
@@ -302,7 +312,7 @@ export interface DeclineEvidence {
   [k: string]: unknown;
 }
 
-/** `RegimeDeclineFlagDto`. No strategy name is sent (engine gap G6). */
+/** `RegimeDeclineFlagDto` (with the strategy's name since gap G6, and `asOfUtc` since gap G2). */
 export interface RegimeDeclineFlag {
   id: number;
   strategyId: number;
@@ -320,6 +330,19 @@ export interface RegimeDeclineFlag {
   declineErrorRate: number | null;
   evidence: DeclineEvidence | null;
   knownAtUtc: string;
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: MiStrategyNameState | null;
+  /** The as-of instant the row was read at (null when read now). */
+  asOfUtc?: string | null;
+}
+
+/** `GET decline-flags/totals` — every diagnosis with zeros kept, over the list's filters (no diagnosis filter). */
+export interface RegimeDeclineTotals {
+  total: number;
+  byDiagnosis: Partial<Record<RegimeDeclineDiagnosis, number>>;
+  withVersionChange: number;
+  asOfUtc: string | null;
 }
 
 // ── Comparisons ──
@@ -463,6 +486,28 @@ export interface RegimeComparison {
   requestedAtUtc: string;
   completedAtUtc: string | null;
   knownAtUtc: string;
+  /** Gap G7: the portfolio backtest run replayed (exactly one of this or `tradingAccountId`). */
+  portfolioBacktestRunId?: number | null;
+  /** The currency of `awareNet`, `blindNet` and `switchingCost` (the frozen start's); null until it completed. */
+  currency?: string | null;
+  /** When a worker took it (null before, and on rows that ran before 2026-12-23). */
+  startedAtUtc?: string | null;
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: MiStrategyNameState | null;
+  /** Each member strategy of the policy, named (detail only). */
+  members?: MiMemberStrategy[] | null;
+  /** The as-of instant (null when read now). As of a time, a comparison not finished then reads Queued / Running. */
+  asOfUtc?: string | null;
+}
+
+/** A member strategy of a comparison's policy (`s{strategyId}` keys), named like every SX-2 row. */
+export interface MiMemberStrategy {
+  key: string;
+  strategyId: number;
+  name: string | null;
+  symbol: string | null;
+  state: MiStrategyNameState;
 }
 
 // ── Queries and writes ──
@@ -479,6 +524,11 @@ export interface RecordQuery extends PageQuery {
   modelId?: number | null;
   consumer?: string | null;
   classifierVersion?: string | null;
+  /** Gap G3: one classification exactly (no default window then), an account, a signal, the recorded label. */
+  classificationKey?: string | null;
+  tradingAccountId?: number | null;
+  tradeSignalId?: number | null;
+  regime?: string | null;
   from?: string | null;
   to?: string | null;
   asOf?: string | null;
@@ -488,6 +538,13 @@ export interface DetectorErrorQuery extends PageQuery {
   classifierVersion?: string | null;
   symbol?: string | null;
   errorsOnly?: boolean | null;
+  /** Gap G3: one classification; the predicted / realised label; the classifications an account, signal or strategy used. */
+  classificationKey?: string | null;
+  regime?: string | null;
+  realised?: string | null;
+  tradingAccountId?: number | null;
+  tradeSignalId?: number | null;
+  strategyId?: number | null;
   from?: string | null;
   to?: string | null;
   asOf?: string | null;
@@ -497,12 +554,17 @@ export interface DeclineQuery extends PageQuery {
   strategyId?: number | null;
   diagnosis?: string | null;
   versionChangeOnly?: boolean | null;
+  /** Gap G2: only the flags known then. */
+  asOf?: string | null;
 }
 
 export interface ComparisonQuery extends PageQuery {
   tradingAccountId?: number | null;
   strategyId?: number | null;
+  portfolioBacktestRunId?: number | null;
   status?: string | null;
+  /** Gap G2: requested by then, each as it stood then. */
+  asOf?: string | null;
 }
 
 /** `POST regime-records/{id}/interpretations` (smx.manage): an Operator view; the record never changes. */
@@ -510,6 +572,8 @@ export interface AddRegimeInterpretationRequest {
   regime: MarketRegime | null;
   /** 1..2000 characters. */
   note: string;
+  /** Gap G4: one key per dialog open — a retry answers the first view. */
+  idempotencyKey?: string | null;
 }
 
 /** `QueueRegimeComparisonCommand` (smx.manage). Exactly one of `tradingAccountId` / `portfolioBacktestRunId`. */
@@ -526,4 +590,6 @@ export interface QueueRegimeComparisonRequest {
   switchCostPerSwitch: number | null;
   unknownAllows: boolean;
   minConfidence: number | null;
+  /** Gap G4: one key per form open — a retry answers the comparison it first queued. */
+  idempotencyKey?: string | null;
 }

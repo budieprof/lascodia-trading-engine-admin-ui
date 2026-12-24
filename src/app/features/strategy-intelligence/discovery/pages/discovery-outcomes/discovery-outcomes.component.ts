@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, type ParamMap } from '@angular/router';
 
@@ -15,6 +15,7 @@ import {
 import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
 import { DqResourcesComponent } from '../../components/dq-resources/dq-resources.component';
 import { DqStateComponent } from '../../components/dq-state/dq-state.component';
+import { DqTotalsComponent, totalsOf, type DqTotalsGroup } from '../../components/dq-totals/dq-totals.component';
 import { asOfIso, isMonth, monthKey } from '../../model/discovery-logic';
 import {
   asOfInput,
@@ -29,6 +30,7 @@ import {
   DISCOVERY_OUTCOME_KINDS,
   DISCOVERY_QUEUES,
   type DiscoveryOutcome,
+  type DiscoveryOutcomeTotals,
 } from '../../types/discovery.types';
 import { DqListPage } from '../dq-list-page';
 
@@ -40,8 +42,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
  * Outcomes: one row per ENDED investigation — what it concluded (negative and inconclusive results are valid outcomes,
  * kept and never red), its evidence state, variants, attempts and what it spent, and the strategy it handed off (SX-4
  * dossier first, the strategy page second). Details open the statement, reopen condition, reason, finding, handoff
- * (→ RI deployment), "Check a revisit" and the investigation's charges. Filters (`?queue&kind&period&asOf&page`) are in
- * the URL. No per-kind counts: the engine sends none for a filter and the console never counts across pages.
+ * (→ RI deployment), "Check a revisit" and the investigation's charges. Filters (`?queue&kind&period&investigationId&asOf&page`)
+ * are in the URL. The per-kind and per-queue counts are the engine's `totals` over the filtered set (engine 52637aa35) —
+ * the console never counts across pages.
  */
 @Component({
   selector: 'app-discovery-outcomes',
@@ -58,6 +61,7 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
     DqPagerComponent,
     DqResourcesComponent,
     DqStateComponent,
+    DqTotalsComponent,
   ],
   styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../discovery-lists.scss'],
   template: `
@@ -106,6 +110,17 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
           />
         </label>
         <label>
+          RI investigation
+          <input
+            class="input"
+            name="investigationId"
+            inputmode="numeric"
+            [(ngModel)]="investigationId"
+            placeholder="id"
+            data-testid="dq-out-investigation"
+          />
+        </label>
+        <label>
           As of (UTC)
           <input
             class="input"
@@ -120,6 +135,7 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
           <span class="problem" role="alert">{{ problem() }}</span>
         }
       </form>
+      <dq-totals [groups]="totalGroups()" noun="outcome" testId="dq-out-totals" />
       <dq-state
         [state]="state()"
         what="the outcomes"
@@ -243,6 +259,14 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                       >Charges of investigation #{{ o.investigationId }}</a
                     >
                   </li>
+                  <li>
+                    <a
+                      [routerLink]="dq + '/admissions'"
+                      [queryParams]="{ investigationId: o.investigationId, asOf: asOfParam() }"
+                      data-testid="dq-out-admissions-link"
+                      >Admission of investigation #{{ o.investigationId }}</a
+                    >
+                  </li>
                   @if (o.handoffId) {
                     <li>
                       <a [routerLink]="ri + '/deployment'">Handoff #{{ o.handoffId }} on RI Deployment</a>
@@ -269,7 +293,7 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
 })
 export class DiscoveryOutcomesPageComponent extends DqListPage<DiscoveryOutcome> {
   private readonly api = inject(DiscoveryApiService);
-  protected override readonly keys = ['queue', 'kind', 'period', 'asOf', 'page'] as const;
+  protected override readonly keys = ['queue', 'kind', 'period', 'investigationId', 'asOf', 'page'] as const;
   protected override readonly what = 'the outcomes';
   override readonly size = 50;
   readonly queues = DISCOVERY_QUEUES;
@@ -286,22 +310,43 @@ export class DiscoveryOutcomesPageComponent extends DqListPage<DiscoveryOutcome>
   queue = '';
   kind = '';
   period = '';
+  /** UX gaps 2026-12-23: only one RI investigation's outcome (`?investigationId`). */
+  investigationId = '';
+
+  /** The engine's per-kind / per-queue totals over the filtered set (never this page). */
+  readonly totalGroups = computed<DqTotalsGroup[]>(() => {
+    const t = this.totals() as DiscoveryOutcomeTotals | null;
+    if (!t) return [];
+    return [
+      { title: 'Outcome', items: totalsOf(t.byKind, DISCOVERY_OUTCOME_KINDS, outcomeLabel, (k) => this.withFilter('kind', k)) },
+      { title: 'Queue', items: totalsOf(t.byQueue, DISCOVERY_QUEUES, (k) => k, (k) => this.withFilter('queue', k)) },
+    ];
+  });
 
   protected override fromParams(m: ParamMap): void {
     this.queue = m.get('queue') ?? '';
     this.kind = m.get('kind') ?? '';
     this.period = m.get('period') ?? '';
+    this.investigationId = m.get('investigationId') ?? '';
     this.asOf = asOfInput(m.get('asOf'));
     this.selected.set(null);
   }
 
   protected override params(): Record<string, QueryValue> {
-    return { queue: this.queue, kind: this.kind, period: this.period.trim(), asOf: asOfIso(this.asOf) };
+    return {
+      queue: this.queue,
+      kind: this.kind,
+      period: this.period.trim(),
+      investigationId: this.investigationId.trim(),
+      asOf: asOfIso(this.asOf),
+    };
   }
 
   protected override problemOf(): string | null {
     const p = this.period.trim();
-    return p && !isMonth(p) ? 'The month is yyyy-MM.' : null;
+    if (p && !isMonth(p)) return 'The month is yyyy-MM.';
+    const inv = this.investigationId.trim();
+    return inv && !/^[1-9]\d*$/.test(inv) ? 'The investigation is a positive id.' : null;
   }
 
   protected override fetch() {
@@ -309,6 +354,7 @@ export class DiscoveryOutcomesPageComponent extends DqListPage<DiscoveryOutcome>
       queue: this.queue || null,
       kind: this.kind || null,
       period: this.period.trim() || null,
+      investigationId: this.investigationId.trim() ? Number(this.investigationId.trim()) : null,
       asOf: asOfIso(this.asOf),
       currentPage: this.page(),
       itemCountPerPage: this.size,

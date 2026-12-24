@@ -171,4 +171,16 @@ describe('RiStopPageComponent (RI-10 stop record)', () => {
       'woke an investigation hidden from you',
     );
   });
+
+  it('engine gaps/ri: a posted event shows who posted it and why', async () => {
+    setup('7');
+    const stop = riStop();
+    http.expectOne(`${RI_URL}/stops/7`).flush(
+      ok(riStop({ events: [{ ...stop.events[0], postedBy: 'Ada (7)', postedReason: 'the feed was repaired' }] })),
+    );
+    await render();
+    const cell = q('ri-stop-event-posted-90')!;
+    expect(cell.textContent).toContain('Ada (7)');
+    expect(cell.textContent).toContain('the feed was repaired');
+  });
 });

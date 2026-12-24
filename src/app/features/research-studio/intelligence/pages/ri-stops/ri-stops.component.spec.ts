@@ -54,6 +54,32 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     expect(p.q('ri-stops-event-needs')!.textContent).toContain('intel.admin');
   });
 
+  it('KPIs come from the engine totals over every matching stop, incl. those awaiting authority', async () => {
+    await open();
+    p.http.expectOne(LIST).flush(
+      ok({
+        ...paged([riStopSummary(), riOperationalStop()], 60),
+        totals: {
+          total: 60,
+          byStatus: { Active: 41, Reopened: 12, Superseded: 5, Invalidated: 2 },
+          bySituation: {},
+          byAction: { Waiting: 9, Closed: 30 },
+          operational: 14,
+          scientific: 46,
+          awaitingAuthority: 3,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
+    p.http.expectOne(`${RI_URL}/stops/table`).flush(ok(riStopTable()));
+    p.http.expectOne(`${RI_URL}/stop-benchmark/suite`).flush(ok(riStopSuite()));
+    p.http.expectOne(`${RI_URL}/stops/t14/readiness`).flush(ok(riT14Readiness()));
+    await p.render();
+    expect(p.q('ri-stops-kpi-authority')!.textContent).toContain('3');
+    expect(p.el().textContent).toContain('41');
+    expect(p.el().textContent).not.toContain('over the 2 shown');
+  });
+
   it('shows each stop’s action, when it stopped (UTC) and links every related record', async () => {
     await open();
     flushAll();
@@ -115,7 +141,7 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     await p.render();
   }
 
-  it('intel.admin posts a reopening event with the typed word REOPEN — no reason is asked (the body has none)', async () => {
+  it('intel.admin posts a reopening event with a reason and the typed word REOPEN (engine gaps/ri stores the reason)', async () => {
     await open(['intel.read', 'intel.admin']);
     flushAll();
     await p.render();
@@ -130,7 +156,7 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     (p.q('ri-ev-review') as HTMLButtonElement).click();
     await p.render();
     const doc = p.el().ownerDocument;
-    expect(doc.querySelector('[data-testid="rs-reason"]')).toBeNull();
+    expect(doc.querySelector('[data-testid="ri-ev-reason"]')).not.toBeNull();
     // no problem printed before anything is typed; the confirm stays disabled
     // (the typed field's own label reads "Type REOPEN to confirm"; a problem is a `.bad` line)
     expect(doc.querySelector('[data-testid="ri-ev-confirm"] .bad')).toBeNull();
@@ -138,6 +164,12 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     // focus starts on Cancel (the safe button)
     expect(doc.querySelector('[role="dialog"] [data-autofocus]')!.textContent).toContain('Cancel');
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REOPEN');
+    typeInto(doc.querySelector('[data-testid="ri-ev-reason"]'), 'abc');
+    await p.render();
+    // a reason under 5 characters is named and keeps the confirm disabled
+    expect(doc.querySelector('[data-testid="ri-ev-reason-problem"]')!.textContent).toContain('at least 5');
+    expect(confirmButton().disabled).toBe(true);
+    typeInto(doc.querySelector('[data-testid="ri-ev-reason"]'), 'the cost assumption was revised');
     await p.render();
     confirmButton().click();
     await p.render();
@@ -147,8 +179,8 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
       kind: 'AssumptionChanged',
       subjectRef: 'assumption:costs',
       touches: ['question:41'],
+      reason: 'the cost assumption was revised',
     });
-    expect(post.request.body).not.toHaveProperty('reason');
     post.flush(
       ok({
         evaluated: 2,
@@ -181,6 +213,7 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     await p.render();
     const doc = p.el().ownerDocument;
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REOPEN');
+    typeInto(doc.querySelector('[data-testid="ri-ev-reason"]'), 'a verified repair');
     await p.render();
     confirmButton().click();
     await p.render();

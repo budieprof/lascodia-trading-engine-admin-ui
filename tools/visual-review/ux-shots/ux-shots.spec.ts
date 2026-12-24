@@ -413,6 +413,9 @@ const SHOTS: Shot[] = [
   { name: 'mi09-comparisons', url: '/strategy-intelligence/market/comparisons', mock: (p) => mockMarketEngine(p) },
   { name: 'mi10-comparison', url: '/strategy-intelligence/market/comparisons/4', mock: (p) => mockMarketEngine(p) },
   { name: 'mi11-queue-off', url: '/strategy-intelligence/market/comparisons/new', mock: (p) => mockMarketEngine(p, { enabled: false }) },
+  // SX-2 gaps (2026-12-23): as-of on declines (G2), records of one classification (G3).
+  { name: 'mi12-declines-asof', url: '/strategy-intelligence/market/declines?asOf=2026-12-23T00%3A00%3A00.000Z', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi13-records-classification', url: '/strategy-intelligence/market/records?classificationKey=EURUSD%7CH1%7C7781', mock: (p) => mockMarketEngine(p) },
   // ── Strategy discovery (WS-G, new pages; module-off first because everything ships off) ──
   { name: 'sd01-start-off', url: '/research-studio/discover', mock: (p) => mockSdEngine(p), ready: '[data-testid="sd-module-off"]' },
   { name: 'sd02-start-on', url: '/research-studio/discover', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },

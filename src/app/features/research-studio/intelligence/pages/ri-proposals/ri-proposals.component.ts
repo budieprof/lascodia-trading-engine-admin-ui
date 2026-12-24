@@ -9,9 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { merge } from 'rxjs';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -43,6 +41,7 @@ import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService } from '../../services/ri-api.service';
 import { PROPOSAL_STATUSES, type ResearchAgentProposal } from '../../types/ri.types';
+import { countOf, type ProposalTotals, type RiPage } from '../../types/ri-totals.types';
 
 const PAGE = 20;
 const DAY_MS = 86_400_000;
@@ -367,11 +366,14 @@ const DAY_MS = 86_400_000;
                 >Accept or reject in the study →</a
               >
             } @else if (selectedId()) {
-              <p class="sub" data-testid="ri-proposals-not-here">
-                Proposal #{{ selectedId() }} is not on this page of the list (or is hidden from you —
-                the engine lists only proposals in studies you may read). Change the filters or the
-                page to find it.
-              </p>
+              @if (byId().status === 'loading') {
+                <rk-skeleton shape="facts" [count]="3" label="Reading the proposal…" />
+              } @else {
+                <p class="sub" data-testid="ri-proposals-not-here">
+                  Proposal #{{ selectedId() }} is hidden from you or does not exist (the engine serves
+                  only agent proposals in studies you may read).
+                </p>
+              }
             }
           </div>
         </rk-split-view>
@@ -397,8 +399,10 @@ export class RiProposalsPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
-  readonly state = signal<PanelState<PagedData<ResearchAgentProposal>>>(IDLE);
-  /** The browser's clock at the read — expiry ages are measured to it. */
+  readonly state = signal<PanelState<RiPage<ResearchAgentProposal, ProposalTotals>>>(IDLE);
+  /** A proposal opened by id (`?proposal=`) that is not on this page of the list: read on its own (`GET proposals/{id}`). */
+  readonly byId = signal<PanelState<ResearchAgentProposal>>(IDLE);
+  /** The engine's clock at the read (`totals.computedAtUtc`) — expiry ages are measured to it, never the browser's. */
   private readonly now = signal(Date.now());
 
   readonly rows = computed(() => this.state().data?.data ?? []);
@@ -407,18 +411,18 @@ export class RiProposalsPageComponent implements OnInit {
     return Math.max(1, Math.ceil(total / PAGE));
   });
   readonly selected = computed(
-    () => this.rows().find((p) => p.id === this.selectedId()) ?? null,
+    () =>
+      this.rows().find((p) => p.id === this.selectedId()) ??
+      (this.byId().data?.id === this.selectedId() ? this.byId().data : null) ??
+      null,
   );
 
+  /** KPIs over EVERY proposal that matches the filters — the engine's totals, never the page shown. */
   readonly kpis = computed<RkKpi[]>(() => {
     const d = this.state().data;
-    const rows = this.rows();
-    const n = (s: string) => (d ? rows.filter((p) => p.status === s).length : null);
-    const failed = d
-      ? rows.filter((p) => ['Quarantined', 'Failed', 'BudgetExceeded'].includes(p.status)).length
-      : null;
-    const soon = d ? rows.filter((p) => this.expiringSoon(p)).length : null;
-    const of = `of the ${rows.length} shown`;
+    const t = d?.totals ?? null;
+    const n = (st: string) => (t ? countOf(t.byStatus, st) : null);
+    const of = t ? 'matching the filters, all pages' : 'not counted by the engine';
     return [
       { label: 'Open', value: n('Proposed'), caption: `proposed, ${of}`, tone: n('Proposed') ? 'warn' : undefined },
       { label: 'Accepted', value: n('Accepted'), caption: of },
@@ -427,15 +431,15 @@ export class RiProposalsPageComponent implements OnInit {
       { label: 'Expired', value: n('Expired'), caption: of },
       {
         label: 'Failed or quarantined',
-        value: failed,
+        value: t ? t.failedOrQuarantined : null,
         caption: `incl. budget exceeded, ${of}`,
-        tone: failed ? 'bad' : undefined,
+        tone: t?.failedOrQuarantined ? 'bad' : undefined,
       },
       {
         label: 'Expiring ≤ 24 h',
-        value: soon,
+        value: t ? t.expiringWithin24Hours : null,
         caption: `open proposals, ${of}`,
-        tone: soon ? 'warn' : undefined,
+        tone: t?.expiringWithin24Hours ? 'warn' : undefined,
       },
     ];
   });
@@ -448,12 +452,10 @@ export class RiProposalsPageComponent implements OnInit {
     this.selectedId.set(readInt(qp, 'proposal'));
     this.load();
     if (this.activity) {
-      // Proposals are drafted by agent runs and decided in the study (memory events re-read the list too).
-      const sub = merge(this.activity.changes('agents'), this.activity.changes('findings')).subscribe(
-        () => {
-          if (!this.loading()) this.load(true);
-        },
-      );
+      // Proposals have their own kind (`proposal.*`, engine gaps/ri): only those re-read this page.
+      const sub = this.activity.changes('proposals').subscribe(() => {
+        if (!this.loading()) this.load(true);
+      });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }
@@ -562,6 +564,18 @@ export class RiProposalsPageComponent implements OnInit {
   select(id: number | null): void {
     this.selectedId.set(id);
     writeQuery(this.router, this.route, { proposal: id });
+    this.readSelected();
+  }
+
+  /** The selected proposal when it is not on this page of the list: `GET proposals/{id}` (-14 = hidden or missing). */
+  private readSelected(): void {
+    const id = this.selectedId();
+    if (id == null || this.rows().some((p) => p.id === id) || this.byId().data?.id === id || this.byId().status === 'loading') return;
+    this.byId.set(LOADING);
+    this.api.agentProposal(id).subscribe({
+      next: (r) => this.byId.set(envelopeState(r, 'The proposal could not be read.')),
+      error: (e: unknown) => this.byId.set(failureState(e, 'The proposal could not be read.')),
+    });
   }
 
   setStatus(v: unknown): void {
@@ -613,9 +627,11 @@ export class RiProposalsPageComponent implements OnInit {
             return;
           }
           this.state.set(s);
-          this.now.set(Date.now());
-          this.readAt.set(new Date().toISOString());
+          const at = s.data?.totals?.computedAtUtc ?? null;
+          this.now.set(at ? new Date(at).getTime() : Date.now());
+          this.readAt.set(at);
           this.refreshError.set(null);
+          this.readSelected();
         },
         error: (e: unknown) => {
           this.loading.set(false);

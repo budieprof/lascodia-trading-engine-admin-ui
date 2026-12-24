@@ -45,6 +45,7 @@ import {
   evidenceRefRoute,
   kindLabel,
   numberLabel,
+  observationNumber,
   observationCounts,
   outcomeOfAction,
 } from '../../model/pi-investigate';
@@ -136,8 +137,8 @@ interface ObsNotice {
       lede="Weaknesses computed from the stored diagnoses, groups and capacity. The commission worker turns them into bounded research on its own — nothing here waits for you."
       [kpis]="kpis()"
       kpiLabel="Observations"
-      [asOf]="readAt()"
-      source="engine observations (computed on read)"
+      [asOf]="asOf()"
+      [source]="asOfIsEngine() ? 'engine observations (computed on read, engine clock)' : 'engine observations (computed on read) · read time'"
       testId="pi-obs-page"
     >
       <ng-container rkActions>
@@ -346,8 +347,12 @@ interface ObsNotice {
                     [columns]="2"
                     [attr.data-testid]="'pi-obs-numbers-' + o.fingerprint"
                   />
-                  <p class="small muted">
-                    The engine sends these numbers without units; each is shown with its key.
+                  <p class="small muted" [attr.data-testid]="'pi-obs-units-' + o.fingerprint">
+                    @if (unitsKnown(o)) {
+                      Each number with the unit the engine names, and its key{{ o.currency ? '; money in ' + o.currency : '' }}.
+                    } @else {
+                      The engine names no unit for some of these numbers; each is shown with its key.
+                    }
                   </p>
                 } @else {
                   <p class="small muted">No numbers recorded.</p>
@@ -455,6 +460,9 @@ export class PiObservationsPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
+  /** The engine's computing time (contract §5: observations are computed on read); the read time only without it. */
+  readonly asOf = computed(() => this.rows().find((o) => !!o.computedAtUtc)?.computedAtUtc ?? this.readAt());
+  readonly asOfIsEngine = computed(() => this.rows().some((o) => !!o.computedAtUtc));
   readonly notice = signal<ObsNotice | null>(null);
 
   readonly kpis = computed<RkKpi[]>(() => {
@@ -531,15 +539,27 @@ export class PiObservationsPageComponent implements OnInit {
     ];
   }
 
+  /** Every number with its unit (`numberUnits`), the sentinel note beside it (`numberNotes`) and its key. */
   numberFacts(o: PortfolioObservationDto): RkFact[] {
     return Object.entries(o.numbers ?? {})
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([k, v]) => ({
-        label: numberLabel(k),
-        value: num(v),
-        aside: k,
-        hint: 'The engine sends no unit for this number.',
-      }));
+      .map(([k, v]) => {
+        const n = observationNumber(k, v, o.numberUnits, o.numberNotes, o.currency);
+        return {
+          label: numberLabel(k),
+          value: n.value,
+          unit: n.unit || undefined,
+          aside: n.note ? `${k} · ${n.note}` : k,
+          hint: n.known ? (n.note ?? undefined) : 'The engine names no unit for this number.',
+          testId: `pi-obs-n-${o.fingerprint}-${k}`,
+        };
+      });
+  }
+
+  unitsKnown(o: PortfolioObservationDto): boolean {
+    return Object.keys(o.numbers ?? {}).every(
+      (k) => observationNumber(k, 0, o.numberUnits, null, o.currency).known,
+    );
   }
 
   confirmText(o: PortfolioObservationDto): string {

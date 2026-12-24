@@ -53,11 +53,39 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     expect(post.request.body.tradingAccountId).toBe(7);
     expect(post.request.body.portfolioBacktestRunId).toBeNull();
     expect(post.request.body.allowed).toBeNull();
+    // Gap G4: one idempotency key per form open.
+    expect(post.request.body.idempotencyKey).toMatch(/^mi-queue:/);
     post.flush(ok(41));
     await s.render();
   });
 
-  it('a -403 answer is "switched off", not a missing permission; -11 shows the engine’s words', async () => {
+  it('a retried submit of the same form sends the same idempotency key; a changed body gets a new one', async () => {
+    s = await setupMi(MiQueuePageComponent, { status: miStatus(), permissions: perms });
+    await fill(s);
+    const send = async () => {
+      (s!.q('mi-queue-submit') as HTMLButtonElement).click();
+      await s!.render();
+      dialogButton(s!.el, 'Queue it')!.click();
+      await s!.render();
+      return s!.http.expectOne(`${MI_URL}/regime-comparisons`);
+    };
+    const first = await send();
+    const key = first.request.body.idempotencyKey;
+    first.flush(refused('The engine is busy.', '-11'));
+    await s.render();
+    const retry = await send();
+    expect(retry.request.body.idempotencyKey).toBe(key);
+    retry.flush(refused('The engine is busy.', '-11'));
+    await s.render();
+    typeInto(s.q('mi-queue-account'), '8');
+    await s.render();
+    const changed = await send();
+    expect(changed.request.body.idempotencyKey).not.toBe(key);
+    changed.flush(ok(42));
+    await s.render();
+  });
+
+  it('HTTP 503 -503 is "switched off" (gap G5), not a missing permission', async () => {
     s = await setupMi(MiQueuePageComponent, { status: miStatus(), permissions: perms });
     await fill(s);
     (s.q('mi-queue-submit') as HTMLButtonElement).click();
@@ -66,7 +94,10 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     await s.render();
     s.http
       .expectOne(`${MI_URL}/regime-comparisons`)
-      .flush(refused('Market Intelligence is not enabled for the organisation (Smx:MarketIntelligence:Enabled).', '-403'));
+      .flush(refused('Market Intelligence is switched off for the organisation (Smx:MarketIntelligence:Enabled).', '-503'), {
+        status: 503,
+        statusText: 'Service Unavailable',
+      });
     await s.render();
     const f = s.q('mi-queue-failure')!;
     expect(f.textContent).toContain('Switched off by an operator');

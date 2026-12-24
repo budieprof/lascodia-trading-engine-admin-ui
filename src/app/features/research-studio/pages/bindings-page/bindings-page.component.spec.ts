@@ -310,6 +310,40 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     await render();
   });
 
+  it('with a strategy filter marks the organisation binding its own overrides, and links the study it serves', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    type(q('rs-bindings-strategy'), '42');
+    await render();
+    await new Promise((r) => setTimeout(r, 500));
+    const own = {
+      ...BINDING,
+      id: 70,
+      strategyId: 42,
+      scope: 'strategy:42',
+      isOrganisationScope: false,
+      readByStrategy: true,
+      studyId: 7,
+    };
+    const org = {
+      ...BINDING,
+      id: 71,
+      isOrganisationScope: true,
+      readByStrategy: false,
+      studyId: null,
+    };
+    req('/bindings').flush(ok([own, org]));
+    await render();
+    expect(q('rs-bindings-strategy-note')!.textContent).toContain(
+      "Strategy #42's own bindings and the organisation's",
+    );
+    expect(q('rs-binding-overridden-71')!.textContent).toContain('overridden');
+    expect(q('rs-binding-overridden-70')).toBeNull();
+    expect(q('rs-binding-study-70')!.getAttribute('href')).toBe('/research-studio/7');
+    expect(q('rs-binding-study-71')).toBeNull();
+  });
+
   it('shows the engine’s words when creation is refused, and keeps the form', async () => {
     setup();
     req('/bindings').flush(ok([]));
@@ -337,6 +371,42 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     detailRequests();
     await render();
     q('rs-qualify-open')!.click();
+    await render();
+    // The dialog reads what may be qualified (engine GET bindings/{id}/candidates, gap closure 2026-12-23).
+    http
+      .expectOne((r) => r.url.includes('/bindings/61/candidates'))
+      .flush(
+        ok({
+          bindingId: 61,
+          alias: BINDING.alias,
+          symbol: BINDING.symbol,
+          timeframe: BINDING.timeframe,
+          targetKey: BINDING.targetKey,
+          taskType: 'Classification',
+          candidates: [
+            {
+              releaseId: 88,
+              studyId: 5,
+              studyName: 'Compression',
+              revisionId: 12,
+              revisionNumber: 3,
+              runId: 40,
+              trialId: 77,
+              learnerId: 'logistic',
+              candidateKey: 'candidate/linear',
+              symbol: BINDING.symbol,
+              timeframe: BINDING.timeframe,
+              status: 'Shadow',
+              bundleHash: 'abc123',
+              parityPassed: true,
+              qualifiesFor: ['Paper'],
+              servingPhases: [],
+              refusal: null,
+              createdAtUtc: '2026-12-20T10:00:00Z',
+            },
+          ],
+        }),
+      );
     await render();
     type(q('rs-qualify-release'), '88');
     type(q('rs-reason'), 'Shadow week complete');

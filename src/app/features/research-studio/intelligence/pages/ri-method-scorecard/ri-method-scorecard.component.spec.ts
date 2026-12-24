@@ -49,6 +49,23 @@ describe('RiMethodScorecardPageComponent (GET method-learning/scorecards/{id})',
     expect(p.q('ri-msc-summary')!.textContent).toMatch(/coverage\s+—/);
   });
 
+  it('engine gaps/ri: links the previous and the next published scorecard; the ends say so', async () => {
+    p = await routedPage(RiMethodScorecardPageComponent, 'method/scorecards/:id', '/ri/method/scorecards/9', ['intel.read']);
+    p.http.expectOne(`${RI_URL}/method-learning/scorecards/9`).flush(
+      ok({
+        summary: riScorecardSummary(),
+        document: riScorecard(),
+        previous: riScorecardSummary({ id: 8, period: '2026-10' }),
+        next: null,
+      }),
+    );
+    await p.render();
+    expect(p.q('ri-msc-previous')!.getAttribute('href')).toBe('/research-studio/intelligence/method/scorecards/8');
+    expect(p.q('ri-msc-previous')!.textContent).toContain('2026-10');
+    expect(p.q('ri-msc-next')).toBeNull();
+    expect(p.q('ri-msc-latest')).not.toBeNull();
+  });
+
   it('leads with the period and its counts; an unreadable document is an error, never an empty scorecard', async () => {
     p = await routedPage(
       RiMethodScorecardPageComponent,

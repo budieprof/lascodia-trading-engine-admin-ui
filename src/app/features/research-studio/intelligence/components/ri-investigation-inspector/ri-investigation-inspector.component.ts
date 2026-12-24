@@ -267,6 +267,11 @@ import type {
                         {{ r.source }}
                       }
                       <div class="small muted">{{ r.kind }}</div>
+                      @if (r.severity) {
+                        <div class="small" [attr.data-testid]="'ri-insp-register-severity-' + r.key">
+                          severity {{ r.severity }}
+                        </div>
+                      }
                     </td>
                     <td>
                       <span class="pill" [class]="'pill tone-' + r.tone">{{ r.state }}</span>
@@ -295,6 +300,15 @@ import type {
               </tbody>
             </table>
           </div>
+          @if (registerState().data?.severityScale?.length) {
+            <p class="small muted" data-testid="ri-insp-severity-scale">
+              Severity ({{ registerState().data!.severityScaleVersion }}):
+              @for (l of registerState().data!.severityScale!; track l.value; let last = $last) {
+                <span [title]="l.meaning">{{ l.value }} {{ l.label }}</span>{{ last ? '' : ' · ' }}
+              }
+              — severity orders objections; blocking and reversing decide.
+            </p>
+          }
         }
       }
     </rk-section>

@@ -54,7 +54,8 @@ import { INTEL, crumb, related, relatedRows, riRoute, riTrail, type RiRelated } 
 import { relationGroups } from '../../model/ri-memory';
 import { riState } from '../../model/ri-states';
 import { capText } from '../../model/ri-url';
-import { evidenceCounts, numbersText, priorityText } from '../../model/ri-view-memory';
+import { numbersText, priorityText } from '../../model/ri-view-memory';
+import { countOf, type FindingTotals, type RiPage } from '../../types/ri-totals.types';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
 import type {
@@ -642,7 +643,7 @@ export class RiQuestionDetailPageComponent implements OnInit {
   readonly canReview = computed(() => this.auth.hasPermission('intel.review'));
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
-  readonly findings = signal<PanelState<PagedData<ResearchFindingSummary>>>(IDLE);
+  readonly findings = signal<PanelState<RiPage<ResearchFindingSummary, FindingTotals>>>(IDLE);
   /** Defence in depth (FR-26): a sealed finding renders only for intel.admin (the engine already removed it otherwise). */
   readonly findingRows = computed(() =>
     visibleToViewer(this.findings().data?.data ?? [], this.isAdmin(), (f) => !!f.sealedForEvaluation),
@@ -720,20 +721,21 @@ export class RiQuestionDetailPageComponent implements OnInit {
   readonly kpis = computed<RkKpi[]>(() => {
     const x = this.question();
     if (!x) return [];
-    const rows = this.findingRows();
-    const e = evidenceCounts(rows);
+    // Engine gaps/ri: per evidence state over EVERY finding of the question visible to you (the engine's totals).
+    const t = this.findings().data?.totals ?? null;
+    const n = (st: string) => (t ? countOf(t.byEvidenceState, st) : null);
     const inv = this.investigations().data?.data ?? [];
     const open = inv.filter((i) => !i.closedAtUtc && i.stage !== 'Closed' && i.stage !== 'Stopped').length;
-    const of = `of the ${rows.length} shown`;
+    const of = t ? 'visible to you, all pages' : 'not counted by the engine';
     return [
       { label: 'Findings', value: x.findingCount, caption: 'recorded on this question' },
-      { label: 'Supported', value: this.findings().data ? e.supported : null, caption: of },
-      { label: 'Rejected', value: this.findings().data ? e.rejected : null, caption: `${of} — a result, not an error` },
+      { label: 'Supported', value: n('SupportedInScope'), caption: of },
+      { label: 'Rejected', value: n('RejectedInScope'), caption: `${of} — a result, not an error` },
       {
         label: 'Inconclusive',
-        value: this.findings().data ? e.inconclusive : null,
+        value: n('Inconclusive'),
         caption: of,
-        tone: e.inconclusive > 0 ? 'warn' : undefined,
+        tone: (n('Inconclusive') ?? 0) > 0 ? 'warn' : undefined,
       },
       {
         label: 'Investigations',

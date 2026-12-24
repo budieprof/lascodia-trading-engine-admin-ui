@@ -153,7 +153,7 @@ describe('event streams', () => {
   it('each area maps its own kinds; the RI sealing event (neutral) refreshes every RI view', () => {
     expect(
       riViewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' }),
-    ).toHaveLength(15);
+    ).toHaveLength(16);
     expect(riViewsOf({ kind: 'benchmark.completed', subjectType: 'benchmarkRun' })).toEqual([
       'judgment',
       'design',

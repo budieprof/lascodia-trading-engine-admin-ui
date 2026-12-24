@@ -24,6 +24,17 @@ describe('EiStatusPageComponent', () => {
     s = null;
   });
 
+  it('the backlog age is the engine\'s (to its read time), never the console clock', async () => {
+    s = setupPi(EiStatusPageComponent, { permissions: ['smx.read'] });
+    s.http.expectOne(`${EI_URL}/status`).flush(
+      ok(eiStatus({ outboxOldestPendingAtUtc: '2026-12-21T08:57:00Z', outboxBacklogAgeSeconds: 180, atUtc: '2026-12-21T09:00:00Z' })),
+    );
+    await s.render();
+    const b = s.q('ei-st-backlog')!.textContent!;
+    expect(b).toContain('oldest waiting 3 min 00 s');
+    expect(b).not.toContain('age not sent');
+  });
+
   it('switches, capture, backlog (parked called out), limitations; the pass disabled without smx.admin', async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read'] });
     expect(s.q('rk-skeleton-facts')).not.toBeNull();

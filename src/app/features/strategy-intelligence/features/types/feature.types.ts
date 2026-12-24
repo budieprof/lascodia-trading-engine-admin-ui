@@ -43,8 +43,12 @@ export interface FeatureCatalogEntrySummary {
   servingParity: FeatureServingParity | string;
   symbol: string | null;
   timeframe: string | null;
-  /** From the novelty document; 0 when not scanned yet. */
+  /** From the novelty document; 0 both for "none found" and "not scanned" — read `equivalentsState` / `equivalentsKnown`. */
   equivalents: number;
+  /** UX gaps 2026-12-23: `scanned` (the count is a count) | `notScanned` (nothing is known). Absent on an older engine. */
+  equivalentsState?: 'scanned' | 'notScanned' | string;
+  /** The count when scanned; null when not scanned. */
+  equivalentsKnown?: number | null;
   /** Null = unknown (vector slots: the search predates the ledger). */
   searchTrials: number | null;
   trialFamily: string | null;
@@ -78,6 +82,14 @@ export interface FeatureCatalogEntry {
   operational: FeatureOperationalRecord[];
   equivalences: FeatureEquivalence[];
   evaluations: FeatureEvaluation[];
+  /** UX gaps 2026-12-23: the current entry of `counterpartFeatureKey` the caller may see (null = not catalogued, or hidden). */
+  counterpartEntryId?: number | null;
+  /** The current entry of `implementationFeatureKey` the caller may see (null = not catalogued, or hidden). */
+  implementationEntryId?: number | null;
+  /** The Studio study / frozen revision this version was read from (Studio features only). */
+  researchStudyId?: number | null;
+  researchStudyRevisionId?: number | null;
+  researchStudyRevisionNumber?: number | null;
 }
 
 /** `FeatureOperationalRecordDto` (append-only). */
@@ -158,6 +170,19 @@ export interface FeatureCatalogueStatus {
   renamedEquivalences: number;
   evaluationsQueued: number;
   dataLimits: string[];
+  /** UX gaps 2026-12-23 (backlog age): the oldest queued or running evaluation's request time (null = none waiting). */
+  evaluationsOldestQueuedAtUtc?: string | null;
+  /** Its age in whole seconds at `atUtc` (null = none waiting). */
+  evaluationsBacklogAgeSeconds?: number | null;
+  /** The instant the engine read the status (the age is measured to it). */
+  atUtc?: string;
+}
+
+/** UX gaps 2026-12-23: `evaluations/list` totals over the filtered set (never the page); `byStatus` before the status filter. */
+export interface FeatureEvaluationTotals {
+  total: number;
+  byStatus: Record<string, number>;
+  byVerdict: Record<string, number>;
 }
 
 // ── payload documents (read defensively) ──

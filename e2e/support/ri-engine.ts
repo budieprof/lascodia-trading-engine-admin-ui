@@ -101,6 +101,68 @@ export const ok = <T>(data: T, message = 'Successful') => ({
   responseCode: '00',
 });
 
+/** Engine gaps/ri: every RI list carries `totals` over the whole filtered set; the mocks count the rows they return. */
+const TOTALS_AT = '2026-12-16T12:00:00Z';
+const countBy = <T>(rows: readonly T[], key: (r: T) => unknown): Record<string, number> =>
+  rows.reduce<Record<string, number>>((acc, r) => {
+    const k = String(key(r));
+    acc[k] = (acc[k] ?? 0) + 1;
+    return acc;
+  }, {});
+type Row = any;
+const withTotals = <P extends object>(page: P, totals: object) => ({
+  ...page,
+  totals: { ...totals, computedAtUtc: TOTALS_AT },
+});
+const findingTotals = (rows: Row[]) => ({
+  total: rows.length,
+  byEvidenceState: countBy(rows, (r) => r.evidenceState),
+  flagged: rows.filter((r) => r.dependencyStatus === 'Flagged').length,
+  verifiedNumbers: rows.reduce((n, r) => n + (r.verifiedNumbers ?? 0), 0),
+  suppressedNumbers: rows.reduce((n, r) => n + (r.suppressedNumbers ?? 0), 0),
+});
+const agentRunTotals = (rows: Row[]) => ({
+  total: rows.length,
+  byStatus: countBy(rows, (r) => r.status),
+  live: rows.filter((r) => r.status === 'Running').length,
+  tokensIn: rows.reduce((n, r) => n + (r.tokensIn ?? 0), 0),
+  tokensOut: rows.reduce((n, r) => n + (r.tokensOut ?? 0), 0),
+  computeSeconds: rows.reduce((n, r) => n + (r.computeSeconds ?? 0), 0),
+});
+const agentActionTotals = (rows: Row[]) => ({
+  total: rows.length,
+  byDecision: countBy(rows, (r) => r.decision),
+  refused: rows.filter((r) => String(r.decision).startsWith('Refused')).length,
+});
+const methodDecisionTotals = (rows: Row[]) => ({
+  total: rows.length,
+  byRole: countBy(rows, (r) => r.role),
+  byKind: countBy(rows, (r) => r.kind),
+  exploration: rows.filter((r) => r.exploration === true).length,
+  digestInvalid: 0,
+});
+const boundaryCheckTotals = (rows: Row[]) => ({
+  total: rows.length,
+  byBoundary: countBy(rows, (r) => r.boundary),
+  byOutcome: countBy(rows, (r) => r.outcome),
+  byStopCheck: countBy(
+    rows.filter((r) => r.stopCheck != null),
+    (r) => r.stopCheck,
+  ),
+});
+const decisionSummaryTotals = (rows: Row[]) => ({
+  total: rows.length,
+  subjects: new Set(rows.map((r) => r.subjectKey)).size,
+  current: rows.filter((r) => r.isCurrent).length,
+  recomputedLast7Days: rows.length,
+  currentWithNextAction: rows.filter((r) => r.isCurrent && r.nextAction).length,
+});
+const criticPassTotals = (rows: Row[]) => ({
+  total: rows.length,
+  byStatus: countBy(rows, (r) => r.status),
+  byPass: countBy(rows, (r) => r.pass),
+});
+
 export interface Call {
   method: string;
   path: string;
@@ -140,6 +202,24 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     switch (path) {
       case '/policy':
         return { json: ok(riPolicy()) };
+      case '/run-state':
+        // Engine gaps/ri: the shell's run-state row (running, nothing halted).
+        return {
+          json: ok({
+            platformAgentsEnabled: true,
+            globalPaused: false,
+            enabled: true,
+            paused: false,
+            pausedReason: null,
+            deploymentHalted: false,
+            deploymentHaltedReason: null,
+            deploymentHaltedBy: null,
+            deploymentHaltedAtUtc: null,
+            activeRuns: 0,
+            policyVersion: 1,
+            computedAtUtc: '2026-12-16T12:00:00Z',
+          }),
+        };
       case '/admin/status':
         return { json: ok(riStatus()) };
       case '/briefings/latest':
@@ -161,7 +241,13 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
       case '/investigations/list':
         return { json: ok(paged([riInvestigation()])) };
       case '/programmes/list':
-        return { json: ok(paged([riProgramme()])) };
+        // Engine gaps/ri: list totals over the whole filtered set.
+        return {
+          json: ok({
+            ...paged([riProgramme()]),
+            totals: { total: 1, byStatus: { Active: 1 }, computedAtUtc: '2026-12-16T12:00:00Z' },
+          }),
+        };
       case '/programme-definitions':
         return {
           json: ok([
@@ -177,7 +263,19 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
           ]),
         };
       case '/mandates/list':
-        return { json: ok(paged([riMandate()])) };
+        return {
+          json: ok({
+            ...paged([riMandate()]),
+            totals: {
+              total: 1,
+              byStatus: { Active: 1 },
+              activeNearBudget: 1,
+              activeExpiringWithin7Days: 0,
+              nearBudgetShare: 0.8,
+              computedAtUtc: '2026-12-16T12:00:00Z',
+            },
+          }),
+        };
       case '/agent-identities':
         return { json: ok([riIdentity()]) };
       case '/agent-roles':
@@ -202,36 +300,27 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
             riAutonomyChange({ id: 6, kind: 'Demoted', fromLevel: 'L4', toLevel: 'L3' }),
           ]),
         };
-      case '/agent-runs/list':
-        return {
-          json: ok(
-            paged([
-              riRun(),
-              riRun({ id: 78, status: 'Completed', endedAtUtc: '2026-12-16T09:00:00Z' }),
-            ]),
-          ),
-        };
-      case '/agent-actions/list':
-        return {
-          json: ok(
-            paged(
-              [
-                riAction(),
-                riAction({
-                  id: 3002,
-                  callIndex: 1,
-                  tool: 'studio.run.submit',
-                  riskClass: 'Execute',
-                  decision: 'RefusedFreshness',
-                  reason: 'freshness.spent: 2024-02 is Spent for direction:intraday.',
-                }),
-              ],
-              2,
-              1,
-              50,
-            ),
-          ),
-        };
+      case '/agent-runs/list': {
+        const rows = [
+          riRun(),
+          riRun({ id: 78, status: 'Completed', endedAtUtc: '2026-12-16T09:00:00Z' }),
+        ];
+        return { json: ok(withTotals(paged(rows), agentRunTotals(rows))) };
+      }
+      case '/agent-actions/list': {
+        const rows = [
+          riAction(),
+          riAction({
+            id: 3002,
+            callIndex: 1,
+            tool: 'studio.run.submit',
+            riskClass: 'Execute',
+            decision: 'RefusedFreshness',
+            reason: 'freshness.spent: 2024-02 is Spent for direction:intraday.',
+          }),
+        ];
+        return { json: ok(withTotals(paged(rows, 2, 1, 50), agentActionTotals(rows))) };
+      }
       case '/performance':
         return {
           json: ok([
@@ -248,17 +337,28 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
         return { json: ok(paged([])) };
       case '/findings/list':
         return query.get('flagged') === 'true'
-          ? { json: ok(paged([riFindingSummary({ id: 102, dependencyStatus: 'Flagged' })])) }
-          : {
-              json: ok(
-                paged([
-                  riFindingSummary(),
-                  riFindingSummary({ id: 102, evidenceState: 'Inconclusive' }),
-                ]),
-              ),
-            };
+          ? (() => {
+              const rows = [riFindingSummary({ id: 102, dependencyStatus: 'Flagged' })];
+              return { json: ok(withTotals(paged(rows), findingTotals(rows))) };
+            })()
+          : (() => {
+              const rows = [
+                riFindingSummary(),
+                riFindingSummary({ id: 102, evidenceState: 'Inconclusive' }),
+              ];
+              return { json: ok(withTotals(paged(rows), findingTotals(rows))) };
+            })();
       case '/questions/list':
-        return { json: ok(paged([riQuestionSummary()])) };
+        return {
+          json: ok({
+            ...paged([riQuestionSummary()]),
+            totals: {
+              total: 1,
+              byStatus: { Investigating: 1 },
+              computedAtUtc: '2026-12-16T12:00:00Z',
+            },
+          }),
+        };
       case '/search':
         return { json: ok(riSearch({ query: query.get('q') ?? '' })) };
       case '/links':
@@ -276,7 +376,17 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
       case '/accountability/list':
         return { json: ok(paged([riAccountability()], 1, 1, 50)) };
       case '/imports/list':
-        return { json: ok(paged([riImport()])) };
+        return {
+          json: ok({
+            ...paged([riImport()]),
+            totals: {
+              total: 1,
+              byStatus: { Proposed: 1 },
+              injectionSuspected: 1,
+              computedAtUtc: '2026-12-16T12:00:00Z',
+            },
+          }),
+        };
     }
     let m = /^\/mandates\/(\d+)$/.exec(path);
     if (m) return { json: ok(riMandate({ id: Number(m[1]) })) };
@@ -344,7 +454,38 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
       return { json: ok(riHandoff({ id: Number(m[1]), accountability: [riAccountability()] })) };
     m = /^\/briefings\/(\d+)$/.exec(path);
     if (m) return { json: ok(riBriefing({ id: Number(m[1]) })) };
-    if (path === '/proposals/list') return { json: ok(paged([riAgentProposal()])) };
+    if (path === '/proposals/list')
+      return {
+        json: ok({
+          ...paged([riAgentProposal()]),
+          totals: {
+            total: 1,
+            byStatus: { Proposed: 1 },
+            failedOrQuarantined: 0,
+            expiringWithin24Hours: 0,
+            computedAtUtc: '2026-12-16T12:00:00Z',
+          },
+        }),
+      };
+    m = /^\/proposals\/(\d+)$/.exec(path);
+    if (m)
+      return Number(m[1]) === riAgentProposal().id
+        ? { json: ok(riAgentProposal()) }
+        : {
+            json: { status: false, data: null, message: 'Proposal not found', responseCode: '-14' },
+          };
+    m = /^\/imports\/(\d+)$/.exec(path);
+    if (m)
+      return Number(m[1]) === riImport().id
+        ? { json: ok(riImport()) }
+        : {
+            json: {
+              status: false,
+              data: null,
+              message: 'Import candidate not found.',
+              responseCode: '-14',
+            },
+          };
     if (path === '/dependents') return { json: ok(riDependents()) };
     if (path === '/director/forecast-history')
       return { json: ok(paged([riForecastRecord()], 1, 1, 50)) };
@@ -370,15 +511,13 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (m) return { json: ok(paged([riEvaluation()])) };
     m = /^\/method-learning\/comparisons\/(\d+)$/.exec(path);
     if (m) return { json: ok(riComparison()) };
-    if (path === '/method-learning/decisions/list')
-      return {
-        json: ok(
-          paged([
-            riMethodDecision(),
-            riMethodDecision({ id: 302, kind: 'Deferred', arm: null, assignmentProbability: null }),
-          ]),
-        ),
-      };
+    if (path === '/method-learning/decisions/list') {
+      const rows = [
+        riMethodDecision(),
+        riMethodDecision({ id: 302, kind: 'Deferred', arm: null, assignmentProbability: null }),
+      ];
+      return { json: ok(withTotals(paged(rows), methodDecisionTotals(rows))) };
+    }
     m = /^\/method-learning\/decisions\/(\d+)$/.exec(path);
     if (m) return { json: ok(riMethodDecisionDetail()) };
     if (path === '/boundary-checks/list') {
@@ -400,7 +539,7 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
       const q = query.get('questionId');
       if (q) rows = rows.filter((r) => r.questionId === Number(q));
       if (b) rows = rows.filter((r) => String(r.boundary).toLowerCase() === b.toLowerCase());
-      return { json: ok(paged(rows)) };
+      return { json: ok(withTotals(paged(rows), boundaryCheckTotals(rows))) };
     }
     m = /^\/boundary-checks\/(\d+)$/.exec(path);
     if (m)
@@ -410,7 +549,22 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
         ),
       };
     // RI-10 stops, decision summaries and the timeline.
-    if (path === '/stops/list') return { json: ok(paged([riStopSummary(), riOperationalStop()])) };
+    if (path === '/stops/list')
+      return {
+        json: ok({
+          ...paged([riStopSummary(), riOperationalStop()]),
+          totals: {
+            total: 2,
+            byStatus: { Active: 2, Reopened: 0, Superseded: 0, Invalidated: 0 },
+            bySituation: {},
+            byAction: { Waiting: 1 },
+            operational: 1,
+            scientific: 1,
+            awaitingAuthority: 0,
+            computedAtUtc: '2026-12-16T12:00:00Z',
+          },
+        }),
+      };
     if (path === '/stops/table') return { json: ok(riStopTable()) };
     if (path === '/stops/t14/readiness') return { json: ok(riT14Readiness()) };
     if (path === '/stop-benchmark/suite') return { json: ok(riStopSuite()) };
@@ -427,25 +581,22 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
             : riStop(),
         ),
       };
-    if (path === '/decision-summaries/list')
-      return {
-        json: ok(
-          paged(
-            query.get('currentOnly') === 'false'
-              ? [
-                  riDecisionSummary(),
-                  riDecisionSummary({
-                    id: 30,
-                    version: 1,
-                    isCurrent: false,
-                    decision: 'Adopt compression',
-                    supersedesSummaryId: null,
-                  }),
-                ]
-              : [riDecisionSummary()],
-          ),
-        ),
-      };
+    if (path === '/decision-summaries/list') {
+      const rows =
+        query.get('currentOnly') === 'false'
+          ? [
+              riDecisionSummary(),
+              riDecisionSummary({
+                id: 30,
+                version: 1,
+                isCurrent: false,
+                decision: 'Adopt compression',
+                supersedesSummaryId: null,
+              }),
+            ]
+          : [riDecisionSummary()];
+      return { json: ok(withTotals(paged(rows), decisionSummaryTotals(rows))) };
+    }
     m = /^\/investigations\/(\d+)\/timeline$/.exec(path);
     if (m)
       return {
@@ -460,7 +611,13 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
               },
       };
     // RI-9 design records, Critic passes, resolutions and the design / critic suites.
-    if (path === '/designs/list') return { json: ok(paged([riDesignSummary()])) };
+    if (path === '/designs/list')
+      return {
+        json: ok({
+          ...paged([riDesignSummary()]),
+          totals: { total: 1, byStatus: { Frozen: 1 }, computedAtUtc: '2026-12-16T12:00:00Z' },
+        }),
+      };
     // The objection register (b7b089312): investigation 21's, any other id is hidden or missing (-14).
     m = /^\/investigations\/(\d+)\/objections$/.exec(path);
     if (m)
@@ -480,14 +637,27 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (path === '/critic-passes/list') {
       const want = query.get('pass');
       const all = [riBlindPass(), riChallengePass()];
-      return { json: ok(paged(want ? all.filter((p) => p.pass === want) : all)) };
+      const rows = want ? all.filter((p) => p.pass === want) : all;
+      return { json: ok(withTotals(paged(rows), criticPassTotals(rows))) };
     }
     m = /^\/critic-passes\/(\d+)$/.exec(path);
     if (m)
       return {
         json: ok(Number(m[1]) === 51 ? riBlindPass() : riChallengePass({ id: Number(m[1]) })),
       };
-    if (path === '/critic-resolutions/list') return { json: ok(paged([riResolution()])) };
+    if (path === '/critic-resolutions/list')
+      return {
+        json: ok({
+          ...paged([riResolution()]),
+          totals: {
+            total: 1,
+            byDisposition: { Withheld: 1 },
+            blocking: 1,
+            unresolvedReversing: 1,
+            computedAtUtc: '2026-12-16T12:00:00Z',
+          },
+        }),
+      };
     m = /^\/critic-resolutions\/(\d+)$/.exec(path);
     if (m) return { json: ok(riResolution({ id: Number(m[1]) })) };
     if (path === '/design-benchmark/suites')

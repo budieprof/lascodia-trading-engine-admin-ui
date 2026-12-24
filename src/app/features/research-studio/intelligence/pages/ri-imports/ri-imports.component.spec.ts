@@ -121,6 +121,36 @@ describe('RiImportsPageComponent (import review queue)', () => {
     expect(q('rs-panel-notFound')!.textContent).toContain('Hidden from you or does not exist');
   });
 
+  it('KPIs come from the engine totals over every matching candidate (gaps/ri)', async () => {
+    setup('intel.read');
+    http.expectOne(isList).flush(
+      ok({
+        ...paged([riImport()], 140),
+        totals: {
+          total: 140,
+          byStatus: { Proposed: 12, Accepted: 100, Ambiguous: 7, Rejected: 15, Edited: 6 },
+          injectionSuspected: 4,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
+    await render();
+    expect(q('ri-imports-kpi-injection')!.textContent).toContain('4');
+    expect(el.textContent).toContain('matching the filter, all pages');
+    expect(el.textContent).not.toContain('on this page');
+  });
+
+  it('?candidate= not on the page is read by id and shown first; -14 reads hidden or missing', async () => {
+    setup('intel.read');
+    fixture.componentInstance.candidateId.set(77);
+    fixture.componentInstance.load();
+    for (const r of http.match(isList)) r.flush(ok(paged([riImport()])));
+    await render();
+    http.expectOne(`${RI_URL}/imports/77`).flush(ok({ ...riImport(), id: 77 }));
+    await render();
+    expect(q('ri-imports-item-77')).not.toBeNull();
+  });
+
   it('the status filter is sent', async () => {
     setup('intel.read');
     http.expectOne(isList).flush(ok(paged([riImport()])));

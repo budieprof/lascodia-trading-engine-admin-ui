@@ -39,7 +39,9 @@ import {
 import { piRoute, tradingRoute } from '../../model/pi-routes';
 import { isVersionConflict, typedBlocked, typedWordProblems, utc } from '../../model/pi-logic';
 import { PiAccountContext } from '../../services/pi-account-context';
+import { conflictText, isConflict } from '../../model/pi-guard';
 import { PiActivityService } from '../../services/pi-activity.service';
+import { idempotencyKey } from '../../services/pi-author-api.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
 import type { PortfolioAllocation } from '../../types/pi-govern.types';
 
@@ -366,6 +368,8 @@ export class PiAllocationPageComponent implements OnInit {
   readonly bar = multiplierBar;
   readonly na = withUnavailableText;
   readonly alloc = computed(() => (this.state().status === 'ready' ? this.state().data : null));
+  /** The allocation's version as read (the revert's `expectedVersion`), or null before a read. */
+  readonly allocationVersion = (): number | null => this.alloc()?.version ?? null;
   readonly members = computed(() => membersOf(this.alloc()?.members));
   readonly reverting = signal(false);
   readonly busy = signal(false);
@@ -497,9 +501,16 @@ export class PiAllocationPageComponent implements OnInit {
     });
   }
 
+  /** One idempotency key per opening of the confirmation; a retry of the same confirmation reuses it (contract §13). */
+  private revertKey: string | null = null;
+  /** The allocation's `version` as read when the confirmation opened (`expectedVersion`). */
+  private revertVersion: number | null = null;
+
   openRevert(): void {
     this.typed.set('');
     this.error.set(null);
+    this.revertKey = idempotencyKey('console:pi:revert');
+    this.revertVersion = this.allocationVersion();
     this.reverting.set(true);
   }
 
@@ -508,37 +519,45 @@ export class PiAllocationPageComponent implements OnInit {
     if (id === null || this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.api.revertAllocation(id, { reason }).subscribe({
-      next: (r) => {
-        this.busy.set(false);
-        if (r?.status) {
-          this.reverting.set(false);
-          this.notice.set({
-            tone: 'warn',
-            text: `${r.message || 'Revert queued.'} (application #${r.data})`,
-          });
-          this.load(true);
-        } else if (isVersionConflict(r?.responseCode)) {
-          this.reverting.set(false);
-          this.notice.set({
-            tone: 'warn',
-            text: `${r?.message ?? 'Nothing is in effect.'} The allocation was reloaded.`,
-          });
-          this.load();
-        } else if (r?.responseCode === '-202-approval') {
-          this.reverting.set(false);
-          this.notice.set({
-            tone: 'warn',
-            text: r.message || 'Sent for approval: a second person must approve it.',
-          });
-        } else {
-          this.error.set(r?.message || 'The engine refused the revert.');
-        }
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.error.set(writeFailure(e, 'The engine refused the revert.').message);
-      },
-    });
+    this.revertKey ??= idempotencyKey('console:pi:revert');
+    const expectedVersion = this.revertVersion ?? this.allocationVersion();
+    this.api
+      .revertAllocation(id, {
+        reason,
+        idempotencyKey: this.revertKey,
+        ...(expectedVersion === null ? {} : { expectedVersion }),
+      })
+      .subscribe({
+        next: (r) => {
+          this.busy.set(false);
+          if (r?.status) {
+            this.reverting.set(false);
+            this.notice.set({
+              tone: 'warn',
+              text: `${r.message || 'Revert queued.'} (application #${r.data})`,
+            });
+            this.load(true);
+          } else if (isVersionConflict(r?.responseCode)) {
+            // Stale or nothing in effect any more: stays in the dialog (kit keepOpen + error); the page re-reads quietly.
+            this.error.set(conflictText(r));
+            this.load(true);
+          } else if (r?.responseCode === '-202-approval') {
+            this.reverting.set(false);
+            this.notice.set({
+              tone: 'warn',
+              text: r.message || 'Sent for approval: a second person must approve it.',
+            });
+          } else {
+            this.error.set(r?.message || 'The engine refused the revert.');
+          }
+        },
+        error: (e) => {
+          this.busy.set(false);
+          if (isConflict(e)) {
+            this.error.set(conflictText(e));
+            this.load(true);
+          } else this.error.set(writeFailure(e, 'The engine refused the revert.').message);
+        },
+      });
   }
 }

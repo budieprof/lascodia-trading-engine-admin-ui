@@ -77,13 +77,28 @@ test('classifier versions: "6 of 50" and the confusion Table toggle; detector er
   await expect(page.getByTestId('mi-confusion-pairs')).toBeVisible();
   await open(page, '/classifiers/errors?version=' + encodeURIComponent('Configurable/3#a1b2c3d4'));
   await expect(page.getByTestId('mi-err-realised-73')).toContainText('unscorable');
+  // Gap G3: "used by" opens exactly that classification's records.
+  await page.getByTestId('mi-err-used-by-71').click();
+  await expect(page).toHaveURL(/\/records\?classificationKey=/);
+  await expect(page.locator('main')).not.toContainText('near this classification');
 });
 
-test('declines: DetectorError is not red; the detail shows every count', async ({ page }) => {
-  await mockMarketEngine(page);
+test('declines: DetectorError is not red; engine totals and names; as-of sent; the detail shows every count', async ({ page }) => {
+  const engine = await mockMarketEngine(page);
   await open(page, '/declines');
   await expect(page.getByTestId('mi-dec-diag-3')).toContainText('The detector, not the strategy');
   await expect(page.getByTestId('mi-dec-table').locator('.t-bad')).toHaveCount(0);
+  // The KPI test id is on the figure (kit contract); its caption is in the tile.
+  await expect(page.getByTestId('mi-dec-kpi-detector').locator('xpath=ancestor::li[1]')).toContainText('of 5 flags');
+  await expect(page.getByTestId('mi-dec-strategy-3')).toContainText('EURUSD breakout (#42)');
+  await expect(page.getByTestId('mi-dec-strategy-4')).toContainText('name withheld');
+  await expect(page.locator('main')).not.toContainText('on this page');
+  await page.getByTestId('mi-asof-input').fill('2026-12-01T00:00');
+  await page.getByTestId('mi-asof-apply').click();
+  await expect(page.getByTestId('mi-asof-active')).toContainText('Viewing as known at');
+  expect(miSent(engine, 'GET', '/decline-flags/list').some((c) => c.query.get('asOf') === '2026-12-01T00:00:00.000Z')).toBe(true);
+  expect(miSent(engine, 'GET', '/decline-flags/totals').some((c) => c.query.get('asOf') === '2026-12-01T00:00:00.000Z')).toBe(true);
+  await open(page, '/declines');
   await page.getByTestId('mi-dec-link-3').click();
   await expect(page.getByTestId('mi-decline-count-trades')).toContainText('64');
   await expect(page.getByTestId('mi-decline-count-rate')).toContainText('of 58 scorable');
@@ -95,10 +110,13 @@ test('comparisons: a queued row polls to completed; the detail interval, no-inte
   await open(page, '/comparisons');
   await expect(page.getByTestId('mi-cmp-status-5')).toContainText('Queued');
   await expect(page.getByTestId('mi-cmp-status-5')).toContainText('Completed', { timeout: 15_000 });
-  await expect(page.getByTestId('mi-cmp-poll')).toContainText('Read at');
-  const reads = miSent(engine, 'GET', '/regime-comparisons/list').length;
-  await page.waitForTimeout(11_000);
-  expect(miSent(engine, 'GET', '/regime-comparisons/list').length).toBe(reads);
+  // The 10 s queued/running poll stops; the page then follows smxMarketActivity (gap G1). This mocked engine has no
+  // hub, so later re-reads are MarketActivityService's hub-down fallback — live, only pushes and the 60 s safety poll
+  // remain (market-activity.service.spec.ts).
+  await expect(page.getByTestId('mi-cmp-poll')).toContainText('re-read on every market change');
+  expect(miSent(engine, 'GET', '/regime-comparisons/list').length).toBeGreaterThanOrEqual(2);
+  await expect(page.getByTestId('mi-cmp-currency-4')).toContainText('USD');
+  await expect(page.locator('main')).not.toContainText('the list does not send it');
   await open(page, '/comparisons/4');
   await expect(page.getByTestId('mi-comparison-kpi-diff')).toContainText('+412.50');
   await expect(page.getByTestId('mi-comparison-episode-table').locator('tbody tr')).toHaveCount(4);
@@ -107,7 +125,7 @@ test('comparisons: a queued row polls to completed; the detail interval, no-inte
   await expect(page.getByTestId('mi-comparison-no-interval')).toContainText('No interval');
 });
 
-test('queue: off → disabled before submit; on → one POST, then the comparison page', async ({ page }) => {
+test('queue: off → disabled before submit; on → one POST with an idempotency key, then the comparison page', async ({ page }) => {
   const engine = await mockMarketEngine(page, { enabled: false });
   await open(page, '/comparisons/new');
   await expect(page.getByTestId('mi-queue-off')).toContainText('Switched off by an operator');
@@ -121,7 +139,22 @@ test('queue: off → disabled before submit; on → one POST, then the compariso
   await page.getByTestId('mi-queue-submit').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Queue it' }).click();
   await expect(page).toHaveURL(/\/comparisons\/41$/);
-  expect(miSent(engine, 'POST', '/regime-comparisons')).toHaveLength(1);
+  const posts = miSent(engine, 'POST', '/regime-comparisons');
+  expect(posts).toHaveLength(1);
+  expect((posts[0].body as { idempotencyKey?: string }).idempotencyKey).toMatch(/^mi-queue:/);
+});
+
+test('queue: the switch going off after the status read answers HTTP 503 -503 and reads as switched off (gap G5)', async ({ page }) => {
+  const engine = await mockMarketEngine(page);
+  await open(page, '/comparisons/new');
+  await page.getByTestId('mi-queue-account').fill('7');
+  await page.getByTestId('mi-queue-from').fill('2026-12-01T00:00');
+  await page.getByTestId('mi-queue-to').fill('2026-12-21T00:00');
+  engine.enabled = false;
+  await page.getByTestId('mi-queue-submit').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Queue it' }).click();
+  await expect(page.getByTestId('mi-queue-failure')).toContainText('Smx:MarketIntelligence:Enabled');
+  await expect(page.getByTestId('mi-queue-failure')).not.toContainText('You do not have access');
 });
 
 test('smx.read without smx.manage: no queue and no add-view; the queue route is refused', async ({ page }) => {

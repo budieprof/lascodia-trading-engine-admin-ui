@@ -23,8 +23,12 @@ import type {
   AccountTimelineView,
   OpportunityStage,
   PiPauseRequest,
+  PortfolioAccountSummaryDto,
+  PortfolioIntelligencePauseStatusDto,
   PortfolioIntelligenceStatusDto,
+  PortfolioListPage,
   PortfolioStatisticDto,
+  StatisticListQuery,
   UpdateAccountObjectiveRequest,
 } from '../types/pi.types';
 
@@ -133,6 +137,43 @@ export class PiApiService {
     return this.api.get(`${PI_BASE}/statistics/${id}`, SILENT);
   }
 
+  /**
+   * Statistics of an account and / or a comparison (`GET statistics/list`, portfolio.read; contract §3), newest
+   * `computedAtUtc` first — what the Accounts page, the comparison page and the statistic page's "compare with" list.
+   */
+  statistics(q: StatisticListQuery): Observable<ResponseData<PortfolioListPage<PortfolioStatisticDto>>> {
+    return this.api.get(
+      `${PI_BASE}/statistics/list` +
+        piQuery({
+          accountId: q.accountId,
+          comparisonId: q.comparisonId,
+          name: q.name,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
+  }
+
+  /** Every account as PI knows it (`GET accounts/summary`, portfolio.read — no accounts.read needed; contract §2). */
+  accountsSummary(
+    q: { currentPage?: number; itemCountPerPage?: number } = {},
+  ): Observable<ResponseData<PortfolioListPage<PortfolioAccountSummaryDto>>> {
+    return this.api.get(
+      `${PI_BASE}/accounts/summary` +
+        piQuery({ currentPage: q.currentPage, itemCountPerPage: q.itemCountPerPage }),
+      SILENT,
+    );
+  }
+
+  /**
+   * The effective pause for the shell banner (`GET pause-status`, portfolio.read; contract §1). An older engine without
+   * the route answers a plain 404 — the banner then shows nothing.
+   */
+  pauseStatus(): Observable<ResponseData<PortfolioIntelligencePauseStatusDto>> {
+    return this.api.get(`${PI_BASE}/pause-status`, SILENT);
+  }
+
   status(): Observable<ResponseData<PortfolioIntelligenceStatusDto>> {
     return this.api.get(`${PI_BASE}/admin/status`, SILENT);
   }
@@ -160,7 +201,10 @@ export class PiApiService {
 export class PiCompareApiService {
   private readonly api = inject(ApiService);
 
-  list(q: ComparisonListQuery = {}): Observable<ResponseData<PagedData<PortfolioComparisonDto>>> {
+  /** `status` may be a comma list (`Queued,Running`); `totals.byStatus` / `totals.flags.stale` count the filtered list. */
+  list(
+    q: ComparisonListQuery = {},
+  ): Observable<ResponseData<PortfolioListPage<PortfolioComparisonDto>>> {
     return this.api.get(
       `${PI_BASE}/comparisons/list` +
         piQuery({

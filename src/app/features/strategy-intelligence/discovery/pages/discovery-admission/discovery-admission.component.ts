@@ -218,6 +218,16 @@ const DQ = '/strategy-intelligence/discovery';
                     <span class="muted">none</span>
                   }
                 </li>
+                <li>
+                  <span class="k">Programme</span>
+                  @if (a.programmeId) {
+                    <a [routerLink]="[ri + '/programmes', a.programmeId]" data-testid="dq-programme-link"
+                      >programme #{{ a.programmeId }}</a
+                    >
+                  } @else {
+                    <span class="muted">{{ a.mandateId ? 'outside a programme' : 'none' }}</span>
+                  }
+                </li>
                 @if (a.investigationId) {
                   <li>
                     <span class="k">Charges</span>
@@ -232,8 +242,9 @@ const DQ = '/strategy-intelligence/discovery';
                     <span class="k">Outcome</span>
                     <a
                       [routerLink]="dq + '/outcomes'"
-                      [queryParams]="{ queue: a.queue, period: month(a.periodStartUtc), asOf: asOf }"
-                      >{{ a.queue }} outcomes of {{ month(a.periodStartUtc) }}</a
+                      [queryParams]="{ investigationId: a.investigationId, asOf: asOf }"
+                      data-testid="dq-ad-outcome"
+                      >outcome of investigation #{{ a.investigationId }}</a
                     >
                   </li>
                 }
@@ -375,6 +386,12 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
         value: a.mandateId ? `mandate #${a.mandateId}` : null,
         route: a.mandateId ? [RI + '/mandates', a.mandateId] : undefined,
         empty: 'none',
+      },
+      {
+        label: 'Programme',
+        value: a.programmeId ? `programme #${a.programmeId}` : null,
+        route: a.programmeId ? [RI + '/programmes', a.programmeId] : undefined,
+        empty: a.mandateId ? 'outside a programme' : 'none',
       },
       ...(a.wouldRefuseDispatch
         ? [{ label: 'Dispatch (Report mode)', value: a.wouldRefuseDispatch, wide: true } as RkFact]

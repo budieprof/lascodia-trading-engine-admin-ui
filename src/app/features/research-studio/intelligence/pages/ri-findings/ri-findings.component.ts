@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
 import { Permission } from '@core/auth/permissions.generated';
@@ -46,6 +45,7 @@ import { orderHits } from '../../model/ri-memory';
 import { riOptions, riState } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { matchState, numbersText, priorityText } from '../../model/ri-view-memory';
+import { countOf, type FindingTotals, type QuestionTotals, type RiPage } from '../../types/ri-totals.types';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
 import {
@@ -555,6 +555,17 @@ type Drawer = 'ask' | 'record' | null;
                         <td class="num">{{ numbers(f) }}</td>
                         <td>
                           <rk-chip [state]="riState('dependency', f.dependencyStatus)" size="sm" />
+                          @if (f.flagReason) {
+                            <div class="sub" [attr.data-testid]="'ri-findings-flag-' + f.id">
+                              {{ f.flagReason }}
+                              @if (f.flagSourceKey) {
+                                <span class="mono"> · {{ f.flagSourceKey }}</span>
+                              }
+                              @if ((f.openFlags ?? 0) > 1) {
+                                <span> · {{ f.openFlags }} open flags</span>
+                              }
+                            </div>
+                          }
                         </td>
                         <td>
                           <app-ri-ref
@@ -844,7 +855,7 @@ export class RiFindingsPageComponent implements OnInit {
   readonly flagged = signal('');
   readonly currentOnly = signal(true);
   readonly findingsPage = signal(1);
-  readonly findingsState = signal<PanelState<PagedData<ResearchFindingSummary>>>(IDLE);
+  readonly findingsState = signal<PanelState<RiPage<ResearchFindingSummary, FindingTotals>>>(IDLE);
   readonly findingsLoading = signal(false);
   readonly findingRows = computed(() =>
     visibleToViewer(
@@ -858,7 +869,7 @@ export class RiFindingsPageComponent implements OnInit {
   readonly questionStatus = signal('');
   readonly questionSearch = signal('');
   readonly questionsPage = signal(1);
-  readonly questionsState = signal<PanelState<PagedData<ResearchQuestionSummary>>>(IDLE);
+  readonly questionsState = signal<PanelState<RiPage<ResearchQuestionSummary, QuestionTotals>>>(IDLE);
   readonly questionsLoading = signal(false);
   readonly questionRows = computed(() =>
     visibleToViewer(
@@ -896,8 +907,8 @@ export class RiFindingsPageComponent implements OnInit {
   readonly kpis = computed<RkKpi[]>(() => {
     const f = this.findingsState().data;
     const q = this.questionsState().data;
-    const rows = this.findingRows();
-    const qrows = this.questionRows();
+    const ft = f?.totals ?? null;
+    const qt = q?.totals ?? null;
     const filtered = !!this.evidenceState() || !!this.flagged() || !this.currentOnly();
     const out: RkKpi[] = [
       {
@@ -908,16 +919,16 @@ export class RiFindingsPageComponent implements OnInit {
       },
       {
         label: 'Flagged',
-        value: f ? rows.filter((x) => x.dependencyStatus === 'Flagged').length : null,
-        caption: `of the ${rows.length} on this page`,
-        tone: rows.some((x) => x.dependencyStatus === 'Flagged') ? 'warn' : undefined,
+        value: ft ? ft.flagged : null,
+        caption: ft ? 'matching the filters, all pages — why is on each row' : 'not counted by the engine',
+        tone: ft?.flagged ? 'warn' : undefined,
       },
       {
         label: 'Suppressed numbers',
-        value: f ? rows.reduce((n, x) => n + x.suppressedNumbers, 0) : null,
-        caption: f
-          ? `of ${num(rows.reduce((n, x) => n + x.verifiedNumbers + x.suppressedNumbers, 0))} on this page — unverified, not evidence`
-          : undefined,
+        value: ft ? ft.suppressedNumbers : null,
+        caption: ft
+          ? `of ${num(ft.verifiedNumbers + ft.suppressedNumbers)} matching the filters — unverified, not evidence`
+          : 'not counted by the engine',
       },
       {
         label: 'Questions',
@@ -926,8 +937,8 @@ export class RiFindingsPageComponent implements OnInit {
       },
       {
         label: 'Open questions',
-        value: q ? qrows.filter((x) => x.status === 'Open').length : null,
-        caption: `of the ${qrows.length} on this page`,
+        value: qt ? countOf(qt.byStatus, 'Open') : null,
+        caption: qt ? 'matching the filters, all pages' : 'not counted by the engine',
       },
     ];
     if (this.searchState().data) {
@@ -1094,7 +1105,7 @@ export class RiFindingsPageComponent implements OnInit {
             return;
           }
           this.findingsState.set(s);
-          this.readAt.set(new Date().toISOString());
+          this.readAt.set(s.data?.totals?.computedAtUtc ?? null);
         },
         error: (e: unknown) => {
           this.findingsLoading.set(false);
@@ -1128,7 +1139,7 @@ export class RiFindingsPageComponent implements OnInit {
             return;
           }
           this.questionsState.set(s);
-          this.readAt.set(new Date().toISOString());
+          if (!this.readAt()) this.readAt.set(s.data?.totals?.computedAtUtc ?? null);
         },
         error: (e: unknown) => {
           this.questionsLoading.set(false);

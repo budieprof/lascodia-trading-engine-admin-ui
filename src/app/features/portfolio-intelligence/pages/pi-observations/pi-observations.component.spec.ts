@@ -23,6 +23,41 @@ describe('PiObservationsPageComponent', () => {
       r.flush({ status: false, data: null, message: 'no', responseCode: '-403' });
   }
 
+  it("every number with the engine's unit (money in the scope currency, shares and changes as %), sentinel notes beside it; the as-of is the engine clock", async () => {
+    s = setupPi(PiObservationsPageComponent);
+    refuseAccounts(s);
+    s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/observations`)).flush(
+      ok([
+        piObservation({
+          numbers: { netLoss: -120.5, share: 0.25, ddChange: -0.1, flagged: 1, controlDrawdownPct: -1, mystery: 3 },
+          numberUnits: {
+            netLoss: 'accountCurrency',
+            share: 'share',
+            ddChange: 'fractionChange',
+            flagged: 'flag',
+            controlDrawdownPct: 'percent',
+            mystery: 'unspecified',
+          },
+          numberNotes: { controlDrawdownPct: '−1 = no control available' },
+          currency: 'EUR',
+        }),
+      ]),
+    );
+    await s.render();
+    expect(s.q('pi-obs-page')!.textContent).toContain('as of 22 Dec 2026, 09:30 UTC');
+    s.fixture.componentInstance.select(s.fixture.componentInstance.rows()[0]);
+    await s.render();
+    const fp = 'fp-0a1b2c3d4e5f60718293';
+    const n = (k: string) => s!.q(`pi-obs-n-${fp}-${k}`)!.textContent!;
+    expect(n('netLoss')).toContain('EUR');
+    expect(n('share')).toContain('25');
+    expect(n('share')).toContain('%');
+    expect(n('ddChange')).toContain('−10');
+    expect(n('flagged')).toContain('yes');
+    expect(n('controlDrawdownPct')).toContain('no control available');
+    expect(s.q('pi-obs-units-' + fp)!.textContent).toContain('names no unit');
+  });
+
   it('a dense table with KPIs; the drawer holds evidence and fingerprint; commissioning is confirmed and reports the engine outcome', async () => {
     s = setupPi(PiObservationsPageComponent, {
       permissions: ['portfolio.read', 'portfolio.manage'],

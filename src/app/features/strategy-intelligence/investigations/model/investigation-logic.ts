@@ -242,26 +242,52 @@ export interface CheckRow {
   id: string;
   question: string;
   outcome: string;
-  /** `unit` only when the engine sends one (`{value, unit}`); a bare number has none ("unit not sent"). */
+  /**
+   * `unit` when the engine sends one: the check's `units` map beside `numbers` (engine 52637aa35, `DiagnosisCheckUnits`), or a
+   * `{value, unit}` number; a number with neither has none ("unit not sent").
+   */
   numbers: { name: string; value: number | null; unit: string | null }[];
   detail: string;
 }
 
 /** SX-4's diagnosis checks the cause rests on (detail only). */
 export function checksOf(x: Pick<StrategyInvestigation, 'checks'>): CheckRow[] {
-  return rows(x.checks).map((c) => ({
-    id: String(c['id'] ?? '—'),
-    question: String(c['question'] ?? ''),
-    outcome: String(c['outcome'] ?? ''),
-    numbers: isObj(c['numbers'])
-      ? Object.entries(c['numbers']).map(([name, v]) =>
-          isObj(v)
-            ? { name, value: num(v['value']), unit: str(v['unit']) }
-            : { name, value: num(v), unit: null },
-        )
-      : [],
-    detail: String(c['detail'] ?? ''),
-  }));
+  return rows(x.checks).map((c) => {
+    const units = isObj(c['units']) ? c['units'] : {};
+    return {
+      id: String(c['id'] ?? '—'),
+      question: String(c['question'] ?? ''),
+      outcome: String(c['outcome'] ?? ''),
+      numbers: isObj(c['numbers'])
+        ? Object.entries(c['numbers']).map(([name, v]) =>
+            isObj(v)
+              ? { name, value: num(v['value']), unit: str(v['unit']) ?? str(units[name]) }
+              : { name, value: num(v), unit: str(units[name]) },
+          )
+        : [],
+      detail: String(c['detail'] ?? ''),
+    };
+  });
+}
+
+/**
+ * A check number in words with its engine unit: a `ratio` reads as a percentage ("66.7 %"), an `id` as "#61", a count unit
+ * after the figure ("34 fills"); without a unit the bare figure (the page says "unit not sent").
+ */
+export function checkNumberText(n: { value: number | null; unit: string | null }): string {
+  if (n.value === null || !Number.isFinite(n.value)) return 'unknown';
+  switch (n.unit) {
+    case null:
+      return numberText(n.value);
+    case 'ratio':
+      return `${numberText(Math.round(n.value * 1000) / 10)} %`;
+    case 'id':
+      return `#${n.value}`;
+    case 'count':
+      return numberText(n.value);
+    default:
+      return `${numberText(n.value)} ${n.unit}`;
+  }
 }
 
 export function claimsOf(
@@ -757,8 +783,13 @@ export function refKnown(ref: string | null | undefined): boolean {
   return !!ref && refLabel(ref) !== ref;
 }
 
-/** SMX targets that read `?asOf` (subagent link contract); other areas take no as-of. */
+/**
+ * The query a ref's link carries: SMX targets that read `?asOf` (subagent link contract; other areas take no as-of), and an
+ * SX-5 route opens itself on the routes page by `?id=` (engine `GET routes/{id}`, UX gaps 2026-12-23).
+ */
 export function refQuery(ref: string | null | undefined, asOf: string | null): Record<string, string> | null {
+  const route = ref ? /^execution-route:(\d+)$/.exec(ref) : null;
+  if (route) return { id: route[1] };
   if (!asOf || !ref) return null;
   const r = refRoute(ref);
   const first = r ? String(r[0]) : '';
@@ -861,4 +892,18 @@ export function readState<T>(
 export function readFailure<T>(e: unknown, fallback: string, what: string): PanelState<T> {
   const s = failureState<T>(e, fallback);
   return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
+}
+
+/**
+ * A strategy in words from the engine's own fields (UX gaps 2026-12-23: `strategyName` / `strategySymbol` on every SX-6 read):
+ * "strategy EURUSD H1 compression (#1209, EURUSD)"; an older engine or a strategy no longer readable → "strategy #1209".
+ */
+export function strategyWords(x: {
+  strategyId: number;
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+}): string {
+  return x.strategyName
+    ? `strategy ${x.strategyName} (#${x.strategyId}${x.strategySymbol ? ', ' + x.strategySymbol : ''})`
+    : `strategy #${x.strategyId}`;
 }

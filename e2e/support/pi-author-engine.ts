@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import {
+  listPage,
   ok,
   paged,
   piComparison,
@@ -81,7 +82,15 @@ function answer(c: Call, a: AuthorEngine['author']): Reply | undefined {
   const { method, path } = c;
   const body = c.body as Record<string, unknown> | null;
   if (method === 'GET' && path === '/policies')
-    return { json: ok(paged([piPolicyListRow({ version: a.version, status: a.status })])) };
+    return {
+      json: ok(
+        listPage([piPolicyListRow({ version: a.version, status: a.status })], {
+          // contract §11: counted over the whole filtered list
+          byStatus: { Draft: a.status === 'Draft' ? 1 : 0, Frozen: a.status === 'Frozen' ? 1 : 0, Shadow: 0, Applied: 0, Retired: a.status === 'Retired' ? 1 : 0 },
+          flags: { withStaleComparisons: 0 },
+        }),
+      ),
+    };
   if (method === 'GET' && path === '/policies/41') {
     const v = c.query.get('version');
     if (v && Number(v) !== a.version)

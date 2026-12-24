@@ -187,6 +187,8 @@ export interface RegisterRow {
   lookupFailed: boolean;
   route: (string | number)[] | null;
   raisedAtUtc: string;
+  /** A critique's severity in the engine's words ("2 · Material"); null for the other sources (engine gaps/ri). */
+  severity: string | null;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -231,6 +233,8 @@ export function registerRow(e: ResearchObjectionEntry, i = 0): RegisterRow {
     lookupFailed,
     route,
     raisedAtUtc: e.raisedAtUtc,
+    severity:
+      e.severity === null || e.severity === undefined ? null : `${e.severity} · ${severityText(e.severity, e.severityLabel)}`,
   };
 }
 
@@ -314,4 +318,30 @@ export function nextDecision(
   if (register) out.push(registerVerdict(register).text);
   out.push(`The decision this investigation informs: ${investigationDecision}`);
   return out;
+}
+
+
+/**
+ * The engine's objection severity scale (`ri-objection-severity/1`, engine `Loop/ResearchObjectionSeverity`): 1 Minor, 2
+ * Material (the default), 3 Decisive. MIRRORS the engine for the Critic pass objections, whose stored JSON carries the number
+ * only; critiques and register entries carry the engine's own `severityLabel`, which always wins (`severityText`). A value
+ * outside 1..3 reads "Outside the scale" — never clamped.
+ */
+export const SEVERITY_SCALE: readonly { value: number; label: string }[] = [
+  { value: 1, label: 'Minor' },
+  { value: 2, label: 'Material' },
+  { value: 3, label: 'Decisive' },
+];
+
+export const SEVERITY_SCALE_TEXT = '1 Minor · 2 Material · 3 Decisive';
+
+export function severityWords(n: number | null | undefined): string | null {
+  if (n === null || n === undefined) return null;
+  return SEVERITY_SCALE.find((l) => l.value === n)?.label ?? 'Outside the scale';
+}
+
+/** The engine's label when sent, else the scale's words, else the number as sent. */
+export function severityText(severity: number | null | undefined, label?: string | null): string {
+  if (label) return label;
+  return severityWords(severity) ?? '—';
 }

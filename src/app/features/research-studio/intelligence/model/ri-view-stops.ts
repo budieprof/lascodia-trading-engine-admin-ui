@@ -1,15 +1,11 @@
 /**
- * View helpers for the RI-10 stopping pages (stops list, stop detail, decision summaries): KPI figures derived ONLY from
- * the rows the engine sent, per-kind guidance for the reopening-event form, and the readable subject label of a decision
+ * View helpers for the RI-10 stopping pages (stops list, stop detail, decision summaries) — KPI figures are the ENGINE's
+ * totals (gaps/ri), never counted here —, per-kind guidance for the reopening-event form, and the readable subject label of a decision
  * summary. Pure: `ri-view-stops.spec.ts` drives it.
  */
 import type { RkTone } from '@shared/components/research-kit';
 
 import type { ReopenEventDraft } from './ri-stopping';
-import type {
-  ResearchDecisionSummary,
-  ResearchStopSummary,
-} from '../types/ri-stopping.types';
 
 /** The optional event fields, in form order. */
 export type EventField =
@@ -69,25 +65,6 @@ export function fieldFilled(d: ReopenEventDraft, f: EventField): boolean {
   return String(v ?? '').trim() !== '';
 }
 
-export interface StopCounts {
-  active: number;
-  reopened: number;
-  operational: number;
-  scientific: number;
-  waiting: number;
-}
-
-/** Counts over the rows shown (never over what the engine withholds). */
-export function stopCounts(rows: readonly ResearchStopSummary[]): StopCounts {
-  return {
-    active: rows.filter((r) => r.status === 'Active').length,
-    reopened: rows.filter((r) => r.status === 'Reopened').length,
-    operational: rows.filter((r) => r.conclusion === 'NotAssessed').length,
-    scientific: rows.filter((r) => r.conclusion !== 'NotAssessed').length,
-    waiting: rows.filter((r) => r.action === 'Waiting').length,
-  };
-}
-
 /** The newest instant among the given ISO strings (null when none). */
 export function newest(isos: readonly (string | null | undefined)[]): string | null {
   let best: string | null = null;
@@ -109,20 +86,6 @@ export function subjectLabel(subjectKey: string): string {
   if (!m) return subjectKey;
   const kind = m[1].replace(/-/g, ' ');
   return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} #${m[2]}`;
-}
-
-/** Decision-summary counts over the rows shown. */
-export function summaryCounts(
-  rows: readonly ResearchDecisionSummary[],
-  now: number = Date.now(),
-): { subjects: number; current: number; recent: number; withNext: number } {
-  const week = 7 * 86_400_000;
-  return {
-    subjects: new Set(rows.map((r) => r.subjectKey)).size,
-    current: rows.filter((r) => r.isCurrent).length,
-    recent: rows.filter((r) => now - new Date(r.computedAtUtc).getTime() <= week).length,
-    withNext: rows.filter((r) => r.isCurrent && !!r.nextAction?.trim()).length,
-  };
 }
 
 /** A tone for a count that signals attention. */

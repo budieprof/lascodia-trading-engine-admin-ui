@@ -162,7 +162,79 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     return req('/bindings/61/qualify', 'POST');
   }
 
-  afterEach(() => http.verify());
+  const CANDIDATES = {
+    bindingId: 61,
+    alias: 'eurusd-trend',
+    symbol: 'EURUSD',
+    timeframe: 'H1',
+    targetKey: 't',
+    taskType: 'binary',
+    considered: 3,
+    truncated: false,
+    computedAtUtc: '2026-12-23T09:00:00Z',
+    candidates: [
+      {
+        releaseId: 90,
+        studyId: 7,
+        studyName: 'Compression',
+        revisionId: 31,
+        revisionNumber: 3,
+        runId: 41,
+        trialId: 501,
+        learnerId: 'lr',
+        candidateKey: 'c',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        status: 'Paper',
+        bundleHash: 'abc',
+        parityPassed: true,
+        qualifiesFor: ['Live'],
+        servingPhases: ['Paper'],
+        refusal: null,
+        createdAtUtc: '2026-12-20T00:00:00Z',
+      },
+    ],
+  };
+  /** The candidates read each dialog opening makes (engine 2026-12-23). */
+  const flushCandidates = (data: unknown = { ...CANDIDATES, candidates: [] }) =>
+    http
+      .match((r) => r.url.startsWith(`${BASE}/bindings/61/candidates`))
+      .forEach((r) => r.flush(ok(data)));
+
+  afterEach(() => {
+    flushCandidates();
+    http.verify();
+  });
+
+  it("offers the engine's releasable candidates when the dialog opens; picking one fills the id and its phase", async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    flushCandidates(CANDIDATES);
+    await render();
+    const row = q('rs-qualify-candidate-90')!;
+    expect(row.textContent).toContain('Compression rev 3 · trial #501 · Paper release · for Live');
+    expect(el.querySelector('#rs-qualify-releases option[value="90"]')).not.toBeNull();
+    (row.querySelector('button') as HTMLButtonElement).click();
+    await render();
+    expect((q('rs-qualify-release') as HTMLInputElement).value).toBe('90');
+    expect(fixture.componentInstance.phase()).toBe('Live');
+  });
+
+  it('says so when no release can be qualified, and a failed read still lets an id be typed', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    flushCandidates();
+    await render();
+    expect(q('rs-qualify-candidates')!.textContent).toContain('No release can be qualified');
+    fixture.componentInstance.loadCandidates();
+    http
+      .expectOne((r) => r.url.startsWith(`${BASE}/bindings/61/candidates`))
+      .flush(fail('Binding not found', '-14'));
+    await render();
+    expect(q('rs-qualify-candidates')!.textContent).toContain('A release id can still be typed');
+  });
 
   it('offers qualification only with studio.release', async () => {
     setup({ permissions: ['studio.read'] });

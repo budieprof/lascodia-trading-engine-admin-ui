@@ -41,6 +41,27 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
     fixture.detectChanges();
   }
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  /** An engine without `run-state` (404): the policy banner stands alone (engine gaps/ri fallback). */
+  const noRunState = () =>
+    http.expectOne(`${RI_URL}/run-state`).flush(null, { status: 404, statusText: 'Not Found' });
+  const runState = (over: Record<string, unknown> = {}) =>
+    http.expectOne(`${RI_URL}/run-state`).flush(
+      ok({
+        platformAgentsEnabled: true,
+        globalPaused: false,
+        enabled: true,
+        paused: false,
+        pausedReason: null,
+        deploymentHalted: false,
+        deploymentHaltedReason: null,
+        deploymentHaltedBy: null,
+        deploymentHaltedAtUtc: null,
+        activeRuns: 0,
+        policyVersion: 3,
+        computedAtUtc: '2026-12-23T10:00:00Z',
+        ...over,
+      }),
+    );
 
   afterEach(() => {
     try {
@@ -54,6 +75,7 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
   it('lists the area’s views; Admin only with intel.admin', async () => {
     setup(['intel.read']);
     http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
+    noRunState();
     await render();
     for (const t of [
       'briefing',
@@ -78,6 +100,7 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
     TestBed.resetTestingModule();
     setup(['intel.read', 'intel.admin']);
     http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
+    noRunState();
     await render();
     expect(q('ri-tab-admin')).not.toBeNull();
     expect(q('ri-tab-sealing')).not.toBeNull();
@@ -98,6 +121,7 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
   ])('banner: %s', async (_name, policy, text) => {
     setup(['intel.read']);
     http.expectOne(`${RI_URL}/policy`).flush(ok(policy));
+    noRunState();
     await render();
     expect(q('ri-shell-banner')!.textContent).toContain(text);
   });
@@ -105,6 +129,7 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
   it('no banner when running, and none when the policy cannot be read', async () => {
     setup(['intel.read']);
     http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
+    noRunState();
     await render();
     expect(q('ri-shell-banner')).toBeNull();
     fixture.destroy();
@@ -113,13 +138,44 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
     http
       .expectOne(`${RI_URL}/policy`)
       .flush(refused('boom', '-500'), { status: 500, statusText: 'x' });
+    noRunState();
     await render();
+    expect(q('ri-shell-banner')).toBeNull();
+  });
+
+  it('the run-state row: a deployment halt reads bad with who, when and a link; the run state wins over the policy', async () => {
+    setup(['intel.read']);
+    http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
+    runState({
+      deploymentHalted: true,
+      deploymentHaltedReason: 'drawdown review',
+      deploymentHaltedBy: 'Ada (7)',
+      deploymentHaltedAtUtc: '2026-12-23T09:00:00Z',
+      globalPaused: true,
+    });
+    await render();
+    const halt = q('ri-shell-halt')!;
+    expect(halt.className).toContain('notice--bad');
+    expect(halt.textContent).toContain('drawdown review');
+    expect(halt.textContent).toContain('Ada (7)');
+    expect(halt.textContent).toContain('UTC');
+    expect(q('ri-shell-halt-link')!.getAttribute('href')).toContain('deployment');
+    expect(q('ri-shell-banner')!.textContent).toContain('platform-wide');
+  });
+
+  it('no halt row while deployment runs', async () => {
+    setup(['intel.read']);
+    http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
+    runState();
+    await render();
+    expect(q('ri-shell-halt')).toBeNull();
     expect(q('ri-shell-banner')).toBeNull();
   });
 
   it('shows how the area keeps up', async () => {
     setup(['intel.read'], HubConnectionState.Disconnected);
     http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
+    noRunState();
     await render();
     expect(q('ri-feed-status')!.textContent).toContain('Offline');
   });

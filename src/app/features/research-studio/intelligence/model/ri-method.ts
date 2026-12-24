@@ -169,10 +169,11 @@ export function registerProblems(d: RegisterDraft): string[] {
   return p;
 }
 
-export function registerBody(d: RegisterDraft): RegisterComparison {
+export function registerBody(d: RegisterDraft, reason?: string): RegisterComparison {
   const k = d.key.trim();
   const f = d.freshEvidenceAfterUtc.trim();
   return {
+    ...(reason !== undefined ? { reason: reason.trim() } : {}),
     key: k || null,
     freshEvidenceAfterUtc: f
       ? new Date(f.endsWith('Z') || /[+-]\d\d:\d\d$/.test(f) ? f : `${f}Z`).toISOString()

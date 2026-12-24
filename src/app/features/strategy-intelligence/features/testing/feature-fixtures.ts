@@ -8,6 +8,7 @@ import type {
   FeatureCatalogueStatus,
   FeatureEquivalence,
   FeatureEvaluation,
+  FeatureEvaluationTotals,
   FeatureOperationalRecord,
 } from '../types/feature.types';
 
@@ -41,6 +42,9 @@ export function fcStatus(p: Partial<FeatureCatalogueStatus> = {}): FeatureCatalo
     equivalences: 9,
     renamedEquivalences: 2,
     evaluationsQueued: 1,
+    evaluationsOldestQueuedAtUtc: '2026-12-21T07:30:00Z',
+    evaluationsBacklogAgeSeconds: 5400,
+    atUtc: T0,
     dataLimits: [
       'Vector slots are hand-authored: the search that chose them predates the exposure ledger (search trials unknown).',
       'Symbolic search trials are population × generations as configured unless the ledger row is visible (House).',
@@ -64,6 +68,8 @@ export function fcSummary(p: Partial<FeatureCatalogEntrySummary> = {}): FeatureC
     symbol: 'EURUSD',
     timeframe: 'H1',
     equivalents: 1,
+    equivalentsState: 'scanned',
+    equivalentsKnown: 1,
     searchTrials: 18,
     trialFamily: 'study:7',
     knownAtUtc: T0,
@@ -85,6 +91,8 @@ export function fcDiagnosticSummary(
     predictorStatus: 'NotApplicable',
     servingParity: 'NotServed',
     equivalents: 0,
+    equivalentsState: 'notScanned',
+    equivalentsKnown: null,
     searchTrials: 0,
     trialFamily: null,
     ...p,
@@ -104,6 +112,8 @@ export function fcVectorSummary(): FeatureCatalogEntrySummary {
     symbol: null,
     timeframe: null,
     equivalents: 0,
+    equivalentsState: 'scanned',
+    equivalentsKnown: 0,
     searchTrials: null,
     trialFamily: null,
   });
@@ -283,7 +293,7 @@ export function fcEntry(p: Partial<FeatureCatalogEntry> = {}): FeatureCatalogEnt
       fittedOn: 'development folds only',
     },
     definitionDigest: 'ab12cd34ef56ab12cd34',
-    sourceRef: 'study:7/revision:3/output:range_compression',
+    sourceRef: 'ResearchStudyRevision:3#range_compression',
     timingReasons: [
       'candle.high[EURUSD]: known 0 min before the decision (barClose)',
       'candle.low[EURUSD]: known 0 min before the decision (barClose)',
@@ -325,6 +335,21 @@ export function fcEntry(p: Partial<FeatureCatalogEntry> = {}): FeatureCatalogEnt
     operational: [fcOperational()],
     equivalences: [fcEquivalence()],
     evaluations: [fcEvaluation()],
+    counterpartEntryId: null,
+    implementationEntryId: null,
+    researchStudyId: 7,
+    researchStudyRevisionId: 3,
+    researchStudyRevisionNumber: 4,
+    ...p,
+  };
+}
+
+/** `evaluations/list` totals (engine, over the whole filter). */
+export function fcEvaluationTotals(p: Partial<FeatureEvaluationTotals> = {}): FeatureEvaluationTotals {
+  return {
+    total: 2,
+    byStatus: { Queued: 0, Running: 0, Completed: 1, Refused: 1, Failed: 0 },
+    byVerdict: { None: 1, AddsValue: 0, ForecastOnly: 1, NoIncrementalValue: 0, Inconclusive: 0 },
     ...p,
   };
 }

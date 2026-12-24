@@ -35,6 +35,10 @@ test('decisions → one decision: frozen state, every alternative and what ruled
   await expect(page.getByTestId('pi-dec-live-41')).toContainText('Not applied (observe only)');
   await expect(page.getByTestId('pi-dec-live-42')).toContainText('Applied to the live account');
   await expect(page.getByTestId('pi-dec-live-42')).toContainText('2026-12-22 09:00 UTC');
+  // Contract §8: the KPIs are the engine's totals over the filtered list; each row names its currency.
+  await expect(page.getByTestId('pi-dec-k-applied')).toContainText('1');
+  await expect(page.getByTestId('pi-decisions')).toContainText('of 2 in the filtered list');
+  await expect(page.getByTestId('pi-dec-currency-41')).toContainText('amounts in USD');
   await page.getByTestId('pi-dec-row-41').getByRole('link', { name: '#41' }).click();
   await expect(page).toHaveURL(/\/decisions\/41$/);
   await expect(page.getByTestId('pi-d-observe-only')).toBeVisible();
@@ -125,6 +129,17 @@ test('authority: the verdict now, the criteria with their bars and the P2 evalua
   // a history row opens its evaluation (criteria and reasons in words, never bare keys)
   await page.getByTestId('pi-au-eval-5').click();
   await expect(page.getByTestId('pi-au-eval-detail')).toContainText('6 of 10 proposals scored');
+});
+
+test("decisions of one comparison: the comparison page links its decisions, sent as comparisonId (contract §8)", async ({
+  page,
+}) => {
+  const engine = await mockObserveEngine(page);
+  await open(page, '/decisions?comparisonId=91');
+  await expect(page.getByTestId('pi-dec-row-41')).toBeVisible();
+  const q = sent(engine, 'GET', '/decisions/list').at(-1)!.query;
+  expect(q.get('comparisonId')).toBe('91');
+  await expect(page.getByTestId('pi-dec-comparison')).toHaveValue('91');
 });
 
 test('a plain 404 (an engine without PI-5) is "not available yet", never an error', async ({

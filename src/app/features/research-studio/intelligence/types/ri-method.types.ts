@@ -232,6 +232,9 @@ export interface ScorecardSummary {
 }
 
 export interface PublishedScorecard {
+  /** Engine gaps/ri: the published scorecard before / after this one (by period start), null at either end. */
+  previous?: ScorecardSummary | null;
+  next?: ScorecardSummary | null;
   summary: ScorecardSummary;
   document: unknown;
 }
@@ -253,6 +256,9 @@ export interface PolicyComparisonSummary {
   concludedAtUtc: string | null;
   retryOfComparisonId: number | null;
   freshEvidenceAfterUtc: string | null;
+  /** Engine gaps/ri: who registered it and the person's reason (null when the worker registered it). */
+  registeredBy?: string | null;
+  registrationReason?: string | null;
 }
 
 export interface PolicyComparisonEvent {
@@ -385,6 +391,8 @@ export interface ComparisonProtocol {
 export interface RegisterComparison {
   key?: string | null;
   freshEvidenceAfterUtc?: string | null;
+  /** The person's reason (5–1000) — stored on the comparison, its registered event and the history (engine gaps/ri). */
+  reason?: string | null;
 }
 
 export interface MethodDecisionQuery {
@@ -443,6 +451,11 @@ export interface BoundaryCheck {
   premises?: unknown;
   ruleVersion: string;
   checkedAtUtc: string;
+  /** Engine gaps/ri: `linked` | `withheld` | `none` beside each nullable link. */
+  confirmationLink?: 'linked' | 'withheld' | 'none' | string;
+  handoffLink?: 'linked' | 'withheld' | 'none' | string;
+  strategyLink?: 'linked' | 'withheld' | 'none' | string;
+  questionLink?: 'linked' | 'withheld' | 'none' | string;
 }
 
 export interface BoundaryCheckQuery {

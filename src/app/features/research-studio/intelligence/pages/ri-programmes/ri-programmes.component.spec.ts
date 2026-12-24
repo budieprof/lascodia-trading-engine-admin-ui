@@ -37,7 +37,13 @@ describe('RiProgrammesPageComponent', () => {
       if (p === '/policy') r.flush(ok(riPolicy()));
       else if (p === '/agent-identities') r.flush(ok([riIdentity()]));
       else if (p === '/autonomy/changes') r.flush(ok([riAutonomyChange()]));
-      else if (p === '/programmes/list') r.flush(ok(paged([riProgramme()])));
+      else if (p === '/programmes/list')
+        r.flush(
+          ok({
+            ...paged([riProgramme()]),
+            totals: { total: 9, byStatus: { Active: 4, Paused: 5 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+          }),
+        );
       else if (p === '/programme-definitions') {
         r.flush(
           ok([
@@ -52,7 +58,21 @@ describe('RiProgrammesPageComponent', () => {
             },
           ]),
         );
-      } else if (p === '/mandates/list') r.flush(ok(paged([riMandate()])));
+      } else if (p === '/mandates/list')
+        r.flush(
+          ok({
+            ...paged([riMandate()]),
+            // Engine gaps/ri: the counts are the engine's over every mandate, not the one on the page.
+            totals: {
+              total: 30,
+              byStatus: { Active: 12, Expired: 18 },
+              activeNearBudget: 5,
+              activeExpiringWithin7Days: 2,
+              nearBudgetShare: 0.8,
+              computedAtUtc: '2026-12-23T10:00:00Z',
+            },
+          }),
+        );
       else if (p === '/admin/status') r.flush(ok(riStatus()));
       else throw new Error(`unexpected ${r.request.url}`);
     }
@@ -96,6 +116,17 @@ describe('RiProgrammesPageComponent', () => {
     ).toContain('role=Researcher');
     // The write keys are named, not hidden silently.
     expect(h.el().textContent).toContain('need');
+  });
+
+  it('KPIs are the engine totals over the whole lists, never the rows on the page', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read']);
+    flushReads();
+    await h.render();
+    expect(h.q('ri-programmes-kpi-active-programmes')!.textContent).toContain('4');
+    expect(h.q('ri-programmes-kpi-active-programmes')!.closest('li')!.textContent).toContain('of 9');
+    expect(h.q('ri-programmes-kpi-active-mandates')!.textContent).toContain('12');
+    expect(h.q('ri-programmes-kpi-near-budget')!.textContent).toContain('5');
+    expect(h.q('ri-programmes-kpi-expiring')!.textContent).toContain('2');
   });
 
   it('filters and pages are kept in the URL', async () => {

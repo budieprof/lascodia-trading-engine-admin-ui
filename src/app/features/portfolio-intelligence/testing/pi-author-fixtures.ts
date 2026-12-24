@@ -686,6 +686,9 @@ export function piRevisions(): PortfolioPolicyRevisionDto[] {
       statusAtSave: 'Draft',
       reason: 'Tighter slots',
       author: 'Person:1',
+      // gap closure (contract §11): the member's display name; v1 below has none (an older engine) → the raw author.
+      authorDisplayName: 'Ada Lovelace',
+      authorKind: 'person',
       createdAtUtc: T0,
       sourceText: null,
     },

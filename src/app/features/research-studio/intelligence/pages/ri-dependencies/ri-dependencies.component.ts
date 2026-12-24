@@ -44,6 +44,7 @@ import {
   type ResearchDependents,
   type ResearchFindingSummary,
 } from '../../types/ri.types';
+import { countOf } from '../../types/ri-totals.types';
 
 const PAGE = 50;
 const FLAGGED = 20;
@@ -90,6 +91,9 @@ export function pathParts(path: string | null | undefined): PathPart[] {
     .filter((s) => s !== '')
     .map((s) => (s === '←' || s === '→' ? { ref: null, arrow: s } : { ref: s, arrow: null }));
 }
+
+/** A KPI the engine did not count (an older engine without totals) — never counted over the page. */
+const NOT_COUNTED = 'not counted by the engine';
 
 /**
  * Dependencies (plan §10, FR-18): what depends on a feed, dataset, indicator, model, Studio run, study, backtest,
@@ -538,9 +542,10 @@ export class RiDependenciesPageComponent implements OnInit {
     const out: RkKpi[] = [];
     const r = this.result().data;
     if (r) {
-      const rows = r.dependents.data;
-      const by = (k: string) => rows.filter((d) => d.kind.toLowerCase() === k).length;
-      const maxDepth = rows.reduce((m, d) => Math.max(m, d.depth), 0);
+      // Engine gaps/ri: per-kind counts, flagged findings and the deepest hop over EVERY dependent found, never the page.
+      const t = r.totals ?? null;
+      const by = (k: string) => (t ? countOf(t.byKind, k) : null);
+      const all = `of ${r.kind} #${r.id}, every page`;
       out.push(
         {
           label: 'Dependents',
@@ -548,14 +553,15 @@ export class RiDependenciesPageComponent implements OnInit {
           caption: `of ${r.kind} #${r.id} within ${count(r.maxDepth, 'hop')}`,
           testId: 'ri-deps-kpi-total',
         },
-        { label: 'Findings', value: by('finding'), caption: `of the ${rows.length} on this page` },
-        { label: 'Questions', value: by('question'), caption: `of the ${rows.length} on this page` },
-        { label: 'Studies', value: by('study'), caption: `of the ${rows.length} on this page` },
+        { label: 'Findings', value: by('finding'), caption: t ? `${num(t.flaggedFindings)} flagged · ${all}` : NOT_COUNTED, testId: 'ri-deps-kpi-findings' },
+        { label: 'Questions', value: by('question'), caption: t ? all : NOT_COUNTED, testId: 'ri-deps-kpi-questions' },
+        { label: 'Studies', value: by('study'), caption: t ? all : NOT_COUNTED, testId: 'ri-deps-kpi-studies' },
         {
           label: 'Deepest hop',
-          value: rows.length ? maxDepth : null,
-          unit: rows.length ? (maxDepth === 1 ? 'hop' : 'hops') : undefined,
-          caption: `limit ${r.maxDepth} · on this page`,
+          value: t && t.total ? t.deepestHop : null,
+          unit: t && t.total ? (t.deepestHop === 1 ? 'hop' : 'hops') : undefined,
+          caption: t ? `limit ${r.maxDepth}` : NOT_COUNTED,
+          testId: 'ri-deps-kpi-depth',
         },
         {
           label: 'Truncated',

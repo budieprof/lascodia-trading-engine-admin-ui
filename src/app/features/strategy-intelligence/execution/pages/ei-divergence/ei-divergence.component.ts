@@ -61,6 +61,7 @@ import {
   eiStatus,
   keepOnQuietFailure,
   msText,
+  persistenceText,
   unitNumber,
   unitWord,
   venueOfPaper,
@@ -76,7 +77,7 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
  * verdict reconciled against the bars THAT analysis used (and the engine floor), the excess bridge, the exact
  * reconciliation and the hypothetical rates — the evidence (every comparable fill's order chain and the chain revisions
  * as the analysis read them), the history of the same strategy × symbol × venue (`divergences/list`, filtered to the
- * venue on this page), and where it went in research (the route card, or hidden / not routed from `routeState`).
+ * venue by the engine's `venue` filter), and where it went in research (the route card, or hidden / not routed from `routeState`).
  * Re-reads on `execution.*` tickles.
  */
 @Component({
@@ -132,7 +133,7 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
         <ng-container rkStatus>
           <rk-chip [state]="cls()" />
           <rk-chip [state]="v.material ? materialYes : materialNo" />
-          <rk-chip [state]="v.persistent ? persistentYes : persistentNo" />
+          <rk-chip [state]="persistentChip()" />
           <rk-chip [state]="venue$(v.isPaperAccount)" />
         </ng-container>
         <ng-container rkActions>
@@ -291,6 +292,14 @@ export class EiDivergencePageComponent implements OnInit {
   readonly materialNo: RkState = { tone: 'neutral', label: 'not material' };
   readonly persistentYes: RkState = { tone: 'info', label: 'persistent' };
   readonly persistentNo: RkState = { tone: 'neutral', label: 'not persistent' };
+  /** The engine's flag, with which bar decided it (`persistence.decidedBy`) as the hint; "not recorded" on an older row. */
+  readonly persistentChip = computed<RkState>(() => {
+    const v = this.dv();
+    if (!v) return this.persistentNo;
+    const w = persistenceText(v.persistence);
+    const base = v.persistent ? this.persistentYes : this.persistentNo;
+    return { ...base, hint: w ? `${w.decided}: ${w.detail}` : 'Which bar decided it: not recorded with this analysis.' };
+  });
   readonly hiddenChip: RkState = { tone: 'hidden', label: 'Hidden from you or does not exist' };
   readonly noneChip: RkState = { tone: 'neutral', label: 'Not routed' };
   readonly id = signal('');
@@ -347,6 +356,8 @@ export class EiDivergencePageComponent implements OnInit {
       reason: v.reason,
       limitations: stringsOf(v.limitations),
       thresholds: this.evidence().thresholds,
+      pipSize: v.pipSize ?? null,
+      persistence: v.persistence ?? null,
     };
   });
 
@@ -456,13 +467,12 @@ export class EiDivergencePageComponent implements OnInit {
     return v ? chainsLink(v.strategyId, v.symbol, venueOfPaper(v.isPaperAccount)) : {};
   });
 
-  /** The same strategy × symbol, this venue only (filtered on this page: the engine has no venue filter), oldest first. */
+  /** The same strategy × symbol, this venue only (the engine's `venue` filter), oldest first. */
   readonly historyPoints = computed<HistoryPoint[]>(() => {
     const v = this.dv();
     const rows = this.history().data ?? [];
     if (!v) return [];
     return rows
-      .filter((r) => r.isPaperAccount === v.isPaperAccount)
       .map((r) => ({
         id: r.id,
         at: r.knownAtUtc,
@@ -498,7 +508,7 @@ export class EiDivergencePageComponent implements OnInit {
   readonly historyNote = computed(() => {
     const v = this.dv();
     return v
-      ? `Every stored analysis of strategy #${v.strategyId} on ${v.symbol}, ${v.isPaperAccount ? 'paper' : 'live'} only (filtered on this page), up to 50. Dashed: this analysis's bar.`
+      ? `Every stored analysis of strategy #${v.strategyId} on ${v.symbol}, ${v.isPaperAccount ? 'paper' : 'live'} only, up to 50. Dashed: this analysis's bar.`
       : null;
   });
 
@@ -547,7 +557,13 @@ export class EiDivergencePageComponent implements OnInit {
   private loadHistory(v: ExecutionDivergence): void {
     if (this.history().status !== 'ready') this.history.set(LOADING);
     this.api
-      .divergences({ strategyId: v.strategyId, symbol: v.symbol, latestOnly: null, itemCountPerPage: 50 })
+      .divergences({
+        strategyId: v.strategyId,
+        symbol: v.symbol,
+        latestOnly: null,
+        venue: v.isPaperAccount ? 'paper' : 'live',
+        itemCountPerPage: 50,
+      })
       .subscribe({
         next: (r) => {
           const s = envelopeState(r, 'The engine refused the other analyses.', (d) => !d?.data?.length);

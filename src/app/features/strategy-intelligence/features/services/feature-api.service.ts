@@ -16,8 +16,12 @@ import type {
   FeatureEquivalenceQuery,
   FeatureEvaluation,
   FeatureEvaluationQuery,
+  FeatureEvaluationTotals,
   RequestFeatureEvaluation,
 } from '../types/feature.types';
+
+/** A page of evaluations with the engine's totals over the whole filtered set (UX gaps 2026-12-23). */
+export type FeatureEvaluationPage = PagedData<FeatureEvaluation> & { totals?: FeatureEvaluationTotals | null };
 
 /** Base of the SX-3 routes (`api/v1/lascodia-trading-engine/strategy-intelligence/features`). */
 export const FEATURE_BASE = '/strategy-intelligence/features';
@@ -79,7 +83,7 @@ export class FeatureApiService {
 
   evaluations(
     q: FeatureEvaluationQuery = {},
-  ): Observable<ResponseData<PagedData<FeatureEvaluation>>> {
+  ): Observable<ResponseData<FeatureEvaluationPage>> {
     return this.api.get(
       `${FEATURE_BASE}/evaluations/list` +
         piQuery({

@@ -202,6 +202,8 @@ export function miRecord(p: Partial<RegimeRecord> = {}): RegimeRecord {
         knownAtUtc: T(22, 18, 30),
       }),
     ],
+    strategyName: 'EURUSD breakout',
+    strategyNameState: 'named',
     ...p,
   };
 }
@@ -233,6 +235,8 @@ export const miRecordStale = () =>
     consumerKind: 'Model',
     strategyId: null,
     mlModelId: 88,
+    strategyNameState: null,
+    strategyName: null,
     tradeSignalId: null,
     tradingAccountId: null,
     opportunityId: null,
@@ -396,16 +400,20 @@ export function miDecline(p: Partial<RegimeDeclineFlag> = {}): RegimeDeclineFlag
       dataLimits: MI_LIMITS,
     },
     knownAtUtc: T(22, 0, 5),
+    strategyName: 'EURUSD breakout',
+    strategySymbol: 'EURUSD',
+    strategyNameState: 'named',
+    asOfUtc: null,
     ...p,
   };
 }
 
 export const miDeclines = (): RegimeDeclineFlag[] => [
   miDecline(),
-  miDecline({ id: 4, strategyId: 43, diagnosis: 'StrategyFailure', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
-  miDecline({ id: 5, strategyId: 44, diagnosis: 'Both', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
-  miDecline({ id: 6, strategyId: 45, diagnosis: 'Indeterminate', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null, baselineErrorRate: null, declineErrorRate: null }),
-  miDecline({ id: 7, strategyId: 46, diagnosis: 'NoDecline', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
+  miDecline({ id: 4, strategyId: 43, strategyName: null, strategySymbol: null, strategyNameState: 'withheld', diagnosis: 'StrategyFailure', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
+  miDecline({ id: 5, strategyId: 44, strategyName: 'GBPUSD mean reversion', strategySymbol: 'GBPUSD', diagnosis: 'Both', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
+  miDecline({ id: 6, strategyId: 45, strategyName: null, strategySymbol: null, strategyNameState: 'notFound', diagnosis: 'Indeterminate', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null, baselineErrorRate: null, declineErrorRate: null }),
+  miDecline({ id: 7, strategyId: 46, strategyName: 'USDJPY trend', strategySymbol: 'USDJPY', diagnosis: 'NoDecline', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
 ];
 
 // ── comparisons ──
@@ -503,21 +511,31 @@ export function miComparison(p: Partial<RegimeComparison> = {}): RegimeCompariso
     requestedAtUtc: T(21, 9),
     completedAtUtc: T(21, 9, 4),
     knownAtUtc: T(21, 9, 4),
+    portfolioBacktestRunId: null,
+    currency: 'USD',
+    startedAtUtc: T(21, 9, 1),
+    strategyName: 'EURUSD breakout',
+    strategySymbol: 'EURUSD',
+    strategyNameState: 'named',
+    members: [{ key: 's42', strategyId: 42, name: 'EURUSD breakout', symbol: 'EURUSD', state: 'named' }],
+    asOfUtc: null,
     ...p,
   };
 }
 
-/** A list row: `result` is always null in the list. */
-export const miComparisonRow = (p: Partial<RegimeComparison> = {}) => miComparison({ result: null, ...p });
+/** A list row: `result` and `members` are always null in the list. */
+export const miComparisonRow = (p: Partial<RegimeComparison> = {}) => miComparison({ result: null, members: null, ...p });
 
 export const miComparisonQueued = () =>
-  miComparisonRow({ id: 5, status: 'Queued', verdict: null, awareNet: null, blindNet: null, switchingCost: null, switches: null, episodes: null, completedAtUtc: null, requestedAtUtc: T(22, 14) });
+  miComparisonRow({ id: 5, status: 'Queued', verdict: null, awareNet: null, blindNet: null, switchingCost: null, switches: null, episodes: null, completedAtUtc: null, startedAtUtc: null, currency: null, requestedAtUtc: T(22, 14) });
 export const miComparisonRunning = () =>
-  miComparisonRow({ id: 6, status: 'Running', verdict: null, awareNet: null, blindNet: null, switchingCost: null, switches: null, episodes: null, completedAtUtc: null });
+  miComparisonRow({ id: 6, status: 'Running', verdict: null, awareNet: null, blindNet: null, switchingCost: null, switches: null, episodes: null, completedAtUtc: null, currency: null });
 export const miComparisonFailed = () =>
   miComparisonRow({
     id: 8,
     tradingAccountId: null,
+    portfolioBacktestRunId: 31,
+    currency: null,
     policy: { portfolioBacktestRunId: 31, fromUtc: T(1, 0), toUtc: T(21, 0), mode: 'GateAndFlatten' },
     status: 'Failed',
     verdict: null,

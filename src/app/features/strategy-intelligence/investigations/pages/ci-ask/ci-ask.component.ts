@@ -41,6 +41,7 @@ import {
   readFailure,
   readState,
   stateState,
+  strategyWords,
   type AskDraft,
   type AskOutcome,
 } from '../../model/investigation-logic';
@@ -174,7 +175,9 @@ const CONTEXT_DEBOUNCE_MS = 350;
                 } @else if (context().status === 'loading') {
                   Reading what is known about strategy #{{ strategyId() }}…
                 } @else if (context().status === 'ready' || context().status === 'empty') {
-                  <a [routerLink]="['/strategies', strategyId()]">Strategy #{{ strategyId() }}</a>
+                  <a [routerLink]="['/strategies', strategyId()]" data-testid="ci-a-context-strategy">{{
+                    strategyCap()
+                  }}</a>
                   ·
                   @if (contextTotal() > 0) {
                     <a
@@ -289,7 +292,7 @@ const CONTEXT_DEBOUNCE_MS = 350;
             <ul class="links">
               <li>
                 <span class="k">Strategy</span>
-                <a [routerLink]="['/strategies', sid]">Strategy #{{ sid }}</a>
+                <a [routerLink]="['/strategies', sid]">{{ strategyCap() }}</a>
               </li>
               <li>
                 <span class="k">SX-4 dossier</span>
@@ -341,6 +344,13 @@ export class CiAskPageComponent implements OnInit {
     () => this.context().data?.pager?.totalItemCount ?? this.context().data?.data?.length ?? 0,
   );
   readonly latest = computed(() => this.context().data?.data?.[0] ?? null);
+  /** The strategy in the engine's words once one of its investigations is read (UX gaps 2026-12-23), else "Strategy #N". */
+  readonly strategyCap = computed(() => {
+    const id = this.strategyId();
+    const l = this.latest();
+    const w = id ? strategyWords(l && l.strategyId === id ? l : { strategyId: id }) : '';
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  });
   readonly summary = computed(
     () =>
       `The engine diagnoses strategy #${this.strategyId() ?? '—'} from every capability's records now; it never touches an order, a size or the strategy's lifecycle.`,

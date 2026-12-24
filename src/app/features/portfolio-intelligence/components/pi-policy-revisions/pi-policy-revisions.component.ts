@@ -21,7 +21,7 @@ import {
 
 import { RkChipComponent } from '@shared/components/research-kit';
 
-import { STAGE_LABEL, policyStatusState, principalText } from '../../model/pi-author';
+import { STAGE_LABEL, policyStatusState, revisionAuthorText } from '../../model/pi-author';
 import { utc } from '../../model/pi-logic';
 import { PiAuthorApiService } from '../../services/pi-author-api.service';
 import type { PolicyDiffDto, PortfolioPolicyRevisionDto } from '../../types/pi-author.types';
@@ -73,7 +73,7 @@ import { PiPolicyDiffComponent } from '../pi-policy-diff/pi-policy-diff.componen
                 </td>
                 <td>{{ utc(r.createdAtUtc) }}</td>
                 <td [attr.title]="r.author" [attr.data-testid]="'pi-rev-author-' + r.version">
-                  {{ who(r.author) }}
+                  {{ who(r) }}
                 </td>
                 <td class="small">
                   @for (st of r.changedStages; track st) {
@@ -206,7 +206,8 @@ export class PiPolicyRevisionsComponent implements OnChanges {
   }
 
   readonly statusState = policyStatusState;
-  readonly who = principalText;
+  /** `authorDisplayName` (contract §11), else the raw `author`; the raw actor stays in the cell's title. */
+  readonly who = revisionAuthorText;
   stageLabel(x: string): string {
     return STAGE_LABEL[x] ?? x;
   }

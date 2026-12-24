@@ -52,6 +52,24 @@ describe('PiProposalPageComponent', () => {
     );
   });
 
+  it('withheld reads "withheld (hidden from you)" and none reads "none" (contract §12) — never an empty link', async () => {
+    s = setupPi(PiProposalPageComponent, { params: { id: '601' } });
+    s.http.expectOne(`${PI_URL}/proposals/601`).flush(
+      ok(
+        piProposal({
+          commissionId: null,
+          commissionLink: 'withheld',
+          investigationId: null,
+          investigationLink: 'none',
+        }),
+      ),
+    );
+    await s.render();
+    expect(s.q('pi-prop-commission-hidden')!.textContent).toContain('withheld (hidden from you)');
+    expect(s.q('pi-prop-investigation-absent')!.textContent).toContain('none');
+    expect(s.el.querySelector('a[href*="/commissions/"]')).toBeNull();
+  });
+
   it('the verdict chain reads as facts; the trail and rail link the account, comparison and commission', async () => {
     s = setupPi(PiProposalPageComponent, { params: { id: '601' } });
     s.http.expectOne(`${PI_URL}/proposals/601`).flush(ok(piProposal()));

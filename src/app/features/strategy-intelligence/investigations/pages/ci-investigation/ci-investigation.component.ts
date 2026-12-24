@@ -54,7 +54,9 @@ import {
   evidenceState,
   justificationOf,
   nextBudgetOf,
+  checkNumberText,
   numberLabel,
+  strategyWords,
   numberText,
   readFailure,
   readState,
@@ -472,16 +474,13 @@ interface RelatedLink {
                       <td>
                         <span class="nums">
                           @for (n of c.numbers; track n.name) {
-                            <span
-                              >{{ numLabel(n.name) }} <b>{{ numText(n.value) }}</b
-                              >@if (n.unit) {
-                                {{ ' ' + n.unit }}
-                              }</span
+                            <span [attr.data-testid]="'ci-d-num-' + c.id + '-' + n.name"
+                              >{{ numLabel(n.name) }} <b>{{ checkNum(n) }}</b></span
                             >
                           }
                         </span>
-                        @if (c.numbers.length && !anyUnit(c.numbers)) {
-                          <div class="sub">unit not sent</div>
+                        @if (unitless(c.numbers); as missing) {
+                          <div class="sub">unit not sent: {{ missing }}</div>
                         }
                         @if (!c.numbers.length) {
                           <span class="muted">none</span>
@@ -869,7 +868,7 @@ interface RelatedLink {
 
         <!-- 6. Timeline -->
         <rk-section
-          [title]="'Timeline of strategy #' + x.strategyId"
+          [title]="'Timeline of ' + strategyText(x)"
           [count]="timeline().data?.entries?.length ?? null"
           countNoun="entries"
           hint="Every capability's records in the engine's order, each at its own time."
@@ -1046,6 +1045,8 @@ export class CiInvestigationPageComponent implements OnInit {
   readonly spaced = spaced;
   readonly numLabel = numberLabel;
   readonly numText = numberText;
+  readonly checkNum = checkNumberText;
+  readonly strategyText = strategyWords;
   readonly score = scoreText;
   readonly causeOf = causeState;
   readonly criticChip = criticState;
@@ -1089,7 +1090,7 @@ export class CiInvestigationPageComponent implements OnInit {
   readonly eyebrow = computed(() => {
     const x = this.x();
     return x
-      ? `Cross-capability investigation #${x.id} · strategy #${x.strategyId} · ${x.investigatorVersion}`
+      ? `Cross-capability investigation #${x.id} · ${strategyWords(x)} · ${x.investigatorVersion}`
       : '';
   });
   readonly selectedTitle = computed(() => {
@@ -1245,13 +1246,24 @@ export class CiInvestigationPageComponent implements OnInit {
     const x = this.x();
     if (!x) return [];
     const sid = x.strategyId;
+    const name = strategyWords(x);
     const asOf = this.asOf();
     const withAsOf = (q: Record<string, string | number>) => (asOf ? { ...q, asOf } : q);
     const links: RelatedLink[] = [
-      { kind: 'Strategy', text: `Strategy #${sid}`, route: ['/strategies', sid] },
+      { kind: 'Strategy', text: name.charAt(0).toUpperCase() + name.slice(1), route: ['/strategies', sid], testId: 'ci-d-strategy' },
+      ...(x.researchInvestigationId
+        ? [
+            {
+              kind: 'Asked from',
+              text: `RI investigation #${x.researchInvestigationId}`,
+              route: ['/research-studio/intelligence/investigations', x.researchInvestigationId],
+              testId: 'ci-d-asked-from',
+            } as RelatedLink,
+          ]
+        : []),
       {
         kind: 'SX-4 dossier',
-        text: `Dossier of strategy #${sid}`,
+        text: `Dossier of ${name}`,
         route: ['/strategy-intelligence/dossier/strategies', sid],
         query: asOf ? { asOf } : null,
         testId: 'ci-d-dossier',
@@ -1265,20 +1277,20 @@ export class CiInvestigationPageComponent implements OnInit {
       },
       {
         kind: 'SX-4 admissions',
-        text: `Admissions of strategy #${sid}`,
+        text: `Admissions of ${name}`,
         route: ['/strategy-intelligence/dossier/admissions'],
         query: withAsOf({ strategyId: sid }),
       },
       {
         kind: 'SX-6 investigations',
-        text: `Other investigations of strategy #${sid}`,
+        text: `Other investigations of ${name}`,
         route: [this.area],
         query: withAsOf({ strategyId: sid }),
         testId: 'ci-d-others',
       },
       {
         kind: 'Stitched timeline',
-        text: `Timeline of strategy #${sid}`,
+        text: `Timeline of ${name}`,
         route: [this.area, 'strategies', sid],
         query: asOf ? { asOf } : null,
       },
@@ -1290,13 +1302,13 @@ export class CiInvestigationPageComponent implements OnInit {
       },
       {
         kind: 'SX-5 divergences',
-        text: `Divergences of strategy #${sid}`,
+        text: `Divergences of ${name}`,
         route: ['/strategy-intelligence/execution/divergences'],
         query: withAsOf({ strategyId: sid }),
       },
       {
         kind: 'SX-5 chains',
-        text: `Order chains of strategy #${sid}`,
+        text: `Order chains of ${name}`,
         route: ['/strategy-intelligence/execution/chains'],
         query: withAsOf({ strategyId: sid }),
       },
@@ -1382,8 +1394,10 @@ export class CiInvestigationPageComponent implements OnInit {
     return refQuery(ref, this.asOf());
   }
 
-  anyUnit(ns: readonly { unit: string | null }[]): boolean {
-    return ns.some((n) => !!n.unit);
+  /** The labels of the numbers the engine sent no unit for (null when every number has one). */
+  unitless(ns: readonly { name: string; unit: string | null }[]): string | null {
+    const missing = ns.filter((n) => !n.unit).map((n) => numberLabel(n.name).toLowerCase());
+    return missing.length ? missing.join(', ') : null;
   }
 
   /** A candidate's share of the highest score (bar length); no positive score → no bar. */

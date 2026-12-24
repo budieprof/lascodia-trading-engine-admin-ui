@@ -3,8 +3,10 @@
  */
 import type {
   DiscoveryAdmission,
+  DiscoveryAdmissionTotals,
   DiscoveryCharge,
   DiscoveryOutcome,
+  DiscoveryOutcomeTotals,
   DiscoveryQueueBudget,
   DiscoveryReopen,
   DiscoveryReport,
@@ -166,11 +168,41 @@ export function dqAdmitted(p: Partial<DiscoveryAdmission> = {}): DiscoveryAdmiss
     bases: [],
     refusalReason: null,
     mandateId: 44,
+    programmeId: 7,
     reservationState: 'Reserved',
     reserved: r(1000, 0, 0, 0),
     reservedAtUtc: T0,
     ...p,
   });
+}
+
+const count = <T>(rows: readonly T[], names: readonly string[], key: (x: T) => string) => {
+  const out: Record<string, number> = Object.fromEntries(names.map((n) => [n, 0]));
+  for (const x of rows) out[key(x)] = (out[key(x)] ?? 0) + 1;
+  return out;
+};
+
+/** The engine's `totals` of `admissions/list` over the given (filtered) rows — every name present, zeros kept. */
+export function dqAdmissionTotals(rows: readonly DiscoveryAdmission[]): DiscoveryAdmissionTotals {
+  return {
+    total: rows.length,
+    byDecision: count(rows, ['Admitted', 'Refused'], (a) => String(a.decision)),
+    byQueue: count(rows, ['Explore', 'Challenge', 'Revisit'], (a) => String(a.queue)),
+    wouldRefuse: rows.filter((a) => a.wouldRefuse).length,
+  };
+}
+
+/** The engine's `totals` of `outcomes/list` over the given (filtered) rows. */
+export function dqOutcomeTotals(rows: readonly DiscoveryOutcome[]): DiscoveryOutcomeTotals {
+  return {
+    total: rows.length,
+    byKind: count(
+      rows,
+      ['Supported', 'RuledOut', 'Inconclusive', 'NoDecisionChange', 'Unanswerable', 'Stopped', 'Refused', 'ConfirmationRequested', 'Amended'],
+      (o) => String(o.kind),
+    ),
+    byQueue: count(rows, ['Explore', 'Challenge', 'Revisit'], (o) => String(o.queue)),
+  };
 }
 
 export function dqCharge(p: Partial<DiscoveryCharge> = {}): DiscoveryCharge {
@@ -182,6 +214,7 @@ export function dqCharge(p: Partial<DiscoveryCharge> = {}): DiscoveryCharge {
     sourceKind: 'Exposure',
     sourceKey: 'exposure:9001',
     attribution: 'question mandate #44 → investigation #802',
+    programmeId: 7,
     periodStartUtc: '2026-12-01T00:00:00Z',
     amount: r(0, 0, 4, 1),
     outcomesVisible: true,

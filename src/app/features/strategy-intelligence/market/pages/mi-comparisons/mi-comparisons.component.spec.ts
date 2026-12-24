@@ -28,7 +28,29 @@ describe('MiComparisonsPageComponent (SX-2 aware vs blind)', () => {
     expect(s.q('mi-cmp-row-8')!.textContent).toContain('Portfolio backtest #31');
     expect(s.q('mi-cmp-queue')).toBeNull();
     expect(s.q('mi-cmp-poll')!.textContent).toContain('every 10 s');
+    // Currency per row (sent once completed), engine names, the run as its own field (G7).
+    expect(s.q('mi-cmp-currency-4')!.textContent).toContain('USD');
+    expect(s.q('mi-cmp-currency-5')!.textContent).toContain('when it completes');
+    expect(s.q('mi-cmp-strategy-4')!.textContent).toContain('EURUSD breakout (#42)');
+    expect(s.el.textContent).not.toContain('the list does not send it');
+    expect(s.el.textContent).not.toContain('Strategy #');
     s.fixture.destroy();
+  });
+
+  it('as of a time: the as-of and the run filter go to the engine, and nothing polls', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    s = await setupMi(MiComparisonsPageComponent, {
+      status: miStatus(),
+      query: { asOf: '2026-12-10T00:00:00.000Z', portfolioBacktestRunId: '31' },
+    });
+    const req = s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`));
+    expect(req.request.url).toContain('asOf=2026-12-10T00%3A00%3A00.000Z');
+    expect(req.request.url).toContain('portfolioBacktestRunId=31');
+    req.flush(ok(paged(miComparisons())));
+    await s.render();
+    expect(s.q('mi-cmp-poll')!.textContent).toContain('As they stood at');
+    vi.advanceTimersByTime(30_000);
+    s.http.expectNone((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`));
   });
 
   it('polls every 10 s while a row is Queued or Running, then stops when none is', async () => {
@@ -43,7 +65,7 @@ describe('MiComparisonsPageComponent (SX-2 aware vs blind)', () => {
     await s.render();
     vi.advanceTimersByTime(30_000);
     s.http.expectNone((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`));
-    expect(s.q('mi-cmp-poll')!.textContent).toContain('Read at');
+    expect(s.q('mi-cmp-poll')!.textContent).toContain('re-read on every market change');
   });
 
   it('smx.manage with the organisation switch off: queueing is disabled with "Switched off by an operator"', async () => {

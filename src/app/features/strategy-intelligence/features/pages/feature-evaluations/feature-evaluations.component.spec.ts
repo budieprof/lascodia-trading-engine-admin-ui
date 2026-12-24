@@ -10,7 +10,7 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { FeatureEvaluationsPageComponent } from './feature-evaluations.component';
-import { FC_URL, fcEvaluation, fcRefusedEvaluation } from '../../testing/feature-fixtures';
+import { FC_URL, fcEvaluation, fcEvaluationTotals, fcRefusedEvaluation } from '../../testing/feature-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${FC_URL}/evaluations/list`);
 
@@ -46,12 +46,12 @@ describe('FeatureEvaluationsPageComponent (the result in every row; status from 
     expect(row).toContain('Forecast only');
     expect(row).toContain('−0.004500 [−0.008000, −0.001000]');
     expect(row).toContain('4 of 5');
-    expect(row).toContain('Study #7 · revision 3');
+    expect(row).toContain('Study #7 · revision #3');
     expect(s.q('fc-evs-link-81')!.textContent).toContain('#81');
     const study = [...s.q('fc-evs-row-81')!.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('Study #7'),
     )!;
-    expect(study.getAttribute('href')).toBe('/research-studio/7?tab=history');
+    expect(study.getAttribute('href')).toBe('/research-studio/7?tab=history&revision=3');
     // a refusal keeps the engine's reason inside its row; its verdict is neutral words, not an enum
     const refused = s.q('fc-evs-row-82')!.textContent!;
     expect(refused).toContain('DIAGNOSTIC');
@@ -74,5 +74,37 @@ describe('FeatureEvaluationsPageComponent (the result in every row; status from 
     req.flush(ok(paged([fcRefusedEvaluation()])));
     await s.render();
     expect(router.url).toContain('status=Refused');
+  });
+
+  it('the status chips and verdict KPIs are the engine\'s totals over the whole filter, never the rows on the page', async () => {
+    s = setupPi(FeatureEvaluationsPageComponent, { permissions: ['smx.read'] });
+    // one row on the page, but the engine counts 12 completed and 3 refused over the filter
+    s.http.expectOne(isList).flush(
+      ok({
+        ...paged([fcEvaluation()], 15, 1, 50),
+        totals: fcEvaluationTotals({
+          total: 15,
+          byStatus: { Queued: 0, Running: 0, Completed: 12, Refused: 3, Failed: 0 },
+          byVerdict: { None: 3, AddsValue: 5, ForecastOnly: 4, NoIncrementalValue: 3, Inconclusive: 0 },
+        }),
+      }),
+    );
+    await s.render();
+    expect(s.q('fc-evs-tally-Completed')!.textContent).toContain('12');
+    expect(s.q('fc-evs-tally-Refused')!.textContent).toContain('3');
+    expect(s.q('fc-evs-tally-Queued')!.textContent).toContain('0');
+    expect(s.q('fc-evs-shell')!.textContent).toContain('Adds value');
+    expect(s.q('fc-evs-total')!.textContent).toContain('15 evaluations');
+    // a chip is the same as picking that status
+    (s.q('fc-evs-tally-Refused')!.querySelector('button') as HTMLButtonElement).click();
+    await s.render();
+    expect(s.http.expectOne(isList).request.urlWithParams).toContain('status=Refused');
+  });
+
+  it('without totals (an older engine) no per-status count is derived from the page', async () => {
+    s = setupPi(FeatureEvaluationsPageComponent, { permissions: ['smx.read'] });
+    s.http.expectOne(isList).flush(ok(paged([fcEvaluation(), fcRefusedEvaluation()])));
+    await s.render();
+    expect(s.q('fc-evs-tally')).toBeNull();
   });
 });

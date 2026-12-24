@@ -60,20 +60,64 @@ describe('PiScorecardViewComponent (FR-P24 with denominators)', () => {
     expect(v.q('pi-sc-outcomes')!.textContent).toContain('Keeping was right');
   });
 
-  it("money carries the account's currency when the page knows it; the organisation's reads 'account currency'", async () => {
+  it("money carries the engine's currency (report and money measures); an older engine falls back to the page's, else 'account currency'", async () => {
     const report = piScorecard();
-    const withUnits = (g: ScorecardGroup): ScorecardGroup => ({
+    // An older engine: no currency on the report or the measures.
+    const old = (g: ScorecardGroup): ScorecardGroup => ({
       ...g,
-      incrementalNetTotal: { ...g.incrementalNetTotal, units: 'account currency' },
-      incrementalNetMean: { ...g.incrementalNetMean, units: 'account currency per proposal' },
+      incrementalNetTotal: { value: 310, n: 5, units: 'account currency' },
+      incrementalNetMean: { value: 62, n: 5, units: 'account currency per proposal' },
     });
-    const r = { ...report, overall: withUnits(report.overall) };
-    let v = await open({ report: r, currency: 'USD' });
-    expect(v.q('pi-sc-m-netMean')!.textContent).toContain('USD per proposal');
-    expect(v.q('pi-sc-kpis')!.textContent).toContain('USD');
+    const legacy = { ...report, currency: undefined, currencyMixed: undefined, overall: old(report.overall) };
+    let v = await open({ report: legacy, currency: 'EUR' });
+    expect(v.q('pi-sc-m-netMean')!.textContent).toContain('EUR per proposal');
+    expect(v.q('pi-sc-kpis')!.textContent).toContain('EUR');
     teardown(s);
-    v = await open({ report: r });
+    v = await open({ report: legacy });
     expect(v.q('pi-sc-m-netMean')!.textContent).toContain('account currency per proposal');
+    teardown(s);
+    // The engine's currency (contract §4) wins over the page's.
+    v = await open({ report, currency: 'EUR' });
+    expect(v.q('pi-sc-m-netMean')!.textContent).toContain('USD per proposal');
+    expect(v.q('pi-sc-m-netTotal')!.textContent).toContain('USD');
+    expect(v.q('pi-sc-mixed')).toBeNull();
+  });
+
+  it('mixed currencies: says so, lists them, and labels no amount with one currency', async () => {
+    const report = piScorecard();
+    const mixed = (g: ScorecardGroup): ScorecardGroup => ({
+      ...g,
+      incrementalNetTotal: { value: 310, n: 5, units: 'account currency', currency: null },
+      incrementalNetMean: { value: 62, n: 5, units: 'account currency per proposal', currency: null },
+    });
+    const v = await open({
+      report: {
+        ...report,
+        currency: null,
+        currencies: ['USD', 'EUR'],
+        currencyMixed: true,
+        overall: mixed(report.overall),
+      },
+      currency: 'USD',
+    });
+    expect(v.q('pi-sc-mixed')!.textContent).toContain('Mixed currencies (USD, EUR)');
+    expect(v.q('pi-sc-m-netMean')!.textContent).toContain('mixed currencies per proposal');
+    expect(v.q('pi-sc-kpis')!.textContent).toContain('mixed currencies');
+    expect(v.q('pi-sc-m-netMean')!.textContent).not.toContain('USD');
+  });
+
+  it("the as-of is the engine's computedAtUtc with the newest score; an older engine shows the page's read time", async () => {
+    let v = await open({ report: piScorecard(), asOf: '2026-12-22T11:00:00Z' });
+    const k = v.q('pi-sc-kpis')!.textContent!;
+    expect(k).toContain('as of 22 Dec 2026, 10:15 UTC');
+    expect(k).toContain('newest score 21 Dec 2026, 17:00 UTC');
+    teardown(s);
+    v = await open({
+      report: { ...piScorecard(), computedAtUtc: undefined, latestScoredAtUtc: undefined },
+      asOf: '2026-12-22T11:00:00Z',
+    });
+    expect(v.q('pi-sc-kpis')!.textContent).toContain('as of 22 Dec 2026, 11:00 UTC');
+    expect(v.q('pi-sc-kpis')!.textContent).toContain('read time');
   });
 
   it('a population of zero is an empty state, not a table of "not measured"', async () => {

@@ -43,6 +43,7 @@ import {
   reviewState,
   situationText,
   triggerText,
+  strategyLabel,
 } from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
@@ -196,7 +197,9 @@ const PAGE_SIZE = 50;
                       >
                     </th>
                     <td>
-                      <a [routerLink]="[area, 'strategies', r.strategyId]" [queryParams]="asOfQuery()">#{{ r.strategyId }}</a>
+                      <a [routerLink]="[area, 'strategies', r.strategyId]" [queryParams]="asOfQuery()" [attr.data-testid]="'sd-r-strategy-' + r.id">{{
+                        strategyOf(r)
+                      }}</a>
                     </td>
                     <td [attr.title]="r.triggerDetail || null">
                       {{ trig(r.trigger) }}
@@ -314,6 +317,11 @@ export class SdRetirementsPageComponent implements OnInit {
   }
   stops(r: StrategyRetirement): number[] {
     return idsOf(r.researchStopIds);
+  }
+
+  /** The engine's name and symbol; "#id (not found)" only when the engine says so. */
+  strategyOf(r: StrategyRetirement): string {
+    return strategyLabel(r.strategyId, r.strategyName, r.strategySymbol, r.strategyNameState);
   }
 
   apply(): void {

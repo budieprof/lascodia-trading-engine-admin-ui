@@ -14,13 +14,14 @@ import type { Observable } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
-import type { ResponseData } from '@core/api/api.types';
+import type { PagedData, ResponseData } from '@core/api/api.types';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
   RkFactGridComponent,
   RkPageShellComponent,
+  RkPagerComponent,
   RkSectionComponent,
   RkStateComponent,
   num,
@@ -61,6 +62,7 @@ import {
   type SnapshotQuarantineCause,
   type StudioNotebookResponse,
   type StudioOperations,
+  type StudioSnapshotRow,
 } from '../../types/ops.types';
 
 const POLL_MS = 20_000;
@@ -93,6 +95,7 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
     RkChipComponent,
     RkFactGridComponent,
     RkPageShellComponent,
+    RkPagerComponent,
     RkSectionComponent,
     RkStateComponent,
   ],
@@ -134,12 +137,7 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
         never blocked, and this page itself is never gated (a switch can always be undone).
       </p>
       @if (pollError(); as pe) {
-        <p
-          rkNotice
-          class="notice notice--warn small"
-          role="status"
-          data-testid="rs-ops-stale"
-        >
+        <p rkNotice class="notice notice--warn small" role="status" data-testid="rs-ops-stale">
           Could not refresh: {{ pe }} — showing the state read {{ readAtText() }}. The page keeps
           polling every 20 s.
         </p>
@@ -223,6 +221,9 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
                   {{ o.state.admissionsPaused ? 'Reopen admissions…' : 'Pause admissions…' }}
                 </button>
               }
+              <p class="small muted" data-testid="rs-ops-sw-changed-admissionsPaused">
+                {{ switchChangeText(o, 'admissionsPaused') }}
+              </p>
             </article>
             <article class="switch" aria-labelledby="rs-ops-sw-batch">
               <header class="switch__head">
@@ -257,10 +258,13 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
                   {{ o.state.batchPaused ? 'Resume batch work…' : 'Pause batch work…' }}
                 </button>
               }
+              <p class="small muted" data-testid="rs-ops-sw-changed-batchPaused">
+                {{ switchChangeText(o, 'batchPaused') }}
+              </p>
             </article>
           </div>
           <p class="small muted last" data-testid="rs-ops-last-change">
-            Last switch change (any switch):
+            Last change to any switch:
             @if (o.state.changedAtUtc) {
               {{ stamp(o.state.changedAtUtc) }} by {{ o.state.changedBy ?? 'unknown' }}
               @if (o.state.reason) {
@@ -306,7 +310,9 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
           </div>
           <p class="legend small">
             <span><i class="sw sw--studio" aria-hidden="true"></i> Studio may hold now</span>
-            <span><i class="sw sw--training" aria-hidden="true"></i> Kept for platform training</span>
+            <span
+              ><i class="sw sw--training" aria-hidden="true"></i> Kept for platform training</span
+            >
           </p>
           <rk-fact-grid [facts]="capacityFacts()" [columns]="4" />
         </rk-section>
@@ -335,6 +341,7 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
                     <th scope="col">Capability</th>
                     <th scope="col">State</th>
                     <th scope="col">Blocks when disabled</th>
+                    <th scope="col">Last changed</th>
                     <th scope="col"><span class="sr-only">Action</span></th>
                   </tr>
                 </thead>
@@ -351,6 +358,12 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
                         />
                       </td>
                       <td class="rk-wrap small">{{ effectOf(c) }}</td>
+                      <td
+                        class="rk-wrap small muted"
+                        [attr.data-testid]="'rs-ops-cap-changed-' + c"
+                      >
+                        {{ switchChangeText(o, 'capability:' + c) }}
+                      </td>
                       <td class="act">
                         @if (isKnownCapability(c)) {
                           <button
@@ -386,6 +399,9 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
               />
               <span class="small">{{ o.activeNotebooks }} active notebook session(s)</span>
             </div>
+            <p class="small muted" data-testid="rs-ops-sw-changed-notebookAdmissionDisabled">
+              {{ switchChangeText(o, 'notebookAdmissionDisabled') }}
+            </p>
             <div class="row">
               @if (o.state.notebookAdmissionDisabled) {
                 <button
@@ -432,12 +448,151 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
         testId="rs-ops-quarantine"
       >
         <p class="small muted">
-          Quarantines the snapshot’s content and everything derived from it — runs, trials (no reuse,
-          no release or qualification), releases, active binding revisions (alerted: roll them back),
-          spent holdouts (they stay spent). Reports stay readable. It is reviewed — cleared or
-          confirmed — in <a routerLink="/research-studio/governance">Research governance</a>.
+          Quarantines the snapshot’s content and everything derived from it — runs, trials (no
+          reuse, no release or qualification), releases, active binding revisions (alerted: roll
+          them back), spent holdouts (they stay spent). Reports stay readable. It is reviewed —
+          cleared or confirmed — in
+          <a routerLink="/research-studio/governance">Research governance</a>.
         </p>
         @if (canQuarantine()) {
+          <div class="row" data-testid="rs-ops-snap-filters">
+            <label class="col">
+              Symbol
+              <input
+                class="input"
+                type="text"
+                maxlength="40"
+                [ngModel]="snapSymbol()"
+                (ngModelChange)="snapSymbol.set($event)"
+                (keyup.enter)="loadSnapshots(1)"
+                data-testid="rs-ops-snap-symbol"
+              />
+            </label>
+            <label class="col">
+              Content hash starts with
+              <input
+                class="input"
+                type="text"
+                maxlength="64"
+                [ngModel]="snapHash()"
+                (ngModelChange)="snapHash.set($event)"
+                (keyup.enter)="loadSnapshots(1)"
+                data-testid="rs-ops-snap-hash"
+              />
+            </label>
+            <label class="col">
+              Quarantine
+              <select
+                class="input"
+                [ngModel]="snapQuarantined()"
+                (ngModelChange)="snapQuarantined.set($event); loadSnapshots(1)"
+                data-testid="rs-ops-snap-quarantined"
+              >
+                <option value="any">Any</option>
+                <option value="clear">Not quarantined</option>
+                <option value="held">Quarantined</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-testid="rs-ops-snap-search"
+              (click)="loadSnapshots(1)"
+            >
+              Search
+            </button>
+          </div>
+          <rk-state
+            [panel]="snapshots()"
+            emptyText="No dataset snapshot matches."
+            (retry)="loadSnapshots()"
+          />
+          @if (snapshots().data; as page) {
+            @if (page.data.length) {
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Dataset snapshots table"
+              >
+                <table class="rk-table" data-testid="rs-ops-snapshots">
+                  <caption class="sr-only">
+                    Dataset snapshots of the organisation, newest first
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Snapshot</th>
+                      <th scope="col">Study · run</th>
+                      <th scope="col">Data</th>
+                      <th scope="col">Content</th>
+                      <th scope="col" class="num">Runs reading it</th>
+                      <th scope="col">Quarantine</th>
+                      <th scope="col"><span class="sr-only">Pick</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of page.data; track r.snapshotId) {
+                      <tr
+                        [attr.data-testid]="'rs-ops-snap-' + r.snapshotId"
+                        [class.picked]="+(snapshotId() ?? 0) === r.snapshotId"
+                      >
+                        <th scope="row">#{{ r.snapshotId }}</th>
+                        <td>
+                          <a
+                            [routerLink]="['/research-studio', r.studyId]"
+                            [queryParams]="{ run: r.runId }"
+                            >{{ r.studyName || 'Study #' + r.studyId }} · run #{{ r.runId }}</a
+                          >
+                        </td>
+                        <td class="small">
+                          {{ r.symbol }} {{ r.timeframe }} ·
+                          {{ r.decisionBars.toLocaleString('en-GB') }} bars ·
+                          {{ stamp(r.firstBarUtc) }} → {{ stamp(r.lastBarUtc) }}
+                        </td>
+                        <td>
+                          <code [attr.title]="r.contentHash">{{ r.contentHash.slice(0, 12) }}</code>
+                        </td>
+                        <td class="num">{{ r.runsWithSameContent }}</td>
+                        <td>
+                          @if (r.openQuarantineId !== null) {
+                            <rk-chip
+                              size="sm"
+                              tone="bad"
+                              [label]="'Quarantined #' + r.openQuarantineId"
+                            />
+                          } @else {
+                            <span class="muted small">none</span>
+                          }
+                        </td>
+                        <td class="act">
+                          @if (r.openQuarantineId === null) {
+                            <button
+                              type="button"
+                              class="btn btn-sm"
+                              [attr.data-testid]="'rs-ops-snap-pick-' + r.snapshotId"
+                              (click)="snapshotId.set(r.snapshotId)"
+                            >
+                              Pick
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <rk-pager
+                [page]="page.pager.currentPage"
+                [size]="page.pager.itemCountPerPage"
+                [total]="page.pager.totalItemCount"
+                noun="snapshots"
+                label="Snapshot pages"
+                testId="rs-ops-snap-pager"
+                [busy]="snapshots().status === 'loading'"
+                (pageChange)="loadSnapshots($event)"
+              />
+            }
+          }
           <div class="row">
             <label class="col">
               Snapshot id
@@ -476,7 +631,8 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
             </button>
           </div>
           <p id="rs-ops-q-help" class="muted small">
-            Snapshot ids are shown in a run’s dataset (Data &amp; costs tab of a study).
+            Pick a snapshot above, or type an id (a run’s dataset shows it on the Data &amp; costs
+            tab of a study).
           </p>
         } @else {
           <rk-state
@@ -494,8 +650,8 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
                 q.snapshotId
               }}
               {{ q.symbol }} {{ q.timeframe }} (content
-              <code [attr.title]="q.contentHash">{{ q.contentHash.slice(0, 16) }}</code
-              >), cause {{ q.cause }}.
+              <code [attr.title]="q.contentHash">{{ q.contentHash.slice(0, 16) }}</code>), cause
+              {{ q.cause }}.
             </p>
             <dl class="affected">
               <div>
@@ -511,7 +667,19 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
               </div>
               <div>
                 <dt>Runs</dt>
-                <dd>{{ list(q.affected.runIds) }}</dd>
+                <dd>
+                  @if (q.affected.runs?.length) {
+                    @for (r of q.affected.runs!; track r.runId; let last = $last) {
+                      <a
+                        [routerLink]="['/research-studio', r.studyId]"
+                        [queryParams]="{ run: r.runId }"
+                        >#{{ r.runId }}</a
+                      >{{ last ? '' : ', ' }}
+                    }
+                  } @else {
+                    {{ list(q.affected.runIds) }}
+                  }
+                </dd>
               </div>
               <div>
                 <dt>Trials</dt>
@@ -519,12 +687,35 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
               </div>
               <div>
                 <dt>Releases</dt>
-                <dd>{{ list(q.affected.releaseIds) }}</dd>
+                <dd>
+                  @if (q.affected.releases?.length) {
+                    @for (r of q.affected.releases!; track r.releaseId; let last = $last) {
+                      <a
+                        [routerLink]="['/research-studio', r.studyId]"
+                        [queryParams]="{ trial: r.trialId }"
+                        >#{{ r.releaseId }}</a
+                      >{{ last ? '' : ', ' }}
+                    }
+                  } @else {
+                    {{ list(q.affected.releaseIds) }}
+                  }
+                </dd>
               </div>
               <div>
                 <dt>Active binding revisions</dt>
                 <dd [class.bad]="q.affected.activeBindingRevisionIds.length">
-                  {{ list(q.affected.activeBindingRevisionIds) }}
+                  @if (q.affected.bindingRevisions?.length) {
+                    @for (b of q.affected.bindingRevisions!; track b.revisionId; let last = $last) {
+                      <a
+                        routerLink="/research-studio/bindings"
+                        [queryParams]="{ binding: b.bindingId }"
+                        [attr.data-testid]="'rs-ops-q-binding-' + b.revisionId"
+                        >#{{ b.revisionId }} (binding:{{ b.alias }} {{ b.phase }})</a
+                      >{{ last ? '' : ', ' }}
+                    }
+                  } @else {
+                    {{ list(q.affected.activeBindingRevisionIds) }}
+                  }
                 </dd>
               </div>
               <div>
@@ -540,8 +731,8 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
             </dl>
             @if (q.affected.activeBindingRevisionIds.length) {
               <p class="notice notice--bad small" data-testid="rs-ops-q-bindings">
-                {{ q.affected.activeBindingRevisionIds.length }} active binding revision(s) serve
-                a model built from this content.
+                {{ q.affected.activeBindingRevisionIds.length }} active binding revision(s) serve a
+                model built from this content.
                 <a routerLink="/research-studio/bindings">Roll back in Model bindings →</a>
               </p>
             }
@@ -554,8 +745,14 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
         <div rkRail class="rail">
           <rk-section title="Related" [level]="3">
             <ul class="plain links">
-              <li><a routerLink="/research-studio/governance">Research governance</a> — review quarantines ({{ o.activeQuarantines }} active)</li>
-              <li><a routerLink="/research-studio/bindings">Model bindings</a> — roll back a quarantined revision</li>
+              <li>
+                <a routerLink="/research-studio/governance">Research governance</a> — review
+                quarantines ({{ o.activeQuarantines }} active)
+              </li>
+              <li>
+                <a routerLink="/research-studio/bindings">Model bindings</a> — roll back a
+                quarantined revision
+              </li>
               <li><a routerLink="/research-studio">Studies</a></li>
               <li>
                 Runbook: <code>docs/runbooks/research-studio-operations.md</code> (engine
@@ -780,6 +977,12 @@ export class OpsPageComponent implements OnInit {
     return Number.isInteger(id) && id > 0;
   });
   readonly quarantined = signal<SnapshotQuarantine | null>(null);
+  /** Engine `GET ops/snapshots` (studio.manage): the snapshots to pick from, newest first, paged by the engine. */
+  readonly snapshots = signal<PanelState<PagedData<StudioSnapshotRow>>>(IDLE);
+  readonly snapSymbol = signal('');
+  readonly snapHash = signal('');
+  readonly snapQuarantined = signal<'any' | 'clear' | 'held'>('clear');
+  private snapPage = 1;
   readonly causes = SNAPSHOT_QUARANTINE_CAUSES;
   readonly causeText = CAUSE_TEXT;
 
@@ -806,6 +1009,17 @@ export class OpsPageComponent implements OnInit {
   readonly pollError = signal<string | null>(null);
   readonly readAtText = computed(() => utcStamp(this.readAt()));
   readonly stamp = (iso: string | null | undefined) => utcStamp(iso);
+
+  /** One switch's own last change, as the engine recorded it (`state.switches`, engine 2026-12-23). */
+  switchChangeText(o: StudioOperations, key: string): string {
+    const c = o.state.switches?.[key];
+    if (!c) return 'Last change of this switch: not sent by the engine.';
+    if (!c.changedAtUtc) return 'Not changed since per-switch history began.';
+    return (
+      `Changed ${utcStamp(c.changedAtUtc)} by ${c.changedBy ?? 'unknown'}` +
+      (c.reason ? ` — “${c.reason}”` : '')
+    );
+  }
 
   readonly headlineState = computed<RkState>(() => {
     const o = this.ops();
@@ -935,6 +1149,7 @@ export class OpsPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    if (this.canQuarantine()) this.loadSnapshots(1);
     this.timer = setInterval(() => {
       if (!document.hidden && !this.pending() && !this.loading()) this.load(true);
     }, POLL_MS);
@@ -957,7 +1172,8 @@ export class OpsPageComponent implements OnInit {
           return;
         }
         if (s.status === 'ready') {
-          this.readAt.set(new Date().toISOString());
+          // The engine's read time (2026-12-23), not this console's clock.
+          this.readAt.set(s.data?.computedAtUtc ?? null);
           this.pollError.set(null);
         }
         this.state.set(s);
@@ -972,6 +1188,36 @@ export class OpsPageComponent implements OnInit {
         this.state.set(s);
       },
     });
+  }
+
+  /** Reads a page of the organisation's dataset snapshots with the current filters. */
+  loadSnapshots(page = this.snapPage): void {
+    this.snapPage = page;
+    const held = this.snapQuarantined();
+    this.snapshots.set(
+      this.snapshots().data ? { ...this.snapshots(), status: 'loading' } : LOADING,
+    );
+    this.api
+      .snapshots({
+        symbol: this.snapSymbol().trim() || null,
+        contentHash: this.snapHash().trim() || null,
+        quarantined: held === 'any' ? null : held === 'held',
+        currentPage: page,
+        itemCountPerPage: 10,
+      })
+      .subscribe({
+        next: (r) =>
+          this.snapshots.set(
+            envelopeState(r, 'The dataset snapshots could not be read.', (d) => !d.data.length),
+          ),
+        error: (e: unknown) =>
+          this.snapshots.set(
+            failureState<PagedData<StudioSnapshotRow>>(
+              e,
+              'The dataset snapshots could not be read.',
+            ),
+          ),
+      });
   }
 
   ask(p: Pending): void {
@@ -1069,6 +1315,7 @@ export class OpsPageComponent implements OnInit {
     if (p.kind === 'quarantine') {
       this.quarantined.set(r.data as SnapshotQuarantine);
       this.notice.set({ tone: 'warn', text: r.message ?? 'Quarantined.' });
+      this.loadSnapshots();
     } else {
       if (p.kind === 'notebooks') this.notebookResult.set(r.data as StudioNotebookResponse);
       this.notice.set({ tone: 'ok', text: r.message ?? 'Applied.' });

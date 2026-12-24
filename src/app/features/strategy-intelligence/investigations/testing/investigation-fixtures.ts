@@ -3,7 +3,11 @@
  * specs and the E2E engine mock. Strategy #1209 is the live strategy; #1208 is its laboratory twin (same name and market)
  * that contributes nothing.
  */
-import type { StrategyInvestigation, StrategyTimeline } from '../types/investigation.types';
+import type {
+  StrategyInvestigation,
+  StrategyInvestigationTotals,
+  StrategyTimeline,
+} from '../types/investigation.types';
 
 export const CI_URL = 'http://test/api/v1/lascodia-trading-engine/strategy-intelligence';
 const T0 = '2026-12-22T09:00:00Z';
@@ -13,6 +17,10 @@ export function ciInvestigation(p: Partial<StrategyInvestigation> = {}): Strateg
   return {
     id: 71,
     strategyId: 1209,
+    strategyName: 'EURUSD H1 compression',
+    strategySymbol: 'EURUSD',
+    strategyNameState: 'named',
+    researchInvestigationId: 640,
     question: 'Why has EURUSD H1 compression weakened since November?',
     askedBy: 'owner',
     askedByKind: 'Person',
@@ -123,6 +131,8 @@ export function ciInvestigation(p: Partial<StrategyInvestigation> = {}): Strateg
         question: 'Is the execution divergence material and persistent?',
         outcome: 'Failed',
         numbers: { excess: 0.667, fills: 34, sessions: 9 },
+        // UX gaps 2026-12-23: the engine's unit of each number (`DiagnosisCheckUnits`); the first check has none catalogued.
+        units: { excess: 'ratio', fills: 'fills', sessions: 'sessions' },
         detail: 'over every bar',
       },
     ],
@@ -179,6 +189,7 @@ export function ciInvestigation(p: Partial<StrategyInvestigation> = {}): Strateg
 export function ciIncomplete(p: Partial<StrategyInvestigation> = {}): StrategyInvestigation {
   return ciInvestigation({
     id: 72,
+    researchInvestigationId: null,
     cause: 'SignalWeakened',
     situation: 'MechanismFailed',
     state: 'EvidenceIncomplete',
@@ -236,6 +247,9 @@ export function ciTimeline(p: Partial<StrategyTimeline> = {}): StrategyTimeline 
   const at = (d: number) => `2026-12-${String(10 + d).padStart(2, '0')}T09:00:00Z`;
   return {
     strategyId: 1209,
+    strategyName: 'EURUSD H1 compression',
+    strategySymbol: 'EURUSD',
+    strategyNameState: 'named',
     investigationId: null,
     asOfUtc: null,
     entries: [
@@ -363,3 +377,20 @@ export const ciPaged = <T>(data: T[], total = data.length) => ({
   },
   data,
 });
+
+/** The engine's `totals` of `investigations/list` over the given (filtered) rows — every name present, zeros kept. */
+export function ciTotals(rows: readonly StrategyInvestigation[]): StrategyInvestigationTotals {
+  const by = (names: readonly string[], key: (x: StrategyInvestigation) => string) => {
+    const out: Record<string, number> = Object.fromEntries(names.map((n) => [n, 0]));
+    for (const x of rows) out[key(x)] = (out[key(x)] ?? 0) + 1;
+    return out;
+  };
+  return {
+    total: rows.length,
+    byState: by(['Diagnosed', 'ActionsApplied', 'ActionsWithheld', 'EvidenceIncomplete', 'ReportOnly'], (x) => String(x.state)),
+    byCause: by(
+      ['NormalVariation', 'SignalWeakened', 'ExecutionCostOnly', 'InputCorrected', 'BetterOpportunitiesDisplaced', 'InsufficientEvidence'],
+      (x) => String(x.cause),
+    ),
+  };
+}

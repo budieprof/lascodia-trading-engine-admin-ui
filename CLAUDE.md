@@ -516,6 +516,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   Cancel via `initialFocus="cancel"`); End session confirms. The qualify dialog is `width="wide"` and previews the
   evidence on its own. Governance and Usability are in the sidebar; strategy detail lists its bindings
   (`components/strategy-bindings-link`).
+  **Engine gap closure 2026-12-23 (`gaps/studio`; engine `docs/claude/research-studio.md` "Console UX gap closure").**
+  As-ofs are the engine's `computedAtUtc` (ops, preview, validate, notebook quota), never this console's clock; a mark's
+  echo is the report's `marks[].recordedAtUtc` for the id the POST returned. Governance's "Studies quarantined" KPI reads
+  `GET quarantines/summary` (every page, not the studies page). Ops lists `GET ops/snapshots` to pick from
+  (`rs-ops-snap-*`), shows each switch's own last change (`state.switches`, `rs-ops-sw-changed-*`,
+  `rs-ops-cap-changed-*`) and links a quarantine's runs / releases to their study and its binding revisions to their
+  binding. Binding revisions and decisions link `studyId` / `runId`; the qualify dialog offers
+  `GET bindings/{id}/candidates` (`rs-qualify-candidate-<release>`). `bindings?strategyId=` includes the organisation's
+  bindings: `readByStrategy` / `isOrganisationScope` say which apply (strategy-detail line, `rs-binding-overridden-*`).
 
 - **Research Studio roadmap S1 (engine feat/ri incl. feat/studio deba1d30f; `docs/claude/research-studio.md` "Roadmap
   S1–S3").** History tab "What this change affects" (`components/change-impact`, `GET studies/{id}/impact`, studio.read): a
@@ -589,7 +598,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `components/ri-kit` (inline styles): `app-ri-rail` (Related → What this means ≤ 3 → Provenance), `app-ri-stale` (a quiet
   refresh that fails keeps the rows and says so), `app-ri-doc-facts` (engine JSON documents as labelled facts + "As
   recorded"), `app-ri-pager`. Filters and the page live in the URL (`model/ri-url.ts`). The stop reopen event and the
-  method registration take NO reason (their bodies have none) — typed REOPEN / REGISTER only.
+  method registration take a reason (5–1000, `writeReasonProblem`) AND the typed REOPEN / REGISTER (engine gaps/ri stores it).
+  **Engine gap closure (gaps/ri, 2026-12-23).** KPIs read the engine's `totals` (`types/ri-totals.types.ts`, `RiPage<T,
+  TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the strip's as-of) — never count the rows shown,
+  never use the browser's clock as an as-of; a missing `totals` (older engine) reads "not counted by the engine". View key
+  `proposals` (`proposal.*`). By-id reads `proposals/{id}` / `imports/{id}` for `?proposal=` / `?candidate=` not on the page;
+  `llm-invocations/{id}` on the agent run; `run-state` drives the shell's halt row. Link states: boundary checks
+  (`confirmationLink` …), design `precedentLink`, critic pass `resolutionId`/`resolutionLink`; severity labels
+  (`severityLabel`, register `severityScale`); scorecard `previous`/`next`; findings `flagReason`; stops
+  `awaitingAuthority`; benchmark runs `?suite=`.
 - **Portfolio Intelligence (engine module PI; plan `docs/portfolio-intelligence-implementation-plan.md` §7/§9, area docs
   `docs/claude/portfolio-intelligence.md` (PI-1, feat/ri d9b92af83) and `docs/claude/portfolio-intelligence-compare.md`
   (PI-2, final on feat/ri 7e32901e7)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →
@@ -717,10 +734,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   revoke opens on Cancel (`focusCancel`) and shows its typed-word line only once something wrong is typed (`blocked`); every
   RI reason is ≥ 5 characters (Stop run included). "Brief me now" confirms first (it spends LLM budget). Times read UTC with
   the zone written; a missing rate / coverage reads missing, never 0 % (`rateText`, `pct`). The stops reopen event and the
-  method comparison registration collect a reason the engine does not take (`PostResearchReopenEventCommand`,
-  `RegisterResearchPolicyComparisonCommand`) — engine gaps; keep the fields.
+  method comparison registration collect a reason the engine stores (gaps/ri closed the gap).
 - **SMX release fixes (2026-12-22).** An unknown count reads unknown, never 0: dossier `evidenceTrades` / lineage trials
-  (`countText`), feature equivalents (`equivalentsCountText` — the list DTO cannot tell "not scanned" from 0, an engine gap).
+  (`countText`; the engine's `evidenceTradesReason` / `lineageTrialCountReason` since 2026-12-23), feature equivalents
+  (`equivalentsText` reads the engine's `equivalentsState` / `equivalentsKnown` — "not scanned" vs "none found").
+  **SMX UX gaps closed (2026-12-23):** list KPIs and chips come from the engine's `totals` (over the filtered set, never the
+  page) on discovery admissions / outcomes, SX-5 divergences / routes, SX-3 evaluations and SX-6 investigations; names come
+  from the DTOs (`strategyName` / `strategySymbol` / `*NameState`), never a lookup; venue filters are sent to the engine;
+  `routes/{id}` opens a route not on the page; backlog ages are the engine's seconds to its `atUtc`. RI investigation and PI
+  comparison rails mount `ci-backlink` (smx.read only). Studio's editor honours `?revision=` (History tab, row marked).
   SX-5's headline comes from the same rows as the table (`materialityVerdict`); "Run the pass" is disabled while the module
   is off. Investigation timelines keep `?asOf` (`ci-timeline [asOf]`). Queuing a feature evaluation sends an idempotency
   key and offers nothing for a Diagnostic feature (`evaluationIntent`). Discovery "Regenerate" has its own month field and
@@ -729,10 +751,12 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   (`lineData`); allocation lots / refusals are a GAP when the day's opportunities are unknown (`dayAllocation`), Rejected and
   Blocked sit side by side. A missing payload number reads "not recorded" (`recorded`), never 0. Money carries the
   currency the DTO sends (comparison `startStateJson`, reconciliation `currency`, decision `stateContext` / `state` —
-  `decisionCurrency`, `amount`); decision list rows, scorecard, authority and objective have none in the engine yet. Live
+  `decisionCurrency`, `amount`); decision rows, scorecard, authority, objective and rules now send theirs (see "PI gap
+  closure" below). Live
   state is `app-pi-live-banner` (worded, full width, undo inside); the decisions list has a "Live account" column
   (`decisionLiveState`). Every PI reason dialog opens on Cancel and shows its typed-word line only after a wrong entry
-  (`typedWordProblems` / `typedBlocked`). Revoke, revert, level and benchmark run take no client idempotency key (engine gap).
+  (`typedWordProblems` / `typedBlocked`). Revoke, revert, level and benchmark run now carry an idempotency key and the
+  version read (see "PI gap closure" below).
 - **Link states (engine 5381633de, release candidate feat/research-portfolio-closure).** Beside each id that can point at
   research hidden from the viewer, the engine sends `linked | withheld | none`: RI-10 `summary.reopenedInvestigationLink` and
   `events[].wokenInvestigationLink`, PI-4 `observations[].commissionLink`, commission `relatedCommissionLink` /
@@ -810,12 +834,18 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `/` and `#`), Declines (+ `:id`), Comparisons (+ `:id`, `new`). **SX-2 ships OFF in production** (every read `00` with
   empty lists): every page LEADS with the module-off state from the shell's one status read (`MarketStatusStore`).
   Traps: `inputsJson` / `dimensionsJson` / `detailsJson` are STRINGS (parsed tolerantly, `model/market-logic.ts`);
-  `conditions` / `evidence` / `policy` / `result` are objects. `-403` from `POST regime-comparisons` means SWITCHED OFF
-  (`queueFailure` → disabled), not forbidden; a missing key is HTTP 403. Declines and comparisons IGNORE `asOf` ("as known
-  now"; a carried `asOf` is shown "not applied here"). No realtime (no SX-2 hub event): read on open / Refresh, comparisons
-  poll 10 s only while Queued / Running (`services/market-poll.ts`). Error rates always with counts ("6 of 50 scorable"),
-  no console-computed interval; the comparison difference is only the engine's `result.difference`. Neither POST has an
-  idempotency key: confirm disabled while in flight. Fixtures `testing/market-fixtures.ts`, E2E
+  `conditions` / `evidence` / `policy` / `result` are objects. Engine gaps G1–G7 closed 2026-12-23: switched off on
+  `POST regime-comparisons` is HTTP 503 `-503` (`queueFailure` → disabled), `-403` / HTTP 403 a refusal; every read takes
+  `asOf` (declines and comparisons too — a comparison not finished then reads Queued / Running); records filter by
+  `classificationKey` / account / signal / regime and detector errors by key / predicted / realised / what an account,
+  signal or strategy used (the "used by" link is exact); strategy names come on the DTOs (`strategyName`,
+  `strategyNameState` named | withheld | notFound — `strategyLabel()`, never a lookup), comparisons carry
+  `portfolioBacktestRunId`, `currency` and named `members`; the decline KPIs are `GET decline-flags/totals` (never the page
+  shown). Realtime `smxMarketActivity` (`services/market-activity.service.ts`, provided by the shell) tickles each page;
+  comparisons also poll 10 s while Queued / Running (`services/market-poll.ts`). Error rates always with counts ("6 of 50
+  scorable"), no console-computed interval; the comparison difference is only the engine's `result.difference`. Both
+  POSTs send an `idempotencyKey` (`newIdempotencyKey`): one per form / draft, renewed when the body changes. Fixtures
+  `testing/market-fixtures.ts`, E2E
   `e2e/market-intelligence.spec.ts` (mock `e2e/support/market-intelligence-engine.ts`, `enabled: false` = production).
 - **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
   benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
@@ -887,10 +917,30 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `unavailableText` / hidden-or-missing / `rk-state`), `components/pi-account-picker` (account filter as a picker over
   `trading-account/list`, the id box as its fallback — a component spec that renders it must answer that read),
   `model/pi-routes.ts` (one route per related record: PI, trading, RI; `strategyIdOfKey`), `model/pi-url.ts` (list
-  filters read from / written to the query string, `replaceUrl`), `model/pi-recent.ts` (statistics opened, per person via
-  `appStorage`, listed on Accounts — there is no statistics list endpoint), `PiAccountContext.currency` (money on a DTO
-  without a currency). `pi.scss` makes plain anchors look like links. Live-account effects: `app-pi-live-banner` (full
+  filters read from / written to the query string, `replaceUrl`), `components/pi-statistics-list` (the engine's
+  `GET statistics/list`; `model/pi-recent.ts` is gone), `PiAccountContext.currency` (money on a DTO without a currency —
+  an older engine only). `pi.scss` makes plain anchors look like links. Live-account effects: `app-pi-live-banner` (full
   width) or `.live-chip` in a cell. Shots: `tools/visual-review/ux-shots/pi.ux-shots.spec.ts` (every PI route + dialog).
+- **PI gap closure (gaps/pi, engine contract `pi-gaps-contract.md`, 23 Dec 2026).** Every field is optional in the types
+  (an older engine omits it and the page falls back as before — never a guess). Shell: `app-pi-pause-banner` (`GET
+  pause-status`, portfolio.read; `rk-notice` + `rk-chip`, "Paused for this organisation / platform-wide since …" in UTC,
+  the engine's `note` and `readAtUtc`; re-read on `admin.paused|resumed`; a plain 404 shows nothing; portfolio.admin gets
+  a link to Admin, never a control; `pauseBanner` in pi-logic). Lists are `PortfolioListPage` (`totals`, `model/pi-totals.ts`
+  `totalOf` / `totalIn` / `filteredCaption`): decisions, applications, policies, commissions, proposals, comparisons (home
+  and `app-pi-what-added`) take their KPIs from `totals` ("of N in the filtered list"; no totals = "—", never a page count).
+  Home reads `GET accounts/summary` (portfolio.read; objective version, reconciliation, comparisons / decisions open,
+  allocation managed, authority) and the newest statistics; statistics lists per account (What did it add?), per comparison
+  (rail, lazy) and the statistic page's "compare with" picker. As-of = the engine's `computedAtUtc` on scorecard, observations
+  and authority (read time only without it). Currency: `Measured.currency` / `report.currency` / `currencyMixed` ("mixed
+  currencies"), authority criteria / parts / page `currency` (`barText(b, currency)`), objective / rules `currency`,
+  decision rows `currency` (`decisionCurrency`), application `capacity` + `claimUnit`. Observations: `numberUnits` /
+  `numberNotes` (`observationNumber`). Filters: decisions `comparisonId` (URL; linked from the comparison), applications
+  `failureKind` (one or a comma list), comparisons status comma list ("In progress" = `Queued,Running`). Revisions show
+  `authorDisplayName` (`revisionAuthorText`, raw `author` in the title). Guarded writes (`model/pi-guard.ts`): revoke /
+  revert / level / benchmark run send an `idempotencyKey` made once per dialog opening (reused on retry) and
+  `expectedVersion` / `expectedOwnCeiling` as read; a `-409` stays in the dialog as "Changed since you read it — reload."
+  Timeline `allocation.state` decides gaps (`dayAllocation`, `allocationGapText`; `unknown` = the old derivation). Proposal
+  `commissionLink` / `investigationLink`: withheld = "withheld (hidden from you)", none = "none".
 - **PI account rule set editor** (`components/pi-rules-editor`, on the objective page, `portfolio.manage`):
   `PUT accounts/{id}/rules`, validation MIRRORS `AccountObjectiveService.ValidateRules` (`model/pi-rules.ts`), diff,
   reason ≤ 500 + typed word RULES, `expectedVersion` = the version read (0 for a derived-only set); `-409` reloads,

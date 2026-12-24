@@ -6,11 +6,13 @@ import { PiComparisonPageComponent } from './pi-comparison.component';
 import { PiAlternativesComponent } from '../../components/pi-alternatives/pi-alternatives.component';
 import {
   PI_URL,
+  listPage,
   ok,
   paged,
   piAttribution,
   piComparison,
   piDivergence,
+  piStatistic,
   refused,
 } from '../../testing/pi-fixtures';
 import { setupPiAsync, teardown, type PiSetup } from '../../testing/pi-testbed';
@@ -79,6 +81,25 @@ describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
     list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     await s.render();
     expect(s.q('pi-cmp-view-alternatives')!.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it("links to the comparison's decisions and lists its statistics from the engine once opened", async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(ok(piComparison()));
+    await s.render();
+    const link = s.q('pi-cmp-decisions-link')!;
+    expect(link.getAttribute('href')).toBe('/portfolio-intelligence/decisions?comparisonId=91');
+    // Nothing read until the list is opened.
+    s.http.expectNone((r) => r.url.includes('/statistics/list'));
+    const details = s.q('pi-cmp-statistics') as HTMLDetailsElement;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await s.render();
+    s.http
+      .expectOne(`${PI_URL}/statistics/list?comparisonId=91&currentPage=1&itemCountPerPage=20`)
+      .flush(ok(listPage([piStatistic({ id: 305, comparisonId: 91, name: 'alt net' })])));
+    await s.render();
+    expect(s.q('pi-cmp-statistic-305')!.textContent).toContain('alt net');
   });
 
   it('labels a cost model that is not the account’s', async () => {

@@ -34,7 +34,12 @@ import {
   type EiUnit,
 } from '../../model/execution-view';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
-import type { DivergenceComponent, DivergenceRate, MaterialityBars } from '../../types/execution.types';
+import type {
+  DivergenceComponent,
+  DivergencePersistence,
+  DivergenceRate,
+  MaterialityBars,
+} from '../../types/execution.types';
 import { EiSegmentedComponent } from '../ei-controls/ei-controls.component';
 
 /** What one decomposition is built from (a stored divergence or the live analysis). */
@@ -61,6 +66,10 @@ export interface DecompositionInput {
   thresholds: MaterialityBars | null;
   /** The engine's `routable` (live analysis only); null / absent = not sent. */
   routable?: boolean | null;
+  /** The analysis's pip size (UX gaps 2026-12-23); null / absent = not sent (pips come from the components only). */
+  pipSize?: number | null;
+  /** Which bar decided "persistent" (UX gaps 2026-12-23); null / absent = not recorded. */
+  persistence?: DivergencePersistence | null;
 }
 
 interface Meter {
@@ -314,6 +323,13 @@ interface Meter {
             authoritative and no default is assumed.
           }
           {{ d.decisions }} decisions in the window.
+          <span data-testid="ei-dec-pip">
+            @if (pipSizeText(); as ps) {
+              Pip size {{ ps }} (the engine's, for this analysis's chains).
+            } @else {
+              Pip size not sent: pips come from the engine's per-component figures, else price units.
+            }
+          </span>
           @if (d.feedFlaggedExcessShare !== null) {
             {{ pct(d.feedFlaggedExcessShare) }} of the excess sits on feed-flagged chains.
           }
@@ -480,6 +496,14 @@ export class EiDecompositionComponent {
       ? { tone: 'info', label: 'persistent' }
       : { tone: 'neutral', label: 'not persistent' },
   );
+  private readonly pip = computed(() => {
+    const p = this.data().pipSize;
+    return p !== null && p !== undefined && Number.isFinite(p) && p > 0 ? p : null;
+  });
+  readonly pipSizeText = computed(() => {
+    const p = this.pip();
+    return p === null ? null : String(p);
+  });
   readonly routableChip = computed<RkState | null>(() => {
     const r = this.data().routable;
     if (r === undefined || r === null) return null;
@@ -502,7 +526,7 @@ export class EiDecompositionComponent {
     const u = this.prefs.units();
     if (u === 'price') return u;
     const ok = this.data().components.every(
-      (c) => !componentInUnit(c, 'realised', u).fellBack && !componentInUnit(c, 'assumed', u).fellBack,
+      (c) => !componentInUnit(c, 'realised', u, this.pip()).fellBack && !componentInUnit(c, 'assumed', u, this.pip()).fellBack,
     );
     return ok ? u : 'price';
   });
@@ -515,9 +539,9 @@ export class EiDecompositionComponent {
     return this.sorted().map((c) => ({
       component: String(c.component),
       fills: c.fills,
-      realised: unitNumber(componentInUnit(c, 'realised', u).value, u),
-      assumed: unitNumber(componentInUnit(c, 'assumed', u).value, u),
-      excess: unitNumber(componentInUnit(c, 'excess', u).value, u, { signed: true }),
+      realised: unitNumber(componentInUnit(c, 'realised', u, this.pip()).value, u),
+      assumed: unitNumber(componentInUnit(c, 'assumed', u, this.pip()).value, u),
+      excess: unitNumber(componentInUnit(c, 'excess', u, this.pip()).value, u, { signed: true }),
       realisedPrice: String(c.realisedMean),
       assumedPrice: String(c.assumedMean),
     }));
@@ -526,8 +550,8 @@ export class EiDecompositionComponent {
   readonly totals = computed(() => {
     const d = this.data();
     const u = this.unit();
-    const r = perFillInUnit(d.components, 'realised', d.realisedCostPerFill, u);
-    const a = perFillInUnit(d.components, 'assumed', d.assumedCostPerFill, u);
+    const r = perFillInUnit(d.components, 'realised', d.realisedCostPerFill, u, this.pip());
+    const a = perFillInUnit(d.components, 'assumed', d.assumedCostPerFill, u, this.pip());
     const ex = r.value !== null && a.value !== null ? r.value - a.value : null;
     return {
       realised: unitNumber(r.value, u),
@@ -547,8 +571,8 @@ export class EiDecompositionComponent {
           this.sorted().map((c) => ({
             component: String(c.component),
             slot: COMPONENT_SLOT[String(c.component)] ?? 4,
-            realised: componentInUnit(c, 'realised', u).value,
-            assumed: componentInUnit(c, 'assumed', u).value,
+            realised: componentInUnit(c, 'realised', u, this.pip()).value,
+            assumed: componentInUnit(c, 'assumed', u, this.pip()).value,
           })),
           dark,
         ),
@@ -559,7 +583,7 @@ export class EiDecompositionComponent {
     const steps: WaterfallStep[] = [
       { name: 'Assumed', value: t.a.value, kind: 'start', text: unitText({ ...t.a, unit: u }) },
       ...this.sorted().map((c) => {
-        const x = componentInUnit(c, 'excess', u);
+        const x = componentInUnit(c, 'excess', u, this.pip());
         const dom = c.component === this.data().dominant;
         return {
           name: String(c.component),

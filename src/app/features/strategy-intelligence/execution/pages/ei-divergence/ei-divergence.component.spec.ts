@@ -31,6 +31,8 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     const history = s.http.expectOne(isHistory);
     expect(history.request.url).toContain('strategyId=42');
     expect(history.request.url).not.toContain('latestOnly');
+    // the same venue, by the engine's filter (UX gaps 2026-12-23)
+    expect(history.request.url).toContain('venue=live');
     history.flush(
       ok(paged([eiDivergence({ id: 58, knownAtUtc: '2026-12-15T00:00:00Z', excessRatio: 0.3 }), eiDivergence()])),
     );

@@ -42,6 +42,21 @@ describe('MiComparisonPageComponent (SX-2 one comparison)', () => {
     expect(s!.q('mi-comparison-aware-fills')!.textContent).toContain('3 hypothetical');
     expect(s!.q('mi-comparison-policy')!.textContent).toContain('s42');
     expect(s!.q('mi-comparison-links')!.textContent).toContain('Account #7');
+    // The members and the subject strategy are named by the engine (gap G6); no "as known now" any more.
+    expect(s!.q('mi-comparison-member-s42')!.textContent).toContain('EURUSD breakout (#42)');
+    expect(s!.el.textContent).not.toContain('as known now');
+    expect(s!.el.textContent).not.toContain('Strategy #');
+  });
+
+  it('as of a time: the as-of goes to the engine; a comparison not finished then reads Queued and does not poll', async () => {
+    s = await setupMi(MiComparisonPageComponent, { status: miStatus(), params: { id: '4' }, query: { asOf: '2026-12-21T09:00:30.000Z' } });
+    s.http
+      .expectOne(`${MI_URL}/regime-comparisons/4?asOf=2026-12-21T09%3A00%3A30.000Z`)
+      .flush(ok({ ...miComparisonQueued(), id: 4, asOfUtc: '2026-12-21T09:00:30Z' }));
+    await s.render();
+    expect(s.q('mi-comparison-status')!.textContent).toContain('Queued');
+    expect(s.q('mi-comparison-polling')).toBeNull();
+    expect(s.q('mi-asof-active')!.textContent).toContain('Viewing as known at');
   });
 
   it('no interval says so in the engine’s words (never a zero-width bar); episode dependence names the flipping episode', async () => {

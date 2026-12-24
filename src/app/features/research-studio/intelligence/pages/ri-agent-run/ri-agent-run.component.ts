@@ -70,6 +70,7 @@ import type {
   ResearchAgentRun,
   ResearchAgentStep,
 } from '../../types/ri.types';
+import type { ResearchLlmInvocation } from '../../types/ri-totals.types';
 
 /** The engine's page size for this run's tool calls (the console asks for at most this many). */
 const ACTION_CAP = 200;
@@ -102,6 +103,13 @@ function parsed(json: string | null | undefined): unknown {
     return json;
   }
 }
+
+/** The engine's `LlmOutcome` names in words (an unknown name is shown as sent). */
+const LLM_OUTCOMES: Record<string, string> = {
+  Ok: 'Succeeded',
+  Retry: 'Succeeded after retries',
+  Failed: 'Failed',
+};
 
 /**
  * One agent run (plan §10 "runs → steps → actions"; engine A3 `agent-runs/{id}`, `/steps`, `agent-actions/list?runId`):
@@ -188,6 +196,9 @@ function parsed(json: string | null | undefined): unknown {
         font-size: 12px;
         color: var(--text-secondary);
         font-variant-numeric: tabular-nums;
+      }
+      .llm {
+        margin: 8px 0 4px;
       }
       .step__body {
         display: flex;
@@ -411,6 +422,43 @@ function parsed(json: string | null | undefined): unknown {
                   @if (isOpen(v.step.id)) {
                     <div class="step__body" [id]="'ri-step-body-' + v.step.id">
                       <rk-fact-grid [facts]="stepFacts(v.step)" [columns]="4" />
+                      @if (v.step.llmInvocationId !== null) {
+                        <div class="llm" [attr.data-testid]="'ri-agent-run-llm-' + v.step.sequence">
+                          @if (invocationOf(v.step.llmInvocationId); as inv) {
+                            @switch (inv.status) {
+                              @case ('loading') {
+                                <rk-skeleton shape="facts" [count]="2" label="Reading the LLM call…" />
+                              }
+                              @case ('ready') {
+                                <h4>LLM call #{{ v.step.llmInvocationId }}</h4>
+                                <rk-fact-grid [facts]="invocationFacts(inv.data!)" [columns]="4" />
+                              }
+                              @case ('notFound') {
+                                <p class="muted" [attr.data-testid]="'ri-agent-run-llm-missing-' + v.step.sequence">
+                                  LLM call #{{ v.step.llmInvocationId }}: hidden from you or does not exist.
+                                </p>
+                              }
+                              @default {
+                                <p class="muted" role="status">
+                                  The LLM call could not be read: {{ inv.message }}
+                                  <button type="button" class="btn btn--ghost btn--sm" (click)="readInvocation(v.step.llmInvocationId, true)">
+                                    Retry
+                                  </button>
+                                </p>
+                              }
+                            }
+                          } @else {
+                            <button
+                              type="button"
+                              class="btn btn--ghost btn--sm"
+                              (click)="readInvocation(v.step.llmInvocationId)"
+                              [attr.data-testid]="'ri-agent-run-llm-read-' + v.step.sequence"
+                            >
+                              Show the LLM call (model, tokens, cost, latency)
+                            </button>
+                          }
+                        </div>
+                      }
 
                       <div class="pair">
                         <div>
@@ -620,6 +668,8 @@ export class RiAgentRunPageComponent implements OnInit {
     () => this.runState().status === 'loading' || this.stepsState().status === 'loading',
   );
   readonly open = signal<ReadonlySet<number>>(new Set());
+  /** LLM invocations read on demand (engine gaps/ri `GET llm-invocations/{id}`, the same visibility as this run). */
+  readonly invocations = signal<ReadonlyMap<number, PanelState<ResearchLlmInvocation>>>(new Map());
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
   /** The browser clock when the run was read — "running for …" is measured to it. */
@@ -851,6 +901,51 @@ export class RiAgentRunPageComponent implements OnInit {
   pretty(json: string | null): string {
     const p = parsed(json);
     return typeof p === 'string' ? p : JSON.stringify(p, null, 2);
+  }
+
+  invocationOf(id: number): PanelState<ResearchLlmInvocation> | undefined {
+    return this.invocations().get(id);
+  }
+
+  /** Reads one LLM invocation (once; `again` re-reads after a failure). A `-14` reads "hidden from you or does not exist". */
+  readInvocation(id: number, again = false): void {
+    const had = this.invocations().get(id);
+    if (had && !again && had.status !== 'error') return;
+    const put = (st: PanelState<ResearchLlmInvocation>) => this.invocations.set(new Map(this.invocations()).set(id, st));
+    put(LOADING);
+    this.api.llmInvocation(id).subscribe({
+      next: (r) => put(envelopeState(r, 'The LLM call could not be read.', () => false)),
+      error: (e: unknown) => put(failureState(e, 'The LLM call could not be read.')),
+    });
+  }
+
+  invocationFacts(i: ResearchLlmInvocation): RkFact[] {
+    return [
+      { label: 'Provider', value: i.provider },
+      {
+        label: 'Model',
+        value: i.resolvedModel ?? i.model,
+        mono: true,
+        aside: i.resolvedModel && i.resolvedModel !== i.model ? `configured ${i.model}` : undefined,
+        hint: i.resolvedModel ? undefined : 'the provider reported no resolved model',
+      },
+      { label: 'Purpose', value: i.purpose, mono: true },
+      { label: 'Prompt version', value: i.promptVersion, mono: true, empty: 'not recorded', hint: `prompt hash ${i.promptHash}` },
+      {
+        label: 'Tokens in / out',
+        value: `${compactNumber(i.tokensInput)} / ${compactNumber(i.tokensOutput)}`,
+        aside: i.tokensCacheRead || i.tokensCacheWrite ? `cache ${compactNumber(i.tokensCacheRead)} read · ${compactNumber(i.tokensCacheWrite)} written` : undefined,
+      },
+      {
+        label: 'Cost',
+        value: `$${num(i.costIsNotional ? i.notionalCostUsd : i.costUsd, 4)}`,
+        aside: i.costIsNotional ? 'notional — not billed' : undefined,
+      },
+      { label: 'Latency', value: `${num(i.latencyMs, 0)} ms` },
+      { label: 'Outcome', value: LLM_OUTCOMES[i.outcome] ?? i.outcome },
+      { label: 'Invoked', value: utcStamp(i.invokedAtUtc) },
+      ...(i.errorMessage ? [{ label: 'Error', value: i.errorMessage, wide: true }] : []),
+    ];
   }
 
   stepFacts(s: ResearchAgentStep): RkFact[] {

@@ -28,6 +28,19 @@ export interface StudioOperationsState {
   changedAtUtc: string | null;
   /** Edit token for every `PUT ops/*`. */
   version: number;
+  /**
+   * Engine 2026-12-23: each switch's own last change, keyed `admissionsPaused`, `batchPaused`,
+   * `notebookAdmissionDisabled`, `capability:<name>`. Null by/at = not changed since the engine began recording.
+   */
+  switches?: Record<string, StudioSwitchChange>;
+}
+
+/** One switch's value and its own last change (engine `StudioSwitchChange`). */
+export interface StudioSwitchChange {
+  value: boolean;
+  changedBy: string | null;
+  changedAtUtc: string | null;
+  reason: string | null;
 }
 
 export interface StudioOperations {
@@ -42,6 +55,8 @@ export interface StudioOperations {
   oldestQueuedSeconds: number | null;
   activeNotebooks: number;
   activeQuarantines: number;
+  /** Engine 2026-12-23: when the server read this view (the page's as-of). */
+  computedAtUtc?: string | null;
 }
 
 export interface SetAdmissionsRequest {
@@ -82,6 +97,49 @@ export interface QuarantineAffected {
   activeBindingRevisionIds: number[];
   spentHoldoutIds: number[];
   studyIds: number[];
+  /** Engine 2026-12-23: each affected run with its study. */
+  runs?: { runId: number; studyId: number }[];
+  /** Engine 2026-12-23: each affected release with its study and trial. */
+  releases?: { releaseId: number; studyId: number; trialId: number }[];
+  /** Engine 2026-12-23: each active/staged binding revision on an affected release, with its binding. */
+  bindingRevisions?: {
+    revisionId: number;
+    bindingId: number;
+    alias: string;
+    phase: string;
+    status: string;
+    releaseId: number;
+  }[];
+}
+
+/** `GET ops/snapshots` row (engine 2026-12-23): a dataset snapshot an operator may quarantine. */
+export interface StudioSnapshotRow {
+  snapshotId: number;
+  runId: number;
+  studyId: number;
+  studyName: string;
+  symbol: string;
+  timeframe: string;
+  contentHash: string;
+  firstBarUtc: string | null;
+  lastBarUtc: string | null;
+  loadedAtUtc: string;
+  decisionBars: number;
+  feed: string | null;
+  /** Runs (any study) that read the same content — a quarantine holds them all. */
+  runsWithSameContent: number;
+  /** The open dataset quarantine of this content, if any. */
+  openQuarantineId: number | null;
+}
+
+export interface StudioSnapshotQuery {
+  symbol?: string | null;
+  timeframe?: string | null;
+  studyId?: number | null;
+  contentHash?: string | null;
+  quarantined?: boolean | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
 }
 
 /**
@@ -204,6 +262,17 @@ export interface UsabilitySessionReport {
   mistakes: number;
   accessibilityFeedback: string[];
   totalSeconds: number | null;
+  /** Engine 2026-12-23: every mark as recorded (id = what `POST …/marks` returned), with the server's time. */
+  marks?: UsabilityMarkRecord[] | null;
+}
+
+export interface UsabilityMarkRecord {
+  id: number;
+  task: string;
+  mark: string;
+  note: string | null;
+  recordedAtUtc: string;
+  recordedBy: string;
 }
 
 /** `GET usability/sessions` row (W11c): newest first, paged. */
@@ -221,4 +290,6 @@ export interface UsabilitySessionSummary {
   marks: number;
   mistakes: number;
   tasksMarkedCompleted: number;
+  /** Engine 2026-12-23: the server time of the newest mark. */
+  lastMarkAtUtc?: string | null;
 }

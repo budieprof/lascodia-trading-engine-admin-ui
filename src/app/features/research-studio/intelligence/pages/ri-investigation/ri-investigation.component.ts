@@ -43,6 +43,7 @@ import { RiInvestigationInspectorComponent } from '../../components/ri-investiga
 import { RiTimelineComponent } from '../../components/ri-timeline/ri-timeline.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { forecastRow, humanize, jsonLines } from '../../model/ri-briefing';
+import { severityText } from '../../model/ri-design';
 import {
   evidenceLabel,
   evidenceTone,
@@ -53,6 +54,7 @@ import {
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService } from '../../services/ri-api.service';
 import { INVESTIGATION_STAGES, type ResearchInvestigationDetail } from '../../types/ri.types';
+import { CiBacklinkComponent } from '@features/strategy-intelligence/investigations/components/ci-backlink/ci-backlink.component';
 
 /** A trigger's status as a kit state. */
 function triggerState(status: string): RkState {
@@ -86,6 +88,7 @@ function triggerState(status: string): RkState {
     RiTranscriptComponent,
     RiInvestigationInspectorComponent,
     RiTimelineComponent,
+    CiBacklinkComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
@@ -543,7 +546,9 @@ function triggerState(status: string): RkState {
                           </div>
                         }
                       </td>
-                      <td class="num">{{ c.severity }}</td>
+                      <td [attr.data-testid]="'ri-investigation-severity-' + c.id">
+                        {{ c.severity }} · {{ severityText(c.severity, c.severityLabel) }}
+                      </td>
                       <td><rk-chip [state]="critiqueState(c.status)" size="sm" /></td>
                       <td [attr.data-testid]="'ri-investigation-agreement-' + c.id">
                         @if (c.agreesWithRule === false) {
@@ -714,6 +719,8 @@ function triggerState(status: string): RkState {
         </div>
 
         <ng-container rkRail>
+          <!-- UX gaps 2026-12-23: the SX-6 investigations tied to this one (nothing when none / no smx.read). -->
+          <ci-backlink [researchInvestigationId]="d.investigation.id" />
           <rk-section title="Related records" [count]="links().length" countNoun="links">
             <ul class="links" data-testid="ri-investigation-links">
               @for (l of links(); track l.text) {
@@ -769,6 +776,7 @@ export class RiInvestigationPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly humanize = humanize;
+  readonly severityText = severityText;
   readonly evidenceLabel = evidenceLabel;
   readonly evidenceTone = evidenceTone;
 

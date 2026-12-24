@@ -22,10 +22,11 @@ import type {
   PortfolioApplication,
   PortfolioApplicationAttempt,
   PortfolioApplicationRefusal,
+  GuardedReasonRequest,
   PortfolioAuthorityCeiling,
-  ReasonRequest,
   SetCeilingRequest,
 } from '../types/pi-govern.types';
+import type { PortfolioListPage } from '../types/pi.types';
 import { PI_BASE, piQuery } from './pi-api.service';
 
 const SILENT = { silent: true } as const;
@@ -39,11 +40,15 @@ const SILENT = { silent: true } as const;
 export class PiObserveApiService {
   private readonly api = inject(ApiService);
 
-  decisions(q: DecisionListQuery = {}): Observable<ResponseData<PagedData<PortfolioDecision>>> {
+  /** `totals` (byStatus / byDisposition / flags proposedChange, applied) count the whole filtered list. */
+  decisions(
+    q: DecisionListQuery = {},
+  ): Observable<ResponseData<PortfolioListPage<PortfolioDecision>>> {
     return this.api.get(
       `${PI_BASE}/decisions/list` +
         piQuery({
           accountId: q.accountId,
+          comparisonId: q.comparisonId,
           disposition: q.disposition,
           status: q.status,
           proposed: q.proposed,
@@ -106,9 +111,10 @@ export class PiObserveApiService {
 export class PiGovernApiService {
   private readonly api = inject(ApiService);
 
+  /** `failureKind` may be a comma list; `totals` (byStatus / byKind / byFailureKind / flags) count the filtered list. */
   applications(
     q: ApplicationListQuery = {},
-  ): Observable<ResponseData<PagedData<PortfolioApplication>>> {
+  ): Observable<ResponseData<PortfolioListPage<PortfolioApplication>>> {
     return this.api.get(
       `${PI_BASE}/applications/list` +
         piQuery({
@@ -116,6 +122,7 @@ export class PiGovernApiService {
           decisionId: q.decisionId,
           status: q.status,
           kind: q.kind,
+          failureKind: q.failureKind,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
         }),
@@ -160,8 +167,12 @@ export class PiGovernApiService {
     return this.api.get(`${PI_BASE}/applications/${id}/attempts`, SILENT);
   }
 
-  /** portfolio.manage: revoked before application (nothing changed), or the revert of an applied change is queued. */
-  revoke(id: number, body: ReasonRequest): Observable<ResponseData<boolean>> {
+  /**
+   * portfolio.manage: revoked before application (nothing changed), or the revert of an applied change is queued. The body
+   * carries the dialog's `idempotencyKey` (a retry replays the same answer) and `expectedVersion` = the application's
+   * `version` as read (`-409` when it changed since).
+   */
+  revoke(id: number, body: GuardedReasonRequest): Observable<ResponseData<boolean>> {
     return this.api.post(`${PI_BASE}/applications/${id}/revoke`, body, SILENT);
   }
 
@@ -169,8 +180,14 @@ export class PiGovernApiService {
     return this.api.get(`${PI_BASE}/accounts/${accountId}/allocation`, SILENT);
   }
 
-  /** portfolio.admin: one-step backout of the change in effect; `data` = the revert application id. */
-  revertAllocation(accountId: number, body: ReasonRequest): Observable<ResponseData<number>> {
+  /**
+   * portfolio.admin: one-step backout of the change in effect; `data` = the revert application id. `expectedVersion` =
+   * the allocation's `version` as read (`-409` when it changed since); `idempotencyKey` once per dialog.
+   */
+  revertAllocation(
+    accountId: number,
+    body: GuardedReasonRequest,
+  ): Observable<ResponseData<number>> {
     return this.api.post(`${PI_BASE}/accounts/${accountId}/allocation/revert`, body, SILENT);
   }
 
@@ -190,7 +207,10 @@ export class PiGovernApiService {
     );
   }
 
-  /** portfolio.admin: the organisation's own authority ceiling — tighten-only, audited, risk-sensitive. */
+  /**
+   * portfolio.admin: the organisation's own authority ceiling — tighten-only, audited, risk-sensitive. `expectedOwnCeiling`
+   * = `ceiling.ownCeiling` as read (its version guard, `-409` on a mismatch); `idempotencyKey` once per dialog.
+   */
   setCeiling(body: SetCeilingRequest): Observable<ResponseData<string>> {
     return this.api.put(`${PI_BASE}/admin/level`, body, SILENT);
   }

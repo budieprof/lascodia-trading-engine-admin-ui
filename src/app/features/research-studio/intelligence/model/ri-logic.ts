@@ -1081,7 +1081,9 @@ export type RiView =
   | 'design'
   | 'stopping'
   | 'method'
-  | 'boundary';
+  | 'boundary'
+  /** Agent-drafted Studio proposals (engine gaps/ri: `proposal.*`, subject `proposal`). */
+  | 'proposals';
 
 /** Which views an activity event concerns (by its kind / subject type). Unknown kinds concern every view (safe). */
 export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>): RiView[] {
@@ -1137,6 +1139,10 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
       return ['design', 'briefing'];
     case 'import':
       return ['imports', 'judgment'];
+    case 'proposal':
+      // Engine gaps/ri: proposal.drafted|accepted|rejected|expired|completed|failed|budgetExceeded (an agent proposal's own kind,
+      // pushed to its study's audience).
+      return ['proposals', 'agents'];
     case 'benchmark':
       return ['judgment', 'design'];
     case 'evaluation':
@@ -1157,6 +1163,7 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'stopping',
         'method',
         'boundary',
+        'proposals',
       ];
     case 'briefing':
       return ['briefing'];
@@ -1186,6 +1193,7 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'stopping',
         'method',
         'boundary',
+        'proposals',
       ];
   }
 }

@@ -5,10 +5,9 @@ import { utcStamp } from '@shared/components/research-kit';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 /**
- * The as-of control. Where the route accepts `asOf` (records, record, detector errors, versions) it writes `?asOf=` via
- * `change` and shows the warn chip "Viewing as known at …" with "Back to now". Where the engine IGNORES as-of (declines,
- * comparisons — gap G2) set `supported=false`: it says "as known now (this list has no as-of)" and an `asOf` carried in
- * by a link is shown with "not applied here", never silently dropped.
+ * The as-of control. Every SX-2 read accepts `asOf` (records, record, detector errors, versions, and since gap G2 the
+ * decline flags and comparisons too): it writes `?asOf=` via `asOfChange` and shows the warn chip "Viewing as known at …"
+ * with "Back to now".
  */
 @Component({
   selector: 'mi-asof',
@@ -17,15 +16,14 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
   imports: [FormsModule],
   template: `
     <div class="asof" data-testid="mi-asof">
-      @if (supported()) {
-        @if (asOf()) {
+      @if (asOf()) {
           <span class="chip warn" role="status" data-testid="mi-asof-active"
             >▲ Viewing as known at {{ stamp(asOf()) }}</span
           >
           <button type="button" class="btn btn-sm" data-testid="mi-asof-now" (click)="asOfChange.emit(null)">
             Back to now
           </button>
-        }
+      }
         <label class="f">
           <span>As of (UTC)</span>
           <input
@@ -42,14 +40,6 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
         @if (problem()) {
           <span class="err" role="alert">{{ problem() }}</span>
         }
-      } @else {
-        <span class="muted" data-testid="mi-asof-now-only">As known now (this {{ what() }} has no as-of).</span>
-        @if (asOf()) {
-          <span class="chip" data-testid="mi-asof-ignored"
-            >as of {{ stamp(asOf()) }} — not applied here</span
-          >
-        }
-      }
     </div>
   `,
   styles: [
@@ -98,8 +88,6 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
 })
 export class MiAsofComponent {
   readonly asOf = input<string | null>(null);
-  readonly supported = input(true);
-  readonly what = input('list');
   readonly asOfChange = output<string | null>();
   draft = '';
   readonly problem = signal<string | null>(null);

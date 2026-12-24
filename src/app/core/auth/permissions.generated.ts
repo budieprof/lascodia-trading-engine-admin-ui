@@ -1057,7 +1057,7 @@ export const PERMISSION_CATALOG = [
     key: 'smx.admin',
     category: 'Strategy, Market and Execution Intelligence',
     description:
-      'Strategy, market and execution intelligence operations: regenerate a monthly discovery report (a new version; earlier versions are kept).',
+      "Strategy, market and execution intelligence operations: regenerate a monthly discovery report (a new version; earlier versions are kept) and request a feature-catalogue rebuild (unchanged features write nothing; a changed definition writes a new version), and run the organisation's execution-intelligence pass now (chains, divergences, routing — nothing it does places, changes or sizes an order).",
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1067,7 +1067,7 @@ export const PERMISSION_CATALOG = [
     key: 'smx.manage',
     category: 'Strategy, Market and Execution Intelligence',
     description:
-      'Optional human edits to strategy, market and execution intelligence records. The module never waits for them; SMX proposes and never applies.',
+      'Optional human edits to strategy, market and execution intelligence records: declare a feature with its lineage (code decides its timing class), queue a feature add/remove evaluation, propose a strategy rehabilitation (fresh eligibility decides; an eligible one becomes a new Draft candidate, never a reactivation), add an interpretation beside a regime decision record and queue a regime-aware vs regime-blind comparison. SMX proposes and never applies.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1077,7 +1077,7 @@ export const PERMISSION_CATALOG = [
     key: 'smx.read',
     category: 'Strategy, Market and Execution Intelligence',
     description:
-      "Read the organisation's strategy, market and execution intelligence: the discovery queues (Explore / Challenge / Revisit budgets, admissions and refused revisits, charges, outcomes with negative results, reopen decisions) and the monthly discovery reports.",
+      "Read the organisation's strategy, market and execution intelligence: discovery queues, budgets, outcomes and monthly reports; the feature catalogue (a private study's features only with access to it); execution chains, their cost decomposition against the research assumptions, divergences and research routes; strategy admission records, retirement reviews, rehabilitations and dossiers; and point-in-time regime decision records with interpretations, detector error history and regime comparisons.",
     scopeable: false,
     stepUp: false,
     twoPerson: false,

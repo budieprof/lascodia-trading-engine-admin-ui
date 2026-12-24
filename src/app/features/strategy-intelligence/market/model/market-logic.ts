@@ -27,8 +27,8 @@ import {
   MARKET_REGIMES,
   type MarketIntelligenceStatus,
   type MarketRegime,
+  type MiStrategyNameState,
   type RegimeComparison,
-  type RegimeComparisonPolicy,
   type RegimeComparisonStatus,
   type RegimeComparisonVerdict,
   type RegimeConsumerKind,
@@ -475,9 +475,9 @@ export interface ComparisonSubject {
   readonly route: (string | number)[] | null;
 }
 
-/** What a comparison replays: the account's opportunity stream, or a portfolio backtest (from `policy`, gap G7). */
+/** What a comparison replays: the account's opportunity stream, or a portfolio backtest (its own field since gap G7). */
 export function comparisonSubject(
-  c: Pick<RegimeComparison, 'tradingAccountId' | 'policy'>,
+  c: Pick<RegimeComparison, 'tradingAccountId' | 'portfolioBacktestRunId'>,
 ): ComparisonSubject {
   if (c.tradingAccountId)
     return {
@@ -486,7 +486,7 @@ export function comparisonSubject(
       label: `Account #${c.tradingAccountId}`,
       route: ['/trading-accounts', c.tradingAccountId],
     };
-  const run = (c.policy as RegimeComparisonPolicy | null)?.portfolioBacktestRunId;
+  const run = c.portfolioBacktestRunId;
   if (typeof run === 'number' && run > 0)
     return {
       kind: 'backtest',
@@ -534,6 +534,65 @@ export function labelSourceText(s: string): string {
 
 export function isReclassification(s: string): boolean {
   return s.startsWith('point-in-time');
+}
+
+// ── Realtime (gap G1: `smxMarketActivity`) ──
+
+/** The market views a push can concern. */
+export type MarketView = 'status' | 'records' | 'errors' | 'declines' | 'comparisons';
+
+export const MARKET_VIEWS: readonly MarketView[] = ['status', 'records', 'errors', 'declines', 'comparisons'];
+
+/** `smxMarketActivity` carries the `market.*` kinds only. */
+export function isMarketKind(kind: string | null | undefined): boolean {
+  return !!kind && kind.startsWith('market.');
+}
+
+/** The views a kind concerns (the status totals move with every kind). Unknown `market.*` kinds re-read everything. */
+export function marketViewsOf(kind: string | null | undefined): MarketView[] {
+  switch (kind) {
+    case 'market.recordsRecorded':
+    case 'market.interpretationAdded':
+      return ['status', 'records'];
+    case 'market.detectorErrorsJudged':
+      return ['status', 'records', 'errors'];
+    case 'market.declineFlagged':
+      return ['status', 'declines'];
+    case 'market.comparisonQueued':
+    case 'market.comparisonStarted':
+    case 'market.comparisonCompleted':
+    case 'market.comparisonFailed':
+      return ['status', 'comparisons'];
+    default:
+      return [...MARKET_VIEWS];
+  }
+}
+
+// ── Strategy names (gap G6: the engine sends them) ──
+
+/**
+ * A row's strategy as the engine named it: the name and id when `named`; "name withheld" when the strategy rests on
+ * research hidden from you (the id stays); "strategy not found" when it no longer exists; null when the row names none.
+ */
+export function strategyLabel(
+  id: number | null | undefined,
+  name: string | null | undefined,
+  state: MiStrategyNameState | null | undefined,
+): string | null {
+  if (!id) return null;
+  if (state === 'named' && name) return `${name} (#${id})`;
+  if (state === 'withheld') return `#${id} · name withheld`;
+  if (state === 'notFound') return `#${id} · strategy not found`;
+  return `#${id} · name not sent`;
+}
+
+/** One key per dialog / form open (gap G4): the same open retried answers the first write. */
+export function newIdempotencyKey(prefix: string): string {
+  const rnd =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}:${rnd}`.slice(0, 120);
 }
 
 // ── Queue form (mirrors `QueueRegimeComparisonCommandValidator`) ──
@@ -626,8 +685,8 @@ export function queueBody(f: QueueForm) {
 }
 
 /**
- * The failure of `POST regime-comparisons`. A `-403` ENVELOPE is "switched off" (`Smx:MarketIntelligence:Enabled`) —
- * the kit's disabled state, NOT forbidden (engine gap G5). A missing `smx.manage` arrives as HTTP 403 → forbidden.
+ * The failure of `POST regime-comparisons`. Switched off (`Smx:MarketIntelligence:Enabled`) is HTTP 503 with `-503` —
+ * the kit's disabled state (gap G5, the Studio convention). `-403` / HTTP 403 is a refusal → forbidden.
  */
 export function queueFailure(
   resOrErr: ResponseData<unknown> | unknown,
@@ -635,7 +694,8 @@ export function queueFailure(
   const r = resOrErr as ResponseData<unknown> | null;
   if (r && typeof r === 'object' && 'status' in r && (r as ResponseData<unknown>).status === false && !(resOrErr instanceof HttpErrorResponse)) {
     const msg = (typeof r.message === 'string' && r.message.trim()) || 'The engine refused to queue it.';
-    if (r.responseCode === '-403') return { status: 'disabled', message: msg };
+    if (r.responseCode === '-503') return { status: 'disabled', message: msg };
+    if (r.responseCode === '-403') return { status: 'forbidden', message: msg };
     if (r.responseCode === '-14') return { status: 'notFound', message: msg };
     return { status: 'error', message: msg };
   }
