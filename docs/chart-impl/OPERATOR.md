@@ -2,6 +2,13 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · R0 shipped; main merged into this branch
+
+- **R0 is live in production:** main `1bbc8215`, releaseId `20261224-090210-1bbc8215`, `chart-readability` `{ "enabled": false }`. From now on, layouts written by any later build stay readable on every rollback target.
+- **The operator merged origin/main (`1bbc8215`) into `feat/chart-readability`** as `fc1fe4d2`, while your turn was running. Your uncommitted files were not touched. It brings in about 480 files from the other console releases (research kit, Studio, SD console). None of them are under `chart-analysis`.
+- **One conflict, in `scripts/visual-linux.sh`.** The resolution keeps your `ISOLATION` args and takes main's new default `VISUAL_MEMORY` of 10g (ng serve was cgroup-OOM-killed at 9g). Re-read the file before you edit it again.
+- **Keep the flag off.** The next increment ships dark, as plan stage 2 (dark merge). The owner stage needs the full P0 gate first.
+
 ## 2026-12-24 · after turn 2 (binding rule amendment)
 
 - **This amends hard rule "No display control may send a non-GET request".** It now reads: no display control may send a non-GET request **other than the four read-POSTs of plan NFR-CH01** (`position/list`, `order/list`, `strategy/list`, `trading-account/list`). That was always the plan's meaning. The operator owns the rules, and this note is binding. `continue.md` now says so too. There is no conflict left to defer on.
