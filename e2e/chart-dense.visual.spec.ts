@@ -16,7 +16,7 @@ for (const [width, height, theme, enabled] of [
     test.skip(process.platform !== 'linux', 'Linux baselines use the pinned Playwright image');
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: theme });
-    const mock = await chartDenseEngine(page, baseURL!, { enabled });
+    const mock = await chartDenseEngine(page, baseURL!, { enabled, orderedScripts: true });
     await page.goto('/chart-analysis');
     await expect(page.locator('app-chart-host canvas').first()).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => mock.requests).toContain('GET paper-trading/executions/chart');
@@ -31,6 +31,10 @@ for (const [width, height, theme, enabled] of [
         ),
       )
       .toBe(2);
+    expect(await probe.evaluate(({ host }) => host.scriptResults().map((s) => s.key))).toEqual([
+      'mine:101',
+      'mine:102',
+    ]);
     await expect
       .poll(() =>
         probe.evaluate(({ host }) => host.displayData()?.records.size ?? host.markers().length),

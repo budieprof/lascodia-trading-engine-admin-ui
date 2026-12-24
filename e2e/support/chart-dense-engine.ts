@@ -155,6 +155,7 @@ function testerRun() {
 }
 
 interface DenseOptions {
+  orderedScripts?: boolean;
   syntheticFeed?: boolean;
   tester?: boolean;
   enabled?: boolean;
@@ -337,12 +338,21 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
           firstBarMs: bars[0].t,
           bars: [],
         });
-      case 'POST scripting/run':
-        return ok(
-          options.tester
-            ? testerRun()
-            : denseRun(req.postDataJSON().source?.includes('Risk boxes')),
-        );
+      case 'POST scripting/run': {
+        if (options.tester) return ok(testerRun());
+        const boxes = req.postDataJSON().source?.includes('Risk boxes');
+        // Layout restore starts both requests concurrently. Give the visual
+        // fixture a fixed response order so the legend and dock use the same
+        // stacking order on every run, without touching either script output.
+        if (options.orderedScripts && boxes)
+          return page
+            .locator('app-chart-legend')
+            .getByText('H1 levels', { exact: true })
+            .first()
+            .waitFor({ state: 'visible', timeout: 10000 })
+            .then(() => ok(denseRun(true)));
+        return ok(denseRun(boxes));
+      }
       default:
         return route.fallback();
     }
