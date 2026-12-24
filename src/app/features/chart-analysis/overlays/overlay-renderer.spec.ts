@@ -90,6 +90,30 @@ describe('price tag placement', () => {
     },
   );
 
+  it('applies fit before scale transforms and leaves legacy fitting unchanged with no mode', () => {
+    const { renderer } = setup();
+    renderer.setOverlays([
+      account,
+      { ...external, price: 1.11 },
+      { ...account, source: 'paper', price: 1.35 },
+    ]);
+    expect(renderer.autoscaleInfo()).toBeNull();
+    renderer.setFit(true);
+    const legacy = renderer.autoscaleInfo();
+    expect(legacy?.priceRange.maxValue).toBe(1.35);
+    renderer.setFitMode('candles');
+    expect(renderer.autoscaleInfo()).toBeNull();
+    renderer.setFitMode('orders');
+    expect(renderer.autoscaleInfo()?.priceRange).toEqual({ minValue: 1.1, maxValue: 1.11 });
+    renderer.setFitMode('all');
+    expect(renderer.autoscaleInfo()).toEqual(legacy);
+    renderer.setOpacity(0);
+    expect(renderer.autoscaleInfo()).toBeNull();
+    renderer.setOpacity(1);
+    renderer.setFitMode(null);
+    expect(renderer.autoscaleInfo()).toEqual(legacy);
+  });
+
   it('keeps the default label and P&L paint path without binding a frame', () => {
     const { renderer, ctx, draw } = setup();
     renderer.setOverlays([

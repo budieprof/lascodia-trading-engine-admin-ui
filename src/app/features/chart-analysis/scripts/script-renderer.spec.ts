@@ -522,6 +522,23 @@ describe('ScriptRenderer — tables, bar colours and future drawings', () => {
     expect(s.tables()).toEqual([]);
   });
 
+  it('excludes only the price-axis contribution of a script for candles and orders fit', () => {
+    const { times } = decorated();
+    const { s, rig: r } = drawn(times);
+    r.host.tableMarginPx = () => 32;
+    const main = (s as any).mainLayers;
+    const legacy = main.autoscaleInfo(40, 59);
+    const model = s.renderModel;
+    expect(legacy).not.toBeNull();
+    r.host.fitMode = () => 'candles';
+    expect(main.autoscaleInfo(40, 59)).toBeNull();
+    r.host.fitMode = () => 'orders';
+    expect(main.autoscaleInfo(40, 59)).toBeNull();
+    r.host.fitMode = () => 'all';
+    expect(main.autoscaleInfo(40, 59)).toEqual(legacy);
+    expect(s.renderModel).toBe(model);
+  });
+
   it('asks its pane’s scale for the room the top tables need (PC-I11)', () => {
     const { times } = decorated();
     const { s, rig: r } = drawn(times);

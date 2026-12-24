@@ -1,3 +1,5 @@
+import type { FitMode } from '../display/display-state';
+import { contributes } from '../display/scale-fit';
 import type { PlacementRequest, Rect } from '../display/mark-model';
 import type { Pane, Placement } from '../display/placement/placement';
 import type { ExternalEntry } from '../display/exposure/exposure-model';
@@ -69,6 +71,7 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   private overlays: PriceOverlay[] = [];
   private requestUpdate?: () => void;
   private fit = false;
+  private fitMode: FitMode | null = null;
   private placement?: LinePlacement;
   /** The Trades layer group's opacity (PR-5); 0 hides the lines and their axis chips. */
   private opacity = 1;
@@ -143,6 +146,13 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
     this.requestUpdate?.();
   }
 
+  /** Null retains the layout's legacy tradeLinesFit behaviour. */
+  setFitMode(mode: FitMode | null): void {
+    if (mode === this.fitMode) return;
+    this.fitMode = mode;
+    this.requestUpdate?.();
+  }
+
   /** The Trades layer group's opacity, 0..1 (PR-5). */
   setOpacity(opacity: number): void {
     if (opacity === this.opacity) return;
@@ -155,6 +165,17 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   }
 
   autoscaleInfo() {
+    if (this.fitMode) {
+      if (this.opacity <= 0 || this.fitMode === 'candles') return null;
+      let minValue = Infinity;
+      let maxValue = -Infinity;
+      for (const line of this.overlays) {
+        if (!contributes(this.fitMode, line.source ?? 'history') || !Number.isFinite(line.price)) continue;
+        if (line.price < minValue) minValue = line.price;
+        if (line.price > maxValue) maxValue = line.price;
+      }
+      return minValue <= maxValue ? { priceRange: { minValue, maxValue } } : null;
+    }
     if (!this.fit || this.overlays.length === 0 || this.opacity <= 0) return null;
     const prices = this.overlays.map((o) => o.price);
     return {

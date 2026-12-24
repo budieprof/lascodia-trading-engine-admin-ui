@@ -1,3 +1,5 @@
+import type { FitMode } from '../display/display-state';
+import { contributes } from '../display/scale-fit';
 import {
   LineSeries,
   type AutoscaleInfo,
@@ -38,6 +40,8 @@ export interface HostTimes {
 
 /** What a script's drawing needs of the chart it is on (chart-host). */
 export interface ScriptHost {
+  /** Unset on legacy charts. Only governs layers sharing the candle scale. */
+  fitMode?(): FitMode | null;
   chart(): IChartApi | null;
   /** The price series (the candles). A style change replaces it. */
   price(): ISeriesApi<SeriesType, Time> | null;
@@ -139,8 +143,14 @@ export class ScriptRenderer {
     readonly key: string,
   ) {
     const offset = () => this.offset();
-    this.mainLayers = new OffsetLayersPrimitive(this.hooks(true), offset, () =>
-      this.drawn() ? (this.host.tableMarginPx?.(0) ?? 0) : 0,
+    this.mainLayers = new OffsetLayersPrimitive(
+      this.hooks(true),
+      offset,
+      () => this.drawn() ? (this.host.tableMarginPx?.(0) ?? 0) : 0,
+      () => {
+        const fit = this.host.fitMode?.();
+        return !fit || this.mainScale !== 'price' || contributes(fit, 'script');
+      },
     );
   }
 
@@ -617,6 +627,7 @@ export class OffsetLayersPrimitive extends PineLayersPrimitive {
     private readonly offset: () => number | null,
     /** Px of top margin to ask of the scale (tables anchored at the pane's top, PC-I11). */
     public marginAbove: () => number = () => 0,
+    private readonly includeRange: () => boolean = () => true,
   ) {
     super(hooks);
   }
@@ -626,6 +637,7 @@ export class OffsetLayersPrimitive extends PineLayersPrimitive {
   }
 
   override autoscaleInfo(start: number, end: number): AutoscaleInfo | null {
+    if (!this.includeRange()) return null;
     const o = this.offset();
     const base = o === null ? null : super.autoscaleInfo(start - o, end - o);
     const above = this.marginAbove();
