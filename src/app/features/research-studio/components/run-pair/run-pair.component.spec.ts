@@ -105,7 +105,7 @@ function trial(id: number, key: string, skill: number): ResearchStudyTrial {
 
 function run(
   id: number,
-  status = 'Completed',
+  status: ResearchStudyRun['status'] = 'Completed',
   extra: Partial<ResearchStudyRun> = {},
 ): ResearchStudyRun {
   return {

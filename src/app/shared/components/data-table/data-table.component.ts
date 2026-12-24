@@ -692,8 +692,8 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   searchPlaceholder = input('Search…');
   /** Research kit v4: one line beside the search box about what the search matches (read with the box). */
   searchHint = input<string | null>(null);
-  readonly searchHintId = `dt-search-hint-${DataTableComponent.nextHintId++}`;
   static nextHintId = 0;
+  readonly searchHintId = `dt-search-hint-${DataTableComponent.nextHintId++}`;
   readonly getRowIdFn = computed(() => {
     const f = this.rowId();
     return f ? (p: { data: T }) => f(p.data) : undefined;

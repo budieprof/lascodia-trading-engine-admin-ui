@@ -1,4 +1,4 @@
-import type { Provider, Type } from '@angular/core';
+import type { EnvironmentProviders, Provider, Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { of, type Observable } from 'rxjs';
 
@@ -38,7 +38,7 @@ export async function renderEa<T>(
   component: Type<T>,
   opts: {
     permissions: readonly string[];
-    providers?: Provider[];
+    providers?: (Provider | EnvironmentProviders)[];
     inputs?: Readonly<Record<string, unknown>>;
     /** Runs after the testing module is configured, before the component is created (overrides). */
     before?: () => void;

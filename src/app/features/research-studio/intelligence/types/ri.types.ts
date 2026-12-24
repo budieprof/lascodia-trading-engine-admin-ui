@@ -962,6 +962,20 @@ export interface FindingsQuery {
   itemCountPerPage?: number;
 }
 
+/** The page-size cap of the RI lists that page (engine `RiApi.MaxPageSize`, gaps round 2): `programmes/list`, `questions/list`. */
+export const RI_MAX_PAGE_SIZE = 200;
+
+/**
+ * `GET programmes/list` (`[FromQuery]` status, search, paging). `search` = case-insensitive name or question text, or `#id` / a bare id
+ * (gaps round 2). Pages up to {@link RI_MAX_PAGE_SIZE}.
+ */
+export interface ProgrammesQuery {
+  status?: string | null;
+  search?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
 /**
  * `GET questions/list` (`[FromQuery] GetResearchQuestionsQuery`). `search` = case-insensitive title text or `#id` / a bare id;
  * `programmeId` = only that programme's questions (gaps round 2). Pages up to {@link RI_MAX_PAGE_SIZE}.
