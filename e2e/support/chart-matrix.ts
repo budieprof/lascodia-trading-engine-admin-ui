@@ -19,6 +19,7 @@ import {
 interface Host {
   chart: IChartApi;
   price: ISeriesApi<SeriesType>;
+  volume: ISeriesApi<'Histogram'>;
   readable(): Pick<ChartDisplayLayer, 'inspection'> & { lastFrame: FrameResult; hits: DisplayHits };
   displayData(): ChartDisplayData | null;
   overlays(): PriceOverlay[];
@@ -135,6 +136,10 @@ export function snapshot(probe: Probe) {
     const hidden = frame.hidden.map((m) => m.id);
     const boxes = frame.placed.map(({ request, box }) => ({ id: request.id, ...box }));
     const errors: string[] = [];
+    // The 22 px lane and its two-pixel gap must survive a resize, including
+    // changes in the strip's height once the hidden count arrives.
+    const lane = pane.height * host.volume.priceScale().options().scaleMargins.bottom;
+    if (Math.abs(lane - 24) > 0.001) errors.push('volume lane reserved ' + lane + ' px');
     const strip = document.querySelector('[data-testid=exposure-strip]')!;
     const bounds = strip.getBoundingClientRect();
     const summary = [...strip.querySelectorAll('.summary > *, .warnings > *, :scope > button')].map(

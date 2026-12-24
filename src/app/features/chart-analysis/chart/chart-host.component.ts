@@ -2437,12 +2437,17 @@ export class ChartHostComponent implements OnDestroy {
 
     this.sizeToContainer(el);
     this.resizeObserver?.disconnect();
-    this.resizeObserver = new ResizeObserver(() => {
-      this.sizeToContainer(el);
+    this.resizeObserver = new ResizeObserver((entries) => {
+      if (entries.some((entry) => entry.target === el)) this.sizeToContainer(el);
       this.layoutScriptTables();
       this.syncEventLane();
     });
     this.resizeObserver.observe(el);
+    // LWC applies a resize on its next draw. The exposure strip can wrap as
+    // marks arrive, so the container callback still sees the previous pane
+    // height. Recompute the volume margin once the price row itself resizes.
+    const priceRow = this.displayData() && this.chart.panes()[0]?.getHTMLElement();
+    if (priceRow) this.resizeObserver.observe(priceRow);
 
     this.chart.subscribeCrosshairMove((param) => {
       // Remembered so a tick re-reads the bar under the pointer rather than the newest (CC-04).

@@ -45,6 +45,13 @@ for (const [width, height, theme, enabled] of [
       await document.fonts.ready;
       await settle();
     });
+    if (enabled) {
+      const lane = await probe.evaluate(
+        ({ host }) =>
+          host.chart.paneSize(0).height * host.volume.priceScale().options().scaleMargins.bottom,
+      );
+      expect(lane).toBeCloseTo(24, 3);
+    }
     expect(mock.errors).toEqual([]);
     await expect(page).toHaveScreenshot(key + '.png', {
       maxDiffPixelRatio: 0,
