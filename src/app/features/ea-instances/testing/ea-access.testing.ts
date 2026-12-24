@@ -3,6 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { of, type Observable } from 'rxjs';
 
 import { Permission } from '@core/auth/permissions.generated';
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
@@ -47,7 +48,12 @@ export async function renderEa<T>(
   await resolveJitResources();
   TestBed.configureTestingModule({
     imports: [component],
-    providers: [provideAuthWithPermissions(...opts.permissions), ...(opts.providers ?? [])],
+    providers: [
+      provideAuthWithPermissions(...opts.permissions),
+      // RealtimeService (the selfheal cards and the detail page subscribe to EA pushes) reads the runtime config.
+      { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ...(opts.providers ?? []),
+    ],
   });
   opts.before?.();
   const fixture = TestBed.createComponent(component);

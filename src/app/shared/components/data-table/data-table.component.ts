@@ -1040,13 +1040,13 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
 
   onSortChanged(event: SortChangedEvent) {
     const sortModel = event.api.getColumnState().filter((c) => c.sort);
-    if (sortModel.length > 0) {
-      this.sortBy.set(sortModel[0].colId);
-      this.sortDirection.set(sortModel[0].sort as SortDir);
-    } else {
-      this.sortBy.set(undefined);
-      this.sortDirection.set(undefined);
-    }
+    const nextBy = sortModel.length > 0 ? sortModel[0].colId : undefined;
+    const nextDir = sortModel.length > 0 ? (sortModel[0].sort as SortDir) : undefined;
+    // Re-applying the restored / seeded sort on grid-ready fires sortChanged with the sort already in use: the first
+    // request has gone out with it, so do not send the same page twice.
+    if (nextBy === this.sortBy() && nextDir === this.sortDirection()) return;
+    this.sortBy.set(nextBy);
+    this.sortDirection.set(nextDir);
     this.persistState();
     this.loadData();
   }
