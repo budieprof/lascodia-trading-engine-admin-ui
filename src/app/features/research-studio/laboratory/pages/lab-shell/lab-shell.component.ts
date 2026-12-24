@@ -5,7 +5,7 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
 
 import { SWITCH_LABELS } from '../../model/lab.logic';
-import { LabContextService, LabPollService } from '../../services/lab-context.service';
+import { LabActivityService, LabContextService } from '../../services/lab-context.service';
 
 const TABS: RkTab[] = [
   {
@@ -28,13 +28,17 @@ const TABS: RkTab[] = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RkTabNavComponent, PageHeaderComponent],
-  providers: [LabContextService, LabPollService],
-  styleUrls: ['../../../styles/rs-ops.scss'],
+  providers: [LabActivityService, LabContextService],
+  styleUrls: ['../../../styles/rs-ops.scss', '../../../intelligence/styles/ri.scss'],
   template: `
     <app-page-header
       title="Alpha Research Laboratory"
       subtitle="Where a planted or expected effect was lost, how well the evaluator recovers a known effect, and the decision each investigation reached — every evaluation a recorded trial. Investigations run on their own inside a mandate; nothing here waits for you."
-    />
+    >
+      <span class="pill" [class]="'pill tone-' + feedTone()" role="status" data-testid="lab-feed">{{
+        feedText()
+      }}</span>
+    </app-page-header>
 
     @switch (ctx.module().kind) {
       @case ('unavailable') {
@@ -77,6 +81,19 @@ const TABS: RkTab[] = [
 })
 export class LabShellComponent {
   readonly ctx = inject(LabContextService);
+  readonly activity = inject(LabActivityService);
+  readonly feedText = computed(() => {
+    const m = this.activity.mode();
+    return m === 'live'
+      ? 'Live updates'
+      : m === 'polling'
+        ? 'Refreshing every 15 s'
+        : 'Offline — refreshing every 15 s';
+  });
+  readonly feedTone = computed(() => {
+    const m = this.activity.mode();
+    return m === 'live' ? 'ok' : m === 'polling' ? 'warn' : 'bad';
+  });
   readonly tabs = TABS;
   readonly capabilitiesOff = computed(() =>
     this.ctx

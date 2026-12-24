@@ -49,6 +49,12 @@ test('module off (the shipped state): records stay readable; the list, switches 
   const engine = await mockLabEngine(page);
   await open(page, '');
   await expect(page.getByTestId('lab-shell-off')).toContainText('switched off');
+  // The hub is refused in e2e (signIn's isolation): the feed says it polls, never claims live.
+  await expect(page.getByTestId('lab-feed')).toContainText('every 15 s');
+  // The sidebar link (lab.read) reaches the page.
+  await expect(
+    page.locator('aside[aria-label="Primary navigation"] a[href="/research-studio/lab"]'),
+  ).toContainText('Alpha Research Laboratory');
   await expect(page.getByTestId('lab-outcome-21')).toContainText('Predictive but uneconomic');
   await expect(page.getByTestId('lab-budget-22')).toContainText('hidden from you');
   await expect(page.getByTestId('lab-sw-effective-enabled')).toContainText('off on the platform');
@@ -77,7 +83,10 @@ test('module off (the shipped state): records stay readable; the list, switches 
 
   await page.getByTestId('lab-itab-trials').click();
   await expect(page.getByTestId('lab-trial-ledger-0')).toContainText('Awaiting backfill');
-  await expect(page.getByTestId('lab-trial-refusal-2')).toContainText('protected-window');
+  await expect(page.getByTestId('lab-trial-failure-2')).toContainText('timed out');
+  await expect(page.getByTestId('lab-trials')).toContainText(
+    'A refused evaluation records nothing',
+  );
   expect(writes(engine)).toEqual([]);
   expect(engine.blocked).toEqual([]);
 });

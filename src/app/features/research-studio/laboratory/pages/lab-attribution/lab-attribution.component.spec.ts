@@ -8,7 +8,7 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
 import {
   LAB_URL,
   labAttribution,
-  labCoalitions,
+  labCoalitionsDto,
   labInvestigation,
   labRunningInvestigation,
 } from '../../testing/lab-fixtures';
@@ -34,7 +34,7 @@ describe('LabAttributionTabComponent', () => {
   it('shares with order ranges, residual, efficiency, first loss on a timeline, links (hidden labelled), coalitions', async () => {
     const t = await show(labInvestigation());
     t.http.expectOne(`${LAB_URL}/attributions/7`).flush(ok(labAttribution()));
-    t.http.expectOne(`${LAB_URL}/attributions/7/coalitions`).flush(ok(labCoalitions()));
+    t.http.expectOne(`${LAB_URL}/attributions/7/coalitions`).flush(ok(labCoalitionsDto()));
     await t.render();
     const rows = t.q('lab-attr-shares-rows')!.querySelectorAll('tbody tr');
     expect(rows[0].textContent).toContain('spread');

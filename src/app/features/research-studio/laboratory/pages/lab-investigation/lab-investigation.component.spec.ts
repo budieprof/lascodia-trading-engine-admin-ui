@@ -112,10 +112,43 @@ describe('LabInvestigationPageComponent', () => {
     const t = open(['lab.read'], '22');
     t.http.expectOne(`${LAB_URL}/investigations/22`).flush(ok(labRunningInvestigation()));
     await t.render();
-    t.poll.tick();
+    t.activity.poll();
     t.http.expectOne(`${LAB_URL}/investigations/22`).flush(refused('down', '-500'));
     await t.render();
     expect(t.q('lab-inv-stale')!.textContent).toContain('Could not refresh');
     expect(t.q('lab-inv-status')!.textContent).toContain('Running');
+  });
+
+  it('a refused investigation: refused before any trial, nothing recorded, with the engine reason', async () => {
+    const t = open();
+    t.http
+      .expectOne(`${LAB_URL}/investigations/21`)
+      .flush(
+        ok(
+          labInvestigation({
+            status: 'Refused',
+            outcome: null,
+            statusReason: 'A duplicate of finding #12.',
+          }),
+        ),
+      );
+    await t.render();
+    expect(t.q('lab-inv-refusal')!.textContent).toContain(
+      'Refused before any trial: nothing recorded.',
+    );
+    expect(t.q('lab-inv-refusal')!.textContent).toContain('duplicate of finding #12');
+  });
+
+  it('pushes: another investigation is ignored; this one, or a reconnect, re-reads it', async () => {
+    const t = open(['lab.read'], '22');
+    t.http.expectOne(`${LAB_URL}/investigations/22`).flush(ok(labRunningInvestigation()));
+    await t.render();
+    t.activity.push('lab.investigation.completed', 'lab-investigation', 23);
+    t.http.expectNone(`${LAB_URL}/investigations/22`);
+    t.activity.push('lab.investigation.completed', 'lab-investigation', 22);
+    t.http.expectOne(`${LAB_URL}/investigations/22`).flush(ok(labRunningInvestigation()));
+    t.activity.reconnect();
+    t.http.expectOne(`${LAB_URL}/investigations/22`).flush(ok(labRunningInvestigation()));
+    t.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn())); // the switches catch up too
   });
 });

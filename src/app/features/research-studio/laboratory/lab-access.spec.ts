@@ -5,6 +5,10 @@ import { canSee, type AccessSubject } from '@core/auth/route-access';
 import { permissionsForLegacyRoles } from '@core/auth/legacy-role-permissions';
 import { Permission } from '@core/auth/permissions.generated';
 import { REALTIME_EVENTS } from '@core/realtime/realtime.service';
+import { PAGE_CATALOG } from '@shared/navigation/page-catalog';
+import { NAV_GROUPS } from '../../../layout/sidebar/nav-items';
+
+import { LAB_ACTIVITY_METHOD } from './model/lab.logic';
 
 import { RESEARCH_STUDIO_ROUTES } from '../research-studio.routes';
 import { LAB_ROUTES } from './lab.routes';
@@ -44,8 +48,16 @@ describe('Alpha Research Laboratory access, routes and wiring', () => {
     for (const k of ['lab.read', 'lab.investigate', 'lab.admin']) expect(admin).toContain(k);
   });
 
-  it('no laboratory hub method is registered until the engine defines one (plan §5.11)', () => {
-    expect((REALTIME_EVENTS as readonly string[]).includes('alphaLabActivity')).toBe(false);
+  it('the hub method, the sidebar link (Research group, lab.read) and the command palette entry are registered', () => {
+    expect((REALTIME_EVENTS as readonly string[]).includes(LAB_ACTIVITY_METHOD)).toBe(true);
+    const group = NAV_GROUPS.find((g) => g.items.some((i) => i.route === '/research-studio/lab'));
+    expect(group?.items.find((i) => i.route === '/research-studio/lab')?.label).toBe(
+      'Alpha Research Laboratory',
+    );
+    expect(group?.items.some((i) => i.route === '/research-studio/discover')).toBe(true);
+    expect(PAGE_CATALOG.some((p) => p.route === '/research-studio/lab')).toBe(true);
+    expect(canSee('/research-studio/lab', who(['lab.read']))).toBe(true);
+    expect(canSee('/research-studio/lab', who(['sd.read', 'studio.read']))).toBe(false);
   });
 
   it('one route block in Research Studio, before the study matcher', () => {

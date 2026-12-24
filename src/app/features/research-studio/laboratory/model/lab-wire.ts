@@ -126,7 +126,7 @@ export function settingsOf(w: LabSettingsWire): LabSettings {
     organisation: rec((k) => boolOf(w[k])),
     platform: rec((k) => boolOf(pick(w.platform, k))),
     effective: rec((k) => boolOf(pick(w.effective, k))),
-    paused: w.organisationPaused === true,
+    paused: (w.organisationPaused ?? w.paused) === true,
     platformEnabled: boolOf(w.platformEnabled),
     workerEnabled: boolOf(w.workerEnabled),
     maxActiveInvestigations: numOf(w.maxActiveInvestigationsPerOrganisation),
@@ -142,7 +142,7 @@ export function settingsOf(w: LabSettingsWire): LabSettings {
 export function investigationSummaryOf(w: LabInvestigationSummaryWire): LabInvestigationSummary {
   const outcome = outcomeOf(w.outcome);
   return {
-    investigationId: w.investigationId,
+    investigationId: numOf(w.id ?? w.investigationId) ?? 0,
     questionId: numOf(w.questionId),
     questionTitle: strOf(w.questionTitle),
     kind: w.kind,
@@ -150,6 +150,7 @@ export function investigationSummaryOf(w: LabInvestigationSummaryWire): LabInves
     subjectId: numOf(w.subjectId),
     trigger: strOf(w.trigger),
     status: w.status,
+    statusReason: strOf(w.statusReason),
     outcome,
     outcomeRaw: outcome ? null : strOf(w.outcome),
     outcomeReason: strOf(w.outcomeReason),
@@ -241,8 +242,7 @@ export function investigationOf(w: LabInvestigationWire): LabInvestigation {
     counterEvidence: counterEvidenceOf(w.counterEvidence ?? w.counterEvidenceJson),
     duplicateCheck: duplicateCheckOf(w.duplicateCheck ?? w.duplicateCheckJson),
     outcomeFacts: outcomeFactsOf(w.outcomeFacts ?? w.outcomeFactsJson),
-    reopenCondition:
-      strOf(w.reopenCondition) ?? strOf(pick(jsonOf(w.reopenTriggerJson), 'summary')),
+    reopenCondition: reopenText(w.reopenCondition) ?? reopenText(w.reopenTriggerJson),
     stop: {
       id: numOf(w.stopRecordId),
       state: linkOrNone(numOf(w.stopRecordId), w.stopRecordState),
@@ -255,6 +255,20 @@ export function investigationOf(w: LabInvestigationWire): LabInvestigation {
     createdByActor: strOf(w.createdByActor),
     version: numOf(w.version),
   };
+}
+
+/** The reopening condition as words: plain text, or the summary of an `ri-reopen/1` document. */
+export function reopenText(v: unknown): string | null {
+  if (typeof v === 'string' && v.trim() && jsonOf(v) === null) return v;
+  const o = jsonOf(v);
+  if (!isObj(o)) return null;
+  const words =
+    strOf(pick(o, 'summary')) ??
+    strOf(pick(o, 'condition')) ??
+    strOf(pick(o, 'text')) ??
+    strOf(pick(o, 'description')) ??
+    strOf(pick(o, 'reason'));
+  return words ?? JSON.stringify(o);
 }
 
 /** A detail link: the engine's state, else an id is linked and no id is `none` (the record has none yet). */
@@ -278,8 +292,9 @@ function variantText(v: unknown): string | null {
 export function trialOf(w: LabTrialWire): LabTrial {
   return {
     trialId: numOf(w.trialId ?? w.id),
-    investigationId: w.investigationId,
+    investigationId: numOf(w.investigationId),
     kind: w.kind,
+    market: strOf(w.market),
     subjectKey: strOf(w.subjectKey),
     familyKey: strOf(w.familyKey),
     symbol: strOf(w.symbol),
@@ -288,15 +303,13 @@ export function trialOf(w: LabTrialWire): LabTrial {
     toUtc: strOf(w.toUtc),
     outcomeFamily: strOf(w.outcomeFamily),
     purpose: strOf(w.purpose),
-    variant: variantText(w.variantJson),
+    variant: variantText(w.variant ?? w.variantJson),
     resultDigest: strOf(w.resultDigest),
     computeSeconds: numOf(w.computeSeconds),
     exposureProducerKey: strOf(w.exposureProducerKey),
     strategyTrialId: numOf(w.strategyTrialId),
     recordedAtUtc: strOf(w.recordedAtUtc),
-    refused: w.refused === true || (!!w.refusalReason && w.trialId == null && w.id == null),
-    refusalCode: strOf(w.refusalCode),
-    refusalReason: strOf(w.refusalReason),
+    failure: strOf(w.failure),
     ledgerState: strOf(w.ledgerState),
   };
 }
@@ -306,7 +319,13 @@ export function trialOf(w: LabTrialWire): LabTrial {
 /** The composed sections and how a section name may be written in `hiddenSections`. */
 const SECTION_NAMES: Record<keyof LabLinks, string[]> = {
   executionChains: ['executionchains', 'chains', 'sx5'],
-  portfolioDivergence: ['portfoliodivergence', 'portfoliodivergenceids', 'divergence', 'pi'],
+  portfolioDivergence: [
+    'portfoliodivergence',
+    'portfoliodivergences',
+    'portfoliodivergenceids',
+    'divergence',
+    'pi',
+  ],
   crossInvestigation: ['crossinvestigation', 'sx6'],
   sdComparison: ['sdcomparison', 'comparison', 'sd'],
   handoff: ['discoveryhandoff', 'discoveryhandoffid', 'handoff'],
@@ -321,10 +340,33 @@ function section<T>(
   return value === null ? { state: 'none' } : { state: 'visible', value };
 }
 
+/**
+ * LW-F serves each composed section as `{ hidden, hiddenReason, content }` (`AlphaLabSectionDto`); a stored links document
+ * (LW-B's `LabAttributionLinks`) holds the value itself. Returns the value and records a hidden section under `key`.
+ */
+function sectionValue(
+  o: unknown,
+  names: readonly string[],
+  key: string,
+  hidden: string[],
+): unknown {
+  for (const n of names) {
+    const raw = pick(o, n);
+    if (raw === undefined) continue;
+    if (isObj(raw) && typeof pick(raw, 'hidden') === 'boolean') {
+      if (pick(raw, 'hidden') === true) hidden.push(key);
+      const c = pick(raw, 'content');
+      return jsonOf(c) ?? c ?? null;
+    }
+    return raw;
+  }
+  return null;
+}
+
 export function linksOf(v: unknown, hiddenSections: readonly string[] = []): LabLinks {
   const o = jsonOf(v);
   const hidden = [...hiddenSections, ...strings(pick(o, 'hiddenSections') ?? pick(o, 'hidden'))];
-  const ch = pick(o, 'executionChains');
+  const ch = sectionValue(o, ['executionChains'], 'executionChains', hidden);
   const chains: LabChainLinks | null = isObj(ch)
     ? {
         chains: numOf(pick(ch, 'chains')),
@@ -336,8 +378,14 @@ export function linksOf(v: unknown, hiddenSections: readonly string[] = []): Lab
         asOfUtc: strOf(pick(ch, 'asOfUtc')),
       }
     : null;
-  const pd = pick(o, 'portfolioDivergenceIds');
-  const cx = pick(o, 'crossInvestigation');
+  const pd = sectionValue(
+    o,
+    ['portfolioDivergences', 'portfolioDivergenceIds'],
+    'portfolioDivergence',
+    hidden,
+  );
+  const cx = sectionValue(o, ['crossInvestigation'], 'crossInvestigation', hidden);
+  const sdc = sectionValue(o, ['sdComparison'], 'sdComparison', hidden);
   const cross: LabCrossInvestigation | null = isObj(cx)
     ? {
         investigationId: numOf(pick(cx, 'investigationId')),
@@ -350,7 +398,11 @@ export function linksOf(v: unknown, hiddenSections: readonly string[] = []): Lab
     executionChains: section('executionChains', hidden, chains),
     portfolioDivergence: section('portfolioDivergence', hidden, Array.isArray(pd) ? ids(pd) : null),
     crossInvestigation: section('crossInvestigation', hidden, cross),
-    sdComparison: section('sdComparison', hidden, strOf(pick(o, 'sdComparison'))),
+    sdComparison: section(
+      'sdComparison',
+      hidden,
+      strOf(sdc) ?? strOf(pick(sdc, 'route')) ?? strOf(pick(sdc, 'key')),
+    ),
     handoff: section('handoff', hidden, numOf(pick(o, 'discoveryHandoffId'))),
   };
 }
@@ -389,7 +441,7 @@ export function attributionOf(w: LabAttributionWire): LabAttribution {
   const grouping = jsonOf(w.groupingJson);
   return {
     attributionId: numOf(w.attributionId ?? w.id) ?? 0,
-    investigationId: w.investigationId,
+    investigationId: numOf(w.investigationId),
     status: strOf(w.status),
     designId: numOf(w.designId),
     sourceHash: strOf(w.sourceHash),
@@ -429,22 +481,36 @@ export function attributionOf(w: LabAttributionWire): LabAttribution {
     efficiencyError: numOf(w.efficiencyError ?? pick(sh, 'efficiencyError')),
     efficiencyTolerance: numOf(pick(sh, 'efficiencyTolerance')),
     withinTolerance: boolOf(pick(sh, 'withinTolerance')),
-    firstLoss: firstLossOf(w.firstLoss ?? w.firstLossJson),
+    firstLoss: withStage(firstLossOf(w.firstLoss ?? w.firstLossJson), strOf(w.lossStage)),
     links: linksOf(w.links ?? w.linksJson, w.hiddenSections ?? []),
     knownRuleMatch: boolOf(w.knownRuleMatch),
     refusal: refusalOf(w.refusal ?? w.refusalJson),
   };
 }
 
+/** The first loss, with the attribution's own `lossStage` when the stored document has none. */
+function withStage(fl: LabFirstLoss | null, stage: string | null): LabFirstLoss | null {
+  if (!fl) return null;
+  return fl.stage === 'None' && stage ? { ...fl, stage } : fl;
+}
+
+/** `GET attributions/{id}/coalitions`: LW-F's `{ attributionId, interventionSetVersion, coalitions }`, a page, or an array. */
+export function coalitionListOf(v: unknown): LabCoalition[] {
+  const o = jsonOf(v);
+  const rows = Array.isArray(o) ? o : (jsonOf(pick(o, 'coalitions')) ?? pick(o, 'data') ?? []);
+  return Array.isArray(rows) ? rows.map((r) => coalitionOf(r as LabCoalitionWire)) : [];
+}
+
+/** One stored coalition (LW-B's `LabCoalitionRecord`, in its writer's casing). */
 export function coalitionOf(w: LabCoalitionWire): LabCoalition {
   return {
-    mask: numOf(w.mask) ?? 0,
-    present: strings(w.present),
-    designId: numOf(w.designId),
-    value: numOf(w.value),
-    trades: numOf(w.trades),
-    trialId: numOf(w.trialId),
-    replayed: boolOf(w.replayed),
+    mask: numOf(pick(w, 'mask')) ?? 0,
+    present: strings(pick(w, 'present')),
+    designId: numOf(pick(w, 'designId')),
+    value: numOf(pick(w, 'value')),
+    trades: numOf(pick(w, 'trades')),
+    trialId: numOf(pick(w, 'trialId')),
+    replayed: boolOf(pick(w, 'replayed')),
   };
 }
 
@@ -470,7 +536,8 @@ export function syntheticSetOf(w: LabSyntheticSetWire): LabSyntheticSet {
   return {
     syntheticSetId: numOf(w.syntheticSetId ?? w.id) ?? 0,
     name: w.name,
-    platform: w.tenantId === null,
+    platform: w.platform ?? w.tenantId === null,
+    caseCount: numOf(w.caseCount) ?? (Array.isArray(specs) ? specs.length : null),
     generatorVersion: strOf(w.generatorVersion),
     specs: arr(specs).map((s, index) => ({
       index,
@@ -546,9 +613,10 @@ export function calibrationOf(w: LabCalibrationRunWire): LabCalibrationRun {
     protocolVersion: strOf(w.protocolVersion),
     syntheticSetId: numOf(w.syntheticSetId),
     status: strOf(w.status),
+    statusReason: strOf(w.statusReason),
     completedAtUtc: strOf(w.completedAtUtc),
     schema: strOf(pick(doc, 'schema')),
-    setName: strOf(pick(doc, 'setName')),
+    setName: strOf(pick(doc, 'setName')) ?? strOf(w.syntheticSetName),
     source: strOf(pick(doc, 'source')),
     nullAdmissionBar: numOf(pick(doc, 'nullAdmissionBar')) ?? NULL_ADMISSION_BAR,
     significanceBar: numOf(pick(doc, 'significanceBar')),
@@ -556,10 +624,23 @@ export function calibrationOf(w: LabCalibrationRunWire): LabCalibrationRun {
     episodes: nums(pick(grid, 'episodes')),
     variants: nums(pick(grid, 'variants')),
     protocols: arr(pick(doc, 'protocols')).map(protocolOf),
-    evaluations: numOf(pick(doc, 'evaluations')),
-    trialsRecorded: numOf(pick(doc, 'trialsRecorded')),
+    evaluations: numOf(pick(doc, 'evaluations')) ?? numOf(w.evaluationCount),
+    trialsRecorded: numOf(pick(doc, 'trialsRecorded')) ?? numOf(w.trialCount),
     caseRefusals: strings(pick(doc, 'caseRefusals')),
     outcomesDigest: strOf(pick(doc, 'outcomesDigest')),
-    evidenceLinks: strings(w.evidenceLinks),
+    evidenceLinks: evidenceOf(w.evidenceLinks),
   };
+}
+
+/** Evidence paths: a list of paths, a document listing them (`links` / `files` / `paths`), or its string values. */
+function evidenceOf(v: unknown): string[] {
+  const o = jsonOf(v);
+  if (Array.isArray(o))
+    return o.map((x) => strOf(x) ?? strOf(pick(x, 'path'))).filter((x): x is string => !!x);
+  if (!isObj(o)) return typeof v === 'string' && v.trim() ? [v] : [];
+  const list = pick(o, 'links') ?? pick(o, 'files') ?? pick(o, 'paths');
+  if (Array.isArray(list)) return evidenceOf(list);
+  return Object.values(o)
+    .map(strOf)
+    .filter((x): x is string => !!x);
 }

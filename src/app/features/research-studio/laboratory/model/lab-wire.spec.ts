@@ -3,14 +3,18 @@ import { describe, expect, it } from 'vitest';
 import {
   labAttribution,
   labCalibration,
+  labCoalitionsDto,
   labInvestigation,
   labRunningSummary,
   labSettingsOff,
   labSettingsOn,
+  labSyntheticSetSummaries,
   labSyntheticSets,
   labTrials,
 } from '../testing/lab-fixtures';
 import {
+  coalitionListOf,
+  reopenText,
   attributionOf,
   calibrationOf,
   counterEvidenceOf,
@@ -107,14 +111,15 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     });
   });
 
-  it('trials: a refused evaluation is no trial; variants are read as text', () => {
-    const [a, b, refused] = labTrials().map(trialOf);
+  it('trials: keyed by id; variants read as text; a failed evaluation is still a trial (a refusal is never listed)', () => {
+    const [a, b, failed] = labTrials().map(trialOf);
+    expect(a.trialId).toBe(5001);
     expect(a.variant).toContain('mask 0');
     expect(a.variant).not.toContain('schema');
     expect(b.variant).toBe('mask 63');
-    expect(refused.refused).toBe(true);
-    expect(refused.trialId).toBeNull();
-    expect(refused.refusalCode).toBe('protected-window');
+    expect(failed.failure).toBe('The replay timed out after 600 s.');
+    expect(failed.variant).toBe('mask 5');
+    expect(failed.market).toBe('Real');
   });
 
   it('attribution: shares, residual, first loss, and a hidden section is hidden — never empty', () => {
@@ -157,6 +162,8 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
 
   it('synthetic sets: answer-like fields never reach a page, even if sent', () => {
     const s = syntheticSetOf(labSyntheticSets()[0]);
+    expect(s.syntheticSetId).toBe(3);
+    expect(s.caseCount).toBe(2);
     expect(s.platform).toBe(true);
     const keys = s.specs[0].fields.map(([k]) => k);
     expect(keys).toEqual(['Symbol', 'Seed', 'Bars', 'FeedGapRate']);
@@ -175,5 +182,48 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(c.protocols[0].nulls.find((n) => n.point === 'null-e40-k50')?.withinBar).toBe(false);
     expect(calibrationOf({ id: 9 }).protocols).toEqual([]);
     expect(calibrationOf({ id: 9 }).nullAdmissionBar).toBe(0.05);
+  });
+
+  it('LW-F shapes: id keys, the reopen document, sections with hidden flags, the coalitions envelope, evidence', () => {
+    const inv = investigationOf(labInvestigation());
+    expect(inv.investigationId).toBe(21);
+    expect(inv.reopenCondition).toBe(
+      'Reopen on a feasible execution alternative (a venue with half the spread).',
+    );
+    expect(reopenText('plain words')).toBe('plain words');
+    expect(reopenText({ Condition: 'new data' })).toBe('new data');
+    expect(reopenText(null)).toBeNull();
+    const a = attributionOf(labAttribution());
+    expect(a.links.portfolioDivergence).toEqual({ state: 'hidden' });
+    expect(a.links.sdComparison.state).toBe('visible');
+    expect(a.links.executionChains).toEqual({ state: 'none' });
+    expect(
+      linksOf({
+        crossInvestigation: { hidden: false, content: { investigationId: 4, cause: 'Regime' } },
+        executionChains: { hidden: true, hiddenReason: 'needs smx.read', content: null },
+      }),
+    ).toMatchObject({
+      crossInvestigation: { state: 'visible', value: { investigationId: 4, cause: 'Regime' } },
+      executionChains: { state: 'hidden' },
+    });
+    expect(coalitionListOf(labCoalitionsDto())).toHaveLength(64);
+    expect(coalitionListOf([{ Mask: 3, Present: ['a'], Value: '0.1' }])[0]).toMatchObject({
+      mask: 3,
+      present: ['a'],
+      value: 0.1,
+    });
+    const sum = syntheticSetOf(labSyntheticSetSummaries()[0]);
+    expect(sum.specs).toEqual([]);
+    expect(sum.caseCount).toBe(2);
+    expect(sum.platform).toBe(true);
+    const c = calibrationOf({
+      ...labCalibration(),
+      curveJson: null,
+      evidenceLinks: { files: ['x.json'] },
+    });
+    expect(c.evaluations).toBe(9920);
+    expect(c.setName).toBe('lab-calibration-grid-v1');
+    expect(c.evidenceLinks).toEqual(['x.json']);
+    expect(settingsOf({ paused: true }).paused).toBe(true);
   });
 });

@@ -1,11 +1,12 @@
+import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { ok } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { LabContextService } from '../../services/lab-context.service';
+import { LabActivityService, LabContextService } from '../../services/lab-context.service';
 import { LAB_URL, labSettingsOff, labSettingsOn } from '../../testing/lab-fixtures';
-import { setupLab, teardownLab, type LabSetup } from '../../testing/lab-testbed';
+import { FakeLabActivity, setupLab, teardownLab, type LabSetup } from '../../testing/lab-testbed';
 import { LabShellComponent } from './lab-shell.component';
 
 describe('LabShellComponent — the module state every page leads with', () => {
@@ -16,8 +17,15 @@ describe('LabShellComponent — the module state every page leads with', () => {
     s = null;
   });
 
-  // The shell provides its own context and refresh clock (component providers); its intervals end with the fixture.
-  const open = () => setupLab(LabShellComponent);
+  // The shell provides its own context and activity feed: swap the feed for the fake (no hub in a spec).
+  let feed: FakeLabActivity;
+  const open = () => {
+    feed = new FakeLabActivity();
+    TestBed.overrideComponent(LabShellComponent, {
+      set: { providers: [{ provide: LabActivityService, useValue: feed }, LabContextService] },
+    });
+    return setupLab(LabShellComponent);
+  };
 
   it('off is the shipped state: switched off, records still readable; tabs shown', async () => {
     s = open();
@@ -57,5 +65,15 @@ describe('LabShellComponent — the module state every page leads with', () => {
     s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOff()));
     const own = s.fixture.debugElement.injector.get(LabContextService);
     expect(own.module().kind).toBe('off');
+  });
+
+  it('the feed says live, or that it refreshes every 15 s while the hub is down', async () => {
+    s = open();
+    s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOff()));
+    await s.render();
+    expect(s.q('lab-feed')!.textContent).toContain('Live updates');
+    feed.mode.set('polling');
+    await s.render();
+    expect(s.q('lab-feed')!.textContent).toContain('every 15 s');
   });
 });

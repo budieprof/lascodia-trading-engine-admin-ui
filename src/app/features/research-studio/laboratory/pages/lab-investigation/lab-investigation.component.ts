@@ -29,6 +29,7 @@ import {
   TRIGGER_LABELS,
   asPanel,
   cancelBlock,
+  concerns,
   computeText,
   isLive,
   kindLabel,
@@ -38,7 +39,7 @@ import {
   writeOutcome,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
-import { LabContextService, LabPollService } from '../../services/lab-context.service';
+import { LabActivityService, LabContextService } from '../../services/lab-context.service';
 import { LabInvestigationContext } from '../../services/lab-investigation-context';
 
 /**
@@ -129,15 +130,22 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               <span>Could not refresh — showing the record read earlier. {{ st }}</span>
             </p>
           }
-          @if (inv.refusal; as r) {
+          @if (inv.status === 'Refused' || inv.refusal) {
             <p class="notice notice--bad" role="status" data-testid="lab-inv-refusal">
               <span
-                ><strong>Refused before any trial</strong>
-                @if (r.code) {
-                  (<code>{{ r.code }}</code
+                ><strong>Refused before any trial: nothing recorded.</strong>
+                @if (inv.refusal?.code; as code) {
+                  (<code>{{ code }}</code
                   >)
                 }
-                : {{ r.reason }}</span
+                {{ inv.refusal?.reason ?? inv.statusReason ?? '' }}</span
+              >
+            </p>
+          } @else if (inv.status === 'Interrupted' && inv.statusReason) {
+            <p class="notice notice--warn" role="status" data-testid="lab-inv-interrupted">
+              <span
+                ><strong>Interrupted — not a scientific result.</strong>
+                {{ inv.statusReason }}</span
               >
             </p>
           }
@@ -159,7 +167,7 @@ export class LabInvestigationPageComponent implements OnInit {
   readonly c = inject(LabInvestigationContext);
   private readonly ctx = inject(LabContextService);
   private readonly api = inject(LabApiService);
-  private readonly poll = inject(LabPollService);
+  private readonly activity = inject(LabActivityService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -264,8 +272,10 @@ export class LabInvestigationPageComponent implements OnInit {
   ngOnInit(): void {
     this.c.id.set(Number(this.route.snapshot.paramMap.get('id')));
     this.c.load();
-    const sub = this.poll.ticks.subscribe(() => {
-      if (this.live()) this.c.load(true);
+    const sub = this.activity.changes('investigation').subscribe((t) => {
+      if (!concerns(t, 'lab-investigation', this.c.id())) return;
+      if (t.cause === 'poll' && !this.live()) return;
+      this.c.load(true);
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }

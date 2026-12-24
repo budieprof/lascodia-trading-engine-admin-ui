@@ -7,7 +7,7 @@ import type { PagedData, ResponseData } from '@core/api/api.types';
 import {
   attributionOf,
   calibrationOf,
-  coalitionOf,
+  coalitionListOf,
   investigationOf,
   investigationSummaryOf,
   settingsOf,
@@ -20,7 +20,6 @@ import type {
   LabCalibrationRun,
   LabCalibrationRunWire,
   LabCoalition,
-  LabCoalitionWire,
   LabInvestigation,
   LabInvestigationSummary,
   LabInvestigationSummaryWire,
@@ -155,13 +154,11 @@ export class LabApiService {
       .pipe(mapData(attributionOf));
   }
 
+  /** `GET attributions/{id}/coalitions`: LW-F's `AlphaLabCoalitionsDto` (`{ attributionId, interventionSetVersion, coalitions }`). */
   coalitions(id: number): Observable<ResponseData<LabCoalition[]>> {
     return this.api
-      .get<ResponseData<LabCoalitionWire[] | PagedData<LabCoalitionWire>>>(
-        `${LAB_BASE}/attributions/${id}/coalitions`,
-        SILENT,
-      )
-      .pipe(mapList(coalitionOf));
+      .get<ResponseData<unknown>>(`${LAB_BASE}/attributions/${id}/coalitions`, SILENT)
+      .pipe(mapData(coalitionListOf));
   }
 
   syntheticSets(): Observable<ResponseData<LabSyntheticSet[]>> {

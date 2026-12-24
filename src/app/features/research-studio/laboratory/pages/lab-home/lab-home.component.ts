@@ -59,7 +59,7 @@ import {
   type SettingsDraft,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
-import { LabContextService, LabPollService } from '../../services/lab-context.service';
+import { LabActivityService, LabContextService } from '../../services/lab-context.service';
 import {
   LAB_INVESTIGATION_KINDS,
   LAB_INVESTIGATION_STATUSES,
@@ -433,7 +433,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
 export class LabHomePageComponent implements OnInit {
   private readonly api = inject(LabApiService);
   readonly ctx = inject(LabContextService);
-  private readonly poll = inject(LabPollService);
+  private readonly activity = inject(LabActivityService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -529,8 +529,10 @@ export class LabHomePageComponent implements OnInit {
     }
     this.filter.set(f);
     this.load();
-    const sub = this.poll.ticks.subscribe(() => {
-      if (anyLive(this.rows())) this.load();
+    // A lab push or a reconnect re-reads the list; while the hub is down it polls only when a row is still live.
+    const sub = this.activity.changes('investigations').subscribe((t) => {
+      if (t.cause === 'poll' && !anyLive(this.rows())) return;
+      this.load();
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }

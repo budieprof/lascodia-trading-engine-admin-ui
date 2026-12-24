@@ -69,7 +69,7 @@ export function labSummary(
   over: Partial<LabInvestigationSummaryWire> = {},
 ): LabInvestigationSummaryWire {
   return {
-    investigationId: 21,
+    id: 21,
     questionId: 41,
     questionTitle: 'Does the Tokyo-close drift survive costs on USDJPY H1?',
     kind: 'FailureAttribution',
@@ -98,7 +98,7 @@ export function labSummary(
 
 export function labRunningSummary(): LabInvestigationSummaryWire {
   return labSummary({
-    investigationId: 22,
+    id: 22,
     questionId: 42,
     questionTitle: 'How often does sd-eval/2 recover a 4-pip effect?',
     kind: 'Calibration',
@@ -137,7 +137,10 @@ export function labInvestigation(over: Partial<LabInvestigationWire> = {}): LabI
       IndependentEpisodes: 46,
       Rule: 'lab-outcome/1:predictive-but-uneconomic',
     }),
-    reopenCondition: 'Reopen on a feasible execution alternative (a venue with half the spread).',
+    reopenCondition: {
+      schema: 'ri-reopen/1',
+      summary: 'Reopen on a feasible execution alternative (a venue with half the spread).',
+    },
     stopRecordId: 301,
     stopRecordState: 'linked',
     findingId: 88,
@@ -170,7 +173,7 @@ export function labRunningInvestigation(): LabInvestigationWire {
 export function labTrials(): LabTrialWire[] {
   return [
     {
-      trialId: 5001,
+      id: 5001,
       investigationId: 21,
       kind: 'AttributionCoalition',
       subjectKey: 'design:31',
@@ -190,7 +193,7 @@ export function labTrials(): LabTrialWire[] {
       ledgerState: 'AwaitingBackfill',
     },
     {
-      trialId: 5002,
+      id: 5002,
       investigationId: 21,
       kind: 'AttributionCoalition',
       subjectKey: 'design:31',
@@ -208,13 +211,19 @@ export function labTrials(): LabTrialWire[] {
       ledgerState: 'Captured',
     },
     {
-      trialId: null,
+      id: 5003,
       investigationId: 21,
       kind: 'AttributionCoalition',
-      refused: true,
-      refusalCode: 'protected-window',
-      refusalReason: 'The window overlaps the confirmation window.',
-      recordedAtUtc: '2026-12-23T08:01:00Z',
+      market: 'Real',
+      symbol: 'USDJPY',
+      timeframe: 'H1',
+      variant: { mask: 5 },
+      resultDigest: 'aa00bb11cc22dd33ee44',
+      failure: 'The replay timed out after 600 s.',
+      computeSeconds: 600,
+      exposureProducerKey: 'lab:21:coalition:5',
+      recordedAtUtc: '2026-12-23T08:04:00Z',
+      ledgerState: 'Captured',
     },
   ];
 }
@@ -317,15 +326,21 @@ export function labAttribution(over: Partial<LabAttributionWire> = {}): LabAttri
       UnmatchedLabels: [],
       Trace: 'k1-classify/2',
     }),
-    linksJson: JSON.stringify({
-      ExecutionChains: null,
-      PortfolioDivergenceIds: null,
-      CrossInvestigation: null,
-      SdComparison:
-        'strategy-discovery/designs/31/compare/30?fromUtc=2024-01-01T00:00:00Z&toUtc=2025-06-30T23:00:00Z',
-      DiscoveryHandoffId: null,
-    }),
-    hiddenSections: ['portfolioDivergence'],
+    // LW-F `AlphaLabAttributionLinksDto`: each section `{ hidden, hiddenReason, content }`.
+    links: {
+      executionChains: { hidden: false, hiddenReason: null, content: null },
+      portfolioDivergences: { hidden: true, hiddenReason: 'needs portfolio.read', content: null },
+      crossInvestigation: { hidden: false, hiddenReason: null, content: null },
+      sdComparison: {
+        hidden: false,
+        hiddenReason: null,
+        content:
+          'strategy-discovery/designs/31/compare/30?fromUtc=2024-01-01T00:00:00Z&toUtc=2025-06-30T23:00:00Z',
+      },
+      discoveryHandoffId: null,
+    },
+    hiddenSections: ['portfolioDivergences'],
+    lossStage: 'CostSurvival',
     knownRuleMatch: true,
     refusalJson: null,
     ...over,
@@ -344,11 +359,42 @@ export function labCoalitions(): LabCoalitionWire[] {
   }));
 }
 
+/** LW-F `AlphaLabCoalitionsDto`: the stored coalitions wrapped with their attribution. */
+export function labCoalitionsDto(): {
+  attributionId: number;
+  interventionSetVersion: string;
+  coalitions: LabCoalitionWire[];
+} {
+  return {
+    attributionId: 7,
+    interventionSetVersion: 'lab-interventions/1',
+    coalitions: labCoalitions(),
+  };
+}
+
+/** LW-F `GET synthetic-sets`: a page of summaries (a count of markets, no specs). */
+export function labSyntheticSetSummaries(): LabSyntheticSetWire[] {
+  return [
+    {
+      id: 3,
+      name: 'lab-calibration-grid-v1',
+      platform: true,
+      generatorVersion: 'sd-synthetic/2',
+      caseCount: 2,
+      answerKeyDigest: 'a11ce5ea1ed0123456789abcdef',
+      seedNamespace: 'lab-calibration/1',
+      purpose: 'Calibration',
+      frozenAtUtc: '2026-12-22T00:00:00Z',
+    },
+  ];
+}
+
 export function labSyntheticSets(): LabSyntheticSetWire[] {
   return [
     {
-      syntheticSetId: 3,
-      tenantId: null,
+      id: 3,
+      platform: true,
+      caseCount: 2,
       name: 'lab-calibration-grid-v1',
       generatorVersion: 'sd-synthetic/2',
       specsJson: JSON.stringify([
@@ -422,7 +468,10 @@ export function labCalibration(over: Partial<LabCalibrationRunWire> = {}): LabCa
     NullPointsWithinBar: name === 'sd-eval/1' ? 8 : 9,
   });
   return {
-    calibrationRunId: 3,
+    id: 3,
+    syntheticSetName: 'lab-calibration-grid-v1',
+    evaluationCount: 9920,
+    trialCount: 9920,
     investigationId: 22,
     protocolVersion: 'sd-eval/1',
     syntheticSetId: 3,

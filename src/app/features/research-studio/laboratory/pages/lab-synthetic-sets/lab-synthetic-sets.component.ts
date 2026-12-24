@@ -124,7 +124,7 @@ import type { LabSyntheticSet } from '../../types/lab.types';
                         <code>{{ r.generatorVersion ?? 'not sent' }}</code>
                       </td>
                       <td>{{ r.platform ? 'Platform (House)' : 'This organisation' }}</td>
-                      <td class="num">{{ r.specs.length }}</td>
+                      <td class="num">{{ r.caseCount ?? 'not sent' }}</td>
                       <td>
                         @if (r.answerKeyDigest) {
                           <rk-chip

@@ -402,8 +402,6 @@ export function filterQuery(f: LabListFilter): Record<string, string | null> {
 
 /** The exposure ledger state of a trial (§5.1, §5.12 "captured / awaiting backfill"). */
 export function ledgerState(t: LabTrial): RkState {
-  if (t.refused)
-    return { tone: 'neutral', label: 'No trial — refused', hint: 'A refusal records no trial.' };
   switch ((t.ledgerState ?? '').toLowerCase()) {
     case 'captured':
     case 'recorded':
@@ -528,4 +526,76 @@ export function nullPointState(p: LabCurveNull, bar: number, minNulls = 20): RkS
 export function pct(v: number | null | undefined, digits = 0): string {
   if (v === null || v === undefined) return '—';
   return `${(v * 100).toFixed(digits)} %`;
+}
+
+// ── realtime (plan §5.11, LW-F `AlphaLabRealtime`): `alphaLabActivity` is a TICKLE — pages re-read what they show ──
+
+/** The SignalR method (REALTIME_EVENTS). */
+export const LAB_ACTIVITY_METHOD = 'alphaLabActivity';
+
+/** `alphaLabActivity` payload: ids and counts only. */
+export interface LabActivity {
+  tenantId?: number;
+  dedupeKey?: string | null;
+  eventId?: string | number | null;
+  kind?: string;
+  subjectType?:
+    'lab-investigation' | 'lab-attribution' | 'lab-calibration' | 'lab-settings' | string;
+  subjectId?: number | null;
+  summary?: string | null;
+  atUtc?: string | null;
+}
+
+export type LabView =
+  'settings' | 'investigations' | 'investigation' | 'trials' | 'attribution' | 'calibration';
+
+export const LAB_VIEWS: readonly LabView[] = [
+  'settings',
+  'investigations',
+  'investigation',
+  'trials',
+  'attribution',
+  'calibration',
+];
+
+export interface LabTickle {
+  /** push = the hub; poll = the hub is down; reconnect = catch every view up after the hub came back. */
+  cause: 'push' | 'poll' | 'reconnect';
+  kind?: string;
+  subjectType?: string;
+  subjectId?: number | null;
+  views: readonly LabView[];
+}
+
+export function isLabKind(kind: string | undefined | null): boolean {
+  return typeof kind === 'string' && kind.startsWith('lab.');
+}
+
+/** Which views a `lab.*` kind concerns. An unknown `lab.` kind re-reads every view. */
+export function labViewsOf(kind: string | undefined): readonly LabView[] {
+  if (!kind) return LAB_VIEWS;
+  if (kind === 'lab.settings.changed') return ['settings', 'investigations'];
+  if (kind === 'lab.calibration.progress') return ['calibration'];
+  if (kind === 'lab.calibration.completed')
+    return ['calibration', 'investigations', 'investigation'];
+  if (kind === 'lab.attribution.completed')
+    return ['attribution', 'investigations', 'investigation', 'trials'];
+  if (kind.startsWith('lab.investigation.')) return ['investigations', 'investigation', 'trials'];
+  return LAB_VIEWS;
+}
+
+/** The key a redelivery shares with its first delivery (`dedupeKey`; else the event id). Null = cannot tell: never dropped. */
+export function activityKey(e: LabActivity): string | null {
+  if (e.dedupeKey) return `d:${e.dedupeKey}`;
+  if (e.eventId !== null && e.eventId !== undefined && e.eventId !== '') return `e:${e.eventId}`;
+  return null;
+}
+
+/**
+ * Whether a tickle concerns the record a page shows: a push about another record of the SAME type is not ours; a push about
+ * another type (an attribution finishing, for its investigation's page), a poll and a reconnect are.
+ */
+export function concerns(t: LabTickle, subjectType: string, id: number | null): boolean {
+  if (t.cause !== 'push' || t.subjectType !== subjectType) return true;
+  return t.subjectId === null || t.subjectId === undefined || id === null || t.subjectId === id;
 }

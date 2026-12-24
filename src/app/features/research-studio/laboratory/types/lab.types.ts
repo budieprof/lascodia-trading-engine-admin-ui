@@ -79,6 +79,8 @@ export type LabSwitch = (typeof LAB_SWITCHES)[number];
  */
 export interface LabSettingsWire extends Partial<Record<LabSwitch, boolean>> {
   tenantId?: number;
+  /** LW-F `AlphaLabSettingsDto.Paused` (also served as `organisationPaused`). */
+  paused?: boolean;
   /** The organisation's laboratory pause (incident switch, §10). */
   organisationPaused?: boolean;
   /** `AlphaLabOptions:Enabled` on the platform. */
@@ -108,7 +110,9 @@ export type UpdateLabSettings = Partial<Record<LabSwitch | 'paused', boolean>> &
 export type LabLinkState = 'linked' | 'withheld' | 'none';
 
 export interface LabInvestigationSummaryWire {
-  investigationId: number;
+  /** LW-F serves `id`; `investigationId` is accepted too. */
+  id?: number;
+  investigationId?: number;
   questionId?: number | null;
   questionTitle?: string | null;
   kind: string;
@@ -116,6 +120,8 @@ export interface LabInvestigationSummaryWire {
   subjectId?: number | null;
   trigger?: string | null;
   status: string;
+  /** Why it is Interrupted / Refused (LW-F `StatusReason`). */
+  statusReason?: string | null;
   outcome?: string | null;
   outcomeReason?: string | null;
   trialCount?: number | null;
@@ -146,8 +152,8 @@ export interface LabInvestigationWire extends LabInvestigationSummaryWire {
   /** The facts `LabOutcomeRules.Classify` decided on (§5.4), when sent. */
   outcomeFactsJson?: JsonColumn;
   outcomeFacts?: JsonColumn;
-  /** The reopening condition (RI-10 `ri-reopen/1`). */
-  reopenCondition?: string | null;
+  /** The reopening condition (RI-10 `ri-reopen/1`): text, or LW-F's JSON document. */
+  reopenCondition?: unknown;
   reopenTriggerJson?: JsonColumn;
   stopRecordId?: number | null;
   stopRecordState?: LabLinkState | null;
@@ -166,8 +172,9 @@ export interface LabInvestigationWire extends LabInvestigationSummaryWire {
 export interface LabTrialWire {
   trialId?: number | null;
   id?: number | null;
-  investigationId: number;
+  investigationId?: number | null;
   kind: string;
+  market?: string | null;
   subjectKey?: string | null;
   familyKey?: string | null;
   symbol?: string | null;
@@ -177,15 +184,14 @@ export interface LabTrialWire {
   outcomeFamily?: string | null;
   purpose?: string | null;
   variantJson?: JsonColumn;
+  variant?: JsonColumn;
   resultDigest?: string | null;
+  /** A failed evaluation is still a trial (outcomes may have been visible, plan §5.1 rule 1). */
+  failure?: string | null;
   computeSeconds?: number | null;
   exposureProducerKey?: string | null;
   strategyTrialId?: number | null;
   recordedAtUtc?: UtcString | null;
-  /** A refused evaluation (records a refusal, no trial, §5.1 rule 1). */
-  refused?: boolean | null;
-  refusalCode?: string | null;
-  refusalReason?: string | null;
   /** The exposure ledger's state of the trial's intent: `Captured` / `AwaitingBackfill` (capture off). */
   ledgerState?: string | null;
 }
@@ -195,7 +201,7 @@ export interface LabTrialWire {
 export interface LabAttributionWire {
   attributionId?: number;
   id?: number;
-  investigationId: number;
+  investigationId?: number | null;
   status?: string | null;
   designId?: number | null;
   sourceHash?: string | null;
@@ -225,6 +231,7 @@ export interface LabAttributionWire {
   links?: JsonColumn;
   /** Composed sections the caller may not see (filtered at read time, §5.9) — served as hidden, never as empty. */
   hiddenSections?: string[] | null;
+  lossStage?: string | null;
   knownRuleMatch?: boolean | null;
   refusalJson?: JsonColumn;
   refusal?: JsonColumn;
@@ -248,6 +255,9 @@ export interface LabSyntheticSetWire {
   id?: number;
   /** Null for a platform (House) set (Hybrid ownership). */
   tenantId?: number | null;
+  /** LW-F: a platform (House) set. */
+  platform?: boolean | null;
+  caseCount?: number | null;
   name: string;
   generatorVersion?: string | null;
   specsJson?: JsonColumn;
@@ -274,8 +284,12 @@ export interface LabCalibrationRunWire {
   curve?: JsonColumn;
   status?: string | null;
   completedAtUtc?: UtcString | null;
-  /** Raw evidence (`docs/strategy-discovery/evidence/lab/…`). */
-  evidenceLinks?: string[] | null;
+  /** Raw evidence (`docs/strategy-discovery/evidence/lab/…`): a list, or LW-F's JSON document. */
+  evidenceLinks?: unknown;
+  syntheticSetName?: string | null;
+  statusReason?: string | null;
+  evaluationCount?: number | null;
+  trialCount?: number | null;
   version?: number | null;
 }
 
@@ -310,6 +324,7 @@ export interface LabInvestigationSummary {
   subjectId: number | null;
   trigger: string | null;
   status: string;
+  statusReason: string | null;
   outcome: LabOutcome | null;
   /** An outcome name this console does not know (shown verbatim). */
   outcomeRaw: string | null;
@@ -376,8 +391,9 @@ export interface LabInvestigation extends LabInvestigationSummary {
 
 export interface LabTrial {
   trialId: number | null;
-  investigationId: number;
+  investigationId: number | null;
   kind: string;
+  market: string | null;
   subjectKey: string | null;
   familyKey: string | null;
   symbol: string | null;
@@ -392,9 +408,7 @@ export interface LabTrial {
   exposureProducerKey: string | null;
   strategyTrialId: number | null;
   recordedAtUtc: UtcString | null;
-  refused: boolean;
-  refusalCode: string | null;
-  refusalReason: string | null;
+  failure: string | null;
   ledgerState: string | null;
 }
 
@@ -472,7 +486,7 @@ export interface LabLinks {
 
 export interface LabAttribution {
   attributionId: number;
-  investigationId: number;
+  investigationId: number | null;
   status: string | null;
   designId: number | null;
   sourceHash: string | null;
@@ -516,6 +530,8 @@ export interface LabSyntheticSet {
   syntheticSetId: number;
   name: string;
   platform: boolean;
+  /** Markets in the set (the list sends a count, the detail its specs). */
+  caseCount: number | null;
   generatorVersion: string | null;
   /** Each spec's PUBLIC fields as label → text (any answer-like field is dropped by the console too). */
   specs: { index: number; fields: [string, string][] }[];
@@ -566,6 +582,7 @@ export interface LabCalibrationRun {
   protocolVersion: string | null;
   syntheticSetId: number | null;
   status: string | null;
+  statusReason: string | null;
   completedAtUtc: UtcString | null;
   schema: string | null;
   setName: string | null;

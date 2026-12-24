@@ -19,15 +19,17 @@ describe('LabTrialsTabComponent', () => {
     s = null;
   });
 
-  it('every trial, refused ones included, with producer key and ledger state', async () => {
+  it('every trial with producer key and ledger state; a failed evaluation is still a trial', async () => {
     s = setupLab(LabTrialsTabComponent, { investigationId: 21 });
     s.http.expectOne(TRIALS).flush(ok(paged(labTrials())));
     await s.render();
     expect(s.q('lab-trial-5001')!.textContent).toContain('lab:21:coalition:0');
     expect(s.q('lab-trial-ledger-0')!.textContent).toContain('Awaiting backfill');
     expect(s.q('lab-trial-ledger-1')!.textContent).toContain('Captured');
-    expect(s.q('lab-trial-ledger-2')!.textContent).toContain('No trial — refused');
-    expect(s.q('lab-trial-refusal-2')!.textContent).toContain('protected-window');
+    expect(s.q('lab-trial-ledger-2')!.textContent).toContain('Captured');
+    expect(s.q('lab-trial-failure-2')!.textContent).toContain('timed out');
+    expect(s.q('lab-trials')!.textContent).toContain('A refused evaluation records nothing');
+    expect(s.q('lab-trials-refused')).toBeNull();
     expect(s.q('lab-trial-5001')!.textContent).toContain('Attribution coalition');
   });
 
@@ -51,14 +53,49 @@ describe('LabTrialsTabComponent', () => {
     TestBed.inject(LabInvestigationContext).load();
     s.http.expectOne(`${LAB_URL}/investigations/21`).flush(ok(labInvestigation()));
     await s.render();
-    s.poll.tick();
+    s.activity.poll();
     s.http.expectNone(TRIALS);
     TestBed.inject(LabInvestigationContext).load();
     s.http
       .expectOne(`${LAB_URL}/investigations/21`)
       .flush(ok(labInvestigation({ status: 'Running' })));
     await s.render();
-    s.poll.tick();
+    s.activity.poll();
+    s.http.expectOne(TRIALS).flush(ok(paged(labTrials())));
+  });
+
+  it('a refused investigation reads "refused before any trial: nothing recorded"', async () => {
+    s = setupLab(LabTrialsTabComponent, { investigationId: 21 });
+    s.http.expectOne(TRIALS).flush(ok(paged([])));
+    TestBed.inject(LabInvestigationContext).load();
+    s.http
+      .expectOne(`${LAB_URL}/investigations/21`)
+      .flush(
+        ok(
+          labInvestigation({
+            status: 'Refused',
+            statusReason: 'A duplicate of finding #12.',
+            outcome: null,
+          }),
+        ),
+      );
+    await s.render();
+    expect(s.q('lab-trials-refused')!.textContent).toContain(
+      'Refused before any trial: nothing recorded.',
+    );
+    expect(s.q('lab-trials-refused')!.textContent).toContain('duplicate of finding #12');
+    expect(s.el.querySelector('[data-testid="rs-panel-empty"]')!.textContent).toContain(
+      'a refusal records nothing',
+    );
+  });
+
+  it('a push about another investigation is ignored; one about this investigation re-reads', async () => {
+    s = setupLab(LabTrialsTabComponent, { investigationId: 21 });
+    s.http.expectOne(TRIALS).flush(ok(paged(labTrials())));
+    await s.render();
+    s.activity.push('lab.investigation.completed', 'lab-investigation', 22);
+    s.http.expectNone(TRIALS);
+    s.activity.push('lab.investigation.completed', 'lab-investigation', 21);
     s.http.expectOne(TRIALS).flush(ok(paged(labTrials())));
   });
 });

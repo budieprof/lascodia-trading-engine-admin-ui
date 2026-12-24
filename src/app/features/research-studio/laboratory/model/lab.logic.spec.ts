@@ -6,6 +6,11 @@ import { labCalibration, labSettingsOff, labSettingsOn, labTrials } from '../tes
 import { coalitionsTable, recoveryOption, recoveryTable, sharesTable } from './lab-charts';
 import { calibrationOf, settingsOf, trialOf } from './lab-wire';
 import {
+  LAB_VIEWS,
+  activityKey,
+  concerns,
+  isLabKind,
+  labViewsOf,
   NOT_SERVED_MESSAGE,
   OUTCOME_RULES,
   budgetText,
@@ -205,11 +210,11 @@ describe('lab.logic — investigations', () => {
     expect(filterOf(convertToParamMap({ page: '-2' })).page).toBe(1);
   });
 
-  it('ledger: captured, awaiting backfill, and a refusal that records no trial', () => {
-    const [a, b, refused] = labTrials().map(trialOf);
+  it('ledger: captured or awaiting backfill (a refusal records nothing and is never a row)', () => {
+    const [a, b] = labTrials().map(trialOf);
     expect(ledgerState(a).label).toBe('Awaiting backfill');
     expect(ledgerState(b).label).toBe('Captured');
-    expect(ledgerState(refused).label).toBe('No trial — refused');
+    expect(ledgerState({ ...a, ledgerState: null }).label).toBe('not sent');
   });
 });
 
@@ -295,5 +300,43 @@ describe('lab.logic + lab-charts — attribution and calibration', () => {
       null,
     ]);
     expect(recoveryTable(p, 10).rows).toHaveLength(12);
+  });
+});
+
+describe('lab.logic — realtime tickles (alphaLabActivity)', () => {
+  it('lab.* kinds only; each kind maps to the views that re-read', () => {
+    expect(isLabKind('lab.investigation.opened')).toBe(true);
+    expect(isLabKind('sd.campaign.started')).toBe(false);
+    expect(isLabKind(undefined)).toBe(false);
+    expect(labViewsOf('lab.investigation.running')).toEqual([
+      'investigations',
+      'investigation',
+      'trials',
+    ]);
+    expect(labViewsOf('lab.calibration.progress')).toEqual(['calibration']);
+    expect(labViewsOf('lab.calibration.completed')).toContain('investigation');
+    expect(labViewsOf('lab.attribution.completed')).toContain('attribution');
+    expect(labViewsOf('lab.settings.changed')).toEqual(['settings', 'investigations']);
+    expect(labViewsOf('lab.something.new')).toEqual(LAB_VIEWS);
+  });
+
+  it('redeliveries share the dedupeKey (else the event id); without either nothing is dropped', () => {
+    expect(activityKey({ dedupeKey: 'k1', eventId: 9 })).toBe('d:k1');
+    expect(activityKey({ eventId: 9 })).toBe('e:9');
+    expect(activityKey({ kind: 'lab.x' })).toBeNull();
+  });
+
+  it('a push about another record of the same type is not ours; other types, polls and reconnects are', () => {
+    const push = (subjectType: string, subjectId: number | null) => ({
+      cause: 'push' as const,
+      subjectType,
+      subjectId,
+      views: LAB_VIEWS,
+    });
+    expect(concerns(push('lab-investigation', 21), 'lab-investigation', 21)).toBe(true);
+    expect(concerns(push('lab-investigation', 22), 'lab-investigation', 21)).toBe(false);
+    expect(concerns(push('lab-attribution', 7), 'lab-investigation', 21)).toBe(true);
+    expect(concerns(push('lab-investigation', null), 'lab-investigation', 21)).toBe(true);
+    expect(concerns({ cause: 'poll', views: LAB_VIEWS }, 'lab-investigation', 21)).toBe(true);
   });
 });

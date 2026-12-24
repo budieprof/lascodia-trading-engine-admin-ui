@@ -39,7 +39,7 @@ describe('LabCalibrationPageComponent', () => {
       .flush(ok(labCalibration({ status: 'Running', curveJson: null })));
     await s.render();
     expect(s.q('lab-cal-empty')).not.toBeNull();
-    s.poll.tick();
+    s.activity.poll();
     s.http.expectOne(`${LAB_URL}/calibrations/3`).flush(ok(labCalibration()));
     teardownLab(s);
     s = setupLab(LabCalibrationPageComponent, { params: { id: '3' } });

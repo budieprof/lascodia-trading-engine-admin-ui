@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { ok, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import { ok, paged, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { LAB_URL, labSyntheticSets } from '../../testing/lab-fixtures';
+import { LAB_URL, labSyntheticSetSummaries, labSyntheticSets } from '../../testing/lab-fixtures';
 import { setupLab, teardownLab, type LabSetup } from '../../testing/lab-testbed';
 import { LabSyntheticSetsPageComponent } from './lab-synthetic-sets.component';
 
@@ -17,7 +17,7 @@ describe('LabSyntheticSetsPageComponent', () => {
 
   it('lists the public part; a row opens the set — specs and digests, never an answer field', async () => {
     s = setupLab(LabSyntheticSetsPageComponent);
-    s.http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok(labSyntheticSets()));
+    s.http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok(paged(labSyntheticSetSummaries())));
     await s.render();
     expect(s.q('lab-set-row-3')!.textContent).toContain('Platform (House)');
     expect(s.q('lab-set-row-3')!.textContent).toContain('sealed');

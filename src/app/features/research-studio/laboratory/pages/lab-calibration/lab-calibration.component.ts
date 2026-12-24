@@ -33,6 +33,7 @@ import type { EChartsOption } from 'echarts';
 import { recoveryOption, recoveryTable } from '../../model/lab-charts';
 import {
   asPanel,
+  concerns,
   labEnvelope,
   labFailure,
   nullPointState,
@@ -40,7 +41,7 @@ import {
   type LabState,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
-import { LabPollService } from '../../services/lab-context.service';
+import { LabActivityService } from '../../services/lab-context.service';
 import type { LabCalibrationRun, LabCurveNull, LabProtocolCurve } from '../../types/lab.types';
 
 /** At least this many null cases per point (exit AL-1.calibration-null). */
@@ -201,7 +202,7 @@ const MIN_NULLS = 20;
 })
 export class LabCalibrationPageComponent implements OnInit {
   private readonly api = inject(LabApiService);
-  private readonly poll = inject(LabPollService);
+  private readonly activity = inject(LabActivityService);
   private readonly route = inject(ActivatedRoute);
   private readonly theme = inject(ThemeService);
   private readonly destroyRef = inject(DestroyRef);
@@ -307,9 +308,12 @@ export class LabCalibrationPageComponent implements OnInit {
   ngOnInit(): void {
     this.id.set(Number(this.route.snapshot.paramMap.get('id')));
     this.load();
-    const sub = this.poll.ticks.subscribe(() => {
+    // A push about this run (progress or completion) or a reconnect re-reads it; while the hub is down, a running run polls.
+    const sub = this.activity.changes('calibration').subscribe((t) => {
+      if (!concerns(t, 'lab-calibration', this.id())) return;
       const st = this.run()?.status;
-      if (st === 'Running' || st === 'Queued') this.load();
+      if (t.cause === 'poll' && st !== 'Running' && st !== 'Queued') return;
+      this.load();
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }

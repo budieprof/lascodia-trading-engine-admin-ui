@@ -23,6 +23,7 @@ import {
   TRIAL_KIND_LABELS,
   asPanel,
   computeText,
+  concerns,
   isLive,
   labEnvelope,
   labFailure,
@@ -30,16 +31,18 @@ import {
   type LabState,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
-import { LabPollService } from '../../services/lab-context.service';
+import { LabActivityService } from '../../services/lab-context.service';
 import { LabInvestigationContext } from '../../services/lab-investigation-context';
 import type { LabTrial } from '../../types/lab.types';
 
 const PAGE_SIZE = 50;
 
 /**
- * Investigation · Trials (plan §5.12, §5.1): every evaluation the investigation made — refused ones included (a refusal
- * records no trial) — with its producer key and its exposure-ledger state: captured, or awaiting backfill (recorded as a
+ * Investigation · Trials (plan §5.12, §5.1): every evaluation the investigation made — a failed one included (it is still a
+ * trial) — with its producer key and its exposure-ledger state: captured, or awaiting backfill (recorded as a
  * `LabTrial` while exposure capture is off; the ledger rebuild adds it with the same producer key when capture turns on).
+ * A REFUSED evaluation records nothing (LW-F, plan §5.1 rule 1), so it never appears here: the page says so, and a refused
+ * investigation reads "refused before any trial: nothing recorded".
  */
 @Component({
   selector: 'app-lab-trials',
@@ -58,10 +61,18 @@ const PAGE_SIZE = 50;
       title="Every trial"
       [count]="pager()?.totalItemCount ?? null"
       countNoun="trials"
-      hint="Each was recorded before its result returned; development history only."
+      hint="Each was recorded before its result returned; development history only. A refused evaluation records nothing, so it is never listed."
       [flush]="rows().length > 0"
       testId="lab-trials"
     >
+      @if (c.investigation()?.status === 'Refused') {
+        <p class="notice notice--info" role="status" data-testid="lab-trials-refused">
+          <span
+            ><strong>Refused before any trial: nothing recorded.</strong>
+            {{ c.investigation()?.statusReason ?? '' }}</span
+          >
+        </p>
+      }
       @if (s.status === 'unavailable') {
         <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
       } @else if (s.status === 'loading' && !rows().length) {
@@ -87,7 +98,7 @@ const PAGE_SIZE = 50;
             </thead>
             <tbody>
               @for (t of rows(); track $index) {
-                <tr [attr.data-testid]="'lab-trial-' + (t.trialId ?? 'refused-' + $index)">
+                <tr [attr.data-testid]="'lab-trial-' + (t.trialId ?? 'row-' + $index)">
                   <th scope="row" class="wrap">
                     @if (t.trialId !== null) {
                       #{{ t.trialId }}
@@ -118,12 +129,9 @@ const PAGE_SIZE = 50;
                       size="sm"
                       [testId]="'lab-trial-ledger-' + $index"
                     />
-                    @if (t.refused) {
-                      <div class="cell-sub" [attr.data-testid]="'lab-trial-refusal-' + $index">
-                        @if (t.refusalCode) {
-                          <code>{{ t.refusalCode }}</code>
-                        }
-                        {{ t.refusalReason ?? 'refused' }}
+                    @if (t.failure) {
+                      <div class="cell-sub" [attr.data-testid]="'lab-trial-failure-' + $index">
+                        Evaluation failed (still a trial): {{ t.failure }}
                       </div>
                     }
                   </td>
@@ -132,7 +140,7 @@ const PAGE_SIZE = 50;
                     @if (t.resultDigest) {
                       <code [title]="t.resultDigest">{{ sha(t.resultDigest) }}</code>
                     } @else {
-                      <span class="muted">{{ t.refused ? '—' : 'not recorded' }}</span>
+                      <span class="muted">not recorded</span>
                     }
                   </td>
                   <td class="num">{{ compute(t.computeSeconds) }}</td>
@@ -166,7 +174,11 @@ const PAGE_SIZE = 50;
       } @else {
         <rk-state
           [panel]="panel()"
-          emptyText="No trial yet. Trials appear as the investigation evaluates; a refused investigation records none."
+          [emptyText]="
+            c.investigation()?.status === 'Refused'
+              ? 'No trial: the investigation was refused before any trial, and a refusal records nothing.'
+              : 'No trial yet. Trials appear as the investigation evaluates; a refused evaluation records nothing.'
+          "
           (retry)="load()"
         />
       }
@@ -176,7 +188,7 @@ const PAGE_SIZE = 50;
 export class LabTrialsTabComponent implements OnInit {
   readonly c = inject(LabInvestigationContext);
   private readonly api = inject(LabApiService);
-  private readonly poll = inject(LabPollService);
+  private readonly activity = inject(LabActivityService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly page = signal(1);
@@ -193,8 +205,10 @@ export class LabTrialsTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
-    const sub = this.poll.ticks.subscribe(() => {
-      if (isLive(this.c.investigation()?.status)) this.load();
+    const sub = this.activity.changes('trials').subscribe((t) => {
+      if (!concerns(t, 'lab-investigation', this.c.id())) return;
+      if (t.cause === 'poll' && !isLive(this.c.investigation()?.status)) return;
+      this.load();
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }

@@ -123,14 +123,28 @@ describe('LabHomePageComponent', () => {
     s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn()));
     s.http.expectOne(LIST).flush(ok(paged([labSummary()])));
     await s.render();
-    s.poll.tick();
+    s.activity.poll();
     s.http.expectNone(LIST);
     teardownLab(s);
     s = setupLab(LabHomePageComponent);
     s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn()));
     s.http.expectOne(LIST).flush(ok(paged([labRunningSummary()])));
     await s.render();
-    s.poll.tick();
+    s.activity.poll();
     s.http.expectOne(LIST).flush(ok(paged([labRunningSummary()])));
+  });
+
+  it('a lab push re-reads the list even with nothing live; settings pushes re-read the switches', async () => {
+    s = setupLab(LabHomePageComponent);
+    s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn()));
+    s.http.expectOne(LIST).flush(ok(paged([labSummary()])));
+    await s.render();
+    s.activity.push('lab.investigation.opened', 'lab-investigation', 30);
+    s.http.expectOne(LIST).flush(ok(paged([labSummary()])));
+    s.activity.push('lab.settings.changed', 'lab-settings', null);
+    s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOff()));
+    s.http.expectOne(LIST).flush(ok(paged([labSummary()])));
+    await s.render();
+    expect(s.q('lab-sw-effective-enabled')!.textContent).toContain('off on the platform');
   });
 });

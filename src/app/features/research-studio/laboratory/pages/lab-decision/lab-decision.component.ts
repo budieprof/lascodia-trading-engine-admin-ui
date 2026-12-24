@@ -48,7 +48,7 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               } @else if (inv.status === 'Interrupted') {
                 Interrupted — not a scientific result.
               } @else if (inv.status === 'Refused') {
-                Refused before any trial; no outcome.
+                Refused before any trial: nothing recorded, no outcome.
               } @else {
                 No outcome was recorded.
               }

@@ -4,13 +4,14 @@ import { ok, paged } from '../../src/app/features/portfolio-intelligence/testing
 import {
   labAttribution,
   labCalibration,
-  labCoalitions,
+  labCoalitionsDto,
   labInvestigation,
   labRunningInvestigation,
   labRunningSummary,
   labSettingsOff,
   labSettingsOn,
   labSummary,
+  labSyntheticSetSummaries,
   labSyntheticSets,
   labTrials,
 } from '../../src/app/features/research-studio/laboratory/testing/lab-fixtures';
@@ -134,8 +135,9 @@ function answer(
     if (path === '/investigations/21/trials') return { json: ok(paged(labTrials(), 3, 1, 50)) };
     if (path === '/investigations/22/trials') return { json: ok(paged([], 0, 1, 50)) };
     if (path === '/attributions/7') return { json: ok(labAttribution()) };
-    if (path === '/attributions/7/coalitions') return { json: ok(labCoalitions()) };
-    if (path === '/synthetic-sets') return { json: ok(labSyntheticSets()) };
+    if (path === '/attributions/7/coalitions') return { json: ok(labCoalitionsDto()) };
+    if (path === '/synthetic-sets')
+      return { json: ok(paged(labSyntheticSetSummaries(), undefined, 1, 25)) };
     if (path === '/synthetic-sets/3') return { json: ok(labSyntheticSets()[0]) };
     if (path === '/calibrations/3') return { json: ok(labCalibration()) };
     return undefined;

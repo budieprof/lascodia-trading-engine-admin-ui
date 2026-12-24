@@ -580,21 +580,27 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `testing/sd-fixtures.ts` (wire shapes), testbed `testing/sd-testbed.ts`; E2E `e2e/strategy-discovery.spec.ts` (mock
   `e2e/support/sd-engine.ts`).
 - **Alpha Research Laboratory (engine module AL, phase 1; plan `docs/strategy-discovery/alpha-research-laboratory-implementation-plan.md`
-  §5.9/§5.11/§5.12, workstream LW-G).** `features/research-studio/laboratory/` — `/research-studio/lab` (investigations:
-  question, closest prior result, outcome, trials, cost, remaining budget; filters kind / outcome / status in the URL, last
-  filter via `appStorage`; the switches), `/research-studio/lab/investigations/:id` (tabs Decision · Attribution · Trials),
-  `/research-studio/lab/calibrations/:id`, `/research-studio/lab/synthetic-sets` (`?set=`). Route `lab.read` ONLY (standalone
-  rule); cancel = `lab.investigate` (reason + typed CANCEL, sends `expectedVersion`), switches = `lab.admin` (reason + typed
-  CHANGE, only changed switches). ZERO-TOUCH: no route opens an investigation or records an outcome by hand. THREE distinct
-  states: a plain 404 with no envelope = NOT AVAILABLE YET (re-probed every 60 s; production until LW-F ships), effective master
-  off = MODULE OFF (records stay readable), `-14` = "hidden from you or does not exist"; a composed attribution section the
-  caller may not see (`hiddenSections`) is labelled hidden, never empty. PROVISIONAL CONTRACT: LW-F's DTOs did not exist when
-  this was built — `types/lab.types.ts` mirrors plan §4 and `model/lab-wire.ts` (the ONLY reader of `*Wire` shapes) accepts JSON
-  columns as objects or text, PascalCase or camelCase; reconcile it with `AlphaLabController` when it lands. Answer-like spec
-  fields are dropped even if sent (`SEALED_FIELD`). No realtime method yet (none in `REALTIME_EVENTS`): `LabPollService`
-  re-reads live work every 15 s while visible. Decisions `model/lab.logic.ts`, charts `model/lab-charts.ts` (one recovery chart
-  per k, ≤ 3 series), fixtures `testing/lab-fixtures.ts` (wire shapes), testbed `testing/lab-testbed.ts`; E2E
-  `e2e/alpha-lab.spec.ts` (mock `e2e/support/alpha-lab-engine.ts`, which also aborts every non-local request).
+  §5.9/§5.11/§5.12, workstream LW-G; contract = LW-F's `AlphaLabController` DTOs, engine `wip/lab/p1-api-persistence`
+  b46e43d2a).** `features/research-studio/laboratory/` — `/research-studio/lab` (sidebar ML & Optimization → "Alpha Research
+  Laboratory"; investigations: question, closest prior result, outcome, trials, cost, remaining budget; filters kind / outcome /
+  status in the URL, last filter via `appStorage`; the switches), `/research-studio/lab/investigations/:id` (tabs Decision ·
+  Attribution · Trials), `/research-studio/lab/calibrations/:id`, `/research-studio/lab/synthetic-sets` (`?set=`). Route
+  `lab.read` ONLY (standalone rule); cancel = `lab.investigate` (reason + typed CANCEL, sends `expectedVersion`), switches =
+  `lab.admin` (reason + typed CHANGE, only changed switches). ZERO-TOUCH: no route opens an investigation or records an outcome
+  by hand. THREE distinct states: a plain 404 with no envelope = NOT AVAILABLE YET (re-probed every 60 s), effective master off =
+  MODULE OFF (records stay readable), `-14` = "hidden from you or does not exist"; an attribution section served
+  `{ hidden: true }` (`hiddenSections`) is labelled hidden, never empty. A REFUSED evaluation records nothing, so it is never a
+  trial row: a refused investigation reads "refused before any trial: nothing recorded" (with its `statusReason`); a FAILED
+  evaluation is still a trial (`failure`). `model/lab-wire.ts` is the ONLY reader of the DTOs (records keyed `id`; JSON
+  columns as objects or text, either casing; coalitions `{ attributionId, coalitions }`; the set list is a page of summaries
+  with `caseCount`). Answer-like spec fields are dropped even if sent (`SEALED_FIELD`). Realtime: `alphaLabActivity`
+  (REALTIME_EVENTS, `{ tenantId, dedupeKey, eventId, kind, subjectType, subjectId, summary, atUtc }`, kinds `lab.*`) is a
+  TICKLE — `LabActivityService` (area shell) drops redeliveries by `dedupeKey`, maps kind → views (`labViewsOf`), skips a push
+  about another record of the same type (`concerns`), polls 15 s ONLY while the hub is down (visible tab) and catches every
+  view up on reconnect; the shell shows the feed state. Decisions `model/lab.logic.ts`, charts `model/lab-charts.ts` (one
+  recovery chart per k, ≤ 3 series), fixtures `testing/lab-fixtures.ts` (LW-F shapes), testbed `testing/lab-testbed.ts`
+  (`FakeLabActivity`); E2E `e2e/alpha-lab.spec.ts` (mock `e2e/support/alpha-lab-engine.ts`, which also aborts every
+  non-local request).
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route

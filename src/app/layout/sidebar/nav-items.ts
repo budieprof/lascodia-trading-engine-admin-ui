@@ -104,6 +104,12 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       // Strategy discovery (engine plan §5.19): rule builder and campaigns, sd.read.
       { label: 'Strategy discovery', route: '/research-studio/discover', icon: navIcon.Dna },
+      // Alpha Research Laboratory (engine plan §5.12): investigations, attributions, calibrations, lab.read.
+      {
+        label: 'Alpha Research Laboratory',
+        route: '/research-studio/lab',
+        icon: navIcon.Telescope,
+      },
       { label: 'Training Queue', route: '/ml-models/training-queue', icon: navIcon.Hourglass },
       { label: 'CompositeML', route: '/composite-ml', icon: navIcon.Puzzle },
       { label: 'Drift Report', route: '/drift-report', icon: navIcon.ChartSpline },

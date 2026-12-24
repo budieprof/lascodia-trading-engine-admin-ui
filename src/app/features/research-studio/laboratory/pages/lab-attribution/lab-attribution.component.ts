@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -31,6 +32,7 @@ import {
 import { coalitionsTable, sharesOption, sharesTable } from '../../model/lab-charts';
 import {
   asPanel,
+  concerns,
   efficiencyState,
   labEnvelope,
   labFailure,
@@ -40,6 +42,7 @@ import {
   type LabState,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
+import { LabActivityService } from '../../services/lab-context.service';
 import { LabInvestigationContext } from '../../services/lab-investigation-context';
 import type { LabAttribution, LabCoalition, LabSection } from '../../types/lab.types';
 
@@ -543,6 +546,15 @@ export class LabAttributionTabComponent {
   });
 
   constructor() {
+    // A push about this attribution, or a reconnect, re-reads it; while the hub is down only an unfinished one polls.
+    const sub = inject(LabActivityService)
+      .changes('attribution')
+      .subscribe((t) => {
+        if (!this.selected() || !concerns(t, 'lab-attribution', this.selected())) return;
+        if (t.cause === 'poll' && this.a()?.status !== 'Running') return;
+        this.load();
+      });
+    inject(DestroyRef).onDestroy(() => sub.unsubscribe());
     // The selected attribution follows the investigation's ids (and `?attribution=`).
     effect(() => {
       const ids = this.c.investigation()?.attributionIds ?? [];

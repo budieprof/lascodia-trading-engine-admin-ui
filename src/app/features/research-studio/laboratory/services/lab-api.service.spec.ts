@@ -10,10 +10,11 @@ import { ok, paged, refused } from '@features/portfolio-intelligence/testing/pi-
 import {
   LAB_URL,
   labAttribution,
-  labCoalitions,
+  labCoalitionsDto,
   labInvestigation,
   labSettingsOn,
   labSummary,
+  labSyntheticSetSummaries,
   labSyntheticSets,
 } from '../testing/lab-fixtures';
 import { LabApiService, labQuery } from './lab-api.service';
@@ -95,11 +96,11 @@ describe('LabApiService — the alpha-lab routes (plan §5.9)', () => {
     expect(n).toBe(6);
     let count = 0;
     api.coalitions(7).subscribe((r) => (count = r.data?.length ?? -1));
-    http.expectOne(`${LAB_URL}/attributions/7/coalitions`).flush(ok(paged(labCoalitions())));
+    http.expectOne(`${LAB_URL}/attributions/7/coalitions`).flush(ok(labCoalitionsDto()));
     expect(count).toBe(64);
     let sets = 0;
     api.syntheticSets().subscribe((r) => (sets = r.data?.length ?? -1));
-    http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok(labSyntheticSets()));
+    http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok(paged(labSyntheticSetSummaries())));
     expect(sets).toBe(1);
     api.syntheticSet(3).subscribe();
     http.expectOne(`${LAB_URL}/synthetic-sets/3`).flush(ok(labSyntheticSets()[0]));

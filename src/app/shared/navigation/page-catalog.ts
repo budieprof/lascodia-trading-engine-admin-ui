@@ -230,6 +230,13 @@ export const PAGE_CATALOG: readonly PageCommand[] = [
   },
   {
     group: 'ML & Optimization',
+    label: 'Alpha Research Laboratory',
+    route: '/research-studio/lab',
+    keywords:
+      'alpha research laboratory lab investigation failure attribution shapley first loss coalition calibration synthetic sets null false admission trials decision outcome',
+  },
+  {
+    group: 'ML & Optimization',
     label: 'Strategy discovery — Campaigns',
     route: '/research-studio/campaigns',
     keywords:
