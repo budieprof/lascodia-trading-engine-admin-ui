@@ -319,9 +319,12 @@ export class ModePickerComponent {
   readonly active = computed(() => this.modes().find((m) => m.id === this.activeId()) ?? null);
   readonly modified = computed(() => !!this.active() && this.differences().length > 0);
   readonly triggerLabel = computed(() => {
+    // Starts with the visible text (WCAG 2.5.3, label in name): "No mode" or "<name> · modified".
     const a = this.active();
-    if (!a) return 'Chart mode: none. Choose a mode';
-    return `Chart mode: ${a.name}${this.modified() ? `, modified in ${this.differences().length} ways` : ''}. Choose a mode`;
+    if (!a) return 'No mode — chart mode, choose a mode';
+    return this.modified()
+      ? `${a.name} · modified — chart mode, modified in ${this.differences().length} ways; choose a mode`
+      : `${a.name} — chart mode, choose a mode`;
   });
 
   toggle(): void {
