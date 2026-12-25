@@ -105,7 +105,9 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
   /** Generate before the shared solve, independently of which primitive draws first.
    * Offscreen levels go to the edge indicator layer, never a clamped price label. */
   priceTags(
-    pane: Pane, side: 'left' | 'right', measure: MeasureLabel,
+    pane: Pane,
+    side: 'left' | 'right',
+    measure: MeasureLabel,
     levels?: Partial<Record<NonNullable<PriceOverlay['source']>, DensityLevel>>,
   ): PlacementRequest[] {
     const series = this.series();
@@ -118,11 +120,17 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
       const level = o.source && levels?.[o.source];
       // Open risk keeps its source and missing-stop warning even at the marker floor.
       const short = o.source === 'external' ? 'EXT' : o.source === 'paper' ? 'PAPER' : 'ACCT';
-      const marker = short + ' ' + ({entry: '●', target: 'TP', stop: 'SL', order: '◆'})[o.kind] +
+      const marker =
+        short +
+        ' ' +
+        { entry: '●', target: 'TP', stop: 'SL', order: '◆' }[o.kind] +
         (o.label.includes('NO STOP') ? ' · NO STOP' : '');
-      const text = level === 'markers' || level === 'off' ? marker
-        : level === 'compact' ? marker + ' ' + o.price.toFixed(this.precision())
-        : o.label + (o.pnl ? ' · ' + o.pnl : '');
+      const text =
+        level === 'markers' || level === 'off'
+          ? marker
+          : level === 'compact'
+            ? marker + ' ' + o.price.toFixed(this.precision())
+            : o.label + (o.pnl ? ' · ' + o.pnl : '');
       const cap = Math.min(220, pane.width - 22);
       const label = measure(text, cap);
       const compact = measure(marker + ' ' + o.price.toFixed(this.precision()), cap);
@@ -189,7 +197,8 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
       let minValue = Infinity;
       let maxValue = -Infinity;
       for (const line of this.overlays) {
-        if (!contributes(this.fitMode, line.source ?? 'history') || !Number.isFinite(line.price)) continue;
+        if (!contributes(this.fitMode, line.source ?? 'history') || !Number.isFinite(line.price))
+          continue;
         if (line.price < minValue) minValue = line.price;
         if (line.price > maxValue) maxValue = line.price;
       }
@@ -211,7 +220,8 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
     if (this.placement && this.axisViews) return this.axisViews;
     const dp = this.precision();
     // Read at paint time: the views may outlive a scroll or a zoom of the price scale.
-    const y = (o: PriceOverlay) => (this.placement ? this.series() : series)?.priceToCoordinate(o.price) ?? null;
+    const y = (o: PriceOverlay) =>
+      (this.placement ? this.series() : series)?.priceToCoordinate(o.price) ?? null;
     const views = this.overlays.map((o) => ({
       coordinate: () => y(o) ?? -1000,
       text: () => o.price.toFixed(this.placement ? this.precision() : dp),
@@ -306,14 +316,15 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
       }
       // Paint opaque tags after every line and leader. A later, near-equal
       // price must never draw a dashed stroke through earlier required text.
-      if (tags && hits) for (const {line, box} of hits) {
-        if (!box) continue;
-        const {request, icon} = tags.get(line.overlayId!)!;
-        ctx.fillStyle = line.color;
-        ctx.fillRect(box.x, box.y, box.width, box.height);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(icon ? '●' : request.text, box.x + (icon ? 1 : 5), box.y + box.height / 2);
-      }
+      if (tags && hits)
+        for (const { line, box } of hits) {
+          if (!box) continue;
+          const { request, icon } = tags.get(line.overlayId!)!;
+          ctx.fillStyle = line.color;
+          ctx.fillRect(box.x, box.y, box.width, box.height);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(icon ? '●' : request.text, box.x + (icon ? 1 : 5), box.y + box.height / 2);
+        }
       ctx.restore();
       if (hits) this.placement?.publish(hits);
     });

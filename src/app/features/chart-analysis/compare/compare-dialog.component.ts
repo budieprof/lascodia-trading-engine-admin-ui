@@ -27,7 +27,13 @@ import {
   selector: 'app-compare-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <dialog #dlg class="cd" tabindex="-1" aria-labelledby="cd-title" (keydown.escape)="$event.preventDefault(); closed.emit()">
+    <dialog
+      #dlg
+      class="cd"
+      tabindex="-1"
+      aria-labelledby="cd-title"
+      (keydown.escape)="$event.preventDefault(); closed.emit()"
+    >
       <header class="cd-head">
         <h2 id="cd-title">Compare</h2>
         <button type="button" class="cd-x" (click)="closed.emit()" aria-label="Close">×</button>
@@ -52,7 +58,12 @@ import {
                     Open as chart
                   </button>
                 }
-                <button type="button" class="cd-link" (click)="remove.emit(s.id)" [attr.aria-label]="'Remove ' + title(s)">
+                <button
+                  type="button"
+                  class="cd-link"
+                  (click)="remove.emit(s.id)"
+                  [attr.aria-label]="'Remove ' + title(s)"
+                >
                   Remove
                 </button>
               </li>
@@ -61,7 +72,11 @@ import {
         }
         <label class="cd-row">
           <span>Add</span>
-          <select [value]="kind()" (change)="kind.set($any($event.target).value)" aria-label="What to add">
+          <select
+            [value]="kind()"
+            (change)="kind.set($any($event.target).value)"
+            aria-label="What to add"
+          >
             <option value="compare">Compare symbol (%, on the price)</option>
             <option value="ratio">Ratio A ÷ B</option>
             <option value="spread">Spread A − m × B</option>
@@ -72,19 +87,30 @@ import {
           @case ('compare') {
             <label class="cd-row">
               <span>Symbol</span>
-              <select [value]="symA()" (change)="symA.set($any($event.target).value)" aria-label="Symbol to compare">
+              <select
+                [value]="symA()"
+                (change)="symA.set($any($event.target).value)"
+                aria-label="Symbol to compare"
+              >
                 <option value="">Choose…</option>
                 @for (s of others(); track s) {
                   <option [value]="s">{{ s }}</option>
                 }
               </select>
             </label>
-            <p class="cd-note">The price scale switches to Percent: every line starts at 0 % on the first bar on screen.</p>
+            <p class="cd-note"
+              >The price scale switches to Percent: every line starts at 0 % on the first bar on
+              screen.</p
+            >
           }
           @case ('basket') {
             @for (m of basket(); track $index; let i = $index) {
               <div class="cd-row">
-                <select [value]="m.symbol" (change)="setMember(i, $any($event.target).value, m.weight)" [attr.aria-label]="'Member ' + (i + 1)">
+                <select
+                  [value]="m.symbol"
+                  (change)="setMember(i, $any($event.target).value, m.weight)"
+                  [attr.aria-label]="'Member ' + (i + 1)"
+                >
                   <option value="">Choose…</option>
                   @for (s of symbols(); track s) {
                     <option [value]="s">{{ s }}</option>
@@ -92,7 +118,13 @@ import {
                 </select>
                 <label class="cd-weight">
                   Weight
-                  <input type="number" min="0.01" step="0.1" [value]="m.weight" (input)="setMember(i, m.symbol, +$any($event.target).value)" />
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.1"
+                    [value]="m.weight"
+                    (input)="setMember(i, m.symbol, +$any($event.target).value)"
+                  />
                 </label>
                 @if (basket().length > 2) {
                   <button type="button" class="cd-link" (click)="removeMember(i)">Remove</button>
@@ -102,12 +134,19 @@ import {
             @if (basket().length < maxBasket) {
               <button type="button" class="cd-link" (click)="addMember()">Add a symbol</button>
             }
-            <p class="cd-note">Each symbol starts at 100 on the first bar they all have; the basket is their weighted average.</p>
+            <p class="cd-note"
+              >Each symbol starts at 100 on the first bar they all have; the basket is their
+              weighted average.</p
+            >
           }
           @default {
             <label class="cd-row">
               <span>A</span>
-              <select [value]="symA()" (change)="symA.set($any($event.target).value)" aria-label="Symbol A">
+              <select
+                [value]="symA()"
+                (change)="symA.set($any($event.target).value)"
+                aria-label="Symbol A"
+              >
                 @for (s of symbols(); track s) {
                   <option [value]="s">{{ s }}</option>
                 }
@@ -115,7 +154,11 @@ import {
             </label>
             <label class="cd-row">
               <span>B</span>
-              <select [value]="symB()" (change)="symB.set($any($event.target).value)" aria-label="Symbol B">
+              <select
+                [value]="symB()"
+                (change)="symB.set($any($event.target).value)"
+                aria-label="Symbol B"
+              >
                 <option value="">Choose…</option>
                 @for (s of symbols(); track s) {
                   <option [value]="s">{{ s }}</option>
@@ -125,7 +168,12 @@ import {
             @if (kind() === 'spread') {
               <label class="cd-row">
                 <span>Multiplier m</span>
-                <input type="number" step="0.1" [value]="mult()" (input)="mult.set(+$any($event.target).value)" />
+                <input
+                  type="number"
+                  step="0.1"
+                  [value]="mult()"
+                  (input)="mult.set(+$any($event.target).value)"
+                />
               </label>
             }
           }
@@ -133,11 +181,19 @@ import {
         @if (problem(); as why) {
           <p class="cd-warn" role="alert">{{ why }}</p>
         }
-        <p class="cd-note">Computed in this browser from the chart's bars, for display — not an instrument scripts or orders can use.</p>
+        <p class="cd-note"
+          >Computed in this browser from the chart's bars, for display — not an instrument scripts
+          or orders can use.</p
+        >
       </div>
       <footer class="cd-foot">
         <button type="button" class="cd-btn" (click)="closed.emit()">Close</button>
-        <button type="button" class="cd-btn primary" [disabled]="!!problem() || full()" (click)="submit()">
+        <button
+          type="button"
+          class="cd-btn primary"
+          [disabled]="!!problem() || full()"
+          (click)="submit()"
+        >
           {{ full() ? 'At most ' + maxSeries + ' on a chart' : 'Add' }}
         </button>
       </footer>
@@ -303,12 +359,18 @@ export class CompareDialogComponent {
   readonly draft = computed<CompareSeriesSpec>(() => {
     const kind = this.kind();
     const used = new Set(this.series().map((s) => s.color));
-    const color = COMPARE_COLOURS.find((c) => !used.has(c)) ?? COMPARE_COLOURS[this.series().length % COMPARE_COLOURS.length];
+    const color =
+      COMPARE_COLOURS.find((c) => !used.has(c)) ??
+      COMPARE_COLOURS[this.series().length % COMPARE_COLOURS.length];
     const base = { id: '', kind, color };
     if (kind === 'compare') return { ...base, symbols: [this.symA()].filter(Boolean) };
     if (kind === 'basket') {
       const members = this.basket().filter((m) => m.symbol);
-      return { ...base, symbols: members.map((m) => m.symbol), weights: members.map((m) => m.weight) };
+      return {
+        ...base,
+        symbols: members.map((m) => m.symbol),
+        weights: members.map((m) => m.weight),
+      };
     }
     const a = this.symA() || this.chartSymbol();
     return {
@@ -348,7 +410,10 @@ export class CompareDialogComponent {
 
   submit(): void {
     if (this.problem() || this.full()) return;
-    this.add.emit({ ...this.draft(), id: `c${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}` });
+    this.add.emit({
+      ...this.draft(),
+      id: `c${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`,
+    });
     this.symA.set('');
     this.symB.set('');
   }

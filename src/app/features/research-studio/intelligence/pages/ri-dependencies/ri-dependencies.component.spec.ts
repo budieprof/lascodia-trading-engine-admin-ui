@@ -45,7 +45,12 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
       ok(
         riDependents(undefined, {
           // Engine gaps/ri: totals over every dependent found — more than the page holds.
-          totals: { total: 140, byKind: { finding: 90, question: 38, study: 12 }, flaggedFindings: 7, deepestHop: 4 },
+          totals: {
+            total: 140,
+            byKind: { finding: 90, question: 38, study: 12 },
+            flaggedFindings: 7,
+            deepestHop: 4,
+          },
         }),
       ),
     );
@@ -109,12 +114,16 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
     await open('/ri/dependencies?kind=Feed&id=3');
     p.http
       .expectOne(FLAGGED)
-      .flush(ok(paged([riFindingSummary({ id: 102, dependencyStatus: 'Flagged', questionId: 41 })])));
+      .flush(
+        ok(paged([riFindingSummary({ id: 102, dependencyStatus: 'Flagged', questionId: 41 })])),
+      );
     p.http.expectOne(deps('Feed', 3)).flush(ok(riDependents()));
     await p.render();
     // The flagged finding names its question as a link.
     expect(
-      p.q('ri-deps-flagged-102')!.querySelector('a[href="/research-studio/intelligence/questions/41"]'),
+      p
+        .q('ri-deps-flagged-102')!
+        .querySelector('a[href="/research-studio/intelligence/questions/41"]'),
     ).not.toBeNull();
     (p.el().querySelector('app-refresh-button button') as HTMLButtonElement).click();
     p.http.expectOne(FLAGGED).flush(ok(paged([riFindingSummary({ id: 102 })])));

@@ -70,14 +70,7 @@ export const RANGE_PRESETS: Array<{
 ];
 
 export type ToolbarMenu =
-  | 'interval'
-  | 'style'
-  | 'templates'
-  | 'overlays'
-  | 'alert'
-  | 'split'
-  | 'more'
-  | BottomBarMenu;
+  'interval' | 'style' | 'templates' | 'overlays' | 'alert' | 'split' | 'more' | BottomBarMenu;
 
 /** The chart-type menu, grouped as TradingView groups it. TPO and Session volume profile toggle studies. */
 export type StyleChoice = ChartStyle | 'tpo' | 'session-vp';

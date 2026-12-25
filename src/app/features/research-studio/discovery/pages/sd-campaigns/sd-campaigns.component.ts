@@ -125,9 +125,7 @@ import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignSummary } from '../../
         } @else if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Campaigns table">
             <table class="rk-table" data-testid="sd-campaign-table">
-              <caption class="sr-only">
-                Campaigns
-              </caption>
+              <caption class="sr-only"> Campaigns </caption>
               <thead>
                 <tr>
                   <th scope="col">Campaign</th>
@@ -152,9 +150,9 @@ import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignSummary } from '../../
                       <div class="cell-sub">by {{ c.createdByActor }}</div>
                     </th>
                     <td class="wrap">
-                      <a [routerLink]="['/research-studio/intelligence/questions', c.questionId]"
-                        >{{ c.questionTitle || 'Question #' + c.questionId }}</a
-                      >
+                      <a [routerLink]="['/research-studio/intelligence/questions', c.questionId]">{{
+                        c.questionTitle || 'Question #' + c.questionId
+                      }}</a>
                       @if (c.symbol) {
                         <div class="cell-sub" [attr.data-testid]="'sd-cl-market-' + c.campaignId">
                           {{ c.symbol }} {{ c.timeframe }}

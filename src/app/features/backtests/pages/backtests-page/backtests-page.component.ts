@@ -2116,15 +2116,15 @@ export class BacktestsPageComponent implements OnInit {
   ];
 
   fetchBacktests = (params: PagerRequest): Observable<PagedData<BacktestRunDto>> => {
-    return this.backtestsService.list(params).pipe(
-      map((res: ResponseData<PagedData<BacktestRunDto>>) => pagedOrThrow(res)),
-    );
+    return this.backtestsService
+      .list(params)
+      .pipe(map((res: ResponseData<PagedData<BacktestRunDto>>) => pagedOrThrow(res)));
   };
 
   fetchWalkForward = (params: PagerRequest): Observable<PagedData<WalkForwardRunDto>> => {
-    return this.walkForwardService.list(params).pipe(
-      map((res: ResponseData<PagedData<WalkForwardRunDto>>) => pagedOrThrow(res)),
-    );
+    return this.walkForwardService
+      .list(params)
+      .pipe(map((res: ResponseData<PagedData<WalkForwardRunDto>>) => pagedOrThrow(res)));
   };
 
   onBacktestClick(row: BacktestRunDto) {

@@ -60,23 +60,24 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
   const within = (section: string, id: string) =>
     q(section)!.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
   function flushAll(opts: { roles?: 'ok' | 'missing' } = {}): void {
-    http
-      .expectOne(isRuns)
-      .flush(
-        ok({
-          ...paged([riRun(), riRun({ id: 78, status: 'Stopped', stopReason: 'budget exhausted' })], 2),
-          // Engine gaps/ri: totals over the WHOLE filtered set (here larger than the page, as the engine counts).
-          totals: {
-            total: 2,
-            byStatus: { Running: 1, Stopped: 1 },
-            live: 3,
-            tokensIn: 12_000,
-            tokensOut: 3_000,
-            computeSeconds: 90,
-            computedAtUtc: '2026-12-23T10:00:00Z',
-          },
-        }),
-      );
+    http.expectOne(isRuns).flush(
+      ok({
+        ...paged(
+          [riRun(), riRun({ id: 78, status: 'Stopped', stopReason: 'budget exhausted' })],
+          2,
+        ),
+        // Engine gaps/ri: totals over the WHOLE filtered set (here larger than the page, as the engine counts).
+        totals: {
+          total: 2,
+          byStatus: { Running: 1, Stopped: 1 },
+          live: 3,
+          tokensIn: 12_000,
+          tokensOut: 3_000,
+          computeSeconds: 90,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
     http.expectOne(isActions).flush(
       ok({
         ...paged([

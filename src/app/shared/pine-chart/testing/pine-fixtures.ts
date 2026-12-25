@@ -1124,20 +1124,18 @@ export function overlayStrategyFixture(n = 600, seed = 7): PineRunResult {
   out.alerts = bars
     .map((b, i) => ({ b, i }))
     .filter(({ i }) => crossUp[i])
-    .map(
-      ({ b, i }): PineAlertEventOutput => ({
-        source: 'alertcondition',
-        conditionId: 0,
-        title: 'Cross up',
-        message: `EMA cross up on EURUSD at ${b.c}`,
-        frequency: null,
-        barIndex: i,
-        barTime: b.t,
-        time: b.t + 3_599_000,
-        isRealtime: false,
-        isConfirmed: true,
-      }),
-    );
+    .map(({ b, i }): PineAlertEventOutput => ({
+      source: 'alertcondition',
+      conditionId: 0,
+      title: 'Cross up',
+      message: `EMA cross up on EURUSD at ${b.c}`,
+      frequency: null,
+      barIndex: i,
+      barTime: b.t,
+      time: b.t + 3_599_000,
+      isRealtime: false,
+      isConfirmed: true,
+    }));
 
   return {
     compile: {
@@ -1687,16 +1685,14 @@ export function paneIndicatorFixture(n = 500, seed = 11): PineRunResult {
     ...bars
       .map((b, i) => ({ b, i }))
       .filter(({ i }) => r[i] !== null && (r[i]! > 75 || r[i]! < 25))
-      .map(
-        ({ b, i }): PineLogOutput => ({
-          level: r[i]! > 75 ? 'warning' : 'info',
-          message: `Extreme RSI ${r[i]!.toFixed(2)}`,
-          barIndex: i,
-          time: b.t,
-          isRealtime: false,
-          line: 5,
-        }),
-      ),
+      .map(({ b, i }): PineLogOutput => ({
+        level: r[i]! > 75 ? 'warning' : 'info',
+        message: `Extreme RSI ${r[i]!.toFixed(2)}`,
+        barIndex: i,
+        time: b.t,
+        isRealtime: false,
+        line: 5,
+      })),
     {
       level: 'error',
       message: 'Division by zero in ta.rsi()',

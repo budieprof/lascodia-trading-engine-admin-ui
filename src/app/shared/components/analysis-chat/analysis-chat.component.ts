@@ -841,7 +841,10 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                     />
                     <!-- A change the console guards with a typed word (PAUSE, REVOKE …) keeps it here: the
                          engine refuses the confirm (-28) without it, so "Confirm & run" waits for it too. -->
-                    @if (isPendingStatus(m.actionStatus) && confirmationWordOf(m.toolArgsJson); as cw) {
+                    @if (
+                      isPendingStatus(m.actionStatus) && confirmationWordOf(m.toolArgsJson);
+                      as cw
+                    ) {
                       <div class="card-word" data-testid="card-typed-word">
                         @if (cw.why) {
                           <p class="card-word-why">{{ cw.why }}</p>
@@ -854,9 +857,15 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                       </div>
                     }
                     <!-- D13: a reviewed research card runs only with the operator's own reason (-28 without it). -->
-                    @if (isPendingStatus(m.actionStatus) && confirmationReasonOf(m.toolArgsJson); as cr) {
+                    @if (
+                      isPendingStatus(m.actionStatus) && confirmationReasonOf(m.toolArgsJson);
+                      as cr
+                    ) {
                       <label class="card-reason" data-testid="card-reason">
-                        <span>Your reason (at least {{ cr.min }} characters, recorded with the change)</span>
+                        <span
+                          >Your reason (at least {{ cr.min }} characters, recorded with the
+                          change)</span
+                        >
                         <textarea
                           rows="2"
                           maxlength="1000"
@@ -930,8 +939,21 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                         <button
                           type="button"
                           class="confirm"
-                          [disabled]="resolvingId() !== null || ackBlocked(m) || wordBlocked(m) || reasonBlocked(m)"
-                          [title]="ackBlocked(m) ? ackHint : wordBlocked(m) ? wordHint(m) : reasonBlocked(m) ? 'Give your reason first' : ''"
+                          [disabled]="
+                            resolvingId() !== null ||
+                            ackBlocked(m) ||
+                            wordBlocked(m) ||
+                            reasonBlocked(m)
+                          "
+                          [title]="
+                            ackBlocked(m)
+                              ? ackHint
+                              : wordBlocked(m)
+                                ? wordHint(m)
+                                : reasonBlocked(m)
+                                  ? 'Give your reason first'
+                                  : ''
+                          "
                           (click)="resolve(m, true)"
                         >
                           {{ resolvingId() === m.id ? 'Running…' : 'Confirm & run' }}
@@ -2898,7 +2920,8 @@ export class AnalysisChatComponent {
       confirm && this.acked().has(m.id) ? { ...opts, acknowledgeUntrusted: true } : opts;
     if (confirm && confirmationWordOf(m.toolArgsJson))
       options = { ...options, typedConfirmation: this.typedFor(m.id) };
-    if (confirm && confirmationReasonOf(m.toolArgsJson)) options = { ...options, reason: this.reasonFor(m.id) };
+    if (confirm && confirmationReasonOf(m.toolArgsJson))
+      options = { ...options, reason: this.reasonFor(m.id) };
     this.postResolve(m, confirm, options);
   }
 

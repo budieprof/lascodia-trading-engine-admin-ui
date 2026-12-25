@@ -1,7 +1,19 @@
 import type { MdConsolidatedWire } from '@core/realtime/marketdata.types';
-import { consolidatedId, consolidatedLabel, consolidatedSubset, isConsolidatedId } from '@core/realtime/marketdata.types';
+import {
+  consolidatedId,
+  consolidatedLabel,
+  consolidatedSubset,
+  isConsolidatedId,
+} from '@core/realtime/marketdata.types';
 import { restoredOrderFlow } from '../orderflow/orderflow.types';
-import { DispersionStrip, buildMultibook, formatAge, formatPoints, multibookUnits, sourceColour } from './multibook-model';
+import {
+  DispersionStrip,
+  buildMultibook,
+  formatAge,
+  formatPoints,
+  multibookUnits,
+  sourceColour,
+} from './multibook-model';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
 import { hourStats } from './multibook-panel.component';
 
@@ -12,8 +24,20 @@ function view(): MdConsolidatedWire {
     point: 0.00001,
     sizeUnit: 'base',
     b: [
-      { p: 1.1, s: 1_300_000, partial: false, src: ['mt5-a', 'test-venue'], sz: [1_000_000, 300_000] },
-      { p: 1.09999, s: 500_000, partial: true, src: ['test-venue', 'test-lots'], sz: [500_000, null] },
+      {
+        p: 1.1,
+        s: 1_300_000,
+        partial: false,
+        src: ['mt5-a', 'test-venue'],
+        sz: [1_000_000, 300_000],
+      },
+      {
+        p: 1.09999,
+        s: 500_000,
+        partial: true,
+        src: ['test-venue', 'test-lots'],
+        sz: [500_000, null],
+      },
     ],
     a: [
       { p: 1.10002, s: 2_000_000, partial: false, src: ['mt5-a'], sz: [2_000_000] },
@@ -39,8 +63,23 @@ function view(): MdConsolidatedWire {
 
 function src(sourceId: string, name: string, mode: string, bid: number, ask: number) {
   return {
-    sourceId, name, kind: 'FixVenue', state: 'live', mode, bid, ask, mid: (bid + ask) / 2, topT: 900, ageMs: 100, lagMs: 40,
-    bidLevels: 3, askLevels: 3, sizeUnit: 'Units', sizeKnown: true, dev: 0, basis: null,
+    sourceId,
+    name,
+    kind: 'FixVenue',
+    state: 'live',
+    mode,
+    bid,
+    ask,
+    mid: (bid + ask) / 2,
+    topT: 900,
+    ageMs: 100,
+    lagMs: 40,
+    bidLevels: 3,
+    askLevels: 3,
+    sizeUnit: 'Units',
+    sizeKnown: true,
+    dev: 0,
+    basis: null,
   };
 }
 
@@ -49,7 +88,12 @@ describe('multibook model', () => {
 
   it('lays out asks above bids, with per-source colour segments scaled to the widest level', () => {
     const v = buildMultibook(view(), new Set(), order);
-    expect(v.rows.map((r) => `${r.side}:${r.price}`)).toEqual(['ask:1.10003', 'ask:1.10002', 'bid:1.1', 'bid:1.09999']);
+    expect(v.rows.map((r) => `${r.side}:${r.price}`)).toEqual([
+      'ask:1.10003',
+      'ask:1.10002',
+      'bid:1.1',
+      'bid:1.09999',
+    ]);
     const top = v.rows[2];
     expect(top.total).toBe(1_300_000);
     expect(top.segments.map((g) => [g.sourceId, g.colour, g.width])).toEqual([
@@ -88,7 +132,11 @@ describe('multibook model', () => {
     c.sources[1] = src('test-venue', 'TEST venue', 'book', 1.10002, 1.10004); // bid = mt5-a's ask
     const v = buildMultibook(c, new Set(), order);
     expect(v.crossed).toBe(true);
-    expect(v.crosses).toContainEqual({ bidSource: 'test-quote', askSource: 'mt5-a', locked: false });
+    expect(v.crosses).toContainEqual({
+      bidSource: 'test-quote',
+      askSource: 'mt5-a',
+      locked: false,
+    });
     expect(v.crosses).toContainEqual({ bidSource: 'test-venue', askSource: 'mt5-a', locked: true });
   });
 
@@ -127,11 +175,15 @@ describe('consolidated ids', () => {
     expect(consolidatedSubset('consolidated')).toBeNull();
     expect(consolidatedId(['a', 'b', 'c'], ['c', 'a'])).toBe('consolidated:a,c');
     expect(consolidatedId(['a', 'b'], ['a', 'b'])).toBe('consolidated');
-    expect(consolidatedLabel('consolidated:a', [{ sourceId: 'a', displayName: 'Alpha (MT5 broker)' }])).toBe('Consolidated — Alpha');
+    expect(
+      consolidatedLabel('consolidated:a', [{ sourceId: 'a', displayName: 'Alpha (MT5 broker)' }]),
+    ).toBe('Consolidated — Alpha');
   });
 
   it('survive a saved layout round trip', () => {
-    expect(restoredOrderFlow({ sourceId: 'consolidated:mt5-a,test-venue' }).sourceId).toBe('consolidated:mt5-a,test-venue');
+    expect(restoredOrderFlow({ sourceId: 'consolidated:mt5-a,test-venue' }).sourceId).toBe(
+      'consolidated:mt5-a,test-venue',
+    );
     expect(restoredOrderFlow({ sourceId: 'consolidated' }).sourceId).toBe('consolidated');
     expect(restoredOrderFlow({ sourceId: 'consolidated:a b' }).sourceId).toBeNull();
   });
@@ -141,12 +193,54 @@ describe('consolidated ids', () => {
       symbol: 'EURUSD',
       denied: [],
       minutes: [
-        { t: 0, samples: 10, sampleIntervalMs: 500, meanLiveSources: 2, midRangeMean: null, midRangeMax: null, rangeSamples: null,
-          crossedSamples: null, lockedSamples: null, point: 0.00001,
-          sources: [{ sourceId: 'a', samples: 10, liveSamples: 8, staleSamples: 2, meanAbsDev: 0.00001, maxAgeMs: 0, maxLagMs: 0, meanLagMs: 30 }] },
-        { t: 60_000, samples: 10, sampleIntervalMs: 500, meanLiveSources: 2, midRangeMean: null, midRangeMax: null, rangeSamples: null,
-          crossedSamples: null, lockedSamples: null, point: 0.00001,
-          sources: [{ sourceId: 'a', samples: 10, liveSamples: 2, staleSamples: 0, meanAbsDev: 0.00006, maxAgeMs: 0, maxLagMs: 0, meanLagMs: 50 }] },
+        {
+          t: 0,
+          samples: 10,
+          sampleIntervalMs: 500,
+          meanLiveSources: 2,
+          midRangeMean: null,
+          midRangeMax: null,
+          rangeSamples: null,
+          crossedSamples: null,
+          lockedSamples: null,
+          point: 0.00001,
+          sources: [
+            {
+              sourceId: 'a',
+              samples: 10,
+              liveSamples: 8,
+              staleSamples: 2,
+              meanAbsDev: 0.00001,
+              maxAgeMs: 0,
+              maxLagMs: 0,
+              meanLagMs: 30,
+            },
+          ],
+        },
+        {
+          t: 60_000,
+          samples: 10,
+          sampleIntervalMs: 500,
+          meanLiveSources: 2,
+          midRangeMean: null,
+          midRangeMax: null,
+          rangeSamples: null,
+          crossedSamples: null,
+          lockedSamples: null,
+          point: 0.00001,
+          sources: [
+            {
+              sourceId: 'a',
+              samples: 10,
+              liveSamples: 2,
+              staleSamples: 0,
+              meanAbsDev: 0.00006,
+              maxAgeMs: 0,
+              maxLagMs: 0,
+              meanLagMs: 50,
+            },
+          ],
+        },
       ],
     });
     expect(s['a'].meanAbsDevPoints).toBeCloseTo((1 * 8 + 6 * 2) / 10, 6);
@@ -161,11 +255,27 @@ describe('consolidated ids', () => {
       return {
         ...v,
         point: 0.01,
-        b: [{ p: 75_000, s: 1.75, partial: false, src: ['crypto-coinbase', 'crypto-kraken'], sz: [1.25, 0.5] }],
+        b: [
+          {
+            p: 75_000,
+            s: 1.75,
+            partial: false,
+            src: ['crypto-coinbase', 'crypto-kraken'],
+            sz: [1.25, 0.5],
+          },
+        ],
         a: [{ p: 75_000.5, s: 0.3, partial: false, src: ['crypto-kraken'], sz: [0.3] }],
         sources: [
-          { ...src('crypto-coinbase', 'Coinbase Advanced Trade (spot)', 'book', 75_000, 75_000.6), kind: 'CryptoExchange', sizeUnit: 'Coins' },
-          { ...src('crypto-kraken', 'Kraken', 'book', 75_000, 75_000.5), kind: 'CryptoExchange', sizeUnit: 'Coins' },
+          {
+            ...src('crypto-coinbase', 'Coinbase Advanced Trade (spot)', 'book', 75_000, 75_000.6),
+            kind: 'CryptoExchange',
+            sizeUnit: 'Coins',
+          },
+          {
+            ...src('crypto-kraken', 'Kraken', 'book', 75_000, 75_000.5),
+            kind: 'CryptoExchange',
+            sizeUnit: 'Coins',
+          },
         ],
       };
     }
@@ -180,16 +290,30 @@ describe('consolidated ids', () => {
       ]);
       // Mids 75000.30 and 75000.25 → 0.05 apart = 5 ticks of 0.01.
       expect(v.midRangePoints).toBeCloseTo(5, 6);
-      expect(v.sources[0]).toMatchObject({ kind: 'CryptoExchange', sizeKnown: true, name: 'Coinbase Advanced Trade' });
+      expect(v.sources[0]).toMatchObject({
+        kind: 'CryptoExchange',
+        sizeKnown: true,
+        name: 'Coinbase Advanced Trade',
+      });
       // Turning one exchange off leaves the other's coins.
-      const off = buildMultibook(btc(), new Set(['crypto-kraken']), ['crypto-coinbase', 'crypto-kraken']);
+      const off = buildMultibook(btc(), new Set(['crypto-kraken']), [
+        'crypto-coinbase',
+        'crypto-kraken',
+      ]);
       expect(off.rows.find((r) => r.side === 'bid')!.total).toBeCloseTo(1.25, 10);
     });
 
     it('names the units: base coin + ticks on a venue symbol, MT5 words unchanged', () => {
-      const btcFacts = { resolving: false, origin: 'catalogue', instrument: { baseCurrency: 'btc' } } as unknown as InstrumentFacts;
+      const btcFacts = {
+        resolving: false,
+        origin: 'catalogue',
+        instrument: { baseCurrency: 'btc' },
+      } as unknown as InstrumentFacts;
       expect(multibookUnits(btcFacts)).toEqual({ size: 'BTC', point: 'ticks' });
-      expect(multibookUnits({ ...btcFacts, origin: 'pair' } as InstrumentFacts)).toEqual({ size: 'base-currency units', point: 'pts' });
+      expect(multibookUnits({ ...btcFacts, origin: 'pair' } as InstrumentFacts)).toEqual({
+        size: 'base-currency units',
+        point: 'pts',
+      });
       expect(multibookUnits(null)).toEqual({ size: 'base-currency units', point: 'pts' });
       expect(multibookUnits({ ...btcFacts, resolving: true } as InstrumentFacts).point).toBe('pts');
     });

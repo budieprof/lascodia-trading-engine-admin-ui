@@ -63,7 +63,14 @@ const quote = (over: Partial<WatchQuote> = {}): WatchQuote => ({
 
 describe('watchlist model', () => {
   it('UI07: an FX row speaks pips with a fractional pip; a crypto row speaks points, whole digits, no FX sessions', () => {
-    const fx = rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote({ marketOpen: true }), 1.05, 1.04, 5);
+    const fx = rowFor(
+      { symbol: 'EURUSD', flag: null },
+      'a',
+      quote({ marketOpen: true }),
+      1.05,
+      1.04,
+      5,
+    );
     expect(fx.unitLabel).toBe('pips');
     expect(fx.fractionalPip).toBe(true);
     const btc = rowFor(
@@ -100,16 +107,31 @@ describe('watchlist model', () => {
 
   it('ignores a live bid that is implausible against its live ask (corrupt broker feed)', () => {
     // MetaQuotes-Demo, 2026-10-27: USDCHF bid 0.00013 against ask 0.83.
-    const bad = rowFor({ symbol: 'USDCHF', flag: null }, 'a', quote({ last: 0.83, bid: 0.83, ask: 0.8301 }), 0.00013, 0.83, 5, {
-      liveAsk: 0.83012,
-    });
+    const bad = rowFor(
+      { symbol: 'USDCHF', flag: null },
+      'a',
+      quote({ last: 0.83, bid: 0.83, ask: 0.8301 }),
+      0.00013,
+      0.83,
+      5,
+      {
+        liveAsk: 0.83012,
+      },
+    );
     expect(bad.last).toBe(0.83);
     expect(bad.bid).toBe(0.83);
     expect(bad.ask).toBe(0.8301); // the live pair is dropped together
     expect(bad.tick).toBeNull();
     // A crossed pair (bid 48356 / ask 0.006) is dropped too; a sane live pair still wins.
-    expect(rowFor({ symbol: 'USDJPY', flag: null }, 'a', quote({ last: 151 }), 48356.197, undefined, 3, { liveAsk: 0.006 }).last).toBe(151);
-    expect(rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote(), 1.1002, 1.1, 5, { liveAsk: 1.1003 }).last).toBe(1.1002);
+    expect(
+      rowFor({ symbol: 'USDJPY', flag: null }, 'a', quote({ last: 151 }), 48356.197, undefined, 3, {
+        liveAsk: 0.006,
+      }).last,
+    ).toBe(151);
+    expect(
+      rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote(), 1.1002, 1.1, 5, { liveAsk: 1.1003 })
+        .last,
+    ).toBe(1.1002);
     // XAUUSD at rollover (1.05% wide) is real.
     expect(plausibleQuote(2650, 2678)).toBe(true);
     expect(plausibleQuote(1.10304, 1.13341)).toBe(false);
@@ -224,7 +246,16 @@ describe('watchlist model', () => {
     expect(r.homeSession).toBe(true);
 
     // A live tick beyond the day's high widens the range.
-    expect(rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote({ dayHigh: 1.105, dayLow: 1.098, pipSize: 0.0001 }), 1.107, undefined, 5).dayRange).toBe(90);
+    expect(
+      rowFor(
+        { symbol: 'EURUSD', flag: null },
+        'a',
+        quote({ dayHigh: 1.105, dayLow: 1.098, pipSize: 0.0001 }),
+        1.107,
+        undefined,
+        5,
+      ).dayRange,
+    ).toBe(90);
   });
 
   it('sorts by any column; the soonest event first, rows without one last', () => {
@@ -234,14 +265,31 @@ describe('watchlist model', () => {
       { symbol: 'C', nextEventInMs: 30_000, spread: 2 },
     ] as WatchRow[];
     expect(nextSort({ key: 'none', dir: 1 }, 'nextEvent')).toEqual({ key: 'nextEvent', dir: 1 });
-    expect(sortRows(rows, { key: 'nextEvent', dir: 1 }).map((r) => r.symbol)).toEqual(['C', 'B', 'A']);
-    expect(sortRows(rows, { key: 'spread', dir: -1 }).map((r) => r.symbol)).toEqual(['A', 'C', 'B']);
+    expect(sortRows(rows, { key: 'nextEvent', dir: 1 }).map((r) => r.symbol)).toEqual([
+      'C',
+      'B',
+      'A',
+    ]);
+    expect(sortRows(rows, { key: 'spread', dir: -1 }).map((r) => r.symbol)).toEqual([
+      'A',
+      'C',
+      'B',
+    ]);
   });
 
   it('a saved sort is validated', () => {
-    expect(sortFromSettings({ columns: [], sort: { key: 'spread', dir: -1 } })).toEqual({ key: 'spread', dir: -1 });
-    expect(sortFromSettings({ columns: [], sort: { key: 'sparkline', dir: 1 } })).toEqual({ key: 'none', dir: 1 });
-    expect(sortFromSettings({ columns: [], sort: { key: 'bogus', dir: 1 } })).toEqual({ key: 'none', dir: 1 });
+    expect(sortFromSettings({ columns: [], sort: { key: 'spread', dir: -1 } })).toEqual({
+      key: 'spread',
+      dir: -1,
+    });
+    expect(sortFromSettings({ columns: [], sort: { key: 'sparkline', dir: 1 } })).toEqual({
+      key: 'none',
+      dir: 1,
+    });
+    expect(sortFromSettings({ columns: [], sort: { key: 'bogus', dir: 1 } })).toEqual({
+      key: 'none',
+      dir: 1,
+    });
     expect(sortFromSettings(null)).toEqual({ key: 'none', dir: 1 });
   });
 
@@ -250,9 +298,23 @@ describe('watchlist model', () => {
     const b: ChartWatchlist = {
       ...list(),
       id: 2,
-      sections: [{ id: 'x', name: 'X', collapsed: false, items: [{ symbol: 'USDJPY', flag: 'red' }, { symbol: 'EURUSD', flag: 'red' }] }],
+      sections: [
+        {
+          id: 'x',
+          name: 'X',
+          collapsed: false,
+          items: [
+            { symbol: 'USDJPY', flag: 'red' },
+            { symbol: 'EURUSD', flag: 'red' },
+          ],
+        },
+      ],
     };
-    expect(flaggedItems([a, b], 'red').map((i) => i.symbol)).toEqual(['EURUSD', 'EURGBP', 'USDJPY']);
+    expect(flaggedItems([a, b], 'red').map((i) => i.symbol)).toEqual([
+      'EURUSD',
+      'EURGBP',
+      'USDJPY',
+    ]);
     expect(flagCounts([a, b]).red).toBe(3);
     expect(flagCounts([a, b]).blue).toBe(0);
   });
@@ -273,22 +335,62 @@ describe('watchlist model', () => {
 
 describe('tickParts (TradingView colours the digits a tick changed)', () => {
   it('colours from the first changed digit to the end, the small pip included', () => {
-    expect(tickParts(1.11973, 5, 1.11881, true)).toEqual({ head: '1.11', changed: '97', pip: '3', pipChanged: true });
-    expect(tickParts(1.11973, 5, 1.11981, true)).toEqual({ head: '1.119', changed: '7', pip: '3', pipChanged: true });
-    expect(tickParts(158.27, 3, 158.262, true)).toEqual({ head: '158.2', changed: '7', pip: '0', pipChanged: true });
+    expect(tickParts(1.11973, 5, 1.11881, true)).toEqual({
+      head: '1.11',
+      changed: '97',
+      pip: '3',
+      pipChanged: true,
+    });
+    expect(tickParts(1.11973, 5, 1.11981, true)).toEqual({
+      head: '1.119',
+      changed: '7',
+      pip: '3',
+      pipChanged: true,
+    });
+    expect(tickParts(158.27, 3, 158.262, true)).toEqual({
+      head: '158.2',
+      changed: '7',
+      pip: '0',
+      pipChanged: true,
+    });
   });
 
   it('colours only the small pip when only it changed', () => {
-    expect(tickParts(1.12344, 5, 1.12341, true)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: true });
+    expect(tickParts(1.12344, 5, 1.12341, true)).toEqual({
+      head: '1.1234',
+      changed: '',
+      pip: '4',
+      pipChanged: true,
+    });
   });
 
   it('colours nothing before the first tick or when the price is unchanged', () => {
-    expect(tickParts(1.12344, 5, null, true)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: false });
-    expect(tickParts(1.12344, 5, 1.12344, true)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: false });
+    expect(tickParts(1.12344, 5, null, true)).toEqual({
+      head: '1.1234',
+      changed: '',
+      pip: '4',
+      pipChanged: false,
+    });
+    expect(tickParts(1.12344, 5, 1.12344, true)).toEqual({
+      head: '1.1234',
+      changed: '',
+      pip: '4',
+      pipChanged: false,
+    });
   });
 
   it('handles quotes without a fractional pip and a missing price', () => {
-    expect(tickParts(1.2345, 4, 1.2355, true)).toEqual({ head: '1.23', changed: '45', pip: '', pipChanged: false });
-    expect(tickParts(null, 5, 1.1, true)).toEqual({ head: '—', changed: '', pip: '', pipChanged: false });
+    expect(tickParts(1.2345, 4, 1.2355, true)).toEqual({
+      head: '1.23',
+      changed: '45',
+      pip: '',
+      pipChanged: false,
+    });
+    expect(tickParts(null, 5, 1.1, true)).toEqual({
+      head: '—',
+      changed: '',
+      pip: '',
+      pipChanged: false,
+    });
   });
 });

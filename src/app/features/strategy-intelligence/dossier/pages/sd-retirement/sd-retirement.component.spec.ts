@@ -74,13 +74,23 @@ describe('SdRetirementPageComponent (FR-X15/X16)', () => {
       }),
     );
     await s.render();
-    expect(s.q('sd-ret-decline-3')!.getAttribute('href')).toBe('/strategy-intelligence/market/declines/3');
+    expect(s.q('sd-ret-decline-3')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/market/declines/3',
+    );
     teardown(s);
     s = setupPi(SdRetirementPageComponent, { permissions: ['smx.read'], params: { id: '501' } });
     s.http.expectOne(`${SD_URL}/retirements/501`).flush(
       ok({
         ...base,
-        checks: [{ id: 'regime-detector', question: 'Was the regime detector wrong?', outcome: 'unknown', numbers: {}, detail: '' }],
+        checks: [
+          {
+            id: 'regime-detector',
+            question: 'Was the regime detector wrong?',
+            outcome: 'unknown',
+            numbers: {},
+            detail: '',
+          },
+        ],
       }),
     );
     await s.render();

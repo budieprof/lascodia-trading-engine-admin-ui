@@ -52,7 +52,11 @@ describe('PiHomePageComponent (accounts summary, open by id, statistics, newest 
               applicationsOpen: 1,
             }),
           ],
-          { byKind: { broker: 5, paper: 3 }, byCurrency: { USD: 6, EUR: 2 }, flags: { inactive: 1 } },
+          {
+            byKind: { broker: 5, paper: 3 },
+            byCurrency: { USD: 6, EUR: 2 },
+            flags: { inactive: 1 },
+          },
           8,
         ),
       ),

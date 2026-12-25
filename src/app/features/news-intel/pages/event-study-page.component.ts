@@ -87,7 +87,12 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
             text="What the market did after news, measured point-in-time: forward returns start at the first candle close AFTER the engine first saw the article, in ATR(14, H1) units, signed by label direction × leg sign. Positive = the price moved the way the label said."
           />
           @if (detail(); as d) {
-            <span class="pill" [class.ok]="d.run.alignmentVerdict === 'Positive'" [class.bad]="d.run.alignmentVerdict === 'Negative'" [class.warn]="d.run.alignmentVerdict === 'Inconclusive'">
+            <span
+              class="pill"
+              [class.ok]="d.run.alignmentVerdict === 'Positive'"
+              [class.bad]="d.run.alignmentVerdict === 'Negative'"
+              [class.warn]="d.run.alignmentVerdict === 'Inconclusive'"
+            >
               run #{{ d.run.id }} · {{ d.run.alignmentVerdict ?? d.run.status }}
             </span>
           }
@@ -119,17 +124,66 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
             <app-ni-stat
               label="Verdict"
               [value]="d.run.alignmentVerdict ?? '—'"
-              [sub]="d.run.alignmentHorizonMinutes ? 'news alignment @ ' + d.run.alignmentHorizonMinutes + 'm' : null"
-              [tone]="d.run.alignmentVerdict === 'Positive' ? 'ok' : d.run.alignmentVerdict === 'Negative' ? 'bad' : d.run.alignmentVerdict ? 'warn' : null"
+              [sub]="
+                d.run.alignmentHorizonMinutes
+                  ? 'news alignment @ ' + d.run.alignmentHorizonMinutes + 'm'
+                  : null
+              "
+              [tone]="
+                d.run.alignmentVerdict === 'Positive'
+                  ? 'ok'
+                  : d.run.alignmentVerdict === 'Negative'
+                    ? 'bad'
+                    : d.run.alignmentVerdict
+                      ? 'warn'
+                      : null
+              "
               info="Positive = trading WITH the label beat zero (CI above 0). Inconclusive = the CI spans zero — no proven edge from news direction. Drives DirectionMode=Auto."
             />
-            <app-ni-stat label="Effect" [value]="sg(d.run.alignmentMean)" unit="ATR" [sub]="'CI ' + sg(d.run.alignmentCiLow) + ' … ' + sg(d.run.alignmentCiHigh)" info="Mean signed forward return of all labels at the verdict horizon, with its cluster-robust 95% CI." />
-            <app-ni-stat label="Hit rate" [value]="p(allRow()?.hitRate)" [sub]="'all labels @ ' + horizon() + 'm'" info="Share of observations where price moved the way the label said (50% = coin flip)." />
-            <app-ni-stat label="Observations" [value]="compact(d.run.observations)" [sub]="compact(d.run.labelsConsidered) + ' labels'" info="Label × symbol × horizon observations measured; labels = article × exposure labels first seen in the window." />
-            <app-ni-stat label="Symbols" [value]="coverage().measured + '/' + coverage().total" [sub]="coverage().skipped + ' without candles'" [tone]="coverage().skipped ? 'warn' : null" info="Symbols with M5/M1 candles to measure against. A symbol without candles is skipped, not counted as zero." />
-            <app-ni-stat label="Window" [value]="(d.run.fromUtc | date: 'MMM d' : 'UTC') + ' →'" [sub]="(d.run.toUtc | date: 'MMM d' : 'UTC') + ' · ' + (d.run.trigger ?? '')" info="Labels first seen in this window were studied." />
-            <app-ni-stat label="Best term IC" [value]="bestTerm()?.value ?? '—'" [sub]="bestTerm()?.name ?? null" info="The weight term whose rank IC vs signed forward return is largest in magnitude at this horizon. |IC| < 0.03 is noise." />
-            <app-ni-stat label="Lineage" [value]="d.run.lineageFilter || 'all'" [sub]="d.run.paramsFingerprint ?? null" info="Prompt lineage studied (labels from different prompt versions are never pooled) and the weight-params fingerprint." />
+            <app-ni-stat
+              label="Effect"
+              [value]="sg(d.run.alignmentMean)"
+              unit="ATR"
+              [sub]="'CI ' + sg(d.run.alignmentCiLow) + ' … ' + sg(d.run.alignmentCiHigh)"
+              info="Mean signed forward return of all labels at the verdict horizon, with its cluster-robust 95% CI."
+            />
+            <app-ni-stat
+              label="Hit rate"
+              [value]="p(allRow()?.hitRate)"
+              [sub]="'all labels @ ' + horizon() + 'm'"
+              info="Share of observations where price moved the way the label said (50% = coin flip)."
+            />
+            <app-ni-stat
+              label="Observations"
+              [value]="compact(d.run.observations)"
+              [sub]="compact(d.run.labelsConsidered) + ' labels'"
+              info="Label × symbol × horizon observations measured; labels = article × exposure labels first seen in the window."
+            />
+            <app-ni-stat
+              label="Symbols"
+              [value]="coverage().measured + '/' + coverage().total"
+              [sub]="coverage().skipped + ' without candles'"
+              [tone]="coverage().skipped ? 'warn' : null"
+              info="Symbols with M5/M1 candles to measure against. A symbol without candles is skipped, not counted as zero."
+            />
+            <app-ni-stat
+              label="Window"
+              [value]="(d.run.fromUtc | date: 'MMM d' : 'UTC') + ' →'"
+              [sub]="(d.run.toUtc | date: 'MMM d' : 'UTC') + ' · ' + (d.run.trigger ?? '')"
+              info="Labels first seen in this window were studied."
+            />
+            <app-ni-stat
+              label="Best term IC"
+              [value]="bestTerm()?.value ?? '—'"
+              [sub]="bestTerm()?.name ?? null"
+              info="The weight term whose rank IC vs signed forward return is largest in magnitude at this horizon. |IC| < 0.03 is noise."
+            />
+            <app-ni-stat
+              label="Lineage"
+              [value]="d.run.lineageFilter || 'all'"
+              [sub]="d.run.paramsFingerprint ?? null"
+              info="Prompt lineage studied (labels from different prompt versions are never pooled) and the weight-params fingerprint."
+            />
           </div>
 
           <!-- ── Forest | horizons + term ICs ── -->
@@ -141,20 +195,35 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
               <div actions class="ni-toolbar">
                 <span class="seg" role="tablist" aria-label="Group by">
                   @for (dm of mainDims(); track dm) {
-                    <button type="button" [class.on]="dm === dimension()" (click)="dimension.set(dm)">{{ dimLabel(dm) }}</button>
+                    <button
+                      type="button"
+                      [class.on]="dm === dimension()"
+                      (click)="dimension.set(dm)"
+                      >{{ dimLabel(dm) }}</button
+                    >
                   }
                 </span>
                 @if (otherDims().length) {
-                  <select class="sel" aria-label="More groupings" (change)="dimension.set($any($event.target).value)">
-                    <option value="" disabled [selected]="!otherDims().includes(dimension())">more…</option>
+                  <select
+                    class="sel"
+                    aria-label="More groupings"
+                    (change)="dimension.set($any($event.target).value)"
+                  >
+                    <option value="" disabled [selected]="!otherDims().includes(dimension())"
+                      >more…</option
+                    >
                     @for (dm of otherDims(); track dm) {
-                      <option [value]="dm" [selected]="dm === dimension()">{{ dimLabel(dm) }}</option>
+                      <option [value]="dm" [selected]="dm === dimension()">{{
+                        dimLabel(dm)
+                      }}</option>
                     }
                   </select>
                 }
                 <span class="seg" role="tablist" aria-label="Horizon">
                   @for (h of horizons(); track h) {
-                    <button type="button" [class.on]="h === horizon()" (click)="horizon.set(h)">{{ h }}m</button>
+                    <button type="button" [class.on]="h === horizon()" (click)="horizon.set(h)"
+                      >{{ h }}m</button
+                    >
                   }
                 </span>
               </div>
@@ -169,7 +238,10 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
             </app-ni-panel>
 
             <div class="ni-stack">
-              <app-ni-panel title="All labels by horizon" info="The pooled effect at each horizon. A real edge shows a CI clear of zero that holds or grows with the horizon.">
+              <app-ni-panel
+                title="All labels by horizon"
+                info="The pooled effect at each horizon. A real edge shows a CI clear of zero that holds or grows with the horizon."
+              >
                 <app-ni-forest [rows]="horizonRows()" dimLabel="horizon" [compact]="true" />
               </app-ni-panel>
               <app-ni-panel
@@ -179,7 +251,20 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
                 <span meta>{{ horizon() }}m</span>
                 <div class="ics">
                   @for (r of termRows(); track r.dimension + r.bucket) {
-                    <div class="ic" [title]="(r.bucket || r.dimension) + ': IC ' + sg(r.mean) + ' CI [' + sg(r.ciLow) + ', ' + sg(r.ciHigh) + '] n ' + r.n">
+                    <div
+                      class="ic"
+                      [title]="
+                        (r.bucket || r.dimension) +
+                        ': IC ' +
+                        sg(r.mean) +
+                        ' CI [' +
+                        sg(r.ciLow) +
+                        ', ' +
+                        sg(r.ciHigh) +
+                        '] n ' +
+                        r.n
+                      "
+                    >
                       <span class="icn">{{ r.bucket || r.dimension }}</span>
                       <app-ni-dbar [value]="r.mean" [max]="0.1" [digits]="3" />
                     </div>
@@ -194,12 +279,26 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
           <!-- ── Recommended severities ── -->
           <app-ni-panel
             title="Recommended severities"
-            [info]="'Shrunk toward today’s values by sample size; a category with too little data keeps its current severity. Applying writes ' + severityKey + ' through the normal config governance — a loosening change needs a reason and may be queued for cooling-off.'"
+            [info]="
+              'Shrunk toward today’s values by sample size; a category with too little data keeps its current severity. Applying writes ' +
+              severityKey +
+              ' through the normal config governance — a loosening change needs a reason and may be queued for cooling-off.'
+            "
             [flush]="true"
           >
-            <span meta>{{ changedCount() }} of {{ diff().length }} change · Δ scale ±{{ deltaMax().toFixed(2) }}</span>
+            <span meta
+              >{{ changedCount() }} of {{ diff().length }} change · Δ scale ±{{
+                deltaMax().toFixed(2)
+              }}</span
+            >
             @if (canApply() && changedCount() > 0) {
-              <button actions type="button" class="btn primary" [disabled]="busy()" (click)="confirmApply.set(true)">
+              <button
+                actions
+                type="button"
+                class="btn primary"
+                [disabled]="busy()"
+                (click)="confirmApply.set(true)"
+              >
                 Apply via governance ({{ changedCount() }})
               </button>
             }
@@ -225,7 +324,9 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
                       <td>{{ r.category }}</td>
                       <td class="num">{{ f(r.current, 2) }}</td>
                       <td class="arrow faint">→</td>
-                      <td class="num"><b>{{ f(r.recommended, 2) }}</b></td>
+                      <td class="num"
+                        ><b>{{ f(r.recommended, 2) }}</b></td
+                      >
                       <td style="min-width: 170px">
                         @if (r.changed) {
                           <app-ni-dbar [value]="r.delta" [max]="deltaMax()" [digits]="2" />
@@ -234,7 +335,9 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
                         }
                       </td>
                       <td class="num faint">{{ meta(r.category) }}</td>
-                      <td class="xs faint ellipsis" [title]="basis(r.category)">{{ basis(r.category) }}</td>
+                      <td class="xs faint ellipsis" [title]="basis(r.category)">{{
+                        basis(r.category)
+                      }}</td>
                     </tr>
                   } @empty {
                     <tr>
@@ -248,7 +351,11 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
 
           <!-- ── Coverage & calibration ── -->
           <div class="ni-grid-2">
-            <app-ni-panel title="Candle coverage" info="What could be measured: per symbol, the bars available and how many label observations were measured or skipped (no entry bar / no ATR). Raw JSON below." [flush]="true">
+            <app-ni-panel
+              title="Candle coverage"
+              info="What could be measured: per symbol, the bars available and how many label observations were measured or skipped (no entry bar / no ATR). Raw JSON below."
+              [flush]="true"
+            >
               <span meta>{{ coverage().measured }} of {{ coverage().total }} symbols measured</span>
               <div class="table-wrap cov-wrap">
                 <table>
@@ -267,7 +374,12 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
                         <td class="mono">{{ c.symbol }}</td>
                         <td class="faint">{{ c.timeframe }}</td>
                         <td class="num">{{ compact(c.bars) }}</td>
-                        <td style="min-width: 120px"><app-ni-meter [value]="c.share" [label]="compact(c.measured)" [tone]="c.measured ? 'ok' : 'muted'" /></td>
+                        <td style="min-width: 120px"
+                          ><app-ni-meter
+                            [value]="c.share"
+                            [label]="compact(c.measured)"
+                            [tone]="c.measured ? 'ok' : 'muted'"
+                        /></td>
                         <td class="num faint">{{ compact(c.skipped) }}</td>
                       </tr>
                     } @empty {
@@ -278,12 +390,28 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
               </div>
             </app-ni-panel>
             <div class="ni-stack">
-              <app-ni-panel title="Volatility calibration" info="Realised range vs normal, by how much news was in play. The risk forecast's expected-range multiplier is read from this table when Risk:Vol:Source = LatestStudy.">
-                <span meta>{{ vol() ? vol()!.horizon + 'm · baseline ' + f(vol()!.baseline, 3) : '' }}</span>
+              <app-ni-panel
+                title="Volatility calibration"
+                info="Realised range vs normal, by how much news was in play. The risk forecast's expected-range multiplier is read from this table when Risk:Vol:Source = LatestStudy."
+              >
+                <span meta>{{
+                  vol() ? vol()!.horizon + 'm · baseline ' + f(vol()!.baseline, 3) : ''
+                }}</span>
                 @if (vol(); as v) {
                   <div class="vol">
                     @for (b of v.bands; track b.band) {
-                      <div class="vb" [title]="b.band + ': n ' + b.n + ', mean ratio ' + f(b.ratio, 3) + ', multiplier ×' + f(b.mult, 2)">
+                      <div
+                        class="vb"
+                        [title]="
+                          b.band +
+                          ': n ' +
+                          b.n +
+                          ', mean ratio ' +
+                          f(b.ratio, 3) +
+                          ', multiplier ×' +
+                          f(b.mult, 2)
+                        "
+                      >
                         <span class="vbl">{{ b.band }}</span>
                         <app-ni-meter [value]="b.mult / v.maxMult" [label]="'×' + f(b.mult, 2)" />
                         <span class="faint num">{{ compact(b.n) }}</span>
@@ -308,15 +436,26 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
         }
 
         <!-- ── Runs ── -->
-        <app-ni-panel title="Runs" info="The nightly worker runs one; 'Run study' starts one now (read-only over labels and candles, no model calls)." [flush]="true">
+        <app-ni-panel
+          title="Runs"
+          info="The nightly worker runs one; 'Run study' starts one now (read-only over labels and candles, no model calls)."
+          [flush]="true"
+        >
           @if (canRun()) {
             <div actions class="ni-toolbar">
               <span class="seg" role="group" aria-label="Window">
                 @for (w of [14, 30, 45]; track w) {
-                  <button type="button" [class.on]="windowDays() === w" (click)="windowDays.set(w)">{{ w }}d</button>
+                  <button type="button" [class.on]="windowDays() === w" (click)="windowDays.set(w)"
+                    >{{ w }}d</button
+                  >
                 }
               </span>
-              <button type="button" class="btn primary" [disabled]="busy() || anyRunning()" (click)="confirmRun.set(true)">
+              <button
+                type="button"
+                class="btn primary"
+                [disabled]="busy() || anyRunning()"
+                (click)="confirmRun.set(true)"
+              >
                 {{ anyRunning() ? 'Run in progress…' : 'Run study' }}
               </button>
             </div>
@@ -340,20 +479,41 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
                 @for (r of runs(); track r.id) {
                   <tr class="clickable" (click)="open(r)" [class.sel]="detail()?.run?.id === r.id">
                     <td class="mono">{{ r.id }}</td>
-                    <td class="faint">{{ r.startedAtUtc | date: 'MMM d HH:mm' : 'UTC' }} · {{ r.trigger }}</td>
+                    <td class="faint"
+                      >{{ r.startedAtUtc | date: 'MMM d HH:mm' : 'UTC' }} · {{ r.trigger }}</td
+                    >
                     <td>
-                      <span class="pill" [class.ok]="r.status === 'Completed'" [class.bad]="r.status === 'Failed'" [class.info]="r.status === 'Running'">{{ r.status }}</span>
+                      <span
+                        class="pill"
+                        [class.ok]="r.status === 'Completed'"
+                        [class.bad]="r.status === 'Failed'"
+                        [class.info]="r.status === 'Running'"
+                        >{{ r.status }}</span
+                      >
                     </td>
-                    <td class="faint">{{ r.fromUtc | date: 'MMM d' : 'UTC' }} → {{ r.toUtc | date: 'MMM d' : 'UTC' }}</td>
+                    <td class="faint"
+                      >{{ r.fromUtc | date: 'MMM d' : 'UTC' }} →
+                      {{ r.toUtc | date: 'MMM d' : 'UTC' }}</td
+                    >
                     <td class="mono xs">{{ r.lineageFilter || 'each lineage' }}</td>
                     <td class="num">{{ compact(r.labelsConsidered) }}</td>
                     <td class="num">{{ compact(r.observations) }}</td>
                     <td>
-                      <span class="pill" [class.ok]="r.alignmentVerdict === 'Positive'" [class.bad]="r.alignmentVerdict === 'Negative'" [class.warn]="r.alignmentVerdict === 'Inconclusive'">{{ r.alignmentVerdict ?? '—' }}</span>
+                      <span
+                        class="pill"
+                        [class.ok]="r.alignmentVerdict === 'Positive'"
+                        [class.bad]="r.alignmentVerdict === 'Negative'"
+                        [class.warn]="r.alignmentVerdict === 'Inconclusive'"
+                        >{{ r.alignmentVerdict ?? '—' }}</span
+                      >
                     </td>
                     <td class="num">
                       @if (r.alignmentMean !== null) {
-                        {{ sg(r.alignmentMean) }} <span class="faint">[{{ sg(r.alignmentCiLow) }}, {{ sg(r.alignmentCiHigh) }}] @ {{ r.alignmentHorizonMinutes }}m</span>
+                        {{ sg(r.alignmentMean) }}
+                        <span class="faint"
+                          >[{{ sg(r.alignmentCiLow) }}, {{ sg(r.alignmentCiHigh) }}] @
+                          {{ r.alignmentHorizonMinutes }}m</span
+                        >
                       } @else {
                         —
                       }
@@ -361,7 +521,10 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="9" class="empty pad">No study has run yet. The nightly worker runs one; "Run study" starts one now.</td>
+                    <td colspan="9" class="empty pad"
+                      >No study has run yet. The nightly worker runs one; "Run study" starts one
+                      now.</td
+                    >
                   </tr>
                 }
               </tbody>
@@ -373,7 +536,11 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
       <app-confirm-dialog
         [open]="confirmRun()"
         title="Run the event study?"
-        [message]="'Reads ' + windowDays() + ' days of labels and candles (research process, read-only) and stores the aggregates. No model calls.'"
+        [message]="
+          'Reads ' +
+          windowDays() +
+          ' days of labels and candles (research process, read-only) and stores the aggregates. No model calls.'
+        "
         confirmLabel="Run"
         [loading]="busy()"
         (confirm)="run()"
@@ -390,7 +557,12 @@ const SEVERITY_KEY = 'NewsIntel:Weight:CategorySeverityJson';
       >
         <label class="small reason">
           Reason (required for a loosening change)
-          <input class="inp" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="e.g. event study #12, 30 days" />
+          <input
+            class="inp"
+            [value]="reason()"
+            (input)="reason.set($any($event.target).value)"
+            placeholder="e.g. event study #12, 30 days"
+          />
         </label>
       </app-confirm-dialog>
     </div>
@@ -730,7 +902,14 @@ export class NewsEventStudyPageComponent {
 
   // ── Dense redesign ──
 
-  private static readonly MAIN_DIMS = ['category', 'kind', 'channel', 'certainty', 'novelty', 'storyState'];
+  private static readonly MAIN_DIMS = [
+    'category',
+    'kind',
+    'channel',
+    'certainty',
+    'novelty',
+    'storyState',
+  ];
   private static readonly DIM_LABEL: Record<string, string> = {
     category: 'Category',
     kind: 'Kind',
@@ -751,7 +930,9 @@ export class NewsEventStudyPageComponent {
     NewsEventStudyPageComponent.MAIN_DIMS.filter((d) => this.dimensions().includes(d)),
   );
   readonly otherDims = computed(() =>
-    this.dimensions().filter((d) => d !== 'all' && !NewsEventStudyPageComponent.MAIN_DIMS.includes(d)),
+    this.dimensions().filter(
+      (d) => d !== 'all' && !NewsEventStudyPageComponent.MAIN_DIMS.includes(d),
+    ),
   );
 
   private toForest(r: NewsEventStudyResultView, bucket = r.bucket): ForestRow {
@@ -774,19 +955,34 @@ export class NewsEventStudyPageComponent {
       .sort((a, b) => a.horizonMinutes - b.horizonMinutes)
       .map((r) => this.toForest(r, `${r.horizonMinutes} min`)),
   );
-  readonly allRow = computed(() =>
-    this.results().find((r) => r.section === 'group' && r.dimension === 'all' && r.horizonMinutes === this.horizon()) ?? null,
+  readonly allRow = computed(
+    () =>
+      this.results().find(
+        (r) =>
+          r.section === 'group' && r.dimension === 'all' && r.horizonMinutes === this.horizon(),
+      ) ?? null,
   );
   readonly bestTerm = computed(() => {
     const rows = [...this.termRows()].sort((a, b) => Math.abs(b.mean) - Math.abs(a.mean));
     const t = rows[0];
-    return t ? { name: `${t.bucket || t.dimension} @ ${this.horizon()}m`, value: this.sg(t.mean) } : null;
+    return t
+      ? { name: `${t.bucket || t.dimension} @ ${this.horizon()}m`, value: this.sg(t.mean) }
+      : null;
   });
 
-  readonly deltaMax = computed(() => Math.max(0.05, ...this.diff().map((d) => Math.abs(d.delta ?? 0))));
+  readonly deltaMax = computed(() =>
+    Math.max(0.05, ...this.diff().map((d) => Math.abs(d.delta ?? 0))),
+  );
 
   readonly coverage = computed(() => {
-    type Cov = { symbol: string; timeframe: string; bars: number; measured: number; skippedNoEntry: number; skippedNoAtr: number };
+    type Cov = {
+      symbol: string;
+      timeframe: string;
+      bars: number;
+      measured: number;
+      skippedNoEntry: number;
+      skippedNoAtr: number;
+    };
     let raw: Cov[] = [];
     try {
       const parsed = JSON.parse(this.detail()?.run.coverageJson ?? '[]');
@@ -809,7 +1005,12 @@ export class NewsEventStudyPageComponent {
       })
       .sort((a, b) => b.measured - a.measured || a.symbol.localeCompare(b.symbol));
     const measuredSymbols = rows.filter((r) => r.measured > 0).length;
-    return { rows, total: rows.length, measured: measuredSymbols, skipped: rows.length - measuredSymbols };
+    return {
+      rows,
+      total: rows.length,
+      measured: measuredSymbols,
+      skipped: rows.length - measuredSymbols,
+    };
   });
 
   readonly vol = computed(() => {
@@ -820,7 +1021,12 @@ export class NewsEventStudyPageComponent {
         Bands?: { Band: string; N: number; MeanRatio: number; Multiplier: number }[];
       } | null;
       if (!v || !Array.isArray(v.Bands) || !v.Bands.length) return null;
-      const bands = v.Bands.map((b) => ({ band: b.Band, n: b.N, ratio: b.MeanRatio, mult: b.Multiplier }));
+      const bands = v.Bands.map((b) => ({
+        band: b.Band,
+        n: b.N,
+        ratio: b.MeanRatio,
+        mult: b.Multiplier,
+      }));
       return {
         horizon: v.HorizonMinutes ?? null,
         baseline: v.Baseline ?? null,

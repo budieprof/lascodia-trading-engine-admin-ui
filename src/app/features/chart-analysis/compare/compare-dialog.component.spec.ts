@@ -22,11 +22,15 @@ function render(series: CompareSeriesSpec[] = []) {
 
 describe('CompareDialogComponent (CC-I12)', () => {
   it('adds a compare symbol, in a colour not yet used', () => {
-    const { cmp, add } = render([{ id: 'a', kind: 'compare', symbols: ['USDJPY'], color: '#FF6D00' }]);
+    const { cmp, add } = render([
+      { id: 'a', kind: 'compare', symbols: ['USDJPY'], color: '#FF6D00' },
+    ]);
     expect(cmp.problem()).toMatch(/Pick the symbol/);
     cmp.symA.set('GBPUSD');
     cmp.submit();
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ kind: 'compare', symbols: ['GBPUSD'], color: '#AB47BC' }));
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'compare', symbols: ['GBPUSD'], color: '#AB47BC' }),
+    );
   });
 
   it('a ratio defaults A to the chart’s symbol; a spread carries its multiplier', () => {
@@ -35,7 +39,9 @@ describe('CompareDialogComponent (CC-I12)', () => {
     cmp.symB.set('GBPUSD');
     cmp.mult.set(1.5);
     cmp.submit();
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ symbols: ['EURUSD', 'GBPUSD'], mult: 1.5 }));
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ symbols: ['EURUSD', 'GBPUSD'], mult: 1.5 }),
+    );
   });
 
   it('a basket takes its members and weights, and refuses an incomplete one', () => {
@@ -45,11 +51,15 @@ describe('CompareDialogComponent (CC-I12)', () => {
     expect(cmp.problem()).toMatch(/at least two/);
     cmp.setMember(1, 'GBPUSD', 1);
     cmp.submit();
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ symbols: ['EURUSD', 'GBPUSD'], weights: [2, 1] }));
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ symbols: ['EURUSD', 'GBPUSD'], weights: [2, 1] }),
+    );
   });
 
   it('lists what is on the chart with a way to remove it', () => {
-    const { fixture, host, remove } = render([{ id: 'r1', kind: 'ratio', symbols: ['EURUSD', 'GBPUSD'], color: '#FF6D00' }]);
+    const { fixture, host, remove } = render([
+      { id: 'r1', kind: 'ratio', symbols: ['EURUSD', 'GBPUSD'], color: '#FF6D00' },
+    ]);
     fixture.detectChanges();
     expect(host.querySelector('.cd-name')?.textContent).toContain('EURUSD ÷ GBPUSD');
     const links = host.querySelectorAll<HTMLButtonElement>('.cd-list .cd-link');
@@ -60,7 +70,12 @@ describe('CompareDialogComponent (CC-I12)', () => {
   });
 
   it('US04: opens a ratio as the main chart', () => {
-    const spec: CompareSeriesSpec = { id: 'r1', kind: 'ratio', symbols: ['EURUSD', 'GBPUSD'], color: '#FF6D00' };
+    const spec: CompareSeriesSpec = {
+      id: 'r1',
+      kind: 'ratio',
+      symbols: ['EURUSD', 'GBPUSD'],
+      color: '#FF6D00',
+    };
     const { fixture, host, cmp } = render([spec]);
     const open = vi.fn();
     cmp.openAsChart.subscribe(open);

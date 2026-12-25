@@ -611,7 +611,14 @@ export const SCENARIOS: Record<PortfolioStressScenarioKind, ScenarioMeta> = {
     kind: 'ReducedCapacity',
     label: 'Reduced capacity',
     description: 'Slots, open risk and margin limits scaled down (a stress only reduces capacity).',
-    params: [{ key: 'capacityFactor', label: 'Share of capacity kept (0–1)', kind: 'num', placeholder: '0.5 (half)' }],
+    params: [
+      {
+        key: 'capacityFactor',
+        label: 'Share of capacity kept (0–1)',
+        kind: 'num',
+        placeholder: '0.5 (half)',
+      },
+    ],
   },
   AccountRuleChange: {
     kind: 'AccountRuleChange',
@@ -1202,12 +1209,18 @@ export function kitTone(t: string): 'ok' | 'warn' | 'bad' | 'info' | 'neutral' {
 }
 
 /** A policy status as a kit state chip (tone from `statusTone`, the label the engine's enum name, spaced). */
-export function policyStatusState(status: string): { tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral'; label: string } {
+export function policyStatusState(status: string): {
+  tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+  label: string;
+} {
   return { tone: kitTone(statusTone(status)), label: status || 'Unknown' };
 }
 
 /** A stress run status as a kit state chip. */
-export function stressStatusState(status: string): { tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral'; label: string } {
+export function stressStatusState(status: string): {
+  tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+  label: string;
+} {
   return { tone: kitTone(stressStatusTone(status)), label: status || 'Unknown' };
 }
 
@@ -1253,12 +1266,17 @@ export function stressMatrix(report: StressReportPayload | null): StressMatrixRo
           label: a.label,
           versusKeep: num(a.versusKeep),
           beatsKeepStressed: typeof a.beatsKeepStressed === 'boolean' ? a.beatsKeepStressed : null,
-          beatsKeepUnstressed: typeof a.beatsKeepUnstressed === 'boolean' ? a.beatsKeepUnstressed : null,
+          beatsKeepUnstressed:
+            typeof a.beatsKeepUnstressed === 'boolean' ? a.beatsKeepUnstressed : null,
           stressedNet: num(a.stressedNet),
           stressedDrawdownPct: num(a.stressedDrawdownPct),
         }));
       const flags = cells.map((c) => c.beatsKeepStressed).filter((b): b is boolean => b !== null);
-      return { kind: String(s.kind), cells, anyBeatsKeep: flags.length ? flags.some(Boolean) : null };
+      return {
+        kind: String(s.kind),
+        cells,
+        anyBeatsKeep: flags.length ? flags.some(Boolean) : null,
+      };
     });
 }
 
@@ -1324,7 +1342,8 @@ export function principalText(p: string | null | undefined): string {
   const m = /^([a-z]+):(.+)$/i.exec(p.trim());
   if (!m) return p;
   const kind = m[1].toLowerCase();
-  if (kind === 'user' || kind === 'person') return /^\d+$/.test(m[2]) ? `person #${m[2]}` : `person ${m[2]}`;
+  if (kind === 'user' || kind === 'person')
+    return /^\d+$/.test(m[2]) ? `person #${m[2]}` : `person ${m[2]}`;
   if (kind === 'service' || kind === 'worker' || kind === 'system') return `${kind} ${m[2]}`;
   return p;
 }

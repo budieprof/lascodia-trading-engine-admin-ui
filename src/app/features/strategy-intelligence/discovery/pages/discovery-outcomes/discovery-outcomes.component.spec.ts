@@ -23,16 +23,20 @@ describe('DiscoveryOutcomesPageComponent', () => {
 
   it('negative results kept as valid outcomes: friendly labels, kit tones, separate resource columns', async () => {
     s = setupPi(DiscoveryOutcomesPageComponent, { permissions: ['smx.read'] });
-    s.http
-      .expectOne(isList)
-      .flush(
-        ok(
-          paged([
-            dqOutcome(),
-            dqOutcome({ id: 42, investigationId: 798, kind: 'NoDecisionChange', strategyId: 42, handoffId: 7 }),
-          ]),
-        ),
-      );
+    s.http.expectOne(isList).flush(
+      ok(
+        paged([
+          dqOutcome(),
+          dqOutcome({
+            id: 42,
+            investigationId: 798,
+            kind: 'NoDecisionChange',
+            strategyId: 42,
+            handoffId: 7,
+          }),
+        ]),
+      ),
+    );
     await s.render();
     const ruled = s.q('dq-out-row-41')!;
     expect(ruled.textContent).toContain('Ruled out');
@@ -42,8 +46,12 @@ describe('DiscoveryOutcomesPageComponent', () => {
     expect(ruled.textContent).toContain('1 h 06 min');
     expect(s.q('dq-out-row-42')!.textContent).toContain('No decision change');
     // the strategy goes to the SX-4 dossier first, the strategy page second
-    const links = [...s.q('dq-out-row-42')!.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
-    expect(links.some((h) => h.includes('/strategy-intelligence/dossier/strategies/42'))).toBe(true);
+    const links = [...s.q('dq-out-row-42')!.querySelectorAll('a')].map(
+      (a) => a.getAttribute('href') ?? '',
+    );
+    expect(links.some((h) => h.includes('/strategy-intelligence/dossier/strategies/42'))).toBe(
+      true,
+    );
     expect(links.some((h) => h.endsWith('/strategies/42'))).toBe(true);
   });
 
@@ -78,10 +86,17 @@ describe('DiscoveryOutcomesPageComponent', () => {
   });
 
   it('per-kind totals are the engine totals over the filtered set; the investigation filter is sent and links its admission', async () => {
-    s = setupPi(DiscoveryOutcomesPageComponent, { permissions: ['smx.read'], query: { investigationId: '799' } });
+    s = setupPi(DiscoveryOutcomesPageComponent, {
+      permissions: ['smx.read'],
+      query: { investigationId: '799' },
+    });
     const req = s.http.expectOne(isList);
     expect(req.request.url).toContain('investigationId=799');
-    const totals = dqOutcomeTotals([dqOutcome(), dqOutcome({ id: 2, kind: 'RuledOut' }), dqOutcome({ id: 3, kind: 'Supported' })]);
+    const totals = dqOutcomeTotals([
+      dqOutcome(),
+      dqOutcome({ id: 2, kind: 'RuledOut' }),
+      dqOutcome({ id: 3, kind: 'Supported' }),
+    ]);
     req.flush(ok({ ...paged([dqOutcome()]), totals }));
     await s.render();
     expect(s.q('dq-out-totals-Supported')!.textContent).toContain('1');

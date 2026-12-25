@@ -5358,9 +5358,7 @@ export class MlModelsPageComponent implements OnInit {
   };
 
   fetchShadowEvals = (params: PagerRequest) => {
-    return this.mlEvaluationService
-      .listShadow(params)
-      .pipe(map((res) => pagedOrThrow(res)));
+    return this.mlEvaluationService.listShadow(params).pipe(map((res) => pagedOrThrow(res)));
   };
 
   // ══════════════════════════════════════════════════════════════
@@ -5965,9 +5963,7 @@ export class MlModelsPageComponent implements OnInit {
   ];
 
   readonly fetchAbTests = (params: PagerRequest) =>
-    this.mlModelsService
-      .listSignalAbTests(params)
-      .pipe(map((res) => pagedOrThrow(res)));
+    this.mlModelsService.listSignalAbTests(params).pipe(map((res) => pagedOrThrow(res)));
 
   onAbSelect(row: MLSignalAbTestResultDto): void {
     this.selectedAb.set(row);

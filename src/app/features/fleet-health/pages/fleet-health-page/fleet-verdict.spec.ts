@@ -71,7 +71,12 @@ describe('fleet verdict', () => {
 
   it('never says "Fleet healthy" when telemetry could not be read (review O4)', () => {
     const v = fleetVerdict(
-      input({ daemons: null, dbLatencyMs: null, outboxPending: null, unavailable: ['fleet summary', 'engine telemetry'] }),
+      input({
+        daemons: null,
+        dbLatencyMs: null,
+        outboxPending: null,
+        unavailable: ['fleet summary', 'engine telemetry'],
+      }),
     );
     expect(v.tone).toBe('warn');
     expect(v.headline).not.toBe('Fleet healthy');

@@ -186,10 +186,17 @@ describe('concernsSymbol', () => {
   });
 });
 
-describe('trade layer in the instrument\'s units (UI02)', () => {
+describe("trade layer in the instrument's units (UI02)", () => {
   it('a BTC position: a points label and 3-decimal coins', () => {
     const lines = positionLines(
-      [position({ symbol: 'BTC-USD', averageEntryPrice: 60_000, openLots: 0.015, currentPrice: null })],
+      [
+        position({
+          symbol: 'BTC-USD',
+          averageEntryPrice: 60_000,
+          openLots: 0.015,
+          currentPrice: null,
+        }),
+      ],
       'BTC-USD',
       inScope,
       { bid: 60_100, ask: 60_101 },
@@ -201,7 +208,6 @@ describe('trade layer in the instrument\'s units (UI02)', () => {
     expect(entry.pnl).toMatch(/^\+10000\.0 points/);
   });
 });
-
 
 describe('paper trades on the chart (2026-12-03)', () => {
   const fx = { distanceUnit: 0.0001, distanceLabel: 'pips' };
@@ -238,7 +244,12 @@ describe('paper trades on the chart (2026-12-03)', () => {
   });
 
   it('links a closed paper trade from its entry to its exit, red for a loss', () => {
-    expect(paperTradeLinks([base, { ...base, id: 2, status: 'Open', closedAt: null, exitPrice: null }], 'EURUSD')).toEqual([
+    expect(
+      paperTradeLinks(
+        [base, { ...base, id: 2, status: 'Open', closedAt: null, exitPrice: null }],
+        'EURUSD',
+      ),
+    ).toEqual([
       {
         fromTime: Date.parse(base.entryAt),
         fromPrice: 1.08263,
@@ -252,7 +263,14 @@ describe('paper trades on the chart (2026-12-03)', () => {
   });
 
   it('draws only open paper trades as lines, and never another symbol or a synthetic row', () => {
-    const open = { ...base, id: 137, status: 'Open', closedAt: null, exitPrice: null, exitReason: null };
+    const open = {
+      ...base,
+      id: 137,
+      status: 'Open',
+      closedAt: null,
+      exitPrice: null,
+      exitReason: null,
+    };
     const lines = paperTradeLines(
       [base, open, { ...open, id: 138, symbol: 'GBPUSD' }, { ...open, id: 139, isSynthetic: true }],
       'EURUSD',

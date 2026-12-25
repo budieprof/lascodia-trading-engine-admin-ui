@@ -227,8 +227,7 @@ interface PickupsPage {
         @if (totalItemCount() > 0) {
           <nav class="pager-bar" aria-label="Picked-up signals pagination">
             <div class="pager-info">
-              Showing <strong>{{ rangeStart() }}</strong
-              >–<strong>{{ rangeEnd() }}</strong> of
+              Showing <strong>{{ rangeStart() }}</strong>–<strong>{{ rangeEnd() }}</strong> of
               <strong>{{ totalItemCount() }}</strong>
             </div>
             <div class="pager-size">

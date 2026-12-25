@@ -163,7 +163,14 @@ export class OrderFlowLayers {
 
   constructor(private readonly surface: OrderFlowSurface) {
     // Through the host, so they are re-attached to every new price series (style switch, rebuilt chart).
-    for (const p of [this.heatmap, this.footprint, this.fills, this.bubbles, this.cmeMarkers, this.captions])
+    for (const p of [
+      this.heatmap,
+      this.footprint,
+      this.fills,
+      this.bubbles,
+      this.cmeMarkers,
+      this.captions,
+    ])
       surface.attachPricePrimitive(p);
   }
 

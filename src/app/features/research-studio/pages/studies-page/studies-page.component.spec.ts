@@ -243,9 +243,11 @@ describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
     const pills = Array.from(el.querySelectorAll('.ag-center-cols-container .pill'));
     const labels = pills.map((p) => p.getAttribute('aria-label') ?? '');
     expect(labels.some((l) => /Study status: Active/.test(l))).toBe(true);
-    const api = (fixture.debugElement.query((d) => d.name === 'app-data-table')!.componentInstance as {
-      gridApi: GridApi;
-    }).gridApi;
+    const api = (
+      fixture.debugElement.query((d) => d.name === 'app-data-table')!.componentInstance as {
+        gridApi: GridApi;
+      }
+    ).gridApi;
     const statuses: unknown[] = [];
     api.forEachNode((n) => statuses.push(api.getCellValue({ rowNode: n, colKey: 'isArchived' })));
     expect(statuses).toEqual(['Active', 'Archived']);

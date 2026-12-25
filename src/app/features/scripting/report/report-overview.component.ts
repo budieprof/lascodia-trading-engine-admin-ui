@@ -74,9 +74,7 @@ const TABLE_ROWS = 120;
         <summary>Equity data table{{ sampled() ? ' (sampled)' : '' }}</summary>
         <div class="twin-wrap" tabindex="0" role="region" aria-label="Equity data table">
           <table>
-            <caption class="sr-only">
-              Equity curve values per bar, UTC
-            </caption>
+            <caption class="sr-only"> Equity curve values per bar, UTC </caption>
             <thead>
               <tr>
                 <th scope="col">Time (UTC)</th>

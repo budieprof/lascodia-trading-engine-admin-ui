@@ -39,10 +39,7 @@ const table = (cells: TableCellLayout[], bgColor: string | null = null): TableLa
 
 describe('readable tables (PC-I11, PC-02)', () => {
   it('white text on a translucent grey over a white chart (~1.3:1) turns dark', () => {
-    const t = readableTable(
-      table([cell({ bgColor: 'rgba(120, 123, 134, 0.3)' })]),
-      '#FFFFFF',
-    );
+    const t = readableTable(table([cell({ bgColor: 'rgba(120, 123, 134, 0.3)' })]), '#FFFFFF');
     expect(t.cells[0].textColor).toBe('rgb(19, 23, 34)');
   });
 

@@ -1,7 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { ApiService, type ApiCallOptions } from '@core/api/api.service';
-import { ApiError, DeadLetterDto, PagedData, PagerRequest, ResponseData } from '@core/api/api.types';
+import {
+  ApiError,
+  DeadLetterDto,
+  PagedData,
+  PagerRequest,
+  ResponseData,
+} from '@core/api/api.types';
 
 /**
  * What `/dead-letter/list` actually puts on the wire (DeadLetterEventDto.cs).
@@ -56,7 +62,10 @@ export class DeadLetterService {
    * `data: null`, which every page read as "queue clean" (review O11). ApiError is not toasted by
    * the interceptors — callers show it (the list page's error state, the overview's panels).
    */
-  list(params: PagerRequest, opts?: ApiCallOptions): Observable<ResponseData<PagedData<DeadLetterDto>>> {
+  list(
+    params: PagerRequest,
+    opts?: ApiCallOptions,
+  ): Observable<ResponseData<PagedData<DeadLetterDto>>> {
     return this.api
       .post<ResponseData<PagedData<DeadLetterWireRow>>>(`/dead-letter/list`, params, opts)
       .pipe(
@@ -70,7 +79,9 @@ export class DeadLetterService {
           }
           return {
             ...res,
-            data: res.data ? { ...res.data, data: (res.data.data ?? []).map(toDeadLetterDto) } : null,
+            data: res.data
+              ? { ...res.data, data: (res.data.data ?? []).map(toDeadLetterDto) }
+              : null,
           };
         }),
       );

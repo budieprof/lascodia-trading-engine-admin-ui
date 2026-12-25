@@ -43,7 +43,9 @@ export class ScriptDialogService {
   }
 
   ask<T extends string>(options: ScriptDialogOptions<T>): Promise<ScriptDialogResult<T>> {
-    const ref = createComponent(ScriptChoiceDialogComponent, { environmentInjector: this.injector });
+    const ref = createComponent(ScriptChoiceDialogComponent, {
+      environmentInjector: this.injector,
+    });
     ref.instance.options.set(options as ScriptDialogOptions);
     ref.instance.text.set(options.field?.value ?? '');
     this.appRef.attachView(ref.hostView);

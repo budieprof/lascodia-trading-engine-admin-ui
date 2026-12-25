@@ -9,12 +9,20 @@ const OPTS = { pivotDepth: 3 };
 function fromCloses(closes: number[]): Ohlc[] {
   return closes.map((c, i) => {
     const o = i === 0 ? c : closes[i - 1];
-    return { time: i * 3_600_000, open: o, high: Math.max(o, c) + 0.01, low: Math.min(o, c) - 0.01, close: c, volume: 1 };
+    return {
+      time: i * 3_600_000,
+      open: o,
+      high: Math.max(o, c) + 0.01,
+      low: Math.min(o, c) - 0.01,
+      close: c,
+      volume: 1,
+    };
   });
 }
 function path(wps: number[], seg = SEG): Ohlc[] {
   const closes: number[] = [wps[0]];
-  for (let k = 1; k < wps.length; k++) for (let j = 1; j <= seg; j++) closes.push(wps[k - 1] + ((wps[k] - wps[k - 1]) * j) / seg);
+  for (let k = 1; k < wps.length; k++)
+    for (let j = 1; j <= seg; j++) closes.push(wps[k - 1] + ((wps[k] - wps[k - 1]) * j) / seg);
   return fromCloses(closes);
 }
 const mirror = (wps: number[]) => wps.map((p) => 200 - p);
@@ -92,7 +100,9 @@ describe('detectChartPatterns', () => {
       expect(hits.length).toBeGreaterThan(0);
       expect(hits.every((h) => h.id === meta.id && h.name === meta.name)).toBe(true);
       if (meta.direction !== 'neutral') expect(hits[0].direction).toBe(meta.direction);
-      expect(hits[0].points.length).toBeGreaterThanOrEqual(4 - (meta.id.startsWith('double') ? 1 : 0));
+      expect(hits[0].points.length).toBeGreaterThanOrEqual(
+        4 - (meta.id.startsWith('double') ? 1 : 0),
+      );
       expect(hits[0].lines.length).toBeGreaterThan(0);
     });
   }
@@ -107,26 +117,46 @@ describe('detectChartPatterns', () => {
   it('mirrors direction for harmonics and Elliott', () => {
     const bearGartley = detectChartPatterns(path(mirror(GARTLEY)), { ...OPTS, ids: ['gartley'] });
     expect(bearGartley[0]?.direction).toBe('bearish');
-    expect(detectChartPatterns(FIXTURES["gartley"], { ...OPTS, ids: ['gartley'] })[0].direction).toBe('bullish');
-    expect(detectChartPatterns(path(mirror(ELLIOTT)), { ...OPTS, ids: ['elliott-impulse'] })[0]?.direction).toBe('bearish');
+    expect(
+      detectChartPatterns(FIXTURES['gartley'], { ...OPTS, ids: ['gartley'] })[0].direction,
+    ).toBe('bullish');
+    expect(
+      detectChartPatterns(path(mirror(ELLIOTT)), { ...OPTS, ids: ['elliott-impulse'] })[0]
+        ?.direction,
+    ).toBe('bearish');
   });
 
   it('labels harmonic and wave points', () => {
-    const [g] = detectChartPatterns(FIXTURES["gartley"], { ...OPTS, ids: ['gartley'] });
+    const [g] = detectChartPatterns(FIXTURES['gartley'], { ...OPTS, ids: ['gartley'] });
     expect(g.points.map((p) => p.label)).toEqual(['X', 'A', 'B', 'C', 'D']);
-    const [e] = detectChartPatterns(FIXTURES['elliott-impulse'], { ...OPTS, ids: ['elliott-impulse'] });
+    const [e] = detectChartPatterns(FIXTURES['elliott-impulse'], {
+      ...OPTS,
+      ids: ['elliott-impulse'],
+    });
     expect(e.points.map((p) => p.label)).toEqual(['0', '1', '2', '3', '4', '5']);
   });
 
   describe('negatives', () => {
     it('no double top when the peaks differ by far more than the tolerance', () => {
-      expect(detectChartPatterns(path([102, 100, 110, 104, 115, 98]), { ...OPTS, ids: ['double-top'] })).toEqual([]);
+      expect(
+        detectChartPatterns(path([102, 100, 110, 104, 115, 98]), { ...OPTS, ids: ['double-top'] }),
+      ).toEqual([]);
     });
     it('no head and shoulders without a dominant head', () => {
-      expect(detectChartPatterns(path([102, 100, 108, 104, 108.2, 104.2, 108.3, 98]), { ...OPTS, ids: ['head-and-shoulders'] })).toEqual([]);
+      expect(
+        detectChartPatterns(path([102, 100, 108, 104, 108.2, 104.2, 108.3, 98]), {
+          ...OPTS,
+          ids: ['head-and-shoulders'],
+        }),
+      ).toEqual([]);
     });
     it('no Elliott impulse when wave 4 overlaps wave 1', () => {
-      expect(detectChartPatterns(path([105, 100, 110, 104, 125, 108, 132, 120]), { ...OPTS, ids: ['elliott-impulse'] })).toEqual([]);
+      expect(
+        detectChartPatterns(path([105, 100, 110, 104, 125, 108, 132, 120]), {
+          ...OPTS,
+          ids: ['elliott-impulse'],
+        }),
+      ).toEqual([]);
     });
     it('no cup and handle on a V-shaped bottom', () => {
       const v = [104, 110, 100, 110, 106, 115];
@@ -136,10 +166,12 @@ describe('detectChartPatterns', () => {
       legs.forEach((n, k) => {
         for (let j = 1; j <= n; j++) closes.push(v[k] + ((v[k + 1] - v[k]) * j) / n);
       });
-      expect(detectChartPatterns(fromCloses(closes), { ...OPTS, ids: ['cup-and-handle'] })).toEqual([]);
+      expect(detectChartPatterns(fromCloses(closes), { ...OPTS, ids: ['cup-and-handle'] })).toEqual(
+        [],
+      );
     });
     it('no gartley where the ratios are a bat', () => {
-      expect(detectChartPatterns(FIXTURES["bat"], { ...OPTS, ids: ['gartley'] })).toEqual([]);
+      expect(detectChartPatterns(FIXTURES['bat'], { ...OPTS, ids: ['gartley'] })).toEqual([]);
     });
     it('no triangle / wedge / flag on a monotone trend', () => {
       const trend = path([100, 110, 120, 130]);
@@ -148,7 +180,29 @@ describe('detectChartPatterns', () => {
   });
 
   it('caps hits per type and keeps them non-overlapping', () => {
-    const many = path([...DT, 104, 110, 104.2, 110.1, 96, 104, 110, 104.1, 110.2, 96, 104, 110, 104, 110.1, 96, 104, 110, 104.1, 110, 96]);
+    const many = path([
+      ...DT,
+      104,
+      110,
+      104.2,
+      110.1,
+      96,
+      104,
+      110,
+      104.1,
+      110.2,
+      96,
+      104,
+      110,
+      104,
+      110.1,
+      96,
+      104,
+      110,
+      104.1,
+      110,
+      96,
+    ]);
     const hits = detectChartPatterns(many, { ...OPTS, ids: ['double-top'], maxPerType: 2 });
     expect(hits.length).toBe(2);
     expect(hits[0].endIndex).toBeLessThanOrEqual(hits[1].startIndex);

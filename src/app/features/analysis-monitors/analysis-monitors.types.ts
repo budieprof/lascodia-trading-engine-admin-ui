@@ -151,8 +151,7 @@ export interface AnalysisMonitorDetail {
   lineage: AnalysisMonitorLineage[];
   /** Every step the watch needs before it fires, met steps ticked (absent on older engines). */
   checklist?:
-    | import('@shared/components/watch-checklist/watch-checklist.types').RecWatchChecklistDto
-    | null;
+    import('@shared/components/watch-checklist/watch-checklist.types').RecWatchChecklistDto | null;
   timelineTotal: number;
   includesHeartbeats: boolean;
   asOfUtc: string;

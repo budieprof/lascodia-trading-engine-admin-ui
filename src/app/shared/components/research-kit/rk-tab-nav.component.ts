@@ -13,7 +13,13 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 import { filter } from 'rxjs';
 
 /** One area tab: a route relative to the shell, its label and the test id it has always had. */
@@ -302,12 +308,10 @@ export class RkTabNavComponent implements AfterViewInit {
         this.scheduleMeasure();
       });
     });
-    const sub = this.router.events
-      .pipe(filter((e) => e instanceof NavigationEnd))
-      .subscribe(() => {
-        this.open.set(false);
-        this.readActive();
-      });
+    const sub = this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      this.open.set(false);
+      this.readActive();
+    });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
     if (typeof document !== 'undefined') {
       const outside = (e: MouseEvent) => {

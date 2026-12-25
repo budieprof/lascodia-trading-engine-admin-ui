@@ -15,10 +15,20 @@ describe('PiStatisticsListComponent (GET statistics/list)', () => {
   });
 
   it("one account's statistics, newest first, each a link with its units, clock and computed time", async () => {
-    s = setupPi(PiStatisticsListComponent, { inputs: { accountId: 7, testId: 'x', linkPrefix: 'x-' } });
+    s = setupPi(PiStatisticsListComponent, {
+      inputs: { accountId: 7, testId: 'x', linkPrefix: 'x-' },
+    });
     s.http
       .expectOne(`${PI_URL}/statistics/list?accountId=7&currentPage=1&itemCountPerPage=20`)
-      .flush(ok(listPage([piStatistic(), piStatistic({ id: 302, value: null, units: 'R', currency: null })], {}, 30)));
+      .flush(
+        ok(
+          listPage(
+            [piStatistic(), piStatistic({ id: 302, value: null, units: 'R', currency: null })],
+            {},
+            30,
+          ),
+        ),
+      );
     await s.render();
     expect(s.q('x-301')!.getAttribute('href')).toBe('/portfolio-intelligence/statistics/301');
     const t = s.q('x')!.textContent!;

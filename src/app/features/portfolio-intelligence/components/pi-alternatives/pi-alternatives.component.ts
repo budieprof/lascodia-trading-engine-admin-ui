@@ -133,9 +133,7 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
           <table class="rk-table" data-testid="pi-alt-table">
             <caption class="sr-only">
               Alternatives from one frozen start; amounts in
-              {{
-                currency() || 'the account currency'
-              }}; Δ = difference from Keep.
+              {{ currency() || 'the account currency' }}; Δ = difference from Keep.
             </caption>
             <thead>
               <tr>
@@ -352,8 +350,7 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
                       <td class="small">
                         @for (c of u.costSensitivity ?? []; track c.multiplier) {
                           <div>
-                            costs ×{{ c.multiplier }}:
-                            {{ signedMoney(c.difference, currency())
+                            costs ×{{ c.multiplier }}: {{ signedMoney(c.difference, currency())
                             }}{{ c.sameSignAsBase ? '' : ' (sign flips)' }}
                           </div>
                         } @empty {
@@ -403,7 +400,10 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
       </rk-section>
 
       @if (compliance().length || matrix().members.length) {
-        <rk-section title="Rules and members" hint="Account rules (FR-P11) and each member's net in every path.">
+        <rk-section
+          title="Rules and members"
+          hint="Account rules (FR-P11) and each member's net in every path."
+        >
           @if (compliance().length) {
             <details open>
               <summary>Account rules ({{ compliance().length }} alternatives assessed)</summary>
@@ -431,7 +431,10 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
           }
           @if (matrix().members.length) {
             <details>
-              <summary>Members in each path ({{ matrix().members.length }} members, net in {{ ccy() }})</summary>
+              <summary
+                >Members in each path ({{ matrix().members.length }} members, net in
+                {{ ccy() }})</summary
+              >
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Members table">
                 <table class="rk-table" data-testid="pi-alt-members">
                   <thead>
@@ -530,26 +533,37 @@ export class PiAlternativesComponent {
   }
   readonly deltaOptions = computed(() =>
     this.styled(
-      deltaChart(
-        this.delta(),
-        this.currency(),
-        this.colorsFor(this.delta().map((d) => d.label)),
-      ),
+      deltaChart(this.delta(), this.currency(), this.colorsFor(this.delta().map((d) => d.label))),
     ),
   );
   readonly equityOptions = computed(() =>
     this.styled(
-      overlayChart(this.overlay(), 'equity', 'equity', this.colorsFor(this.overlay().map((o) => o.label))),
+      overlayChart(
+        this.overlay(),
+        'equity',
+        'equity',
+        this.colorsFor(this.overlay().map((o) => o.label)),
+      ),
     ),
   );
   readonly underwaterOptions = computed(() =>
     this.styled(
-      overlayChart(this.overlay(), 'underwater', '%', this.colorsFor(this.overlay().map((o) => o.label))),
+      overlayChart(
+        this.overlay(),
+        'underwater',
+        '%',
+        this.colorsFor(this.overlay().map((o) => o.label)),
+      ),
     ),
   );
   readonly marginOptions = computed(() =>
     this.styled(
-      overlayChart(this.overlay(), 'margin', 'margin', this.colorsFor(this.overlay().map((o) => o.label))),
+      overlayChart(
+        this.overlay(),
+        'margin',
+        'margin',
+        this.colorsFor(this.overlay().map((o) => o.label)),
+      ),
     ),
   );
 

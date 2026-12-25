@@ -1,5 +1,13 @@
 import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -60,7 +68,9 @@ export const MEMBER_TRADES_SHOWN = 500;
   template: `
     <div class="page" data-testid="pf-detail">
       <app-page-header [title]="title()" [subtitle]="subtitle()">
-        <a routerLink="/portfolio-backtests" class="btn btn-ghost btn-sm">All portfolio backtests</a>
+        <a routerLink="/portfolio-backtests" class="btn btn-ghost btn-sm"
+          >All portfolio backtests</a
+        >
       </app-page-header>
 
       @if (error(); as e) {
@@ -80,7 +90,12 @@ export const MEMBER_TRADES_SHOWN = 500;
             }
             <span class="spacer"></span>
             @if (active() && canQueue()) {
-              <button type="button" class="btn btn-sm" (click)="cancel()" [disabled]="r.cancelRequested">
+              <button
+                type="button"
+                class="btn btn-sm"
+                (click)="cancel()"
+                [disabled]="r.cancelRequested"
+              >
                 {{ r.cancelRequested ? 'Stopping…' : 'Cancel…' }}
               </button>
             }
@@ -94,23 +109,41 @@ export const MEMBER_TRADES_SHOWN = 500;
             </p>
           }
           <dl class="facts">
-            <div><dt>Account</dt><dd>{{ money(r.initialBalance, r.accountCurrency) }}{{ r.leverage ? ' at 1:' + r.leverage : ', each script’s own margin' }}</dd></div>
-            <div><dt>Window</dt><dd>{{ r.fromDate.slice(0, 10) }} → {{ r.toDate.slice(0, 10) }}</dd></div>
-            <div><dt>Queued</dt><dd>{{ when(r.queuedAt) }}{{ r.queuedBy ? ' by ' + r.queuedBy : '' }}</dd></div>
+            <div
+              ><dt>Account</dt
+              ><dd
+                >{{ money(r.initialBalance, r.accountCurrency)
+                }}{{ r.leverage ? ' at 1:' + r.leverage : ', each script’s own margin' }}</dd
+              ></div
+            >
+            <div
+              ><dt>Window</dt
+              ><dd>{{ r.fromDate.slice(0, 10) }} → {{ r.toDate.slice(0, 10) }}</dd></div
+            >
+            <div
+              ><dt>Queued</dt
+              ><dd>{{ when(r.queuedAt) }}{{ r.queuedBy ? ' by ' + r.queuedBy : '' }}</dd></div
+            >
             @if (r.completedAt) {
-              <div><dt>Finished</dt><dd>{{ when(r.completedAt) }}</dd></div>
+              <div
+                ><dt>Finished</dt><dd>{{ when(r.completedAt) }}</dd></div
+              >
             }
             @if (r.exposure; as x) {
               <div>
                 <dt>Exposure limits</dt>
                 <dd data-testid="pf-rule">
-                  {{ limit(x.maxSameDirectionCurrencyLegs) }} same-direction position(s) per currency,
-                  {{ limit(x.maxCorrelatedPositions) }} per correlation group ({{ x.source }})
+                  {{ limit(x.maxSameDirectionCurrencyLegs) }} same-direction position(s) per
+                  currency, {{ limit(x.maxCorrelatedPositions) }} per correlation group ({{
+                    x.source
+                  }})
                 </dd>
               </div>
             }
             @if (r.costModelKey) {
-              <div><dt>Cost model</dt><dd class="mono small">{{ r.costModelKey }}</dd></div>
+              <div
+                ><dt>Cost model</dt><dd class="mono small">{{ r.costModelKey }}</dd></div
+              >
             }
           </dl>
           <table class="members-queued">
@@ -149,16 +182,50 @@ export const MEMBER_TRADES_SHOWN = 500;
           <section class="card" aria-labelledby="pf-account-title">
             <h2 id="pf-account-title" class="title">The account</h2>
             <div class="figures" data-testid="pf-figures">
-              <div><span class="label">Net profit</span><span class="value">{{ money(res.account.netProfit, res.accountCurrency, true) }}</span></div>
-              <div><span class="label">Return</span><span class="value">{{ pct(res.account.totalReturn, true) }}</span></div>
-              <div><span class="label">Max drawdown</span><span class="value">{{ pct(res.account.maxDrawdownPct) }}</span></div>
-              <div><span class="label">Trades held</span><span class="value">{{ res.account.totalTrades }}</span></div>
-              <div><span class="label">Win rate</span><span class="value">{{ pct(res.account.winRate * 100) }}</span></div>
-              <div><span class="label">Profit factor</span><span class="value" [title]="pfTitle(res.account.profitFactor)">{{ pf(res.account.profitFactor) }}</span></div>
-              <div><span class="label">Expectancy</span><span class="value">{{ r1(res.account.expectancyR) }}</span></div>
-              <div><span class="label">Sharpe</span><span class="value">{{ ratio(res.account.sharpeRatio) }}</span></div>
-              <div><span class="label">Refused entries</span><span class="value">{{ res.refusals.length }}</span></div>
-              <div><span class="label">Margin calls</span><span class="value">{{ res.marginCalls.length }}</span></div>
+              <div
+                ><span class="label">Net profit</span
+                ><span class="value">{{
+                  money(res.account.netProfit, res.accountCurrency, true)
+                }}</span></div
+              >
+              <div
+                ><span class="label">Return</span
+                ><span class="value">{{ pct(res.account.totalReturn, true) }}</span></div
+              >
+              <div
+                ><span class="label">Max drawdown</span
+                ><span class="value">{{ pct(res.account.maxDrawdownPct) }}</span></div
+              >
+              <div
+                ><span class="label">Trades held</span
+                ><span class="value">{{ res.account.totalTrades }}</span></div
+              >
+              <div
+                ><span class="label">Win rate</span
+                ><span class="value">{{ pct(res.account.winRate * 100) }}</span></div
+              >
+              <div
+                ><span class="label">Profit factor</span
+                ><span class="value" [title]="pfTitle(res.account.profitFactor)">{{
+                  pf(res.account.profitFactor)
+                }}</span></div
+              >
+              <div
+                ><span class="label">Expectancy</span
+                ><span class="value">{{ r1(res.account.expectancyR) }}</span></div
+              >
+              <div
+                ><span class="label">Sharpe</span
+                ><span class="value">{{ ratio(res.account.sharpeRatio) }}</span></div
+              >
+              <div
+                ><span class="label">Refused entries</span
+                ><span class="value">{{ res.refusals.length }}</span></div
+              >
+              <div
+                ><span class="label">Margin calls</span
+                ><span class="value">{{ res.marginCalls.length }}</span></div
+              >
             </div>
             <app-chart-card
               title="Equity, drawdown and margin"
@@ -188,7 +255,10 @@ export const MEMBER_TRADES_SHOWN = 500;
                 <tbody>
                   @for (m of res.members; track m.index) {
                     <tr>
-                      <td>{{ m.index + 1 }}. {{ m.name }} <span class="muted small">{{ m.symbol }} {{ m.timeframe }}</span></td>
+                      <td
+                        >{{ m.index + 1 }}. {{ m.name }}
+                        <span class="muted small">{{ m.symbol }} {{ m.timeframe }}</span></td
+                      >
                       <td class="num">{{ money(m.netProfit, res.accountCurrency, true) }}</td>
                       <td class="num">{{ m.trades }}</td>
                       <td class="num">{{ pct(m.winRate * 100) }}</td>
@@ -203,8 +273,9 @@ export const MEMBER_TRADES_SHOWN = 500;
               </table>
             </div>
             <p class="muted small">
-              A member's share of the drawdown is how much of the account's largest fall (peak to trough) its own
-              results made up; shares above 100 % mean other members gained over the same stretch.
+              A member's share of the drawdown is how much of the account's largest fall (peak to
+              trough) its own results made up; shares above 100 % mean other members gained over the
+              same stretch.
             </p>
           </section>
 
@@ -215,18 +286,28 @@ export const MEMBER_TRADES_SHOWN = 500;
                 <span class="spacer"></span>
                 <label class="small">
                   Member
-                  <select data-testid="pf-trades-member" [value]="tradesMember()" (change)="pickTradesMember($event)">
+                  <select
+                    data-testid="pf-trades-member"
+                    [value]="tradesMember()"
+                    (change)="pickTradesMember($event)"
+                  >
                     @for (m of res.members; track m.index) {
-                      <option [value]="m.index">{{ m.index + 1 }}. {{ m.name }} — {{ m.symbol }} {{ m.timeframe }}</option>
+                      <option [value]="m.index"
+                        >{{ m.index + 1 }}. {{ m.name }} — {{ m.symbol }} {{ m.timeframe }}</option
+                      >
                     }
                   </select>
                 </label>
               </header>
               @if (tradesOf(); as t) {
                 @if (t.rows.length === 0) {
-                  <p class="muted" data-testid="pf-trades-empty">{{ t.member.name }} held no trade on the account.</p>
+                  <p class="muted" data-testid="pf-trades-empty"
+                    >{{ t.member.name }} held no trade on the account.</p
+                  >
                 } @else {
-                  <p class="small" data-testid="pf-trades-summary">{{ tradesSummaryText(t.summary, res.accountCurrency) }}</p>
+                  <p class="small" data-testid="pf-trades-summary">{{
+                    tradesSummaryText(t.summary, res.accountCurrency)
+                  }}</p>
                   <div class="table-wrap">
                     <table data-testid="pf-trades">
                       <thead>
@@ -256,7 +337,9 @@ export const MEMBER_TRADES_SHOWN = 500;
                             <td class="num">{{ price(row.trade.exitPrice, t.decimals) }}</td>
                             <td class="small">{{ exitLabel(row.trade.exitReason) }}</td>
                             <td class="num">{{ num(row.trade.lotSize, 2) }}</td>
-                            <td class="num">{{ money(row.trade.commission + row.trade.swap + row.trade.slippage, '') }}</td>
+                            <td class="num">{{
+                              money(row.trade.commission + row.trade.swap + row.trade.slippage, '')
+                            }}</td>
                             <td class="num">{{ money(row.trade.pnL, '', true) }}</td>
                             <td class="num">{{ rText(row.trade.rMultiple) }}</td>
                             <td class="num">{{ money(row.cumulativePnL, '', true) }}</td>
@@ -266,13 +349,16 @@ export const MEMBER_TRADES_SHOWN = 500;
                     </table>
                   </div>
                   @if (t.rows.length > t.shown.length) {
-                    <p class="muted small">The first {{ t.shown.length }} of {{ t.rows.length }} trades are listed.</p>
+                    <p class="muted small"
+                      >The first {{ t.shown.length }} of {{ t.rows.length }} trades are listed.</p
+                    >
                   }
                 }
                 <p class="muted small">
-                  The trades this member held on the shared account, in the order they closed. Entries the account did
-                  not take are listed under “Entries the account did not take”. Amounts are in {{ res.accountCurrency }};
-                  costs are commission, swap and slippage.
+                  The trades this member held on the shared account, in the order they closed.
+                  Entries the account did not take are listed under “Entries the account did not
+                  take”. Amounts are in {{ res.accountCurrency }}; costs are commission, swap and
+                  slippage.
                 </p>
               }
             </section>
@@ -282,8 +368,8 @@ export const MEMBER_TRADES_SHOWN = 500;
             <section class="card" aria-labelledby="pf-corr-title">
               <h2 id="pf-corr-title" class="title">How the members moved together</h2>
               <p class="muted small">
-                Correlation of the members' daily results over {{ res.correlation.days }} trading days. Near +1, their
-                losses come together; near −1, one offsets the other.
+                Correlation of the members' daily results over {{ res.correlation.days }} trading
+                days. Near +1, their losses come together; near −1, one offsets the other.
               </p>
               <div class="table-wrap">
                 <table class="matrix" data-testid="pf-correlation">
@@ -298,9 +384,14 @@ export const MEMBER_TRADES_SHOWN = 500;
                   <tbody>
                     @for (row of res.correlation.matrix; track $index; let ri = $index) {
                       <tr>
-                        <th scope="row">{{ res.correlation.members[ri] + 1 }}. {{ memberName(res.correlation.members[ri]) }}</th>
+                        <th scope="row"
+                          >{{ res.correlation.members[ri] + 1 }}.
+                          {{ memberName(res.correlation.members[ri]) }}</th
+                        >
                         @for (v of row; track $index) {
-                          <td class="num" [style.background]="fill(v)">{{ v === null ? '—' : num(v, 2) }}</td>
+                          <td class="num" [style.background]="fill(v)">{{
+                            v === null ? '—' : num(v, 2)
+                          }}</td>
                         }
                       </tr>
                     }
@@ -315,16 +406,30 @@ export const MEMBER_TRADES_SHOWN = 500;
               <h2 id="pf-exposure-title" class="title">Currency exposure</h2>
               <span class="spacer"></span>
               <div class="toggle" role="group" aria-label="Exposure measure">
-                <button type="button" class="btn btn-sm" [class.btn-primary]="exposureMode() === 'legs'" (click)="exposureMode.set('legs')">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-primary]="exposureMode() === 'legs'"
+                  (click)="exposureMode.set('legs')"
+                >
                   Positions
                 </button>
-                <button type="button" class="btn btn-sm" [class.btn-primary]="exposureMode() === 'notional'" (click)="exposureMode.set('notional')">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-primary]="exposureMode() === 'notional'"
+                  (click)="exposureMode.set('notional')"
+                >
                   Value
                 </button>
               </div>
             </header>
             <app-chart-card
-              [title]="exposureMode() === 'legs' ? 'Net open positions per currency' : 'Net open value per currency'"
+              [title]="
+                exposureMode() === 'legs'
+                  ? 'Net open positions per currency'
+                  : 'Net open value per currency'
+              "
               subtitle="+1 for each position long the currency, −1 for each short — what the live currency-leg limit counts."
               [options]="exposureChart() ?? {}"
               [emptyMessage]="exposureChart() ? null : 'The account held no position.'"
@@ -364,7 +469,10 @@ export const MEMBER_TRADES_SHOWN = 500;
                       <tr>
                         <td class="small">{{ when(x.timeUtc) }}</td>
                         <td>{{ x.memberIndex + 1 }}. {{ x.member }}</td>
-                        <td class="small">{{ x.direction ?? '' }} {{ x.symbol }}{{ x.lots !== null ? ' ' + num(x.lots, 2) + ' lots' : '' }}</td>
+                        <td class="small"
+                          >{{ x.direction ?? '' }} {{ x.symbol
+                          }}{{ x.lots !== null ? ' ' + num(x.lots, 2) + ' lots' : '' }}</td
+                        >
                         <td class="small">{{ kindLabel(x.kind) }}</td>
                         <td class="small">{{ x.reason }}</td>
                       </tr>
@@ -373,7 +481,10 @@ export const MEMBER_TRADES_SHOWN = 500;
                 </table>
               </div>
               @if (res.refusals.length > shownRefusals().length) {
-                <p class="muted small">The first {{ shownRefusals().length }} of {{ res.refusals.length }} are listed.</p>
+                <p class="muted small"
+                  >The first {{ shownRefusals().length }} of {{ res.refusals.length }} are
+                  listed.</p
+                >
               }
             }
           </section>
@@ -381,8 +492,9 @@ export const MEMBER_TRADES_SHOWN = 500;
           <section class="card" aria-labelledby="pf-compare-title">
             <h2 id="pf-compare-title" class="title">Against the members' own backtests</h2>
             <p class="muted small">
-              Each member also ran alone on its own capital ({{ res.comparison.currency }}). The difference is what
-              sharing one account changed: compounding on the shared equity, shared margin and the exposure limits.
+              Each member also ran alone on its own capital ({{ res.comparison.currency }}). The
+              difference is what sharing one account changed: compounding on the shared equity,
+              shared margin and the exposure limits.
             </p>
             <app-chart-card
               title="Profit: the portfolio against its members alone"
@@ -467,33 +579,125 @@ export const MEMBER_TRADES_SHOWN = 500;
   styles: [
     SCRIPTING_UI_STYLES,
     `
-      .page { padding: var(--space-2) 0; display: flex; flex-direction: column; gap: var(--space-4); }
-      .card {
-        padding: var(--space-4) var(--space-5); background: var(--bg-secondary); border: 1px solid var(--border);
-        border-radius: var(--radius-md); display: flex; flex-direction: column; gap: var(--space-3);
+      .page {
+        padding: var(--space-2) 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
       }
-      .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-      .title { margin: 0; font-size: var(--text-base); font-weight: var(--font-semibold); }
-      .spacer { flex: 1; }
-      .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--space-2) var(--space-4); margin: 0; }
-      .facts dt { font-size: var(--text-xs); color: var(--text-secondary); }
-      .facts dd { margin: 2px 0 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
-      .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: var(--space-3); }
-      .figures > div { display: flex; flex-direction: column; gap: 2px; }
-      .label { font-size: var(--text-xs); color: var(--text-secondary); }
-      .value { font-size: var(--text-lg); font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
-      .table-wrap { overflow-x: auto; }
-      table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-      th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; font-weight: normal; }
-      thead th { font-size: var(--text-xs); color: var(--text-secondary); }
-      .num { text-align: right; font-variant-numeric: tabular-nums; }
-      .matrix td { min-width: 56px; }
-      .total th, .total td { font-weight: var(--font-semibold); }
-      .counts { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; }
-      .toggle { display: inline-flex; gap: 4px; }
-      .notes { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
-      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-      p { margin: 0; }
+      .card {
+        padding: var(--space-4) var(--space-5);
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .title {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: var(--font-semibold);
+      }
+      .spacer {
+        flex: 1;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+        gap: var(--space-2) var(--space-4);
+        margin: 0;
+      }
+      .facts dt {
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+      }
+      .facts dd {
+        margin: 2px 0 0;
+        font-size: var(--text-sm);
+        overflow-wrap: anywhere;
+      }
+      .figures {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+        gap: var(--space-3);
+      }
+      .figures > div {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .label {
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+      }
+      .value {
+        font-size: var(--text-lg);
+        font-weight: var(--font-semibold);
+        font-variant-numeric: tabular-nums;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-sm);
+      }
+      th,
+      td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+        font-weight: normal;
+      }
+      thead th {
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .matrix td {
+        min-width: 56px;
+      }
+      .total th,
+      .total td {
+        font-weight: var(--font-semibold);
+      }
+      .counts {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 0;
+      }
+      .toggle {
+        display: inline-flex;
+        gap: 4px;
+      }
+      .notes {
+        margin: 0;
+        padding-left: 18px;
+        font-size: var(--text-sm);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+      }
+      p {
+        margin: 0;
+      }
     `,
   ],
 })
@@ -542,7 +746,9 @@ export class PortfolioBacktestDetailPageComponent implements OnInit {
   });
   readonly exposureChart = computed(() => {
     const res = this.run()?.result;
-    return res ? exposureOptions(res.exposure, this.palette(), this.exposureMode(), res.accountCurrency) : null;
+    return res
+      ? exposureOptions(res.exposure, this.palette(), this.exposureMode(), res.accountCurrency)
+      : null;
   });
   readonly marginChart = computed(() => {
     const res = this.run()?.result;
@@ -566,7 +772,9 @@ export class PortfolioBacktestDetailPageComponent implements OnInit {
       decimals: inferPriceDecimals(trades.flatMap((t) => [t.entryPrice, t.exitPrice])),
     };
   });
-  readonly shownRefusals = computed(() => (this.run()?.result?.refusals ?? []).slice(0, REFUSALS_SHOWN));
+  readonly shownRefusals = computed(() =>
+    (this.run()?.result?.refusals ?? []).slice(0, REFUSALS_SHOWN),
+  );
 
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -598,7 +806,10 @@ export class PortfolioBacktestDetailPageComponent implements OnInit {
     return exitReasonLabel(reason);
   }
   tradesSummaryText(s: MemberTradeSummary, currency: string): string {
-    const r = s.averageR === null ? '' : `, average ${this.r1(s.averageR)} over ${s.rTrades} trade(s) with a stop`;
+    const r =
+      s.averageR === null
+        ? ''
+        : `, average ${this.r1(s.averageR)} over ${s.rTrades} trade(s) with a stop`;
     return (
       `${s.trades} trade(s) held: ${s.longs} long, ${s.shorts} short; ${s.winners} won, ${s.losers} lost; ` +
       `net ${this.money(s.netPnL, currency, true)}${r}.`
@@ -661,7 +872,8 @@ export class PortfolioBacktestDetailPageComponent implements OnInit {
       const run = res.data;
       this.run.set(run);
       this.error.set(null);
-      if (isActive(run.status)) this.timer = setTimeout(() => void this.reload(), PORTFOLIO_POLL_MS);
+      if (isActive(run.status))
+        this.timer = setTimeout(() => void this.reload(), PORTFOLIO_POLL_MS);
     } catch (err) {
       this.error.set(describeFailure(err, 'The portfolio backtest could not be read.'));
     } finally {

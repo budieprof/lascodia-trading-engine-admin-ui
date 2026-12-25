@@ -36,7 +36,12 @@ export interface RkStackPart {
       @if (total() > 0) {
         <div class="bar" aria-hidden="true" [style.height.px]="height()">
           @for (p of drawn(); track p.key) {
-            <span class="seg" [style.flex-grow]="p.value" [style.background]="p.color" [attr.title]="p.label + ': ' + p.text"></span>
+            <span
+              class="seg"
+              [style.flex-grow]="p.value"
+              [style.background]="p.color"
+              [attr.title]="p.label + ': ' + p.text"
+            ></span>
           }
         </div>
       } @else {
@@ -143,7 +148,9 @@ export class RkStackedBarComponent {
     this.parts().reduce((s, p) => s + (p.value > 0 ? p.value : 0), 0),
   );
   readonly negatives = computed(() => this.parts().some((p) => p.value < 0));
-  readonly totalText = computed(() => `${num(this.total(), this.digits())}${this.unit() ? ' ' + this.unit() : ''} in all`);
+  readonly totalText = computed(
+    () => `${num(this.total(), this.digits())}${this.unit() ? ' ' + this.unit() : ''} in all`,
+  );
 
   readonly segments = computed(() => {
     const t = this.total();

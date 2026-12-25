@@ -99,9 +99,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
             }
           </div>
           <table class="tbl">
-            <caption>
-              Brier on the matched decisions (lower is better)
-            </caption>
+            <caption> Brier on the matched decisions (lower is better) </caption>
             <thead>
               <tr>
                 <th scope="col">This trial</th>

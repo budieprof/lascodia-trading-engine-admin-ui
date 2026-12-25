@@ -8,12 +8,7 @@ import type { PromotionGateRowDto } from '@core/api/api.types';
 
 // ── S13 ──────────────────────────────────────────────────────────────────
 export type PipelineStatus =
-  | 'Queued'
-  | 'Running'
-  | 'Completed'
-  | 'Failed'
-  | 'Cancelled'
-  | 'Skipped';
+  'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled' | 'Skipped';
 
 export interface PipelineStepDto {
   /** `Backtest` | `WalkForward` | `Gates` | `Paper`. */

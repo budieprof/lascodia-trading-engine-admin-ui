@@ -1,7 +1,12 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { RK_TONES, RkChipComponent, RkSectionComponent, type RkTone } from '@shared/components/research-kit';
+import {
+  RK_TONES,
+  RkChipComponent,
+  RkSectionComponent,
+  type RkTone,
+} from '@shared/components/research-kit';
 
 import type { RiRelated } from '../../model/ri-links';
 

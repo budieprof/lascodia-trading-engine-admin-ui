@@ -29,7 +29,13 @@ const result = (): ChartScriptResult =>
     diagnostics: [],
     error: null,
     errorAt: null,
-    strategy: { trades: [trade(1), trade(2)], metrics: { currency: 'USD', netProfit: 20 }, equity: [], report: {}, warnings: [] },
+    strategy: {
+      trades: [trade(1), trade(2)],
+      metrics: { currency: 'USD', netProfit: 20 },
+      equity: [],
+      report: {},
+      warnings: [],
+    },
     run: null,
   }) as unknown as ChartScriptResult;
 
@@ -43,7 +49,13 @@ function host(): ChartPineHost & { text: string; values: Record<string, unknown>
       h.text = t;
     },
     openEditor: vi.fn(),
-    compile: async () => ({ success: true, diagnostics: [], declaration: { kind: 'strategy', title: 'MeanRev' }, inputs: [] }) as never,
+    compile: async () =>
+      ({
+        success: true,
+        diagnostics: [],
+        declaration: { kind: 'strategy', title: 'MeanRev' },
+        inputs: [],
+      }) as never,
     runDraft: async () => result(),
     currentRun: () => ({ result: result(), values: h.values as never }),
     rerun: async (v: Record<string, unknown>) => {
@@ -57,7 +69,8 @@ function host(): ChartPineHost & { text: string; values: Record<string, unknown>
   return h as never;
 }
 
-const cmd = (h: ChartPineHost, id: string) => pineAssistCommands(chartPineAdapter(h)).find((c) => c.id === id)!;
+const cmd = (h: ChartPineHost, id: string) =>
+  pineAssistCommands(chartPineAdapter(h)).find((c) => c.id === id)!;
 
 describe('chart Pine adapter', () => {
   it('runs and summarises the strategy', async () => {
@@ -68,7 +81,10 @@ describe('chart Pine adapter', () => {
 
   it('pages the List of trades with ISO times', async () => {
     const r = await cmd(host(), 'strategy.results').run({ offset: 1, limit: 1 });
-    const d = r.data as { trades: { number: number; entryTime: string }[]; nextOffset: number | null };
+    const d = r.data as {
+      trades: { number: number; entryTime: string }[];
+      nextOffset: number | null;
+    };
     expect(d.trades[0].number).toBe(2);
     expect(d.trades[0].entryTime).toMatch(/^2023-/);
     expect(d.nextOffset).toBeNull();
@@ -95,6 +111,8 @@ describe('chart Pine adapter', () => {
   });
 
   it('offers no save on the chart (the strategy page owns saving)', () => {
-    expect(pineAssistCommands(chartPineAdapter(host())).some((c) => c.id === 'strategy.save')).toBe(false);
+    expect(pineAssistCommands(chartPineAdapter(host())).some((c) => c.id === 'strategy.save')).toBe(
+      false,
+    );
   });
 });

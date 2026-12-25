@@ -256,7 +256,13 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
                     <td class="actions">
                       <app-rs-entry-link
                         variant="link"
-                        [entry]="{ source: 'training-queue', symbol: r.symbol, timeframe: r.timeframe, trainingRunId: r.id, architecture: r.learnerArchitecture }"
+                        [entry]="{
+                          source: 'training-queue',
+                          symbol: r.symbol,
+                          timeframe: r.timeframe,
+                          trainingRunId: r.id,
+                          architecture: r.learnerArchitecture,
+                        }"
                       />
                       <button
                         type="button"

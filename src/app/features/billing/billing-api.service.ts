@@ -124,9 +124,9 @@ export class BillingApiService {
   // ── Priced units and add-ons (freemium program) ──
   /** `tenant.usage.read`: the organisation's priced units (used / allowance / resets on). */
   myUnits(): Observable<UsageUnit[]> {
-    return settled(this.api.get<ResponseData<{ units?: UsageUnit[] }>>('/tenant/usage', SILENT)).pipe(
-      map((r) => r?.units ?? []),
-    );
+    return settled(
+      this.api.get<ResponseData<{ units?: UsageUnit[] }>>('/tenant/usage', SILENT),
+    ).pipe(map((r) => r?.units ?? []));
   }
   /** `tenant.billing.read`: the add-ons offered and what the organisation holds. */
   myAddOns(): Observable<AddOn[]> {
@@ -192,7 +192,10 @@ export class BillingApiService {
   }
   planAllowances(planId: number): Observable<PlanAllowances> {
     return settled(
-      this.api.get<ResponseData<PlanAllowances>>(`/platform/billing/plans/${planId}/allowances`, SILENT),
+      this.api.get<ResponseData<PlanAllowances>>(
+        `/platform/billing/plans/${planId}/allowances`,
+        SILENT,
+      ),
     );
   }
   setPlanAllowances(planId: number, allowances: PlanAllowances): Observable<PlanAllowances> {
@@ -206,10 +209,18 @@ export class BillingApiService {
   }
   tenantAddOns(tenantId: number): Observable<TenantAddOn[]> {
     return settled(
-      this.api.get<ResponseData<TenantAddOn[]>>(`/platform/billing/tenants/${tenantId}/add-ons`, SILENT),
+      this.api.get<ResponseData<TenantAddOn[]>>(
+        `/platform/billing/tenants/${tenantId}/add-ons`,
+        SILENT,
+      ),
     ).pipe(map((r) => r ?? []));
   }
-  grantAddOn(tenantId: number, slug: string, endsAtUtc: string | null, note: string | null): Observable<TenantAddOn> {
+  grantAddOn(
+    tenantId: number,
+    slug: string,
+    endsAtUtc: string | null,
+    note: string | null,
+  ): Observable<TenantAddOn> {
     return settled(
       this.api.post<ResponseData<TenantAddOn>>(
         `/platform/billing/tenants/${tenantId}/add-ons`,
@@ -218,7 +229,11 @@ export class BillingApiService {
       ),
     );
   }
-  endAddOn(tenantId: number, tenantAddOnId: number, reason: string | null): Observable<TenantAddOn> {
+  endAddOn(
+    tenantId: number,
+    tenantAddOnId: number,
+    reason: string | null,
+  ): Observable<TenantAddOn> {
     return settled(
       this.api.post<ResponseData<TenantAddOn>>(
         `/platform/billing/tenants/${tenantId}/add-ons/${tenantAddOnId}/end`,
@@ -229,7 +244,10 @@ export class BillingApiService {
   }
   unitCosts(month: string | null): Observable<UnitCostReport> {
     return settled(
-      this.api.get<ResponseData<UnitCostReport>>(`/platform/billing/unit-costs${query({ month })}`, SILENT),
+      this.api.get<ResponseData<UnitCostReport>>(
+        `/platform/billing/unit-costs${query({ month })}`,
+        SILENT,
+      ),
     );
   }
 

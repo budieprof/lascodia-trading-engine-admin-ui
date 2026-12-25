@@ -51,15 +51,15 @@ export interface RkCrumb {
                     [label]="(c.kind ? c.kind + ' — ' : '') + 'hidden from you or does not exist'"
                   />
                 } @else if (c.route) {
-                  <a [routerLink]="c.route" [queryParams]="c.queryParams ?? null"
-                    >@if (c.kind) {
+                  <a [routerLink]="c.route" [queryParams]="c.queryParams ?? null">
+                    @if (c.kind) {
                       <span class="k">{{ c.kind }}</span>
                     }
                     {{ c.label }}</a
                   >
                 } @else {
-                  <span [attr.aria-current]="last ? 'page' : null"
-                    >@if (c.kind) {
+                  <span [attr.aria-current]="last ? 'page' : null">
+                    @if (c.kind) {
                       <span class="k">{{ c.kind }}</span>
                     }
                     {{ c.label }}</span
@@ -101,7 +101,10 @@ export interface RkCrumb {
                 <div [attr.data-testid]="f.testId ?? null">
                   <dt>{{ f.label }}</dt>
                   <dd>
-                    {{ f.value === null || f.value === undefined || f.value === '' ? (f.empty ?? 'not sent') : f.value
+                    {{
+                      f.value === null || f.value === undefined || f.value === ''
+                        ? (f.empty ?? 'not sent')
+                        : f.value
                     }}{{ f.unit ? ' ' + f.unit : '' }}{{ f.aside ? ' · ' + f.aside : '' }}
                   </dd>
                 </div>

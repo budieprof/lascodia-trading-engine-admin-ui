@@ -4,12 +4,7 @@ export type SurveillanceStatus = 'Open' | 'UnderReview' | 'Closed';
 export type SurveillanceResolution = 'FalsePositive' | 'Escalated' | 'Actioned';
 export type SurveillanceSeverity = 'Low' | 'Medium' | 'High' | 'Critical';
 export type SurveillanceEventKind =
-  | 'Raised'
-  | 'Assigned'
-  | 'StatusChanged'
-  | 'Note'
-  | 'Notified'
-  | 'Updated';
+  'Raised' | 'Assigned' | 'StatusChanged' | 'Note' | 'Notified' | 'Updated';
 
 export interface SurveillanceAlertItem {
   id: number;

@@ -192,7 +192,10 @@ describe('profiler', () => {
   });
 
   it('leaves out lines of imported libraries (their numbers are the library’s, not the script’s)', () => {
-    const rows = profilerRows([...profile, { line: 5, executions: 600, totalMicros: 9000, unit: 'me/lib/1' }], source);
+    const rows = profilerRows(
+      [...profile, { line: 5, executions: 600, totalMicros: 9000, unit: 'me/lib/1' }],
+      source,
+    );
     expect(rows.find((r) => r.line === 5)).toMatchObject({ executions: 600, totalMicros: 1000 });
     expect(rows.find((r) => r.line === 8)?.heat).toBe(1);
   });

@@ -102,10 +102,35 @@ export function miConsumers(): RegimeConsumer[] {
 // ── records ──
 
 const DIMENSIONS = JSON.stringify({
-  direction: { value: 'directional', uncertainty: 0.28, stalenessSeconds: 300, unknown: false, reason: 'ADX 31.2', asOfUtc: T(22, 13, 55), source: 'capture' },
-  volatility: { value: 'normal', uncertainty: 0.28, stalenessSeconds: 300, unknown: false, asOfUtc: T(22, 13, 55), source: 'capture' },
-  liquidity: { value: 'normal', uncertainty: 0.2, unknown: false, asOfUtc: T(22, 13, 59), source: 'as-of' },
-  crossMarket: { unknown: true, reason: 'fewer than three symbols classified within coverage', source: 'as-of' },
+  direction: {
+    value: 'directional',
+    uncertainty: 0.28,
+    stalenessSeconds: 300,
+    unknown: false,
+    reason: 'ADX 31.2',
+    asOfUtc: T(22, 13, 55),
+    source: 'capture',
+  },
+  volatility: {
+    value: 'normal',
+    uncertainty: 0.28,
+    stalenessSeconds: 300,
+    unknown: false,
+    asOfUtc: T(22, 13, 55),
+    source: 'capture',
+  },
+  liquidity: {
+    value: 'normal',
+    uncertainty: 0.2,
+    unknown: false,
+    asOfUtc: T(22, 13, 59),
+    source: 'as-of',
+  },
+  crossMarket: {
+    unknown: true,
+    reason: 'fewer than three symbols classified within coverage',
+    source: 'as-of',
+  },
   events: { value: 'none scheduled', unknown: false, asOfUtc: T(22, 14), source: 'as-of' },
 });
 
@@ -184,7 +209,11 @@ export function miRecord(p: Partial<RegimeRecord> = {}): RegimeRecord {
         agreesWithRecord: true,
         windowFromUtc: null,
         windowToUtc: null,
-        detailsJson: JSON.stringify({ bars: 120, lookback: 100, note: 'previous version on the same inputs' }),
+        detailsJson: JSON.stringify({
+          bars: 120,
+          lookback: 100,
+          note: 'previous version on the same inputs',
+        }),
         author: 'system:reclassify',
         knownAtUtc: T(22, 18),
       }),
@@ -222,8 +251,16 @@ export const miRecordNull = () =>
     atUtc: T(22, 13),
     interpretations: [],
     dimensionsJson: JSON.stringify({
-      direction: { unknown: true, reason: 'no classification was available at the decision', source: 'capture' },
-      volatility: { unknown: true, reason: 'no classification was available at the decision', source: 'capture' },
+      direction: {
+        unknown: true,
+        reason: 'no classification was available at the decision',
+        source: 'capture',
+      },
+      volatility: {
+        unknown: true,
+        reason: 'no classification was available at the decision',
+        source: 'capture',
+      },
     }),
   });
 
@@ -247,7 +284,9 @@ export const miRecordStale = () =>
     stalenessSeconds: 7800,
     isStale: true,
     atUtc: T(22, 12),
-    interpretations: [miInterpretation({ id: 504, recordId: 11, regime: 'HighVolatility', agreesWithRecord: true })],
+    interpretations: [
+      miInterpretation({ id: 504, recordId: 11, regime: 'HighVolatility', agreesWithRecord: true }),
+    ],
   });
 
 export const miRecords = () => [miRecord(), miRecordNull(), miRecordStale()];
@@ -288,7 +327,12 @@ export const miVersions = (): RegimeVersionSummary[] => [
     errors: 14,
     errorRate: 0.2,
     meanErrorMeasure: 0.241,
-    confusion: { 'Trending->Trending': 30, 'Trending->Ranging': 10, 'Ranging->Ranging': 26, 'Ranging->Trending': 4 },
+    confusion: {
+      'Trending->Trending': 30,
+      'Trending->Ranging': 10,
+      'Ranging->Ranging': 26,
+      'Ranging->Trending': 4,
+    },
   }),
   miVersion(),
   miVersion({
@@ -324,7 +368,13 @@ export function miDetectorError(p: Partial<RegimeDetectorError> = {}): RegimeDet
     errorMeasure: 0.518,
     conditions: {
       predicted: { regime: 'Trending', confidence: 0.72, atr: 0.00082 },
-      realised: { regime: 'Ranging', efficiencyRatio: 0.18, volatilityRatio: 0.92, bearishShare: 0.33, bars: 3 },
+      realised: {
+        regime: 'Ranging',
+        efficiencyRatio: 0.18,
+        volatilityRatio: 0.92,
+        bearishShare: 0.33,
+        bars: 3,
+      },
       horizonBars: 3,
     },
     recordCount: 4,
@@ -351,7 +401,11 @@ export const miDetectorErrors = (): RegimeDetectorError[] => [
     realised: null,
     isError: false,
     errorMeasure: null,
-    conditions: { predicted: { regime: 'Trending', confidence: 0.6 }, unscorableReason: 'fewer than 3 bars in the horizon', horizonBars: 3 },
+    conditions: {
+      predicted: { regime: 'Trending', confidence: 0.6 },
+      unscorableReason: 'fewer than 3 bars in the horizon',
+      horizonBars: 3,
+    },
     recordCount: 1,
   }),
 ];
@@ -377,7 +431,8 @@ export function miDecline(p: Partial<RegimeDeclineFlag> = {}): RegimeDeclineFlag
     evidence: {
       attribution: {
         diagnosis: 'DetectorError',
-        reason: 'The detector’s error rate rose by 24 pp while correctly-labelled trades held their mean R.',
+        reason:
+          'The detector’s error rate rose by 24 pp while correctly-labelled trades held their mean R.',
         baselineTrades: 64,
         declineTrades: 31,
         baselineMeanR: 0.41,
@@ -393,7 +448,11 @@ export function miDecline(p: Partial<RegimeDeclineFlag> = {}): RegimeDeclineFlag
         declineWrongMeanR: -0.48,
       },
       thresholds: { materialDeclineR: 0.25, materialErrorRateRise: 0.15, minTradesPerSide: 10 },
-      windows: { baselineFrom: '2026-08-24T00:00:00Z', declineFrom: '2026-11-22T00:00:00Z', declineTo: T(22, 0) },
+      windows: {
+        baselineFrom: '2026-08-24T00:00:00Z',
+        declineFrom: '2026-11-22T00:00:00Z',
+        declineTo: T(22, 0),
+      },
       unlabelledTrades: 2,
       unscorableTrades: 5,
       rUnit: 'gross price move in multiples of the initial stop distance (no costs)',
@@ -410,18 +469,65 @@ export function miDecline(p: Partial<RegimeDeclineFlag> = {}): RegimeDeclineFlag
 
 export const miDeclines = (): RegimeDeclineFlag[] => [
   miDecline(),
-  miDecline({ id: 4, strategyId: 43, strategyName: null, strategySymbol: null, strategyNameState: 'withheld', diagnosis: 'StrategyFailure', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
-  miDecline({ id: 5, strategyId: 44, strategyName: 'GBPUSD mean reversion', strategySymbol: 'GBPUSD', diagnosis: 'Both', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
-  miDecline({ id: 6, strategyId: 45, strategyName: null, strategySymbol: null, strategyNameState: 'notFound', diagnosis: 'Indeterminate', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null, baselineErrorRate: null, declineErrorRate: null }),
-  miDecline({ id: 7, strategyId: 46, strategyName: 'USDJPY trend', strategySymbol: 'USDJPY', diagnosis: 'NoDecline', coincidesWithVersionChange: false, versionBefore: null, versionAfter: null, versionChangedAtUtc: null }),
+  miDecline({
+    id: 4,
+    strategyId: 43,
+    strategyName: null,
+    strategySymbol: null,
+    strategyNameState: 'withheld',
+    diagnosis: 'StrategyFailure',
+    coincidesWithVersionChange: false,
+    versionBefore: null,
+    versionAfter: null,
+    versionChangedAtUtc: null,
+  }),
+  miDecline({
+    id: 5,
+    strategyId: 44,
+    strategyName: 'GBPUSD mean reversion',
+    strategySymbol: 'GBPUSD',
+    diagnosis: 'Both',
+    coincidesWithVersionChange: false,
+    versionBefore: null,
+    versionAfter: null,
+    versionChangedAtUtc: null,
+  }),
+  miDecline({
+    id: 6,
+    strategyId: 45,
+    strategyName: null,
+    strategySymbol: null,
+    strategyNameState: 'notFound',
+    diagnosis: 'Indeterminate',
+    coincidesWithVersionChange: false,
+    versionBefore: null,
+    versionAfter: null,
+    versionChangedAtUtc: null,
+    baselineErrorRate: null,
+    declineErrorRate: null,
+  }),
+  miDecline({
+    id: 7,
+    strategyId: 46,
+    strategyName: 'USDJPY trend',
+    strategySymbol: 'USDJPY',
+    diagnosis: 'NoDecline',
+    coincidesWithVersionChange: false,
+    versionBefore: null,
+    versionAfter: null,
+    versionChangedAtUtc: null,
+  }),
 ];
 
 // ── comparisons ──
 
-export function miComparisonResult(p: Partial<RegimeComparisonResult> = {}): RegimeComparisonResult {
+export function miComparisonResult(
+  p: Partial<RegimeComparisonResult> = {},
+): RegimeComparisonResult {
   return {
     verdict: 'AwareBetter',
-    verdictReason: 'Aware after switching beats blind by 412.50 USD; the interval excludes zero and no episode carries it.',
+    verdictReason:
+      'Aware after switching beats blind by 412.50 USD; the interval excludes zero and no episode carries it.',
     blindNet: 1820.4,
     awareNet: 2302.9,
     switchingCost: 70,
@@ -435,24 +541,122 @@ export function miComparisonResult(p: Partial<RegimeComparisonResult> = {}): Reg
     blindTaken: 180,
     awareTaken: 151,
     gatedOut: 29,
-    labelSources: { recorded: 160, 'recorded-classification': 30, 'point-in-time:Configurable/3#a1b2c3d4': 14 },
+    labelSources: {
+      recorded: 160,
+      'recorded-classification': 30,
+      'point-in-time:Configurable/3#a1b2c3d4': 14,
+    },
     episodes: [
-      { key: 'EURUSD|H1|1', symbol: 'EURUSD', timeframe: 'H1', regime: 'Trending', fromUtc: T(1), toUtc: T(5), opportunities: 40, pnlDifference: 180, switchingCost: 10, difference: 170 },
-      { key: 'EURUSD|H1|2', symbol: 'EURUSD', timeframe: 'H1', regime: 'Ranging', fromUtc: T(5), toUtc: T(9), opportunities: 38, pnlDifference: 160, switchingCost: 15, difference: 145 },
-      { key: 'EURUSD|H1|3', symbol: 'EURUSD', timeframe: 'H1', regime: 'HighVolatility', fromUtc: T(9), toUtc: T(12), opportunities: 22, pnlDifference: -40, switchingCost: 5, difference: -45 },
-      { key: 'EURUSD|H1|4', symbol: 'EURUSD', timeframe: 'H1', regime: null, fromUtc: T(12), toUtc: null, opportunities: 12, pnlDifference: 150, switchingCost: 7.5, difference: 142.5 },
+      {
+        key: 'EURUSD|H1|1',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        regime: 'Trending',
+        fromUtc: T(1),
+        toUtc: T(5),
+        opportunities: 40,
+        pnlDifference: 180,
+        switchingCost: 10,
+        difference: 170,
+      },
+      {
+        key: 'EURUSD|H1|2',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        regime: 'Ranging',
+        fromUtc: T(5),
+        toUtc: T(9),
+        opportunities: 38,
+        pnlDifference: 160,
+        switchingCost: 15,
+        difference: 145,
+      },
+      {
+        key: 'EURUSD|H1|3',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        regime: 'HighVolatility',
+        fromUtc: T(9),
+        toUtc: T(12),
+        opportunities: 22,
+        pnlDifference: -40,
+        switchingCost: 5,
+        difference: -45,
+      },
+      {
+        key: 'EURUSD|H1|4',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        regime: null,
+        fromUtc: T(12),
+        toUtc: null,
+        opportunities: 12,
+        pnlDifference: 150,
+        switchingCost: 7.5,
+        difference: 142.5,
+      },
     ],
     topEpisodeShare: 0.41,
     leaveOneOut: { min: 242.5, max: 457.5, signFlips: 0, flippingEpisode: null },
-    episodeInterval: { method: 'percentile-bootstrap over episodes', level: 0.95, n: 4, estimate: 103.1, low: 21.4, high: 188.0, includesZero: false, note: 'covers only episodes where the policies differ' },
+    episodeInterval: {
+      method: 'percentile-bootstrap over episodes',
+      level: 0.95,
+      n: 4,
+      estimate: 103.1,
+      low: 21.4,
+      high: 188.0,
+      includesZero: false,
+      note: 'covers only episodes where the policies differ',
+    },
     delaySensitivity: [
-      { delayBars: 0, awareNet: 2302.9, switchingCost: 70, awareNetAfterSwitching: 2232.9, difference: 412.5, switches: 14, taken: 151 },
-      { delayBars: 1, awareNet: 2210, switchingCost: 70, awareNetAfterSwitching: 2140, difference: 319.6, switches: 14, taken: 149 },
-      { delayBars: 2, awareNet: 2101, switchingCost: 65, awareNetAfterSwitching: 2036, difference: 215.6, switches: 13, taken: 150 },
-      { delayBars: 3, awareNet: 1990, switchingCost: 65, awareNetAfterSwitching: 1925, difference: 104.6, switches: 13, taken: 152 },
+      {
+        delayBars: 0,
+        awareNet: 2302.9,
+        switchingCost: 70,
+        awareNetAfterSwitching: 2232.9,
+        difference: 412.5,
+        switches: 14,
+        taken: 151,
+      },
+      {
+        delayBars: 1,
+        awareNet: 2210,
+        switchingCost: 70,
+        awareNetAfterSwitching: 2140,
+        difference: 319.6,
+        switches: 14,
+        taken: 149,
+      },
+      {
+        delayBars: 2,
+        awareNet: 2101,
+        switchingCost: 65,
+        awareNetAfterSwitching: 2036,
+        difference: 215.6,
+        switches: 13,
+        taken: 150,
+      },
+      {
+        delayBars: 3,
+        awareNet: 1990,
+        switchingCost: 65,
+        awareNetAfterSwitching: 1925,
+        difference: 104.6,
+        switches: 13,
+        taken: 152,
+      },
     ],
-    reversals: { switches: 14, rapidReversals: 3, shareOfSwitches: 0.214, opportunitiesInReversalWindows: 9, differenceInReversalWindows: -22.4 },
-    disclosures: ['Forced exits are hypothetical: the replay closes at the last mark before the switch.', '14 opportunities were labelled by point-in-time reclassification, not by what the strategy saw.'],
+    reversals: {
+      switches: 14,
+      rapidReversals: 3,
+      shareOfSwitches: 0.214,
+      opportunitiesInReversalWindows: 9,
+      differenceInReversalWindows: -22.4,
+    },
+    disclosures: [
+      'Forced exits are hypothetical: the replay closes at the last mark before the switch.',
+      '14 opportunities were labelled by point-in-time reclassification, not by what the strategy saw.',
+    ],
     blindPolicyHash: 'sha256:1f3e9a77c0d4b25e8a61',
     awarePolicyHash: 'sha256:7c2d1b9e4f0a33c1d8e2',
     inputsDigest: 'sha256:a0b1c2d3e4f5a6b7c8d9',
@@ -503,7 +707,12 @@ export function miComparison(p: Partial<RegimeComparison> = {}): RegimeCompariso
     inputsDigest: 'sha256:a0b1c2d3e4f5a6b7c8d9',
     result: {
       engine: 'smx-regime-compare/1',
-      frozenPolicy: { allowed: { s42: ['Trending', 'Breakout'] }, recognitionDelayBars: 0, mode: 'EntryGate', unknownAllows: false },
+      frozenPolicy: {
+        allowed: { s42: ['Trending', 'Breakout'] },
+        recognitionDelayBars: 0,
+        mode: 'EntryGate',
+        unknownAllows: false,
+      },
       result: miComparisonResult(),
     },
     error: null,
@@ -517,26 +726,58 @@ export function miComparison(p: Partial<RegimeComparison> = {}): RegimeCompariso
     strategyName: 'EURUSD breakout',
     strategySymbol: 'EURUSD',
     strategyNameState: 'named',
-    members: [{ key: 's42', strategyId: 42, name: 'EURUSD breakout', symbol: 'EURUSD', state: 'named' }],
+    members: [
+      { key: 's42', strategyId: 42, name: 'EURUSD breakout', symbol: 'EURUSD', state: 'named' },
+    ],
     asOfUtc: null,
     ...p,
   };
 }
 
 /** A list row: `result` and `members` are always null in the list. */
-export const miComparisonRow = (p: Partial<RegimeComparison> = {}) => miComparison({ result: null, members: null, ...p });
+export const miComparisonRow = (p: Partial<RegimeComparison> = {}) =>
+  miComparison({ result: null, members: null, ...p });
 
 export const miComparisonQueued = () =>
-  miComparisonRow({ id: 5, status: 'Queued', verdict: null, awareNet: null, blindNet: null, switchingCost: null, switches: null, episodes: null, completedAtUtc: null, startedAtUtc: null, currency: null, requestedAtUtc: T(22, 14) });
+  miComparisonRow({
+    id: 5,
+    status: 'Queued',
+    verdict: null,
+    awareNet: null,
+    blindNet: null,
+    switchingCost: null,
+    switches: null,
+    episodes: null,
+    completedAtUtc: null,
+    startedAtUtc: null,
+    currency: null,
+    requestedAtUtc: T(22, 14),
+  });
 export const miComparisonRunning = () =>
-  miComparisonRow({ id: 6, status: 'Running', verdict: null, awareNet: null, blindNet: null, switchingCost: null, switches: null, episodes: null, completedAtUtc: null, currency: null });
+  miComparisonRow({
+    id: 6,
+    status: 'Running',
+    verdict: null,
+    awareNet: null,
+    blindNet: null,
+    switchingCost: null,
+    switches: null,
+    episodes: null,
+    completedAtUtc: null,
+    currency: null,
+  });
 export const miComparisonFailed = () =>
   miComparisonRow({
     id: 8,
     tradingAccountId: null,
     portfolioBacktestRunId: 31,
     currency: null,
-    policy: { portfolioBacktestRunId: 31, fromUtc: T(1, 0), toUtc: T(21, 0), mode: 'GateAndFlatten' },
+    policy: {
+      portfolioBacktestRunId: 31,
+      fromUtc: T(1, 0),
+      toUtc: T(21, 0),
+      mode: 'GateAndFlatten',
+    },
     status: 'Failed',
     verdict: null,
     awareNet: null,
@@ -579,4 +820,9 @@ export const miComparisonEpisodeDependent = () =>
     },
   });
 
-export const miComparisons = () => [miComparisonQueued(), miComparisonRunning(), miComparisonRow(), miComparisonFailed()];
+export const miComparisons = () => [
+  miComparisonQueued(),
+  miComparisonRunning(),
+  miComparisonRow(),
+  miComparisonFailed(),
+];

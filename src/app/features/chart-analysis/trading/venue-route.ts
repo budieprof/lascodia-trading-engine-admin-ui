@@ -34,9 +34,16 @@ export interface RouteInput {
 export function routeStateOf(i: RouteInput): RouteState {
   if (!i.exchangeTraded) return { kind: 'mt5' };
   if (!i.hasAccount)
-    return { kind: 'none', reason: 'choose an account to see where its orders would route', route: null };
+    return {
+      kind: 'none',
+      reason: 'choose an account to see where its orders would route',
+      route: null,
+    };
   if (!i.permitted)
-    return { kind: 'unknown', reason: 'asking where an order routes needs the accounts.read permission' };
+    return {
+      kind: 'unknown',
+      reason: 'asking where an order routes needs the accounts.read permission',
+    };
   if (i.error !== null) return { kind: 'unknown', reason: `the engine did not answer: ${i.error}` };
   if (!i.answer) return { kind: 'resolving' };
   const a = i.answer;

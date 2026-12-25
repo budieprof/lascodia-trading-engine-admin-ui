@@ -191,8 +191,7 @@ interface FeedForm {
               @for (f of feeds(); track f.feedId) {
                 <tr>
                   <td>
-                    <code>{{ f.feedId }}</code
-                    ><span class="sub">{{ f.displayName }}</span>
+                    <code>{{ f.feedId }}</code><span class="sub">{{ f.displayName }}</span>
                   </td>
                   <td class="small">{{ f.serverName ?? '—' }}</td>
                   <td>

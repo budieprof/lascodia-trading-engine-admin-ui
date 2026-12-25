@@ -406,7 +406,15 @@ it('multiplies only opted-in label opacity without changing hits, geometry or su
       text(...args);
     };
     const hits: HitRegion[] = [];
-    paintDrawings(ctx.asCtx(), proj(), set({labels: [lbl({renderOpacity, tooltip:'first'}), lbl({id:2,x:7,tooltip:'second'})]}), bars, hits);
+    paintDrawings(
+      ctx.asCtx(),
+      proj(),
+      set({
+        labels: [lbl({ renderOpacity, tooltip: 'first' }), lbl({ id: 2, x: 7, tooltip: 'second' })],
+      }),
+      bars,
+      hits,
+    );
     expect(ctx.globalAlpha).toBe(0.8);
     return { hits, ops: ctx.ops, alphas };
   };

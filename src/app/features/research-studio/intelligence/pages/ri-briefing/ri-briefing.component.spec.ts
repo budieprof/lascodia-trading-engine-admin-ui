@@ -95,7 +95,9 @@ describe('RiBriefingPageComponent', () => {
     const queueLinks = [...el.querySelectorAll('[data-testid="ri-briefing-loop"] a')].map((a) =>
       a.getAttribute('href'),
     );
-    expect(queueLinks.some((h) => h?.startsWith('/research-studio/intelligence/investigations/'))).toBe(true);
+    expect(
+      queueLinks.some((h) => h?.startsWith('/research-studio/intelligence/investigations/')),
+    ).toBe(true);
     expect(q('ri-briefing-loop')!.textContent).toContain('UTC');
     expect(q('ri-briefing-row-14')).not.toBeNull();
   });

@@ -75,7 +75,9 @@ export function verdictState(v: string | null | undefined): RkState {
 }
 
 /** A requirement or check: met / open (not yet met) / external (outside the console's reach, e.g. needs a real user). */
-export function requirementState(v: 'met' | 'open' | 'external' | string | null | undefined): RkState {
+export function requirementState(
+  v: 'met' | 'open' | 'external' | string | null | undefined,
+): RkState {
   switch ((v ?? '').toLowerCase()) {
     case 'met':
     case 'true':
@@ -84,7 +86,11 @@ export function requirementState(v: 'met' | 'open' | 'external' | string | null 
     case 'false':
       return { tone: 'warn', label: 'Open' };
     case 'external':
-      return { tone: 'external', label: 'External', hint: 'Depends on something outside the engine.' };
+      return {
+        tone: 'external',
+        label: 'External',
+        hint: 'Depends on something outside the engine.',
+      };
     case 'triggered':
       return { tone: 'bad', label: 'Triggered' };
     default:
@@ -177,11 +183,19 @@ export function progressState(v: string | null | undefined): RkState {
 }
 
 /** A capability switch (kit v3): on → ok "On", off → off "Switched off" (an operator's choice, never an error). */
-export function switchState(on: boolean | null | undefined, onLabel = 'On', offLabel = 'Switched off'): RkState {
+export function switchState(
+  on: boolean | null | undefined,
+  onLabel = 'On',
+  offLabel = 'Switched off',
+): RkState {
   if (on === null || on === undefined) return { tone: 'neutral', label: 'Unknown' };
   return on
     ? { tone: 'ok', label: onLabel }
-    : { tone: 'off', label: offLabel, hint: 'Switched off by an operator — nothing runs until it is switched on.' };
+    : {
+        tone: 'off',
+        label: offLabel,
+        hint: 'Switched off by an operator — nothing runs until it is switched on.',
+      };
 }
 
 /** "RejectedInScope" → "Rejected in scope"; "FeedUnavailable" → "Feed unavailable". */

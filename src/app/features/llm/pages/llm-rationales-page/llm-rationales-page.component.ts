@@ -51,7 +51,12 @@ import {
         title="Lifecycle Rationales"
         subtitle="Why did the engine do that? 2–3 sentence LLM-authored explanations attached to every persisted lifecycle event."
       >
-        <select class="window-select" aria-label="Time window" [(ngModel)]="windowHours" (change)="onWindowChange()">
+        <select
+          class="window-select"
+          aria-label="Time window"
+          [(ngModel)]="windowHours"
+          (change)="onWindowChange()"
+        >
           <option [ngValue]="24">Last 24h</option>
           <option [ngValue]="168">Last 7d</option>
           <option [ngValue]="720">Last 30d</option>

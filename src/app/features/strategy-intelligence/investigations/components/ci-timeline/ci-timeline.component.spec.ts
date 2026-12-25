@@ -68,7 +68,12 @@ describe('CiTimelineComponent (SX-6 stitched timeline)', () => {
       ciTimeline({
         entries: base.entries.map((e) =>
           e.area === 'market'
-            ? { ...e, kind: 'regime.decline', ref: 'regime-decline-flag:7', summary: 'Decline flag: DetectorError' }
+            ? {
+                ...e,
+                kind: 'regime.decline',
+                ref: 'regime-decline-flag:7',
+                summary: 'Decline flag: DetectorError',
+              }
             : e,
         ),
       }),
@@ -116,7 +121,9 @@ describe('CiTimelineComponent (SX-6 stitched timeline)', () => {
       'timeline',
       ciTimeline({
         entries: base.entries.map((e) =>
-          e.area === 'execution' ? { ...e, ref: 'execution-route:12', summary: 'Routed to research' } : e,
+          e.area === 'execution'
+            ? { ...e, ref: 'execution-route:12', summary: 'Routed to research' }
+            : e,
         ),
       }),
     );

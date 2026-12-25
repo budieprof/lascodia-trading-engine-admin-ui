@@ -444,8 +444,9 @@ const EMPTY: ConnectionsData = {
                       >
                     </td>
                     <td class="small">
-                      <code>{{ r.account.adapterKind }}</code
-                      ><span class="sub">{{ r.account.venue }}</span>
+                      <code>{{ r.account.adapterKind }}</code><span class="sub">{{
+                        r.account.venue
+                      }}</span>
                     </td>
                     <td>
                       <span

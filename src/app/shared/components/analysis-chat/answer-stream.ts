@@ -38,7 +38,8 @@ export function reduceAnswerDraft(
   const q = ev.questionTurnId ?? null;
   // Another question (or another request of it, whose seq restarts at 1): start over.
   const same = draft !== null && draft.questionTurnId === q && ev.seq > draft.seq;
-  const sameQuestionNewRequest = draft !== null && draft.questionTurnId === q && ev.seq <= draft.seq;
+  const sameQuestionNewRequest =
+    draft !== null && draft.questionTurnId === q && ev.seq <= draft.seq;
   if (sameQuestionNewRequest && ev.seq !== 1) return draft; // a stale or repeated push
   const base: AnswerDraft = same ? draft : { questionTurnId: q, seq: 0, text: '', final: false };
   if (ev.reset) return null;

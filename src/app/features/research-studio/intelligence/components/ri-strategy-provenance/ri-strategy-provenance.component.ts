@@ -144,9 +144,7 @@ const NO_PROVENANCE =
               @let h = $any(lookup()).handoff;
               <div data-testid="ri-provenance-handoff">
                 <div class="head">
-                  <a
-                    [routerLink]="intel + '/deployment'"
-                    [queryParams]="{ handoff: h.id }"
+                  <a [routerLink]="intel + '/deployment'" [queryParams]="{ handoff: h.id }"
                     >Handoff #{{ h.id }}</a
                   >
                   <rk-chip [state]="handoffState(h.status)" size="sm" />
@@ -206,12 +204,20 @@ const NO_PROVENANCE =
                             <div class="sub">of {{ a.minTrades }} needed</div>
                           </td>
                           <td class="num">
-                            {{ a.observedNetRPerTrade === null ? 'not enough trades' : r(a.observedNetRPerTrade) }}
+                            {{
+                              a.observedNetRPerTrade === null
+                                ? 'not enough trades'
+                                : r(a.observedNetRPerTrade)
+                            }}
                           </td>
                           <td class="num">[{{ r(a.predictionLow) }}, {{ r(a.predictionHigh) }}]</td>
                           <td class="num">
                             {{ r(a.observedMaxDrawdownR) }} /
-                            {{ a.predictionMaxDrawdownR === null ? 'not predicted' : r(a.predictionMaxDrawdownR) }}
+                            {{
+                              a.predictionMaxDrawdownR === null
+                                ? 'not predicted'
+                                : r(a.predictionMaxDrawdownR)
+                            }}
                           </td>
                           <td><rk-chip [state]="verdictState(a.verdict)" size="sm" /></td>
                           <td>

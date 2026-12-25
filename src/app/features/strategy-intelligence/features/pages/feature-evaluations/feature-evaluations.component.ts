@@ -217,10 +217,19 @@ interface EvaluationRow {
         </form>
 
         @if (tally(); as t) {
-          <ul class="tally" aria-label="Evaluations by status (engine totals over the whole filter)" data-testid="fc-evs-tally">
+          <ul
+            class="tally"
+            aria-label="Evaluations by status (engine totals over the whole filter)"
+            data-testid="fc-evs-tally"
+          >
             @for (x of t; track x.status) {
               <li [attr.data-testid]="'fc-evs-tally-' + x.status">
-                <button type="button" class="btn btn-sm" [attr.aria-pressed]="status === x.status" (click)="pick(x.status)">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [attr.aria-pressed]="status === x.status"
+                  (click)="pick(x.status)"
+                >
                   {{ x.status }}
                 </button>
                 <b>{{ num(x.count) }}</b>
@@ -237,7 +246,9 @@ interface EvaluationRow {
         }
 
         @if (state().status === 'loading') {
-          <div class="sk"><rk-skeleton shape="table" [count]="6" label="Loading evaluations…" /></div>
+          <div class="sk"
+            ><rk-skeleton shape="table" [count]="6" label="Loading evaluations…"
+          /></div>
         } @else if (state().status !== 'ready') {
           <div class="sk">
             <rk-state
@@ -308,7 +319,9 @@ interface EvaluationRow {
                         [routerLink]="['/research-studio', r.e.researchStudyId]"
                         [queryParams]="{ tab: 'history', revision: r.e.researchStudyRevisionId }"
                         [attr.data-testid]="'fc-evs-revision-' + r.e.id"
-                        >Study #{{ r.e.researchStudyId }} · revision #{{ r.e.researchStudyRevisionId }}</a
+                        >Study #{{ r.e.researchStudyId }} · revision #{{
+                          r.e.researchStudyRevisionId
+                        }}</a
                       >
                     </td>
                     <td>{{ r.e.symbol }} {{ r.e.timeframe }}</td>
@@ -325,7 +338,12 @@ interface EvaluationRow {
             </table>
           </div>
           <div class="pager">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span data-testid="fc-evs-total"
@@ -382,7 +400,10 @@ export class FeatureEvaluationsPageComponent implements OnInit {
   readonly tally = computed(() => {
     const t = this.state().data?.totals;
     if (!t?.byStatus) return null;
-    return FEATURE_EVALUATION_STATUSES.map((status) => ({ status, count: t.byStatus[status] ?? 0 }));
+    return FEATURE_EVALUATION_STATUSES.map((status) => ({
+      status,
+      count: t.byStatus[status] ?? 0,
+    }));
   });
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
   /** The engine's own count (status read), never derived from the rows. */
@@ -390,12 +411,29 @@ export class FeatureEvaluationsPageComponent implements OnInit {
     const out: RkFact[] = [];
     const t = this.state().data?.totals;
     if (t?.byVerdict) {
-      out.push({ label: 'Adds value', value: num(t.byVerdict['AddsValue'] ?? 0), aside: 'engine total, this filter' });
-      out.push({ label: 'Forecast only', value: num(t.byVerdict['ForecastOnly'] ?? 0), aside: 'engine total, this filter' });
-      out.push({ label: 'No incremental value', value: num(t.byVerdict['NoIncrementalValue'] ?? 0), aside: 'engine total, this filter' });
+      out.push({
+        label: 'Adds value',
+        value: num(t.byVerdict['AddsValue'] ?? 0),
+        aside: 'engine total, this filter',
+      });
+      out.push({
+        label: 'Forecast only',
+        value: num(t.byVerdict['ForecastOnly'] ?? 0),
+        aside: 'engine total, this filter',
+      });
+      out.push({
+        label: 'No incremental value',
+        value: num(t.byVerdict['NoIncrementalValue'] ?? 0),
+        aside: 'engine total, this filter',
+      });
     }
     const s = this.statusStore?.status();
-    if (s) out.push({ label: 'Queued or running', value: num(s.evaluationsQueued), aside: 'engine count' });
+    if (s)
+      out.push({
+        label: 'Queued or running',
+        value: num(s.evaluationsQueued),
+        aside: 'engine count',
+      });
     return out;
   });
 

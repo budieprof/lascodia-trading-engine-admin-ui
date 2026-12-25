@@ -337,9 +337,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             @if (watches().length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Watches table">
                 <table class="rk-table" data-testid="ri-programme-watches">
-                  <caption class="sr-only">
-                    Event watches of this programme
-                  </caption>
+                  <caption class="sr-only"> Event watches of this programme </caption>
                   <thead>
                     <tr>
                       <th scope="col">Trigger</th>
@@ -447,9 +445,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
           @if (investigationsState().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Investigations table">
               <table class="rk-table" data-testid="ri-programme-investigations">
-                <caption class="sr-only">
-                  Investigations of this programme
-                </caption>
+                <caption class="sr-only"> Investigations of this programme </caption>
                 <thead>
                   <tr>
                     <th scope="col">Investigation</th>
@@ -547,9 +543,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
           @if (questionsState().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Questions table">
               <table class="rk-table" data-testid="ri-programme-questions">
-                <caption class="sr-only">
-                  Questions of this programme
-                </caption>
+                <caption class="sr-only"> Questions of this programme </caption>
                 <thead>
                   <tr>
                     <th scope="col">Question</th>
@@ -620,9 +614,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 aria-label="Detected triggers table"
               >
                 <table class="rk-table" data-testid="ri-programme-trigger-rows">
-                  <caption class="sr-only">
-                    Triggers detected for this programme
-                  </caption>
+                  <caption class="sr-only"> Triggers detected for this programme </caption>
                   <thead>
                     <tr>
                       <th scope="col">Detected (UTC)</th>
@@ -694,9 +686,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             @if (mandatesState().data?.data?.length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Mandates table">
                 <table class="rk-table" data-testid="ri-programme-mandates">
-                  <caption class="sr-only">
-                    Mandates of this programme
-                  </caption>
+                  <caption class="sr-only"> Mandates of this programme </caption>
                   <thead>
                     <tr>
                       <th scope="col">Mandate</th>

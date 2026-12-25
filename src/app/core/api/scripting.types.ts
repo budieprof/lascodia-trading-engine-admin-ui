@@ -233,12 +233,7 @@ export interface ScriptCompileResult {
 // ── §3 Run / preview — POST scripting/run ─────────────────────────────────
 
 export type ScriptChartType =
-  | 'standard'
-  | 'heikinashi'
-  | 'renko'
-  | 'linebreak'
-  | 'kagi'
-  | 'pointfigure';
+  'standard' | 'heikinashi' | 'renko' | 'linebreak' | 'kagi' | 'pointfigure';
 
 export interface ScriptRunRequest {
   source?: string;
@@ -981,15 +976,7 @@ export interface ScriptAssistResult {
 /** §2f one line of the "Port from TradingView" checklist. */
 export interface ScriptPortCheck {
   id:
-    | 'version'
-    | 'compile'
-    | 'kind'
-    | 'size'
-    | 'margin'
-    | 'stops'
-    | 'lookahead'
-    | 'repaint'
-    | string;
+    'version' | 'compile' | 'kind' | 'size' | 'margin' | 'stops' | 'lookahead' | 'repaint' | string;
   status: 'ok' | 'check' | 'problem';
   title: string;
   detail: string;

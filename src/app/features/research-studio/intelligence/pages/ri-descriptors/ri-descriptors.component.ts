@@ -201,7 +201,10 @@ const SEARCH_DEBOUNCE_MS = 400;
             title="Run the descriptor backfill"
             summary="Describes every source not described yet (or changed since). The worker would do this on its next poll anyway."
             [changes]="['New descriptor versions for sources not described yet or changed since']"
-            [unchanged]="['Existing versions are never edited', 'Unchanged sources are skipped by their digest']"
+            [unchanged]="[
+              'Existing versions are never edited',
+              'Unchanged sources are skipped by their digest',
+            ]"
             undo="Nothing to undo: it is idempotent."
             confirmLabel="Run backfill"
             [busy]="busy()"
@@ -226,7 +229,12 @@ const SEARCH_DEBOUNCE_MS = 400;
               n.tone === 'ok' ? '●' : n.tone === 'bad' ? '■' : '▲'
             }}</span>
             <span>{{ n.text }}</span>
-            <button type="button" class="btn btn-sm" (click)="notice.set(null)" aria-label="Dismiss message">
+            <button
+              type="button"
+              class="btn btn-sm"
+              (click)="notice.set(null)"
+              aria-label="Dismiss message"
+            >
               ×
             </button>
           </p>
@@ -250,7 +258,12 @@ const SEARCH_DEBOUNCE_MS = 400;
         hint="What each executed experiment decided, on what population, with what information, against what comparator, measuring what outcome."
         [flush]="rows().length > 0"
       >
-        <form rkToolbar class="tools" (submit)="$event.preventDefault(); apply()" aria-label="Filter descriptors">
+        <form
+          rkToolbar
+          class="tools"
+          (submit)="$event.preventDefault(); apply()"
+          aria-label="Filter descriptors"
+        >
           <label>
             Source
             <select
@@ -303,7 +316,9 @@ const SEARCH_DEBOUNCE_MS = 400;
             />
             Current versions only
           </label>
-          <button type="submit" class="btn btn-sm" data-testid="ri-descriptors-apply">Filter</button>
+          <button type="submit" class="btn btn-sm" data-testid="ri-descriptors-apply"
+            >Filter</button
+          >
         </form>
 
         @if (state().status === 'loading') {
@@ -320,11 +335,14 @@ const SEARCH_DEBOUNCE_MS = 400;
         }
         @if (state().data; as p) {
           @if (rows().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Experiment descriptors table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Experiment descriptors table"
+            >
               <table class="rk-table" data-testid="ri-descriptors-table">
-                <caption class="sr-only">
-                  Experiment descriptors
-                </caption>
+                <caption class="sr-only"> Experiment descriptors </caption>
                 <thead>
                   <tr>
                     <th scope="col">Descriptor</th>
@@ -347,7 +365,9 @@ const SEARCH_DEBOUNCE_MS = 400;
                     <tr [attr.data-testid]="'ri-descriptors-row-' + d.id">
                       <th scope="row" class="nowrap">
                         <a [routerLink]="[intel, 'descriptors', d.id]">#{{ d.id }}</a>
-                        <span class="sub">v{{ d.version }}{{ d.isCurrent ? ' · current' : ' · superseded' }}</span>
+                        <span class="sub"
+                          >v{{ d.version }}{{ d.isCurrent ? ' · current' : ' · superseded' }}</span
+                        >
                         @if (d.sealedForEvaluation) {
                           <span data-testid="ri-sealed-badge"
                             ><rk-chip tone="hidden" label="Sealed" size="sm" [hint]="sealedBadge"
@@ -392,7 +412,10 @@ const SEARCH_DEBOUNCE_MS = 400;
                       </td>
                       <td>
                         <span class="facts">
-                          <span>{{ d.knownFacts }} known of {{ d.knownFacts + d.unknownFacts }} · {{ d.unknownFacts }} unknown</span>
+                          <span
+                            >{{ d.knownFacts }} known of {{ d.knownFacts + d.unknownFacts }} ·
+                            {{ d.unknownFacts }} unknown</span
+                          >
                           <span class="bar" aria-hidden="true"
                             ><span [style.width.%]="knownPct(d)"></span
                           ></span>
@@ -420,7 +443,9 @@ const SEARCH_DEBOUNCE_MS = 400;
                               class="btn btn-sm"
                               [routerLink]="[intel, 'sealing']"
                               [queryParams]="{ kind: 'descriptor', id: d.id }"
-                              [attr.aria-label]="'Seal descriptor ' + d.id + ' (opens Evaluation sealing)'"
+                              [attr.aria-label]="
+                                'Seal descriptor ' + d.id + ' (opens Evaluation sealing)'
+                              "
                               >Seal…</a
                             >
                           }
@@ -433,7 +458,8 @@ const SEARCH_DEBOUNCE_MS = 400;
             </div>
             <nav class="pager" aria-label="Descriptor pages">
               <span class="count" data-testid="ri-descriptors-total"
-                >Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} descriptors</span
+                >Page {{ page() }} of {{ pages(p) }} ·
+                {{ p.pager.totalItemCount }} descriptors</span
               >
               <button
                 type="button"
@@ -502,7 +528,9 @@ export class RiDescriptorsPageComponent implements OnInit {
       {
         label: 'Descriptors',
         value: this.total(),
-        caption: this.currentOnly() ? 'current versions, as counted by the engine' : 'every version, as counted by the engine',
+        caption: this.currentOnly()
+          ? 'current versions, as counted by the engine'
+          : 'every version, as counted by the engine',
       },
       {
         label: 'Page',
@@ -520,7 +548,8 @@ export class RiDescriptorsPageComponent implements OnInit {
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParams;
     const status = readStr(qp, 'status');
-    if (status && (DESCRIPTOR_STATUSES as readonly string[]).includes(status)) this.status.set(status);
+    if (status && (DESCRIPTOR_STATUSES as readonly string[]).includes(status))
+      this.status.set(status);
     const source = readStr(qp, 'sourceKind');
     if (source && (DESCRIPTOR_SOURCE_KINDS as readonly string[]).includes(source))
       this.sourceKind.set(source);
@@ -635,7 +664,10 @@ export class RiDescriptorsPageComponent implements OnInit {
         },
         error: (e: unknown) => {
           this.loading.set(false);
-          const s = failureState<PagedData<ResearchDescriptorSummary>>(e, 'The descriptors could not be read.');
+          const s = failureState<PagedData<ResearchDescriptorSummary>>(
+            e,
+            'The descriptors could not be read.',
+          );
           if (quiet && this.state().data) {
             this.refreshError.set(s.message);
             return;
@@ -664,7 +696,10 @@ export class RiDescriptorsPageComponent implements OnInit {
       },
       error: (e: unknown) => {
         this.busy.set(false);
-        this.notice.set({ tone: 'bad', text: writeFailure(e, 'The backfill was refused.').message });
+        this.notice.set({
+          tone: 'bad',
+          text: writeFailure(e, 'The backfill was refused.').message,
+        });
       },
     });
   }

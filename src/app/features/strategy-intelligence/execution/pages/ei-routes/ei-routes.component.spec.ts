@@ -29,9 +29,19 @@ describe('EiRoutesPageComponent', () => {
 
   it('lists routes with every research link; says hidden routes are not listed', async () => {
     s = setupPi(EiRoutesPageComponent, { permissions: ['smx.read', 'intel.read'] });
-    s.http
-      .expectOne(isList)
-      .flush(ok(paged([eiRoute(), eiRoute({ id: 12, state: 'Stopped', stopRecordId: 31, stoppedAtUtc: '2026-12-21T09:00:00Z' })])));
+    s.http.expectOne(isList).flush(
+      ok(
+        paged([
+          eiRoute(),
+          eiRoute({
+            id: 12,
+            state: 'Stopped',
+            stopRecordId: 31,
+            stoppedAtUtc: '2026-12-21T09:00:00Z',
+          }),
+        ]),
+      ),
+    );
     await s.render();
     const row = s.q('ei-rt-row-11')!;
     expect(row.textContent).toContain('Question #141');
@@ -44,7 +54,9 @@ describe('EiRoutesPageComponent', () => {
     expect(hrefs).toContain('/strategy-intelligence/execution/divergences/58');
     const stopped = s.q('ei-rt-row-12')!;
     expect(stopped.textContent).toContain('Stopped');
-    expect(stopped.querySelector('a[href="/research-studio/intelligence/stops/31"]')).not.toBeNull();
+    expect(
+      stopped.querySelector('a[href="/research-studio/intelligence/stops/31"]'),
+    ).not.toBeNull();
     expect(s.el.textContent).toContain('hidden from you are not listed');
   });
 
@@ -87,7 +99,9 @@ describe('EiRoutesPageComponent', () => {
     await s.render();
     const state = s.q('ei-rt-detail-state')!;
     expect(state.textContent).toContain('Hidden from you or does not exist');
-    expect([...state.querySelectorAll('button')].some((b) => b.textContent?.includes('Retry'))).toBe(false);
+    expect(
+      [...state.querySelectorAll('button')].some((b) => b.textContent?.includes('Retry')),
+    ).toBe(false);
   });
 
   it('the venue control is the engine filter; the state chips are the engine totals', async () => {

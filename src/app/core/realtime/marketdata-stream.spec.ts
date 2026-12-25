@@ -233,7 +233,9 @@ describe('MarketDataStreamCore', () => {
     h.conns[0].answer = {
       ok: false,
       denied: ['broker-dom'],
-      deniedReasons: { 'broker-dom': "Your organisation is not entitled to the 'broker-dom' feed." },
+      deniedReasons: {
+        'broker-dom': "Your organisation is not entitled to the 'broker-dom' feed.",
+      },
       subscribed: [],
     };
     h.core.watch({ symbol: 'GBPUSD', kinds: ['book'] });
@@ -251,8 +253,16 @@ describe('MarketDataStreamCore', () => {
     h.core.watch({ symbol: 'GBPUSD', sources: ['src'], kinds: ['book'] });
     await flush();
     const c = h.conns[0];
-    c.push({ symbol: 'EURUSD', sourceId: 'src', book: [{ t: 1, k: 'S', b: [[1.1, 5]], a: [[1.1002, 3]] }] });
-    c.push({ symbol: 'GBPUSD', sourceId: 'src', book: [{ t: 1, k: 'S', b: [[1.3, 5]], a: [[1.3002, 3]] }] });
+    c.push({
+      symbol: 'EURUSD',
+      sourceId: 'src',
+      book: [{ t: 1, k: 'S', b: [[1.1, 5]], a: [[1.1002, 3]] }],
+    });
+    c.push({
+      symbol: 'GBPUSD',
+      sourceId: 'src',
+      book: [{ t: 1, k: 'S', b: [[1.3, 5]], a: [[1.3002, 3]] }],
+    });
     const resets: boolean[] = [];
     h.core.onBook('EURUSD', (_s, _e, reset) => resets.push(reset));
     expect(h.core.stream('EURUSD', 'src')!.book.known).toBe(true);
@@ -269,7 +279,10 @@ describe('MarketDataStreamCore', () => {
     expect(resets).toEqual([true]);
     const st = h.core.status('EURUSD')!;
     expect(st.denied).toContain('broker-dom');
-    expect(st.revoked).toEqual({ feeds: ['broker-dom'], message: "The licence for 'broker-dom' ended." });
+    expect(st.revoked).toEqual({
+      feeds: ['broker-dom'],
+      message: "The licence for 'broker-dom' ended.",
+    });
     expect(st.notEntitled).toBe("The licence for 'broker-dom' ended.");
     expect(st.subscribed).toEqual(['src:ticks']);
     expect(h.core.status('GBPUSD')!.revoked).toBeNull();
@@ -279,7 +292,11 @@ describe('MarketDataStreamCore', () => {
     expect(c.calls.filter((x) => x.method === 'Subscribe')).toHaveLength(2);
 
     // The last kind of a source ended: the source is forgotten.
-    c.handlers.get('mdRevoked')!({ feeds: ['broker-ticks'], subscriptions: ['EURUSD|src|ticks'], message: '' });
+    c.handlers.get('mdRevoked')!({
+      feeds: ['broker-ticks'],
+      subscriptions: ['EURUSD|src|ticks'],
+      message: '',
+    });
     expect(h.core.stream('EURUSD', 'src')).toBeNull();
     expect(h.core.status('EURUSD')!.notEntitled).toBe("The licence for 'broker-dom' ended.");
   });
@@ -301,7 +318,10 @@ describe('MarketDataStreamCore — consolidated pseudo-source (multibook)', () =
     h.core.watch({ symbol: 'EURUSD', sources: ['mt5-a'], kinds: ['book'] });
     await flush();
     // Still "all" (the null watcher) — the named source adds nothing.
-    expect(h.conns[0].calls.filter((c) => c.method === 'Subscribe').at(-1)!.args[1]).toEqual(['*', 'consolidated']);
+    expect(h.conns[0].calls.filter((c) => c.method === 'Subscribe').at(-1)!.args[1]).toEqual([
+      '*',
+      'consolidated',
+    ]);
   });
 
   it('keeps the latest consolidated view on the consolidated stream and folds its book like any source', async () => {
@@ -309,11 +329,25 @@ describe('MarketDataStreamCore — consolidated pseudo-source (multibook)', () =
     h.core.watch({ symbol: 'EURUSD', sources: ['consolidated'], kinds: ['book'] });
     await flush();
     const view = {
-      t: 1, point: 0.00001, sizeUnit: 'base', b: [], a: [], bestBid: 1.1, bestAsk: 1.1001, bestBidSources: ['x'],
-      bestAskSources: ['x'], crossed: false, locked: false, crosses: [], medianMid: 1.10005, midRange: null, sources: [],
+      t: 1,
+      point: 0.00001,
+      sizeUnit: 'base',
+      b: [],
+      a: [],
+      bestBid: 1.1,
+      bestAsk: 1.1001,
+      bestBidSources: ['x'],
+      bestAskSources: ['x'],
+      crossed: false,
+      locked: false,
+      crosses: [],
+      medianMid: 1.10005,
+      midRange: null,
+      sources: [],
     };
     h.conns[0].push({
-      symbol: 'EURUSD', sourceId: 'consolidated',
+      symbol: 'EURUSD',
+      sourceId: 'consolidated',
       book: [{ t: 1, k: 'S', b: [[1.1, 2_000_000]], a: [[1.1001, 1_000_000]] }],
       consolidated: view,
     });
@@ -322,7 +356,11 @@ describe('MarketDataStreamCore — consolidated pseudo-source (multibook)', () =
     expect(s.book.bestBid()).toBe(1.1);
     expect(s.consolidated).toEqual(view);
     // A heartbeat (view only) keeps the book and refreshes the view.
-    h.conns[0].push({ symbol: 'EURUSD', sourceId: 'consolidated', consolidated: { ...view, t: 2 } });
+    h.conns[0].push({
+      symbol: 'EURUSD',
+      sourceId: 'consolidated',
+      consolidated: { ...view, t: 2 },
+    });
     expect(s.consolidated!.t).toBe(2);
     expect(s.book.bestBid()).toBe(1.1);
   });
@@ -333,7 +371,16 @@ describe('MarketDataStreamCore frame mapping (cme-tier2)', () => {
     const h = harness();
     let drop = true;
     (h.core as unknown as { deps: MdStreamDeps }).deps.mapFrame = (f) =>
-      drop ? null : { ...f, book: f.book?.map((e) => ({ ...e, b: e.b.map(([p, s]) => [p - 0.001, s] as [number, number]), a: e.a.map(([p, s]) => [p - 0.001, s] as [number, number]) })) };
+      drop
+        ? null
+        : {
+            ...f,
+            book: f.book?.map((e) => ({
+              ...e,
+              b: e.b.map(([p, s]) => [p - 0.001, s] as [number, number]),
+              a: e.a.map(([p, s]) => [p - 0.001, s] as [number, number]),
+            })),
+          };
     h.core.watch({ symbol: 'EURUSD', kinds: ['book'] });
     await flush();
     const c = h.conns[0];

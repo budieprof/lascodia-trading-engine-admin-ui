@@ -54,10 +54,7 @@ export interface StreamHeatDeps {
 }
 
 export type StreamHeatState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready' };
+  { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready' };
 
 /** What the primitive draws. */
 export interface StreamHeatLayer {

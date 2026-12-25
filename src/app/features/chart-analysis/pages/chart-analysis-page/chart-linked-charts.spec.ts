@@ -14,7 +14,14 @@ import { ChartLinkedCharts } from './chart-linked-charts';
 
 const H = 3_600_000;
 const NOW = Date.parse('2026-10-07T13:30:00Z');
-const bar = (t: number, c = 1.1): Bar => ({ time: t, open: c, high: c, low: c, close: c, volume: 1 });
+const bar = (t: number, c = 1.1): Bar => ({
+  time: t,
+  open: c,
+  high: c,
+  low: c,
+  close: c,
+  volume: 1,
+});
 const hours = (from: number, n: number) =>
   Array.from({ length: n }, (_, k) => bar(Date.parse('2026-10-07T13:00:00Z') - (from - k) * H));
 
@@ -38,7 +45,16 @@ function setup(sync: Partial<Required<ChartSync>> = {}) {
   const selectSymbol = vi.fn();
   const selectResolution = vi.fn();
   const scriptCatalog = signal({
-    mine: [{ key: 'mine:7', source: 'mine', name: 'Trend', description: '', kind: 'indicator', pineSource: 'x' }],
+    mine: [
+      {
+        key: 'mine:7',
+        source: 'mine',
+        name: 'Trend',
+        description: '',
+        kind: 'indicator',
+        pineSource: 'x',
+      },
+    ],
     examples: [],
     strategies: [],
     strategiesError: null,
@@ -82,7 +98,17 @@ function setup(sync: Partial<Required<ChartSync>> = {}) {
     chartScripts: { runOnChart } as never,
     destroyRef: { destroyed: false, onDestroy: () => () => undefined } as never,
   });
-  return { linked, split, mainLink, chartSync, main, hosts, runOnChart, selectSymbol, selectResolution };
+  return {
+    linked,
+    split,
+    mainLink,
+    chartSync,
+    main,
+    hosts,
+    runOnChart,
+    selectSymbol,
+    selectResolution,
+  };
 }
 
 describe('chart page — the other charts’ studies and scripts (CC-I5)', () => {
@@ -140,7 +166,15 @@ describe('chart page — the other charts’ studies and scripts (CC-I5)', () =>
 
 describe('chart page — linked charts (CC-I5)', () => {
   const panel = (id: string, link: number, symbol = 'GBPUSD') =>
-    ({ id, symbol, resolution: '60', bars: hours(2, 3), indicators: [], link, scripts: [] }) as ComparePanel;
+    ({
+      id,
+      symbol,
+      resolution: '60',
+      bars: hours(2, 3),
+      indicators: [],
+      link,
+      scripts: [],
+    }) as ComparePanel;
   function linkedSetup(sync: Partial<Required<ChartSync>>) {
     const s = setup(sync);
     s.mainLink.set(1);

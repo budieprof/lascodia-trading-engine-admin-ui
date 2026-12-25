@@ -34,7 +34,9 @@ export function templateScope(item: { key: string; name?: string }, title?: stri
 }
 
 /** The templates saved in `storage`; none when nothing (or something unreadable) is there. */
-export function readTemplates(storage: Pick<Storage, 'getItem'> | null | undefined): ScriptInputTemplates {
+export function readTemplates(
+  storage: Pick<Storage, 'getItem'> | null | undefined,
+): ScriptInputTemplates {
   let raw: string | null = null;
   try {
     raw = storage?.getItem(SCRIPT_INPUT_TEMPLATES_KEY) ?? null;

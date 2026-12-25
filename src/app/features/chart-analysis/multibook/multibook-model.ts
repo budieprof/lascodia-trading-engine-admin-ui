@@ -27,7 +27,9 @@ export const SOURCE_COLOURS = [
 ] as const;
 
 export function sourceColour(index: number): string {
-  return SOURCE_COLOURS[((index % SOURCE_COLOURS.length) + SOURCE_COLOURS.length) % SOURCE_COLOURS.length];
+  return SOURCE_COLOURS[
+    ((index % SOURCE_COLOURS.length) + SOURCE_COLOURS.length) % SOURCE_COLOURS.length
+  ];
 }
 
 /** One coloured share of a level. */
@@ -131,7 +133,9 @@ export function buildMultibook(
   const point = c.point > 0 ? c.point : 0;
   const pts = (v: number | null): number | null => (v === null || !point ? v : v / point);
 
-  const live = c.sources.filter((s) => on(s.sourceId) && s.state === 'live' && s.bid !== null && s.ask !== null);
+  const live = c.sources.filter(
+    (s) => on(s.sourceId) && s.state === 'live' && s.bid !== null && s.ask !== null,
+  );
   let bestBid: number | null = null;
   let bestAsk: number | null = null;
   for (const s of live) {
@@ -159,7 +163,8 @@ export function buildMultibook(
         if (sz === null || !Number.isFinite(sz)) partial = true;
         else total += sz;
       }
-      if (any) out.push({ side: kind, price: l.p, total, partial, best: false, quotes: [], level: l });
+      if (any)
+        out.push({ side: kind, price: l.p, total, partial, best: false, quotes: [], level: l });
     }
     return out;
   };
@@ -168,7 +173,9 @@ export function buildMultibook(
   const asks = side(c.a, 'ask');
   const widest = Math.max(1, ...bids.map((r) => r.total), ...asks.map((r) => r.total));
 
-  const quoteOnly = c.sources.filter((s) => on(s.sourceId) && s.state === 'live' && s.mode === 'quote');
+  const quoteOnly = c.sources.filter(
+    (s) => on(s.sourceId) && s.state === 'live' && s.mode === 'quote',
+  );
   const toRow = (r: RowDraft): MultibookRow => ({
     side: r.side,
     price: r.price,
@@ -193,11 +200,15 @@ export function buildMultibook(
   for (const a of live)
     for (const b of live) {
       if (a === b) continue;
-      if (a.bid! > b.ask!) crosses.push({ bidSource: a.sourceId, askSource: b.sourceId, locked: false });
-      else if (a.bid === b.ask) crosses.push({ bidSource: a.sourceId, askSource: b.sourceId, locked: true });
+      if (a.bid! > b.ask!)
+        crosses.push({ bidSource: a.sourceId, askSource: b.sourceId, locked: false });
+      else if (a.bid === b.ask)
+        crosses.push({ bidSource: a.sourceId, askSource: b.sourceId, locked: true });
     }
 
-  const sources: MultibookSourceLine[] = c.sources.map((s) => sourceLine(s, on(s.sourceId), colour(s.sourceId), median, point));
+  const sources: MultibookSourceLine[] = c.sources.map((s) =>
+    sourceLine(s, on(s.sourceId), colour(s.sourceId), median, point),
+  );
 
   return {
     rows: [...asks.reverse().map(toRow), ...bids.map(toRow)],
@@ -288,7 +299,8 @@ export class DispersionStrip {
   /** The largest |deviation| in the window (the strip's vertical scale), at least `floor`. */
   maxAbs(floor = 0.5): number {
     let m = floor;
-    for (const s of this.samples) for (const v of s.dev.values()) if (Math.abs(v) > m) m = Math.abs(v);
+    for (const s of this.samples)
+      for (const v of s.dev.values()) if (Math.abs(v) > m) m = Math.abs(v);
     return m;
   }
 }
@@ -337,7 +349,9 @@ export interface MultibookUnits {
   point: string;
 }
 
-export function multibookUnits(f: Pick<InstrumentFacts, 'resolving' | 'origin' | 'instrument'> | null | undefined): MultibookUnits {
+export function multibookUnits(
+  f: Pick<InstrumentFacts, 'resolving' | 'origin' | 'instrument'> | null | undefined,
+): MultibookUnits {
   const venue = !!f && !f.resolving && f.origin !== 'pair';
   if (!venue) return { size: 'base-currency units', point: 'pts' };
   const base = f.instrument.baseCurrency?.trim();

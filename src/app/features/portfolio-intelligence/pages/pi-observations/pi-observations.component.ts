@@ -138,7 +138,11 @@ interface ObsNotice {
       [kpis]="kpis()"
       kpiLabel="Observations"
       [asOf]="asOf()"
-      [source]="asOfIsEngine() ? 'engine observations (computed on read, engine clock)' : 'engine observations (computed on read) · read time'"
+      [source]="
+        asOfIsEngine()
+          ? 'engine observations (computed on read, engine clock)'
+          : 'engine observations (computed on read) · read time'
+      "
       testId="pi-obs-page"
     >
       <ng-container rkActions>
@@ -181,12 +185,7 @@ interface ObsNotice {
         [flush]="rows().length > 0"
         testId="pi-obs-list"
       >
-        <form
-          rkToolbar
-          class="pi-toolbar"
-          (ngSubmit)="apply()"
-          aria-label="Filter observations"
-        >
+        <form rkToolbar class="pi-toolbar" (ngSubmit)="apply()" aria-label="Filter observations">
           <app-pi-account-picker
             [value]="accountId()"
             (valueChange)="accountId.set($event)"
@@ -226,16 +225,9 @@ interface ObsNotice {
             testId="pi-obs-detail"
             (closed)="selected.set(null)"
           >
-            <div
-              class="rk-table-wrap"
-              tabindex="0"
-              role="region"
-              aria-label="Observations table"
-            >
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Observations table">
               <table class="rk-table" data-testid="pi-obs-table">
-                <caption class="sr-only">
-                  Observations as the engine computed them
-                </caption>
+                <caption class="sr-only"> Observations as the engine computed them </caption>
                 <thead>
                   <tr>
                     <th scope="col">Kind</th>
@@ -260,7 +252,12 @@ interface ObsNotice {
                       (keydown.enter)="select(o)"
                     >
                       <td>
-                        <rk-chip tone="neutral" size="sm" [label]="kindLabel(o.kind)" [hint]="o.kind" />
+                        <rk-chip
+                          tone="neutral"
+                          size="sm"
+                          [label]="kindLabel(o.kind)"
+                          [hint]="o.kind"
+                        />
                         @if (o.blocksReallocation) {
                           <rk-chip tone="bad" size="sm" label="Blocks reallocation" />
                         }
@@ -310,17 +307,23 @@ interface ObsNotice {
                             <rk-chip [state]="statusState(o.commissionStatus)" size="sm" />
                           }
                           @case ('withheld') {
-                            <span class="muted" [attr.data-testid]="'pi-obs-withheld-' + o.fingerprint"
+                            <span
+                              class="muted"
+                              [attr.data-testid]="'pi-obs-withheld-' + o.fingerprint"
                               >A commission exists, on research {{ withheld }}.</span
                             >
                           }
                           @case ('none') {
-                            <span class="muted" [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
+                            <span
+                              class="muted"
+                              [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
                               >Not commissioned.</span
                             >
                           }
                           @default {
-                            <span class="muted" [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
+                            <span
+                              class="muted"
+                              [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
                               >No commission visible to you (none yet, or one on research
                               {{ hidden }}).</span
                             >
@@ -349,9 +352,12 @@ interface ObsNotice {
                   />
                   <p class="small muted" [attr.data-testid]="'pi-obs-units-' + o.fingerprint">
                     @if (unitsKnown(o)) {
-                      Each number with the unit the engine names, and its key{{ o.currency ? '; money in ' + o.currency : '' }}.
+                      Each number with the unit the engine names, and its key{{
+                        o.currency ? '; money in ' + o.currency : ''
+                      }}.
                     } @else {
-                      The engine names no unit for some of these numbers; each is shown with its key.
+                      The engine names no unit for some of these numbers; each is shown with its
+                      key.
                     }
                   </p>
                 } @else {
@@ -415,8 +421,8 @@ interface ObsNotice {
                     />
                   } @else {
                     <span class="small muted"
-                      >Commissioning now is an optional override for
-                      <code>portfolio.manage</code>; the worker commissions on its own.</span
+                      >Commissioning now is an optional override for <code>portfolio.manage</code>;
+                      the worker commissions on its own.</span
                     >
                   }
                 </div>
@@ -461,7 +467,9 @@ export class PiObservationsPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   /** The engine's computing time (contract §5: observations are computed on read); the read time only without it. */
-  readonly asOf = computed(() => this.rows().find((o) => !!o.computedAtUtc)?.computedAtUtc ?? this.readAt());
+  readonly asOf = computed(
+    () => this.rows().find((o) => !!o.computedAtUtc)?.computedAtUtc ?? this.readAt(),
+  );
   readonly asOfIsEngine = computed(() => this.rows().some((o) => !!o.computedAtUtc));
   readonly notice = signal<ObsNotice | null>(null);
 
@@ -469,7 +477,13 @@ export class PiObservationsPageComponent implements OnInit {
     if (this.state().status !== 'ready') return [];
     const c = observationCounts(this.rows());
     return [
-      { label: 'Observations', value: num(c.total), unit: 'found', caption: 'computed on this read', testId: 'pi-obs-kpi-total' },
+      {
+        label: 'Observations',
+        value: num(c.total),
+        unit: 'found',
+        caption: 'computed on this read',
+        testId: 'pi-obs-kpi-total',
+      },
       {
         label: 'Blocking reallocation',
         value: ofTotal(c.blocking, c.total),
@@ -514,7 +528,11 @@ export class PiObservationsPageComponent implements OnInit {
   checkState(o: PortfolioObservationDto): RkState {
     return o.supported
       ? { tone: 'ok', label: `Supported: ${o.supported}` }
-      : { tone: 'warn', label: 'Inconclusive', hint: 'The first check did not settle it: research is needed.' };
+      : {
+          tone: 'warn',
+          label: 'Inconclusive',
+          hint: 'The first check did not settle it: research is needed.',
+        };
   }
 
   facts(o: PortfolioObservationDto): RkFact[] {
@@ -535,7 +553,11 @@ export class PiObservationsPageComponent implements OnInit {
       },
       { label: 'Evidence volume', value: num(o.evidenceVolume), unit: 'observations of evidence' },
       { label: 'Blocks reallocation', value: o.blocksReallocation ? 'yes' : 'no' },
-      { label: 'Supported by the first check', value: o.supported, empty: 'inconclusive — research is needed' },
+      {
+        label: 'Supported by the first check',
+        value: o.supported,
+        empty: 'inconclusive — research is needed',
+      },
     ];
   }
 

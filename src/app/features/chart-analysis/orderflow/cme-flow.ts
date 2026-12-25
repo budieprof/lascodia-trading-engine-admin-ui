@@ -77,7 +77,10 @@ export class CmeFlowFeed {
     const from = Math.floor(o.fromUtc);
     if (!(to > from)) return;
     if (to - from > MAX_TRADES_WINDOW_MS) {
-      this.state = { kind: 'idle', message: `${venue === 'cme' ? 'CME' : 'Exchange'} order flow: zoom in to 24 h or less` };
+      this.state = {
+        kind: 'idle',
+        message: `${venue === 'cme' ? 'CME' : 'Exchange'} order flow: zoom in to 24 h or less`,
+      };
       this.deps.changed();
       return;
     }
@@ -132,7 +135,11 @@ export class CmeFlowFeed {
       const m = (e as { message?: unknown })?.message;
       this.state = {
         kind: 'error',
-        message: refusal ?? (typeof m === 'string' && m ? m : `${a.venue === 'cme' ? 'md/orderflow' : 'md/crypto/orderflow'} did not answer`),
+        message:
+          refusal ??
+          (typeof m === 'string' && m
+            ? m
+            : `${a.venue === 'cme' ? 'md/orderflow' : 'md/crypto/orderflow'} did not answer`),
       };
     }
     this.deps.changed();
@@ -146,7 +153,11 @@ export class CmeFlowFeed {
  * start falls in [open, next open) are summed into it. Shaped as the tick-flow pane's rows (`TickBarDto`) with
  * `source: 'ticks'`, delta = real aggressor delta (contracts), cumDelta = the CVD carried from the answer's anchor.
  */
-export function cmeBarsAsTickBars(data: CmeOrderFlow, barTimes: readonly number[], barMs: number): TickBarDto[] {
+export function cmeBarsAsTickBars(
+  data: CmeOrderFlow,
+  barTimes: readonly number[],
+  barMs: number,
+): TickBarDto[] {
   const out: TickBarDto[] = [];
   const bars = data.bars;
   let j = 0;
@@ -191,7 +202,11 @@ export function cmeBarsAsTickBars(data: CmeOrderFlow, barTimes: readonly number[
  * The footprint rows of [open, end) from the answer's bars: price → (sell × buy) contracts, as the footprint layer's
  * `FootprintRowDto` (`up` = buyer-initiated, `down` = seller-initiated).
  */
-export function cmeFootprintRows(bars: readonly CmeDeltaBar[], open: number, end: number): FootprintRowDto[] | null {
+export function cmeFootprintRows(
+  bars: readonly CmeDeltaBar[],
+  open: number,
+  end: number,
+): FootprintRowDto[] | null {
   const acc = new Map<number, { up: number; down: number }>();
   let any = false;
   for (const b of bars) {
@@ -205,7 +220,9 @@ export function cmeFootprintRows(bars: readonly CmeDeltaBar[], open: number, end
     }
   }
   if (!any) return null;
-  return [...acc.entries()].sort((a, b) => a[0] - b[0]).map(([price, c]) => ({ price, up: c.up, down: c.down }));
+  return [...acc.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([price, c]) => ({ price, up: c.up, down: c.down }));
 }
 
 // ── markers ───────────────────────────────────────────────────────────────────
@@ -270,7 +287,17 @@ export function placeCmeMarkers(
       const x2 = xAt(Math.min(a.t2, clip)) ?? x;
       const y2 = yAt(a.p2) ?? y;
       max = Math.max(max, size(it));
-      visible.push({ kind, x, y, x2, y2, side: sideOf(a.side), size: size(it), r: 0, item: it as never });
+      visible.push({
+        kind,
+        x,
+        y,
+        x2,
+        y2,
+        side: sideOf(a.side),
+        size: size(it),
+        r: 0,
+        item: it as never,
+      });
     }
     visible.sort((p, q) => q.size - p.size);
     const kept = visible.slice(0, MAX_MARKERS_PER_KIND);
@@ -278,18 +305,42 @@ export function placeCmeMarkers(
     out.push(...kept.reverse());
   };
   if (show.levels) {
-    take(data.absorptions, 'absorption', (a) => a.volume, (a) => ({ t: a.t, p: a.price, t2: a.endT, p2: a.price, side: a.side }));
-    take(data.icebergs, 'iceberg', (i) => i.volume, (i) => ({ t: i.t, p: i.price, t2: i.endT, p2: i.price, side: i.side }));
+    take(
+      data.absorptions,
+      'absorption',
+      (a) => a.volume,
+      (a) => ({ t: a.t, p: a.price, t2: a.endT, p2: a.price, side: a.side }),
+    );
+    take(
+      data.icebergs,
+      'iceberg',
+      (i) => i.volume,
+      (i) => ({ t: i.t, p: i.price, t2: i.endT, p2: i.price, side: i.side }),
+    );
   }
   if (show.sweeps)
-    take(data.sweeps, 'sweep', (s) => s.size, (s) => ({ t: s.t, p: s.fromPrice, t2: s.endT, p2: s.toPrice, side: s.side }));
+    take(
+      data.sweeps,
+      'sweep',
+      (s) => s.size,
+      (s) => ({ t: s.t, p: s.fromPrice, t2: s.endT, p2: s.toPrice, side: s.side }),
+    );
   if (show.large)
-    take(data.largeLots, 'large', (o) => o.size, (o) => ({ t: o.t, p: o.price, t2: o.t, p2: o.price, side: o.side }));
+    take(
+      data.largeLots,
+      'large',
+      (o) => o.size,
+      (o) => ({ t: o.t, p: o.price, t2: o.t, p2: o.price, side: o.side }),
+    );
   return out;
 }
 
 /** The marker under (x, y): the topmost (last painted) whose shape contains it. */
-export function cmeMarkerAt(placed: readonly PlacedCmeMarker[], x: number, y: number): PlacedCmeMarker | null {
+export function cmeMarkerAt(
+  placed: readonly PlacedCmeMarker[],
+  x: number,
+  y: number,
+): PlacedCmeMarker | null {
   for (let i = placed.length - 1; i >= 0; i--) {
     const m = placed[i];
     const dx = x - m.x;
@@ -313,7 +364,8 @@ export function cmeMarkerText(
   const px = (p: number) => p.toFixed(digits);
   // Contracts are whole numbers and print as they always did; coin sizes get a readable fraction.
   const n = (v: number) => (unit === 'contracts' ? String(v) : formatFlowVolume(v));
-  const who = (s: number) => (s > 0 ? 'buyer-initiated' : s < 0 ? 'seller-initiated' : 'aggressor not reported');
+  const who = (s: number) =>
+    s > 0 ? 'buyer-initiated' : s < 0 ? 'seller-initiated' : 'aggressor not reported';
   switch (m.kind) {
     case 'large': {
       const o = m.item as CmeAggressorOrder;

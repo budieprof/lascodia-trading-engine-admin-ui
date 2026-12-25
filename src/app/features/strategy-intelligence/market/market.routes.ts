@@ -20,7 +20,9 @@ export const MARKET_INTELLIGENCE_ROUTES: Routes = [
         path: '',
         data: { breadcrumb: 'Overview' },
         loadComponent: () =>
-          import('./pages/mi-overview/mi-overview.component').then((m) => m.MiOverviewPageComponent),
+          import('./pages/mi-overview/mi-overview.component').then(
+            (m) => m.MiOverviewPageComponent,
+          ),
       },
       {
         path: 'records',
@@ -54,7 +56,9 @@ export const MARKET_INTELLIGENCE_ROUTES: Routes = [
         path: 'declines',
         data: { breadcrumb: 'Decline attribution' },
         loadComponent: () =>
-          import('./pages/mi-declines/mi-declines.component').then((m) => m.MiDeclinesPageComponent),
+          import('./pages/mi-declines/mi-declines.component').then(
+            (m) => m.MiDeclinesPageComponent,
+          ),
       },
       {
         path: 'declines/:id',

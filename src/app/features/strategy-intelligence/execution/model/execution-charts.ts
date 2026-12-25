@@ -195,7 +195,12 @@ export function waterfallChart(
 
 /** Realised (solid) beside assumed (hollow outline) per component, same unit, one axis. */
 export function pairedComponentsChart(
-  rows: readonly { component: string; slot: number; realised: number | null; assumed: number | null }[],
+  rows: readonly {
+    component: string;
+    slot: number;
+    realised: number | null;
+    assumed: number | null;
+  }[],
   dark: boolean,
 ): EChartsOption {
   return {

@@ -27,8 +27,7 @@ import type { TradingCalendar } from './session-calendar';
  *   New York for a NYSE stock, so its 1h bars open at :30). The calendar is the session chart-bars reports for it.
  */
 export type BarGrid =
-  | { kind: 'epoch' }
-  | { kind: 'session'; calendar: Pick<TradingCalendar, 'periodAt'> };
+  { kind: 'epoch' } | { kind: 'session'; calendar: Pick<TradingCalendar, 'periodAt'> };
 
 export const EPOCH_GRID: BarGrid = { kind: 'epoch' };
 

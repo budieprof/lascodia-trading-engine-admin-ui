@@ -292,7 +292,11 @@ let nextId = 0;
     <!-- Kit §10: a share (and above all a re-share, which narrows rights) never fires from one click. -->
     <app-confirm-dialog
       [open]="confirming()"
-      [title]="chosen()?.alreadyShared ? 'Change the share with ' + (chosen()?.name ?? '') + '?' : 'Share with ' + (chosen()?.name ?? '') + '?'"
+      [title]="
+        chosen()?.alreadyShared
+          ? 'Change the share with ' + (chosen()?.name ?? '') + '?'
+          : 'Share with ' + (chosen()?.name ?? '') + '?'
+      "
       [message]="scopeText()"
       [confirmLabel]="chosen()?.alreadyShared ? 'Change share' : 'Share'"
       [loading]="busy()"
@@ -311,7 +315,9 @@ let nextId = 0;
         } @else {
           <dd>
             They can read {{ scopeText() }} with
-            {{ sendRights().length ? 'the rights ' + sendRights().join(', ') : 'the summary only' }}.
+            {{
+              sendRights().length ? 'the rights ' + sendRights().join(', ') : 'the summary only'
+            }}.
           </dd>
         }
         <dd>Expires: {{ expires() || 'never' }}.</dd>

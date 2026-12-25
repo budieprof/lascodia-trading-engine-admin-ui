@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
@@ -119,7 +127,8 @@ import { StudioUtcPipe } from '../studio-pipes';
               class="link"
               data-testid="rs-fd-open-inspection"
               (click)="openInspection.emit(d.inspectionId)"
-            >inspection #{{ d.inspectionId }}</button>
+              >inspection #{{ d.inspectionId }}</button
+            >
             (opens it under Past inspections).
           </p>
         }
@@ -266,9 +275,7 @@ import { StudioUtcPipe } from '../studio-pipes';
                   </p>
                   @if (f.longestMissing.length) {
                     <table class="tbl">
-                      <caption>
-                        Longest missing runs
-                      </caption>
+                      <caption> Longest missing runs </caption>
                       <thead>
                         <tr>
                           <th scope="col">From</th>
@@ -289,9 +296,7 @@ import { StudioUtcPipe } from '../studio-pipes';
                   }
                   @if (f.largestOutliers.length) {
                     <table class="tbl">
-                      <caption>
-                        Largest outliers (robust z)
-                      </caption>
+                      <caption> Largest outliers (robust z) </caption>
                       <thead>
                         <tr>
                           <th scope="col">Bar (UTC)</th>
@@ -348,9 +353,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           @if (redundancy().length) {
             <div class="tbl-wrap">
               <table class="tbl" data-testid="rs-fd-redundancy">
-                <caption>
-                  Redundancy between features (same rows)
-                </caption>
+                <caption> Redundancy between features (same rows) </caption>
                 <thead>
                   <tr>
                     <th scope="col">Pair</th>
@@ -398,9 +401,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         @if (d.contracts.length) {
           <div class="tbl-wrap">
             <table class="tbl" data-testid="rs-fd-contracts">
-              <caption>
-                Feature contracts
-              </caption>
+              <caption> Feature contracts </caption>
               <thead>
                 <tr>
                   <th scope="col">#</th>

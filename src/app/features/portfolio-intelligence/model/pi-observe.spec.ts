@@ -61,7 +61,9 @@ describe('PI-5 Observe model', () => {
     expect(decisionCurrency({ stateContext: {}, state: {} })).toBeNull();
     expect(decisionCurrency(null)).toBeNull();
     // The engine's own field (contract §8, list rows too) wins.
-    expect(decisionCurrency({ currency: 'GBP', stateContext: { currency: 'USD' }, state: null })).toBe('GBP');
+    expect(
+      decisionCurrency({ currency: 'GBP', stateContext: { currency: 'USD' }, state: null }),
+    ).toBe('GBP');
     expect(decisionCurrency({ currency: null, stateContext: null, state: null })).toBeNull();
     expect(amount(12.5, 'USD')).toBe('+12.50 USD');
     expect(amount(null, 'USD')).toBe('—');
@@ -141,7 +143,11 @@ describe('PI-5 Observe model', () => {
 describe('kit v2 views (pi-observe additions)', () => {
   it('engine documents become typed facts with human labels; nested members go to the raw view, never a cell', () => {
     expect(humanKey('minimumEvidence')).toBe('Minimum evidence');
-    const f = docFacts({ horizonTradingDays: 20, ok: true, gone: null, members: [1, 2], options: [] }, {}, ['options']);
+    const f = docFacts(
+      { horizonTradingDays: 20, ok: true, gone: null, members: [1, 2], options: [] },
+      {},
+      ['options'],
+    );
     expect(f.facts).toEqual([
       { key: 'horizonTradingDays', label: 'Horizon trading days', value: '20' },
       { key: 'ok', label: 'Ok', value: 'yes' },
@@ -161,13 +167,17 @@ describe('kit v2 views (pi-observe additions)', () => {
 
   it('the headline option is the proposal, else the chosen one', () => {
     expect(headlineOption(piDecision().options)!.role).toBe('Proposal');
-    expect(headlineOption(piDecision().options!.filter((o) => o.role !== 'Proposal'))!.isChosen).toBe(true);
+    expect(
+      headlineOption(piDecision().options!.filter((o) => o.role !== 'Proposal'))!.isChosen,
+    ).toBe(true);
     expect(headlineOption([])).toBeNull();
     expect(kitTone('muted')).toBe('neutral');
   });
 
   it('measures read with their units and n; "account currency" becomes the currency when known; shares as %', () => {
-    expect(measureFact('k', 'L', { value: 62, n: 5, units: 'account currency per proposal' }, 'USD')).toMatchObject({
+    expect(
+      measureFact('k', 'L', { value: 62, n: 5, units: 'account currency per proposal' }, 'USD'),
+    ).toMatchObject({
       value: '62.00',
       unit: 'USD per proposal',
       n: '(n = 5)',
@@ -181,13 +191,24 @@ describe('kit v2 views (pi-observe additions)', () => {
       measureFact('k', 'L', { value: 62, n: 5, units: 'account currency', currency: 'GBP' }, 'USD'),
     ).toMatchObject({ unit: 'GBP' });
     expect(
-      measureFact('k', 'L', { value: 62, n: 5, units: 'account currency', currency: null }, 'USD', 2, true),
+      measureFact(
+        'k',
+        'L',
+        { value: 62, n: 5, units: 'account currency', currency: null },
+        'USD',
+        2,
+        true,
+      ),
     ).toMatchObject({ unit: 'mixed currencies' });
-    expect(measureFact('k', 'L', { value: 0.35, n: 4, units: 'share of the risk budget' })).toMatchObject({
+    expect(
+      measureFact('k', 'L', { value: 0.35, n: 4, units: 'share of the risk budget' }),
+    ).toMatchObject({
       value: '35.0',
       unit: '% of the risk budget',
     });
-    expect(measureFact('k', 'L', { value: 0.92, n: 12, units: '0..1' })).toMatchObject({ unit: 'of 1' });
+    expect(measureFact('k', 'L', { value: 0.92, n: 12, units: '0..1' })).toMatchObject({
+      unit: 'of 1',
+    });
     expect(measureFact('k', 'L', { value: null, n: 0, units: 'ratio' })).toMatchObject({
       value: 'not measured',
       n: '(n = 0)',
@@ -199,7 +220,26 @@ describe('kit v2 views (pi-observe additions)', () => {
     const g = measureGroups(piScorecard().overall);
     expect(g.map((x) => x.key)).toEqual(['value', 'risk', 'process', 'detection']);
     const keys = g.flatMap((x) => x.facts.map((f) => f.key));
-    for (const k of ['decisions', 'netTotal', 'netMean', 'noChange', 'ddDepth', 'ddDuration', 'jointLoss', 'turnover', 'costs', 'unused', 'falseAdmissions', 'missed', 'detection', 'retrieval', 'numbers', 'interpretation', 'action', 'nothing'])
+    for (const k of [
+      'decisions',
+      'netTotal',
+      'netMean',
+      'noChange',
+      'ddDepth',
+      'ddDuration',
+      'jointLoss',
+      'turnover',
+      'costs',
+      'unused',
+      'falseAdmissions',
+      'missed',
+      'detection',
+      'retrieval',
+      'numbers',
+      'interpretation',
+      'action',
+      'nothing',
+    ])
       expect(keys).toContain(k);
     const seg = populationSegments(piScorecard().population);
     expect(seg.map((x) => x.count)).toEqual([4, 2, 12, 1, 1]);

@@ -11,14 +11,7 @@ import { ApiError, type ResponseData } from '@core/api/api.types';
 import { isPermissionDenied, loadErrorMessage } from '@core/api/load-error';
 
 export type PanelStatus =
-  | 'idle'
-  | 'loading'
-  | 'empty'
-  | 'error'
-  | 'forbidden'
-  | 'notFound'
-  | 'disabled'
-  | 'ready';
+  'idle' | 'loading' | 'empty' | 'error' | 'forbidden' | 'notFound' | 'disabled' | 'ready';
 
 export interface PanelState<T> {
   status: PanelStatus;

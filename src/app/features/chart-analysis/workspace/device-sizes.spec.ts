@@ -14,7 +14,9 @@ const STATE: ChartWorkspaceState = {
   panel: { watchlistOpen: true, width: 360, sidePane: 'details' },
   symbolMemory: {
     on: true,
-    symbols: { GBPUSD: { resolution: '60', view: { barSpacing: 6, rightOffset: 3, paneHeights: [600] } } },
+    symbols: {
+      GBPUSD: { resolution: '60', view: { barSpacing: 6, rightOffset: 3, paneHeights: [600] } },
+    },
   },
 };
 
@@ -25,7 +27,10 @@ describe('device sizes (pane heights and panel width stay on this device)', () =
     const shared = withoutDeviceSizes(STATE);
     expect(shared.view).toEqual({ barSpacing: 8, rightOffset: 5 });
     expect(shared.panel).toEqual({ watchlistOpen: true, sidePane: 'details' });
-    expect(shared.symbolMemory?.symbols?.['GBPUSD'].view).toEqual({ barSpacing: 6, rightOffset: 3 });
+    expect(shared.symbolMemory?.symbols?.['GBPUSD'].view).toEqual({
+      barSpacing: 6,
+      rightOffset: 3,
+    });
     expect(shared.symbol).toBe('EURUSD');
     // The page's state is untouched.
     expect(STATE.view?.paneHeights).toEqual([520, 140]);

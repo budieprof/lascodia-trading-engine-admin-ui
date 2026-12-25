@@ -42,15 +42,20 @@ describe('RiMethodDecisionsPageComponent (RI-11 decision population)', () => {
     const hrefs = [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/research-studio/intelligence/method/comparisons/5');
     expect(hrefs).toContain('/research-studio/intelligence/questions/41');
-    expect(p.q('ri-mld-table')!.querySelector('caption')!.textContent).not.toContain('times in UTC');
+    expect(p.q('ri-mld-table')!.querySelector('caption')!.textContent).not.toContain(
+      'times in UTC',
+    );
     expect(p.q('ri-mld-pager')!.textContent).toContain('Showing 1–1 of 1');
     expect((p.q('ri-mld-comparison') as HTMLInputElement).value).toBe('5');
   });
 
   it('a refusal is its own state, never an empty list', async () => {
-    p = await routedPage(RiMethodDecisionsPageComponent, 'method/decisions', '/ri/method/decisions', [
-      'intel.read',
-    ]);
+    p = await routedPage(
+      RiMethodDecisionsPageComponent,
+      'method/decisions',
+      '/ri/method/decisions',
+      ['intel.read'],
+    );
     p.http.expectOne(LIST).flush(refused('Method learning is off.', '-503'));
     await p.render();
     expect(p.q('rs-panel-disabled')).not.toBeNull();

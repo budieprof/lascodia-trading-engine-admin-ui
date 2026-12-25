@@ -441,7 +441,9 @@ interface EvidenceRow {
         </ng-container>
 
         <rk-section
-          [title]="s.timingClass === 'Diagnostic' ? 'Why it is a diagnostic' : 'Why it is a predictor'"
+          [title]="
+            s.timingClass === 'Diagnostic' ? 'Why it is a diagnostic' : 'Why it is a predictor'
+          "
           hint="Decided by code (timing-v1) from each input's availability anchor, offset and publication delay."
           testId="fc-e-reasons"
         >
@@ -449,10 +451,11 @@ interface EvidenceRow {
           <ul class="reasons">
             @for (r of reasons(); track $index) {
               <li>
-                <span class="g" [class]="'g ' + (isAfter(r) ? 'g-warn' : 'g-ok')" aria-hidden="true">{{
-                  isAfter(r) ? '▲' : '●'
-                }}</span
-                >{{ r }}
+                <span
+                  class="g"
+                  [class]="'g ' + (isAfter(r) ? 'g-warn' : 'g-ok')"
+                  aria-hidden="true"
+                  >{{ isAfter(r) ? '▲' : '●' }}</span>{{ r }}
               </li>
             } @empty {
               <li class="muted">No reason recorded.</li>
@@ -463,7 +466,11 @@ interface EvidenceRow {
           </p>
         </rk-section>
 
-        <rk-section title="Lineage" hint="Where every input comes from and when it is known." testId="fc-e-lineage">
+        <rk-section
+          title="Lineage"
+          hint="Where every input comes from and when it is known."
+          testId="fc-e-lineage"
+        >
           @if (lineage(); as l) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Lineage inputs table">
               <table class="rk-table">
@@ -486,7 +493,9 @@ interface EvidenceRow {
                 <tbody>
                   @for (i of l.inputs; track $index) {
                     <tr>
-                      <td><code>{{ i.source }}.{{ i.field }}</code></td>
+                      <td
+                        ><code>{{ i.source }}.{{ i.field }}</code></td
+                      >
                       <td>{{ i.symbol ?? 'the feature’s' }}</td>
                       <td>{{ i.timeframe ?? 'the feature’s' }}</td>
                       <td>
@@ -496,12 +505,17 @@ interface EvidenceRow {
                       <td class="num">{{ signedMin(i.offsetMinutes) }}</td>
                       <td class="num">
                         {{
-                          i.publicationDelayMinutes === null || i.publicationDelayMinutes === undefined
+                          i.publicationDelayMinutes === null ||
+                          i.publicationDelayMinutes === undefined
                             ? 'none stated'
                             : num(i.publicationDelayMinutes)
                         }}
                       </td>
-                      <td class="num">{{ i.lookbackBars === null || i.lookbackBars === undefined ? '—' : num(i.lookbackBars) }}</td>
+                      <td class="num">{{
+                        i.lookbackBars === null || i.lookbackBars === undefined
+                          ? '—'
+                          : num(i.lookbackBars)
+                      }}</td>
                       <td>{{ i.revision ?? 'as recorded' }}</td>
                       <td class="wrap">{{ i.note ?? '—' }}</td>
                     </tr>
@@ -528,8 +542,8 @@ interface EvidenceRow {
         >
           @if (s.timingClass === 'Diagnostic') {
             <p class="note note--warn" role="note" data-testid="fc-e-diagnostic-note">
-              No evaluation can be queued: this feature is a diagnostic and the engine refuses to evaluate it
-              as a predictor (FR-X12). Evaluate its predictor variant instead.
+              No evaluation can be queued: this feature is a diagnostic and the engine refuses to
+              evaluate it as a predictor (FR-X12). Evaluate its predictor variant instead.
               @if (d.counterpartFeatureKey) {
                 @if (d.counterpartEntryId) {
                   <a
@@ -587,7 +601,8 @@ interface EvidenceRow {
                     </option>
                     @for (r of revisions().data?.data ?? []; track r.revisionId) {
                       <option [value]="'' + r.revisionId">
-                        {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} · frozen
+                        {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} ·
+                        frozen
                         {{ stamp(r.frozenAtUtc) }}
                       </option>
                     }
@@ -634,7 +649,9 @@ interface EvidenceRow {
                 <p class="pick" data-testid="fc-e-eval-rev-detail">
                   {{ r.label }} — feature sets: {{ r.featureSets.join(', ') || 'none' }} · outputs:
                   {{ r.outputs.join(', ') || 'none' }} ·
-                  <a [routerLink]="['/research-studio', r.studyId]" [queryParams]="{ tab: 'history' }"
+                  <a
+                    [routerLink]="['/research-studio', r.studyId]"
+                    [queryParams]="{ tab: 'history' }"
                     >study #{{ r.studyId }}</a
                   >
                 </p>
@@ -664,11 +681,18 @@ interface EvidenceRow {
                 <p class="problem" role="alert">{{ p }}</p>
               }
               <div class="composer-actions">
-                <button type="submit" class="btn btn-sm btn-primary" [disabled]="busy()" data-testid="fc-e-eval-start">
+                <button
+                  type="submit"
+                  class="btn btn-sm btn-primary"
+                  [disabled]="busy()"
+                  data-testid="fc-e-eval-start"
+                >
                   Review and queue…
                 </button>
                 <button type="button" class="btn btn-sm" (click)="closeComposer()">Cancel</button>
-                <span class="muted">Charges 2 trials to the research ledger; never loads the holdout.</span>
+                <span class="muted"
+                  >Charges 2 trials to the research ledger; never loads the holdout.</span
+                >
               </div>
             </form>
           }
@@ -682,13 +706,20 @@ interface EvidenceRow {
             >
               <span>{{ n.text }}</span>
               @if (n.evaluationId) {
-                <a [routerLink]="[area, 'evaluations', n.evaluationId]">evaluation #{{ n.evaluationId }}</a>
+                <a [routerLink]="[area, 'evaluations', n.evaluationId]"
+                  >evaluation #{{ n.evaluationId }}</a
+                >
               }
             </p>
           }
 
           @if (evidenceRows().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Evaluations of this feature table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Evaluations of this feature table"
+            >
               <table class="rk-table">
                 <caption class="sr-only">
                   Add/remove evaluations of this feature with their result
@@ -712,7 +743,9 @@ interface EvidenceRow {
                   @for (r of evidenceRows(); track r.e.id) {
                     <tr [attr.data-testid]="'fc-e-ev-' + r.e.id">
                       <td>
-                        <a [routerLink]="[area, 'evaluations', r.e.id]" [attr.data-testid]="'fc-e-ev-link-' + r.e.id"
+                        <a
+                          [routerLink]="[area, 'evaluations', r.e.id]"
+                          [attr.data-testid]="'fc-e-ev-link-' + r.e.id"
                           >Evaluation #{{ r.e.id }}</a
                         >
                       </td>
@@ -725,8 +758,11 @@ interface EvidenceRow {
                       </td>
                       <td><rk-chip [state]="verdict$(r.e.verdict)" size="sm" /></td>
                       <td>
-                        <a [routerLink]="['/research-studio', r.e.researchStudyId]" [queryParams]="{ tab: 'history' }"
-                          >Study #{{ r.e.researchStudyId }} · revision {{ r.e.researchStudyRevisionId }}</a
+                        <a
+                          [routerLink]="['/research-studio', r.e.researchStudyId]"
+                          [queryParams]="{ tab: 'history' }"
+                          >Study #{{ r.e.researchStudyId }} · revision
+                          {{ r.e.researchStudyRevisionId }}</a
                         >
                       </td>
                       <td>{{ r.e.symbol }} {{ r.e.timeframe }}</td>
@@ -744,7 +780,9 @@ interface EvidenceRow {
             <p class="muted">No evaluation yet.</p>
           }
           @if (evidenceFacts().length) {
-            <div class="sub" data-testid="fc-e-evidence"><rk-fact-grid [facts]="evidenceFacts()" [columns]="3" /></div>
+            <div class="sub" data-testid="fc-e-evidence"
+              ><rk-fact-grid [facts]="evidenceFacts()" [columns]="3"
+            /></div>
           }
           <div class="section-links">
             <a [routerLink]="[area, 'evaluations']" [queryParams]="{ featureKey: s.featureKey }"
@@ -785,7 +823,9 @@ interface EvidenceRow {
                     <tr [attr.data-testid]="'fc-e-eq-' + q.otherKey">
                       <td class="wrap">
                         @if (q.otherEntryId) {
-                          <a [routerLink]="[area, 'entries', q.otherEntryId]"><code>{{ q.otherKey }}</code></a>
+                          <a [routerLink]="[area, 'entries', q.otherEntryId]"
+                            ><code>{{ q.otherKey }}</code></a
+                          >
                         } @else {
                           <code>{{ q.otherKey }}</code>
                         }
@@ -809,7 +849,9 @@ interface EvidenceRow {
                       <td class="num">{{ q.known }}</td>
                       <td>
                         @if (q.id) {
-                          <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: s.featureKey }"
+                          <a
+                            [routerLink]="[area, 'equivalences']"
+                            [queryParams]="{ featureKey: s.featureKey }"
                             >#{{ q.id }}</a
                           >
                         } @else {
@@ -822,14 +864,17 @@ interface EvidenceRow {
               </table>
             </div>
           } @else if (!novelty().scanned || notScanned(s)) {
-            <p class="muted" data-testid="fc-e-not-scanned">Not scanned for equivalents yet: nothing is known about equivalents.</p>
+            <p class="muted" data-testid="fc-e-not-scanned"
+              >Not scanned for equivalents yet: nothing is known about equivalents.</p
+            >
           } @else if (novelty().novel) {
             <p data-testid="fc-e-novel">Novel: no equivalent found on the populations scanned.</p>
           } @else {
             <p class="muted">No equivalent recorded.</p>
           }
           <p class="muted">
-            Both features stay in the catalogue with their own history; equivalence is evidence, not a merge.
+            Both features stay in the catalogue with their own history; equivalence is evidence, not
+            a merge.
           </p>
           <div class="section-links">
             <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: s.featureKey }"
@@ -838,7 +883,11 @@ interface EvidenceRow {
           </div>
         </rk-section>
 
-        <rk-section title="Search accounting" hint="The search that produced the feature (FR-X13)." testId="fc-e-search">
+        <rk-section
+          title="Search accounting"
+          hint="The search that produced the feature (FR-X13)."
+          testId="fc-e-search"
+        >
           <rk-fact-grid [facts]="searchFacts()" [columns]="3" />
         </rk-section>
 
@@ -858,12 +907,17 @@ interface EvidenceRow {
                     <rk-chip [state]="parity$(o.servingParity)" size="sm" />
                     <span class="muted">known {{ stamp(o.knownAtUtc) }}</span>
                   </div>
-                  <rk-fact-grid [facts]="operationalFacts(o.usage, o.parity, o.sourceLossBehaviour)" [columns]="3" />
+                  <rk-fact-grid
+                    [facts]="operationalFacts(o.usage, o.parity, o.sourceLossBehaviour)"
+                    [columns]="3"
+                  />
                 </li>
               }
             </ul>
           } @else {
-            <p class="muted">No operational record: the feature is not used by a model or release yet.</p>
+            <p class="muted"
+              >No operational record: the feature is not used by a model or release yet.</p
+            >
           }
         </rk-section>
 
@@ -871,7 +925,11 @@ interface EvidenceRow {
           <rk-section title="Related records" [level]="3">
             <ul class="rail-list">
               @if (studyId(); as sid) {
-                <li><a [routerLink]="['/research-studio', sid]" data-testid="fc-e-study-link">Studio study #{{ sid }}</a></li>
+                <li
+                  ><a [routerLink]="['/research-studio', sid]" data-testid="fc-e-study-link"
+                    >Studio study #{{ sid }}</a
+                  ></li
+                >
               }
               @if (d.researchStudyId && d.researchStudyRevisionId) {
                 <li>
@@ -894,15 +952,22 @@ interface EvidenceRow {
                 </li>
               }
               @if (s.kind === 'Symbolic') {
-                <li><a routerLink="/ml-models/symbolic-features">Symbolic features (the source)</a></li>
+                <li
+                  ><a routerLink="/ml-models/symbolic-features"
+                    >Symbolic features (the source)</a
+                  ></li
+                >
               }
               @if (d.counterpartFeatureKey) {
                 <li data-testid="fc-e-rail-counterpart">
                   Counterpart:
                   @if (d.counterpartEntryId) {
-                    <a [routerLink]="[area, 'entries', d.counterpartEntryId]"><code>{{ d.counterpartFeatureKey }}</code></a>
+                    <a [routerLink]="[area, 'entries', d.counterpartEntryId]"
+                      ><code>{{ d.counterpartFeatureKey }}</code></a
+                    >
                   } @else {
-                    <code>{{ d.counterpartFeatureKey }}</code> <span class="muted">— not catalogued, or hidden from you</span>
+                    <code>{{ d.counterpartFeatureKey }}</code>
+                    <span class="muted">— not catalogued, or hidden from you</span>
                   }
                 </li>
               }
@@ -910,9 +975,12 @@ interface EvidenceRow {
                 <li data-testid="fc-e-rail-implementation">
                   Implemented by:
                   @if (d.implementationEntryId) {
-                    <a [routerLink]="[area, 'entries', d.implementationEntryId]"><code>{{ d.implementationFeatureKey }}</code></a>
+                    <a [routerLink]="[area, 'entries', d.implementationEntryId]"
+                      ><code>{{ d.implementationFeatureKey }}</code></a
+                    >
                   } @else {
-                    <code>{{ d.implementationFeatureKey }}</code> <span class="muted">— not catalogued, or hidden from you</span>
+                    <code>{{ d.implementationFeatureKey }}</code>
+                    <span class="muted">— not catalogued, or hidden from you</span>
                   }
                 </li>
               }
@@ -922,12 +990,16 @@ interface EvidenceRow {
                 >
               </li>
               <li>
-                <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: s.featureKey }"
+                <a
+                  [routerLink]="[area, 'equivalences']"
+                  [queryParams]="{ featureKey: s.featureKey }"
                   >Equivalences of this feature</a
                 >
               </li>
               <li>
-                <a routerLink="/research-studio/intelligence/freshness">Research ledger (freshness)</a>
+                <a routerLink="/research-studio/intelligence/freshness"
+                  >Research ledger (freshness)</a
+                >
               </li>
             </ul>
           </rk-section>
@@ -941,8 +1013,19 @@ interface EvidenceRow {
           <rk-section title="Provenance" [level]="3">
             <div class="chips">
               <rk-chip kind="fact" key="source" [label]="d.sourceRef" [mono]="true" />
-              <rk-chip kind="fact" key="sha" [label]="sha(d.definitionDigest)" [mono]="true" [hint]="d.definitionDigest" />
-              <rk-chip kind="fact" key="lineage" [label]="lineage()?.version ?? 'not recorded'" [mono]="true" />
+              <rk-chip
+                kind="fact"
+                key="sha"
+                [label]="sha(d.definitionDigest)"
+                [mono]="true"
+                [hint]="d.definitionDigest"
+              />
+              <rk-chip
+                kind="fact"
+                key="lineage"
+                [label]="lineage()?.version ?? 'not recorded'"
+                [mono]="true"
+              />
               <rk-chip kind="fact" key="timing" label="timing-v1" [mono]="true" />
             </div>
           </rk-section>
@@ -979,7 +1062,10 @@ interface EvidenceRow {
         <dt>What does not change</dt>
         <dd>Never loads the holdout; no model, strategy, risk or live score changes.</dd>
         <dt>Undo</dt>
-        <dd>An evaluation is a kept record and cannot be withdrawn; a repeat of the same pick is queued once.</dd>
+        <dd
+          >An evaluation is a kept record and cannot be withdrawn; a repeat of the same pick is
+          queued once.</dd
+        >
       </dl>
     </app-confirm-dialog>
   `,
@@ -1029,7 +1115,8 @@ export class FeatureEntryPageComponent implements OnInit {
     if (d?.summary.timingClass === 'Diagnostic')
       return 'A diagnostic is never evaluated as a predictor — evaluate its predictor variant.';
     const st = this.statusStore?.status();
-    if (st && (!st.platformEnabled || !st.enabled)) return 'The catalogue is switched off: evaluations are refused.';
+    if (st && (!st.platformEnabled || !st.enabled))
+      return 'The catalogue is switched off: evaluations are refused.';
     return null;
   });
 
@@ -1039,8 +1126,10 @@ export class FeatureEntryPageComponent implements OnInit {
     const s = d.summary;
     const crumbs: RkCrumb[] = [{ label: 'Catalogue', route: [FC_AREA, 'entries'] }];
     const sid = studyIdOfKey(s.featureKey);
-    if (sid !== null) crumbs.push({ kind: 'Studio study', label: `#${sid}`, route: ['/research-studio', sid] });
-    else if (s.kind === 'Symbolic') crumbs.push({ label: 'Symbolic features', route: '/ml-models/symbolic-features' });
+    if (sid !== null)
+      crumbs.push({ kind: 'Studio study', label: `#${sid}`, route: ['/research-studio', sid] });
+    else if (s.kind === 'Symbolic')
+      crumbs.push({ label: 'Symbolic features', route: '/ml-models/symbolic-features' });
     crumbs.push({ kind: s.kind, label: s.displayName });
     return crumbs;
   });
@@ -1052,21 +1141,37 @@ export class FeatureEntryPageComponent implements OnInit {
     const sid = studyIdOfKey(s.featureKey);
     return [
       { label: 'Key', value: s.featureKey, mono: true },
-      { label: 'Kind', value: s.kind, aside: `version ${s.version}${s.isCurrent ? ', current' : ', superseded'}` },
+      {
+        label: 'Kind',
+        value: s.kind,
+        aside: `version ${s.version}${s.isCurrent ? ', current' : ', superseded'}`,
+      },
       { label: 'Scope', value: s.symbol ? `${s.symbol} ${s.timeframe ?? ''}` : 'any symbol' },
       { label: 'Known', value: utcStamp(s.knownAtUtc) },
       {
         label: 'Source',
         value: d.sourceRef,
         mono: true,
-        route: d.researchStudyId ? ['/research-studio', d.researchStudyId] : sid !== null ? ['/research-studio', sid] : undefined,
-        queryParams: d.researchStudyId && d.researchStudyRevisionId ? { tab: 'history', revision: d.researchStudyRevisionId } : undefined,
+        route: d.researchStudyId
+          ? ['/research-studio', d.researchStudyId]
+          : sid !== null
+            ? ['/research-studio', sid]
+            : undefined,
+        queryParams:
+          d.researchStudyId && d.researchStudyRevisionId
+            ? { tab: 'history', revision: d.researchStudyRevisionId }
+            : undefined,
         aside:
           d.researchStudyRevisionNumber !== null && d.researchStudyRevisionNumber !== undefined
             ? `Studio revision ${d.researchStudyRevisionNumber}`
             : undefined,
       },
-      { label: 'Definition', value: shortSha(d.definitionDigest), mono: true, hint: d.definitionDigest },
+      {
+        label: 'Definition',
+        value: shortSha(d.definitionDigest),
+        mono: true,
+        hint: d.definitionDigest,
+      },
       { label: 'Latest availability', value: availabilityText(d.latestAvailabilityMinutes) },
       {
         label: 'Predictor status',
@@ -1075,7 +1180,11 @@ export class FeatureEntryPageComponent implements OnInit {
       },
       {
         label: 'Equivalents',
-        value: s.equivalentsState ? equivalentsText(s) : this.novelty().scanned ? num(this.novelty().equivalents) : equivalentsText(s),
+        value: s.equivalentsState
+          ? equivalentsText(s)
+          : this.novelty().scanned
+            ? num(this.novelty().equivalents)
+            : equivalentsText(s),
       },
     ];
   });
@@ -1083,7 +1192,11 @@ export class FeatureEntryPageComponent implements OnInit {
   readonly evidenceRows = computed<EvidenceRow[]>(() =>
     (this.state().data?.evaluations ?? []).map((e) => {
       const r = evaluationResultOf(e);
-      return { e, pooled: pooledDeltaText(r?.delta ?? null), improved: windowsImprovedText(r?.delta ?? null) };
+      return {
+        e,
+        pooled: pooledDeltaText(r?.delta ?? null),
+        improved: windowsImprovedText(r?.delta ?? null),
+      };
     }),
   );
 
@@ -1103,7 +1216,9 @@ export class FeatureEntryPageComponent implements OnInit {
       {
         label: 'Pooled Brier Δ',
         value: r?.delta ? pooledDeltaText({ ...r.delta, ciLow: null, ciHigh: null }) : null,
-        caption: latestDone ? `latest completed (#${latestDone.id}); lower is better` : 'no completed evaluation',
+        caption: latestDone
+          ? `latest completed (#${latestDone.id}); lower is better`
+          : 'no completed evaluation',
       },
       {
         label: 'Decisions changed',
@@ -1163,7 +1278,8 @@ export class FeatureEntryPageComponent implements OnInit {
     const rows: EquivalentRow[] = (d.equivalences ?? []).map((q) => {
       const aIsThis = q.featureKeyA === key;
       const otherKey = aIsThis ? q.featureKeyB : q.featureKeyA;
-      const item = items.find((i) => i.equivalenceId === q.id) ?? items.find((i) => i.featureKey === otherKey);
+      const item =
+        items.find((i) => i.equivalenceId === q.id) ?? items.find((i) => i.featureKey === otherKey);
       return {
         id: q.id,
         otherKey,
@@ -1211,14 +1327,31 @@ export class FeatureEntryPageComponent implements OnInit {
       : trialsText(d.summary.searchTrials);
     return [
       { label: 'Trials', value: trials, testId: 'fc-e-trials' },
-      { label: 'How counted', value: a ? a.how : null, aside: a?.backfilled ? 'backfilled' : undefined, empty: 'not recorded' },
-      { label: 'Trial family', value: a?.trialFamily ?? d.summary.trialFamily, mono: true, empty: 'none' },
+      {
+        label: 'How counted',
+        value: a ? a.how : null,
+        aside: a?.backfilled ? 'backfilled' : undefined,
+        empty: 'not recorded',
+      },
+      {
+        label: 'Trial family',
+        value: a?.trialFamily ?? d.summary.trialFamily,
+        mono: true,
+        empty: 'none',
+      },
       {
         label: 'Search window',
-        value: a?.windowFromUtc ? `${utcStamp(a.windowFromUtc)} → ${utcStamp(a.windowToUtc)}` : null,
+        value: a?.windowFromUtc
+          ? `${utcStamp(a.windowFromUtc)} → ${utcStamp(a.windowToUtc)}`
+          : null,
         empty: 'not stated',
       },
-      { label: 'Ledger key', value: d.searchProducerKey ?? a?.producerKey ?? null, mono: true, empty: 'none' },
+      {
+        label: 'Ledger key',
+        value: d.searchProducerKey ?? a?.producerKey ?? null,
+        mono: true,
+        empty: 'none',
+      },
       {
         label: 'Ledger exposure',
         value: d.searchExposureId ? `#${d.searchExposureId}` : null,
@@ -1232,7 +1365,8 @@ export class FeatureEntryPageComponent implements OnInit {
     const seen = new Map<string, { key: string; studyId: number; revisionId: number }>();
     for (const e of this.state().data?.evaluations ?? []) {
       const key = `${e.researchStudyId}:${e.researchStudyRevisionId}`;
-      if (!seen.has(key)) seen.set(key, { key, studyId: e.researchStudyId, revisionId: e.researchStudyRevisionId });
+      if (!seen.has(key))
+        seen.set(key, { key, studyId: e.researchStudyId, revisionId: e.researchStudyRevisionId });
     }
     return [...seen.values()];
   });
@@ -1242,13 +1376,20 @@ export class FeatureEntryPageComponent implements OnInit {
     if (!d) return [];
     const h: string[] = [];
     if (d.summary.timingClass === 'Diagnostic')
-      h.push('A diagnostic depends on something observed after the decision: it is never evaluated or used as a predictor.');
+      h.push(
+        'A diagnostic depends on something observed after the decision: it is never evaluated or used as a predictor.',
+      );
     if (d.summary.servingParity === 'Disagreed')
-      h.push('Serving disagrees with research: the value a model is served differs from the one it was studied on.');
+      h.push(
+        'Serving disagrees with research: the value a model is served differs from the one it was studied on.',
+      );
     const latestDone = d.evaluations.find((e) => e.status === 'Completed');
     if (latestDone?.verdict === 'ForecastOnly')
-      h.push('Its latest completed evaluation is forecast only: the forecasts improve, but the trading claim is unresolved.');
-    if (!h.length) h.push('Equivalents are reported, never merged: this entry keeps its own history.');
+      h.push(
+        'Its latest completed evaluation is forecast only: the forecasts improve, but the trading claim is unresolved.',
+      );
+    if (!h.length)
+      h.push('Equivalents are reported, never merged: this entry keeps its own history.');
     return h.slice(0, 3);
   });
 
@@ -1277,7 +1418,9 @@ export class FeatureEntryPageComponent implements OnInit {
     if (r.status !== 'ready') return '';
     const shown = r.data?.data?.length ?? 0;
     const total = r.data?.pager?.totalItemCount ?? shown;
-    return total > shown ? `first ${num(shown)} of ${num(total)} shown — narrow the search` : `${num(shown)} revisions`;
+    return total > shown
+      ? `first ${num(shown)} of ${num(total)} shown — narrow the search`
+      : `${num(shown)} revisions`;
   }
 
   confirmSummary(): string {
@@ -1287,7 +1430,9 @@ export class FeatureEntryPageComponent implements OnInit {
       ? this.draft.symbol.trim().toUpperCase()
       : (r?.symbol ?? 'the study’s symbol');
     const windows = this.draft.windows ?? 5;
-    const baseline = this.baselinePick().length ? this.baselinePick().join(', ') : 'the study’s first feature set';
+    const baseline = this.baselinePick().length
+      ? this.baselinePick().join(', ')
+      : 'the study’s first feature set';
     return `Fits 2 variants (without and with ${d?.summary.displayName ?? 'the feature'}) on ${r?.label ?? 'the picked revision'} · ${market} ${r?.timeframe ?? ''} · ${windows} windows · baseline ${baseline}. Charges 2 trials to the research ledger, never loads the holdout.`;
   }
 
@@ -1325,7 +1470,9 @@ export class FeatureEntryPageComponent implements OnInit {
     return /after the decision|unknown|latest revision/.test(reason);
   }
   anchorSide(anchor: string): string {
-    return (POST_DECISION_ANCHORS as readonly string[]).includes(anchor) ? 'after the decision' : 'before the decision';
+    return (POST_DECISION_ANCHORS as readonly string[]).includes(anchor)
+      ? 'after the decision'
+      : 'before the decision';
   }
   signedMin(v: number): string {
     return v === 0 ? '0' : signed(v);
@@ -1342,7 +1489,10 @@ export class FeatureEntryPageComponent implements OnInit {
 
   operationalFacts(usage: unknown, parity: unknown, sourceLoss: string): RkFact[] {
     const facts: RkFact[] = [
-      ...labelledFacts(usage).map((f) => ({ label: `Usage — ${f.label.toLowerCase()}`, value: f.value })),
+      ...labelledFacts(usage).map((f) => ({
+        label: `Usage — ${f.label.toLowerCase()}`,
+        value: f.value,
+      })),
       ...labelledFacts(parity).map((f) => ({ label: f.label, value: f.value })),
     ];
     if (!facts.length) facts.push({ label: 'Usage', value: null, empty: 'not recorded' });

@@ -322,7 +322,8 @@ type PlanFeatureKey =
                     [ngModel]="draft().limitMarketDataCapture === true"
                     (ngModelChange)="patch({ limitMarketDataCapture: $event })"
                   />
-                  Sampled ticks only (no full tick / order-book capture — keeps a free plan's storage small)
+                  Sampled ticks only (no full tick / order-book capture — keeps a free plan's
+                  storage small)
                 </label>
               </div>
               <label class="check">

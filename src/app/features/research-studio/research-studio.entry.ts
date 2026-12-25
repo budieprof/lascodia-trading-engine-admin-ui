@@ -12,11 +12,7 @@ import { setJsonValue } from './model/json-source';
 import { TIMEFRAMES } from './model/study-schema';
 
 export type StudioEntrySource =
-  | 'ml-models'
-  | 'training-queue'
-  | 'symbolic-features'
-  | 'pine-strategy'
-  | 'trial-report';
+  'ml-models' | 'training-queue' | 'symbolic-features' | 'pine-strategy' | 'trial-report';
 
 export interface StudioEntry {
   source: StudioEntrySource;

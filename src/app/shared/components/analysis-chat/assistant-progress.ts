@@ -10,13 +10,7 @@
  */
 
 export type ProgressPhase =
-  | 'thinking'
-  | 'reading'
-  | 'checking'
-  | 'proposing'
-  | 'answering'
-  | 'waiting'
-  | 'done';
+  'thinking' | 'reading' | 'checking' | 'proposing' | 'answering' | 'waiting' | 'done';
 
 export interface AssistantProgressEvent {
   llmInvocationId: number;

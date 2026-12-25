@@ -196,11 +196,14 @@ const PAGE = 50;
             emptyText="No decision recorded. The Director records one every time it funds, defers or chooses a method."
           />
         } @else {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Recorded decisions table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Recorded decisions table"
+          >
             <table class="rk-table" data-testid="ri-mld-table">
-              <caption class="sr-only">
-                Recorded decisions, newest first
-              </caption>
+              <caption class="sr-only"> Recorded decisions, newest first </caption>
               <thead>
                 <tr>
                   <th scope="col">Decision</th>
@@ -225,11 +228,17 @@ const PAGE = 50;
                         >#{{ d.id }} {{ chip('methodDecision', d.kind).label }}</a
                       >
                       @if (d.exploration) {
-                        <span class="cell-sub"><rk-chip tone="info" label="exploration" size="sm" /></span>
+                        <span class="cell-sub"
+                          ><rk-chip tone="info" label="exploration" size="sm"
+                        /></span>
                       }
                     </th>
                     <td>
-                      <rk-chip [tone]="d.role === 'Live' ? 'ok' : 'neutral'" [label]="d.role" size="sm" />
+                      <rk-chip
+                        [tone]="d.role === 'Live' ? 'ok' : 'neutral'"
+                        [label]="d.role"
+                        size="sm"
+                      />
                     </td>
                     <td>
                       <code>{{ d.policyKey }}</code>
@@ -333,7 +342,8 @@ export class RiMethodDecisionsPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
-  readonly state = signal<PanelState<RiPage<ResearchMethodDecision, MethodDecisionTotals>>>(LOADING);
+  readonly state =
+    signal<PanelState<RiPage<ResearchMethodDecision, MethodDecisionTotals>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? null);
 

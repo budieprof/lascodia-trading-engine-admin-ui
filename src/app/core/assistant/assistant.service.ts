@@ -122,9 +122,11 @@ export class AssistantService {
     screenshot?: string | null,
   ): Observable<ResponseData<SpotAnalysisFollowUpTurnDto>> {
     return this.api
-      .post<
-        ResponseData<SpotAnalysisFollowUpTurnDto>
-      >(`/market-data/analyze/${llmInvocationId}/follow-up`, { question, pageContext: parseContext(pageContext), screenshot: screenshot || undefined }, { silent: true })
+      .post<ResponseData<SpotAnalysisFollowUpTurnDto>>(
+        `/market-data/analyze/${llmInvocationId}/follow-up`,
+        { question, pageContext: parseContext(pageContext), screenshot: screenshot || undefined },
+        { silent: true },
+      )
       .pipe(timeout(ASK_TIMEOUT_MS));
   }
 }

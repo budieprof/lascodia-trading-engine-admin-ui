@@ -39,8 +39,14 @@ export class RiskApiService {
     return this.api.getEnvelope('/risk/portfolio/overview');
   }
 
-  series(tradingAccountId: number | null, fromUtc: string, maxPoints = 400): Observable<PortfolioRiskSeries> {
-    return this.api.getEnvelope(`/risk/portfolio/series${query({ tradingAccountId, fromUtc, maxPoints })}`);
+  series(
+    tradingAccountId: number | null,
+    fromUtc: string,
+    maxPoints = 400,
+  ): Observable<PortfolioRiskSeries> {
+    return this.api.getEnvelope(
+      `/risk/portfolio/series${query({ tradingAccountId, fromUtc, maxPoints })}`,
+    );
   }
 
   marginForecast(tradingAccountId: number): Observable<MarginForecastResponse> {
@@ -75,7 +81,10 @@ export class RiskApiService {
     return this.api.putEnvelope(`/risk/stress/library/${id}/active${query({ isActive })}`);
   }
 
-  runStress(tradingAccountId: number | null, scenarioId: number | null): Observable<StressResult[]> {
+  runStress(
+    tradingAccountId: number | null,
+    scenarioId: number | null,
+  ): Observable<StressResult[]> {
     return this.api.postEnvelope('/risk/stress/run', { tradingAccountId, scenarioId });
   }
 

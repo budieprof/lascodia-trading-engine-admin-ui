@@ -408,9 +408,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             @if (runsState().data?.data?.length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Runs table">
                 <table class="rk-table" data-testid="ri-mandate-runs">
-                  <caption class="sr-only">
-                    Agent runs under this mandate
-                  </caption>
+                  <caption class="sr-only"> Agent runs under this mandate </caption>
                   <thead>
                     <tr>
                       <th scope="col">Run</th>
@@ -505,9 +503,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             @if (actionsState().data?.data?.length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Tool calls table">
                 <table class="rk-table" data-testid="ri-mandate-action-rows">
-                  <caption class="sr-only">
-                    Tool calls made under this mandate
-                  </caption>
+                  <caption class="sr-only"> Tool calls made under this mandate </caption>
                   <thead>
                     <tr>
                       <th scope="col">When (UTC)</th>

@@ -18,13 +18,7 @@ const isLong = (direction: unknown) =>
 
 /** What a sent change is waiting for. */
 export type PendingKind =
-  | 'stop'
-  | 'target'
-  | 'close'
-  | 'orderStop'
-  | 'orderTarget'
-  | 'orderEntry'
-  | 'cancel';
+  'stop' | 'target' | 'close' | 'orderStop' | 'orderTarget' | 'orderEntry' | 'cancel';
 
 /** A change sent to the EA and not yet acknowledged. */
 export interface PendingChange {

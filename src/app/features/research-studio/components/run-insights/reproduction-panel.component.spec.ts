@@ -199,7 +199,11 @@ describe('ReproductionPanelComponent on a reproduction run (review fix 2026-12-1
     testId('rs-reproduce')!.click();
     // Kit §10: the button opens the confirmation; its confirm queues the reproduction.
     fixture.detectChanges();
-    (fixture.nativeElement.querySelector('[role="dialog"] .dialog-actions button:last-child') as HTMLButtonElement).click();
+    (
+      fixture.nativeElement.querySelector(
+        '[role="dialog"] .dialog-actions button:last-child',
+      ) as HTMLButtonElement
+    ).click();
     http
       .expectOne((r) => r.method === 'POST' && r.url === `${BASE}/runs/41/reproduce`)
       .flush(ok(77));

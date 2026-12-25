@@ -72,4 +72,3 @@ describe('PiDependenciesPageComponent', () => {
     expect(s.q('pi-dep-kpi-SharedEconomicRisk')!.textContent).toContain('1');
   });
 });
-

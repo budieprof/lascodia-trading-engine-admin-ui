@@ -81,9 +81,9 @@ export class FxFundamentalsService {
   /** GET /news-intel/timeseries — one currency's weighted pressure score. */
   newsPressure(currency: string, hours = 24 * 30): Observable<PanePoint[]> {
     return this.api
-      .getEnvelope<
-        NewsPressurePointDto[]
-      >(`/news-intel/timeseries?currency=${encodeURIComponent(currency.toUpperCase())}&hours=${hours}`)
+      .getEnvelope<NewsPressurePointDto[]>(
+        `/news-intel/timeseries?currency=${encodeURIComponent(currency.toUpperCase())}&hours=${hours}`,
+      )
       .pipe(
         map((pts) => (pts ?? []).map((p) => ({ time: utcMs(p.asOfUtc), value: p.weightedScore }))),
       );

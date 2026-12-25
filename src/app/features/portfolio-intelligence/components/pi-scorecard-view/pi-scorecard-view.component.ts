@@ -31,7 +31,11 @@ import {
   ratioText,
   type MeasureFact,
 } from '../../model/pi-observe';
-import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../types/pi-observe.types';
+import type {
+  CalibrationReport,
+  ScorecardGroup,
+  ScorecardReport,
+} from '../../types/pi-observe.types';
 
 /**
  * The FR-P24 prospective scorecard: the decision POPULATION first (registered, pending, awaiting score, scored, unscorable
@@ -152,8 +156,9 @@ import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../t
     />
     @if (mixed()) {
       <p class="small muted" role="note" data-testid="pi-sc-mixed">
-        Mixed currencies{{ (r.currencies ?? []).length ? ' (' + (r.currencies ?? []).join(', ') + ')' : '' }}: the
-        engine labels no total with one currency — read each amount in its own account.
+        Mixed currencies{{
+          (r.currencies ?? []).length ? ' (' + (r.currencies ?? []).join(', ') + ')' : ''
+        }}: the engine labels no total with one currency — read each amount in its own account.
       </p>
     }
 
@@ -186,14 +191,17 @@ import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../t
           </li>
         }
         <li>
-          Not prospective (excluded from every measure) <strong>{{ r.population.nonProspective }}</strong>
+          Not prospective (excluded from every measure)
+          <strong>{{ r.population.nonProspective }}</strong>
         </li>
       </ul>
       @if (unscorable().length) {
         <div class="chips">
           <span class="muted">Unscorable because:</span>
           @for (u of unscorable(); track u.key) {
-            <span class="pill tone-bad"><code>{{ u.key }}</code> {{ u.value }}</span>
+            <span class="pill tone-bad"
+              ><code>{{ u.key }}</code> {{ u.value }}</span
+            >
           }
         </div>
       }
@@ -265,14 +273,24 @@ import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../t
           title="Objective × market environment"
           [count]="r.cells.length"
           countNoun="cells"
-          [hint]="'Incremental net mean per decision, ' + moneyUnit() + ', with n — read each cell only against its n.'"
+          [hint]="
+            'Incremental net mean per decision, ' +
+            moneyUnit() +
+            ', with n — read each cell only against its n.'
+          "
           [flush]="true"
           testId="pi-sc-cells"
         >
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Objective by market environment table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Objective by market environment table"
+          >
             <table class="rk-table">
               <caption class="sr-only">
-                Incremental net mean per decision by objective (rows) and market environment (columns)
+                Incremental net mean per decision by objective (rows) and market environment
+                (columns)
               </caption>
               <thead>
                 <tr>
@@ -318,13 +336,14 @@ import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../t
           [testId]="'pi-sc-' + g.key"
         >
           @if (g.rows.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="g.title + ' table'">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              [attr.aria-label]="g.title + ' table'"
+            >
               <table class="rk-table">
-                <caption class="sr-only">
-                  {{
-                    g.title
-                  }}, each with its denominators
-                </caption>
+                <caption class="sr-only"> {{ g.title }}, each with its denominators </caption>
                 <thead>
                   <tr>
                     <th scope="col">
@@ -387,7 +406,9 @@ export class PiScorecardViewComponent {
     const parts = ['engine scorecard ' + r.version];
     if (this.source()) parts.push(this.source()!);
     if (r.computedAtUtc !== undefined)
-      parts.push(r.latestScoredAtUtc ? 'newest score ' + utcStamp(r.latestScoredAtUtc) : 'no score yet');
+      parts.push(
+        r.latestScoredAtUtc ? 'newest score ' + utcStamp(r.latestScoredAtUtc) : 'no score yet',
+      );
     if (!r.computedAtUtc) parts.push('read time (the engine sent no build time)');
     return parts.join(' · ');
   });
@@ -426,10 +447,11 @@ export class PiScorecardViewComponent {
   ]);
   readonly bands = computed(() => this.report().overall.calibration?.bands ?? []);
 
-  readonly populationAlt = computed(() =>
-    this.segments()
-      .map((s) => `${s.label} ${s.count}`)
-      .join(', ') + ` of ${this.report().population.registered} registered`,
+  readonly populationAlt = computed(
+    () =>
+      this.segments()
+        .map((s) => `${s.label} ${s.count}`)
+        .join(', ') + ` of ${this.report().population.registered} registered`,
   );
 
   readonly kpis = computed<RkKpi[]>(() => {
@@ -454,12 +476,22 @@ export class PiScorecardViewComponent {
             : `${total.sign !== null && total.sign > 0 ? '+' : ''}${total.value}`,
         unit: this.moneyUnit(),
         caption: `vs the incumbent · ${total.n || 'n not sent'}`,
-        deltaTone: total.sign === null ? undefined : total.sign > 0 ? 'good' : total.sign < 0 ? 'bad' : 'neutral',
+        deltaTone:
+          total.sign === null
+            ? undefined
+            : total.sign > 0
+              ? 'good'
+              : total.sign < 0
+                ? 'bad'
+                : 'neutral',
         testId: 'pi-sc-k-net',
       },
       {
         label: 'Doing nothing better',
-        value: o.doingNothingBetter.denominator === 0 ? null : `${o.doingNothingBetter.count} of ${o.doingNothingBetter.denominator}`,
+        value:
+          o.doingNothingBetter.denominator === 0
+            ? null
+            : `${o.doingNothingBetter.count} of ${o.doingNothingBetter.denominator}`,
         caption:
           o.doingNothingBetter.denominator === 0
             ? 'none of 0 judged'
@@ -483,7 +515,13 @@ export class PiScorecardViewComponent {
       },
       {
         label: 'Calibration',
-        value: c ? (c.predictions === 0 ? 'no prediction yet' : c.withinTolerance ? 'within tolerance' : 'outside tolerance') : null,
+        value: c
+          ? c.predictions === 0
+            ? 'no prediction yet'
+            : c.withinTolerance
+              ? 'within tolerance'
+              : 'outside tolerance'
+          : null,
         caption: c ? `${num(c.predictions)} scored predictions` : 'not sent',
         tone: c && c.predictions > 0 ? (c.withinTolerance ? 'ok' : 'warn') : undefined,
       },
@@ -523,13 +561,26 @@ export class PiScorecardViewComponent {
       },
       {
         label: 'Coverage, 95 % range',
-        value: c.coverageLow == null || c.coverageHigh == null ? null : `${pct(c.coverageLow, 0)} – ${pct(c.coverageHigh, 0)}`,
+        value:
+          c.coverageLow == null || c.coverageHigh == null
+            ? null
+            : `${pct(c.coverageLow, 0)} – ${pct(c.coverageHigh, 0)}`,
         aside: `nominal ${pct(c.nominalCoverage, 0)}`,
       },
-      { label: 'Brier', value: c.brier == null ? null : c.brier.toFixed(3), aside: `reference ≤ ${c.brierReference}` },
-      { label: 'Mean predicted P(benefit)', value: c.meanPredicted == null ? null : pct(c.meanPredicted, 0) },
+      {
+        label: 'Brier',
+        value: c.brier == null ? null : c.brier.toFixed(3),
+        aside: `reference ≤ ${c.brierReference}`,
+      },
+      {
+        label: 'Mean predicted P(benefit)',
+        value: c.meanPredicted == null ? null : pct(c.meanPredicted, 0),
+      },
       { label: 'Observed rate', value: c.observedRate == null ? null : pct(c.observedRate, 0) },
-      { label: 'In-the-large error', value: c.inTheLargeError == null ? null : c.inTheLargeError.toFixed(3) },
+      {
+        label: 'In-the-large error',
+        value: c.inTheLargeError == null ? null : c.inTheLargeError.toFixed(3),
+      },
       { label: 'Mean |z|', value: c.meanAbsoluteZ == null ? null : c.meanAbsoluteZ.toFixed(2) },
       {
         label: 'Within tolerance',
@@ -551,7 +602,9 @@ export class PiScorecardViewComponent {
     }));
   }
 
-  readonly cellObjectives = computed(() => [...new Set(this.report().cells.map((c) => c.objective))]);
+  readonly cellObjectives = computed(() => [
+    ...new Set(this.report().cells.map((c) => c.objective)),
+  ]);
   readonly cellEnvironments = computed(() => [
     ...new Set(this.report().cells.map((c) => c.environment)),
   ]);
@@ -577,30 +630,30 @@ export class PiScorecardViewComponent {
       .filter((b) => b.meanPredicted != null && b.observedRate != null)
       .map((b) => [b.meanPredicted! * 100, b.observedRate! * 100, b.count]);
     const option: EChartsOption = {
-        animation: false,
-        tooltip: { trigger: 'item' },
-        legend: { data: ['Observed', 'Perfect calibration'] },
-        xAxis: { type: 'value', min: 0, max: 100, name: 'predicted %' },
-        yAxis: { type: 'value', min: 0, max: 100, name: 'observed %' },
-        series: [
-          {
-            name: 'Perfect calibration',
-            type: 'line',
-            data: [
-              [0, 0],
-              [100, 100],
-            ],
-            symbol: 'none',
-            lineStyle: { type: 'dashed', width: 1 },
-          },
-          {
-            name: 'Observed',
-            type: 'line',
-            data: pts,
-            symbolSize: 8,
-            label: { show: true, formatter: 'n={@[2]}', fontSize: 10 },
-          },
-        ],
+      animation: false,
+      tooltip: { trigger: 'item' },
+      legend: { data: ['Observed', 'Perfect calibration'] },
+      xAxis: { type: 'value', min: 0, max: 100, name: 'predicted %' },
+      yAxis: { type: 'value', min: 0, max: 100, name: 'observed %' },
+      series: [
+        {
+          name: 'Perfect calibration',
+          type: 'line',
+          data: [
+            [0, 0],
+            [100, 100],
+          ],
+          symbol: 'none',
+          lineStyle: { type: 'dashed', width: 1 },
+        },
+        {
+          name: 'Observed',
+          type: 'line',
+          data: pts,
+          symbolSize: 8,
+          label: { show: true, formatter: 'n={@[2]}', fontSize: 10 },
+        },
+      ],
     };
     return rkStyleChart(option, this.theme.theme() === 'dark');
   });

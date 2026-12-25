@@ -288,8 +288,7 @@ const SECTION_INFO: Record<ComplianceSection, { title: string; text: string }> =
                   <ul class="bars">
                     @for (c of p.auditByCategory; track c.key; let i = $index) {
                       <li>
-                        <span>{{ words(c.key) }}</span
-                        ><span class="track"
+                        <span>{{ words(c.key) }}</span><span class="track"
                           ><span class="bar" [style.width.%]="auditWidths()[i]"></span></span
                         ><span class="num">{{ c.count }}</span>
                       </li>
@@ -303,8 +302,7 @@ const SECTION_INFO: Record<ComplianceSection, { title: string; text: string }> =
                   <ul class="bars">
                     @for (c of p.ordersByStatus; track c.key; let i = $index) {
                       <li>
-                        <span>{{ words(c.key) }}</span
-                        ><span class="track"
+                        <span>{{ words(c.key) }}</span><span class="track"
                           ><span class="bar" [style.width.%]="orderWidths()[i]"></span></span
                         ><span class="num">{{ c.count }}</span>
                       </li>
@@ -318,8 +316,7 @@ const SECTION_INFO: Record<ComplianceSection, { title: string; text: string }> =
                   <ul class="bars">
                     @for (c of p.approvalsByStatus; track c.key; let i = $index) {
                       <li>
-                        <span>{{ words(c.key) }}</span
-                        ><span class="track"
+                        <span>{{ words(c.key) }}</span><span class="track"
                           ><span class="bar" [style.width.%]="approvalWidths()[i]"></span></span
                         ><span class="num">{{ c.count }}</span>
                       </li>

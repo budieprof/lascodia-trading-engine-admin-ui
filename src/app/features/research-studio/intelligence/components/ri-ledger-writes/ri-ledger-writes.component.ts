@@ -433,8 +433,8 @@ type Which = 'registration' | 'exposure';
     >
       @if (dialog() === 'exposure') {
         <p class="consequence" data-testid="ri-ledger-declare-consequence">
-          Declaring charges these looks to the ledger for good: the months it touches lose
-          freshness and can never be used to confirm again. It cannot be undone.
+          Declaring charges these looks to the ledger for good: the months it touches lose freshness
+          and can never be used to confirm again. It cannot be undone.
         </p>
         <app-typed-confirm [word]="declareWord" [(typed)]="declareTyped" />
       }

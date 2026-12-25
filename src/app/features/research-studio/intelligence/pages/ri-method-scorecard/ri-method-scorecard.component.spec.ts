@@ -50,7 +50,12 @@ describe('RiMethodScorecardPageComponent (GET method-learning/scorecards/{id})',
   });
 
   it('engine gaps/ri: links the previous and the next published scorecard; the ends say so', async () => {
-    p = await routedPage(RiMethodScorecardPageComponent, 'method/scorecards/:id', '/ri/method/scorecards/9', ['intel.read']);
+    p = await routedPage(
+      RiMethodScorecardPageComponent,
+      'method/scorecards/:id',
+      '/ri/method/scorecards/9',
+      ['intel.read'],
+    );
     p.http.expectOne(`${RI_URL}/method-learning/scorecards/9`).flush(
       ok({
         summary: riScorecardSummary(),
@@ -60,7 +65,9 @@ describe('RiMethodScorecardPageComponent (GET method-learning/scorecards/{id})',
       }),
     );
     await p.render();
-    expect(p.q('ri-msc-previous')!.getAttribute('href')).toBe('/research-studio/intelligence/method/scorecards/8');
+    expect(p.q('ri-msc-previous')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/method/scorecards/8',
+    );
     expect(p.q('ri-msc-previous')!.textContent).toContain('2026-10');
     expect(p.q('ri-msc-next')).toBeNull();
     expect(p.q('ri-msc-latest')).not.toBeNull();

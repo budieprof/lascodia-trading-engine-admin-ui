@@ -267,8 +267,13 @@ export function metricUnit(title: string): {
   if (t === 'auc')
     return { percent: false, digits: 3, suffix: '', note: '0–1, 0.5 = chance', header: '' };
   if (/\br\b|net r/.test(t))
-    return { percent: false, digits: 2, suffix: ' R', note: '', header: t.includes('(r)') ? '' : ' (R)' };
+    return {
+      percent: false,
+      digits: 2,
+      suffix: ' R',
+      note: '',
+      header: t.includes('(r)') ? '' : ' (R)',
+    };
   if (/rows|trades/.test(t)) return { percent: false, digits: 0, suffix: '', note: '', header: '' };
   return { percent: false, digits: 4, suffix: '', note: '', header: '' };
 }
-

@@ -257,7 +257,14 @@ describe('price rows of the P&F and Kagi custom series (CC-I10)', () => {
   const palette = { up: '#0f0', down: '#f00', volumeUp: '#0f0', volumeDown: '#f00' };
   const H = 3_600_000;
   const closes = [100, 101.5, 103.4, 101.2, 100.0, 102.5, 104.0, 110, 104, 108, 101];
-  const bars = closes.map((c, i) => ({ time: i * H, open: c, high: c, low: c, close: c, volume: 1 }));
+  const bars = closes.map((c, i) => ({
+    time: i * H,
+    open: c,
+    high: c,
+    low: c,
+    close: c,
+    volume: 1,
+  }));
 
   it('P&F rows carry the box and the column’s direction', () => {
     const rows = priceRowsFrom('pnf', toPointAndFigure(bars, 1, 3), null, palette, 0, []);
@@ -267,7 +274,9 @@ describe('price rows of the P&F and Kagi custom series (CC-I10)', () => {
 
   it('Kagi rows carry the thickness and where it changes, and a change of it is a changed row', () => {
     const rows = priceRowsFrom('kagi', toKagi(bars, 3), null, palette, 0, []);
-    expect(rows.every((r) => typeof r.thickStart === 'boolean' && r.switchAt !== undefined)).toBe(true);
+    expect(rows.every((r) => typeof r.thickStart === 'boolean' && r.switchAt !== undefined)).toBe(
+      true,
+    );
     expect(samePriceRow(rows[0], { ...rows[0], switchAt: 1 })).toBe(false);
   });
 });

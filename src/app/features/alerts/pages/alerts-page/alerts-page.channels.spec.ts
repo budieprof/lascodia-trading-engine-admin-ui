@@ -27,8 +27,18 @@ describe('alert channel delivery policy fields', () => {
   });
 
   it('offers the four severities and never marks a policy field required', () => {
-    const policy = deliveryPolicyFields('Email', { min: 'Medium', immediate: 'Critical', digest: 60, perHour: 6 });
-    expect(policy.find((f) => f.type === 'select')?.options).toEqual(['Info', 'Medium', 'High', 'Critical']);
+    const policy = deliveryPolicyFields('Email', {
+      min: 'Medium',
+      immediate: 'Critical',
+      digest: 60,
+      perHour: 6,
+    });
+    expect(policy.find((f) => f.type === 'select')?.options).toEqual([
+      'Info',
+      'Medium',
+      'High',
+      'Critical',
+    ]);
     expect(policy.some((f) => f.required)).toBe(false);
   });
 
@@ -36,6 +46,8 @@ describe('alert channel delivery policy fields', () => {
     const webhook = CHANNEL_DEFS.find((d) => d.channel === 'Webhook')!;
     expect(webhook.description).toContain('Add the URL that should receive alerts here');
     expect(webhook.description).not.toContain('X-Lascodia-Secret');
-    expect(fields('Email').some((f) => f.key === 'EmailAlertOptions:UsePlatformMailRelay')).toBe(true);
+    expect(fields('Email').some((f) => f.key === 'EmailAlertOptions:UsePlatformMailRelay')).toBe(
+      true,
+    );
   });
 });

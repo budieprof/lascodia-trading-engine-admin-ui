@@ -105,92 +105,88 @@
         No architecture matches the filters ({{ rows().length }} in the catalogue).
       </p>
     } @else {
-    <div class="scroll" tabindex="0" role="region" aria-label="Adapter catalogue table">
-      <table class="tbl">
-        <caption>
-          {{
-            visibleRows().length
-          }}
-          of
-          {{
-            rows().length
-          }}
-          architectures
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Architecture</th>
-            <th scope="col">Origin</th>
-            <th scope="col">Estimator</th>
-            <th scope="col">Tasks</th>
-            <th scope="col">Input</th>
-            <th scope="col">Parameters (default [range])</th>
-            <th scope="col">Resources</th>
-            <th scope="col">Seeded</th>
-            <th scope="col">Serialization</th>
-            <th scope="col">Live scoring</th>
-            <th scope="col">Catalogue</th>
-            <th scope="col">Worker pool</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of visibleRows(); track r.adapter.architecture) {
-            <tr [attr.data-testid]="'rs-adapter-' + r.adapter.architecture">
-              <th scope="row">
-                <code>{{ r.adapter.architecture }}</code>
-                <div class="muted small">{{ r.adapter.description }}</div>
-              </th>
-              <td>{{ r.adapter.origin }}</td>
-              <td>
-                {{ r.adapter.estimatorName }}
-                <span class="muted small">{{ r.adapter.version }}</span>
-              </td>
-              <td>{{ r.adapter.taskTypes.join(', ') }}</td>
-              <td>
-                {{ r.adapter.inputShape }} · max width {{ r.adapter.maxWidth }}
-                @if (r.adapter.requiresSequence) {
-                  · sequence, lookback ≤ {{ r.adapter.maxLookback ?? '—' }}
-                }
-              </td>
-              <td class="small">{{ paramsText(r) }}</td>
-              <td class="small">
-                {{ r.adapter.resources.device }} · time {{ r.adapter.resources.timeComplexity }} ·
-                memory {{ r.adapter.resources.memoryComplexity }} · ≤
-                {{ r.adapter.resources.recommendedMaxFitRows }} fit rows ·
-                {{ r.adapter.resources.deterministic ? 'deterministic' : 'not deterministic' }}
-              </td>
-              <td>{{ r.adapter.seedSupport ? 'yes' : 'no' }}</td>
-              <td class="small">{{ r.adapter.serialization }}</td>
-              <td>{{ r.adapter.liveScoring ? 'yes' : 'no (research only)' }}</td>
-              <td>
-                @if (r.adapter.available) {
-                  <span class="badge badge--ok">available</span>
-                } @else {
-                  <span class="badge badge--bad">unavailable</span>
-                  <div class="small">{{ r.adapter.unavailableReason }}</div>
-                }
-              </td>
-              <td>
-                <span
-                  class="badge"
-                  [class.badge--ok]="r.status === 'runnable'"
-                  [class.badge--warn]="r.status === 'catalogueOnly' || r.status === 'poolUnknown'"
-                  [class.badge--bad]="r.status === 'poolRefuses' || r.status === 'unavailable'"
-                  >{{ poolLabel[r.status] }}</span
-                >
-                <div class="small">{{ r.note }}</div>
-                @if (r.pool; as p) {
-                  <div class="muted small">
-                    {{ p.workersAvailable }}/{{ p.workersReporting }} workers · catalogue
-                    {{ p.catalogVersions.join(', ') || '—' }}
-                  </div>
-                }
-              </td>
+      <div class="scroll" tabindex="0" role="region" aria-label="Adapter catalogue table">
+        <table class="tbl">
+          <caption>
+            {{ visibleRows().length }}
+            of
+            {{ rows().length }}
+            architectures
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Architecture</th>
+              <th scope="col">Origin</th>
+              <th scope="col">Estimator</th>
+              <th scope="col">Tasks</th>
+              <th scope="col">Input</th>
+              <th scope="col">Parameters (default [range])</th>
+              <th scope="col">Resources</th>
+              <th scope="col">Seeded</th>
+              <th scope="col">Serialization</th>
+              <th scope="col">Live scoring</th>
+              <th scope="col">Catalogue</th>
+              <th scope="col">Worker pool</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (r of visibleRows(); track r.adapter.architecture) {
+              <tr [attr.data-testid]="'rs-adapter-' + r.adapter.architecture">
+                <th scope="row">
+                  <code>{{ r.adapter.architecture }}</code>
+                  <div class="muted small">{{ r.adapter.description }}</div>
+                </th>
+                <td>{{ r.adapter.origin }}</td>
+                <td>
+                  {{ r.adapter.estimatorName }}
+                  <span class="muted small">{{ r.adapter.version }}</span>
+                </td>
+                <td>{{ r.adapter.taskTypes.join(', ') }}</td>
+                <td>
+                  {{ r.adapter.inputShape }} · max width {{ r.adapter.maxWidth }}
+                  @if (r.adapter.requiresSequence) {
+                    · sequence, lookback ≤ {{ r.adapter.maxLookback ?? '—' }}
+                  }
+                </td>
+                <td class="small">{{ paramsText(r) }}</td>
+                <td class="small">
+                  {{ r.adapter.resources.device }} · time {{ r.adapter.resources.timeComplexity }} ·
+                  memory {{ r.adapter.resources.memoryComplexity }} · ≤
+                  {{ r.adapter.resources.recommendedMaxFitRows }} fit rows ·
+                  {{ r.adapter.resources.deterministic ? 'deterministic' : 'not deterministic' }}
+                </td>
+                <td>{{ r.adapter.seedSupport ? 'yes' : 'no' }}</td>
+                <td class="small">{{ r.adapter.serialization }}</td>
+                <td>{{ r.adapter.liveScoring ? 'yes' : 'no (research only)' }}</td>
+                <td>
+                  @if (r.adapter.available) {
+                    <span class="badge badge--ok">available</span>
+                  } @else {
+                    <span class="badge badge--bad">unavailable</span>
+                    <div class="small">{{ r.adapter.unavailableReason }}</div>
+                  }
+                </td>
+                <td>
+                  <span
+                    class="badge"
+                    [class.badge--ok]="r.status === 'runnable'"
+                    [class.badge--warn]="r.status === 'catalogueOnly' || r.status === 'poolUnknown'"
+                    [class.badge--bad]="r.status === 'poolRefuses' || r.status === 'unavailable'"
+                    >{{ poolLabel[r.status] }}</span
+                  >
+                  <div class="small">{{ r.note }}</div>
+                  @if (r.pool; as p) {
+                    <div class="muted small">
+                      {{ p.workersAvailable }}/{{ p.workersReporting }} workers · catalogue
+                      {{ p.catalogVersions.join(', ') || '—' }}
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     }
   }
 </section>
@@ -231,7 +227,9 @@
 
   <section class="panel" aria-labelledby="rs-models-l-title" data-testid="rs-models-learners">
     <h3 id="rs-models-l-title">Learners: preprocessing and search</h3>
-    <p class="hint">This study’s task is <strong>{{ task() }}</strong>.</p>
+    <p class="hint"
+      >This study’s task is <strong>{{ task() }}</strong>.</p
+    >
     <details class="hint">
       <summary>How preprocessing and searches are fitted</summary>
       Preprocessing is fitted on each fold’s FIT rows only and frozen into the fold’s pipeline (a
@@ -681,9 +679,7 @@
     @if (measuredRuns().length) {
       <div class="scroll" tabindex="0" role="region" aria-label="Measured run cost">
         <table class="tbl">
-          <caption class="sr-only">
-            Estimated and measured cost per run
-          </caption>
+          <caption class="sr-only"> Estimated and measured cost per run </caption>
           <thead>
             <tr>
               <th scope="col">Run</th>

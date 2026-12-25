@@ -1906,9 +1906,7 @@ export class OptimizationsPageComponent implements OnInit {
   ];
 
   readonly fetchData = (params: PagerRequest): Observable<PagedData<OptimizationRunDto>> =>
-    this.service
-      .listOptimizationRuns(params)
-      .pipe(map((r) => pagedOrThrow(r)));
+    this.service.listOptimizationRuns(params).pipe(map((r) => pagedOrThrow(r)));
 
   constructor() {
     this.strategiesService.list({ currentPage: 1, itemCountPerPage: 200 }).subscribe((res) => {

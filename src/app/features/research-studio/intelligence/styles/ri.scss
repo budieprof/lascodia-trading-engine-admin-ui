@@ -140,11 +140,13 @@ summary:focus-visible,
 
 // Links inside running text, cells and fact values look like links (WCAG 1.4.1; axe link-in-text-block — the accent
 // alone is 2.8:1 against body text): a quiet underline that firms up on hover, as PI's plain anchors (pi.scss).
-:where(p, dd, td, th, figcaption, ul:not([role]) > li, ol:not([role]) > li) a:not(.btn):not(.rk-chip) {
+:where(p, dd, td, th, figcaption, ul:not([role]) > li, ol:not([role]) > li)
+  a:not(.btn):not(.rk-chip) {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 2px;
 }
-:where(p, dd, td, th, figcaption, ul:not([role]) > li, ol:not([role]) > li) a:not(.btn):not(.rk-chip):hover {
+:where(p, dd, td, th, figcaption, ul:not([role]) > li, ol:not([role]) > li)
+  a:not(.btn):not(.rk-chip):hover {
   text-decoration-color: currentColor;
 }

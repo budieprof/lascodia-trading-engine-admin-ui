@@ -351,8 +351,7 @@ type Dialog = 'reopen' | 'purge' | null;
                   @for (t of tenants.value(); track t.id) {
                     <tr>
                       <td>
-                        <span class="who">{{ t.name }}</span
-                        ><span class="sub"
+                        <span class="who">{{ t.name }}</span><span class="sub"
                           ><span class="mono">{{ t.slug }}</span> · {{ t.kind }} ·
                           {{ t.activeMembers ?? 0 }} active members</span
                         >

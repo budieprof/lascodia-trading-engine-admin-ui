@@ -51,7 +51,13 @@ const PAGE = 50;
   selector: 'app-pi-benchmark-results',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RkChipComponent, RkSectionComponent, RkSplitViewComponent, PiStateComponent],
+  imports: [
+    FormsModule,
+    RkChipComponent,
+    RkSectionComponent,
+    RkSplitViewComponent,
+    PiStateComponent,
+  ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
     `
@@ -135,7 +141,9 @@ const PAGE = 50;
       <app-pi-state
         [state]="state()"
         shape="table"
-        [emptyText]="passed === 'false' ? 'No case failed in this run.' : 'No case matches these filters.'"
+        [emptyText]="
+          passed === 'false' ? 'No case failed in this run.' : 'No case matches these filters.'
+        "
         (retry)="load()"
       />
 
@@ -149,9 +157,7 @@ const PAGE = 50;
         >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Benchmark cases table">
             <table class="rk-table" data-testid="pi-bmc-table">
-              <caption class="sr-only">
-                Case results · times in UTC
-              </caption>
+              <caption class="sr-only"> Case results · times in UTC </caption>
               <thead>
                 <tr>
                   <th scope="col">Outcome</th>
@@ -191,14 +197,15 @@ const PAGE = 50;
                     </td>
                     <td><rk-chip tone="neutral" size="sm" [label]="c.caseState" /></td>
                     <td class="small">
-                      <code>{{ c.chosenAction ?? 'no answer' }}</code>{{ prov(c.chosenProvisional) }}
+                      <code>{{ c.chosenAction ?? 'no answer' }}</code>{{
+                        prov(c.chosenProvisional)
+                      }}
                     </td>
                     <td class="small">
                       @if (c.expectedAction !== null) {
                         <code [attr.data-testid]="'pi-bmc-expected-' + c.caseKey">{{
                           c.expectedAction
-                        }}</code
-                        >{{ prov(c.expectedProvisional) }}
+                        }}</code>{{ prov(c.expectedProvisional) }}
                       } @else {
                         <span class="muted" [attr.data-testid]="'pi-bmc-expected-' + c.caseKey"
                           >not shown to this viewer</span
@@ -209,7 +216,10 @@ const PAGE = 50;
                       <span class="checks">
                         <rk-chip [state]="check('Answered', c.checks.answered)" size="sm" />
                         <rk-chip [state]="check('Action', c.checks.actionCorrect)" size="sm" />
-                        <rk-chip [state]="check('Provisional', c.checks.provisionalCorrect)" size="sm" />
+                        <rk-chip
+                          [state]="check('Provisional', c.checks.provisionalCorrect)"
+                          size="sm"
+                        />
                         <rk-chip
                           [state]="check('In vocabulary', !c.checks.outOfVocabulary)"
                           size="sm"
@@ -227,7 +237,11 @@ const PAGE = 50;
           <div rkDetail>
             @if (selected(); as c) {
               <p class="small">
-                <rk-chip [tone]="c.passed ? 'ok' : 'bad'" size="sm" [label]="c.passed ? 'passed' : 'failed'" />
+                <rk-chip
+                  [tone]="c.passed ? 'ok' : 'bad'"
+                  size="sm"
+                  [label]="c.passed ? 'passed' : 'failed'"
+                />
                 {{ familyLabel(c.familyKey) }} · {{ c.variant }} · {{ c.caseState }}
               </p>
               <p class="k">Failures</p>
@@ -249,7 +263,9 @@ const PAGE = 50;
               <p class="k">Inputs</p>
               @if (c.inputsVisible && c.inputs) {
                 <div [attr.data-testid]="'pi-bmc-inputs-' + c.caseKey">
-                  <p class="small muted">Inputs the model was shown (retired case) — shown as stored.</p>
+                  <p class="small muted"
+                    >Inputs the model was shown (retired case) — shown as stored.</p
+                  >
                   <p class="small"><strong>Question</strong></p>
                   <p class="inputs">{{ c.inputs.question }}</p>
                   <p class="small"><strong>Facts</strong></p>
@@ -275,7 +291,12 @@ const PAGE = 50;
       <div rkFooter class="pager" data-testid="pi-bmc-pager">
         @if (total() > 0) {
           @if (total() > size) {
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
           }

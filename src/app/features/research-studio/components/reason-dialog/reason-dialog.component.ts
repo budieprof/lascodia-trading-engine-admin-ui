@@ -11,7 +11,10 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { TypedConfirmComponent, typedMatches } from '@shared/components/typed-confirm/typed-confirm.component';
+import {
+  TypedConfirmComponent,
+  typedMatches,
+} from '@shared/components/typed-confirm/typed-confirm.component';
 import { REASON_MAX, REASON_MIN, reasonProblem } from '../../model/panel-state';
 
 let nextId = 0;

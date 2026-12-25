@@ -251,9 +251,9 @@ const STATUS_TABS: { key: string; label: string; title: string }[] = [
                 </ul>
               }
               <p class="note">
-                Answers say <strong>{{ type(d.declaredType) }}</strong
-                >; in force: <strong>{{ type(d.subscriberType) }}</strong
-                >. Rejecting ends their real-time access to {{ d.exchangeFamilyName }}.
+                Answers say <strong>{{ type(d.declaredType) }}</strong>; in force:
+                <strong>{{ type(d.subscriberType) }}</strong>. Rejecting ends their real-time access
+                to {{ d.exchangeFamilyName }}.
               </p>
               <div class="form-grid">
                 <label class="field">
@@ -319,8 +319,7 @@ const STATUS_TABS: { key: string; label: string; title: string }[] = [
                 @for (f of me.value()?.families ?? []; track f.id) {
                   <tr>
                     <td>
-                      <span class="strong">{{ f.name }}</span
-                      ><span class="sub"
+                      <span class="strong">{{ f.name }}</span><span class="sub"
                         ><span class="tag">{{ f.id }}</span></span
                       >
                     </td>

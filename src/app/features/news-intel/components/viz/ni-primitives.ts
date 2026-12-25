@@ -243,7 +243,14 @@ export class NiPanelComponent {
         @if (area()) {
           <path [attr.d]="areaPath()" [attr.fill]="stroke()" opacity="0.12" />
         }
-        <path [attr.d]="path()" fill="none" [attr.stroke]="stroke()" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+        <path
+          [attr.d]="path()"
+          fill="none"
+          [attr.stroke]="stroke()"
+          stroke-width="1.5"
+          vector-effect="non-scaling-stroke"
+          stroke-linejoin="round"
+        />
         @if (hover() !== null) {
           <line [attr.x1]="hx()" [attr.x2]="hx()" y1="0" [attr.y2]="H" class="cross" />
         }
@@ -305,7 +312,9 @@ export class NiSparkComponent {
   readonly area = input(false);
   /** Bars below zero use --ni-down, above --ni-up (signed series). */
   readonly signed = input(false);
-  readonly format = input<(v: number) => string>((v) => (Math.abs(v) >= 10 ? Math.round(v).toString() : v.toFixed(2)));
+  readonly format = input<(v: number) => string>((v) =>
+    Math.abs(v) >= 10 ? Math.round(v).toString() : v.toFixed(2),
+  );
 
   readonly W = 100;
   readonly H = 30;
@@ -359,11 +368,7 @@ export class NiSparkComponent {
       const y = this.H - ((Math.max(lo, Math.min(hi, val)) - lo) / span) * this.H;
       const top = Math.min(y, zeroY);
       const h = Math.max(val === 0 ? 0 : 0.8, Math.abs(zeroY - y));
-      const fill = this.signed()
-        ? val >= 0
-          ? 'var(--ni-up)'
-          : 'var(--ni-down)'
-        : this.stroke();
+      const fill = this.signed() ? (val >= 0 ? 'var(--ni-up)' : 'var(--ni-down)') : this.stroke();
       return { x: i * slot + (slot - w) / 2, y: top, w, h, fill };
     });
   });
@@ -632,9 +637,19 @@ export class NiKeyComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span class="db" [title]="text()">
-      <span class="track"><i class="mid"></i><i class="fill" [style.left.%]="left()" [style.width.%]="width()" [class.up]="(value() ?? 0) >= 0"></i></span>
+      <span class="track"
+        ><i class="mid"></i
+        ><i
+          class="fill"
+          [style.left.%]="left()"
+          [style.width.%]="width()"
+          [class.up]="(value() ?? 0) >= 0"
+        ></i
+      ></span>
       @if (showValue()) {
-        <span class="v" [class.pos]="(value() ?? 0) > 0" [class.neg]="(value() ?? 0) < 0">{{ text() }}</span>
+        <span class="v" [class.pos]="(value() ?? 0) > 0" [class.neg]="(value() ?? 0) < 0">{{
+          text()
+        }}</span>
       }
     </span>
   `,

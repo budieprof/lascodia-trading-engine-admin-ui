@@ -622,9 +622,7 @@ import type {
               aria-label="Rehabilitations table"
             >
               <table class="rk-table">
-                <caption class="sr-only">
-                  Rehabilitations of this strategy · times in UTC
-                </caption>
+                <caption class="sr-only"> Rehabilitations of this strategy · times in UTC </caption>
                 <thead>
                   <tr>
                     <th scope="col">Rehabilitation</th>

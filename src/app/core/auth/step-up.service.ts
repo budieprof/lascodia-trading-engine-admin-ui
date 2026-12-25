@@ -1,5 +1,11 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpContext, HttpHeaders, HttpRequest, HttpResponse } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpHeaders,
+  HttpRequest,
+  HttpResponse,
+} from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -106,7 +112,10 @@ export function describe(method: string, url: string): string {
 }
 
 /** True when the session's last sign-in used a second factor within the engine's window. */
-export function mfaIsFresh(mfa: { satisfied: boolean; authTimeUtc: string } | null | undefined, now = Date.now()): boolean {
+export function mfaIsFresh(
+  mfa: { satisfied: boolean; authTimeUtc: string } | null | undefined,
+  now = Date.now(),
+): boolean {
   if (!mfa?.satisfied) return false;
   const t = Date.parse(mfa.authTimeUtc);
   return Number.isFinite(t) && now - t <= STEP_UP_MAX_AGE_MS;
@@ -180,7 +189,10 @@ export class StepUpService {
     if (!record) return;
     const origin = typeof location === 'undefined' ? undefined : location.origin;
     // Only ever replay to the engine: the record sat in storage and is not trusted further than that.
-    if (now - record.createdAt > STEP_UP_PENDING_TTL_MS || !isEngineUrl(record.url, this.apiBaseUrl, origin)) {
+    if (
+      now - record.createdAt > STEP_UP_PENDING_TTL_MS ||
+      !isEngineUrl(record.url, this.apiBaseUrl, origin)
+    ) {
       remove();
       return;
     }
@@ -238,16 +250,21 @@ export class StepUpService {
     if (isEnvelope && body.responseCode === AuthResponseCode.ApprovalPending) {
       // The approval interceptor toasts a well-formed one; say it ourselves only if it could not.
       if (!approvalPending(res)) {
-        this.notify.info(`Sent for approval: ${record.label}. It runs once another authorised person approves it.`);
+        this.notify.info(
+          `Sent for approval: ${record.label}. It runs once another authorised person approves it.`,
+        );
       }
       return false;
     }
     if (isEnvelope && body.status !== true) {
-      const why = typeof body.message === 'string' && body.message ? body.message : 'The engine refused it.';
+      const why =
+        typeof body.message === 'string' && body.message ? body.message : 'The engine refused it.';
       this.notify.error(`Not done after your second-factor sign-in: ${record.label}. ${why}`);
       return false;
     }
-    this.notify.success(`Done after your second-factor sign-in: ${record.label}. Refresh the page to see the change.`);
+    this.notify.success(
+      `Done after your second-factor sign-in: ${record.label}. Refresh the page to see the change.`,
+    );
     return true;
   }
 
@@ -263,7 +280,12 @@ function read(): PendingStepUp | null {
     const raw = sessionStorage.getItem(STEP_UP_PENDING_KEY);
     if (!raw) return null;
     const r = JSON.parse(raw) as Partial<PendingStepUp>;
-    if (typeof r.method !== 'string' || typeof r.url !== 'string' || typeof r.createdAt !== 'number') return null;
+    if (
+      typeof r.method !== 'string' ||
+      typeof r.url !== 'string' ||
+      typeof r.createdAt !== 'number'
+    )
+      return null;
     return {
       method: r.method,
       url: r.url,

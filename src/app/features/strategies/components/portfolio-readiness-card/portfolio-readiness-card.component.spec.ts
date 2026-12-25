@@ -16,8 +16,13 @@ import {
 
 // b11-portfolio-hardening: a portfolio strategy's readiness — checklist, members (feed + capacity), evidence run, walk-forward.
 
-declareSignalIo(RefreshButtonComponent, { inputs: ['refreshing', 'label', 'variant'], outputs: ['refresh'] });
-declareSignalIo(PortfolioReadinessCardComponent, { inputs: ['strategyId', 'portfolioWalkForwardRunId'] });
+declareSignalIo(RefreshButtonComponent, {
+  inputs: ['refreshing', 'label', 'variant'],
+  outputs: ['refresh'],
+});
+declareSignalIo(PortfolioReadinessCardComponent, {
+  inputs: ['strategyId', 'portfolioWalkForwardRunId'],
+});
 
 const readiness = (over: Partial<PortfolioReadiness> = {}): PortfolioReadiness => ({
   strategyId: 9,
@@ -26,8 +31,20 @@ const readiness = (over: Partial<PortfolioReadiness> = {}): PortfolioReadiness =
   accountModel: 'Shared',
   mode: 'Paper',
   feeds: [
-    { symbol: 'EURUSD', serving: true, instances: 2, newestHeartbeatUtc: new Date().toISOString(), detail: '2 active' },
-    { symbol: 'US500', serving: false, instances: 0, newestHeartbeatUtc: null, detail: 'no active EA instance owning US500' },
+    {
+      symbol: 'EURUSD',
+      serving: true,
+      instances: 2,
+      newestHeartbeatUtc: new Date().toISOString(),
+      detail: '2 active',
+    },
+    {
+      symbol: 'US500',
+      serving: false,
+      instances: 0,
+      newestHeartbeatUtc: null,
+      detail: 'no active EA instance owning US500',
+    },
   ],
   grid: {
     closeAligned: false,
@@ -50,7 +67,12 @@ const readiness = (over: Partial<PortfolioReadiness> = {}): PortfolioReadiness =
   barRevised: 2,
   outOfOrderBars: 3,
   checklist: [
-    { key: 'feeds', title: 'Every member symbol has a serving EA feed', status: 'fail', detail: 'US500 has none' },
+    {
+      key: 'feeds',
+      title: 'Every member symbol has a serving EA feed',
+      status: 'fail',
+      detail: 'US500 has none',
+    },
     { key: 'paper', title: 'Paper trading on every member', status: 'pending', detail: '12 fills' },
     { key: 'drill_restart', title: 'Restart drill', status: 'manual', detail: 'restart' },
   ],
@@ -58,7 +80,11 @@ const readiness = (over: Partial<PortfolioReadiness> = {}): PortfolioReadiness =
   ...over,
 });
 
-const env = (data: PortfolioReadiness | null, status = true, message = 'Successful'): ResponseData<PortfolioReadiness> => ({
+const env = (
+  data: PortfolioReadiness | null,
+  status = true,
+  message = 'Successful',
+): ResponseData<PortfolioReadiness> => ({
   data,
   status,
   message,
@@ -75,7 +101,8 @@ describe('PortfolioReadinessCardComponent', () => {
     fixture = TestBed.createComponent(PortfolioReadinessCardComponent);
     el = fixture.nativeElement as HTMLElement;
     fixture.componentRef.setInput('strategyId', 9);
-    if (walkForward !== undefined) fixture.componentRef.setInput('portfolioWalkForwardRunId', walkForward);
+    if (walkForward !== undefined)
+      fixture.componentRef.setInput('portfolioWalkForwardRunId', walkForward);
     fixture.detectChanges();
     fixture.detectChanges();
   }
@@ -84,7 +111,10 @@ describe('PortfolioReadinessCardComponent', () => {
     get = vi.fn();
     TestBed.configureTestingModule({
       imports: [PortfolioReadinessCardComponent],
-      providers: [provideRouter([]), { provide: ScriptStrategyService, useValue: { getPortfolioReadiness: get } }],
+      providers: [
+        provideRouter([]),
+        { provide: ScriptStrategyService, useValue: { getPortfolioReadiness: get } },
+      ],
     });
   });
 
@@ -93,10 +123,16 @@ describe('PortfolioReadinessCardComponent', () => {
     expect(get).toHaveBeenCalledWith(9);
     expect(el.querySelector('[data-testid="portfolio-ready"]')?.textContent).toContain('Not ready');
     const items = [...el.querySelectorAll('[data-testid="portfolio-checklist"] li')];
-    expect(items.map((li) => li.getAttribute('data-key'))).toEqual(['feeds', 'paper', 'drill_restart']);
+    expect(items.map((li) => li.getAttribute('data-key'))).toEqual([
+      'feeds',
+      'paper',
+      'drill_restart',
+    ]);
     expect(items[0].textContent).toContain('Fail');
     expect(items[2].textContent).toContain('Operator drill');
-    const rows = [...el.querySelectorAll('[data-testid="portfolio-members"] tbody tr')].map((r) => r.textContent ?? '');
+    const rows = [...el.querySelectorAll('[data-testid="portfolio-members"] tbody tr')].map(
+      (r) => r.textContent ?? '',
+    );
     expect(rows[0]).toContain('EURUSD');
     expect(rows[0]).toContain('2 EA instance(s)');
     expect(rows[0]).toContain('12.5');
@@ -104,16 +140,24 @@ describe('PortfolioReadinessCardComponent', () => {
     expect(rows[1]).toContain('not estimated');
     const evidence = el.querySelector('[data-testid="portfolio-evidence"] a');
     expect(evidence?.getAttribute('href')).toBe('/portfolio-backtests/400');
-    expect(el.querySelector('[data-testid="portfolio-live-record"]')?.textContent).toContain('3 bar(s) out of order');
+    expect(el.querySelector('[data-testid="portfolio-live-record"]')?.textContent).toContain(
+      '3 bar(s) out of order',
+    );
   });
 
   it('shows the portfolio walk-forward when the engine sends it, and degrades without it', () => {
     render(env(readiness()), 77);
-    expect(el.querySelector('[data-testid="portfolio-walk-forward"]')?.textContent).toContain('#77');
+    expect(el.querySelector('[data-testid="portfolio-walk-forward"]')?.textContent).toContain(
+      '#77',
+    );
     render(env(readiness()), null);
-    expect(el.querySelector('[data-testid="portfolio-walk-forward"]')?.textContent).toContain('None yet');
+    expect(el.querySelector('[data-testid="portfolio-walk-forward"]')?.textContent).toContain(
+      'None yet',
+    );
     render(env(readiness()));
-    expect(el.querySelector('[data-testid="portfolio-walk-forward"]')?.textContent).toContain('Not available on this engine build');
+    expect(el.querySelector('[data-testid="portfolio-walk-forward"]')?.textContent).toContain(
+      'Not available on this engine build',
+    );
   });
 
   it('says why when the engine refuses', () => {

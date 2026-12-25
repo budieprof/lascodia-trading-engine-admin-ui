@@ -1,6 +1,14 @@
-import type { ScriptFrameRemovals, ScriptRunSession, ScriptSessionFrame } from '@core/api/scripting.types';
+import type {
+  ScriptFrameRemovals,
+  ScriptRunSession,
+  ScriptSessionFrame,
+} from '@core/api/scripting.types';
 import { mergeOutputs } from '@shared/pine-chart/model/merge-outputs';
-import { normalizeBars, normalizeOutputs, normalizeRuntimeError } from '@shared/pine-chart/model/normalize';
+import {
+  normalizeBars,
+  normalizeOutputs,
+  normalizeRuntimeError,
+} from '@shared/pine-chart/model/normalize';
 import type { PineBar, PineScriptOutputs } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ChartScriptResult } from './chart-script.model';
 
@@ -32,7 +40,10 @@ export interface WarmSession {
 }
 
 /** The drawing lists a patch frame updates by id. */
-export type SessionDrawings = Pick<PineScriptOutputs, 'labels' | 'lines' | 'boxes' | 'polylines' | 'linefills'>;
+export type SessionDrawings = Pick<
+  PineScriptOutputs,
+  'labels' | 'lines' | 'boxes' | 'polylines' | 'linefills'
+>;
 
 /** The drawing lists of `outputs` (as the engine sent them), or null. */
 export function drawingsOf(outputs: PineScriptOutputs | null | undefined): SessionDrawings | null {
@@ -127,7 +138,8 @@ export class WarmSessionBook {
     if (!key || !s) return { kind: 'ignore' };
     if (frame.reset) return { kind: 'ended', key, note: frame.note || 'The warm session ended.' };
     if (frame.seq <= s.seq) return { kind: 'ignore' };
-    if (frame.seq !== s.seq + 1) return { kind: 'resync', key, sessionId: s.sessionId, sinceSeq: s.seq };
+    if (frame.seq !== s.seq + 1)
+      return { kind: 'resync', key, sessionId: s.sessionId, sinceSeq: s.seq };
     return { kind: 'apply', key };
   }
 
@@ -198,7 +210,9 @@ export function applyFrame(
   } else {
     drawings = drawingsOf(delta)!;
   }
-  const runtimeError = frame.runtimeError ? normalizeRuntimeError(frame.runtimeError) : run.runtimeError;
+  const runtimeError = frame.runtimeError
+    ? normalizeRuntimeError(frame.runtimeError)
+    : run.runtimeError;
   return {
     result: { ...result, run: { ...run, bars: mergeBars(run.bars, bars), outputs, runtimeError } },
     drawings,
@@ -214,7 +228,11 @@ export function patchDrawings(
   delta: SessionDrawings,
   removed: ScriptFrameRemovals | null,
 ): SessionDrawings {
-  const fold = <T extends { id: number }>(base: readonly T[], changed: readonly T[], gone?: readonly number[]): T[] => {
+  const fold = <T extends { id: number }>(
+    base: readonly T[],
+    changed: readonly T[],
+    gone?: readonly number[],
+  ): T[] => {
     if (!changed.length && !gone?.length) return base as T[];
     const byId = new Map<number, T>();
     for (const d of base) byId.set(d.id, d);
@@ -233,7 +251,9 @@ export function patchDrawings(
 
 /** The newest `keep` of `items` (all of them when `keep` is absent). */
 function newest<T>(items: T[], keep: number | null | undefined): T[] {
-  return keep == null || items.length <= keep ? items : items.slice(items.length - Math.max(0, keep));
+  return keep == null || items.length <= keep
+    ? items
+    : items.slice(items.length - Math.max(0, keep));
 }
 
 /** Bars by open time: `base`'s before `delta`'s first, then `delta`'s (a re-sent forming bar replaces the old one). */

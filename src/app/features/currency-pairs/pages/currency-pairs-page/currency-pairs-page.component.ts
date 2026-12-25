@@ -360,7 +360,9 @@ export class CurrencyPairsPageComponent implements OnInit {
    * Creating, editing and deleting a pair is platform.data.manage (engine CurrencyPairController);
    * reading is marketdata.read. Without the key the page is a read-only list (review O7).
    */
-  protected readonly canManage = computed(() => this.auth.hasPermission(Permission.PlatformDataManage));
+  protected readonly canManage = computed(() =>
+    this.auth.hasPermission(Permission.PlatformDataManage),
+  );
   private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 

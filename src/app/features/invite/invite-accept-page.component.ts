@@ -63,8 +63,8 @@ type Stage = 'sign-in' | 'ready' | 'accepting' | 'accepted' | 'failed' | 'unsupp
           }
           @case ('ready') {
             <p>
-              Signed in as <strong>{{ who() }}</strong
-              >. Accept the invitation to join the organisation with the roles it gives you.
+              Signed in as <strong>{{ who() }}</strong>. Accept the invitation to join the
+              organisation with the roles it gives you.
             </p>
             <div class="si-actions">
               <button type="button" class="si-btn si-btn--primary" (click)="accept()">

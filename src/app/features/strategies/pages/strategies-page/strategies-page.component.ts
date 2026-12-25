@@ -848,7 +848,9 @@ export class StrategiesPageComponent {
    * Every strategy write on this page (create, apply template, clone, bulk activate / pause / risk profile /
    * optimisation) is access.operator on the engine. Without it they are not offered at all (A09 pre-screen).
    */
-  protected readonly canOperate = computed(() => this.auth.hasPermission(Permission.AccessOperator));
+  protected readonly canOperate = computed(() =>
+    this.auth.hasPermission(Permission.AccessOperator),
+  );
   private readonly strategiesService = inject(StrategiesService);
   private readonly feedbackService = inject(StrategyFeedbackService);
   private readonly riskProfilesService = inject(RiskProfilesService);

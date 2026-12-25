@@ -193,7 +193,11 @@ const NOT_COUNTED = 'not counted by the engine';
   template: `
     <rk-page-shell
       eyebrow="Research Intelligence · Design & critique"
-      [title]="investigationId() ? 'Design & critique · investigation #' + investigationId() : 'Design & critique'"
+      [title]="
+        investigationId()
+          ? 'Design & critique · investigation #' + investigationId()
+          : 'Design & critique'
+      "
       [kpis]="kpis()"
       kpiLabel="Design and critique at a glance"
       [asOf]="kpiAsOf()"
@@ -281,9 +285,7 @@ const NOT_COUNTED = 'not counted by the engine';
           @if (designs().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Design records table">
               <table class="rk-table" data-testid="ri-des-designs">
-                <caption class="sr-only">
-                  Design records, newest first
-                </caption>
+                <caption class="sr-only"> Design records, newest first </caption>
                 <thead>
                   <tr>
                     <th scope="col">Design</th>
@@ -303,7 +305,9 @@ const NOT_COUNTED = 'not counted by the engine';
                       <th scope="row" class="rk-wrap">
                         <a [routerLink]="[intel, 'designs', d.id]">#{{ d.id }} {{ d.title }}</a>
                         @if (d.key) {
-                          <div class="sub"><code>{{ d.key }}</code></div>
+                          <div class="sub"
+                            ><code>{{ d.key }}</code></div
+                          >
                         }
                       </th>
                       <td>
@@ -328,9 +332,13 @@ const NOT_COUNTED = 'not counted by the engine';
                       <td class="small">
                         @if (precedentText(d); as pt) {
                           @if (pt.mono) {
-                            <code [attr.data-testid]="'ri-des-precedent-' + d.id">{{ pt.text }}</code>
+                            <code [attr.data-testid]="'ri-des-precedent-' + d.id">{{
+                              pt.text
+                            }}</code>
                           } @else {
-                            <span class="muted" [attr.data-testid]="'ri-des-precedent-' + d.id">{{ pt.text }}</span>
+                            <span class="muted" [attr.data-testid]="'ri-des-precedent-' + d.id">{{
+                              pt.text
+                            }}</span>
                           }
                         }
                       </td>
@@ -400,9 +408,7 @@ const NOT_COUNTED = 'not counted by the engine';
           @if (passes().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Critic passes table">
               <table class="rk-table" data-testid="ri-des-passes">
-                <caption class="sr-only">
-                  Critic passes
-                </caption>
+                <caption class="sr-only"> Critic passes </caption>
                 <thead>
                   <tr>
                     <th scope="col">Pass</th>
@@ -509,11 +515,14 @@ const NOT_COUNTED = 'not counted by the engine';
             />
           }
           @if (resolutions().data?.data?.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Critique resolutions table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Critique resolutions table"
+            >
               <table class="rk-table" data-testid="ri-des-resolutions">
-                <caption class="sr-only">
-                  Critique resolutions
-                </caption>
+                <caption class="sr-only"> Critique resolutions </caption>
                 <thead>
                   <tr>
                     <th scope="col">Resolution</th>
@@ -534,7 +543,9 @@ const NOT_COUNTED = 'not counted by the engine';
                       <td>
                         <rk-chip [state]="disp(r.disposition)" size="sm" [hint]="r.disposition" />
                         @if (r.recommendationWithheld) {
-                          <div><rk-chip tone="bad" label="recommendation withheld" size="sm" /></div>
+                          <div
+                            ><rk-chip tone="bad" label="recommendation withheld" size="sm"
+                          /></div>
                         }
                       </td>
                       <td>
@@ -550,14 +561,20 @@ const NOT_COUNTED = 'not counted by the engine';
                             <app-ri-ref kind="critic-pass" [id]="r.blindPassId" title="blind" />
                           }
                           @if (r.challengePassId) {
-                            <app-ri-ref kind="critic-pass" [id]="r.challengePassId" title="challenge" />
+                            <app-ri-ref
+                              kind="critic-pass"
+                              [id]="r.challengePassId"
+                              title="challenge"
+                            />
                           }
                         </span>
                       </td>
                       <td class="num" [class.tone-bad]="r.unresolvedReversing > 0">
                         {{ r.unresolvedReversing }}
                       </td>
-                      <td class="small"><span class="clamp" [attr.title]="r.reason">{{ r.reason }}</span></td>
+                      <td class="small"
+                        ><span class="clamp" [attr.title]="r.reason">{{ r.reason }}</span></td
+                      >
                       <td>
                         {{ stamp(r.recordedAtUtc) }}
                         <div class="sub">by {{ r.recordedBy }}</div>
@@ -618,14 +635,24 @@ const NOT_COUNTED = 'not counted by the engine';
               >
                 <label>
                   Suite
-                  <select class="input" name="suite" [(ngModel)]="suite" data-testid="ri-des-run-suite">
+                  <select
+                    class="input"
+                    name="suite"
+                    [(ngModel)]="suite"
+                    data-testid="ri-des-run-suite"
+                  >
                     <option value="design">Design</option>
                     <option value="critic">Critic</option>
                   </select>
                 </label>
                 <label>
                   Mode
-                  <select class="input" name="mode" [(ngModel)]="mode" data-testid="ri-des-run-mode">
+                  <select
+                    class="input"
+                    name="mode"
+                    [(ngModel)]="mode"
+                    data-testid="ri-des-run-mode"
+                  >
                     <option value="offline">Offline (recorded responses)</option>
                     <option value="realModel">Real model (spends a mandate)</option>
                   </select>
@@ -668,7 +695,9 @@ const NOT_COUNTED = 'not counted by the engine';
                   <span
                     >{{ n.text }}
                     @if (n.runId) {
-                      <a [routerLink]="[intel, 'benchmark', 'runs', n.runId]">Open run #{{ n.runId }}</a>
+                      <a [routerLink]="[intel, 'benchmark', 'runs', n.runId]"
+                        >Open run #{{ n.runId }}</a
+                      >
                     }
                   </span>
                 </p>
@@ -777,7 +806,8 @@ export class RiDesignPageComponent implements OnInit {
   );
   readonly designs = signal<PanelState<RiPage<ResearchDesignSummary, DesignTotals>>>(LOADING);
   readonly passes = signal<PanelState<RiPage<ResearchCriticPass, CriticPassTotals>>>(LOADING);
-  readonly resolutions = signal<PanelState<RiPage<ResearchCriticResolution, CriticResolutionTotals>>>(LOADING);
+  readonly resolutions =
+    signal<PanelState<RiPage<ResearchCriticResolution, CriticResolutionTotals>>>(LOADING);
   readonly suites = signal<PanelState<ResearchDesignSuite[]>>(LOADING);
   readonly pageDesigns = signal(1);
   readonly pagePasses = signal(1);
@@ -853,7 +883,8 @@ export class RiDesignPageComponent implements OnInit {
   /** How a design row names its precedent: the key, "hidden from you" (engine `withheld`) or "no precedent". */
   precedentText(d: ResearchDesignSummary): { text: string; mono: boolean; muted: boolean } {
     if (d.precedentKey) return { text: d.precedentKey, mono: true, muted: false };
-    if (d.precedentLink === 'withheld') return { text: 'hidden from you', mono: false, muted: true };
+    if (d.precedentLink === 'withheld')
+      return { text: 'hidden from you', mono: false, muted: true };
     if (d.precedentLink === 'none') return { text: 'no precedent', mono: false, muted: true };
     // An older engine without the field cannot tell the two apart.
     return { text: 'no precedent, or hidden from you', mono: false, muted: true };
@@ -910,7 +941,11 @@ export class RiDesignPageComponent implements OnInit {
       { label: 'Sealed', value: s.sealedCases, unit: 'cases' },
       { label: 'Retired', value: s.retiredCases, unit: 'cases' },
       { label: 'Frozen on', value: s.frozenOn },
-      { label: 'Target', value: targetText(s.target), hint: 'Share of sealed cases graded correct.' },
+      {
+        label: 'Target',
+        value: targetText(s.target),
+        hint: 'Share of sealed cases graded correct.',
+      },
       { label: 'Exit criterion', value: s.exitCriterion, wide: true },
       { label: 'Digest', value: shortSha(s.digest), mono: true, hint: s.digest },
     ];
@@ -981,7 +1016,10 @@ export class RiDesignPageComponent implements OnInit {
         this.loading.set(false);
       }
     };
-    const settle = <P extends PagedData<unknown>>(target: WritableSignal<PanelState<P>>, s: PanelState<P>) => {
+    const settle = <P extends PagedData<unknown>>(
+      target: WritableSignal<PanelState<P>>,
+      s: PanelState<P>,
+    ) => {
       done();
       if (quiet && s.status !== 'ready' && s.status !== 'empty' && target().data) {
         this.refreshError.set(s.message ?? 'A list could not be refreshed.');
@@ -1000,7 +1038,8 @@ export class RiDesignPageComponent implements OnInit {
           itemCountPerPage: PAGE,
         })
         .subscribe({
-          next: (r) => settle(this.designs, envelopeState(r, 'The engine refused the designs.', empty)),
+          next: (r) =>
+            settle(this.designs, envelopeState(r, 'The engine refused the designs.', empty)),
           error: (e) => settle(this.designs, failureState(e, 'Could not load the designs.')),
         });
     } else if (key === 'passes') {
@@ -1028,8 +1067,12 @@ export class RiDesignPageComponent implements OnInit {
         })
         .subscribe({
           next: (r) =>
-            settle(this.resolutions, envelopeState(r, 'The engine refused the resolutions.', empty)),
-          error: (e) => settle(this.resolutions, failureState(e, 'Could not load the resolutions.')),
+            settle(
+              this.resolutions,
+              envelopeState(r, 'The engine refused the resolutions.', empty),
+            ),
+          error: (e) =>
+            settle(this.resolutions, failureState(e, 'Could not load the resolutions.')),
         });
     }
   }

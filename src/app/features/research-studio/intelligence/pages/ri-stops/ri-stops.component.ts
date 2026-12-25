@@ -282,12 +282,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         [flush]="rows().length > 0"
         testId="ri-stops-list"
       >
-        <form
-          rkToolbar
-          class="filters"
-          (ngSubmit)="apply()"
-          aria-label="Filter stops"
-        >
+        <form rkToolbar class="filters" (ngSubmit)="apply()" aria-label="Filter stops">
           <label>
             Investigation id
             <input
@@ -340,9 +335,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         } @else {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Stops table">
             <table class="rk-table" data-testid="ri-stops-table">
-              <caption class="sr-only">
-                Stops, newest first
-              </caption>
+              <caption class="sr-only"> Stops, newest first </caption>
               <thead>
                 <tr>
                   <th scope="col" class="w-stop">Stop</th>
@@ -364,7 +357,9 @@ const FIELD_LABEL: Record<EventField, string> = {
                         >#{{ s.id }} {{ words(s.situation) }}</a
                       >
                       @if (s.key) {
-                        <div class="cell-sub"><code>{{ s.key }}</code></div>
+                        <div class="cell-sub"
+                          ><code>{{ s.key }}</code></div
+                        >
                       }
                     </th>
                     <td [attr.data-testid]="'ri-stop-conclusion-' + s.id">
@@ -387,7 +382,9 @@ const FIELD_LABEL: Record<EventField, string> = {
                           size="sm"
                         />
                       } @else {
-                        <span class="muted" title="A scientific stop: the evidence decided it">—</span>
+                        <span class="muted" title="A scientific stop: the evidence decided it"
+                          >—</span
+                        >
                       }
                     </td>
                     <td>
@@ -490,12 +487,7 @@ const FIELD_LABEL: Record<EventField, string> = {
               </label>
               <label>
                 Kind
-                <select
-                  class="input"
-                  name="kind"
-                  [(ngModel)]="draft.kind"
-                  data-testid="ri-ev-kind"
-                >
+                <select class="input" name="kind" [(ngModel)]="draft.kind" data-testid="ri-ev-kind">
                   @for (k of eventKinds; track k) {
                     <option [value]="k">{{ words(k) }}</option>
                   }
@@ -610,9 +602,7 @@ const FIELD_LABEL: Record<EventField, string> = {
           }
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="T14 evidence table">
             <table class="rk-table">
-              <caption class="sr-only">
-                Evidence the T14 control needs
-              </caption>
+              <caption class="sr-only"> Evidence the T14 control needs </caption>
               <thead>
                 <tr>
                   <th scope="col">Item</th>
@@ -649,7 +639,8 @@ const FIELD_LABEL: Record<EventField, string> = {
             <p class="small bad">{{ v }}</p>
           }
           <p class="hint">
-            Plan <rk-chip kind="fact" key="digest" [label]="sha(r.planDigest)" [mono]="true" size="sm" />
+            Plan
+            <rk-chip kind="fact" key="digest" [label]="sha(r.planDigest)" [mono]="true" size="sm" />
           </p>
         }
       </rk-section>
@@ -661,7 +652,9 @@ const FIELD_LABEL: Record<EventField, string> = {
       >
         <details class="rules" [open]="rulesOpen()" (toggle)="onRulesToggle($event)">
           <summary>
-            The seven stop situations{{ table().data ? ' · rules ' + table().data!.rulesVersion : '' }}
+            The seven stop situations{{
+              table().data ? ' · rules ' + table().data!.rulesVersion : ''
+            }}
           </summary>
           <rk-state [panel]="table()" (retry)="loadRules()" [compact]="true" />
           @if (table().data; as t) {
@@ -703,9 +696,9 @@ const FIELD_LABEL: Record<EventField, string> = {
           <rk-state [panel]="suite()" (retry)="loadRules()" [compact]="true" />
           @if (suite().data; as s) {
             <p class="hint" data-testid="ri-stops-suite">
-              Exit suite <strong>{{ s.suite }}</strong> v{{ s.version }}: {{ s.pairs }} pair(s)
-              ({{ pairsText(s) }}), frozen {{ s.frozenOn }}, target {{ s.target }} —
-              {{ s.exitCriterion }} ·
+              Exit suite <strong>{{ s.suite }}</strong> v{{ s.version }}: {{ s.pairs }} pair(s) ({{
+                pairsText(s)
+              }}), frozen {{ s.frozenOn }}, target {{ s.target }} — {{ s.exitCriterion }} ·
               <rk-chip kind="fact" key="digest" [label]="sha(s.digest)" [mono]="true" size="sm" />
             </p>
           }
@@ -956,7 +949,11 @@ export class RiStopsPageComponent implements OnInit {
         caption: `not assessed — never a rejection · ${over}`,
         tone: attention(t?.operational ?? 0),
       },
-      { label: 'Scientific', value: t ? t.scientific : null, caption: `the evidence decided · ${over}` },
+      {
+        label: 'Scientific',
+        value: t ? t.scientific : null,
+        caption: `the evidence decided · ${over}`,
+      },
       {
         label: 'Waiting',
         value: t ? countOf(t.byAction, 'Waiting') : null,
@@ -1030,7 +1027,12 @@ export class RiStopsPageComponent implements OnInit {
   }
 
   canPost(): boolean {
-    return this.typedOk() && !this.busy() && eventProblems(this.draft).length === 0 && !this.reasonProblem();
+    return (
+      this.typedOk() &&
+      !this.busy() &&
+      eventProblems(this.draft).length === 0 &&
+      !this.reasonProblem()
+    );
   }
 
   apply(): void {
@@ -1087,7 +1089,10 @@ export class RiStopsPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const s = failureState<RiPage<ResearchStopSummary, StopTotals>>(e, 'Could not load the stops.');
+          const s = failureState<RiPage<ResearchStopSummary, StopTotals>>(
+            e,
+            'Could not load the stops.',
+          );
           if (quiet && this.stops().data) {
             this.refreshError.set(s.message);
             return;
@@ -1152,7 +1157,8 @@ export class RiStopsPageComponent implements OnInit {
           this.notice.set({ tone: 'warn', text: r.message || 'Sent for approval.' });
         } else if (r?.responseCode === '-11') {
           this.error.set(
-            r.message || 'Refused: research stopping is switched off (ResearchStoppingOptions:Enabled).',
+            r.message ||
+              'Refused: research stopping is switched off (ResearchStoppingOptions:Enabled).',
           );
         } else {
           this.error.set(r?.message || 'The engine refused the event.');

@@ -24,11 +24,24 @@ const btc = {
   quantityDecimals: 4,
   instrument: { baseCurrency: 'BTC' },
 } as unknown as InstrumentFacts;
-const eurusd = { resolving: false, origin: 'pair', quantityUnit: 'Lots', quantityDecimals: 2, instrument: {} } as unknown as InstrumentFacts;
+const eurusd = {
+  resolving: false,
+  origin: 'pair',
+  quantityUnit: 'Lots',
+  quantityDecimals: 2,
+  instrument: {},
+} as unknown as InstrumentFacts;
 
 describe('ladder-source (UF03)', () => {
   it('MT5 words are unchanged', () => {
-    expect(ladderSourceLabel('stream', 'mt5-demo', src('Mt5Broker', 'Demo (MT5 broker)', 'mt5-demo'), null)).toBe(
+    expect(
+      ladderSourceLabel(
+        'stream',
+        'mt5-demo',
+        src('Mt5Broker', 'Demo (MT5 broker)', 'mt5-demo'),
+        null,
+      ),
+    ).toBe(
       "Live book from mt5-demo (one broker's MT5 depth, every change) — not the whole market.",
     );
     expect(ladderSourceLabel('stream', 'mt5-demo', null, null)).toBe(
@@ -49,9 +62,9 @@ describe('ladder-source (UF03)', () => {
       "Live Coinbase Advanced Trade book (the venue's own L2 depth, every change; sizes in BTC) — one venue, not the whole market.",
     );
     expect(label).not.toContain('MT5');
-    expect(ladderSourceLabel('stream', 'cme-6e', src('CmeFutures', 'CME Globex', 'cme-6e'), null)).toContain(
-      'sizes in contracts',
-    );
+    expect(
+      ladderSourceLabel('stream', 'cme-6e', src('CmeFutures', 'CME Globex', 'cme-6e'), null),
+    ).toContain('sizes in contracts');
     expect(ladderSourceLabel('stream', 'consolidated', null, null)).toContain('Consolidated book');
   });
 

@@ -90,9 +90,7 @@ import type { ResearchStudyRevisionSummary } from '../../research-studio.types';
         </div>
       </dl>
       <table class="tbl budget">
-        <caption>
-          Plan against the proposal's budgets
-        </caption>
+        <caption> Plan against the proposal's budgets </caption>
         <thead>
           <tr>
             <th scope="col">Budget</th>

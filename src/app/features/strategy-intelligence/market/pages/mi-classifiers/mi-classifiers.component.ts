@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -28,7 +35,14 @@ import { MiConfusionHeatmapComponent } from '../../components/mi-confusion-heatm
 import { MiLimitsComponent } from '../../components/mi-limits/mi-limits.component';
 import { MiOffNoticeComponent } from '../../components/mi-off-notice/mi-off-notice.component';
 import { errorRateBars } from '../../model/market-charts';
-import { MARKET_AREA, brier, emptyWords, errorRateText, pct, shortVersion } from '../../model/market-logic';
+import {
+  MARKET_AREA,
+  brier,
+  emptyWords,
+  errorRateText,
+  pct,
+  shortVersion,
+} from '../../model/market-logic';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
 import type { RegimeVersionSummary } from '../../types/market.types';
@@ -73,7 +87,10 @@ import type { RegimeVersionSummary } from '../../types/market.types';
         <rk-kpi-strip
           [kpis]="kpis()"
           [asOf]="asOf() ?? undefined"
-          [source]="'engine GET market-intelligence/classifier-versions' + (asOf() ? ' · as known at ' + stamp(asOf()) : '')"
+          [source]="
+            'engine GET market-intelligence/classifier-versions' +
+            (asOf() ? ' · as known at ' + stamp(asOf()) : '')
+          "
           label="Classifier versions at a glance"
         />
 
@@ -92,8 +109,19 @@ import type { RegimeVersionSummary } from '../../types/market.types';
           />
         </rk-section>
 
-        <rk-section title="Versions" [count]="rows().length" countNoun="versions" [flush]="true" testId="mi-cls-versions">
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Classifier versions table — scrolls sideways">
+        <rk-section
+          title="Versions"
+          [count]="rows().length"
+          countNoun="versions"
+          [flush]="true"
+          testId="mi-cls-versions"
+        >
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Classifier versions table — scrolls sideways"
+          >
             <table class="rk-table" data-testid="mi-cls-table">
               <caption class="sr-only">Classifier versions, newest first</caption>
               <thead>
@@ -130,9 +158,12 @@ import type { RegimeVersionSummary } from '../../types/market.types';
                     <td>{{ stamp(v.lastSeenUtc).replace(' UTC', '') }}</td>
                     <td>
                       @if (v.previousVersion) {
-                        <a class="mono" [routerLink]="[area, 'classifiers', 'errors']" [queryParams]="{ version: v.previousVersion }">{{
-                          short(v.previousVersion)
-                        }}</a>
+                        <a
+                          class="mono"
+                          [routerLink]="[area, 'classifiers', 'errors']"
+                          [queryParams]="{ version: v.previousVersion }"
+                          >{{ short(v.previousVersion) }}</a
+                        >
                       } @else {
                         <span class="muted">none</span>
                       }
@@ -157,14 +188,25 @@ import type { RegimeVersionSummary } from '../../types/market.types';
           <div rkToolbar class="toolbar">
             <label class="f"
               >Version
-              <select class="input input-sm" name="cv" [(ngModel)]="picked" data-testid="mi-cls-pick">
+              <select
+                class="input input-sm"
+                name="cv"
+                [(ngModel)]="picked"
+                data-testid="mi-cls-pick"
+              >
                 @for (v of rows(); track v.classifierVersion) {
                   <option [value]="v.classifierVersion">{{ short(v.classifierVersion) }}</option>
                 }
               </select>
             </label>
             <label class="f check"
-              ><input type="checkbox" name="side" [(ngModel)]="sideBySide" data-testid="mi-cls-side" /> Beside its previous version</label
+              ><input
+                type="checkbox"
+                name="side"
+                [(ngModel)]="sideBySide"
+                data-testid="mi-cls-side"
+              />
+              Beside its previous version</label
             >
           </div>
           <div class="pair">
@@ -185,7 +227,12 @@ import type { RegimeVersionSummary } from '../../types/market.types';
       } @else if (state().status === 'empty') {
         <rk-state status="empty" [title]="emptyText().title" [message]="emptyText().message" />
       } @else {
-        <rk-state [panel]="state()" permission="smx.read" why="reading the classifier versions needs it" (retry)="load()" />
+        <rk-state
+          [panel]="state()"
+          permission="smx.read"
+          why="reading the classifier versions needs it"
+          (retry)="load()"
+        />
       }
 
       <mi-limits [text]="store?.status()?.dataLimits" />
@@ -216,11 +263,13 @@ export class MiClassifiersPageComponent implements OnInit {
   readonly current = computed(() => this.store?.status()?.currentClassifierVersion ?? null);
   /** Newest first (the engine sends first-seen order; a version never seen sorts last). */
   readonly rows = computed(() =>
-    [...(this.state().data ?? [])].sort(
-      (a, b) => (b.firstSeenUtc ?? '').localeCompare(a.firstSeenUtc ?? ''),
+    [...(this.state().data ?? [])].sort((a, b) =>
+      (b.firstSeenUtc ?? '').localeCompare(a.firstSeenUtc ?? ''),
     ),
   );
-  readonly chart = computed(() => errorRateBars(this.state().data ?? [], this.theme?.theme() === 'dark'));
+  readonly chart = computed(() =>
+    errorRateBars(this.state().data ?? [], this.theme?.theme() === 'dark'),
+  );
   readonly currentRow = computed(
     () => this.rows().find((v) => v.classifierVersion === this.current()) ?? this.rows()[0] ?? null,
   );
@@ -240,19 +289,25 @@ export class MiClassifiersPageComponent implements OnInit {
 
   readonly kpis = computed<RkKpi[]>(() => {
     const c = this.currentRow();
-    const prev = c?.previousVersion ? this.rows().find((v) => v.classifierVersion === c.previousVersion) : null;
+    const prev = c?.previousVersion
+      ? this.rows().find((v) => v.classifierVersion === c.previousVersion)
+      : null;
     return [
       { label: 'Versions seen', value: num(this.rows().length), caption: 'in this organisation' },
       {
         label: 'Current error rate',
         value: c && c.scorable ? pct(c.errorRate) : null,
-        caption: c ? `${num(c.errors)} of ${num(c.scorable)} scorable · ${shortVersion(c.classifierVersion)}` : 'no current version',
+        caption: c
+          ? `${num(c.errors)} of ${num(c.scorable)} scorable · ${shortVersion(c.classifierVersion)}`
+          : 'no current version',
         testId: 'mi-cls-kpi-current',
       },
       {
         label: 'Previous error rate',
         value: prev && prev.scorable ? pct(prev.errorRate) : null,
-        caption: prev ? `${num(prev.errors)} of ${num(prev.scorable)} scorable` : 'no previous version',
+        caption: prev
+          ? `${num(prev.errors)} of ${num(prev.scorable)} scorable`
+          : 'no previous version',
       },
       {
         label: 'Brier-style (current)',

@@ -138,7 +138,7 @@ describe('lab.logic — module state and switches', () => {
     ]);
   });
 
-  it('reasons are 5–500 characters (the engine\'s limit)', () => {
+  it("reasons are 5–500 characters (the engine's limit)", () => {
     expect(labReasonProblem('abc')).toContain('at least 5');
     expect(labReasonProblem('a valid reason')).toBeNull();
     expect(labReasonProblem('x'.repeat(501))).toContain('at most 500');

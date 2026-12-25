@@ -88,13 +88,9 @@ import { StudioFoldPipe } from '../studio-pipes';
           >
             <table class="tbl">
               <caption>
-                {{
-                  f.fold | rsFold
-                }}
+                {{ f.fold | rsFold }}
                 ·
-                {{
-                  f.proposals.length
-                }}
+                {{ f.proposals.length }}
                 proposal(s)
                 @if (f.failed) {
                   · {{ f.failed }} failed

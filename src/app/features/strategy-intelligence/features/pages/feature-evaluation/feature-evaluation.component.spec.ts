@@ -59,7 +59,9 @@ describe('FeatureEvaluationPageComponent (windows, decision comparison, forecast
     expect(s!.q('fc-ev-revision')!.getAttribute('href')).toBe('/research-studio/7?tab=history');
     // Brier by window: the kit chart with the windows as its table (NaN a gap, "—" in the table)
     expect(s!.q('fc-ev-chart')).not.toBeNull();
-    (s!.el.querySelector('[data-testid="fc-ev-chart"] button[aria-pressed]') as HTMLButtonElement).click();
+    (
+      s!.el.querySelector('[data-testid="fc-ev-chart"] button[aria-pressed]') as HTMLButtonElement
+    ).click();
     await s!.render();
     expect(s!.q('fc-ev-chart')!.textContent).toContain('W3');
     expect(s!.q('fc-ev-chart')!.textContent).toContain('—');

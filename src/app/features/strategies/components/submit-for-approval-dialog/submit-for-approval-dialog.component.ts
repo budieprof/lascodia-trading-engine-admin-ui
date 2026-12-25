@@ -472,8 +472,7 @@ export class SubmitForApprovalDialogComponent {
       error: (err: unknown) => {
         // A refusal can arrive as an HTTP error that still carries the envelope.
         const body = (err as { error?: unknown } | null)?.error as
-          | ResponseData<StrategyApprovalJobDto>
-          | undefined;
+          ResponseData<StrategyApprovalJobDto> | undefined;
         if (body?.data && typeof body.data === 'object') {
           this.onJob(id, body, 0);
           return;

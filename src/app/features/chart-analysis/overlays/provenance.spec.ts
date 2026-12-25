@@ -27,7 +27,10 @@ describe('provenance map (PR-4)', () => {
   it('has a title and at least one plain sentence for every key, with or without facts', () => {
     const s = marketStructure(REAL, { pipSize: 0.0001, unitLabel: 'pips' });
     for (const key of KEYS) {
-      for (const facts of [{}, { structure: s.basis, bars: 120, rows: 48, label: 'London 20 Oct', touches: 3 }]) {
+      for (const facts of [
+        {},
+        { structure: s.basis, bars: 120, rows: 48, label: 'London 20 Oct', touches: 3 },
+      ]) {
         const p = provenanceOf(key, facts);
         expect(p.title.length, key).toBeGreaterThan(0);
         expect(p.title, key).toBe(p.title.trim());
@@ -61,7 +64,11 @@ describe('provenance map (PR-4)', () => {
     });
     for (const z of s.zones) {
       expect(structureZoneKey(z)).toBe(
-        z.kind === 'balance' ? 'structure.balance' : z.kind === 'pool' ? 'structure.pool' : 'structure.value',
+        z.kind === 'balance'
+          ? 'structure.balance'
+          : z.kind === 'pool'
+            ? 'structure.pool'
+            : 'structure.value',
       );
     }
     const marker = (kind: StructureMarker['kind']) => ({ time: 0, price: 1, label: '', kind });
@@ -75,7 +82,9 @@ describe('provenance map (PR-4)', () => {
     const p = provenanceOf('structure.pool', { structure: s.basis });
     expect(p.estimate).toBe(true);
     expect(p.title).toMatch(/estimate/i);
-    expect(p.lines[0]).toMatch(/^An estimate, not stop data: a band 0\.4 × ATR\(14\) ≈ [\d.]+ pips beyond the range edge/);
+    expect(p.lines[0]).toMatch(
+      /^An estimate, not stop data: a band 0\.4 × ATR\(14\) ≈ [\d.]+ pips beyond the range edge/,
+    );
     // Nothing else is flagged as an estimate.
     expect(KEYS.filter((k) => provenanceOf(k).estimate)).toEqual(['structure.pool']);
   });

@@ -214,13 +214,7 @@ export interface PlanOffer {
 }
 
 export type SubscriptionStatus =
-  | 'none'
-  | 'active'
-  | 'trialing'
-  | 'past_due'
-  | 'canceled'
-  | 'incomplete'
-  | 'unpaid';
+  'none' | 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete' | 'unpaid';
 
 /** `GET tenant/billing/subscription` (`tenant.billing.read`). */
 export interface BillingSubscription {

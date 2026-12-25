@@ -178,7 +178,9 @@ const GUARANTEES = [
                       <div class="body">
                         <dl>
                           <dt>Failure kind</dt>
-                          <dd><code>{{ f.kind }}</code></dd>
+                          <dd
+                            ><code>{{ f.kind }}</code></dd
+                          >
                           <dt>What should happen</dt>
                           <dd>{{ f.vision }}</dd>
                           <dt>Response</dt>
@@ -220,7 +222,12 @@ export class PiFailureBehavioursPageComponent implements OnInit {
     if (!r.length) return [];
     const affected = r.filter((f) => !f.protectiveUnaffected).length;
     return [
-      { label: 'Failure kinds', value: r.length, unit: 'kinds', caption: 'each with a defined response' },
+      {
+        label: 'Failure kinds',
+        value: r.length,
+        unit: 'kinds',
+        caption: 'each with a defined response',
+      },
       {
         label: 'Outcomes',
         value: this.groups().length,
@@ -231,7 +238,9 @@ export class PiFailureBehavioursPageComponent implements OnInit {
         label: 'Protective management affected',
         value: affected,
         unit: `of ${r.length}`,
-        caption: affected ? 'exits or stops touched — see the red chips' : 'exits and stops untouched by every response',
+        caption: affected
+          ? 'exits or stops touched — see the red chips'
+          : 'exits and stops untouched by every response',
         tone: affected ? 'bad' : 'ok',
         testId: 'pi-fb-affected-count',
       },

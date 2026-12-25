@@ -16,7 +16,10 @@ import { loadCmeFixture } from './testing/md-fixture';
 /** The engine's CmeTier2UnitTests vectors (TEST values, labelled) — both sides must agree. */
 describe('CME futures → spot mapping (pinned to the engine)', () => {
   it('direct: subtracts the basis, keeps sides and sizes', () => {
-    const e = mapBookEvent({ t: 1, k: 'D', b: [[1.1652, 31]], a: [[1.16525, 4]] }, { inverted: false, basis: 0.0008 });
+    const e = mapBookEvent(
+      { t: 1, k: 'D', b: [[1.1652, 31]], a: [[1.16525, 4]] },
+      { inverted: false, basis: 0.0008 },
+    );
     expect(e.b[0][0]).toBeCloseTo(1.1644, 10);
     expect(e.b[0][1]).toBe(31);
     expect(e.a[0][0]).toBeCloseTo(1.16445, 10);
@@ -25,7 +28,18 @@ describe('CME futures → spot mapping (pinned to the engine)', () => {
   it('inverted (6J): sides swap, prices are reciprocals minus the basis, best first, not crossed', () => {
     const m = { inverted: true, basis: 0.05 };
     const e = mapBookEvent(
-      { t: 1, k: 'S', b: [[0.0066495, 10], [0.006649, 7]], a: [[0.00665, 11], [0.0066505, 3]] },
+      {
+        t: 1,
+        k: 'S',
+        b: [
+          [0.0066495, 10],
+          [0.006649, 7],
+        ],
+        a: [
+          [0.00665, 11],
+          [0.0066505, 3],
+        ],
+      },
       m,
     );
     expect(e.b[0][0]).toBeCloseTo(1 / 0.00665 - 0.05, 9);
@@ -34,10 +48,15 @@ describe('CME futures → spot mapping (pinned to the engine)', () => {
     expect(e.a[0][0]).toBeCloseTo(1 / 0.0066495 - 0.05, 9);
     expect(e.a[0][0]).toBeLessThan(e.a[1][0]);
     expect(e.b[0][0]).toBeLessThan(e.a[0][0]);
-    const t = mapTicks({ t: [1], b: [0.0066495], a: [0.00665], f: [2], v: [0] }, { inverted: true, basis: 0 });
+    const t = mapTicks(
+      { t: [1], b: [0.0066495], a: [0.00665], f: [2], v: [0] },
+      { inverted: true, basis: 0 },
+    );
     expect(t.b[0]).toBeCloseTo(1 / 0.00665, 9);
     expect(t.f![0]).toBe(4);
-    expect(mapTrades({ t: [1, 2], p: [0.00665, 0.0066495], s: [2, 5], side: ['B', 'S'] }, m).side).toEqual(['S', 'B']);
+    expect(
+      mapTrades({ t: [1, 2], p: [0.00665, 0.0066495], s: [2, 5], side: ['B', 'S'] }, m).side,
+    ).toEqual(['S', 'B']);
   });
 
   it('an unknown basis maps without it; non-positive prices pass', () => {
@@ -51,7 +70,18 @@ describe('CME futures → spot mapping (pinned to the engine)', () => {
     const cme = {
       sourceId: 'cme-databento',
       kind: 'CmeFutures',
-      symbols: [{ symbol: 'USDJPY', sourceSymbol: '6J', priceTransform: 'Invert', contractSize: 12_500_000, contractCurrency: 'JPY', tickSize: 0.0000005, frontContract: '6JZ6', spotLabel: '' }],
+      symbols: [
+        {
+          symbol: 'USDJPY',
+          sourceSymbol: '6J',
+          priceTransform: 'Invert',
+          contractSize: 12_500_000,
+          contractCurrency: 'JPY',
+          tickSize: 0.0000005,
+          frontContract: '6JZ6',
+          spotLabel: '',
+        },
+      ],
     } as unknown as MdSource;
     expect(futuresSymbolOf(cme, 'usdjpy')?.sourceSymbol).toBe('6J');
     expect(futuresSymbolOf(cme, 'EURUSD')).toBeNull();
@@ -80,7 +110,13 @@ describe('CME mapping on the RECORDED 6E payrolls excerpt', () => {
 
   it('maps a whole hub frame: trades keep their size and aggressor (direct contract), ticks stay ordered', () => {
     const f = mapFrame(
-      { symbol: 'EURUSD', sourceId: fx.sourceId, trades: fx.trades, ticks: fx.ticks, book: fx.book.slice(0, 5) },
+      {
+        symbol: 'EURUSD',
+        sourceId: fx.sourceId,
+        trades: fx.trades,
+        ticks: fx.ticks,
+        book: fx.book.slice(0, 5),
+      },
       m,
     );
     expect(f.trades!.s).toEqual(fx.trades.s);

@@ -105,21 +105,29 @@ describe('verdict', () => {
 describe('commands', () => {
   it('knows which statuses are final', () => {
     expect(['Pending', 'Delivered'].map(isFinalCommandStatus)).toEqual([false, false]);
-    expect(['Succeeded', 'Failed', 'Expired'].map(isFinalCommandStatus)).toEqual([true, true, true]);
+    expect(['Succeeded', 'Failed', 'Expired'].map(isFinalCommandStatus)).toEqual([
+      true,
+      true,
+      true,
+    ]);
     expect(['Pending', 'Claimed'].map(isFinalJobStatus)).toEqual([false, false]);
   });
 
-  it('shows the EA\'s own reason for a failure', () => {
+  it("shows the EA's own reason for a failure", () => {
     expect(ackReason('Failed: template not seeded')).toBe('template not seeded');
-    expect(
-      commandStatusText({ status: 'Failed', ackResult: 'Failed: unknown input InpFoo' }),
-    ).toBe('Failed — unknown input InpFoo');
+    expect(commandStatusText({ status: 'Failed', ackResult: 'Failed: unknown input InpFoo' })).toBe(
+      'Failed — unknown input InpFoo',
+    );
     expect(commandStatusText({ status: 'Succeeded', ackResult: 'Success: not stopped' })).toBe(
       'Done — not stopped',
     );
     expect(commandStatusText({ status: 'Succeeded', ackResult: null })).toBe('Done.');
-    expect(commandStatusText({ status: 'Expired', ackResult: null })).toContain('never picked it up');
-    expect(commandStatusText({ status: 'Delivered', ackResult: null })).toContain('waiting for its answer');
+    expect(commandStatusText({ status: 'Expired', ackResult: null })).toContain(
+      'never picked it up',
+    );
+    expect(commandStatusText({ status: 'Delivered', ackResult: null })).toContain(
+      'waiting for its answer',
+    );
     expect(commandStatusTone('Failed')).toBe('bad');
     expect(commandStatusTone('Pending')).toBe('pending');
   });
@@ -152,7 +160,9 @@ describe('host jobs', () => {
 describe('auto-heal timeline', () => {
   it('labels the ladder steps', () => {
     expect(healStepLabel({ rung: 1, action: 'ForceRecovery' })).toBe('Step 1 · Force recovery');
-    expect(healStepLabel({ rung: 3, action: 'RestartTerminal' })).toBe('Step 3 · Restart the terminal');
+    expect(healStepLabel({ rung: 3, action: 'RestartTerminal' })).toBe(
+      'Step 3 · Restart the terminal',
+    );
     expect(healStepLabel({ rung: 5, action: 'GaveUp' })).toContain('Gave up');
     expect(healOutcomeText('DryRun')).toBe('Dry run — nothing was done');
     expect(healOutcomeText('Succeeded')).toBe('Worked');
@@ -191,7 +201,9 @@ describe('diagRows', () => {
     const rows = diagRows(healthy, NOW);
     expect(rows.filter((r) => r.tone === 'bad' || r.tone === 'warn')).toEqual([]);
     expect(rows.find((r) => r.key === 'dllsAllowed')?.tone).toBe('muted');
-    expect(rows.find((r) => r.key === 'auth')?.value).toBe('Signed in · using its own machine credential');
+    expect(rows.find((r) => r.key === 'auth')?.value).toBe(
+      'Signed in · using its own machine credential',
+    );
     expect(rows.find((r) => r.key === 'terminal')?.value).toBe(
       'login 107699364 · MetaQuotes-Demo · MT5 build 5834',
     );
@@ -252,17 +264,26 @@ describe('terminal card', () => {
       text: 'Alive — last cycle 20 s ago',
       tone: 'ok',
     });
-    expect(beaconSummary({ phase: 'running', lastTimerUtc: '2026-10-31T11:50:00Z' }, NOW).tone).toBe(
-      'bad',
-    );
     expect(
-      beaconSummary({ phase: 'init_failed', initFailReason: 'bad inputs', lastTimerUtc: '2026-10-31T11:59:00Z' }, NOW)
-        .text,
+      beaconSummary({ phase: 'running', lastTimerUtc: '2026-10-31T11:50:00Z' }, NOW).tone,
+    ).toBe('bad');
+    expect(
+      beaconSummary(
+        {
+          phase: 'init_failed',
+          initFailReason: 'bad inputs',
+          lastTimerUtc: '2026-10-31T11:59:00Z',
+        },
+        NOW,
+      ).text,
     ).toBe('Start-up failed — bad inputs (1 min ago)');
   });
 
   it('summarises the watchdog', () => {
-    expect(watchdogSummary({ state: 'ok', restartsLastHour: 0 }, NOW)).toEqual({ text: 'Watching', tone: 'ok' });
+    expect(watchdogSummary({ state: 'ok', restartsLastHour: 0 }, NOW)).toEqual({
+      text: 'Watching',
+      tone: 'ok',
+    });
     expect(watchdogSummary({ state: 'gave_up', restartsLastHour: 3 }, NOW).text).toBe(
       'Gave up restarting — needs an operator · 3 restarts in the last hour',
     );
@@ -272,7 +293,9 @@ describe('terminal card', () => {
   });
 
   it('turns journal signals into sentences', () => {
-    expect(journalWarnings({ oldTick: false, invalidBook: true, debuggerFound: true })).toHaveLength(2);
+    expect(
+      journalWarnings({ oldTick: false, invalidBook: true, debuggerFound: true }),
+    ).toHaveLength(2);
     expect(journalWarnings(null)).toEqual([]);
   });
 
@@ -284,8 +307,12 @@ describe('terminal card', () => {
       daemonName: 'laptop',
     } as EATerminalDto;
     expect(terminalActionBlocker(base)).toBeNull();
-    expect(terminalActionBlocker({ ...base, daemonOnline: false })).toContain('"laptop" is offline');
-    expect(terminalActionBlocker({ ...base, linkedBy: 'none' })).toContain('No supervised terminal');
+    expect(terminalActionBlocker({ ...base, daemonOnline: false })).toContain(
+      '"laptop" is offline',
+    );
+    expect(terminalActionBlocker({ ...base, linkedBy: 'none' })).toContain(
+      'No supervised terminal',
+    );
     expect(terminalActionBlocker(null)).not.toBeNull();
   });
 
@@ -336,36 +363,67 @@ describe('restart-required inputs (SetInputs)', () => {
   });
 
   it('sends only changed values, typed, under the EA names', () => {
-    const current = { magicNumber: 1000, timeframes: 'H1', useAsyncOrders: true, dllBridgePort: 9000 };
+    const current = {
+      magicNumber: 1000,
+      timeframes: 'H1',
+      useAsyncOrders: true,
+      dllBridgePort: 9000,
+    };
     const out = buildSetInputs(
       RESTART_INPUTS,
-      { magicNumber: '2000', timeframes: 'H1', useAsyncOrders: false, dllBridgePort: '', instanceLabel: 'east' },
+      {
+        magicNumber: '2000',
+        timeframes: 'H1',
+        useAsyncOrders: false,
+        dllBridgePort: '',
+        instanceLabel: 'east',
+      },
       current,
     );
     expect(out.errors).toEqual({});
-    expect(out.inputs).toEqual({ InpMagicNumber: 2000, InpUseAsyncOrders: false, InpInstanceLabel: 'east' });
+    expect(out.inputs).toEqual({
+      InpMagicNumber: 2000,
+      InpUseAsyncOrders: false,
+      InpInstanceLabel: 'east',
+    });
     expect(out.changed.sort()).toEqual(['instanceLabel', 'magicNumber', 'useAsyncOrders']);
   });
 
   it('reports invalid values and sends nothing for them', () => {
-    const out = buildSetInputs(RESTART_INPUTS, { coordinatorStaleSec: '3.5' }, { coordinatorStaleSec: 30 });
+    const out = buildSetInputs(
+      RESTART_INPUTS,
+      { coordinatorStaleSec: '3.5' },
+      { coordinatorStaleSec: 30 },
+    );
     expect(out.inputs).toEqual({});
     expect(out.errors).toEqual({ coordinatorStaleSec: 'Enter a whole number.' });
   });
 
   it('accepts the restart-badged map form', () => {
-    const out = buildSetInputs(RESTART_BADGED_INPUTS, { tickBufferMax: '5000' }, { tickBufferMax: 1000 });
+    const out = buildSetInputs(
+      RESTART_BADGED_INPUTS,
+      { tickBufferMax: '5000' },
+      { tickBufferMax: 1000 },
+    );
     expect(out.inputs).toEqual({ InpTickBufferMax: 5000 });
   });
 });
 
 describe('wantsHealth', () => {
   it('asks only for recent, registered instances', () => {
-    expect(wantsHealth({ status: 'Active', lastHeartbeat: '2026-10-31T11:59:00Z' }, NOW)).toBe(true);
-    expect(wantsHealth({ status: 'Disconnected', lastHeartbeat: '2026-10-01T00:00:00Z' }, NOW)).toBe(false);
+    expect(wantsHealth({ status: 'Active', lastHeartbeat: '2026-10-31T11:59:00Z' }, NOW)).toBe(
+      true,
+    );
+    expect(
+      wantsHealth({ status: 'Disconnected', lastHeartbeat: '2026-10-01T00:00:00Z' }, NOW),
+    ).toBe(false);
     expect(
       wantsHealth(
-        { status: 'ShuttingDown', lastHeartbeat: '2026-10-31T11:00:00Z', deregisteredAt: '2026-10-31T11:00:00Z' },
+        {
+          status: 'ShuttingDown',
+          lastHeartbeat: '2026-10-31T11:00:00Z',
+          deregisteredAt: '2026-10-31T11:00:00Z',
+        },
         NOW,
       ),
     ).toBe(false);

@@ -11,7 +11,15 @@ describe('inlineSafeType (review A11)', () => {
   });
 
   it('never opens SVG, HTML, PDF or an unknown type', () => {
-    for (const t of ['image/svg+xml', 'text/html', 'application/pdf', 'application/xml', '', null, undefined]) {
+    for (const t of [
+      'image/svg+xml',
+      'text/html',
+      'application/pdf',
+      'application/xml',
+      '',
+      null,
+      undefined,
+    ]) {
       expect(inlineSafeType(t)).toBeNull();
     }
   });

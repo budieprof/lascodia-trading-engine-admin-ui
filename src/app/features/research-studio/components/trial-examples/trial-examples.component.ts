@@ -248,15 +248,9 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
             <div class="scroll">
               <table class="tbl" data-testid="rs-ex-rows">
                 <caption class="sr-only">
-                  {{
-                    partitionLabel(d.partition)
-                  }}
+                  {{ partitionLabel(d.partition) }}
                   rows of
-                  {{
-                    d.fold | rsFold
-                  }}{{
-                    d.excluded ? ' excluded by the planner' : ''
-                  }}
+                  {{ d.fold | rsFold }}{{ d.excluded ? ' excluded by the planner' : '' }}
                 </caption>
                 <thead>
                   <tr>

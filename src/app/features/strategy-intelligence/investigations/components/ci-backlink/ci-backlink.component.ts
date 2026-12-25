@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -45,7 +53,9 @@ import type { InvestigationQuery, StrategyInvestigation } from '../../types/inve
           }
           @if (total() > rows().length) {
             <li>
-              <a [routerLink]="area" [queryParams]="query()" data-testid="ci-backlink-all">All {{ total() }}</a>
+              <a [routerLink]="area" [queryParams]="query()" data-testid="ci-backlink-all"
+                >All {{ total() }}</a
+              >
             </li>
           }
         </ul>
@@ -86,7 +96,9 @@ export class CiBacklinkComponent {
     this.total.set(0);
     if (!ri && !pc) return;
     if (this.auth && !this.auth.hasPermission(Permission.SmxRead)) return;
-    const q: InvestigationQuery = ri ? { researchInvestigationId: ri } : { portfolioComparisonId: pc };
+    const q: InvestigationQuery = ri
+      ? { researchInvestigationId: ri }
+      : { portfolioComparisonId: pc };
     this.query.set(ri ? { researchInvestigationId: ri } : { portfolioComparisonId: pc! });
     this.api.investigations({ ...q, itemCountPerPage: 5 }).subscribe({
       next: (r) => {

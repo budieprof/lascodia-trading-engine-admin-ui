@@ -37,7 +37,10 @@ export function arrowMarkPolygon(at: Pt, dir: MarkDir): Pt[] {
 }
 
 /** Where the label sits: just past the tail, centred on the arrow's axis. */
-function labelAnchor(at: Pt, dir: MarkDir): { p: Pt; align: CanvasTextAlign; baseline: CanvasTextBaseline } {
+function labelAnchor(
+  at: Pt,
+  dir: MarkDir,
+): { p: Pt; align: CanvasTextAlign; baseline: CanvasTextBaseline } {
   const gap = GLYPH_LEN + 4;
   switch (dir) {
     case 'up':
@@ -62,7 +65,9 @@ function mark(dir: MarkDir, color: string): ToolBehavior {
       ctx.save();
       ctx.setLineDash([]);
       ctx.beginPath();
-      arrowMarkPolygon(at, dir).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      arrowMarkPolygon(at, dir).forEach((p, i) =>
+        i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
+      );
       ctx.closePath();
       ctx.fillStyle = drawing.style.color;
       ctx.fill();
@@ -74,7 +79,12 @@ function mark(dir: MarkDir, color: string): ToolBehavior {
         ctx.textBaseline = l.baseline;
         drawing.style.text.split('\n').forEach((line, i, all) => {
           const lh = drawing.style.fontSize * 1.25;
-          const dy = l.baseline === 'bottom' ? -(all.length - 1 - i) * lh : l.baseline === 'middle' ? (i - (all.length - 1) / 2) * lh : i * lh;
+          const dy =
+            l.baseline === 'bottom'
+              ? -(all.length - 1 - i) * lh
+              : l.baseline === 'middle'
+                ? (i - (all.length - 1) / 2) * lh
+                : i * lh;
           ctx.fillText(line, l.p.x, l.p.y + dy);
         });
       }
@@ -87,7 +97,10 @@ function mark(dir: MarkDir, color: string): ToolBehavior {
       const xs = poly.map((p) => p.x);
       const ys = poly.map((p) => p.y);
       const inBox =
-        at.x >= Math.min(...xs) - tol && at.x <= Math.max(...xs) + tol && at.y >= Math.min(...ys) - tol && at.y <= Math.max(...ys) + tol;
+        at.x >= Math.min(...xs) - tol &&
+        at.x <= Math.max(...xs) + tol &&
+        at.y >= Math.min(...ys) - tol &&
+        at.y <= Math.max(...ys) + tol;
       if (inBox) return true;
       if (options['showLabel'] === false || !drawing.style.text) return false;
       // Approximate label box (no canvas during picking): ~0.6em per character.

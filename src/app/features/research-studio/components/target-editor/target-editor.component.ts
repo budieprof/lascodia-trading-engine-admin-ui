@@ -320,9 +320,7 @@ import type {
             <summary>Expression vocabulary (from the engine's catalogue)</summary>
             <div class="grid2">
               <table class="tbl">
-                <caption>
-                  Identifiers
-                </caption>
+                <caption> Identifiers </caption>
                 <tbody>
                   @for (x of c.expressionIdentifiers | keyvalue; track x.key) {
                     <tr>
@@ -335,9 +333,7 @@ import type {
                 </tbody>
               </table>
               <table class="tbl">
-                <caption>
-                  Future operators
-                </caption>
+                <caption> Future operators </caption>
                 <tbody>
                   @for (x of c.expressionFutureOperators | keyvalue; track x.key) {
                     <tr>
@@ -350,9 +346,7 @@ import type {
                 </tbody>
               </table>
               <table class="tbl">
-                <caption>
-                  Functions (arity)
-                </caption>
+                <caption> Functions (arity) </caption>
                 <tbody>
                   @for (x of c.expressionFunctions | keyvalue; track x.key) {
                     <tr>

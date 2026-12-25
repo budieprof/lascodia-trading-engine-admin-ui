@@ -200,8 +200,12 @@ export function rowFor(
   const bid = live ?? quote?.bid ?? null;
   const ask = liveAsk ?? quote?.ask ?? null;
   // The live tick extends the day's range the same way the engine extends it with its cached tick.
-  const high = quote?.dayHigh != null && last !== null ? Math.max(quote.dayHigh, last) : (quote?.dayHigh ?? null);
-  const low = quote?.dayLow != null && last !== null ? Math.min(quote.dayLow, last) : (quote?.dayLow ?? null);
+  const high =
+    quote?.dayHigh != null && last !== null
+      ? Math.max(quote.dayHigh, last)
+      : (quote?.dayHigh ?? null);
+  const low =
+    quote?.dayLow != null && last !== null ? Math.min(quote.dayLow, last) : (quote?.dayLow ?? null);
   const now = ctx.nowMs ?? Date.now();
   const legs = ctx.legs ?? null;
   const nextEvent = ctx.events ? nextEventFor(legs, ctx.events, now) : null;
@@ -521,16 +525,27 @@ export function tickParts(
   fractionalPip: boolean,
 ): TickParts {
   const [main, pip] = splitPrice(value, digits, fractionalPip);
-  if (value === null || !Number.isFinite(value) || previous === null || !Number.isFinite(previous)) {
+  if (
+    value === null ||
+    !Number.isFinite(value) ||
+    previous === null ||
+    !Number.isFinite(previous)
+  ) {
     return { head: main, changed: '', pip, pipChanged: false };
   }
   const s = value.toFixed(digits);
   const p = previous.toFixed(digits);
   let i = 0;
   while (i < s.length && i < p.length && s[i] === p[i]) i++;
-  if (i >= s.length && s.length === p.length) return { head: main, changed: '', pip, pipChanged: false };
+  if (i >= s.length && s.length === p.length)
+    return { head: main, changed: '', pip, pipChanged: false };
   const cut = Math.min(i, main.length);
-  return { head: main.slice(0, cut), changed: main.slice(cut), pip, pipChanged: pip !== '' && i <= s.length - 1 };
+  return {
+    head: main.slice(0, cut),
+    changed: main.slice(cut),
+    pip,
+    pipChanged: pip !== '' && i <= s.length - 1,
+  };
 }
 
 /** The symbol after/before `current` in visible order, for ↑/↓ navigation. */

@@ -175,7 +175,9 @@ const NOT_COUNTED = 'not counted by the engine';
           </label>
           <button type="submit" class="btn btn-sm">Apply</button>
           <details class="more" [open]="moreOpen">
-            <summary>More filters{{ idFilterCount() ? ' (' + idFilterCount() + ' set)' : '' }}</summary>
+            <summary
+              >More filters{{ idFilterCount() ? ' (' + idFilterCount() + ' set)' : '' }}</summary
+            >
             <div class="filters">
               <label>
                 Question id
@@ -250,9 +252,7 @@ const NOT_COUNTED = 'not counted by the engine';
         } @else {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Boundary checks table">
             <table class="rk-table" data-testid="ri-bc-table">
-              <caption class="sr-only">
-                Boundary checks, newest first
-              </caption>
+              <caption class="sr-only"> Boundary checks, newest first </caption>
               <thead>
                 <tr>
                   <th scope="col">Check</th>
@@ -269,7 +269,9 @@ const NOT_COUNTED = 'not counted by the engine';
                 @for (b of rows(); track b.id) {
                   <tr [attr.data-testid]="'ri-bc-row-' + b.id">
                     <th scope="row">
-                      <a [routerLink]="[intel, 'boundary-checks', b.id]">#{{ b.id }} {{ b.boundary }}</a>
+                      <a [routerLink]="[intel, 'boundary-checks', b.id]"
+                        >#{{ b.id }} {{ b.boundary }}</a
+                      >
                     </th>
                     <td>
                       <rk-chip [state]="chip('boundaryOutcome', b.outcome)" size="sm" />
@@ -376,7 +378,12 @@ export class RiBoundaryChecksPageComponent implements OnInit {
     const stopped = n('Stopped');
     return [
       { label: 'Checks', value: this.total(), caption: scope },
-      { label: 'Crossed', value: n('Crossed'), caption: t ? scope : NOT_COUNTED, testId: 'ri-bc-kpi-crossed' },
+      {
+        label: 'Crossed',
+        value: n('Crossed'),
+        caption: t ? scope : NOT_COUNTED,
+        testId: 'ri-bc-kpi-crossed',
+      },
       {
         label: 'Stopped',
         value: stopped,
@@ -384,11 +391,20 @@ export class RiBoundaryChecksPageComponent implements OnInit {
         tone: stopped ? 'bad' : undefined,
         testId: 'ri-bc-kpi-stopped',
       },
-      { label: 'Replayed', value: n('Replayed'), caption: t ? scope : NOT_COUNTED, testId: 'ri-bc-kpi-replayed' },
+      {
+        label: 'Replayed',
+        value: n('Replayed'),
+        caption: t ? scope : NOT_COUNTED,
+        testId: 'ri-bc-kpi-replayed',
+      },
       {
         label: 'Most common stop',
         value: top ? top[0] : null,
-        caption: t ? (top ? `${top[1]} of the ${num(stopped ?? 0)} stopped checks` : 'no stopped check') : NOT_COUNTED,
+        caption: t
+          ? top
+            ? `${top[1]} of the ${num(stopped ?? 0)} stopped checks`
+            : 'no stopped check'
+          : NOT_COUNTED,
         testId: 'ri-bc-kpi-top-stop',
       },
     ];
@@ -416,9 +432,13 @@ export class RiBoundaryChecksPageComponent implements OnInit {
     this.boundary = readStr(q, 'boundary');
     this.outcome = readStr(q, 'outcome');
     this.page.set(readInt(q, 'page', 1) ?? 1);
-    this.moreOpen = [this.registration, this.confirmation, this.run, this.question, this.investigation].some(
-      (v) => !!v,
-    );
+    this.moreOpen = [
+      this.registration,
+      this.confirmation,
+      this.run,
+      this.question,
+      this.investigation,
+    ].some((v) => !!v);
     this.load();
     if (this.activity) {
       const sub = this.activity
@@ -489,7 +509,11 @@ export class RiBoundaryChecksPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
-          const s = envelopeState(r, 'The engine refused the boundary checks.', (d) => !d?.data?.length);
+          const s = envelopeState(
+            r,
+            'The engine refused the boundary checks.',
+            (d) => !d?.data?.length,
+          );
           if (quiet && this.state().data && s.status !== 'ready' && s.status !== 'empty') {
             this.refreshError.set(s.message ?? 'The engine refused the boundary checks.');
             return;
@@ -500,7 +524,10 @@ export class RiBoundaryChecksPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const s = failureState<RiPage<BoundaryCheck, BoundaryCheckTotals>>(e, 'Could not load the boundary checks.');
+          const s = failureState<RiPage<BoundaryCheck, BoundaryCheckTotals>>(
+            e,
+            'Could not load the boundary checks.',
+          );
           if (quiet && this.state().data) {
             this.refreshError.set(s.message);
             return;

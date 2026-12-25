@@ -30,7 +30,11 @@ import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import { SdAsOfComponent } from '../../components/sd-asof/sd-asof.component';
-import { SdRailComponent, type SdHint, type SdRelated } from '../../components/sd-rail/sd-rail.component';
+import {
+  SdRailComponent,
+  type SdHint,
+  type SdRelated,
+} from '../../components/sd-rail/sd-rail.component';
 import { SdRetirementViewComponent } from '../../components/sd-retirement-view/sd-retirement-view.component';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
@@ -79,14 +83,13 @@ import type { StrategyRetirement } from '../../types/dossier.types';
     SdRetirementViewComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   template: `
     @if (state().data; as r) {
       <rk-page-shell
-        [eyebrow]="'Retirement review #' + r.id + ' · ' + trig(r.trigger) + ' · ' + stamp(r.triggeredAtUtc)"
+        [eyebrow]="
+          'Retirement review #' + r.id + ' · ' + trig(r.trigger) + ' · ' + stamp(r.triggeredAtUtc)
+        "
         [title]="r.summary || 'Review of ' + strategyOf(r)"
         [lede]="lede()"
         [trail]="trail()"
@@ -101,9 +104,13 @@ import type { StrategyRetirement } from '../../types/dossier.types';
         <ng-container rkStatus>
           <rk-chip [state]="mandatory(r.mandatoryResponse)" />
           @if (awaiting(r)) {
-            <span [attr.data-testid]="'sd-ret-awaiting-' + r.id"><rk-chip [state]="headline(r)" /></span>
+            <span [attr.data-testid]="'sd-ret-awaiting-' + r.id"
+              ><rk-chip [state]="headline(r)"
+            /></span>
           } @else {
-            <span [attr.data-testid]="'sd-ret-situation-' + r.id"><rk-chip [state]="headline(r)" /></span>
+            <span [attr.data-testid]="'sd-ret-situation-' + r.id"
+              ><rk-chip [state]="headline(r)"
+            /></span>
           }
         </ng-container>
         <ng-container rkActions>
@@ -159,7 +166,9 @@ import type { StrategyRetirement } from '../../types/dossier.types';
           />
           @if (stale(); as m) {
             <p class="notice notice--warn" role="status" data-testid="sd-stale">
-              <span>Could not refresh: {{ m }} Showing the review read at {{ stamp(readAt()) }}.</span>
+              <span
+                >Could not refresh: {{ m }} Showing the review read at {{ stamp(readAt()) }}.</span
+              >
             </p>
           }
         </div>
@@ -238,7 +247,11 @@ export class SdRetirementPageComponent implements OnInit {
     if (!r) return [];
     const out: RkCrumb[] = [
       { kind: 'Strategy', label: this.strategyOf(r), route: ['/strategies', r.strategyId] },
-      { kind: 'Dossier', label: r.strategyName ?? `#${r.strategyId}`, route: [DOSSIER_AREA, 'strategies', r.strategyId] },
+      {
+        kind: 'Dossier',
+        label: r.strategyName ?? `#${r.strategyId}`,
+        route: [DOSSIER_AREA, 'strategies', r.strategyId],
+      },
     ];
     if (r.admissionRecordId)
       out.push({
@@ -257,7 +270,12 @@ export class SdRetirementPageComponent implements OnInit {
       .map((x) => `${x.label}: ${x.text}`)
       .join(' · ');
     return [
-      { label: 'Trigger', value: r.triggerDetail || triggerText(r.trigger), aside: r.triggerKey, wide: false },
+      {
+        label: 'Trigger',
+        value: r.triggerDetail || triggerText(r.trigger),
+        aside: r.triggerKey,
+        wide: false,
+      },
       { label: 'Triggered', value: utcStamp(r.triggeredAtUtc) },
       {
         label: 'Mandatory response',
@@ -273,14 +291,18 @@ export class SdRetirementPageComponent implements OnInit {
       },
       {
         label: 'Admission revisited',
-        value: r.admissionRecordId ? `Record #${r.admissionRecordId} (v${r.admissionVersion ?? '?'})` : null,
+        value: r.admissionRecordId
+          ? `Record #${r.admissionRecordId} (v${r.admissionVersion ?? '?'})`
+          : null,
         route: r.admissionRecordId ? [DOSSIER_AREA, 'admissions', r.admissionRecordId] : undefined,
         empty: 'none',
       },
       {
         label: 'SX-5 divergence',
         value: r.executionDivergenceId ? `Divergence #${r.executionDivergenceId}` : null,
-        route: r.executionDivergenceId ? [EXECUTION_AREA, 'divergences', r.executionDivergenceId] : undefined,
+        route: r.executionDivergenceId
+          ? [EXECUTION_AREA, 'divergences', r.executionDivergenceId]
+          : undefined,
         empty: 'none',
       },
       {
@@ -299,7 +321,12 @@ export class SdRetirementPageComponent implements OnInit {
     const q = asOfParams(this.asOf());
     const out: SdRelated[] = [
       { kind: 'Strategy', label: this.strategyOf(r), route: ['/strategies', r.strategyId] },
-      { kind: 'Dossier', label: r.strategyName ?? `#${r.strategyId}`, route: [DOSSIER_AREA, 'strategies', r.strategyId], query: q },
+      {
+        kind: 'Dossier',
+        label: r.strategyName ?? `#${r.strategyId}`,
+        route: [DOSSIER_AREA, 'strategies', r.strategyId],
+        query: q,
+      },
     ];
     if (r.admissionRecordId)
       out.push({
@@ -328,7 +355,8 @@ export class SdRetirementPageComponent implements OnInit {
       route: [EXECUTION_AREA, 'strategy'],
       query: { strategyId: r.strategyId, ...q },
     });
-    for (const s of idsOf(r.researchStopIds)) out.push({ kind: 'RI-10 stop', label: `#${s}`, route: [RI_STOP, s] });
+    for (const s of idsOf(r.researchStopIds))
+      out.push({ kind: 'RI-10 stop', label: `#${s}`, route: [RI_STOP, s] });
     out.push(
       {
         kind: 'SX-6 investigations',
@@ -344,7 +372,10 @@ export class SdRetirementPageComponent implements OnInit {
       },
     );
     if (r.situation === 'BetterUseOfCapacity')
-      out.push({ kind: 'PI comparison', label: 'not linked — the review carries no comparison id' });
+      out.push({
+        kind: 'PI comparison',
+        label: 'not linked — the review carries no comparison id',
+      });
     return out;
   });
 
@@ -353,17 +384,27 @@ export class SdRetirementPageComponent implements OnInit {
     if (!r) return [];
     const out: SdHint[] = [];
     if (isAwaiting(r)) {
-      out.push({ tone: 'warn', text: 'Awaiting the mandatory response: no diagnosis until the protection is in effect.' });
+      out.push({
+        tone: 'warn',
+        text: 'Awaiting the mandatory response: no diagnosis until the protection is in effect.',
+      });
     } else {
       const c = checksOf(r.checks);
       const failed = c.filter((x) => checkOutcomeState(x.outcome).tone === 'bad').length;
-      if (c.length) out.push({ tone: failed ? 'bad' : 'ok', text: `${failed} of ${c.length} checks failed.` });
+      if (c.length)
+        out.push({ tone: failed ? 'bad' : 'ok', text: `${failed} of ${c.length} checks failed.` });
       if (r.situation === 'InsufficientEvidence')
         out.push({ tone: 'warn', text: 'Insufficient evidence is never a retirement claim.' });
       out.push(
         canProposeFrom(r)
-          ? { tone: 'info', text: 'A rehabilitation may answer this review — as a NEW paused draft; the engine decides eligibility.' }
-          : { tone: 'neutral', text: `${situationState(r.situation).label}: a rehabilitation does not answer this situation.` },
+          ? {
+              tone: 'info',
+              text: 'A rehabilitation may answer this review — as a NEW paused draft; the engine decides eligibility.',
+            }
+          : {
+              tone: 'neutral',
+              text: `${situationState(r.situation).label}: a rehabilitation does not answer this situation.`,
+            },
       );
     }
     return out.slice(0, 3);
@@ -421,7 +462,10 @@ export class SdRetirementPageComponent implements OnInit {
       },
       error: (e) => {
         this.loading.set(false);
-        const next = withHidden(failureState<StrategyRetirement>(e, 'The review could not be read.'), 'review');
+        const next = withHidden(
+          failureState<StrategyRetirement>(e, 'The review could not be read.'),
+          'review',
+        );
         if (keep) {
           this.stale.set(next.message ?? 'no answer.');
           return;

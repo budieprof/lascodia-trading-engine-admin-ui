@@ -24,13 +24,7 @@ export interface ReplayApi {
 }
 
 export type ReplayStatus =
-  | 'idle'
-  | 'starting'
-  | 'ready'
-  | 'stepping'
-  | 'playing'
-  | 'ended'
-  | 'error';
+  'idle' | 'starting' | 'ready' | 'stepping' | 'playing' | 'ended' | 'error';
 
 /** Bars per second while playing. */
 export const REPLAY_SPEEDS = [1, 2, 5, 10, 20] as const;

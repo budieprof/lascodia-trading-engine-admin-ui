@@ -65,7 +65,9 @@ describe('FeatureEquivalencesPageComponent (reported, never merged; empty is nev
     expect(row).toContain('4,200');
     expect(row).toContain('1 Jan 2025');
     expect(s.q('fc-eq-row-72')!.textContent).toContain('the definition itself');
-    expect(s.q('fc-eq-link-a-71')!.getAttribute('href')).toBe('/strategy-intelligence/features/entries/41');
+    expect(s.q('fc-eq-link-a-71')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/features/entries/41',
+    );
     expect(s.el.textContent).toContain('Viewing as known at');
   });
 
@@ -87,7 +89,9 @@ describe('FeatureEquivalencesPageComponent (reported, never merged; empty is nev
     await s.render();
     s.http.expectOne(`${FC_URL}/status`).flush(ok(fcStatus()));
     await s.render();
-    expect(s.q('rs-panel-empty')!.textContent).toContain('No equivalence — last scan 21 Dec 2026, 09:00 UTC');
+    expect(s.q('rs-panel-empty')!.textContent).toContain(
+      'No equivalence — last scan 21 Dec 2026, 09:00 UTC',
+    );
   });
 
   it('Apply writes the filters into the URL; the detail opens the equivalence document as facts', async () => {

@@ -284,7 +284,11 @@ export function formatRowTicks(ticks: number): string {
 export function footprintRowChoices(
   unit: 'points' | 'ticks',
 ): { label: string; points: number | null; hint: string }[] {
-  const auto = { label: 'Auto rows', points: null, hint: 'About ten rows across a typical visible bar' };
+  const auto = {
+    label: 'Auto rows',
+    points: null,
+    hint: 'About ten rows across a typical visible bar',
+  };
   if (unit === 'points')
     return [
       auto,
@@ -295,7 +299,11 @@ export function footprintRowChoices(
     ];
   return [
     auto,
-    { label: '1 tick', points: 1, hint: "One of the instrument's ticks (its smallest price step) per row" },
+    {
+      label: '1 tick',
+      points: 1,
+      hint: "One of the instrument's ticks (its smallest price step) per row",
+    },
     { label: '2 ticks', points: 2, hint: 'Two ticks per row' },
     { label: '5 ticks', points: 5, hint: 'Five ticks per row' },
     { label: '10 ticks', points: 10, hint: 'Ten ticks per row' },

@@ -73,7 +73,9 @@ export class ReplayScriptSessions {
     const current = () => this.pending.get(plan.key) === ticket;
     try {
       if (!held) {
-        const start = await firstValueFrom(this.api.startReplay({ ...plan.request, startBar: plan.startBar }));
+        const start = await firstValueFrom(
+          this.api.startReplay({ ...plan.request, startBar: plan.startBar }),
+        );
         if (!current()) {
           this.api.stopReplay(start.sessionId).subscribe({ error: () => undefined });
           return null;
@@ -140,7 +142,10 @@ export class ReplayScriptSessions {
  * by bar index, drawings / tables / logs taken whole (the replay merge). Indicators only: a strategy's tester result
  * is not in a frame. Null when the frame does not continue the run (a gap).
  */
-export function foldReplayFrame(result: ChartScriptResult, frame: PineReplayFrame): ChartScriptResult | null {
+export function foldReplayFrame(
+  result: ChartScriptResult,
+  frame: PineReplayFrame,
+): ChartScriptResult | null {
   const run = result.run;
   const delta = frame.outputsDelta;
   if (!run?.outputs || !delta) return null;

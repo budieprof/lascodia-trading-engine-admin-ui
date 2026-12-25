@@ -79,7 +79,10 @@ export interface DqNotice {
       </label>
       <dl class="cons">
         <dt>What changes</dt>
-        <dd>A new version of {{ month() }} is written — only if the rebuilt content differs from the newest one.</dd>
+        <dd
+          >A new version of {{ month() }} is written — only if the rebuilt content differs from the
+          newest one.</dd
+        >
         <dt>What does not change</dt>
         <dd>Every earlier version is kept and stays readable as of its time.</dd>
         <dd>Nothing is charged to a queue; no question, admission or investigation is touched.</dd>

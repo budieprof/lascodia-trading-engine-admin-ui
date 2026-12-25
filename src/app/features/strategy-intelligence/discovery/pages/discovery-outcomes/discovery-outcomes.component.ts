@@ -15,7 +15,11 @@ import {
 import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
 import { DqResourcesComponent } from '../../components/dq-resources/dq-resources.component';
 import { DqStateComponent } from '../../components/dq-state/dq-state.component';
-import { DqTotalsComponent, totalsOf, type DqTotalsGroup } from '../../components/dq-totals/dq-totals.component';
+import {
+  DqTotalsComponent,
+  totalsOf,
+  type DqTotalsGroup,
+} from '../../components/dq-totals/dq-totals.component';
 import { asOfIso, isMonth, monthKey } from '../../model/discovery-logic';
 import {
   asOfInput,
@@ -148,7 +152,11 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
         <rk-split-view
           [open]="!!selected()"
           [title]="selected()?.title ?? 'Outcome'"
-          [eyebrow]="selected() ? 'Investigation #' + selected()!.investigationId + ' · ' + label(selected()!.kind) : null"
+          [eyebrow]="
+            selected()
+              ? 'Investigation #' + selected()!.investigationId + ' · ' + label(selected()!.kind)
+              : null
+          "
           testId="dq-out-detail"
           (closed)="selected.set(null)"
         >
@@ -174,7 +182,10 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
               </thead>
               <tbody>
                 @for (o of rows(); track o.id) {
-                  <tr [attr.data-testid]="'dq-out-row-' + o.id" [class.rk-row-active]="selected()?.id === o.id">
+                  <tr
+                    [attr.data-testid]="'dq-out-row-' + o.id"
+                    [class.rk-row-active]="selected()?.id === o.id"
+                  >
                     <td class="name">
                       <a
                         [routerLink]="[ri + '/investigations', o.investigationId]"
@@ -198,10 +209,14 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                     <td class="num">{{ cell('trials', o.spent.trials) }}</td>
                     <td class="links">
                       @if (o.strategyId) {
-                        <a [routerLink]="[dossier, o.strategyId]" [queryParams]="{ asOf: asOfParam() }"
+                        <a
+                          [routerLink]="[dossier, o.strategyId]"
+                          [queryParams]="{ asOf: asOfParam() }"
                           >strategy #{{ o.strategyId }} dossier</a
                         >
-                        <a class="small" [routerLink]="['/strategies', o.strategyId]">strategy page</a>
+                        <a class="small" [routerLink]="['/strategies', o.strategyId]"
+                          >strategy page</a
+                        >
                       } @else {
                         <span class="muted">none</span>
                       }
@@ -214,7 +229,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                         [attr.aria-expanded]="selected()?.id === o.id"
                         (click)="selected.set(o)"
                       >
-                        Details<span class="sr-only"> of investigation #{{ o.investigationId }}</span>
+                        Details<span class="sr-only">
+                          of investigation #{{ o.investigationId }}</span
+                        >
                       </button>
                     </td>
                   </tr>
@@ -248,7 +265,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                 <dq-resources [r]="o.spent" label="Spent" />
                 <ul class="rail-links">
                   <li>
-                    <a [routerLink]="dq + '/revisit-check'" [queryParams]="{ prior: o.investigationId }"
+                    <a
+                      [routerLink]="dq + '/revisit-check'"
+                      [queryParams]="{ prior: o.investigationId }"
                       >Check a revisit of #{{ o.investigationId }}</a
                     >
                   </li>
@@ -269,7 +288,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                   </li>
                   @if (o.handoffId) {
                     <li>
-                      <a [routerLink]="ri + '/deployment'">Handoff #{{ o.handoffId }} on RI Deployment</a>
+                      <a [routerLink]="ri + '/deployment'"
+                        >Handoff #{{ o.handoffId }} on RI Deployment</a
+                      >
                     </li>
                   }
                 </ul>
@@ -293,7 +314,14 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
 })
 export class DiscoveryOutcomesPageComponent extends DqListPage<DiscoveryOutcome> {
   private readonly api = inject(DiscoveryApiService);
-  protected override readonly keys = ['queue', 'kind', 'period', 'investigationId', 'asOf', 'page'] as const;
+  protected override readonly keys = [
+    'queue',
+    'kind',
+    'period',
+    'investigationId',
+    'asOf',
+    'page',
+  ] as const;
   protected override readonly what = 'the outcomes';
   override readonly size = 50;
   readonly queues = DISCOVERY_QUEUES;
@@ -318,8 +346,21 @@ export class DiscoveryOutcomesPageComponent extends DqListPage<DiscoveryOutcome>
     const t = this.totals() as DiscoveryOutcomeTotals | null;
     if (!t) return [];
     return [
-      { title: 'Outcome', items: totalsOf(t.byKind, DISCOVERY_OUTCOME_KINDS, outcomeLabel, (k) => this.withFilter('kind', k)) },
-      { title: 'Queue', items: totalsOf(t.byQueue, DISCOVERY_QUEUES, (k) => k, (k) => this.withFilter('queue', k)) },
+      {
+        title: 'Outcome',
+        items: totalsOf(t.byKind, DISCOVERY_OUTCOME_KINDS, outcomeLabel, (k) =>
+          this.withFilter('kind', k),
+        ),
+      },
+      {
+        title: 'Queue',
+        items: totalsOf(
+          t.byQueue,
+          DISCOVERY_QUEUES,
+          (k) => k,
+          (k) => this.withFilter('queue', k),
+        ),
+      },
     ];
   });
 

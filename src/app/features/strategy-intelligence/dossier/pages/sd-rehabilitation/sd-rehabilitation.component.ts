@@ -32,7 +32,11 @@ import {
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { SdEligibilityComponent } from '../../components/sd-eligibility/sd-eligibility.component';
-import { SdRailComponent, type SdHint, type SdRelated } from '../../components/sd-rail/sd-rail.component';
+import {
+  SdRailComponent,
+  type SdHint,
+  type SdRelated,
+} from '../../components/sd-rail/sd-rail.component';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
   DOSSIER_AREA,
@@ -78,10 +82,7 @@ interface Step {
     SdRailComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       .pad {
@@ -150,9 +151,13 @@ interface Step {
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-          <a class="btn btn-sm" [routerLink]="[area, 'retirements', x.retirementRecordId]">Review #{{ x.retirementRecordId }}</a>
+          <a class="btn btn-sm" [routerLink]="[area, 'retirements', x.retirementRecordId]"
+            >Review #{{ x.retirementRecordId }}</a
+          >
           @if (x.candidateStrategyId) {
-            <a class="btn btn-sm" [routerLink]="[area, 'strategies', x.candidateStrategyId]">Draft’s dossier</a>
+            <a class="btn btn-sm" [routerLink]="[area, 'strategies', x.candidateStrategyId]"
+              >Draft’s dossier</a
+            >
           }
         </ng-container>
 
@@ -165,19 +170,24 @@ interface Step {
                 — was created; the full gate stack decides. The retired strategy {{ retiredOf(x) }}
                 was not changed and is never reactivated.
               } @else {
-                No candidate was created. The retired strategy {{ retiredOf(x) }} was not
-                changed and is never reactivated.
+                No candidate was created. The retired strategy {{ retiredOf(x) }} was not changed
+                and is never reactivated.
               }
             </span>
           </p>
           @if (stale(); as m) {
             <p class="notice notice--warn" role="status" data-testid="sd-stale">
-              <span>Could not refresh: {{ m }} Showing the record read at {{ stamp(readAt()) }}.</span>
+              <span
+                >Could not refresh: {{ m }} Showing the record read at {{ stamp(readAt()) }}.</span
+              >
             </p>
           }
         </div>
 
-        <rk-section title="Progress through the gate stack" hint="Where the new paused draft is; the engine moves it, never this page.">
+        <rk-section
+          title="Progress through the gate stack"
+          hint="Where the new paused draft is; the engine moves it, never this page."
+        >
           <ol class="steps" aria-label="Rehabilitation progress">
             @for (s of steps(); track s.key; let last = $last) {
               <li><rk-chip [state]="s.state" size="sm" /></li>
@@ -188,7 +198,10 @@ interface Step {
           </ol>
         </rk-section>
 
-        <rk-section title="The premise" hint="As the proposer stated it, and what it says it changes.">
+        <rk-section
+          title="The premise"
+          hint="As the proposer stated it, and what it says it changes."
+        >
           <p class="premise">{{ x.premise }}</p>
           <ul class="changes" data-testid="sd-rh-changes" aria-label="What the premise changes">
             @for (c of changes(); track c) {
@@ -220,7 +233,12 @@ interface Step {
           [flush]="true"
         >
           @if (diff().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Candidate changes table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Candidate changes table"
+            >
               <table class="rk-table">
                 <caption class="sr-only">What the candidate changes and what it inherits</caption>
                 <thead>
@@ -234,8 +252,12 @@ interface Step {
                   @for (d of diff(); track d.field) {
                     <tr>
                       <th scope="row">{{ d.field }}</th>
-                      <td><span class="mono">{{ d.candidate }}</span></td>
-                      <td><span class="mono">{{ d.inherited }}</span></td>
+                      <td
+                        ><span class="mono">{{ d.candidate }}</span></td
+                      >
+                      <td
+                        ><span class="mono">{{ d.inherited }}</span></td
+                      >
                     </tr>
                   }
                 </tbody>
@@ -246,14 +268,26 @@ interface Step {
           }
           <details class="sd-machine pad-x">
             <summary>Machine-readable</summary>
-            <pre>{{ json({ candidateConfig: x.candidateConfig, inheritedHistory: x.inheritedHistory }) }}</pre>
+            <pre>{{
+              json({ candidateConfig: x.candidateConfig, inheritedHistory: x.inheritedHistory })
+            }}</pre>
           </details>
         </rk-section>
 
         <app-sd-rail rkRail [related]="related()" [hints]="hints()" testId="sd-rh-related">
           <rk-chip kind="fact" key="rehabilitation" [label]="'#' + x.id" [mono]="true" />
-          <rk-chip kind="fact" key="config" [label]="sha(x.candidateConfigurationHash)" [mono]="true" [hint]="x.candidateConfigurationHash" />
-          <rk-chip kind="fact" key="proposed by" [label]="x.proposedBy + ' (' + kind(x.proposedByKind) + ')'" />
+          <rk-chip
+            kind="fact"
+            key="config"
+            [label]="sha(x.candidateConfigurationHash)"
+            [mono]="true"
+            [hint]="x.candidateConfigurationHash"
+          />
+          <rk-chip
+            kind="fact"
+            key="proposed by"
+            [label]="x.proposedBy + ' (' + kind(x.proposedByKind) + ')'"
+          />
           <rk-chip kind="fact" key="updated" [label]="stamp(x.updatedAtUtc)" />
           <rk-chip kind="fact" key="known" [label]="stamp(x.knownAtUtc)" />
         </app-sd-rail>
@@ -302,10 +336,20 @@ export class SdRehabilitationPageComponent implements OnInit {
 
   /** The engine's names (UX gaps 2026-12-23); "#id (not found)" only when the engine says so. */
   retiredOf(x: StrategyRehabilitation): string {
-    return strategyLabel(x.retiredStrategyId, x.retiredStrategyName, x.retiredStrategySymbol, x.retiredStrategyNameState);
+    return strategyLabel(
+      x.retiredStrategyId,
+      x.retiredStrategyName,
+      x.retiredStrategySymbol,
+      x.retiredStrategyNameState,
+    );
   }
   candidateOf(x: StrategyRehabilitation): string {
-    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
+    return strategyLabel(
+      x.candidateStrategyId,
+      x.candidateStrategyName,
+      x.candidateStrategySymbol,
+      x.candidateStrategyNameState,
+    );
   }
 
   readonly eyebrow = computed(() => {
@@ -319,12 +363,24 @@ export class SdRehabilitationPageComponent implements OnInit {
     const x = this.state().data;
     if (!x) return [];
     const out: RkCrumb[] = [
-      { kind: 'Retired strategy', label: this.retiredOf(x), route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId] },
-      { kind: 'Review', label: `#${x.retirementRecordId}`, route: [DOSSIER_AREA, 'retirements', x.retirementRecordId] },
+      {
+        kind: 'Retired strategy',
+        label: this.retiredOf(x),
+        route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId],
+      },
+      {
+        kind: 'Review',
+        label: `#${x.retirementRecordId}`,
+        route: [DOSSIER_AREA, 'retirements', x.retirementRecordId],
+      },
       { kind: 'Rehabilitation', label: `#${x.id}` },
     ];
     if (x.candidateStrategyId)
-      out.push({ kind: 'New draft', label: this.candidateOf(x), route: ['/strategies', x.candidateStrategyId] });
+      out.push({
+        kind: 'New draft',
+        label: this.candidateOf(x),
+        route: ['/strategies', x.candidateStrategyId],
+      });
     return out;
   });
 
@@ -352,17 +408,25 @@ export class SdRehabilitationPageComponent implements OnInit {
       {
         label: 'Candidate admission',
         value: x.candidateAdmissionRecordId ? `Record #${x.candidateAdmissionRecordId}` : null,
-        route: x.candidateAdmissionRecordId ? [DOSSIER_AREA, 'admissions', x.candidateAdmissionRecordId] : undefined,
+        route: x.candidateAdmissionRecordId
+          ? [DOSSIER_AREA, 'admissions', x.candidateAdmissionRecordId]
+          : undefined,
         empty: 'none',
       },
       {
         label: 'Lineage root',
-        value: x.lineageRootStrategyId === x.retiredStrategyId ? this.retiredOf(x) : `#${x.lineageRootStrategyId}`,
+        value:
+          x.lineageRootStrategyId === x.retiredStrategyId
+            ? this.retiredOf(x)
+            : `#${x.lineageRootStrategyId}`,
         route: [DOSSIER_AREA, 'strategies', x.lineageRootStrategyId],
       },
       {
         label: 'Inherited trials',
-        value: x.inheritedTrialCount === null || x.inheritedTrialCount === undefined ? null : num(x.inheritedTrialCount),
+        value:
+          x.inheritedTrialCount === null || x.inheritedTrialCount === undefined
+            ? null
+            : num(x.inheritedTrialCount),
         unit: 'trials',
         empty: 'unknown',
         aside: 'count against the deflated-Sharpe / PBO gates',
@@ -410,7 +474,9 @@ export class SdRehabilitationPageComponent implements OnInit {
       {
         key: 'outcome',
         label: 'Outcome',
-        state: terminal ? rehabState(s) : { ...pending, label: 'Qualified or gates failed — not yet' },
+        state: terminal
+          ? rehabState(s)
+          : { ...pending, label: 'Qualified or gates failed — not yet' },
       },
     ];
   });
@@ -419,13 +485,29 @@ export class SdRehabilitationPageComponent implements OnInit {
     const x = this.state().data;
     if (!x) return [];
     const out: SdRelated[] = [
-      { kind: 'Retirement review', label: `#${x.retirementRecordId}`, route: [DOSSIER_AREA, 'retirements', x.retirementRecordId] },
-      { kind: 'Retired strategy', label: `${this.retiredOf(x)} dossier`, route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId] },
+      {
+        kind: 'Retirement review',
+        label: `#${x.retirementRecordId}`,
+        route: [DOSSIER_AREA, 'retirements', x.retirementRecordId],
+      },
+      {
+        kind: 'Retired strategy',
+        label: `${this.retiredOf(x)} dossier`,
+        route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId],
+      },
     ];
     if (x.candidateStrategyId)
       out.push(
-        { kind: 'New paused draft', label: this.candidateOf(x), route: ['/strategies', x.candidateStrategyId] },
-        { kind: 'Draft dossier', label: x.candidateStrategyName ?? `#${x.candidateStrategyId}`, route: [DOSSIER_AREA, 'strategies', x.candidateStrategyId] },
+        {
+          kind: 'New paused draft',
+          label: this.candidateOf(x),
+          route: ['/strategies', x.candidateStrategyId],
+        },
+        {
+          kind: 'Draft dossier',
+          label: x.candidateStrategyName ?? `#${x.candidateStrategyId}`,
+          route: [DOSSIER_AREA, 'strategies', x.candidateStrategyId],
+        },
         {
           kind: 'SX-6 investigations',
           label: 'Of the new draft',
@@ -434,11 +516,26 @@ export class SdRehabilitationPageComponent implements OnInit {
         },
       );
     if (x.candidateAdmissionRecordId)
-      out.push({ kind: 'Candidate admission', label: `#${x.candidateAdmissionRecordId}`, route: [DOSSIER_AREA, 'admissions', x.candidateAdmissionRecordId] });
+      out.push({
+        kind: 'Candidate admission',
+        label: `#${x.candidateAdmissionRecordId}`,
+        route: [DOSSIER_AREA, 'admissions', x.candidateAdmissionRecordId],
+      });
     if (x.evidenceBacktestRunId)
-      out.push({ kind: 'Evidence backtest', label: `Run #${x.evidenceBacktestRunId}`, route: ['/backtests', x.evidenceBacktestRunId] });
+      out.push({
+        kind: 'Evidence backtest',
+        label: `Run #${x.evidenceBacktestRunId}`,
+        route: ['/backtests', x.evidenceBacktestRunId],
+      });
     out.push(
-      { kind: 'Lineage root', label: x.lineageRootStrategyId === x.retiredStrategyId ? this.retiredOf(x) : `#${x.lineageRootStrategyId}`, route: ['/strategies', x.lineageRootStrategyId] },
+      {
+        kind: 'Lineage root',
+        label:
+          x.lineageRootStrategyId === x.retiredStrategyId
+            ? this.retiredOf(x)
+            : `#${x.lineageRootStrategyId}`,
+        route: ['/strategies', x.lineageRootStrategyId],
+      },
       {
         kind: 'Other rehabilitations',
         label: 'Answering the same review',
@@ -456,11 +553,20 @@ export class SdRehabilitationPageComponent implements OnInit {
     const failed = c.filter((e) => !e.passed);
     const out: SdHint[] = [];
     if (x.state === 'Refused')
-      out.push({ tone: 'info', text: `Refused on ${failed.map((e) => e.id).join(', ') || 'its checks'}: nothing was created.` });
+      out.push({
+        tone: 'info',
+        text: `Refused on ${failed.map((e) => e.id).join(', ') || 'its checks'}: nothing was created.`,
+      });
     else if (x.candidateStrategyId)
-      out.push({ tone: 'info', text: 'The new draft is Paused: it trades nothing until the gate stack qualifies it.' });
+      out.push({
+        tone: 'info',
+        text: 'The new draft is Paused: it trades nothing until the gate stack qualifies it.',
+      });
     if (x.inheritedTrialCount)
-      out.push({ tone: 'warn', text: `${num(x.inheritedTrialCount)} inherited trials raise the bar of the deflated-Sharpe / PBO gates.` });
+      out.push({
+        tone: 'warn',
+        text: `${num(x.inheritedTrialCount)} inherited trials raise the bar of the deflated-Sharpe / PBO gates.`,
+      });
     return out.slice(0, 3);
   });
 
@@ -494,7 +600,10 @@ export class SdRehabilitationPageComponent implements OnInit {
     this.api.rehabilitation(id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        const next = withHidden(envelopeState(r, 'The rehabilitation could not be read.'), 'rehabilitation');
+        const next = withHidden(
+          envelopeState(r, 'The rehabilitation could not be read.'),
+          'rehabilitation',
+        );
         if (keep && next.status !== 'ready') {
           this.stale.set(next.message ?? 'no answer.');
           return;

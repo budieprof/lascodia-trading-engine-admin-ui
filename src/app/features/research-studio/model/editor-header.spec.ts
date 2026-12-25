@@ -104,7 +104,12 @@ const study = (over: Partial<ResearchStudyDetail> = {}): ResearchStudyDetail =>
 describe('editor header', () => {
   it('reads the market and window from the draft document', () => {
     const m = studyMarket({
-      dataset: { symbol: 'EURUSD', timeframe: 'H1', fromUtc: '2017-01-01T00:00:00Z', toExclusiveUtc: '2025-01-01T00:00:00Z' },
+      dataset: {
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        fromUtc: '2017-01-01T00:00:00Z',
+        toExclusiveUtc: '2025-01-01T00:00:00Z',
+      },
     });
     expect(marketText(m)).toBe('EURUSD H1 · 1 Jan 2017 → 1 Jan 2025');
     expect(studyEyebrow(7, m)).toBe('Study #7 · EURUSD H1 · 1 Jan 2017 → 1 Jan 2025');
@@ -151,10 +156,19 @@ describe('editor header', () => {
       runs: [run(2, { listSummary: summary(0.04) })],
       runsKnown: true,
       holdouts: [
-        { researchStudyId: 7, status: 'Completed', revisionNumber: 2, completedAtUtc: '2026-12-12T00:00:00Z', reservedAtUtc: '2026-12-11T00:00:00Z' } as ResearchHoldout,
+        {
+          researchStudyId: 7,
+          status: 'Completed',
+          revisionNumber: 2,
+          completedAtUtc: '2026-12-12T00:00:00Z',
+          reservedAtUtc: '2026-12-11T00:00:00Z',
+        } as ResearchHoldout,
       ],
       holdoutsKnown: true,
-      releases: [{ status: 'Shadow' } as ResearchRelease, { status: 'Withdrawn' } as ResearchRelease],
+      releases: [
+        { status: 'Shadow' } as ResearchRelease,
+        { status: 'Withdrawn' } as ResearchRelease,
+      ],
       releasesKnown: true,
     });
     const by = (id: string) => k.find((x) => x.testId === id)!;
@@ -176,7 +190,8 @@ describe('editor header', () => {
 
   it('a cancel requested on a running run reads "Cancelling"', () => {
     expect(
-      runRow(run(5, { status: 'Running', cancelRequestedAtUtc: '2026-12-15T14:10:00Z' })).state.label,
+      runRow(run(5, { status: 'Running', cancelRequestedAtUtc: '2026-12-15T14:10:00Z' })).state
+        .label,
     ).toBe('Cancelling');
   });
 
@@ -185,6 +200,11 @@ describe('editor header', () => {
     expect(visibilityState('Organisation').tone).toBe('info');
     expect(releaseState('Released').tone).toBe('ok');
     expect(releaseState('Withdrawn').tone).toBe('neutral');
-    expect(highestRelease([{ status: 'Paper' } as ResearchRelease, { status: 'Validated' } as ResearchRelease])).toBe('Paper');
+    expect(
+      highestRelease([
+        { status: 'Paper' } as ResearchRelease,
+        { status: 'Validated' } as ResearchRelease,
+      ]),
+    ).toBe('Paper');
   });
 });

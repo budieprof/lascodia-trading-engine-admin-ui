@@ -82,7 +82,9 @@ describe('PiProposalPageComponent', () => {
     expect(hrefs.some((h) => h.includes('/portfolio-intelligence/accounts/7/timeline'))).toBe(true);
     expect(hrefs.some((h) => h.includes('/portfolio-intelligence/comparisons/95'))).toBe(true);
     expect(hrefs.some((h) => h.includes('/portfolio-intelligence/commissions/501'))).toBe(true);
-    expect(hrefs.some((h) => h.includes('/research-studio/intelligence/investigations/801'))).toBe(true);
+    expect(hrefs.some((h) => h.includes('/research-studio/intelligence/investigations/801'))).toBe(
+      true,
+    );
     expect(s.q('pi-prop-rationale')!.textContent).toContain('Halving 1300');
   });
 });

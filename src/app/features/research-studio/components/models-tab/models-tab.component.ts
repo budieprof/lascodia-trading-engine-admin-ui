@@ -218,13 +218,19 @@ export class ModelsTabComponent {
         label: 'Live workers',
         value: p ? p.liveWorkers : null,
         unit: 'workers',
-        caption: p ? (p.liveWorkers === 0 ? 'none: runs wait' : 'reporting now') : 'pool view not sent',
+        caption: p
+          ? p.liveWorkers === 0
+            ? 'none: runs wait'
+            : 'reporting now'
+          : 'pool view not sent',
         tone: p && p.liveWorkers === 0 ? 'bad' : undefined,
       },
       {
         label: 'Newest report',
         value: p ? (p.newestReportUtc ? age(p.newestReportUtc) : 'never') : null,
-        caption: this.poolStale() ? `stale: older than ${p?.staleAfterSeconds} s` : 'worker probe-fits',
+        caption: this.poolStale()
+          ? `stale: older than ${p?.staleAfterSeconds} s`
+          : 'worker probe-fits',
         tone: this.poolStale() ? 'warn' : undefined,
       },
       {

@@ -9,15 +9,7 @@ import type {
 export interface TraceEvent {
   at: string;
   kind:
-    | 'signal'
-    | 'tier1'
-    | 'tier2'
-    | 'ea'
-    | 'order'
-    | 'deal'
-    | 'command'
-    | 'position'
-    | 'terminal';
+    'signal' | 'tier1' | 'tier2' | 'ea' | 'order' | 'deal' | 'command' | 'position' | 'terminal';
   title: string;
   detail: string | null;
   tone: TraceTone;

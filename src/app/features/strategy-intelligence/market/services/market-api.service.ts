@@ -117,9 +117,7 @@ export class MarketApiService {
   }
 
   /** #7 `GET classifier-versions?asOf` (not paged, ordered by first seen). */
-  classifierVersions(
-    asOf: string | null = null,
-  ): Observable<ResponseData<RegimeVersionSummary[]>> {
+  classifierVersions(asOf: string | null = null): Observable<ResponseData<RegimeVersionSummary[]>> {
     return this.api.get(`${MARKET_BASE}/classifier-versions` + piQuery({ asOf }), SILENT);
   }
 
@@ -145,7 +143,11 @@ export class MarketApiService {
   ): Observable<ResponseData<RegimeDeclineTotals>> {
     return this.api.get(
       `${MARKET_BASE}/decline-flags/totals` +
-        piQuery({ strategyId: q.strategyId, versionChangeOnly: q.versionChangeOnly ? true : null, asOf: q.asOf }),
+        piQuery({
+          strategyId: q.strategyId,
+          versionChangeOnly: q.versionChangeOnly ? true : null,
+          asOf: q.asOf,
+        }),
       SILENT,
     );
   }

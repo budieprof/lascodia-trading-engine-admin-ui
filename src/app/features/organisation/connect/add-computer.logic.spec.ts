@@ -38,7 +38,14 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
 const base = 'https://app.example.com/api/v1/lascodia-trading-engine';
 
 function bundle(platform: string, available: boolean): SupervisorPlatformBundle {
-  return { platform, label: platform, available, version: available ? '0.4.0' : null, sizeBytes: null, publishedAtUtc: null };
+  return {
+    platform,
+    label: platform,
+    available,
+    version: available ? '0.4.0' : null,
+    sizeBytes: null,
+    publishedAtUtc: null,
+  };
 }
 
 function setup(over: Partial<SupervisorSetup> = {}): SupervisorSetup {
@@ -49,7 +56,11 @@ function setup(over: Partial<SupervisorSetup> = {}): SupervisorSetup {
     macCommandTemplate: `curl -fsSL ${base}/onboarding/supervisor/install.sh | sh -s -- {token}`,
     windowsCommandTemplate: `& ([scriptblock]::Create((irm ${base}/onboarding/supervisor/install.ps1))) {token}`,
     webRequestAllowUrl: 'https://app.example.com',
-    platforms: [bundle('macos-arm64', true), bundle('macos-x86_64', true), bundle('windows-x64', true)],
+    platforms: [
+      bundle('macos-arm64', true),
+      bundle('macos-x86_64', true),
+      bundle('windows-x64', true),
+    ],
     autoUpdate: true,
     enrollmentTokenHours: 24,
     ...over,
@@ -76,7 +87,10 @@ function ea(over: Partial<DaemonEaProgress> = {}): DaemonEaProgress {
   };
 }
 
-function install(eas: DaemonEaProgress[], over: Partial<DaemonInstallProgress> = {}): DaemonInstallProgress {
+function install(
+  eas: DaemonEaProgress[],
+  over: Partial<DaemonInstallProgress> = {},
+): DaemonInstallProgress {
   return {
     installId: 'wine-mt5-default',
     name: 'MetaTrader 5',
@@ -91,7 +105,10 @@ function install(eas: DaemonEaProgress[], over: Partial<DaemonInstallProgress> =
   };
 }
 
-function progress(stage: string, installs: DaemonInstallProgress[] | null = null): EnrollmentProgress {
+function progress(
+  stage: string,
+  installs: DaemonInstallProgress[] | null = null,
+): EnrollmentProgress {
   return {
     tokenId: 9,
     label: 'Office Mac',
@@ -141,8 +158,12 @@ describe('add a computer — choosing the computer', () => {
   it('guesses the OS from the browser, and says nothing for phones', () => {
     expect(detectOs({ userAgentData: { platform: 'macOS' } })).toBe('macos');
     expect(detectOs({ platform: 'MacIntel', userAgent: '' })).toBe('macos');
-    expect(detectOs({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })).toBe('windows');
-    expect(detectOs({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' })).toBeNull();
+    expect(
+      detectOs({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }),
+    ).toBe('windows');
+    expect(
+      detectOs({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }),
+    ).toBeNull();
     expect(detectOs({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toBeNull();
     expect(detectOs(null)).toBeNull();
   });
@@ -159,7 +180,13 @@ describe('add a computer — choosing the computer', () => {
   });
 
   it('refuses an OS with no published installer and names a missing Mac architecture', () => {
-    const noWindows = setup({ platforms: [bundle('macos-arm64', true), bundle('macos-x86_64', false), bundle('windows-x64', false)] });
+    const noWindows = setup({
+      platforms: [
+        bundle('macos-arm64', true),
+        bundle('macos-x86_64', false),
+        bundle('windows-x64', false),
+      ],
+    });
     expect(osAvailability(noWindows, 'windows').available).toBe(false);
     expect(osAvailability(noWindows, 'windows').note).toContain('has not been published');
     const mac = osAvailability(noWindows, 'macos');
@@ -176,8 +203,14 @@ describe('add a computer — choosing the computer', () => {
 
   it('counts down to the expiry and says when it has passed', () => {
     const now = Date.parse('2026-11-01T10:00:00Z');
-    expect(expiresInText('2026-11-02T09:40:00Z', now)).toEqual({ text: 'in 23 h 40 min', expired: false });
-    expect(expiresInText('2026-11-01T10:12:00Z', now)).toEqual({ text: 'in 12 min', expired: false });
+    expect(expiresInText('2026-11-02T09:40:00Z', now)).toEqual({
+      text: 'in 23 h 40 min',
+      expired: false,
+    });
+    expect(expiresInText('2026-11-01T10:12:00Z', now)).toEqual({
+      text: 'in 12 min',
+      expired: false,
+    });
     expect(expiresInText('2026-11-01T12:00:00Z', now)).toEqual({ text: 'in 2 h', expired: false });
     expect(expiresInText('2026-11-01T09:00:00Z', now)).toEqual({ text: 'expired', expired: true });
     expect(expiresInText(null, now)).toEqual({ text: '', expired: false });
@@ -189,10 +222,13 @@ describe('add a computer — following it connect', () => {
     expect(daemonHeadline(null).text).toContain('Waiting for your computer');
     expect(daemonHeadline(progress('waiting')).tone).toBe('info');
     expect(daemonHeadline(progress('token-expired')).tone).toBe('bad');
-    expect(daemonHeadline(progress('reporting', [install([ea()]), install([], { installId: 'b' })])).text).toBe(
-      'Connected — 2 terminals found.',
+    expect(
+      daemonHeadline(progress('reporting', [install([ea()]), install([], { installId: 'b' })]))
+        .text,
+    ).toBe('Connected — 2 terminals found.');
+    expect(daemonHeadline(progress('reporting', [install([ea()])])).text).toBe(
+      'Connected — 1 terminal found.',
     );
-    expect(daemonHeadline(progress('reporting', [install([ea()])])).text).toBe('Connected — 1 terminal found.');
     expect(daemonHeadline(progress('reporting', [])).tone).toBe('warn');
     expect(daemonHeadline(progress('offline')).text).toContain('stopped reporting');
   });
@@ -203,14 +239,18 @@ describe('add a computer — following it connect', () => {
     expect(eaStatus(ea({ status: 'ok' })).showAllowList).toBe(false);
     expect(eaStatus(ea({ status: 'algo-trading-off' })).text).toContain('Algo Trading');
     expect(eaStatus(ea({ status: 'ea-trading-off' })).text).toContain('Allow Algo Trading');
-    expect(anyAllowListProblem(progress('reporting', [install([ea({ status: 'webrequest-blocked' })])]))).toBe(true);
+    expect(
+      anyAllowListProblem(progress('reporting', [install([ea({ status: 'webrequest-blocked' })])])),
+    ).toBe(true);
     expect(anyAllowListProblem(progress('reporting', [install([ea()])]))).toBe(false);
   });
 
   it('is done only when every terminal has a working EA', () => {
     expect(isAllDone(progress('reporting', [install([ea()])]))).toBe(true);
     expect(isAllDone(progress('reporting', [install([ea()]), install([])]))).toBe(false);
-    expect(isAllDone(progress('reporting', [install([ea({ status: 'webrequest-blocked' })])]))).toBe(false);
+    expect(
+      isAllDone(progress('reporting', [install([ea({ status: 'webrequest-blocked' })])])),
+    ).toBe(false);
     expect(isAllDone(progress('reporting', []))).toBe(false);
     expect(isAllDone(progress('registered', [install([ea()])]))).toBe(false);
     expect(installNeedsAction(install([]))).toBe(true);
@@ -218,9 +258,13 @@ describe('add a computer — following it connect', () => {
 
   it('describes each terminal', () => {
     expect(installAccountText(install([]))).toBe('Login 107699364 on MetaQuotes-Demo');
-    expect(installAccountText(install([], { login: null, broker: null }))).toContain('Not signed in');
+    expect(installAccountText(install([], { login: null, broker: null }))).toContain(
+      'Not signed in',
+    );
     expect(installRunningText(install([]))).toBe('Running');
-    expect(installRunningText(install([], { running: false, desiredState: 'Stopped' }))).toContain('kept off');
+    expect(installRunningText(install([], { running: false, desiredState: 'Stopped' }))).toContain(
+      'kept off',
+    );
     expect(installRunningText(install([], { running: null }))).toBe('');
   });
 
@@ -228,7 +272,12 @@ describe('add a computer — following it connect', () => {
     expect(nextDaemonPollMs(null, 0)).toBe(3_000);
     expect(nextDaemonPollMs(progress('waiting'), 1_000)).toBe(3_000);
     expect(nextDaemonPollMs(progress('waiting'), 11 * 60_000)).toBe(10_000);
-    expect(nextDaemonPollMs(progress('reporting', [install([ea({ status: 'webrequest-suspected' })])]), 0)).toBe(4_000);
+    expect(
+      nextDaemonPollMs(
+        progress('reporting', [install([ea({ status: 'webrequest-suspected' })])]),
+        0,
+      ),
+    ).toBe(4_000);
     expect(nextDaemonPollMs(progress('reporting', [install([ea()])]), 0)).toBe(15_000);
     expect(nextDaemonPollMs(progress('token-expired'), 0)).toBeNull();
     expect(isDaemonSettled('credential-revoked')).toBe(true);
@@ -237,13 +286,26 @@ describe('add a computer — following it connect', () => {
 });
 
 describe('double-click macOS installer', () => {
-  const pkg = { platform: 'macos-pkg', label: 'macOS installer (double-click)', available: true, version: '1.0.0', sizeBytes: 1, publishedAtUtc: null };
-  const base = { macCommandTemplate: '', windowsCommandTemplate: '', platforms: [] } as unknown as Parameters<typeof pkgAvailable>[0];
+  const pkg = {
+    platform: 'macos-pkg',
+    label: 'macOS installer (double-click)',
+    available: true,
+    version: '1.0.0',
+    sizeBytes: 1,
+    publishedAtUtc: null,
+  };
+  const base = {
+    macCommandTemplate: '',
+    windowsCommandTemplate: '',
+    platforms: [],
+  } as unknown as Parameters<typeof pkgAvailable>[0];
 
   it('is offered only for a Mac and only once published', () => {
     expect(pkgAvailable({ ...base!, macInstaller: pkg }, 'macos')).toBe(true);
     expect(pkgAvailable({ ...base!, macInstaller: pkg }, 'windows')).toBe(false);
-    expect(pkgAvailable({ ...base!, macInstaller: { ...pkg, available: false } }, 'macos')).toBe(false);
+    expect(pkgAvailable({ ...base!, macInstaller: { ...pkg, available: false } }, 'macos')).toBe(
+      false,
+    );
     expect(pkgAvailable(base, 'macos')).toBe(false);
     expect(pkgAvailable(null, 'macos')).toBe(false);
   });
@@ -251,9 +313,13 @@ describe('double-click macOS installer', () => {
   it('is saved with the install code in its name (the package reads it back)', () => {
     const t = 'lsc_enr_abcd1234_' + 'X'.repeat(40);
     expect(macInstallerFileName(null, t)).toBe(`Lascodia Setup ${t}.pkg`);
-    expect(macInstallerFileName({ ...base!, macInstallerFileNameTemplate: 'Setup-{token}.pkg' }, t)).toBe(`Setup-${t}.pkg`);
+    expect(
+      macInstallerFileName({ ...base!, macInstallerFileNameTemplate: 'Setup-{token}.pkg' }, t),
+    ).toBe(`Setup-${t}.pkg`);
     // a template without the code would make an installer that cannot find it
-    expect(macInstallerFileName({ ...base!, macInstallerFileNameTemplate: 'Setup.pkg' }, t)).toBe(`Lascodia Setup ${t}.pkg`);
+    expect(macInstallerFileName({ ...base!, macInstallerFileNameTemplate: 'Setup.pkg' }, t)).toBe(
+      `Lascodia Setup ${t}.pkg`,
+    );
   });
 
   it('explains a failed download in plain words', () => {
@@ -265,23 +331,40 @@ describe('double-click macOS installer', () => {
 });
 
 describe('double-click Windows installer', () => {
-  const exe = { platform: 'windows-exe', label: 'Windows installer (double-click)', available: true, version: '1.0.0', sizeBytes: 1, publishedAtUtc: null };
-  const base = { macCommandTemplate: '', windowsCommandTemplate: '', platforms: [] } as unknown as Parameters<typeof installerAvailable>[0];
+  const exe = {
+    platform: 'windows-exe',
+    label: 'Windows installer (double-click)',
+    available: true,
+    version: '1.0.0',
+    sizeBytes: 1,
+    publishedAtUtc: null,
+  };
+  const base = {
+    macCommandTemplate: '',
+    windowsCommandTemplate: '',
+    platforms: [],
+  } as unknown as Parameters<typeof installerAvailable>[0];
 
   it('is offered only for Windows and only once published; the Mac one only for a Mac', () => {
     expect(installerAvailable({ ...base!, windowsInstaller: exe }, 'windows')).toBe(true);
     expect(installerAvailable({ ...base!, windowsInstaller: exe }, 'macos')).toBe(false);
-    expect(installerAvailable({ ...base!, windowsInstaller: { ...exe, available: false } }, 'windows')).toBe(false);
+    expect(
+      installerAvailable({ ...base!, windowsInstaller: { ...exe, available: false } }, 'windows'),
+    ).toBe(false);
     expect(installerAvailable(base, 'windows')).toBe(false);
     expect(installerAvailable(null, 'windows')).toBe(false);
-    expect(installerAvailable({ ...base!, macInstaller: { ...exe, platform: 'macos-pkg' } }, 'macos')).toBe(true);
+    expect(
+      installerAvailable({ ...base!, macInstaller: { ...exe, platform: 'macos-pkg' } }, 'macos'),
+    ).toBe(true);
   });
 
   it('is saved as an .exe with the install code in its name', () => {
     const t = 'lsc_enr_abcd1234_' + 'X'.repeat(40);
     expect(installerFileName(null, 'windows', t)).toBe(`Lascodia Setup ${t}.exe`);
     expect(installerFileName(null, 'macos', t)).toBe(`Lascodia Setup ${t}.pkg`);
-    expect(installerFileName({ ...base!, windowsInstallerFileNameTemplate: 'Setup.exe' }, 'windows', t)).toBe(`Lascodia Setup ${t}.exe`);
+    expect(
+      installerFileName({ ...base!, windowsInstallerFileNameTemplate: 'Setup.exe' }, 'windows', t),
+    ).toBe(`Lascodia Setup ${t}.exe`);
   });
 
   it('asks for the right platform and explains SmartScreen in plain words', () => {

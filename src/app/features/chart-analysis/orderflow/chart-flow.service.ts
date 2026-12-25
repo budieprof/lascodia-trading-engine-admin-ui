@@ -75,7 +75,11 @@ export class ChartFlowService {
       this.api.post<ResponseData<CmeOrderFlow>>('/md/crypto/orderflow', body, { silent: true }),
     );
     if (!res?.status || !res.data)
-      throw new ApiError(res?.responseCode ?? 'UNKNOWN', res?.message ?? 'md/crypto/orderflow failed', res);
+      throw new ApiError(
+        res?.responseCode ?? 'UNKNOWN',
+        res?.message ?? 'md/crypto/orderflow failed',
+        res,
+      );
     return res.data;
   }
 

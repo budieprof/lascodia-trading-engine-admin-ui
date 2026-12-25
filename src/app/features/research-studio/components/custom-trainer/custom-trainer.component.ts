@@ -228,13 +228,9 @@ const PREVIEW_ROWS = 20;
                 <table class="tbl">
                   <caption>
                     First
-                    {{
-                      previewRows
-                    }}
+                    {{ previewRows }}
                     fit rows of
-                    {{
-                      fd.fold | rsFold
-                    }}
+                    {{ fd.fold | rsFold }}
                   </caption>
                   <thead>
                     <tr>
@@ -272,9 +268,7 @@ const PREVIEW_ROWS = 20;
         </p>
         <div class="tbl-wrap">
           <table class="tbl">
-            <caption class="sr-only">
-              Model per fold
-            </caption>
+            <caption class="sr-only"> Model per fold </caption>
             <thead>
               <tr>
                 <th scope="col">Fold</th>
@@ -385,9 +379,7 @@ const PREVIEW_ROWS = 20;
         @if (trials().data?.length) {
           <div class="tbl-wrap">
             <table class="tbl" data-testid="rs-ct-trials">
-              <caption class="sr-only">
-                Custom trials
-              </caption>
+              <caption class="sr-only"> Custom trials </caption>
               <thead>
                 <tr>
                   <th scope="col">Trial</th>

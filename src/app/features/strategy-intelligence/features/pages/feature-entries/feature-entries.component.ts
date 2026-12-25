@@ -216,12 +216,7 @@ const PAGE = 50;
         [flush]="true"
         [hint]="sectionHint()"
       >
-        <form
-          rkToolbar
-          class="filters"
-          (ngSubmit)="apply()"
-          aria-label="Filter the catalogue"
-        >
+        <form rkToolbar class="filters" (ngSubmit)="apply()" aria-label="Filter the catalogue">
           <label>
             Kind
             <select class="input" name="kind" [(ngModel)]="kind" data-testid="fc-ent-kind">
@@ -301,7 +296,9 @@ const PAGE = 50;
         }
 
         @if (state().status === 'loading') {
-          <div class="sk"><rk-skeleton shape="table" [count]="8" label="Loading the catalogue…" /></div>
+          <div class="sk"
+            ><rk-skeleton shape="table" [count]="8" label="Loading the catalogue…"
+          /></div>
         } @else if (state().status !== 'ready') {
           <div class="sk">
             <rk-state
@@ -318,15 +315,22 @@ const PAGE = 50;
           <rk-split-view
             [open]="!!selected()"
             [title]="selected()?.displayName ?? 'Feature'"
-            [eyebrow]="selected() ? 'Feature · ' + selected()!.kind + ' · v' + selected()!.version : null"
+            [eyebrow]="
+              selected() ? 'Feature · ' + selected()!.kind + ' · v' + selected()!.version : null
+            "
             testId="fc-ent-detail"
             (closed)="selected.set(null)"
           >
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Catalogue entries table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Catalogue entries table"
+            >
               <table class="rk-table" data-testid="fc-ent-table">
                 <caption class="sr-only">
-                  Catalogue entries: name, key, kind, version, timing, predictor status, serving, equivalents and
-                  search trials
+                  Catalogue entries: name, key, kind, version, timing, predictor status, serving,
+                  equivalents and search trials
                 </caption>
                 <thead>
                   <tr>
@@ -349,11 +353,15 @@ const PAGE = 50;
                   @for (e of rows(); track e.id) {
                     <tr [attr.data-testid]="'fc-ent-row-' + e.id">
                       <td class="name">
-                        <a [routerLink]="[area, 'entries', e.id]" [attr.data-testid]="'fc-ent-link-' + e.id">{{
-                          e.displayName
-                        }}</a>
+                        <a
+                          [routerLink]="[area, 'entries', e.id]"
+                          [attr.data-testid]="'fc-ent-link-' + e.id"
+                          >{{ e.displayName }}</a
+                        >
                       </td>
-                      <td><code>{{ e.featureKey }}</code></td>
+                      <td
+                        ><code>{{ e.featureKey }}</code></td
+                      >
                       <td>{{ e.kind }}</td>
                       <td class="num">
                         v{{ e.version }}
@@ -415,11 +423,17 @@ const PAGE = 50;
                 <rk-fact-grid [facts]="factsOf(e)" [columns]="2" />
                 <p class="muted">{{ timingText[e.timingClass] ?? '' }}</p>
                 <div class="detail-links">
-                  <a [routerLink]="[area, 'entries', e.id]" data-testid="fc-ent-detail-open">Open feature</a>
-                  <a [routerLink]="[area, 'evaluations']" [queryParams]="{ featureKey: e.featureKey }"
+                  <a [routerLink]="[area, 'entries', e.id]" data-testid="fc-ent-detail-open"
+                    >Open feature</a
+                  >
+                  <a
+                    [routerLink]="[area, 'evaluations']"
+                    [queryParams]="{ featureKey: e.featureKey }"
                     >Its evaluations</a
                   >
-                  <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: e.featureKey }"
+                  <a
+                    [routerLink]="[area, 'equivalences']"
+                    [queryParams]="{ featureKey: e.featureKey }"
                     >Its equivalences</a
                   >
                   @if (studyOf(e); as sid) {
@@ -433,12 +447,17 @@ const PAGE = 50;
             </div>
           </rk-split-view>
           <div class="pager">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span data-testid="fc-ent-total"
-              >{{ range() }} of {{ num(total()) }} feature versions visible to you · page {{ page() }} of
-              {{ pages() }}</span
+              >{{ range() }} of {{ num(total()) }} feature versions visible to you · page
+              {{ page() }} of {{ pages() }}</span
             >
             <button
               type="button"
@@ -466,7 +485,8 @@ export class FeatureEntriesPageComponent implements OnInit {
   readonly kinds = FEATURE_KINDS;
   readonly num = num;
   readonly timingText = TIMING_TEXT;
-  readonly diagnosticHint = 'A diagnostic depends on something observed after the decision: never evaluated as a predictor.';
+  readonly diagnosticHint =
+    'A diagnostic depends on something observed after the decision: never evaluated as a predictor.';
   readonly size = PAGE;
   kind = '';
   timing = '';
@@ -509,7 +529,8 @@ export class FeatureEntriesPageComponent implements OnInit {
     const at = q?.get('asOf');
     if (at) {
       this.asOf = localOf(at);
-      if (!this.asOf) this.problem.set('The as-of in the address is not a date and time; showing now.');
+      if (!this.asOf)
+        this.problem.set('The as-of in the address is not a date and time; showing now.');
     }
     const p = Number(q?.get('page'));
     if (Number.isInteger(p) && p > 1) this.page.set(p);
@@ -550,13 +571,24 @@ export class FeatureEntriesPageComponent implements OnInit {
   factsOf(e: FeatureCatalogEntrySummary): RkFact[] {
     return [
       { label: 'Key', value: e.featureKey, mono: true, wide: true },
-      { label: 'Kind', value: e.kind, aside: `version ${e.version}${e.isCurrent ? ', current' : ', superseded'}` },
+      {
+        label: 'Kind',
+        value: e.kind,
+        aside: `version ${e.version}${e.isCurrent ? ', current' : ', superseded'}`,
+      },
       { label: 'Timing', value: null, state: timingState(e.timingClass) },
-      { label: 'Predictor status', value: PREDICTOR_STATUS_TEXT[e.predictorStatus] ?? e.predictorStatus },
+      {
+        label: 'Predictor status',
+        value: PREDICTOR_STATUS_TEXT[e.predictorStatus] ?? e.predictorStatus,
+      },
       { label: 'Serving', value: PARITY_TEXT[e.servingParity] ?? e.servingParity },
       { label: 'Market', value: e.symbol ? `${e.symbol} ${e.timeframe ?? ''}` : 'any symbol' },
       { label: 'Equivalents', value: this.eq(e) },
-      { label: 'Search trials', value: trialsText(e.searchTrials), aside: e.trialFamily ?? undefined },
+      {
+        label: 'Search trials',
+        value: trialsText(e.searchTrials),
+        aside: e.trialFamily ?? undefined,
+      },
       { label: 'Recorded name', value: e.name, mono: true },
       { label: 'Known', value: utcStamp(e.knownAtUtc) },
     ];

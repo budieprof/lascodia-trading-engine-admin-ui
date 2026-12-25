@@ -10,7 +10,12 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { FeatureEvaluationsPageComponent } from './feature-evaluations.component';
-import { FC_URL, fcEvaluation, fcEvaluationTotals, fcRefusedEvaluation } from '../../testing/feature-fixtures';
+import {
+  FC_URL,
+  fcEvaluation,
+  fcEvaluationTotals,
+  fcRefusedEvaluation,
+} from '../../testing/feature-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${FC_URL}/evaluations/list`);
 
@@ -76,7 +81,7 @@ describe('FeatureEvaluationsPageComponent (the result in every row; status from 
     expect(router.url).toContain('status=Refused');
   });
 
-  it('the status chips and verdict KPIs are the engine\'s totals over the whole filter, never the rows on the page', async () => {
+  it("the status chips and verdict KPIs are the engine's totals over the whole filter, never the rows on the page", async () => {
     s = setupPi(FeatureEvaluationsPageComponent, { permissions: ['smx.read'] });
     // one row on the page, but the engine counts 12 completed and 3 refused over the filter
     s.http.expectOne(isList).flush(
@@ -85,7 +90,13 @@ describe('FeatureEvaluationsPageComponent (the result in every row; status from 
         totals: fcEvaluationTotals({
           total: 15,
           byStatus: { Queued: 0, Running: 0, Completed: 12, Refused: 3, Failed: 0 },
-          byVerdict: { None: 3, AddsValue: 5, ForecastOnly: 4, NoIncrementalValue: 3, Inconclusive: 0 },
+          byVerdict: {
+            None: 3,
+            AddsValue: 5,
+            ForecastOnly: 4,
+            NoIncrementalValue: 3,
+            Inconclusive: 0,
+          },
         }),
       }),
     );

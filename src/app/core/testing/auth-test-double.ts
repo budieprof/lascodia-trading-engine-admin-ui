@@ -14,7 +14,12 @@ export function provideAuthWithPermissions(...permissions: string[]): Provider {
   const fake: Partial<Record<keyof AuthService, unknown>> = {
     mode: 'legacy',
     isAuthenticated: signal(true).asReadonly(),
-    user: signal({ passportId: '1', firstName: 'Test', lastName: 'User', email: 'test@example.com' }).asReadonly(),
+    user: signal({
+      passportId: '1',
+      firstName: 'Test',
+      lastName: 'User',
+      email: 'test@example.com',
+    }).asReadonly(),
     roles: signal<readonly string[]>([]).asReadonly(),
     permissions: signal<readonly string[]>([...held]).asReadonly(),
     session: signal(null).asReadonly(),

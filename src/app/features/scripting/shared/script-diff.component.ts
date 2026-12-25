@@ -77,12 +77,11 @@ import {
                       <td class="text left">
                         @if (row.left; as c) {
                           @if (c.segments) {
-                            <code
-                              >@for (s of c.segments; track $index) {<span
-                                  [class.mark]="s.changed"
-                                  >{{ s.text }}</span
-                                >}</code
-                            >
+                            <code>
+                              @for (s of c.segments; track $index) {
+                                <span [class.mark]="s.changed">{{ s.text }}</span>
+                              }
+                            </code>
                           } @else {
                             <code>{{ c.text }}</code>
                           }
@@ -92,12 +91,11 @@ import {
                       <td class="text right">
                         @if (row.right; as c) {
                           @if (c.segments) {
-                            <code
-                              >@for (s of c.segments; track $index) {<span
-                                  [class.mark]="s.changed"
-                                  >{{ s.text }}</span
-                                >}</code
-                            >
+                            <code>
+                              @for (s of c.segments; track $index) {
+                                <span [class.mark]="s.changed">{{ s.text }}</span>
+                              }
+                            </code>
                           } @else {
                             <code>{{ c.text }}</code>
                           }
@@ -114,9 +112,7 @@ import {
 
       @if (inputChanges().length > 0) {
         <table class="sdiff-inputs">
-          <caption>
-            Input overrides
-          </caption>
+          <caption> Input overrides </caption>
           <thead>
             <tr>
               <th scope="col">Input</th>

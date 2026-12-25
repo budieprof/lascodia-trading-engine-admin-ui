@@ -156,8 +156,7 @@ type ShownInstantiation = MonitorInstantiationResult & { groupIds?: string[] };
                     @if (r.groupIds && r.groupIds.length > 1) {
                       groups
                       @for (g of r.groupIds; track g; let last = $last) {
-                        <code>{{ g }}</code
-                        >{{ last ? '' : ', ' }}
+                        <code>{{ g }}</code>{{ last ? '' : ', ' }}
                       }
                     } @else {
                       group <code>{{ r.monitorGroupId }}</code>

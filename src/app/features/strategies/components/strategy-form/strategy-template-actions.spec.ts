@@ -25,7 +25,14 @@ function form(name = 'EURUSD MA Cross') {
 
 const TEMPLATES = [
   { id: 1, name: 'legacy', strategyType: 'RuleBased' },
-  { id: 2, name: 'ml', strategyType: 'CompositeML', parametersJson: '{"period":14}', riskProfileId: 3, description: null },
+  {
+    id: 2,
+    name: 'ml',
+    strategyType: 'CompositeML',
+    parametersJson: '{"period":14}',
+    riskProfileId: 3,
+    description: null,
+  },
 ];
 
 function setup(f = form()) {
@@ -89,7 +96,9 @@ describe('strategy form — templates', () => {
 
   it('the engine’s refusal stays in the panel; an invalid form opens nothing', () => {
     const { t, svc } = setup();
-    svc.createTemplate.mockReturnValue(of({ status: false, message: 'A template with that name exists' }) as never);
+    svc.createTemplate.mockReturnValue(
+      of({ status: false, message: 'A template with that name exists' }) as never,
+    );
     t.saveAsTemplate();
     t.confirmSaveTemplate();
     expect(t.templateNameDraft()).toBe('EURUSD MA Cross template');

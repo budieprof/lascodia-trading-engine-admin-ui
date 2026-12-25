@@ -13,7 +13,11 @@ import type { TvResolution } from '../../datafeed/resolution';
 import type { ReplayController } from '../../replay/replay-controller';
 import type { ReplayScriptSessions } from '../../replay/replay-script-sessions';
 import type { ChartScriptItem, ChartScriptService } from '../../scripts/chart-script.service';
-import { editorReport, type ChartScriptResult, type ScriptBasis } from '../../scripts/chart-script.model';
+import {
+  editorReport,
+  type ChartScriptResult,
+  type ScriptBasis,
+} from '../../scripts/chart-script.model';
 import {
   LiveRerunScheduler,
   barCloseMs,
@@ -109,7 +113,10 @@ export interface ScriptEngineHost {
   readonly notify: Pick<NotificationService, 'error'>;
   /** A restored layout's scripts still on their way (their display is kept for the run that lands). */
   readonly restoringScripts: WritableSignal<WorkspaceScript[]>;
-  readonly settings: Pick<ScriptSettings<ChartScriptRun>, 'open' | 'loadStoredInputs' | 'run' | 'close'>;
+  readonly settings: Pick<
+    ScriptSettings<ChartScriptRun>,
+    'open' | 'loadStoredInputs' | 'run' | 'close'
+  >;
   // The Pine Editor and the dock (ChartEditorState / ChartDockState), followed when a script is replaced.
   readonly editorKey: WritableSignal<string | null>;
   readonly editorDraft: WritableSignal<{ key: string | null; text: string } | null>;
@@ -202,8 +209,10 @@ export class ChartScriptEngine {
       );
     this.runsInFlight = state.runsInFlight ?? new Map();
     this.runningKeys = state.runningKeys ?? signal<ReadonlyMap<string, number>>(new Map());
-    this.scriptFailures = state.scriptFailures ?? signal<ReadonlyMap<string, ScriptFailure>>(new Map());
-    this.pendingScripts = state.pendingScripts ?? signal<ReadonlyMap<string, PendingScript>>(new Map());
+    this.scriptFailures =
+      state.scriptFailures ?? signal<ReadonlyMap<string, ScriptFailure>>(new Map());
+    this.pendingScripts =
+      state.pendingScripts ?? signal<ReadonlyMap<string, PendingScript>>(new Map());
     this.waitingScripts = state.waitingScripts ?? signal<ReadonlyMap<string, number>>(new Map());
     this.scriptUpdates = state.scriptUpdates ?? signal<ReadonlyMap<string, string>>(new Map());
     this.warmSessions = state.warmSessions ?? new WarmSessionBook();
@@ -329,7 +338,10 @@ export class ChartScriptEngine {
           chartType: basis,
           toMs: head ? barCloseMs(head, resolution) : null,
           // PC-I1: an indicator on the live chart stays warm on the engine, which then streams what changes.
-          ...(!head && item.kind !== 'strategy' && basis === 'standard' && this.host.scriptHub.usable()
+          ...(!head &&
+          item.kind !== 'strategy' &&
+          basis === 'standard' &&
+          this.host.scriptHub.usable()
             ? { keepWarm: true }
             : {}),
         })
@@ -506,7 +518,8 @@ export class ChartScriptEngine {
     // editor follows its text onto the new one.
     const edited = update?.replaces ?? null;
     if (edited !== null && edited !== key) this.retireScript(edited, key);
-    else if (update && edited === null && this.host.editorKey() === null) this.host.editorKey.set(key);
+    else if (update && edited === null && this.host.editorKey() === null)
+      this.host.editorKey.set(key);
     this.host.restoringScripts.update((l) => l.filter((w) => w.key !== key));
     this.dropPending(key);
     this.dropFailure(key);

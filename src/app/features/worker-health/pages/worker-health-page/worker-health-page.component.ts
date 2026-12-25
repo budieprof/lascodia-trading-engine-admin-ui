@@ -83,7 +83,8 @@ const CARD_GRID_CAP = 12;
         <!-- Review O8: a failed refresh keeps the last snapshot on screen — say so, or it reads as current. -->
         @if (resource.error() !== null && lastFailedAt() !== null) {
           <p class="stale-banner" role="status">
-            Last update failed at {{ lastFailedAt() | date: 'HH:mm:ss' }} — showing the snapshot from
+            Last update failed at {{ lastFailedAt() | date: 'HH:mm:ss' }} — showing the snapshot
+            from
             {{ resource.lastUpdated() ? (resource.lastUpdated()! | date: 'HH:mm:ss') : 'earlier' }}.
             Retrying every 30 s.
           </p>

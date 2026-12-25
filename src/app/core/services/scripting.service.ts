@@ -274,9 +274,11 @@ export class ScriptingService {
     timeframe?: string | null,
   ): Observable<ScriptPortResult> {
     return this.api
-      .post<
-        ResponseData<ScriptPortResult>
-      >('/scripting/port', { source, symbol: symbol ?? undefined, timeframe: timeframe ?? undefined }, SILENT)
+      .post<ResponseData<ScriptPortResult>>(
+        '/scripting/port',
+        { source, symbol: symbol ?? undefined, timeframe: timeframe ?? undefined },
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'The engine could not check the script.')),
         catchError((err) =>
@@ -303,9 +305,11 @@ export class ScriptingService {
    */
   renameSymbol(source: string, offset: number, newName: string): Observable<ScriptRenamePlan> {
     return this.api
-      .post<
-        ResponseData<ScriptRenamePlan>
-      >('/scripting/rename', { source, offset, newName }, SILENT)
+      .post<ResponseData<ScriptRenamePlan>>(
+        '/scripting/rename',
+        { source, offset, newName },
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'The engine could not rename it.')),
         catchError((err) =>
@@ -404,9 +408,10 @@ export class ScriptingService {
    */
   deleteLibrary(id: number, force = false): Observable<void> {
     return this.api
-      .delete<
-        ResponseData<unknown>
-      >(`/scripting/libraries/${id}${force ? '?force=true' : ''}`, SILENT)
+      .delete<ResponseData<unknown>>(
+        `/scripting/libraries/${id}${force ? '?force=true' : ''}`,
+        SILENT,
+      )
       .pipe(
         map((res) => {
           if (res && !res.status) {
@@ -523,9 +528,11 @@ export class ScriptingService {
     visibility: ScriptLibraryVisibility,
   ): Observable<ChartIndicatorScriptDetailDto> {
     return this.api
-      .put<
-        ResponseData<ChartIndicatorScriptDetailDto>
-      >(`/scripting/indicators/${id}/visibility`, { visibility }, SILENT)
+      .put<ResponseData<ChartIndicatorScriptDetailDto>>(
+        `/scripting/indicators/${id}/visibility`,
+        { visibility },
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'The engine did not change who can see the script.')),
         catchError((err) =>
@@ -537,9 +544,10 @@ export class ScriptingService {
   /** `GET scripting/indicators/{id}/versions` — newest first, without sources. */
   listChartScriptVersions(id: number, limit = 100): Observable<ChartScriptVersionDto[]> {
     return this.api
-      .get<
-        ResponseData<ChartScriptVersionDto[]>
-      >(`/scripting/indicators/${id}/versions?limit=${limit}`, SILENT)
+      .get<ResponseData<ChartScriptVersionDto[]>>(
+        `/scripting/indicators/${id}/versions?limit=${limit}`,
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'The version history could not be loaded.') ?? []),
         catchError((err) =>
@@ -551,9 +559,10 @@ export class ScriptingService {
   /** `GET scripting/indicators/{id}/versions/{versionId}` — one version with its source. */
   getChartScriptVersion(id: number, versionId: number): Observable<ChartScriptVersionDetailDto> {
     return this.api
-      .get<
-        ResponseData<ChartScriptVersionDetailDto>
-      >(`/scripting/indicators/${id}/versions/${versionId}`, SILENT)
+      .get<ResponseData<ChartScriptVersionDetailDto>>(
+        `/scripting/indicators/${id}/versions/${versionId}`,
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'The version could not be loaded.')),
         catchError((err) =>
@@ -573,9 +582,11 @@ export class ScriptingService {
     expectedRevision: string | null,
   ): Observable<ChartIndicatorScriptDetailDto> {
     return this.api
-      .post<
-        ResponseData<ChartIndicatorScriptDetailDto>
-      >(`/scripting/indicators/${id}/versions/${versionId}/restore`, { expectedRevision }, SILENT)
+      .post<ResponseData<ChartIndicatorScriptDetailDto>>(
+        `/scripting/indicators/${id}/versions/${versionId}/restore`,
+        { expectedRevision },
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'The engine did not restore the version.')),
         catchError((err) =>
@@ -590,9 +601,11 @@ export class ScriptingService {
    */
   importTradingViewScript(url: string): Observable<TradingViewScriptImportDto> {
     return this.api
-      .post<
-        ResponseData<TradingViewScriptImportDto>
-      >('/scripting/indicators/import/tradingview', { url }, SILENT)
+      .post<ResponseData<TradingViewScriptImportDto>>(
+        '/scripting/indicators/import/tradingview',
+        { url },
+        SILENT,
+      )
       .pipe(
         map((res) => envelopeData(res, 'TradingView did not return the script.')),
         catchError((err) =>
@@ -656,9 +669,11 @@ export class ScriptingService {
     body: UpdateStrategyScriptRequestV2,
   ): Observable<StrategyScriptSaveResult> {
     return this.api
-      .put<
-        ResponseData<{ scriptRevision?: string | null } | null>
-      >(`/strategy/${id}/script`, body, SILENT)
+      .put<ResponseData<{ scriptRevision?: string | null } | null>>(
+        `/strategy/${id}/script`,
+        body,
+        SILENT,
+      )
       .pipe(
         map((res) => {
           if (!res?.status) {

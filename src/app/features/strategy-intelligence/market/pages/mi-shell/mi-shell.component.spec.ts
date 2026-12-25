@@ -2,7 +2,11 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
 import { ok, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
-import { setupPi, teardown, type PiSetup } from '@features/portfolio-intelligence/testing/pi-testbed';
+import {
+  setupPi,
+  teardown,
+  type PiSetup,
+} from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { MiShellComponent } from './mi-shell.component';
 import { MI_URL, miStatus, miStatusBreaker, miStatusOff } from '../../testing/market-fixtures';
@@ -31,7 +35,9 @@ describe('MiShellComponent (SX-2)', () => {
     s = setupPi(MiShellComponent, { permissions: ['smx.read'] });
     s.http.expectOne(`${MI_URL}/status`).flush(ok(miStatusOff({ captureBreakerOpen: true })));
     await s.render();
-    expect(s.q('mi-effective')!.textContent).toContain('Switched off by an operator (organisation, platform, capture)');
+    expect(s.q('mi-effective')!.textContent).toContain(
+      'Switched off by an operator (organisation, platform, capture)',
+    );
     expect(s.q('mi-breaker')!.textContent).toContain('Capture breaker open');
     void miStatusBreaker;
   });
@@ -44,7 +50,9 @@ describe('MiShellComponent (SX-2)', () => {
     expect(s.q('mi-tab-overview')).not.toBeNull();
     teardown(s);
     s = setupPi(MiShellComponent, { permissions: ['smx.read'] });
-    s.http.expectOne(`${MI_URL}/status`).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
+    s.http
+      .expectOne(`${MI_URL}/status`)
+      .flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     await s.render();
     expect(s.el.textContent).toContain('smx.read');
   });

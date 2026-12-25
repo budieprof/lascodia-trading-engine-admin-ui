@@ -92,9 +92,7 @@ const PAGE_SIZE = 10;
           <div class="tbl-wrap" tabindex="0" role="region" aria-label="Stored inspections table">
             <table class="tbl" data-testid="rs-ins-table">
               <caption>
-                {{
-                  rangeText()
-                }}
+                {{ rangeText() }}
               </caption>
               <thead>
                 <tr>

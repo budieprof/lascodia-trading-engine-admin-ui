@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
-import type { PineBar, PineReplayFrame, PineReplayStartResponse } from '@shared/pine-chart/model/pine-outputs.types';
+import type {
+  PineBar,
+  PineReplayFrame,
+  PineReplayStartResponse,
+} from '@shared/pine-chart/model/pine-outputs.types';
 import type { ReplayApi } from '@shared/pine-chart/replay/replay-session';
 import type { ChartScriptResult } from '../scripts/chart-script.model';
-import { ReplayScriptSessions, foldReplayFrame, type ReplayStepPlan } from './replay-script-sessions';
+import {
+  ReplayScriptSessions,
+  foldReplayFrame,
+  type ReplayStepPlan,
+} from './replay-script-sessions';
 
 const H = 3_600_000;
 const bar = (i: number): PineBar => ({ t: i * H, o: 1, h: 1, l: 1, c: i, v: 1 }) as PineBar;
@@ -20,7 +28,9 @@ const frame = (first: number, n: number): PineReplayFrame => ({
 });
 /** A run on the chart over bars 0..9 (its head is bar 9). */
 const result = (): ChartScriptResult =>
-  ({ run: { bars: Array.from({ length: 10 }, (_, k) => bar(k)), outputs: outputs(0, 10) } }) as unknown as ChartScriptResult;
+  ({
+    run: { bars: Array.from({ length: 10 }, (_, k) => bar(k)), outputs: outputs(0, 10) },
+  }) as unknown as ChartScriptResult;
 const plan = (over: Partial<ReplayStepPlan> = {}): ReplayStepPlan => ({
   key: 'mine:1',
   signature: 'sig',
@@ -47,7 +57,9 @@ describe('ReplayScriptSessions', () => {
     const a = api();
     const s = new ReplayScriptSessions(a);
     const out = await s.step(plan(), result());
-    expect(a.startReplay).toHaveBeenCalledWith(expect.objectContaining({ startBar: 9, lastBars: 30 }));
+    expect(a.startReplay).toHaveBeenCalledWith(
+      expect.objectContaining({ startBar: 9, lastBars: 30 }),
+    );
     expect(a.stepReplay).toHaveBeenCalledWith('s1', { bars: 2 });
     expect(out?.run?.bars.at(-1)?.t).toBe(11 * H);
     expect(out?.run?.outputs?.plots[0].values).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);

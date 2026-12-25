@@ -55,11 +55,9 @@ describe('PiAlternativesComponent (alternatives side by side, FR-P06)', () => {
   });
 
   it('shows refused statistic comparisons with the engine’s reason', async () => {
-    s = await setupPiAsync(
-      PiAlternativesComponent,
-      { inputs: { comparison: piComparison() } },
-      [RkMiniChartComponent],
-    );
+    s = await setupPiAsync(PiAlternativesComponent, { inputs: { comparison: piComparison() } }, [
+      RkMiniChartComponent,
+    ]);
     await s.render();
     expect(s.q('pi-alt-refused')!.textContent).toContain('Refused:');
     expect(s.q('pi-alt-uncertainty')!.textContent).toContain('includes zero');

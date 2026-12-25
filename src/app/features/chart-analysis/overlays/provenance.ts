@@ -74,7 +74,8 @@ export interface Provenance {
 const TICK_VOLUME =
   'Volume is tick volume — the number of quotes per bar, not traded lots: spot FX has no consolidated tape. ' +
   'Each bar’s count is spread evenly over its high–low range.';
-const ON_SCREEN = 'Read from the chart’s own bars on screen, nothing fetched; it changes as you pan or zoom.';
+const ON_SCREEN =
+  'Read from the chart’s own bars on screen, nothing fetched; it changes as you pan or zoom.';
 
 const SESSION_HOURS: Readonly<Record<NamedSession, string>> = {
   asia: 'Tokyo 09:00–18:00',
@@ -88,7 +89,8 @@ function n(value: number | undefined, digits = 0): string {
 
 /** ATR and a multiple of it in the instrument's unit: "6 × ATR(14) ≈ 52 pips" / "≈ 18 ticks"; in price without one. */
 function inPips(mult: number, b: StructureBasis): string {
-  if (!(b.pip > 0) || !b.unitLabel) return `${mult} × ATR(14) ≈ ${Number((mult * b.atr).toPrecision(4))} in price`;
+  if (!(b.pip > 0) || !b.unitLabel)
+    return `${mult} × ATR(14) ≈ ${Number((mult * b.atr).toPrecision(4))} in price`;
   const units = (mult * b.atr) / b.pip;
   return `${mult} × ATR(14) ≈ ${n(units, units < 10 ? 1 : 0)} ${b.unitLabel}`;
 }
@@ -100,7 +102,8 @@ function bars(f: ProvenanceFacts): string {
 
 function balanceLine(f: ProvenanceFacts): string {
   const b = f.structure;
-  if (!b) return 'The stretch back from the newest bar whose total high–low range stays inside a multiple of ATR(14).';
+  if (!b)
+    return 'The stretch back from the newest bar whose total high–low range stays inside a multiple of ATR(14).';
   return (
     `The stretch back from the newest bar whose total high–low range stays within ${inPips(b.balanceAtr, b)}` +
     (b.balanceBars !== null ? ` — ${b.balanceBars} bars here` : '') +
@@ -304,7 +307,11 @@ export function structureLevelKey(level: StructureLevel): ProvenanceKey {
     case 'structure':
       return level.label === 'Range low' ? 'structure.rangeLow' : 'structure.rangeHigh';
     case 'value':
-      return level.label === 'POC' ? 'structure.poc' : level.label === 'VAL' ? 'structure.val' : 'structure.vah';
+      return level.label === 'POC'
+        ? 'structure.poc'
+        : level.label === 'VAL'
+          ? 'structure.val'
+          : 'structure.vah';
   }
 }
 

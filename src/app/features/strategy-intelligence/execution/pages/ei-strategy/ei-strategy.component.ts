@@ -264,9 +264,7 @@ const EVIDENCE_CAP = 12;
             aria-label="Strategy-health input table"
           >
             <table class="rk-table" data-testid="ei-sg-health-table">
-              <caption class="sr-only">
-                The newest divergence per symbol and venue
-              </caption>
+              <caption class="sr-only"> The newest divergence per symbol and venue </caption>
               <thead>
                 <tr>
                   <th scope="col">Symbol</th>

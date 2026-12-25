@@ -70,10 +70,12 @@ export function realFlowSource(
   if (picked) {
     const spec = futuresSymbolOf(picked, symbol);
     if (spec) return { venue: 'cme', source: picked, spec, picked: true };
-    if (cryptoCarries(picked, symbol)) return { venue: 'crypto', source: picked, spec: null, picked: true };
+    if (cryptoCarries(picked, symbol))
+      return { venue: 'crypto', source: picked, spec: null, picked: true };
   }
   const pinned = pinnedId ? list.find((s) => s.sourceId === pinnedId) : undefined;
-  if (pinned && cryptoCarries(pinned, symbol)) return { venue: 'crypto', source: pinned, spec: null, picked: false };
+  if (pinned && cryptoCarries(pinned, symbol))
+    return { venue: 'crypto', source: pinned, spec: null, picked: false };
   const crypto = list.find((s) => cryptoCarries(s, symbol));
   if (crypto) return { venue: 'crypto', source: crypto, spec: null, picked: false };
   for (const s of list) {
@@ -84,13 +86,19 @@ export function realFlowSource(
 }
 
 /** The size word of a real source's volumes: `contracts` (CME), the base coin (`BTC`) or `coins`. */
-export function realFlowUnit(src: Pick<RealFlowSource, 'venue'>, baseCurrency?: string | null): string {
+export function realFlowUnit(
+  src: Pick<RealFlowSource, 'venue'>,
+  baseCurrency?: string | null,
+): string {
   if (src.venue === 'cme') return 'contracts';
   return baseCurrency?.trim() ? baseCurrency.trim().toUpperCase() : 'coins';
 }
 
 /** "Coinbase BTC-USD (exchange trades)" — the legend of a crypto source's real flow. */
-export function cryptoFlowLabel(src: Pick<MdSource, 'displayName' | 'sourceId'>, symbol: string): string {
+export function cryptoFlowLabel(
+  src: Pick<MdSource, 'displayName' | 'sourceId'>,
+  symbol: string,
+): string {
   return `${sourceLabel(src)} ${symbol.toUpperCase()} (exchange trades)`;
 }
 
@@ -106,5 +114,8 @@ export function formatFlowVolume(v: number): string {
   if (a >= 100) return v.toFixed(0);
   const digits = Math.min(8, Math.max(0, 2 - Math.floor(Math.log10(a))));
   // Trailing zeros dropped by hand: Number(...) would print 2e-8 for a satoshi-sized fraction.
-  return v.toFixed(digits).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  return v
+    .toFixed(digits)
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '');
 }

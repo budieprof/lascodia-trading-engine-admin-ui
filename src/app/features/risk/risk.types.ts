@@ -109,7 +109,8 @@ export interface SymbolMarginDistance {
   dailySigmaPct: number | null;
 }
 
-export type MarginForecastStatus = 'Flat' | 'NoStopOutLevel' | 'Ok' | 'WithinAlertBuffer' | 'AtMarginCall' | 'AtStopOut';
+export type MarginForecastStatus =
+  'Flat' | 'NoStopOutLevel' | 'Ok' | 'WithinAlertBuffer' | 'AtMarginCall' | 'AtStopOut';
 
 export interface MarginForecast {
   status: MarginForecastStatus;
@@ -167,7 +168,12 @@ export interface ScenarioTradeImpact {
 }
 
 export interface StressPreTradeEvaluation {
-  settings: { mode: StressMode; maxScenarioLossPct: number; minStopOutSigma: number; adverseDriftSigmaPerDay: number };
+  settings: {
+    mode: StressMode;
+    maxScenarioLossPct: number;
+    minStopOutSigma: number;
+    adverseDriftSigmaPerDay: number;
+  };
   trade: { symbol: string; isBuy: boolean; lots: number; price: number };
   equity: number;
   lossLimit: number;

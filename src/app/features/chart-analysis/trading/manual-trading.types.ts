@@ -212,13 +212,7 @@ export interface EaCommandStatus {
 
 /** Where one leg stands, as the engine's reconciler sees it. */
 export type OcoLegPhase =
-  | 'SignalWorking'
-  | 'OrderUnplaced'
-  | 'OrderWorking'
-  | 'Cancelling'
-  | 'Filled'
-  | 'Dead'
-  | 'Unknown';
+  'SignalWorking' | 'OrderUnplaced' | 'OrderWorking' | 'Cancelling' | 'Filled' | 'Dead' | 'Unknown';
 
 export type OcoStatus =
   | 'Active'

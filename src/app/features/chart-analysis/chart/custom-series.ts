@@ -212,8 +212,16 @@ class HlcAreaRenderer extends BaseRenderer {
       ctx.fillStyle = fill;
       ctx.fill();
     };
-    band((p) => p.h, (p) => p.c, style.upFill ?? 'rgba(8,153,129,0.2)');
-    band((p) => p.c, (p) => p.l, style.downFill ?? 'rgba(242,54,69,0.2)');
+    band(
+      (p) => p.h,
+      (p) => p.c,
+      style.upFill ?? 'rgba(8,153,129,0.2)',
+    );
+    band(
+      (p) => p.c,
+      (p) => p.l,
+      style.downFill ?? 'rgba(242,54,69,0.2)',
+    );
     const line = (y: (p: (typeof pts)[number]) => number, color: string, width: number) => {
       ctx.beginPath();
       ctx.moveTo(pts[0].x, y(pts[0]));
@@ -334,7 +342,15 @@ class PnfRenderer extends BaseRenderer {
           ctx.moveTo(r, t);
           ctx.lineTo(l, b);
         } else {
-          ctx.ellipse((l + r) / 2, (t + b) / 2, Math.max(1, (r - l) / 2), Math.max(1, (b - t) / 2), 0, 0, 2 * Math.PI);
+          ctx.ellipse(
+            (l + r) / 2,
+            (t + b) / 2,
+            Math.max(1, (r - l) / 2),
+            Math.max(1, (b - t) / 2),
+            0,
+            0,
+            2 * Math.PI,
+          );
         }
         ctx.stroke();
       }

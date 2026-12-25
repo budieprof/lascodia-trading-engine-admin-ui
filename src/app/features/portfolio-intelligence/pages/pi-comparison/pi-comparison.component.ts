@@ -254,17 +254,29 @@ export const COMPARISON_POLL_MS = 10_000;
                   }
                 </p>
                 @if (d.alternatives?.length) {
-                  <ul class="chips" data-testid="pi-cmp-verdicts" aria-label="Verdict per alternative">
+                  <ul
+                    class="chips"
+                    data-testid="pi-cmp-verdicts"
+                    aria-label="Verdict per alternative"
+                  >
                     @for (j of d.alternatives; track j.ordinal) {
                       <li>
                         {{ j.label }}
-                        <rk-chip [tone]="chipTone(verdictTone[j.verdict])" [label]="verdictText(j.verdict)" size="sm" />
+                        <rk-chip
+                          [tone]="chipTone(verdictTone[j.verdict])"
+                          [label]="verdictText(j.verdict)"
+                          size="sm"
+                        />
                       </li>
                     }
                   </ul>
                 }
                 @if (d.nextObservation; as n) {
-                  <div class="notice notice--warn" role="status" data-testid="pi-cmp-deferred-evidence">
+                  <div
+                    class="notice notice--warn"
+                    role="status"
+                    data-testid="pi-cmp-deferred-evidence"
+                  >
                     <span>
                       <strong>Deferred for want of evidence.</strong> No alternative has the
                       independent episodes a verdict needs. Smallest useful next observation ({{
@@ -416,10 +428,14 @@ export const COMPARISON_POLL_MS = 10_000;
                   >Policy #{{ c.policyId }} v{{ c.policyVersion }}</a
                 >
               }
-              <a routerLink="/portfolio-intelligence/stress-runs" [queryParams]="{ comparisonId: c.id }"
+              <a
+                routerLink="/portfolio-intelligence/stress-runs"
+                [queryParams]="{ comparisonId: c.id }"
                 >Stress runs of this comparison</a
               >
-              <a routerLink="/portfolio-intelligence/proposals" [queryParams]="{ comparisonId: c.id }"
+              <a
+                routerLink="/portfolio-intelligence/proposals"
+                [queryParams]="{ comparisonId: c.id }"
                 >Proposals from this comparison</a
               >
               <a
@@ -431,8 +447,15 @@ export const COMPARISON_POLL_MS = 10_000;
             </div>
           </rk-section>
 
-          <rk-section title="Statistics" [level]="3" hint="What the engine stored for this comparison, newest first.">
-            <details (toggle)="statsOpen.set($any($event.target).open)" data-testid="pi-cmp-statistics">
+          <rk-section
+            title="Statistics"
+            [level]="3"
+            hint="What the engine stored for this comparison, newest first."
+          >
+            <details
+              (toggle)="statsOpen.set($any($event.target).open)"
+              data-testid="pi-cmp-statistics"
+            >
               <summary>Statistics of comparison #{{ c.id }}</summary>
               @if (statsOpen()) {
                 <app-pi-statistics-list
@@ -496,7 +519,8 @@ export const COMPARISON_POLL_MS = 10_000;
                     @for (l of f.looks ?? []; track $index) {
                       <li>
                         {{ l.symbol }} {{ l.timeframe }} · {{ l.purpose }}:
-                        {{ l.allowed ? 'allowed' : 'refused' }}{{ l.reason ? ' — ' + l.reason : '' }}
+                        {{ l.allowed ? 'allowed' : 'refused'
+                        }}{{ l.reason ? ' — ' + l.reason : '' }}
                       </li>
                     }
                     @for (r of f.reused ?? []; track $index) {
@@ -571,7 +595,9 @@ export class PiComparisonPageComponent implements OnInit {
   readonly rows = computed(() => (this.c() ? alternativeRows(this.c()!) : []));
   readonly best = computed(() => bestVsKeep(this.rows()));
 
-  readonly title = computed(() => (this.c() ? comparisonTitle(this.c()!) : `Comparison #${this.id}`));
+  readonly title = computed(() =>
+    this.c() ? comparisonTitle(this.c()!) : `Comparison #${this.id}`,
+  );
   readonly eyebrow = computed(() => {
     const c = this.c();
     if (!c) return null;
@@ -690,8 +716,16 @@ export class PiComparisonPageComponent implements OnInit {
     return [
       { label: 'Entry point', value: c.entryPoint },
       { label: 'Subject', value: this.subjects() },
-      { label: 'Window (UTC)', value: `${utc(c.windowFromUtc)} → ${utc(c.windowToUtc)}`, wide: true },
-      { label: 'Information cut-off', value: utc(c.informationCutoffUtc), aside: c.evidenceLabel ? 'evidence ' + c.evidenceLabel : undefined },
+      {
+        label: 'Window (UTC)',
+        value: `${utc(c.windowFromUtc)} → ${utc(c.windowToUtc)}`,
+        wide: true,
+      },
+      {
+        label: 'Information cut-off',
+        value: utc(c.informationCutoffUtc),
+        aside: c.evidenceLabel ? 'evidence ' + c.evidenceLabel : undefined,
+      },
       {
         label: 'Frozen start',
         value: c.startStateDigest,
@@ -726,7 +760,11 @@ export class PiComparisonPageComponent implements OnInit {
         aside: `by ${c.requestedByKind} ${c.requestedById}`,
         wide: true,
       },
-      { label: 'Started', value: c.startedAtUtc ? utc(c.startedAtUtc) : null, empty: 'not started' },
+      {
+        label: 'Started',
+        value: c.startedAtUtc ? utc(c.startedAtUtc) : null,
+        empty: 'not started',
+      },
       {
         label: 'Finished',
         value: c.completedAtUtc ? utc(c.completedAtUtc) : null,
@@ -736,7 +774,14 @@ export class PiComparisonPageComponent implements OnInit {
       { label: 'Attempts', value: c.attempts },
       { label: 'Engine version', value: c.engineVersion, mono: true },
       ...(c.resultDigest
-        ? [{ label: 'Result digest', value: shortSha(c.resultDigest), mono: true, hint: c.resultDigest }]
+        ? [
+            {
+              label: 'Result digest',
+              value: shortSha(c.resultDigest),
+              mono: true,
+              hint: c.resultDigest,
+            },
+          ]
         : []),
     ];
   });
@@ -749,7 +794,9 @@ export class PiComparisonPageComponent implements OnInit {
     const b = this.best();
     const r = b ? uncertaintyFor(uncertaintyOf(c), b.dto.ordinal)?.paired?.paired?.result : null;
     if (b && r?.intervalIncludesZero)
-      h.push(`The best alternative (${b.label}) has a daily-difference interval that includes zero: its lead may be noise.`);
+      h.push(
+        `The best alternative (${b.label}) has a daily-difference interval that includes zero: its lead may be noise.`,
+      );
     if (c.costModelKey && !c.costModelIsAccounts)
       h.push("The cost model is not the account's own: this result cannot back a P3 decision.");
     if (c.invalidatedAtUtc)

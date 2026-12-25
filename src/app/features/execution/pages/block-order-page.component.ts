@@ -22,17 +22,42 @@ import type { BlockOrder } from '../execution.types';
   styleUrls: ['../../iam/shared/iam-page.scss', './execution-page.scss'],
   template: `
     <div class="page">
-      <app-page-header [title]="'Block order ' + id()" subtitle="Allocation report: shares, fills and the average-price allocation." />
+      <app-page-header
+        [title]="'Block order ' + id()"
+        subtitle="Allocation report: shares, fills and the average-price allocation."
+      />
       <p><a routerLink="/execution/allocation-groups">← allocation groups</a></p>
       @if (block.error(); as err) {
         <p class="alert" role="alert">{{ err }}</p>
       }
       @if (block.value(); as b) {
         <div class="tiles">
-          <div class="tile"><span class="t-label">{{ b.groupName }} · signal {{ b.tradeSignalId }}</span><span class="t-value">{{ b.direction }} {{ b.symbol }}</span><span class="muted">{{ b.method }}</span></div>
-          <div class="tile"><span class="t-label">Filled / allocated lots</span><span class="t-value">{{ b.filledLots | number: '1.2-2' }} / {{ b.totalLots | number: '1.2-2' }}</span></div>
-          <div class="tile"><span class="t-label">Block average price</span><span class="t-value">{{ b.averagePrice !== null ? (b.averagePrice | number: '1.5-5') : '—' }}</span></div>
-          <div class="tile"><span class="t-label">Status</span><span class="t-value" [class]="'tone-' + tone(b.status)">{{ b.status }}</span><span class="muted">{{ b.allocatedAtUtc ? 'allocated ' + (b.allocatedAtUtc | date: 'MMM d HH:mm' : 'UTC') + ' UTC' : 'members still executing' }}</span></div>
+          <div class="tile"
+            ><span class="t-label">{{ b.groupName }} · signal {{ b.tradeSignalId }}</span
+            ><span class="t-value">{{ b.direction }} {{ b.symbol }}</span
+            ><span class="muted">{{ b.method }}</span></div
+          >
+          <div class="tile"
+            ><span class="t-label">Filled / allocated lots</span
+            ><span class="t-value"
+              >{{ b.filledLots | number: '1.2-2' }} / {{ b.totalLots | number: '1.2-2' }}</span
+            ></div
+          >
+          <div class="tile"
+            ><span class="t-label">Block average price</span
+            ><span class="t-value">{{
+              b.averagePrice !== null ? (b.averagePrice | number: '1.5-5') : '—'
+            }}</span></div
+          >
+          <div class="tile"
+            ><span class="t-label">Status</span
+            ><span class="t-value" [class]="'tone-' + tone(b.status)">{{ b.status }}</span
+            ><span class="muted">{{
+              b.allocatedAtUtc
+                ? 'allocated ' + (b.allocatedAtUtc | date: 'MMM d HH:mm' : 'UTC') + ' UTC'
+                : 'members still executing'
+            }}</span></div
+          >
         </div>
         <p class="hint-line">{{ b.allocationNote }}</p>
         @if (b.notes) {
@@ -42,8 +67,11 @@ import type { BlockOrder } from '../execution.types';
           <table class="table">
             <thead>
               <tr>
-                <th>Account</th><th class="num">Equity</th><th class="num">Share</th><th class="num">Target lots</th><th>Order / parent</th>
-                <th class="num">Filled</th><th class="num">Own avg</th><th class="num">Allocated avg</th><th class="num">Adjustment</th><th class="num">Fairness (quote ccy)</th><th>Status</th>
+                <th>Account</th><th class="num">Equity</th><th class="num">Share</th
+                ><th class="num">Target lots</th><th>Order / parent</th> <th class="num">Filled</th
+                ><th class="num">Own avg</th><th class="num">Allocated avg</th
+                ><th class="num">Adjustment</th><th class="num">Fairness (quote ccy)</th
+                ><th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -55,22 +83,42 @@ import type { BlockOrder } from '../execution.types';
                   <td class="num">{{ a.targetLots | number: '1.2-2' }}</td>
                   <td>
                     @if (a.algoOrderId) {
-                      <a [routerLink]="['/execution/algo-orders', a.algoOrderId]">parent {{ a.algoOrderId }}</a>
+                      <a [routerLink]="['/execution/algo-orders', a.algoOrderId]"
+                        >parent {{ a.algoOrderId }}</a
+                      >
                     } @else {
                       {{ a.orderId ?? '—' }}
                     }
                   </td>
                   <td class="num">{{ a.filledLots | number: '1.2-2' }}</td>
-                  <td class="num">{{ a.venueAveragePrice !== null ? (a.venueAveragePrice | number: '1.5-5') : '—' }}</td>
-                  <td class="num">{{ a.allocatedAveragePrice !== null ? (a.allocatedAveragePrice | number: '1.5-5') : '—' }}</td>
-                  <td class="num">{{ a.priceAdjustment !== null ? (a.priceAdjustment | number: '1.5-8') : '—' }}</td>
-                  <td class="num" [class.tone-ok]="(a.fairnessAmount ?? 0) > 0" [class.tone-bad]="(a.fairnessAmount ?? 0) < 0">{{ a.fairnessAmount !== null ? (a.fairnessAmount | number: '1.2-2') : '—' }}</td>
+                  <td class="num">{{
+                    a.venueAveragePrice !== null ? (a.venueAveragePrice | number: '1.5-5') : '—'
+                  }}</td>
+                  <td class="num">{{
+                    a.allocatedAveragePrice !== null
+                      ? (a.allocatedAveragePrice | number: '1.5-5')
+                      : '—'
+                  }}</td>
+                  <td class="num">{{
+                    a.priceAdjustment !== null ? (a.priceAdjustment | number: '1.5-8') : '—'
+                  }}</td>
+                  <td
+                    class="num"
+                    [class.tone-ok]="(a.fairnessAmount ?? 0) > 0"
+                    [class.tone-bad]="(a.fairnessAmount ?? 0) < 0"
+                    >{{
+                      a.fairnessAmount !== null ? (a.fairnessAmount | number: '1.2-2') : '—'
+                    }}</td
+                  >
                   <td [class]="'tone-' + tone(a.status)">{{ a.status }}</td>
                 </tr>
               }
             </tbody>
           </table>
-          <p class="hint-line">Σ fairness = {{ sum() | number: '1.2-4' }} (zero when the allocation is complete). Positive = the block price is better for the account than its own fills.</p>
+          <p class="hint-line"
+            >Σ fairness = {{ sum() | number: '1.2-4' }} (zero when the allocation is complete).
+            Positive = the block price is better for the account than its own fills.</p
+          >
         </section>
       } @else if (block.loading()) {
         <p class="muted">Loading…</p>
@@ -83,7 +131,11 @@ export class BlockOrderPageComponent {
   private readonly route = inject(ActivatedRoute);
 
   readonly id = signal<string>(this.route.snapshot.paramMap.get('id') ?? '');
-  readonly block = iamResource<BlockOrder | null>(() => this.api.block(Number(this.id())), null, 'Could not load the block order.');
+  readonly block = iamResource<BlockOrder | null>(
+    () => this.api.block(Number(this.id())),
+    null,
+    'Could not load the block order.',
+  );
   readonly sum = computed(() => {
     const b = this.block.value();
     return b ? fairnessSum(b) : 0;

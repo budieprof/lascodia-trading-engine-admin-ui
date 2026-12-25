@@ -71,8 +71,14 @@ describe('economic calendar helpers', () => {
     expect(parseEventNumber('0.3%')).toEqual({ value: 0.3, unit: '%' });
     expect(parseEventNumber('-215K')).toEqual({ value: -215, unit: 'K' });
     expect(parseEventNumber('1,234')).toBeNull();
-    expect(eventSurprise({ actual: '0.5%', forecast: '0.3%' })).toEqual({ value: 0.2, text: '+0.2%' });
-    expect(eventSurprise({ actual: '180K', forecast: '215K' })).toEqual({ value: -35, text: '−35K' });
+    expect(eventSurprise({ actual: '0.5%', forecast: '0.3%' })).toEqual({
+      value: 0.2,
+      text: '+0.2%',
+    });
+    expect(eventSurprise({ actual: '180K', forecast: '215K' })).toEqual({
+      value: -35,
+      text: '−35K',
+    });
     expect(eventSurprise({ actual: '0.3%', forecast: '0.3%' })?.text).toBe('±0%');
     expect(eventSurprise({ actual: '0.5%', forecast: '215K' })).toBeNull();
     expect(eventSurprise({ actual: null, forecast: '0.3%' })).toBeNull();

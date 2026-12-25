@@ -94,13 +94,20 @@ export function mapFrame(f: MdFrame, m: SpotMapping): MdFrame {
 }
 
 /** The futures spec of `symbol` on a source (C7 `symbols`), or null for broker / venue sources and unmapped symbols. */
-export function futuresSymbolOf(source: MdSource | null | undefined, symbol: string): MdSourceSymbol | null {
+export function futuresSymbolOf(
+  source: MdSource | null | undefined,
+  symbol: string,
+): MdSourceSymbol | null {
   if (!source || source.kind !== 'CmeFutures') return null;
   const s = symbol.toUpperCase();
   return source.symbols?.find((x) => x.symbol.toUpperCase() === s) ?? null;
 }
 
 /** The legend of a CME source drawn on the spot chart. */
-export function cmeSpotLabel(root: string, basisAdjusted: boolean, contract?: string | null): string {
+export function cmeSpotLabel(
+  root: string,
+  basisAdjusted: boolean,
+  contract?: string | null,
+): string {
   return `CME ${root}${contract ? ` ${contract}` : ''} (futures, ${basisAdjusted ? 'basis-adjusted' : 'not basis-adjusted'})`;
 }

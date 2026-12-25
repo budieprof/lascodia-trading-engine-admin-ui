@@ -57,7 +57,10 @@ const DQ = '/strategy-intelligence/discovery';
       testId="dq-rep"
     >
       <ng-container rkActions>
-        <a class="btn btn-sm" [routerLink]="dq + '/reports/current'" data-testid="dq-rep-current-link"
+        <a
+          class="btn btn-sm"
+          [routerLink]="dq + '/reports/current'"
+          data-testid="dq-rep-current-link"
           >Month to date</a
         >
         <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
@@ -133,9 +136,7 @@ const DQ = '/strategy-intelligence/discovery';
         @if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Report versions table">
             <table class="rk-table" data-testid="dq-rep-table">
-              <caption class="sr-only">
-                Report versions, newest month first
-              </caption>
+              <caption class="sr-only"> Report versions, newest month first </caption>
               <thead>
                 <tr>
                   <th scope="col">Month</th>
@@ -233,7 +234,11 @@ export class DiscoveryReportsPageComponent extends DqListPage<DiscoveryReportSum
   month = '';
   allVersions = false;
   readonly notice = signal<DqNotice | null>(null);
-  private readonly sent = signal<{ month: string | null; latestOnly: boolean; asOf: string | null }>({
+  private readonly sent = signal<{
+    month: string | null;
+    latestOnly: boolean;
+    asOf: string | null;
+  }>({
     month: null,
     latestOnly: true,
     asOf: null,
@@ -264,7 +269,11 @@ export class DiscoveryReportsPageComponent extends DqListPage<DiscoveryReportSum
 
   protected override fetch() {
     const m = this.month.trim();
-    const sent = { month: m && isMonth(m) ? m : null, latestOnly: !this.allVersions, asOf: asOfIso(this.asOf) };
+    const sent = {
+      month: m && isMonth(m) ? m : null,
+      latestOnly: !this.allVersions,
+      asOf: asOfIso(this.asOf),
+    };
     this.sent.set(sent);
     return this.api.reports({
       month: sent.month,
@@ -283,6 +292,8 @@ export class DiscoveryReportsPageComponent extends DqListPage<DiscoveryReportSum
       return;
     }
     this.problem.set(null);
-    void this.router.navigate([DQ + '/reports/month', m], { queryParams: { asOf: asOfIso(this.asOf) } });
+    void this.router.navigate([DQ + '/reports/month', m], {
+      queryParams: { asOf: asOfIso(this.asOf) },
+    });
   }
 }

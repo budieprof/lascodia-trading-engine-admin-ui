@@ -45,7 +45,20 @@ export function matchState(match: string): RkState {
 export function monthShort(key: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(key);
   if (!m) return key;
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const names = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   return `${names[Number(m[2]) - 1] ?? m[2]} ${m[1].slice(2)}`;
 }
 

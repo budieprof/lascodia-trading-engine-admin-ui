@@ -14,7 +14,11 @@ import {
   confirmationWordOf,
 } from './card-safety';
 
-const turn = (id: number, args: Record<string, unknown>, status = 'Pending'): SpotAnalysisFollowUpTurnDto => ({
+const turn = (
+  id: number,
+  args: Record<string, unknown>,
+  status = 'Pending',
+): SpotAnalysisFollowUpTurnDto => ({
   id,
   llmInvocationId: 1,
   role: 'ActionProposal',
@@ -28,12 +32,18 @@ const turn = (id: number, args: Record<string, unknown>, status = 'Pending'): Sp
 const pause = {
   operationId: 'ResearchStudioOperations_SetAdmissions',
   body: { admissionsPaused: true, expectedVersion: 4, reason: 'The disk is filling up' },
-  confirmation: { word: 'PAUSE', why: 'It pauses Research Studio run admissions for every organisation on the platform.' },
+  confirmation: {
+    word: 'PAUSE',
+    why: 'It pauses Research Studio run admissions for every organisation on the platform.',
+  },
 };
 
 describe('confirmationWordOf (engine AssistantTypedConfirmation, -28)', () => {
   it('reads the word and why a card states', () => {
-    expect(confirmationWordOf(JSON.stringify(pause))).toEqual({ word: 'PAUSE', why: pause.confirmation.why });
+    expect(confirmationWordOf(JSON.stringify(pause))).toEqual({
+      word: 'PAUSE',
+      why: pause.confirmation.why,
+    });
     expect(WORD_REQUIRED_CODE).toBe('-28');
   });
 
@@ -68,16 +78,22 @@ describe('batch approve and the typed word', () => {
 
 describe('resolveApprovalBody', () => {
   it('sends the typed word only when one was typed', () => {
-    expect(resolveApprovalBody({ typedConfirmation: ' PAUSE ' })['typedConfirmation']).toBe('PAUSE');
+    expect(resolveApprovalBody({ typedConfirmation: ' PAUSE ' })['typedConfirmation']).toBe(
+      'PAUSE',
+    );
     expect('typedConfirmation' in resolveApprovalBody({ typedConfirmation: '  ' })).toBe(false);
     expect('typedConfirmation' in resolveApprovalBody({})).toBe(false);
   });
 });
 
-describe('D13 research cards (the operator\'s reason)', () => {
+describe("D13 research cards (the operator's reason)", () => {
   const open = JSON.stringify({
     operationId: 'AlphaLab_Open',
-    confirmation: { why: 'It opens a laboratory investigation.', reasonRequired: true, reasonMin: 5 },
+    confirmation: {
+      why: 'It opens a laboratory investigation.',
+      reasonRequired: true,
+      reasonMin: 5,
+    },
   });
 
   it('reads the reason rule and blocks until it is long enough', () => {
@@ -89,7 +105,9 @@ describe('D13 research cards (the operator\'s reason)', () => {
   });
 
   it('keeps a reason card out of batch approve', () => {
-    expect(batchableCards([turn(1, { operationId: 'A' }), turn(2, JSON.parse(open))]).map((c) => c.id)).toEqual([1]);
+    expect(
+      batchableCards([turn(1, { operationId: 'A' }), turn(2, JSON.parse(open))]).map((c) => c.id),
+    ).toEqual([1]);
   });
 });
 

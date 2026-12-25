@@ -147,7 +147,13 @@ describe('position tool linked to trading (DR-I9)', () => {
         facts: es,
         price: 5000,
       }),
-    ).toEqual({ lotSize: 50, pipSize: 0.25, accountSize: 20_000, accountCurrency: 'USD', quoteRate: 1 });
+    ).toEqual({
+      lotSize: 50,
+      pipSize: 0.25,
+      accountSize: 20_000,
+      accountCurrency: 'USD',
+      quoteRate: 1,
+    });
     expect(
       positionAccountFacts({ account: null, facts: { ...es, inverse: true }, price: 5000 }),
     ).toEqual({ pipSize: 0.25 });

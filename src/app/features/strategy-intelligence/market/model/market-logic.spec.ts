@@ -105,7 +105,9 @@ describe('SX-2 market logic', () => {
     expect(a.byMethod.map((m) => m.method)).toEqual(['Hindsight', 'Reclassified', 'Operator']);
     expect(agreementOf([miInterpretation({ agreesWithRecord: true })]).state.tone).toBe('ok');
     expect(agreementOf([]).state.label).toBe('none yet');
-    expect(agreementOf([miInterpretation({ agreesWithRecord: null })]).state.label).toBe('not compared');
+    expect(agreementOf([miInterpretation({ agreesWithRecord: null })]).state.label).toBe(
+      'not compared',
+    );
   });
 
   it('string payloads are parsed tolerantly: malformed JSON is "not sent", never guessed', () => {
@@ -115,14 +117,22 @@ describe('SX-2 market logic', () => {
     expect(parseDimensions('[1,2]')).toBeNull();
     expect(parseDimensions('garbage')).toBeNull();
     const dims = parseDimensions(miRecord().dimensionsJson)!;
-    expect(dims.map((d) => d.key)).toEqual(['direction', 'volatility', 'liquidity', 'crossMarket', 'events']);
+    expect(dims.map((d) => d.key)).toEqual([
+      'direction',
+      'volatility',
+      'liquidity',
+      'crossMarket',
+      'events',
+    ]);
     expect(dims.find((d) => d.key === 'crossMarket')!.valueText).toBe(
       'unknown: fewer than three symbols classified within coverage',
     );
     expect(dims.find((d) => d.key === 'liquidity')!.sourceText).toBe('rebuilt as-of');
     expect(dims.find((d) => d.key === 'direction')!.sourceText).toBe('captured');
     // a dimension the record lacks reads "not sent"
-    expect(parseDimensions(miRecordNull().dimensionsJson)!.find((d) => d.key === 'events')!.valueText).toBe('not sent');
+    expect(
+      parseDimensions(miRecordNull().dimensionsJson)!.find((d) => d.key === 'events')!.valueText,
+    ).toBe('not sent');
   });
 
   it('confusion: a 6 × 6 matrix, rows predicted, unknown keys kept as other', () => {
@@ -156,10 +166,16 @@ describe('SX-2 market logic', () => {
   it('a comparison subject is the account, or the portfolio backtest run the engine sends as its own field (gap G7)', () => {
     expect(comparisonSubject(miComparison()).route).toEqual(['/trading-accounts', 7]);
     expect(comparisonSubject(miComparisonFailed()).route).toEqual(['/portfolio-backtests', 31]);
-    expect(comparisonSubject({ tradingAccountId: null, portfolioBacktestRunId: null }).kind).toBe('none');
+    expect(comparisonSubject({ tradingAccountId: null, portfolioBacktestRunId: null }).kind).toBe(
+      'none',
+    );
     // The policy is never parsed for the run any more.
-    expect(comparisonSubject({ ...miComparisonFailed(), portfolioBacktestRunId: null }).kind).toBe('none');
-    expect(allowedRows({ s42: ['Trending'] })).toEqual([{ member: 's42', strategyId: 42, regimes: ['Trending'] }]);
+    expect(comparisonSubject({ ...miComparisonFailed(), portfolioBacktestRunId: null }).kind).toBe(
+      'none',
+    );
+    expect(allowedRows({ s42: ['Trending'] })).toEqual([
+      { member: 's42', strategyId: 42, regimes: ['Trending'] },
+    ]);
     expect(labelSourceText('point-in-time:Configurable/3#a')).toContain('reclassification');
   });
 
@@ -168,26 +184,36 @@ describe('SX-2 market logic', () => {
     expect(validateQueue(form({ tradingAccountId: '' })).tradingAccountId).toBeTruthy();
     expect(validateQueue(form({ source: 'backtest' })).portfolioBacktestRunId).toBeTruthy();
     expect(validateQueue(form({ toUtc: '2026-11-30T00:00' })).window).toContain('after its start');
-    expect(validateQueue(form({ fromUtc: '2025-01-01T00:00', toUtc: '2026-03-01T00:00' })).window).toContain('400 days');
+    expect(
+      validateQueue(form({ fromUtc: '2025-01-01T00:00', toUtc: '2026-03-01T00:00' })).window,
+    ).toContain('400 days');
     expect(validateQueue(form({ recognitionDelayBars: '101' })).recognitionDelayBars).toBeTruthy();
     expect(validateQueue(form({ minConfidence: '1.5' })).minConfidence).toBeTruthy();
     expect(validateQueue(form({ switchCostPerSwitch: '-1' })).switchCostPerSwitch).toBeTruthy();
     expect(validateQueue(form({ policyKind: 'explicit' })).allowed).toBeTruthy();
-    expect(validateQueue(form({ policyKind: 'explicit', allowed: [{ member: '42', regimes: [] }] })).allowed).toContain('s{strategyId}');
+    expect(
+      validateQueue(form({ policyKind: 'explicit', allowed: [{ member: '42', regimes: [] }] }))
+        .allowed,
+    ).toContain('s{strategyId}');
     // exactly one source is sent
     const body = queueBody(form({ tradingAccountId: '7', portfolioBacktestRunId: '31' }));
     expect(body.tradingAccountId).toBe(7);
     expect(body.portfolioBacktestRunId).toBeNull();
     expect(body.allowed).toBeNull();
     expect(body.fromUtc).toBe('2026-12-01T00:00:00.000Z');
-    expect(queueBody(form({ policyKind: 'explicit', allowed: [{ member: 's42', regimes: ['Trending'] }] })).allowed).toEqual({ s42: ['Trending'] });
+    expect(
+      queueBody(
+        form({ policyKind: 'explicit', allowed: [{ member: 's42', regimes: ['Trending'] }] }),
+      ).allowed,
+    ).toEqual({ s42: ['Trending'] });
   });
 
   it('switched off is HTTP 503 / -503 (disabled, gap G5); -403 and HTTP 403 are refusals', () => {
     const off = queueFailure({
       data: null,
       status: false,
-      message: 'Market Intelligence is switched off for the organisation (Smx:MarketIntelligence:Enabled).',
+      message:
+        'Market Intelligence is switched off for the organisation (Smx:MarketIntelligence:Enabled).',
       responseCode: '-503',
     });
     expect(off.status).toBe('disabled');
@@ -200,13 +226,31 @@ describe('SX-2 market logic', () => {
         }),
       ).status,
     ).toBe('disabled');
-    expect(queueFailure({ data: null, status: false, message: 'no', responseCode: '-403' }).status).toBe('forbidden');
-    expect(queueFailure({ data: null, status: false, message: 'Trading account not found', responseCode: '-14' }).status).toBe('notFound');
-    expect(queueFailure({ data: null, status: false, message: 'The window may span at most 400 days.', responseCode: '-11' })).toEqual({
+    expect(
+      queueFailure({ data: null, status: false, message: 'no', responseCode: '-403' }).status,
+    ).toBe('forbidden');
+    expect(
+      queueFailure({
+        data: null,
+        status: false,
+        message: 'Trading account not found',
+        responseCode: '-14',
+      }).status,
+    ).toBe('notFound');
+    expect(
+      queueFailure({
+        data: null,
+        status: false,
+        message: 'The window may span at most 400 days.',
+        responseCode: '-11',
+      }),
+    ).toEqual({
       status: 'error',
       message: 'The window may span at most 400 days.',
     });
-    expect(queueFailure(new HttpErrorResponse({ status: 403, statusText: 'Forbidden' })).status).toBe('forbidden');
+    expect(
+      queueFailure(new HttpErrorResponse({ status: 403, statusText: 'Forbidden' })).status,
+    ).toBe('forbidden');
   });
 
   it('strategy names come from the engine (gap G6): named, withheld, not found', () => {
@@ -222,7 +266,13 @@ describe('SX-2 market logic', () => {
     expect(marketViewsOf('market.declineFlagged')).toEqual(['status', 'declines']);
     expect(marketViewsOf('market.comparisonCompleted')).toEqual(['status', 'comparisons']);
     expect(marketViewsOf('market.detectorErrorsJudged')).toContain('errors');
-    expect(marketViewsOf('market.somethingNew')).toEqual(['status', 'records', 'errors', 'declines', 'comparisons']);
+    expect(marketViewsOf('market.somethingNew')).toEqual([
+      'status',
+      'records',
+      'errors',
+      'declines',
+      'comparisons',
+    ]);
   });
 
   it('an idempotency key is made per open and bounded by the engine limit (gap G4)', () => {

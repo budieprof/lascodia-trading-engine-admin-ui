@@ -64,7 +64,9 @@ describe('PiStatisticPageComponent (FR-P03 provenance, refused comparisons)', ()
 
   it('a route the engine does not serve reads "not available yet"', async () => {
     s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
-    s.http.expectOne(`${PI_URL}/statistics/301`).flush(null, { status: 404, statusText: 'Not Found' });
+    s.http
+      .expectOne(`${PI_URL}/statistics/301`)
+      .flush(null, { status: 404, statusText: 'Not Found' });
     await s.render();
     expect(s.q('pi-stat-unavailable')!.textContent).toContain('Not available yet');
   });

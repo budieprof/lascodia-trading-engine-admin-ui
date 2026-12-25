@@ -245,7 +245,12 @@ describe('PiPolicyEditorPageComponent (policy workspace)', () => {
   it('discarding the edit kept in this browser is confirmed first (never one click)', async () => {
     const t = await open();
     const c = t.fixture.componentInstance;
-    c.recovery.set({ v: 1, baseVersion: 2, source: POLICY_SOURCE + '\n// mine', savedAtUtc: '2026-12-20T10:00:00Z' });
+    c.recovery.set({
+      v: 1,
+      baseVersion: 2,
+      source: POLICY_SOURCE + '\n// mine',
+      savedAtUtc: '2026-12-20T10:00:00Z',
+    });
     await t.render();
     (t.q('pi-pol-discard') as HTMLButtonElement).click();
     await t.render();
@@ -267,4 +272,3 @@ describe('PiPolicyEditorPageComponent (policy workspace)', () => {
     expect(src.querySelector('app-pi-policy-diagnostics')).not.toBeNull();
   });
 });
-

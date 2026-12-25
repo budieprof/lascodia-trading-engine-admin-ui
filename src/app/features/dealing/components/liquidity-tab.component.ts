@@ -106,8 +106,7 @@ import type { DealingLpAnalytics } from '../dealing.types';
                 @for (s of d.sources; track s.sourceId) {
                   <tr>
                     <td>
-                      <code>{{ s.sourceId }}</code
-                      ><span class="sub">{{ s.kind }}</span>
+                      <code>{{ s.sourceId }}</code><span class="sub">{{ s.kind }}</span>
                     </td>
                     <td class="num">{{ percent(s.liveShare) }}</td>
                     <td class="num">{{ percent(s.atBestBidShare) }}</td>

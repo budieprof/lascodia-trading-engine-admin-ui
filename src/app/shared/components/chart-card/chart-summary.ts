@@ -3,7 +3,8 @@ import type { EChartsOption } from 'echarts';
 /** Most points listed one by one; a longer series is summarised (count, range, first, last). */
 const LIST_LIMIT = 12;
 
-type Datum = number | string | null | undefined | readonly unknown[] | { name?: unknown; value?: unknown };
+type Datum =
+  number | string | null | undefined | readonly unknown[] | { name?: unknown; value?: unknown };
 
 function asArray<T>(v: T | readonly T[] | undefined | null): readonly T[] {
   if (v === undefined || v === null) return [];
@@ -11,7 +12,9 @@ function asArray<T>(v: T | readonly T[] | undefined | null): readonly T[] {
 }
 
 function fmt(n: number): string {
-  return Number.isInteger(n) ? n.toLocaleString('en-US') : Number(n.toPrecision(4)).toLocaleString('en-US');
+  return Number.isInteger(n)
+    ? n.toLocaleString('en-US')
+    : Number(n.toPrecision(4)).toLocaleString('en-US');
 }
 
 /** The plotted number of one data item: a bare number, the last of `[x, y]`, or `{ value }`. */
@@ -22,16 +25,20 @@ function valueOf(d: Datum): number | null {
     return d.trim() !== '' && Number.isFinite(n) ? n : null;
   }
   if (Array.isArray(d)) return valueOf(d[d.length - 1] as Datum);
-  if (d && typeof d === 'object' && 'value' in d) return valueOf((d as { value?: unknown }).value as Datum);
+  if (d && typeof d === 'object' && 'value' in d)
+    return valueOf((d as { value?: unknown }).value as Datum);
   return null;
 }
 
 function labelOf(d: Datum, i: number, categories: readonly unknown[]): string | null {
-  if (d && typeof d === 'object' && !Array.isArray(d) && 'name' in d && d.name != null) return String(d.name);
+  if (d && typeof d === 'object' && !Array.isArray(d) && 'name' in d && d.name != null)
+    return String(d.name);
   if (Array.isArray(d) && d.length > 1 && d[0] != null) return String(d[0]);
   const c = categories[i];
   if (c === undefined || c === null) return null;
-  return typeof c === 'object' && 'value' in (c as object) ? String((c as { value: unknown }).value) : String(c);
+  return typeof c === 'object' && 'value' in (c as object)
+    ? String((c as { value: unknown }).value)
+    : String(c);
 }
 
 /**
@@ -53,7 +60,10 @@ export function describeChartValues(options: EChartsOption | null | undefined): 
       .map((d, i) => ({ v: valueOf(d), label: labelOf(d, i, categories) }))
       .filter((p): p is { v: number; label: string | null } => p.v !== null);
     if (points.length === 0) continue;
-    const name = series.name != null && String(series.name).trim() ? String(series.name) : `Series ${index + 1}`;
+    const name =
+      series.name != null && String(series.name).trim()
+        ? String(series.name)
+        : `Series ${index + 1}`;
     if (points.length <= LIST_LIMIT && points.every((p) => p.label !== null)) {
       sentences.push(`${name}: ${points.map((p) => `${p.label} ${fmt(p.v)}`).join(', ')}.`);
       continue;

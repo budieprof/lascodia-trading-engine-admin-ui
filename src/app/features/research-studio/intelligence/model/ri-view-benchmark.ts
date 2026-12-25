@@ -47,7 +47,9 @@ export function retrievalWords(r: string | null | undefined): string {
 }
 
 /** Start → completion as a duration; null while running (never 0). */
-export function runDuration(r: Pick<ResearchBenchmarkRun, 'startedAtUtc' | 'completedAtUtc'>): string | null {
+export function runDuration(
+  r: Pick<ResearchBenchmarkRun, 'startedAtUtc' | 'completedAtUtc'>,
+): string | null {
   if (!r.completedAtUtc) return null;
   const s = (new Date(r.completedAtUtc).getTime() - new Date(r.startedAtUtc).getTime()) / 1000;
   return Number.isFinite(s) && s >= 0 ? duration(s) : null;

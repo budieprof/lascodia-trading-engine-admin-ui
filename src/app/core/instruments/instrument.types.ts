@@ -8,13 +8,7 @@
  */
 
 export type InstrumentAssetClass =
-  | 'Fx'
-  | 'Future'
-  | 'Crypto'
-  | 'Equity'
-  | 'Index'
-  | 'Commodity'
-  | 'Etf';
+  'Fx' | 'Future' | 'Crypto' | 'Equity' | 'Index' | 'Commodity' | 'Etf';
 
 /** `Units` = base-currency units, as direct FX venues (OANDA, cTrader, FIX) size orders (gaps/routing). */
 export type QuantityUnit = 'Lots' | 'Contracts' | 'Shares' | 'Coins' | 'Units';

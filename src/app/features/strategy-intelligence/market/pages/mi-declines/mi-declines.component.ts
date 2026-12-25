@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -81,11 +88,27 @@ import {
         <div rkToolbar class="toolbar">
           <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="load()" />
         </div>
-        <form class="toolbar" (submit)="$event.preventDefault(); apply()" aria-label="Filter the decline flags">
-          <label class="f">Strategy id<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-dec-strategy" /></label>
+        <form
+          class="toolbar"
+          (submit)="$event.preventDefault(); apply()"
+          aria-label="Filter the decline flags"
+        >
+          <label class="f"
+            >Strategy id<input
+              class="input input-sm"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="f.strategyId"
+              data-testid="mi-dec-strategy"
+          /></label>
           <label class="f"
             >Diagnosis
-            <select class="input input-sm" name="dg" [(ngModel)]="f.diagnosis" data-testid="mi-dec-diagnosis">
+            <select
+              class="input input-sm"
+              name="dg"
+              [(ngModel)]="f.diagnosis"
+              data-testid="mi-dec-diagnosis"
+            >
               <option value="">any</option>
               @for (d of diagnoses; track d) {
                 <option [value]="d">{{ dlabel(d) }}</option>
@@ -93,9 +116,17 @@ import {
             </select>
           </label>
           <label class="f check"
-            ><input type="checkbox" name="vc" [(ngModel)]="f.versionChangeOnly" data-testid="mi-dec-version" /> Coincides with a version change</label
+            ><input
+              type="checkbox"
+              name="vc"
+              [(ngModel)]="f.versionChangeOnly"
+              data-testid="mi-dec-version"
+            />
+            Coincides with a version change</label
           >
-          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-dec-apply">Apply</button>
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-dec-apply"
+            >Apply</button
+          >
           @if (problem()) {
             <span class="err" role="alert">{{ problem() }}</span>
           }
@@ -116,10 +147,20 @@ import {
             testId="mi-dec-kpis"
           />
         } @else if (totalsProblem()) {
-          <rk-state status="error" [message]="'Totals: ' + totalsProblem()" [compact]="true" (retry)="loadTotals()" />
+          <rk-state
+            status="error"
+            [message]="'Totals: ' + totalsProblem()"
+            [compact]="true"
+            (retry)="loadTotals()"
+          />
         }
         <rk-section title="Decline flags" [count]="total()" countNoun="flags" [flush]="true">
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decline flags table — scrolls sideways">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Decline flags table — scrolls sideways"
+          >
             <table class="rk-table" data-testid="mi-dec-table">
               <caption class="sr-only">Decline flags, newest decline first</caption>
               <thead>
@@ -138,7 +179,13 @@ import {
               <tbody>
                 @for (d of rows(); track d.id) {
                   <tr [attr.data-testid]="'mi-dec-row-' + d.id">
-                    <td><a [routerLink]="[area, 'declines', d.id]" [attr.data-testid]="'mi-dec-link-' + d.id">#{{ d.id }}</a></td>
+                    <td
+                      ><a
+                        [routerLink]="[area, 'declines', d.id]"
+                        [attr.data-testid]="'mi-dec-link-' + d.id"
+                        >#{{ d.id }}</a
+                      ></td
+                    >
                     <td class="wrap" [attr.data-testid]="'mi-dec-strategy-' + d.id">
                       <a [routerLink]="['/strategies', d.strategyId]">{{ sname(d) }}</a>
                       @if (d.strategySymbol) {
@@ -147,20 +194,26 @@ import {
                     </td>
                     <td>{{ day(d.declineFromUtc) }} – {{ day(d.declineToUtc) }}</td>
                     <td>{{ day(d.baselineFromUtc) }}</td>
-                    <td [attr.data-testid]="'mi-dec-diag-' + d.id"><rk-chip [state]="diag(d.diagnosis)" size="sm" /></td>
+                    <td [attr.data-testid]="'mi-dec-diag-' + d.id"
+                      ><rk-chip [state]="diag(d.diagnosis)" size="sm"
+                    /></td>
                     <td class="num">
                       {{ r(d.baselineMeanR) }} → {{ r(d.declineMeanR) }}
                       <span class="muted small">({{ deltaR(d) }})</span>
                     </td>
                     <td class="num">
                       {{ pct(d.baselineErrorRate) }} → {{ pct(d.declineErrorRate) }}
-                      <span class="muted small">({{ pp(d.baselineErrorRate, d.declineErrorRate) }})</span>
+                      <span class="muted small"
+                        >({{ pp(d.baselineErrorRate, d.declineErrorRate) }})</span
+                      >
                     </td>
                     <td>
                       @if (d.coincidesWithVersionChange) {
                         <span class="chips">
                           <rk-chip tone="warn" size="sm" label="version change" />
-                          <span class="mono small">{{ short(d.versionBefore) }} → {{ short(d.versionAfter) }}</span>
+                          <span class="mono small"
+                            >{{ short(d.versionBefore) }} → {{ short(d.versionAfter) }}</span
+                          >
                           <span class="small muted">{{ day(d.versionChangedAtUtc) }}</span>
                         </span>
                       } @else {
@@ -174,15 +227,37 @@ import {
             </table>
           </div>
           <div class="pager" style="padding: 8px 14px 10px">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+              >Previous</button
+            >
             <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} flags</span>
-            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+              >Next</button
+            >
           </div>
         </rk-section>
       } @else if (state().status === 'empty') {
-        <rk-state status="empty" [title]="emptyText().title" [message]="emptyText().message" data-testid="mi-dec-empty" />
+        <rk-state
+          status="empty"
+          [title]="emptyText().title"
+          [message]="emptyText().message"
+          data-testid="mi-dec-empty"
+        />
       } @else {
-        <rk-state [panel]="state()" permission="smx.read" why="reading decline flags needs it" (retry)="load()" />
+        <rk-state
+          [panel]="state()"
+          permission="smx.read"
+          why="reading decline flags needs it"
+          (retry)="load()"
+        />
       }
     </div>
   `,
@@ -214,7 +289,9 @@ export class MiDeclinesPageComponent implements OnInit {
     return strategyLabel(d.strategyId, d.strategyName, d.strategyNameState) ?? 'no strategy';
   }
   deltaR(d: RegimeDeclineFlag): string {
-    return d.baselineMeanR == null || d.declineMeanR == null ? '—' : rText(d.declineMeanR - d.baselineMeanR);
+    return d.baselineMeanR == null || d.declineMeanR == null
+      ? '—'
+      : rText(d.declineMeanR - d.baselineMeanR);
   }
 
   f = { strategyId: '', diagnosis: '', versionChangeOnly: false };
@@ -243,11 +320,28 @@ export class MiDeclinesPageComponent implements OnInit {
     const n = (d: keyof RegimeDeclineTotals['byDiagnosis']) => t.byDiagnosis[d] ?? 0;
     const of = `of ${num(t.total)} flags`;
     return [
-      { label: 'The detector', value: n('DetectorError'), caption: of, tone: 'info', testId: 'mi-dec-kpi-detector' },
-      { label: 'The strategy', value: n('StrategyFailure'), caption: of, tone: 'warn', testId: 'mi-dec-kpi-strategy' },
+      {
+        label: 'The detector',
+        value: n('DetectorError'),
+        caption: of,
+        tone: 'info',
+        testId: 'mi-dec-kpi-detector',
+      },
+      {
+        label: 'The strategy',
+        value: n('StrategyFailure'),
+        caption: of,
+        tone: 'warn',
+        testId: 'mi-dec-kpi-strategy',
+      },
       { label: 'Both', value: n('Both'), caption: of, tone: 'warn' },
       { label: 'Insufficient', value: n('Indeterminate'), caption: of, tone: 'warn' },
-      { label: 'With a version change', value: t.withVersionChange, caption: of, testId: 'mi-dec-kpi-version' },
+      {
+        label: 'With a version change',
+        value: t.withVersionChange,
+        caption: of,
+        testId: 'mi-dec-kpi-version',
+      },
     ];
   });
 
@@ -305,7 +399,11 @@ export class MiDeclinesPageComponent implements OnInit {
     if (this.f.versionChangeOnly) parts.push('version changes only');
     this.totalsSource.set(parts.join(' · '));
     this.api
-      .declineTotals({ strategyId: sid ? positiveId(sid) : null, versionChangeOnly: this.f.versionChangeOnly, asOf: this.asOf() })
+      .declineTotals({
+        strategyId: sid ? positiveId(sid) : null,
+        versionChangeOnly: this.f.versionChangeOnly,
+        asOf: this.asOf(),
+      })
       .subscribe({
         next: (r) => {
           if (r?.status && r.data) this.totals.set(r.data);
@@ -346,7 +444,11 @@ export class MiDeclinesPageComponent implements OnInit {
       })
       .subscribe({
         next: (r) => {
-          const s = envelopeState(r, 'The engine refused the decline flags.', (d) => !d?.data?.length);
+          const s = envelopeState(
+            r,
+            'The engine refused the decline flags.',
+            (d) => !d?.data?.length,
+          );
           if (quiet && s.status !== 'ready' && s.status !== 'empty' && this.state().data) return;
           this.state.set(s);
         },

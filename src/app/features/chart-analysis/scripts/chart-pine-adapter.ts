@@ -1,5 +1,9 @@
 import type { ScriptCompileResult, ScriptInputValues } from '@core/api/scripting.types';
-import type { PineEditorAdapter, PineRunSummary, PineTradeRow } from '@shared/pine-assist/pine-assist';
+import type {
+  PineEditorAdapter,
+  PineRunSummary,
+  PineTradeRow,
+} from '@shared/pine-assist/pine-assist';
 import type { ChartScriptResult, ChartTrade } from './chart-script.model';
 import { tradeDetail } from './trade-detail';
 
@@ -25,7 +29,8 @@ export interface ChartPineHost {
   readBuffer(name: string): Promise<string | null>;
 }
 
-const iso = (sec: number | null): string | null => (sec === null ? null : new Date(sec * 1000).toISOString());
+const iso = (sec: number | null): string | null =>
+  sec === null ? null : new Date(sec * 1000).toISOString();
 
 export function summarize(r: ChartScriptResult): PineRunSummary {
   const m = r.strategy?.metrics;
@@ -34,7 +39,10 @@ export function summarize(r: ChartScriptResult): PineRunSummary {
     kind: r.kind,
     metrics: m ? { ...m } : {},
     tradeCount: r.strategy?.trades.length ?? 0,
-    warnings: [...(r.strategy?.warnings ?? []), ...r.diagnostics.filter((d) => d.severity !== 'error').map((d) => `L${d.line}: ${d.message}`)].slice(0, 20),
+    warnings: [
+      ...(r.strategy?.warnings ?? []),
+      ...r.diagnostics.filter((d) => d.severity !== 'error').map((d) => `L${d.line}: ${d.message}`),
+    ].slice(0, 20),
   };
 }
 
@@ -55,10 +63,15 @@ export function tradeRow(t: ChartTrade): PineTradeRow {
 }
 
 const settle = (r: ChartScriptResult | { error: string }): PineRunSummary | { error: string } =>
-  'error' in r && !('title' in r) ? r : (r as ChartScriptResult).error ? { error: (r as ChartScriptResult).error! } : summarize(r as ChartScriptResult);
+  'error' in r && !('title' in r)
+    ? r
+    : (r as ChartScriptResult).error
+      ? { error: (r as ChartScriptResult).error! }
+      : summarize(r as ChartScriptResult);
 
 export function chartPineAdapter(h: ChartPineHost): PineEditorAdapter {
-  const tradeOf = (n: number) => h.currentRun()?.result.strategy?.trades.find((t) => t.number === n) ?? null;
+  const tradeOf = (n: number) =>
+    h.currentRun()?.result.strategy?.trades.find((t) => t.number === n) ?? null;
   return {
     label: () => `the chart's Pine Editor${h.editorName() ? ` ("${h.editorName()}")` : ''}`,
     getSource: () => h.draft(),
@@ -68,7 +81,13 @@ export function chartPineAdapter(h: ChartPineHost): PineEditorAdapter {
       const r = await h.compile(h.draft());
       return {
         ok: !r.diagnostics.some((d) => d.severity === 'error'),
-        diagnostics: r.diagnostics.map((d) => ({ line: d.line, column: d.column, severity: d.severity, message: d.message, code: d.code })),
+        diagnostics: r.diagnostics.map((d) => ({
+          line: d.line,
+          column: d.column,
+          severity: d.severity,
+          message: d.message,
+          code: d.code,
+        })),
         title: r.declaration?.title ?? null,
         kind: r.declaration?.kind ?? null,
       };
@@ -76,7 +95,12 @@ export function chartPineAdapter(h: ChartPineHost): PineEditorAdapter {
     run: async () => settle(await h.runDraft(h.draft())),
     results: () => {
       const run = h.currentRun();
-      return run ? { summary: summarize(run.result), trades: (run.result.strategy?.trades ?? []).map(tradeRow) } : null;
+      return run
+        ? {
+            summary: summarize(run.result),
+            trades: (run.result.strategy?.trades ?? []).map(tradeRow),
+          }
+        : null;
     },
     tradeDetail: (n) => {
       const run = h.currentRun();

@@ -74,9 +74,10 @@ export class PatientTraderService {
     const qs = params.toString();
 
     return this.api
-      .put<
-        ResponseData<PatientTraderConfig>
-      >(`/market-data/patient-trader/config${qs ? `?${qs}` : ''}`, config)
+      .put<ResponseData<PatientTraderConfig>>(
+        `/market-data/patient-trader/config${qs ? `?${qs}` : ''}`,
+        config,
+      )
       .pipe(map((res) => toSaveResult(res)));
   }
 

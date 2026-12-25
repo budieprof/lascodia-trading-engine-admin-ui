@@ -4,11 +4,7 @@ import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiAuthorityPageComponent } from './pi-authority.component';
 import { PI_URL, ok, paged, typeInto } from '../../testing/pi-fixtures';
-import {
-  piAuthority,
-  piAuthorityEvaluation,
-  piCeiling,
-} from '../../testing/pi-observe-fixtures';
+import { piAuthority, piAuthorityEvaluation, piCeiling } from '../../testing/pi-observe-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
 const AU = `${PI_URL}/authority`;
@@ -94,7 +90,12 @@ describe('PiAuthorityPageComponent (PI-5 P2 authority, PI-6 tighten-only ceiling
     (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
     const first = s!.http.expectOne((r) => r.method === 'PUT' && r.url === LEVEL);
     const key = first.request.body.idempotencyKey;
-    first.flush({ data: null, status: false, message: 'the ceiling changed', responseCode: '-409' });
+    first.flush({
+      data: null,
+      status: false,
+      message: 'the ceiling changed',
+      responseCode: '-409',
+    });
     await s!.render();
     expect(s!.el.ownerDocument.body.textContent).toContain('Changed since you read it — reload.');
     expect(s!.q('rs-reason-confirm')).not.toBeNull();
@@ -118,7 +119,12 @@ describe('PiAuthorityPageComponent (PI-5 P2 authority, PI-6 tighten-only ceiling
   });
 
   it('an unreadable ceiling in force disables tightening and says why', async () => {
-    open(['portfolio.read', 'portfolio.admin'], { data: null, status: false, message: 'refused', responseCode: '-11' });
+    open(['portfolio.read', 'portfolio.admin'], {
+      data: null,
+      status: false,
+      message: 'refused',
+      responseCode: '-11',
+    });
     await s!.render();
     expect((s!.q('pi-au-level') as HTMLSelectElement).options.length).toBe(0);
     expect((s!.q('pi-au-level-open') as HTMLButtonElement).disabled).toBe(true);

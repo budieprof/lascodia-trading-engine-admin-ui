@@ -311,7 +311,11 @@ function remapTrack(t: ColorTrack, colors: Record<string, string> | undefined): 
 }
 
 /** The output's flags with the script-wide toggles and its own checkbox applied. */
-function flags(d: DisplayFlags, own: OutputStyle | undefined, s: ScriptDisplaySettings): DisplayFlags {
+function flags(
+  d: DisplayFlags,
+  own: OutputStyle | undefined,
+  s: ScriptDisplaySettings,
+): DisplayFlags {
   const shown = own?.visible !== false;
   return {
     pane: d.pane && shown,
@@ -376,7 +380,11 @@ function styleMarker(
   };
 }
 
-function styleHline(h: HlineLayer, own: OutputStyle | undefined, s: ScriptDisplaySettings): HlineLayer {
+function styleHline(
+  h: HlineLayer,
+  own: OutputStyle | undefined,
+  s: ScriptDisplaySettings,
+): HlineLayer {
   return {
     ...h,
     display: flags(h.display, own, s),
@@ -385,7 +393,11 @@ function styleHline(h: HlineLayer, own: OutputStyle | undefined, s: ScriptDispla
   };
 }
 
-function styleFill(f: FillLayer, own: OutputStyle | undefined, s: ScriptDisplaySettings): FillLayer {
+function styleFill(
+  f: FillLayer,
+  own: OutputStyle | undefined,
+  s: ScriptDisplaySettings,
+): FillLayer {
   return { ...f, display: flags(f.display, own, s), colors: remapTrack(f.colors, own?.colors) };
 }
 
@@ -459,10 +471,12 @@ function fadedDrawings(pane: PaneModel, head: number): PaneModel {
     drawings: {
       ...drawings,
       labels: drawings.labels.map((label) => ({
-        ...label, renderOpacity: ageAlpha(head - label.x),
+        ...label,
+        renderOpacity: ageAlpha(head - label.x),
       })),
       boxes: drawings.boxes.map((box) => ({
-        ...box, renderOpacity: ageAlpha(head - Math.max(box.left, box.right)),
+        ...box,
+        renderOpacity: ageAlpha(head - Math.max(box.left, box.right)),
       })),
     },
   };
@@ -501,10 +515,12 @@ export function styleRenderModel(
     ...model,
     bars: { ...model.bars, colors: styleBarColors(model.bars.colors, s) },
     format: paneFormat === null ? model.format : { ...model.format, precision: paneFormat },
-    panes: fadeDrawings ? {
-      main: fadedDrawings(main, model.bars.time.length - 1),
-      script: script ? fadedDrawings(script, model.bars.time.length - 1) : null,
-    } : { main, script },
+    panes: fadeDrawings
+      ? {
+          main: fadedDrawings(main, model.bars.time.length - 1),
+          script: script ? fadedDrawings(script, model.bars.time.length - 1) : null,
+        }
+      : { main, script },
   };
   if (!byKey) {
     byKey = new Map();

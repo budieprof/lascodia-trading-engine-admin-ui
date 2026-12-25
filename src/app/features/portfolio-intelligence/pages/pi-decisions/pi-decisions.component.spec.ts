@@ -52,31 +52,36 @@ describe('PiDecisionsPageComponent (PI-5 list: which decisions changed a live ac
 
   it("one job per cell: decision, account, application, comparison and proposal are separate links; KPIs are the engine's totals", async () => {
     s = setupPi(PiDecisionsPageComponent);
-    s.http
-      .expectOne(isList)
-      .flush(
-        ok(
-          listPage(
-            [
-              piDecision({ id: 41, proposalId: 601, proposalLink: 'linked' }),
-              piDecision({
-                id: 42,
-                appliedAtUtc: '2026-12-22T09:00:00Z',
-                proposalLink: 'none',
-                applicationId: 81,
-                applicationStatus: 'Applied',
-              }),
-              piDecision({ id: 44, status: 'Scored', score: piScore(), currency: null }),
-            ],
-            {
-              byStatus: { Registered: 10, Shadowing: 20, AwaitingScore: 5, Scored: 9, Unscorable: 1, Halted: 2 },
-              byDisposition: { Keep: 30, Shadow: 17 },
-              flags: { proposedChange: 12, applied: 4 },
+    s.http.expectOne(isList).flush(
+      ok(
+        listPage(
+          [
+            piDecision({ id: 41, proposalId: 601, proposalLink: 'linked' }),
+            piDecision({
+              id: 42,
+              appliedAtUtc: '2026-12-22T09:00:00Z',
+              proposalLink: 'none',
+              applicationId: 81,
+              applicationStatus: 'Applied',
+            }),
+            piDecision({ id: 44, status: 'Scored', score: piScore(), currency: null }),
+          ],
+          {
+            byStatus: {
+              Registered: 10,
+              Shadowing: 20,
+              AwaitingScore: 5,
+              Scored: 9,
+              Unscorable: 1,
+              Halted: 2,
             },
-            47,
-          ),
+            byDisposition: { Keep: 30, Shadow: 17 },
+            flags: { proposedChange: 12, applied: 4 },
+          },
+          47,
         ),
-      );
+      ),
+    );
     await s.render();
     const row = s.q('pi-dec-row-41')!;
     const hrefs = [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'));

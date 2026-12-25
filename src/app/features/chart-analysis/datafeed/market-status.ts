@@ -17,14 +17,7 @@ import type { SessionClosure } from './session-calendar';
  */
 
 export type MarketKind =
-  | 'pre'
-  | 'regular'
-  | 'post'
-  | 'break'
-  | 'closed'
-  | 'outside'
-  | 'stale'
-  | 'unknown';
+  'pre' | 'regular' | 'post' | 'break' | 'closed' | 'outside' | 'stale' | 'unknown';
 
 export interface MarketView {
   kind: MarketKind;

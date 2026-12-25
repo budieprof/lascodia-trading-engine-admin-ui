@@ -267,9 +267,7 @@ const NOT_COUNTED = 'not counted by the engine';
             @if (page.data.length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent runs table">
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    Agent runs
-                  </caption>
+                  <caption class="sr-only"> Agent runs </caption>
                   <thead>
                     <tr>
                       <th scope="col">Run</th>
@@ -295,7 +293,10 @@ const NOT_COUNTED = 'not counted by the engine';
                           </details>
                         </th>
                         <td>
-                          <a [routerLink]="[]" [queryParams]="{ role: r.role }" queryParamsHandling="merge"
+                          <a
+                            [routerLink]="[]"
+                            [queryParams]="{ role: r.role }"
+                            queryParamsHandling="merge"
                             >{{ r.role }}</a
                           >
                           <div class="sub mono">{{ r.identityClientId }}</div>
@@ -411,19 +412,18 @@ const NOT_COUNTED = 'not counted by the engine';
           @if (actions().status === 'loading') {
             <rk-skeleton shape="table" [count]="6" label="Loading the gateway audit…" />
           } @else {
-            <rk-state
-              [panel]="actions()"
-              emptyText="No actions match."
-              (retry)="loadActions()"
-            />
+            <rk-state [panel]="actions()" emptyText="No actions match." (retry)="loadActions()" />
           }
           @if (actions().data; as page) {
             @if (page.data.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Gateway audit table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Gateway audit table"
+              >
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    Agent actions
-                  </caption>
+                  <caption class="sr-only"> Agent actions </caption>
                   <thead>
                     <tr>
                       <th scope="col">When (UTC)</th>
@@ -521,11 +521,14 @@ const NOT_COUNTED = 'not counted by the engine';
             }
             @if (identities().data; as ids) {
               @if (ids.length) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Service identities table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Service identities table"
+                >
                   <table class="rk-table">
-                    <caption class="sr-only">
-                      Service identities
-                    </caption>
+                    <caption class="sr-only"> Service identities </caption>
                     <thead>
                       <tr>
                         <th scope="col">Role</th>
@@ -540,11 +543,16 @@ const NOT_COUNTED = 'not counted by the engine';
                       @for (i of ids; track i.clientId) {
                         <tr [attr.data-testid]="'ri-agents-identity-' + i.role">
                           <th scope="row">
-                            <a [routerLink]="[]" [queryParams]="{ role: i.role }" queryParamsHandling="merge"
+                            <a
+                              [routerLink]="[]"
+                              [queryParams]="{ role: i.role }"
+                              queryParamsHandling="merge"
                               >{{ i.role }}</a
                             >
                           </th>
-                          <td><code>{{ i.clientId }}</code></td>
+                          <td
+                            ><code>{{ i.clientId }}</code></td
+                          >
                           <td>{{ label('level', i.level) }}</td>
                           <td>
                             <rk-chip
@@ -585,15 +593,22 @@ const NOT_COUNTED = 'not counted by the engine';
             @if (roleCatalog().status === 'loading') {
               <rk-skeleton shape="table" [count]="3" />
             } @else {
-              <rk-state [panel]="roleCatalog()" emptyText="No roles defined." (retry)="loadRoles()" />
+              <rk-state
+                [panel]="roleCatalog()"
+                emptyText="No roles defined."
+                (retry)="loadRoles()"
+              />
             }
             @if (roleCatalog().data; as rs) {
               @if (rs.length) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent roles table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Agent roles table"
+                >
                   <table class="rk-table">
-                    <caption class="sr-only">
-                      Agent roles
-                    </caption>
+                    <caption class="sr-only"> Agent roles </caption>
                     <thead>
                       <tr>
                         <th scope="col">Role</th>
@@ -606,7 +621,10 @@ const NOT_COUNTED = 'not counted by the engine';
                       @for (r of rs; track r.role) {
                         <tr>
                           <th scope="row">
-                            <a [routerLink]="[]" [queryParams]="{ role: r.role }" queryParamsHandling="merge"
+                            <a
+                              [routerLink]="[]"
+                              [queryParams]="{ role: r.role }"
+                              queryParamsHandling="merge"
                               >{{ r.role }}</a
                             >
                             @if (r.identityLevel) {
@@ -714,7 +732,10 @@ export class RiAgentsPageComponent implements OnInit {
 
   /** The engine's count time (engine gaps/ri) — the strip's as-of; the read time only when the engine sent no totals. */
   readonly kpiAsOf = computed(
-    () => this.runs().data?.totals?.computedAtUtc ?? this.actions().data?.totals?.computedAtUtc ?? this.readAt(),
+    () =>
+      this.runs().data?.totals?.computedAtUtc ??
+      this.actions().data?.totals?.computedAtUtc ??
+      this.readAt(),
   );
 
   readonly kpis = computed<RkKpi[]>(() => {

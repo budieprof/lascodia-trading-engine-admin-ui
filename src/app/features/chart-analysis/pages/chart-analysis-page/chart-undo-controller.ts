@@ -12,7 +12,11 @@ import {
   type UndoEntry,
   type UndoableChart,
 } from '../../workspace/undo-history';
-import { restoredScriptItem, type ChartWorkspaceState, type WorkspaceScript } from '../../workspace/workspace-state';
+import {
+  restoredScriptItem,
+  type ChartWorkspaceState,
+  type WorkspaceScript,
+} from '../../workspace/workspace-state';
 import type { ChartScriptRun } from './chart-analysis-page.component';
 
 /** What the chart's one undo history reads and drives on the chart page. */

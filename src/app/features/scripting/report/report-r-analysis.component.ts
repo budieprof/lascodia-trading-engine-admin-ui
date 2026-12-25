@@ -154,9 +154,7 @@ export function resampleCount(trades: number): number {
       @if (costRows().length > 0) {
         <h4 class="section-title">Costs</h4>
         <table class="costs" data-testid="r-costs">
-          <caption class="sr-only">
-            Execution costs over the run
-          </caption>
+          <caption class="sr-only"> Execution costs over the run </caption>
           <thead>
             <tr>
               <th scope="col">Cost</th>

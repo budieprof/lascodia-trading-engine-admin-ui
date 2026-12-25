@@ -50,7 +50,9 @@ export function usedPercent(u: Pick<UsageUnit, 'used' | 'allowance'>): number {
 }
 
 /** The bar's tone: `bad` when used up, `warn` from 80%, else `ok`. */
-export function usageTone(u: Pick<UsageUnit, 'used' | 'allowance' | 'nearLimit'>): 'ok' | 'warn' | 'bad' {
+export function usageTone(
+  u: Pick<UsageUnit, 'used' | 'allowance' | 'nearLimit'>,
+): 'ok' | 'warn' | 'bad' {
   if (u.allowance === null) return 'ok';
   if (u.used >= u.allowance) return 'bad';
   return u.nearLimit ? 'warn' : 'ok';
@@ -66,7 +68,9 @@ export function grantsLabel(grants: Record<string, number>): string {
 
 /** "$10 a month", "" when no price is set. */
 export function priceLabel(a: Pick<AddOn, 'priceUsdMonthly'>): string {
-  return a.priceUsdMonthly === null || a.priceUsdMonthly === undefined ? '' : `$${amount(a.priceUsdMonthly)} a month`;
+  return a.priceUsdMonthly === null || a.priceUsdMonthly === undefined
+    ? ''
+    : `$${amount(a.priceUsdMonthly)} a month`;
 }
 
 /** What the organisation can do with an add-on now. */
@@ -89,7 +93,11 @@ export function addOnAction(a: AddOn): AddOnAction {
 export function heldLabel(a: AddOn, format: (iso: string) => string): string {
   if (!a.held) return '';
   const via =
-    a.heldVia === 'trial' ? 'trial' : a.heldVia === 'staff' ? 'given by the platform' : 'paid by card';
+    a.heldVia === 'trial'
+      ? 'trial'
+      : a.heldVia === 'staff'
+        ? 'given by the platform'
+        : 'paid by card';
   return a.heldUntilUtc ? `On until ${format(a.heldUntilUtc)} (${via})` : `On (${via})`;
 }
 
@@ -118,7 +126,10 @@ export function unitFormFrom(values: Record<string, number | null | undefined>):
 }
 
 /** The form back to numbers; an error sentence for a value that is not a number from 0 up. */
-export function unitFormValues(form: UnitForm): { values: Record<string, number | null>; error: string | null } {
+export function unitFormValues(form: UnitForm): {
+  values: Record<string, number | null>;
+  error: string | null;
+} {
   const values: Record<string, number | null> = {};
   for (const u of ALLOWABLE_UNITS) {
     const raw = (form[u.key] ?? '').trim();
@@ -127,14 +138,18 @@ export function unitFormValues(form: UnitForm): { values: Record<string, number 
       continue;
     }
     const n = Number(raw);
-    if (!Number.isFinite(n) || n < 0) return { values, error: `${u.label}: enter a number from 0 up, or leave it empty.` };
+    if (!Number.isFinite(n) || n < 0)
+      return { values, error: `${u.label}: enter a number from 0 up, or leave it empty.` };
     values[u.key] = n;
   }
   return { values, error: null };
 }
 
 /** A plan's allowances body: empty = unlimited (null). */
-export function planAllowancesBody(form: UnitForm): { body: PlanAllowances | null; error: string | null } {
+export function planAllowancesBody(form: UnitForm): {
+  body: PlanAllowances | null;
+  error: string | null;
+} {
   const { values, error } = unitFormValues(form);
   return error ? { body: null, error } : { body: values, error: null };
 }
@@ -154,7 +169,10 @@ export function addOnFormFrom(a: AddOn | null): AddOnForm {
     slug: a?.slug ?? '',
     name: a?.name ?? '',
     description: a?.description ?? '',
-    price: a?.priceUsdMonthly === null || a?.priceUsdMonthly === undefined ? '' : String(a.priceUsdMonthly),
+    price:
+      a?.priceUsdMonthly === null || a?.priceUsdMonthly === undefined
+        ? ''
+        : String(a.priceUsdMonthly),
     trialDays: String(a?.trialDays ?? 0),
     isActive: a?.isActive ?? true,
     grants: unitFormFrom(a?.grants ?? {}),
@@ -162,7 +180,11 @@ export function addOnFormFrom(a: AddOn | null): AddOnForm {
 }
 
 /** The add-on body, or an error sentence. */
-export function addOnBody(form: AddOnForm): { slug: string; body: AddOnBody | null; error: string | null } {
+export function addOnBody(form: AddOnForm): {
+  slug: string;
+  body: AddOnBody | null;
+  error: string | null;
+} {
   const slug = form.slug.trim().toLowerCase();
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 63)
     return { slug, body: null, error: 'Slug: 2-63 lowercase letters, digits and single hyphens.' };

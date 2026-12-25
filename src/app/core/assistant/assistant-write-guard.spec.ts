@@ -53,7 +53,9 @@ describe('AssistantWriteGuard', () => {
     await guard.run(() => {
       // A synthetic event (the assistant driving the page) does not open the gate.
       guard.noteGesture({ isTrusted: false, target: null });
-      expect(guard.admit('PUT', `${API}/admin/kill-switch/global`)).toBe('PUT /admin/kill-switch/global');
+      expect(guard.admit('PUT', `${API}/admin/kill-switch/global`)).toBe(
+        'PUT /admin/kill-switch/global',
+      );
       // A real press on the page does.
       guard.noteGesture({ isTrusted: true, target: null });
       expect(guard.admit('PUT', `${API}/admin/kill-switch/global`)).toBeNull();
@@ -77,7 +79,10 @@ describe('AssistantWriteGuard', () => {
 
   it('the gesture window closes', async () => {
     await guard.run(() => {
-      guard.noteGesture({ isTrusted: true, target: null }, Date.now() - AssistantWriteGuard.GESTURE_WINDOW_MS - 50);
+      guard.noteGesture(
+        { isTrusted: true, target: null },
+        Date.now() - AssistantWriteGuard.GESTURE_WINDOW_MS - 50,
+      );
       expect(guard.admit('POST', `${API}/strategy/12/pause`)).toBe('POST /strategy/12/pause');
     }, FAST);
   });

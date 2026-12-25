@@ -45,7 +45,9 @@ describe('RiBoundaryChecksPageComponent (RI-12 list)', () => {
   });
 
   it('KPIs are the engine totals over every check, not the rows on the page', async () => {
-    p = await routedPage(RiBoundaryChecksPageComponent, 'boundary-checks', '/ri/boundary-checks', ['intel.read']);
+    p = await routedPage(RiBoundaryChecksPageComponent, 'boundary-checks', '/ri/boundary-checks', [
+      'intel.read',
+    ]);
     p.http.expectOne(LIST).flush(
       ok({
         ...paged([riBoundaryStopped(), riBoundaryCrossed()], 60),

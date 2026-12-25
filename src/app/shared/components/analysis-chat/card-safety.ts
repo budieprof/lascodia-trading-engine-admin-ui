@@ -177,7 +177,9 @@ export interface ConfirmationWordView {
  * revoking every notebook kernel grant (REVOKE) … The engine refuses the confirm (-28) unless the resolve carries the
  * word, so Approve stays disabled until it is typed. Null when the card needs none.
  */
-export function confirmationWordOf(toolArgsJson: string | null | undefined): ConfirmationWordView | null {
+export function confirmationWordOf(
+  toolArgsJson: string | null | undefined,
+): ConfirmationWordView | null {
   const c = obj(parse(toolArgsJson)?.['confirmation']);
   const word = str(c?.['word']);
   return word ? { word, why: str(c?.['why']) } : null;
@@ -188,7 +190,9 @@ export function confirmationWordOf(toolArgsJson: string | null | undefined): Con
  * `args.confirmation.reasonRequired` (+ `reasonMin`, default 5). Null when the card asks none. The engine refuses the
  * confirm (-28) without it.
  */
-export function confirmationReasonOf(toolArgsJson: string | null | undefined): { min: number } | null {
+export function confirmationReasonOf(
+  toolArgsJson: string | null | undefined,
+): { min: number } | null {
   const c = obj(parse(toolArgsJson)?.['confirmation']);
   if (c?.['reasonRequired'] !== true) return null;
   const min = typeof c['reasonMin'] === 'number' && c['reasonMin'] > 0 ? c['reasonMin'] : 5;
@@ -196,7 +200,10 @@ export function confirmationReasonOf(toolArgsJson: string | null | undefined): {
 }
 
 /** Approve is allowed unless the card wants the operator's reason and it is shorter than the minimum. */
-export function approveBlockedByReason(toolArgsJson: string | null | undefined, reason: string | null | undefined): boolean {
+export function approveBlockedByReason(
+  toolArgsJson: string | null | undefined,
+  reason: string | null | undefined,
+): boolean {
   const cr = confirmationReasonOf(toolArgsJson);
   return cr !== null && (reason ?? '').trim().length < cr.min;
 }
@@ -214,7 +221,10 @@ export function actionStatusLabel(status: string | null | undefined): string {
 }
 
 /** Approve is allowed unless the card needs a typed word and what was typed is not exactly it. */
-export function approveBlockedByWord(toolArgsJson: string | null | undefined, typed: string | null | undefined): boolean {
+export function approveBlockedByWord(
+  toolArgsJson: string | null | undefined,
+  typed: string | null | undefined,
+): boolean {
   const cw = confirmationWordOf(toolArgsJson);
   return cw !== null && (typed ?? '').trim() !== cw.word;
 }
@@ -440,7 +450,9 @@ export function batchResultRows(
           turnId: c.id,
           title,
           status: 'Needs step-up',
-          text: msg || 'Needs step-up — finish on the page after signing in again with your second factor.',
+          text:
+            msg ||
+            'Needs step-up — finish on the page after signing in again with your second factor.',
           tone: 'warn',
         };
       case 'Skipped':

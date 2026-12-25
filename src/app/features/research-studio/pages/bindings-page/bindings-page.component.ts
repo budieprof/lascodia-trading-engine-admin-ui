@@ -547,9 +547,7 @@ const FILTER_DEBOUNCE_MS = 450;
                 aria-label="Resolved aliases table"
               >
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    Resolved aliases
-                  </caption>
+                  <caption class="sr-only"> Resolved aliases </caption>
                   <thead>
                     <tr>
                       <th scope="col">Alias</th>
@@ -701,9 +699,7 @@ const FILTER_DEBOUNCE_MS = 450;
                   aria-label="Model bindings table (scrolls sideways)"
                 >
                   <table class="rk-table" data-testid="rs-bindings-table">
-                    <caption class="sr-only">
-                      Model bindings
-                    </caption>
+                    <caption class="sr-only"> Model bindings </caption>
                     <thead>
                       <tr>
                         <th scope="col">Binding</th>

@@ -70,7 +70,13 @@ function sourceOf(p: Params): SourceOf {
 interface SmaState {
   sum: number;
 }
-function smaStep(s: SmaState, v: number, leaving: number | undefined, i: number, period: number): Maybe {
+function smaStep(
+  s: SmaState,
+  v: number,
+  leaving: number | undefined,
+  i: number,
+  period: number,
+): Maybe {
   s.sum += v;
   if (i >= period) s.sum -= leaving as number;
   return i >= period - 1 ? s.sum / period : null;
@@ -121,7 +127,12 @@ function smaKernel(p: Params): TailKernel<SmaState> | null {
     init: () => ({ sum: 0 }),
     clone: (s) => ({ ...s }),
     step: (s, bars, i, out) =>
-      set(out, 'ma', i, smaStep(s, at(bars[i]), i >= period ? at(bars[i - period]) : undefined, i, period)),
+      set(
+        out,
+        'ma',
+        i,
+        smaStep(s, at(bars[i]), i >= period ? at(bars[i - period]) : undefined, i, period),
+      ),
   };
 }
 
@@ -167,7 +178,13 @@ function bollingerKernel(p: Params): TailKernel<SmaState> | null {
     init: () => ({ sum: 0 }),
     clone: (s) => ({ ...s }),
     step: (s, bars, i, out) => {
-      const mean = smaStep(s, at(bars[i]), i >= period ? at(bars[i - period]) : undefined, i, period);
+      const mean = smaStep(
+        s,
+        at(bars[i]),
+        i >= period ? at(bars[i - period]) : undefined,
+        i,
+        period,
+      );
       set(out, 'middle', i, mean);
       if (mean === null) {
         set(out, 'upper', i, null);
@@ -260,7 +277,12 @@ function macdKernel(p: Params): TailKernel<MacdState> | null {
   return {
     keys: ['macd', 'signal', 'histogram'],
     init: () => ({ fast: ema0(), slow: ema0(), signal: ema0(), dense: 0 }),
-    clone: (s) => ({ fast: { ...s.fast }, slow: { ...s.slow }, signal: { ...s.signal }, dense: s.dense }),
+    clone: (s) => ({
+      fast: { ...s.fast },
+      slow: { ...s.slow },
+      signal: { ...s.signal },
+      dense: s.dense,
+    }),
     step: (s, bars, i, out) => {
       const v = at(bars[i]);
       const f = emaStep(s.fast, v, i, fast, kf);
@@ -301,7 +323,8 @@ function volumeKernel(p: Params, ctx?: IndicatorContext): TailKernel<SmaState> |
   if (!whole(period)) return null;
   const notional = p['measure'] === QUOTE_NOTIONAL;
   const blank = notional && !notionalAllowed(ctx?.volumeKind);
-  const vol = (b: Ohlc): number => (notional ? b.volume * ((b.high + b.low + b.close) / 3) : b.volume);
+  const vol = (b: Ohlc): number =>
+    notional ? b.volume * ((b.high + b.low + b.close) / 3) : b.volume;
   return {
     keys: ['volume', 'ma'],
     init: () => ({ sum: 0 }),
@@ -546,7 +569,14 @@ export class StudyTailEngine {
       }
       const out: Out = {};
       for (const k of kernel.keys) out[k] = [];
-      e = { kernel, out, checkpoint: kernel.init(), at: 0, dirtyFrom: Infinity, used: this.sweepNo };
+      e = {
+        kernel,
+        out,
+        checkpoint: kernel.init(),
+        at: 0,
+        dirtyFrom: Infinity,
+        used: this.sweepNo,
+      };
       this.entries.set(key, e);
     }
     const from = e.at;

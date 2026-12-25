@@ -34,14 +34,19 @@ export const LAYER_GROUPS: readonly LayerGroupDef[] = [
   {
     id: 'profiles',
     label: 'Profiles',
-    members: 'Volume profile, session and period profiles, naked and developing POCs, profile studies',
+    members:
+      'Volume profile, session and period profiles, naked and developing POCs, profile studies',
   },
   {
     id: 'flow',
     label: 'Order flow',
     members: 'Liquidity heatmap, tick delta, footprint, spread and tick rate, fills',
   },
-  { id: 'events', label: 'Events', members: 'Economic events, their lane and the news-blackout bands' },
+  {
+    id: 'events',
+    label: 'Events',
+    members: 'Economic events, their lane and the news-blackout bands',
+  },
   { id: 'trades', label: 'Trades', members: 'Position and pending-order lines' },
 ];
 
@@ -94,7 +99,8 @@ export interface PersistedLayerGroups {
 
 export function persistLayerGroups(state: LayerGroupsState): PersistedLayerGroups {
   const groups: PersistedLayerGroups['groups'] = {};
-  for (const { id } of LAYER_GROUPS) groups[id] = { visible: state[id].visible, opacity: state[id].opacity };
+  for (const { id } of LAYER_GROUPS)
+    groups[id] = { visible: state[id].visible, opacity: state[id].opacity };
   return { v: 1, groups };
 }
 

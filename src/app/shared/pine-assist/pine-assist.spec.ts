@@ -15,8 +15,11 @@ function adapter(initial: string): PineEditorAdapter & { src: string } {
   return a;
 }
 
-const run = (cmds: ReturnType<typeof pineAssistCommands>, id: string, args: Record<string, unknown> = {}) =>
-  cmds.find((c) => c.id === id)!.run(args);
+const run = (
+  cmds: ReturnType<typeof pineAssistCommands>,
+  id: string,
+  args: Record<string, unknown> = {},
+) => cmds.find((c) => c.id === id)!.run(args);
 
 describe('pine assist commands', () => {
   it('reads numbered, paged lines', async () => {

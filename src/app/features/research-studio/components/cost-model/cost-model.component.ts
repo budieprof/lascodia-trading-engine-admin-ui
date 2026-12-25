@@ -302,9 +302,7 @@ import {
       @if (scenarios().length) {
         <div class="tbl-wrap" tabindex="0" role="region" aria-label="Cost scenarios table">
           <table class="tbl">
-            <caption class="sr-only">
-              Cost scenarios of the study
-            </caption>
+            <caption class="sr-only"> Cost scenarios of the study </caption>
             <thead>
               <tr>
                 <th scope="col">Id</th>

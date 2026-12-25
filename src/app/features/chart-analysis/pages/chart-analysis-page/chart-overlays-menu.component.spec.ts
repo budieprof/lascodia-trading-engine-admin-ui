@@ -14,7 +14,10 @@ import { ChartOverlaySettings } from './chart-overlay-settings';
 import { ChartOverlaysMenuComponent } from './chart-overlays-menu.component';
 
 declareSignalIo(ChartIconComponent, { inputs: ['name', 'size'] });
-declareSignalIo(LayerGroupsMenuComponent, { inputs: ['groups','inDialog'], outputs: ['groupsChange'] });
+declareSignalIo(LayerGroupsMenuComponent, {
+  inputs: ['groups', 'inDialog'],
+  outputs: ['groupsChange'],
+});
 const MODELS = ['showVolume', 'sessionBreaks', 'showTradeTimeline'];
 declareSignalIo(ChartOverlaysMenuComponent, {
   inputs: [

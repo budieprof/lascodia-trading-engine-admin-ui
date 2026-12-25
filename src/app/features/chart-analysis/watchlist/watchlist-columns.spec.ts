@@ -33,9 +33,9 @@ describe('watchlist columns (SP-I6)', () => {
   it('toggles a column keeping the registry order and knows what extra data columns need', () => {
     expect(toggleColumn(['last', 'changePct'], 'spread')).toEqual(['last', 'changePct', 'spread']);
     expect(toggleColumn(['last', 'changePct'], 'last')).toEqual(['changePct']);
-    expect([...neededData(resolveColumns(['last', 'adr', 'atrPct', 'sparkline', 'pnl']))].sort()).toEqual(
-      ['positions', 'ranges', 'sparkline'],
-    );
+    expect(
+      [...neededData(resolveColumns(['last', 'adr', 'atrPct', 'sparkline', 'pnl']))].sort(),
+    ).toEqual(['positions', 'ranges', 'sparkline']);
   });
 
   it('pip sizes: the quote’s own, else the convention', () => {
@@ -49,7 +49,7 @@ describe('watchlist columns (SP-I6)', () => {
   });
 
   it('ADR used and ATR %', () => {
-    expect(adrUsedPct(1.105, 1.098, 0.0070)).toBe(100);
+    expect(adrUsedPct(1.105, 1.098, 0.007)).toBe(100);
     expect(adrUsedPct(1.105, null, 0.007)).toBeNull();
     expect(adrUsedPct(1.105, 1.098, 0)).toBeNull();
     expect(atrPct(0.0088, 1.1)).toBe(0.8);
@@ -107,11 +107,23 @@ describe('watchlist columns (SP-I6)', () => {
     // Wednesday 2026-10-07 13:00 UTC: London (14:00 BST) and New York (09:00 EDT) are open.
     const overlap = Date.parse('2026-10-07T13:00:00Z');
     expect(openSessions(overlap).map((s) => s.short)).toEqual(['LDN', 'NY']);
-    expect(sessionLabel({ base: 'USD', quote: 'CAD' }, true, overlap)).toEqual({ text: 'NY · LDN', home: true });
-    expect(sessionLabel({ base: 'AUD', quote: 'NZD' }, true, overlap)).toEqual({ text: 'LDN · NY', home: false });
+    expect(sessionLabel({ base: 'USD', quote: 'CAD' }, true, overlap)).toEqual({
+      text: 'NY · LDN',
+      home: true,
+    });
+    expect(sessionLabel({ base: 'AUD', quote: 'NZD' }, true, overlap)).toEqual({
+      text: 'LDN · NY',
+      home: false,
+    });
     // Wednesday 02:00 UTC: Tokyo (11:00) and Sydney (13:00 AEDT) are open.
-    expect(openSessions(Date.parse('2026-10-07T02:00:00Z')).map((s) => s.short)).toEqual(['SYD', 'TKY']);
-    expect(sessionLabel({ base: 'EUR', quote: 'USD' }, false, overlap)).toEqual({ text: 'Closed', home: false });
+    expect(openSessions(Date.parse('2026-10-07T02:00:00Z')).map((s) => s.short)).toEqual([
+      'SYD',
+      'TKY',
+    ]);
+    expect(sessionLabel({ base: 'EUR', quote: 'USD' }, false, overlap)).toEqual({
+      text: 'Closed',
+      home: false,
+    });
     // UI07: off FX the FX session table does not apply — open or closed only.
     expect(sessionLabel(null, true, overlap, false)).toEqual({ text: 'Open', home: false });
     expect(sessionLabel(null, false, overlap, false)).toEqual({ text: 'Closed', home: false });
@@ -126,7 +138,9 @@ describe('watchlist columns (SP-I6)', () => {
   });
 
   it('instrument kind from the asset class (it was always "Forex")', () => {
-    expect(instrumentKind('FxMajor', 'EURUSD', { base: 'EUR', quote: 'USD' })).toBe('Forex · major');
+    expect(instrumentKind('FxMajor', 'EURUSD', { base: 'EUR', quote: 'USD' })).toBe(
+      'Forex · major',
+    );
     expect(instrumentKind('Commodity', 'XAUUSD', { base: 'XAU', quote: 'USD' })).toBe('Metal');
     expect(instrumentKind('Index', 'US30', null)).toBe('Index CFD');
     expect(instrumentKind(null, 'XAGUSD', { base: 'XAG', quote: 'USD' })).toBe('Metal');

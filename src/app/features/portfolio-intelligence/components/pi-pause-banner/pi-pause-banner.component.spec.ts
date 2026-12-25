@@ -43,7 +43,9 @@ describe('PiPauseBannerComponent (PI shell run-state row, GET pause-status)', ()
     expect(s.q('pi-pause-since')!.textContent).toContain(
       'Paused for this organisation since 17 Dec 2026, 06:30 UTC',
     );
-    expect(s.q('pi-pause-note')!.textContent).toContain('Capture keeps running while paused; queued work waits.');
+    expect(s.q('pi-pause-note')!.textContent).toContain(
+      'Capture keeps running while paused; queued work waits.',
+    );
     expect(s.q('pi-pause-asof')!.textContent).toContain('as of 17 Dec 2026, 08:00 UTC');
     expect(s.q('pi-pause-admin-link')).toBeNull();
     // Never a pause / resume action in the banner.
@@ -65,9 +67,13 @@ describe('PiPauseBannerComponent (PI shell run-state row, GET pause-status)', ()
       ),
     );
     await s.render();
-    expect(s.q('pi-pause-since')!.textContent).toContain('Paused platform-wide since 16 Dec 2026, 22:00 UTC');
+    expect(s.q('pi-pause-since')!.textContent).toContain(
+      'Paused platform-wide since 16 Dec 2026, 22:00 UTC',
+    );
     expect(s.q('pi-pause-chip')!.textContent).toContain('Paused platform-wide');
-    expect(s.q('pi-pause-also-tenant')!.textContent).toContain("organisation's own pause is on too");
+    expect(s.q('pi-pause-also-tenant')!.textContent).toContain(
+      "organisation's own pause is on too",
+    );
     expect(s.q('pi-pause-admin-link')!.getAttribute('href')).toBe('/portfolio-intelligence/admin');
   });
 
@@ -91,10 +97,19 @@ describe('PiPauseBannerComponent (PI shell run-state row, GET pause-status)', ()
     s.http.expectNone(URL);
     s.activity.tickles.next({ views: ['admin'], cause: 'push', event: { kind: 'admin.paused' } });
     s.http.expectOne(URL).flush(
-      ok(piPauseStatus({ paused: true, scope: 'tenant', tenantPaused: true, tenantPausedAtUtc: null })),
+      ok(
+        piPauseStatus({
+          paused: true,
+          scope: 'tenant',
+          tenantPaused: true,
+          tenantPausedAtUtc: null,
+        }),
+      ),
     );
     await s.render();
-    expect(s.q('pi-pause-since')!.textContent).toContain('Paused for this organisation (since: not recorded)');
+    expect(s.q('pi-pause-since')!.textContent).toContain(
+      'Paused for this organisation (since: not recorded)',
+    );
     s.activity.tickles.next({ views: ['admin'], cause: 'push', event: { kind: 'admin.resumed' } });
     s.http.expectOne(URL).flush(ok(piPauseStatus()));
     await s.render();
@@ -103,7 +118,9 @@ describe('PiPauseBannerComponent (PI shell run-state row, GET pause-status)', ()
 
   it('a failed re-read keeps the banner shown; a refusal clears it', async () => {
     s = setup();
-    s.http.expectOne(URL).flush(ok(piPauseStatus({ paused: true, scope: 'tenant', tenantPaused: true })));
+    s.http
+      .expectOne(URL)
+      .flush(ok(piPauseStatus({ paused: true, scope: 'tenant', tenantPaused: true })));
     await s.render();
     s.activity.tickles.next({ views: ['admin'], cause: 'poll' });
     s.http.expectOne(URL).flush(null, { status: 500, statusText: 'Server Error' });

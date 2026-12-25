@@ -59,7 +59,8 @@ export class SdPagerComponent {
     const t = this.total();
     const from = (this.page() - 1) * this.size() + 1;
     const to = from + this.shown() - 1;
-    if (!this.shown()) return t === null ? `No ${this.noun()} on this page` : `${num(t)} ${this.noun()}`;
+    if (!this.shown())
+      return t === null ? `No ${this.noun()} on this page` : `${num(t)} ${this.noun()}`;
     const range = `${num(from)}–${num(to)}`;
     return t === null
       ? `${range} · total not sent`

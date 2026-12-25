@@ -21,8 +21,20 @@ export interface PatternPalette {
   labelBg: string;
 }
 
-const LIGHT: PatternPalette = { bullish: '#089981', bearish: '#F23645', neutral: '#2962FF', text: '#FFFFFF', labelBg: 'rgba(255,255,255,0.85)' };
-const DARK: PatternPalette = { bullish: '#22AB94', bearish: '#F7525F', neutral: '#5B8DEF', text: '#FFFFFF', labelBg: 'rgba(19,23,34,0.85)' };
+const LIGHT: PatternPalette = {
+  bullish: '#089981',
+  bearish: '#F23645',
+  neutral: '#2962FF',
+  text: '#FFFFFF',
+  labelBg: 'rgba(255,255,255,0.85)',
+};
+const DARK: PatternPalette = {
+  bullish: '#22AB94',
+  bearish: '#F7525F',
+  neutral: '#5B8DEF',
+  text: '#FFFFFF',
+  labelBg: 'rgba(19,23,34,0.85)',
+};
 
 const FONT = '10px -apple-system, system-ui, sans-serif';
 
@@ -108,7 +120,12 @@ export class PatternRenderer implements ISeriesPrimitive<Time> {
     return dir === 'bullish' ? pal.bullish : dir === 'bearish' ? pal.bearish : pal.neutral;
   }
 
-  private drawCandles(ctx: CanvasRenderingContext2D, series: ISeriesApi<SeriesType>, pal: PatternPalette, width: number): void {
+  private drawCandles(
+    ctx: CanvasRenderingContext2D,
+    series: ISeriesApi<SeriesType>,
+    pal: PatternPalette,
+    width: number,
+  ): void {
     if (this.candles.length === 0) return;
     ctx.font = FONT;
     ctx.textBaseline = 'middle';
@@ -139,7 +156,12 @@ export class PatternRenderer implements ISeriesPrimitive<Time> {
     }
   }
 
-  private drawPatterns(ctx: CanvasRenderingContext2D, series: ISeriesApi<SeriesType>, pal: PatternPalette, width: number): void {
+  private drawPatterns(
+    ctx: CanvasRenderingContext2D,
+    series: ISeriesApi<SeriesType>,
+    pal: PatternPalette,
+    width: number,
+  ): void {
     for (const pat of this.patterns) {
       const col = this.color(pat.direction, pal);
       ctx.strokeStyle = col;
@@ -184,7 +206,7 @@ export class PatternRenderer implements ISeriesPrimitive<Time> {
         if (pat.breakout !== undefined) this.hline(ctx, series, pat.breakout, xFrom, xTo);
         if (pat.target !== undefined) {
           ctx.globalAlpha = 0.6;
-          this.hline(ctx, series, pat.target, (xConf ?? xFrom), xTo);
+          this.hline(ctx, series, pat.target, xConf ?? xFrom, xTo);
           const yT = series.priceToCoordinate(pat.target);
           if (yT !== null) {
             ctx.textAlign = 'left';
@@ -220,7 +242,13 @@ export class PatternRenderer implements ISeriesPrimitive<Time> {
     return nb.every((q) => q.price <= p.price);
   }
 
-  private hline(ctx: CanvasRenderingContext2D, series: ISeriesApi<SeriesType>, price: number, x0: number, x1: number): void {
+  private hline(
+    ctx: CanvasRenderingContext2D,
+    series: ISeriesApi<SeriesType>,
+    price: number,
+    x0: number,
+    x1: number,
+  ): void {
     const y = series.priceToCoordinate(price);
     if (y === null) return;
     ctx.beginPath();

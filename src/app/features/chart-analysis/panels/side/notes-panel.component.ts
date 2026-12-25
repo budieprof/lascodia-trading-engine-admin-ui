@@ -41,7 +41,12 @@ import { confirmDelete } from '../../dialog/chart-dialogs';
         />
         All symbols</label
       >
-      <button type="button" class="np-link" (click)="composing.set(!composing())" data-testid="note-new">
+      <button
+        type="button"
+        class="np-link"
+        (click)="composing.set(!composing())"
+        data-testid="note-new"
+      >
         {{ composing() ? 'Cancel' : '+ New note' }}
       </button>
     </div>
@@ -75,12 +80,20 @@ import { confirmDelete } from '../../dialog/chart-dialogs';
             <option value="Short" [selected]="bias() === 'Short'">Idea · Short</option>
           </select>
           <label title="A picture of the chart as it is now (price, studies, drawings)"
-            ><input type="checkbox" [checked]="withPicture()" (change)="withPicture.set($any($event.target).checked)" />
+            ><input
+              type="checkbox"
+              [checked]="withPicture()"
+              (change)="withPicture.set($any($event.target).checked)"
+            />
             Picture</label
           >
           @if (layoutId() !== null) {
             <label [title]="'Reopen the layout ' + layoutName() + ' from the note'"
-              ><input type="checkbox" [checked]="withLayout()" (change)="withLayout.set($any($event.target).checked)" />
+              ><input
+                type="checkbox"
+                [checked]="withLayout()"
+                (change)="withLayout.set($any($event.target).checked)"
+              />
               Layout</label
             >
           }
@@ -107,9 +120,12 @@ import { confirmDelete } from '../../dialog/chart-dialogs';
         <li class="np-note" [class.pinned]="n.isPinned">
           <div class="np-head">
             @if (n.bias) {
-              <span class="np-bias" [class.long]="n.bias === 'Long'" [class.short]="n.bias === 'Short'">{{
-                n.bias
-              }}</span>
+              <span
+                class="np-bias"
+                [class.long]="n.bias === 'Long'"
+                [class.short]="n.bias === 'Short'"
+                >{{ n.bias }}</span
+              >
             }
             <strong class="np-title">{{ n.title || firstLine(n.text) }}</strong>
             <button
@@ -134,24 +150,41 @@ import { confirmDelete } from '../../dialog/chart-dialogs';
               (input)="editText.set($any($event.target).value)"
             ></textarea>
             <div class="np-actions">
-              <button type="button" class="np-link" (click)="saveEdit(n)" [disabled]="!editText().trim()">Save</button>
+              <button
+                type="button"
+                class="np-link"
+                (click)="saveEdit(n)"
+                [disabled]="!editText().trim()"
+                >Save</button
+              >
               <button type="button" class="np-link" (click)="editingId.set(null)">Cancel</button>
             </div>
           } @else {
             <p class="np-text">{{ n.text }}</p>
           }
           @if (pictures()[n.id]; as src) {
-            <img class="np-picture" [src]="src" [alt]="'Chart of ' + n.symbol + ' when the note was written'" />
+            <img
+              class="np-picture"
+              [src]="src"
+              [alt]="'Chart of ' + n.symbol + ' when the note was written'"
+            />
           }
           <div class="np-actions">
             @if (n.hasSnapshot && !pictures()[n.id]) {
               <button type="button" class="np-link" (click)="showPicture(n)">Show picture</button>
             }
             @if (n.symbol !== symbol()) {
-              <button type="button" class="np-link" (click)="symbolSelected.emit(n.symbol)">Open {{ n.symbol }}</button>
+              <button type="button" class="np-link" (click)="symbolSelected.emit(n.symbol)"
+                >Open {{ n.symbol }}</button
+              >
             }
             @if (n.layoutId !== null && n.layoutId !== layoutId()) {
-              <button type="button" class="np-link" (click)="openLayout(n)" title="Switch the chart to the layout this note was written on">
+              <button
+                type="button"
+                class="np-link"
+                (click)="openLayout(n)"
+                title="Switch the chart to the layout this note was written on"
+              >
                 Open its layout
               </button>
             }
@@ -399,7 +432,9 @@ export class NotesPanelComponent {
       this.bias.set(null);
       this.composing.set(false);
       this.error.set(
-        this.withPicture() && !picture ? 'Saved — without a picture: the chart could not be captured.' : null,
+        this.withPicture() && !picture
+          ? 'Saved — without a picture: the chart could not be captured.'
+          : null,
       );
     } catch (e) {
       this.error.set(this.message(e, 'The note could not be saved.'));
@@ -424,12 +459,21 @@ export class NotesPanelComponent {
     return this.patch(n, { isPinned: !n.isPinned }, true);
   }
 
-  private async patch(n: ChartNote, body: { text?: string; isPinned?: boolean }, resort = false): Promise<void> {
+  private async patch(
+    n: ChartNote,
+    body: { text?: string; isPinned?: boolean },
+    resort = false,
+  ): Promise<void> {
     try {
       const saved = await firstValueFrom(this.api.updateNote(n.id, body));
       this.notes.update((list) => {
         const next = list.map((x) => (x.id === n.id ? saved : x));
-        return resort ? [...next].sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt.localeCompare(a.updatedAt)) : next;
+        return resort
+          ? [...next].sort(
+              (a, b) =>
+                Number(b.isPinned) - Number(a.isPinned) || b.updatedAt.localeCompare(a.updatedAt),
+            )
+          : next;
       });
       this.error.set(null);
     } catch (e) {
@@ -438,7 +482,8 @@ export class NotesPanelComponent {
   }
 
   async remove(n: ChartNote): Promise<void> {
-    if (!(await confirmDelete(this.dialogs, `the note “${n.title || this.firstLine(n.text)}”`))) return;
+    if (!(await confirmDelete(this.dialogs, `the note “${n.title || this.firstLine(n.text)}”`)))
+      return;
     try {
       await firstValueFrom(this.api.deleteNote(n.id));
       this.notes.update((list) => list.filter((x) => x.id !== n.id));
@@ -450,7 +495,8 @@ export class NotesPanelComponent {
   async showPicture(n: ChartNote): Promise<void> {
     try {
       const full = await firstValueFrom(this.api.note(n.id));
-      if (full.snapshotDataUrl) this.pictures.update((p) => ({ ...p, [n.id]: full.snapshotDataUrl! }));
+      if (full.snapshotDataUrl)
+        this.pictures.update((p) => ({ ...p, [n.id]: full.snapshotDataUrl! }));
     } catch (e) {
       this.error.set(this.message(e, 'The picture could not be loaded.'));
     }
@@ -459,7 +505,10 @@ export class NotesPanelComponent {
   async openLayout(n: ChartNote): Promise<void> {
     if (n.layoutId === null) return;
     const ok = await this.workspace.switchTo(n.layoutId);
-    if (!ok) this.error.set(this.workspace.lastError() ?? 'That layout could not be opened (it may have been deleted).');
+    if (!ok)
+      this.error.set(
+        this.workspace.lastError() ?? 'That layout could not be opened (it may have been deleted).',
+      );
   }
 
   firstLine(text: string): string {

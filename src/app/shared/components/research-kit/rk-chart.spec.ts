@@ -40,7 +40,11 @@ describe('rk-chart (dataviz: fixed order, colour follows the entity, never two y
     ) as unknown as {
       color: string[];
       yAxis: { name?: string };
-      series: { data: unknown[]; lineStyle?: { width: number }; itemStyle?: { borderWidth: number } }[];
+      series: {
+        data: unknown[];
+        lineStyle?: { width: number };
+        itemStyle?: { borderWidth: number };
+      }[];
     };
     expect(o.color[0]).toBe('#257de0');
     // The value axis name is dropped on purpose (rk-chart.ts, kit §8): the unit sits in the chart's title, where an
@@ -66,10 +70,14 @@ describe('rk-chart (dataviz: fixed order, colour follows the entity, never two y
   });
 
   it('kit v3: interval whiskers keep missing ends as null (never zero)', () => {
-    const s = rkIntervalSeries('Brier 95 %', [
-      { x: 'EURUSD', low: 0.18, high: 0.24, mid: 0.21 },
-      { x: 'GBPUSD', low: null, high: null },
-    ], false) as { type: string; data: unknown[][] };
+    const s = rkIntervalSeries(
+      'Brier 95 %',
+      [
+        { x: 'EURUSD', low: 0.18, high: 0.24, mid: 0.21 },
+        { x: 'GBPUSD', low: null, high: null },
+      ],
+      false,
+    ) as { type: string; data: unknown[][] };
     expect(s.type).toBe('custom');
     expect(s.data[0]).toEqual(['EURUSD', 0.18, 0.24, 0.21]);
     expect(s.data[1]).toEqual(['GBPUSD', null, null, null]);

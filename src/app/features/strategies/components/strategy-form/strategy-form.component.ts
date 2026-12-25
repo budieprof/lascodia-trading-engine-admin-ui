@@ -308,7 +308,11 @@ const TIMEFRAME_LABELS: Record<string, string> = {
 
                 <div class="form-group">
                   <label class="form-label" for="strategy-risk-profile">Risk Profile</label>
-                  <select id="strategy-risk-profile" formControlName="riskProfileId" class="form-input">
+                  <select
+                    id="strategy-risk-profile"
+                    formControlName="riskProfileId"
+                    class="form-input"
+                  >
                     <option [ngValue]="null">— None —</option>
                     @for (p of riskProfiles(); track p.id) {
                       <option [ngValue]="p.id">
@@ -477,7 +481,9 @@ const TIMEFRAME_LABELS: Record<string, string> = {
                       type="button"
                       class="btn btn-primary"
                       (click)="templates.confirmSaveTemplate()"
-                      [disabled]="templates.savingTemplate() || !templates.templateNameDraft()?.trim()"
+                      [disabled]="
+                        templates.savingTemplate() || !templates.templateNameDraft()?.trim()
+                      "
                     >
                       @if (templates.savingTemplate()) {
                         <span class="spinner"></span>

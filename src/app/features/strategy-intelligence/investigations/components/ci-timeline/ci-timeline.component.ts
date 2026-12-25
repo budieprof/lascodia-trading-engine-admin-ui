@@ -343,7 +343,9 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
                 <p class="detail">
                   <span class="k">Concerns</span>
                   @if (route(e.concerns); as c) {
-                    <a [routerLink]="c" [queryParams]="paramsFor(e.concerns)">{{ label(e.concerns) }}</a>
+                    <a [routerLink]="c" [queryParams]="paramsFor(e.concerns)">{{
+                      label(e.concerns)
+                    }}</a>
                   } @else {
                     <code>{{ e.concerns }}</code>
                   }

@@ -439,7 +439,13 @@ export function diagRows(diag: EADiag | null | undefined, nowMs: number): DiagRo
     badTone: Tone = 'bad',
   ) => {
     if (v === undefined) return;
-    rows.push({ key, label, value: v ? okText : badText, tone: v ? 'ok' : badTone, hint: v ? undefined : hint });
+    rows.push({
+      key,
+      label,
+      value: v ? okText : badText,
+      tone: v ? 'ok' : badTone,
+      hint: v ? undefined : hint,
+    });
   };
 
   yesNo(
@@ -466,7 +472,15 @@ export function diagRows(diag: EADiag | null | undefined, nowMs: number): DiagRo
     'No',
     '"Allow Algo Trading" is unticked in this EA\'s properties on the chart (Common tab). It has to be ticked on the terminal.',
   );
-  yesNo('dllsAllowed', 'DLL imports', diag.dllsAllowed, 'Allowed', 'Not allowed', undefined, 'muted');
+  yesNo(
+    'dllsAllowed',
+    'DLL imports',
+    diag.dllsAllowed,
+    'Allowed',
+    'Not allowed',
+    undefined,
+    'muted',
+  );
 
   if (diag.restartTemplateSeeded !== undefined) {
     rows.push({
@@ -553,7 +567,7 @@ export function diagRows(diag: EADiag | null | undefined, nowMs: number): DiagRo
       tone: code ? (code === 4014 || code === 4060 ? 'bad' : 'warn') : 'ok',
       hint:
         code === 4014
-          ? "In MT5: Tools → Options → Expert Advisors → tick \"Allow WebRequest for listed URL\" and add the engine's address. MT5 offers no remote way to do this."
+          ? 'In MT5: Tools → Options → Expert Advisors → tick "Allow WebRequest for listed URL" and add the engine\'s address. MT5 offers no remote way to do this.'
           : code === 4060
             ? 'Tick "Allow WebRequest" in Tools → Options → Expert Advisors on the terminal.'
             : undefined,
@@ -580,7 +594,9 @@ export function diagRows(diag: EADiag | null | undefined, nowMs: number): DiagRo
       label: "EA's files on the terminal",
       value: formatBytes(diag.diskBytesLascodia),
       tone: large ? 'warn' : 'ok',
-      hint: large ? 'Old logs and ledgers should be pruned; the EA rotates them by itself from v8.47.259.' : undefined,
+      hint: large
+        ? 'Old logs and ledgers should be pruned; the EA rotates them by itself from v8.47.259.'
+        : undefined,
     });
   }
 
@@ -616,7 +632,8 @@ export interface BeaconSummary {
 }
 
 export function beaconSummary(b: EABeacon | null | undefined, nowMs: number): BeaconSummary {
-  if (!b) return { text: 'No beacon (EA older than v8.47.259, or not on this terminal)', tone: 'muted' };
+  if (!b)
+    return { text: 'No beacon (EA older than v8.47.259, or not on this terminal)', tone: 'muted' };
   const age = ageSeconds(b.lastTimerUtc ?? b.writtenAtUtc, nowMs);
   const ageWords = age == null ? 'time unknown' : `${formatDuration(age)} ago`;
   switch (b.phase) {
@@ -653,7 +670,9 @@ export function watchdogSummary(
 ): BeaconSummary {
   if (!w || !w.state) return { text: 'Not reported', tone: 'muted' };
   const restarts = w.restartsLastHour ?? 0;
-  const restartsText = restarts ? ` · ${restarts} restart${restarts === 1 ? '' : 's'} in the last hour` : '';
+  const restartsText = restarts
+    ? ` · ${restarts} restart${restarts === 1 ? '' : 's'} in the last hour`
+    : '';
   switch (w.state) {
     case 'ok':
       return { text: `Watching${restartsText}`, tone: 'ok' };
@@ -679,10 +698,15 @@ export function journalWarnings(
   if (!j) return [];
   const out: string[] = [];
   if (j.oldTick)
-    out.push('The journal shows "old tick" errors — the MT5 client may be older than the broker server.');
-  if (j.invalidBook) out.push('The journal shows invalid order-book data. A terminal restart usually clears it.');
+    out.push(
+      'The journal shows "old tick" errors — the MT5 client may be older than the broker server.',
+    );
+  if (j.invalidBook)
+    out.push('The journal shows invalid order-book data. A terminal restart usually clears it.');
   if (j.debuggerFound)
-    out.push('MT5 stopped with "debugger has been found" — the Wine wrapper is too old for this MT5 build.');
+    out.push(
+      'MT5 stopped with "debugger has been found" — the Wine wrapper is too old for this MT5 build.',
+    );
   return out;
 }
 
@@ -730,7 +754,7 @@ export const RESTART_INPUTS: readonly RestartInputDef[] = [
     type: 's',
     dangerous: true,
     warning:
-      'A wrong address cuts this EA off from the engine; the new address must also be in MT5\'s WebRequest allowed list. Fixing it then needs the terminal.',
+      "A wrong address cuts this EA off from the engine; the new address must also be in MT5's WebRequest allowed list. Fixing it then needs the terminal.",
   },
   { key: 'symbolMapping', inp: 'InpSymbolMapping', label: 'Broker→Engine symbol map', type: 's' },
   { key: 'timeframes', inp: 'InpTimeframes', label: 'Timeframes', type: 's' },
@@ -742,7 +766,7 @@ export const RESTART_INPUTS: readonly RestartInputDef[] = [
     type: 'i',
     dangerous: true,
     warning:
-      'Positions and orders opened under the old magic number stop being recognised as this EA\'s. Only change it with no open positions.',
+      "Positions and orders opened under the old magic number stop being recognised as this EA's. Only change it with no open positions.",
   },
   { key: 'useAsyncOrders', inp: 'InpUseAsyncOrders', label: 'Use async orders', type: 'b' },
   {
@@ -755,15 +779,30 @@ export const RESTART_INPUTS: readonly RestartInputDef[] = [
   { key: 'dllBridgeHost', inp: 'InpDllBridgeHost', label: 'DLL bridge host (override)', type: 's' },
   { key: 'dllBridgePort', inp: 'InpDllBridgePort', label: 'DLL bridge port (override)', type: 'i' },
   { key: 'dllBridgeUseTls', inp: 'InpDllBridgeUseTls', label: 'DLL bridge TLS', type: 'b' },
-  { key: 'dllBridgeStrictTls', inp: 'InpDllBridgeStrictTls', label: 'DLL bridge strict TLS', type: 'b' },
+  {
+    key: 'dllBridgeStrictTls',
+    inp: 'InpDllBridgeStrictTls',
+    label: 'DLL bridge strict TLS',
+    type: 'b',
+  },
   {
     key: 'dllBridgeCertFingerprint',
     inp: 'InpDllBridgeCertFingerprint',
     label: 'DLL bridge cert fingerprint (SHA-256)',
     type: 's',
   },
-  { key: 'coordinatorStaleSec', inp: 'InpCoordinatorStaleSec', label: 'Coordinator stale (s)', type: 'i' },
-  { key: 'casEscalateThreshold', inp: 'InpCasEscalateThreshold', label: 'CAS escalate threshold', type: 'i' },
+  {
+    key: 'coordinatorStaleSec',
+    inp: 'InpCoordinatorStaleSec',
+    label: 'Coordinator stale (s)',
+    type: 'i',
+  },
+  {
+    key: 'casEscalateThreshold',
+    inp: 'InpCasEscalateThreshold',
+    label: 'CAS escalate threshold',
+    type: 'i',
+  },
 ];
 
 /**
@@ -781,7 +820,11 @@ export const RESTART_BADGED_INPUTS: Readonly<Record<string, { inp: string; type:
 export type InputEdit = string | number | boolean | null | undefined;
 
 /** True when an edit differs from the EA's current value. Blank text = "keep current". */
-export function isInputEdited(def: { type: InputType }, edit: InputEdit, current: unknown): boolean {
+export function isInputEdited(
+  def: { type: InputType },
+  edit: InputEdit,
+  current: unknown,
+): boolean {
   if (edit === undefined || edit === null) return false;
   if (def.type === 'b') return typeof edit === 'boolean' && edit !== current;
   if (def.type === 's') return String(edit) !== String(current ?? '');
@@ -792,7 +835,10 @@ export function isInputEdited(def: { type: InputType }, edit: InputEdit, current
 }
 
 /** Plain-language validation error, or null. Mirrors what the EA itself checks. */
-export function validateInputEdit(def: { type: InputType; label?: string }, edit: InputEdit): string | null {
+export function validateInputEdit(
+  def: { type: InputType; label?: string },
+  edit: InputEdit,
+): string | null {
   if (edit === undefined || edit === null) return null;
   if (def.type === 'b') return typeof edit === 'boolean' ? null : 'Choose yes or no.';
   if (def.type === 's') {
@@ -816,7 +862,11 @@ export function buildSetInputs(
   defs: readonly RestartInputDef[] | Readonly<Record<string, { inp: string; type: InputType }>>,
   edits: Readonly<Record<string, InputEdit>>,
   current: Readonly<Record<string, unknown>> | null | undefined,
-): { inputs: Record<string, string | number | boolean>; errors: Record<string, string>; changed: string[] } {
+): {
+  inputs: Record<string, string | number | boolean>;
+  errors: Record<string, string>;
+  changed: string[];
+} {
   const list: { key: string; inp: string; type: InputType }[] = Array.isArray(defs)
     ? (defs as readonly RestartInputDef[]).map((d) => ({ key: d.key, inp: d.inp, type: d.type }))
     : Object.entries(defs as Record<string, { inp: string; type: InputType }>).map(([key, v]) => ({
@@ -925,7 +975,8 @@ export function actionCopy(action: string, ctx: ActionContext = {}): ActionCopy 
     case 'clear-safety-stop':
       return {
         title: 'Clear safety stop',
-        description: 'Lifts the operator safety stop. The EA returns to running and starts taking new trades.',
+        description:
+          'Lifts the operator safety stop. The EA returns to running and starts taking new trades.',
         warning: null,
         confirmLabel: 'Clear safety stop',
         tone: 'warn',
@@ -998,18 +1049,18 @@ function num(v: unknown): number {
 }
 
 /** A PruneFiles job's `resultData`, tolerant of missing fields; null when it is not one. */
-export function parsePruneResult(data: Record<string, unknown> | null | undefined): PruneFilesResult | null {
+export function parsePruneResult(
+  data: Record<string, unknown> | null | undefined,
+): PruneFilesResult | null {
   if (!data || typeof data !== 'object' || typeof data['fileCount'] !== 'number') return null;
   const files = Array.isArray(data['files'])
     ? (data['files'] as unknown[])
         .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object')
-        .map(
-          (f): PruneFileItem => ({
-            path: typeof f['path'] === 'string' ? (f['path'] as string) : '',
-            bytes: num(f['bytes']),
-            reason: typeof f['reason'] === 'string' ? (f['reason'] as string) : '',
-          }),
-        )
+        .map((f): PruneFileItem => ({
+          path: typeof f['path'] === 'string' ? (f['path'] as string) : '',
+          bytes: num(f['bytes']),
+          reason: typeof f['reason'] === 'string' ? (f['reason'] as string) : '',
+        }))
     : [];
   return {
     dryRun: data['dryRun'] !== false,
@@ -1073,12 +1124,16 @@ export function pruneOutcomeText(r: PruneFilesResult): string {
     r.deletedCount > 0
       ? `Deleted ${files(r.deletedCount)}, freed ${formatBytes(r.freedBytes)}.`
       : 'No file was deleted.';
-  return failed > 0 ? `${done} ${files(failed)} could not be deleted (in use or no permission).` : done;
+  return failed > 0
+    ? `${done} ${files(failed)} could not be deleted (in use or no permission).`
+    : done;
 }
 
 /** The confirm button of the review step. */
 export function pruneConfirmLabel(r: PruneFilesResult | null): string {
-  return r && r.fileCount > 0 ? `Delete ${files(r.fileCount)} (${formatBytes(r.totalBytes)})` : 'Delete files';
+  return r && r.fileCount > 0
+    ? `Delete ${files(r.fileCount)} (${formatBytes(r.totalBytes)})`
+    : 'Delete files';
 }
 
 /** Fixed copy of the clean-up dialog. */

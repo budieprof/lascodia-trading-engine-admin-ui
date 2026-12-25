@@ -151,12 +151,7 @@ type Side = 'a' | 'b';
       <div class="wrap" tabindex="0" role="region" aria-label="Run A and run B table">
         <table class="tbl" data-testid="rs-rp-table">
           <caption class="sr-only">
-            Run #{{
-              p.a.id
-            }}
-            against run #{{
-              p.b.id
-            }}: what each read and how it ran, B minus A
+            Run #{{ p.a.id }} against run #{{ p.b.id }}: what each read and how it ran, B minus A
           </caption>
           <thead>
             <tr>

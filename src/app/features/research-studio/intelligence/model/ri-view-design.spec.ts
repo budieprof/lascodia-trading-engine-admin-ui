@@ -22,7 +22,11 @@ describe('ri-view-design — design and critique words', () => {
 
   it('a blocking disposition carries its consequence', () => {
     expect(dispositionState('Withheld')).toEqual(
-      expect.objectContaining({ tone: 'bad', label: 'Withheld', hint: 'Blocks the recommendation.' }),
+      expect.objectContaining({
+        tone: 'bad',
+        label: 'Withheld',
+        hint: 'Blocks the recommendation.',
+      }),
     );
     expect(dispositionState('Cleared').tone).toBe('ok');
     expect(agreementState(null).tone).toBe('neutral');

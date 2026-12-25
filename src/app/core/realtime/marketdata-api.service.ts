@@ -33,7 +33,11 @@ export class MarketDataApiService {
    */
   async history(req: MdHistoryRequest): Promise<MdHistory> {
     const res = await firstValueFrom(
-      this.api.post<ResponseData<MdHistoryWire>>('/md/history', { spot: true, ...req }, { silent: true }),
+      this.api.post<ResponseData<MdHistoryWire>>(
+        '/md/history',
+        { spot: true, ...req },
+        { silent: true },
+      ),
     );
     if (!res?.status || !res.data)
       throw new ApiError(res?.responseCode ?? 'UNKNOWN', res?.message ?? 'md/history failed', res);
@@ -55,7 +59,9 @@ export class MarketDataApiService {
   /** cme-tier2 `GET md/basis`: the futures − spot basis (latest + the last 2 h by minute). */
   async basis(symbol: string, sourceId: string): Promise<CmeBasis> {
     const q = `?symbol=${encodeURIComponent(symbol)}&sourceId=${encodeURIComponent(sourceId)}`;
-    const res = await firstValueFrom(this.api.get<ResponseData<CmeBasis>>(`/md/basis${q}`, { silent: true }));
+    const res = await firstValueFrom(
+      this.api.get<ResponseData<CmeBasis>>(`/md/basis${q}`, { silent: true }),
+    );
     if (!res?.status || !res.data)
       throw new ApiError(res?.responseCode ?? 'UNKNOWN', res?.message ?? 'md/basis failed', res);
     return res.data;
@@ -64,10 +70,18 @@ export class MarketDataApiService {
   /** cme-tier2 `POST md/orderflow` (research): CME delta / CVD / footprint, bubbles, large lots, sweeps, icebergs, absorption. */
   async orderFlow(req: CmeOrderFlowRequest): Promise<CmeOrderFlow> {
     const res = await firstValueFrom(
-      this.api.post<ResponseData<CmeOrderFlow>>('/md/orderflow', { spot: true, ...req }, { silent: true }),
+      this.api.post<ResponseData<CmeOrderFlow>>(
+        '/md/orderflow',
+        { spot: true, ...req },
+        { silent: true },
+      ),
     );
     if (!res?.status || !res.data)
-      throw new ApiError(res?.responseCode ?? 'UNKNOWN', res?.message ?? 'md/orderflow failed', res);
+      throw new ApiError(
+        res?.responseCode ?? 'UNKNOWN',
+        res?.message ?? 'md/orderflow failed',
+        res,
+      );
     return res.data;
   }
 

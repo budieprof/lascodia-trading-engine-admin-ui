@@ -35,7 +35,12 @@ export interface RunScore {
             (click)="pick.emit(r.id)"
             [attr.aria-label]="label() + ' run ' + r.id + ' ' + r.text"
           >
-            <span class="bar" [class.none]="r.value === null" [class.low]="r.low" [style.height.%]="r.h"></span>
+            <span
+              class="bar"
+              [class.none]="r.value === null"
+              [class.low]="r.low"
+              [style.height.%]="r.h"
+            ></span>
           </button>
         }
         @if (hoverBar(); as h) {
@@ -43,7 +48,8 @@ export interface RunScore {
         }
       </div>
       <div class="ax">
-        <span>#{{ bars()[0]?.id }}</span><span>#{{ bars()[bars().length - 1]?.id }}</span>
+        <span>#{{ bars()[0]?.id }}</span
+        ><span>#{{ bars()[bars().length - 1]?.id }}</span>
       </div>
     </div>
   `,
@@ -173,7 +179,9 @@ export class NiRunBarsComponent {
   );
   readonly headline = computed(() => {
     const sel = this.selected();
-    const r = (sel !== null ? this.runs().find((x) => x.id === sel) : null) ?? this.runs()[this.runs().length - 1];
+    const r =
+      (sel !== null ? this.runs().find((x) => x.id === sel) : null) ??
+      this.runs()[this.runs().length - 1];
     return r ? this.text(r.value) : '—';
   });
   readonly hoverBar = computed(() => {
@@ -192,7 +200,9 @@ export class NiRunBarsComponent {
       <div class="hd">
         <span class="t">{{ label() }}</span>
         @if (macro() !== null) {
-          <span class="m">macro F1 <b>{{ macro()!.toFixed(2) }}</b></span>
+          <span class="m"
+            >macro F1 <b>{{ macro()!.toFixed(2) }}</b></span
+          >
         }
       </div>
       <div class="cells">
@@ -306,13 +316,19 @@ export interface MeterPart {
       <div class="bar" role="img" [attr.aria-label]="aria()">
         @for (p of parts(); track p.label) {
           @if (p.value > 0) {
-            <i [style.flex-grow]="p.value" [style.background]="p.color" [title]="p.label + ': ' + p.value"></i>
+            <i
+              [style.flex-grow]="p.value"
+              [style.background]="p.color"
+              [title]="p.label + ': ' + p.value"
+            ></i>
           }
         }
       </div>
       <div class="lg">
         @for (p of parts(); track p.label) {
-          <span><i [style.background]="p.color"></i>{{ p.label }} <b>{{ p.value }}</b></span>
+          <span
+            ><i [style.background]="p.color"></i>{{ p.label }} <b>{{ p.value }}</b></span
+          >
         }
       </div>
     </div>
@@ -362,7 +378,11 @@ export interface MeterPart {
 })
 export class NiStackMeterComponent {
   readonly parts = input<readonly MeterPart[]>([]);
-  readonly aria = computed(() => this.parts().map((p) => `${p.label} ${p.value}`).join(', '));
+  readonly aria = computed(() =>
+    this.parts()
+      .map((p) => `${p.label} ${p.value}`)
+      .join(', '),
+  );
 }
 
 // ── Forest plot: mean + CI per bucket on one zero-centred axis ──────────────
@@ -389,7 +409,11 @@ export interface ForestRow {
         <span>{{ dimLabel() }}</span>
         <span class="num">n</span>
         <span class="axis">
-          <span>−{{ extentText() }}</span>@if (!compact()) {<span>← against · 0 · with label →</span>}<span>+{{ extentText() }}</span>
+          <span>−{{ extentText() }}</span>
+          @if (!compact()) {
+            <span>← against · 0 · with label →</span>
+          }
+          <span>+{{ extentText() }}</span>
         </span>
         <span class="num">mean</span>
         @if (!compact()) {
@@ -403,13 +427,32 @@ export interface ForestRow {
           <svg class="ci" viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true">
             <line class="zero" [attr.x1]="x(0)" [attr.x2]="x(0)" y1="0" y2="18" />
             @if (r.ciLow !== null && r.ciHigh !== null) {
-              <line class="wh" [class]="'wh ' + r.verdict" [attr.x1]="x(r.ciLow)" [attr.x2]="x(r.ciHigh)" y1="9" y2="9" />
+              <line
+                class="wh"
+                [class]="'wh ' + r.verdict"
+                [attr.x1]="x(r.ciLow)"
+                [attr.x2]="x(r.ciHigh)"
+                y1="9"
+                y2="9"
+              />
             }
-            <circle [class]="'dot ' + r.verdict" [attr.cx]="x(r.mean)" cy="9" [attr.r]="radius(r.n)" />
+            <circle
+              [class]="'dot ' + r.verdict"
+              [attr.cx]="x(r.mean)"
+              cy="9"
+              [attr.r]="radius(r.n)"
+            />
           </svg>
-          <span class="num m" [class.pos]="r.verdict === 'positive'" [class.neg]="r.verdict === 'negative'">{{ sg(r.mean) }}</span>
+          <span
+            class="num m"
+            [class.pos]="r.verdict === 'positive'"
+            [class.neg]="r.verdict === 'negative'"
+            >{{ sg(r.mean) }}</span
+          >
           @if (!compact()) {
-            <span class="num h">{{ r.hitRate === null ? '—' : (r.hitRate * 100).toFixed(0) + '%' }}</span>
+            <span class="num h">{{
+              r.hitRate === null ? '—' : (r.hitRate * 100).toFixed(0) + '%'
+            }}</span>
           }
         </div>
       } @empty {
@@ -542,7 +585,8 @@ export class NiForestComponent {
     let e = 0;
     const big = this.rows().filter((r) => r.n >= 200);
     for (const r of big.length >= 3 ? big : this.rows())
-      for (const v of [r.mean, r.ciLow, r.ciHigh]) if (v !== null && Number.isFinite(v)) e = Math.max(e, Math.abs(v));
+      for (const v of [r.mean, r.ciLow, r.ciHigh])
+        if (v !== null && Number.isFinite(v)) e = Math.max(e, Math.abs(v));
     return (e || 1) * 1.1;
   });
   private readonly maxN = computed(() => Math.max(1, ...this.rows().map((r) => r.n)));
@@ -560,10 +604,17 @@ export class NiForestComponent {
     return signed(v, this.digits());
   }
   compactN(n: number): string {
-    return n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+    return n >= 10_000
+      ? `${Math.round(n / 1000)}k`
+      : n >= 1000
+        ? `${(n / 1000).toFixed(1)}k`
+        : String(n);
   }
   tip(r: ForestRow): string {
-    const ci = r.ciLow === null || r.ciHigh === null ? 'no CI' : `CI [${this.sg(r.ciLow)}, ${this.sg(r.ciHigh)}]`;
+    const ci =
+      r.ciLow === null || r.ciHigh === null
+        ? 'no CI'
+        : `CI [${this.sg(r.ciLow)}, ${this.sg(r.ciHigh)}]`;
     const verdict =
       r.verdict === 'positive'
         ? 'helps (CI > 0)'

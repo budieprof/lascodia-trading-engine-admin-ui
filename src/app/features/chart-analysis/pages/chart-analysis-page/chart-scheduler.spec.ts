@@ -23,7 +23,9 @@ function fakeEnv() {
   const advance = (ms: number) => {
     const end = now + ms;
     for (;;) {
-      const due = [...timers.values()].filter((t) => t.next <= end).sort((a, b) => a.next - b.next)[0];
+      const due = [...timers.values()]
+        .filter((t) => t.next <= end)
+        .sort((a, b) => a.next - b.next)[0];
       if (!due) break;
       now = due.next;
       due.next += due.ms;

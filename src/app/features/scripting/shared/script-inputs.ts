@@ -7,13 +7,7 @@ import type { ScriptInputDef } from '../api/scripting-api.types';
  */
 
 export type InputControl =
-  | 'integer'
-  | 'number'
-  | 'checkbox'
-  | 'select'
-  | 'text'
-  | 'textarea'
-  | 'datetime';
+  'integer' | 'number' | 'checkbox' | 'select' | 'text' | 'textarea' | 'datetime';
 
 export interface InputOption {
   /** The wire value, JSON-encoded so a select can carry numbers and strings alike. */

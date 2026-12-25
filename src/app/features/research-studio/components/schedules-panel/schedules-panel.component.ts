@@ -232,9 +232,7 @@ const DAY = 86_400_000;
       @if (state().data?.length) {
         <div class="tbl-wrap" tabindex="0" role="region" aria-label="Schedules table">
           <table class="tbl">
-            <caption class="sr-only">
-              Schedules of this study
-            </caption>
+            <caption class="sr-only"> Schedules of this study </caption>
             <thead>
               <tr>
                 <th scope="col">#</th>
@@ -346,11 +344,16 @@ const DAY = 86_400_000;
         <dt>What changes</dt>
         <dd>
           Every {{ form().cadenceHours }} h, up to {{ form().maxFirings }} firings until
-          {{ form().expiresAtUtc ? (form().expiresAtUtc | rsUtc: 'd MMM y') : 'no end date' }}:
-          each firing spends worker compute (≤ {{ form().computeBudgetSeconds }} s) and up to
+          {{ form().expiresAtUtc ? (form().expiresAtUtc | rsUtc: 'd MMM y') : 'no end date' }}: each
+          firing spends worker compute (≤ {{ form().computeBudgetSeconds }} s) and up to
           {{ form().trialBudgetPerFiring }} trials ({{ form().totalTrialBudget }} trials in total).
         </dd>
-        <dd>Base: {{ form().baseRevisionId ? revisionText(form().baseRevisionId!) : 'not chosen' }} ({{ form().generator }}).</dd>
+        <dd
+          >Base:
+          {{ form().baseRevisionId ? revisionText(form().baseRevisionId!) : 'not chosen' }} ({{
+            form().generator
+          }}).</dd
+        >
         <dt>What does not change</dt>
         <dd>The draft, the existing revisions and runs, and anything live.</dd>
         <dt>Undo</dt>

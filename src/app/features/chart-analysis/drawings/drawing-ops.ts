@@ -43,7 +43,11 @@ export function snapAngle(from: Pt, to: Pt): Pt {
 }
 
 /** Shift every anchor by a time and price delta. */
-export function shiftPoints(points: readonly DrawingPoint[], dt: number, dp: number): DrawingPoint[] {
+export function shiftPoints(
+  points: readonly DrawingPoint[],
+  dt: number,
+  dp: number,
+): DrawingPoint[] {
   return points.map((p) => ({ time: p.time + dt, price: p.price + dp }));
 }
 
@@ -128,7 +132,10 @@ function rangeToken(token: string): { unit: IntervalUnit; from: number; to: numb
 }
 
 /** Dialog state for a drawing's `visibleOn` (absent/empty = visible everywhere). */
-export function visibilityFromList(visibleOn: readonly string[] | undefined, resolutions: readonly string[]): IntervalVisibility {
+export function visibilityFromList(
+  visibleOn: readonly string[] | undefined,
+  resolutions: readonly string[],
+): IntervalVisibility {
   const all = !visibleOn || visibleOn.length === 0;
   const out = {} as IntervalVisibility;
   for (const g of INTERVAL_GROUPS) {
@@ -155,12 +162,19 @@ export function visibilityFromList(visibleOn: readonly string[] | undefined, res
  * Dialog state → `visibleOn`: a range per unit that is on, `undefined` when every unit is on over its whole range
  * (every timeframe), `['none']` when every unit is off. `resolutions` is kept for the call sites' symmetry.
  */
-export function visibilityToList(v: IntervalVisibility, resolutions: readonly string[]): string[] | undefined {
+export function visibilityToList(
+  v: IntervalVisibility,
+  resolutions: readonly string[],
+): string[] | undefined {
   void resolutions;
   const groups = INTERVAL_GROUPS.filter((g) => g.available);
-  const everything = groups.every((g) => v[g.unit]?.on && v[g.unit].from <= g.min && v[g.unit].to >= g.max);
+  const everything = groups.every(
+    (g) => v[g.unit]?.on && v[g.unit].from <= g.min && v[g.unit].to >= g.max,
+  );
   if (everything) return undefined;
-  const list = groups.filter((g) => v[g.unit]?.on).map((g) => `${g.unit}:${v[g.unit].from}-${v[g.unit].to}`);
+  const list = groups
+    .filter((g) => v[g.unit]?.on)
+    .map((g) => `${g.unit}:${v[g.unit].from}-${v[g.unit].to}`);
   return list.length ? list : [NONE];
 }
 
@@ -227,7 +241,8 @@ export function topZ(scope: readonly Pick<Drawing, 'z'>[]): number {
 /** Typical bar spacing in ms (median of the last gaps) — one arrow-key nudge sideways. */
 export function barStepMs(bars: readonly { time: number }[]): number {
   const gaps: number[] = [];
-  for (let i = Math.max(1, bars.length - 50); i < bars.length; i++) gaps.push(bars[i].time - bars[i - 1].time);
+  for (let i = Math.max(1, bars.length - 50); i < bars.length; i++)
+    gaps.push(bars[i].time - bars[i - 1].time);
   if (gaps.length === 0) return 60_000;
   gaps.sort((a, b) => a - b);
   return gaps[gaps.length >> 1] || 60_000;

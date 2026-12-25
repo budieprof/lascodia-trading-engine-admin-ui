@@ -347,9 +347,7 @@ const PAD = 12;
         <details class="sg__table">
           <summary class="small">The graph as a table</summary>
           <table class="tbl" data-testid="rs-graph-table">
-            <caption>
-              Nodes of the study graph, what feeds them and what they feed
-            </caption>
+            <caption> Nodes of the study graph, what feeds them and what they feed </caption>
             <thead>
               <tr>
                 <th scope="col">Node</th>

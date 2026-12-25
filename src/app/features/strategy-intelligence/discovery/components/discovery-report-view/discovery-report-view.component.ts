@@ -64,7 +64,11 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
       [kpis]="kpis()"
       kpiLabel="What the month produced"
       [asOf]="mode() === 'current' ? readAt() : r.report.knownAtUtc"
-      [source]="mode() === 'current' ? 'built now from the ledgers, not stored' : 'stored version ' + r.report.version + ', immutable'"
+      [source]="
+        mode() === 'current'
+          ? 'built now from the ledgers, not stored'
+          : 'stored version ' + r.report.version + ', immutable'
+      "
       testId="dq-rep-view"
     >
       <ng-container rkStatus>
@@ -86,9 +90,19 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
         <p class="meta" data-testid="dq-rep-meta">
           <span
             >{{ month() }} · version {{ r.report.version
-            }}{{ r.stored ? ' · stored version, immutable' : ' — month to date, built now and NOT stored' }}</span
+            }}{{
+              r.stored
+                ? ' · stored version, immutable'
+                : ' — month to date, built now and NOT stored'
+            }}</span
           >
-          <rk-chip kind="fact" key="digest" [mono]="true" [label]="sha(r.contentDigest)" [hint]="r.contentDigest" />
+          <rk-chip
+            kind="fact"
+            key="digest"
+            [mono]="true"
+            [label]="sha(r.contentDigest)"
+            [hint]="r.contentDigest"
+          />
         </p>
       </div>
       <div rkNotice>
@@ -113,7 +127,12 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
               countNoun="handoffs"
               [flush]="true"
             >
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Admitted strategies table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Admitted strategies table"
+              >
                 <table class="rk-table" data-testid="dq-rep-admitted">
                   <caption class="sr-only">Strategy handoffs admitted this month</caption>
                   <thead>
@@ -129,8 +148,12 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                     @for (a of c.admittedStrategies; track a.handoffId) {
                       <tr>
                         <td class="links">
-                          <a [routerLink]="[dossier, a.strategyId]">strategy #{{ a.strategyId }} dossier</a>
-                          <a class="small" [routerLink]="['/strategies', a.strategyId]">strategy page</a>
+                          <a [routerLink]="[dossier, a.strategyId]"
+                            >strategy #{{ a.strategyId }} dossier</a
+                          >
+                          <a class="small" [routerLink]="['/strategies', a.strategyId]"
+                            >strategy page</a
+                          >
                         </td>
                         <td>{{ a.queue }}</td>
                         <td>
@@ -143,7 +166,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                           }
                         </td>
                         <td>
-                          <a [routerLink]="ri + '/deployment'" [attr.title]="'Handoff ' + a.handoffId + ' on RI Deployment'"
+                          <a
+                            [routerLink]="ri + '/deployment'"
+                            [attr.title]="'Handoff ' + a.handoffId + ' on RI Deployment'"
                             >handoff #{{ a.handoffId }}</a
                           >
                         </td>
@@ -163,7 +188,10 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
           >
             <dq-budget-charts
               [rows]="c.queues"
-              [note]="monthName(month()) + (r.stored ? ' · version ' + r.report.version : ' · month to date')"
+              [note]="
+                monthName(month()) +
+                (r.stored ? ' · version ' + r.report.version : ' · month to date')
+              "
               testId="dq-rep-budget-chart"
             />
           </rk-section>
@@ -172,10 +200,20 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
             title="Activity by queue"
             [count]="c.queues.length"
             countNoun="queues"
-            [hint]="'Further spending ' + (c.furtherSpendingWouldHelp ? 'would help' : 'would not help') + ': ' + c.furtherSpending"
+            [hint]="
+              'Further spending ' +
+              (c.furtherSpendingWouldHelp ? 'would help' : 'would not help') +
+              ': ' +
+              c.furtherSpending
+            "
             [flush]="true"
           >
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Activity by queue table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Activity by queue table"
+            >
               <table class="rk-table" data-testid="dq-rep-queues">
                 <caption class="sr-only">
                   Per queue: admissions, outcomes, searches and whether more spending would help
@@ -203,15 +241,21 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                       <th scope="row" class="links">
                         {{ q.queue }}
                         <span class="small">
-                          <a [routerLink]="dq + '/admissions'" [queryParams]="{ queue: q.queue, period: month() }"
+                          <a
+                            [routerLink]="dq + '/admissions'"
+                            [queryParams]="{ queue: q.queue, period: month() }"
                             >admissions</a
                           >
                           ·
-                          <a [routerLink]="dq + '/charges'" [queryParams]="{ queue: q.queue, period: month() }"
+                          <a
+                            [routerLink]="dq + '/charges'"
+                            [queryParams]="{ queue: q.queue, period: month() }"
                             >charges</a
                           >
                           ·
-                          <a [routerLink]="dq + '/outcomes'" [queryParams]="{ queue: q.queue, period: month() }"
+                          <a
+                            [routerLink]="dq + '/outcomes'"
+                            [queryParams]="{ queue: q.queue, period: month() }"
                             >outcomes</a
                           >
                         </span>
@@ -283,7 +327,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                     @for (x of c.ruledOut; track x.investigationId) {
                       <tr>
                         <td>
-                          <a [routerLink]="[ri + '/investigations', x.investigationId]">#{{ x.investigationId }}</a>
+                          <a [routerLink]="[ri + '/investigations', x.investigationId]"
+                            >#{{ x.investigationId }}</a
+                          >
                           <a
                             class="small"
                             [routerLink]="dq + '/outcomes'"
@@ -296,7 +342,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                         <td>{{ x.queue }}</td>
                         <td>
                           @if (x.findingId) {
-                            <a [routerLink]="[ri + '/findings', x.findingId]">finding #{{ x.findingId }}</a>
+                            <a [routerLink]="[ri + '/findings', x.findingId]"
+                              >finding #{{ x.findingId }}</a
+                            >
                           } @else {
                             <span class="muted">not sent</span>
                           }
@@ -312,7 +360,10 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                         <td class="wrap-cell">
                           @if (x.reopenCondition) {
                             {{ x.reopenCondition }}
-                            <a class="small" [routerLink]="dq + '/revisit-check'" [queryParams]="{ prior: x.investigationId }"
+                            <a
+                              class="small"
+                              [routerLink]="dq + '/revisit-check'"
+                              [queryParams]="{ prior: x.investigationId }"
                               >check a revisit</a
                             >
                           } @else {
@@ -357,7 +408,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                     @for (x of c.uncertainty; track x.investigationId) {
                       <tr>
                         <td>
-                          <a [routerLink]="[ri + '/investigations', x.investigationId]">#{{ x.investigationId }}</a>
+                          <a [routerLink]="[ri + '/investigations', x.investigationId]"
+                            >#{{ x.investigationId }}</a
+                          >
                           <a
                             class="small"
                             [routerLink]="dq + '/outcomes'"
@@ -403,9 +456,16 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
               testId="dq-rep-refused"
             >
               @if (c.refusedRevisits.length) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Refused revisits table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Refused revisits table"
+                >
                   <table class="rk-table">
-                    <caption class="sr-only">Revisits refused (or that would be refused) this month</caption>
+                    <caption class="sr-only"
+                      >Revisits refused (or that would be refused) this month</caption
+                    >
                     <thead>
                       <tr>
                         <th scope="col">Admission</th>
@@ -419,7 +479,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                       @for (x of c.refusedRevisits; track x.admissionId) {
                         <tr>
                           <td>
-                            <a [routerLink]="[dq + '/admissions', x.admissionId]">Admission #{{ x.admissionId }}</a>
+                            <a [routerLink]="[dq + '/admissions', x.admissionId]"
+                              >Admission #{{ x.admissionId }}</a
+                            >
                           </td>
                           <td>
                             @if (x.priorInvestigationId) {
@@ -454,7 +516,13 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
               }
             </rk-section>
 
-            <rk-section title="Reopens" [count]="c.reopens.length" countNoun="reopen decisions" [flush]="true" testId="dq-rep-reopens">
+            <rk-section
+              title="Reopens"
+              [count]="c.reopens.length"
+              countNoun="reopen decisions"
+              [flush]="true"
+              testId="dq-rep-reopens"
+            >
               @if (c.reopens.length) {
                 <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Reopens table">
                   <table class="rk-table">
@@ -476,7 +544,9 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                               >#{{ x.priorInvestigationId }}</a
                             >
                           </td>
-                          <td><code>{{ x.correctionKey }}</code></td>
+                          <td
+                            ><code>{{ x.correctionKey }}</code></td
+                          >
                           <td><rk-chip size="sm" [state]="reopen(x.decision)" /></td>
                           <td>
                             @if (x.reopenedInvestigationId) {
@@ -508,9 +578,16 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
             </div>
             @if (c.preserved.freshHistory.length) {
               <h4 class="sub">Fresh history per instrument and family</h4>
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Fresh history table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Fresh history table"
+              >
                 <table class="rk-table" data-testid="dq-rep-fresh">
-                  <caption class="sr-only">Fresh history per instrument and family, in month buckets</caption>
+                  <caption class="sr-only"
+                    >Fresh history per instrument and family, in month buckets</caption
+                  >
                   <thead>
                     <tr>
                       <th scope="col">Instrument</th>
@@ -523,8 +600,12 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                   <tbody>
                     @for (f of c.preserved.freshHistory; track f.symbol + f.family) {
                       <tr>
-                        <td><a [routerLink]="ri + '/freshness'">{{ f.symbol }}</a></td>
-                        <td><code>{{ f.family }}</code></td>
+                        <td
+                          ><a [routerLink]="ri + '/freshness'">{{ f.symbol }}</a></td
+                        >
+                        <td
+                          ><code>{{ f.family }}</code></td
+                        >
                         <td class="num">{{ n(f.untouched) }}</td>
                         <td class="num">{{ n(f.developmentUsed) }}</td>
                         <td class="num">{{ n(f.spent) }}</td>
@@ -626,7 +707,9 @@ export class DiscoveryReportViewComponent {
     const r = this.report();
     const out: RkCrumb[] = [{ label: 'Monthly reports', route: DQ + '/reports' }];
     out.push({ kind: 'Month', label: this.month(), route: [DQ + '/reports/month', this.month()] });
-    out.push(r.stored ? { kind: 'Version', label: String(r.report.version) } : { label: 'month to date' });
+    out.push(
+      r.stored ? { kind: 'Version', label: String(r.report.version) } : { label: 'month to date' },
+    );
     return out;
   });
 
@@ -634,7 +717,10 @@ export class DiscoveryReportViewComponent {
     const r = this.report();
     const s = r.report;
     const out: RkFact[] = [
-      { label: 'Window (UTC)', value: `${utcStamp(s.periodStartUtc, false)} – ${utcStamp(s.periodEndUtc, false)}` },
+      {
+        label: 'Window (UTC)',
+        value: `${utcStamp(s.periodStartUtc, false)} – ${utcStamp(s.periodEndUtc, false)}`,
+      },
       { label: 'Policy', value: `v${s.policyVersion}` },
       { label: 'Mode', value: s.mode },
       { label: 'Generated', value: utcStamp(s.generatedAtUtc), aside: `by ${s.generatedBy}` },
@@ -659,13 +745,32 @@ export class DiscoveryReportViewComponent {
         label: 'Admissions',
         value: num(c.admissions, 0),
         unit: c.admissions === 1 ? 'handoff' : 'handoffs',
-        caption: c.noAdmissions || c.admissions === 0 ? 'zero is a valid outcome' : 'strategy handoffs admitted',
+        caption:
+          c.noAdmissions || c.admissions === 0
+            ? 'zero is a valid outcome'
+            : 'strategy handoffs admitted',
         tone: c.noAdmissions || c.admissions === 0 ? 'ok' : undefined,
       },
-      { label: 'Investigations ended', value: num(c.investigationsEnded, 0), caption: 'this month' },
-      { label: 'Ruled out', value: num(c.ruledOutCount, 0), caption: `of ${num(c.investigationsEnded, 0)} ended` },
-      { label: 'Uncertain', value: num(c.uncertainCount, 0), caption: `of ${num(c.investigationsEnded, 0)} ended` },
-      { label: 'Refused revisits', value: num(c.refusedRevisitCount, 0), caption: 'nothing spent on them' },
+      {
+        label: 'Investigations ended',
+        value: num(c.investigationsEnded, 0),
+        caption: 'this month',
+      },
+      {
+        label: 'Ruled out',
+        value: num(c.ruledOutCount, 0),
+        caption: `of ${num(c.investigationsEnded, 0)} ended`,
+      },
+      {
+        label: 'Uncertain',
+        value: num(c.uncertainCount, 0),
+        caption: `of ${num(c.investigationsEnded, 0)} ended`,
+      },
+      {
+        label: 'Refused revisits',
+        value: num(c.refusedRevisitCount, 0),
+        caption: 'nothing spent on them',
+      },
       {
         label: 'Findings recorded',
         value: num(c.preserved.findingsRecorded, 0),

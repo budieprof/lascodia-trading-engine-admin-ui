@@ -26,23 +26,32 @@ describe('PiObservationsPageComponent', () => {
   it("every number with the engine's unit (money in the scope currency, shares and changes as %), sentinel notes beside it; the as-of is the engine clock", async () => {
     s = setupPi(PiObservationsPageComponent);
     refuseAccounts(s);
-    s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/observations`)).flush(
-      ok([
-        piObservation({
-          numbers: { netLoss: -120.5, share: 0.25, ddChange: -0.1, flagged: 1, controlDrawdownPct: -1, mystery: 3 },
-          numberUnits: {
-            netLoss: 'accountCurrency',
-            share: 'share',
-            ddChange: 'fractionChange',
-            flagged: 'flag',
-            controlDrawdownPct: 'percent',
-            mystery: 'unspecified',
-          },
-          numberNotes: { controlDrawdownPct: '−1 = no control available' },
-          currency: 'EUR',
-        }),
-      ]),
-    );
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/observations`))
+      .flush(
+        ok([
+          piObservation({
+            numbers: {
+              netLoss: -120.5,
+              share: 0.25,
+              ddChange: -0.1,
+              flagged: 1,
+              controlDrawdownPct: -1,
+              mystery: 3,
+            },
+            numberUnits: {
+              netLoss: 'accountCurrency',
+              share: 'share',
+              ddChange: 'fractionChange',
+              flagged: 'flag',
+              controlDrawdownPct: 'percent',
+              mystery: 'unspecified',
+            },
+            numberNotes: { controlDrawdownPct: '−1 = no control available' },
+            currency: 'EUR',
+          }),
+        ]),
+      );
     await s.render();
     expect(s.q('pi-obs-page')!.textContent).toContain('as of 22 Dec 2026, 09:30 UTC');
     s.fixture.componentInstance.select(s.fixture.componentInstance.rows()[0]);
@@ -78,7 +87,9 @@ describe('PiObservationsPageComponent', () => {
     expect(s.q('pi-obs-fp-' + fp)!.textContent).toContain(fp);
     expect(s.q('pi-obs-rivals-' + fp)!.textContent).toContain('minimum lot rounding');
     const ev = s.q('pi-obs-evidence-' + fp)!;
-    expect(ev.querySelector('a')!.getAttribute('href')).toContain('/portfolio-intelligence/comparisons/91');
+    expect(ev.querySelector('a')!.getAttribute('href')).toContain(
+      '/portfolio-intelligence/comparisons/91',
+    );
     expect(ev.textContent).toContain('free text');
     (s.q('pi-obs-commission-' + fp) as HTMLButtonElement).click();
     await s.render();
@@ -141,12 +152,14 @@ describe('PiObservationsPageComponent', () => {
   it('engine 5381633de: a withheld commission link says "hidden from you"; none says "Not commissioned"', async () => {
     s = setupPi(PiObservationsPageComponent, { permissions: ['portfolio.read'] });
     refuseAccounts(s);
-    s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/observations`)).flush(
-      ok([
-        piObservation({ fingerprint: 'fp-a', commissionLink: 'withheld' }),
-        piObservation({ fingerprint: 'fp-b', commissionLink: 'none' }),
-      ]),
-    );
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/observations`))
+      .flush(
+        ok([
+          piObservation({ fingerprint: 'fp-a', commissionLink: 'withheld' }),
+          piObservation({ fingerprint: 'fp-b', commissionLink: 'none' }),
+        ]),
+      );
     await s.render();
     expect(s.q('pi-obs-withheld-fp-a')!.textContent).toContain('hidden from you');
     expect(s.q('pi-obs-no-commission-fp-b')!.textContent).toContain('Not commissioned');

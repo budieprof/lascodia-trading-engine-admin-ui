@@ -31,7 +31,13 @@ export interface HBarItem {
   template: `
     <div class="hb">
       @for (i of rows(); track i.label) {
-        <button type="button" class="row" [class.static]="!clickable()" (click)="clickable() && pick.emit(i.label)" [title]="i.hint ?? i.label + ': ' + i.value">
+        <button
+          type="button"
+          class="row"
+          [class.static]="!clickable()"
+          (click)="clickable() && pick.emit(i.label)"
+          [title]="i.hint ?? i.label + ': ' + i.value"
+        >
           <span class="lab">
             @if (i.key) {
               <i [style.background]="kc(i.key)"></i><span class="mono">{{ short(i.key) }}</span>
@@ -42,7 +48,12 @@ export interface HBarItem {
               <span>{{ i.label }}</span>
             }
           </span>
-          <span class="track"><b [style.width.%]="(i.value / max()) * 100" [style.background]="i.color ?? (i.key ? kc(i.key) : 'var(--accent)')"></b></span>
+          <span class="track"
+            ><b
+              [style.width.%]="(i.value / max()) * 100"
+              [style.background]="i.color ?? (i.key ? kc(i.key) : 'var(--accent)')"
+            ></b
+          ></span>
           <span class="v">{{ i.value }}</span>
         </button>
       } @empty {
@@ -187,9 +198,17 @@ interface TlRow {
         </button>
       }
       @for (r of rows(); track r.kind) {
-        <div class="rh"><i [style.background]="r.color"></i>{{ r.label }}<span>{{ r.total }}</span></div>
+        <div class="rh"
+          ><i [style.background]="r.color"></i>{{ r.label }}<span>{{ r.total }}</span></div
+        >
         @for (c of r.cells; track c.day) {
-          <div class="cell" [class.today]="c.day === today" [class.wk]="isWeekend(c.day)" [class.on]="c.day === selected()" tabindex="-1">
+          <div
+            class="cell"
+            [class.today]="c.day === today"
+            [class.wk]="isWeekend(c.day)"
+            [class.on]="c.day === selected()"
+            tabindex="-1"
+          >
             @for (e of c.events.slice(0, 6); track e.id) {
               <span class="dot" [class]="'dot ' + impact(e.impact)" [style.--dc]="r.color"></span>
             }
@@ -198,7 +217,9 @@ interface TlRow {
             }
             @if (c.events.length) {
               <span class="tip" role="tooltip">
-                <span class="tt">{{ c.day + 'T00:00:00Z' | date: 'EEE d MMM' : 'UTC' }} · {{ r.label }}</span>
+                <span class="tt"
+                  >{{ c.day + 'T00:00:00Z' | date: 'EEE d MMM' : 'UTC' }} · {{ r.label }}</span
+                >
                 @for (e of c.events.slice(0, 10); track e.id) {
                   <span class="tr">
                     <span class="tm">{{ e.scheduledAtUtc | date: 'HH:mm' : 'UTC' }}</span>
@@ -222,7 +243,9 @@ interface TlRow {
       <span><span class="dot high" style="--dc: var(--text-secondary)"></span>High</span>
       <span><span class="dot medium" style="--dc: var(--text-secondary)"></span>Medium</span>
       <span><span class="dot low" style="--dc: var(--text-secondary)"></span>Low</span>
-      <span class="faint">· UTC days · amber count = High events · click a day to filter the agenda</span>
+      <span class="faint"
+        >· UTC days · amber count = High events · click a day to filter the agenda</span
+      >
     </div>
   `,
   styles: [
@@ -445,7 +468,9 @@ export class NiTimelineComponent {
 
   readonly days = computed(() => {
     const t0 = Date.parse(this.start() + 'T00:00:00Z');
-    return Array.from({ length: this.span() }, (_, i) => new Date(t0 + i * 86_400_000).toISOString().slice(0, 10));
+    return Array.from({ length: this.span() }, (_, i) =>
+      new Date(t0 + i * 86_400_000).toISOString().slice(0, 10),
+    );
   });
 
   private readonly byDay = computed(() => {

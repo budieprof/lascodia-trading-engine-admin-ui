@@ -22,7 +22,12 @@ import {
   utcStamp,
   type RkKpi,
 } from '@shared/components/research-kit';
-import { LOADING, envelopeState, failureState, type PanelState } from '@features/research-studio/model/panel-state';
+import {
+  LOADING,
+  envelopeState,
+  failureState,
+  type PanelState,
+} from '@features/research-studio/model/panel-state';
 
 import { PiAccountPickerComponent } from '../../components/pi-account-picker/pi-account-picker.component';
 import { PiStateComponent } from '../../components/pi-state/pi-state.component';
@@ -194,7 +199,9 @@ const PAGE = 20;
                     </td>
                     <td>
                       @if (p.tradingAccountId) {
-                        <a [routerLink]="accountRoute(p.tradingAccountId)">Account #{{ p.tradingAccountId }}</a>
+                        <a [routerLink]="accountRoute(p.tradingAccountId)"
+                          >Account #{{ p.tradingAccountId }}</a
+                        >
                       } @else if (p.portfolioBacktestRunId) {
                         <a [routerLink]="backtestRoute(p.portfolioBacktestRunId)"
                           >Portfolio backtest #{{ p.portfolioBacktestRunId }}</a
@@ -208,7 +215,13 @@ const PAGE = 20;
                     </td>
                     <td class="ver">
                       v{{ p.version }}
-                      <rk-chip kind="fact" [label]="sha(p.hash)" [mono]="true" size="sm" [hint]="p.hash" />
+                      <rk-chip
+                        kind="fact"
+                        [label]="sha(p.hash)"
+                        [mono]="true"
+                        size="sm"
+                        [hint]="p.hash"
+                      />
                     </td>
                     <td class="num">{{ p.savedComparisons }} ({{ p.staleComparisons }} stale)</td>
                     <td>
@@ -225,8 +238,11 @@ const PAGE = 20;
                     </td>
                     <td>
                       @if (p.forkOfPolicyId) {
-                        <a [routerLink]="policyRoute(p.forkOfPolicyId)" [queryParams]="{ version: p.forkOfVersion }"
-                          >#{{ p.forkOfPolicyId }}{{ p.forkOfVersion ? ' v' + p.forkOfVersion : '' }}</a
+                        <a
+                          [routerLink]="policyRoute(p.forkOfPolicyId)"
+                          [queryParams]="{ version: p.forkOfVersion }"
+                          >#{{ p.forkOfPolicyId
+                          }}{{ p.forkOfVersion ? ' v' + p.forkOfVersion : '' }}</a
                         >
                       } @else {
                         <span class="muted">—</span>
@@ -240,14 +256,24 @@ const PAGE = 20;
           </div>
         }
         <div rkFooter class="pager" data-testid="pi-pols-pager" [hidden]="!rows().length">
-          <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() <= 1"
+            (click)="go(page() - 1)"
+          >
             Previous
           </button>
           <span class="small"
-            >Showing {{ firstShown() }}–{{ lastShown() }} of {{ total() }} policies · page {{ page() }} of
-            {{ pages() }}</span
+            >Showing {{ firstShown() }}–{{ lastShown() }} of {{ total() }} policies · page
+            {{ page() }} of {{ pages() }}</span
           >
-          <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() >= pages()"
+            (click)="go(page() + 1)"
+          >
             Next
           </button>
         </div>
@@ -310,9 +336,24 @@ export class PiPoliciesPageComponent implements OnInit {
         caption: 'matching the filters, every page',
         testId: 'pi-pols-total',
       },
-      { label: 'Drafts', value: num(totalIn(t, 'byStatus', 'Draft')), caption: of, testId: 'pi-pols-drafts' },
-      { label: 'Frozen', value: num(totalIn(t, 'byStatus', 'Frozen')), caption: of, testId: 'pi-pols-frozen' },
-      { label: 'Retired', value: num(totalIn(t, 'byStatus', 'Retired')), caption: of, testId: 'pi-pols-retired' },
+      {
+        label: 'Drafts',
+        value: num(totalIn(t, 'byStatus', 'Draft')),
+        caption: of,
+        testId: 'pi-pols-drafts',
+      },
+      {
+        label: 'Frozen',
+        value: num(totalIn(t, 'byStatus', 'Frozen')),
+        caption: of,
+        testId: 'pi-pols-frozen',
+      },
+      {
+        label: 'Retired',
+        value: num(totalIn(t, 'byStatus', 'Retired')),
+        caption: of,
+        testId: 'pi-pols-retired',
+      },
       {
         label: 'With stale comparisons',
         value: num(stale),
@@ -387,7 +428,9 @@ export class PiPoliciesPageComponent implements OnInit {
         next: (r) => {
           this.loading.set(false);
           this.readAt.set(new Date().toISOString());
-          this.state.set(envelopeState(r, 'The engine refused the policies.', (d) => !d?.data?.length));
+          this.state.set(
+            envelopeState(r, 'The engine refused the policies.', (d) => !d?.data?.length),
+          );
         },
         error: (e) => {
           this.loading.set(false);

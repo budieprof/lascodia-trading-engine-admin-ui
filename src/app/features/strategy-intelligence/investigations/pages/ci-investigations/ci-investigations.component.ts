@@ -8,7 +8,13 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink, convertToParamMap, type ParamMap } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  RouterLink,
+  convertToParamMap,
+  type ParamMap,
+} from '@angular/router';
 import { of } from 'rxjs';
 
 import type { PagedData } from '@core/api/api.types';
@@ -198,7 +204,11 @@ interface Row {
           <div class="ci-pad">
             <rk-state
               status="empty"
-              [title]="filtered() ? 'No investigation matches these filters' : 'No investigation visible to you'"
+              [title]="
+                filtered()
+                  ? 'No investigation matches these filters'
+                  : 'No investigation visible to you'
+              "
               [emptyText]="emptyText"
             >
               @if (canManage) {
@@ -225,12 +235,7 @@ interface Row {
         }
 
         @if (rows().length) {
-          <div
-            class="rk-table-wrap"
-            tabindex="0"
-            role="region"
-            aria-label="Investigations table"
-          >
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Investigations table">
             <table class="rk-table" data-testid="ci-l-table">
               <caption class="sr-only">
                 Cross-capability investigations, newest first · times in UTC · a row opens its
@@ -281,7 +286,10 @@ interface Row {
                         >{{ x.strategyName || '#' + x.strategyId }}</a
                       >
                       @if (x.strategyName) {
-                        <div class="sub">#{{ x.strategyId }}{{ x.strategySymbol ? ' · ' + x.strategySymbol : '' }}</div>
+                        <div class="sub"
+                          >#{{ x.strategyId
+                          }}{{ x.strategySymbol ? ' · ' + x.strategySymbol : '' }}</div
+                        >
                       }
                       <div class="sub">
                         <a
@@ -316,7 +324,9 @@ interface Row {
                     <td class="wrap">
                       @if (x.nextBudgetKey) {
                         <span>{{ r.budgetTitle ?? 'Selected candidate' }}</span>
-                        <div class="sub"><code>{{ x.nextBudgetKey }}</code></div>
+                        <div class="sub"
+                          ><code>{{ x.nextBudgetKey }}</code></div
+                        >
                       } @else {
                         <span class="muted">Nothing deserves the budget now</span>
                       }
@@ -330,7 +340,9 @@ interface Row {
                           [attr.aria-label]="'Prior investigation #' + x.priorInvestigationId"
                           >#{{ x.priorInvestigationId }}</a
                         >
-                        <div class="sub">{{ x.changedFromPrior ? 'conclusion changed' : 'same conclusion' }}</div>
+                        <div class="sub">{{
+                          x.changedFromPrior ? 'conclusion changed' : 'same conclusion'
+                        }}</div>
                       } @else {
                         <span class="muted">first</span>
                       }
@@ -469,10 +481,17 @@ export class CiInvestigationsPageComponent implements OnInit {
   });
   /** The engine's totals over the filtered set (null on an older engine: then only the total tile is shown). */
   readonly totals = computed<StrategyInvestigationTotals | null>(
-    () => (this.state().data as { totals?: StrategyInvestigationTotals | null } | null)?.totals ?? null,
+    () =>
+      (this.state().data as { totals?: StrategyInvestigationTotals | null } | null)?.totals ?? null,
   );
   readonly source = computed(() => {
-    const versions = [...new Set(this.rows().map((r) => r.x.investigatorVersion).filter(Boolean))];
+    const versions = [
+      ...new Set(
+        this.rows()
+          .map((r) => r.x.investigatorVersion)
+          .filter(Boolean),
+      ),
+    ];
     const base = this.totals() ? 'counted by the engine over every page' : 'total from the engine';
     return `${base}${versions.length ? ' · engine ' + versions.join(', ') : ''}`;
   });
@@ -595,8 +614,12 @@ export class CiInvestigationsPageComponent implements OnInit {
     this.appliedStrategy.set(sid);
     this.appliedResearch.set(positiveId(q.get('researchInvestigationId')));
     this.appliedComparison.set(positiveId(q.get('portfolioComparisonId')));
-    this.appliedCause.set(cause && (CROSS_CAUSES as readonly string[]).includes(cause) ? cause : null);
-    this.appliedState.set(state && (CROSS_STATES as readonly string[]).includes(state) ? state : null);
+    this.appliedCause.set(
+      cause && (CROSS_CAUSES as readonly string[]).includes(cause) ? cause : null,
+    );
+    this.appliedState.set(
+      state && (CROSS_STATES as readonly string[]).includes(state) ? state : null,
+    );
     this.appliedAsOf.set(asOf);
     this.page.set(page);
     this.size.set((SIZES as readonly number[]).includes(size) ? size : DEFAULT_SIZE);
@@ -637,7 +660,8 @@ export class CiInvestigationsPageComponent implements OnInit {
 
   private readParamsFrom(params: Record<string, string | number | null>): void {
     const m: Record<string, string> = {};
-    for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined) m[k] = String(v);
+    for (const [k, v] of Object.entries(params))
+      if (v !== null && v !== undefined) m[k] = String(v);
     this.readParams(convertToParamMap(m));
   }
 

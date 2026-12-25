@@ -39,7 +39,8 @@ export const QUEUE_SOURCE_HINTS: Readonly<Record<string, string>> = {
  */
 export function queueSourceLabel(source: string | number | null | undefined): string {
   if (source === null || source === undefined || source === '') return '—';
-  const key = typeof source === 'number' ? (QUEUE_SOURCE_BY_NUMBER[source] ?? String(source)) : source;
+  const key =
+    typeof source === 'number' ? (QUEUE_SOURCE_BY_NUMBER[source] ?? String(source)) : source;
   return QUEUE_SOURCE_LABELS[key] ?? key;
 }
 
@@ -66,7 +67,10 @@ const QUEUE_SOURCE_BY_NUMBER: Readonly<Record<number, string>> = {
  * Queue sources that measure something other than the strategy (a session, a claim) — the engine never uses them as
  * promotion evidence, so the console does not either.
  */
-export const NON_EVIDENCE_QUEUE_SOURCES: ReadonlySet<string> = new Set(['ParityReconcile', 'LabReproduction']);
+export const NON_EVIDENCE_QUEUE_SOURCES: ReadonlySet<string> = new Set([
+  'ParityReconcile',
+  'LabReproduction',
+]);
 
 /** Evidence invalidation (engine `BacktestRunDto.evidenceInvalidatedReason` / `…AtUtc`; optional — older builds omit it). */
 export interface EvidenceInvalidationFields {
@@ -90,7 +94,7 @@ export function evidenceInvalidation(
 
 /** The note shown beside an invalidated run. */
 export const EVIDENCE_INVALIDATED_NOTE =
-  'Excluded from evidence: the engine no longer uses this run for promotion gates, graduation or as a strategy\'s evidence. The row is kept for the record.';
+  "Excluded from evidence: the engine no longer uses this run for promotion gates, graduation or as a strategy's evidence. The row is kept for the record.";
 
 /** True when a run may stand as a strategy's evidence on a console view: not a parity / lab run, not invalidated. */
 export function isEvidenceRun(

@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PineLabelOutput, PineLineOutput, PineScriptOutputs } from '@shared/pine-chart/model/pine-outputs.types';
-import { PROVISIONAL_NOTE, detectRepaint, fadePineColor, markUnconfirmed, repaintText } from './realtime-truth';
+import type {
+  PineLabelOutput,
+  PineLineOutput,
+  PineScriptOutputs,
+} from '@shared/pine-chart/model/pine-outputs.types';
+import {
+  PROVISIONAL_NOTE,
+  detectRepaint,
+  fadePineColor,
+  markUnconfirmed,
+  repaintText,
+} from './realtime-truth';
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 9, 9, 0);
 
-function outputs(values: (number | null)[], over: Partial<PineScriptOutputs> = {}, first = 0): PineScriptOutputs {
+function outputs(
+  values: (number | null)[],
+  over: Partial<PineScriptOutputs> = {},
+  first = 0,
+): PineScriptOutputs {
   return {
     schemaVersion: 1,
     bars: { firstIndex: first, times: values.map((_, i) => T0 + (first + i) * H), timeframe: '60' },
@@ -50,7 +64,12 @@ function outputs(values: (number | null)[], over: Partial<PineScriptOutputs> = {
   };
 }
 
-function label(id: number, barIndex: number, createdBar: number, tooltip: string | null = null): PineLabelOutput {
+function label(
+  id: number,
+  barIndex: number,
+  createdBar: number,
+  tooltip: string | null = null,
+): PineLabelOutput {
   return {
     id,
     x: { value: barIndex, barIndex, time: T0 + barIndex * H },
@@ -144,7 +163,15 @@ describe('markUnconfirmed (PC-I9)', () => {
             ],
           },
         ],
-        backgrounds: [{ id: 7, offset: 0, display: ['all'], forceOverlay: false, colors: ['#00000020', '#00000020'] }],
+        backgrounds: [
+          {
+            id: 7,
+            offset: 0,
+            display: ['all'],
+            forceOverlay: false,
+            colors: ['#00000020', '#00000020'],
+          },
+        ],
       }),
       1,
     );
@@ -164,7 +191,9 @@ describe('detectRepaint (PC-I9)', () => {
   it('finds a plot whose value moved on a bar that was already closed', () => {
     const f = detectRepaint(outputs([1, 2, 3]), outputs([1, 2.5, 3.1, 4]), 2)!;
     expect(f).toEqual({ plotTitle: 'Fast', barTime: T0 + H, barIndex: 1, before: 2, after: 2.5 });
-    expect(repaintText(f, () => '01:00')).toBe('Repaints: Fast changed on a closed bar (01:00) from 2 to 2.5');
+    expect(repaintText(f, () => '01:00')).toBe(
+      'Repaints: Fast changed on a closed bar (01:00) from 2 to 2.5',
+    );
   });
 
   it('the forming bar moving is not a repaint, nor is a value equal within rounding', () => {

@@ -37,14 +37,7 @@ import {
 import { RiRailComponent, RiStaleComponent } from '../../components/ri-kit';
 import type { RiHint, RiProvenance } from '../../components/ri-kit';
 import { designChecks, designDocument } from '../../model/ri-design';
-import {
-  INTEL,
-  crumb,
-  related,
-  relatedRows,
-  riTrail,
-  type RiRelated,
-} from '../../model/ri-links';
+import { INTEL, crumb, related, relatedRows, riTrail, type RiRelated } from '../../model/ri-links';
 import { riState } from '../../model/ri-states';
 import { objectRows } from '../../model/ri-view-design';
 import { RiActivityService } from '../../services/ri-activity.service';
@@ -186,11 +179,14 @@ import type { ResearchDesign } from '../../types/ri-design.types';
             [flush]="checks().length > 0"
           >
             @if (checks().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Design checks table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Design checks table"
+              >
                 <table class="rk-table" data-testid="ri-dd-checks">
-                  <caption class="sr-only">
-                    Design checks, failed first
-                  </caption>
+                  <caption class="sr-only"> Design checks, failed first </caption>
                   <thead>
                     <tr>
                       <th scope="col">Check</th>
@@ -201,7 +197,9 @@ import type { ResearchDesign } from '../../types/ri-design.types';
                   <tbody>
                     @for (c of sortedChecks(); track c.key) {
                       <tr>
-                        <th scope="row"><code>{{ c.key }}</code></th>
+                        <th scope="row"
+                          ><code>{{ c.key }}</code></th
+                        >
                         <td>
                           <rk-chip
                             [tone]="c.passed ? 'ok' : 'bad'"
@@ -244,9 +242,7 @@ import type { ResearchDesign } from '../../types/ri-design.types';
                   @if (doc.rivals?.length) {
                     <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Rivals table">
                       <table class="rk-table" data-testid="ri-dd-rivals">
-                        <caption class="sr-only">
-                          Rival explanations
-                        </caption>
+                        <caption class="sr-only"> Rival explanations </caption>
                         <thead>
                           <tr>
                             <th scope="col">Explanation</th>
@@ -257,7 +253,9 @@ import type { ResearchDesign } from '../../types/ri-design.types';
                           @for (r of doc.rivals!; track $index) {
                             <tr>
                               <th scope="row" class="rk-wrap">{{ r.explanation ?? '—' }}</th>
-                              <td class="rk-wrap">{{ r.predictionIfMechanismAbsent ?? 'not stated' }}</td>
+                              <td class="rk-wrap">{{
+                                r.predictionIfMechanismAbsent ?? 'not stated'
+                              }}</td>
                             </tr>
                           }
                         </tbody>
@@ -278,11 +276,14 @@ import type { ResearchDesign } from '../../types/ri-design.types';
                     <rk-fact-grid [facts]="ruleFacts()" [columns]="2" />
                     @if (rule.outcomes?.length) {
                       <p class="k">Outcome → action</p>
-                      <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Outcome to action">
+                      <div
+                        class="rk-table-wrap"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Outcome to action"
+                      >
                         <table class="rk-table" data-testid="ri-dd-outcomes">
-                          <caption class="sr-only">
-                            What each outcome does
-                          </caption>
+                          <caption class="sr-only"> What each outcome does </caption>
                           <thead>
                             <tr>
                               <th scope="col">If</th>
@@ -304,7 +305,10 @@ import type { ResearchDesign } from '../../types/ri-design.types';
                     <p class="small muted">No decision rule in the document.</p>
                   }
                 </rk-section>
-                <rk-section title="Feasibility" hint="The Designer's feasibility answers, one per key.">
+                <rk-section
+                  title="Feasibility"
+                  hint="The Designer's feasibility answers, one per key."
+                >
                   @if (feasibility().length) {
                     <rk-fact-grid [facts]="feasibility()" [columns]="2" />
                   } @else {
@@ -368,7 +372,8 @@ export class RiDesignDetailPageComponent implements OnInit {
         label: 'Precedent hidden from you',
         hint: 'The precedent is sealed or private to you.',
       };
-    if (d.summary.precedentKey) return { tone: 'info', label: `Precedent: ${d.summary.precedentKey}` };
+    if (d.summary.precedentKey)
+      return { tone: 'info', label: `Precedent: ${d.summary.precedentKey}` };
     return {
       tone: 'neutral',
       label: 'No precedent',
@@ -380,7 +385,9 @@ export class RiDesignDetailPageComponent implements OnInit {
     const d = this.state().data;
     if (!d) return '';
     const scope = [d.symbol, d.timeframe].filter(Boolean).join(' ');
-    return [`Design record #${d.summary.id}`, scope || null, d.summary.key].filter(Boolean).join(' · ');
+    return [`Design record #${d.summary.id}`, scope || null, d.summary.key]
+      .filter(Boolean)
+      .join(' · ');
   });
 
   readonly trail = computed<RkCrumb[]>(() => {
@@ -388,7 +395,11 @@ export class RiDesignDetailPageComponent implements OnInit {
     if (!d) return [];
     const s = d.summary;
     return riTrail(
-      [crumb('programme', s.programmeId), crumb('question', s.questionId), crumb('investigation', s.investigationId)],
+      [
+        crumb('programme', s.programmeId),
+        crumb('question', s.questionId),
+        crumb('investigation', s.investigationId),
+      ],
       { kind: 'design', label: `#${s.id}` },
     );
   });
@@ -405,13 +416,20 @@ export class RiDesignDetailPageComponent implements OnInit {
     return [
       { label: 'Decision', value: d.decision, wide: true },
       { label: 'Current default', value: d.currentDefault },
-      { label: 'Smallest material difference', value: d.smallestMaterialDifference, empty: 'not stated' },
+      {
+        label: 'Smallest material difference',
+        value: d.smallestMaterialDifference,
+        empty: 'not stated',
+      },
       {
         label: 'Precedent',
         value: d.precedentHidden
           ? 'Hidden: the precedent is sealed or private to you.'
           : (s.precedentKey ?? doc?.precedent?.noPrecedentReason ?? null),
-        aside: !d.precedentHidden && d.precedentDescriptorId ? `descriptor #${d.precedentDescriptorId}` : undefined,
+        aside:
+          !d.precedentHidden && d.precedentDescriptorId
+            ? `descriptor #${d.precedentDescriptorId}`
+            : undefined,
         route:
           !d.precedentHidden && d.precedentDescriptorId
             ? [INTEL, 'descriptors', d.precedentDescriptorId]
@@ -470,7 +488,11 @@ export class RiDesignDetailPageComponent implements OnInit {
         caption: 'history it would spend (estimate)',
       },
       { label: 'Rivals', value: s.rivalCount, caption: 'competing explanations' },
-      { label: 'Distinct actions', value: s.distinctActions, caption: 'outcomes that change the action' },
+      {
+        label: 'Distinct actions',
+        value: s.distinctActions,
+        caption: 'outcomes that change the action',
+      },
       { label: 'Executed actions', value: s.executedActions, caption: 'so far' },
     ];
   });
@@ -479,9 +501,24 @@ export class RiDesignDetailPageComponent implements OnInit {
     const doc = this.doc();
     return [
       { label: 'Mechanism', value: doc?.mechanism, wide: true, empty: 'not stated' },
-      { label: 'Discriminating observation', value: doc?.discriminating?.observation, wide: true, empty: 'not stated' },
-      { label: 'Mechanism predicts', value: doc?.discriminating?.mechanismPrediction, wide: true, empty: 'not stated' },
-      { label: 'Falsified by', value: doc?.discriminating?.falsifier, wide: true, empty: 'not stated' },
+      {
+        label: 'Discriminating observation',
+        value: doc?.discriminating?.observation,
+        wide: true,
+        empty: 'not stated',
+      },
+      {
+        label: 'Mechanism predicts',
+        value: doc?.discriminating?.mechanismPrediction,
+        wide: true,
+        empty: 'not stated',
+      },
+      {
+        label: 'Falsified by',
+        value: doc?.discriminating?.falsifier,
+        wide: true,
+        empty: 'not stated',
+      },
       { label: 'Cheaper first', value: doc?.cost?.cheaperFirst, wide: true, empty: 'not stated' },
     ];
   });

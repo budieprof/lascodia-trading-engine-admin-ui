@@ -55,7 +55,13 @@ const PAGE = 1500;
 
 export interface SplitPanelsDeps {
   feed: {
-    getBars(symbol: string, resolution: TvResolution, from: number, to: number, count: number): Promise<{ bars: Bar[] }>;
+    getBars(
+      symbol: string,
+      resolution: TvResolution,
+      from: number,
+      to: number,
+      count: number,
+    ): Promise<{ bars: Bar[] }>;
     learnSession(symbol: string): Promise<unknown>;
     gridOf(symbol: string): BarGrid;
   };
@@ -138,7 +144,9 @@ export class SplitPanelsController {
     const land = (patch: Partial<ComparePanel>): void =>
       this.panels.update((list) =>
         list.map((p) =>
-          p.id === id && p.symbol === symbol && p.resolution === resolution ? { ...p, ...patch } : p,
+          p.id === id && p.symbol === symbol && p.resolution === resolution
+            ? { ...p, ...patch }
+            : p,
         ),
       );
     land({ load: { kind: 'loading' } });
@@ -171,12 +179,19 @@ export class SplitPanelsController {
     }
     const oldest = panel.bars[0].time;
     try {
-      const { bars } = await this.deps.feed.getBars(panel.symbol, panel.resolution, 0, oldest - 1, PAGE);
+      const { bars } = await this.deps.feed.getBars(
+        panel.symbol,
+        panel.resolution,
+        0,
+        oldest - 1,
+        PAGE,
+      );
       const older = bars.filter((b) => b.time < oldest);
       this.panels.update((list) =>
         list.map((p) => {
           // A panel switched meanwhile has bars of its own.
-          if (p.id !== id || p.symbol !== panel.symbol || p.resolution !== panel.resolution) return p;
+          if (p.id !== id || p.symbol !== panel.symbol || p.resolution !== panel.resolution)
+            return p;
           return older.length
             ? { ...p, bars: [...older, ...p.bars.filter((b) => b.time >= oldest)] }
             : { ...p, historyComplete: true };
@@ -197,7 +212,9 @@ export class SplitPanelsController {
     if (propagate) this.deps.linkSymbol(id, symbol.toUpperCase());
     this.panels.update((list) =>
       list.map((p) =>
-        p.id === id ? { ...p, symbol: symbol.toUpperCase(), bars: [], scripts: freshRuns(p.scripts) } : p,
+        p.id === id
+          ? { ...p, symbol: symbol.toUpperCase(), bars: [], scripts: freshRuns(p.scripts) }
+          : p,
       ),
     );
     void this.load(id);
@@ -208,7 +225,12 @@ export class SplitPanelsController {
     this.panels.update((list) =>
       list.map((p) =>
         p.id === id
-          ? { ...p, resolution: resolution as TvResolution, bars: [], scripts: freshRuns(p.scripts) }
+          ? {
+              ...p,
+              resolution: resolution as TvResolution,
+              bars: [],
+              scripts: freshRuns(p.scripts),
+            }
           : p,
       ),
     );
@@ -216,9 +238,15 @@ export class SplitPanelsController {
   }
 
   /** US03: one of a panel's own settings; '' follows the main chart again. */
-  setView<K extends keyof PanelView>(id: string, key: K, value: PanelView[K] | '' | undefined): void {
+  setView<K extends keyof PanelView>(
+    id: string,
+    key: K,
+    value: PanelView[K] | '' | undefined,
+  ): void {
     this.panels.update((list) =>
-      list.map((p) => (p.id === id ? { ...p, view: withView(p.view, key, value === '' ? undefined : value) } : p)),
+      list.map((p) =>
+        p.id === id ? { ...p, view: withView(p.view, key, value === '' ? undefined : value) } : p,
+      ),
     );
   }
 
@@ -270,7 +298,9 @@ export class SplitPanelsController {
       for (const code of codes) {
         if (code in have) continue;
         this.calendars.update((all) => ({ ...all, [code]: null }));
-        void this.deps.loadCalendar(code).then((cal) => this.calendars.update((all) => ({ ...all, [code]: cal })));
+        void this.deps
+          .loadCalendar(code)
+          .then((cal) => this.calendars.update((all) => ({ ...all, [code]: cal })));
       }
     });
   }

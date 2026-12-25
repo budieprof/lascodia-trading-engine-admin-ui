@@ -39,27 +39,31 @@ export class ChartScriptAlertsService {
   /** The alerts watching `symbol` (watchlist alerts included: their symbols change). */
   forSymbol(symbol: string): ChartScriptAlertDto[] {
     const s = symbol.toUpperCase();
-    return this._alerts().filter((a) => a.watchlistId !== null || a.symbols.some((x) => x.toUpperCase() === s));
+    return this._alerts().filter(
+      (a) => a.watchlistId !== null || a.symbols.some((x) => x.toUpperCase() === s),
+    );
   }
 
   refresh(): void {
     this.loading.set(true);
-    this.api.get<ResponseData<ChartScriptAlertDto[]>>('/scripting/alerts', { silent: true }).subscribe({
-      next: (res) => {
-        this.loading.set(false);
-        if (res?.status && res.data) {
-          this._alerts.set(res.data);
-          this._loaded.set(true);
-          this.error.set(null);
-        } else {
-          this.error.set(res?.message || 'Could not load the script alerts.');
-        }
-      },
-      error: () => {
-        this.loading.set(false);
-        this.error.set('Could not load the script alerts.');
-      },
-    });
+    this.api
+      .get<ResponseData<ChartScriptAlertDto[]>>('/scripting/alerts', { silent: true })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          if (res?.status && res.data) {
+            this._alerts.set(res.data);
+            this._loaded.set(true);
+            this.error.set(null);
+          } else {
+            this.error.set(res?.message || 'Could not load the script alerts.');
+          }
+        },
+        error: () => {
+          this.loading.set(false);
+          this.error.set('Could not load the script alerts.');
+        },
+      });
   }
 
   ensureLoaded(): void {
@@ -84,13 +88,21 @@ export class ChartScriptAlertsService {
 
   pause(id: number): Observable<ResponseData<ChartScriptAlertDto>> {
     return this.api
-      .post<ResponseData<ChartScriptAlertDto>>(`/scripting/alerts/${id}/pause`, {}, { silent: true })
+      .post<ResponseData<ChartScriptAlertDto>>(
+        `/scripting/alerts/${id}/pause`,
+        {},
+        { silent: true },
+      )
       .pipe(tap((res) => this.upsert(res)));
   }
 
   resume(id: number): Observable<ResponseData<ChartScriptAlertDto>> {
     return this.api
-      .post<ResponseData<ChartScriptAlertDto>>(`/scripting/alerts/${id}/resume`, {}, { silent: true })
+      .post<ResponseData<ChartScriptAlertDto>>(
+        `/scripting/alerts/${id}/resume`,
+        {},
+        { silent: true },
+      )
       .pipe(tap((res) => this.upsert(res)));
   }
 

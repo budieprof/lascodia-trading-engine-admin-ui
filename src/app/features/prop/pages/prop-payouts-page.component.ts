@@ -168,8 +168,7 @@ interface PrepareDraft {
                         <td>
                           <a [routerLink]="['/prop/enrollments', p.enrollmentId]">{{
                             p.traderName
-                          }}</a
-                          ><span class="sub">{{ p.accountLabel }}</span>
+                          }}</a><span class="sub">{{ p.accountLabel }}</span>
                         </td>
                         <td class="small">
                           {{ when(p.periodStartUtc) }} – {{ when(p.periodEndUtc) }}

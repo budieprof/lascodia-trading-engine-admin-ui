@@ -8,7 +8,9 @@ import { permissionsForLegacyRoles } from './legacy-role-permissions';
 
 function make() {
   const notify = { warning: vi.fn() };
-  const injector = Injector.create({ providers: [{ provide: NotificationService, useValue: notify }] });
+  const injector = Injector.create({
+    providers: [{ provide: NotificationService, useValue: notify }],
+  });
   const idle = runInInjectionContext(injector, () => new IdleTimeoutService());
   return { idle, notify };
 }
@@ -90,8 +92,13 @@ describe('permissionsForLegacyRoles', () => {
   });
 
   it('gives the EA role only its ingest and read keys', () => {
-    expect(permissionsForLegacyRoles(['EA'])).toEqual(
-      ['access.eaingest', 'access.viewer', 'marketdata.ingest', 'marketdata.read', 'orders.ingest', 'orders.read'],
-    );
+    expect(permissionsForLegacyRoles(['EA'])).toEqual([
+      'access.eaingest',
+      'access.viewer',
+      'marketdata.ingest',
+      'marketdata.read',
+      'orders.ingest',
+      'orders.read',
+    ]);
   });
 });

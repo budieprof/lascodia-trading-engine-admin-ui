@@ -35,5 +35,7 @@ export interface MdCmeFixture {
 }
 
 export function loadCmeFixture(): MdCmeFixture {
-  return JSON.parse(readFileSync(join(__dirname, 'md-cme-6e-fixture.json'), 'utf8')) as MdCmeFixture;
+  return JSON.parse(
+    readFileSync(join(__dirname, 'md-cme-6e-fixture.json'), 'utf8'),
+  ) as MdCmeFixture;
 }

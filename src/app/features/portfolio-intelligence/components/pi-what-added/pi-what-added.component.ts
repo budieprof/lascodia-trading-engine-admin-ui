@@ -16,7 +16,12 @@ import type { PagedData, ResponseData, TradingAccountDto } from '@core/api/api.t
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
-import { RkChipComponent, verdictState, type RkState, type RkTone } from '@shared/components/research-kit';
+import {
+  RkChipComponent,
+  verdictState,
+  type RkState,
+  type RkTone,
+} from '@shared/components/research-kit';
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
@@ -293,7 +298,9 @@ let nextId = 0;
             }
             <app-rs-panel-state
               [state]="panel()"
-              [emptyText]="status() ? 'No comparison of this with that status.' : 'No comparison of this yet.'"
+              [emptyText]="
+                status() ? 'No comparison of this with that status.' : 'No comparison of this yet.'
+              "
               (retry)="load()"
             />
             @if (rows().length) {
@@ -340,7 +347,9 @@ let nextId = 0;
                           @if (verdictOf(c); as v) {
                             <rk-chip [state]="v" size="sm" />
                           } @else {
-                            <span class="muted small">{{ isTerminal(c.status) ? 'no decision' : 'pending' }}</span>
+                            <span class="muted small">{{
+                              isTerminal(c.status) ? 'no decision' : 'pending'
+                            }}</span>
                           }
                         </td>
                         <td>
@@ -350,7 +359,10 @@ let nextId = 0;
                               tone="warn"
                               label="Stale"
                               size="sm"
-                              [hint]="c.invalidationReason ?? 'a later policy revision changed a stage this result ran on'"
+                              [hint]="
+                                c.invalidationReason ??
+                                'a later policy revision changed a stage this result ran on'
+                              "
                             />
                           }
                         </td>
@@ -668,17 +680,17 @@ export class PiWhatAddedComponent implements OnInit {
         itemCountPerPage: PAGE_SIZE,
       })
       .subscribe({
-      next: (r) => {
-        this.state.set(
-          piEnvelope(r, 'The engine refused the comparison list.', (d) => !d?.data?.length),
-        );
-        this.schedule();
-      },
-      error: (e) => {
-        this.state.set(piFailure(e, 'Could not load comparisons.'));
-        this.schedule();
-      },
-    });
+        next: (r) => {
+          this.state.set(
+            piEnvelope(r, 'The engine refused the comparison list.', (d) => !d?.data?.length),
+          );
+          this.schedule();
+        },
+        error: (e) => {
+          this.state.set(piFailure(e, 'Could not load comparisons.'));
+          this.schedule();
+        },
+      });
   }
 
   setStatus(v: string): void {

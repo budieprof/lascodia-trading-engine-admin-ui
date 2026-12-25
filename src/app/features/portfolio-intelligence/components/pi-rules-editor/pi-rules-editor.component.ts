@@ -134,7 +134,9 @@ export interface RulesNotice {
             />
           </label>
           <label class="col">
-            Max daily loss amount{{ current().currency ? ' (' + current().currency + ')' : ' (account currency)' }}
+            Max daily loss amount{{
+              current().currency ? ' (' + current().currency + ')' : ' (account currency)'
+            }}
             <input
               class="input"
               type="number"

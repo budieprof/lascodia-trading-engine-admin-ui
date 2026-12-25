@@ -16,7 +16,10 @@ export function sideOf(direction: unknown): TicketDirection {
 }
 
 /** order id / signal id → the OCO pair it is a leg of (open pairs only). */
-export function ocoIndex(groups: readonly OcoGroup[]): { orders: Map<number, number>; signals: Map<number, number> } {
+export function ocoIndex(groups: readonly OcoGroup[]): {
+  orders: Map<number, number>;
+  signals: Map<number, number>;
+} {
   const orders = new Map<number, number>();
   const signals = new Map<number, number>();
   for (const g of groups)
@@ -27,7 +30,10 @@ export function ocoIndex(groups: readonly OcoGroup[]): { orders: Map<number, num
   return { orders, signals };
 }
 
-export function ladderOrdersFrom(strip: AccountStrip | null, groups: readonly OcoGroup[]): LadderOrder[] {
+export function ladderOrdersFrom(
+  strip: AccountStrip | null,
+  groups: readonly OcoGroup[],
+): LadderOrder[] {
   if (!strip) return [];
   const oco = ocoIndex(groups);
   const out: LadderOrder[] = [];
@@ -45,12 +51,20 @@ export function ladderOrdersFrom(strip: AccountStrip | null, groups: readonly Oc
       takeProfit: o.takeProfit,
       kind: o.executionType,
       status: o.status,
-      ocoGroupId: oco.orders.get(o.id) ?? (o.tradeSignalId !== null ? (oco.signals.get(o.tradeSignalId) ?? null) : null),
+      ocoGroupId:
+        oco.orders.get(o.id) ??
+        (o.tradeSignalId !== null ? (oco.signals.get(o.tradeSignalId) ?? null) : null),
     });
   }
   // A manual signal the EA has not placed yet still works (it becomes an order at its entry): show it, marked.
   for (const s of strip.signalsOnSymbol) {
-    if (!s.isManual || !WORKING_SIGNAL.has(s.status) || signalsWithOrder.has(s.id) || !(s.entryPrice > 0)) continue;
+    if (
+      !s.isManual ||
+      !WORKING_SIGNAL.has(s.status) ||
+      signalsWithOrder.has(s.id) ||
+      !(s.entryPrice > 0)
+    )
+      continue;
     out.push({
       id: s.id,
       isSignal: true,
@@ -104,7 +118,14 @@ export function fxSessionStart(nowMs: number): number {
   }).formatToParts(new Date(nowMs));
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   // New York wall-clock now, as if it were UTC; its distance from the real instant is the zone offset.
-  const wallAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  const wallAsUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+  );
   const offset = wallAsUtc - Math.floor(nowMs / 1000) * 1000;
   let startWall = Date.UTC(get('year'), get('month') - 1, get('day'), 17, 0, 0);
   if (get('hour') < 17) startWall -= 24 * 3600_000;
