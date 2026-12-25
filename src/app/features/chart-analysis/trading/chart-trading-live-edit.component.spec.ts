@@ -448,7 +448,7 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.applyButton().disabled).toBe(true);
     });
 
-    const closeFlow = (afterLots: number | null) => {
+    const closeFlow = (ackResult: string | null) => {
       t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
       t.http
         .expectOne(`${BASE}/position/501/change-preview`)
@@ -471,37 +471,41 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       const close = t.http.expectOne(`${BASE}/position/501/close`);
       expect(close.request.body).toMatchObject({ closeLots: 0.2, brokerRouteOnly: true });
       const cid = (close.request.body as { correlationId: string }).correlationId;
-      close.flush(ok('Queued'));
+      close.flush(ok('Closed'));
       t.fixture.detectChanges();
       vi.advanceTimersByTime(1600);
       t.http
         .expectOne(`${BASE}/position/command-status?correlationId=${cid}`)
-        .flush(ok({ acknowledged: true, succeeded: true, result: null }));
+        .flush(ok({ acknowledged: true, succeeded: true, result: ackResult }));
       t.fixture.detectChanges();
-      // Not declared done until the engine's position agrees.
-      expect(t.byId('live-edit-records')!.textContent).toContain('checking the position');
-      t.http
-        .expectOne(`${BASE}/position/501`)
-        .flush(
-          afterLots === null
-            ? { status: false, responseCode: '-14', message: 'Not found', data: null }
-            : ok({ id: 501, openLots: afterLots, status: 'Open' }),
-        );
-      t.fixture.detectChanges();
+      // H1: judged from the broker data in the acknowledgement; the engine's position row is never re-read as proof.
+      t.http.expectNone(`${BASE}/position/501`);
       return t.byId('live-edit-records')!.textContent!;
     };
 
-    it('shows what a partial close leaves and reconciles it with the engine before declaring it done', () => {
-      const text = closeFlow(0.3);
+    it('confirms a partial close only from the broker volume in the EA acknowledgement', () => {
+      const text = closeFlow('close: position reduced to 0.3000 lots');
       expect(text).toContain('Close 0.2');
       expect(text).toContain('Confirmed by the EA');
-      expect(text).toContain('remain open');
+      expect(text).toContain('The broker reports 0.3');
     });
 
     it('says when the broker closed only part of it', () => {
-      const text = closeFlow(0.4);
+      const text = closeFlow('close: position reduced to 0.4000 lots');
       expect(text).toContain('Partly done');
-      expect(text).toContain('remain open');
+      expect(text).toContain('The broker reports 0.4');
+    });
+
+    it('calls a position the broker reports gone after a PARTIAL close unexpected', () => {
+      const text = closeFlow('close: position closed');
+      expect(text).toContain('Outcome unknown');
+      expect(text).toContain('only 0.2 of 0.5');
+    });
+
+    it("words a volume-less confirmation as the engine's record, not a broker fact", () => {
+      const text = closeFlow('close: broker confirmed');
+      expect(text).toContain('did not report the remaining volume');
+      expect(text).toContain("The engine's record shows");
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {

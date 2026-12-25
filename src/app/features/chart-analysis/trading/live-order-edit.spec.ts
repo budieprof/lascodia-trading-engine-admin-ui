@@ -9,7 +9,7 @@ import {
   onTick,
   orderLevelRisk,
   positionRisk,
-  reconcileClose,
+  closeOutcomeFromAck,
   snapToTick,
   staleReason,
   visibleRecords,
@@ -254,13 +254,38 @@ describe('live order editing: acknowledgement (P1-E)', () => {
   });
 });
 
-describe('live order editing: partial exits (P1-E / C21)', () => {
-  it('reconciles a confirmed close with the position the engine holds', () => {
-    expect(reconcileClose(0.5, 0.2, 0.3, 0.01)).toEqual({ kind: 'closed', remaining: 0.3 });
-    expect(reconcileClose(0.5, 0.5, null, 0.01)).toEqual({ kind: 'closed', remaining: 0 });
-    const partial = reconcileClose(0.5, 0.2, 0.4, 0.01);
-    expect(partial.kind).toBe('partial');
-    expect(partial.kind === 'partial' && partial.closed).toBeCloseTo(0.1, 9);
-    expect(reconcileClose(0.5, 0.2, 0.5, 0.01)).toEqual({ kind: 'unchanged', remaining: 0.5 });
+describe('live order editing: partial exits (P1-E / C21, H1)', () => {
+  const judge = (result: string | null, before = 0.5, lots = 0.2) =>
+    closeOutcomeFromAck(result, before, lots, 0.01);
+
+  it('judges a confirmed close from the broker volume in the EA acknowledgement', () => {
+    expect(judge('close: position reduced to 0.3000 lots')).toEqual({
+      kind: 'asAsked',
+      brokerRemaining: 0.3,
+    });
+    expect(judge('close: position reduced to 0.4000 lots')).toEqual({
+      kind: 'partial',
+      brokerRemaining: 0.4,
+    });
+    expect(judge('close: position reduced to 0.1000 lots').kind).toBe('unexpected');
+    expect(judge('close: broker confirmed (partial fill)')).toEqual({
+      kind: 'partial',
+      brokerRemaining: null,
+    });
+  });
+
+  it('never calls a partial close "closed" when the broker reports the position gone', () => {
+    const r = judge('close: position closed');
+    expect(r.kind).toBe('unexpected');
+    expect(r.kind === 'unexpected' && r.detail).toContain('only 0.2 of 0.5');
+    expect(judge('close: position closed', 0.5, 0.5)).toEqual({
+      kind: 'asAsked',
+      brokerRemaining: 0,
+    });
+  });
+
+  it('has nothing to check a volume-less confirmation against', () => {
+    expect(judge('close: broker confirmed')).toEqual({ kind: 'unreported' });
+    expect(judge(null)).toEqual({ kind: 'unreported' });
   });
 });

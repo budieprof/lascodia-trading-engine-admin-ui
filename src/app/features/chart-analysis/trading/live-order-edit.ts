@@ -351,7 +351,7 @@ export function orderLevelRisk(
 export type EditState =
   | 'sending'
   | 'waiting'
-  | 'reconciling'
+  | 'unverified'
   | 'confirmed'
   | 'partial'
   | 'refused'
@@ -377,10 +377,10 @@ export function editStateText(state: EditState): string {
       return 'Sending to the engine…';
     case 'waiting':
       return 'Accepted by the engine · waiting for the EA';
-    case 'reconciling':
-      return 'Confirmed by the EA · checking the position with the engine…';
     case 'confirmed':
       return 'Confirmed by the EA';
+    case 'unverified':
+      return 'Accepted by the broker · it did not report the remaining volume; check the position';
     case 'partial':
       return 'Partly done · the rest stays open; the chart shows what the broker holds';
     case 'refused':
@@ -406,27 +406,55 @@ export function visibleRecords(records: readonly EditRecord[], now: number): Edi
 export const MULTIPLE_TARGETS_UNAVAILABLE =
   'More than one take-profit per position is not available: the engine has no route for target levels (modify-sl-tp takes one take-profit).';
 
-/** How a confirmed close compares with what the engine now holds. */
-export type CloseReconciliation =
-  | { kind: 'closed'; remaining: number }
-  | { kind: 'partial'; closed: number; remaining: number }
-  | { kind: 'unchanged'; remaining: number };
+/**
+ * What the broker reported about a confirmed close, read from the EA's acknowledgement (`command-status` `result`). The
+ * EA writes "close: position closed", "close: position reduced to 0.3000 lots", "close: broker confirmed (partial
+ * fill)" or "close: broker confirmed". The engine's own position row is NOT evidence: `position/{id}/close` lowers its
+ * OpenLots when the close is SENT, before the EA acts.
+ */
+export type CloseOutcome =
+  /** The broker's remaining volume matches what was asked (null remaining = it reports the position closed). */
+  | { kind: 'asAsked'; brokerRemaining: number }
+  /** The broker closed less than asked (remaining null = it did not say how much). */
+  | { kind: 'partial'; brokerRemaining: number | null }
+  /** The broker's report does not fit the request. */
+  | { kind: 'unexpected'; detail: string }
+  /** The EA confirmed without a volume: nothing broker-side to check it against. */
+  | { kind: 'unreported' };
 
 /**
- * Reconciles a close the EA confirmed with the position re-read from the engine: the expected remainder (the whole
- * close, or `before − lots`), part of it (the broker closed less), or nothing. `after` null = the position is no longer
- * open (fully closed). `step` is the quantity tolerance (half a lot step).
+ * Judges a close the EA confirmed from the broker data in its acknowledgement. `before` is the open quantity the
+ * dialog showed (the engine's record before sending), `lots` what was asked, `step` the lot step (half of it is the
+ * tolerance). A position the broker reports closed after a PARTIAL close is unexpected, never "closed".
  */
-export function reconcileClose(
+export function closeOutcomeFromAck(
+  result: string | null | undefined,
   before: number,
   lots: number,
-  after: number | null,
   step: number,
-): CloseReconciliation {
+): CloseOutcome {
   const tol = Math.max(step / 2, 1e-9);
-  const remaining = after ?? 0;
   const expected = Math.max(0, before - lots);
-  if (remaining <= expected + tol) return { kind: 'closed', remaining };
-  if (remaining < before - tol) return { kind: 'partial', closed: before - remaining, remaining };
-  return { kind: 'unchanged', remaining };
+  const text = (result ?? '').toLowerCase();
+  const reduced = /position reduced to ([0-9]+(?:\.[0-9]+)?) lots/.exec(text);
+  if (reduced) {
+    const remaining = Number(reduced[1]);
+    if (Math.abs(remaining - expected) <= tol)
+      return { kind: 'asAsked', brokerRemaining: remaining };
+    if (remaining > expected + tol && remaining < before + tol)
+      return { kind: 'partial', brokerRemaining: remaining };
+    return {
+      kind: 'unexpected',
+      detail: `The broker reports ${remaining} lots open; ${expected} were expected after the close.`,
+    };
+  }
+  if (text.includes('position closed')) {
+    if (expected <= tol) return { kind: 'asAsked', brokerRemaining: 0 };
+    return {
+      kind: 'unexpected',
+      detail: `The broker reports the position closed, but only ${lots} of ${before} lots were asked to close.`,
+    };
+  }
+  if (text.includes('partial fill')) return { kind: 'partial', brokerRemaining: null };
+  return { kind: 'unreported' };
 }

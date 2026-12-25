@@ -73,7 +73,7 @@ import {
   orderLevelRisk,
   positionKey,
   positionRisk,
-  reconcileClose,
+  closeOutcomeFromAck,
   MULTIPLE_TARGETS_UNAVAILABLE,
   scopeKey,
   snapToTick,
@@ -2270,7 +2270,7 @@ export class ChartTradingComponent {
     this.closeExpectations.delete(p.correlationId);
     if (applied && expectation && this.liveEditing()) {
       // C21: the EA's "done" is not declared until the engine's position agrees with it.
-      this.reconcileClose(p, expectation);
+      this.reconcileClose(p, expectation, result);
       return;
     }
     this.recordEdit(p.correlationId, applied ? 'confirmed' : 'refused', applied ? null : result);
@@ -2285,59 +2285,57 @@ export class ChartTradingComponent {
     this.changed.emit();
   }
 
-  /** C21: re-reads the position after a confirmed close and says how much of it the broker really closed. */
+  /**
+   * C21 / H1: a close the EA confirmed, judged from the broker data in its acknowledgement — never from the engine's
+   * position row, which `position/{id}/close` lowered when the close was sent.
+   */
   private reconcileClose(
     p: PendingChange,
     e: { positionId: number; before: number; lots: number },
+    result: string | null,
   ): void {
-    this.recordEdit(p.correlationId, 'reconciling');
     const step = this.facts()?.quantityStep ?? 0.01;
-    const finish = (after: number | null) => {
-      const r = reconcileClose(e.before, e.lots, after, step);
-      if (r.kind === 'closed') {
-        this.recordEdit(p.correlationId, 'confirmed', `${this.qtyText(r.remaining)} remain open`);
-        this.notify.success(`${p.label}: confirmed by the EA and the engine.`);
-      } else if (r.kind === 'partial') {
+    const r = closeOutcomeFromAck(result, e.before, e.lots, step);
+    switch (r.kind) {
+      case 'asAsked':
+        this.recordEdit(
+          p.correlationId,
+          'confirmed',
+          r.brokerRemaining === 0
+            ? 'The broker reports the position closed.'
+            : `The broker reports ${this.qtyText(r.brokerRemaining)} still open.`,
+        );
+        this.notify.success(`${p.label}: confirmed by the broker.`);
+        break;
+      case 'partial':
         this.recordEdit(
           p.correlationId,
           'partial',
-          `Closed ${this.qtyText(r.closed)} of ${this.qtyText(e.lots)} asked; ${this.qtyText(r.remaining)} remain open.`,
+          r.brokerRemaining === null
+            ? 'The broker filled the close only in part and did not say how much. Check the position.'
+            : `The broker reports ${this.qtyText(r.brokerRemaining)} still open; ${this.qtyText(Math.max(0, e.before - e.lots))} were expected.`,
         );
         this.notify.warning(
-          `Only part of the close went through: ${this.qtyText(r.remaining)} remain open.`,
+          'Only part of the close went through at the broker. Check the position.',
         );
-      } else {
+        break;
+      case 'unexpected':
         this.recordEdit(
           p.correlationId,
           'unknown',
-          `The EA reported it done, but the engine still holds ${this.qtyText(r.remaining)}. Check the position before closing again.`,
+          `${r.detail} Check the position before closing again.`,
         );
-      }
-      this.changed.emit();
-    };
-    this.trading
-      .position(e.positionId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          if (!res?.status || !res.data) {
-            // -14: the position is no longer there (closed in full).
-            if (res?.responseCode === '-14') finish(null);
-            else finish(e.before);
-            return;
-          }
-          const open = String(res.data.status) === 'Open' ? res.data.openLots : null;
-          finish(open);
-        },
-        error: () => {
-          this.recordEdit(
-            p.correlationId,
-            'unknown',
-            'The EA reported it done, but the engine could not be asked. Check the position before closing again.',
-          );
-          this.changed.emit();
-        },
-      });
+        this.notify.warning(`${r.detail} Check the position.`);
+        break;
+      case 'unreported':
+        this.recordEdit(
+          p.correlationId,
+          'unverified',
+          `The engine's record shows ${this.qtyText(Math.max(0, e.before - e.lots))} open; the broker did not confirm the remaining volume.`,
+        );
+        break;
+    }
+    this.changed.emit();
   }
 
   onSubmitted(result: ManualTradeResult): void {
