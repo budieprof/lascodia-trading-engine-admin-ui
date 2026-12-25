@@ -11,6 +11,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -95,6 +97,25 @@ import { ChartPrefsService } from '../workspace/chart-prefs.service';
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
 import { askName, confirmDelete } from '../dialog/chart-dialogs';
 import { appStorage } from '@core/storage/app-storage';
+import {
+  DETAIL_SECTIONS,
+  hiddenSelection,
+  loadCollapsed,
+  loadDensity,
+  otherDensity,
+  pickAnchor,
+  saveCollapsed,
+  saveDensity,
+  scrollToReveal,
+  scrollTopFor,
+  toggleCollapsed,
+  viewKeyOf,
+  watchlistScrollMemory,
+  type DetailSectionKey,
+  type RowBox,
+  type RowDensity,
+  type ScrollAnchor,
+} from './watchlist-view-prefs';
 
 const QUOTE_REFRESH_MS = 30_000;
 /** Calendar, news pressure and positions change slowly; one read per this period while their column shows. */
@@ -104,6 +125,9 @@ const HOTLIST_REFRESH_MS = 60_000;
 const CLOCK_MS = 15_000;
 const UNDO_MS = 8_000;
 const SPLIT_KEY = 'lascodia.chart.watchlist.split';
+/** The sticky column header's height in px: a row under it is not "in view". */
+const STICKY_HEADER_PX = 26;
+let panelSeq = 0;
 
 export interface WatchHeadline {
   title: string;
@@ -165,6 +189,8 @@ function lastUpdateLabel(utc: string): string | null {
     tabindex: '0',
     '(keydown)': 'onKeydown($event)',
     '(document:click)': 'closeMenus()',
+    '[class.wl-compact]': "density() === 'compact'",
+    '[attr.data-density]': 'density()',
   },
   templateUrl: './watchlist-panel.component.html',
   styleUrl: './watchlist-panel.component.scss',
@@ -183,6 +209,7 @@ export class WatchlistPanelComponent {
   private readonly dialogs = inject(ScriptDialogService);
   /** UD08: the engine's session state for the symbol in the details block (not the FX quote's flag). */
   private readonly marketSessions = inject(MarketSessionService);
+  private readonly injector = inject(Injector);
 
   readonly pairs = input<CurrencyPairDto[]>([]);
   readonly current = input.required<string>();
@@ -244,6 +271,13 @@ export class WatchlistPanelComponent {
   readonly alertFor = signal<{ symbol: string; digits: number; last: number } | null>(null);
   /** Ticks for countdowns and sessions; paused while the tab is hidden. */
   readonly now = signal(Date.now());
+  /** C12: row density, per person (appStorage). Layout only. */
+  readonly density = signal<RowDensity>(loadDensity(appStorage));
+  /** C12: which details sections are collapsed, per person (appStorage). A collapsed section is not rendered. */
+  readonly collapsedDetails = signal(loadCollapsed(appStorage));
+  readonly detailSections = DETAIL_SECTIONS;
+  /** Unique per panel, for the disclosure buttons' `aria-controls`. */
+  private readonly idPrefix = `wl${++panelSeq}`;
 
   private readonly events = signal<CalendarEventLite[]>([]);
   private readonly newsScores = signal<ReadonlyMap<string, number> | null>(null);
@@ -252,6 +286,10 @@ export class WatchlistPanelComponent {
 
   private readonly addInput = viewChild<ElementRef<HTMLInputElement>>('addInput');
   private readonly alertDialog = viewChild<ElementRef<HTMLDialogElement>>('alertDialog');
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body');
+  /** The view whose saved scroll offset has been put back (scroll events before that are layout, not the person). */
+  private restoredFor: string | null = null;
+  private lastCurrent: string | null = null;
   private lastBids: Record<string, number> = {};
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
   private quoteSeq = 0;
@@ -383,6 +421,24 @@ export class WatchlistPanelComponent {
     if (v.kind === 'flag') return `Flagged · ${v.flag}`;
     if (v.kind === 'hotlist') return HOTLISTS.find((h) => h.kind === v.hot)?.label ?? 'Hotlist';
     return this.list()?.name ?? 'Watchlist';
+  });
+
+  /** Which list is on screen, for the scroll memory. */
+  readonly viewKey = computed(() => viewKeyOf(this.view(), this.list()?.id));
+
+  /** Per collapsed section, the selected symbol it hides (shown in words on its header). */
+  readonly hiddenSelected = computed(() => {
+    const cur = this.current().toUpperCase();
+    const out = new Map<string, string>();
+    for (const s of this.sections()) {
+      const hit = hiddenSelection(
+        s.collapsed,
+        s.rows.map((r) => r.symbol),
+        cur,
+      );
+      if (hit) out.set(s.id, hit);
+    }
+    return out;
   });
 
   /** Visible order (collapsed sections skipped), for ↑/↓. */
@@ -560,6 +616,28 @@ export class WatchlistPanelComponent {
       });
     });
 
+    // C12: put the view's saved scroll offset back once its rows are on screen (a recreated panel, a view switch).
+    effect(() => {
+      const key = this.viewKey();
+      const n = this.order().length;
+      untracked(() => {
+        if (!n || this.restoredFor === key) return;
+        afterNextRender(() => this.restoreScroll(key), { injector: this.injector });
+      });
+    });
+
+    // C12: a symbol chosen elsewhere (the chart's search, a link) is brought into view; the first value is not, so
+    // a restored scroll position wins on a re-render.
+    effect(() => {
+      const cur = this.current().toUpperCase();
+      untracked(() => {
+        const prev = this.lastCurrent;
+        this.lastCurrent = cur;
+        if (prev === null || prev === cur) return;
+        afterNextRender(() => this.revealRow(cur), { injector: this.injector });
+      });
+    });
+
     // Open the alert dialog as a true modal once its element exists.
     effect(() => {
       const el = this.alertDialog()?.nativeElement;
@@ -723,7 +801,99 @@ export class WatchlistPanelComponent {
   }
 
   toggleSection(id: string): void {
+    // The header that was clicked stays where it was on screen (content above or below it changes height).
+    const anchor = this.anchorOn(`[data-section="${cssEscape(id)}"]`, `section:${id}`);
     this.edit((l) => toggleSection(l, id));
+    if (anchor)
+      this.afterRender(() => this.restoreAnchor(anchor, `[data-section="${cssEscape(id)}"]`));
+  }
+
+  // ── C12: density, details sections, scroll ──
+  setDensity(next: RowDensity): void {
+    if (next === this.density()) return;
+    // Keep the selected row (or the first visible one) at the same place on screen while rows change height.
+    const anchor = this.rowAnchor();
+    this.density.set(next);
+    saveDensity(appStorage, next);
+    if (anchor)
+      this.afterRender(() =>
+        this.restoreAnchor(anchor, `.wl-row[data-symbol="${cssEscape(anchor.symbol)}"]`),
+      );
+  }
+
+  toggleDensity(): void {
+    this.setDensity(otherDensity(this.density()));
+  }
+
+  isDetailOpen(key: DetailSectionKey): boolean {
+    return !this.collapsedDetails()[key];
+  }
+
+  detailId(key: DetailSectionKey): string {
+    return `${this.idPrefix}-d-${key}`;
+  }
+
+  toggleDetail(key: DetailSectionKey): void {
+    const next = toggleCollapsed(this.collapsedDetails(), key);
+    this.collapsedDetails.set(next);
+    saveCollapsed(appStorage, next);
+    // The toggle stays in view (and keeps focus: it is the same button in both states).
+    this.afterRender(() => {
+      const btn = this.host.querySelector<HTMLElement>(`[data-detail-toggle="${key}"]`);
+      if (btn && typeof btn.scrollIntoView === 'function') btn.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  /** The list body's scroll, remembered per view for this browser session. */
+  onBodyScroll(): void {
+    const el = this.body()?.nativeElement;
+    const key = this.viewKey();
+    // Until the saved offset is back, a scroll event is the browser clamping a shorter list, not the person.
+    if (!el || this.restoredFor !== key) return;
+    watchlistScrollMemory.set(key, el.scrollTop);
+  }
+
+  private restoreScroll(key: string): void {
+    const el = this.body()?.nativeElement;
+    if (!el || key !== this.viewKey()) return;
+    this.restoredFor = key;
+    el.scrollTop = watchlistScrollMemory.get(key) ?? 0;
+  }
+
+  private revealRow(symbol: string): void {
+    const el = this.body()?.nativeElement;
+    const row = el?.querySelector<HTMLElement>(`.wl-row[data-symbol="${cssEscape(symbol)}"]`);
+    if (!el || !row) return;
+    const top = scrollTopForReveal(el, row);
+    if (top !== null) el.scrollTop = top;
+  }
+
+  private rowAnchor(): ScrollAnchor | null {
+    const el = this.body()?.nativeElement;
+    if (!el) return null;
+    const rows: RowBox[] = [...el.querySelectorAll<HTMLElement>('.wl-row[data-symbol]')].map((r) =>
+      boxIn(el, r, r.dataset['symbol'] ?? ''),
+    );
+    return pickAnchor(rows, el.scrollTop, el.clientHeight, this.current().toUpperCase());
+  }
+
+  private anchorOn(selector: string, id: string): ScrollAnchor | null {
+    const el = this.body()?.nativeElement;
+    const target = el?.querySelector<HTMLElement>(selector);
+    if (!el || !target) return null;
+    const box = boxIn(el, target, id);
+    return { symbol: id, offset: box.top - el.scrollTop };
+  }
+
+  private restoreAnchor(anchor: ScrollAnchor, selector: string): void {
+    const el = this.body()?.nativeElement;
+    const target = el?.querySelector<HTMLElement>(selector);
+    if (!el || !target) return;
+    el.scrollTop = scrollTopFor(anchor, boxIn(el, target, anchor.symbol).top);
+  }
+
+  private afterRender(fn: () => void): void {
+    afterNextRender(fn, { injector: this.injector });
   }
 
   async newSection(): Promise<void> {
@@ -971,6 +1141,9 @@ export class WatchlistPanelComponent {
       this.undoRemove();
       return;
     }
+    // C12: keys pressed in the details pane (its disclosure buttons, "More technicals") never walk the list or
+    // remove the charted symbol.
+    if ((ev.target as HTMLElement | null)?.closest?.('.wl-details')) return;
     // Tab can focus a different row from the one currently charted. Keep shortcuts on that row.
     const row = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.wl-row');
     if (row && row !== ev.target) return;
@@ -1028,4 +1201,26 @@ export class WatchlistPanelComponent {
   }
 
   trackRow = (_: number, r: WatchRow) => r.symbol;
+}
+
+/** A box of `el` relative to the scroller's content (independent of the current scroll). */
+function boxIn(scroller: HTMLElement, el: HTMLElement, id: string): RowBox {
+  const outer = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { symbol: id, top: r.top - outer.top + scroller.scrollTop, height: r.height };
+}
+
+function scrollTopForReveal(scroller: HTMLElement, row: HTMLElement): number | null {
+  return scrollToReveal(
+    boxIn(scroller, row, row.dataset['symbol'] ?? ''),
+    scroller.scrollTop,
+    scroller.clientHeight,
+    STICKY_HEADER_PX,
+  );
+}
+
+function cssEscape(value: string): string {
+  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(value)
+    : value.replace(/["\\]/g, '\\$&');
 }

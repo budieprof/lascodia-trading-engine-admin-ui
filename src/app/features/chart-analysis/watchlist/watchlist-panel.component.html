@@ -21,6 +21,27 @@
   <button
     type="button"
     class="wl-icon"
+    aria-label="Compact rows"
+    [attr.aria-pressed]="density() === 'compact'"
+    [title]="
+      density() === 'compact'
+        ? 'Rows: compact (click for comfortable rows)'
+        : 'Rows: comfortable (click for compact rows)'
+    "
+    (click)="toggleDensity()"
+    data-testid="watchlist-density"
+  >
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" class="wl-density-icon">
+      @if (density() === 'compact') {
+        <path d="M3 4h12M3 7h12M3 10h12M3 13h12" />
+      } @else {
+        <path d="M3 4.5h12M3 9h12M3 13.5h12" />
+      }
+    </svg>
+  </button>
+  <button
+    type="button"
+    class="wl-icon"
     title="Add symbol"
     (click)="openAdd($event)"
     data-testid="watchlist-add"
@@ -192,7 +213,13 @@
   </div>
 }
 
-<div class="wl-body" [style.flex-basis.%]="listFraction() * 100">
+<div
+  #body
+  class="wl-body"
+  [style.flex-basis.%]="listFraction() * 100"
+  (scroll)="onBodyScroll()"
+  data-testid="watchlist-body"
+>
   <div class="wl-columns" role="row" [style.grid-template-columns]="gridTemplate()">
     <button type="button" class="col-symbol" (click)="sortBy('symbol')">
       Symbol {{ sortMark('symbol') }}
@@ -233,6 +260,7 @@
       @if (editable()) {
         <div
           class="wl-section"
+          [attr.data-section]="s.id"
           (dragover)="onDragOver(s.id, s.rows[0]?.symbol ?? null, $event)"
           [class.drop-before]="
             dropTarget()?.sectionId === s.id &&
@@ -259,6 +287,11 @@
           } @else {
             <span class="wl-section-name" (dblclick)="editingSection.set(s.id)">{{ s.name }}</span>
           }
+          @if (hiddenSelected().get(s.id); as hs) {
+            <span class="wl-section-sel" data-testid="watchlist-section-hidden-selection"
+              >{{ hs }} selected, hidden</span
+            >
+          }
           <span class="wl-section-actions">
             <button type="button" title="Rename section" (click)="editingSection.set(s.id)">
               <app-chart-icon name="pencil" [size]="14" />
@@ -275,19 +308,21 @@
       }
       @if (!s.collapsed) {
         @for (r of s.rows; track r.symbol) {
+          @let isSel = r.symbol === current().toUpperCase();
           <div
             class="wl-row"
             role="row"
             [draggable]="editable()"
             [attr.data-symbol]="r.symbol"
             [style.grid-template-columns]="gridTemplate()"
-            [class.selected]="r.symbol === current().toUpperCase()"
+            [class.selected]="isSel"
             [class.dragging]="dragging() === r.symbol"
             [class.drop-before]="
               dropTarget()?.sectionId === s.id && dropTarget()?.before === r.symbol
             "
             tabindex="0"
-            [attr.aria-selected]="r.symbol === current().toUpperCase()"
+            [attr.aria-selected]="isSel"
+            [attr.aria-current]="isSel ? 'true' : null"
             (click)="pick(r.symbol)"
             (keydown.enter)="activateRow(r.symbol, $event)"
             (keydown.space)="activateRow(r.symbol, $event)"
@@ -623,15 +658,65 @@
     <dd>{{ d.low === null ? '—' : (d.low | number: '1.' + d.row.digits + '-' + d.row.digits) }}</dd>
   </dl>
 
-  @if (headline(); as h) {
-    <button type="button" class="wl-news" (click)="openNews.emit()">
-      <span class="wl-news-meta">News · {{ h.source }} · {{ h.at }}</span>
-      <span class="wl-news-title">{{ h.title }}</span>
-      <span class="wl-news-more">More news ›</span>
-    </button>
+  <!--
+    C12: each section collapses on its own (saved per person). A collapsed section is not rendered, so its reads
+    stop. Performance, Seasonals and Technicals print their own title: while open, the toggle sits at its right.
+  -->
+  @for (sec of detailSections; track sec.key) {
+    @let open = isDetailOpen(sec.key);
+    <div
+      class="wl-d-sec"
+      [class.collapsed]="!open"
+      [class.titled]="sec.key !== 'news'"
+      [attr.data-testid]="'watchlist-detail-' + sec.key"
+    >
+      <button
+        type="button"
+        class="wl-d-toggle"
+        [attr.aria-expanded]="open"
+        [attr.aria-controls]="open ? detailId(sec.key) : null"
+        [attr.data-detail-toggle]="sec.key"
+        [title]="(open ? 'Hide ' : 'Show ') + sec.label"
+        (click)="toggleDetail(sec.key)"
+      >
+        <app-chart-icon [name]="open ? 'caret' : 'chevron-right'" [size]="14" />
+        <span class="wl-d-toggle-label">{{ sec.label }}</span>
+        @if (!open) {
+          <span class="wl-d-toggle-hint">hidden</span>
+        }
+      </button>
+      @if (open) {
+        <div [id]="detailId(sec.key)" role="region" [attr.aria-label]="sec.label">
+          @switch (sec.key) {
+            @case ('news') {
+              @if (headline(); as h) {
+                <button type="button" class="wl-news" (click)="openNews.emit()">
+                  <span class="wl-news-meta">{{ h.source }} · {{ h.at }}</span>
+                  <span class="wl-news-title">{{ h.title }}</span>
+                  <span class="wl-news-more">More news ›</span>
+                </button>
+              } @else {
+                <div class="wl-d-empty muted" data-testid="watchlist-news-empty">
+                  No headline to show for {{ d.symbol }}.
+                </div>
+              }
+            }
+            @case ('performance') {
+              <app-performance-tiles [symbol]="d.symbol" />
+            }
+            @case ('seasonality') {
+              <app-seasonals [symbol]="d.symbol" (more)="openSeasonals.emit()" />
+            }
+            @case ('technicals') {
+              <app-technicals-gauge
+                [bars]="bars()"
+                [timeframe]="timeframe()"
+                (more)="openTechnicals.emit()"
+              />
+            }
+          }
+        </div>
+      }
+    </div>
   }
-
-  <app-performance-tiles [symbol]="d.symbol" />
-  <app-seasonals [symbol]="d.symbol" (more)="openSeasonals.emit()" />
-  <app-technicals-gauge [bars]="bars()" [timeframe]="timeframe()" (more)="openTechnicals.emit()" />
 </section>
