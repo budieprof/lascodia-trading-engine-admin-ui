@@ -508,6 +508,56 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(text).toContain("The engine's record shows");
     });
 
+    /** Opens the close dialog for the whole position with a passing preview. */
+    const openClose = () => {
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+    };
+
+    it('H2: an unknown-outcome close cannot be re-sent until the positions are re-read and checked again', () => {
+      openClose();
+      t.applyButton().click();
+      t.http
+        .expectOne(`${BASE}/position/501/close`)
+        .flush('gone', { status: 504, statusText: 'Gateway Timeout' });
+      t.fixture.detectChanges();
+      expect(t.byId('trade-action-error')!.textContent).toContain(
+        'may or may not have been applied',
+      );
+      expect(t.applyButton().disabled).toBe(true);
+      t.applyButton().click();
+      t.http.expectNone(`${BASE}/position/501/close`);
+      expect(t.byId('live-close-blocked')).not.toBeNull();
+
+      // Closing and reopening the dialog does not lift the block while the positions are the same list.
+      t.fixture.componentInstance.closeAction();
+      openClose();
+      expect(t.byId('live-close-blocked')).not.toBeNull();
+      expect(t.applyButton().disabled).toBe(true);
+
+      // The page reads the positions again: the block lifts, a new check is still needed before Apply.
+      t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-blocked')).toBeNull();
+      expect(t.applyButton().disabled).toBe(false);
+    });
+
+    it('H2: shows AlreadyClosing as skipped, not confirmed, and waits for nothing', () => {
+      openClose();
+      t.applyButton().click();
+      t.http.expectOne(`${BASE}/position/501/close`).flush(ok('AlreadyClosing'));
+      t.fixture.detectChanges();
+      const text = t.byId('live-edit-records')!.textContent!;
+      expect(text).toContain('Skipped: a close is already pending');
+      expect(text).not.toContain('Confirmed');
+      expect(t.fixture.componentInstance.pending()).toHaveLength(0);
+      vi.advanceTimersByTime(1600);
+      t.http.expectNone((r) => r.url.includes('command-status'));
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');

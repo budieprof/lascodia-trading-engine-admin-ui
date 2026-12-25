@@ -354,6 +354,24 @@ type ChartAction =
                     </dd>
                   </div>
                 </dl>
+                @if (lc.busy) {
+                  <p class="le-stale" role="alert" data-testid="live-close-blocked">
+                    A close of this position is pending or its last outcome is unknown. Wait for the
+                    positions to be read again, then check again.
+                  </p>
+                } @else if (!changePreview() && !previewLoading()) {
+                  <p class="le-stale" role="alert" data-testid="live-close-stale">
+                    This close has no current check.
+                    <button
+                      type="button"
+                      class="le-recheck"
+                      (click)="recheckClose()"
+                      data-testid="live-close-recheck"
+                    >
+                      Check again
+                    </button>
+                  </p>
+                }
                 <p class="muted" data-testid="live-close-targets">
                   {{ multipleTargetsUnavailable }}
                 </p>
@@ -1297,6 +1315,13 @@ export class ChartTradingComponent {
     return typeof spec === 'string' ? 'any' : spec.tickSize;
   });
   private recheckTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * H2: positions whose last close had an unknown outcome, with the positions list as it stood then. The block lifts
+   * only when the page has read the positions again (a new list); a new preview is still required.
+   */
+  /** L2: when the close in the dialog was last checked by the engine. */
+  readonly closeCheckedAt = signal<number | null>(null);
+  readonly closeBlocks = signal<Map<number, readonly ChartPosition[]>>(new Map());
   /** C21: what a sent close expects the engine to hold afterwards, by correlation id. */
   private readonly closeExpectations = new Map<
     string,
@@ -1335,7 +1360,9 @@ export class ChartTradingComponent {
       takeProfit: p.takeProfit || null,
       workingOrders: working.length,
       ocoLinked: working.filter((o) => ocoIds.has(o.id)).length,
-      busy: this.pending().some((x) => x.refId === p.id && x.kind === 'close'),
+      busy:
+        this.pending().some((x) => x.refId === p.id && x.kind === 'close') ||
+        this.closeBlocks().get(p.id) === this.positions(),
     };
   });
 
@@ -1507,6 +1534,8 @@ export class ChartTradingComponent {
     if (le && (le.problems.length > 0 || le.stale !== null || !le.checked)) return false;
     // C21: never a second close of a position while one is still on its way.
     if (this.liveClose()?.busy) return false;
+    // H2: after an unknown outcome nothing is sent from this dialog until a new check.
+    if (this.liveEditing() && this.editInvalidated() && a.type === 'close') return false;
     if (a.type === 'move') return !!this.changePreview()?.canApply;
     if (a.type === 'close') {
       // Only a preview of THIS quantity counts: an edit (valid or not) voids the previous answer.
@@ -1843,6 +1872,19 @@ export class ChartTradingComponent {
   private clearRecheckTimer(): void {
     if (this.recheckTimer !== null) clearTimeout(this.recheckTimer);
     this.recheckTimer = null;
+  }
+
+  /** H2 / L2: asks the engine again about the close in the dialog (its quantity as it stands). */
+  recheckClose(): void {
+    const a = this.action();
+    if (a?.type !== 'close' || !this.liveEditing()) return;
+    if (this.liveClose()?.busy) return;
+    this.editInvalidated.set(null);
+    this.actionError.set(null);
+    this.changePreview.set(null);
+    this.loadChangePreview(a.positionId, { closeLots: a.lots }, () =>
+      this.closeCheckedAt.set(Date.now()),
+    );
   }
 
   dismissRecord(correlationId: string): void {
@@ -2186,7 +2228,17 @@ export class ChartTradingComponent {
             this.recordEdit(change.correlationId, 'refused', res?.message || null);
             // Nothing optimistic is kept: the check is dropped and must be made again.
             this.editBasis.set(null);
+            this.closeExpectations.delete(change.correlationId);
           }
+          this.changed.emit();
+          return;
+        }
+        if (live && change.kind === 'close' && res.data === 'AlreadyClosing') {
+          // H2: the engine skipped it — an earlier close of this position is still waiting for the EA. Not a success.
+          this.closeAction();
+          this.closeExpectations.delete(change.correlationId);
+          this.recordEdit(change.correlationId, 'skipped', res.message || null);
+          this.notify.warning('Skipped: a close of this position is already pending.');
           this.changed.emit();
           return;
         }
@@ -2212,6 +2264,12 @@ export class ChartTradingComponent {
           );
           this.editInvalidated.set('The outcome of the last send is unknown.');
           this.recordEdit(change.correlationId, 'unknown');
+          this.closeExpectations.delete(change.correlationId);
+          if (change.kind === 'close') {
+            // H2: no close of this position until the positions are read again AND a new preview is made.
+            this.changePreview.set(null);
+            this.closeBlocks.update((m) => new Map(m).set(change.refId, this.positions()));
+          }
           this.changed.emit();
           return;
         }
