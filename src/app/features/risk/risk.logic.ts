@@ -90,7 +90,12 @@ export function verdictLabel(v: StepVerdict | string): string {
 }
 
 /** A stress result is a breach when it reaches a margin call, a stop-out or the drawdown limit. */
-export function isBreach(r: Pick<StressResult, 'wouldTriggerMarginCall' | 'wouldTriggerStopOut' | 'wouldBreachDrawdownLimit'>): boolean {
+export function isBreach(
+  r: Pick<
+    StressResult,
+    'wouldTriggerMarginCall' | 'wouldTriggerStopOut' | 'wouldBreachDrawdownLimit'
+  >,
+): boolean {
   return r.wouldTriggerMarginCall || r.wouldTriggerStopOut || r.wouldBreachDrawdownLimit;
 }
 
@@ -102,7 +107,11 @@ export function breachLabels(r: StressResult): string[] {
   return out;
 }
 
-export function formatMoney(value: number | null | undefined, currency = 'USD', digits = 0): string {
+export function formatMoney(
+  value: number | null | undefined,
+  currency = 'USD',
+  digits = 0,
+): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return `${value.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
 }
@@ -115,7 +124,12 @@ export function formatNumber(value: number | null | undefined, digits = 2): stri
 /** VaR history chart: VaR95, VaR99, CVaR95 and stressed VaR over time. */
 export function varHistoryOption(points: PortfolioRiskPoint[], currency: string): EChartsOption {
   const rows = points.filter((p) => p.status === 'Computed' || p.status === 'NoPositions');
-  const series = (name: string, pick: (p: PortfolioRiskPoint) => number, color: string, dashed = false) => ({
+  const series = (
+    name: string,
+    pick: (p: PortfolioRiskPoint) => number,
+    color: string,
+    dashed = false,
+  ) => ({
     name,
     type: 'line' as const,
     showSymbol: false,
@@ -129,7 +143,11 @@ export function varHistoryOption(points: PortfolioRiskPoint[], currency: string)
     legend: { top: 0 },
     tooltip: { trigger: 'axis', valueFormatter: (v) => formatMoney(Number(v), currency) },
     xAxis: { type: 'time' },
-    yAxis: { type: 'value', name: currency, axisLabel: { formatter: (v: number) => formatNumber(v, 0) } },
+    yAxis: {
+      type: 'value',
+      name: currency,
+      axisLabel: { formatter: (v: number) => formatNumber(v, 0) },
+    },
     series: [
       series('VaR 95%', (p) => p.vaR95, '#0A84FF'),
       series('VaR 99%', (p) => p.vaR99, '#AF52DE'),
@@ -140,19 +158,52 @@ export function varHistoryOption(points: PortfolioRiskPoint[], currency: string)
 }
 
 /** Exposure bars: positions + working orders (committed) and the live signals on top, per currency leg. */
-export function exposureOption(rows: NettedCurrencyExposure[], currency: string, includeSignals: boolean): EChartsOption {
-  const top = [...rows].sort((a, b) => Math.abs(b.withSignals) - Math.abs(a.withSignals)).slice(0, 16);
+export function exposureOption(
+  rows: NettedCurrencyExposure[],
+  currency: string,
+  includeSignals: boolean,
+): EChartsOption {
+  const top = [...rows]
+    .sort((a, b) => Math.abs(b.withSignals) - Math.abs(a.withSignals))
+    .slice(0, 16);
   return {
     grid: { left: 72, right: 16, top: 32, bottom: 40 },
     legend: { top: 0 },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => formatMoney(Number(v), currency) },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      valueFormatter: (v) => formatMoney(Number(v), currency),
+    },
     xAxis: { type: 'category', data: top.map((r) => r.currency) },
-    yAxis: { type: 'value', axisLabel: { formatter: (v: number) => formatNumber(v / 1000, 0) + 'k' } },
+    yAxis: {
+      type: 'value',
+      axisLabel: { formatter: (v: number) => formatNumber(v / 1000, 0) + 'k' },
+    },
     series: [
-      { name: 'Positions', type: 'bar', stack: 'net', itemStyle: { color: '#0A84FF' }, data: top.map((r) => r.positions) },
-      { name: 'Working orders', type: 'bar', stack: 'net', itemStyle: { color: '#5AC8FA' }, data: top.map((r) => r.pendingOrders) },
+      {
+        name: 'Positions',
+        type: 'bar',
+        stack: 'net',
+        itemStyle: { color: '#0A84FF' },
+        data: top.map((r) => r.positions),
+      },
+      {
+        name: 'Working orders',
+        type: 'bar',
+        stack: 'net',
+        itemStyle: { color: '#5AC8FA' },
+        data: top.map((r) => r.pendingOrders),
+      },
       ...(includeSignals
-        ? [{ name: 'Live signals', type: 'bar' as const, stack: 'net', itemStyle: { color: '#FFCC00' }, data: top.map((r) => r.signals) }]
+        ? [
+            {
+              name: 'Live signals',
+              type: 'bar' as const,
+              stack: 'net',
+              itemStyle: { color: '#FFCC00' },
+              data: top.map((r) => r.signals),
+            },
+          ]
         : []),
     ],
   };
@@ -164,7 +215,8 @@ export function exposureOption(rows: NettedCurrencyExposure[], currency: string,
 export function settingError(s: RiskSetting, raw: string): string | null {
   const v = raw.trim();
   if (s.kind === 'Bool') return v === 'true' || v === 'false' ? null : 'Choose on or off.';
-  if (s.kind === 'Enum') return s.allowedValues.includes(v) ? null : `Choose one of ${s.allowedValues.join(', ')}.`;
+  if (s.kind === 'Enum')
+    return s.allowedValues.includes(v) ? null : `Choose one of ${s.allowedValues.join(', ')}.`;
   if (v === '' || !Number.isFinite(Number(v))) return 'Enter a number.';
   const n = Number(v);
   if (s.kind === 'Int' && !Number.isInteger(n)) return 'Enter a whole number.';
@@ -248,7 +300,12 @@ export function emptyScenarioForm(): ScenarioForm {
   };
 }
 
-export function formFromDefinition(name: string, type: ScenarioType, d: StressShockDefinition, extra: Partial<ScenarioForm> = {}): ScenarioForm {
+export function formFromDefinition(
+  name: string,
+  type: ScenarioType,
+  d: StressShockDefinition,
+  extra: Partial<ScenarioForm> = {},
+): ScenarioForm {
   return {
     ...emptyScenarioForm(),
     name,
@@ -257,9 +314,21 @@ export function formFromDefinition(name: string, type: ScenarioType, d: StressSh
     dateTo: d.dateTo ? d.dateTo.slice(0, 10) : '',
     targetLossPct: d.targetLossPct ?? 25,
     rows: [
-      ...d.currencyShocks.map((c) => ({ kind: 'currency' as const, key: c.currency, pctChange: c.pctChange })),
-      ...d.symbolShocks.map((s) => ({ kind: 'symbol' as const, key: s.symbol, pctChange: s.pctChange })),
-      ...d.assetClassShocks.map((a) => ({ kind: 'assetClass' as const, key: a.assetClass, pctChange: a.pctChange })),
+      ...d.currencyShocks.map((c) => ({
+        kind: 'currency' as const,
+        key: c.currency,
+        pctChange: c.pctChange,
+      })),
+      ...d.symbolShocks.map((s) => ({
+        kind: 'symbol' as const,
+        key: s.symbol,
+        pctChange: s.pctChange,
+      })),
+      ...d.assetClassShocks.map((a) => ({
+        kind: 'assetClass' as const,
+        key: a.assetClass,
+        pctChange: a.pctChange,
+      })),
     ],
     ...extra,
   };
@@ -267,7 +336,9 @@ export function formFromDefinition(name: string, type: ScenarioType, d: StressSh
 
 /** The definition JSON the engine stores; problems are reported in the engine's own words on save. */
 export function definitionJson(f: ScenarioForm): string {
-  const rows = f.rows.filter((r) => r.key.trim() !== '' && r.pctChange !== null && Number.isFinite(r.pctChange));
+  const rows = f.rows.filter(
+    (r) => r.key.trim() !== '' && r.pctChange !== null && Number.isFinite(r.pctChange),
+  );
   const def: Record<string, unknown> = {};
   if (f.scenarioType === 'Historical') {
     def['dateFrom'] = f.dateFrom || null;
@@ -276,9 +347,18 @@ export function definitionJson(f: ScenarioForm): string {
   if (f.scenarioType === 'ReverseStress') def['targetLossPct'] = f.targetLossPct;
   const pick = (kind: ShockRow['kind']) => rows.filter((r) => r.kind === kind);
   if (f.scenarioType !== 'ReverseStress') {
-    def['currencyShocks'] = pick('currency').map((r) => ({ currency: r.key.trim().toUpperCase(), pctChange: r.pctChange }));
-    def['symbolShocks'] = pick('symbol').map((r) => ({ symbol: r.key.trim().toUpperCase(), pctChange: r.pctChange }));
-    def['assetClassShocks'] = pick('assetClass').map((r) => ({ assetClass: r.key.trim(), pctChange: r.pctChange }));
+    def['currencyShocks'] = pick('currency').map((r) => ({
+      currency: r.key.trim().toUpperCase(),
+      pctChange: r.pctChange,
+    }));
+    def['symbolShocks'] = pick('symbol').map((r) => ({
+      symbol: r.key.trim().toUpperCase(),
+      pctChange: r.pctChange,
+    }));
+    def['assetClassShocks'] = pick('assetClass').map((r) => ({
+      assetClass: r.key.trim(),
+      pctChange: r.pctChange,
+    }));
   }
   return JSON.stringify(def);
 }
@@ -287,11 +367,21 @@ export function definitionJson(f: ScenarioForm): string {
 export function scenarioFormProblems(f: ScenarioForm): string[] {
   const out: string[] = [];
   if (!f.name.trim()) out.push('Give the scenario a name.');
-  if (f.scenarioType === 'Historical' && (!f.dateFrom || !f.dateTo || f.dateFrom > f.dateTo)) out.push('A historical scenario needs a from date on or before its to date.');
-  if (f.scenarioType === 'ReverseStress' && !(f.targetLossPct !== null && f.targetLossPct > 0 && f.targetLossPct < 100))
+  if (f.scenarioType === 'Historical' && (!f.dateFrom || !f.dateTo || f.dateFrom > f.dateTo))
+    out.push('A historical scenario needs a from date on or before its to date.');
+  if (
+    f.scenarioType === 'ReverseStress' &&
+    !(f.targetLossPct !== null && f.targetLossPct > 0 && f.targetLossPct < 100)
+  )
     out.push('The target loss must be between 0 and 100 % of equity.');
-  if (f.scenarioType === 'Hypothetical' && !f.rows.some((r) => r.key.trim() && r.pctChange !== null)) out.push('Add at least one shock.');
-  for (const r of f.rows) if (r.pctChange !== null && Math.abs(r.pctChange) > 95) out.push(`${r.key || 'A shock'} is beyond ±95 %.`);
+  if (
+    f.scenarioType === 'Hypothetical' &&
+    !f.rows.some((r) => r.key.trim() && r.pctChange !== null)
+  )
+    out.push('Add at least one shock.');
+  for (const r of f.rows)
+    if (r.pctChange !== null && Math.abs(r.pctChange) > 95)
+      out.push(`${r.key || 'A shock'} is beyond ±95 %.`);
   return out;
 }
 

@@ -209,4 +209,3 @@ describe('PreflightPanelComponent — W10 retryable admission', () => {
     expect(steps.querySelector('[aria-current="step"]')!.textContent).toContain('Run');
   });
 });
-

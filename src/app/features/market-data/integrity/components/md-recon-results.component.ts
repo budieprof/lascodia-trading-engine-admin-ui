@@ -24,9 +24,7 @@ import type { ReconciliationSymbol } from '../md-integrity.types';
       <div class="table-wrap">
         <table class="grid" data-testid="mdi-recon-symbols">
           <caption class="sr-only">
-            {{
-              caption()
-            }}
+            {{ caption() }}
           </caption>
           <thead>
             <tr>

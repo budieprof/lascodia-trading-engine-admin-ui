@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 
-import { ChartSettingsDialogComponent, type ChartSettings } from './chart-settings-dialog.component';
+import {
+  ChartSettingsDialogComponent,
+  type ChartSettings,
+} from './chart-settings-dialog.component';
 
 // Signal inputs are swapped for plain signals before the first render (the JIT harness cannot set them).
 
@@ -31,7 +34,10 @@ function render() {
   const fixture = TestBed.createComponent(ChartSettingsDialogComponent);
   const cmp = fixture.componentInstance;
   (cmp as any).settings = signal(base);
-  (cmp as any).timezones = signal([{ id: 'UTC', label: 'UTC' }, { id: 'America/New_York', label: 'New York' }]);
+  (cmp as any).timezones = signal([
+    { id: 'UTC', label: 'UTC' },
+    { id: 'America/New_York', label: 'New York' },
+  ]);
   const changed = vi.fn();
   const closed = vi.fn();
   cmp.changed.subscribe(changed);
@@ -45,7 +51,11 @@ describe('ChartSettingsDialogComponent (CC-I11)', () => {
     const { cmp, changed } = render();
     cmp.setAppearance('up', '#2962FF');
     cmp.set('invertScale', true);
-    expect(changed).toHaveBeenLastCalledWith({ ...base, invertScale: true, appearance: { up: '#2962FF' } });
+    expect(changed).toHaveBeenLastCalledWith({
+      ...base,
+      invertScale: true,
+      appearance: { up: '#2962FF' },
+    });
   });
 
   it('Cancel puts back the settings it opened with; Ok keeps the edits', () => {
@@ -66,7 +76,9 @@ describe('ChartSettingsDialogComponent (CC-I11)', () => {
     const { host } = render();
     const tabs = [...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
     expect(tabs).toEqual(['Symbol', 'Scales', 'Canvas', 'Trading', 'Events']);
-    const colours = [...host.querySelectorAll('input[type="color"]')].map((i) => (i as HTMLInputElement).value.toUpperCase());
+    const colours = [...host.querySelectorAll('input[type="color"]')].map((i) =>
+      (i as HTMLInputElement).value.toUpperCase(),
+    );
     expect(colours).toEqual(['#089981', '#F23645']);
   });
 

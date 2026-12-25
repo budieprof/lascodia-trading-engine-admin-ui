@@ -80,9 +80,7 @@ interface Side {
       <h5>Settings that changed</h5>
       @if (c.planChanges.length) {
         <table class="tbl">
-          <caption class="sr-only">
-            Resolved study settings that differ
-          </caption>
+          <caption class="sr-only"> Resolved study settings that differ </caption>
           <thead>
             <tr>
               <th scope="col">Setting</th>

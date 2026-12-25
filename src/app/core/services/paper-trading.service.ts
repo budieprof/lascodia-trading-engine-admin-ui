@@ -121,14 +121,15 @@ export class PaperTradingService {
    * object payload (a future richer DTO) is accepted as-is.
    */
   getStatus(): Observable<ResponseData<PaperTradingStatus>> {
-    return this.api
-      .get<ResponseData<PaperTradingStatus | boolean>>(`/paper-trading/status`)
-      .pipe(
-        map((res) => ({ ...res, data: normalisePaperStatus(res?.data) }) as ResponseData<PaperTradingStatus>),
-        tap((res) => {
-          if (res.status !== false && res.data) this._status.set(res.data);
-        }),
-      );
+    return this.api.get<ResponseData<PaperTradingStatus | boolean>>(`/paper-trading/status`).pipe(
+      map(
+        (res) =>
+          ({ ...res, data: normalisePaperStatus(res?.data) }) as ResponseData<PaperTradingStatus>,
+      ),
+      tap((res) => {
+        if (res.status !== false && res.data) this._status.set(res.data);
+      }),
+    );
   }
 
   /** The per-strategy paper track record over the last `days` days plus the newest executions. */

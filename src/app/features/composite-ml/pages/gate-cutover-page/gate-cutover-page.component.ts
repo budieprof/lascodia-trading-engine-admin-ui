@@ -111,8 +111,7 @@ function dotSegments(id: string): string[] {
                     <td class="layer-cell">
                       <span class="mono key">
                         @for (seg of dotSegments(row.layerKey); track $index) {
-                          <span>{{ seg }}</span
-                          ><wbr />
+                          <span>{{ seg }}</span><wbr />
                         }
                       </span>
                       <span class="desc" [title]="row.description">{{ row.description }}</span>

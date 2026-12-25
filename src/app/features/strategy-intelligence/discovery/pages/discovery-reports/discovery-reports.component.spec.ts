@@ -140,10 +140,12 @@ describe('DiscoveryReportsPageComponent', () => {
 
     g.openDialog();
     g.generate();
-    s.http.expectOne(`${DQ_URL}/reports/generate`).flush(
-      { status: false, message: 'step-up', responseCode: '-401-stepup' },
-      { status: 401, statusText: 'Unauthorized', headers: new HttpHeaders() },
-    );
+    s.http
+      .expectOne(`${DQ_URL}/reports/generate`)
+      .flush(
+        { status: false, message: 'step-up', responseCode: '-401-stepup' },
+        { status: 401, statusText: 'Unauthorized', headers: new HttpHeaders() },
+      );
     await s.render();
     expect(g.open()).toBe(true);
     expect(g.answer()!.kind).toBe('stepUp');
@@ -163,4 +165,3 @@ describe('DiscoveryReportsPageComponent', () => {
     expect(s.q('dq-rep-scope')!.textContent).toContain('2026-11: every version');
   });
 });
-

@@ -54,7 +54,15 @@ import {
 } from '../../components/ri-kit';
 import { RiIdentityKeysComponent } from '../../components/ri-identity-keys/ri-identity-keys.component';
 import { evidenceLabel, evidenceTone, prettyJson, typedMatches } from '../../model/ri-logic';
-import { INTEL, crumb, related, relatedRows, riRoute, riTrail, type RiRelated } from '../../model/ri-links';
+import {
+  INTEL,
+  crumb,
+  related,
+  relatedRows,
+  riRoute,
+  riTrail,
+  type RiRelated,
+} from '../../model/ri-links';
 import { linkGraph, relationGroups } from '../../model/ri-memory';
 import { riState } from '../../model/ri-states';
 import { enumWords } from '../../model/ri-view-memory';
@@ -331,7 +339,12 @@ function outcomeState(o: string): RkState {
       <rk-page-shell
         [trail]="trail()"
         [eyebrow]="
-          'Finding #' + f.id + ' · v' + f.version + ' · ' + (f.isCurrent ? 'current version' : 'earlier version')
+          'Finding #' +
+          f.id +
+          ' · v' +
+          f.version +
+          ' · ' +
+          (f.isCurrent ? 'current version' : 'earlier version')
         "
         [title]="f.statement"
         titleTestId="ri-finding-statement"
@@ -353,7 +366,9 @@ function outcomeState(o: string): RkState {
           @if (f.recommendation) {
             <rk-chip
               [tone]="f.recommendationUsable ? 'ok' : 'warn'"
-              [label]="f.recommendationUsable ? 'Recommendation usable' : 'Recommendation not usable'"
+              [label]="
+                f.recommendationUsable ? 'Recommendation usable' : 'Recommendation not usable'
+              "
             />
           }
           @if (f.sealedForEvaluation) {
@@ -436,9 +451,7 @@ function outcomeState(o: string): RkState {
                     aria-label="Decision rule criteria table"
                   >
                     <table class="rk-table">
-                      <caption class="sr-only">
-                        Decision rule criteria and outcomes
-                      </caption>
+                      <caption class="sr-only"> Decision rule criteria and outcomes </caption>
                       <thead>
                         <tr>
                           <th scope="col">Criterion</th>
@@ -504,9 +517,7 @@ function outcomeState(o: string): RkState {
                 aria-label="Verified numbers table"
               >
                 <table class="rk-table" data-testid="ri-finding-verified">
-                  <caption class="sr-only">
-                    Verified numbers
-                  </caption>
+                  <caption class="sr-only"> Verified numbers </caption>
                   <thead>
                     <tr>
                       <th scope="col">Label</th>
@@ -521,7 +532,9 @@ function outcomeState(o: string): RkState {
                       <tr>
                         <th scope="row">
                           {{ n.label }}
-                          <div><rk-chip [state]="riState('numberStatus', n.status)" size="sm" /></div>
+                          <div
+                            ><rk-chip [state]="riState('numberStatus', n.status)" size="sm"
+                          /></div>
                         </th>
                         <td class="num">{{ value(n) }}</td>
                         <td>{{ n.role }}</td>
@@ -532,7 +545,9 @@ function outcomeState(o: string): RkState {
                               type="button"
                               class="link-btn"
                               [attr.data-testid]="'ri-finding-comp-' + n.computationId"
-                              [attr.aria-label]="'Open computation ' + n.computationId + ' for ' + n.label"
+                              [attr.aria-label]="
+                                'Open computation ' + n.computationId + ' for ' + n.label
+                              "
                               (click)="openComputation(n.computationId)"
                             >
                               computation #{{ n.computationId }}
@@ -563,9 +578,7 @@ function outcomeState(o: string): RkState {
                 aria-label="Suppressed numbers table"
               >
                 <table class="rk-table" data-testid="ri-finding-suppressed">
-                  <caption class="sr-only">
-                    Suppressed numbers
-                  </caption>
+                  <caption class="sr-only"> Suppressed numbers </caption>
                   <thead>
                     <tr>
                       <th scope="col">Label</th>
@@ -581,9 +594,13 @@ function outcomeState(o: string): RkState {
                       <tr>
                         <th scope="row">
                           {{ n.label }}
-                          <div><rk-chip [state]="riState('numberStatus', n.status)" size="sm" /></div>
+                          <div
+                            ><rk-chip [state]="riState('numberStatus', n.status)" size="sm"
+                          /></div>
                         </th>
-                        <td class="num"><s class="claimed">{{ value(n) }}</s> unverified</td>
+                        <td class="num"
+                          ><s class="claimed">{{ value(n) }}</s> unverified</td
+                        >
                         <td class="wrap">{{ n.suppressionReason ?? '—' }}</td>
                         <td>{{ n.role }}</td>
                         <td class="wrap">{{ n.population ?? '—' }}</td>
@@ -592,7 +609,9 @@ function outcomeState(o: string): RkState {
                             <button
                               type="button"
                               class="link-btn"
-                              [attr.aria-label]="'Open computation ' + n.computationId + ' for ' + n.label"
+                              [attr.aria-label]="
+                                'Open computation ' + n.computationId + ' for ' + n.label
+                              "
                               (click)="openComputation(n.computationId)"
                             >
                               computation #{{ n.computationId }}
@@ -654,9 +673,7 @@ function outcomeState(o: string): RkState {
                         [attr.aria-label]="relationLabel(g.relation) + ' links table'"
                       >
                         <table class="rk-table">
-                          <caption class="sr-only">
-                            {{ relationLabel(g.relation) }} links
-                          </caption>
+                          <caption class="sr-only"> {{ relationLabel(g.relation) }} links </caption>
                           <thead>
                             <tr>
                               <th scope="col">Direction</th>
@@ -744,9 +761,7 @@ function outcomeState(o: string): RkState {
                   aria-label="Dependency flags table"
                 >
                   <table class="rk-table" data-testid="ri-finding-flags">
-                    <caption class="sr-only">
-                      Dependency flags
-                    </caption>
+                    <caption class="sr-only"> Dependency flags </caption>
                     <thead>
                       <tr>
                         <th scope="col">State</th>
@@ -773,7 +788,9 @@ function outcomeState(o: string): RkState {
                             <div><app-ri-ref [ref]="fl.sourceKey" /></div>
                           </td>
                           <td class="wrap">{{ fl.reason }}</td>
-                          <td class="wrap"><code>{{ fl.path }}</code></td>
+                          <td class="wrap"
+                            ><code>{{ fl.path }}</code></td
+                          >
                           <td>{{ stamp(fl.raisedAtUtc) }}</td>
                           <td>
                             @if (fl.clearedAtUtc) {
@@ -861,13 +878,19 @@ function outcomeState(o: string): RkState {
 
           <div rkDetail>
             @if (drawer() === 'computation' && computationId(); as cid) {
-              <div role="region" [attr.aria-label]="'Computation ' + cid" data-testid="ri-finding-computation">
+              <div
+                role="region"
+                [attr.aria-label]="'Computation ' + cid"
+                data-testid="ri-finding-computation"
+              >
                 @if (computation().status === 'loading') {
                   <rk-skeleton shape="facts" [count]="4" label="Reading the computation…" />
                 }
                 <rk-state
                   [panel]="computation()"
-                  [title]="computation().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                  [title]="
+                    computation().status === 'notFound' ? 'Hidden from you or does not exist' : null
+                  "
                   (retry)="openComputation(cid)"
                 />
                 @if (computation().data; as c) {
@@ -895,7 +918,9 @@ function outcomeState(o: string): RkState {
               }
               <rk-state
                 [panel]="verifier()"
-                [title]="verifier().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                [title]="
+                  verifier().status === 'notFound' ? 'Hidden from you or does not exist' : null
+                "
                 (retry)="openVerifier(f.verifierReportId)"
               />
               @if (verifier().data; as v) {
@@ -917,11 +942,17 @@ function outcomeState(o: string): RkState {
                       }
                     </dd>
                     <dt>Text digest</dt>
-                    <dd><code [attr.title]="v.textDigest">{{ sha(v.textDigest) }}</code></dd>
+                    <dd
+                      ><code [attr.title]="v.textDigest">{{ sha(v.textDigest) }}</code></dd
+                    >
                     <dt>Checked</dt>
                     <dd>{{ stamp(v.createdAtUtc) }}</dd>
                   </dl>
-                  <app-ri-doc-facts [doc]="v.claims" rawLabel="Claims as recorded" emptyText="No claims recorded." />
+                  <app-ri-doc-facts
+                    [doc]="v.claims"
+                    rawLabel="Claims as recorded"
+                    emptyText="No claims recorded."
+                  />
                 </div>
               }
             } @else if (drawer() === 'supersede' && draft(); as d) {
@@ -961,8 +992,7 @@ function outcomeState(o: string): RkState {
                     >Limits <input class="input" [(ngModel)]="d.limits" name="limits"
                   /></label>
                   <label class="col"
-                    >Reopen when
-                    <input class="input" [(ngModel)]="d.reopenCondition" name="reopen"
+                    >Reopen when <input class="input" [(ngModel)]="d.reopenCondition" name="reopen"
                   /></label>
                   <label class="col"
                     >Recommendation
@@ -993,8 +1023,7 @@ function outcomeState(o: string): RkState {
                       />
                     </label>
                     <label class="col"
-                      >Population
-                      <input class="input" [(ngModel)]="n.population" [name]="'np' + i"
+                      >Population <input class="input" [(ngModel)]="n.population" [name]="'np' + i"
                     /></label>
                     <label class="col">
                       Role
@@ -1014,7 +1043,9 @@ function outcomeState(o: string): RkState {
                   </fieldset>
                 }
                 <div class="row">
-                  <button type="button" class="btn btn-sm" (click)="addNumber()">Add a number</button>
+                  <button type="button" class="btn btn-sm" (click)="addNumber()"
+                    >Add a number</button
+                  >
                 </div>
                 @for (pr of supersedeProblems(); track pr) {
                   <p class="tone-bad small">{{ pr }}</p>
@@ -1156,11 +1187,18 @@ export class RiFindingDetailPageComponent implements OnInit {
       {
         label: 'Import candidate',
         value: f.importCandidateId ? `#${f.importCandidateId}` : null,
-        route: f.importCandidateId ? (riRoute('importCandidate', f.importCandidateId) ?? undefined) : undefined,
+        route: f.importCandidateId
+          ? (riRoute('importCandidate', f.importCandidateId) ?? undefined)
+          : undefined,
         empty: 'not imported',
         hint: 'The ledger import this finding was accepted from.',
       },
-      { label: 'Lineage', value: `#${f.lineageId}`, mono: true, hint: 'Every version of one finding shares a lineage.' },
+      {
+        label: 'Lineage',
+        value: `#${f.lineageId}`,
+        mono: true,
+        hint: 'Every version of one finding shares a lineage.',
+      },
     ];
   });
 
@@ -1226,11 +1264,20 @@ export class RiFindingDetailPageComponent implements OnInit {
         route: [INTEL, 'dependencies'],
         query: { kind: 'Finding', id: f.id },
       },
-      { kind: 'Related work', label: 'Earlier work', route: [INTEL, 'related'], query: { subjectKind: 'finding', subjectId: f.id } },
+      {
+        kind: 'Related work',
+        label: 'Earlier work',
+        route: [INTEL, 'related'],
+        query: { subjectKind: 'finding', subjectId: f.id },
+      },
       ...this.groups()
         .filter((g) => g.contradicts)
         .flatMap((g) =>
-          g.items.map((r) => ({ kind: 'Contradicted by', label: r.target.text, route: r.target.route })),
+          g.items.map((r) => ({
+            kind: 'Contradicted by',
+            label: r.target.text,
+            route: r.target.route,
+          })),
         ),
     ]);
   });
@@ -1259,8 +1306,15 @@ export class RiFindingDetailPageComponent implements OnInit {
         tone: 'warn',
         text: `${count(this.suppressed().length, 'number')} could not be verified and ${this.suppressed().length === 1 ? 'is' : 'are'} excluded from the evidence.`,
       });
-    if (!f.isCurrent) out.push({ tone: 'neutral', text: 'An earlier version: read the current one for the standing answer.' });
-    out.push({ tone: 'info', text: `Evidence state ${evidenceLabel(f.evidenceState)}, assigned by the rules.` });
+    if (!f.isCurrent)
+      out.push({
+        tone: 'neutral',
+        text: 'An earlier version: read the current one for the standing answer.',
+      });
+    out.push({
+      tone: 'info',
+      text: `Evidence state ${evidenceLabel(f.evidenceState)}, assigned by the rules.`,
+    });
     return out.slice(0, 3);
   });
 
@@ -1274,7 +1328,8 @@ export class RiFindingDetailPageComponent implements OnInit {
       { key: 'recorded', label: utcStamp(f.createdAtUtc) },
       { key: 'by', label: f.createdByActor },
     ];
-    if (f.verifierReportId) out.push({ key: 'verifier', label: `#${f.verifierReportId}`, mono: true });
+    if (f.verifierReportId)
+      out.push({ key: 'verifier', label: `#${f.verifierReportId}`, mono: true });
     return out;
   });
 

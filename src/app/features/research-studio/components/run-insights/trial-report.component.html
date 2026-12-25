@@ -39,12 +39,8 @@
       <table class="tbl">
         <caption>
           Ranking across
-          {{
-            rk.crossSections
-          }}
-          cross-section(s) ({{
-            rk.cohortSplitExcluded
-          }}
+          {{ rk.crossSections }}
+          cross-section(s) ({{ rk.cohortSplitExcluded }}
           split across fold partitions, excluded)
         </caption>
         <thead>
@@ -73,9 +69,7 @@
     }
     <div class="scroll" tabindex="0" role="region" aria-label="Value-task folds">
       <table class="tbl">
-        <caption>
-          Per fold (linear recalibration on the calibration partition)
-        </caption>
+        <caption> Per fold (linear recalibration on the calibration partition) </caption>
         <thead>
           <tr>
             <th scope="col" class="n">Fold</th>
@@ -127,9 +121,7 @@
       }
       <div class="scroll" tabindex="0" role="region" aria-label="Thresholds table">
         <table class="tbl" data-testid="rs-report-thresholds">
-          <caption>
-            Precision / recall at thresholds
-          </caption>
+          <caption> Precision / recall at thresholds </caption>
           <thead>
             <tr>
               <th scope="col" class="n">Threshold</th>
@@ -168,9 +160,7 @@
         <table class="tbl">
           <caption>
             By
-            {{
-              g.dimension
-            }}
+            {{ g.dimension }}
           </caption>
           <thead>
             <tr>
@@ -233,9 +223,7 @@
 
   @if (r.regression; as rg) {
     <table class="tbl">
-      <caption>
-        Regression
-      </caption>
+      <caption> Regression </caption>
       <thead>
         <tr>
           <th scope="col" class="n">Rows</th>
@@ -260,9 +248,7 @@
   }
   @if (r.ranking; as rr) {
     <table class="tbl">
-      <caption>
-        Ranking
-      </caption>
+      <caption> Ranking </caption>
       <thead>
         <tr>
           <th scope="col" class="n">Groups</th>
@@ -289,9 +275,7 @@
   <section aria-label="Economics" data-testid="rs-report-economics">
     <div class="scroll" tabindex="0" role="region" aria-label="Economics table">
       <table class="tbl">
-        <caption>
-          Economics: the model's filter vs taking every opportunity
-        </caption>
+        <caption> Economics: the model's filter vs taking every opportunity </caption>
         <thead>
           <tr>
             <th scope="col">Policy</th>
@@ -332,9 +316,7 @@
     <h4>Robustness</h4>
     <div class="scroll" tabindex="0" role="region" aria-label="Cost stress table">
       <table class="tbl">
-        <caption>
-          Cost stress
-        </caption>
+        <caption> Cost stress </caption>
         <thead>
           <tr>
             <th scope="col">Scenario</th>
@@ -361,9 +343,7 @@
     </div>
     <div class="scroll" tabindex="0" role="region" aria-label="Delayed entry table">
       <table class="tbl">
-        <caption>
-          Delayed entry (the bar d later re-labelled)
-        </caption>
+        <caption> Delayed entry (the bar d later re-labelled) </caption>
         <thead>
           <tr>
             <th scope="col" class="n">Delay (bars)</th>
@@ -388,9 +368,7 @@
     </div>
     <div class="scroll" tabindex="0" role="region" aria-label="Missing bars table">
       <table class="tbl">
-        <caption>
-          Missing bars (random drops)
-        </caption>
+        <caption> Missing bars (random drops) </caption>
         <thead>
           <tr>
             <th scope="col" class="n">Drop share</th>
@@ -415,9 +393,7 @@
     </div>
     <div class="scroll" tabindex="0" role="region" aria-label="Threshold sensitivity table">
       <table class="tbl">
-        <caption>
-          Decision-rule sensitivity
-        </caption>
+        <caption> Decision-rule sensitivity </caption>
         <thead>
           <tr>
             <th scope="col" class="n">Threshold</th>
@@ -462,9 +438,7 @@
     }
     <div class="scroll" tabindex="0" role="region" aria-label="Decay per fold">
       <table class="tbl">
-        <caption>
-          Per fold
-        </caption>
+        <caption> Per fold </caption>
         <thead>
           <tr>
             <th scope="col" class="n">Fold</th>

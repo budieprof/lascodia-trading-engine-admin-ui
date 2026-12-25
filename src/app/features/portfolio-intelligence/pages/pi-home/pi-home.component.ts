@@ -23,9 +23,7 @@ import {
   type RkKpi,
   type RkState,
 } from '@shared/components/research-kit';
-import {
-  LOADING,
-} from '@features/research-studio/model/panel-state';
+import { LOADING } from '@features/research-studio/model/panel-state';
 
 import { PiStateComponent } from '../../components/pi-state/pi-state.component';
 import { PiStatisticsListComponent } from '../../components/pi-statistics-list/pi-statistics-list.component';
@@ -255,7 +253,9 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                       <td>{{ a.currency ?? 'not sent' }}</td>
                       <td class="num">{{ amount(a.balance, a.currency) }}</td>
                       <td class="num">{{ amount(a.equity, a.currency) }}</td>
-                      <td class="muted-cell">{{ a.lastSyncedAtUtc ? stamp(a.lastSyncedAtUtc) : 'never' }}</td>
+                      <td class="muted-cell">{{
+                        a.lastSyncedAtUtc ? stamp(a.lastSyncedAtUtc) : 'never'
+                      }}</td>
                       <td [attr.data-testid]="'pi-home-objective-' + a.tradingAccountId">
                         <a [routerLink]="['accounts', a.tradingAccountId, 'objective']">{{
                           a.objectiveVersion === null ? 'Derived default' : 'v' + a.objectiveVersion
@@ -270,7 +270,11 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                             [tone]="reconTone(a.reconciliationStatus)"
                             [label]="a.reconciliationStatus"
                             size="sm"
-                            [hint]="a.reconciliationComputedAtUtc ? 'computed ' + stamp(a.reconciliationComputedAtUtc) : null"
+                            [hint]="
+                              a.reconciliationComputedAtUtc
+                                ? 'computed ' + stamp(a.reconciliationComputedAtUtc)
+                                : null
+                            "
                           />
                         } @else {
                           <span class="muted-cell">not recorded</span>
@@ -285,11 +289,17 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                         }
                       </td>
                       <td class="num" [attr.data-testid]="'pi-home-dec-' + a.tradingAccountId">
-                        <a [routerLink]="['decisions']" [queryParams]="{ accountId: a.tradingAccountId }">{{
-                          ofText(a.decisionsOpen, a.decisionsTotal)
-                        }}</a>
+                        <a
+                          [routerLink]="['decisions']"
+                          [queryParams]="{ accountId: a.tradingAccountId }"
+                          >{{ ofText(a.decisionsOpen, a.decisionsTotal) }}</a
+                        >
                         @if (a.applicationsOpen > 0) {
-                          <span class="muted-cell"> · {{ a.applicationsOpen }} proposed application{{ a.applicationsOpen === 1 ? '' : 's' }}</span>
+                          <span class="muted-cell">
+                            · {{ a.applicationsOpen }} proposed application{{
+                              a.applicationsOpen === 1 ? '' : 's'
+                            }}</span
+                          >
                         }
                       </td>
                       <td [attr.data-testid]="'pi-home-alloc-' + a.tradingAccountId">
@@ -303,7 +313,9 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                       </td>
                       <td [attr.data-testid]="'pi-home-authority-' + a.tradingAccountId">
                         @if (a.authorityLevel) {
-                          <a [routerLink]="['accounts', a.tradingAccountId, 'authority']">{{ a.authorityLevel }}</a>
+                          <a [routerLink]="['accounts', a.tradingAccountId, 'authority']">{{
+                            a.authorityLevel
+                          }}</a>
                           @if (a.authorityEvaluatedAtUtc) {
                             <span class="muted-cell"> · {{ day(a.authorityEvaluatedAtUtc) }}</span>
                           }
@@ -312,10 +324,15 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                         }
                       </td>
                       <td>
-                        <ul class="views" [attr.aria-label]="'Views of account #' + a.tradingAccountId">
+                        <ul
+                          class="views"
+                          [attr.aria-label]="'Views of account #' + a.tradingAccountId"
+                        >
                           @for (v of views; track v.path) {
                             <li>
-                              <a [routerLink]="['accounts', a.tradingAccountId, v.path]">{{ v.label }}</a>
+                              <a [routerLink]="['accounts', a.tradingAccountId, v.path]">{{
+                                v.label
+                              }}</a>
                             </li>
                           }
                         </ul>
@@ -327,8 +344,8 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
             </div>
             @if (accountsCapped()) {
               <p class="cap" role="note" data-testid="pi-home-accounts-cap">
-                ▲ The first {{ cap }} of {{ accountsTotal() }} accounts are shown — open any other by its id in
-                the header.
+                ▲ The first {{ cap }} of {{ accountsTotal() }} accounts are shown — open any other
+                by its id in the header.
               </p>
             }
           }
@@ -377,11 +394,14 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
             (retry)="loadComparisons()"
           />
           @if (comparisonRows().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Newest comparisons table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Newest comparisons table"
+            >
               <table class="rk-table" data-testid="pi-home-comparisons">
-                <caption class="sr-only">
-                  Newest comparisons · times in UTC
-                </caption>
+                <caption class="sr-only"> Newest comparisons · times in UTC </caption>
                 <thead>
                   <tr>
                     <th scope="col">Comparison</th>
@@ -410,7 +430,10 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                                 tone="warn"
                                 label="Stale"
                                 size="sm"
-                                [hint]="c.invalidationReason ?? 'A later policy revision changed a stage this result ran on.'"
+                                [hint]="
+                                  c.invalidationReason ??
+                                  'A later policy revision changed a stage this result ran on.'
+                                "
                               />
                             </span>
                           }
@@ -533,7 +556,9 @@ export class PiHomePageComponent implements OnInit {
         },
         {
           label: 'Currencies',
-          value: currencies.length ? currencies.map((c) => `${c.key} ${num(c.count)}`).join(' · ') : null,
+          value: currencies.length
+            ? currencies.map((c) => `${c.key} ${num(c.count)}`).join(' · ')
+            : null,
           caption: currencies.length
             ? 'accounts per currency'
             : t

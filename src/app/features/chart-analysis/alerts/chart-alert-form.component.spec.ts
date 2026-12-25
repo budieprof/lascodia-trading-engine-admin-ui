@@ -17,8 +17,18 @@ import { MetricAvailabilityService } from './metric-availability.service';
 /** What the fake availability service answers per symbol (UF04). */
 const AVAILABLE: Record<string, MetricAvailability[]> = {
   'BTC-USDT-PERP': [
-    { kind: 'Funding', sources: [{ sourceId: 'crypto-okx', label: 'OKX' }], current: 0.0074, currentSource: 'crypto-okx' },
-    { kind: 'Liquidations', sources: [{ sourceId: 'crypto-okx', label: 'OKX' }], current: null, currentSource: 'crypto-okx' },
+    {
+      kind: 'Funding',
+      sources: [{ sourceId: 'crypto-okx', label: 'OKX' }],
+      current: 0.0074,
+      currentSource: 'crypto-okx',
+    },
+    {
+      kind: 'Liquidations',
+      sources: [{ sourceId: 'crypto-okx', label: 'OKX' }],
+      current: null,
+      currentSource: 'crypto-okx',
+    },
   ],
 };
 
@@ -112,7 +122,9 @@ describe('ChartAlertFormComponent', () => {
         { provide: RealtimeService, useValue: realtime },
         {
           provide: MetricAvailabilityService,
-          useValue: { forSymbol: (sym: string) => Promise.resolve(AVAILABLE[sym.toUpperCase()] ?? []) },
+          useValue: {
+            forSymbol: (sym: string) => Promise.resolve(AVAILABLE[sym.toUpperCase()] ?? []),
+          },
         },
       ],
     });
@@ -205,14 +217,12 @@ describe('ChartAlertFormComponent', () => {
   it('shows the engine’s refusal', () => {
     render();
     q<HTMLFormElement>('form').dispatchEvent(new Event('submit'));
-    http
-      .expectOne(`${BASE}/chart-alert`)
-      .flush({
-        data: null,
-        status: false,
-        message: 'Too many active alerts (500).',
-        responseCode: '-11',
-      });
+    http.expectOne(`${BASE}/chart-alert`).flush({
+      data: null,
+      status: false,
+      message: 'Too many active alerts (500).',
+      responseCode: '-11',
+    });
     fixture.detectChanges();
     expect(q('[data-testid="caf-server-error"]').textContent).toContain(
       'Too many active alerts (500).',
@@ -311,9 +321,13 @@ describe('ChartAlertFormComponent', () => {
       fixture.detectChanges();
       expect(q('[data-testid="caf-level"]')).toBeNull();
       expect(q<HTMLInputElement>('[data-testid="caf-metric-window"]').valueAsNumber).toBe(60);
-      const freqs = [...q<HTMLSelectElement>('[data-testid="caf-frequency"]').options].map((o) => o.value);
+      const freqs = [...q<HTMLSelectElement>('[data-testid="caf-frequency"]').options].map(
+        (o) => o.value,
+      );
       expect(freqs).not.toContain('once_per_bar_close');
-      expect(q('[data-testid="caf-problem"]')?.textContent).toContain('Enter the liquidations value');
+      expect(q('[data-testid="caf-problem"]')?.textContent).toContain(
+        'Enter the liquidations value',
+      );
       type('caf-metric-value', '-5');
       expect(q('[data-testid="caf-problem"]')?.textContent).toContain('cannot be negative');
       type('caf-metric-value', '1000000');
@@ -338,11 +352,18 @@ describe('ChartAlertFormComponent', () => {
       kind.dispatchEvent(new Event('change'));
       fixture.detectChanges();
       expect(q('[data-testid="caf-metric-window"]')).toBeNull();
-      expect(q('[data-testid="caf-metric-now"]')?.textContent).toContain('0.0074 % per interval (OKX)');
+      expect(q('[data-testid="caf-metric-now"]')?.textContent).toContain(
+        '0.0074 % per interval (OKX)',
+      );
       type('caf-metric-value', '0.01');
       q<HTMLButtonElement>('[data-testid="caf-save"]').click();
       const post = http.expectOne(`${BASE}/chart-alert`);
-      expect(post.request.body.metric).toEqual({ comparator: 'crossesAbove', value: 0.01, windowMinutes: null, sourceId: null });
+      expect(post.request.body.metric).toEqual({
+        comparator: 'crossesAbove',
+        value: 0.01,
+        windowMinutes: null,
+        sourceId: null,
+      });
       post.flush(ok(dto({ id: 41, symbol: 'BTC-USDT-PERP', kind: 'Funding', price: null })));
     });
   });

@@ -110,9 +110,7 @@ interface AccountOption {
         } @else {
           <div class="table-wrap">
             <table>
-              <caption class="sr-only">
-                Bound accounts
-              </caption>
+              <caption class="sr-only"> Bound accounts </caption>
               <thead>
                 <tr>
                   <th scope="col">Account</th>

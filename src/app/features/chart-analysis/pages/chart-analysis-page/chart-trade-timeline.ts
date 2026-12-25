@@ -52,7 +52,10 @@ export class ChartTradeTimeline {
             this.info.set(res?.message || 'The trade timeline could not be loaded.');
             return;
           }
-          if (res.data.symbol.toUpperCase() === symbol.toUpperCase() && res.data.strategyId === strategyId)
+          if (
+            res.data.symbol.toUpperCase() === symbol.toUpperCase() &&
+            res.data.strategyId === strategyId
+          )
             this.data.set(res.data);
           this.markers.set(timelineMarkers(res.data, symbol));
           this.info.set(

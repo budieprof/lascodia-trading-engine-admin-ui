@@ -10,7 +10,11 @@ import {
   type RkState,
 } from '@shared/components/research-kit';
 
-import { pairedComponentsChart, waterfallChart, type WaterfallStep } from '../../model/execution-charts';
+import {
+  pairedComponentsChart,
+  waterfallChart,
+  type WaterfallStep,
+} from '../../model/execution-charts';
 import {
   barSourceText,
   materialityRows,
@@ -226,7 +230,11 @@ interface Meter {
   template: `
     @let d = data();
     <div class="stack">
-      <rk-section title="Verdict" hint="The engine's verdict, then how the evidence on this page reaches it." testId="ei-dec-verdict">
+      <rk-section
+        title="Verdict"
+        hint="The engine's verdict, then how the evidence on this page reaches it."
+        testId="ei-dec-verdict"
+      >
         <div class="verdict">
           <p class="chips">
             <span data-testid="ei-dec-class"><rk-chip [state]="cls()" /></span>
@@ -243,8 +251,8 @@ interface Meter {
           @let v = verdict();
           @if (!v.fromTable) {
             <p class="hint" data-testid="ei-dec-verdict-source">
-              Materiality as the engine recorded it: the bars it was judged against were not recorded with this
-              analysis.
+              Materiality as the engine recorded it: the bars it was judged against were not
+              recorded with this analysis.
             </p>
           } @else if (v.missed.length) {
             <p class="hint" data-testid="ei-dec-verdict-source">
@@ -258,9 +266,10 @@ interface Meter {
           @if (v.disagrees) {
             <p class="disagrees" role="note" data-testid="ei-dec-verdict-disagrees">
               <rk-chip tone="warn" size="sm" label="engine disagrees" />
-              The engine recorded this analysis as {{ d.material ? 'material' : 'not material' }}; on the bars shown
-              with it the evidence says {{ v.material ? 'material' : 'not material' }}. The bars in effect now (and
-              the engine's floors) are on the status page.
+              The engine recorded this analysis as {{ d.material ? 'material' : 'not material' }};
+              on the bars shown with it the evidence says
+              {{ v.material ? 'material' : 'not material' }}. The bars in effect now (and the
+              engine's floors) are on the status page.
             </p>
           }
           <p class="reason">{{ d.reason }}</p>
@@ -280,7 +289,10 @@ interface Meter {
         </div>
       </rk-section>
 
-      <rk-section title="Materiality evidence" hint="Each figure against the bar THIS analysis used, with where the bar comes from.">
+      <rk-section
+        title="Materiality evidence"
+        hint="Each figure against the bar THIS analysis used, with where the bar comes from."
+      >
         <ul class="meters" data-testid="ei-dec-materiality">
           @for (m of meters(); track m.key) {
             <li class="meter" [attr.data-testid]="'ei-dec-mat-' + m.key">
@@ -316,18 +328,19 @@ interface Meter {
         </ul>
         <p class="hint" data-testid="ei-dec-bars-note">
           @if (d.thresholds) {
-            Bars: the ones this analysis used, each with its source; the engine floor is {{ floor.fills }} fills /
-            {{ floor.sessions }} sessions.
+            Bars: the ones this analysis used, each with its source; the engine floor is
+            {{ floor.fills }} fills / {{ floor.sessions }} sessions.
           } @else {
-            The bars were not recorded with this analysis (it predates them); the engine's verdict above is
-            authoritative and no default is assumed.
+            The bars were not recorded with this analysis (it predates them); the engine's verdict
+            above is authoritative and no default is assumed.
           }
           {{ d.decisions }} decisions in the window.
           <span data-testid="ei-dec-pip">
             @if (pipSizeText(); as ps) {
               Pip size {{ ps }} (the engine's, for this analysis's chains).
             } @else {
-              Pip size not sent: pips come from the engine's per-component figures, else price units.
+              Pip size not sent: pips come from the engine's per-component figures, else price
+              units.
             }
           </span>
           @if (d.feedFlaggedExcessShare !== null) {
@@ -347,13 +360,25 @@ interface Meter {
               (changed)="view.set($any($event))"
             />
             @if (unitFell()) {
-              <rk-chip tone="neutral" size="sm" [label]="unitWord(prefs.units()) + ' not sent — price units'" />
+              <rk-chip
+                tone="neutral"
+                size="sm"
+                [label]="unitWord(prefs.units()) + ' not sent — price units'"
+              />
             }
           </div>
           <rk-mini-chart
-            [title]="view() === 'bridge' ? 'From assumed to realised cost, by component' : 'Realised beside assumed, by component'"
+            [title]="
+              view() === 'bridge'
+                ? 'From assumed to realised cost, by component'
+                : 'Realised beside assumed, by component'
+            "
             [unit]="unitWord(unit()) + ' per comparable fill (mean)'"
-            [note]="view() === 'bridge' ? 'Assumed total → + each component’s excess (delay, spread, slippage, commission) → realised total.' : 'Solid: realised. Dashed outline: assumed.'"
+            [note]="
+              view() === 'bridge'
+                ? 'Assumed total → + each component’s excess (delay, spread, slippage, commission) → realised total.'
+                : 'Solid: realised. Dashed outline: assumed.'
+            "
             [options]="chartOptions()"
             [table]="chartTable()"
             height="210px"
@@ -362,7 +387,10 @@ interface Meter {
           />
         </div>
 
-        <rk-section [title]="'Cost per comparable fill, by component (' + unitWord(unit()) + ')'" [flush]="true">
+        <rk-section
+          [title]="'Cost per comparable fill, by component (' + unitWord(unit()) + ')'"
+          [flush]="true"
+        >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Cost components table">
             <table class="rk-table" data-testid="ei-dec-components">
               <caption class="sr-only">Realised against assumed, mean per comparable fill</caption>
@@ -411,11 +439,13 @@ interface Meter {
           <p class="check pad" role="status" data-testid="ei-dec-reconciliation">
             @if (recon().exact) {
               <rk-chip tone="ok" size="sm" label="Σ excess = realised − assumed, exactly" />
-              The components add up exactly: Σ excess {{ recon().sum }} = realised − assumed {{ recon().difference }}
+              The components add up exactly: Σ excess {{ recon().sum }} = realised − assumed
+              {{ recon().difference }}
               (price units, re-added in decimal).
             } @else {
               <rk-chip tone="bad" size="sm" label="Does not add up" />
-              The components do NOT add up: Σ excess {{ recon().sum }} ≠ realised − assumed {{ recon().difference }}.
+              The components do NOT add up: Σ excess {{ recon().sum }} ≠ realised − assumed
+              {{ recon().difference }}.
             }
             @if (d.exactlyReconciled !== null) {
               <rk-chip
@@ -441,9 +471,14 @@ interface Meter {
           <ul class="rates">
             @for (r of rates(); track r.component) {
               <li [attr.data-testid]="'ei-dec-rate-' + r.component">
-                <span><strong>{{ r.label }}</strong>: {{ r.text }} · assumed {{ r.assumed }}</span>
+                <span
+                  ><strong>{{ r.label }}</strong
+                  >: {{ r.text }} · assumed {{ r.assumed }}</span
+                >
                 <rk-chip tone="neutral" size="sm" label="hypothetical" />
-                <span class="track" aria-hidden="true"><span class="fill" [style.width.%]="r.pct"></span></span>
+                <span class="track" aria-hidden="true"
+                  ><span class="fill" [style.width.%]="r.pct"></span
+                ></span>
               </li>
             }
           </ul>
@@ -507,12 +542,19 @@ export class EiDecompositionComponent {
   readonly routableChip = computed<RkState | null>(() => {
     const r = this.data().routable;
     if (r === undefined || r === null) return null;
-    return r ? { tone: 'info', label: 'routable to research' } : { tone: 'neutral', label: 'not routable' };
+    return r
+      ? { tone: 'info', label: 'routable to research' }
+      : { tone: 'neutral', label: 'not routable' };
   });
   readonly checks = computed(() => verdictChecks(this.data(), this.data().thresholds));
   readonly recon = computed(() => {
     const d = this.data();
-    return reconcile(d.components, d.realisedCostPerFill, d.assumedCostPerFill, d.exactlyReconciled);
+    return reconcile(
+      d.components,
+      d.realisedCostPerFill,
+      d.assumedCostPerFill,
+      d.exactlyReconciled,
+    );
   });
   readonly rates = computed(() =>
     rateRows(this.data().rates).map((r, i) => ({
@@ -526,7 +568,9 @@ export class EiDecompositionComponent {
     const u = this.prefs.units();
     if (u === 'price') return u;
     const ok = this.data().components.every(
-      (c) => !componentInUnit(c, 'realised', u, this.pip()).fellBack && !componentInUnit(c, 'assumed', u, this.pip()).fellBack,
+      (c) =>
+        !componentInUnit(c, 'realised', u, this.pip()).fellBack &&
+        !componentInUnit(c, 'assumed', u, this.pip()).fellBack,
     );
     return ok ? u : 'price';
   });
@@ -620,7 +664,12 @@ export class EiDecompositionComponent {
 
   private readonly excessScale = computed(() => {
     const d = this.data();
-    return Math.max(1, d.excessRatio ?? 0, d.excessRatioUpper ?? 0, d.thresholds?.excess.value ?? 0);
+    return Math.max(
+      1,
+      d.excessRatio ?? 0,
+      d.excessRatioUpper ?? 0,
+      d.thresholds?.excess.value ?? 0,
+    );
   });
 
   readonly meters = computed<Meter[]>(() => {

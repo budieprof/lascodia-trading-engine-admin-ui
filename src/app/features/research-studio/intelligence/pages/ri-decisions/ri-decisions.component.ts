@@ -212,7 +212,11 @@ const PAGE = 50;
           <rk-state
             [panel]="state().status === 'empty' ? { status: 'notFound', message: null } : state()"
             [title]="hiddenOrMissing() ? 'Hidden from you or does not exist' : null"
-            [message]="hiddenOrMissing() ? 'No decision summary for ' + subject + ' is visible to you.' : null"
+            [message]="
+              hiddenOrMissing()
+                ? 'No decision summary for ' + subject + ' is visible to you.'
+                : null
+            "
             (retry)="load()"
           />
           <p class="cell-sub"><a [routerLink]="[intel, 'decisions']">All decisions</a></p>
@@ -250,7 +254,10 @@ const PAGE = 50;
           <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load()" />
 
           @if (cur) {
-            <rk-section title="Basis" hint="The evidence the current decision rests on, as the engine recorded it.">
+            <rk-section
+              title="Basis"
+              hint="The evidence the current decision rests on, as the engine recorded it."
+            >
               <app-ri-doc-facts
                 [doc]="cur.basis"
                 emptyText="No basis recorded."
@@ -290,7 +297,9 @@ const PAGE = 50;
                       <p class="m0">{{ v.decision }}</p>
                       <p class="m0 cell-sub">
                         What would change it:
-                        <span class="change" data-testid="ri-dec-change">{{ v.whatWouldChange }}</span>
+                        <span class="change" data-testid="ri-dec-change">{{
+                          v.whatWouldChange
+                        }}</span>
                       </p>
                       @if (v.stopRecordId) {
                         <p class="m0 cell-sub">
@@ -305,7 +314,11 @@ const PAGE = 50;
           }
 
           <ng-container rkRail>
-            <app-ri-rail [related]="subjectLinks()" [hints]="subjectHints()" testIdPrefix="ri-dec" />
+            <app-ri-rail
+              [related]="subjectLinks()"
+              [hints]="subjectHints()"
+              testIdPrefix="ri-dec"
+            />
           </ng-container>
         </rk-page-shell>
       }
@@ -324,8 +337,8 @@ const PAGE = 50;
           <app-refresh-button [refreshing]="loading()" (refresh)="load(!!state().data)" />
         </ng-container>
         <p rkLede class="lede">
-          Written at every stop, reopening and invalidation; a recompute adds a version, never
-          edits one. Each decision names what would change it — research acts on its own.
+          Written at every stop, reopening and invalidation; a recompute adds a version, never edits
+          one. Each decision names what would change it — research acts on its own.
         </p>
         <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load()" />
 
@@ -390,12 +403,21 @@ const PAGE = 50;
           } @else {
             <rk-split-view
               [open]="!!selected()"
-              [title]="selected() ? label(selected()!.subjectKey) + ' · v' + selected()!.version : 'Decision'"
+              [title]="
+                selected()
+                  ? label(selected()!.subjectKey) + ' · v' + selected()!.version
+                  : 'Decision'
+              "
               eyebrow="Decision summary"
               testId="ri-dec-detail"
               (closed)="selected.set(null)"
             >
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decision summaries table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Decision summaries table"
+              >
                 <table class="rk-table" data-testid="ri-dec-table">
                   <caption class="sr-only">
                     Decision summaries by subject, newest version first
@@ -428,7 +450,11 @@ const PAGE = 50;
                               @if (v.isCurrent) {
                                 <rk-chip tone="ok" [label]="'current v' + v.version" size="sm" />
                               } @else {
-                                <rk-chip tone="neutral" [label]="'v' + v.version + ' superseded'" size="sm" />
+                                <rk-chip
+                                  tone="neutral"
+                                  [label]="'v' + v.version + ' superseded'"
+                                  size="sm"
+                                />
                               }
                             </div>
                             @if (v.supersedesSummaryId) {
@@ -436,7 +462,9 @@ const PAGE = 50;
                             }
                           </th>
                           <td>{{ v.decision }}</td>
-                          <td class="change" data-testid="ri-dec-change">{{ v.whatWouldChange }}</td>
+                          <td class="change" data-testid="ri-dec-change">{{
+                            v.whatWouldChange
+                          }}</td>
                           <td>
                             @if (v.nextAction) {
                               {{ v.nextAction }}
@@ -477,8 +505,12 @@ const PAGE = 50;
               <div rkDetail>
                 @if (selected(); as v) {
                   <div class="dgrid" data-testid="ri-dec-why">
-                    <div><span class="k">Decision</span><p class="m0">{{ v.decision }}</p></div>
-                    <div><span class="k">Why</span><p class="m0">{{ v.why }}</p></div>
+                    <div
+                      ><span class="k">Decision</span><p class="m0">{{ v.decision }}</p></div
+                    >
+                    <div
+                      ><span class="k">Why</span><p class="m0">{{ v.why }}</p></div
+                    >
                     <div>
                       <span class="k">Competing explanation</span>
                       <p class="m0">{{ v.competingExplanation ?? 'none recorded' }}</p>
@@ -493,10 +525,17 @@ const PAGE = 50;
                     </div>
                     <div>
                       <span class="k">Basis</span>
-                      <app-ri-doc-facts [doc]="v.basis" [columns]="2" emptyText="No basis recorded." rawLabel="As recorded (basis)" />
+                      <app-ri-doc-facts
+                        [doc]="v.basis"
+                        [columns]="2"
+                        emptyText="No basis recorded."
+                        rawLabel="As recorded (basis)"
+                      />
                     </div>
                     <p class="m0">
-                      <a [routerLink]="[intel, 'decisions', v.subjectKey]">Every version of this decision</a>
+                      <a [routerLink]="[intel, 'decisions', v.subjectKey]"
+                        >Every version of this decision</a
+                      >
                     </p>
                   </div>
                 }
@@ -543,7 +582,8 @@ export class RiDecisionsPageComponent implements OnInit {
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
   readonly selected = signal<ResearchDecisionSummary | null>(null);
-  readonly state = signal<PanelState<RiPage<ResearchDecisionSummary, DecisionSummaryTotals>>>(LOADING);
+  readonly state =
+    signal<PanelState<RiPage<ResearchDecisionSummary, DecisionSummaryTotals>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? null);
   readonly histories = computed(() => summaryHistories(this.rows()));
@@ -563,14 +603,25 @@ export class RiDecisionsPageComponent implements OnInit {
         caption: 'visible to you',
       },
       { label: 'Current versions', value: t ? t.current : null, caption: over },
-      { label: 'Recomputed', value: t ? t.recomputedLast7Days : null, unit: 'in 7 days', caption: over },
-      { label: 'With a next action', value: t ? t.currentWithNextAction : null, caption: `current · ${over}` },
+      {
+        label: 'Recomputed',
+        value: t ? t.recomputedLast7Days : null,
+        unit: 'in 7 days',
+        caption: over,
+      },
+      {
+        label: 'With a next action',
+        value: t ? t.currentWithNextAction : null,
+        caption: `current · ${over}`,
+      },
     ];
   });
 
   readonly listSource = computed(() => {
     const last = newest(this.rows().map((r) => r.computedAtUtc));
-    return last ? `engine decision summaries · newest ${utcStamp(last)}` : 'engine decision summaries';
+    return last
+      ? `engine decision summaries · newest ${utcStamp(last)}`
+      : 'engine decision summaries';
   });
 
   readonly hiddenOrMissing = computed(
@@ -625,8 +676,7 @@ export class RiDecisionsPageComponent implements OnInit {
     const h = this.histories()[0];
     if (!h) return [];
     const out: RiHint[] = [];
-    if (h.current?.nextAction)
-      out.push({ tone: 'info', text: `Next: ${h.current.nextAction}.` });
+    if (h.current?.nextAction) out.push({ tone: 'info', text: `Next: ${h.current.nextAction}.` });
     if (h.versions.length > 1)
       out.push({
         tone: 'neutral',

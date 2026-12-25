@@ -49,7 +49,13 @@ const METRICS: MetricRow[] = [
     lowerIsBetter: true,
   },
   { label: 'Baseline Brier', unit: '0–1', get: (m) => m.baselineBrier, digits: 5 },
-  { label: 'Brier skill', unit: '% vs baseline', get: (m) => m.brierSkill, digits: 2, percent: true },
+  {
+    label: 'Brier skill',
+    unit: '% vs baseline',
+    get: (m) => m.brierSkill,
+    digits: 2,
+    percent: true,
+  },
   {
     label: 'Log loss',
     unit: 'nats, lower is better',
@@ -160,14 +166,19 @@ const METRICS: MetricRow[] = [
               <div>
                 <dt>Revision</dt>
                 <dd>
-                  <a [routerLink]="[]" [queryParams]="{ tab: 'history' }" queryParamsHandling="merge"
+                  <a
+                    [routerLink]="[]"
+                    [queryParams]="{ tab: 'history' }"
+                    queryParamsHandling="merge"
                     >revision {{ t.revisionNumber }}</a
                   >
                 </dd>
               </div>
               <div>
                 <dt>Learner</dt>
-                <dd>{{ t.learnerId }} <span class="muted small">({{ t.learnerType }})</span></dd>
+                <dd
+                  >{{ t.learnerId }} <span class="muted small">({{ t.learnerType }})</span></dd
+                >
               </div>
               <div>
                 <dt>Feature set</dt>
@@ -185,35 +196,33 @@ const METRICS: MetricRow[] = [
         }
       </div>
       <div class="wrap" tabindex="0" role="region" aria-label="Paired comparison table">
-      <table class="tbl">
-        <caption class="sr-only">
-          Both trials on their common decisions
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Metric</th>
-            <th scope="col">Unit</th>
-            <th scope="col" class="num">{{ r.controlKey }} (control)</th>
-            <th scope="col" class="num">{{ r.candidateKey }} (candidate)</th>
-            <th scope="col" class="num">Difference (candidate − control)</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (m of metrics; track m.label) {
-            @let a = m.get(r.control);
-            @let b = m.get(r.candidate);
+        <table class="tbl">
+          <caption class="sr-only"> Both trials on their common decisions </caption>
+          <thead>
             <tr>
-              <th scope="row">{{ m.label }}</th>
-              <td class="muted small">{{ m.unit }}</td>
-              <td class="num">{{ show(a, m) }}</td>
-              <td class="num">{{ show(b, m) }}</td>
-              <td class="num">
-                {{ a !== null && b !== null && m.digits > 0 ? signedShow(b - a, m) : '' }}
-              </td>
+              <th scope="col">Metric</th>
+              <th scope="col">Unit</th>
+              <th scope="col" class="num">{{ r.controlKey }} (control)</th>
+              <th scope="col" class="num">{{ r.candidateKey }} (candidate)</th>
+              <th scope="col" class="num">Difference (candidate − control)</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (m of metrics; track m.label) {
+              @let a = m.get(r.control);
+              @let b = m.get(r.candidate);
+              <tr>
+                <th scope="row">{{ m.label }}</th>
+                <td class="muted small">{{ m.unit }}</td>
+                <td class="num">{{ show(a, m) }}</td>
+                <td class="num">{{ show(b, m) }}</td>
+                <td class="num">
+                  {{ a !== null && b !== null && m.digits > 0 ? signedShow(b - a, m) : '' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
       <h5>Paired Brier difference (candidate − control; negative = the candidate is better)</h5>
       <p>

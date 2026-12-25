@@ -271,9 +271,7 @@ const MAX_POLLS = 400;
       } @else {
         <div class="table-wrap">
           <table class="grid" data-testid="mdi-run-rows">
-            <caption class="sr-only">
-              Reconciliation runs
-            </caption>
+            <caption class="sr-only"> Reconciliation runs </caption>
             <thead>
               <tr>
                 <th scope="col">Run</th>

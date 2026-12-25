@@ -66,6 +66,7 @@ export class MiOffNoticeComponent {
   readonly key = MI_ENABLED_KEY;
   readonly configRoute = MI_ENABLED_CONFIG_ROUTE;
   readonly what = computed(
-    () => `While it is off the engine answers every read with empty ${this.subject()} and zero counts.`,
+    () =>
+      `While it is off the engine answers every read with empty ${this.subject()} and zero counts.`,
   );
 }

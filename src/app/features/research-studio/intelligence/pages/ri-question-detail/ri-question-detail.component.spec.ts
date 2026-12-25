@@ -76,7 +76,11 @@ describe('RiQuestionDetailPageComponent', () => {
     // boundary checks and dependents of this question; the 50-row cap is said when the engine holds more.
     expect(p.q('ri-question-status')!.textContent).toContain('Investigating');
     expect(
-      p.el().querySelector('nav[aria-label="Related records"] a[href="/research-studio/intelligence/programmes/3"]'),
+      p
+        .el()
+        .querySelector(
+          'nav[aria-label="Related records"] a[href="/research-studio/intelligence/programmes/3"]',
+        ),
     ).not.toBeNull();
     const rail = p.q('ri-question-rail-links')!;
     const hrefs = [...rail.querySelectorAll('a')].map((a) => a.getAttribute('href'));

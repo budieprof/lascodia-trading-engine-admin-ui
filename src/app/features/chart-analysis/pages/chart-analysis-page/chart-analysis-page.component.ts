@@ -1282,13 +1282,17 @@ export class ChartAnalysisPageComponent {
     return id && this.liveSymbol() ? JSON.stringify([id.tenantId, id.userKey]) : '';
   });
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
-  private readonly externalAccounts = this.readability ? externalExposureFor(this.liveSymbol) : null;
+  private readonly externalAccounts = this.readability
+    ? externalExposureFor(this.liveSymbol)
+    : null;
   private readonly tradeLayers = new TradeLayersLoader({
-    readability: this.readability ? {
-      identity: this.displayIdentity,
-      orders: () => this.displayAuth.hasPermission(Permission.OrdersRead),
-      paper: () => this.displayAuth.hasPermission(Permission.StrategiesRead),
-    } : undefined,
+    readability: this.readability
+      ? {
+          identity: this.displayIdentity,
+          orders: () => this.displayAuth.hasPermission(Permission.OrdersRead),
+          paper: () => this.displayAuth.hasPermission(Permission.StrategiesRead),
+        }
+      : undefined,
     symbol: () => this.symbol(),
     accountScope: this.accountScope,
     showPositions: () => this.showPositions(),
@@ -1305,59 +1309,101 @@ export class ChartAnalysisPageComponent {
   });
   // Reading the full book for the strip must never add a hidden line to the order editor.
   protected readonly openPositions = computed(() =>
-    this.readability && (!this.liveSymbol() || !this.showPositions() || !this.overlaySettings.layerGroupOpacity('trades'))
-      ? [] : this.tradeLayers.openPositions(),
+    this.readability &&
+    (!this.liveSymbol() ||
+      !this.showPositions() ||
+      !this.overlaySettings.layerGroupOpacity('trades'))
+      ? []
+      : this.tradeLayers.openPositions(),
   );
   protected readonly workingOrders = computed(() =>
-    this.readability && (!this.liveSymbol() || !this.showOrders() || !this.overlaySettings.layerGroupOpacity('trades'))
-      ? [] : this.tradeLayers.workingOrders(),
+    this.readability &&
+    (!this.liveSymbol() || !this.showOrders() || !this.overlaySettings.layerGroupOpacity('trades'))
+      ? []
+      : this.tradeLayers.workingOrders(),
   );
-  readonly exposure = computed(() => {
-    if (!this.externalAccounts) return null;
-    if (!this.liveSymbol()) {
-      // The live book postdates the replay head. Keep the strip and hidden
-      // history access, but never imply a zero balance or expose future data.
-      const message = this.replayActive()
-        ? 'Bar replay · live exposure unavailable in replay'
-        : 'Live exposure unavailable for this chart type';
-      return {
-        compact: [], messages: [], warnings: [message], stale: false,
-        hiddenPositions: 0, hiddenOrders: 0, duplicateTickets: 0, externalEntries: [],
-      } satisfies ExposureSummary;
-    }
-    this.clock();
-    return exposureSummary({
-      symbol: this.symbol(), nowMs: Date.now(), accountIds: this.accountScope.accountIds(),
-      positions: this.tradeLayers.positionFeed(), orders: this.tradeLayers.orderFeed(),
-      accounts: this.externalAccounts(), tradesVisible: this.overlaySettings.layerGroupOpacity('trades') > 0,
-      showPositions: this.showPositions(), showOrders: this.showOrders(),
-    });
-  }, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  readonly exposure = computed(
+    () => {
+      if (!this.externalAccounts) return null;
+      if (!this.liveSymbol()) {
+        // The live book postdates the replay head. Keep the strip and hidden
+        // history access, but never imply a zero balance or expose future data.
+        const message = this.replayActive()
+          ? 'Bar replay · live exposure unavailable in replay'
+          : 'Live exposure unavailable for this chart type';
+        return {
+          compact: [],
+          messages: [],
+          warnings: [message],
+          stale: false,
+          hiddenPositions: 0,
+          hiddenOrders: 0,
+          duplicateTickets: 0,
+          externalEntries: [],
+        } satisfies ExposureSummary;
+      }
+      this.clock();
+      return exposureSummary({
+        symbol: this.symbol(),
+        nowMs: Date.now(),
+        accountIds: this.accountScope.accountIds(),
+        positions: this.tradeLayers.positionFeed(),
+        orders: this.tradeLayers.orderFeed(),
+        accounts: this.externalAccounts(),
+        tradesVisible: this.overlaySettings.layerGroupOpacity('trades') > 0,
+        showPositions: this.showPositions(),
+        showOrders: this.showOrders(),
+      });
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
 
   readonly pickerData = computed(() => {
     if (!this.strategiesOnChart) return null;
     const allowed = this.liveSymbol() && this.strategiesOnChart.allowed();
     const paper = allowed ? this.tradeLayers.paperTrades() : [];
     const selected = allowed ? this.tradeLayers.isolatedPaper() : null;
-    const candidates = allowed ? strategyCandidates(
-      this.symbol(), selected ? [
-        ...paper.filter((row) => !this.overlaySettings.paperStrategyIds().includes(row.strategyId)),
-        ...selected.rows,
-      ] : paper, this.tradeTimeline.data(), this.strategiesOnChart.candidates(),
-    ) : [];
+    const candidates = allowed
+      ? strategyCandidates(
+          this.symbol(),
+          selected
+            ? [
+                ...paper.filter(
+                  (row) => !this.overlaySettings.paperStrategyIds().includes(row.strategyId),
+                ),
+                ...selected.rows,
+              ]
+            : paper,
+          this.tradeTimeline.data(),
+          this.strategiesOnChart.candidates(),
+        )
+      : [];
     return {
-      symbol: this.symbol(), candidates,
-      chip: strategyChip(this.overlaySettings.strategyFilter(), candidates, selected?.received ?? paper.length),
-      notice: this.liveSymbol() ? this.strategiesOnChart.notice() : 'Live strategy catalogue unavailable in this view',
+      symbol: this.symbol(),
+      candidates,
+      chip: strategyChip(
+        this.overlaySettings.strategyFilter(),
+        candidates,
+        selected?.received ?? paper.length,
+      ),
+      notice: this.liveSymbol()
+        ? this.strategiesOnChart.notice()
+        : 'Live strategy catalogue unavailable in this view',
     };
   });
-  readonly historyNotice = computed(() => [
-    this.tradeLayers.paperNotice(),
-    this.showClosedTrades() ? this.tradeLayers.closedNotice() : '',
-  ].filter(Boolean).join(' · '));
-  readonly unavailableIds = computed(() => new Set(
-    this.pickerData()?.candidates.filter((item) => item.unavailable).map((item) => item.id) ?? [],
-  ));
+  readonly historyNotice = computed(() =>
+    [this.tradeLayers.paperNotice(), this.showClosedTrades() ? this.tradeLayers.closedNotice() : '']
+      .filter(Boolean)
+      .join(' · '),
+  );
+  readonly unavailableIds = computed(
+    () =>
+      new Set(
+        this.pickerData()
+          ?.candidates.filter((item) => item.unavailable)
+          .map((item) => item.id) ?? [],
+      ),
+  );
 
   revealExposure(): void {
     this.overlaySettings.layerGroups.update((groups) => withGroupVisible(groups, 'trades', true));
@@ -1381,7 +1427,9 @@ export class ChartAnalysisPageComponent {
       if (this.overlaySettings.strategyScope()?.paper === false) return rows;
       const hidden = this.unavailableIds();
       const source = this.tradeLayers.isolatedPaper()?.rows ?? rows;
-      return ids.length ? source.filter((t) => ids.includes(t.strategyId) && !hidden.has(t.strategyId)) : rows;
+      return ids.length
+        ? source.filter((t) => ids.includes(t.strategyId) && !hidden.has(t.strategyId))
+        : rows;
     }
     return ids.length ? rows.filter((t) => ids.includes(t.strategyId)) : rows;
   });
@@ -1429,80 +1477,128 @@ export class ChartAnalysisPageComponent {
 
   /** Closed paper trades' entry → exit segments (with the markers' toggles). */
   readonly paperLinks = computed(() =>
-    (this.showClosedTrades() || this.showPositions()) && (!this.readability || this.overlaySettings.display().density?.paper !== 'off')
+    (this.showClosedTrades() || this.showPositions()) &&
+    (!this.readability || this.overlaySettings.display().density?.paper !== 'off')
       ? paperTradeLinks(this.paperTrades(), this.symbol(), this.readability)
       : [],
   );
 
-  private readonly displayRecords = computed(() => chartRecords({
-    symbol: this.symbol(), units: this.facts(),
-    inScope: this.inTradeScope(),
-    currencyOf: (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
-    paper: this.showPositions() || this.showClosedTrades() ? this.paperTrades() : [],
-    closed: this.showClosedTrades() ? this.closedPositions() : [],
-    timeline: this.showTradeTimeline() && this.strategiesOnChart?.allowed() ? this.tradeTimeline.data() : null,
-    replay: this.replayActive() ? this.replay.trades() : null,
-    annotations: {
-      Signal: this.signalMarkers(), Rung: this.rungMarkers(),
-      Analysis: this.analysisMarkers(), Rollover: this.rollMarkers(),
-    },
-  }));
+  private readonly displayRecords = computed(() =>
+    chartRecords({
+      symbol: this.symbol(),
+      units: this.facts(),
+      inScope: this.inTradeScope(),
+      currencyOf: (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
+      paper: this.showPositions() || this.showClosedTrades() ? this.paperTrades() : [],
+      closed: this.showClosedTrades() ? this.closedPositions() : [],
+      timeline:
+        this.showTradeTimeline() && this.strategiesOnChart?.allowed()
+          ? this.tradeTimeline.data()
+          : null,
+      replay: this.replayActive() ? this.replay.trades() : null,
+      annotations: {
+        Signal: this.signalMarkers(),
+        Rung: this.rungMarkers(),
+        Analysis: this.analysisMarkers(),
+        Rollover: this.rollMarkers(),
+      },
+    }),
+  );
 
   private readonly inspectorSource = computed(() => {
     const run = this.strategyRun();
     const strategy = run?.result.strategy;
-    if (!strategy || !run || this.testerSuspended() || run.symbol !== this.symbol() ||
-        run.resolution !== this.resolution() || !this.scriptResults().some((s) => s.key === run.item.key && !s.suspended)) return undefined;
-    return { key: run.item.key, symbol: run.symbol, strategyId: run.item.strategyId ?? undefined, strategy };
+    if (
+      !strategy ||
+      !run ||
+      this.testerSuspended() ||
+      run.symbol !== this.symbol() ||
+      run.resolution !== this.resolution() ||
+      !this.scriptResults().some((s) => s.key === run.item.key && !s.suspended)
+    )
+      return undefined;
+    return {
+      key: run.item.key,
+      symbol: run.symbol,
+      strategyId: run.item.strategyId ?? undefined,
+      strategy,
+    };
   });
-  readonly inspectorDetail = signal<{run: ChartScriptRun; trade:ChartTrade} | null>(null);
+  readonly inspectorDetail = signal<{ run: ChartScriptRun; trade: ChartTrade } | null>(null);
   readonly activeInspectorDetail = computed(() => {
     const detail = this.inspectorDetail();
     return detail && detail.run === this.strategyRun() && this.inspectorSource() ? detail : null;
   });
 
-  inspectTrade({ scriptKey, tradeIndex }: {scriptKey:string;tradeIndex:number}): void {
+  inspectTrade({ scriptKey, tradeIndex }: { scriptKey: string; tradeIndex: number }): void {
     const run = this.strategyRun();
     if (!this.readability || !run || this.inspectorSource()?.key !== scriptKey) return;
     const trade = run.result.strategy?.trades.find((t) => t.number === tradeIndex);
-    if (trade) this.inspectorDetail.set({run,trade});
+    if (trade) this.inspectorDetail.set({ run, trade });
   }
 
-  readonly chartDisplay = computed<ChartDisplayData | null>(() => this.readability ? {
-    context: JSON.stringify([this.displayIdentity(), this.accountScope.accountIdsKey(), this.symbol(), this.resolution(), this.replayActive() ? this.replay.cursor() : null]),
-    preferences: this.overlaySettings.display(), fit: this.overlaySettings.fit(),
-    tester: this.inspectorSource(), records: this.displayRecords(), unavailable: this.unavailableIds(),
-    eventOpacity: this.overlaySettings.layerGroupOpacity('events'),
-    units: this.facts(), strategiesReadable: !!this.strategiesOnChart?.allowed(),
-  } : null);
+  readonly chartDisplay = computed<ChartDisplayData | null>(() =>
+    this.readability
+      ? {
+          context: JSON.stringify([
+            this.displayIdentity(),
+            this.accountScope.accountIdsKey(),
+            this.symbol(),
+            this.resolution(),
+            this.replayActive() ? this.replay.cursor() : null,
+          ]),
+          preferences: this.overlaySettings.display(),
+          fit: this.overlaySettings.fit(),
+          tester: this.inspectorSource(),
+          records: this.displayRecords(),
+          unavailable: this.unavailableIds(),
+          eventOpacity: this.overlaySettings.layerGroupOpacity('events'),
+          units: this.facts(),
+          strategiesReadable: !!this.strategiesOnChart?.allowed(),
+        }
+      : null,
+  );
 
   temporaryOrdersFit(): void {
     this.overlaySettings.temporaryFit.set('orders');
     this.host()?.autoScalePrice();
   }
 
-  readonly overlays = computed(() => this.readability
-    ? !this.liveSymbol() ? [] : readableTradeLines({
-        symbol: this.symbol(), positions: this.showPositions() ? this.tradeLayers.openPositions() : [],
-        orders: this.showOrders() ? this.tradeLayers.workingOrders() : [],
-        paper: this.showPositions() && this.overlaySettings.display().density?.paper !== 'off' ? this.paperTrades() : [],
-        external: this.showPositions() ? this.exposure()?.externalEntries ?? [] : [],
-        inScope: this.inTradeScope(), quote: this.liveQuote(), units: this.facts(),
-        currencyOf: (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
-      })
-    : [
-    ...this.positionOverlays(),
-    ...this.orderOverlays(),
-    ...this.paperOverlays(),
-  ]);
-  readonly markers = computed(() => this.readability ? [] : [
-    ...this.signalMarkers(),
-    ...this.rungMarkers(),
-    ...this.closedTradeMarkers(), ...this.paperMarkers(), ...this.tradeTimeline.markers(),
-    ...this.analysisMarkers(),
-    ...this.replay.markers(),
-    ...this.rollMarkers(),
-  ]);
+  readonly overlays = computed(() =>
+    this.readability
+      ? !this.liveSymbol()
+        ? []
+        : readableTradeLines({
+            symbol: this.symbol(),
+            positions: this.showPositions() ? this.tradeLayers.openPositions() : [],
+            orders: this.showOrders() ? this.tradeLayers.workingOrders() : [],
+            paper:
+              this.showPositions() && this.overlaySettings.display().density?.paper !== 'off'
+                ? this.paperTrades()
+                : [],
+            external: this.showPositions() ? (this.exposure()?.externalEntries ?? []) : [],
+            inScope: this.inTradeScope(),
+            quote: this.liveQuote(),
+            units: this.facts(),
+            currencyOf: (id) =>
+              this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
+          })
+      : [...this.positionOverlays(), ...this.orderOverlays(), ...this.paperOverlays()],
+  );
+  readonly markers = computed(() =>
+    this.readability
+      ? []
+      : [
+          ...this.signalMarkers(),
+          ...this.rungMarkers(),
+          ...this.closedTradeMarkers(),
+          ...this.paperMarkers(),
+          ...this.tradeTimeline.markers(),
+          ...this.analysisMarkers(),
+          ...this.replay.markers(),
+          ...this.rollMarkers(),
+        ],
+  );
 
   // ── SP-I5 (analysis): the analysis panel, its plan / watch overlay and the watches' fire markers ──
   /** The analysis panel is open (its overlay stays drawn when it is closed). */
@@ -1654,13 +1750,21 @@ export class ChartAnalysisPageComponent {
   readonly technicalsSessionWords = this.eventsState.technicalsSessionWords;
   readonly pairCurrencies = this.eventsState.pairCurrencies;
   readonly chartEvents = this.eventsState.chartEvents;
-  readonly hiddenEvents = computed(() => this.readability && this.overlaySettings.display().density?.events === 'off'
-    ? this.chartEvents().filter(event => passesImpact(event.impact, this.minEventImpact()))
-        .map(event => new Date(event.time).toISOString() + ' · ' + event.currency + ' · ' + event.title)
-    : []);
+  readonly hiddenEvents = computed(() =>
+    this.readability && this.overlaySettings.display().density?.events === 'off'
+      ? this.chartEvents()
+          .filter((event) => passesImpact(event.impact, this.minEventImpact()))
+          .map(
+            (event) =>
+              new Date(event.time).toISOString() + ' · ' + event.currency + ' · ' + event.title,
+          )
+      : [],
+  );
   readonly hiddenMarks = computed(() => this.host()?.hiddenMarks() ?? 0);
   readonly requiredOverflow = computed(() => this.host()?.requiredOverflow() ?? 0);
-  inspectHidden(): void { this.host()?.inspectHidden(); }
+  inspectHidden(): void {
+    this.host()?.inspectHidden();
+  }
   readonly blackoutTitle = this.eventsState.blackoutTitle;
   readonly eventBands = this.eventsState.eventBands;
   /**
@@ -2379,8 +2483,10 @@ export class ChartAnalysisPageComponent {
     });
     if (this.readability) {
       effect(() => {
-        const ids = this.overlaySettings.strategyScope()?.paper === false
-          ? [] : this.overlaySettings.paperStrategyIds();
+        const ids =
+          this.overlaySettings.strategyScope()?.paper === false
+            ? []
+            : this.overlaySettings.paperStrategyIds();
         untracked(() => this.tradeLayers.selectPaper(ids));
       });
     }
@@ -2671,17 +2777,23 @@ export class ChartAnalysisPageComponent {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const host = this;
     this.chartCommandList = chartCommands({
-      display: this.readability ? {
-        fit: (mode) => this.chooseFit(mode),
-        density: (source, level) => this.overlaySettings.setDensity(source, level),
-        fade: (on) => this.overlaySettings.setFade(on),
-        isolate: (id) => {
-          if (!this.strategiesOnChart?.allowed()) return false;
-          this.overlaySettings.isolateStrategy(id);
-          return true;
-        },
-        showAll: () => this.overlaySettings.setStrategyFilter({ ids: [], scope: this.overlaySettings.strategyScope() }),
-      } : undefined,
+      display: this.readability
+        ? {
+            fit: (mode) => this.chooseFit(mode),
+            density: (source, level) => this.overlaySettings.setDensity(source, level),
+            fade: (on) => this.overlaySettings.setFade(on),
+            isolate: (id) => {
+              if (!this.strategiesOnChart?.allowed()) return false;
+              this.overlaySettings.isolateStrategy(id);
+              return true;
+            },
+            showAll: () =>
+              this.overlaySettings.setStrategyFilter({
+                ids: [],
+                scope: this.overlaySettings.strategyScope(),
+              }),
+          }
+        : undefined,
       symbol: this.symbol,
       resolution: this.resolution,
       style: this.style,
@@ -2970,11 +3082,13 @@ export class ChartAnalysisPageComponent {
         this.realtime.on('positionUpdated'),
         this.realtime.on('orderCancelled'),
         this.realtime.on('orderModified'),
-      ).pipe(
-        filter((payload) => !!this.liveSymbol() && concernsSymbol(payload, this.liveSymbol())),
-        auditTime(400),
-        takeUntilDestroyed(this.destroyRef),
-      ).subscribe(() => this.tradeLayers.refreshBook());
+      )
+        .pipe(
+          filter((payload) => !!this.liveSymbol() && concernsSymbol(payload, this.liveSymbol())),
+          auditTime(400),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe(() => this.tradeLayers.refreshBook());
     }
 
     // Re-read the forming bar every minute — folded from M1 on 1m … 1h, the engine's newest bars on
@@ -3009,7 +3123,10 @@ export class ChartAnalysisPageComponent {
     // Paper trades raise no realtime event: re-read them (one small request). Fills, positions and signals do: after
     // the trading hub was down, those events may be lost too.
     this.tradeLayers.loadPaper();
-    if (reasons.has('trading-reconnected') && (this.readability || this.anyTradeOverlay() || this.showClosedTrades()))
+    if (
+      reasons.has('trading-reconnected') &&
+      (this.readability || this.anyTradeOverlay() || this.showClosedTrades())
+    )
       this.loadTradingOverlays();
   }
 

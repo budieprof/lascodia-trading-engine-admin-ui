@@ -17,7 +17,15 @@ import {
   rotatedRectCorners,
   type EllipseGeom,
 } from './shapes-geom';
-import { FILL_OPTION, TEXT_ALIGN_OPTIONS, boxText, fillAndStroke, fillOf, tracePath, type Opts } from './shapes-paint';
+import {
+  FILL_OPTION,
+  TEXT_ALIGN_OPTIONS,
+  boxText,
+  fillAndStroke,
+  fillOf,
+  tracePath,
+  type Opts,
+} from './shapes-paint';
 import { LINE_BEHAVIORS } from './shapes-lines';
 import { MARK_BEHAVIORS } from './shapes-marks';
 
@@ -49,7 +57,12 @@ function rectBox(p: { pts: Pt[]; width: number }, o: Opts) {
  * Handles 0-3 are corners TL, TR, BR, BL; 4-7 are the top, right, bottom, left edge
  * midpoints, which move that one side only (TradingView behaviour).
  */
-export function moveRectHandle(d: Drawing, index: number, to: DrawingPoint, geo?: ToolGeometry): DrawingPoint[] {
+export function moveRectHandle(
+  d: Drawing,
+  index: number,
+  to: DrawingPoint,
+  geo?: ToolGeometry,
+): DrawingPoint[] {
   const [p0, p1] = d.points;
   if (!p0 || !p1) return d.points;
   let left = Math.min(p0.time, p1.time);
@@ -70,15 +83,36 @@ export function moveRectHandle(d: Drawing, index: number, to: DrawingPoint, geo?
   const setLeft = () => (left = to.time);
   const setRight = () => (right = to.time);
   switch (index) {
-    case 0: setLeft(); setTop(); break;
-    case 1: setRight(); setTop(); break;
-    case 2: setRight(); setBottom(); break;
-    case 3: setLeft(); setBottom(); break;
-    case 4: setTop(); break;
-    case 5: setRight(); break;
-    case 6: setBottom(); break;
-    case 7: setLeft(); break;
-    default: return d.points;
+    case 0:
+      setLeft();
+      setTop();
+      break;
+    case 1:
+      setRight();
+      setTop();
+      break;
+    case 2:
+      setRight();
+      setBottom();
+      break;
+    case 3:
+      setLeft();
+      setBottom();
+      break;
+    case 4:
+      setTop();
+      break;
+    case 5:
+      setRight();
+      break;
+    case 6:
+      setBottom();
+      break;
+    case 7:
+      setLeft();
+      break;
+    default:
+      return d.points;
   }
   return [
     { time: left, price: top },
@@ -88,7 +122,13 @@ export function moveRectHandle(d: Drawing, index: number, to: DrawingPoint, geo?
 
 const rectangle: ToolBehavior = {
   points: 2,
-  defaultStyle: { color: '#9C27B0', fill: 'rgba(156,39,176,0.2)', width: 2, textColor: '#9C27B0', fontSize: TEXT_SIZE },
+  defaultStyle: {
+    color: '#9C27B0',
+    fill: 'rgba(156,39,176,0.2)',
+    width: 2,
+    textColor: '#9C27B0',
+    fontSize: TEXT_SIZE,
+  },
   options: [
     FILL_OPTION,
     { key: 'extendLeft', label: 'Extend left', type: 'bool', default: false },
@@ -109,11 +149,24 @@ const rectangle: ToolBehavior = {
       ctx.strokeStyle = String(options['middleLineColor'] ?? drawing.style.color);
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
-      tracePath(ctx, [{ x: r.x, y: r.y + r.h / 2 }, { x: r.x + r.w, y: r.y + r.h / 2 }], false);
+      tracePath(
+        ctx,
+        [
+          { x: r.x, y: r.y + r.h / 2 },
+          { x: r.x + r.w, y: r.y + r.h / 2 },
+        ],
+        false,
+      );
       ctx.stroke();
       ctx.restore();
     }
-    boxText(ctx, drawing, r, String(options['horzLabelsAlign']), String(options['vertLabelsAlign']));
+    boxText(
+      ctx,
+      drawing,
+      r,
+      String(options['horzLabelsAlign']),
+      String(options['vertLabelsAlign']),
+    );
   },
   handles: (p) => (p.pts.length >= 2 ? rectHandles(p.pts[0], p.pts[1]) : p.pts),
   moveHandle: (d, i, to, geo) => moveRectHandle(d, i, to, geo),
@@ -140,7 +193,12 @@ export function rotatedRectHandles(pts: Pt[]): Pt[] {
   return [a, b, mid(a2, b2)];
 }
 
-export function moveRotatedRectHandle(d: Drawing, index: number, to: DrawingPoint, geo: ToolGeometry): DrawingPoint[] {
+export function moveRotatedRectHandle(
+  d: Drawing,
+  index: number,
+  to: DrawingPoint,
+  geo: ToolGeometry,
+): DrawingPoint[] {
   const pts = d.points.slice();
   if (index === 2 || pts.length < 3) {
     pts[index] = to;
@@ -179,7 +237,13 @@ const rotatedRectangle: ToolBehavior = {
   hitTest(p, at, tol) {
     const { pts } = p;
     if (pts.length < 3) return pts.length === 2 && hitPolygonOutline(at, pts, false, false, tol);
-    return hitPolygonOutline(at, rotatedRectCorners(pts[0], pts[1], pts[2]), true, fillOf(p.drawing, p.options) !== null, tol);
+    return hitPolygonOutline(
+      at,
+      rotatedRectCorners(pts[0], pts[1], pts[2]),
+      true,
+      fillOf(p.drawing, p.options) !== null,
+      tol,
+    );
   },
 };
 
@@ -201,7 +265,12 @@ export function ellipseOf(pts: Pt[], preview: boolean): EllipseGeom | null {
  * (rotating and resizing about the fixed opposite end) and keeps the second radius; 2/3 are
  * the ends of the second axis and change only that radius.
  */
-export function moveEllipseHandle(d: Drawing, index: number, to: DrawingPoint, geo: ToolGeometry): DrawingPoint[] {
+export function moveEllipseHandle(
+  d: Drawing,
+  index: number,
+  to: DrawingPoint,
+  geo: ToolGeometry,
+): DrawingPoint[] {
   const proj = d.points.map((p) => geo.project(p));
   if (proj.some((p) => !p)) return d.points;
   const e = ellipseOf(proj as Pt[], false);
@@ -232,14 +301,26 @@ function ellipsePath(ctx: CanvasRenderingContext2D, e: EllipseGeom): void {
 
 const ellipse: ToolBehavior = {
   points: 3,
-  defaultStyle: { color: '#F23645', fill: 'rgba(242,54,69,0.2)', width: 2, textColor: '#F23645', fontSize: TEXT_SIZE },
+  defaultStyle: {
+    color: '#F23645',
+    fill: 'rgba(242,54,69,0.2)',
+    width: 2,
+    textColor: '#F23645',
+    fontSize: TEXT_SIZE,
+  },
   options: [FILL_OPTION],
   paint({ ctx, pts, drawing, options }) {
     const e = ellipseOf(pts, drawing.id === 'preview');
     if (!e) return;
     ellipsePath(ctx, e);
     fillAndStroke(ctx, fillOf(drawing, options));
-    boxText(ctx, drawing, { x: e.c.x - e.rx, y: e.c.y - e.ry, w: e.rx * 2, h: e.ry * 2 }, 'center', 'middle');
+    boxText(
+      ctx,
+      drawing,
+      { x: e.c.x - e.rx, y: e.c.y - e.ry, w: e.rx * 2, h: e.ry * 2 },
+      'center',
+      'middle',
+    );
   },
   handles(p) {
     const e = ellipseOf(p.pts, p.drawing.id === 'preview');
@@ -263,7 +344,13 @@ export function moveCircleHandle(d: Drawing, index: number, to: DrawingPoint): D
 
 const circle: ToolBehavior = {
   points: 2,
-  defaultStyle: { color: '#FF9800', fill: 'rgba(255,152,0,0.2)', width: 2, textColor: '#FF9800', fontSize: TEXT_SIZE },
+  defaultStyle: {
+    color: '#FF9800',
+    fill: 'rgba(255,152,0,0.2)',
+    width: 2,
+    textColor: '#FF9800',
+    fontSize: TEXT_SIZE,
+  },
   options: [FILL_OPTION],
   paint({ ctx, pts, drawing, options }) {
     if (pts.length < 2) return;
@@ -271,7 +358,13 @@ const circle: ToolBehavior = {
     ctx.beginPath();
     ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
     fillAndStroke(ctx, fillOf(drawing, options));
-    boxText(ctx, drawing, { x: pts[0].x - r, y: pts[0].y - r, w: 2 * r, h: 2 * r }, 'center', 'middle');
+    boxText(
+      ctx,
+      drawing,
+      { x: pts[0].x - r, y: pts[0].y - r, w: 2 * r, h: 2 * r },
+      'center',
+      'middle',
+    );
   },
   moveHandle: (d, i, to) => moveCircleHandle(d, i, to),
   hitTest(p, at, tol) {
@@ -295,7 +388,13 @@ const triangle: ToolBehavior = {
     else ctx.stroke();
   },
   hitTest: (p, at, tol) =>
-    hitPolygonOutline(at, p.pts.slice(0, 3), p.pts.length >= 3, p.pts.length >= 3 && fillOf(p.drawing, p.options) !== null, tol),
+    hitPolygonOutline(
+      at,
+      p.pts.slice(0, 3),
+      p.pts.length >= 3,
+      p.pts.length >= 3 && fillOf(p.drawing, p.options) !== null,
+      tol,
+    ),
 };
 
 export const BEHAVIORS: ToolBehaviorMap = {

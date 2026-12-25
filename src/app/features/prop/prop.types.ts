@@ -19,21 +19,13 @@ export type PropRuleKind =
 export type PropBreachSeverity = 'Breach' | 'Warning';
 export type PropPayoutStatus = 'Draft' | 'Approved' | 'Rejected';
 export type PropDailyLossReference =
-  | 'StartOfDayBalance'
-  | 'StartOfDayEquity'
-  | 'HigherOfBalanceAndEquity';
+  'StartOfDayBalance' | 'StartOfDayEquity' | 'HigherOfBalanceAndEquity';
 export type PropDailyLossAmountBase = 'InitialBalance' | 'DayReference';
 export type PropDrawdownMode = 'Static' | 'Trailing';
 export type PropTrailingBasis = 'Equity' | 'Balance';
 export type PropRuleAction = 'Fail' | 'Warn';
 export type DayOfWeekName =
-  | 'Sunday'
-  | 'Monday'
-  | 'Tuesday'
-  | 'Wednesday'
-  | 'Thursday'
-  | 'Friday'
-  | 'Saturday';
+  'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
 
 export interface PropWeekendRules {
   startDay: DayOfWeekName;

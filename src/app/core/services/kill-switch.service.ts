@@ -118,9 +118,10 @@ export class KillSwitchService {
     data: ToggleKillSwitchRequest,
   ): Observable<ResponseData<KillSwitchStatusDto>> {
     return this.api
-      .put<
-        ResponseData<KillSwitchStatusDto | boolean>
-      >(`/admin/kill-switch/strategy/${strategyId}`, data)
+      .put<ResponseData<KillSwitchStatusDto | boolean>>(
+        `/admin/kill-switch/strategy/${strategyId}`,
+        data,
+      )
       .pipe(map(normaliseResponse));
   }
 }

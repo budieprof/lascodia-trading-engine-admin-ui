@@ -76,7 +76,12 @@ describe('risk.logic', () => {
     expect(settingError(setting({}), 'abc')).toContain('number');
     expect(settingError(setting({ kind: 'Int', min: 1, max: 10 }), '2.5')).toContain('whole');
     expect(settingError(setting({ kind: 'Bool' }), 'true')).toBeNull();
-    expect(settingError(setting({ kind: 'Enum', allowedValues: ['Enforce', 'Observe', 'Off'] }), 'Maybe')).toContain('Enforce');
+    expect(
+      settingError(
+        setting({ kind: 'Enum', allowedValues: ['Enforce', 'Observe', 'Off'] }),
+        'Maybe',
+      ),
+    ).toContain('Enforce');
   });
 
   it('knows which direction loosens each risk knob', () => {
@@ -95,20 +100,36 @@ describe('risk.logic', () => {
   });
 
   it('groups settings in order', () => {
-    const g = groupSettings([setting({ group: 'A', key: '1' }), setting({ group: 'B', key: '2' }), setting({ group: 'A', key: '3' })]);
+    const g = groupSettings([
+      setting({ group: 'A', key: '1' }),
+      setting({ group: 'B', key: '2' }),
+      setting({ group: 'A', key: '3' }),
+    ]);
     expect(g.map((x) => x.group)).toEqual(['A', 'B']);
     expect(g[0].items.map((i) => i.key)).toEqual(['1', '3']);
   });
 
   it('flags failing, overdue and disabled jobs', () => {
     const job: RiskJob = {
-      name: 'PortfolioRiskWorker', purpose: '', enabled: true, lastRunAtUtc: null, lastStatus: null, lastResult: null,
-      nextRunAtUtc: new Date(Date.now() + 60_000).toISOString(), lastErrorAtUtc: null, lastError: null, consecutiveFailures: 0,
-      runNow: '', runNowPermission: 'risk.manage', operatorNote: null,
+      name: 'PortfolioRiskWorker',
+      purpose: '',
+      enabled: true,
+      lastRunAtUtc: null,
+      lastStatus: null,
+      lastResult: null,
+      nextRunAtUtc: new Date(Date.now() + 60_000).toISOString(),
+      lastErrorAtUtc: null,
+      lastError: null,
+      consecutiveFailures: 0,
+      runNow: '',
+      runNowPermission: 'risk.manage',
+      operatorNote: null,
     };
     expect(jobTone(job)).toBe('ok');
     expect(jobTone({ ...job, consecutiveFailures: 2 })).toBe('bad');
-    expect(jobTone({ ...job, nextRunAtUtc: new Date(Date.now() - 3_600_000).toISOString() })).toBe('warn');
+    expect(jobTone({ ...job, nextRunAtUtc: new Date(Date.now() - 3_600_000).toISOString() })).toBe(
+      'warn',
+    );
     expect(jobTone({ ...job, enabled: false })).toBe('muted');
   });
 
@@ -131,21 +152,39 @@ describe('risk.logic', () => {
 
   it('round-trips a stored definition through the form', () => {
     const f = formFromDefinition('SNB', 'Historical', {
-      dateFrom: '2015-01-15T00:00:00Z', dateTo: '2015-01-15T00:00:00Z', currencyShocks: [{ currency: 'CHF', pctChange: 16 }],
-      symbolShocks: [], assetClassShocks: [], searchSymbols: [],
+      dateFrom: '2015-01-15T00:00:00Z',
+      dateTo: '2015-01-15T00:00:00Z',
+      currencyShocks: [{ currency: 'CHF', pctChange: 16 }],
+      symbolShocks: [],
+      assetClassShocks: [],
+      searchSymbols: [],
     });
-    expect(JSON.parse(definitionJson(f))).toMatchObject({ dateFrom: '2015-01-15', currencyShocks: [{ currency: 'CHF', pctChange: 16 }] });
+    expect(JSON.parse(definitionJson(f))).toMatchObject({
+      dateFrom: '2015-01-15',
+      currencyShocks: [{ currency: 'CHF', pctChange: 16 }],
+    });
   });
 
   it('reports editor problems', () => {
-    const f = { ...emptyScenarioForm(), scenarioType: 'Historical' as const, dateFrom: '2020-02-01', dateTo: '2020-01-01' };
+    const f = {
+      ...emptyScenarioForm(),
+      scenarioType: 'Historical' as const,
+      dateFrom: '2020-02-01',
+      dateTo: '2020-01-01',
+    };
     expect(scenarioFormProblems(f).join(' ')).toContain('name');
     expect(scenarioFormProblems(f).join(' ')).toContain('from date');
-    expect(scenarioFormProblems({ ...f, scenarioType: 'ReverseStress', targetLossPct: 150 }).join(' ')).toContain('target loss');
+    expect(
+      scenarioFormProblems({ ...f, scenarioType: 'ReverseStress', targetLossPct: 150 }).join(' '),
+    ).toContain('target loss');
   });
 
   it('labels breaches', () => {
-    const r = { wouldTriggerMarginCall: true, wouldTriggerStopOut: true, wouldBreachDrawdownLimit: true } as StressResult;
+    const r = {
+      wouldTriggerMarginCall: true,
+      wouldTriggerStopOut: true,
+      wouldBreachDrawdownLimit: true,
+    } as StressResult;
     expect(isBreach(r)).toBe(true);
     expect(breachLabels(r)).toEqual(['Stop-out', 'Drawdown limit']);
   });
@@ -159,8 +198,36 @@ describe('risk.logic', () => {
   it('charts only measured points', () => {
     const opt = varHistoryOption(
       [
-        { computedAtUtc: '2026-11-01T00:00:00Z', status: 'Computed', equity: 1, vaR95: 10, vaR99: 20, cVaR95: 15, cVaR99: 25, stressedVaR: 30, vaR95Pct: 1, marginLevelPct: null, stopOutSigma1d: null, grossExposure: 0, openPositionCount: 1 },
-        { computedAtUtc: '2026-11-01T00:05:00Z', status: 'MissingHistory', equity: 1, vaR95: 0, vaR99: 0, cVaR95: 0, cVaR99: 0, stressedVaR: 0, vaR95Pct: null, marginLevelPct: null, stopOutSigma1d: null, grossExposure: 0, openPositionCount: 1 },
+        {
+          computedAtUtc: '2026-11-01T00:00:00Z',
+          status: 'Computed',
+          equity: 1,
+          vaR95: 10,
+          vaR99: 20,
+          cVaR95: 15,
+          cVaR99: 25,
+          stressedVaR: 30,
+          vaR95Pct: 1,
+          marginLevelPct: null,
+          stopOutSigma1d: null,
+          grossExposure: 0,
+          openPositionCount: 1,
+        },
+        {
+          computedAtUtc: '2026-11-01T00:05:00Z',
+          status: 'MissingHistory',
+          equity: 1,
+          vaR95: 0,
+          vaR99: 0,
+          cVaR95: 0,
+          cVaR99: 0,
+          stressedVaR: 0,
+          vaR95Pct: null,
+          marginLevelPct: null,
+          stopOutSigma1d: null,
+          grossExposure: 0,
+          openPositionCount: 1,
+        },
       ],
       'USD',
     );

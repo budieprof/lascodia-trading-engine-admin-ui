@@ -143,9 +143,9 @@ import type { DaemonCloneMt5Response, DaemonInstallDto } from '@core/api/api.typ
       @if (stage() === 2) {
         <section class="stage">
           <p class="lead">
-            Bundle cloned to <code class="mono small">{{ cloneResult()?.bundlePath }}</code
-            >. Now do these on the daemon's host — these steps need a human because broker
-            credentials are interactive:
+            Bundle cloned to <code class="mono small">{{ cloneResult()?.bundlePath }}</code>. Now do
+            these on the daemon's host — these steps need a human because broker credentials are
+            interactive:
           </p>
           <ol class="manual-steps">
             @for (step of manualSteps(); track $index) {

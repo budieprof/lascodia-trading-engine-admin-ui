@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -110,29 +117,42 @@ interface Link {
           <app-refresh-button (refresh)="load()" />
         </div>
         @if (state().status === 'notFound') {
-          <rk-state
-            status="hidden"
-            [message]="hiddenWords()"
-            data-testid="mi-rec-hidden"
-          >
+          <rk-state status="hidden" [message]="hiddenWords()" data-testid="mi-rec-hidden">
             @if (asOf()) {
-              <button type="button" class="btn btn-sm" data-testid="mi-rec-hidden-now" (click)="setAsOf(null)">Back to now</button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-testid="mi-rec-hidden-now"
+                (click)="setAsOf(null)"
+                >Back to now</button
+              >
             }
           </rk-state>
         } @else {
-          <rk-state [panel]="state()" permission="smx.read" why="reading a regime record needs it" (retry)="load()" />
+          <rk-state
+            [panel]="state()"
+            permission="smx.read"
+            why="reading a regime record needs it"
+            (retry)="load()"
+          />
         }
       </div>
     } @else {
       @let r = state().data!;
       <rk-page-shell
-        [eyebrow]="'Regime record #' + r.id + ' · ' + r.consumerKey + ' · ' + r.symbol + ' ' + r.timeframe"
+        [eyebrow]="
+          'Regime record #' + r.id + ' · ' + r.consumerKey + ' · ' + r.symbol + ' ' + r.timeframe
+        "
         [title]="title()"
         [trail]="trail()"
         [facts]="facts()"
         [factColumns]="3"
         [asOf]="asOf() ?? undefined"
-        [source]="'engine record · known at ' + stamp(r.knownAtUtc) + (asOf() ? ' · read as of ' + stamp(asOf()) : '')"
+        [source]="
+          'engine record · known at ' +
+          stamp(r.knownAtUtc) +
+          (asOf() ? ' · read as of ' + stamp(asOf()) : '')
+        "
         [rail]="true"
         railLabel="Related records and what this means"
         testId="mi-record"
@@ -143,7 +163,13 @@ interface Link {
           @if (stale(r); as st) {
             <span data-testid="mi-record-stale"><rk-chip [state]="st" /></span>
           }
-          <rk-chip kind="fact" key="v" [label]="short(r.classifierVersion)" [mono]="true" [hint]="r.classifierVersion" />
+          <rk-chip
+            kind="fact"
+            key="v"
+            [label]="short(r.classifierVersion)"
+            [mono]="true"
+            [hint]="r.classifierVersion"
+          />
           <rk-chip [state]="agreement().state" />
         </ng-container>
         <ng-container rkActions>
@@ -164,8 +190,8 @@ interface Link {
           <mi-interpretation-grid [record]="r" />
           @if (!r.interpretations.length) {
             <p class="muted small" data-testid="mi-record-no-views">
-              No later view yet{{ asOf() ? ' as of ' + stamp(asOf()) : '' }}. Hindsight is written once the 3-bar horizon has
-              closed.
+              No later view yet{{ asOf() ? ' as of ' + stamp(asOf()) : '' }}. Hindsight is written
+              once the 3-bar horizon has closed.
             </p>
           }
         </rk-section>
@@ -174,7 +200,11 @@ interface Link {
           <mi-dimension-table [dimensionsJson]="r.dimensionsJson" />
         </rk-section>
 
-        <rk-section title="Inputs" hint="What the classification rested on, as recorded." testId="mi-record-inputs">
+        <rk-section
+          title="Inputs"
+          hint="What the classification rested on, as recorded."
+          testId="mi-record-inputs"
+        >
           @if (inputs(); as i) {
             <dl class="toolbar" style="gap: 6px 22px; margin: 0">
               @for (x of inputFacts(); track x.label) {
@@ -210,7 +240,13 @@ interface Link {
             <form class="toolbar" (submit)="$event.preventDefault()" aria-label="Your view">
               <label class="f"
                 >Regime (optional)
-                <select class="input input-sm" name="regime" [(ngModel)]="regime" (ngModelChange)="newDraft()" data-testid="mi-record-add-regime">
+                <select
+                  class="input input-sm"
+                  name="regime"
+                  [(ngModel)]="regime"
+                  (ngModelChange)="newDraft()"
+                  data-testid="mi-record-add-regime"
+                >
                   <option [ngValue]="null">no regime, note only</option>
                   @for (g of regimes; track g) {
                     <option [ngValue]="g">{{ label(g) }}</option>
@@ -236,7 +272,11 @@ interface Link {
                 label="Add this view…"
                 title="Add an Operator interpretation"
                 summary="Adds your view beside this record."
-                [changes]="['Adds an Operator interpretation beside record #' + r.id + (regime ? ' reading ' + label(regime) : ' (note only)')]"
+                [changes]="[
+                  'Adds an Operator interpretation beside record #' +
+                    r.id +
+                    (regime ? ' reading ' + label(regime) : ' (note only)'),
+                ]"
                 [unchanged]="['The record itself, any strategy, model or order']"
                 undo="None: append-only. A later view can be added, never removed."
                 confirmLabel="Add the view"
@@ -249,10 +289,17 @@ interface Link {
               />
             </form>
             @if (writeError(); as w) {
-              <rk-state [status]="w.status === 'notFound' ? 'hidden' : 'error'" [message]="w.message" [compact]="true" data-testid="mi-record-add-error" />
+              <rk-state
+                [status]="w.status === 'notFound' ? 'hidden' : 'error'"
+                [message]="w.message"
+                [compact]="true"
+                data-testid="mi-record-add-error"
+              />
             }
             @if (added()) {
-              <p class="notice" role="status" data-testid="mi-record-added">Added interpretation #{{ added() }}; re-read as of now.</p>
+              <p class="notice" role="status" data-testid="mi-record-added"
+                >Added interpretation #{{ added() }}; re-read as of now.</p
+              >
             }
           }
         </rk-section>
@@ -265,7 +312,12 @@ interface Link {
               @for (l of links(); track l.text) {
                 <li>
                   <span class="k">{{ l.kind }}</span>
-                  <a [routerLink]="l.route" [queryParams]="l.query ?? {}" [attr.data-testid]="l.testId ?? null">{{ l.text }}</a>
+                  <a
+                    [routerLink]="l.route"
+                    [queryParams]="l.query ?? {}"
+                    [attr.data-testid]="l.testId ?? null"
+                    >{{ l.text }}</a
+                  >
                   @if (l.hint) {
                     <span class="hint">{{ l.hint }}</span>
                   }
@@ -273,10 +325,17 @@ interface Link {
               }
             </ul>
           </rk-section>
-          <rk-section title="What this means" hint="Read from this record only." testId="mi-record-hints">
+          <rk-section
+            title="What this means"
+            hint="Read from this record only."
+            testId="mi-record-hints"
+          >
             <ul class="hints">
               @for (h of hints(); track $index) {
-                <li><span aria-hidden="true">{{ glyph(h.tone) }}</span><span>{{ h.text }}</span></li>
+                <li
+                  ><span aria-hidden="true">{{ glyph(h.tone) }}</span
+                  ><span>{{ h.text }}</span></li
+                >
               }
             </ul>
           </rk-section>
@@ -348,7 +407,9 @@ export class MiRecordPageComponent implements OnInit {
 
   readonly agreement = computed(() => agreementOf(this.state().data?.interpretations));
   readonly inputs = computed(() => parseInputs(this.state().data?.inputsJson));
-  readonly limits = computed(() => this.inputs()?.dataLimits ?? this.store?.status()?.dataLimits ?? null);
+  readonly limits = computed(
+    () => this.inputs()?.dataLimits ?? this.store?.status()?.dataLimits ?? null,
+  );
   readonly hiddenWords = computed(() =>
     this.asOf()
       ? `Hidden from you or does not exist — or recorded after the as-of you chose (${utcStamp(this.asOf())}).`
@@ -369,10 +430,19 @@ export class MiRecordPageComponent implements OnInit {
     if (!r) return [];
     const out: RkCrumb[] = [{ label: 'Regime history', route: [MARKET_AREA, 'records'] }];
     if (r.strategyId)
-      out.push({ kind: 'Strategy', label: this.sname() ?? `#${r.strategyId}`, route: ['/strategies', r.strategyId] });
-    if (r.mlModelId) out.push({ kind: 'Model', label: `#${r.mlModelId}`, route: ['/ml-models', r.mlModelId] });
+      out.push({
+        kind: 'Strategy',
+        label: this.sname() ?? `#${r.strategyId}`,
+        route: ['/strategies', r.strategyId],
+      });
+    if (r.mlModelId)
+      out.push({ kind: 'Model', label: `#${r.mlModelId}`, route: ['/ml-models', r.mlModelId] });
     if (r.tradingAccountId)
-      out.push({ kind: 'Account', label: `#${r.tradingAccountId}`, route: ['/trading-accounts', r.tradingAccountId] });
+      out.push({
+        kind: 'Account',
+        label: `#${r.tradingAccountId}`,
+        route: ['/trading-accounts', r.tradingAccountId],
+      });
     out.push({ kind: 'Record', label: `#${r.id}` });
     return out;
   });
@@ -391,7 +461,10 @@ export class MiRecordPageComponent implements OnInit {
       },
       {
         label: 'Confidence · uncertainty',
-        value: r.confidence === null && r.uncertainty === null ? null : `${pct(r.confidence)} · ${pct(r.uncertainty)}`,
+        value:
+          r.confidence === null && r.uncertainty === null
+            ? null
+            : `${pct(r.confidence)} · ${pct(r.uncertainty)}`,
       },
       { label: 'Classifier', value: r.classifierVersion, mono: true, aside: r.classifier },
       { label: 'Snapshot', value: r.snapshotId ?? null, empty: 'none' },
@@ -410,7 +483,11 @@ export class MiRecordPageComponent implements OnInit {
       { label: 'ATR', value: num(i.atr ?? null, 5), mono: false },
       { label: 'Volatility score', value: num(i.volatilityScore ?? null, 3), mono: false },
       { label: 'Source', value: i.source ?? 'not sent', mono: true },
-      { label: 'Coverage', value: i.coverageSeconds == null ? 'not sent' : duration(i.coverageSeconds), mono: false },
+      {
+        label: 'Coverage',
+        value: i.coverageSeconds == null ? 'not sent' : duration(i.coverageSeconds),
+        mono: false,
+      },
       { label: 'Unknown because', value: i.unknownReason ?? '—', mono: false },
     ];
   });
@@ -420,15 +497,46 @@ export class MiRecordPageComponent implements OnInit {
     if (!r) return [];
     const out: Link[] = [];
     if (r.strategyId) {
-      out.push({ kind: 'Strategy', text: this.sname() ?? `#${r.strategyId}`, route: ['/strategies', r.strategyId] });
-      out.push({ kind: 'SX-4 dossier', text: 'Strategy dossier', route: ['/strategy-intelligence/dossier/strategies', r.strategyId] });
-      out.push({ kind: 'SX-6 timeline', text: 'Investigation timeline', route: ['/strategy-intelligence/investigations/strategies', r.strategyId] });
-      out.push({ kind: 'SX-5', text: 'Execution decomposition', route: ['/strategy-intelligence/execution/strategy'], query: { strategyId: r.strategyId } });
+      out.push({
+        kind: 'Strategy',
+        text: this.sname() ?? `#${r.strategyId}`,
+        route: ['/strategies', r.strategyId],
+      });
+      out.push({
+        kind: 'SX-4 dossier',
+        text: 'Strategy dossier',
+        route: ['/strategy-intelligence/dossier/strategies', r.strategyId],
+      });
+      out.push({
+        kind: 'SX-6 timeline',
+        text: 'Investigation timeline',
+        route: ['/strategy-intelligence/investigations/strategies', r.strategyId],
+      });
+      out.push({
+        kind: 'SX-5',
+        text: 'Execution decomposition',
+        route: ['/strategy-intelligence/execution/strategy'],
+        query: { strategyId: r.strategyId },
+      });
     }
-    if (r.mlModelId) out.push({ kind: 'Model', text: `ML model #${r.mlModelId}`, route: ['/ml-models', r.mlModelId] });
-    if (r.tradeSignalId) out.push({ kind: 'Signal', text: `Trade signal #${r.tradeSignalId}`, route: ['/trade-signals', r.tradeSignalId] });
+    if (r.mlModelId)
+      out.push({
+        kind: 'Model',
+        text: `ML model #${r.mlModelId}`,
+        route: ['/ml-models', r.mlModelId],
+      });
+    if (r.tradeSignalId)
+      out.push({
+        kind: 'Signal',
+        text: `Trade signal #${r.tradeSignalId}`,
+        route: ['/trade-signals', r.tradeSignalId],
+      });
     if (r.tradingAccountId) {
-      out.push({ kind: 'Account', text: `Trading account #${r.tradingAccountId}`, route: ['/trading-accounts', r.tradingAccountId] });
+      out.push({
+        kind: 'Account',
+        text: `Trading account #${r.tradingAccountId}`,
+        route: ['/trading-accounts', r.tradingAccountId],
+      });
       out.push({
         kind: 'PI opportunity stream',
         text: `Account #${r.tradingAccountId} opportunities`,
@@ -446,17 +554,29 @@ export class MiRecordPageComponent implements OnInit {
       kind: 'Detector judgement',
       text: 'The judgement of this classification',
       route: [MARKET_AREA, 'classifiers', 'errors'],
-      query: { version: r.classifierVersion, classificationKey: r.classificationKey, ...(this.asOf() ? { asOf: this.asOf()! } : {}) },
+      query: {
+        version: r.classifierVersion,
+        classificationKey: r.classificationKey,
+        ...(this.asOf() ? { asOf: this.asOf()! } : {}),
+      },
       testId: 'mi-record-judgement-link',
     });
     out.push({
       kind: 'Same classification',
       text: 'Every consumer that used this classification',
       route: [MARKET_AREA, 'records'],
-      query: { classificationKey: r.classificationKey, ...(this.asOf() ? { asOf: this.asOf()! } : {}) },
+      query: {
+        classificationKey: r.classificationKey,
+        ...(this.asOf() ? { asOf: this.asOf()! } : {}),
+      },
       testId: 'mi-record-classification-link',
     });
-    out.push({ kind: 'Research Intelligence', text: 'Market Intelligence programme (RI)', route: [RI_PROGRAMMES], hint: 'needs intel.read' });
+    out.push({
+      kind: 'Research Intelligence',
+      text: 'Market Intelligence programme (RI)',
+      route: [RI_PROGRAMMES],
+      hint: 'needs intel.read',
+    });
     return out;
   });
 
@@ -465,7 +585,11 @@ export class MiRecordPageComponent implements OnInit {
     if (!r) return [];
     const out: { tone: RkTone; text: string }[] = [];
     const cov = this.inputs()?.coverageSeconds;
-    if (r.regime === null) out.push({ tone: 'warn', text: 'No classification was available: the consumer decided without a regime label.' });
+    if (r.regime === null)
+      out.push({
+        tone: 'warn',
+        text: 'No classification was available: the consumer decided without a regime label.',
+      });
     else if (r.isStale)
       out.push({
         tone: 'warn',
@@ -473,9 +597,20 @@ export class MiRecordPageComponent implements OnInit {
       });
     const a = this.agreement();
     if (a.disagree)
-      out.push({ tone: 'info', text: `${a.disagree} later view${a.disagree === 1 ? '' : 's'} read the label differently; the record stays as it was used.` });
-    else if (a.agree) out.push({ tone: 'ok', text: 'Every later view that compared agrees with the recorded label.' });
-    if (r.mode === 'Live') out.push({ tone: 'accent', text: 'Taken on a live account: this label shaped a live decision.' });
+      out.push({
+        tone: 'info',
+        text: `${a.disagree} later view${a.disagree === 1 ? '' : 's'} read the label differently; the record stays as it was used.`,
+      });
+    else if (a.agree)
+      out.push({
+        tone: 'ok',
+        text: 'Every later view that compared agrees with the recorded label.',
+      });
+    if (r.mode === 'Live')
+      out.push({
+        tone: 'accent',
+        text: 'Taken on a live account: this label shaped a live decision.',
+      });
     return out.slice(0, 3);
   });
 
@@ -532,29 +667,35 @@ export class MiRecordPageComponent implements OnInit {
     if (this.noteProblem() || this.saving()) return;
     this.saving.set(true);
     this.writeError.set(null);
-    this.api.addInterpretation(this.id(), { regime: this.regime, note, idempotencyKey: this.idempotencyKey }).subscribe({
-      next: (r) => {
-        this.saving.set(false);
-        if (r?.status) {
-          this.added.set(r.data ?? null);
-          this.note.set('');
-          this.regime = null;
-          this.noteTouched.set(false);
-          this.newDraft();
-          // Re-read as of now so the new view is beside the record.
-          if (this.asOf()) this.setAsOf(null);
-          else this.load();
-        } else {
-          this.writeError.set({
-            status: r?.responseCode === '-14' ? 'notFound' : 'error',
-            message: r?.message || 'The engine refused the view.',
-          });
-        }
-      },
-      error: (e) => {
-        this.saving.set(false);
-        this.writeError.set(writeFailure(e, 'Could not add the view.'));
-      },
-    });
+    this.api
+      .addInterpretation(this.id(), {
+        regime: this.regime,
+        note,
+        idempotencyKey: this.idempotencyKey,
+      })
+      .subscribe({
+        next: (r) => {
+          this.saving.set(false);
+          if (r?.status) {
+            this.added.set(r.data ?? null);
+            this.note.set('');
+            this.regime = null;
+            this.noteTouched.set(false);
+            this.newDraft();
+            // Re-read as of now so the new view is beside the record.
+            if (this.asOf()) this.setAsOf(null);
+            else this.load();
+          } else {
+            this.writeError.set({
+              status: r?.responseCode === '-14' ? 'notFound' : 'error',
+              message: r?.message || 'The engine refused the view.',
+            });
+          }
+        },
+        error: (e) => {
+          this.saving.set(false);
+          this.writeError.set(writeFailure(e, 'Could not add the view.'));
+        },
+      });
   }
 }

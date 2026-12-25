@@ -57,14 +57,7 @@ export function readMetadata(text: string): Record<string, FeatureMeta> {
 }
 
 export type MetaKey =
-  | 'id'
-  | 'description'
-  | 'type'
-  | 'unit'
-  | 'min'
-  | 'max'
-  | 'onViolation'
-  | 'dependsOn';
+  'id' | 'description' | 'type' | 'unit' | 'min' | 'max' | 'onViolation' | 'dependsOn';
 
 /**
  * Sets one metadata field of an output (null / '' / [] removes it). An entry left empty is removed, and an empty

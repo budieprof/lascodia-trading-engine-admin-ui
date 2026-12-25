@@ -37,7 +37,9 @@ const REFRESH_MS = 120_000;
     } @else {
       @let d = data()!;
       @if (!d.base) {
-        <div class="pane-empty">{{ d.symbol }} has no currency legs, so there is no currency sentiment for it.</div>
+        <div class="pane-empty"
+          >{{ d.symbol }} has no currency legs, so there is no currency sentiment for it.</div
+        >
       } @else {
         <div class="sp-tilt">
           News:
@@ -45,7 +47,9 @@ const REFRESH_MS = 120_000;
             tilt(d.newsTilt, d.base, d.quote)
           }}</b>
           @if (d.newsTilt !== null) {
-            <span class="muted">({{ d.newsTilt > 0 ? '+' : '' }}{{ d.newsTilt | number: '1.2-2' }})</span>
+            <span class="muted"
+              >({{ d.newsTilt > 0 ? '+' : '' }}{{ d.newsTilt | number: '1.2-2' }})</span
+            >
           }
         </div>
         @for (leg of [d.baseSentiment, d.quoteSentiment]; track $index) {
@@ -56,7 +60,9 @@ const REFRESH_MS = 120_000;
               <p class="muted">No news pressure and no COT report for {{ ccy }}.</p>
             } @else {
               <dl>
-                <dt title="The engine's roll-up of analysed headlines, −1 bearish … +1 bullish">News pressure</dt>
+                <dt title="The engine's roll-up of analysed headlines, −1 bearish … +1 bullish"
+                  >News pressure</dt
+                >
                 <dd>
                   @if (leg.newsScore !== null) {
                     <b [class.up]="leg.newsScore > 0.15" [class.down]="leg.newsScore < -0.15"
@@ -64,21 +70,27 @@ const REFRESH_MS = 120_000;
                     >
                     {{ word(leg.newsScore) }}
                     @if (change(leg); as c) {
-                      <span class="muted"> · {{ c > 0 ? '+' : '' }}{{ c | number: '1.2-2' }} in 24 h</span>
+                      <span class="muted">
+                        · {{ c > 0 ? '+' : '' }}{{ c | number: '1.2-2' }} in 24 h</span
+                      >
                     }
                   } @else {
                     <span class="muted">no reading</span>
                   }
                 </dd>
                 @if (leg.newsConfidence !== null) {
-                  <dt title="How much news is behind the score: one marginal headline scores low">Weight of news</dt>
+                  <dt title="How much news is behind the score: one marginal headline scores low"
+                    >Weight of news</dt
+                  >
                   <dd>{{ leg.newsConfidence * 100 | number: '1.0-0' }}%</dd>
                 }
                 @if (leg.newsAsOfUtc) {
                   <dt>As of</dt>
                   <dd class="muted">{{ leg.newsAsOfUtc | zonedDate: timeZone() : 'dateTime' }}</dd>
                 }
-                <dt title="CFTC Commitments of Traders: large speculators (non-commercials) in the currency future">
+                <dt
+                  title="CFTC Commitments of Traders: large speculators (non-commercials) in the currency future"
+                >
                   COT speculators
                 </dt>
                 <dd>
@@ -88,7 +100,8 @@ const REFRESH_MS = 120_000;
                       <span class="muted">
                         · net {{ leg.cotNet | number: '1.0-0' }}
                         @if (leg.cotNetChangeWeekly !== null) {
-                          ({{ leg.cotNetChangeWeekly > 0 ? '+' : '' }}{{ leg.cotNetChangeWeekly | number: '1.0-0' }} w/w)
+                          ({{ leg.cotNetChangeWeekly > 0 ? '+' : ''
+                          }}{{ leg.cotNetChangeWeekly | number: '1.0-0' }} w/w)
                         }
                       </span>
                     }
@@ -97,7 +110,9 @@ const REFRESH_MS = 120_000;
                   }
                 </dd>
                 @if (leg.cotReportDate) {
-                  <dt title="Futures traders below the CFTC reporting size — not FX broker clients">Small traders</dt>
+                  <dt title="Futures traders below the CFTC reporting size — not FX broker clients"
+                    >Small traders</dt
+                  >
                   <dd>
                     {{ leg.cotSmallTradersLong | number: '1.0-0' }} long ·
                     {{ leg.cotSmallTradersShort | number: '1.0-0' }} short
@@ -219,7 +234,9 @@ export class SentimentPanelComponent {
       this.error.set(null);
     } catch (e) {
       if (n !== this.seq) return;
-      this.error.set(e instanceof Error && e.message ? e.message : 'Sentiment could not be loaded.');
+      this.error.set(
+        e instanceof Error && e.message ? e.message : 'Sentiment could not be loaded.',
+      );
     }
   }
 }

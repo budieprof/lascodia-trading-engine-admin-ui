@@ -144,7 +144,11 @@ export function stackTables(
         : TABLE_EDGE + (pos === 'top_left' ? topLeftOffset : 0);
     for (const i of members) {
       const t = tables[i];
-      const x = pos.endsWith('right') ? gx + groupW - t.w : pos.endsWith('center') ? gx + (groupW - t.w) / 2 : gx;
+      const x = pos.endsWith('right')
+        ? gx + groupW - t.w
+        : pos.endsWith('center')
+          ? gx + (groupW - t.w) / 2
+          : gx;
       out[i] = moveTable(t, x, y);
       y += t.h + TABLE_GAP;
     }

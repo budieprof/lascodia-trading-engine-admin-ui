@@ -34,7 +34,9 @@ describe('EiChainsPageComponent', () => {
     expect(s.el.querySelector('thead')!.textContent).toContain('Realised (pips / unit)');
     // the flag is a readable label with the raw key kept as its tooltip
     expect(filled).toContain('Feed: stale decision quote');
-    expect(s.q('ei-ch-row-9001')!.querySelector('[title="feed:stale-decision-quote"]')).not.toBeNull();
+    expect(
+      s.q('ei-ch-row-9001')!.querySelector('[title="feed:stale-decision-quote"]'),
+    ).not.toBeNull();
     expect(s.q('ei-ch-row-9002')!.textContent).toContain('no fill');
     expect(s.q('ei-ch-row-9002')!.textContent).toContain('unknown');
     // the order link is explicit (the row now has several links)

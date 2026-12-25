@@ -23,6 +23,7 @@ export const BFF_AUTH_FLAG = 'bffAuth';
 export function authModeFrom(config: Pick<RuntimeConfig, 'featureFlags'>): AuthMode {
   const rule = config.featureFlags?.[BFF_AUTH_FLAG];
   if (rule === true) return 'bff';
-  if (rule && typeof rule === 'object' && (rule as { enabled?: unknown }).enabled === true) return 'bff';
+  if (rule && typeof rule === 'object' && (rule as { enabled?: unknown }).enabled === true)
+    return 'bff';
   return 'legacy';
 }

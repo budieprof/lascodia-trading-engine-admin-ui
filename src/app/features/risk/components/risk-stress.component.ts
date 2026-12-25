@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
@@ -23,35 +32,83 @@ import type { StressResult } from '../risk.types';
       <header class="card-head">
         <h3 id="st-title">Stress test results</h3>
         @if (canManage()) {
-          <button type="button" class="btn btn-primary btn-sm" (click)="confirmOpen.set(true)" [disabled]="running()">
-            {{ running() ? 'Running…' : accountId() === null ? 'Run every scenario on every account' : 'Run every scenario now' }}
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            (click)="confirmOpen.set(true)"
+            [disabled]="running()"
+          >
+            {{
+              running()
+                ? 'Running…'
+                : accountId() === null
+                  ? 'Run every scenario on every account'
+                  : 'Run every scenario now'
+            }}
           </button>
         }
       </header>
-      @if (message(); as m) { <p class="pad small" role="status">{{ m }}</p> }
+      @if (message(); as m) {
+        <p class="pad small" role="status">{{ m }}</p>
+      }
       @if (accountId() === null) {
-        <p class="pad small muted">Pick an account to see its latest result per scenario. The weekly run and "Run now" store a result per account and scenario.</p>
+        <p class="pad small muted"
+          >Pick an account to see its latest result per scenario. The weekly run and "Run now" store
+          a result per account and scenario.</p
+        >
       } @else if (error()) {
         <p class="pad" role="alert"><span class="chip bad">Could not load</span> {{ error() }}</p>
       } @else {
         <div class="table-wrap">
           <table class="grid">
-            <thead><tr><th>Scenario</th><th class="num">P&amp;L</th><th class="num">% equity</th><th class="num">Equity after</th><th class="num">Margin level after</th><th>Breaches</th><th>Run</th></tr></thead>
+            <thead
+              ><tr
+                ><th>Scenario</th><th class="num">P&amp;L</th><th class="num">% equity</th
+                ><th class="num">Equity after</th><th class="num">Margin level after</th
+                ><th>Breaches</th><th>Run</th></tr
+              ></thead
+            >
             <tbody>
               @for (r of results(); track r.id) {
-                <tr class="clickable" [class.selected]="selected()?.id === r.id" (click)="selected.set(r)" tabindex="0" (keydown.enter)="selected.set(r)">
-                  <td>{{ r.scenarioName }} <span class="small muted">{{ r.scenarioType }}</span></td>
-                  <td class="num" [class.neg]="r.stressedPnl < 0">{{ money(r.stressedPnl, r.currency) }}</td>
+                <tr
+                  class="clickable"
+                  [class.selected]="selected()?.id === r.id"
+                  (click)="selected.set(r)"
+                  tabindex="0"
+                  (keydown.enter)="selected.set(r)"
+                >
+                  <td
+                    >{{ r.scenarioName }} <span class="small muted">{{ r.scenarioType }}</span></td
+                  >
+                  <td class="num" [class.neg]="r.stressedPnl < 0">{{
+                    money(r.stressedPnl, r.currency)
+                  }}</td>
                   <td class="num">{{ num(r.stressedPnlPct) }} %</td>
                   <td class="num">{{ money(r.postStressEquity, r.currency) }}</td>
-                  <td class="num">{{ r.postStressMarginLevelPct !== null ? num(r.postStressMarginLevelPct, 0) + ' %' : '—' }}</td>
+                  <td class="num">{{
+                    r.postStressMarginLevelPct !== null
+                      ? num(r.postStressMarginLevelPct, 0) + ' %'
+                      : '—'
+                  }}</td>
                   <td>
-                    @for (b of breaches(r); track b) { <span class="chip bad">{{ b }}</span> } @empty { <span class="chip ok">None</span> }
+                    @for (b of breaches(r); track b) {
+                      <span class="chip bad">{{ b }}</span>
+                    } @empty {
+                      <span class="chip ok">None</span>
+                    }
                   </td>
-                  <td class="small">{{ r.executedAt | date: 'd MMM, HH:mm' }} · {{ r.trigger ?? 'Scheduled' }}</td>
+                  <td class="small"
+                    >{{ r.executedAt | date: 'd MMM, HH:mm' }} · {{ r.trigger ?? 'Scheduled' }}</td
+                  >
                 </tr>
               } @empty {
-                <tr><td colspan="7" class="muted">{{ loading() ? 'Loading…' : 'No stress result for this account in the last 35 days. Run now, or wait for the weekly run.' }}</td></tr>
+                <tr
+                  ><td colspan="7" class="muted">{{
+                    loading()
+                      ? 'Loading…'
+                      : 'No stress result for this account in the last 35 days. Run now, or wait for the weekly run.'
+                  }}</td></tr
+                >
               }
             </tbody>
           </table>
@@ -61,22 +118,48 @@ import type { StressResult } from '../risk.types';
 
     @if (selected(); as r) {
       <section class="card" aria-labelledby="imp-title">
-        <header class="card-head"><h3 id="imp-title">{{ r.scenarioName }} — position impacts</h3>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="selected.set(null)">Close</button></header>
-        @if (r.minimumShockPct !== null) { <p class="pad small">Minimum uniform adverse shock reaching the target loss: <strong>{{ num(r.minimumShockPct) }} %</strong>.</p> }
+        <header class="card-head"
+          ><h3 id="imp-title">{{ r.scenarioName }} — position impacts</h3>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="selected.set(null)"
+            >Close</button
+          ></header
+        >
+        @if (r.minimumShockPct !== null) {
+          <p class="pad small"
+            >Minimum uniform adverse shock reaching the target loss:
+            <strong>{{ num(r.minimumShockPct) }} %</strong>.</p
+          >
+        }
         <div class="table-wrap">
           <table class="grid">
-            <thead><tr><th>Position</th><th>Symbol</th><th>Side</th><th class="num">Lots</th><th class="num">Notional</th><th class="num">Move</th><th>From</th><th class="num">P&amp;L</th></tr></thead>
+            <thead
+              ><tr
+                ><th>Position</th><th>Symbol</th><th>Side</th><th class="num">Lots</th
+                ><th class="num">Notional</th><th class="num">Move</th><th>From</th
+                ><th class="num">P&amp;L</th></tr
+              ></thead
+            >
             <tbody>
               @for (i of r.impacts; track $index) {
                 <tr>
-                  <td>#{{ i.positionId }}</td><td>{{ i.symbol }}</td><td>{{ i.direction ?? '—' }}</td><td class="num">{{ i.lots }}</td>
-                  <td class="num">{{ money(i.notional, r.currency) }}</td><td class="num">{{ num(i.movePct) }} %</td>
+                  <td>#{{ i.positionId }}</td
+                  ><td>{{ i.symbol }}</td
+                  ><td>{{ i.direction ?? '—' }}</td
+                  ><td class="num">{{ i.lots }}</td>
+                  <td class="num">{{ money(i.notional, r.currency) }}</td><td class="num"
+                    >{{ num(i.movePct) }} %</td
+                  >
                   <td class="small">{{ sourceLabel(i.source) }}</td>
-                  <td class="num" [class.neg]="i.pnlImpact < 0">{{ money(i.pnlImpact, r.currency) }}</td>
+                  <td class="num" [class.neg]="i.pnlImpact < 0">{{
+                    money(i.pnlImpact, r.currency)
+                  }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="8" class="muted">The account had no open positions when this ran.</td></tr>
+                <tr
+                  ><td colspan="8" class="muted"
+                    >The account had no open positions when this ran.</td
+                  ></tr
+                >
               }
             </tbody>
           </table>
@@ -87,7 +170,11 @@ import type { StressResult } from '../risk.types';
     <app-confirm-dialog
       [open]="confirmOpen()"
       title="Run stress tests now?"
-      [message]="accountId() === null ? 'Runs every active scenario against every active account of the organisation and stores the results. Breaches raise alerts.' : 'Runs every active scenario against this account and stores the results. Breaches raise alerts.'"
+      [message]="
+        accountId() === null
+          ? 'Runs every active scenario against every active account of the organisation and stores the results. Breaches raise alerts.'
+          : 'Runs every active scenario against this account and stores the results. Breaches raise alerts.'
+      "
       confirmLabel="Run now"
       [loading]="running()"
       (confirm)="run()"

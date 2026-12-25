@@ -16,8 +16,7 @@ import type { DataWindowSection } from './value-providers';
         <div class="dw-title">{{ sec.title }}</div>
         @for (r of sec.rows; track $index) {
           <div class="dw-row">
-            <span>{{ r.label }}</span
-            ><b [style.color]="r.color ?? null">{{ r.value }}</b>
+            <span>{{ r.label }}</span><b [style.color]="r.color ?? null">{{ r.value }}</b>
           </div>
         }
       </section>

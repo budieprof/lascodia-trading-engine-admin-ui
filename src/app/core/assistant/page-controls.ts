@@ -77,13 +77,7 @@ export interface PageField {
 }
 
 export type ControlKind =
-  | 'button'
-  | 'link'
-  | 'expander'
-  | 'pagination'
-  | 'more'
-  | 'sort'
-  | 'switch';
+  'button' | 'link' | 'expander' | 'pagination' | 'more' | 'sort' | 'switch';
 
 export interface PageControl {
   label: string;
@@ -396,9 +390,7 @@ export function clickRefusal(
     return `"${label}" is an action that changes data, not a view control`;
   }
   const button = el.closest('button, input[type="submit"], input[type="image"]') as
-    | HTMLButtonElement
-    | HTMLInputElement
-    | null;
+    HTMLButtonElement | HTMLInputElement | null;
   if (button && button.form && (button.type === 'submit' || button.type === 'image')) {
     return `"${label}" submits a form`;
   }

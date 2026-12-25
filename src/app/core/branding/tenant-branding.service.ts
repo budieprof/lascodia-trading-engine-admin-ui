@@ -31,8 +31,7 @@ export class TenantBrandingService {
   private readonly _logoUrl = signal<string | null>(null);
   private faviconUrl: string | null = null;
   private originalFavicons:
-    | { link: HTMLLinkElement; href: string | null; type: string | null }[]
-    | null = null;
+    { link: HTMLLinkElement; href: string | null; type: string | null }[] | null = null;
   private originalThemeColour: string | null = null;
   private generation = 0;
 

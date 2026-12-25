@@ -5,7 +5,14 @@ import { ok, refused } from '@features/portfolio-intelligence/testing/pi-fixture
 import { teardown, type PiSetup } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { MiOverviewPageComponent } from './mi-overview.component';
-import { MI_URL, MI_V2, miConsumers, miStatus, miStatusOff, miVersions } from '../../testing/market-fixtures';
+import {
+  MI_URL,
+  MI_V2,
+  miConsumers,
+  miStatus,
+  miStatusOff,
+  miVersions,
+} from '../../testing/market-fixtures';
 import { setupMi } from '../../testing/market-testbed';
 
 describe('MiOverviewPageComponent (SX-2)', () => {
@@ -36,14 +43,18 @@ describe('MiOverviewPageComponent (SX-2)', () => {
     expect(
       s.q('mi-ov-consumer-signal.archetype-gate')!.querySelector('a')!.getAttribute('href'),
     ).toBe('/strategy-intelligence/market/records?consumer=signal.archetype-gate');
-    expect(s.q('mi-ov-version-link')!.getAttribute('href')).toContain('classifiers/errors?version=');
+    expect(s.q('mi-ov-version-link')!.getAttribute('href')).toContain(
+      'classifiers/errors?version=',
+    );
   });
 
   it('module OFF leads the page: the three switches named; the empty consumers say switched off, not "no evidence"', async () => {
     s = await setupMi(MiOverviewPageComponent, { status: miStatusOff() });
     flushReads(miConsumers().map((c) => ({ ...c, records: 0, lastAtUtc: null })));
     await s.render();
-    expect(s.q('mi-off')!.textContent).toContain('organisation (Smx:MarketIntelligence:Enabled), platform, capture');
+    expect(s.q('mi-off')!.textContent).toContain(
+      'organisation (Smx:MarketIntelligence:Enabled), platform, capture',
+    );
     expect(s.q('mi-ov-sw-platform')!.textContent).toContain('Off');
     expect(s.el.textContent).toContain('Switched off by an operator');
     expect(s.q('mi-off-config')!.getAttribute('href')).toContain('/engine-config?search=Smx');
@@ -51,7 +62,9 @@ describe('MiOverviewPageComponent (SX-2)', () => {
 
   it('a consumers failure is its own state (never empty); HTTP 403 names smx.read', async () => {
     s = await setupMi(MiOverviewPageComponent, { status: miStatus() });
-    s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/consumers`)).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${MI_URL}/consumers`))
+      .flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     s.http.expectOne(`${MI_URL}/classifier-versions`).flush(ok(miVersions()));
     await s.render();
     expect(s.q('rs-panel-forbidden')).not.toBeNull();

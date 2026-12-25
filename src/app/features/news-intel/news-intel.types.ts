@@ -17,11 +17,7 @@ export type NewsSourceKind =
 
 /** Where an article sits in the labelling pipeline. */
 export type NewsClassificationStatus =
-  | 'Pending'
-  | 'InProgress'
-  | 'Completed'
-  | 'Failed'
-  | 'Skipped';
+  'Pending' | 'InProgress' | 'Completed' | 'Failed' | 'Skipped';
 
 /** One weighted contributor behind a leg's pressure. */
 export interface NewsPressureItem {
@@ -521,12 +517,7 @@ export const SECRET_UNSET = '***UNSET';
 
 /** What an exposure key names (engine `ExposureKind`). */
 export type ExposureKindName =
-  | 'Currency'
-  | 'Commodity'
-  | 'EquityIndex'
-  | 'Equity'
-  | 'Crypto'
-  | 'Factor';
+  'Currency' | 'Commodity' | 'EquityIndex' | 'Equity' | 'Crypto' | 'Factor';
 
 // ── Scheduled market events (sourcing v2) ────────────────────────────────
 
@@ -913,10 +904,7 @@ export interface NewsExposureListView {
 }
 
 export type NewsRiskObservationKind =
-  | 'MultiAssetBlackout'
-  | 'ScheduledEventBlackout'
-  | 'BreakingGate'
-  | 'StopWidening';
+  'MultiAssetBlackout' | 'ScheduledEventBlackout' | 'BreakingGate' | 'StopWidening';
 
 export const NEWS_RISK_OBSERVATION_KINDS: readonly NewsRiskObservationKind[] = [
   'MultiAssetBlackout',

@@ -67,7 +67,9 @@ export interface AsOfRow<T extends { time: number }> {
  * have started; each leg is its bar at that time or, where it has none (closed, a gap), its last
  * bar before it. On legs with the same times it is exactly the exact-time join.
  */
-export function asOfJoin<T extends { time: number }>(legs: readonly (readonly T[])[]): AsOfRow<T>[] {
+export function asOfJoin<T extends { time: number }>(
+  legs: readonly (readonly T[])[],
+): AsOfRow<T>[] {
   if (!legs.length || legs.some((l) => l.length === 0)) return [];
   const start = Math.max(...legs.map((l) => l[0].time));
   const times = new Set<number>();
@@ -103,7 +105,9 @@ export interface SyntheticBuild {
 
 /** A leg as it was during a row: its bar, or — carried — flat at its last close. */
 function legPrices(bar: Bar, carried: boolean): [number, number, number, number] {
-  return carried ? [bar.close, bar.close, bar.close, bar.close] : [bar.open, bar.high, bar.low, bar.close];
+  return carried
+    ? [bar.close, bar.close, bar.close, bar.close]
+    : [bar.open, bar.high, bar.low, bar.close];
 }
 
 /**
@@ -111,7 +115,11 @@ function legPrices(bar: Bar, carried: boolean): [number, number, number, number]
  * synthetic over the bar: the extremes of the expression over the legs' highs and lows (A's high
  * over B's low for a ratio) — not prices it traded at. No volume (0): the volume pane is off for it.
  */
-export function syntheticBars(spec: SyntheticSpec, a: readonly Bar[], b: readonly Bar[]): SyntheticBuild {
+export function syntheticBars(
+  spec: SyntheticSpec,
+  a: readonly Bar[],
+  b: readonly Bar[],
+): SyntheticBuild {
   const rows = asOfJoin([a, b]);
   const bars: Bar[] = [];
   let carriedA = 0;
@@ -122,9 +130,19 @@ export function syntheticBars(spec: SyntheticSpec, a: readonly Bar[], b: readonl
     const [ob, hb, lb, cb] = legPrices(r.legs[1], r.carried[1]);
     const open = combine(spec, oa, ob);
     const close = combine(spec, ca, cb);
-    const corners = [combine(spec, ha, hb), combine(spec, ha, lb), combine(spec, la, hb), combine(spec, la, lb)];
+    const corners = [
+      combine(spec, ha, hb),
+      combine(spec, ha, lb),
+      combine(spec, la, hb),
+      combine(spec, la, lb),
+    ];
     // A divisor at or through zero inside the bar: the ratio is unbounded there, so the bar is left out.
-    if (open === null || close === null || corners.some((c) => c === null) || (spec.kind === 'ratio' && lb <= 0 && hb >= 0)) {
+    if (
+      open === null ||
+      close === null ||
+      corners.some((c) => c === null) ||
+      (spec.kind === 'ratio' && lb <= 0 && hb >= 0)
+    ) {
       dropped++;
       continue;
     }
@@ -153,15 +171,26 @@ export function syntheticBars(spec: SyntheticSpec, a: readonly Bar[], b: readonl
 }
 
 /** The chart's notice for a synthetic series: what it is and where a leg's price was held. */
-export function syntheticNotice(spec: SyntheticSpec, build: Pick<SyntheticBuild, 'carriedA' | 'carriedB' | 'dropped'>): string {
+export function syntheticNotice(
+  spec: SyntheticSpec,
+  build: Pick<SyntheticBuild, 'carriedA' | 'carriedB' | 'dropped'>,
+): string {
   const parts = [
     `${syntheticTitle(spec)} is built in the browser from both legs' bars: display only (no trading, alerts, order flow or scripts), no volume; high and low bound the bar from the legs' highs and lows.`,
   ];
   const held: string[] = [];
-  if (build.carriedA) held.push(`${spec.a} on ${build.carriedA} bar${build.carriedA === 1 ? '' : 's'}`);
-  if (build.carriedB) held.push(`${spec.b} on ${build.carriedB} bar${build.carriedB === 1 ? '' : 's'}`);
-  if (held.length) parts.push(`Joined as of each bar: where a leg has no bar (it trades other hours) its last close is held — ${held.join(', ')}.`);
-  if (build.dropped) parts.push(`${build.dropped} bar${build.dropped === 1 ? '' : 's'} left out: the divisor was zero.`);
+  if (build.carriedA)
+    held.push(`${spec.a} on ${build.carriedA} bar${build.carriedA === 1 ? '' : 's'}`);
+  if (build.carriedB)
+    held.push(`${spec.b} on ${build.carriedB} bar${build.carriedB === 1 ? '' : 's'}`);
+  if (held.length)
+    parts.push(
+      `Joined as of each bar: where a leg has no bar (it trades other hours) its last close is held — ${held.join(', ')}.`,
+    );
+  if (build.dropped)
+    parts.push(
+      `${build.dropped} bar${build.dropped === 1 ? '' : 's'} left out: the divisor was zero.`,
+    );
   return parts.join(' ');
 }
 
@@ -174,7 +203,11 @@ export class SyntheticTicks {
   private a: number | null = null;
   private b: number | null = null;
 
-  reset(spec: SyntheticSpec | null, lastA: number | null = null, lastB: number | null = null): void {
+  reset(
+    spec: SyntheticSpec | null,
+    lastA: number | null = null,
+    lastB: number | null = null,
+  ): void {
     this.spec = spec;
     this.a = lastA;
     this.b = lastB;

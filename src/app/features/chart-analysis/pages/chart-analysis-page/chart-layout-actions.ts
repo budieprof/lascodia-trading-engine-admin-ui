@@ -21,7 +21,10 @@ export interface ChartLayoutActionsDeps {
   fileStem: () => string;
   closeContextMenu: () => void;
   host: () => Pick<ChartHostComponent, 'snapshotCanvas' | 'exportRows'> | undefined;
-  workspace: Pick<ChartWorkspaceSync, 'newLayout' | 'rename' | 'duplicate' | 'switchTo' | 'remove' | 'layouts' | 'active'>;
+  workspace: Pick<
+    ChartWorkspaceSync,
+    'newLayout' | 'rename' | 'duplicate' | 'switchTo' | 'remove' | 'layouts' | 'active'
+  >;
   layoutStore: Pick<ChartLayoutStore, 'saveTemplate' | 'instantiate' | 'removeTemplate'>;
   dialogs: Pick<ScriptDialogService, 'ask' | 'confirm'>;
   notify: Pick<NotificationService, 'success' | 'error'>;

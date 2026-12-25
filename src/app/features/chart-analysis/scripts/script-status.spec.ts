@@ -5,7 +5,9 @@ import { toChartScriptResult } from './chart-script.model';
 import { chartScriptLayers, sameLayers } from './script-layers';
 import { inputsSummary } from './script-status';
 
-const input = (over: Partial<ScriptInputDto> & Pick<ScriptInputDto, 'id' | 'kind'>): ScriptInputDto => ({
+const input = (
+  over: Partial<ScriptInputDto> & Pick<ScriptInputDto, 'id' | 'kind'>,
+): ScriptInputDto => ({
   title: over.id,
   defaultValue: null,
   ...over,

@@ -61,8 +61,7 @@ export class RecordingContext {
     e?: number,
     f?: number,
   ): void {
-    this.transform =
-      typeof a === 'number' ? { a, b: b!, c: c!, d: d!, e: e!, f: f! } : { ...a };
+    this.transform = typeof a === 'number' ? { a, b: b!, c: c!, d: d!, e: e!, f: f! } : { ...a };
   }
 
   save(): void {

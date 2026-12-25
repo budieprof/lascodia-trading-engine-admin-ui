@@ -20,13 +20,7 @@ export interface ChartContextMenuState {
 
 /** What a drawing's right-click menu can do to it. */
 export type DrawingMenuAction =
-  | 'settings'
-  | 'clone'
-  | 'copy'
-  | 'hide'
-  | 'lock'
-  | 'remove'
-  | ZOrderOp;
+  'settings' | 'clone' | 'copy' | 'hide' | 'lock' | 'remove' | ZOrderOp;
 
 /**
  * The chart's right-click menus — on a drawing and on the chart — and the drawing settings dialog they open.

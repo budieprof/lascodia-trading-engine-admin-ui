@@ -250,7 +250,12 @@ describe('PI-4 research kit labels and states', () => {
   it('counts derive only from the rows sent; blocking count from the critique', () => {
     const c = observationCounts([
       { blocksReallocation: true, commissionId: null, supported: null },
-      { blocksReallocation: false, commissionId: null, commissionLink: 'withheld', supported: 'yes' },
+      {
+        blocksReallocation: false,
+        commissionId: null,
+        commissionLink: 'withheld',
+        supported: 'yes',
+      },
     ]);
     expect(c).toEqual({ total: 2, blocking: 1, commissioned: 1, supported: 1, inconclusive: 1 });
     expect(blockingCount(piProposal())).toBe(1);
@@ -259,7 +264,11 @@ describe('PI-4 research kit labels and states', () => {
   });
 
   it('evidence references link only the kinds the console has a page for', () => {
-    expect(evidenceRefRoute('comparison:91')).toEqual(['/portfolio-intelligence', 'comparisons', 91]);
+    expect(evidenceRefRoute('comparison:91')).toEqual([
+      '/portfolio-intelligence',
+      'comparisons',
+      91,
+    ]);
     expect(evidenceRefRoute('strategy:1300')).toEqual(['/strategies', 1300]);
     expect(evidenceRefRoute('group:shared-eur')).toBeNull();
     expect(evidenceRefRoute('comparison:0')).toBeNull();
@@ -287,16 +296,31 @@ describe('observationNumber (contract §5 units)', () => {
     expect(observationNumber('a', 3.2, { a: 'accountCurrencyPerTrade' }, null, null).unit).toBe(
       'account currency per trade',
     );
-    expect(observationNumber('a', 0.25, { a: 'share' }, null, 'USD')).toMatchObject({ value: '25.0', unit: '%' });
-    expect(observationNumber('a', -0.1, { a: 'fractionChange' }, null, 'USD')).toMatchObject({ value: '−10.0', unit: '%' });
-    expect(observationNumber('a', 12.5, { a: 'percent' }, null, 'USD')).toMatchObject({ value: '12.50', unit: '%' });
-    expect(observationNumber('a', 4, { a: 'episodes' }, null, 'USD')).toMatchObject({ value: '4', unit: 'episodes' });
+    expect(observationNumber('a', 0.25, { a: 'share' }, null, 'USD')).toMatchObject({
+      value: '25.0',
+      unit: '%',
+    });
+    expect(observationNumber('a', -0.1, { a: 'fractionChange' }, null, 'USD')).toMatchObject({
+      value: '−10.0',
+      unit: '%',
+    });
+    expect(observationNumber('a', 12.5, { a: 'percent' }, null, 'USD')).toMatchObject({
+      value: '12.50',
+      unit: '%',
+    });
+    expect(observationNumber('a', 4, { a: 'episodes' }, null, 'USD')).toMatchObject({
+      value: '4',
+      unit: 'episodes',
+    });
     expect(observationNumber('a', 0, { a: 'flag' }, null, 'USD').value).toBe('no');
     expect(observationNumber('a', 1.5, { a: 'R' }, null, 'USD').unit).toBe('R');
-    expect(observationNumber('a', -1, { a: 'percent' }, { a: '−1 = no control available' }, 'USD').note).toBe(
-      '−1 = no control available',
-    );
-    expect(observationNumber('a', 7, { a: 'unspecified' }, null, 'USD')).toMatchObject({ value: '7', known: false });
+    expect(
+      observationNumber('a', -1, { a: 'percent' }, { a: '−1 = no control available' }, 'USD').note,
+    ).toBe('−1 = no control available');
+    expect(observationNumber('a', 7, { a: 'unspecified' }, null, 'USD')).toMatchObject({
+      value: '7',
+      known: false,
+    });
     expect(observationNumber('a', 7, null, null, 'USD').known).toBe(false);
   });
 });

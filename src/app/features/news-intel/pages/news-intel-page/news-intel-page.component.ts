@@ -90,25 +90,43 @@ import {
           <h1>{{ settingsView ? 'News Intelligence · Settings' : 'News Intelligence' }}</h1>
           <div class="state-pills">
             @if (moduleEnabled() !== null) {
-              <span class="pill" [class.ok]="moduleEnabled()" [class.bad]="!moduleEnabled()">{{ moduleEnabled() ? 'Running' : 'Stopped' }}</span>
+              <span class="pill" [class.ok]="moduleEnabled()" [class.bad]="!moduleEnabled()">{{
+                moduleEnabled() ? 'Running' : 'Stopped'
+              }}</span>
             }
             @if (knob('NewsIntel:Prompt:DirectionMode'); as dm) {
-              <span class="pill plain" title="How much of the news reading reaches the analysis prompt">direction <b>{{ dm }}</b></span>
+              <span
+                class="pill plain"
+                title="How much of the news reading reaches the analysis prompt"
+                >direction <b>{{ dm }}</b></span
+              >
             }
             @if (knob('NewsIntel:BreakingGate:Mode'); as bg) {
-              <span class="pill plain" title="Breaking-news entry gate">breaking gate <b>{{ bg }}</b></span>
+              <span class="pill plain" title="Breaking-news entry gate"
+                >breaking gate <b>{{ bg }}</b></span
+              >
             }
             @if (knob('NewsIntel:Story:Mode'); as sm) {
-              <span class="pill plain" title="Story clustering effect on weights">stories <b>{{ sm }}</b></span>
+              <span class="pill plain" title="Story clustering effect on weights"
+                >stories <b>{{ sm }}</b></span
+              >
             }
             @if (knob('NewsIntel:Classify:TriageMode'); as tm) {
-              <span class="pill plain" title="Two-stage classification triage">triage <b>{{ tm }}</b></span>
+              <span class="pill plain" title="Two-stage classification triage"
+                >triage <b>{{ tm }}</b></span
+              >
             }
           </div>
         </div>
         <div class="head-actions">
           @if (moduleEnabled() !== null) {
-            <button type="button" class="power-btn" [class.on]="moduleEnabled()" [disabled]="saving()" (click)="toggleModule()">
+            <button
+              type="button"
+              class="power-btn"
+              [class.on]="moduleEnabled()"
+              [disabled]="saving()"
+              (click)="toggleModule()"
+            >
               {{ moduleEnabled() ? '■ Stop module' : '▶ Start module' }}
             </button>
           }
@@ -121,7 +139,11 @@ import {
               [attr.aria-checked]="promptEnabled()"
               [class.on]="promptEnabled()"
               [disabled]="saving()"
-              [title]="promptEnabled() ? 'The newsPressure block is reaching the analysis prompt' : 'Collecting only — the model is not being shown this data'"
+              [title]="
+                promptEnabled()
+                  ? 'The newsPressure block is reaching the analysis prompt'
+                  : 'Collecting only — the model is not being shown this data'
+              "
               (click)="togglePrompt()"
             >
               {{ promptEnabled() ? '● In prompt' : '○ Not in prompt' }}
@@ -140,12 +162,13 @@ import {
       }
       @if (moduleEnabled() === false) {
         <div class="banner warn">
-          The module is stopped — nothing is ingested, classified or scored; the numbers below are the last run's.
+          The module is stopped — nothing is ingested, classified or scored; the numbers below are
+          the last run's.
         </div>
       } @else if (promptEnabled() === false) {
         <div class="banner info">
-          Collecting, not injecting — the <code>newsPressure</code> block is off, so analyses run without it. Flip
-          <strong>In prompt</strong> when the scores look defensible.
+          Collecting, not injecting — the <code>newsPressure</code> block is off, so analyses run
+          without it. Flip <strong>In prompt</strong> when the scores look defensible.
         </div>
       }
 
@@ -218,85 +241,117 @@ import {
         <!-- ───────── Map + Compare | Focus ───────── -->
         <div class="ni-grid-main">
           <div class="ni-stack">
-          <app-ni-panel
-            title="Pressure map"
-            info="Every tracked exposure, grouped by kind. Fill = signed pressure (green bullish, red bearish, grey none) — the number carries the sign too. Bottom bar = how much news is in play regardless of direction. Line = recent path. Click a cell to focus it and add it to Compare."
-          >
-            <span meta>{{ pressureCells().length }} keys · as of {{ (status.value()?.latestPressure?.[0]?.asOfUtc | date: 'HH:mm') ?? '—' }}</span>
-            <div actions class="seg" role="tablist" aria-label="Map or table">
-              <button type="button" [class.on]="mapView() === 'map'" (click)="mapView.set('map')">Map</button>
-              <button type="button" [class.on]="mapView() === 'table'" (click)="mapView.set('table')">Table</button>
-            </div>
-            @if (mapView() === 'map') {
-              <app-ni-pressure-map
-                [cells]="pressureCells()"
-                [selected]="compareKeys()"
-                [seriesColors]="seriesVars"
-                (pick)="pickKey($event)"
-              />
-              <div class="map-legend">
-                <span class="grad"><i class="neg">−1</i><span class="bar"></span><i class="pos">+1</i></span>
-                <span>bearish ← pressure → bullish</span>
-                <span class="sep">·</span>
-                <span><span class="absdemo"></span> in play</span>
+            <app-ni-panel
+              title="Pressure map"
+              info="Every tracked exposure, grouped by kind. Fill = signed pressure (green bullish, red bearish, grey none) — the number carries the sign too. Bottom bar = how much news is in play regardless of direction. Line = recent path. Click a cell to focus it and add it to Compare."
+            >
+              <span meta
+                >{{ pressureCells().length }} keys · as of
+                {{ (status.value()?.latestPressure?.[0]?.asOfUtc | date: 'HH:mm') ?? '—' }}</span
+              >
+              <div actions class="seg" role="tablist" aria-label="Map or table">
+                <button type="button" [class.on]="mapView() === 'map'" (click)="mapView.set('map')"
+                  >Map</button
+                >
+                <button
+                  type="button"
+                  [class.on]="mapView() === 'table'"
+                  (click)="mapView.set('table')"
+                  >Table</button
+                >
               </div>
-            } @else {
-              <div class="table-wrap scroll">
-                <table data-testid="pressure-table">
-                  <thead>
-                    <tr>
-                      <th>Key</th>
-                      <th>Score</th>
-                      <th class="num">In play</th>
-                      <th class="num">Live</th>
-                      <th class="num">Stories</th>
-                      <th>Dominant</th>
-                      <th class="num">As of</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of sortedPressure(); track row.currency) {
-                      <tr class="clickable" (click)="pickKey(row.currency)" [class.sel]="row.currency === focusSymbol()">
-                        <td><app-ni-key [key]="row.currency" /></td>
-                        <td style="min-width: 140px"><app-ni-dbar [value]="row.weightedScore" /></td>
-                        <td class="num">{{ row.absolutePressure | number: '1.3-3' }}</td>
-                        <td class="num" [title]="boardLiveHint(row)">
-                          @if (row.liveShare === null) { <span class="faint">—</span> } @else { {{ row.liveShare * 100 | number: '1.0-0' }}% }
-                        </td>
-                        <td class="num">{{ row.storyCount }} / {{ row.articleCount }}</td>
-                        <td>{{ row.dominantCategory || '—' }}</td>
-                        <td class="num faint">{{ row.asOfUtc | date: 'HH:mm' }}</td>
+              @if (mapView() === 'map') {
+                <app-ni-pressure-map
+                  [cells]="pressureCells()"
+                  [selected]="compareKeys()"
+                  [seriesColors]="seriesVars"
+                  (pick)="pickKey($event)"
+                />
+                <div class="map-legend">
+                  <span class="grad"
+                    ><i class="neg">−1</i><span class="bar"></span><i class="pos">+1</i></span
+                  >
+                  <span>bearish ← pressure → bullish</span>
+                  <span class="sep">·</span>
+                  <span><span class="absdemo"></span> in play</span>
+                </div>
+              } @else {
+                <div class="table-wrap scroll">
+                  <table data-testid="pressure-table">
+                    <thead>
+                      <tr>
+                        <th>Key</th>
+                        <th>Score</th>
+                        <th class="num">In play</th>
+                        <th class="num">Live</th>
+                        <th class="num">Stories</th>
+                        <th>Dominant</th>
+                        <th class="num">As of</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            }
-          </app-ni-panel>
-          <app-ni-panel
-            title="Compare"
-            info="Up to six exposures on one ±1 axis, read from the same roll-ups. A pair trade lives in the GAP between two legs, not in either score alone. Pick keys on the map; hover a label to isolate it."
-          >
-            <div actions class="ni-toolbar">
-              @for (k of compareKeys(); track k; let i = $index) {
-                <button type="button" class="cmp-chip" (click)="toggleCompare(k)" [title]="'Remove ' + k">
-                  <i [style.background]="seriesVars[i]"></i>{{ k }} ✕
-                </button>
+                    </thead>
+                    <tbody>
+                      @for (row of sortedPressure(); track row.currency) {
+                        <tr
+                          class="clickable"
+                          (click)="pickKey(row.currency)"
+                          [class.sel]="row.currency === focusSymbol()"
+                        >
+                          <td><app-ni-key [key]="row.currency" /></td>
+                          <td style="min-width: 140px"
+                            ><app-ni-dbar [value]="row.weightedScore"
+                          /></td>
+                          <td class="num">{{ row.absolutePressure | number: '1.3-3' }}</td>
+                          <td class="num" [title]="boardLiveHint(row)">
+                            @if (row.liveShare === null) {
+                              <span class="faint">—</span>
+                            } @else {
+                              {{ row.liveShare * 100 | number: '1.0-0' }}%
+                            }
+                          </td>
+                          <td class="num">{{ row.storyCount }} / {{ row.articleCount }}</td>
+                          <td>{{ row.dominantCategory || '—' }}</td>
+                          <td class="num faint">{{ row.asOfUtc | date: 'HH:mm' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               }
-              <span class="seg">
-                @for (h of [24, 48, 168]; track h) {
-                  <button type="button" [class.on]="historyHours() === h" (click)="setHistoryHours(h)">{{ h }}h</button>
+            </app-ni-panel>
+            <app-ni-panel
+              title="Compare"
+              info="Up to six exposures on one ±1 axis, read from the same roll-ups. A pair trade lives in the GAP between two legs, not in either score alone. Pick keys on the map; hover a label to isolate it."
+            >
+              <div actions class="ni-toolbar">
+                @for (k of compareKeys(); track k; let i = $index) {
+                  <button
+                    type="button"
+                    class="cmp-chip"
+                    (click)="toggleCompare(k)"
+                    [title]="'Remove ' + k"
+                  >
+                    <i [style.background]="seriesVars[i]"></i>{{ k }} ✕
+                  </button>
                 }
-              </span>
-            </div>
-            @if (compareSeries().length) {
-              <app-ni-lines [series]="compareSeries()" [height]="210" [fromMs]="compareFrom()" />
-            } @else if (allSeries.value()) {
-              <p class="empty">No roll-up history for the selected keys in this window.</p>
-            } @else {
-              <p class="empty">Loading…</p>
-            }
-          </app-ni-panel>
+                <span class="seg">
+                  @for (h of [24, 48, 168]; track h) {
+                    <button
+                      type="button"
+                      [class.on]="historyHours() === h"
+                      (click)="setHistoryHours(h)"
+                      >{{ h }}h</button
+                    >
+                  }
+                </span>
+              </div>
+              @if (compareSeries().length) {
+                <app-ni-lines [series]="compareSeries()" [height]="210" [fromMs]="compareFrom()" />
+              } @else if (allSeries.value()) {
+                <p class="empty">No roll-up history for the selected keys in this window.</p>
+              } @else {
+                <p class="empty">Loading…</p>
+              }
+            </app-ni-panel>
           </div>
 
           <!-- ───────── Focus ───────── -->
@@ -321,7 +376,13 @@ import {
             @if (chips().length) {
               <div class="chips">
                 @for (chip of chips(); track chip) {
-                  <button type="button" class="chip" [class.active]="chip === focusSymbol()" (click)="selectFocus(chip)">{{ chip }}</button>
+                  <button
+                    type="button"
+                    class="chip"
+                    [class.active]="chip === focusSymbol()"
+                    (click)="selectFocus(chip)"
+                    >{{ chip }}</button
+                  >
                 }
               </div>
             }
@@ -330,11 +391,17 @@ import {
               <p class="empty">Loading…</p>
             }
             @if (focus.value(); as f) {
-              <div class="verdict" [class.included]="f.includedInPrompt" [class.withheld]="!f.includedInPrompt">
+              <div
+                class="verdict"
+                [class.included]="f.includedInPrompt"
+                [class.withheld]="!f.includedInPrompt"
+              >
                 @if (f.includedInPrompt) {
-                  <strong>Reaching the model.</strong> An analysis of {{ focusSymbol() }} now carries this block.
+                  <strong>Reaching the model.</strong> An analysis of {{ focusSymbol() }} now
+                  carries this block.
                 } @else {
-                  <strong>Withheld.</strong> {{ f.omissionReason || 'Not currently included in the prompt.' }}
+                  <strong>Withheld.</strong>
+                  {{ f.omissionReason || 'Not currently included in the prompt.' }}
                 }
               </div>
 
@@ -343,14 +410,28 @@ import {
                   <div class="bias">
                     <span class="bias-label">Pair bias</span>
                     @if (ctx.pairBias !== null) {
-                      <span class="bias-value" [class.pos]="ctx.pairBias > 0.02" [class.neg]="ctx.pairBias < -0.02">
+                      <span
+                        class="bias-value"
+                        [class.pos]="ctx.pairBias > 0.02"
+                        [class.neg]="ctx.pairBias < -0.02"
+                      >
                         {{ ctx.pairBias > 0 ? '+' : '' }}{{ ctx.pairBias | number: '1.3-3' }}
                       </span>
                       <app-ni-dbar class="bias-bar" [value]="ctx.pairBias" [showValue]="false" />
-                      <app-ni-info align="right" [text]="'tanh(base − quote), squashed to ±1; positive favours a long ' + focusSymbol() + '. Context, not a signal.'" />
+                      <app-ni-info
+                        align="right"
+                        [text]="
+                          'tanh(base − quote), squashed to ±1; positive favours a long ' +
+                          focusSymbol() +
+                          '. Context, not a signal.'
+                        "
+                      />
                     } @else {
                       <span class="bias-value faint">n/a</span>
-                      <app-ni-info align="right" text="One leg is not a tracked key, so there is no second score to subtract — read the legs individually." />
+                      <app-ni-info
+                        align="right"
+                        text="One leg is not a tracked key, so there is no second score to subtract — read the legs individually."
+                      />
                     }
                   </div>
                 }
@@ -359,54 +440,119 @@ import {
                   <div class="leg">
                     <div class="leg-head">
                       <app-ni-key [key]="leg.currency" />
-                      <span class="score" [class.pos]="leg.score > 0.02" [class.neg]="leg.score < -0.02">{{ leg.score > 0 ? '+' : '' }}{{ leg.score | number: '1.3-3' }}</span>
+                      <span
+                        class="score"
+                        [class.pos]="leg.score > 0.02"
+                        [class.neg]="leg.score < -0.02"
+                        >{{ leg.score > 0 ? '+' : '' }}{{ leg.score | number: '1.3-3' }}</span
+                      >
                       <app-ni-dbar class="leg-bar" [value]="leg.score" [showValue]="false" />
                     </div>
                     <div class="leg-meta">
-                      <span title="Unsigned weight — how much news is active regardless of direction">in play <b>{{ leg.absolutePressure | number: '1.2-2' }}</b></span>
-                      <span title="Distinct story clusters / articles">stories <b>{{ leg.storyCount }}/{{ leg.articleCount }}</b></span>
+                      <span
+                        title="Unsigned weight — how much news is active regardless of direction"
+                        >in play <b>{{ leg.absolutePressure | number: '1.2-2' }}</b></span
+                      >
+                      <span title="Distinct story clusters / articles"
+                        >stories <b>{{ leg.storyCount }}/{{ leg.articleCount }}</b></span
+                      >
                       <span>{{ leg.dominantCategory || '—' }}</span>
-                      <span title="Of the directional stories whose post-publication hour has closed: confirmed ✓ / contradicted ✗ / muted —">
-                        tape @if (leg.responseMeasured) { <b>{{ leg.responseConfirmed }}✓ {{ leg.responseContradicted }}✗ {{ leg.responseMuted }}—</b> } @else { <b class="faint">n/m</b> }
+                      <span
+                        title="Of the directional stories whose post-publication hour has closed: confirmed ✓ / contradicted ✗ / muted —"
+                      >
+                        tape
+                        @if (leg.responseMeasured) {
+                          <b
+                            >{{ leg.responseConfirmed }}✓ {{ leg.responseContradicted }}✗
+                            {{ leg.responseMuted }}—</b
+                          >
+                        } @else {
+                          <b class="faint">n/m</b>
+                        }
                       </span>
-                      <span [class.stale]="isFullyPriced(leg)" [title]="liveEdgeHint(leg)">live
-                        @if (leg.liveShare === null) { <b>—</b> } @else { <b>{{ leg.liveShare * 100 | number: '1.0-0' }}%</b> }
+                      <span [class.stale]="isFullyPriced(leg)" [title]="liveEdgeHint(leg)"
+                        >live
+                        @if (leg.liveShare === null) {
+                          <b>—</b>
+                        } @else {
+                          <b>{{ leg.liveShare * 100 | number: '1.0-0' }}%</b>
+                        }
                       </span>
                     </div>
                     @if (isFullyPriced(leg)) {
-                      <p class="conflict">Fully priced — none of this score comes from news the market has not already answered.</p>
+                      <p class="conflict"
+                        >Fully priced — none of this score comes from news the market has not
+                        already answered.</p
+                      >
                     } @else if (isThinEdge(leg)) {
-                      <p class="conflict">Thin live edge — {{ (leg.liveShare ?? 0) * 100 | number: '1.0-0' }}% still open, {{ liveLeanText(leg) }}.</p>
+                      <p class="conflict"
+                        >Thin live edge — {{ (leg.liveShare ?? 0) * 100 | number: '1.0-0' }}% still
+                        open, {{ liveLeanText(leg) }}.</p
+                      >
                     }
                     @if (isMostlyDiscounted(leg)) {
-                      <p class="conflict">Mostly stories the market did not move on — read the number quietly.</p>
+                      <p class="conflict"
+                        >Mostly stories the market did not move on — read the number quietly.</p
+                      >
                     }
                     @if (isConflicted(leg)) {
-                      <p class="conflict">Heavy two-sided news — near-zero is cancellation, not calm.</p>
+                      <p class="conflict"
+                        >Heavy two-sided news — near-zero is cancellation, not calm.</p
+                      >
                     }
                     @if (leg.topItems.length) {
                       <ul class="items">
                         @for (item of itemsFor(leg); track item.headline) {
                           <li>
-                            <span class="dir" [class.bull]="item.direction === 'Bullish'" [class.bear]="item.direction === 'Bearish'" [title]="item.direction">{{ item.direction === 'Bullish' ? '▲' : item.direction === 'Bearish' ? '▼' : '●' }}</span>
+                            <span
+                              class="dir"
+                              [class.bull]="item.direction === 'Bullish'"
+                              [class.bear]="item.direction === 'Bearish'"
+                              [title]="item.direction"
+                              >{{
+                                item.direction === 'Bullish'
+                                  ? '▲'
+                                  : item.direction === 'Bearish'
+                                    ? '▼'
+                                    : '●'
+                              }}</span
+                            >
                             <span class="ih">
                               <span class="headline">{{ item.headline }}</span>
                               <span class="im">
                                 {{ item.source }} · {{ item.category }} ·
-                                <span [class.rumor]="item.certainty === 'Rumor'" [title]="certaintyHint(item.certainty)">{{ item.certainty }}</span>
+                                <span
+                                  [class.rumor]="item.certainty === 'Rumor'"
+                                  [title]="certaintyHint(item.certainty)"
+                                  >{{ item.certainty }}</span
+                                >
                                 @if (item.marketResponse !== 'NotMeasured') {
-                                  · <span [class.rumor]="item.marketResponse === 'Contradicted'" [title]="responseHint(item)">{{ responseLabel(item.marketResponse) }}</span>
+                                  ·
+                                  <span
+                                    [class.rumor]="item.marketResponse === 'Contradicted'"
+                                    [title]="responseHint(item)"
+                                    >{{ responseLabel(item.marketResponse) }}</span
+                                  >
                                 }
-                                @if (item.novelty !== 'New') { · <span class="faint">{{ item.novelty }}</span> }
+                                @if (item.novelty !== 'New') {
+                                  · <span class="faint">{{ item.novelty }}</span>
+                                }
                               </span>
                             </span>
-                            <span class="iw"><b>{{ item.weight | number: '1.3-3' }}</b><span>{{ formatAge(item.ageMinutes) }}</span></span>
+                            <span class="iw"
+                              ><b>{{ item.weight | number: '1.3-3' }}</b
+                              ><span>{{ formatAge(item.ageMinutes) }}</span></span
+                            >
                           </li>
                         }
                       </ul>
                       @if (leg.topItems.length > 3) {
                         <button type="button" class="more" (click)="toggleLegItems(leg.currency)">
-                          {{ expandedLegs().has(leg.currency) ? 'Show top 3' : '+' + (leg.topItems.length - 3) + ' more headlines' }}
+                          {{
+                            expandedLegs().has(leg.currency)
+                              ? 'Show top 3'
+                              : '+' + (leg.topItems.length - 3) + ' more headlines'
+                          }}
                         </button>
                       }
                     } @else {
@@ -419,26 +565,45 @@ import {
 
                 @if (f.risk; as r) {
                   <div class="focus-risk" data-testid="focus-risk">
-                    <span>range <b>×{{ r.volatility.multiplier | number: '1.2-2' }}</b> / {{ r.volatility.horizonMinutes }}m</span>
-                    <span><b>{{ r.volatility.scheduledHighEvents }}</b> high event(s)</span>
-                    <span><b>{{ r.breakingStories.length }}</b> breaking</span>
-                    <app-ni-info align="right" [text]="'News as risk: expected range vs normal over the horizon. Coefficients from ' + r.volatility.source + '.'" />
+                    <span
+                      >range <b>×{{ r.volatility.multiplier | number: '1.2-2' }}</b> /
+                      {{ r.volatility.horizonMinutes }}m</span
+                    >
+                    <span
+                      ><b>{{ r.volatility.scheduledHighEvents }}</b> high event(s)</span
+                    >
+                    <span
+                      ><b>{{ r.breakingStories.length }}</b> breaking</span
+                    >
+                    <app-ni-info
+                      align="right"
+                      [text]="
+                        'News as risk: expected range vs normal over the horizon. Coefficients from ' +
+                        r.volatility.source +
+                        '.'
+                      "
+                    />
                     <a routerLink="/news-intel/risk">Risk use →</a>
                     @for (b of r.breakingStories; track b.articleId + b.key) {
-                      <div class="brk"><app-ni-key [key]="b.key" /> {{ b.headline }} <span class="faint">· {{ b.category }} · {{ b.certainty }} · until {{ b.pauseUntilUtc | date: 'HH:mm' : 'UTC' }}Z</span></div>
+                      <div class="brk"
+                        ><app-ni-key [key]="b.key" /> {{ b.headline }}
+                        <span class="faint"
+                          >· {{ b.category }} · {{ b.certainty }} · until
+                          {{ b.pauseUntilUtc | date: 'HH:mm' : 'UTC' }}Z</span
+                        ></div
+                      >
                     }
                   </div>
                 }
-                <p class="fingerprint">params <code>{{ ctx.paramsFingerprint }}</code></p>
+                <p class="fingerprint"
+                  >params <code>{{ ctx.paramsFingerprint }}</code></p
+                >
               } @else {
                 <p class="empty">No classified news for these exposures in the window.</p>
               }
             }
           </app-ni-panel>
         </div>
-
-
-
 
         <!-- ───────── Movers · Events · Stories ───────── -->
         <div class="ni-grid-3">
@@ -453,7 +618,9 @@ import {
                   <button type="button" class="mv" (click)="pickKey(m.key)">
                     <app-ni-key [key]="m.key" [short]="true" />
                     <app-ni-dbar [value]="m.delta" [max]="moverMax()" />
-                    <span class="cur" [class.pos]="m.last > 0.02" [class.neg]="m.last < -0.02">{{ sign(m.last) }}</span>
+                    <span class="cur" [class.pos]="m.last > 0.02" [class.neg]="m.last < -0.02">{{
+                      sign(m.last)
+                    }}</span>
                   </button>
                 }
               </div>
@@ -461,14 +628,24 @@ import {
               <p class="empty">Not enough history yet.</p>
             }
           </app-ni-panel>
-          <app-ni-panel title="Next events" info="Scheduled market events from the calendar (earnings, EIA inventories, rig count, expiries, OPEC, extra-country data). High-impact events on a symbol's calendar keys drive the multi-asset blackout.">
+          <app-ni-panel
+            title="Next events"
+            info="Scheduled market events from the calendar (earnings, EIA inventories, rig count, expiries, OPEC, extra-country data). High-impact events on a symbol's calendar keys drive the multi-asset blackout."
+          >
             <a actions class="lnk" routerLink="/news-intel/calendar">Calendar →</a>
             @if (upcoming().length) {
               <ul class="agenda">
                 @for (e of upcoming(); track e.id) {
                   <li [class.high]="e.impact === 'High'">
-                    <span class="when"><b>{{ e.scheduledAtUtc | date: 'EEE' }}</b> {{ e.scheduledAtUtc | date: 'HH:mm' }}</span>
-                    <span class="imp" [class.high]="e.impact === 'High'" [title]="e.impact + ' impact'"></span>
+                    <span class="when"
+                      ><b>{{ e.scheduledAtUtc | date: 'EEE' }}</b>
+                      {{ e.scheduledAtUtc | date: 'HH:mm' }}</span
+                    >
+                    <span
+                      class="imp"
+                      [class.high]="e.impact === 'High'"
+                      [title]="e.impact + ' impact'"
+                    ></span>
                     <app-ni-key [key]="e.exposureKey" [short]="true" />
                     <span class="et" [title]="e.title">{{ e.title }}</span>
                     <span class="in faint">{{ until(e.scheduledAtUtc) }}</span>
@@ -480,16 +657,25 @@ import {
             }
           </app-ni-panel>
 
-          <app-ni-panel title="Live stories" info="Story clusters (same event, any wording) seen in the last 48 h, most-corroborated first. Corroboration counts independent publishers, not copies.">
+          <app-ni-panel
+            title="Live stories"
+            info="Story clusters (same event, any wording) seen in the last 48 h, most-corroborated first. Corroboration counts independent publishers, not copies."
+          >
             <a actions class="lnk" routerLink="/news-intel/stories">Stories →</a>
             <div class="state-bar">
               @for (s of storyStates(); track s.state) {
-                <span [style.flex-grow]="s.count" [class]="'sb ' + s.state" [title]="s.state + ': ' + s.count"></span>
+                <span
+                  [style.flex-grow]="s.count"
+                  [class]="'sb ' + s.state"
+                  [title]="s.state + ': ' + s.count"
+                ></span>
               }
             </div>
             <div class="state-legend">
               @for (s of storyStates(); track s.state) {
-                <span><i [class]="s.state"></i>{{ s.state }} <b>{{ s.count }}</b></span>
+                <span
+                  ><i [class]="s.state"></i>{{ s.state }} <b>{{ s.count }}</b></span
+                >
               }
             </div>
             @if (topStories().length) {
@@ -498,7 +684,9 @@ import {
                   <li>
                     <span class="st-state" [class]="'st-state ' + s.state" [title]="s.state"></span>
                     <span class="st-title" [title]="s.title">{{ s.title }}</span>
-                    <span class="st-pubs" [title]="(s.publishers || []).join(', ')">{{ s.publisherCount }}<small>pub</small></span>
+                    <span class="st-pubs" [title]="(s.publishers || []).join(', ')"
+                      >{{ s.publisherCount }}<small>pub</small></span
+                    >
                     <span class="faint st-age">{{ agoText(s.lastSeenUtc) }}</span>
                   </li>
                 }
@@ -507,17 +695,23 @@ import {
               <p class="empty">No stories in the last 48 h.</p>
             }
           </app-ni-panel>
-
-
         </div>
-
 
         <!-- ───────── Ingestion · History · Publishers ───────── -->
         <div class="ni-grid-3">
-          <app-ni-panel title="Ingestion" info="Articles first seen per hour, stacked by channel — where a silently dead feed shows up (one band goes flat while the others carry on). Below: each channel's freshness against its own cadence.">
+          <app-ni-panel
+            title="Ingestion"
+            info="Articles first seen per hour, stacked by channel — where a silently dead feed shows up (one band goes flat while the others carry on). Below: each channel's freshness against its own cadence."
+          >
             <a actions class="lnk" routerLink="/news-intel/sources">Sources →</a>
             @if (ingestBuckets().length) {
-              <app-ni-stacked [buckets]="ingestBuckets()" [categories]="channelOrder" [colors]="seriesVars" [height]="84" [showLegend]="false" />
+              <app-ni-stacked
+                [buckets]="ingestBuckets()"
+                [categories]="channelOrder"
+                [colors]="seriesVars"
+                [height]="84"
+                [showLegend]="false"
+              />
             } @else {
               <p class="empty">No articles ingested in this window.</p>
             }
@@ -525,10 +719,19 @@ import {
               <div class="channels">
                 @for (ch of st.channelBreakdown; track ch.kind) {
                   <div class="ch" [class.stale]="ch.stale">
-                    <span class="cn"><i [style.background]="channelColor(ch.kind)"></i>{{ ch.kind }}</span>
-                    <span class="num"><b>{{ ch.count }}</b></span>
-                    <span class="faint">{{ ch.publishers }} pub · last {{ formatAge(ch.staleMinutes) }} · p50 {{ channelP50(ch.kind) }}</span>
-                    <span class="pill" [class.ok]="!ch.stale" [class.bad]="ch.stale">{{ ch.stale ? 'stale' : 'fresh' }}</span>
+                    <span class="cn"
+                      ><i [style.background]="channelColor(ch.kind)"></i>{{ ch.kind }}</span
+                    >
+                    <span class="num"
+                      ><b>{{ ch.count }}</b></span
+                    >
+                    <span class="faint"
+                      >{{ ch.publishers }} pub · last {{ formatAge(ch.staleMinutes) }} · p50
+                      {{ channelP50(ch.kind) }}</span
+                    >
+                    <span class="pill" [class.ok]="!ch.stale" [class.bad]="ch.stale">{{
+                      ch.stale ? 'stale' : 'fresh'
+                    }}</span>
                   </div>
                 }
               </div>
@@ -539,13 +742,24 @@ import {
             info="One key's score over time with the share still live beneath it. A score holding flat while the bars drain is a move that has finished without the evidence changing. Grey gaps = rows from before liveness tracking (unknown, not zero)."
           >
             <div actions class="ni-toolbar">
-              <select class="sel" [value]="historyCurrency()" (change)="onHistoryCurrency($event)" aria-label="Exposure key">
+              <select
+                class="sel"
+                [value]="historyCurrency()"
+                (change)="onHistoryCurrency($event)"
+                aria-label="Exposure key"
+              >
                 @for (c of historyCurrencies(); track c) {
                   <option [value]="c" [selected]="c === historyCurrency()">{{ c }}</option>
                 }
               </select>
               @if (liveUnknownCount() > 0) {
-                <button type="button" class="btn subtle" [disabled]="backfilling()" (click)="runBackfill()" title="Recompute liveness for older rows at their OWN timestamp — point-in-time honest.">
+                <button
+                  type="button"
+                  class="btn subtle"
+                  [disabled]="backfilling()"
+                  (click)="runBackfill()"
+                  title="Recompute liveness for older rows at their OWN timestamp — point-in-time honest."
+                >
                   {{ backfilling() ? 'Backfilling…' : 'Backfill liveness' }}
                 </button>
               }
@@ -557,24 +771,56 @@ import {
                     <div class="ticks"><span>+1</span><span>0</span><span>−1</span></div>
                     <span class="panel-tag">live</span>
                   </div>
-                  <svg class="hist" [attr.viewBox]="'0 0 ' + plot.w + ' ' + plotHeight" preserveAspectRatio="none" role="img" aria-label="News pressure score and live share over time">
+                  <svg
+                    class="hist"
+                    [attr.viewBox]="'0 0 ' + plot.w + ' ' + plotHeight"
+                    preserveAspectRatio="none"
+                    role="img"
+                    aria-label="News pressure score and live share over time"
+                  >
                     @for (g of scoreGridlines; track g) {
                       <line class="grid" x1="0" [attr.y1]="g" [attr.x2]="plot.w" [attr.y2]="g" />
                     }
-                    <line class="axis" x1="0" [attr.y1]="plot.scoreH / 2" [attr.x2]="plot.w" [attr.y2]="plot.scoreH / 2" />
+                    <line
+                      class="axis"
+                      x1="0"
+                      [attr.y1]="plot.scoreH / 2"
+                      [attr.x2]="plot.w"
+                      [attr.y2]="plot.scoreH / 2"
+                    />
                     <path class="score-line" [attr.d]="scorePath()" />
-                    <line class="axis faint" x1="0" [attr.y1]="plotHeight" [attr.x2]="plot.w" [attr.y2]="plotHeight" />
+                    <line
+                      class="axis faint"
+                      x1="0"
+                      [attr.y1]="plotHeight"
+                      [attr.x2]="plot.w"
+                      [attr.y2]="plotHeight"
+                    />
                     @for (b of liveBars(); track b.x) {
-                      <rect class="live-bar" [class.zero]="b.zero" [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.w" [attr.height]="b.h"><title>{{ b.title }}</title></rect>
+                      <rect
+                        class="live-bar"
+                        [class.zero]="b.zero"
+                        [attr.x]="b.x"
+                        [attr.y]="b.y"
+                        [attr.width]="b.w"
+                        [attr.height]="b.h"
+                      >
+                        <title>{{ b.title }}</title>
+                      </rect>
                     }
                   </svg>
                 </div>
-                <div class="x-axis"><span>−{{ historyHours() }}h</span><span>now</span></div>
+                <div class="x-axis"
+                  ><span>−{{ historyHours() }}h</span><span>now</span></div
+                >
                 @if (backfillNote(); as note) {
                   <p class="faint xsmall">{{ note }}</p>
                 }
                 @if (liveUnknownCount() > 0) {
-                  <p class="faint xsmall">{{ liveUnknownCount() }} of {{ pts.length }} points predate liveness tracking.</p>
+                  <p class="faint xsmall"
+                    >{{ liveUnknownCount() }} of {{ pts.length }} points predate liveness
+                    tracking.</p
+                  >
                 }
               } @else {
                 <p class="empty">Not enough roll-ups yet to plot {{ historyCurrency() }}.</p>
@@ -585,7 +831,11 @@ import {
           </app-ni-panel>
 
           @if (status.value(); as st) {
-            <app-ni-panel title="Publishers" info="Last 24 h per publisher. A source whose count drops to zero looks exactly like a quiet news day in the score alone. Skip rate = share with nothing tracked in it." [flush]="true">
+            <app-ni-panel
+              title="Publishers"
+              info="Last 24 h per publisher. A source whose count drops to zero looks exactly like a quiet news day in the score alone. Skip rate = share with nothing tracked in it."
+              [flush]="true"
+            >
               <span meta>{{ st.sourceBreakdown.length }} publishers</span>
               @if (hiddenSourceCount() > 0 || showAllSources()) {
                 <button actions type="button" class="btn subtle" (click)="toggleAllSources()">
@@ -605,10 +855,16 @@ import {
                   <tbody>
                     @for (src of visibleSources(); track src.source + src.kind) {
                       <tr>
-                        <td class="ellipsis" [title]="src.source + ' · ' + src.kind">{{ src.source }}</td>
+                        <td class="ellipsis" [title]="src.source + ' · ' + src.kind">{{
+                          src.source
+                        }}</td>
                         <td class="num">{{ src.count }}</td>
                         <td style="min-width: 110px">
-                          <app-ni-meter [value]="src.count ? src.labelled / src.count : 0" [label]="src.labelled + ''" [tone]="src.skipRate >= 0.8 ? 'warn' : null" />
+                          <app-ni-meter
+                            [value]="src.count ? src.labelled / src.count : 0"
+                            [label]="src.labelled + ''"
+                            [tone]="src.skipRate >= 0.8 ? 'warn' : null"
+                          />
                         </td>
                         <td class="num faint">{{ src.newest | date: 'HH:mm' }}</td>
                       </tr>
@@ -627,14 +883,23 @@ import {
         >
           <span meta>{{ (articles.value() ?? []).length }} articles · {{ statusLine() }}</span>
           <div actions class="filters">
-            <select class="sel" [value]="articleStatus() ?? ''" (change)="onStatusFilter($event)" aria-label="Filter by classification status">
+            <select
+              class="sel"
+              [value]="articleStatus() ?? ''"
+              (change)="onStatusFilter($event)"
+              aria-label="Filter by classification status"
+            >
               <option value="">All statuses</option>
               <option value="Pending">Pending</option>
               <option value="Completed">Completed</option>
               <option value="Skipped">Skipped</option>
               <option value="Failed">Failed</option>
             </select>
-            <app-refresh-button variant="outline" [refreshing]="articles.refreshing()" (refresh)="articles.refresh()" />
+            <app-refresh-button
+              variant="outline"
+              [refreshing]="articles.refreshing()"
+              (refresh)="articles.refresh()"
+            />
           </div>
           @if (articles.value(); as list) {
             @if (list.length) {
@@ -653,10 +918,21 @@ import {
                   <tbody>
                     @for (a of visibleArticles(); track a.id) {
                       <tr>
-                        <td class="num faint" [title]="'Published ' + (a.publishedAtUtc | date: 'medium') + ' · first seen ' + (a.firstSeenUtc | date: 'medium')">{{ a.firstSeenUtc | date: 'HH:mm' }}</td>
+                        <td
+                          class="num faint"
+                          [title]="
+                            'Published ' +
+                            (a.publishedAtUtc | date: 'medium') +
+                            ' · first seen ' +
+                            (a.firstSeenUtc | date: 'medium')
+                          "
+                          >{{ a.firstSeenUtc | date: 'HH:mm' }}</td
+                        >
                         <td class="hl-cell">
                           @if (a.url) {
-                            <a class="headline" [href]="a.url" target="_blank" rel="noopener">{{ a.title }}</a>
+                            <a class="headline" [href]="a.url" target="_blank" rel="noopener">{{
+                              a.title
+                            }}</a>
                           } @else {
                             <span class="headline">{{ a.title }}</span>
                           }
@@ -666,8 +942,32 @@ import {
                         </td>
                         <td class="labels-cell">
                           @for (l of a.labels; track l.currency) {
-                            <span class="lab" [class.bull]="l.direction === 'Bullish'" [class.bear]="l.direction === 'Bearish'" [title]="l.category + ' · ' + l.direction + ' · ' + l.certainty + (l.novelty !== 'New' ? ' · ' + l.novelty : '') + ' · rel ' + (l.relevance | number: '1.2-2') + ' · mag ' + (l.magnitude | number: '1.2-2') + (l.rationale ? ' — ' + l.rationale : '')">
-                              <i [style.background]="kindOf(l.currency)"></i>{{ short(l.currency) }}<b>{{ l.direction === 'Bullish' ? '▲' : l.direction === 'Bearish' ? '▼' : '●' }}</b>
+                            <span
+                              class="lab"
+                              [class.bull]="l.direction === 'Bullish'"
+                              [class.bear]="l.direction === 'Bearish'"
+                              [title]="
+                                l.category +
+                                ' · ' +
+                                l.direction +
+                                ' · ' +
+                                l.certainty +
+                                (l.novelty !== 'New' ? ' · ' + l.novelty : '') +
+                                ' · rel ' +
+                                (l.relevance | number: '1.2-2') +
+                                ' · mag ' +
+                                (l.magnitude | number: '1.2-2') +
+                                (l.rationale ? ' — ' + l.rationale : '')
+                              "
+                            >
+                              <i [style.background]="kindOf(l.currency)"></i>{{ short(l.currency)
+                              }}<b>{{
+                                l.direction === 'Bullish'
+                                  ? '▲'
+                                  : l.direction === 'Bearish'
+                                    ? '▼'
+                                    : '●'
+                              }}</b>
                             </span>
                           } @empty {
                             @if (a.classificationStatus === 'Skipped') {
@@ -680,10 +980,22 @@ import {
                           <span>{{ a.sourceName }} <span class="faint">· {{ a.sourceKind }}@if (a.classifierModel?.startsWith('lexicon')) { · <span class="rumor" title="Keyword fallback — the model was unavailable. Low confidence by design.">lexicon</span> }</span></span>
                         </td>
                         <td>
-                          <span class="pill" [class.ok]="a.classificationStatus === 'Completed'" [class.bad]="a.classificationStatus === 'Failed'" [class.warn]="a.classificationStatus === 'Pending'">{{ a.classificationStatus }}</span>
+                          <span
+                            class="pill"
+                            [class.ok]="a.classificationStatus === 'Completed'"
+                            [class.bad]="a.classificationStatus === 'Failed'"
+                            [class.warn]="a.classificationStatus === 'Pending'"
+                            >{{ a.classificationStatus }}</span
+                          >
                         </td>
                         <td class="num">
-                          <button type="button" class="btn tiny subtle" [disabled]="busyArticle() === a.id" title="Clear labels and send back to the classification queue" (click)="reclassify(a)">
+                          <button
+                            type="button"
+                            class="btn tiny subtle"
+                            [disabled]="busyArticle() === a.id"
+                            title="Clear labels and send back to the classification queue"
+                            (click)="reclassify(a)"
+                          >
                             {{ busyArticle() === a.id ? '…' : '↻' }}
                           </button>
                         </td>
@@ -695,7 +1007,9 @@ import {
               @if (hiddenArticleCount() > 0 || showAllArticles()) {
                 <div class="feed-more">
                   <button type="button" class="btn subtle" (click)="toggleAllArticles()">
-                    {{ showAllArticles() ? 'Show fewer' : 'Show ' + hiddenArticleCount() + ' more' }}
+                    {{
+                      showAllArticles() ? 'Show fewer' : 'Show ' + hiddenArticleCount() + ' more'
+                    }}
                   </button>
                 </div>
               }
@@ -710,16 +1024,35 @@ import {
           <div class="card-head">
             <div class="pt">
               <h2>Configuration</h2>
-              <app-ni-info text="Every knob, live. Weight terms multiply into one score — a change here re-scores everything on the next roll-up and changes the params fingerprint. Risk-loosening changes route through cooling-off governance." />
-              <span class="faint xsmall">{{ configEntries().length }} knobs · {{ configGroups().length }} groups</span>
+              <app-ni-info
+                text="Every knob, live. Weight terms multiply into one score — a change here re-scores everything on the next roll-up and changes the params fingerprint. Risk-loosening changes route through cooling-off governance."
+              />
+              <span class="faint xsmall"
+                >{{ configEntries().length }} knobs · {{ configGroups().length }} groups</span
+              >
             </div>
             <div class="filters">
-              <input type="search" class="inp" placeholder="Filter knobs…" [value]="cfgFilter()" (input)="cfgFilter.set($any($event.target).value)" aria-label="Filter knobs" />
-              <button type="button" class="btn subtle" (click)="cfgOpenAll.set(!cfgOpenAll())">{{ cfgOpenAll() ? 'Collapse all' : 'Expand all' }}</button>
+              <input
+                type="search"
+                class="inp"
+                placeholder="Filter knobs…"
+                [value]="cfgFilter()"
+                (input)="cfgFilter.set($any($event.target).value)"
+                aria-label="Filter knobs"
+              />
+              <button type="button" class="btn subtle" (click)="cfgOpenAll.set(!cfgOpenAll())">{{
+                cfgOpenAll() ? 'Collapse all' : 'Expand all'
+              }}</button>
               @if (dirtyCount() > 0) {
                 <span class="dirty-count">{{ dirtyCount() }} unsaved</span>
                 <button type="button" class="btn subtle" (click)="resetConfig()">Discard</button>
-                <button type="button" class="btn primary" [disabled]="saving()" (click)="saveConfig()">{{ saving() ? 'Saving…' : 'Save changes' }}</button>
+                <button
+                  type="button"
+                  class="btn primary"
+                  [disabled]="saving()"
+                  (click)="saveConfig()"
+                  >{{ saving() ? 'Saving…' : 'Save changes' }}</button
+                >
               }
             </div>
           </div>
@@ -727,8 +1060,15 @@ import {
           @if (dirtyCount() > 0) {
             <div class="governance-box">
               <label class="small">
-                Reason (required for risk-loosening changes; they are queued for cooling-off otherwise)
-                <input type="text" class="reason-input" [value]="reason()" (input)="onReason($event)" placeholder="e.g. widening the intraday half-life after the Aug backtest" />
+                Reason (required for risk-loosening changes; they are queued for cooling-off
+                otherwise)
+                <input
+                  type="text"
+                  class="reason-input"
+                  [value]="reason()"
+                  (input)="onReason($event)"
+                  placeholder="e.g. widening the intraday half-life after the Aug backtest"
+                />
               </label>
               <label class="small inline">
                 <input type="checkbox" [checked]="immediate()" (change)="toggleImmediate()" />
@@ -747,7 +1087,10 @@ import {
 
           <div class="cfg-grid">
             @for (group of filteredConfigGroups(); track group.title) {
-              <details class="cfg-group" [open]="cfgOpenAll() || cfgFilter() !== '' || group.title === 'Module'">
+              <details
+                class="cfg-group"
+                [open]="cfgOpenAll() || cfgFilter() !== '' || group.title === 'Module'"
+              >
                 <summary>
                   <span class="chev" aria-hidden="true">›</span>
                   <span class="cfg-title">{{ group.title }}</span>
@@ -759,24 +1102,58 @@ import {
                     <div class="cfg-row" [class.dirty]="isDirty(entry.key)">
                       <div class="cfg-label">
                         <label [attr.for]="entry.key">{{ label(entry.key) }}</label>
-                        <code class="mono faint xsmall" [title]="entry.description || ''">{{ entry.key }}</code>
+                        <code class="mono faint xsmall" [title]="entry.description || ''">{{
+                          entry.key
+                        }}</code>
                       </div>
                       <div class="cfg-input">
                         @if (isReadOnly(entry.key)) {
-                          <textarea class="ta mono" [id]="entry.key" rows="3" readonly [value]="entry.value" title="Derived by the engine — read-only"></textarea>
-                          <span class="faint xsmall">Read-only (derived). Track keys on the <a routerLink="/news-intel/exposures">Exposures</a> tab.</span>
+                          <textarea
+                            class="ta mono"
+                            [id]="entry.key"
+                            rows="3"
+                            readonly
+                            [value]="entry.value"
+                            title="Derived by the engine — read-only"
+                          ></textarea>
+                          <span class="faint xsmall"
+                            >Read-only (derived). Track keys on the
+                            <a routerLink="/news-intel/exposures">Exposures</a> tab.</span
+                          >
                         } @else if (isSecret(entry)) {
-                          <span class="small mono">{{ entry.value === '***SET' ? 'set' : 'not set' }}</span>
-                          <span class="faint xsmall">Write-only secret — change it on the <a routerLink="/news-intel/sources">Sources</a> tab.</span>
+                          <span class="small mono">{{
+                            entry.value === '***SET' ? 'set' : 'not set'
+                          }}</span>
+                          <span class="faint xsmall"
+                            >Write-only secret — change it on the
+                            <a routerLink="/news-intel/sources">Sources</a> tab.</span
+                          >
                         } @else if (entry.dataType === 'Bool') {
-                          <select class="sel" [id]="entry.key" [value]="currentValue(entry)" (change)="onConfigChange(entry, $event)">
+                          <select
+                            class="sel"
+                            [id]="entry.key"
+                            [value]="currentValue(entry)"
+                            (change)="onConfigChange(entry, $event)"
+                          >
                             <option value="true">Enabled</option>
                             <option value="false">Disabled</option>
                           </select>
                         } @else if (entry.dataType === 'Json' || isLongValue(entry)) {
-                          <textarea class="ta mono" [id]="entry.key" rows="5" [value]="currentValue(entry)" (input)="onConfigChange(entry, $event)"></textarea>
+                          <textarea
+                            class="ta mono"
+                            [id]="entry.key"
+                            rows="5"
+                            [value]="currentValue(entry)"
+                            (input)="onConfigChange(entry, $event)"
+                          ></textarea>
                         } @else {
-                          <input type="text" class="inp mono" [id]="entry.key" [value]="currentValue(entry)" (input)="onConfigChange(entry, $event)" />
+                          <input
+                            type="text"
+                            class="inp mono"
+                            [id]="entry.key"
+                            [value]="currentValue(entry)"
+                            (input)="onConfigChange(entry, $event)"
+                          />
                         }
                       </div>
                     </div>
@@ -1961,7 +2338,10 @@ export class NewsIntelPageComponent {
   }
 
   // ── Status + articles ───────────────────────────────────────────────
-  readonly status = createPolledResource(() => this.svc.getStatus(24), { intervalMs: 30_000, active: this.cockpitActive });
+  readonly status = createPolledResource(() => this.svc.getStatus(24), {
+    intervalMs: 30_000,
+    active: this.cockpitActive,
+  });
 
   readonly articleStatus = signal<NewsClassificationStatus | null>(null);
   readonly articles = createPolledResource(
@@ -2411,7 +2791,9 @@ export class NewsIntelPageComponent {
           if (e instanceof ApiError && e.isApprovalPending) {
             // Parked for a second approver: pending, not failed — and the edits are cleared so
             // a second Save does not file a duplicate request.
-            this.saveMessages.set([e.message || 'Sent for approval — a second person must approve it.']);
+            this.saveMessages.set([
+              e.message || 'Sent for approval — a second person must approve it.',
+            ]);
             if (opts?.clearEdits) this.resetConfig();
             this.loadConfig();
             return;
@@ -2487,11 +2869,18 @@ export class NewsIntelPageComponent {
     const heads = new Map(
       (this.pressure.value() ?? []).map((p) => [
         p.currency,
-        (p as unknown as { topContributors?: { title?: string }[] }).topContributors?.[0]?.title ?? null,
+        (p as unknown as { topContributors?: { title?: string }[] }).topContributors?.[0]?.title ??
+          null,
       ]),
     );
     const spark = new Map(
-      (this.allSeries.value() ?? []).map((s) => [s.currency, thin(s.points.map((p) => p.weightedScore), 40)]),
+      (this.allSeries.value() ?? []).map((s) => [
+        s.currency,
+        thin(
+          s.points.map((p) => p.weightedScore),
+          40,
+        ),
+      ]),
     );
     return rows.map((r) => ({
       key: r.currency,
@@ -2542,7 +2931,11 @@ export class NewsIntelPageComponent {
       const s = by.get(key);
       if (!s || !s.points.length) return [];
       return [
-        { key, color: SERIES_VARS[i], points: s.points.map((p) => ({ t: Date.parse(p.asOfUtc), v: p.weightedScore })) },
+        {
+          key,
+          color: SERIES_VARS[i],
+          points: s.points.map((p) => ({ t: Date.parse(p.asOfUtc), v: p.weightedScore })),
+        },
       ];
     });
   });
@@ -2559,7 +2952,9 @@ export class NewsIntelPageComponent {
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
       .slice(0, 12),
   );
-  readonly moverMax = computed(() => Math.max(0.05, ...this.movers().map((m) => Math.abs(m.delta))));
+  readonly moverMax = computed(() =>
+    Math.max(0.05, ...this.movers().map((m) => Math.abs(m.delta))),
+  );
 
   sign(v: number | null | undefined, digits = 2): string {
     return signed(v, digits);
@@ -2569,7 +2964,11 @@ export class NewsIntelPageComponent {
     const from = Date.now() - 15 * 60_000;
     return [...(this.events.value() ?? [])]
       .filter((e) => Date.parse(e.scheduledAtUtc) >= from)
-      .sort((a, b) => Date.parse(a.scheduledAtUtc) - Date.parse(b.scheduledAtUtc) || (a.impact === 'High' ? -1 : 1))
+      .sort(
+        (a, b) =>
+          Date.parse(a.scheduledAtUtc) - Date.parse(b.scheduledAtUtc) ||
+          (a.impact === 'High' ? -1 : 1),
+      )
       .slice(0, 16);
   });
 
@@ -2613,7 +3012,11 @@ export class NewsIntelPageComponent {
 
   readonly ingestBuckets = computed<StackBucket[]>(() =>
     (this.ingestHistory.value() ?? []).map((b) => ({
-      label: new Date(b.hourUtc).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+      label: new Date(b.hourUtc).toLocaleString(undefined, {
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
       parts: b.byChannel,
     })),
   );
@@ -2639,7 +3042,9 @@ export class NewsIntelPageComponent {
     const processed = completed + skipped;
     const channels = st?.channelBreakdown ?? [];
     const stale = channels.filter((c) => c.stale);
-    const lat = (st?.latency ?? []).filter((l) => l.source === null && l.windowHours === 24 && l.count > 0);
+    const lat = (st?.latency ?? []).filter(
+      (l) => l.source === null && l.windowHours === 24 && l.count > 0,
+    );
     const n = lat.reduce((s, l) => s + l.count, 0);
     const p50 = n ? lat.reduce((s, l) => s + l.p50Minutes * l.count, 0) / n : null;
     const p90 = n ? lat.reduce((s, l) => s + l.p90Minutes * l.count, 0) / n : null;
@@ -2663,21 +3068,33 @@ export class NewsIntelPageComponent {
         48,
       ),
       ingestLabels: thin(
-        buckets.map((b) => new Date(b.hourUtc).toLocaleString(undefined, { weekday: 'short', hour: '2-digit' })),
+        buckets.map((b) =>
+          new Date(b.hourUtc).toLocaleString(undefined, { weekday: 'short', hour: '2-digit' }),
+        ),
         48,
       ),
       articlesSub: buckets.length ? `24h · peak ${peak}/h` : null,
       labelled: st ? compact(completed) : '—',
-      labelledSub: st ? `${processed ? Math.round((completed / processed) * 100) : 0}% · ${pending} queued${failed ? ` · ${failed} failed` : ''}` : null,
+      labelledSub: st
+        ? `${processed ? Math.round((completed / processed) * 100) : 0}% · ${pending} queued${failed ? ` · ${failed} failed` : ''}`
+        : null,
       pendingTone: (failed > 0 ? 'bad' : pending > 60 ? 'warn' : null) as 'bad' | 'warn' | null,
       channels: st ? `${channels.length - stale.length}/${channels.length}` : '—',
-      channelsSub: stale.length ? `stale: ${stale.map((c) => c.kind).join(', ')}` : channels.length ? 'all fresh' : null,
+      channelsSub: stale.length
+        ? `stale: ${stale.map((c) => c.kind).join(', ')}`
+        : channels.length
+          ? 'all fresh'
+          : null,
       channelsTone: (st ? (stale.length ? 'bad' : 'ok') : null) as 'bad' | 'ok' | null,
       p50: p50 === null ? '—' : minutesText(p50),
       p50Sub: p90 === null ? null : `p90 ${minutesText(p90)}`,
       keys: st ? String(rows.length) : '—',
-      keysSub: st ? `${rows.filter((r) => Math.abs(r.weightedScore) >= 0.1).length} with |s| ≥ 0.1` : null,
-      strongest: strongest ? `${shortKey(strongest.currency)} ${signed(strongest.weightedScore)}` : '—',
+      keysSub: st
+        ? `${rows.filter((r) => Math.abs(r.weightedScore) >= 0.1).length} with |s| ≥ 0.1`
+        : null,
+      strongest: strongest
+        ? `${shortKey(strongest.currency)} ${signed(strongest.weightedScore)}`
+        : '—',
       strongestSub: strongest ? (strongest.dominantCategory ?? null) : null,
       risk: riskRow ? signed(riskRow.weightedScore) : '—',
       riskSub: riskRow
@@ -2687,7 +3104,12 @@ export class NewsIntelPageComponent {
             ? 'risk-off flow'
             : 'balanced'
         : 'F:RISK not tracked',
-      riskSpark: riskSeries ? thin(riskSeries.points.map((p) => p.weightedScore), 40) : null,
+      riskSpark: riskSeries
+        ? thin(
+            riskSeries.points.map((p) => p.weightedScore),
+            40,
+          )
+        : null,
       stories: this.stories.value() ? String(storiesList.length) : '—',
       storiesSub: this.stories.value() ? `${dev} dev · ${conf} conf` : null,
       events: this.events.value() ? String(ev.length) : '—',

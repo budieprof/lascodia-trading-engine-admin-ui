@@ -3,7 +3,10 @@ import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 
-import { StrategyConfigTabsComponent, type StrategyFormTab } from './strategy-config-tabs.component';
+import {
+  StrategyConfigTabsComponent,
+  type StrategyFormTab,
+} from './strategy-config-tabs.component';
 
 // b10-ui: the strategy form's Risk / Sizing / Filters / Gates tabs, rendered inside a [formGroup] as the form renders
 // them: each editor binds to the form's own control, and a script's Sizing tab explains the script sizes itself (D126).
@@ -13,7 +16,11 @@ import { StrategyConfigTabsComponent, type StrategyFormTab } from './strategy-co
   imports: [ReactiveFormsModule, StrategyConfigTabsComponent],
   template: `
     <form [formGroup]="form">
-      <app-strategy-config-tabs [tab]="tab()" [scriptAuthoring]="script()" [strategyTimeframe]="'H1'" />
+      <app-strategy-config-tabs
+        [tab]="tab()"
+        [scriptAuthoring]="script()"
+        [strategyTimeframe]="'H1'"
+      />
     </form>
   `,
 })
@@ -40,7 +47,9 @@ describe('StrategyConfigTabsComponent', () => {
   });
 
   const editors = () =>
-    Array.from(host.querySelectorAll('app-sub-config-editor')).map((e) => e.getAttribute('formcontrolname'));
+    Array.from(host.querySelectorAll('app-sub-config-editor')).map((e) =>
+      e.getAttribute('formcontrolname'),
+    );
   const show = (tab: StrategyFormTab, script = false) => {
     fixture.componentInstance.tab.set(tab);
     fixture.componentInstance.script.set(script);
@@ -64,6 +73,8 @@ describe('StrategyConfigTabsComponent', () => {
     expect(host.querySelector('[data-testid="script-sizing-note"]')).toBeNull();
     show('sizing', true);
     expect(editors()).toEqual([]);
-    expect(host.querySelector('[data-testid="script-sizing-note"]')?.textContent).toContain('qty = 100000');
+    expect(host.querySelector('[data-testid="script-sizing-note"]')?.textContent).toContain(
+      'qty = 100000',
+    );
   });
 });

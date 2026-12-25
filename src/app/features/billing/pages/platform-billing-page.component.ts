@@ -383,8 +383,9 @@ type Pending =
                     @for (p of planRows(); track p.id) {
                       <tr>
                         <td>
-                          <span class="strong">{{ p.name }}</span
-                          ><span class="sub">{{ p.description || '' }}</span>
+                          <span class="strong">{{ p.name }}</span><span class="sub">{{
+                            p.description || ''
+                          }}</span>
                         </td>
                         <td><span class="dot warn">none</span></td>
                         <td class="small" [class.dim]="p.orgs === 'none'">{{ p.orgs }}</td>

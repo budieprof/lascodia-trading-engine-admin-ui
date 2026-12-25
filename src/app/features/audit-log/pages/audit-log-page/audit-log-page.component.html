@@ -105,7 +105,12 @@
     </label>
     <label class="field">
       <span class="label">Resource type</span>
-      <input class="input" name="resourceType" placeholder="AdminUser" [(ngModel)]="draft.resourceType" />
+      <input
+        class="input"
+        name="resourceType"
+        placeholder="AdminUser"
+        [(ngModel)]="draft.resourceType"
+      />
     </label>
     <label class="field">
       <span class="label">Resource id</span>
@@ -113,7 +118,13 @@
     </label>
     <label class="field narrow">
       <span class="label">Tenant</span>
-      <input class="input" name="tenantId" inputmode="numeric" placeholder="All" [(ngModel)]="draft.tenantId" />
+      <input
+        class="input"
+        name="tenantId"
+        inputmode="numeric"
+        placeholder="All"
+        [(ngModel)]="draft.tenantId"
+      />
     </label>
     <div class="filter-actions">
       <button type="submit" class="btn btn-primary">Apply</button>
@@ -129,13 +140,21 @@
   <section class="card">
     <header class="card-head">
       <h3>Events</h3>
-      <span class="muted">newest first · {{ items().length | number }} shown{{ hasMore() ? ', more older' : '' }}</span>
+      <span class="muted"
+        >newest first · {{ items().length | number }} shown{{
+          hasMore() ? ', more older' : ''
+        }}</span
+      >
     </header>
 
     @if (loading() && items().length === 0) {
       <app-table-skeleton [rows]="8" [columns]="7" ariaLabel="Loading audit events" />
     } @else if (loadError()) {
-      <app-error-state title="Could not load the audit log" [message]="loadError()" (retry)="reload()" />
+      <app-error-state
+        title="Could not load the audit log"
+        [message]="loadError()"
+        (retry)="reload()"
+      />
     } @else if (items().length === 0) {
       <app-empty-state
         title="No events match"
@@ -166,14 +185,22 @@
                 (keydown.enter)="open(e)"
                 [attr.aria-label]="'Event ' + e.id + ': ' + e.action"
               >
-                <td class="mono nowrap">{{ e.occurredAtUtc | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                <td class="mono nowrap">{{
+                  e.occurredAtUtc | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC'
+                }}</td>
                 <td class="mono">
                   {{ e.action }}
                   @if (aggregateCount(e); as count) {
-                    <span class="chip" title="Aggregated: occurrences in one window">×{{ count | number }}</span>
+                    <span class="chip" title="Aggregated: occurrences in one window"
+                      >×{{ count | number }}</span
+                    >
                   }
                 </td>
-                <td><span class="pill" [class]="'tone-' + outcomeTone(e.outcome)">{{ e.outcome }}</span></td>
+                <td
+                  ><span class="pill" [class]="'tone-' + outcomeTone(e.outcome)">{{
+                    e.outcome
+                  }}</span></td
+                >
                 <td class="ellipsis" [title]="actorLabel(e)">
                   <span class="actor-type">{{ e.actorType }}</span> {{ actorLabel(e) }}
                 </td>
@@ -187,7 +214,12 @@
       </div>
       @if (hasMore()) {
         <div class="more">
-          <button type="button" class="btn btn-secondary" (click)="loadOlder()" [disabled]="loadingMore()">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            (click)="loadOlder()"
+            [disabled]="loadingMore()"
+          >
             {{ loadingMore() ? 'Loading…' : 'Load older events' }}
           </button>
         </div>
@@ -210,7 +242,8 @@
         <div>
           <h2 id="audit-event-title" class="mono">{{ e.action }}</h2>
           <p class="muted small">
-            Event #{{ e.id }} · {{ e.occurredAtUtc | date: 'yyyy-MM-dd HH:mm:ss.SSS' : 'UTC' }} UTC ·
+            Event #{{ e.id }} · {{ e.occurredAtUtc | date: 'yyyy-MM-dd HH:mm:ss.SSS' : 'UTC' }} UTC
+            ·
             <span class="pill" [class]="'tone-' + outcomeTone(e.outcome)">{{ e.outcome }}</span>
           </p>
         </div>
@@ -227,7 +260,9 @@
         <dt>Actor</dt>
         <dd>
           <span class="actor-type">{{ e.actorType }}</span> {{ actorLabel(e) }}
-          <button type="button" class="link-btn" (click)="filterBy('actor', e)">only this actor</button>
+          <button type="button" class="link-btn" (click)="filterBy('actor', e)"
+            >only this actor</button
+          >
         </dd>
         @if (e.onBehalfOf) {
           <dt>On behalf of</dt>
@@ -237,13 +272,17 @@
         <dd>
           <span class="mono">{{ resourceLabel(e) }}</span>
           @if (e.resourceType || e.resourceId) {
-            <button type="button" class="link-btn" (click)="filterBy('resource', e)">only this resource</button>
+            <button type="button" class="link-btn" (click)="filterBy('resource', e)"
+              >only this resource</button
+            >
           }
         </dd>
         <dt>Action</dt>
         <dd>
           <span class="mono">{{ e.action }}</span>
-          <button type="button" class="link-btn" (click)="filterBy('action', e)">only this action</button>
+          <button type="button" class="link-btn" (click)="filterBy('action', e)"
+            >only this action</button
+          >
         </dd>
         <dt>Client</dt>
         <dd class="mono">{{ e.clientIp ?? '—' }}</dd>
@@ -296,7 +335,9 @@
               }
             </tbody>
           </table>
-          <p class="muted small">Values of secret fields (keys, tokens, passwords) are never stored and show as ***.</p>
+          <p class="muted small"
+            >Values of secret fields (keys, tokens, passwords) are never stored and show as ***.</p
+          >
         }
       </section>
 
@@ -312,7 +353,9 @@
             <dd class="mono wrap">{{ e.prevHash }}</dd>
           </dl>
         } @else {
-          <p class="muted small">Not sealed yet — the sealer links new events into the chain within seconds.</p>
+          <p class="muted small"
+            >Not sealed yet — the sealer links new events into the chain within seconds.</p
+          >
         }
       </section>
     </aside>

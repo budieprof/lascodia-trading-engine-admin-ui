@@ -36,7 +36,12 @@ const spot: DerivativesSample = {
 describe('metric alerts (UF04)', () => {
   it('a perpetual with data offers every kind; a spot market none', () => {
     const a = availableMetrics([perp]);
-    expect(a.map((x) => x.kind)).toEqual(['Funding', 'OpenInterestChange', 'Basis', 'Liquidations']);
+    expect(a.map((x) => x.kind)).toEqual([
+      'Funding',
+      'OpenInterestChange',
+      'Basis',
+      'Liquidations',
+    ]);
     expect(a[0].current).toBeCloseTo(0.00741, 8);
     expect(a[2].current).toBeCloseTo(((75768.6 - 75797.8) / 75797.8) * 100, 6);
     expect(availableMetrics([spot])).toEqual([]);
@@ -55,14 +60,22 @@ describe('metric alerts (UF04)', () => {
   });
 
   it("refuses what the engine's validator refuses", () => {
-    const d = { kind: 'Liquidations' as const, comparator: 'above' as const, value: 1e6, windowMinutes: 60, sourceId: null };
+    const d = {
+      kind: 'Liquidations' as const,
+      comparator: 'above' as const,
+      value: 1e6,
+      windowMinutes: 60,
+      sourceId: null,
+    };
     expect(metricProblem(d, 'once')).toBeNull();
     expect(metricProblem({ ...d, value: null }, 'once')).toBe('Enter the liquidations value.');
     expect(metricProblem({ ...d, value: -1 }, 'once')).toContain('cannot be negative');
     expect(metricProblem({ ...d, windowMinutes: 0 }, 'once')).toContain('between 1 and 1440');
     expect(metricProblem({ ...d, windowMinutes: 1441 }, 'once')).toContain('between 1 and 1440');
     expect(metricProblem(d, 'once_per_bar_close')).toContain('not at bar closes');
-    expect(metricProblem({ ...d, kind: 'Funding', value: -0.01, windowMinutes: null }, 'all')).toBeNull();
+    expect(
+      metricProblem({ ...d, kind: 'Funding', value: -0.01, windowMinutes: null }, 'all'),
+    ).toBeNull();
     expect(metricInput({ ...d, kind: 'Funding' }).windowMinutes).toBeNull();
     expect(metricInput({ ...d, sourceId: '' }).sourceId).toBeNull();
   });
@@ -73,7 +86,12 @@ describe('metric alerts (UF04)', () => {
     expect(formatMetric('Basis', -0.042)).toBe('-0.0420 %');
     expect(formatMetric('Liquidations', 1250000)).toBe('1,250,000 notional');
     expect(
-      describeMetric('Liquidations', { comparator: 'crossesAbove', value: 1e6, windowMinutes: 60, sourceId: 'crypto-okx' }),
+      describeMetric('Liquidations', {
+        comparator: 'crossesAbove',
+        value: 1e6,
+        windowMinutes: 60,
+        sourceId: 'crypto-okx',
+      }),
     ).toBe('Liquidations crosses above 1,000,000 notional over 60 min (crypto-okx)');
     const alert = {
       kind: 'Funding',
@@ -82,10 +100,21 @@ describe('metric alerts (UF04)', () => {
       condition: 'CrossingUp',
       price: null,
       channels: ['InApp'],
-      metric: { comparator: 'above', value: 0.01, windowMinutes: null, sourceId: null, unit: 'percentPerInterval' },
+      metric: {
+        comparator: 'above',
+        value: 0.01,
+        windowMinutes: null,
+        sourceId: null,
+        unit: 'percentPerInterval',
+      },
     } as unknown as ChartAlertDto;
     expect(describeAlert(alert, 2)).toBe('Funding rate is above 0.0100 % per interval · only once');
-    expect(inputOf(alert).metric).toEqual({ comparator: 'above', value: 0.01, windowMinutes: null, sourceId: null });
+    expect(inputOf(alert).metric).toEqual({
+      comparator: 'above',
+      value: 0.01,
+      windowMinutes: null,
+      sourceId: null,
+    });
   });
 
   it('samples a derivatives answer: live values when fresh, else the newest stored minute', () => {
@@ -99,9 +128,19 @@ describe('metric alerts (UF04)', () => {
         { t: 2, mark: null, index: null, funding: null, oi: null },
       ],
     };
-    expect(sampleOf(dto, 'OKX')).toMatchObject({ funding: 0.0001, mark: 2, index: 1, openInterest: 10, minutes: 2, oiMinutes: 1 });
+    expect(sampleOf(dto, 'OKX')).toMatchObject({
+      funding: 0.0001,
+      mark: 2,
+      index: 1,
+      openInterest: 10,
+      minutes: 2,
+      oiMinutes: 1,
+    });
     const stale = sampleOf({ ...dto, latestAgeMs: 20 * 60_000 }, 'OKX');
     expect(stale).toMatchObject({ funding: 0.0002, mark: 5, index: 4, openInterest: 9 });
-    expect(sampleOf({ ...dto, latest: null, minutes: [] }, 'OKX')).toMatchObject({ funding: null, minutes: 0 });
+    expect(sampleOf({ ...dto, latest: null, minutes: [] }, 'OKX')).toMatchObject({
+      funding: null,
+      minutes: 0,
+    });
   });
 });

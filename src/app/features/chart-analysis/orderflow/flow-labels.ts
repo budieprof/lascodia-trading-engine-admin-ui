@@ -27,7 +27,10 @@ export function isVenueFlow(d: Pick<TickBarsDto, 'source'>): boolean {
 }
 
 /** The word for the answer's volumes: `ticks`, the base coin (`BTC`) / `base units`, `contracts`, `shares`. */
-export function flowUnitWord(d: Pick<TickBarsDto, 'volumeUnit'>, baseCurrency?: string | null): string {
+export function flowUnitWord(
+  d: Pick<TickBarsDto, 'volumeUnit'>,
+  baseCurrency?: string | null,
+): string {
   switch (d.volumeUnit) {
     case 'base':
       return baseCurrency?.trim() ? baseCurrency.trim().toUpperCase() : 'base units';
@@ -45,7 +48,10 @@ function venueName(d: Pick<TickBarsDto, 'source'>): string {
 }
 
 /** The CVD pane's title for the answer. */
-export function cvdTitle(d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>, baseCurrency?: string | null): string {
+export function cvdTitle(
+  d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>,
+  baseCurrency?: string | null,
+): string {
   const unit = flowUnitWord(d, baseCurrency);
   switch (flowOrigin(d)) {
     case 'trades':
@@ -92,7 +98,9 @@ export function coverageNote(
 ): string | null {
   const venue = isVenueFlow(d);
   if (coverage === null)
-    return venue ? `no ${venueName(d)} trades or quotes stored for this window` : 'no ticks retained for this symbol';
+    return venue
+      ? `no ${venueName(d)} trades or quotes stored for this window`
+      : 'no ticks retained for this symbol';
   if (fromUtc >= coverage) return null;
   if (venue)
     return kind === 'cvd'

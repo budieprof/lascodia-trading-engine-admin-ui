@@ -37,7 +37,9 @@ export interface ChartLinkedChartsDeps {
   /** The main chart's host. */
   host: () => Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> | undefined;
   /** The split panels' chart hosts, in panel order. */
-  panelHosts: () => ReadonlyArray<Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> | undefined>;
+  panelHosts: () => ReadonlyArray<
+    Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> | undefined
+  >;
   /** The main chart's symbol / interval switches; `propagate` false — a linked switch is not passed on again. */
   selectSymbol: (symbol: string, propagate: boolean) => void;
   selectResolution: (r: TvResolution, propagate: boolean) => void;
@@ -209,7 +211,11 @@ export class ChartLinkedCharts {
    * (its new source; null keeps the item as it is — a strategy runs by id) and runs again. A chart whose copy is
    * already current (`next` null for a saved script) is left alone.
    */
-  rerunChangedScript(key: string, next: (item: ChartScriptItem) => ChartScriptItem | null, byId = false): void {
+  rerunChangedScript(
+    key: string,
+    next: (item: ChartScriptItem) => ChartScriptItem | null,
+    byId = false,
+  ): void {
     const d = this.deps;
     const due: string[] = [];
     d.comparePanels.update((list) =>

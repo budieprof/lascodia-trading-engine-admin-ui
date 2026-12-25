@@ -576,9 +576,10 @@ export class MarketDataService {
    */
   getAssistantBuffer(sessionId: number | string, name: string): Observable<string | null> {
     return this.api
-      .get<
-        ResponseData<{ text?: string | null } | null>
-      >(`/market-data/assistant/session/${encodeURIComponent(String(sessionId))}/buffer/${encodeURIComponent(name)}`, { silent: true })
+      .get<ResponseData<{ text?: string | null } | null>>(
+        `/market-data/assistant/session/${encodeURIComponent(String(sessionId))}/buffer/${encodeURIComponent(name)}`,
+        { silent: true },
+      )
       .pipe(
         map((res) => (res?.status === false ? null : (res?.data?.text ?? null))),
         catchError((err: unknown) =>

@@ -283,8 +283,7 @@ const CANDIDATE_ROWS_COLLAPSED = 15;
                     @for (c of shownCandidates(); track c.symbol) {
                       <tr>
                         <td>
-                          <code>{{ c.symbol }}</code
-                          ><span
+                          <code>{{ c.symbol }}</code><span
                             class="sub"
                             title="The instrument-master row's exchange; candles come from the source chosen per symbol"
                             >{{ c.assetClass }} · master row {{ c.exchange }} ·
@@ -378,8 +377,7 @@ const CANDIDATE_ROWS_COLLAPSED = 15;
                   @for (s of shownSources(); track s.sourceId) {
                     <tr>
                       <td>
-                        <code>{{ s.sourceId }}</code
-                        ><span class="sub">{{ s.displayName }}</span>
+                        <code>{{ s.sourceId }}</code><span class="sub">{{ s.displayName }}</span>
                       </td>
                       <td>
                         <span
@@ -447,8 +445,9 @@ const CANDIDATE_ROWS_COLLAPSED = 15;
                 @for (x of shownRolls(); track x.root) {
                   <tr>
                     <td>
-                      <code>{{ x.continuousSymbol }}</code
-                      ><span class="sub">{{ x.root }} · {{ x.description }}</span>
+                      <code>{{ x.continuousSymbol }}</code><span class="sub"
+                        >{{ x.root }} · {{ x.description }}</span
+                      >
                     </td>
                     <td class="small">
                       {{ x.exchange }}<span class="sub">{{ x.group }} · {{ x.rollRule }}</span>

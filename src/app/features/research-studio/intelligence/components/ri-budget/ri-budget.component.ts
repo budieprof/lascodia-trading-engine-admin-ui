@@ -12,9 +12,7 @@ import type { ResearchBudget } from '../../types/ri.types';
   template: `
     <div class="tbl-wrap">
       <table class="tbl" data-testid="ri-budget">
-        <caption class="sr-only">
-          Budgets: spent versus remaining
-        </caption>
+        <caption class="sr-only"> Budgets: spent versus remaining </caption>
         <thead>
           <tr>
             <th scope="col">Budget</th>

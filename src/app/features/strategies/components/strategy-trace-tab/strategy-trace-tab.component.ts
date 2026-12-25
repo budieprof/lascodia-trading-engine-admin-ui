@@ -192,19 +192,10 @@ import type { StrategyTrace, StrategyTraceSignal } from './strategy-trace.types'
               @if (o.deals.length > 0) {
                 <table class="deals" [attr.aria-label]="'Broker deals of order ' + o.id">
                   <caption class="muted small">
-                    Order #{{
-                      o.id
-                    }}
-                    broker deals{{
-                      o.isPartialFill ? ' — partial fill' : ''
-                    }}:
-                    {{
-                      o.filledQuantity ?? 0
-                    }}
+                    Order #{{ o.id }} broker deals{{ o.isPartialFill ? ' — partial fill' : '' }}:
+                    {{ o.filledQuantity ?? 0 }}
                     of
-                    {{
-                      o.quantity
-                    }}
+                    {{ o.quantity }}
                     lots
                   </caption>
                   <thead>

@@ -53,7 +53,8 @@ import { resolvedText } from '../../model/studio-format';
           class="link"
           data-testid="rs-te-open-inspection"
           (click)="openInspection.emit(p.inspectionId)"
-        >inspection #{{ p.inspectionId }}</button>
+          >inspection #{{ p.inspectionId }}</button
+        >
       }
     </p>
     <p class="note">{{ p.note }}</p>
@@ -61,9 +62,7 @@ import { resolvedText } from '../../model/studio-format';
       <div class="tbl-wrap" tabindex="0" role="region" aria-label="Target preview decisions table">
         <table class="tbl" data-testid="rs-te-rows">
           <caption>
-            {{
-              p.rows.length
-            }}
+            {{ p.rows.length }}
             decision(s) as the engine labels them (select one for its inputs and path)
           </caption>
           <thead>
@@ -143,9 +142,7 @@ import { resolvedText } from '../../model/studio-format';
         </p>
         @if (r.inputs?.length) {
           <table class="tbl" data-testid="rs-te-inputs">
-            <caption>
-              Inputs this decision could read, and when each became available
-            </caption>
+            <caption> Inputs this decision could read, and when each became available </caption>
             <thead>
               <tr>
                 <th scope="col">Input</th>
@@ -186,9 +183,7 @@ import { resolvedText } from '../../model/studio-format';
         @if (r.path.length) {
           <table class="tbl">
             <caption>
-              Price path ({{
-                r.path.length
-              }}
+              Price path ({{ r.path.length }}
               bar(s))
             </caption>
             <thead>

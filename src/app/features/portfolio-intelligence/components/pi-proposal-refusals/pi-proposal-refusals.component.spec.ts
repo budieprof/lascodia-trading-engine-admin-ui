@@ -23,21 +23,38 @@ describe('PiProposalRefusalsComponent (propose-time refusals, no application row
     expect(req.request.url).toContain('accountId=7');
     expect(req.request.url).not.toContain('currentPage');
     req.flush(
-      ok(paged([piProposalRefusal(), piProposalRefusal({ id: 4402, proposalVerdict: 'ShadowCandidate', comparisonStatus: 'Deferred' })])),
+      ok(
+        paged([
+          piProposalRefusal(),
+          piProposalRefusal({
+            id: 4402,
+            proposalVerdict: 'ShadowCandidate',
+            comparisonStatus: 'Deferred',
+          }),
+        ]),
+      ),
     );
     await s.render();
     expect(s.q('pi-proposal-refusals')!.textContent).toContain('Refused at proposal');
     expect(s.q('pi-proposal-refusals')!.textContent).toContain('never a change to an account');
-    expect(s.q('pi-pr-cause-4401')!.textContent).toContain('verdict InsufficientEvidence (not ShadowCandidate)');
+    expect(s.q('pi-pr-cause-4401')!.textContent).toContain(
+      'verdict InsufficientEvidence (not ShadowCandidate)',
+    );
     expect(s.q('pi-pr-cause-4402')!.textContent).toContain('comparison Deferred (not Completed)');
     expect(s.q('pi-pr-4401')!.textContent).toContain(SOURCE_REFUSAL);
-    expect(s.q('pi-pr-4401')!.querySelector('a[href="/portfolio-intelligence/decisions/3"]')).not.toBeNull();
-    expect(s.q('pi-pr-4401')!.querySelector('a[href="/portfolio-intelligence/comparisons/91"]')).not.toBeNull();
+    expect(
+      s.q('pi-pr-4401')!.querySelector('a[href="/portfolio-intelligence/decisions/3"]'),
+    ).not.toBeNull();
+    expect(
+      s.q('pi-pr-4401')!.querySelector('a[href="/portfolio-intelligence/comparisons/91"]'),
+    ).not.toBeNull();
   });
 
   it('pages through more than one page instead of capping silently', async () => {
     s = setupPi(PiProposalRefusalsComponent);
-    s.http.expectOne((r) => r.url.startsWith(R)).flush(ok(paged([piProposalRefusal()], 120, 1, 50)));
+    s.http
+      .expectOne((r) => r.url.startsWith(R))
+      .flush(ok(paged([piProposalRefusal()], 120, 1, 50)));
     await s.render();
     expect(s.el.textContent).toContain('of 120 refusals');
     const next = [...s.el.querySelectorAll('button')].find((b) => b.textContent!.includes('Next'))!;

@@ -57,7 +57,8 @@ export function restoredPanelView(raw: unknown): PanelView | undefined {
   const r = raw as Record<string, unknown>;
   const view: PanelView = {};
   if (CHART_STYLES.some((s) => s.id === r['style'])) view.style = r['style'] as ChartStyle;
-  if (SCALE_MODES.includes(r['scaleMode'] as ScaleMode)) view.scaleMode = r['scaleMode'] as ScaleMode;
+  if (SCALE_MODES.includes(r['scaleMode'] as ScaleMode))
+    view.scaleMode = r['scaleMode'] as ScaleMode;
   if (typeof r['showVolume'] === 'boolean') view.showVolume = r['showVolume'];
   return Object.keys(view).length ? view : undefined;
 }
@@ -135,7 +136,8 @@ export function panelSymbolGroups(
   for (const [label, options] of [...byClass].sort(([a], [b]) => a.localeCompare(b)))
     groups.push({ label, options: options.sort((a, b) => a.symbol.localeCompare(b.symbol)) });
   const cur = upper(current);
-  if (cur && !seen.has(cur)) groups.unshift({ label: 'This chart', options: [{ symbol: cur, label: cur }] });
+  if (cur && !seen.has(cur))
+    groups.unshift({ label: 'This chart', options: [{ symbol: cur, label: cur }] });
   return groups;
 }
 

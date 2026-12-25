@@ -40,7 +40,9 @@ describe('named input templates (PC-I12)', () => {
   });
 
   it('reads what is stored, skipping what it cannot read', () => {
-    const store = (raw: string | null) => ({ getItem: (k: string) => (k === SCRIPT_INPUT_TEMPLATES_KEY ? raw : null) });
+    const store = (raw: string | null) => ({
+      getItem: (k: string) => (k === SCRIPT_INPUT_TEMPLATES_KEY ? raw : null),
+    });
     expect(readTemplates(store(null))).toEqual({});
     expect(readTemplates(store('not json'))).toEqual({});
     expect(readTemplates(store('[1,2]'))).toEqual({});

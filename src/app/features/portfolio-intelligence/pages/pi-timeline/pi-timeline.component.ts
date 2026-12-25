@@ -333,7 +333,12 @@ const PRESETS = [30, 90, 180, 365];
             <span aria-hidden="true">·</span> every day below is a trading day on this clock
             <span aria-hidden="true">·</span> instants in UTC
             <rk-chip kind="fact" key="window" [label]="utc(v.fromUtc) + ' → ' + utc(v.toUtc)" />
-            <rk-chip kind="fact" key="objective" [label]="'v' + v.objectiveVersion" [route]="'../objective'" />
+            <rk-chip
+              kind="fact"
+              key="objective"
+              [label]="'v' + v.objectiveVersion"
+              [route]="'../objective'"
+            />
             <rk-chip kind="fact" key="days" [label]="v.days.length" />
           </p>
           @for (n of v.notes; track $index) {
@@ -345,7 +350,9 @@ const PRESETS = [30, 90, 180, 365];
             [kpis]="kpis()"
             label="Window totals"
             [asOf]="readAt()"
-            [source]="'engine timeline · ' + v.days.length + ' trading days · amounts in ' + v.currency"
+            [source]="
+              'engine timeline · ' + v.days.length + ' trading days · amounts in ' + v.currency
+            "
           />
 
           <div class="charts">
@@ -355,7 +362,9 @@ const PRESETS = [30, 90, 180, 365];
               [note]="clockNote()"
               [options]="equityOptions()"
               [table]="tableOf(['Day', 'Equity', 'Balance'], equityRows())"
-              [emptyMessage]="hasEquity() ? null : 'No balance or equity was observed in this window.'"
+              [emptyMessage]="
+                hasEquity() ? null : 'No balance or equity was observed in this window.'
+              "
             />
             <rk-mini-chart
               title="Underwater"
@@ -449,11 +458,14 @@ const PRESETS = [30, 90, 180, 365];
               [flush]="v.members.length > 0"
             >
               @if (v.members.length) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Member versions table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Member versions table"
+                >
                   <table class="rk-table" data-testid="pi-timeline-members">
-                    <caption class="sr-only">
-                      Member versions · times in UTC
-                    </caption>
+                    <caption class="sr-only"> Member versions · times in UTC </caption>
                     <thead>
                       <tr>
                         <th scope="col">Member</th>
@@ -482,7 +494,8 @@ const PRESETS = [30, 90, 180, 365];
                           <td><rk-chip [state]="memberState(m.strategyStatus)" size="sm" /></td>
                           <td>{{ m.modelId ? '#' + m.modelId : '—' }}</td>
                           <td class="muted">
-                            {{ utc(m.validFromUtc) }} → {{ m.validToUtc ? utc(m.validToUtc) : 'now' }}
+                            {{ utc(m.validFromUtc) }} →
+                            {{ m.validToUtc ? utc(m.validToUtc) : 'now' }}
                           </td>
                         </tr>
                       }
@@ -519,17 +532,18 @@ const PRESETS = [30, 90, 180, 365];
               testId="pi-timeline-day-detail"
               (closed)="selectedDay.set(null)"
             >
-              <div class="rk-table-wrap days-wrap" tabindex="0" role="region" aria-label="Every day table">
+              <div
+                class="rk-table-wrap days-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Every day table"
+              >
                 <table class="rk-table" data-testid="pi-timeline-days">
                   <caption class="sr-only">
                     Trading days on
-                    {{
-                      clockLabel(v.clock, v.clockDescription)
-                    }}
+                    {{ clockLabel(v.clock, v.clockDescription) }}
                     · amounts in
-                    {{
-                      v.currency
-                    }}
+                    {{ v.currency }}
                   </caption>
                   <thead>
                     <tr>
@@ -556,8 +570,12 @@ const PRESETS = [30, 90, 180, 365];
                         (keydown.enter)="selectedDay.set(k)"
                       >
                         <th scope="row">{{ p.day }}</th>
-                        <td class="num">{{ p.equity === null ? 'unavailable' : money(p.equity) }}</td>
-                        <td class="num">{{ p.balance === null ? 'unavailable' : money(p.balance) }}</td>
+                        <td class="num">{{
+                          p.equity === null ? 'unavailable' : money(p.equity)
+                        }}</td>
+                        <td class="num">{{
+                          p.balance === null ? 'unavailable' : money(p.balance)
+                        }}</td>
                         <td class="num">{{ pct(p.underwaterPct) }}</td>
                         <td class="num">
                           {{ p.marginUsed === null ? 'unavailable' : money(p.marginUsed) }}
@@ -568,9 +586,12 @@ const PRESETS = [30, 90, 180, 365];
                         <td class="num">{{ money(p.costs) }}</td>
                         <td class="num">
                           @if (p.intended === null) {
-                            <span class="muted">{{ p.allocationGap ?? 'no allocation recorded' }}</span>
+                            <span class="muted">{{
+                              p.allocationGap ?? 'no allocation recorded'
+                            }}</span>
                           } @else {
-                            {{ lots(p.intended) }} / {{ lots(p.permitted) }} / {{ lots(p.realised) }}
+                            {{ lots(p.intended) }} / {{ lots(p.permitted) }} /
+                            {{ lots(p.realised) }}
                           }
                         </td>
                         <td class="num">
@@ -590,8 +611,12 @@ const PRESETS = [30, 90, 180, 365];
                   <h4 class="drawer-k">Sources</h4>
                   <div class="chips">
                     <rk-chip [state]="availability('Balances', d.availability?.balances)" />
-                    <rk-chip [state]="availability('Risk snapshots', d.availability?.riskSnapshots)" />
-                    <rk-chip [state]="availability('Opportunities', d.availability?.opportunities)" />
+                    <rk-chip
+                      [state]="availability('Risk snapshots', d.availability?.riskSnapshots)"
+                    />
+                    <rk-chip
+                      [state]="availability('Opportunities', d.availability?.opportunities)"
+                    />
                   </div>
                   <h4 class="drawer-k">Refusals by reason</h4>
                   @if (dayRefusals().length) {
@@ -605,7 +630,9 @@ const PRESETS = [30, 90, 180, 365];
                       <tbody>
                         @for (r of dayRefusals(); track r.reason) {
                           <tr>
-                            <td><code>{{ r.reason }}</code></td>
+                            <td
+                              ><code>{{ r.reason }}</code></td
+                            >
                             <td class="num">{{ r.count }}</td>
                           </tr>
                         }
@@ -823,7 +850,9 @@ export class PiTimelinePageComponent implements OnInit {
     const k = this.selectedDay();
     return k === null ? null : (this.view()?.days[k] ?? null);
   });
-  readonly dayRefusals = computed(() => refusalTotals(this.selectedRaw() ? [this.selectedRaw()!] : []));
+  readonly dayRefusals = computed(() =>
+    refusalTotals(this.selectedRaw() ? [this.selectedRaw()!] : []),
+  );
   readonly dayFacts = computed<RkFact[]>(() => {
     const d = this.selectedRaw();
     const cur = this.view()?.currency;
@@ -833,16 +862,33 @@ export class PiTimelinePageComponent implements OnInit {
       { label: 'Window (UTC)', value: `${utc(d.fromUtc)} → ${utc(d.toUtc)}`, wide: true },
       { label: 'Closed day', value: d.isClosed ? 'yes' : 'no — still forming' },
       { label: 'Net result', value: money(d.netResult), unit: cur },
-      { label: 'Equity', value: d.equity === null ? null : money(d.equity), unit: cur, empty: 'unavailable' },
-      { label: 'Balance', value: d.balance === null ? null : money(d.balance), unit: cur, empty: 'unavailable' },
-      { label: 'Margin used', value: d.marginUsed === null ? null : money(d.marginUsed), unit: cur, empty: 'unavailable' },
+      {
+        label: 'Equity',
+        value: d.equity === null ? null : money(d.equity),
+        unit: cur,
+        empty: 'unavailable',
+      },
+      {
+        label: 'Balance',
+        value: d.balance === null ? null : money(d.balance),
+        unit: cur,
+        empty: 'unavailable',
+      },
+      {
+        label: 'Margin used',
+        value: d.marginUsed === null ? null : money(d.marginUsed),
+        unit: cur,
+        empty: 'unavailable',
+      },
       { label: 'Cash flow', value: money(d.cashFlow), unit: cur },
       { label: 'Open positions', value: d.openPositions },
       { label: 'Opened / closed', value: `${d.positionsOpened} / ${d.positionsClosed}` },
       {
         label: 'Signals',
         value: o ? `${o.eligible} eligible` : null,
-        aside: o ? `${o.rejected} rejected · ${o.blocked} blocked · ${o.submitted} submitted · ${o.filled} filled` : undefined,
+        aside: o
+          ? `${o.rejected} rejected · ${o.blocked} blocked · ${o.submitted} submitted · ${o.filled} filled`
+          : undefined,
         wide: true,
       },
       { label: 'Objective / rules', value: `v${d.objectiveVersion} / v${d.ruleSetVersion}` },

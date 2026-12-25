@@ -1247,7 +1247,8 @@ $strip-width: 46px;
   --accent: color-mix(in srgb, var(--tv-blue) 50%, var(--tv-ink));
   --chart-legend-reserve: min(38%, 320px);
 
-  .sync-warn, .layout-status--warn {
+  .sync-warn,
+  .layout-status--warn {
     color: color-mix(in srgb, #ffa726 40%, var(--tv-ink));
   }
   > app-exposure-strip {

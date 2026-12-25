@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, model } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  model,
+} from '@angular/core';
 
 /** One in-page tab. */
 export interface RkTabItem {
@@ -134,7 +142,10 @@ export class RkTabListComponent {
   onKey(e: KeyboardEvent): void {
     const list = this.enabled();
     if (!list.length) return;
-    const i = Math.max(0, list.findIndex((t) => t.id === this.value()));
+    const i = Math.max(
+      0,
+      list.findIndex((t) => t.id === this.value()),
+    );
     let next: RkTabItem | null = null;
     if (e.key === 'ArrowRight') next = list[(i + 1) % list.length];
     else if (e.key === 'ArrowLeft') next = list[(i - 1 + list.length) % list.length];

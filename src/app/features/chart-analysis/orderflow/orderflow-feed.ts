@@ -3,7 +3,10 @@ import { DestroyRef, computed, effect, inject, signal, untracked } from '@angula
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
-import { entitledIn, type MyMarketDataEntitlements } from '@core/market-data/md-entitlements.service';
+import {
+  entitledIn,
+  type MyMarketDataEntitlements,
+} from '@core/market-data/md-entitlements.service';
 import { MarketDataStreamService } from '@core/realtime/marketdata-stream.service';
 import {
   consolidatedLabel,
@@ -218,7 +221,8 @@ export class OrderFlowFeed {
   });
   /** cme-tier2: the engine's analysis of the real CME tape + book for the window (md/orderflow). */
   private readonly cmeFlow = new CmeFlowFeed({
-    orderFlow: (r, venue) => (venue === 'crypto' ? this.api.cryptoOrderFlow(r) : this.mdApi.orderFlow(r)),
+    orderFlow: (r, venue) =>
+      venue === 'crypto' ? this.api.cryptoOrderFlow(r) : this.mdApi.orderFlow(r),
     now: () => this.deps.now(),
     changed: () => this.cmeChanged(),
   });
@@ -273,7 +277,8 @@ export class OrderFlowFeed {
     // picker can say which feeds are not licensed before anything is asked of them.
     effect(() => {
       const s = deps.settings();
-      if (!(s.heatmap || s.trades || s.cmeFlow || s.cvd || s.footprint) || this.sourcesAsked) return;
+      if (!(s.heatmap || s.trades || s.cmeFlow || s.cvd || s.footprint) || this.sourcesAsked)
+        return;
       this.sourcesAsked = true;
       untracked(() => {
         void this.mdStream.entitlements.load();
@@ -534,7 +539,9 @@ export class OrderFlowFeed {
   }
 
   /** The symbol's pinned candle source id (C2 `candleSource`), e.g. `crypto-coinbase`; null for MT5 / unknown. */
-  private readonly pinnedSourceId = computed(() => this.factsNow()?.instrument.candleSource?.id ?? null);
+  private readonly pinnedSourceId = computed(
+    () => this.factsNow()?.instrument.candleSource?.id ?? null,
+  );
 
   /**
    * The source the trade layer reads: one that publishes trades AND carries this symbol — the picked one, else the
@@ -543,7 +550,9 @@ export class OrderFlowFeed {
   readonly tradeSource = computed<MdSource | null>(() => {
     const list = this.mdSources() ?? [];
     const symbol = this.deps.symbol();
-    const withTrades = list.filter((s) => sourceKinds(s).includes('trades') && sourceCarries(s, symbol));
+    const withTrades = list.filter(
+      (s) => sourceKinds(s).includes('trades') && sourceCarries(s, symbol),
+    );
     const picked = this.deps.settings().sourceId;
     const pinned = this.pinnedSourceId();
     return (
@@ -560,7 +569,12 @@ export class OrderFlowFeed {
    * and the footprint too. Null without one (or before md/sources answered).
    */
   readonly realSource = computed<RealFlowSource | null>(() =>
-    realFlowSource(this.mdSources(), this.deps.symbol(), this.deps.settings().sourceId, this.pinnedSourceId()),
+    realFlowSource(
+      this.mdSources(),
+      this.deps.symbol(),
+      this.deps.settings().sourceId,
+      this.pinnedSourceId(),
+    ),
   );
 
   /** The CVD pane / footprint show the REAL aggressor delta: a CME / crypto source is picked and the layer is on. */
@@ -593,7 +607,11 @@ export class OrderFlowFeed {
     const d = this.cmeFlow.data;
     if (!src) return 'CME';
     if (src.venue === 'crypto' || !src.spec) return cryptoFlowLabel(src.source, this.deps.symbol());
-    return cmeSpotLabel(src.spec.sourceSymbol, d?.spot.basisAdjusted ?? false, d?.contracts.at(-1) ?? src.spec.frontContract);
+    return cmeSpotLabel(
+      src.spec.sourceSymbol,
+      d?.spot.basisAdjusted ?? false,
+      d?.contracts.at(-1) ?? src.spec.frontContract,
+    );
   }
 
   /** The real order-flow markers layer (CME or a crypto exchange) + its captions. */
@@ -602,7 +620,10 @@ export class OrderFlowFeed {
     const symbol = this.deps.symbol();
     const fxLike = this.factsNow()?.isFx ?? true;
     if (this.mdSources() === null)
-      return { model: null, lines: [`${fxLike ? 'CME' : 'Exchange'} order flow: loading sources…`] };
+      return {
+        model: null,
+        lines: [`${fxLike ? 'CME' : 'Exchange'} order flow: loading sources…`],
+      };
     const src = this.realSource();
     if (!src)
       return {
@@ -622,13 +643,18 @@ export class OrderFlowFeed {
     const d = this.cmeFlow.data;
     const label = this.cmeLabel();
     const lines: string[] = [];
-    if (!d) lines.push(`${word} — ${label}: ${st.kind === 'loading' ? 'loading…' : 'waiting for the chart'}`);
+    if (!d)
+      lines.push(
+        `${word} — ${label}: ${st.kind === 'loading' ? 'loading…' : 'waiting for the chart'}`,
+      );
     else {
       const th = d.thresholds;
       const large = crypto ? formatFlowVolume(th.largeLotContracts) : th.largeLotContracts;
       lines.push(
         `${word} — ${label}: ◆ large lots ≥ ${large} ${unit} (${d.largeLots.length}), ↗ sweeps ≥ ${th.sweepMinLevels} levels (${d.sweeps.length})` +
-          (d.bookAnalysed ? `, ICE iceberg-like (${d.icebergs.length}), ABS absorption (${d.absorptions.length})` : ' · book not analysed (window > 2 h)'),
+          (d.bookAnalysed
+            ? `, ICE iceberg-like (${d.icebergs.length}), ABS absorption (${d.absorptions.length})`
+            : ' · book not analysed (window > 2 h)'),
       );
       if (d.bookAnalysed)
         lines.push(
@@ -637,10 +663,16 @@ export class OrderFlowFeed {
             : 'Iceberg-like = traded beyond what the level showed while refilling; MBP-10 cannot prove a hidden order (MBO can)',
         );
       if (crypto) {
-        if (!d.bars.length) lines.push(`No ${sourceLabel(src.source)} trades for ${symbol} in this window`);
-        else lines.push(`Thresholds are notional, converted to ${unit} at the window's volume-weighted price`);
+        if (!d.bars.length)
+          lines.push(`No ${sourceLabel(src.source)} trades for ${symbol} in this window`);
+        else
+          lines.push(
+            `Thresholds are notional, converted to ${unit} at the window's volume-weighted price`,
+          );
       } else if (!d.spot.basisAdjusted)
-        lines.push('CME basis not estimated yet for this window: futures prices sit at their premium to spot');
+        lines.push(
+          'CME basis not estimated yet for this window: futures prices sit at their premium to spot',
+        );
     }
     return {
       model: {
@@ -1019,7 +1051,10 @@ export class OrderFlowFeed {
       ];
       const note = this.streamHeat.note();
       if (note) lines.push(note);
-      return { model: { stream: this.streamSource, opacity: this.deps.settings().heatmapOpacity }, lines };
+      return {
+        model: { stream: this.streamSource, opacity: this.deps.settings().heatmapOpacity },
+        lines,
+      };
     }
     const kind =
       src?.kind === 'CmeFutures'
@@ -1029,7 +1064,8 @@ export class OrderFlowFeed {
           : 'Broker';
     this.streamSource.label = `${this.labelOf(sourceId)} ${kind === 'Broker' ? 'DOM' : 'book'}`;
     const futures = futuresSymbolOf(src, this.deps.symbol());
-    const spotState = futures && sourceId ? this.cmeSpot.stateOf(this.deps.symbol(), sourceId) : null;
+    const spotState =
+      futures && sourceId ? this.cmeSpot.stateOf(this.deps.symbol(), sourceId) : null;
     const who = futures
       ? cmeSpotLabel(futures.sourceSymbol, spotState?.mapping.basis != null, futures.frontContract)
       : this.labelOf(sourceId);
@@ -1220,9 +1256,21 @@ export class OrderFlowFeed {
     // UF07: the tape's tick-rule counts only complete a tick-count footprint — never one of traded volume.
     const countsOnly = flowOrigin(f.data) === 'tickRuleQuotes';
     let formingSkipped = false;
-    if (this.deps.tickFootprint && clipNow !== null && forming && forming.time <= clipNow && !countsOnly)
+    if (
+      this.deps.tickFootprint &&
+      clipNow !== null &&
+      forming &&
+      forming.time <= clipNow &&
+      !countsOnly
+    )
       formingSkipped = this.deps.tickFootprint(forming.time, clipNow) !== null;
-    if (this.deps.tickFootprint && clipNow !== null && forming && forming.time <= clipNow && countsOnly) {
+    if (
+      this.deps.tickFootprint &&
+      clipNow !== null &&
+      forming &&
+      forming.time <= clipNow &&
+      countsOnly
+    ) {
       const rowsNow = this.deps.tickFootprint(forming.time, clipNow);
       if (rowsNow) {
         const at = out.findIndex((b) => b.t === forming.time);
@@ -1248,10 +1296,18 @@ export class OrderFlowFeed {
       );
     if (note && this.footState().kind === 'error') lines.push(note);
     if (formingSkipped)
-      lines.push('The bar forming at the replay head has no footprint: the recorded tape holds quotes, this footprint traded volume');
+      lines.push(
+        'The bar forming at the replay head has no footprint: the recorded tape holds quotes, this footprint traded volume',
+      );
     const volume = flowOrigin(f.data) !== 'tickRuleQuotes';
-    if (volume) lines.push(`Cells in ${flowUnitWord(f.data, base)}; ${f.data.source?.label ?? 'venue'} trades are read for the last 24 h`);
-    return { model: { bars: out, rowPrice, ...(volume ? { format: formatFlowVolume } : {}) }, lines };
+    if (volume)
+      lines.push(
+        `Cells in ${flowUnitWord(f.data, base)}; ${f.data.source?.label ?? 'venue'} trades are read for the last 24 h`,
+      );
+    return {
+      model: { bars: out, rowPrice, ...(volume ? { format: formatFlowVolume } : {}) },
+      lines,
+    };
   }
 
   /** cme-tier2 / UF01: the CVD pane from the REAL aggressor delta (a CME or crypto exchange source is picked). */
@@ -1264,7 +1320,12 @@ export class OrderFlowFeed {
     const title = `Real aggressor delta (CVD) — ${this.cmeLabel()}, ${src ? this.realUnit(src) : 'contracts'}`;
     if (st.kind === 'error') return { bars: [], notes: [`unavailable — ${st.message}`], title };
     if (st.kind === 'idle' && st.message) return { bars: [], notes: [st.message], title };
-    if (!d) return { bars: [], notes: [st.kind === 'loading' ? 'loading…' : 'waiting for the chart'], title };
+    if (!d)
+      return {
+        bars: [],
+        notes: [st.kind === 'loading' ? 'loading…' : 'waiting for the chart'],
+        title,
+      };
     const bars = this.deps.bars();
     const barMs = resolutionMs(this.deps.resolution() as TvResolution) ?? 60_000;
     const notes = [
@@ -1272,12 +1333,26 @@ export class OrderFlowFeed {
         ? `from the first bar of the window; the exchange's own aggressor side of each trade, not a tick rule`
         : `from ${d.cvdAnchor === 'session' ? 'the CME session open' : 'the first bar of the window'}; CME's own aggressor flag, not a tick rule`,
     ];
-    if (d.spot.inverted) notes.push('inverted contract: a buyer of the future sells the spot pair (delta sign follows the spot pair)');
-    return { bars: cmeBarsAsTickBars(d, bars.map((b) => b.time), barMs), notes, title };
+    if (d.spot.inverted)
+      notes.push(
+        'inverted contract: a buyer of the future sells the spot pair (delta sign follows the spot pair)',
+      );
+    return {
+      bars: cmeBarsAsTickBars(
+        d,
+        bars.map((b) => b.time),
+        barMs,
+      ),
+      notes,
+      title,
+    };
   }
 
   /** cme-tier2 / UF01: the footprint from the REAL prints (CME contracts in spot terms, or a crypto exchange's coins). */
-  private cmeFootprint(view: OrderFlowView): { model: FootprintLayerModel | null; lines: string[] } {
+  private cmeFootprint(view: OrderFlowView): {
+    model: FootprintLayerModel | null;
+    lines: string[];
+  } {
     this.cmeState();
     const d = this.cmeFlow.data;
     const st = this.cmeFlow.state;
@@ -1285,7 +1360,11 @@ export class OrderFlowFeed {
     const crypto = src?.venue === 'crypto';
     const word = crypto ? 'Exchange footprint' : 'CME footprint';
     if (st.kind === 'error') return { model: null, lines: [`${word} unavailable — ${st.message}`] };
-    if (!d || !src) return { model: null, lines: [st.kind === 'loading' ? `${word}: loading…` : `${word}: waiting for the chart`] };
+    if (!d || !src)
+      return {
+        model: null,
+        lines: [st.kind === 'loading' ? `${word}: loading…` : `${word}: waiting for the chart`],
+      };
     const bars = this.barsNow();
     const barMs = resolutionMs(this.deps.resolution() as TvResolution) ?? 60_000;
     const manual = this.deps.settings().footprintRowPoints;
@@ -1294,13 +1373,15 @@ export class OrderFlowFeed {
     if (crypto || !src.spec) {
       // Rows in the instrument's ticks: the operator's count, else about ten rows across a typical visible bar.
       const tick = this.factsNow()?.tickSize ?? this.point();
-      const n = manual ?? footprintRowPoints(medianBarRange(bars, view.fromIndex, view.toIndex), tick);
+      const n =
+        manual ?? footprintRowPoints(medianBarRange(bars, view.fromIndex, view.toIndex), tick);
       rowPrice = n * tick;
       rowText = `, rows of ${n} tick${n === 1 ? '' : 's'}${manual === null ? ' (auto)' : ''}`;
     } else {
       // Row = one CME tick in spot terms (inverted: dp ≈ tick × spot²), or the operator's rows when set.
       const last = d.bars.at(-1)?.c ?? 0;
-      const tick = src.spec.priceTransform === 'Invert' ? src.spec.tickSize * last * last : src.spec.tickSize;
+      const tick =
+        src.spec.priceTransform === 'Invert' ? src.spec.tickSize * last * last : src.spec.tickSize;
       rowPrice = manual !== null ? manual * this.point() : tick > 0 ? tick : this.point() * 5;
     }
     const out: FootprintBar[] = [];
@@ -1337,7 +1418,11 @@ export class OrderFlowFeed {
     // UF02: the title says whether the delta is real (trades) or estimated (tick rule), and its unit.
     return kind === 'ribbon'
       ? { bars: f.bars, pulled: this.pulled(), notes }
-      : { bars: f.bars, notes, title: cvdTitle(f.dto, this.factsNow()?.instrument.baseCurrency ?? null) };
+      : {
+          bars: f.bars,
+          notes,
+          title: cvdTitle(f.dto, this.factsNow()?.instrument.baseCurrency ?? null),
+        };
   }
 
   /** The panes' models, recomputed only when their answer or load state changes — not on a pan. */
@@ -1372,7 +1457,8 @@ export class OrderFlowFeed {
   /** What the chart host draws; null with every order-flow layer off. */
   readonly model = computed<OrderFlowModel | null>(() => {
     const s = this.deps.settings();
-    if (!s.heatmap && !s.cvd && !s.ribbon && !s.footprint && !s.fills && !s.trades && !s.cmeFlow) return null;
+    if (!s.heatmap && !s.cvd && !s.ribbon && !s.footprint && !s.fills && !s.trades && !s.cmeFlow)
+      return null;
     const view = this.deps.view();
     const captions: string[] = [];
     let trades: TradeBubblesModel | null = null;

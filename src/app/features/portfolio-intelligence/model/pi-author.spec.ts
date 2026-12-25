@@ -521,7 +521,14 @@ describe('stressMatrix / stressSummary (the stress-run answer, engine flags only
         kind: 'SpreadWidening',
         alternatives: [
           { ordinal: 1, label: 'Keep', role: 'Incumbent', stressedNet: 10 },
-          { ordinal: 2, label: 'B', versusKeep: 5, beatsKeepStressed: true, beatsKeepUnstressed: true, stressedDrawdownPct: 3 },
+          {
+            ordinal: 2,
+            label: 'B',
+            versusKeep: 5,
+            beatsKeepStressed: true,
+            beatsKeepUnstressed: true,
+            stressedDrawdownPct: 3,
+          },
         ],
       },
       {
@@ -529,7 +536,14 @@ describe('stressMatrix / stressSummary (the stress-run answer, engine flags only
         kind: 'ReducedCapacity',
         alternatives: [
           { ordinal: 1, label: 'Keep', role: 'Incumbent' },
-          { ordinal: 2, label: 'B', versusKeep: -2, beatsKeepStressed: false, beatsKeepUnstressed: true, stressedDrawdownPct: 9 },
+          {
+            ordinal: 2,
+            label: 'B',
+            versusKeep: -2,
+            beatsKeepStressed: false,
+            beatsKeepUnstressed: true,
+            stressedDrawdownPct: 9,
+          },
         ],
       },
       { scenario: 'c', kind: 'DelayedFills', alternatives: [] },
@@ -546,7 +560,14 @@ describe('stressMatrix / stressSummary (the stress-run answer, engine flags only
 
   it('summarises beating x of assessed, the worst cell, the deepest drawdown and rank flips', () => {
     const s = stressSummary(stressMatrix(report));
-    expect(s).toEqual({ scenarios: 2, beating: 1, assessed: 2, worstVersusKeep: -2, worstDrawdownPct: 9, rankFlips: 1 });
+    expect(s).toEqual({
+      scenarios: 2,
+      beating: 1,
+      assessed: 2,
+      worstVersusKeep: -2,
+      worstDrawdownPct: 9,
+      rankFlips: 1,
+    });
   });
 
   it('nothing recorded stays unknown, never 0', () => {
@@ -556,15 +577,22 @@ describe('stressMatrix / stressSummary (the stress-run answer, engine flags only
   });
 });
 
-
 describe('revisionAuthorText', () => {
   it("prefers the engine's display name, names a non-person kind, falls back to the raw author", () => {
-    expect(revisionAuthorText({ author: 'user:12', authorDisplayName: 'Ada Lovelace', authorKind: 'person' })).toBe(
-      'Ada Lovelace',
-    );
-    expect(revisionAuthorText({ author: 'service:pi', authorDisplayName: 'pi-worker', authorKind: 'service' })).toBe(
-      'pi-worker (service)',
-    );
+    expect(
+      revisionAuthorText({
+        author: 'user:12',
+        authorDisplayName: 'Ada Lovelace',
+        authorKind: 'person',
+      }),
+    ).toBe('Ada Lovelace');
+    expect(
+      revisionAuthorText({
+        author: 'service:pi',
+        authorDisplayName: 'pi-worker',
+        authorKind: 'service',
+      }),
+    ).toBe('pi-worker (service)');
     expect(revisionAuthorText({ author: 'user:12', authorDisplayName: null })).toBe('person #12');
     expect(revisionAuthorText({ author: 'alice' })).toBe('alice');
   });

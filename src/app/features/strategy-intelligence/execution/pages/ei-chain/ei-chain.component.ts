@@ -37,7 +37,11 @@ import {
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { EiAsOfComponent } from '../../components/ei-controls/ei-controls.component';
-import { stageTimelineChart, waterfallChart, type WaterfallStep } from '../../model/execution-charts';
+import {
+  stageTimelineChart,
+  waterfallChart,
+  type WaterfallStep,
+} from '../../model/execution-charts';
 import {
   COMPONENT_LABEL,
   EXECUTION_AREA,
@@ -69,12 +73,17 @@ import {
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
-import type { CostComponents, ExecutionChain, ExecutionChainDetail } from '../../types/execution.types';
+import type {
+  CostComponents,
+  ExecutionChain,
+  ExecutionChainDetail,
+} from '../../types/execution.types';
 
 /** The engine's physics order for one fill: delay (mid moves), spread (touch), slippage (fill vs touch), commission. */
 const STEP_KEYS: readonly ComponentKey[] = ['delay', 'spread', 'slippage', 'commission'];
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * One order's execution chain (`GET chains/{orderId}?asOf`, or one revision `GET chains/by-id/{id}?asOf`, smx.read;
@@ -122,7 +131,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
         [trail]="trail()"
         [eyebrow]="eyebrow()"
         [title]="title()"
-        [lede]="'Six stages on up to four clocks; an unknown stage is unknown, never zero. Costs per unit, cost-positive, in ' + unitName() + '.'"
+        [lede]="
+          'Six stages on up to four clocks; an unknown stage is unknown, never zero. Costs per unit, cost-positive, in ' +
+          unitName() +
+          '.'
+        "
         [facts]="facts()"
         [factColumns]="3"
         [kpis]="kpis()"
@@ -140,14 +153,21 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-          <a class="btn btn-sm" [routerLink]="['/orders', c.orderId]" data-testid="ei-cd-open-order">Open order</a>
+          <a class="btn btn-sm" [routerLink]="['/orders', c.orderId]" data-testid="ei-cd-open-order"
+            >Open order</a
+          >
         </ng-container>
         <div rkNotice class="stack">
           <ei-as-of [asOf]="asOf" (back)="backToNow()" />
           @if (chainId() && newerRevision(); as n) {
             <p class="hint" data-testid="ei-cd-older">
-              <rk-chip tone="warn" label="Revision as the analysis read it — a newer revision exists" />
-              <a class="link" [routerLink]="[area, 'chains', c.orderId]">Open revision {{ n }} (the newest)</a>
+              <rk-chip
+                tone="warn"
+                label="Revision as the analysis read it — a newer revision exists"
+              />
+              <a class="link" [routerLink]="[area, 'chains', c.orderId]"
+                >Open revision {{ n }} (the newest)</a
+              >
             </p>
           }
           @if (flags().length) {
@@ -159,7 +179,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
             </p>
           }
           @if (stale()) {
-            <p class="stale" role="status">Could not refresh — showing the last answer. {{ stale() }}</p>
+            <p class="stale" role="status"
+              >Could not refresh — showing the last answer. {{ stale() }}</p
+            >
           }
         </div>
 
@@ -186,7 +208,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
         <rk-section title="Stages, clock by clock" [flush]="true">
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Stages table">
             <table class="rk-table" data-testid="ei-cd-stages">
-              <caption class="sr-only">The chain's stages, each with the clock its time was read on</caption>
+              <caption class="sr-only"
+                >The chain's stages, each with the clock its time was read on</caption
+              >
               <thead>
                 <tr>
                   <th scope="col">Stage</th>
@@ -251,14 +275,20 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
           [options]="costOptions()"
           [table]="costTable()"
           height="200px"
-          [emptyMessage]="c.realised ? 'No cost component known.' : 'No actual fill: no cost (the lots are hypothetical).'"
+          [emptyMessage]="
+            c.realised
+              ? 'No cost component known.'
+              : 'No actual fill: no cost (the lots are hypothetical).'
+          "
           testId="ei-cd-waterfall"
         />
 
         <rk-section [title]="'Cost per unit, by component (' + unitName() + ')'" [flush]="true">
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Cost per unit table">
             <table class="rk-table" data-testid="ei-cd-costs">
-              <caption class="sr-only">Realised against the research assumption, per unit, cost-positive</caption>
+              <caption class="sr-only"
+                >Realised against the research assumption, per unit, cost-positive</caption
+              >
               <thead>
                 <tr>
                   <th scope="col">Component</th>
@@ -294,11 +324,12 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
             @if (realisedCheck().checkable) {
               @if (realisedCheck().exact) {
                 <rk-chip tone="ok" size="sm" label="Σ components = total, exactly" />
-                Realised spread + delay + slippage + commission = {{ realisedCheck().sum }}, the total, exactly
-                (re-added in decimal, price units).
+                Realised spread + delay + slippage + commission = {{ realisedCheck().sum }}, the
+                total, exactly (re-added in decimal, price units).
               } @else {
                 <rk-chip tone="bad" size="sm" label="Does not add up" />
-                Realised components sum to {{ realisedCheck().sum }}, not the total {{ realisedCheck().total }}.
+                Realised components sum to {{ realisedCheck().sum }}, not the total
+                {{ realisedCheck().total }}.
               }
             } @else {
               The realised total is unknown until every component is known (never a partial sum).
@@ -316,22 +347,35 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
             } @else {
               Pip size not sent.
             }
-            The excess is realised − assumed; the assumed delay is 0 by design (the latency is reported beside it).
+            The excess is realised − assumed; the assumed delay is 0 by design (the latency is
+            reported beside it).
           </p>
         </rk-section>
 
         @if (hypothetical(); as h) {
-          <rk-section title="Hypothetical part" hint="No actual fill — never a cost." testId="ei-cd-hypothetical">
-            <ng-container rkTitleAfter><rk-chip tone="neutral" size="sm" label="no actual fill" /></ng-container>
+          <rk-section
+            title="Hypothetical part"
+            hint="No actual fill — never a cost."
+            testId="ei-cd-hypothetical"
+          >
+            <ng-container rkTitleAfter
+              ><rk-chip tone="neutral" size="sm" label="no actual fill"
+            /></ng-container>
             <dl class="delays">
               @if (h.unfilledLots !== null) {
-                <div><dt>Unfilled lots</dt><dd>{{ num(h.unfilledLots) }} lots</dd></div>
+                <div
+                  ><dt>Unfilled lots</dt><dd>{{ num(h.unfilledLots) }} lots</dd></div
+                >
               }
               @if (h.intendedLots !== null) {
-                <div><dt>Intended lots</dt><dd>{{ num(h.intendedLots) }} lots</dd></div>
+                <div
+                  ><dt>Intended lots</dt><dd>{{ num(h.intendedLots) }} lots</dd></div
+                >
               }
               @if (h.intendedPrice !== null) {
-                <div><dt>Intended price</dt><dd>{{ h.intendedPrice }}</dd></div>
+                <div
+                  ><dt>Intended price</dt><dd>{{ h.intendedPrice }}</dd></div
+                >
               }
             </dl>
             @if (h.note) {
@@ -343,49 +387,92 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
         <ng-container rkRail>
           <rk-section title="Related records">
             <ul class="rail-list">
-              <li><span class="k">Order</span><a class="link" [routerLink]="['/orders', c.orderId]">Order #{{ c.orderId }}</a></li>
+              <li
+                ><span class="k">Order</span
+                ><a class="link" [routerLink]="['/orders', c.orderId]"
+                  >Order #{{ c.orderId }}</a
+                ></li
+              >
               @if (c.strategyId) {
-                <li><span class="k">Strategy</span><a class="link" [routerLink]="['/strategies', c.strategyId]">Strategy #{{ c.strategyId }}</a></li>
+                <li
+                  ><span class="k">Strategy</span
+                  ><a class="link" [routerLink]="['/strategies', c.strategyId]"
+                    >Strategy #{{ c.strategyId }}</a
+                  ></li
+                >
                 <li>
                   <span class="k">Dossier</span
-                  ><a class="link" [routerLink]="['/strategy-intelligence/dossier/strategies', c.strategyId]">Strategy dossier (SX-4)</a>
+                  ><a
+                    class="link"
+                    [routerLink]="['/strategy-intelligence/dossier/strategies', c.strategyId]"
+                    >Strategy dossier (SX-4)</a
+                  >
                 </li>
                 <li>
                   <span class="k">Investigations</span
-                  ><a class="link" [routerLink]="['/strategy-intelligence/investigations/strategies', c.strategyId]"
+                  ><a
+                    class="link"
+                    [routerLink]="[
+                      '/strategy-intelligence/investigations/strategies',
+                      c.strategyId,
+                    ]"
                     >Stitched timeline (SX-6)</a
                   >
                 </li>
                 <li>
                   <span class="k">Decomposition</span
-                  ><a class="link" [routerLink]="[area, 'strategy']" [queryParams]="decompositionParams()">Decompose {{ c.symbol }} {{ venueWord() }}</a>
+                  ><a
+                    class="link"
+                    [routerLink]="[area, 'strategy']"
+                    [queryParams]="decompositionParams()"
+                    >Decompose {{ c.symbol }} {{ venueWord() }}</a
+                  >
                 </li>
                 <li>
                   <span class="k">Chains</span
-                  ><a class="link" [routerLink]="[area, 'chains']" [queryParams]="chainsParams()">This strategy's {{ c.symbol }} chains</a>
+                  ><a class="link" [routerLink]="[area, 'chains']" [queryParams]="chainsParams()"
+                    >This strategy's {{ c.symbol }} chains</a
+                  >
                 </li>
               }
               <li>
                 <span class="k">Account</span
-                ><a class="link" [routerLink]="['/trading-accounts', c.tradingAccountId]">Account #{{ c.tradingAccountId }}</a>
+                ><a class="link" [routerLink]="['/trading-accounts', c.tradingAccountId]"
+                  >Account #{{ c.tradingAccountId }}</a
+                >
               </li>
               @if (c.tradeSignalId) {
-                <li><span class="k">Signal</span><a class="link" [routerLink]="['/trade-signals', c.tradeSignalId]">Signal #{{ c.tradeSignalId }}</a></li>
+                <li
+                  ><span class="k">Signal</span
+                  ><a class="link" [routerLink]="['/trade-signals', c.tradeSignalId]"
+                    >Signal #{{ c.tradeSignalId }}</a
+                  ></li
+                >
               }
               @if (c.evidenceBacktestRunId) {
                 <li>
                   <span class="k">Evidence</span
-                  ><a class="link" [routerLink]="['/backtests', c.evidenceBacktestRunId]">Backtest #{{ c.evidenceBacktestRunId }}</a>
+                  ><a class="link" [routerLink]="['/backtests', c.evidenceBacktestRunId]"
+                    >Backtest #{{ c.evidenceBacktestRunId }}</a
+                  >
                 </li>
               }
               <li>
-                <span class="k">TCA log</span><a class="link" routerLink="/execution-quality">Execution quality (legacy)</a>
-                <span class="needs">slippage there is in pips, positive = against you — the same convention</span>
+                <span class="k">TCA log</span
+                ><a class="link" routerLink="/execution-quality">Execution quality (legacy)</a>
+                <span class="needs"
+                  >slippage there is in pips, positive = against you — the same convention</span
+                >
               </li>
             </ul>
           </rk-section>
           @if (unknowns().length) {
-            <rk-section title="What this means" [count]="unknowns().length" countNoun="unknowns" testId="ei-cd-unknowns">
+            <rk-section
+              title="What this means"
+              [count]="unknowns().length"
+              countNoun="unknowns"
+              testId="ei-cd-unknowns"
+            >
               <ul class="hints">
                 @for (u of unknowns(); track $index) {
                   <li>{{ u }}</li>
@@ -395,7 +482,13 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
           }
           <rk-section title="Provenance">
             <p class="chips">
-              <rk-chip kind="fact" key="digest" [mono]="true" [label]="sha(c.contentDigest)" [hint]="c.contentDigest" />
+              <rk-chip
+                kind="fact"
+                key="digest"
+                [mono]="true"
+                [label]="sha(c.contentDigest)"
+                [hint]="c.contentDigest"
+              />
               <rk-chip kind="fact" key="builder" [label]="'v' + c.builderVersion" />
               <rk-chip kind="fact" key="known" [label]="stamp(c.knownAtUtc)" />
               <rk-chip kind="fact" key="chain" [label]="'#' + c.id" />
@@ -405,14 +498,19 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
             <ol class="revs" data-testid="ei-cd-revisions">
               @for (r of d.revisions; track r.revision) {
                 <li [class.current]="r.revision === c.revision">
-                  <a class="link" [routerLink]="[area, 'chains', c.orderId]" [queryParams]="{ asOf: r.knownAtUtc }"
+                  <a
+                    class="link"
+                    [routerLink]="[area, 'chains', c.orderId]"
+                    [queryParams]="{ asOf: r.knownAtUtc }"
                     >Chain revision {{ r.revision }}</a
                   >
                   @if (r.revision === c.revision) {
                     <rk-chip size="sm" tone="accent" label="shown" />
                   }
                   <span class="muted">known {{ stamp(r.knownAtUtc) }}</span>
-                  <code class="muted" [attr.title]="r.contentDigest">{{ sha(r.contentDigest) }}</code>
+                  <code class="muted" [attr.title]="r.contentDigest">{{
+                    sha(r.contentDigest)
+                  }}</code>
                 </li>
               }
             </ol>
@@ -494,14 +592,22 @@ export class EiChainPageComponent implements OnInit {
   readonly flags = computed(() => stringsOf(this.chain()?.flags));
   readonly unknowns = computed(() => stringsOf(this.chain()?.unknowns));
   readonly points = computed(() => (this.chain() ? timelinePoints(this.chain()!) : []));
-  readonly unknownStages = computed(() => this.points().filter((p) => p.ms === null).map((p) => p.label));
+  readonly unknownStages = computed(() =>
+    this.points()
+      .filter((p) => p.ms === null)
+      .map((p) => p.label),
+  );
   readonly eaSignalAt = computed(() => {
     const k = this.chain()?.clocks;
-    return isObj(k) && typeof k['eaSignalReceivedAtUtc'] === 'string' ? (k['eaSignalReceivedAtUtc'] as string) : null;
+    return isObj(k) && typeof k['eaSignalReceivedAtUtc'] === 'string'
+      ? (k['eaSignalReceivedAtUtc'] as string)
+      : null;
   });
   readonly eaDwellMs = computed(() => {
     const k = this.chain()?.clocks;
-    return isObj(k) && typeof k['eaQueueDwellMs'] === 'number' ? (k['eaQueueDwellMs'] as number) : null;
+    return isObj(k) && typeof k['eaQueueDwellMs'] === 'number'
+      ? (k['eaQueueDwellMs'] as number)
+      : null;
   });
 
   readonly newerRevision = computed<number | null>(() => {
@@ -525,7 +631,9 @@ export class EiChainPageComponent implements OnInit {
     const c = this.chain();
     if (!c) return [];
     return [
-      ...(c.strategyId ? [{ kind: 'Strategy', label: `#${c.strategyId}`, route: ['/strategies', c.strategyId] }] : []),
+      ...(c.strategyId
+        ? [{ kind: 'Strategy', label: `#${c.strategyId}`, route: ['/strategies', c.strategyId] }]
+        : []),
       { kind: 'Order', label: `#${c.orderId}`, route: ['/orders', c.orderId] },
       { kind: 'Chain', label: `revision ${c.revision}` },
     ];
@@ -548,7 +656,11 @@ export class EiChainPageComponent implements OnInit {
     if (!c) return [];
     return [
       c.strategyId
-        ? { label: 'Strategy', value: `Strategy #${c.strategyId}`, route: ['/strategies', c.strategyId] }
+        ? {
+            label: 'Strategy',
+            value: `Strategy #${c.strategyId}`,
+            route: ['/strategies', c.strategyId],
+          }
         : { label: 'Strategy', value: null, empty: 'no strategy (manual / venue order)' },
       {
         label: 'Account',
@@ -557,7 +669,11 @@ export class EiChainPageComponent implements OnInit {
         aside: c.isPaperAccount ? 'paper' : 'live',
       },
       c.tradeSignalId
-        ? { label: 'Signal', value: `Signal #${c.tradeSignalId}`, route: ['/trade-signals', c.tradeSignalId] }
+        ? {
+            label: 'Signal',
+            value: `Signal #${c.tradeSignalId}`,
+            route: ['/trade-signals', c.tradeSignalId],
+          }
         : { label: 'Signal', value: null, empty: 'none' },
       {
         label: 'Lots',
@@ -576,7 +692,12 @@ export class EiChainPageComponent implements OnInit {
         mono: true,
         aside: c.opportunityRecordId ? `record #${c.opportunityRecordId}` : undefined,
       },
-      { label: 'Cost model (research assumption)', value: c.costModelKey, mono: true, empty: 'no cost model' },
+      {
+        label: 'Cost model (research assumption)',
+        value: c.costModelKey,
+        mono: true,
+        empty: 'no cost model',
+      },
       c.evidenceBacktestRunId
         ? {
             label: 'Evidence backtest',
@@ -609,9 +730,21 @@ export class EiChainPageComponent implements OnInit {
     const unitName = unitWord(this.chartUnit());
     return [
       { label: 'Decision → fill', value: msText(c.decisionToFillMs), caption: 'from the engine' },
-      { label: 'Decision quote age', value: msText(c.decisionQuoteAgeMs), caption: 'quote before the decision' },
-      { label: 'Realised cost', value: u(c.realised), unit: c.realised ? `${unitName} / unit` : undefined },
-      { label: 'Assumed cost', value: u(c.assumed), unit: c.assumed ? `${unitName} / unit` : undefined },
+      {
+        label: 'Decision quote age',
+        value: msText(c.decisionQuoteAgeMs),
+        caption: 'quote before the decision',
+      },
+      {
+        label: 'Realised cost',
+        value: u(c.realised),
+        unit: c.realised ? `${unitName} / unit` : undefined,
+      },
+      {
+        label: 'Assumed cost',
+        value: u(c.assumed),
+        unit: c.assumed ? `${unitName} / unit` : undefined,
+      },
       {
         label: 'Excess',
         value: u(c.excess, true),
@@ -622,14 +755,23 @@ export class EiChainPageComponent implements OnInit {
         label: 'Stages known',
         value: `${known} of ${this.points().length}`,
         tone: known < this.points().length ? 'hidden' : undefined,
-        caption: known < this.points().length ? `${this.unknownStages().join(', ')} unknown` : 'all known',
+        caption:
+          known < this.points().length ? `${this.unknownStages().join(', ')} unknown` : 'all known',
       },
     ];
   });
 
   readonly clockNote = computed(() => {
-    const lanes = [...new Set(this.points().filter((p) => p.ms !== null).map((p) => p.lane))];
-    return lanes.length ? `Lanes = clocks: ${lanes.join(' · ')}. Cross-clock gaps can carry skew.` : null;
+    const lanes = [
+      ...new Set(
+        this.points()
+          .filter((p) => p.ms !== null)
+          .map((p) => p.lane),
+      ),
+    ];
+    return lanes.length
+      ? `Lanes = clocks: ${lanes.join(' · ')}. Cross-clock gaps can carry skew.`
+      : null;
   });
 
   readonly timelineOptions = computed(() => {
@@ -640,7 +782,12 @@ export class EiChainPageComponent implements OnInit {
 
   readonly timelineTable = computed<RkChartTable>(() => ({
     columns: ['Stage', 'Clock', 'Time (UTC)', 'Since decision'],
-    rows: this.points().map((p) => [p.label, p.lane, p.atUtc ? utcStamp(p.atUtc) : 'unknown', msText(p.ms)]),
+    rows: this.points().map((p) => [
+      p.label,
+      p.lane,
+      p.atUtc ? utcStamp(p.atUtc) : 'unknown',
+      msText(p.ms),
+    ]),
   }));
 
   private componentOf(cc: CostComponents | null, key: ComponentKey): number | null | 'na' {
@@ -670,7 +817,13 @@ export class EiChainPageComponent implements OnInit {
         realised: this.cell(c.realised, key),
         assumed: this.cell(c.assumed, key),
         excess: this.cell(c.excess, key, true),
-        price: !c.realised ? 'no fill' : p === 'na' ? 'not applicable' : p === null ? 'unknown' : String(p),
+        price: !c.realised
+          ? 'no fill'
+          : p === 'na'
+            ? 'not applicable'
+            : p === null
+              ? 'unknown'
+              : String(p),
       };
     });
   });
@@ -694,7 +847,8 @@ export class EiChainPageComponent implements OnInit {
     const steps: WaterfallStep[] = STEP_KEYS.map((key) => {
       const v = this.componentOf(c.realised, key);
       const label = COMPONENT_LABEL[key];
-      if (v === 'na') return { name: label, value: null, kind: 'step', notApplicable: true, text: 'n/a' };
+      if (v === 'na')
+        return { name: label, value: null, kind: 'step', notApplicable: true, text: 'n/a' };
       const x = this.conv(v);
       return {
         name: label,
@@ -769,7 +923,9 @@ export class EiChainPageComponent implements OnInit {
       void this.router.navigate([this.area, 'chains', c.orderId]);
       return;
     }
-    void this.router.navigate([], { queryParams: { asOf: null }, replaceUrl: true }).catch(() => undefined);
+    void this.router
+      .navigate([], { queryParams: { asOf: null }, replaceUrl: true })
+      .catch(() => undefined);
   }
 
   load(quiet = false): void {

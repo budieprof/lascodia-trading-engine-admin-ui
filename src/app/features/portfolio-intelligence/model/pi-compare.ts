@@ -730,12 +730,18 @@ export function deltaVsKeepSeries(rows: readonly AlternativeRow[]): DeltaSeries[
 }
 
 /** The alternative's label when it already says its kind; else "label · kind" (no "Keep Keep (incumbent)" repeats). */
-export function alternativeSubLabel(r: Pick<AlternativeRow, 'label' | 'kindLabel' | 'role'>): string {
+export function alternativeSubLabel(
+  r: Pick<AlternativeRow, 'label' | 'kindLabel' | 'role'>,
+): string {
   const l = r.label.toLowerCase();
   const kind = r.kindLabel.toLowerCase().replace(/ \(.*\)$/, '');
   const parts: string[] = [];
   if (!l.includes(kind)) parts.push(r.kindLabel);
-  if (r.role && !l.includes(r.role.toLowerCase()) && !r.kindLabel.toLowerCase().includes(r.role.toLowerCase()))
+  if (
+    r.role &&
+    !l.includes(r.role.toLowerCase()) &&
+    !r.kindLabel.toLowerCase().includes(r.role.toLowerCase())
+  )
     parts.push(r.role);
   return parts.join(' · ');
 }

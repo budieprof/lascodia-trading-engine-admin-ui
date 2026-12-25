@@ -24,10 +24,16 @@ describe('EiStatusPageComponent', () => {
     s = null;
   });
 
-  it('the backlog age is the engine\'s (to its read time), never the console clock', async () => {
+  it("the backlog age is the engine's (to its read time), never the console clock", async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read'] });
     s.http.expectOne(`${EI_URL}/status`).flush(
-      ok(eiStatus({ outboxOldestPendingAtUtc: '2026-12-21T08:57:00Z', outboxBacklogAgeSeconds: 180, atUtc: '2026-12-21T09:00:00Z' })),
+      ok(
+        eiStatus({
+          outboxOldestPendingAtUtc: '2026-12-21T08:57:00Z',
+          outboxBacklogAgeSeconds: 180,
+          atUtc: '2026-12-21T09:00:00Z',
+        }),
+      ),
     );
     await s.render();
     const b = s.q('ei-st-backlog')!.textContent!;

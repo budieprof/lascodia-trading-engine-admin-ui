@@ -44,7 +44,8 @@ export class IdleTimeoutService {
   };
 
   private readonly onVisibility = (): void => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible') this.onActivity();
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible')
+      this.onActivity();
   };
 
   /** Starts (or re-arms) the watcher. Idempotent. */

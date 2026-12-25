@@ -45,8 +45,7 @@ import { SpotlightDirective } from '../spotlight.directive';
               <h3>{{ p.name }}</h3>
               <p class="pl__blurb">{{ p.blurb }}</p>
               <p class="pl__price">
-                <b>{{ p.price }}</b
-                ><small>{{ p.priceNote }}</small>
+                <b>{{ p.price }}</b><small>{{ p.priceNote }}</small>
               </p>
               @if (p.cta === 'upgrade') {
                 <a

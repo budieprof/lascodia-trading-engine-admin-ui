@@ -592,7 +592,9 @@ const MONEY_KEY = /(equity|balance|margin|net|cost|risk|pnl|exposure)$/i;
                             class="rk-table-wrap"
                             tabindex="0"
                             role="region"
-                            [attr.aria-label]="'Hypothetical paths of follow-up ' + f.sequence + ' table'"
+                            [attr.aria-label]="
+                              'Hypothetical paths of follow-up ' + f.sequence + ' table'
+                            "
                           >
                             <table class="rk-table">
                               <caption class="sr-only">
@@ -618,7 +620,9 @@ const MONEY_KEY = /(equity|balance|margin|net|cost|risk|pnl|exposure)$/i;
                                     <td class="num">
                                       {{ signed(p.netEffect) }}
                                       @if (p.firstDivergence) {
-                                        <div class="small muted">first: {{ p.firstDivergence }}</div>
+                                        <div class="small muted"
+                                          >first: {{ p.firstDivergence }}</div
+                                        >
                                       }
                                     </td>
                                     <td class="num">
@@ -1007,9 +1011,7 @@ export class PiDecisionPageComponent implements OnInit {
   readonly confirmBlocked = computed(() => typedBlocked(this.typed(), HALT_WORD));
 
   // ── engine documents as typed facts (never a JSON cell) ──
-  readonly predictionFacts = computed(() =>
-    docFacts(this.decision()?.prediction, {}, ['options']),
-  );
+  readonly predictionFacts = computed(() => docFacts(this.decision()?.prediction, {}, ['options']));
   readonly reversalFacts = computed(() =>
     docFacts(this.decision()?.reversalCondition, { if: 'Reverse if' }),
   );
@@ -1031,7 +1033,11 @@ export class PiDecisionPageComponent implements OnInit {
   readonly rawState = computed(() => {
     const d = this.decision();
     return JSON.stringify(
-      { state: d?.state ?? null, stateContext: d?.stateContext ?? null, evidenceIdentity: d?.evidenceIdentity ?? null },
+      {
+        state: d?.state ?? null,
+        stateContext: d?.stateContext ?? null,
+        evidenceIdentity: d?.evidenceIdentity ?? null,
+      },
       null,
       2,
     );
@@ -1040,7 +1046,12 @@ export class PiDecisionPageComponent implements OnInit {
     const d = this.decision();
     if (!d) return [];
     return [
-      { label: 'State digest', value: d.stateDigest ?? null, mono: true, hint: 'Every shadow path replays from this start.' },
+      {
+        label: 'State digest',
+        value: d.stateDigest ?? null,
+        mono: true,
+        hint: 'Every shadow path replays from this start.',
+      },
       ...this.factsOf(this.frozen(), true),
     ];
   });
@@ -1077,13 +1088,26 @@ export class PiDecisionPageComponent implements OnInit {
     const d = this.decision();
     if (!d) return [{ label: 'Decisions', route: '/portfolio-intelligence/decisions' }];
     const crumbs: RkCrumb[] = [
-      { kind: 'Account', label: `#${d.tradingAccountId}`, route: piAccountRoute(d.tradingAccountId)! },
-      { kind: 'Comparison', label: `#${d.comparisonId}`, route: piRoute.comparison(d.comparisonId)! },
+      {
+        kind: 'Account',
+        label: `#${d.tradingAccountId}`,
+        route: piAccountRoute(d.tradingAccountId)!,
+      },
+      {
+        kind: 'Comparison',
+        label: `#${d.comparisonId}`,
+        route: piRoute.comparison(d.comparisonId)!,
+      },
     ];
     const pl = linkStateOf(d.proposalId, d.proposalLink);
     if (pl === 'linked')
-      crumbs.push({ kind: 'Proposal', label: `#${d.proposalId}`, route: piRoute.proposal(d.proposalId)! });
-    else if (pl === 'withheld' || pl === 'unknown') crumbs.push({ kind: 'Proposal', label: '', withheld: true });
+      crumbs.push({
+        kind: 'Proposal',
+        label: `#${d.proposalId}`,
+        route: piRoute.proposal(d.proposalId)!,
+      });
+    else if (pl === 'withheld' || pl === 'unknown')
+      crumbs.push({ kind: 'Proposal', label: '', withheld: true });
     crumbs.push({ kind: 'Decision', label: `#${d.id}` });
     return crumbs;
   });
@@ -1092,8 +1116,16 @@ export class PiDecisionPageComponent implements OnInit {
     if (!d) return [];
     const cur = this.currency();
     const f: RkFact[] = [
-      { label: 'Account', value: `#${d.tradingAccountId}`, route: piAccountRoute(d.tradingAccountId)! },
-      { label: 'Comparison', value: `#${d.comparisonId}`, route: piRoute.comparison(d.comparisonId)! },
+      {
+        label: 'Account',
+        value: `#${d.tradingAccountId}`,
+        route: piAccountRoute(d.tradingAccountId)!,
+      },
+      {
+        label: 'Comparison',
+        value: `#${d.comparisonId}`,
+        route: piRoute.comparison(d.comparisonId)!,
+      },
       // Contract §8: the decision's (newest) application, with its status; absent from an older engine.
       ...(d.applicationId !== undefined
         ? [
@@ -1113,21 +1145,33 @@ export class PiDecisionPageComponent implements OnInit {
         label: 'Objective',
         value: d.objectiveVersion === null ? null : `v${d.objectiveVersion}`,
         aside: d.objectivePurpose || undefined,
-        route: d.objectiveVersion === null ? undefined : piAccountRoute(d.tradingAccountId, 'objective')!,
+        route:
+          d.objectiveVersion === null
+            ? undefined
+            : piAccountRoute(d.tradingAccountId, 'objective')!,
       },
       {
         label: 'Minimum worthwhile change',
         value: num(d.minimumWorthwhileChange),
         unit: cur ?? 'in the account currency',
       },
-      { label: 'Horizon', value: d.horizonTradingDays, unit: 'trading days', aside: d.horizonClock || undefined },
+      {
+        label: 'Horizon',
+        value: d.horizonTradingDays,
+        unit: 'trading days',
+        aside: d.horizonClock || undefined,
+      },
       { label: 'Shadow window (UTC)', value: `${utc(d.shadowFromUtc)} → ${utc(d.horizonEndUtc)}` },
       { label: 'Market environment', value: d.environmentKey || null, mono: true },
       { label: 'Recorded', value: utcStamp(d.recordedAtUtc), aside: 'stamped by the database' },
     ];
     if (d.haltedAtUtc) f.push({ label: 'Halted', value: utcStamp(d.haltedAtUtc) });
     if (d.expiredAtUtc)
-      f.push({ label: 'Expired', value: utcStamp(d.expiredAtUtc), aside: d.expiryReason ?? undefined });
+      f.push({
+        label: 'Expired',
+        value: utcStamp(d.expiredAtUtc),
+        aside: d.expiryReason ?? undefined,
+      });
     if (d.statusReason) f.push({ label: 'Status', value: d.statusReason, wide: true });
     return f;
   });
@@ -1161,7 +1205,8 @@ export class PiDecisionPageComponent implements OnInit {
       {
         label: 'P(benefit)',
         value: o?.probabilityBeneficial == null ? null : pct(o.probabilityBeneficial, 0),
-        caption: o?.probabilityBeneficial == null ? 'not registered' : 'registered before the outcome',
+        caption:
+          o?.probabilityBeneficial == null ? 'not registered' : 'registered before the outcome',
       },
       {
         label: 'Horizon elapsed',
@@ -1179,12 +1224,15 @@ export class PiDecisionPageComponent implements OnInit {
         value: act && act.net !== null ? this.plain(act.net) : null,
         unit: act && act.net !== null ? cur : undefined,
         caption: fu ? `recorded at follow-up #${fu.sequence}` : 'no follow-up yet',
-        deltaTone: act?.net == null ? undefined : act.net > 0 ? 'good' : act.net < 0 ? 'bad' : 'neutral',
+        deltaTone:
+          act?.net == null ? undefined : act.net > 0 ? 'good' : act.net < 0 ? 'bad' : 'neutral',
       },
       {
         label: 'Score',
         value: d.score ? (OUTCOME_TEXT[d.score.outcome] ?? spaced(d.score.outcome)) : 'not scored',
-        caption: d.score ? `scored ${utcStamp(d.score.scoredAtUtc)}` : `refused before ${utc(d.horizonEndUtc)}`,
+        caption: d.score
+          ? `scored ${utcStamp(d.score.scoredAtUtc)}`
+          : `refused before ${utc(d.horizonEndUtc)}`,
         tone: d.score ? kitTone(OUTCOME_TONE[d.score.outcome]) : undefined,
       },
     ];
@@ -1196,8 +1244,16 @@ export class PiDecisionPageComponent implements OnInit {
     if (!s) return [];
     const cur = this.currency() ?? undefined;
     return [
-      { label: 'Realised effect', value: this.plain(s.netEffect), unit: s.netEffect === null ? undefined : cur },
-      { label: 'Expected effect', value: this.plain(s.expectedEffect), unit: s.expectedEffect === null ? undefined : cur },
+      {
+        label: 'Realised effect',
+        value: this.plain(s.netEffect),
+        unit: s.netEffect === null ? undefined : cur,
+      },
+      {
+        label: 'Expected effect',
+        value: this.plain(s.expectedEffect),
+        unit: s.expectedEffect === null ? undefined : cur,
+      },
       {
         label: '90 % interval',
         value:
@@ -1210,8 +1266,15 @@ export class PiDecisionPageComponent implements OnInit {
         label: 'Interval',
         value: s.intervalHit === null ? 'not judged' : s.intervalHit ? 'hit' : 'missed',
       },
-      { label: 'P(benefit) registered', value: s.probabilityBeneficial === null ? null : pct(s.probabilityBeneficial, 0) },
-      { label: 'Brier component', value: s.brierComponent === null ? null : s.brierComponent.toFixed(3), aside: 'lower is better' },
+      {
+        label: 'P(benefit) registered',
+        value: s.probabilityBeneficial === null ? null : pct(s.probabilityBeneficial, 0),
+      },
+      {
+        label: 'Brier component',
+        value: s.brierComponent === null ? null : s.brierComponent.toFixed(3),
+        aside: 'lower is better',
+      },
     ];
   });
 

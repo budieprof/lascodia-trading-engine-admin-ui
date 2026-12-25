@@ -150,10 +150,12 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
     /** UTC ms → x on the pane (media px), between bars and past the last one; null with no bars. */
     private readonly xAt: (utcMs: number) => number | null,
     private readonly now: () => number = () => Date.now(),
-    private readonly display?: () => {
-      level: DensityLevel;
-      alpha: (time: number) => number;
-    } | undefined,
+    private readonly display?: () =>
+      | {
+          level: DensityLevel;
+          alpha: (time: number) => number;
+        }
+      | undefined,
   ) {}
 
   attached(param: { requestUpdate: () => void }): void {
@@ -320,7 +322,8 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
         const groups = groupEventMarks(onScreen);
         for (let i = 0; i < groups.length; i++) {
           const g = groups[i];
-          const alpha = this.opacity * (display ? Math.max(...g.marks.map(m => display.alpha(m.time))) : 1);
+          const alpha =
+            this.opacity * (display ? Math.max(...g.marks.map((m) => display.alpha(m.time))) : 1);
           this.drawBadge(ctx, g.mark, g.x, y, g.mark.time > now, alpha);
           if (g.marks.length > 1) this.drawCount(ctx, g.marks.length, g.x, y, alpha);
           if (display && display.level !== 'markers') {
@@ -333,7 +336,8 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
             ctx.font = '11px -apple-system, system-ui, sans-serif';
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
-            const text = display.level === 'full' && ctx.measureText(full).width <= space ? full : compact;
+            const text =
+              display.level === 'full' && ctx.measureText(full).width <= space ? full : compact;
             const width = ctx.measureText(text).width;
             if (width + 6 <= space) {
               ctx.globalAlpha = alpha;
@@ -400,7 +404,13 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
   }
 
   /** How many events share a flag: a small count bubble on its upper right. */
-  private drawCount(ctx: CanvasRenderingContext2D, count: number, x: number, y: number, alpha: number): void {
+  private drawCount(
+    ctx: CanvasRenderingContext2D,
+    count: number,
+    x: number,
+    y: number,
+    alpha: number,
+  ): void {
     const text = count > 9 ? '9+' : String(count);
     ctx.save();
     ctx.globalAlpha = alpha;

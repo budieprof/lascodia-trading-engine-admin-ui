@@ -77,7 +77,11 @@ export const PURPLE = '#9C27B0';
 export const PINK = '#E91E63';
 export const AMBER = '#FFB74D'; // unused slot colour TV gives hidden extras
 
-export const lv = (value: number, color: string, visible = true): Level => ({ value, color, visible });
+export const lv = (value: number, color: string, visible = true): Level => ({
+  value,
+  color,
+  visible,
+});
 
 /** TV "Fib Retracement" / "Trend-Based Fib Extension" / "Fib Channel" default set (24 slots). */
 export const FIB_LEVELS_TV: readonly Level[] = [
@@ -208,7 +212,10 @@ export const levelsOption = (def: readonly Level[], label = 'Levels'): ToolOptio
 });
 
 /** The settings TV shows on every horizontal-level Fib tool. */
-export function fibLevelOptions(def: readonly Level[], extra: readonly ToolOption[] = []): ToolOption[] {
+export function fibLevelOptions(
+  def: readonly Level[],
+  extra: readonly ToolOption[] = [],
+): ToolOption[] {
   return [
     levelsOption(def),
     { key: 'trendLine', label: 'Trend line', type: 'bool', default: true },
@@ -216,9 +223,27 @@ export function fibLevelOptions(def: readonly Level[], extra: readonly ToolOptio
     { key: 'extendRight', label: 'Extend lines right', type: 'bool', default: false },
     { key: 'reverse', label: 'Reverse', type: 'bool', default: false },
     { key: 'showPrices', label: 'Prices', type: 'bool', default: true },
-    { key: 'showLevels', label: 'Levels', type: 'select', default: 'values', choices: ['values', 'percent', 'none'] },
-    { key: 'labelsH', label: 'Labels', type: 'select', default: 'left', choices: ['left', 'center', 'right'] },
-    { key: 'labelsV', label: 'Labels vertical', type: 'select', default: 'bottom', choices: ['top', 'middle', 'bottom'] },
+    {
+      key: 'showLevels',
+      label: 'Levels',
+      type: 'select',
+      default: 'values',
+      choices: ['values', 'percent', 'none'],
+    },
+    {
+      key: 'labelsH',
+      label: 'Labels',
+      type: 'select',
+      default: 'left',
+      choices: ['left', 'center', 'right'],
+    },
+    {
+      key: 'labelsV',
+      label: 'Labels vertical',
+      type: 'select',
+      default: 'bottom',
+      choices: ['top', 'middle', 'bottom'],
+    },
     ...commonBackground(),
     ...extra,
   ];
@@ -227,10 +252,26 @@ export function fibLevelOptions(def: readonly Level[], extra: readonly ToolOptio
 export function commonBackground(): ToolOption[] {
   return [
     { key: 'background', label: 'Background', type: 'bool', default: true },
-    { key: 'bgOpacity', label: 'Background transparency', type: 'number', default: 80, min: 0, max: 100, step: 5 },
+    {
+      key: 'bgOpacity',
+      label: 'Background transparency',
+      type: 'number',
+      default: 80,
+      min: 0,
+      max: 100,
+      step: 5,
+    },
     { key: 'useOneColor', label: 'Use one colour', type: 'bool', default: false },
     { key: 'oneColor', label: 'One colour', type: 'color', default: BLUE },
-    { key: 'levelWidth', label: 'Levels line width', type: 'number', default: 1, min: 1, max: 4, step: 1 },
+    {
+      key: 'levelWidth',
+      label: 'Levels line width',
+      type: 'number',
+      default: 1,
+      min: 1,
+      max: 4,
+      step: 1,
+    },
   ];
 }
 
@@ -245,12 +286,14 @@ export function levelsOf(o: Opts, fallback: readonly Level[]): Level[] {
     .sort((a, b) => a.value - b.value);
 }
 
-export const bool = (o: Opts, k: string, d = false): boolean => (o[k] === undefined ? d : Boolean(o[k]));
+export const bool = (o: Opts, k: string, d = false): boolean =>
+  o[k] === undefined ? d : Boolean(o[k]);
 export const num = (o: Opts, k: string, d: number): number => {
   const v = Number(o[k]);
   return Number.isFinite(v) ? v : d;
 };
-export const str = (o: Opts, k: string, d: string): string => (typeof o[k] === 'string' ? (o[k] as string) : d);
+export const str = (o: Opts, k: string, d: string): string =>
+  typeof o[k] === 'string' ? (o[k] as string) : d;
 
 /** `#RRGGBB` + TV transparency (0 = opaque, 100 = invisible) → rgba(). */
 export function withAlpha(color: string, transparency: number): string {
@@ -268,7 +311,8 @@ export function fmtLevel(v: number): string {
 /** TV level text: "0.618 (1.12345)", "61.8% (1.12345)", or just the price. */
 export function levelText(value: number, price: number | null, o: Opts, precision: number): string {
   const mode = str(o, 'showLevels', 'values');
-  const lvl = mode === 'percent' ? `${+(value * 100).toFixed(1)}%` : mode === 'values' ? fmtLevel(value) : '';
+  const lvl =
+    mode === 'percent' ? `${+(value * 100).toFixed(1)}%` : mode === 'values' ? fmtLevel(value) : '';
   const pr = bool(o, 'showPrices', true) && price !== null ? price.toFixed(precision) : '';
   if (lvl && pr) return `${lvl} (${pr})`;
   return lvl || pr;
@@ -288,7 +332,13 @@ export function retracementPrice(p1: number, p2: number, level: number, reverse 
  * Trend-based Fib extension: the p1→p2 move projected from p3. Level 0 sits
  * on p3, level 1 at p3 + (p2 − p1). Reverse projects the move the other way.
  */
-export function extensionPrice(p1: number, p2: number, p3: number, level: number, reverse = false): number {
+export function extensionPrice(
+  p1: number,
+  p2: number,
+  p3: number,
+  level: number,
+  reverse = false,
+): number {
   const move = (p2 - p1) * (reverse ? -1 : 1);
   return p3 + move * level;
 }

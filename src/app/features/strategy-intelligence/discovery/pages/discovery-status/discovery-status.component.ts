@@ -154,11 +154,18 @@ const PROGRAMMES = '/research-studio/intelligence/programmes';
     `,
   ],
   template: `
-    <dq-state [state]="statusPanel()" skeleton="kpis" what="the discovery status" (retry)="load()" />
+    <dq-state
+      [state]="statusPanel()"
+      skeleton="kpis"
+      what="the discovery status"
+      (retry)="load()"
+    />
     @if (s(); as s) {
       <rk-page-shell
         [title]="'Budgets for ' + monthName(month(s.periodStartUtc))"
-        [eyebrow]="'Discovery status · ' + month(s.periodStartUtc) + ' · policy v' + s.policyVersion"
+        [eyebrow]="
+          'Discovery status · ' + month(s.periodStartUtc) + ' · policy v' + s.policyVersion
+        "
         lede="How much of this month's discovery budget each queue has used, and whether any queue is out of room. The Director runs on its own; nothing here waits for a reader."
         [facts]="facts()"
         [kpis]="kpis()"
@@ -173,15 +180,23 @@ const PROGRAMMES = '/research-studio/intelligence/programmes';
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
-          <a class="btn btn-sm" [routerLink]="programmes" data-testid="dq-change-split">Change split</a>
+          <a class="btn btn-sm" [routerLink]="programmes" data-testid="dq-change-split"
+            >Change split</a
+          >
         </ng-container>
         <div rkNotice>
-          <dq-state [state]="readyState" [stale]="stale()" [readAt]="readAt()" (retry)="load(true)" />
+          <dq-state
+            [state]="readyState"
+            [stale]="stale()"
+            [readAt]="readAt()"
+            (retry)="load(true)"
+          />
           @if (!s.enabled || !s.platformEnabled) {
             <p class="notice notice--warn" role="status" data-testid="dq-off">
-              The discovery queues are off ({{ !s.platformEnabled ? 'platform switch' : 'organisation switch' }}).
-              Nothing is classified, reserved or refused against them while they are off, and a monthly report is
-              written only for months they were on.
+              The discovery queues are off ({{
+                !s.platformEnabled ? 'platform switch' : 'organisation switch'
+              }}). Nothing is classified, reserved or refused against them while they are off, and a
+              monthly report is written only for months they were on.
             </p>
           }
         </div>
@@ -206,10 +221,16 @@ const PROGRAMMES = '/research-studio/intelligence/programmes';
             hint="The engine's numbers per queue and resource. A queue name opens its admissions this month."
             [flush]="true"
           >
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Queues this month table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Queues this month table"
+            >
               <table class="rk-table" data-testid="dq-queues">
                 <caption class="sr-only">
-                  Per queue and resource: allotted, charged, open reserved, headroom and the part used
+                  Per queue and resource: allotted, charged, open reserved, headroom and the part
+                  used
                 </caption>
                 <thead>
                   <tr>
@@ -334,16 +355,22 @@ const PROGRAMMES = '/research-studio/intelligence/programmes';
       @if (budgetRows().length) {
         <rk-split-view
           [open]="!!basisOf()"
-          [title]="basisOf() ? basisOf()!.queue + ' · ' + month(basisOf()!.periodStartUtc) + ' · policy v' + basisOf()!.policyVersion : 'Basis'"
+          [title]="
+            basisOf()
+              ? basisOf()!.queue +
+                ' · ' +
+                month(basisOf()!.periodStartUtc) +
+                ' · policy v' +
+                basisOf()!.policyVersion
+              : 'Basis'
+          "
           eyebrow="Budget row basis"
           testId="dq-basis"
           (closed)="basisOf.set(null)"
         >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Budget rows table">
             <table class="rk-table" data-testid="dq-budgets">
-              <caption class="sr-only">
-                Budget rows by month, queue and policy version
-              </caption>
+              <caption class="sr-only"> Budget rows by month, queue and policy version </caption>
               <thead>
                 <tr>
                   <th scope="col">Month</th>
@@ -388,7 +415,9 @@ const PROGRAMMES = '/research-studio/intelligence/programmes';
           <div rkDetail>
             @if (basisOf(); as b) {
               <rk-fact-grid [facts]="basisFacts(b)" [columns]="1" />
-              <p class="small muted">How the engine derived this allotment (its <code>basis</code>, as sent).</p>
+              <p class="small muted"
+                >How the engine derived this allotment (its <code>basis</code>, as sent).</p
+              >
               @if (basisEntries(b).length) {
                 <rk-fact-grid [facts]="basisEntries(b)" [columns]="1" />
               } @else if (b.basis !== null && b.basis !== undefined) {
@@ -438,7 +467,10 @@ export class DiscoveryStatusPageComponent implements OnInit {
   readonly status = signal<PanelState<DiscoveryStatus>>(LOADING);
   readonly budgets = signal<PanelState<DiscoveryQueueBudget[]>>(LOADING);
   readonly basisOf = signal<DiscoveryQueueBudget | null>(null);
-  private sentBudgets: { period: string | null; asOf: string | null } = { period: null, asOf: null };
+  private sentBudgets: { period: string | null; asOf: string | null } = {
+    period: null,
+    asOf: null,
+  };
 
   readonly statusPanel = computed(() =>
     this.status().status === 'ready'
@@ -468,7 +500,8 @@ export class DiscoveryStatusPageComponent implements OnInit {
   readonly facts = computed<RkFact[]>(() => {
     const s = this.s();
     if (!s) return [];
-    const onOff = (v: boolean): RkState => (v ? { tone: 'ok', label: 'On' } : { tone: 'warn', label: 'Off' });
+    const onOff = (v: boolean): RkState =>
+      v ? { tone: 'ok', label: 'On' } : { tone: 'warn', label: 'Off' };
     return [
       {
         label: 'Queues',
@@ -476,7 +509,11 @@ export class DiscoveryStatusPageComponent implements OnInit {
         state: onOff(s.enabled && s.platformEnabled),
         testId: 'dq-switch',
       },
-      { label: 'Platform switch', value: s.platformEnabled ? 'On' : 'Off', state: onOff(s.platformEnabled) },
+      {
+        label: 'Platform switch',
+        value: s.platformEnabled ? 'On' : 'Off',
+        state: onOff(s.platformEnabled),
+      },
       { label: 'Organisation switch', value: s.enabled ? 'On' : 'Off', state: onOff(s.enabled) },
       { label: 'Mode', value: s.mode, aside: modeHint(s.mode), testId: 'dq-mode' },
       { label: 'Source', value: s.source, mono: true },
@@ -600,7 +637,12 @@ export class DiscoveryStatusPageComponent implements OnInit {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return [];
     return Object.entries(v as Record<string, unknown>).map(([k, x]) => ({
       label: k,
-      value: x === null || x === undefined ? null : typeof x === 'object' ? JSON.stringify(x) : String(x),
+      value:
+        x === null || x === undefined
+          ? null
+          : typeof x === 'object'
+            ? JSON.stringify(x)
+            : String(x),
       mono: typeof x === 'object' && x !== null,
     }));
   }

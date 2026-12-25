@@ -157,9 +157,9 @@ export class AssistantOpsApiService {
   evalCaseDrafts(status: string | null): Observable<AssistantEvalCaseDraft[]> {
     const q = status ? `?status=${encodeURIComponent(status)}` : '';
     return this.api
-      .getEnvelope<
-        AssistantEvalCaseDraft[]
-      >(`/assistant/lessons/drafts/eval-cases${q}`, { silent: true })
+      .getEnvelope<AssistantEvalCaseDraft[]>(`/assistant/lessons/drafts/eval-cases${q}`, {
+        silent: true,
+      })
       .pipe(map((rows) => (Array.isArray(rows) ? rows : [])));
   }
 

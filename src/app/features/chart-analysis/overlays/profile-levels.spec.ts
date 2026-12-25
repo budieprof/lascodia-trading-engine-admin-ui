@@ -18,7 +18,7 @@ function hourly(start: number, n: number, low: number, high: number): Ohlc[] {
 describe('session profiles — Asia / London / New York (PR-1)', () => {
   // Wed 21 Oct 2026, 24 hourly bars from 00:00 UTC. Summer time in London and New York.
   const wed = Date.UTC(2026, 9, 21);
-  const bars = hourly(wed, 24, 1.1, 1.1010);
+  const bars = hourly(wed, 24, 1.1, 1.101);
 
   it('cuts each session on its own clock: Tokyo 09–18, London 08–17 BST, New York 08–17 EDT', () => {
     const ps = periodProfiles(bars, 'sessions');
@@ -83,7 +83,11 @@ describe('naked POCs (PR-2)', () => {
 
   it('runs each POC until the first later bar that trades through it', () => {
     const levels = nakedPocLevels(bars, periods);
-    expect(levels.map((l) => l.label)).toEqual(['nPOC Mon 19 Oct', 'nPOC Tue 20 Oct', 'nPOC Wed 21 Oct']);
+    expect(levels.map((l) => l.label)).toEqual([
+      'nPOC Mon 19 Oct',
+      'nPOC Tue 20 Oct',
+      'nPOC Wed 21 Oct',
+    ]);
     const [n1, n2, n3] = levels;
     expect(n1.from).toBe(d1 + 23 * H);
     expect(n1.until).toBe(d1 + 2 * DAY + 5 * H); // the sweep bar

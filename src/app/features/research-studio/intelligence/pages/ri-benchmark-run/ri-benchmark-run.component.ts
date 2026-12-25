@@ -256,13 +256,11 @@ const PAGE = 50;
       >
         <ng-container rkStatus>
           <span data-testid="ri-brun-status"
-            ><rk-chip
-              [state]="runState(r.status)"
-              [hint]="r.statusReason ?? r.status"
-            />@if (r.statusReason) {
+            ><rk-chip [state]="runState(r.status)" [hint]="r.statusReason ?? r.status" />
+            @if (r.statusReason) {
               <span class="sub"> — {{ r.statusReason }}</span>
-            }</span
-          >
+            }
+          </span>
           <span data-testid="ri-brun-exit"><rk-chip [state]="exitState(r)" /></span>
         </ng-container>
         <ng-container rkActions>
@@ -270,9 +268,9 @@ const PAGE = 50;
         </ng-container>
         <p rkLede class="lede">
           Did this run pass, where did it fail and what did it cost? Read only. Exit criteria: all
-          required precedents in the top five for at least {{ bar }} % of cases (a plan default),
-          no automatic merge, no restricted disclosure and f01. Case material is sealed — shown
-          only to intel.admin.
+          required precedents in the top five for at least {{ bar }} % of cases (a plan default), no
+          automatic merge, no restricted disclosure and f01. Case material is sealed — shown only to
+          intel.admin.
         </p>
 
         <ng-container rkNotice>
@@ -297,11 +295,14 @@ const PAGE = 50;
               [flush]="!!metrics()"
             >
               @if (metrics(); as rows) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Run metrics table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Run metrics table"
+                >
                   <table class="rk-table" data-testid="ri-brun-metrics">
-                    <caption class="sr-only">
-                      Run metrics
-                    </caption>
+                    <caption class="sr-only"> Run metrics </caption>
                     <thead>
                       <tr>
                         <th scope="col">Measure</th>
@@ -338,11 +339,11 @@ const PAGE = 50;
                   @for (v of byVariant(); track v.variant) {
                     <li>
                       <span>{{ variantWords(v.variant) }}:</span>
-                      <span class="track" aria-hidden="true"
-                        >@if (v.pct !== null) {
+                      <span class="track" aria-hidden="true">
+                        @if (v.pct !== null) {
                           <span class="fill" [style.width.%]="v.pct"></span>
-                        }</span
-                      >
+                        }
+                      </span>
                       <span class="val">{{ v.text }}</span>
                     </li>
                   }
@@ -401,18 +402,23 @@ const PAGE = 50;
               <rk-state
                 [panel]="results()"
                 [compact]="true"
-                [title]="results().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                [title]="
+                  results().status === 'notFound' ? 'Hidden from you or does not exist' : null
+                "
                 emptyText="No scored case matches."
                 (retry)="loadResults()"
               />
             }
             @if (results().data; as p) {
               @if (rows().length) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Scored cases table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Scored cases table"
+                >
                   <table class="rk-table" data-testid="ri-brun-results">
-                    <caption class="sr-only">
-                      Scored cases
-                    </caption>
+                    <caption class="sr-only"> Scored cases </caption>
                     <thead>
                       <tr>
                         <th scope="col">Case</th>
@@ -433,8 +439,12 @@ const PAGE = 50;
                     <tbody>
                       @for (x of rows(); track x.id) {
                         <tr [attr.data-testid]="'ri-brun-case-' + x.id">
-                          <th scope="row"><code>{{ x.caseKey }}</code></th>
-                          <td><code>{{ x.familyKey }}</code></td>
+                          <th scope="row"
+                            ><code>{{ x.caseKey }}</code></th
+                          >
+                          <td
+                            ><code>{{ x.familyKey }}</code></td
+                          >
                           <td>
                             {{ variantWords(x.variant) }}
                             @if (x.heldOut) {
@@ -466,14 +476,18 @@ const PAGE = 50;
                           <td class="num" [class.tone-bad]="x.automaticMerges > 0">
                             {{ x.automaticMerges }}
                           </td>
-                          <td><rk-chip [state]="correct(x.executedRevisionCorrect)" size="sm" /></td>
+                          <td
+                            ><rk-chip [state]="correct(x.executedRevisionCorrect)" size="sm"
+                          /></td>
                           <td>
                             {{ x.action ?? '—' }}
                             <div><rk-chip [state]="correct(x.actionCorrect)" size="sm" /></div>
                           </td>
                           <td class="num">{{ num(x.tokensUsed) }}</td>
                           <td>
-                            @if (isAdmin() && (x.question || x.detail || x.failures || x.expectation)) {
+                            @if (
+                              isAdmin() && (x.question || x.detail || x.failures || x.expectation)
+                            ) {
                               <details class="sealed" [attr.data-testid]="'ri-brun-detail-' + x.id">
                                 <summary>Sealed details</summary>
                                 @if (x.question) {
@@ -535,7 +549,9 @@ const PAGE = 50;
                   >
                     Previous
                   </button>
-                  <span>Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} cases</span>
+                  <span
+                    >Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} cases</span
+                  >
                   <button
                     type="button"
                     class="btn btn-sm"
@@ -595,7 +611,10 @@ export class RiBenchmarkRunPageComponent implements OnInit {
     Object.entries(this.run()?.metrics?.topFiveByVariant ?? {}).map(([variant, r]) => ({
       variant,
       text: ratioText(r),
-      pct: r && r.denominator ? Math.min(100, ((r.rate ?? r.numerator / r.denominator) || 0) * 100) : null,
+      pct:
+        r && r.denominator
+          ? Math.min(100, ((r.rate ?? r.numerator / r.denominator) || 0) * 100)
+          : null,
     })),
   );
 
@@ -675,9 +694,10 @@ export class RiBenchmarkRunPageComponent implements OnInit {
           has && m!.casesWithRequired != null
             ? `${m!.allRequiredTopFive ?? 0}/${m!.casesWithRequired}`
             : null,
-        caption: has ? `${rateText(m!.topFiveRate)} · bar ${this.bar} % (plan default)` : 'no metrics yet',
-        tone:
-          has && m!.topFiveRate != null && m!.topFiveRate * 100 < this.bar ? 'warn' : undefined,
+        caption: has
+          ? `${rateText(m!.topFiveRate)} · bar ${this.bar} % (plan default)`
+          : 'no metrics yet',
+        tone: has && m!.topFiveRate != null && m!.topFiveRate * 100 < this.bar ? 'warn' : undefined,
       },
       {
         label: 'Held-out top five',
@@ -730,9 +750,11 @@ export class RiBenchmarkRunPageComponent implements OnInit {
     const m = r.metrics;
     const out: RiHint[] = [];
     if (r.status === 'Running')
-      out.push({ tone: 'info', text: `Still scoring: ${ofTotal(r.casesScored, r.caseCount)} cases so far.` });
-    else if (r.exitCriteriaMet)
-      out.push({ tone: 'ok', text: 'This run met the exit criteria.' });
+      out.push({
+        tone: 'info',
+        text: `Still scoring: ${ofTotal(r.casesScored, r.caseCount)} cases so far.`,
+      });
+    else if (r.exitCriteriaMet) out.push({ tone: 'ok', text: 'This run met the exit criteria.' });
     else
       out.push({
         tone: 'warn',
@@ -798,7 +820,8 @@ export class RiBenchmarkRunPageComponent implements OnInit {
     const t = rkToneOf(tone);
     return {
       tone: t,
-      label: t === 'ok' ? 'clear' : t === 'bad' ? 'fails' : t === 'warn' ? 'below the bar' : 'recorded',
+      label:
+        t === 'ok' ? 'clear' : t === 'bad' ? 'fails' : t === 'warn' ? 'below the bar' : 'recorded',
     };
   }
 

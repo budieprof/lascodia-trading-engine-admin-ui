@@ -307,9 +307,7 @@ const PAGE = 20;
           @if (suites().data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Suites table">
               <table class="rk-table">
-                <caption class="sr-only">
-                  Decision benchmark suites
-                </caption>
+                <caption class="sr-only"> Decision benchmark suites </caption>
                 <thead>
                   <tr>
                     <th scope="col">Suite</th>
@@ -431,9 +429,10 @@ const PAGE = 20;
             @if (p.data.length) {
               <div style="padding: 10px 14px 0">
                 <p class="caption" id="ri-bench-trend-cap">
-                  Top-five rate per run (%), these {{ p.data.length }} runs{{ suite() ? ' of ' + suite() : '' }}, oldest left.
-                  Dashed line: {{ bar }} % (plan default). A run without a rate is a dashed stub,
-                  not 0.
+                  Top-five rate per run (%), these {{ p.data.length }} runs{{
+                    suite() ? ' of ' + suite() : ''
+                  }}, oldest left. Dashed line: {{ bar }} % (plan default). A run without a rate is
+                  a dashed stub, not 0.
                 </p>
                 <div
                   class="trend"
@@ -460,11 +459,14 @@ const PAGE = 20;
                   }
                 </div>
               </div>
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Benchmark runs table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Benchmark runs table"
+              >
                 <table class="rk-table" data-testid="ri-bench-runs">
-                  <caption class="sr-only">
-                    Benchmark runs, newest first
-                  </caption>
+                  <caption class="sr-only"> Benchmark runs, newest first </caption>
                   <thead>
                     <tr>
                       <th scope="col">Run</th>
@@ -660,7 +662,8 @@ const PAGE = 20;
         } @else {
           <rk-section title="Start a run (optional)">
             <p class="needs" data-testid="ri-bench-start-needs">
-              Runs come on their own schedule. Starting one by hand is an optional override that needs
+              Runs come on their own schedule. Starting one by hand is an optional override that
+              needs
               <code>intel.admin</code>.
             </p>
           </rk-section>
@@ -716,7 +719,12 @@ const PAGE = 20;
             />
           }
           @if (evals().data?.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent eval cases table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Agent eval cases table"
+            >
               <table class="rk-table" data-testid="ri-bench-evals">
                 <caption class="sr-only">
                   Agent eval cases ({{ evalRows().length }} of {{ evals().data!.length }} shown)
@@ -733,7 +741,9 @@ const PAGE = 20;
                 <tbody>
                   @for (c of evalRows(); track c.id) {
                     <tr>
-                      <th scope="row"><code>{{ c.id }}</code></th>
+                      <th scope="row"
+                        ><code>{{ c.id }}</code></th
+                      >
                       <td class="rk-wrap">{{ c.title }}</td>
                       <td>{{ c.suite }}</td>
                       <td>
@@ -856,7 +866,9 @@ export class RiBenchmarkPageComponent implements OnInit {
 
   /** Engine gaps/ri: the suite the runs are filtered to (`?suite=`; '' = every suite). */
   readonly suite = signal('');
-  readonly suiteKeys = computed(() => [...new Set((this.suites().data ?? []).map((s) => s.suiteKey))]);
+  readonly suiteKeys = computed(() => [
+    ...new Set((this.suites().data ?? []).map((s) => s.suiteKey)),
+  ]);
   /**
    * The newest COMPLETED run of the selected suite (or of any suite), read from the engine on its own
    * (`status=Completed&itemCountPerPage=1`) — never the first completed row on the page shown.
@@ -884,12 +896,18 @@ export class RiBenchmarkPageComponent implements OnInit {
     const minimum = suites.reduce((n, s) => n + s.minimumSealedCases, 0);
     const total = this.runs().data?.pager?.totalItemCount ?? null;
     const scope = this.suite() ? `suite ${this.suite()}` : 'any suite';
-    const of = l ? `run #${l.id} · ${scope}` : this.latest().data ? `no completed run · ${scope}` : 'not read';
+    const of = l
+      ? `run #${l.id} · ${scope}`
+      : this.latest().data
+        ? `no completed run · ${scope}`
+        : 'not read';
     return [
       {
         label: 'Latest top five',
         value:
-          m && m.casesWithRequired != null ? `${m.allRequiredTopFive ?? 0}/${m.casesWithRequired}` : null,
+          m && m.casesWithRequired != null
+            ? `${m.allRequiredTopFive ?? 0}/${m.casesWithRequired}`
+            : null,
         caption: m ? `${rateText(m.topFiveRate)} · ${of}` : of,
         tone: m?.topFiveRate != null && m.topFiveRate * 100 < this.bar ? 'warn' : undefined,
         testId: 'ri-bench-kpi-topfive',
@@ -1007,7 +1025,11 @@ export class RiBenchmarkPageComponent implements OnInit {
 
   loadRuns(quiet = false): void {
     this.read(
-      this.api.benchmarkRuns({ suite: this.suite() || null, currentPage: this.page(), itemCountPerPage: PAGE }),
+      this.api.benchmarkRuns({
+        suite: this.suite() || null,
+        currentPage: this.page(),
+        itemCountPerPage: PAGE,
+      }),
       this.runs,
       'The benchmark runs could not be read.',
       quiet,
@@ -1017,7 +1039,12 @@ export class RiBenchmarkPageComponent implements OnInit {
 
   loadLatest(quiet = false): void {
     this.read(
-      this.api.benchmarkRuns({ suite: this.suite() || null, status: 'Completed', currentPage: 1, itemCountPerPage: 1 }),
+      this.api.benchmarkRuns({
+        suite: this.suite() || null,
+        status: 'Completed',
+        currentPage: 1,
+        itemCountPerPage: 1,
+      }),
       this.latest,
       'The latest completed run could not be read.',
       quiet,

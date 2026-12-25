@@ -44,11 +44,16 @@ class FakeEngine {
     const data = ops.map((op) => {
       const row = this.rows.get(op.clientId);
       if (op.op === 'delete') {
-        if (row && op.baseUpdatedAt && op.baseUpdatedAt !== row.updatedAt) return { clientId: op.clientId, code: '-409', drawing: row };
+        if (row && op.baseUpdatedAt && op.baseUpdatedAt !== row.updatedAt)
+          return { clientId: op.clientId, code: '-409', drawing: row };
         this.rows.delete(op.clientId);
         return { clientId: op.clientId, code: '00', drawing: null };
       }
-      if (row && op.baseUpdatedAt !== row.updatedAt && !(op.baseUpdatedAt === null && row.createdAt === op.drawing!.createdAt)) {
+      if (
+        row &&
+        op.baseUpdatedAt !== row.updatedAt &&
+        !(op.baseUpdatedAt === null && row.createdAt === op.drawing!.createdAt)
+      ) {
         return { clientId: op.clientId, code: '-409', drawing: row };
       }
       if (!row && op.baseUpdatedAt) return { clientId: op.clientId, code: '-409', drawing: null };
@@ -148,7 +153,9 @@ describe('visibility on intervals', () => {
     const v = visibilityFromList(undefined, RES);
     v.minutes = { on: true, from: 5, to: 15 };
     const list = visibilityToList(v, RES)!;
-    expect(RES.filter((r) => ['1', '5', '15', '30'].includes(r) && isShownOn({ visibleOn: list }, r))).toEqual(['5', '15']);
+    expect(
+      RES.filter((r) => ['1', '5', '15', '30'].includes(r) && isShownOn({ visibleOn: list }, r)),
+    ).toEqual(['5', '15']);
     expect(visibilityFromList(list, RES).minutes).toEqual({ on: true, from: 5, to: 15 });
   });
   it('stores unit ranges, so a typed interval inside a range shows too (DR-I2)', () => {
@@ -188,10 +195,13 @@ describe('z order', () => {
     { id: 'c', z: 2 },
   ] as Drawing[];
   it('sorts by z with creation order as tie-break', () => {
-    expect(byZ([{ id: 'x' }, { id: 'y', z: -1 }, { id: 'z' }] as Drawing[]).map((d) => d.id)).toEqual(['y', 'x', 'z']);
+    expect(
+      byZ([{ id: 'x' }, { id: 'y', z: -1 }, { id: 'z' }] as Drawing[]).map((d) => d.id),
+    ).toEqual(['y', 'x', 'z']);
   });
   it('front / back / forward / backward', () => {
-    const order = (m: Map<string, number>) => [...m.entries()].sort((x, y) => x[1] - y[1]).map((e) => e[0]);
+    const order = (m: Map<string, number>) =>
+      [...m.entries()].sort((x, y) => x[1] - y[1]).map((e) => e[0]);
     expect(order(reorder(ds, 'a', 'front'))).toEqual(['b', 'c', 'a']);
     expect(order(reorder(ds, 'c', 'back'))).toEqual(['c', 'a', 'b']);
     expect(order(reorder(ds, 'a', 'forward'))).toEqual(['b', 'a', 'c']);
@@ -211,7 +221,9 @@ describe('DrawingStore infrastructure', () => {
 
   it('clone copies style/options, unlocks, and goes on top; one undo removes it', () => {
     const { store } = makeStore();
-    const a = store.add('trend-line', [P(1, 1), P(2, 2)], styleFor('trend-line'), undefined, { options: { extendRight: true } });
+    const a = store.add('trend-line', [P(1, 1), P(2, 2)], styleFor('trend-line'), undefined, {
+      options: { extendRight: true },
+    });
     store.toggleLock(a.id);
     const c = store.clone(a.id)!;
     expect(c.id).not.toBe(a.id);
@@ -266,9 +278,15 @@ describe('DrawingStore infrastructure', () => {
   it('options / hidden / visibleOn / z round-trip through the engine', () => {
     vi.useFakeTimers();
     const { store, engine } = makeStore();
-    const a = store.add('fib-retracement', [P(1, 1), P(2, 2)], styleFor('fib-retracement'), undefined, {
-      options: { levels: [{ value: 0.5, color: '#fff', visible: true }] },
-    });
+    const a = store.add(
+      'fib-retracement',
+      [P(1, 1), P(2, 2)],
+      styleFor('fib-retracement'),
+      undefined,
+      {
+        options: { levels: [{ value: 0.5, color: '#fff', visible: true }] },
+      },
+    );
     store.update(a.id, { hidden: true, visibleOn: ['hours:1-4'] });
     vi.advanceTimersByTime(2000);
     const op = engine.sent.at(-1)!;
@@ -277,7 +295,9 @@ describe('DrawingStore infrastructure', () => {
     expect(op.drawing!.visibleOn).toBe('hours:1-4');
     expect(op.drawing!.resolution).toBe('60'); // the timeframe it was made on
     expect(typeof op.drawing!.zIndex).toBe('number');
-    expect(JSON.parse(op.drawing!.optionsJson)).toEqual({ levels: [{ value: 0.5, color: '#fff', visible: true }] });
+    expect(JSON.parse(op.drawing!.optionsJson)).toEqual({
+      levels: [{ value: 0.5, color: '#fff', visible: true }],
+    });
 
     // …and back in through a load on a fresh browser.
     const { store: s2 } = makeStore(engine);
@@ -422,7 +442,9 @@ describe('multi-selection (DR-I10)', () => {
     expect(store.visible().every((d) => d.locked && !d.hidden)).toBe(true);
     store.setMany([a.id], { locked: false });
     store.beginGesture(a.id);
-    store.moveMany([a.id, b.id], (d) => d.points.map((p) => ({ time: p.time + 10, price: p.price })));
+    store.moveMany([a.id, b.id], (d) =>
+      d.points.map((p) => ({ time: p.time + 10, price: p.price })),
+    );
     store.endGesture();
     const byId = new Map(store.visible().map((d) => [d.id, d]));
     expect(byId.get(a.id)!.points[0].time).toBe(11); // moved
@@ -484,7 +506,10 @@ describe('engine sync (DR-02 / DR-I3)', () => {
     vi.advanceTimersByTime(2000);
     // Another machine moves it.
     const row = engine.rows.get(a.id)!;
-    engine.rows.set(a.id, { ...row, ...engine.dto(a.id, { ...upsertOf(row), pointsJson: JSON.stringify([P(7, 7), P(6, 6)]) }) });
+    engine.rows.set(a.id, {
+      ...row,
+      ...engine.dto(a.id, { ...upsertOf(row), pointsJson: JSON.stringify([P(7, 7), P(6, 6)]) }),
+    });
     store.update(a.id, { points: [P(3, 3), P(4, 4)] });
     vi.advanceTimersByTime(2000);
     expect(store.symbolDrawings()[0].points).toEqual([P(7, 7), P(6, 6)]);
@@ -498,11 +523,22 @@ describe('engine sync (DR-02 / DR-I3)', () => {
     pushes.next({ symbols: ['EURUSD'], origin: store.origin });
     vi.advanceTimersByTime(500);
     expect(listed).not.toHaveBeenCalled();
-    engine.rows.set('x1', engine.dto('x1', {
-      symbol: 'EURUSD', resolution: '15', kind: 'horizontal-line', pointsJson: JSON.stringify([P(1, 1.2)]),
-      styleJson: JSON.stringify(styleFor('horizontal-line')), locked: false, optionsJson: '{}', hidden: false,
-      visibleOn: '', zIndex: 1, createdAt: new Date(5).toISOString(),
-    }));
+    engine.rows.set(
+      'x1',
+      engine.dto('x1', {
+        symbol: 'EURUSD',
+        resolution: '15',
+        kind: 'horizontal-line',
+        pointsJson: JSON.stringify([P(1, 1.2)]),
+        styleJson: JSON.stringify(styleFor('horizontal-line')),
+        locked: false,
+        optionsJson: '{}',
+        hidden: false,
+        visibleOn: '',
+        zIndex: 1,
+        createdAt: new Date(5).toISOString(),
+      }),
+    );
     pushes.next({ symbols: ['EURUSD'], origin: 'tab-other' });
     vi.advanceTimersByTime(500);
     expect(listed).toHaveBeenCalledWith('EURUSD');
@@ -533,7 +569,10 @@ describe('nudge step', () => {
 describe('templates', () => {
   it('saves, lists, overwrites by name, removes, and keeps a default', () => {
     const mem = new Map<string, string>();
-    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    const storage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+    };
     const t = new DrawingTemplates(storage);
     t.save('trend-line', { name: 'Red', style: { color: '#F23645' } });
     t.save('trend-line', { name: 'Blue', style: { color: '#2962FF' } });
@@ -551,7 +590,10 @@ describe('templates', () => {
 
   it('a template overrides the tool defaults in styleFor', () => {
     expect(styleFor('trend-line')).toMatchObject({ color: '#2962FF', width: 2 });
-    expect(styleFor('trend-line', { color: '#F23645', width: 4 })).toMatchObject({ color: '#F23645', width: 4 });
+    expect(styleFor('trend-line', { color: '#F23645', width: 4 })).toMatchObject({
+      color: '#F23645',
+      width: 4,
+    });
   });
 });
 
@@ -592,7 +634,9 @@ describe('US07 drawings keyed by instrument (futures by continuous root)', () =>
     expect(store.symbolDrawings().map((d) => d.id)).toEqual([a.id]);
     expect(store.forSymbol('ES1!U').map((d) => d.id)).toEqual([a.id]);
     store.setScope('eurusd', '60');
-    expect(store.add('trend-line', [P(1, 1), P(2, 2)], styleFor('trend-line')).symbol).toBe('EURUSD');
+    expect(store.add('trend-line', [P(1, 1), P(2, 2)], styleFor('trend-line')).symbol).toBe(
+      'EURUSD',
+    );
   });
 
   it('migrates drawings cached under a contract symbol: a new drawing under the key, the old one deleted', () => {

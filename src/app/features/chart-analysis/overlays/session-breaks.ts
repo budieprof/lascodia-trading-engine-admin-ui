@@ -53,7 +53,8 @@ export class SessionBreaksRenderer implements ISeriesPrimitive<Time> {
 
   /** The bars that open a day (plotted indexes); empty: no lines. The same breaks again change nothing. */
   setBreaks(indexes: readonly number[]): void {
-    if (indexes.length === this.indexes.length && indexes.every((v, i) => v === this.indexes[i])) return;
+    if (indexes.length === this.indexes.length && indexes.every((v, i) => v === this.indexes[i]))
+      return;
     this.indexes = [...indexes];
     this.requestUpdate?.();
   }

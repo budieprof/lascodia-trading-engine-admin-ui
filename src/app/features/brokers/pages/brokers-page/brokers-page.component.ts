@@ -406,82 +406,84 @@ import {
             </div>
           </section>
         } @else {
-        <section class="brokers-section">
-          <header class="section-head">
-            <h3>EA instances</h3>
-            <span class="count-chip">{{ eaInstances().length }}</span>
-            <span class="muted head-note">sorted by account, then instance</span>
-          </header>
-          @if (eaInstances().length > 0) {
-            <div class="table-scroll">
-              <table class="grid-table">
-                <thead>
-                  <tr>
-                    <th>Instance</th>
-                    <th>Account</th>
-                    <th>Status</th>
-                    <th>Owned symbols</th>
-                    <th>Registered</th>
-                    <th>Last heartbeat</th>
-                    <th class="num" title="Heartbeat age">HB age</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (ea of sortedEaInstances(); track ea.instanceId) {
+          <section class="brokers-section">
+            <header class="section-head">
+              <h3>EA instances</h3>
+              <span class="count-chip">{{ eaInstances().length }}</span>
+              <span class="muted head-note">sorted by account, then instance</span>
+            </header>
+            @if (eaInstances().length > 0) {
+              <div class="table-scroll">
+                <table class="grid-table">
+                  <thead>
                     <tr>
-                      <td class="mono ea-instance" [title]="ea.instanceId">
-                        {{ shortInstanceId(ea.instanceId) }}
-                      </td>
-                      <td class="mono">{{ ea.tradingAccountId }}</td>
-                      <td>
-                        <span
-                          class="status-pill"
-                          [class.active]="statusOf(ea) === 'Active'"
-                          [class.idle]="statusOf(ea) === 'ShuttingDown'"
-                          [class.down]="statusOf(ea) === 'Disconnected'"
-                        >
-                          {{ statusLabel(statusOf(ea)) }}
-                        </span>
-                      </td>
-                      <td>
-                        @if (eaSymbols(ea).length > 0) {
-                          <div class="symbol-chips">
-                            @for (s of eaSymbols(ea); track s) {
-                              <span class="symbol-chip small">{{ s }}</span>
-                            }
-                          </div>
-                        } @else {
-                          <span class="muted">—</span>
-                        }
-                      </td>
-                      <td class="muted nowrap">{{ ea.registeredAt | date: 'MMM d, HH:mm' }}</td>
-                      <td class="muted nowrap">
-                        {{ ea.lastHeartbeat ? (ea.lastHeartbeat | date: 'MMM d, HH:mm:ss') : '—' }}
-                      </td>
-                      <td
-                        class="num mono nowrap"
-                        [class.loss]="
-                          statusOf(ea) !== 'Deregistered' &&
-                          heartbeatAgeSec(ea) !== null &&
-                          heartbeatAgeSec(ea)! > 120
-                        "
-                      >
-                        {{ heartbeatAgeSec(ea) === null ? '—' : formatAge(heartbeatAgeSec(ea)!) }}
-                      </td>
+                      <th>Instance</th>
+                      <th>Account</th>
+                      <th>Status</th>
+                      <th>Owned symbols</th>
+                      <th>Registered</th>
+                      <th>Last heartbeat</th>
+                      <th class="num" title="Heartbeat age">HB age</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <div class="empty-state">
-              <span class="muted">No EA instances registered.</span>
-              <span class="empty-hint">
-                Once an EA registers via <code>POST /ea/register</code>, it appears here.
-              </span>
-            </div>
-          }
-        </section>
+                  </thead>
+                  <tbody>
+                    @for (ea of sortedEaInstances(); track ea.instanceId) {
+                      <tr>
+                        <td class="mono ea-instance" [title]="ea.instanceId">
+                          {{ shortInstanceId(ea.instanceId) }}
+                        </td>
+                        <td class="mono">{{ ea.tradingAccountId }}</td>
+                        <td>
+                          <span
+                            class="status-pill"
+                            [class.active]="statusOf(ea) === 'Active'"
+                            [class.idle]="statusOf(ea) === 'ShuttingDown'"
+                            [class.down]="statusOf(ea) === 'Disconnected'"
+                          >
+                            {{ statusLabel(statusOf(ea)) }}
+                          </span>
+                        </td>
+                        <td>
+                          @if (eaSymbols(ea).length > 0) {
+                            <div class="symbol-chips">
+                              @for (s of eaSymbols(ea); track s) {
+                                <span class="symbol-chip small">{{ s }}</span>
+                              }
+                            </div>
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                        <td class="muted nowrap">{{ ea.registeredAt | date: 'MMM d, HH:mm' }}</td>
+                        <td class="muted nowrap">
+                          {{
+                            ea.lastHeartbeat ? (ea.lastHeartbeat | date: 'MMM d, HH:mm:ss') : '—'
+                          }}
+                        </td>
+                        <td
+                          class="num mono nowrap"
+                          [class.loss]="
+                            statusOf(ea) !== 'Deregistered' &&
+                            heartbeatAgeSec(ea) !== null &&
+                            heartbeatAgeSec(ea)! > 120
+                          "
+                        >
+                          {{ heartbeatAgeSec(ea) === null ? '—' : formatAge(heartbeatAgeSec(ea)!) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="empty-state">
+                <span class="muted">No EA instances registered.</span>
+                <span class="empty-hint">
+                  Once an EA registers via <code>POST /ea/register</code>, it appears here.
+                </span>
+              </div>
+            }
+          </section>
         }
       }
     </div>
@@ -609,9 +611,7 @@ export class BrokersPageComponent implements OnInit, OnDestroy {
       accounts: this.accountsService
         .list({ currentPage: 1, itemCountPerPage: 200 })
         .pipe(catchError(() => of(null))),
-      eas: this.canSeeEas()
-        ? this.eaAdmin.listFleet().pipe(catchError(() => of(null)))
-        : of(null),
+      eas: this.canSeeEas() ? this.eaAdmin.listFleet().pipe(catchError(() => of(null))) : of(null),
     })
       .pipe(takeUntil(this.destroy$))
       .subscribe(({ accounts, eas }) => {

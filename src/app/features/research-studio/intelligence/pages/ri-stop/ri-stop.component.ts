@@ -153,7 +153,11 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
       <rk-page-shell
         [eyebrow]="'Stop #' + id()"
         [title]="'Stop #' + id()"
-        [trail]="[{ label: 'Research Intelligence', route: intel }, { kind: 'Stops', label: 'All stops', route: [intel, 'stops'] }, { kind: 'Stop', label: '#' + id() }]"
+        [trail]="[
+          { label: 'Research Intelligence', route: intel },
+          { kind: 'Stops', label: 'All stops', route: [intel, 'stops'] },
+          { kind: 'Stop', label: '#' + id() },
+        ]"
       >
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
@@ -177,7 +181,9 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
         [facts]="facts()"
         [factColumns]="4"
         [asOf]="readAt()"
-        [source]="'engine stop record · recorded by ' + d.recordedBy + ' · stopped ' + stamp(s.stoppedAtUtc)"
+        [source]="
+          'engine stop record · recorded by ' + d.recordedBy + ' · stopped ' + stamp(s.stoppedAtUtc)
+        "
         [rail]="true"
         railLabel="Related records and what this means"
         testId="ri-stop-summary"
@@ -187,7 +193,10 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
             ><rk-chip [state]="chip('stop', s.status)" [hint]="'Status: ' + s.status"
           /></span>
           <rk-chip [state]="chip('stopAction', s.action)" />
-          <rk-chip [tone]="chip('conclusion', s.conclusion).tone" [label]="'Conclusion: ' + c.scientific" />
+          <rk-chip
+            [tone]="chip('conclusion', s.conclusion).tone"
+            [label]="'Conclusion: ' + c.scientific"
+          />
           @if (c.operational) {
             <rk-chip tone="neutral" [label]="'Stopped: ' + c.operational" />
           }
@@ -197,7 +206,8 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
         </ng-container>
         <p rkLede class="lede">
           @if (c.notAssessed) {
-            The work stopped before the evidence was judged — <strong>this is not a rejection</strong>.
+            The work stopped before the evidence was judged —
+            <strong>this is not a rejection</strong>.
           } @else {
             The evidence decided this stop.
           }
@@ -211,7 +221,9 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
           <rk-section title="Scientific conclusion" testId="ri-stop-scientific">
             <p class="big">{{ c.scientific }}</p>
             @if (c.narrowest) {
-              <p class="m0" data-testid="ri-stop-narrowest">Narrowest conclusion: {{ c.narrowest }}</p>
+              <p class="m0" data-testid="ri-stop-narrowest"
+                >Narrowest conclusion: {{ c.narrowest }}</p
+              >
             } @else {
               <p class="m0 muted">
                 Not assessed: the work stopped before the evidence was judged. This is not a
@@ -293,7 +305,12 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
 
         <div class="pair">
           <rk-section title="Scope">
-            <app-ri-doc-facts [doc]="d.scope" [columns]="2" emptyText="No scope recorded." rawLabel="As recorded (scope)" />
+            <app-ri-doc-facts
+              [doc]="d.scope"
+              [columns]="2"
+              emptyText="No scope recorded."
+              rawLabel="As recorded (scope)"
+            />
           </rk-section>
           <rk-section title="What remains open">
             <app-ri-doc-facts
@@ -342,7 +359,11 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
           title="Facts the stop rests on"
           hint="The evidence whose digest is the stop's evidence version."
         >
-          <app-ri-doc-facts [doc]="d.facts" emptyText="No facts recorded." rawLabel="As recorded (facts)" />
+          <app-ri-doc-facts
+            [doc]="d.facts"
+            emptyText="No facts recorded."
+            rawLabel="As recorded (facts)"
+          />
         </rk-section>
 
         <rk-section
@@ -360,9 +381,7 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
               aria-label="Events evaluated against this stop"
             >
               <table class="rk-table" data-testid="ri-stop-events">
-                <caption class="sr-only">
-                  Every event evaluated against this stop
-                </caption>
+                <caption class="sr-only"> Every event evaluated against this stop </caption>
                 <thead>
                   <tr>
                     <th scope="col">Event</th>
@@ -487,8 +506,8 @@ export class RiStopPageComponent implements OnInit {
     return d ? conclusionView(d.summary) : null;
   });
 
-  readonly situationLabel = computed(() =>
-    riState('situation', this.state().data?.summary.situation).label,
+  readonly situationLabel = computed(
+    () => riState('situation', this.state().data?.summary.situation).label,
   );
 
   readonly title = computed(() => {

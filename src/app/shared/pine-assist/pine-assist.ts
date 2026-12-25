@@ -71,7 +71,12 @@ export interface PineEditorAdapter {
   setSource(source: string): void;
   /** The editor is open / the page can show it. Commands open it when this exists. */
   ensureVisible?(): void;
-  compile(): Promise<{ ok: boolean; diagnostics: PineDiagnostic[]; title?: string | null; kind?: string | null }>;
+  compile(): Promise<{
+    ok: boolean;
+    diagnostics: PineDiagnostic[];
+    title?: string | null;
+    kind?: string | null;
+  }>;
   /** Run the current source on the page's bars (chart: update/add on chart; edit page: preview). */
   run(): Promise<PineRunSummary | { error: string }>;
   /** The last run's results, or null when nothing has run. */
@@ -111,10 +116,20 @@ export function applyExactEdit(
     count++;
     at = source.indexOf(find, at + find.length);
   }
-  if (count === 0) return { ok: false, error: '`find` was not found. Read the lines first with pine.read; it must match exactly (spaces and quotes included).' };
+  if (count === 0)
+    return {
+      ok: false,
+      error:
+        '`find` was not found. Read the lines first with pine.read; it must match exactly (spaces and quotes included).',
+    };
   if (count > 1 && !all)
-    return { ok: false, error: `\`find\` matches ${count} places. Include a neighbouring line to make it unique, or pass all:true.` };
-  const next = all ? source.split(find).join(replace) : source.slice(0, first) + replace + source.slice(first + find.length);
+    return {
+      ok: false,
+      error: `\`find\` matches ${count} places. Include a neighbouring line to make it unique, or pass all:true.`,
+    };
+  const next = all
+    ? source.split(find).join(replace)
+    : source.slice(0, first) + replace + source.slice(first + find.length);
   return { ok: true, source: next, count, firstLine: source.slice(0, first).split('\n').length };
 }
 
@@ -125,8 +140,16 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
       id: 'pine.read',
       description: `Read the Pine script open in the ${'editor'} (numbered lines, unsaved edits included). Page long scripts with fromLine/lines.`,
       params: [
-        { name: 'fromLine', type: 'number', description: 'First line to return (1-based). Default 1.' },
-        { name: 'lines', type: 'number', description: `How many lines (max ${MAX_READ_LINES}). Default 200.` },
+        {
+          name: 'fromLine',
+          type: 'number',
+          description: 'First line to return (1-based). Default 1.',
+        },
+        {
+          name: 'lines',
+          type: 'number',
+          description: `How many lines (max ${MAX_READ_LINES}). Default 200.`,
+        },
       ],
       run: (args) => {
         a.ensureVisible?.();
@@ -138,7 +161,13 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
         return {
           ok: true,
           message: `Read lines ${from}–${to} of ${all.length} from ${where()}.`,
-          data: { totalLines: all.length, fromLine: from, toLine: to, more: to < all.length, text: numbered(slice, from) },
+          data: {
+            totalLines: all.length,
+            fromLine: from,
+            toLine: to,
+            more: to < all.length,
+            text: numbered(slice, from),
+          },
         };
       },
     },
@@ -147,25 +176,59 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
       description:
         'Patch the open Pine script: replace an exact piece of text (must match once unless all:true). Use several calls for several edits; read first.',
       params: [
-        { name: 'find', type: 'string', description: 'Exact text to replace, copied from pine.read (without line numbers).', required: true },
-        { name: 'replace', type: 'string', description: 'Replacement text (may be empty to delete).', required: true },
+        {
+          name: 'find',
+          type: 'string',
+          description: 'Exact text to replace, copied from pine.read (without line numbers).',
+          required: true,
+        },
+        {
+          name: 'replace',
+          type: 'string',
+          description: 'Replacement text (may be empty to delete).',
+          required: true,
+        },
         { name: 'all', type: 'boolean', description: 'Replace every occurrence. Default false.' },
       ],
       run: (args) => {
         a.ensureVisible?.();
-        const r = applyExactEdit(a.getSource(), String(args['find'] ?? ''), String(args['replace'] ?? ''), args['all'] === true);
+        const r = applyExactEdit(
+          a.getSource(),
+          String(args['find'] ?? ''),
+          String(args['replace'] ?? ''),
+          args['all'] === true,
+        );
         if (!r.ok) return { ok: false, message: r.error };
         a.setSource(r.source);
-        return { ok: true, message: `Edited ${r.count} place${r.count > 1 ? 's' : ''} (first at line ${r.firstLine}) in ${where()}. Not saved yet.` };
+        return {
+          ok: true,
+          message: `Edited ${r.count} place${r.count > 1 ? 's' : ''} (first at line ${r.firstLine}) in ${where()}. Not saved yet.`,
+        };
       },
     },
     {
       id: 'pine.replaceLines',
-      description: 'Replace a range of lines in the open Pine script (inclusive). toLine = fromLine - 1 inserts before fromLine.',
+      description:
+        'Replace a range of lines in the open Pine script (inclusive). toLine = fromLine - 1 inserts before fromLine.',
       params: [
-        { name: 'fromLine', type: 'number', description: 'First line to replace (1-based).', required: true },
-        { name: 'toLine', type: 'number', description: 'Last line to replace (inclusive).', required: true },
-        { name: 'text', type: 'string', description: 'New text for those lines (newline-separated).', required: true },
+        {
+          name: 'fromLine',
+          type: 'number',
+          description: 'First line to replace (1-based).',
+          required: true,
+        },
+        {
+          name: 'toLine',
+          type: 'number',
+          description: 'Last line to replace (inclusive).',
+          required: true,
+        },
+        {
+          name: 'text',
+          type: 'string',
+          description: 'New text for those lines (newline-separated).',
+          required: true,
+        },
       ],
       run: (args) => {
         a.ensureVisible?.();
@@ -173,7 +236,10 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
         const from = Math.floor(Number(args['fromLine']));
         const to = Math.floor(Number(args['toLine']));
         if (!(from >= 1 && from <= lines.length + 1 && to >= from - 1 && to <= lines.length))
-          return { ok: false, message: `Line range ${from}–${to} is outside the script (1–${lines.length}).` };
+          return {
+            ok: false,
+            message: `Line range ${from}–${to} is outside the script (1–${lines.length}).`,
+          };
         const text = String(args['text'] ?? '');
         lines.splice(from - 1, to - from + 1, ...text.split('\n'));
         a.setSource(lines.join('\n'));
@@ -183,24 +249,46 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
     {
       id: 'pine.setSource',
       description: `Replace the whole open Pine script with new text (up to ${MAX_SET_CHARS} chars). For longer scripts write a buffer and use pine.fromBuffer.`,
-      params: [{ name: 'source', type: 'string', description: 'The complete new Pine v6 script.', required: true }],
+      params: [
+        {
+          name: 'source',
+          type: 'string',
+          description: 'The complete new Pine v6 script.',
+          required: true,
+        },
+      ],
       run: (args) => {
         const src = String(args['source'] ?? '');
         if (!src.trim()) return { ok: false, message: 'The new source is empty.' };
-        if (src.length > MAX_SET_CHARS) return { ok: false, message: 'Too long for one command; use a buffer and pine.fromBuffer.' };
+        if (src.length > MAX_SET_CHARS)
+          return {
+            ok: false,
+            message: 'Too long for one command; use a buffer and pine.fromBuffer.',
+          };
         a.ensureVisible?.();
         a.setSource(src);
-        return { ok: true, message: `Replaced the script in ${where()} (${src.split('\n').length} lines). Not saved yet.` };
+        return {
+          ok: true,
+          message: `Replaced the script in ${where()} (${src.split('\n').length} lines). Not saved yet.`,
+        };
       },
     },
     {
       id: 'pine.toBuffer',
       description:
         'Copy the open Pine script (unsaved edits included) into one of your text buffers, so you can buffer_edit it or pass it as {"$buffer":name} to Scripting_Compile/Run, Strategy_UpdateScript or a backtest.',
-      params: [{ name: 'name', type: 'string', description: 'Buffer name (letters, digits, _ . -).', required: true }],
+      params: [
+        {
+          name: 'name',
+          type: 'string',
+          description: 'Buffer name (letters, digits, _ . -).',
+          required: true,
+        },
+      ],
       run: (args) => {
         const name = String(args['name'] ?? '');
-        if (!/^[A-Za-z0-9_.-]{1,40}$/.test(name)) return { ok: false, message: 'Buffer name must be 1-40 of A-Z a-z 0-9 _ . -' };
+        if (!/^[A-Za-z0-9_.-]{1,40}$/.test(name))
+          return { ok: false, message: 'Buffer name must be 1-40 of A-Z a-z 0-9 _ . -' };
         const text = a.getSource();
         return {
           ok: true,
@@ -214,22 +302,28 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
     const readBuffer = a.readBuffer.bind(a);
     cmds.push({
       id: 'pine.fromBuffer',
-      description: 'Replace the open Pine script with the text of one of your buffers (for long scripts you wrote or edited with buffer_* tools).',
+      description:
+        'Replace the open Pine script with the text of one of your buffers (for long scripts you wrote or edited with buffer_* tools).',
       params: [{ name: 'name', type: 'string', description: 'Buffer name.', required: true }],
       run: async (args) => {
         const name = String(args['name'] ?? '');
         const text = await readBuffer(name);
-        if (text === null) return { ok: false, message: `No buffer "${name}" in this conversation.` };
+        if (text === null)
+          return { ok: false, message: `No buffer "${name}" in this conversation.` };
         a.ensureVisible?.();
         a.setSource(text);
-        return { ok: true, message: `Loaded buffer "${name}" (${text.split('\n').length} lines) into ${where()}. Not saved yet.` };
+        return {
+          ok: true,
+          message: `Loaded buffer "${name}" (${text.split('\n').length} lines) into ${where()}. Not saved yet.`,
+        };
       },
     });
   }
   cmds.push(
     {
       id: 'pine.compile',
-      description: 'Compile the open Pine script and return every error and warning with its line and column.',
+      description:
+        'Compile the open Pine script and return every error and warning with its line and column.',
       run: async () => {
         const r = await a.compile();
         const errors = r.diagnostics.filter((d) => d.severity === 'error').length;
@@ -238,13 +332,19 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
           message: r.ok
             ? `Compiled cleanly${r.diagnostics.length ? ` with ${r.diagnostics.length} warning(s)` : ''}.`
             : `Compile failed: ${errors} error(s).`,
-          data: { ok: r.ok, title: r.title ?? null, kind: r.kind ?? null, diagnostics: r.diagnostics.slice(0, 50) },
+          data: {
+            ok: r.ok,
+            title: r.title ?? null,
+            kind: r.kind ?? null,
+            diagnostics: r.diagnostics.slice(0, 50),
+          },
         };
       },
     },
     {
       id: 'pine.run',
-      description: 'Run the open Pine script on the page\'s bars (the chart: update it on the chart; the strategy page: run the preview) and return the headline results.',
+      description:
+        "Run the open Pine script on the page's bars (the chart: update it on the chart; the strategy page: run the preview) and return the headline results.",
       run: async () => {
         const r = await a.run();
         if ('error' in r) return { ok: false, message: r.error };
@@ -256,7 +356,8 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
     const results = a.results.bind(a);
     cmds.push({
       id: 'strategy.results',
-      description: "Read the last run's strategy results: headline metrics and a page of the List of trades.",
+      description:
+        "Read the last run's strategy results: headline metrics and a page of the List of trades.",
       params: [
         { name: 'offset', type: 'number', description: 'First trade index (0-based). Default 0.' },
         { name: 'limit', type: 'number', description: 'Trades to return (max 100). Default 50.' },
@@ -270,7 +371,13 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
         return {
           ok: true,
           message: `${r.summary.title}: ${r.trades.length} trades; returned ${page.length} from #${offset + 1}.`,
-          data: { summary: r.summary, totalTrades: r.trades.length, offset, nextOffset: offset + page.length < r.trades.length ? offset + page.length : null, trades: page },
+          data: {
+            summary: r.summary,
+            totalTrades: r.trades.length,
+            offset,
+            nextOffset: offset + page.length < r.trades.length ? offset + page.length : null,
+            trades: page,
+          },
         };
       },
     });
@@ -279,11 +386,21 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
     const detail = a.tradeDetail.bind(a);
     cmds.push({
       id: 'strategy.trade',
-      description: 'Full detail of one trade: fills, exit leg, run-up/drawdown, bars held, every plotted series at the entry and exit bars, OHLC, inputs.',
-      params: [{ name: 'number', type: 'number', description: 'Trade number from the List of trades.', required: true }],
+      description:
+        'Full detail of one trade: fills, exit leg, run-up/drawdown, bars held, every plotted series at the entry and exit bars, OHLC, inputs.',
+      params: [
+        {
+          name: 'number',
+          type: 'number',
+          description: 'Trade number from the List of trades.',
+          required: true,
+        },
+      ],
       run: (args) => {
         const d = detail(Math.floor(Number(args['number'])));
-        return d ? { ok: true, message: `Trade #${args['number']} detail.`, data: d } : { ok: false, message: `No trade #${args['number']}.` };
+        return d
+          ? { ok: true, message: `Trade #${args['number']} detail.`, data: d }
+          : { ok: false, message: `No trade #${args['number']}.` };
       },
     });
   }
@@ -295,7 +412,9 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
       params: [{ name: 'number', type: 'number', description: 'Trade number.', required: true }],
       run: (args) => {
         const n = Math.floor(Number(args['number']));
-        return focus(n) ? { ok: true, message: `Showing trade #${n} on the chart.` } : { ok: false, message: `No trade #${n} on the chart.` };
+        return focus(n)
+          ? { ok: true, message: `Showing trade #${n} on the chart.` }
+          : { ok: false, message: `No trade #${n} on the chart.` };
       },
     });
   }
@@ -305,26 +424,42 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
     cmds.push(
       {
         id: 'strategy.inputs',
-        description: 'List the script inputs (id, title, kind, current value, default, options, min/max).',
+        description:
+          'List the script inputs (id, title, kind, current value, default, options, min/max).',
         run: () => ({ ok: true, message: `${inputs().length} input(s).`, data: inputs() }),
       },
       {
         id: 'strategy.setInput',
-        description: 'Change one script input (by id from strategy.inputs) and re-run. Does not edit the source.',
+        description:
+          'Change one script input (by id from strategy.inputs) and re-run. Does not edit the source.',
         params: [
           { name: 'id', type: 'string', description: 'Input id.', required: true },
-          { name: 'value', type: 'string', description: 'New value (numbers and true/false are converted).', required: true },
+          {
+            name: 'value',
+            type: 'string',
+            description: 'New value (numbers and true/false are converted).',
+            required: true,
+          },
         ],
         run: async (args) => {
           const def = inputs().find((i) => i.id === String(args['id']));
           if (!def) return { ok: false, message: `No input "${args['id']}". Use strategy.inputs.` };
           const raw = String(args['value'] ?? '');
           const value: unknown =
-            typeof def.defaultValue === 'number' ? Number(raw) : typeof def.defaultValue === 'boolean' ? raw === 'true' : raw;
-          if (typeof value === 'number' && !Number.isFinite(value)) return { ok: false, message: `"${raw}" is not a number.` };
+            typeof def.defaultValue === 'number'
+              ? Number(raw)
+              : typeof def.defaultValue === 'boolean'
+                ? raw === 'true'
+                : raw;
+          if (typeof value === 'number' && !Number.isFinite(value))
+            return { ok: false, message: `"${raw}" is not a number.` };
           const r = await setInput(def.id, value);
           if ('error' in r) return { ok: false, message: r.error };
-          return { ok: true, message: `Set ${def.title} = ${String(value)} and re-ran: ${r.tradeCount} trade(s).`, data: r };
+          return {
+            ok: true,
+            message: `Set ${def.title} = ${String(value)} and re-ran: ${r.tradeCount} trade(s).`,
+            data: r,
+          };
         },
       },
     );
@@ -333,8 +468,16 @@ export function pineAssistCommands(a: PineEditorAdapter): UiCommand[] {
     const save = a.save.bind(a);
     cmds.push({
       id: 'strategy.save',
-      description: 'Save the edited script to the engine strategy (restarts its live session; never closes positions). The operator must confirm.',
-      params: [{ name: 'reason', type: 'string', description: 'Change reason recorded in the version history.', required: true }],
+      description:
+        'Save the edited script to the engine strategy (restarts its live session; never closes positions). The operator must confirm.',
+      params: [
+        {
+          name: 'reason',
+          type: 'string',
+          description: 'Change reason recorded in the version history.',
+          required: true,
+        },
+      ],
       confirm: true,
       run: async (args): Promise<UiCommandOutcome> => {
         const reason = String(args['reason'] ?? '').trim();
@@ -357,7 +500,8 @@ export function pineEditorFacts(a: PineEditorAdapter): Record<string, unknown> {
       chars: src.length,
       head: src.split('\n').slice(0, 3).join('\n').slice(0, 300),
       lastRun: r ? { ...r.summary, trades: r.trades.length } : null,
-      howTo: 'Use the pine.* and strategy.* page commands to read, edit, compile, run and inspect this script live.',
+      howTo:
+        'Use the pine.* and strategy.* page commands to read, edit, compile, run and inspect this script live.',
     },
   };
 }

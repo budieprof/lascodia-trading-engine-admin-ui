@@ -10,7 +10,13 @@ import { ChartUndoController } from './chart-undo-controller';
 // studies, settings and scripts — drawing steps handed to the drawing store, and a layout switch rebasing it.
 
 const rsi = { uid: 'a', defId: 'rsi', params: { length: 14 }, visible: true };
-const trend: WorkspaceScript = { key: 'mine:1', source: 'mine', name: 'Trend', kind: 'indicator', values: { len: 5 } };
+const trend: WorkspaceScript = {
+  key: 'mine:1',
+  source: 'mine',
+  name: 'Trend',
+  kind: 'indicator',
+  values: { len: 5 },
+};
 
 function setup() {
   const style = signal<string>('candles');
@@ -26,7 +32,9 @@ function setup() {
   }));
   const drawings = { undo: vi.fn(), redo: vi.fn(), canUndo: () => false, canRedo: () => false };
   const flags = { restored: true, applyingState: false };
-  const removeScriptFromChart = vi.fn((key: string) => scripts.update((l) => l.filter((w) => w.key !== key)));
+  const removeScriptFromChart = vi.fn((key: string) =>
+    scripts.update((l) => l.filter((w) => w.key !== key)),
+  );
   const runScript = vi.fn();
   const u = new ChartUndoController({
     captureState: () => captured(),
@@ -58,7 +66,10 @@ describe('chart page — one undo history (CC-I11)', () => {
     style.set('bars');
     note();
     u.commitUndoStep();
-    expect(u.undoHistory.peekUndo(u.undoApplies)).toMatchObject({ kind: 'chart', label: 'add RSI' });
+    expect(u.undoHistory.peekUndo(u.undoApplies)).toMatchObject({
+      kind: 'chart',
+      label: 'add RSI',
+    });
     expect(u.undoTitle()).toBe('Undo add RSI (⌘Z)');
     expect(u.canUndo()).toBe(true);
     u.undo();
@@ -80,7 +91,11 @@ describe('chart page — one undo history (CC-I11)', () => {
     expect(removeScriptFromChart).toHaveBeenCalledWith('mine:1');
     await Promise.resolve();
     u.redo();
-    expect(runScript).toHaveBeenCalledWith(expect.objectContaining({ key: 'mine:1' }), { len: 5 }, true);
+    expect(runScript).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'mine:1' }),
+      { len: 5 },
+      true,
+    );
   });
 
   it('a drawing step is the drawing store’s to undo — this symbol’s only', () => {

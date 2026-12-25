@@ -135,9 +135,7 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       } @else if (releasable().length) {
         <div class="scroll" tabindex="0" role="region" aria-label="Releasable trials table">
           <table class="tbl" data-testid="rs-deploy-trials">
-            <caption class="sr-only">
-              Releasable trials of this study
-            </caption>
+            <caption class="sr-only"> Releasable trials of this study </caption>
             <thead>
               <tr>
                 <th scope="col">Trial</th>

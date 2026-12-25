@@ -20,20 +20,12 @@ import { StudioUtcPipe } from '../studio-pipes';
     <div class="tbl-wrap">
       <table class="tbl" data-testid="rs-feed-coverage">
         <caption>
-          {{
-            c.feed
-          }}
+          {{ c.feed }}
           ·
-          {{
-            c.symbol
-          }}
-          {{
-            c.timeframe
-          }}
+          {{ c.symbol }}
+          {{ c.timeframe }}
           · calendar
-          {{
-            c.calendar || '—'
-          }}
+          {{ c.calendar || '—' }}
           @if (r.completeness !== null) {
             · {{ pct(r.completeness) }} of open-market slots present
           }
@@ -75,9 +67,7 @@ import { StudioUtcPipe } from '../studio-pipes';
     @if (c.sessions.length) {
       <div class="tbl-wrap">
         <table class="tbl">
-          <caption>
-            By session
-          </caption>
+          <caption> By session </caption>
           <thead>
             <tr>
               <th scope="col">Session</th>

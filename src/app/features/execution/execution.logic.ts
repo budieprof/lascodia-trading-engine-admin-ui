@@ -19,7 +19,8 @@ export const ALGORITHM_HELP: Record<ExecutionAlgorithm, string> = {
   Direct: 'One order, as always.',
   TWAP: 'Equal child orders spread evenly over the window.',
   VWAP: 'Child orders sized by the symbol’s hourly activity profile over the window.',
-  Iceberg: 'Shows only the display size at a time; the next child goes out when the previous one has filled.',
+  Iceberg:
+    'Shows only the display size at a time; the next child goes out when the previous one has filled.',
   Adaptive: 'A TWAP whose slice count follows size against daily volume and the current spread.',
 };
 
@@ -65,7 +66,9 @@ export function slippageText(pips: number | null): string {
 /** The algorithm a router decision named (its data.suggested), or null. */
 export function routerSuggested(e: AlgoEvent): ExecutionAlgorithm | null {
   const s = e.data?.['suggested'];
-  return typeof s === 'string' && (ALGORITHMS as string[]).includes(s) ? (s as ExecutionAlgorithm) : null;
+  return typeof s === 'string' && (ALGORITHMS as string[]).includes(s)
+    ? (s as ExecutionAlgorithm)
+    : null;
 }
 
 // ── Settings keys ────────────────────────────────────────────────────────────────────────────────
@@ -142,7 +145,14 @@ export function relative(iso: string | null, now: Date): string {
   if (Number.isNaN(t)) return iso;
   const s = Math.round((now.getTime() - t) / 1000);
   const abs = Math.abs(s);
-  const unit = abs < 60 ? `${abs} s` : abs < 3600 ? `${Math.round(abs / 60)} min` : abs < 86_400 ? `${Math.round(abs / 3600)} h` : `${Math.round(abs / 86_400)} d`;
+  const unit =
+    abs < 60
+      ? `${abs} s`
+      : abs < 3600
+        ? `${Math.round(abs / 60)} min`
+        : abs < 86_400
+          ? `${Math.round(abs / 3600)} h`
+          : `${Math.round(abs / 86_400)} d`;
   return s >= 0 ? `${unit} ago` : `in ${unit}`;
 }
 
@@ -173,7 +183,8 @@ export function groupProblems(g: SaveAllocationGroup): string[] {
   if (new Set(ids).size !== ids.length) out.push('An account is listed twice.');
   if (g.members.some((m) => !(m.tradingAccountId > 0))) out.push('Every member needs an account.');
   if (g.members.some((m) => !(m.ratio > 0))) out.push('Every ratio must be positive.');
-  if (!(g.blockLotMultiplier >= 0.01 && g.blockLotMultiplier <= 100)) out.push('Block multiplier: 0.01 to 100.');
+  if (!(g.blockLotMultiplier >= 0.01 && g.blockLotMultiplier <= 100))
+    out.push('Block multiplier: 0.01 to 100.');
   if (g.method === 'EqualRisk' && !(g.riskFraction > 0 && g.riskFraction <= 0.1))
     out.push('Risk per account: above 0 and at most 10 % of equity.');
   if (g.method === 'Kelly' && !(g.maxKellyFraction > 0 && g.maxKellyFraction <= 0.25))
@@ -189,7 +200,9 @@ export function toggleMember(members: AllocationMember[], accountId: number): Al
 
 /** Σ of the block's fairness amounts (0 for a correct average-price allocation). */
 export function fairnessSum(b: BlockOrder): number {
-  return Math.round(b.allocations.reduce((s, a) => s + (a.fairnessAmount ?? 0), 0) * 10_000) / 10_000;
+  return (
+    Math.round(b.allocations.reduce((s, a) => s + (a.fairnessAmount ?? 0), 0) * 10_000) / 10_000
+  );
 }
 
 /** A ticket's algorithm fields for the request (only for a live ticket that chose one). */
@@ -208,8 +221,14 @@ export function ticketAlgoFields(
   if (mode !== 'Live' || algorithm === 'Direct') return {};
   return {
     executionAlgorithm: algorithm,
-    algoDurationSeconds: durationMinutes && durationMinutes > 0 ? Math.round(durationMinutes * 60) : null,
-    algoSlices: algorithm === 'TWAP' || algorithm === 'VWAP' ? (slices && slices > 0 ? Math.round(slices) : null) : null,
+    algoDurationSeconds:
+      durationMinutes && durationMinutes > 0 ? Math.round(durationMinutes * 60) : null,
+    algoSlices:
+      algorithm === 'TWAP' || algorithm === 'VWAP'
+        ? slices && slices > 0
+          ? Math.round(slices)
+          : null
+        : null,
     algoDisplayQuantity: algorithm === 'Iceberg' ? displayLots : null,
   };
 }

@@ -216,9 +216,10 @@ export function stageTimeline(input: StageInputs): StageMilestone[] {
   for (const origin of ['paper', 'live'] as const) {
     const first = input.trades
       .filter((t) => t.origin === origin && t.entryTimeMs !== null)
-      .reduce<
-        number | null
-      >((m, t) => (m === null || t.entryTimeMs! < m ? t.entryTimeMs! : m), null);
+      .reduce<number | null>(
+        (m, t) => (m === null || t.entryTimeMs! < m ? t.entryTimeMs! : m),
+        null,
+      );
     if (first !== null) {
       out.push({
         stage: origin,

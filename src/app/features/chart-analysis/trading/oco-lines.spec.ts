@@ -15,8 +15,28 @@ const group = (over: Partial<OcoGroup> = {}): OcoGroup => ({
   updatedAtUtc: '',
   closedAtUtc: null,
   legs: [
-    { leg: 1, tradeSignalId: 901, orderId: 601, direction: 'Buy', entryPrice: 1.095, stopLoss: 1.09, takeProfit: null, phase: 'OrderWorking', detail: '' },
-    { leg: 2, tradeSignalId: 902, orderId: null, direction: 'Sell', entryPrice: 1.105, stopLoss: 1.11, takeProfit: null, phase: 'SignalWorking', detail: '' },
+    {
+      leg: 1,
+      tradeSignalId: 901,
+      orderId: 601,
+      direction: 'Buy',
+      entryPrice: 1.095,
+      stopLoss: 1.09,
+      takeProfit: null,
+      phase: 'OrderWorking',
+      detail: '',
+    },
+    {
+      leg: 2,
+      tradeSignalId: 902,
+      orderId: null,
+      direction: 'Sell',
+      entryPrice: 1.105,
+      stopLoss: 1.11,
+      takeProfit: null,
+      phase: 'SignalWorking',
+      detail: '',
+    },
   ],
   ...over,
 });
@@ -26,7 +46,12 @@ describe('OCO lines (C8)', () => {
   it('draws both working legs as linked, clickable purple lines', () => {
     const lines = ocoLines([group()], 'eurusd', all);
     expect(lines.map((l) => l.label)).toEqual(['OCO #12 · BUY 1/2', 'OCO #12 · SELL 2/2']);
-    expect(lines.every((l) => l.kind === 'ocoLeg' && l.color === OCO_COLOR && l.clickable && l.drawn && !l.draggable)).toBe(true);
+    expect(
+      lines.every(
+        (l) =>
+          l.kind === 'ocoLeg' && l.color === OCO_COLOR && l.clickable && l.drawn && !l.draggable,
+      ),
+    ).toBe(true);
     expect(lines.map((l) => l.refId)).toEqual([12, 12]);
   });
 
@@ -48,7 +73,9 @@ describe('OCO lines (C8)', () => {
   });
 
   it('a pair already being cancelled is drawn but not clickable again', () => {
-    expect(ocoLines([group({ cancelRequested: true })], 'EURUSD', all).every((l) => !l.clickable)).toBe(true);
+    expect(
+      ocoLines([group({ cancelRequested: true })], 'EURUSD', all).every((l) => !l.clickable),
+    ).toBe(true);
   });
 
   it('indexes each leg’s order to its pair', () => {

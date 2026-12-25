@@ -93,7 +93,10 @@ describe('PiApplicationPageComponent (PI-6 governed application)', () => {
     await s!.render();
     const post = s!.http.expectOne((r) => r.method === 'POST' && r.url === `${A}/revoke`);
     // Contract §13: the dialog's key (once per opening) and the version the page read.
-    expect(post.request.body).toMatchObject({ reason: 'Objective changed; back out', expectedVersion: 2 });
+    expect(post.request.body).toMatchObject({
+      reason: 'Objective changed; back out',
+      expectedVersion: 2,
+    });
     expect(post.request.body.idempotencyKey).toMatch(/^console:pi:revoke:/);
     post.flush(ok(true, 'Already applied: its revert is queued (safe reversion).'));
     await s!.render();
@@ -116,7 +119,12 @@ describe('PiApplicationPageComponent (PI-6 governed application)', () => {
     (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
     const first = s!.http.expectOne((r) => r.method === 'POST' && r.url === `${A}/revoke`);
     const key = first.request.body.idempotencyKey;
-    first.flush({ data: null, status: false, message: 'the application changed', responseCode: '-409' });
+    first.flush({
+      data: null,
+      status: false,
+      message: 'the application changed',
+      responseCode: '-409',
+    });
     await s!.render();
     s!.http.expectOne(A).flush(ok(piApplication({ version: 3 })));
     s!.http.expectOne(`${A}/attempts`).flush(ok([]));

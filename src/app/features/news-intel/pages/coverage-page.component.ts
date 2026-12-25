@@ -92,7 +92,9 @@ const FAN_OUT = 4;
       <header class="page-head">
         <div class="title">
           <h1>News coverage</h1>
-          <app-ni-info text="Every tradable symbol as the news module sees it: the exposures it is made of (ADR-0035), which of them the module tracks, the symbol bias and coverage, and whether the calendar blackout can stop entries on it." />
+          <app-ni-info
+            text="Every tradable symbol as the news module sees it: the exposures it is made of (ADR-0035), which of them the module tracks, the symbol bias and coverage, and whether the calendar blackout can stop entries on it."
+          />
         </div>
       </header>
       <app-news-intel-nav [showRefresh]="true" [refreshing]="loading()" (refresh)="load()" />
@@ -112,13 +114,50 @@ const FAN_OUT = 4;
 
       @if (rows().length) {
         <div class="ni-kpis kpi7">
-          <app-ni-stat label="Symbols" [value]="summary().symbols" [sub]="tracked().length + ' keys tracked'" info="Every active symbol in the universe, resolved through the exposure map." />
-          <app-ni-stat label="Full" [value]="summary().fullyCovered" [sub]="share(summary().fullyCovered)" tone="ok" info="Every leg of the symbol is a tracked exposure — the reading is complete." />
-          <app-ni-stat label="Partial" [value]="summary().partlyCovered" [sub]="share(summary().partlyCovered)" [tone]="summary().partlyCovered ? 'warn' : null" info="Some legs untracked: the symbol bias is computed only from tracked legs (or withheld when a main leg is missing)." />
-          <app-ni-stat label="None" [value]="summary().uncovered" [sub]="share(summary().uncovered)" [tone]="summary().uncovered ? 'bad' : null" info="No leg tracked — the module says nothing about this symbol." />
-          <app-ni-stat label="Unplaced" [value]="summary().unplaced" info="Symbols the exposure map could not resolve to any leg." />
-          <app-ni-stat label="Blackout mode" [value]="mode()" [sub]="summary().withModeGovernedKeys + ' symbols governed'" info="NewsBlackout:MultiAsset:Mode — Off / Observe (record would-blocks) / Enforce (refuse entries). Change it on the Risk use tab." />
-          <app-ni-stat label="Observations 7d" [value]="observations()?.total ?? (observationsMissing() ? 'n/a' : '—')" [sub]="obsSub()" info="Recorded risk observations (would-block / blocked) over 7 days, live decisions only — never backtests." />
+          <app-ni-stat
+            label="Symbols"
+            [value]="summary().symbols"
+            [sub]="tracked().length + ' keys tracked'"
+            info="Every active symbol in the universe, resolved through the exposure map."
+          />
+          <app-ni-stat
+            label="Full"
+            [value]="summary().fullyCovered"
+            [sub]="share(summary().fullyCovered)"
+            tone="ok"
+            info="Every leg of the symbol is a tracked exposure — the reading is complete."
+          />
+          <app-ni-stat
+            label="Partial"
+            [value]="summary().partlyCovered"
+            [sub]="share(summary().partlyCovered)"
+            [tone]="summary().partlyCovered ? 'warn' : null"
+            info="Some legs untracked: the symbol bias is computed only from tracked legs (or withheld when a main leg is missing)."
+          />
+          <app-ni-stat
+            label="None"
+            [value]="summary().uncovered"
+            [sub]="share(summary().uncovered)"
+            [tone]="summary().uncovered ? 'bad' : null"
+            info="No leg tracked — the module says nothing about this symbol."
+          />
+          <app-ni-stat
+            label="Unplaced"
+            [value]="summary().unplaced"
+            info="Symbols the exposure map could not resolve to any leg."
+          />
+          <app-ni-stat
+            label="Blackout mode"
+            [value]="mode()"
+            [sub]="summary().withModeGovernedKeys + ' symbols governed'"
+            info="NewsBlackout:MultiAsset:Mode — Off / Observe (record would-blocks) / Enforce (refuse entries). Change it on the Risk use tab."
+          />
+          <app-ni-stat
+            label="Observations 7d"
+            [value]="observations()?.total ?? (observationsMissing() ? 'n/a' : '—')"
+            [sub]="obsSub()"
+            info="Recorded risk observations (would-block / blocked) over 7 days, live decisions only — never backtests."
+          />
         </div>
         @if (progress(); as p) {
           <app-ni-meter [value]="p.done / p.total" [label]="p.done + ' / ' + p.total" />
@@ -126,56 +165,112 @@ const FAN_OUT = 4;
 
         <div class="ni-grid-main">
           <div class="ni-stack">
-          <app-ni-panel title="By asset class" info="Per class: symbols with every leg tracked (green), some legs untracked (amber), none tracked (red), unplaced (grey). Click a class to filter the matrix.">
-            @if (bulk(); as b) {
-              <span meta data-testid="coverage-bulk">engine read {{ b.computedAtUtc | date: 'HH:mm:ss' : 'UTC' }}Z{{ b.cached ? ' (cached)' : '' }} · {{ b.pressureKeysComputed }} keys computed · tracked {{ trackedSource() }}</span>
-            } @else {
-              <span meta>fan-out fallback · tracked {{ trackedSource() }}</span>
-            }
-            <div class="classes">
-              @for (c of classBreakdown(); track c.cls) {
-                <button type="button" class="cls" [class.on]="assetFilter() === c.cls" (click)="setAsset(c.cls)">
-                  <span class="cn">{{ c.cls }}</span>
-                  <span class="cnt">{{ c.total }}</span>
-                  <span class="stack" [title]="c.full + ' full · ' + c.partial + ' partial · ' + c.none + ' none · ' + c.unplaced + ' unplaced'">
-                    @if (c.full) { <i class="f" [style.flex-grow]="c.full"></i> }
-                    @if (c.partial) { <i class="p" [style.flex-grow]="c.partial"></i> }
-                    @if (c.none) { <i class="n" [style.flex-grow]="c.none"></i> }
-                    @if (c.unplaced) { <i class="u" [style.flex-grow]="c.unplaced"></i> }
-                  </span>
-                  <span class="pctc">{{ c.total ? ((c.full / c.total) * 100).toFixed(0) : 0 }}%</span>
-                </button>
+            <app-ni-panel
+              title="By asset class"
+              info="Per class: symbols with every leg tracked (green), some legs untracked (amber), none tracked (red), unplaced (grey). Click a class to filter the matrix."
+            >
+              @if (bulk(); as b) {
+                <span meta data-testid="coverage-bulk"
+                  >engine read {{ b.computedAtUtc | date: 'HH:mm:ss' : 'UTC' }}Z{{
+                    b.cached ? ' (cached)' : ''
+                  }}
+                  · {{ b.pressureKeysComputed }} keys computed · tracked {{ trackedSource() }}</span
+                >
+              } @else {
+                <span meta>fan-out fallback · tracked {{ trackedSource() }}</span>
               }
-            </div>
-            <div class="cls-legend"><span><i class="f"></i>full</span><span><i class="p"></i>partial</span><span><i class="n"></i>none</span><span><i class="u"></i>unplaced</span></div>
-          </app-ni-panel>
-          <app-ni-panel title="Risk observations (7 days)" info="Would-block and blocked decisions recorded by the gates (multi-asset blackout, scheduled events, breaking-news gate, stop widening). Only live decisions are recorded." data-testid="coverage-observations">
-            <a actions class="lnk" routerLink="/news-intel/risk">Risk use →</a>
-            @if (observations(); as o) {
-              <div class="obs">
-                <span class="ob"><b>{{ o.total }}</b> total</span>
-                @for (k of kindKeys(o); track k) {
-                  <span class="ob"><b>{{ o.countsByKind[k] }}</b> {{ kindLabel(k) }}</span>
+              <div class="classes">
+                @for (c of classBreakdown(); track c.cls) {
+                  <button
+                    type="button"
+                    class="cls"
+                    [class.on]="assetFilter() === c.cls"
+                    (click)="setAsset(c.cls)"
+                  >
+                    <span class="cn">{{ c.cls }}</span>
+                    <span class="cnt">{{ c.total }}</span>
+                    <span
+                      class="stack"
+                      [title]="
+                        c.full +
+                        ' full · ' +
+                        c.partial +
+                        ' partial · ' +
+                        c.none +
+                        ' none · ' +
+                        c.unplaced +
+                        ' unplaced'
+                      "
+                    >
+                      @if (c.full) {
+                        <i class="f" [style.flex-grow]="c.full"></i>
+                      }
+                      @if (c.partial) {
+                        <i class="p" [style.flex-grow]="c.partial"></i>
+                      }
+                      @if (c.none) {
+                        <i class="n" [style.flex-grow]="c.none"></i>
+                      }
+                      @if (c.unplaced) {
+                        <i class="u" [style.flex-grow]="c.unplaced"></i>
+                      }
+                    </span>
+                    <span class="pctc"
+                      >{{ c.total ? ((c.full / c.total) * 100).toFixed(0) : 0 }}%</span
+                    >
+                  </button>
                 }
               </div>
-              @if (o.total === 0) {
-                <p class="empty">Nothing recorded — no gate met an event on a tradable symbol in the window.</p>
+              <div class="cls-legend"
+                ><span><i class="f"></i>full</span><span><i class="p"></i>partial</span
+                ><span><i class="n"></i>none</span><span><i class="u"></i>unplaced</span></div
+              >
+            </app-ni-panel>
+            <app-ni-panel
+              title="Risk observations (7 days)"
+              info="Would-block and blocked decisions recorded by the gates (multi-asset blackout, scheduled events, breaking-news gate, stop widening). Only live decisions are recorded."
+              data-testid="coverage-observations"
+            >
+              <a actions class="lnk" routerLink="/news-intel/risk">Risk use →</a>
+              @if (observations(); as o) {
+                <div class="obs">
+                  <span class="ob"
+                    ><b>{{ o.total }}</b> total</span
+                  >
+                  @for (k of kindKeys(o); track k) {
+                    <span class="ob"
+                      ><b>{{ o.countsByKind[k] }}</b> {{ kindLabel(k) }}</span
+                    >
+                  }
+                </div>
+                @if (o.total === 0) {
+                  <p class="empty"
+                    >Nothing recorded — no gate met an event on a tradable symbol in the window.</p
+                  >
+                }
+              } @else if (observationsMissing()) {
+                <p class="empty"
+                  >This engine build does not record observations yet (metrics/log lines only).</p
+                >
+              } @else {
+                <p class="empty">Loading…</p>
               }
-            } @else if (observationsMissing()) {
-              <p class="empty">This engine build does not record observations yet (metrics/log lines only).</p>
-            } @else {
-              <p class="empty">Loading…</p>
-            }
-          </app-ni-panel>
+            </app-ni-panel>
           </div>
 
           <div class="ni-stack">
-            <app-ni-panel title="Untracked keys the universe needs" info="Each is a leg of at least one symbol that the module does not track, so that symbol's reading is partial (or null). Number = symbols needing it. Track them on the Exposures tab.">
+            <app-ni-panel
+              title="Untracked keys the universe needs"
+              info="Each is a leg of at least one symbol that the module does not track, so that symbol's reading is partial (or null). Number = symbols needing it. Track them on the Exposures tab."
+            >
               <a actions class="lnk" routerLink="/news-intel/exposures">Exposures →</a>
               @if (demand().length) {
                 <div class="legs">
                   @for (d of demand().slice(0, 48); track d.key) {
-                    <span class="key untracked dk" [title]="d.symbols + ' symbol(s) need ' + d.key"><i [style.background]="kindColor(d.key)"></i>{{ d.key }}<b>{{ d.symbols }}</b></span>
+                    <span class="key untracked dk" [title]="d.symbols + ' symbol(s) need ' + d.key"
+                      ><i [style.background]="kindColor(d.key)"></i>{{ d.key
+                      }}<b>{{ d.symbols }}</b></span
+                    >
                   }
                   @if (demand().length > 48) {
                     <span class="faint xsmall">+{{ demand().length - 48 }} more</span>
@@ -185,21 +280,34 @@ const FAN_OUT = 4;
                 <p class="empty">Every leg the universe needs is tracked.</p>
               }
             </app-ni-panel>
-
-
           </div>
         </div>
 
-        <app-ni-panel title="Symbols" info="Legs: dashed = untracked, ƒ = fitted loading. Coverage = share of |weight| on tracked legs. Bias = tanh(Σ weight × score), n/a when a main leg is untracked (a number would claim coverage that does not exist). Blackout: the multi-asset mode governs it, or 'legacy' = economic calendar only. Click a row for the detail." [flush]="true">
+        <app-ni-panel
+          title="Symbols"
+          info="Legs: dashed = untracked, ƒ = fitted loading. Coverage = share of |weight| on tracked legs. Bias = tanh(Σ weight × score), n/a when a main leg is untracked (a number would claim coverage that does not exist). Blackout: the multi-asset mode governs it, or 'legacy' = economic calendar only. Click a row for the detail."
+          [flush]="true"
+        >
           <span meta>{{ visible().length }} of {{ rows().length }}</span>
           <div actions class="filters">
-            <select class="sel" aria-label="Asset class" [value]="assetFilter() ?? ''" (change)="onAsset($event)">
+            <select
+              class="sel"
+              aria-label="Asset class"
+              [value]="assetFilter() ?? ''"
+              (change)="onAsset($event)"
+            >
               <option value="">All classes</option>
               @for (c of classes; track c) {
                 <option [value]="c">{{ c }} ({{ classCount(c) }})</option>
               }
             </select>
-            <input class="inp" placeholder="Filter symbol or key" aria-label="Filter symbol or key" [value]="query()" (input)="onQuery($event)" />
+            <input
+              class="inp"
+              placeholder="Filter symbol or key"
+              aria-label="Filter symbol or key"
+              [value]="query()"
+              (input)="onQuery($event)"
+            />
           </div>
           <div class="table-wrap matrix">
             <table>
@@ -218,10 +326,17 @@ const FAN_OUT = 4;
               @for (g of grouped(); track g.cls) {
                 <tbody>
                   <tr class="grp">
-                    <td colspan="8"><span>{{ g.cls }}</span><span class="gcount">{{ g.rows.length }}</span></td>
+                    <td colspan="8"
+                      ><span>{{ g.cls }}</span
+                      ><span class="gcount">{{ g.rows.length }}</span></td
+                    >
                   </tr>
                   @for (r of g.rows; track r.symbol) {
-                    <tr class="clickable" [class.sel]="open() === r.symbol" (click)="toggle(r.symbol)">
+                    <tr
+                      class="clickable"
+                      [class.sel]="open() === r.symbol"
+                      (click)="toggle(r.symbol)"
+                    >
                       <td class="mono sym">{{ r.symbol }}</td>
                       <td>
                         @if (r.problem) {
@@ -229,17 +344,37 @@ const FAN_OUT = 4;
                         } @else {
                           <div class="legs">
                             @for (l of r.legs; track l.key) {
-                              <span class="lg" [class.untracked]="!l.covered" [title]="l.key + ' · ' + l.basis + (l.fitted ? ' · fitted' : '') + (l.covered ? '' : ' — not tracked')">
-                                <i [style.background]="kindColor(l.key)"></i>{{ l.key }}<em>{{ weight(l.weight) }}{{ l.fitted ? 'ƒ' : '' }}</em>
+                              <span
+                                class="lg"
+                                [class.untracked]="!l.covered"
+                                [title]="
+                                  l.key +
+                                  ' · ' +
+                                  l.basis +
+                                  (l.fitted ? ' · fitted' : '') +
+                                  (l.covered ? '' : ' — not tracked')
+                                "
+                              >
+                                <i [style.background]="kindColor(l.key)"></i>{{ l.key
+                                }}<em>{{ weight(l.weight) }}{{ l.fitted ? 'ƒ' : '' }}</em>
                               </span>
                             }
                           </div>
                         }
                       </td>
                       <td class="w-cov">
-                        <app-ni-meter [value]="r.coverage" [label]="pct(r.coverage)" [tone]="covTone(r)" />
+                        <app-ni-meter
+                          [value]="r.coverage"
+                          [label]="pct(r.coverage)"
+                          [tone]="covTone(r)"
+                        />
                       </td>
-                      <td class="w-bias" [title]="r.symbolBias === null ? 'Null on purpose: a main leg is untracked' : ''">
+                      <td
+                        class="w-bias"
+                        [title]="
+                          r.symbolBias === null ? 'Null on purpose: a main leg is untracked' : ''
+                        "
+                      >
                         @if (r.symbolBias === null) {
                           <span class="faint xsmall">n/a</span>
                         } @else {
@@ -252,13 +387,20 @@ const FAN_OUT = 4;
                           @for (k of r.calendarKeys; track k) {
                             <span class="ck">{{ k }}</span>
                           } @empty {
-                            <span class="pill warn" title="The blackout never blocks this symbol">none</span>
+                            <span class="pill warn" title="The blackout never blocks this symbol"
+                              >none</span
+                            >
                           }
                         </div>
                       </td>
                       <td>
                         @if (r.modeGovernedKeys.length) {
-                          <span class="pill" [class.ok]="mode() === 'Enforce'" [class.info]="mode() === 'Observe'">{{ mode() }}</span>
+                          <span
+                            class="pill"
+                            [class.ok]="mode() === 'Enforce'"
+                            [class.info]="mode() === 'Observe'"
+                            >{{ mode() }}</span
+                          >
                         } @else if (r.calendarKeys.length) {
                           <span class="pill plain">legacy</span>
                         }
@@ -287,7 +429,9 @@ const FAN_OUT = 4;
                                   @for (k of r.legacyEnforcedKeys ?? []; track k) {
                                     <span class="ck">{{ k }}</span>
                                   } @empty {
-                                    <span class="faint xsmall">nothing (legacy blackout never blocked it)</span>
+                                    <span class="faint xsmall"
+                                      >nothing (legacy blackout never blocked it)</span
+                                    >
                                   }
                                 </span>
                                 <span class="kl">Mode-governed</span>
@@ -325,7 +469,9 @@ const FAN_OUT = 4;
                                     <tr>
                                       <td><app-ni-key [key]="l.key" [untracked]="!l.covered" /></td>
                                       <td class="num">{{ weight(l.weight) }}</td>
-                                      <td class="faint">{{ l.fitted ? 'fitted' : 'static' }} · {{ l.basis }}</td>
+                                      <td class="faint"
+                                        >{{ l.fitted ? 'fitted' : 'static' }} · {{ l.basis }}</td
+                                      >
                                       <td style="min-width: 120px">
                                         @if (l.covered) {
                                           <app-ni-dbar [value]="l.score" [digits]="3" />
@@ -335,7 +481,12 @@ const FAN_OUT = 4;
                                       </td>
                                       <td class="num faint">{{ shortAge(l.newestAgeMinutes) }}</td>
                                       <td class="num">
-                                        <button type="button" class="btn subtle tiny" (click)="showArticles(l.key); $event.stopPropagation()">Articles</button>
+                                        <button
+                                          type="button"
+                                          class="btn subtle tiny"
+                                          (click)="showArticles(l.key); $event.stopPropagation()"
+                                          >Articles</button
+                                        >
                                       </td>
                                     </tr>
                                   }
@@ -348,16 +499,24 @@ const FAN_OUT = 4;
                                     <ul class="alist">
                                       @for (a of list; track a.id) {
                                         <li>
-                                          <span class="faint">{{ a.firstSeenUtc | date: 'MMM d HH:mm' : 'UTC' }}</span>
+                                          <span class="faint">{{
+                                            a.firstSeenUtc | date: 'MMM d HH:mm' : 'UTC'
+                                          }}</span>
                                           @if (a.url) {
-                                            <a [href]="a.url" target="_blank" rel="noopener">{{ a.title }}</a>
+                                            <a [href]="a.url" target="_blank" rel="noopener">{{
+                                              a.title
+                                            }}</a>
                                           } @else {
                                             <span>{{ a.title }}</span>
                                           }
                                           <span class="faint">{{ a.sourceName }}</span>
                                         </li>
                                       } @empty {
-                                        <li class="empty">No article labelled {{ k }} in 72h{{ isTracked(k) ? '' : ' — the module does not track it' }}.</li>
+                                        <li class="empty"
+                                          >No article labelled {{ k }} in 72h{{
+                                            isTracked(k) ? '' : ' — the module does not track it'
+                                          }}.</li
+                                        >
                                       }
                                     </ul>
                                   } @else {
@@ -368,14 +527,26 @@ const FAN_OUT = 4;
                                   <ul class="alist">
                                     @for (o of so; track o.id) {
                                       <li>
-                                        <span class="faint">{{ o.observedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</span>
-                                        <span>{{ kindLabel(o.kind) }} <span class="pill plain">{{ o.mode }}</span> <span class="ck">{{ o.key ?? '—' }}</span> {{ o.detail ?? '' }}</span>
+                                        <span class="faint">{{
+                                          o.observedAtUtc | date: 'MMM d HH:mm' : 'UTC'
+                                        }}</span>
+                                        <span
+                                          >{{ kindLabel(o.kind) }}
+                                          <span class="pill plain">{{ o.mode }}</span>
+                                          <span class="ck">{{ o.key ?? '—' }}</span>
+                                          {{ o.detail ?? '' }}</span
+                                        >
                                         @if (o.eventAtUtc) {
-                                          <span class="faint">event {{ o.eventAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</span>
+                                          <span class="faint"
+                                            >event
+                                            {{ o.eventAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</span
+                                          >
                                         }
                                       </li>
                                     } @empty {
-                                      <li class="empty">None recorded. Pick a leg's Articles to read its news.</li>
+                                      <li class="empty"
+                                        >None recorded. Pick a leg's Articles to read its news.</li
+                                      >
                                     }
                                   </ul>
                                 } @else {
@@ -940,11 +1111,21 @@ export class NewsCoveragePageComponent {
 
   // ── Dense layout helpers ──
   readonly classBreakdown = computed(() => {
-    const out: { cls: SymbolAssetClass; total: number; full: number; partial: number; none: number; unplaced: number }[] = [];
+    const out: {
+      cls: SymbolAssetClass;
+      total: number;
+      full: number;
+      partial: number;
+      none: number;
+      unplaced: number;
+    }[] = [];
     for (const cls of ASSET_CLASSES) {
       const rs = this.rows().filter((r) => r.assetClass === cls);
       if (!rs.length) continue;
-      let full = 0, partial = 0, none = 0, unplaced = 0;
+      let full = 0,
+        partial = 0,
+        none = 0,
+        unplaced = 0;
       for (const r of rs) {
         if (!r.legs.length) unplaced++;
         else if (r.untrackedLegs === 0) full++;
@@ -958,16 +1139,19 @@ export class NewsCoveragePageComponent {
 
   readonly grouped = computed(() => {
     const v = this.visible();
-    return ASSET_CLASSES.map((cls) => ({ cls, rows: v.filter((r) => r.assetClass === cls) })).filter(
-      (g) => g.rows.length,
-    );
+    return ASSET_CLASSES.map((cls) => ({
+      cls,
+      rows: v.filter((r) => r.assetClass === cls),
+    })).filter((g) => g.rows.length);
   });
 
   readonly obsSub = computed(() => {
     const o = this.observations();
     if (!o) return null;
     const ks = Object.keys(o.countsByKind);
-    return ks.length ? ks.map((k) => `${o.countsByKind[k]} ${riskObservationKindLabel(k)}`).join(' · ') : 'none recorded';
+    return ks.length
+      ? ks.map((k) => `${o.countsByKind[k]} ${riskObservationKindLabel(k)}`).join(' · ')
+      : 'none recorded';
   });
 
   share(n: number): string {

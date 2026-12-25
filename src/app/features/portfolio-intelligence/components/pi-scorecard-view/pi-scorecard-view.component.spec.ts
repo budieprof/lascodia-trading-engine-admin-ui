@@ -46,7 +46,8 @@ describe('PiScorecardViewComponent (FR-P24 with denominators)', () => {
     const net = v.q('pi-sc-m-netMean')!;
     expect(net.textContent).toContain('Incremental net (mean per decision)');
     expect(net.textContent).toContain('+62.00');
-    for (const g of ['value', 'risk', 'process', 'detection']) expect(v.q('pi-sc-g-' + g)).not.toBeNull();
+    for (const g of ['value', 'risk', 'process', 'detection'])
+      expect(v.q('pi-sc-g-' + g)).not.toBeNull();
     // 0..1 scores read "of 1"; an unmeasured share says so with its n (never 0 %).
     expect(v.q('pi-sc-m-retrieval')!.textContent).toContain('of 1');
     expect(v.q('pi-sc-m-unused')!.textContent).toContain('not measured');
@@ -68,7 +69,12 @@ describe('PiScorecardViewComponent (FR-P24 with denominators)', () => {
       incrementalNetTotal: { value: 310, n: 5, units: 'account currency' },
       incrementalNetMean: { value: 62, n: 5, units: 'account currency per proposal' },
     });
-    const legacy = { ...report, currency: undefined, currencyMixed: undefined, overall: old(report.overall) };
+    const legacy = {
+      ...report,
+      currency: undefined,
+      currencyMixed: undefined,
+      overall: old(report.overall),
+    };
     let v = await open({ report: legacy, currency: 'EUR' });
     expect(v.q('pi-sc-m-netMean')!.textContent).toContain('EUR per proposal');
     expect(v.q('pi-sc-kpis')!.textContent).toContain('EUR');
@@ -88,7 +94,12 @@ describe('PiScorecardViewComponent (FR-P24 with denominators)', () => {
     const mixed = (g: ScorecardGroup): ScorecardGroup => ({
       ...g,
       incrementalNetTotal: { value: 310, n: 5, units: 'account currency', currency: null },
-      incrementalNetMean: { value: 62, n: 5, units: 'account currency per proposal', currency: null },
+      incrementalNetMean: {
+        value: 62,
+        n: 5,
+        units: 'account currency per proposal',
+        currency: null,
+      },
     });
     const v = await open({
       report: {
@@ -125,16 +136,31 @@ describe('PiScorecardViewComponent (FR-P24 with denominators)', () => {
     const v = await open({
       report: {
         ...r,
-        population: { ...r.population, registered: 0, pending: 0, awaitingScore: 0, scored: 0, unscorable: 0, halted: 0, unscorableReasons: {} },
+        population: {
+          ...r.population,
+          registered: 0,
+          pending: 0,
+          awaitingScore: 0,
+          scored: 0,
+          unscorable: 0,
+          halted: 0,
+          unscorableReasons: {},
+        },
       },
     });
-    expect(v.q('rs-panel-empty')!.textContent).toContain('Scores appear after the first decision reaches its horizon');
+    expect(v.q('rs-panel-empty')!.textContent).toContain(
+      'Scores appear after the first decision reaches its horizon',
+    );
     expect(v.q('pi-sc-overall')).toBeNull();
   });
 
   it('calibration bands become a reliability chart with its table; objective × environment cells a matrix', async () => {
     const r = piScorecard();
-    const cell = { ...r.overall, objective: 'preserve drawdown buffer', environment: 'trend-high-vol' };
+    const cell = {
+      ...r.overall,
+      objective: 'preserve drawdown buffer',
+      environment: 'trend-high-vol',
+    };
     const v = await open({
       report: {
         ...r,

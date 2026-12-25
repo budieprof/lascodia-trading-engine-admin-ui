@@ -74,24 +74,56 @@ const THEME_DOWN = '#F23645';
             @case ('symbol') {
               <label class="cs-row">
                 <span>Rising bars</span>
-                <input type="color" [value]="s.appearance?.up ?? themeUp" (input)="setAppearance('up', $any($event.target).value)" />
+                <input
+                  type="color"
+                  [value]="s.appearance?.up ?? themeUp"
+                  (input)="setAppearance('up', $any($event.target).value)"
+                />
               </label>
               <label class="cs-row">
                 <span>Falling bars</span>
-                <input type="color" [value]="s.appearance?.down ?? themeDown" (input)="setAppearance('down', $any($event.target).value)" />
+                <input
+                  type="color"
+                  [value]="s.appearance?.down ?? themeDown"
+                  (input)="setAppearance('down', $any($event.target).value)"
+                />
               </label>
               <button type="button" class="cs-link" (click)="resetColours()">Theme colours</button>
-              <label class="cs-check"><input type="checkbox" [checked]="s.showVolume" (change)="set('showVolume', $any($event.target).checked)" /> Volume</label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.countdown" (change)="set('countdown', $any($event.target).checked)" /> Countdown to bar close</label>
-              <label class="cs-check" title="In this layout: switching to a symbol opens it on the timeframe and zoom you left it on">
-                <input type="checkbox" [checked]="s.rememberPerSymbol" (change)="set('rememberPerSymbol', $any($event.target).checked)" />
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showVolume"
+                  (change)="set('showVolume', $any($event.target).checked)"
+                />
+                Volume</label
+              >
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.countdown"
+                  (change)="set('countdown', $any($event.target).checked)"
+                />
+                Countdown to bar close</label
+              >
+              <label
+                class="cs-check"
+                title="In this layout: switching to a symbol opens it on the timeframe and zoom you left it on"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="s.rememberPerSymbol"
+                  (change)="set('rememberPerSymbol', $any($event.target).checked)"
+                />
                 Remember each symbol’s timeframe and zoom
               </label>
             }
             @case ('scales') {
               <label class="cs-row">
                 <span>Scale</span>
-                <select [value]="s.scaleMode" (change)="set('scaleMode', $any($event.target).value)">
+                <select
+                  [value]="s.scaleMode"
+                  (change)="set('scaleMode', $any($event.target).value)"
+                >
                   <option value="normal">Regular</option>
                   <option value="log">Logarithmic</option>
                   <option value="percent">Percent</option>
@@ -100,12 +132,22 @@ const THEME_DOWN = '#F23645';
               </label>
               <label class="cs-row">
                 <span>Placement</span>
-                <select [value]="s.scaleSide" (change)="set('scaleSide', $any($event.target).value)">
+                <select
+                  [value]="s.scaleSide"
+                  (change)="set('scaleSide', $any($event.target).value)"
+                >
                   <option value="right">Right</option>
                   <option value="left">Left</option>
                 </select>
               </label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.invertScale" (change)="set('invertScale', $any($event.target).checked)" /> Invert scale</label>
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.invertScale"
+                  (change)="set('invertScale', $any($event.target).checked)"
+                />
+                Invert scale</label
+              >
               <label class="cs-row">
                 <span>Time zone</span>
                 <select [value]="s.timezone" (change)="set('timezone', $any($event.target).value)">
@@ -117,20 +159,31 @@ const THEME_DOWN = '#F23645';
             }
             @case ('canvas') {
               <label class="cs-check">
-                <input type="checkbox" [checked]="!!s.appearance?.background" (change)="toggleBackground($any($event.target).checked)" />
+                <input
+                  type="checkbox"
+                  [checked]="!!s.appearance?.background"
+                  (change)="toggleBackground($any($event.target).checked)"
+                />
                 Own background colour
               </label>
               @if (s.appearance?.background; as bg) {
                 <label class="cs-row">
                   <span>Background</span>
-                  <input type="color" [value]="bg" (input)="setAppearance('background', $any($event.target).value)" />
+                  <input
+                    type="color"
+                    [value]="bg"
+                    (input)="setAppearance('background', $any($event.target).value)"
+                  />
                 </label>
               } @else {
                 <p class="cs-note">The background follows the console's light or dark theme.</p>
               }
               <label class="cs-row">
                 <span>Grid lines</span>
-                <select [value]="s.appearance?.grid ?? 'both'" (change)="setGrid($any($event.target).value)">
+                <select
+                  [value]="s.appearance?.grid ?? 'both'"
+                  (change)="setGrid($any($event.target).value)"
+                >
                   <option value="both">Vertical and horizontal</option>
                   <option value="vertical">Vertical only</option>
                   <option value="horizontal">Horizontal only</option>
@@ -139,24 +192,84 @@ const THEME_DOWN = '#F23645';
               </label>
             }
             @case ('trading') {
-              <label class="cs-check"><input type="checkbox" [checked]="s.showPositions" (change)="set('showPositions', $any($event.target).checked)" /> Open positions</label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.showOrders" (change)="set('showOrders', $any($event.target).checked)" /> Pending orders</label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.showOverlays" (change)="set('showOverlays', $any($event.target).checked)" /> Signals and martingale rungs</label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.showClosedTrades" (change)="set('showClosedTrades', $any($event.target).checked)" /> Closed trades</label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.fitTradeLines" (change)="set('fitTradeLines', $any($event.target).checked)" /> Fit the price scale to trade lines</label>
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showPositions"
+                  (change)="set('showPositions', $any($event.target).checked)"
+                />
+                Open positions</label
+              >
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showOrders"
+                  (change)="set('showOrders', $any($event.target).checked)"
+                />
+                Pending orders</label
+              >
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showOverlays"
+                  (change)="set('showOverlays', $any($event.target).checked)"
+                />
+                Signals and martingale rungs</label
+              >
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showClosedTrades"
+                  (change)="set('showClosedTrades', $any($event.target).checked)"
+                />
+                Closed trades</label
+              >
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.fitTradeLines"
+                  (change)="set('fitTradeLines', $any($event.target).checked)"
+                />
+                Fit the price scale to trade lines</label
+              >
             }
             @case ('events') {
-              <label class="cs-check"><input type="checkbox" [checked]="s.showEvents" (change)="set('showEvents', $any($event.target).checked)" /> Economic events</label>
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showEvents"
+                  (change)="set('showEvents', $any($event.target).checked)"
+                />
+                Economic events</label
+              >
               <label class="cs-row">
                 <span>Least importance</span>
-                <select [value]="s.minEventImpact" (change)="set('minEventImpact', $any($event.target).value)" [disabled]="!s.showEvents">
+                <select
+                  [value]="s.minEventImpact"
+                  (change)="set('minEventImpact', $any($event.target).value)"
+                  [disabled]="!s.showEvents"
+                >
                   <option value="Low">Low</option>
                   <option value="Medium">Medium</option>
                   <option value="High">High</option>
                 </select>
               </label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.showBlackout" (change)="set('showBlackout', $any($event.target).checked)" /> Shade the news blackout</label>
-              <label class="cs-check"><input type="checkbox" [checked]="s.sessionBreaks" (change)="set('sessionBreaks', $any($event.target).checked)" /> Session breaks</label>
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.showBlackout"
+                  (change)="set('showBlackout', $any($event.target).checked)"
+                />
+                Shade the news blackout</label
+              >
+              <label class="cs-check"
+                ><input
+                  type="checkbox"
+                  [checked]="s.sessionBreaks"
+                  (change)="set('sessionBreaks', $any($event.target).checked)"
+                />
+                Session breaks</label
+              >
             }
           }
         </section>
@@ -334,7 +447,10 @@ export class ChartSettingsDialogComponent implements OnInit {
   }
 
   setAppearance(key: 'up' | 'down' | 'background', colour: string): void {
-    this.update({ ...this.draft(), appearance: { ...(this.draft().appearance ?? {}), [key]: colour } });
+    this.update({
+      ...this.draft(),
+      appearance: { ...(this.draft().appearance ?? {}), [key]: colour },
+    });
   }
 
   setGrid(grid: NonNullable<ChartAppearance['grid']>): void {

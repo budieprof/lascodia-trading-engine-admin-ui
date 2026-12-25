@@ -11,7 +11,12 @@ const dialogs = (choice: string | null, text = '') =>
 describe('chart dialogs (CC-I11)', () => {
   it('asks for a name in the console dialog and answers it trimmed', async () => {
     const d = dialogs('ok', '  Scalping  ');
-    const name = await askName(d, { title: 'New layout', label: 'Layout name', value: 'Unnamed', confirmLabel: 'Create' });
+    const name = await askName(d, {
+      title: 'New layout',
+      label: 'Layout name',
+      value: 'Unnamed',
+      confirmLabel: 'Create',
+    });
     expect(name).toBe('Scalping');
     expect(d.ask).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -32,7 +37,11 @@ describe('chart dialogs (CC-I11)', () => {
     const d = dialogs('confirm');
     expect(await confirmDelete(d, 'the watchlist “Majors”')).toBe(true);
     expect(d.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Delete the watchlist “Majors”?', confirmLabel: 'Delete', tone: 'danger' }),
+      expect.objectContaining({
+        title: 'Delete the watchlist “Majors”?',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      }),
     );
     expect(await confirmDelete(dialogs(null), 'x')).toBe(false);
   });

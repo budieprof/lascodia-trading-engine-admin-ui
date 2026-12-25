@@ -4,7 +4,8 @@
  */
 
 export type ExecutionAlgorithm = 'Direct' | 'TWAP' | 'VWAP' | 'Iceberg' | 'Adaptive';
-export type AlgoOrderStatus = 'Working' | 'Paused' | 'Completed' | 'Cancelled' | 'Failed' | 'Expired';
+export type AlgoOrderStatus =
+  'Working' | 'Paused' | 'Completed' | 'Cancelled' | 'Failed' | 'Expired';
 export type AllocationMethod = 'ProRataEquity' | 'EqualRisk' | 'FixedRatio' | 'Kelly';
 
 export interface AlgoOrderSummary {

@@ -621,9 +621,7 @@ export function marginSummary(m: MarginRequirementFields): string {
 export function marginImportFromError(err: unknown): MarginImportResult | null {
   const e = err as { error?: { data?: unknown }; response?: { data?: unknown } } | null;
   const data = (e?.error?.data ?? e?.response?.data) as
-    | Partial<MarginImportResult>
-    | null
-    | undefined;
+    Partial<MarginImportResult> | null | undefined;
   return data && Array.isArray(data.errors) ? (data as MarginImportResult) : null;
 }
 

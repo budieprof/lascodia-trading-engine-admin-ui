@@ -21,11 +21,23 @@ import {
 } from './patterns';
 import { optionsOf } from './types';
 
-function ctxFor(kind: DrawingKind, pts: { x: number; y: number }[], options: Record<string, unknown> = {}) {
+function ctxFor(
+  kind: DrawingKind,
+  pts: { x: number; y: number }[],
+  options: Record<string, unknown> = {},
+) {
   const drawing = {
     kind,
     points: pts.map((p) => ({ time: p.x, price: -p.y })),
-    style: { color: '#2962FF', width: 2, dash: 'solid', fill: null, fontSize: 12, text: '', showLabels: true },
+    style: {
+      color: '#2962FF',
+      width: 2,
+      dash: 'solid',
+      fill: null,
+      fontSize: 12,
+      text: '',
+      showLabels: true,
+    },
     options,
   } as unknown as Drawing;
   return {
@@ -77,7 +89,14 @@ describe('ratio math', () => {
 
 describe('Elliott labels per degree', () => {
   it('impulse at each canonical degree', () => {
-    expect(elliottLabels('elliott-impulse', 'Intermediate')).toEqual(['', '(1)', '(2)', '(3)', '(4)', '(5)']);
+    expect(elliottLabels('elliott-impulse', 'Intermediate')).toEqual([
+      '',
+      '(1)',
+      '(2)',
+      '(3)',
+      '(4)',
+      '(5)',
+    ]);
     expect(elliottLabels('elliott-impulse', 'Minor')).toEqual(['', '1', '2', '3', '4', '5']);
     expect(elliottLabels('elliott-impulse', 'Primary')).toEqual(['', '◯1', '◯2', '◯3', '◯4', '◯5']);
     expect(elliottLabels('elliott-impulse', 'Cycle')).toEqual(['', 'I', 'II', 'III', 'IV', 'V']);
@@ -90,7 +109,14 @@ describe('Elliott labels per degree', () => {
     expect(elliottLabels('elliott-correction', 'Intermediate')).toEqual(['', '(A)', '(B)', '(C)']);
     expect(elliottLabels('elliott-triangle', 'Minute')).toEqual(['', '◯a', '◯b', '◯c', '◯d', '◯e']);
     expect(elliottLabels('elliott-double-combo', 'Minor')).toEqual(['', 'W', 'X', 'Y']);
-    expect(elliottLabels('elliott-triple-combo', 'Minuette')).toEqual(['', '(w)', '(x)', '(y)', '(x)', '(z)']);
+    expect(elliottLabels('elliott-triple-combo', 'Minuette')).toEqual([
+      '',
+      '(w)',
+      '(x)',
+      '(y)',
+      '(x)',
+      '(z)',
+    ]);
   });
   it('minor / intermediate tools default to their degree', () => {
     const minor = BEHAVIORS['elliott-minor']!.options!.find((o) => o.key === 'degree')!;
@@ -190,7 +216,9 @@ describe('hitTest', () => {
     const b = BEHAVIORS['xabcd-pattern']!;
     expect(b.hitTest!(ctxFor('xabcd-pattern', xabcd), { x: 25, y: 125 }, 6)).toBe(true);
     expect(b.hitTest!(ctxFor('xabcd-pattern', xabcd), { x: 50, y: 120 }, 6)).toBe(true);
-    expect(b.hitTest!(ctxFor('xabcd-pattern', xabcd, { fillBackground: false }), { x: 50, y: 120 }, 6)).toBe(false);
+    expect(
+      b.hitTest!(ctxFor('xabcd-pattern', xabcd, { fillBackground: false }), { x: 50, y: 120 }, 6),
+    ).toBe(false);
     expect(b.hitTest!(ctxFor('xabcd-pattern', xabcd), { x: 500, y: 500 }, 6)).toBe(false);
   });
   it('elliott hits wave segments only', () => {

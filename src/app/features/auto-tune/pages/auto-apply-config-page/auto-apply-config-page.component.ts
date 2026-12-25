@@ -295,9 +295,8 @@ interface EditForm {
               </button>
             </header>
             <p>
-              Delete the config for <span class="mono">{{ d.proposalKey }}</span
-              >? The worker will treat the knob as "operator review only" going forward (auto-apply
-              disabled).
+              Delete the config for <span class="mono">{{ d.proposalKey }}</span>? The worker will
+              treat the knob as "operator review only" going forward (auto-apply disabled).
             </p>
             <footer class="modal-foot">
               <button

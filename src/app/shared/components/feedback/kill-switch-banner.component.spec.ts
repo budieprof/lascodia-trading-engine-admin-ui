@@ -28,7 +28,10 @@ describe('KillSwitchBannerComponent (failure ≠ last known state)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  const failing: KillSwitchReadFailure = { message: 'The engine could not be reached.', since: Date.now() };
+  const failing: KillSwitchReadFailure = {
+    message: 'The engine could not be reached.',
+    since: Date.now(),
+  };
 
   it('shows nothing while the switch is off and readable', () => {
     expect(create(false, null).querySelector('.banner')).toBeNull();
@@ -36,7 +39,9 @@ describe('KillSwitchBannerComponent (failure ≠ last known state)', () => {
 
   it('shows the engaged alert while it is engaged and readable', () => {
     const el = create(true, null);
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Global Kill Switch is engaged');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'Global Kill Switch is engaged',
+    );
     expect(el.querySelector('.stale')).toBeNull();
   });
 

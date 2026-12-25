@@ -7,7 +7,10 @@ describe('prop presets (multi-asset WS7 7.8)', () => {
   it('the FX preset IS the existing default (unchanged)', () => {
     expect(presetById('fx-two-step').rules()).toEqual(defaultRules());
     expect(presetById('nope').id).toBe('fx-two-step');
-    expect(sizeLabels('lots')).toEqual({ perPosition: 'Max lots per position', total: 'Max total open lots' });
+    expect(sizeLabels('lots')).toEqual({
+      perPosition: 'Max lots per position',
+      total: 'Max total open lots',
+    });
   });
 
   it('every preset passes the editor’s (= engine’s) rule validation', () => {
@@ -29,7 +32,9 @@ describe('prop presets (multi-asset WS7 7.8)', () => {
   it('crypto: 24/7 UTC day, weekends allowed, no default coin cap', () => {
     const r = presetById('crypto-two-step').rules();
     expect(r.tradingDay.timeZone).toBe('UTC');
-    expect(r.phases.every((p) => p.weekendHoldingAllowed && p.maxLotsPerPosition === null)).toBe(true);
+    expect(r.phases.every((p) => p.weekendHoldingAllowed && p.maxLotsPerPosition === null)).toBe(
+      true,
+    );
   });
 
   it('a preset is a fresh copy each time', () => {

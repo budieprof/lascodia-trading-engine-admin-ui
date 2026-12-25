@@ -248,11 +248,28 @@ export class AnalysisOverlayRenderer implements ISeriesPrimitive<Time> {
       const w = (bin.volume / profile.peak) * maxWidth;
       // A 1px gap between rows: without it adjacent buckets fuse into one slab and the
       // profile stops reading as a distribution.
-      paintBin(ctx, width - w, y - binHeight / 2, w, Math.max(1, binHeight - 1), bin, inValue, this.alpha);
+      paintBin(
+        ctx,
+        width - w,
+        y - binHeight / 2,
+        w,
+        Math.max(1, binHeight - 1),
+        bin,
+        inValue,
+        this.alpha,
+      );
       top = Math.min(top, y - binHeight / 2);
       bottom = Math.max(bottom, y + binHeight / 2);
     }
-    this.hits.add({ type: 'area', key: 'profile.visible', facts, x0: width - maxWidth, y0: top, x1: width, y1: bottom });
+    this.hits.add({
+      type: 'area',
+      key: 'profile.visible',
+      facts,
+      x0: width - maxWidth,
+      y0: top,
+      x1: width,
+      y1: bottom,
+    });
     ctx.globalAlpha = this.alpha;
     this.valueAreaLines(ctx, series, profile, width - maxWidth, width, 'right', facts);
     ctx.restore();
@@ -290,7 +307,9 @@ export class AnalysisOverlayRenderer implements ISeriesPrimitive<Time> {
       const vaBottom = series.priceToCoordinate(profile.valueAreaLow);
       if (period.session) {
         // The session's name over its profile, in its tint: three overlapping sessions need telling apart.
-        const top = series.priceToCoordinate(profile.bins[profile.bins.length - 1]?.price ?? profile.poc);
+        const top = series.priceToCoordinate(
+          profile.bins[profile.bins.length - 1]?.price ?? profile.poc,
+        );
         if (top !== null && span >= 28) {
           ctx.globalAlpha = 0.9 * this.alpha;
           ctx.fillStyle = tint;
@@ -318,7 +337,16 @@ export class AnalysisOverlayRenderer implements ISeriesPrimitive<Time> {
         if (y === null) continue;
         const inValue = bin.price >= profile.valueAreaLow && bin.price <= profile.valueAreaHigh;
         const w = (bin.volume / profile.peak) * maxWidth;
-        paintBin(ctx, x0, y - binHeight / 2, w, Math.max(1, binHeight - 1), bin, inValue, this.alpha);
+        paintBin(
+          ctx,
+          x0,
+          y - binHeight / 2,
+          w,
+          Math.max(1, binHeight - 1),
+          bin,
+          inValue,
+          this.alpha,
+        );
         top = Math.min(top, y - binHeight / 2);
         bottom = Math.max(bottom, y + binHeight / 2);
       }
@@ -600,7 +628,15 @@ export class AnalysisOverlayRenderer implements ISeriesPrimitive<Time> {
       ctx.stroke();
       ctx.globalAlpha = this.alpha;
       const facts: ProvenanceFacts = { touches: line.touches, score: line.score };
-      this.hits.add({ type: 'line', key: 'auto.trendline', facts, x0: xa, y0: ya, x1: width, y1: yEnd });
+      this.hits.add({
+        type: 'line',
+        key: 'auto.trendline',
+        facts,
+        x0: xa,
+        y0: ya,
+        x1: width,
+        y1: yEnd,
+      });
       const yLabel = nudge(ya + k * (width - 70 - xa), placed);
       this.tag(
         ctx,

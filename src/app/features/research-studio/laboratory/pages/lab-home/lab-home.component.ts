@@ -198,9 +198,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
         } @else if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Investigations table">
             <table class="rk-table" data-testid="lab-investigation-table">
-              <caption class="sr-only">
-                Investigations
-              </caption>
+              <caption class="sr-only"> Investigations </caption>
               <thead>
                 <tr>
                   <th scope="col">Investigation</th>
@@ -426,9 +424,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
             aria-label="Laboratory switches table"
           >
             <table class="rk-table">
-              <caption class="sr-only">
-                Laboratory switches
-              </caption>
+              <caption class="sr-only"> Laboratory switches </caption>
               <thead>
                 <tr>
                   <th scope="col">Switch</th>

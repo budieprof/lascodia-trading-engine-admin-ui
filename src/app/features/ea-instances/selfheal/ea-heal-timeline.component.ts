@@ -58,7 +58,9 @@ const PAGE_SIZE = 50;
                 <div class="body">
                   <div class="line">
                     <strong>{{ step(e) }}</strong>
-                    <span class="pill" [attr.data-tone]="tone(e.outcome)">{{ outcome(e.outcome) }}</span>
+                    <span class="pill" [attr.data-tone]="tone(e.outcome)">{{
+                      outcome(e.outcome)
+                    }}</span>
                     <span class="muted small mono" [title]="e.atUtc">{{
                       asDate(e.atUtc) | date: 'MMM d HH:mm:ss'
                     }}</span>

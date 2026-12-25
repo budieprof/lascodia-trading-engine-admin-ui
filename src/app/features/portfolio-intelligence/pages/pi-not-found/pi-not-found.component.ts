@@ -40,7 +40,9 @@ import { PiAccountContext } from '../../services/pi-account-context';
       >
         <span class="back">
           @if (accountRoute(); as r) {
-            <a [routerLink]="r" data-testid="pi-not-found-account">Back to account #{{ ctx?.accountId() }}</a>
+            <a [routerLink]="r" data-testid="pi-not-found-account"
+              >Back to account #{{ ctx?.accountId() }}</a
+            >
           }
           <a routerLink="/portfolio-intelligence">Back to Portfolio Intelligence</a>
         </span>

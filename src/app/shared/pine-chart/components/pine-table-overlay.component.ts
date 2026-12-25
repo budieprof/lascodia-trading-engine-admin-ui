@@ -87,7 +87,9 @@ export type KeyedTable = TableLayout & { key?: string };
                 (mouseenter)="c.tooltip && showTip(t.key, c.key, c.tooltip, $event, false)"
                 (mousemove)="c.tooltip && moveTip($event)"
                 (mouseleave)="hideTip(false)"
-                (pointerenter)="c.tooltip && $event.pointerType === 'mouse' && hoverTable.set(t.key)"
+                (pointerenter)="
+                  c.tooltip && $event.pointerType === 'mouse' && hoverTable.set(t.key)
+                "
                 (pointerleave)="hoverTable.set(null)"
                 (click)="c.tooltip && toggleTip(t.key, c.key, c.tooltip, $event)"
                 [attr.tabindex]="c.tooltip ? 0 : null"

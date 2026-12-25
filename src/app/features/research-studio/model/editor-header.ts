@@ -262,9 +262,10 @@ export function runRow(r: ResearchStudyRun): RunRow {
     id: r.id,
     kind: r.kind,
     revisionNumber: r.revisionNumber,
-    state: r.cancelRequestedAtUtc && (r.status === 'Running' || r.status === 'Queued')
-      ? { tone: 'warn', label: 'Cancelling' }
-      : progressState(r.status),
+    state:
+      r.cancelRequestedAtUtc && (r.status === 'Running' || r.status === 'Queued')
+        ? { tone: 'warn', label: 'Cancelling' }
+        : progressState(r.status),
     queued: utcStamp(r.queuedAtUtc),
     queuedBy: r.queuedBy,
     ended: r.completedAtUtc ? utcStamp(r.completedAtUtc) : null,

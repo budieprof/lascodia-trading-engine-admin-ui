@@ -86,11 +86,15 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     // The chosen alternative is highlighted.
     expect(s!.q('pi-d-option-0')!.classList.contains('chosen')).toBe(true);
     // Related records: the account, the comparison, the account's decisions and scorecard.
-    const hrefs = [...s!.q('pi-d-related')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    const hrefs = [...s!.q('pi-d-related')!.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href'),
+    );
     expect(hrefs).toContain('/portfolio-intelligence/accounts/7/timeline');
     expect(hrefs).toContain('/portfolio-intelligence/comparisons/91');
     expect(hrefs).toContain('/portfolio-intelligence/accounts/7/scorecard');
-    expect(hrefs.some((h) => h?.startsWith('/portfolio-intelligence/decisions?accountId=7'))).toBe(true);
+    expect(hrefs.some((h) => h?.startsWith('/portfolio-intelligence/decisions?accountId=7'))).toBe(
+      true,
+    );
     expect(s!.q('pi-d-hints')!.textContent).toContain('Observe only');
   });
 
@@ -100,20 +104,30 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     s!.http.expectOne(FU).flush(ok([]));
     await s!.render();
     expect(s!.q('pi-d-live-chip')!.textContent).toContain('Live account');
-    const hrefs = [...s!.q('pi-d-related')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    const hrefs = [...s!.q('pi-d-related')!.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href'),
+    );
     expect(hrefs).toContain('/portfolio-intelligence/accounts/7/allocation');
     expect(s!.q('pi-d-hints')!.textContent).toContain("changed the live account's allocation");
   });
 
   it("links the decision's application with its status (contract §8); none reads none", async () => {
     open();
-    s!.http
-      .expectOne(D)
-      .flush(ok(piDecision({ applicationId: 81, applicationStatus: 'Applied', appliedAtUtc: '2026-12-22T09:00:00Z' })));
+    s!.http.expectOne(D).flush(
+      ok(
+        piDecision({
+          applicationId: 81,
+          applicationStatus: 'Applied',
+          appliedAtUtc: '2026-12-22T09:00:00Z',
+        }),
+      ),
+    );
     s!.http.expectOne(FU).flush(ok([]));
     await s!.render();
     const f = s!.q('pi-d-application')!;
-    expect(f.querySelector('a')!.getAttribute('href')).toBe('/portfolio-intelligence/applications/81');
+    expect(f.querySelector('a')!.getAttribute('href')).toBe(
+      '/portfolio-intelligence/applications/81',
+    );
     expect(f.textContent).toContain('Applied');
     close();
     open();

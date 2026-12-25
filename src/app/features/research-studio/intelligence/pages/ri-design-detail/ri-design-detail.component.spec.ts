@@ -28,7 +28,9 @@ describe('RiDesignDetailPageComponent (GET designs/{id})', () => {
     p.http.expectOne(DESIGN).flush(ok(riDesign()));
     await p.render();
     const shell = p.q('ri-dd-summary')!;
-    expect(shell.querySelector('h2')!.textContent).toContain('Compression vs momentum on EURUSD H1');
+    expect(shell.querySelector('h2')!.textContent).toContain(
+      'Compression vs momentum on EURUSD H1',
+    );
     expect(p.q('ri-dd-status')!.textContent).toContain('Frozen');
     expect(shell.textContent).toContain('2 of 2 checks passed');
     const trail = [...p.el().querySelectorAll('nav[aria-label="Related records"] a')].map((a) =>

@@ -24,14 +24,7 @@ import type { InstrumentAssetClass, InstrumentDto } from '@core/instruments/inst
  */
 
 export type RelevanceKind =
-  | 'fx'
-  | 'crypto'
-  | 'index'
-  | 'equity'
-  | 'energy'
-  | 'future'
-  | 'commodity'
-  | 'unknown';
+  'fx' | 'crypto' | 'index' | 'equity' | 'energy' | 'future' | 'commodity' | 'unknown';
 
 export interface EventRelevance {
   kind: RelevanceKind;

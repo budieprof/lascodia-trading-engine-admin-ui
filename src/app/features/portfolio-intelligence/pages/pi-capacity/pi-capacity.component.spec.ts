@@ -84,4 +84,3 @@ describe('PiCapacityPageComponent', () => {
     expect(s.el.querySelector('a[href^="/strategies/"]')).not.toBeNull();
   });
 });
-

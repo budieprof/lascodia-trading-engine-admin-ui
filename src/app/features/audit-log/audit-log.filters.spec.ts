@@ -33,7 +33,10 @@ describe('auditQueryParams', () => {
   });
 
   it('sends a custom range as UTC instants of the local inputs', () => {
-    const params = auditQueryParams(f({ range: 'custom', from: '2026-10-01T09:30', to: '2026-10-02T09:30' }), NOW);
+    const params = auditQueryParams(
+      f({ range: 'custom', from: '2026-10-01T09:30', to: '2026-10-02T09:30' }),
+      NOW,
+    );
     expect(params['from']).toBe(new Date('2026-10-01T09:30').toISOString());
     expect(params['to']).toBe(new Date('2026-10-02T09:30').toISOString());
   });
@@ -68,9 +71,16 @@ describe('auditQueryParams', () => {
 
 describe('toQueryString', () => {
   it('encodes values and skips null, undefined and empty ones', () => {
-    expect(toQueryString({ action: 'auth.', actor: 'a b&c', beforeId: null, limit: 50, x: undefined, y: '' })).toBe(
-      '?action=auth.&actor=a%20b%26c&limit=50',
-    );
+    expect(
+      toQueryString({
+        action: 'auth.',
+        actor: 'a b&c',
+        beforeId: null,
+        limit: 50,
+        x: undefined,
+        y: '',
+      }),
+    ).toBe('?action=auth.&actor=a%20b%26c&limit=50');
     expect(toQueryString({})).toBe('');
   });
 });
@@ -87,7 +97,9 @@ describe('validateAuditFilters', () => {
   it('needs at least one bound for a custom range, in the right order', () => {
     expect(validateAuditFilters(f({ range: 'custom' }))).toMatch(/start or an end/);
     expect(
-      validateAuditFilters(f({ range: 'custom', from: '2026-10-02T00:00', to: '2026-10-01T00:00' })),
+      validateAuditFilters(
+        f({ range: 'custom', from: '2026-10-02T00:00', to: '2026-10-01T00:00' }),
+      ),
     ).toMatch(/before the end/);
     expect(validateAuditFilters(f({ range: 'custom', from: '2026-10-01T00:00' }))).toBeNull();
   });
@@ -104,13 +116,23 @@ describe('auditJsonDiff', () => {
   it('lists added, removed and changed leaves by path, and hides unchanged ones', () => {
     const rows = auditJsonDiff(
       { name: 'Desk', description: 'old', permissions: ['orders.read'], gone: 1 },
-      { name: 'Desk', description: 'new', permissions: ['orders.read', 'signals.read'], added: ['signals.read'] },
+      {
+        name: 'Desk',
+        description: 'new',
+        permissions: ['orders.read', 'signals.read'],
+        added: ['signals.read'],
+      },
     );
     expect(rows).toEqual([
       { path: 'added', before: null, after: '["signals.read"]', change: 'added' },
       { path: 'description', before: 'old', after: 'new', change: 'changed' },
       { path: 'gone', before: '1', after: null, change: 'removed' },
-      { path: 'permissions', before: '["orders.read"]', after: '["orders.read","signals.read"]', change: 'changed' },
+      {
+        path: 'permissions',
+        before: '["orders.read"]',
+        after: '["orders.read","signals.read"]',
+        change: 'changed',
+      },
     ]);
   });
 
@@ -127,11 +149,15 @@ describe('auditJsonDiff', () => {
       { path: 'value', before: null, after: '***SET', change: 'added' },
     ]);
     expect(auditJsonDiff(undefined, undefined)).toEqual([]);
-    expect(auditJsonDiff('x', 'y')).toEqual([{ path: '(value)', before: 'x', after: 'y', change: 'changed' }]);
+    expect(auditJsonDiff('x', 'y')).toEqual([
+      { path: '(value)', before: 'x', after: 'y', change: 'changed' },
+    ]);
   });
 
   it('keeps a JSON null distinct from a missing field', () => {
-    expect(auditJsonDiff({ v: null }, {})).toEqual([{ path: 'v', before: 'null', after: null, change: 'removed' }]);
+    expect(auditJsonDiff({ v: null }, {})).toEqual([
+      { path: 'v', before: 'null', after: null, change: 'removed' },
+    ]);
   });
 });
 
@@ -143,7 +169,9 @@ describe('labels', () => {
   });
 
   it('shows the actor name with its id, or the id alone', () => {
-    expect(actorLabel({ actorDisplay: 'alice', actorId: 'admin-user:5' })).toBe('alice (admin-user:5)');
+    expect(actorLabel({ actorDisplay: 'alice', actorId: 'admin-user:5' })).toBe(
+      'alice (admin-user:5)',
+    );
     expect(actorLabel({ actorDisplay: null, actorId: 'anonymous' })).toBe('anonymous');
   });
 
@@ -189,7 +217,11 @@ describe('verificationBadge', () => {
 
   it('names the first broken link', () => {
     const badge = verificationBadge(
-      { ...ok, intact: false, firstBrokenLink: { eventId: 7, problem: 'hash_mismatch', detail: 'Row 7 was changed.' } },
+      {
+        ...ok,
+        intact: false,
+        firstBrokenLink: { eventId: 7, problem: 'hash_mismatch', detail: 'Row 7 was changed.' },
+      },
       'the whole log',
     );
     expect(badge.tone).toBe('broken');
@@ -199,8 +231,9 @@ describe('verificationBadge', () => {
 
   it('never claims more than it checked', () => {
     expect(verificationBadge({ ...ok, truncated: true }, 'x').detail).toContain('stopped early');
-    expect(verificationBadge({ ...ok, rowsChecked: 0, sealedRowsVerified: 0, pendingUnsealed: 0 }, 'x').label).toBe(
-      'Nothing to verify',
-    );
+    expect(
+      verificationBadge({ ...ok, rowsChecked: 0, sealedRowsVerified: 0, pendingUnsealed: 0 }, 'x')
+        .label,
+    ).toBe('Nothing to verify');
   });
 });

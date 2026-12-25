@@ -281,7 +281,8 @@ export function opsDialog(p: OpsChange, now: StudioOperationsState | null | unde
       if (reopenA)
         return {
           title: 'Reopen run admissions for every organisation?',
-          message: 'Run requests are admitted again; deferred requests queue when they are retried.',
+          message:
+            'Run requests are admitted again; deferred requests queue when they are retried.',
           confirm: 'Reopen admissions',
           tone: 'primary',
           word: null,
@@ -315,7 +316,8 @@ export function opsDialog(p: OpsChange, now: StudioOperationsState | null | unde
     case 'notebooks':
       if (p.revokeActive)
         return {
-          title: 'Stop every active notebook session and revoke its credential, in every organisation?',
+          title:
+            'Stop every active notebook session and revoke its credential, in every organisation?',
           message:
             'New notebook requests are refused, every active session is stopped and its kernel token revoked NOW, in every organisation. Each organisation’s history records it. Sessions cannot be resumed; people start new ones once admission is re-enabled.',
           confirm: 'Revoke now',
@@ -354,14 +356,23 @@ export function opsHints(o: StudioOperations): string[] {
   const st = o.state;
   const out: string[] = [];
   if (st.admissionsPaused)
-    out.push('Run requests are deferred with a retryable id; nothing is lost, they queue once admissions reopen.');
+    out.push(
+      'Run requests are deferred with a retryable id; nothing is lost, they queue once admissions reopen.',
+    );
   if (st.batchPaused && o.queuedRuns > 0)
-    out.push(`${o.queuedRuns} queued run(s) wait: batch work is paused, so nothing new is claimed.`);
+    out.push(
+      `${o.queuedRuns} queued run(s) wait: batch work is paused, so nothing new is claimed.`,
+    );
   else if (o.queuedRuns > 0 && o.studioSlotLimitNow === 0)
-    out.push(`${o.queuedRuns} queued run(s) wait: platform training holds every compute slot right now.`);
+    out.push(
+      `${o.queuedRuns} queued run(s) wait: platform training holds every compute slot right now.`,
+    );
   if (o.activeQuarantines > 0)
-    out.push(`${o.activeQuarantines} active quarantine(s) block reuse and release of what they reached; review them in Research governance.`);
-  if (!out.length) out.push('Everything is admitted and running; reads are never blocked by these switches.');
+    out.push(
+      `${o.activeQuarantines} active quarantine(s) block reuse and release of what they reached; review them in Research governance.`,
+    );
+  if (!out.length)
+    out.push('Everything is admitted and running; reads are never blocked by these switches.');
   return out.slice(0, 3);
 }
 

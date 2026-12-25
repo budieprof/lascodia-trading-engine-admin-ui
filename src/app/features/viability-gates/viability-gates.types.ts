@@ -15,13 +15,7 @@ export type ViabilityGateMode = 'Enforce' | 'Advisory' | 'Off';
 
 /** Widget hint the UI uses to pick a label suffix + input formatting. */
 export type GateThresholdKind =
-  | 'Decimal'
-  | 'Confidence'
-  | 'Percent'
-  | 'Ratio'
-  | 'Pips'
-  | 'AbsoluteVolume'
-  | 'Integer';
+  'Decimal' | 'Confidence' | 'Percent' | 'Ratio' | 'Pips' | 'AbsoluteVolume' | 'Integer';
 
 /** One tunable knob on a viability gate (one EngineConfig row). */
 export interface ViabilityGateThreshold {

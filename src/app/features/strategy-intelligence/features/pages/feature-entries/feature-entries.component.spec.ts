@@ -61,7 +61,9 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
     req.flush(ok(paged([fcSummary()], 51, 2, 50)));
     await s.render();
     // the as-of view says so, with a way back to now
-    expect(s.q('fc-ent-asof-chip')!.textContent).toContain('Viewing as known at 1 Dec 2026, 00:00 UTC');
+    expect(s.q('fc-ent-asof-chip')!.textContent).toContain(
+      'Viewing as known at 1 Dec 2026, 00:00 UTC',
+    );
     expect(s.q('fc-ent-now')).not.toBeNull();
     expect(s.q('fc-ent-total')!.textContent).toContain('51–51 of 51');
     expect(s.q('fc-ent-total')!.textContent).toContain('page 2 of 2');
@@ -75,7 +77,9 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
       permissions: ['smx.read'],
       providers: [{ provide: FeatureStatusStore, useValue: store }],
     });
-    s.http.expectOne(isList).flush(ok(paged([fcSummary(), fcVectorSummary(), fcDiagnosticSummary()])));
+    s.http
+      .expectOne(isList)
+      .flush(ok(paged([fcSummary(), fcVectorSummary(), fcDiagnosticSummary()])));
     await s.render();
     const vector = s.q('fc-ent-row-42')!.textContent!;
     expect(vector).toContain('unknown');
@@ -84,7 +88,9 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
     expect(s.q('fc-ent-eq-44')!.textContent).toContain('not scanned');
     expect(s.q('fc-ent-row-44')!.textContent).toContain('Diagnostic');
     expect(s.q('fc-ent-row-41')!.textContent).toContain('Serving agrees');
-    expect(s.q('fc-ent-link-41')!.getAttribute('href')).toBe('/strategy-intelligence/features/entries/41');
+    expect(s.q('fc-ent-link-41')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/features/entries/41',
+    );
     // row preview: the summary as facts with the link to the feature
     s.q('fc-ent-preview-41')!.click();
     await s.render();
@@ -122,7 +128,9 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
     expect(decodeURIComponent(router.url)).toContain('asOf=2026-12-01T00:00:00.000Z');
     (s.el.querySelector('app-refresh-button button') as HTMLButtonElement).click();
     await s.render();
-    s.http.expectOne(isList).flush({ message: 'down' }, { status: 500, statusText: 'Server Error' });
+    s.http
+      .expectOne(isList)
+      .flush({ message: 'down' }, { status: 500, statusText: 'Server Error' });
     await s.render();
     expect(s.q('fc-ent-row-42')).not.toBeNull();
     expect(s.q('fc-ent-stale')!.textContent).toContain('Could not refresh');
@@ -137,7 +145,10 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
     s = setupPi(FeatureEntriesPageComponent, { permissions: ['smx.read'] });
     s.http
       .expectOne(isList)
-      .flush({ status: false, message: 'no', responseCode: '-403' }, { status: 403, statusText: 'Forbidden' });
+      .flush(
+        { status: false, message: 'no', responseCode: '-403' },
+        { status: 403, statusText: 'Forbidden' },
+      );
     await s.render();
     expect(s.q('rs-panel-forbidden')!.textContent).toContain('smx.read');
   });

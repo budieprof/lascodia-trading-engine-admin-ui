@@ -16,7 +16,12 @@ import { parseDimensions, pct } from '../../model/market-logic';
   imports: [RkChipComponent],
   template: `
     @if (rows(); as rs) {
-      <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Dimensions at the decision table">
+      <div
+        class="rk-table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Dimensions at the decision table"
+      >
         <table class="rk-table" data-testid="mi-dimensions">
           <caption class="sr-only">The five dimensions of the decision, as recorded</caption>
           <thead>
@@ -59,10 +64,25 @@ import { parseDimensions, pct } from '../../model/market-logic';
   `,
   styles: [
     `
-      .unknown { color: var(--text-secondary); font-style: italic; }
-      .muted { color: var(--text-secondary); font-size: 12px; }
-      .rk-table-wrap { overflow-x: auto; }
-      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .unknown {
+        color: var(--text-secondary);
+        font-style: italic;
+      }
+      .muted {
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+      .rk-table-wrap {
+        overflow-x: auto;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
     `,
   ],
 })

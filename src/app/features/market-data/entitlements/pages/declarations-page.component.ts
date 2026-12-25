@@ -351,8 +351,7 @@ interface DeclarationDraft {
                     @for (f of myFeeds(); track f.feedId) {
                       <tr>
                         <td>
-                          <code>{{ f.feedId }}</code
-                          ><span class="sub">{{ f.name }}</span>
+                          <code>{{ f.feedId }}</code><span class="sub">{{ f.name }}</span>
                         </td>
                         <td class="small">
                           {{ access(f) }}

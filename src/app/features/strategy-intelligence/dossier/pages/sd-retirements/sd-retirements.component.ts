@@ -76,10 +76,7 @@ const PAGE_SIZE = 50;
     SdPagerComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       .pad {
@@ -108,11 +105,23 @@ const PAGE_SIZE = 50;
         (changed)="asOfNow()"
       />
 
-      <rk-section title="Retirement reviews" [count]="total()" countNoun="reviews" hint="Newest first. Times in UTC." [flush]="true">
+      <rk-section
+        title="Retirement reviews"
+        [count]="total()"
+        countNoun="reviews"
+        hint="Newest first. Times in UTC."
+        [flush]="true"
+      >
         <form class="sd-toolbar pad" (ngSubmit)="apply()" aria-label="Filter retirement reviews">
           <label>
             Strategy id
-            <input class="input narrow" name="sid" inputmode="numeric" [(ngModel)]="strategy" data-testid="sd-r-strategy" />
+            <input
+              class="input narrow"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="strategy"
+              data-testid="sd-r-strategy"
+            />
           </label>
           <label>
             Situation
@@ -125,7 +134,11 @@ const PAGE_SIZE = 50;
           </label>
           <fieldset class="sd-seg" data-testid="sd-r-state">
             <legend>State</legend>
-            <label><input type="radio" name="state" value="" [(ngModel)]="stateFilter" /><span>Any</span></label>
+            <label
+              ><input type="radio" name="state" value="" [(ngModel)]="stateFilter" /><span
+                >Any</span
+              ></label
+            >
             @for (s of states; track s) {
               <label
                 ><input type="radio" name="state" [value]="s" [(ngModel)]="stateFilter" /><span>{{
@@ -145,7 +158,13 @@ const PAGE_SIZE = 50;
           </label>
           <label>
             As of (UTC)
-            <input class="input" type="datetime-local" name="asof" [(ngModel)]="asOf" data-testid="sd-r-asof" />
+            <input
+              class="input"
+              type="datetime-local"
+              name="asof"
+              [(ngModel)]="asOf"
+              data-testid="sd-r-asof"
+            />
           </label>
           <button type="submit" class="btn btn-sm">Apply</button>
           @if (problem()) {
@@ -167,7 +186,12 @@ const PAGE_SIZE = 50;
           />
         </div>
         @if (rows().length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Retirement reviews table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Retirement reviews table"
+          >
             <table class="rk-table" data-testid="sd-r-table">
               <caption class="sr-only">Retirement reviews, newest first · times in UTC</caption>
               <thead>
@@ -197,9 +221,12 @@ const PAGE_SIZE = 50;
                       >
                     </th>
                     <td>
-                      <a [routerLink]="[area, 'strategies', r.strategyId]" [queryParams]="asOfQuery()" [attr.data-testid]="'sd-r-strategy-' + r.id">{{
-                        strategyOf(r)
-                      }}</a>
+                      <a
+                        [routerLink]="[area, 'strategies', r.strategyId]"
+                        [queryParams]="asOfQuery()"
+                        [attr.data-testid]="'sd-r-strategy-' + r.id"
+                        >{{ strategyOf(r) }}</a
+                      >
                     </td>
                     <td [attr.title]="r.triggerDetail || null">
                       {{ trig(r.trigger) }}
@@ -214,15 +241,21 @@ const PAGE_SIZE = 50;
                     <td class="num">{{ claims(r) }}</td>
                     <td>
                       @if (r.negativeKnowledge) {
-                        <span class="sd-clamp" [attr.title]="r.negativeKnowledge">{{ cut(r.negativeKnowledge, 140) }}</span>
+                        <span class="sd-clamp" [attr.title]="r.negativeKnowledge">{{
+                          cut(r.negativeKnowledge, 140)
+                        }}</span>
                       } @else {
                         <span class="muted">—</span>
                       }
                     </td>
-                    <td class="num">{{ r.diagnosedAtUtc ? stamp(r.diagnosedAtUtc) : 'not yet' }}</td>
+                    <td class="num">{{
+                      r.diagnosedAtUtc ? stamp(r.diagnosedAtUtc) : 'not yet'
+                    }}</td>
                     <td>
                       @if (r.executionDivergenceId) {
-                        <a class="sd-sub" [routerLink]="[execution, 'divergences', r.executionDivergenceId]"
+                        <a
+                          class="sd-sub"
+                          [routerLink]="[execution, 'divergences', r.executionDivergenceId]"
                           >SX-5 divergence #{{ r.executionDivergenceId }}</a
                         >
                       }
@@ -378,7 +411,11 @@ export class SdRetirementsPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
-          const next = envelopeState(r, 'The engine refused the retirement reviews.', (d) => !d?.data?.length);
+          const next = envelopeState(
+            r,
+            'The engine refused the retirement reviews.',
+            (d) => !d?.data?.length,
+          );
           if (keep && next.status !== 'ready' && next.status !== 'empty') {
             this.stale.set(next.message ?? 'no answer.');
             return;
@@ -390,7 +427,10 @@ export class SdRetirementsPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const next = failureState<PagedData<StrategyRetirement>>(e, 'Could not load the retirement reviews.');
+          const next = failureState<PagedData<StrategyRetirement>>(
+            e,
+            'Could not load the retirement reviews.',
+          );
           if (keep) {
             this.stale.set(next.message ?? 'no answer.');
             return;

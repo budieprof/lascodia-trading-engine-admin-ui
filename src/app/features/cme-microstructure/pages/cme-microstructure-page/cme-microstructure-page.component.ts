@@ -523,10 +523,9 @@ import {
                     <span aria-hidden="true">⚠</span>
                     <span>
                       Both arms lose money (profit factor
-                      {{ pf(x.real.profitFactor) }} and
-                      {{ pf(x.proxy.profitFactor) }}). This compares two losing
-                      configurations — it measures which way a losing system fails, not whether real
-                      flow carries edge.
+                      {{ pf(x.real.profitFactor) }} and {{ pf(x.proxy.profitFactor) }}). This
+                      compares two losing configurations — it measures which way a losing system
+                      fails, not whether real flow carries edge.
                     </span>
                   </p>
                 }
@@ -552,7 +551,9 @@ import {
                           }}</strong>
                         </td>
                         <td class="num">{{ arm.netPnl | number: '1.2-2' }}</td>
-                        <td class="num" [title]="pfTitle(arm.profitFactor)">{{ pf(arm.profitFactor) }}</td>
+                        <td class="num" [title]="pfTitle(arm.profitFactor)">{{
+                          pf(arm.profitFactor)
+                        }}</td>
                         <td class="num">{{ arm.tradeCount | number }}</td>
                         <td class="num">{{ arm.winRate * 100 | number: '1.0-1' }}%</td>
                       </tr>
@@ -735,8 +736,12 @@ import {
                         <span class="nw">{{ r.toUtc | date: 'yyyy-MM-dd' : 'UTC' }}</span>
                       </td>
                       <td class="num">{{ r.foldsScored }}</td>
-                      <td class="num" [title]="pfTitle(r.realProfitFactor)">{{ pf(r.realProfitFactor) }}</td>
-                      <td class="num" [title]="pfTitle(r.proxyProfitFactor)">{{ pf(r.proxyProfitFactor) }}</td>
+                      <td class="num" [title]="pfTitle(r.realProfitFactor)">{{
+                        pf(r.realProfitFactor)
+                      }}</td>
+                      <td class="num" [title]="pfTitle(r.proxyProfitFactor)">{{
+                        pf(r.proxyProfitFactor)
+                      }}</td>
                       <td
                         class="num"
                         [class.pos]="r.ran && r.oosNetPnlDelta > 0"

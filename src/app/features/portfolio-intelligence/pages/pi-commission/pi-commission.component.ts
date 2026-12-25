@@ -221,7 +221,9 @@ function plain(v: unknown): string {
                       data-testid="pi-cm-comparison-link"
                       >returned comparison #{{ rv.comparisonId }}</a
                     >
-                    <span class="small muted">({{ rv.comparisonStatus ?? 'status not sent' }})</span>
+                    <span class="small muted"
+                      >({{ rv.comparisonStatus ?? 'status not sent' }})</span
+                    >
                   }
                   @if (rv.shadowCandidate) {
                     <span class="small">· shadow candidate {{ rv.shadowCandidate }}</span>
@@ -252,7 +254,9 @@ function plain(v: unknown): string {
             } @else {
               <p class="small muted" data-testid="pi-cm-verdict-none">
                 No answer has returned yet{{
-                  c.returnComparisonId ? ' (comparison #' + c.returnComparisonId + ' is pending)' : ''
+                  c.returnComparisonId
+                    ? ' (comparison #' + c.returnComparisonId + ' is pending)'
+                    : ''
                 }}.
               </p>
             }
@@ -279,14 +283,18 @@ function plain(v: unknown): string {
               <ul class="list" data-testid="pi-cm-proposals">
                 @for (p of proposals().data!.data; track p.id) {
                   <li>
-                    <a [routerLink]="piRoute.proposal(p.id)">#{{ p.id }} {{ p.alternativeLabel }}</a>
+                    <a [routerLink]="piRoute.proposal(p.id)"
+                      >#{{ p.id }} {{ p.alternativeLabel }}</a
+                    >
                     <rk-chip [state]="propState(p.status)" size="sm" />
                     <span class="muted">effective {{ p.effectiveDisposition }} (not applied)</span>
                   </li>
                 }
               </ul>
               <p class="small">
-                <a [routerLink]="['/portfolio-intelligence/proposals']" [queryParams]="{ commissionId: c.id }"
+                <a
+                  [routerLink]="['/portfolio-intelligence/proposals']"
+                  [queryParams]="{ commissionId: c.id }"
                   >All proposals of this commission</a
                 >
               </p>
@@ -364,7 +372,13 @@ function plain(v: unknown): string {
                       <tr [attr.data-testid]="'pi-cm-alt-' + a.key">
                         <td>
                           <rk-chip
-                            [tone]="a.role === 'keep' ? 'info' : a.role === 'reduce-control' ? 'neutral' : 'accent'"
+                            [tone]="
+                              a.role === 'keep'
+                                ? 'info'
+                                : a.role === 'reduce-control'
+                                  ? 'neutral'
+                                  : 'accent'
+                            "
                             size="sm"
                             [label]="roleLabel(a.role)"
                           />
@@ -375,7 +389,9 @@ function plain(v: unknown): string {
                             <span class="muted small"> · {{ k }}</span>
                           }
                         </td>
-                        <td><code>{{ a.key }}</code></td>
+                        <td
+                          ><code>{{ a.key }}</code></td
+                        >
                         <td class="small">{{ a.rationale ?? '—' }}</td>
                       </tr>
                     }
@@ -456,13 +472,18 @@ function plain(v: unknown): string {
                 }
               </p>
               @if (pr.state === 'available') {
-                <p><strong>{{ pr.decision }}</strong></p>
+                <p
+                  ><strong>{{ pr.decision }}</strong></p
+                >
                 @if (pr.criteria.length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decision criteria table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Decision criteria table"
+                  >
                     <table class="rk-table">
-                      <caption class="sr-only">
-                        Decision criteria
-                      </caption>
+                      <caption class="sr-only"> Decision criteria </caption>
                       <thead>
                         <tr>
                           <th scope="col">Rule</th>
@@ -472,7 +493,9 @@ function plain(v: unknown): string {
                       <tbody>
                         @for (cr of pr.criteria; track $index) {
                           <tr>
-                            <td><code>{{ cr.metric }} {{ cr.op }} {{ cr.threshold }}</code></td>
+                            <td
+                              ><code>{{ cr.metric }} {{ cr.op }} {{ cr.threshold }}</code></td
+                            >
                             <td class="small">{{ cr.description ?? '—' }}</td>
                           </tr>
                         }
@@ -517,7 +540,9 @@ function plain(v: unknown): string {
                     <rk-chip tone="neutral" size="sm" label="No relevant precedent" />
                   }
                   @if (m.embeddingsUsed !== undefined) {
-                    <span class="muted"> · embeddings {{ m.embeddingsUsed ? 'used' : 'not used' }}</span>
+                    <span class="muted">
+                      · embeddings {{ m.embeddingsUsed ? 'used' : 'not used' }}</span
+                    >
                   }
                   {{ m.reason ? ' — ' + m.reason : '' }}
                 </p>
@@ -528,7 +553,9 @@ function plain(v: unknown): string {
                         #{{ r.rank }} <code>{{ r.key }}</code> {{ r.kind }} · {{ r.classification }}
                         @if (r.questionId) {
                           ·
-                          <a [routerLink]="riRoute.question(r.questionId)">question #{{ r.questionId }}</a>
+                          <a [routerLink]="riRoute.question(r.questionId)"
+                            >question #{{ r.questionId }}</a
+                          >
                         }
                       </li>
                     }
@@ -581,7 +608,9 @@ function plain(v: unknown): string {
                 }
                 @if (c.programmeId) {
                   ·
-                  <a [routerLink]="riRoute.programme(c.programmeId)">programme #{{ c.programmeId }}</a>
+                  <a [routerLink]="riRoute.programme(c.programmeId)"
+                    >programme #{{ c.programmeId }}</a
+                  >
                 }
                 @if (!c.researchQuestionId && !c.investigationId) {
                   <span class="muted">none — no research was commissioned for this outcome</span>
@@ -653,7 +682,9 @@ function plain(v: unknown): string {
               }
               <li>
                 <span class="kind">Proposals</span>
-                <a [routerLink]="['/portfolio-intelligence/proposals']" [queryParams]="{ commissionId: c.id }"
+                <a
+                  [routerLink]="['/portfolio-intelligence/proposals']"
+                  [queryParams]="{ commissionId: c.id }"
                   >proposals of this commission</a
                 >
               </li>
@@ -740,7 +771,9 @@ export class PiCommissionPageComponent implements OnInit {
   });
   readonly statusChip = computed(() => commissionStatusState(this.c()?.status));
   readonly preRegChip = computed(() =>
-    this.preReg() ? preRegistrationState(this.preReg()!) : ({ tone: 'neutral', label: '' } as RkState),
+    this.preReg()
+      ? preRegistrationState(this.preReg()!)
+      : ({ tone: 'neutral', label: '' } as RkState),
   );
 
   readonly trail = computed<RkCrumb[]>(() => {
@@ -748,7 +781,11 @@ export class PiCommissionPageComponent implements OnInit {
     if (!c) return [];
     const t: RkCrumb[] = [{ label: 'Commissions', route: '/portfolio-intelligence/commissions' }];
     if (c.tradingAccountId)
-      t.push({ kind: 'Account', label: `#${c.tradingAccountId}`, route: piAccountRoute(c.tradingAccountId)! });
+      t.push({
+        kind: 'Account',
+        label: `#${c.tradingAccountId}`,
+        route: piAccountRoute(c.tradingAccountId)!,
+      });
     t.push({ kind: 'Commission', label: `#${c.id}` });
     return t;
   });
@@ -776,7 +813,10 @@ export class PiCommissionPageComponent implements OnInit {
       },
       {
         label: 'Compute budget',
-        value: typeof sr?.maxComputeSeconds === 'number' ? duration(sr.maxComputeSeconds) : NOT_RECORDED_TEXT,
+        value:
+          typeof sr?.maxComputeSeconds === 'number'
+            ? duration(sr.maxComputeSeconds)
+            : NOT_RECORDED_TEXT,
         caption:
           typeof f?.computeSeconds === 'number'
             ? `forecast ${duration(f.computeSeconds)} · the stopping rule's maximum`
@@ -811,7 +851,11 @@ export class PiCommissionPageComponent implements OnInit {
         value: so.operationalReason,
         empty: 'none',
       },
-      { label: 'Narrowest conclusion', value: so.narrowestConclusion, empty: 'none (RI-10 pending)' },
+      {
+        label: 'Narrowest conclusion',
+        value: so.narrowestConclusion,
+        empty: 'none (RI-10 pending)',
+      },
     ];
     if (so.reopenRule)
       f.push({
@@ -824,7 +868,8 @@ export class PiCommissionPageComponent implements OnInit {
         label: 'Investigation',
         value: [so.investigationStage, so.investigationOutcome].filter(Boolean).join(' · '),
       });
-    if (so.evidenceVersion) f.push({ label: 'Evidence version', value: so.evidenceVersion, mono: true });
+    if (so.evidenceVersion)
+      f.push({ label: 'Evidence version', value: so.evidenceVersion, mono: true });
     return f;
   });
 
@@ -833,7 +878,11 @@ export class PiCommissionPageComponent implements OnInit {
     const c = this.c();
     if (!o || !c) return [];
     return [
-      { label: 'Kind', value: kindLabel(o.kind ?? c.observationKind), aside: o.kind ?? c.observationKind },
+      {
+        label: 'Kind',
+        value: kindLabel(o.kind ?? c.observationKind),
+        aside: o.kind ?? c.observationKind,
+      },
       {
         label: 'Evidence volume',
         value: num(o.evidenceVolume ?? c.evidenceVolume),
@@ -868,7 +917,11 @@ export class PiCommissionPageComponent implements OnInit {
     return [
       { label: 'Method', value: t.method, mono: true },
       { label: 'History', value: t.history },
-      { label: 'Compute', value: recorded(t.computeSeconds, 's compute'), testId: 'pi-cm-first-test-compute' },
+      {
+        label: 'Compute',
+        value: recorded(t.computeSeconds, 's compute'),
+        testId: 'pi-cm-first-test-compute',
+      },
       {
         label: 'New freshness buckets',
         value: recorded(t.exposureBuckets, 'new freshness bucket(s)'),
@@ -903,9 +956,16 @@ export class PiCommissionPageComponent implements OnInit {
       {
         label: 'Objective',
         value: p.objectiveVersion ? `v${p.objectiveVersion}` : null,
-        route: p.tradingAccountId ? (piAccountRoute(p.tradingAccountId, 'objective') ?? undefined) : undefined,
+        route: p.tradingAccountId
+          ? (piAccountRoute(p.tradingAccountId, 'objective') ?? undefined)
+          : undefined,
       },
-      { label: 'Alternatives', value: (p.alternativeKeys ?? []).join(', '), mono: true, empty: 'none recorded' },
+      {
+        label: 'Alternatives',
+        value: (p.alternativeKeys ?? []).join(', '),
+        mono: true,
+        empty: 'none recorded',
+      },
     ];
   });
 
@@ -923,7 +983,8 @@ export class PiCommissionPageComponent implements OnInit {
       { label: 'Familiarity', value: plain(f.familiarity) },
       {
         label: 'Compute',
-        value: typeof f.computeSeconds === 'number' ? duration(f.computeSeconds) : NOT_RECORDED_TEXT,
+        value:
+          typeof f.computeSeconds === 'number' ? duration(f.computeSeconds) : NOT_RECORDED_TEXT,
       },
       { label: 'Model tokens', value: recorded(f.llmTokens, 'tokens'), testId: 'pi-cm-fc-tokens' },
       { label: 'Freshness buckets', value: recorded(f.exposureBuckets, 'bucket(s)') },
@@ -938,12 +999,19 @@ export class PiCommissionPageComponent implements OnInit {
     if (!c || !v) return [];
     const h: string[] = [];
     if (v.returnVerdict?.applied === false)
-      h.push('The returned verdict is recorded beside the decision only: the account did not change.');
+      h.push(
+        'The returned verdict is recorded beside the decision only: the account did not change.',
+      );
     else if (!v.returnVerdict && (c.investigationId || c.researchQuestionId))
       h.push('Research is open: the answer returns to the comparison named under “The plan”.');
     if (!c.researchQuestionId && !c.investigationId)
-      h.push('This outcome opened no research: the engine answered or refused it without a new question.');
-    if (this.ri10()) h.push('Reopening follows the interim evidence-growth rule until RI-10 scoped stopping is installed.');
+      h.push(
+        'This outcome opened no research: the engine answered or refused it without a new question.',
+      );
+    if (this.ri10())
+      h.push(
+        'Reopening follows the interim evidence-growth rule until RI-10 scoped stopping is installed.',
+      );
     return h.slice(0, 3);
   });
 

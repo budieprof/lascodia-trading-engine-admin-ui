@@ -346,7 +346,9 @@ describe('RunInsightsComponent (W5 run insights)', () => {
     testId('rs-reproduce', d)!.click();
     // Kit §10: the button opens the confirmation; its confirm queues the reproduction.
     fixture.detectChanges();
-    (d.querySelector('[role="dialog"] .dialog-actions button:last-child') as HTMLButtonElement).click();
+    (
+      d.querySelector('[role="dialog"] .dialog-actions button:last-child') as HTMLButtonElement
+    ).click();
     const post = http.expectOne(`${BASE}/runs/41/reproduce`);
     expect(post.request.method).toBe('POST');
     expect((post.request.body as { idempotencyKey: string }).idempotencyKey).toMatch(/\S/);
@@ -365,7 +367,9 @@ describe('RunInsightsComponent (W5 run insights)', () => {
     testId('rs-reproduce', d)!.click();
     // Kit §10: the button opens the confirmation; its confirm queues the reproduction.
     fixture.detectChanges();
-    (d.querySelector('[role="dialog"] .dialog-actions button:last-child') as HTMLButtonElement).click();
+    (
+      d.querySelector('[role="dialog"] .dialog-actions button:last-child') as HTMLButtonElement
+    ).click();
     http.expectOne(`${BASE}/runs/41/reproduce`).flush(ok(77));
     await settle();
     http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([]));

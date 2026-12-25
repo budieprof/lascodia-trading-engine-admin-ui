@@ -73,10 +73,21 @@ export class ChartOverlaysMenuComponent {
     notice?: string;
   } | null>(null);
   protected readonly densitySources = MARK_SOURCES;
-  protected readonly levels: readonly DensityChoice[] = ['auto', 'full', 'compact', 'markers', 'off'];
+  protected readonly levels: readonly DensityChoice[] = [
+    'auto',
+    'full',
+    'compact',
+    'markers',
+    'off',
+  ];
   protected readonly sourceNames: Record<MarkSource, string> = {
-    account: 'Account', external: 'External', paper: 'Paper', closed: 'Closed trades',
-    timeline: 'Timeline', replay: 'Replay', events: 'Events',
+    account: 'Account',
+    external: 'External',
+    paper: 'Paper',
+    closed: 'Closed trades',
+    timeline: 'Timeline',
+    replay: 'Replay',
+    events: 'Events',
   };
   protected pickDensity(source: MarkSource, event: Event): void {
     const value = (event.target as HTMLSelectElement).value;

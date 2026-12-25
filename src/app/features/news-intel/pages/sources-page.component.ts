@@ -9,7 +9,11 @@ import { createPolledResource } from '@core/polling/polled-resource';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { errorText } from '@features/iam/iam.logic';
 import { NewsIntelNavComponent } from '../components/news-intel-nav.component';
-import { NiInfoComponent, NiPanelComponent, NiStatComponent } from '../components/viz/ni-primitives';
+import {
+  NiInfoComponent,
+  NiPanelComponent,
+  NiStatComponent,
+} from '../components/viz/ni-primitives';
 import { LatencyRangeRow, NiLatencyRangeComponent } from '../components/viz/ni-tabs-a';
 import {
   VendorRow,
@@ -61,10 +65,16 @@ type PendingWrite =
       <header class="page-head">
         <div class="title">
           <h1>News sources</h1>
-          <app-ni-info text="How fast each channel delivers (publisher timestamp → first seen by the engine), which feeds answer conditional GETs, which sources are switched off and why, and the paid vendor adapters." />
+          <app-ni-info
+            text="How fast each channel delivers (publisher timestamp → first seen by the engine), which feeds answer conditional GETs, which sources are switched off and why, and the paid vendor adapters."
+          />
         </div>
       </header>
-      <app-news-intel-nav [showRefresh]="true" [refreshing]="status.refreshing()" (refresh)="status.refresh(); loadConfig()" />
+      <app-news-intel-nav
+        [showRefresh]="true"
+        [refreshing]="status.refreshing()"
+        (refresh)="status.refresh(); loadConfig()"
+      />
 
       @if (error(); as e) {
         <div class="banner error">{{ e }}</div>
@@ -78,34 +88,88 @@ type PendingWrite =
 
       @if (status.value(); as st) {
         @if (!st.latency) {
-          <div class="banner warn">This engine build does not report intake latency or feed state (sourcing v2 not deployed). Channel and publisher counts are on the Overview tab.</div>
+          <div class="banner warn"
+            >This engine build does not report intake latency or feed state (sourcing v2 not
+            deployed). Channel and publisher counts are on the Overview tab.</div
+          >
         }
 
         <div class="ni-kpis kpi8">
-          <app-ni-stat label="Channels" [value]="kpi().channels" [sub]="kpi().channelsSub" [tone]="kpi().channelsTone" info="Discovery channels with fresh articles vs stale ones; staleness is judged against each channel's own cadence by the engine." />
-          <app-ni-stat label="p50 24h" [value]="kpi().p50" sub="publish → seen" info="Count-weighted median minutes from the publisher's timestamp to the engine first holding the item, across channels, last 24 h." />
-          <app-ni-stat label="p90 24h" [value]="kpi().p90" [sub]="'7d p90 ' + kpi().p90w" info="Count-weighted 90th percentile, last 24 h (sub: 7-day figure)." />
-          <app-ni-stat label="Publishers" [value]="latency().publishers.length" sub="with latency rows" info="Publishers with enough articles to rank in the latency windows." />
-          <app-ni-stat label="Feeds" [value]="feeds().feeds" [sub]="feeds().withValidators + ' send validators'" info="Polled feed URLs; validators = the publisher sends ETag / Last-Modified, so a conditional GET is possible." />
-          <app-ni-stat label="304 hit" [value]="pct(feeds().hitRate)" sub="at last poll" info="Share of feeds whose last poll answered 304 Not Modified — bandwidth saved, a point-in-time rate not a history." />
-          <app-ni-stat label="Failing" [value]="feeds().failing" sub="status ≥ 400" [tone]="feeds().failing ? 'bad' : 'ok'" info="Feeds whose last poll failed (HTTP ≥ 400 or no answer)." />
-          <app-ni-stat label="Sources off" [value]="notes().length" [sub]="vendorShort()" [tone]="notes().length ? 'warn' : null" info="Sources the engine reports as switched off, each with the knob that turns it on; paid vendors stay off until a key is pasted and enabled." />
+          <app-ni-stat
+            label="Channels"
+            [value]="kpi().channels"
+            [sub]="kpi().channelsSub"
+            [tone]="kpi().channelsTone"
+            info="Discovery channels with fresh articles vs stale ones; staleness is judged against each channel's own cadence by the engine."
+          />
+          <app-ni-stat
+            label="p50 24h"
+            [value]="kpi().p50"
+            sub="publish → seen"
+            info="Count-weighted median minutes from the publisher's timestamp to the engine first holding the item, across channels, last 24 h."
+          />
+          <app-ni-stat
+            label="p90 24h"
+            [value]="kpi().p90"
+            [sub]="'7d p90 ' + kpi().p90w"
+            info="Count-weighted 90th percentile, last 24 h (sub: 7-day figure)."
+          />
+          <app-ni-stat
+            label="Publishers"
+            [value]="latency().publishers.length"
+            sub="with latency rows"
+            info="Publishers with enough articles to rank in the latency windows."
+          />
+          <app-ni-stat
+            label="Feeds"
+            [value]="feeds().feeds"
+            [sub]="feeds().withValidators + ' send validators'"
+            info="Polled feed URLs; validators = the publisher sends ETag / Last-Modified, so a conditional GET is possible."
+          />
+          <app-ni-stat
+            label="304 hit"
+            [value]="pct(feeds().hitRate)"
+            sub="at last poll"
+            info="Share of feeds whose last poll answered 304 Not Modified — bandwidth saved, a point-in-time rate not a history."
+          />
+          <app-ni-stat
+            label="Failing"
+            [value]="feeds().failing"
+            sub="status ≥ 400"
+            [tone]="feeds().failing ? 'bad' : 'ok'"
+            info="Feeds whose last poll failed (HTTP ≥ 400 or no answer)."
+          />
+          <app-ni-stat
+            label="Sources off"
+            [value]="notes().length"
+            [sub]="vendorShort()"
+            [tone]="notes().length ? 'warn' : null"
+            info="Sources the engine reports as switched off, each with the knob that turns it on; paid vendors stay off until a key is pasted and enabled."
+          />
         </div>
 
         <div class="ni-grid-main">
-          <app-ni-panel title="Latency by channel" info="Range = p50 to p90 minutes from the publisher's own timestamp to the engine first holding the item; dot = p50. Solid = last 24 h, thin = 7 d. Search is recall, not the fast path; RSS and wires should sit well under an hour.">
+          <app-ni-panel
+            title="Latency by channel"
+            info="Range = p50 to p90 minutes from the publisher's own timestamp to the engine first holding the item; dot = p50. Solid = last 24 h, thin = 7 d. Search is recall, not the fast path; RSS and wires should sit well under an hour."
+          >
             <span meta>{{ latency().channels.length }} channels</span>
             <app-ni-latency-range [rows]="channelRows()" />
             <div class="chs">
               @for (r of latency().channels; track r.channel) {
                 @if (channelStale(r.channel); as s) {
-                  <span class="pill" [class.bad]="s.stale" [class.ok]="!s.stale">{{ r.channel }} · {{ s.stale ? 'stale ' + m(s.minutes) : 'live' }}</span>
+                  <span class="pill" [class.bad]="s.stale" [class.ok]="!s.stale"
+                    >{{ r.channel }} · {{ s.stale ? 'stale ' + m(s.minutes) : 'live' }}</span
+                  >
                 }
               }
             </div>
           </app-ni-panel>
 
-          <app-ni-panel title="Sources that are off" info="One line per source the engine reports as OFF, naming the knob that turns it on.">
+          <app-ni-panel
+            title="Sources that are off"
+            info="One line per source the engine reports as OFF, naming the knob that turns it on."
+          >
             <span meta>{{ notes().length }}</span>
             <ul class="notes">
               @for (n of notes(); track n.text) {
@@ -122,13 +186,28 @@ type PendingWrite =
             <div class="sec">
               <div class="sech">
                 <h3>SEC EDGAR user agent</h3>
-                <app-ni-info align="right" text="SEC fair-access policy requires &quot;<Company> <contact email>&quot;. Empty keeps SEC 8-K filings off." />
+                <app-ni-info
+                  align="right"
+                  text='SEC fair-access policy requires "<Company> <contact email>". Empty keeps SEC 8-K filings off.'
+                />
               </div>
               <code class="cur" [class.faint]="!secUa()">{{ secUa() || '(empty — off)' }}</code>
               @if (canManage()) {
                 <div class="filters">
-                  <input class="inp" placeholder="Company Name ops@example.com" aria-label="SEC user agent" [value]="secDraft()" (input)="secDraft.set($any($event.target).value)" />
-                  <button type="button" class="btn" [disabled]="!secDraft().trim() || busy()" (click)="pending.set({ kind: 'secUa', value: secDraft().trim() })">Set</button>
+                  <input
+                    class="inp"
+                    placeholder="Company Name ops@example.com"
+                    aria-label="SEC user agent"
+                    [value]="secDraft()"
+                    (input)="secDraft.set($any($event.target).value)"
+                  />
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="!secDraft().trim() || busy()"
+                    (click)="pending.set({ kind: 'secUa', value: secDraft().trim() })"
+                    >Set</button
+                  >
                 </div>
               }
             </div>
@@ -136,9 +215,17 @@ type PendingWrite =
         </div>
 
         <div class="ni-grid-2">
-          <app-ni-panel title="Latency by publisher" info="Same ranges per publisher, slowest 7-day p50 first. A publisher drifting right is a feed going stale before it goes silent.">
+          <app-ni-panel
+            title="Latency by publisher"
+            info="Same ranges per publisher, slowest 7-day p50 first. A publisher drifting right is a feed going stale before it goes silent."
+          >
             <span meta>{{ publishers().length }} of {{ latency().publishers.length }}</span>
-            <button actions type="button" class="btn subtle" (click)="allPublishers.set(!allPublishers())">
+            <button
+              actions
+              type="button"
+              class="btn subtle"
+              (click)="allPublishers.set(!allPublishers())"
+            >
               {{ allPublishers() ? 'Top 15' : 'All ' + latency().publishers.length }}
             </button>
             <div class="pubscroll">
@@ -146,7 +233,11 @@ type PendingWrite =
             </div>
           </app-ni-panel>
 
-          <app-ni-panel title="Polled feeds" info="Conditional-GET state per feed: last HTTP status (304 = not modified), consecutive 304s, whether the publisher sends validators, and the last poll time (UTC)." [flush]="true">
+          <app-ni-panel
+            title="Polled feeds"
+            info="Conditional-GET state per feed: last HTTP status (304 = not modified), consecutive 304s, whether the publisher sends validators, and the last poll time (UTC)."
+            [flush]="true"
+          >
             <span meta>{{ feeds().feeds }} feeds · {{ feeds().lastNotModified }} × 304</span>
             <div class="table-wrap scroll feedtbl">
               <table>
@@ -163,10 +254,19 @@ type PendingWrite =
                   @for (f of sortedFeeds(); track f.url) {
                     <tr>
                       <td class="ellipsis" [title]="f.url">
-                        <span class="mono xsmall">{{ host(f.url) }}</span><span class="faint xsmall"> {{ path(f.url) }}</span>
+                        <span class="mono xsmall">{{ host(f.url) }}</span><span
+                          class="faint xsmall"
+                        >
+                          {{ path(f.url) }}</span
+                        >
                       </td>
                       <td class="num">
-                        <span class="pill" [class.ok]="f.lastStatus === 304 || f.lastStatus === 200" [class.bad]="f.lastStatus >= 400 || f.lastStatus === 0">{{ f.lastStatus }}</span>
+                        <span
+                          class="pill"
+                          [class.ok]="f.lastStatus === 304 || f.lastStatus === 200"
+                          [class.bad]="f.lastStatus >= 400 || f.lastStatus === 0"
+                          >{{ f.lastStatus }}</span
+                        >
                       </td>
                       <td class="num">{{ f.notModifiedStreak }}</td>
                       <td>
@@ -189,17 +289,40 @@ type PendingWrite =
           </app-ni-panel>
         </div>
 
-        <app-ni-panel title="Paid vendors" info="Adapters are built to each vendor's published API and are unproven until a key is pasted. Keys are write-only and never shown again. Verify makes one bounded call with the stored key (at most once per 30 s) and shows the answer plus a fingerprint (first 8 hex of its SHA-256) — never the key.">
+        <app-ni-panel
+          title="Paid vendors"
+          info="Adapters are built to each vendor's published API and are unproven until a key is pasted. Keys are write-only and never shown again. Verify makes one bounded call with the stored key (at most once per 30 s) and shows the answer plus a fingerprint (first 8 hex of its SHA-256) — never the key."
+        >
           <span meta>{{ vendorSub() }}</span>
           <div class="vendors">
             @for (v of vendors(); track v.name) {
               <div class="vc" [class.on]="v.enabled">
                 <div class="vh">
                   <b>{{ v.name }}</b>
-                  <span class="pill" [class.ok]="v.enabled" [class.warn]="v.blocked" [class.plain]="!v.enabled && !v.blocked">{{ v.enabled === null ? 'off (default)' : v.enabled ? 'on' : 'off' }}</span>
-                  <span class="pill" [class.ok]="v.keyState === 'set'" [class.plain]="v.keyState !== 'set'">key {{ v.keyState === 'set' ? 'set' : v.keyState === 'unset' ? 'not set' : 'no row' }}</span>
+                  <span
+                    class="pill"
+                    [class.ok]="v.enabled"
+                    [class.warn]="v.blocked"
+                    [class.plain]="!v.enabled && !v.blocked"
+                    >{{ v.enabled === null ? 'off (default)' : v.enabled ? 'on' : 'off' }}</span
+                  >
+                  <span
+                    class="pill"
+                    [class.ok]="v.keyState === 'set'"
+                    [class.plain]="v.keyState !== 'set'"
+                    >key
+                    {{
+                      v.keyState === 'set' ? 'set' : v.keyState === 'unset' ? 'not set' : 'no row'
+                    }}</span
+                  >
                   @if (canManage()) {
-                    <button type="button" class="btn subtle tiny" [disabled]="busy()" (click)="pending.set({ kind: 'enable', vendor: v, on: !v.enabled })">{{ v.enabled ? 'Disable' : 'Enable' }}</button>
+                    <button
+                      type="button"
+                      class="btn subtle tiny"
+                      [disabled]="busy()"
+                      (click)="pending.set({ kind: 'enable', vendor: v, on: !v.enabled })"
+                      >{{ v.enabled ? 'Disable' : 'Enable' }}</button
+                    >
                   }
                 </div>
                 @if (savedTags()[v.name]; as tag) {
@@ -209,8 +332,19 @@ type PendingWrite =
                   <span class="neg xsmall">enabled without a key — not polled</span>
                 }
                 @if (canSecrets()) {
-                  <form class="filters keyrow" (submit)="askKey(v, keyInput); $event.preventDefault()">
-                    <input #keyInput type="password" class="inp mono" autocomplete="off" spellcheck="false" [attr.aria-label]="v.name + ' API key'" placeholder="Paste a new key" />
+                  <form
+                    class="filters keyrow"
+                    (submit)="askKey(v, keyInput); $event.preventDefault()"
+                  >
+                    <input
+                      #keyInput
+                      type="password"
+                      class="inp mono"
+                      autocomplete="off"
+                      spellcheck="false"
+                      [attr.aria-label]="v.name + ' API key'"
+                      placeholder="Paste a new key"
+                    />
                     <button type="submit" class="btn">Save key</button>
                   </form>
                 } @else {
@@ -218,7 +352,13 @@ type PendingWrite =
                 }
                 <div class="xsmall vv" data-testid="vendor-verify">
                   @if (canManage()) {
-                    <button type="button" class="btn subtle tiny" [disabled]="verifying() === v.name" (click)="verify(v.name)">{{ verifying() === v.name ? 'Checking…' : 'Verify' }}</button>
+                    <button
+                      type="button"
+                      class="btn subtle tiny"
+                      [disabled]="verifying() === v.name"
+                      (click)="verify(v.name)"
+                      >{{ verifying() === v.name ? 'Checking…' : 'Verify' }}</button
+                    >
                   }
                   @if (verified()[v.name]; as r) {
                     <span class="pill" [class.ok]="r.ok" [class.warn]="!r.ok">{{ r.status }}</span>
@@ -226,7 +366,10 @@ type PendingWrite =
                       <span class="mono">#{{ r.keyFingerprint }} ({{ r.keyLength }} chars)</span>
                     }
                     @if (r.ok) {
-                      <span class="faint">HTTP {{ r.httpStatus }} · {{ r.itemsParsed }} item(s) · {{ r.elapsedMs }} ms</span>
+                      <span class="faint"
+                        >HTTP {{ r.httpStatus }} · {{ r.itemsParsed }} item(s) ·
+                        {{ r.elapsedMs }} ms</span
+                      >
                     }
                     @if (r.error) {
                       <div class="faint">{{ r.error }}</div>
@@ -567,12 +710,18 @@ export class NewsSourcesPageComponent {
     this.latency().channels.map((r) => ({ label: r.channel, day: r.day, week: r.week })),
   );
   readonly publisherRows = computed<LatencyRangeRow[]>(() =>
-    this.publishers().map((r) => ({ label: r.source ?? r.channel, sub: r.channel, day: r.day, week: r.week })),
+    this.publishers().map((r) => ({
+      label: r.source ?? r.channel,
+      sub: r.channel,
+      day: r.day,
+      week: r.week,
+    })),
   );
   readonly sortedFeeds = computed(() =>
     [...(this.status.value()?.feeds ?? [])].sort(
       (a, b) =>
-        Number(b.lastStatus >= 400 || b.lastStatus === 0) - Number(a.lastStatus >= 400 || a.lastStatus === 0) ||
+        Number(b.lastStatus >= 400 || b.lastStatus === 0) -
+          Number(a.lastStatus >= 400 || a.lastStatus === 0) ||
         feedHost(a.url).localeCompare(feedHost(b.url)),
     ),
   );
@@ -590,13 +739,21 @@ export class NewsSourcesPageComponent {
     const stale = ch.filter((c) => c.stale);
     const day = this.latency().channels.filter((r) => r.day && r.day.count > 0);
     const week = this.latency().channels.filter((r) => r.week && r.week.count > 0);
-    const wavg = (rows: typeof day, pick: (r: (typeof day)[number]) => { count: number; p50: number; p90: number } | null, f: 'p50' | 'p90') => {
+    const wavg = (
+      rows: typeof day,
+      pick: (r: (typeof day)[number]) => { count: number; p50: number; p90: number } | null,
+      f: 'p50' | 'p90',
+    ) => {
       const n = rows.reduce((s, r) => s + (pick(r)?.count ?? 0), 0);
-      return n ? rows.reduce((s, r) => s + (pick(r)![f] * pick(r)!.count), 0) / n : null;
+      return n ? rows.reduce((s, r) => s + pick(r)![f] * pick(r)!.count, 0) / n : null;
     };
     return {
       channels: st ? `${ch.length - stale.length}/${ch.length}` : '—',
-      channelsSub: stale.length ? `stale: ${stale.map((c) => c.kind).join(', ')}` : ch.length ? 'all fresh' : null,
+      channelsSub: stale.length
+        ? `stale: ${stale.map((c) => c.kind).join(', ')}`
+        : ch.length
+          ? 'all fresh'
+          : null,
       channelsTone: (st ? (stale.length ? 'bad' : 'ok') : null) as 'bad' | 'ok' | null,
       p50: this.m(wavg(day, (r) => r.day, 'p50')),
       p90: this.m(wavg(day, (r) => r.day, 'p90')),

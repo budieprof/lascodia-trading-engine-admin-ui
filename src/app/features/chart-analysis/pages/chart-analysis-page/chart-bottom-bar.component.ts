@@ -55,8 +55,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
           >
             @for (r of presets(); track r.id) {
               <button type="button" role="menuitem" class="bb-menu-item" (click)="range.emit(r.id)">
-                <b>{{ r.id }}</b
-                ><span>{{ r.title }}</span>
+                <b>{{ r.id }}</b><span>{{ r.title }}</span>
               </button>
             }
           </div>
@@ -154,7 +153,9 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
           (change)="chooseFit($event)"
         >
           @for (choice of fits; track choice.id) {
-            <option [value]="choice.id" [selected]="choice.id === current">{{ choice.label }}</option>
+            <option [value]="choice.id" [selected]="choice.id === current">{{
+              choice.label
+            }}</option>
           }
         </select>
       }

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_DOCK_LAYOUT, DOCK_LAYOUT_KEY, clampSize, loadDockLayout, saveDockLayout } from './dock-layout';
+import {
+  DEFAULT_DOCK_LAYOUT,
+  DOCK_LAYOUT_KEY,
+  clampSize,
+  loadDockLayout,
+  saveDockLayout,
+} from './dock-layout';
 
 describe('dock layout (Pine Editor docked / maximised / beside)', () => {
   afterEach(() => localStorage.removeItem(DOCK_LAYOUT_KEY));
@@ -20,7 +26,10 @@ describe('dock layout (Pine Editor docked / maximised / beside)', () => {
     expect(loadDockLayout()).toEqual(DEFAULT_DOCK_LAYOUT);
     localStorage.setItem(DOCK_LAYOUT_KEY, '{not json');
     expect(loadDockLayout()).toEqual(DEFAULT_DOCK_LAYOUT);
-    localStorage.setItem(DOCK_LAYOUT_KEY, JSON.stringify({ mode: 'sideways', height: -5, side: 'wide' }));
+    localStorage.setItem(
+      DOCK_LAYOUT_KEY,
+      JSON.stringify({ mode: 'sideways', height: -5, side: 'wide' }),
+    );
     expect(loadDockLayout()).toEqual(DEFAULT_DOCK_LAYOUT);
     localStorage.setItem(DOCK_LAYOUT_KEY, JSON.stringify({ mode: 'max' }));
     expect(loadDockLayout()).toEqual({ ...DEFAULT_DOCK_LAYOUT, mode: 'max' });

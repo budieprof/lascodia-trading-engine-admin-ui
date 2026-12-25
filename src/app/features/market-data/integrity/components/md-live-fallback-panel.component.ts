@@ -148,9 +148,7 @@ const EVENT_LABEL: Record<string, string> = {
       } @else {
         <div class="table-wrap">
           <table class="grid" data-testid="mdi-states">
-            <caption class="sr-only">
-              Live-price state per symbol
-            </caption>
+            <caption class="sr-only"> Live-price state per symbol </caption>
             <thead>
               <tr>
                 <th scope="col">Symbol</th>
@@ -374,9 +372,7 @@ const EVENT_LABEL: Record<string, string> = {
       } @else {
         <div class="table-wrap">
           <table class="grid">
-            <caption class="sr-only">
-              Operator pauses and pins
-            </caption>
+            <caption class="sr-only"> Operator pauses and pins </caption>
             <thead>
               <tr>
                 <th scope="col">Kind</th>

@@ -16,7 +16,19 @@ describe('pairFlags (TradingView-style overlapping circle flags)', () => {
   });
 
   it('has artwork for every currency the engine trades', () => {
-    for (const ccy of ['AUD', 'CAD', 'CHF', 'CNH', 'EUR', 'GBP', 'JPY', 'NGN', 'NZD', 'USD', 'XAU']) {
+    for (const ccy of [
+      'AUD',
+      'CAD',
+      'CHF',
+      'CNH',
+      'EUR',
+      'GBP',
+      'JPY',
+      'NGN',
+      'NZD',
+      'USD',
+      'XAU',
+    ]) {
       expect(CURRENCY_FLAG_SVG[ccy], ccy).toMatch(/^<rect width="32" height="32"/);
     }
   });

@@ -22,10 +22,7 @@ describe('PiProposalsPageComponent', () => {
     req.flush(
       ok(
         paged(
-          [
-            piProposal(),
-            piProposal({ id: 602, status: 'AwaitingCritique', critiqueJson: null }),
-          ],
+          [piProposal(), piProposal({ id: 602, status: 'AwaitingCritique', critiqueJson: null })],
           71,
           1,
           50,
@@ -47,26 +44,42 @@ describe('PiProposalsPageComponent', () => {
 
   it('commission / investigation: linked → a link, withheld → "withheld (hidden from you)", none → "none"; an older engine keeps hidden-or-missing', async () => {
     s = setupPi(PiProposalsPageComponent);
-    s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`)).flush(
-      ok(
-        listPage(
-          [
-            piProposal(),
-            piProposal({ id: 602, commissionId: null, commissionLink: 'withheld', investigationId: null, investigationLink: 'none' }),
-            piProposal({ id: 603, commissionId: null, commissionLink: undefined, investigationId: null, investigationLink: undefined }),
-          ],
-          { byStatus: { AwaitingCritique: 4, Cleared: 9, Held: 2, Lapsed: 0 } },
-          15,
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`))
+      .flush(
+        ok(
+          listPage(
+            [
+              piProposal(),
+              piProposal({
+                id: 602,
+                commissionId: null,
+                commissionLink: 'withheld',
+                investigationId: null,
+                investigationLink: 'none',
+              }),
+              piProposal({
+                id: 603,
+                commissionId: null,
+                commissionLink: undefined,
+                investigationId: null,
+                investigationLink: undefined,
+              }),
+            ],
+            { byStatus: { AwaitingCritique: 4, Cleared: 9, Held: 2, Lapsed: 0 } },
+            15,
+          ),
         ),
-      ),
-    );
+      );
     await s.render();
     expect(s.q('pi-props-commission-601')!.querySelector('a')!.getAttribute('href')).toBe(
       '/portfolio-intelligence/commissions/501',
     );
     expect(s.q('pi-props-commission-602')!.textContent).toContain('withheld (hidden from you)');
     expect(s.q('pi-props-investigation-602')!.textContent).toContain('investigation: none');
-    expect(s.q('pi-props-commission-603')!.textContent).toContain('hidden from you or does not exist');
+    expect(s.q('pi-props-commission-603')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
     expect(s.el.textContent).not.toContain('no commission visible');
     // The KPIs are the engine's totals over the filtered list.
     expect(s.q('pi-props-kpi-total')!.textContent).toContain('15');

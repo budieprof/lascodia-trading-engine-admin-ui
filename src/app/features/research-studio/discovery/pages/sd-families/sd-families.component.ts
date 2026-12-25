@@ -113,9 +113,7 @@ import type {
         } @else if (visible().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Family tree table">
             <table class="rk-table" data-testid="sd-family-table">
-              <caption class="sr-only">
-                Behavioural families
-              </caption>
+              <caption class="sr-only"> Behavioural families </caption>
               <thead>
                 <tr>
                   <th scope="col">Family</th>
@@ -285,9 +283,7 @@ import type {
           }
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Family members table">
             <table class="rk-table" data-testid="sd-fd-members">
-              <caption class="sr-only">
-                Members
-              </caption>
+              <caption class="sr-only"> Members </caption>
               <thead>
                 <tr>
                   <th scope="col">Attempt</th>

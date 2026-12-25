@@ -29,7 +29,11 @@ const RELATED = [
     label: 'Split edited on RI › Programmes',
     testId: 'dq-rel-programmes',
   },
-  { path: '/strategy-intelligence/dossier', label: 'SX-4 Strategy dossier', testId: 'dq-rel-dossier' },
+  {
+    path: '/strategy-intelligence/dossier',
+    label: 'SX-4 Strategy dossier',
+    testId: 'dq-rel-dossier',
+  },
 ];
 
 /**
@@ -117,7 +121,11 @@ export class DiscoveryShellComponent {
     return m === 'live'
       ? { tone: 'ok', label: 'Live updates' }
       : m === 'polling'
-        ? { tone: 'info', label: 'Refreshing every 10 s', hint: 'The live feed is down: the views re-read every 10 s.' }
+        ? {
+            tone: 'info',
+            label: 'Refreshing every 10 s',
+            hint: 'The live feed is down: the views re-read every 10 s.',
+          }
         : { tone: 'warn', label: 'Offline — retrying' };
   });
 }

@@ -56,13 +56,21 @@ describe('PiWhatAddedComponent ("What did this strategy add?" entry point, FR-P0
 
   it("the engine's totals over the filtered list, and a multi-status filter (In progress = Queued,Running)", async () => {
     s = setupPi(PiWhatAddedComponent, { inputs: { ctx: { kind: 'account', accountId: 7 } } });
-    s.http.expectOne(isList).flush(
-      ok(
-        listPage([piComparison()], { byStatus: { Queued: 1, Running: 2, Completed: 9 }, flags: { stale: 1 } }, 12),
-      ),
-    );
+    s.http
+      .expectOne(isList)
+      .flush(
+        ok(
+          listPage(
+            [piComparison()],
+            { byStatus: { Queued: 1, Running: 2, Completed: 9 }, flags: { stale: 1 } },
+            12,
+          ),
+        ),
+      );
     await s.render();
-    expect(s.q('pi-what-added-totals')!.textContent).toContain('3 in progress · 1 stale of 12 in the filtered list');
+    expect(s.q('pi-what-added-totals')!.textContent).toContain(
+      '3 in progress · 1 stale of 12 in the filtered list',
+    );
     expect(s.q('pi-what-added-count')!.textContent).toContain('of 12 comparisons');
     s.fixture.componentInstance.setStatus('Queued,Running');
     const req = s.http.expectOne(isList);

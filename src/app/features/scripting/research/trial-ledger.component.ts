@@ -68,8 +68,9 @@ const KIND_LABELS: Record<string, string> = {
         <ul class="kinds">
           @for (k of kinds(); track k.kind) {
             <li>
-              <span class="strong">{{ k.label }}</span
-              >: {{ k.rows }} row{{ k.rows === 1 ? '' : 's' }}
+              <span class="strong">{{ k.label }}</span>: {{ k.rows }} row{{
+                k.rows === 1 ? '' : 's'
+              }}
             </li>
           }
           <li>

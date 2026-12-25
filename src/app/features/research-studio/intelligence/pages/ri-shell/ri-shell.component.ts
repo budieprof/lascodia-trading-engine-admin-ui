@@ -61,13 +61,16 @@ const TABS: Tab[] = [
   selector: 'app-ri-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RkTabNavComponent, PageHeaderComponent, RiFeedStatusComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RkTabNavComponent,
+    PageHeaderComponent,
+    RiFeedStatusComponent,
+  ],
   providers: [RiActivityService],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
-  styles: [
-    `
-    `,
-  ],
+  styles: [``],
   template: `
     <app-page-header
       title="Research Intelligence"
@@ -89,12 +92,13 @@ const TABS: Tab[] = [
     @if (halt(); as h) {
       <p class="notice notice--bad" role="status" data-testid="ri-shell-halt">
         <span>
-          Autonomous deployment is halted{{ h.deploymentHaltedReason ? ': “' + h.deploymentHaltedReason + '”' : '' }}
+          Autonomous deployment is halted{{
+            h.deploymentHaltedReason ? ': “' + h.deploymentHaltedReason + '”' : ''
+          }}
           @if (h.deploymentHaltedBy || h.deploymentHaltedAtUtc) {
             <span class="small"
-              >({{ h.deploymentHaltedBy ? 'by ' + h.deploymentHaltedBy : '' }}{{
-                h.deploymentHaltedAtUtc ? ' ' + stamp(h.deploymentHaltedAtUtc) : ''
-              }})</span
+              >({{ h.deploymentHaltedBy ? 'by ' + h.deploymentHaltedBy : ''
+              }}{{ h.deploymentHaltedAtUtc ? ' ' + stamp(h.deploymentHaltedAtUtc) : '' }})</span
             >
           }
           — no research strategy goes live until it is resumed.
@@ -111,7 +115,12 @@ const TABS: Tab[] = [
 export class RiShellComponent implements OnInit {
   /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
   readonly navTabs = computed<RkTab[]>(() =>
-    this.tabs().map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'ri-tab-' + (t.path === '.' ? 'briefing' : t.path) })),
+    this.tabs().map((t) => ({
+      path: t.path,
+      label: t.label,
+      exact: !!t.exact,
+      testId: 'ri-tab-' + (t.path === '.' ? 'briefing' : t.path),
+    })),
   );
   readonly activity = inject(RiActivityService);
   private readonly api = inject(RiGovernanceApiService);

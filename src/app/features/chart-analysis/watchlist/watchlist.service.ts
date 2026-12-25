@@ -102,7 +102,10 @@ export class WatchlistService {
   /** A server-side hotlist over the engine's active pairs. */
   hotlist(kind: HotlistKind, take = 20): Promise<Hotlist> {
     return firstValueFrom(
-      this.api.getEnvelope<Hotlist>(`/market-data/watchlist-hotlist?kind=${kind}&take=${take}`, SILENT),
+      this.api.getEnvelope<Hotlist>(
+        `/market-data/watchlist-hotlist?kind=${kind}&take=${take}`,
+        SILENT,
+      ),
     );
   }
 
@@ -127,7 +130,11 @@ export class WatchlistService {
   }
 
   /** Create a list (optionally from another's sections and settings); it becomes the chart's active list unless told not to. */
-  async create(name: string, from?: ChartWatchlist, opts: { activate?: boolean } = {}): Promise<ChartWatchlist | null> {
+  async create(
+    name: string,
+    from?: ChartWatchlist,
+    opts: { activate?: boolean } = {},
+  ): Promise<ChartWatchlist | null> {
     const body = { name, sections: from?.sections ?? [], settings: from?.settings ?? null };
     const created = await this.write(() =>
       this.api.postEnvelope<ChartWatchlist>('/chart-watchlist', body, SILENT),

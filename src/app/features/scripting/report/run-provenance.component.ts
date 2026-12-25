@@ -135,8 +135,8 @@ interface CurrentScript {
                 <ul>
                   @for (d of inputDiffs(); track d.id) {
                     <li>
-                      <span class="mono">{{ d.id }}</span
-                      >: {{ d.run ?? 'default' }} in this run → {{ d.now ?? 'default' }} now
+                      <span class="mono">{{ d.id }}</span>: {{ d.run ?? 'default' }} in this run →
+                      {{ d.now ?? 'default' }} now
                     </li>
                   }
                 </ul>

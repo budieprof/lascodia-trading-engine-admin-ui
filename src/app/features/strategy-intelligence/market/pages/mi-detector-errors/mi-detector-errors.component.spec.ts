@@ -5,7 +5,13 @@ import { ok, paged } from '@features/portfolio-intelligence/testing/pi-fixtures'
 import { teardown, type PiSetup } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { MiDetectorErrorsPageComponent } from './mi-detector-errors.component';
-import { MI_URL, MI_V2, miDetectorErrors, miStatus, miVersions } from '../../testing/market-fixtures';
+import {
+  MI_URL,
+  MI_V2,
+  miDetectorErrors,
+  miStatus,
+  miVersions,
+} from '../../testing/market-fixtures';
 import { setupMi } from '../../testing/market-testbed';
 
 describe('MiDetectorErrorsPageComponent (SX-2 detector error history)', () => {
@@ -17,7 +23,10 @@ describe('MiDetectorErrorsPageComponent (SX-2 detector error history)', () => {
   });
 
   it('one version: header from its row (exact match), judgements right / wrong / unscorable with the reason', async () => {
-    s = await setupMi(MiDetectorErrorsPageComponent, { status: miStatus(), query: { version: MI_V2, symbol: 'EURUSD' } });
+    s = await setupMi(MiDetectorErrorsPageComponent, {
+      status: miStatus(),
+      query: { version: MI_V2, symbol: 'EURUSD' },
+    });
     s.http.expectOne(`${MI_URL}/classifier-versions`).flush(ok(miVersions()));
     const req = s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/detector-errors/list`));
     expect(req.request.url).toContain('classifierVersion=Configurable%2F3%23a1b2c3d4');
@@ -40,7 +49,12 @@ describe('MiDetectorErrorsPageComponent (SX-2 detector error history)', () => {
   it('the G3 filters from the URL reach the engine: classification, predicted / realised, and what an account used', async () => {
     s = await setupMi(MiDetectorErrorsPageComponent, {
       status: miStatus(),
-      query: { classificationKey: 'k|EURUSD|H1|1', regime: 'Trending', realised: 'Ranging', tradingAccountId: '7' },
+      query: {
+        classificationKey: 'k|EURUSD|H1|1',
+        regime: 'Trending',
+        realised: 'Ranging',
+        tradingAccountId: '7',
+      },
     });
     const req = s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/detector-errors/list`));
     expect(req.request.url).toContain('classificationKey=k%7CEURUSD%7CH1%7C1');
@@ -52,7 +66,9 @@ describe('MiDetectorErrorsPageComponent (SX-2 detector error history)', () => {
 
   it('no version param: "All versions", no version summary read', async () => {
     s = await setupMi(MiDetectorErrorsPageComponent, { status: miStatus() });
-    s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/detector-errors/list`)).flush(ok(paged([])));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${MI_URL}/detector-errors/list`))
+      .flush(ok(paged([])));
     await s.render();
     expect(s.q('mi-errors-title')!.textContent).toContain('All versions');
     expect(s.q('rs-panel-empty')!.textContent).toContain('No judgements in this window');

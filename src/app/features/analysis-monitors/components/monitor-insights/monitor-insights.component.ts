@@ -59,15 +59,7 @@ const VERDICT_LABELS: Record<string, string> = {
 };
 
 type SymbolSortKey =
-  | 'symbol'
-  | 'live'
-  | 'created'
-  | 'fires'
-  | 'fireRate'
-  | 'ttf'
-  | 'signals'
-  | 'pnl'
-  | 'last';
+  'symbol' | 'live' | 'created' | 'fires' | 'fireRate' | 'ttf' | 'signals' | 'pnl' | 'last';
 
 /**
  * The cockpit's analytics panel: is any of what we arm worth arming?
@@ -332,18 +324,21 @@ type SymbolSortKey =
           } @else {
             <div class="funnel">
               <div class="funnel-step">
-                <span class="f-val">{{ ins.trades.signalsFiled }}</span
-                ><span class="f-key">filed</span>
+                <span class="f-val">{{ ins.trades.signalsFiled }}</span><span class="f-key"
+                  >filed</span
+                >
               </div>
               <span class="f-arrow">→</span>
               <div class="funnel-step">
-                <span class="f-val">{{ ins.trades.executed }}</span
-                ><span class="f-key">traded</span>
+                <span class="f-val">{{ ins.trades.executed }}</span><span class="f-key"
+                  >traded</span
+                >
               </div>
               <span class="f-arrow">→</span>
               <div class="funnel-step">
-                <span class="f-val">{{ ins.trades.closedTrades }}</span
-                ><span class="f-key">closed positions</span>
+                <span class="f-val">{{ ins.trades.closedTrades }}</span><span class="f-key"
+                  >closed positions</span
+                >
               </div>
             </div>
             <p class="muted small">

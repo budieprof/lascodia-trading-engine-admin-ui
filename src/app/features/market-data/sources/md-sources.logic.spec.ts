@@ -104,7 +104,17 @@ describe('sourceGroup / storedText (store coverage)', () => {
   it('describes the stored span', () => {
     expect(storedText(null, today)).toBe('nothing stored');
     expect(
-      storedText({ sourceId: 'a', symbolCount: 3, firstDay: '2026-09-01', lastDay: today, symbolsOnLastDay: 3, symbols: [] }, today),
+      storedText(
+        {
+          sourceId: 'a',
+          symbolCount: 3,
+          firstDay: '2026-09-01',
+          lastDay: today,
+          symbolsOnLastDay: 3,
+          symbols: [],
+        },
+        today,
+      ),
     ).toBe('3 symbols · 2026-09-01 → today');
   });
 });

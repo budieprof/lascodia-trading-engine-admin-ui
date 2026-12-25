@@ -78,9 +78,7 @@ import type { SideTrade, TradeComparison } from '../../types/sd.types';
           [attr.aria-label]="'Trades of ' + leftLabel() + ' and ' + rightLabel() + ' table'"
         >
           <table class="rk-table" data-testid="sd-trades-table">
-            <caption class="sr-only">
-              Side-by-side trades
-            </caption>
+            <caption class="sr-only"> Side-by-side trades </caption>
             <thead>
               <tr>
                 <th scope="colgroup" colspan="4" class="side-h">{{ leftLabel() }}</th>

@@ -103,10 +103,7 @@ export interface TradeFeedDeps {
 }
 
 export type TradeFeedState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready' };
+  { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready' };
 
 /** The trades one source printed in the window (history + live), for the bubbles layer. */
 export class TradeFeed {

@@ -124,12 +124,7 @@ const PAGE = 20;
           [flush]="rows().length > 0"
           testId="pi-apps-history"
         >
-          <form
-            rkToolbar
-            class="pi-toolbar"
-            (ngSubmit)="apply()"
-            aria-label="Filter applications"
-          >
+          <form rkToolbar class="pi-toolbar" (ngSubmit)="apply()" aria-label="Filter applications">
             <app-pi-account-picker
               [value]="accountId()"
               (valueChange)="accountId.set($event); accountProblem.set(null)"
@@ -183,7 +178,9 @@ const PAGE = 20;
             </label>
             <button type="submit" class="btn btn-sm" data-testid="pi-apps-filter">Filter</button>
             @if (problem()) {
-              <span class="problem" role="alert" data-testid="pi-apps-problem">{{ problem() }}</span>
+              <span class="problem" role="alert" data-testid="pi-apps-problem">{{
+                problem()
+              }}</span>
             }
           </form>
 
@@ -197,9 +194,7 @@ const PAGE = 20;
           @if (rows().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Applications table">
               <table class="rk-table" data-testid="pi-apps-table">
-                <caption class="sr-only">
-                  Applications, newest first · times in UTC
-                </caption>
+                <caption class="sr-only"> Applications, newest first · times in UTC </caption>
                 <thead>
                   <tr>
                     <th scope="col">Application</th>
@@ -227,12 +222,17 @@ const PAGE = 20;
                         }
                         @if (a.revertedByApplicationId) {
                           <div class="small muted">
-                            reverted by <a [routerLink]="app(a.revertedByApplicationId)">#{{ a.revertedByApplicationId }}</a>
+                            reverted by
+                            <a [routerLink]="app(a.revertedByApplicationId)"
+                              >#{{ a.revertedByApplicationId }}</a
+                            >
                           </div>
                         }
                       </td>
                       <td>
-                        <a [routerLink]="allocation(a.tradingAccountId)">#{{ a.tradingAccountId }}</a>
+                        <a [routerLink]="allocation(a.tradingAccountId)"
+                          >#{{ a.tradingAccountId }}</a
+                        >
                         <div class="small muted">allocation</div>
                       </td>
                       <td>
@@ -251,9 +251,15 @@ const PAGE = 20;
                         }
                       </td>
                       <td class="num" [attr.data-testid]="'pi-apps-claim-' + a.id">
-                        <span class="claim">{{ a.claimBefore.toFixed(4) }} → {{ a.claimAfter.toFixed(4) }}</span>
+                        <span class="claim"
+                          >{{ a.claimBefore.toFixed(4) }} → {{ a.claimAfter.toFixed(4) }}</span
+                        >
                         <div class="small muted">
-                          {{ a.capacity === null || a.capacity === undefined ? 'capacity not sent' : 'of ' + a.capacity.toFixed(4) }}
+                          {{
+                            a.capacity === null || a.capacity === undefined
+                              ? 'capacity not sent'
+                              : 'of ' + a.capacity.toFixed(4)
+                          }}
                           {{ unitText(a) }}
                         </div>
                         @if (a.increasesExposure) {
@@ -275,12 +281,17 @@ const PAGE = 20;
                           }
                           @if (a.revokedAtUtc) {
                             <dt>revoked</dt>
-                            <dd>{{ utc(a.revokedAtUtc) }}{{ a.revokedBy ? ' by ' + a.revokedBy : '' }}</dd>
+                            <dd
+                              >{{ utc(a.revokedAtUtc)
+                              }}{{ a.revokedBy ? ' by ' + a.revokedBy : '' }}</dd
+                            >
                           }
                         </dl>
                       </td>
                       <td class="small reason" [attr.data-testid]="'pi-apps-refusal-' + a.id">
-                        {{ failureText(a.failureKind) === 'none' ? '—' : failureText(a.failureKind) }}
+                        {{
+                          failureText(a.failureKind) === 'none' ? '—' : failureText(a.failureKind)
+                        }}
                         @if (refusal(a); as rf) {
                           <div [class.bad]="a.status === 'Refused'">{{ rf.text }}</div>
                         }
@@ -291,11 +302,17 @@ const PAGE = 20;
               </table>
             </div>
             <div class="pager" style="padding: 6px 14px">
-              <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="page() <= 1"
+                (click)="go(page() - 1)"
+              >
                 Previous
               </button>
               <span class="small" data-testid="pi-apps-pager">
-                {{ from() }}–{{ to() }} of {{ total() }} applications · page {{ page() }} of {{ pages() }}
+                {{ from() }}–{{ to() }} of {{ total() }} applications · page {{ page() }} of
+                {{ pages() }}
               </span>
               <button
                 type="button"
@@ -307,9 +324,9 @@ const PAGE = 20;
               </button>
             </div>
             <p class="small muted" style="margin: 0 14px 10px">
-              The claim is the share of the account's capacity the allocation uses (Σ baseline weight ×
-              multiplier); the capacity beside it is Σ baseline weights of the members the target was computed
-              against, in the same unit.
+              The claim is the share of the account's capacity the allocation uses (Σ baseline
+              weight × multiplier); the capacity beside it is Σ baseline weights of the members the
+              target was computed against, in the same unit.
             </p>
           }
         </rk-section>

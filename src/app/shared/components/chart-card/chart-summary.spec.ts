@@ -15,13 +15,23 @@ describe('describeChartValues', () => {
   it('names pie slices from their data items', () => {
     expect(
       describeChartValues({
-        series: { type: 'pie', name: 'Allocation', data: [{ name: 'A', value: 40 }, { name: 'B', value: 60 }] },
+        series: {
+          type: 'pie',
+          name: 'Allocation',
+          data: [
+            { name: 'A', value: 40 },
+            { name: 'B', value: 60 },
+          ],
+        },
       }),
     ).toBe('Allocation: A 40, B 60.');
   });
 
   it('summarises a long time series by count, range, first and last', () => {
-    const data = Array.from({ length: 30 }, (_, i) => [`2026-12-${String(i + 1).padStart(2, '0')}`, 100 + i]);
+    const data = Array.from({ length: 30 }, (_, i) => [
+      `2026-12-${String(i + 1).padStart(2, '0')}`,
+      100 + i,
+    ]);
     expect(describeChartValues({ series: [{ type: 'line', name: 'Equity', data }] })).toBe(
       'Equity: 30 values from 100 to 129; first 100 (2026-12-01), last 129 (2026-12-30).',
     );
@@ -34,6 +44,8 @@ describe('describeChartValues', () => {
   });
 
   it('falls back to a numbered series name', () => {
-    expect(describeChartValues({ series: [{ type: 'scatter', data: [[1, 2]] }] })).toBe('Series 1: 1 2.');
+    expect(describeChartValues({ series: [{ type: 'scatter', data: [[1, 2]] }] })).toBe(
+      'Series 1: 1 2.',
+    );
   });
 });

@@ -242,7 +242,12 @@ const PAGE = 20;
 
       <div class="pi-stack">
         <app-pi-state
-          [state]="na(state(), 'This engine does not serve the PI-5 authority yet. The view appears here on its own as soon as it does.')"
+          [state]="
+            na(
+              state(),
+              'This engine does not serve the PI-5 authority yet. The view appears here on its own as soon as it does.'
+            )
+          "
           shape="facts"
           unavailableTestId="pi-au-unavailable"
           loadingLabel="Loading the authority…"
@@ -305,7 +310,12 @@ const PAGE = 20;
               }
               <span class="small muted">computed now, not recorded · {{ a.note }}</span>
             </div>
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Criteria for P2 table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Criteria for P2 table"
+            >
               <table class="rk-table" data-testid="pi-au-criteria">
                 <caption class="sr-only">
                   Every criterion with its measure, bar and denominator
@@ -327,7 +337,9 @@ const PAGE = 20;
                       </th>
                       <td>
                         {{ c.measured
-                        }}{{ (c.denominator ?? null) !== null ? ' (n = ' + c.denominator + ')' : '' }}
+                        }}{{
+                          (c.denominator ?? null) !== null ? ' (n = ' + c.denominator + ')' : ''
+                        }}
                       </td>
                       <td>
                         @for (b of bars(c); track b.name) {
@@ -358,7 +370,15 @@ const PAGE = 20;
                     <li>
                       <rk-chip
                         [tone]="c.met ? 'bad' : 'ok'"
-                        [label]="c.statement + ': ' + c.measured + ' (bar ' + c.bar + ')' + (c.met ? ' — fired' : '')"
+                        [label]="
+                          c.statement +
+                          ': ' +
+                          c.measured +
+                          ' (bar ' +
+                          c.bar +
+                          ')' +
+                          (c.met ? ' — fired' : '')
+                        "
                         size="sm"
                       />
                     </li>
@@ -417,7 +437,12 @@ const PAGE = 20;
               testId="pi-au-eval-detail"
               (closed)="selected.set(null)"
             >
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="P2 evaluation history table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="P2 evaluation history table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">
                     Recorded evaluations, newest first · times in UTC
@@ -463,7 +488,11 @@ const PAGE = 20;
                         <td>
                           <rk-chip
                             [tone]="e.calibrationWithinTolerance ? 'ok' : 'warn'"
-                            [label]="e.calibrationWithinTolerance ? 'within tolerance' : 'outside tolerance'"
+                            [label]="
+                              e.calibrationWithinTolerance
+                                ? 'within tolerance'
+                                : 'outside tolerance'
+                            "
                             size="sm"
                           />
                         </td>
@@ -511,7 +540,9 @@ const PAGE = 20;
                 >
                   Previous
                 </button>
-                <span class="small">Page {{ page() }} of {{ pages() }} · {{ historyTotal() }} evaluations</span>
+                <span class="small"
+                  >Page {{ page() }} of {{ pages() }} · {{ historyTotal() }} evaluations</span
+                >
                 <button
                   type="button"
                   class="btn btn-sm"
@@ -534,9 +565,9 @@ const PAGE = 20;
           >
             <p class="notice notice--warn" role="note">
               <span
-                ><strong>Affects live accounts:</strong> the ceiling bounds the authority every account
-                may hold — lowering it below P3 stops further governed changes to live allocations. It
-                can only be TIGHTENED here (never raised).</span
+                ><strong>Affects live accounts:</strong> the ceiling bounds the authority every
+                account may hold — lowering it below P3 stops further governed changes to live
+                allocations. It can only be TIGHTENED here (never raised).</span
               >
             </p>
             @if (ceiling(); as c) {
@@ -553,7 +584,8 @@ const PAGE = 20;
                   <dl>
                     <dt>Platform</dt>
                     <dd>
-                      {{ c.ceiling.platformCeiling }} · {{ source(c.ceiling.platformCeilingSource) }}
+                      {{ c.ceiling.platformCeiling }} ·
+                      {{ source(c.ceiling.platformCeilingSource) }}
                       <code class="small">{{ c.ceiling.platformCeilingKey }}</code>
                     </dd>
                     <dt>Organisation</dt>
@@ -566,7 +598,8 @@ const PAGE = 20;
                     </dd>
                     <dt>P3 opt-in</dt>
                     <dd>
-                      {{ c.ceiling.optIn ? 'yes' : 'no' }} (value {{ c.ceiling.optInValue || '—' }}) ·
+                      {{ c.ceiling.optIn ? 'yes' : 'no' }} (value {{ c.ceiling.optInValue || '—' }})
+                      ·
                       {{ source(c.ceiling.optInSource) }}
                       <code class="small">{{ c.ceiling.optInKey }}</code>
                     </dd>
@@ -581,14 +614,23 @@ const PAGE = 20;
               </div>
             } @else {
               <app-pi-state
-                [state]="na(ceilingState(), 'This engine does not report the ceiling in force: nothing can be tightened here.')"
+                [state]="
+                  na(
+                    ceilingState(),
+                    'This engine does not report the ceiling in force: nothing can be tightened here.'
+                  )
+                "
                 shape="facts"
                 [count]="3"
                 unavailableTestId="pi-au-in-force-unavailable"
                 (retry)="loadCeiling()"
               />
             }
-            <form class="tighten" (ngSubmit)="openCeiling()" aria-label="Tighten the organisation ceiling">
+            <form
+              class="tighten"
+              (ngSubmit)="openCeiling()"
+              aria-label="Tighten the organisation ceiling"
+            >
               <label>
                 New ceiling (below the one in force)
                 <select
@@ -673,7 +715,9 @@ export class PiAuthorityPageComponent implements OnInit {
   /** Only levels strictly below the ceiling in force are offered; unreadable → none (disabled, with the reason). */
   readonly options = computed(() => tightenOptions(this.ceiling()?.ceiling.inForce));
   readonly disabledReason = computed(() =>
-    this.ceilingState().status === 'loading' ? null : tightenDisabledReason(this.ceiling()?.ceiling.inForce),
+    this.ceilingState().status === 'loading'
+      ? null
+      : tightenDisabledReason(this.ceiling()?.ceiling.inForce),
   );
   readonly ladder = computed(() =>
     levelLadder(
@@ -736,9 +780,17 @@ export class PiAuthorityPageComponent implements OnInit {
   evalFacts(e: PortfolioAuthorityEvaluation): RkFact[] {
     return [
       { label: 'Evaluated', value: utc(e.evaluatedAtUtc) },
-      { label: 'Level', value: e.earnedLevel, aside: e.previousLevel ? 'was ' + e.previousLevel : undefined },
+      {
+        label: 'Level',
+        value: e.earnedLevel,
+        aside: e.previousLevel ? 'was ' + e.previousLevel : undefined,
+      },
       { label: 'P2 eligible', value: e.p2Eligible ? 'yes' : 'no' },
-      { label: 'Scored proposals', value: e.scoredProposals, aside: `${e.nonProspectiveExcluded} not prospective (excluded)` },
+      {
+        label: 'Scored proposals',
+        value: e.scoredProposals,
+        aside: `${e.nonProspectiveExcluded} not prospective (excluded)`,
+      },
       { label: 'Quantity violations', value: e.quantityViolations },
       { label: 'Criteria version', value: e.criteriaVersion, mono: true },
     ];
@@ -799,7 +851,9 @@ export class PiAuthorityPageComponent implements OnInit {
 
   readonly levelOptions = computed(() =>
     rkStyleChart(
-      levelHistoryOption(this.history().map((e) => ({ at: e.evaluatedAtUtc, level: String(e.earnedLevel) }))),
+      levelHistoryOption(
+        this.history().map((e) => ({ at: e.evaluatedAtUtc, level: String(e.earnedLevel) })),
+      ),
       this.theme.theme() === 'dark',
     ),
   );
@@ -910,7 +964,9 @@ export class PiAuthorityPageComponent implements OnInit {
         error: (e) => {
           this.busy.set(false);
           this.error.set(
-            isConflict(e) ? conflictText(e) : writeFailure(e, 'The engine refused the ceiling.').message,
+            isConflict(e)
+              ? conflictText(e)
+              : writeFailure(e, 'The engine refused the ceiling.').message,
           );
         },
       });

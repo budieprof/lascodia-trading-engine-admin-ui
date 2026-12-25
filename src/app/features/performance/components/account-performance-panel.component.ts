@@ -493,14 +493,15 @@ export class AccountPerformancePanelComponent {
       .subscribe((rows) => this.activeStrategies.set(rows));
     // `GET health/workers` is platform staff / House only (platform.infrastructure.manage): not
     // asked without it (review O2) — the requirement then says so instead of "checking…".
-    if (this.canSeeWorkers) this.workers
-      .list({ silent: true })
-      .pipe(catchError(() => of(null)))
-      .subscribe((rows) =>
-        this.healthWorker.set(
-          rows ? (rows.find((w) => w.workerName === 'StrategyHealthWorker') ?? null) : null,
-        ),
-      );
+    if (this.canSeeWorkers)
+      this.workers
+        .list({ silent: true })
+        .pipe(catchError(() => of(null)))
+        .subscribe((rows) =>
+          this.healthWorker.set(
+            rows ? (rows.find((w) => w.workerName === 'StrategyHealthWorker') ?? null) : null,
+          ),
+        );
     this.accounts
       .list({ currentPage: 1, itemCountPerPage: 100, filter: null })
       .pipe(

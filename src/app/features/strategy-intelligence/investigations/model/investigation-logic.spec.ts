@@ -109,7 +109,10 @@ describe('SX-6 cross-capability investigation model', () => {
       '/strategy-intelligence/investigations',
       71,
     ]);
-    expect(refRoute('regime-decline-flag:7')).toEqual(['/strategy-intelligence/market/declines', 7]);
+    expect(refRoute('regime-decline-flag:7')).toEqual([
+      '/strategy-intelligence/market/declines',
+      7,
+    ]);
     expect(refRoute('regime:EURUSD:H1')).toBeNull();
     expect(refRoute(null)).toBeNull();
   });
@@ -219,7 +222,10 @@ describe('SX-6 cross-capability investigation model', () => {
         responseCode: '-11',
       }),
     ).toMatchObject({ kind: 'refused', tone: 'bad', text: 'The question is too short.' });
-    expect(askOutcomeState({ kind: 'stored' })).toMatchObject({ tone: 'info', label: 'Stored decision' });
+    expect(askOutcomeState({ kind: 'stored' })).toMatchObject({
+      tone: 'info',
+      label: 'Stored decision',
+    });
     expect(askOutcomeState({ kind: 'off' }).label).toBe('Switched off');
     expect(askOutcomeState({ kind: 'hidden' }).tone).toBe('hidden');
     expect(
@@ -236,7 +242,10 @@ describe('SX-6 cross-capability investigation model', () => {
   });
 
   it('kit states: InsufficientEvidence warn, verdict None neutral "not assessed", missing evidence warn', () => {
-    expect(causeState('InsufficientEvidence')).toMatchObject({ tone: 'warn', label: 'Insufficient evidence' });
+    expect(causeState('InsufficientEvidence')).toMatchObject({
+      tone: 'warn',
+      label: 'Insufficient evidence',
+    });
     expect(causeState('ExecutionCostOnly').hint).toBe('Only execution costs changed');
     expect(stateState('ReportOnly').tone).toBe('neutral');
     expect(stateState('ActionsApplied')).toMatchObject({ tone: 'ok', label: 'Actions applied' });
@@ -303,8 +312,21 @@ describe('UX gaps 2026-12-23: check units and strategy names from the engine', (
   it('a check number takes its unit from the engine units map, else from {value, unit}, else none', () => {
     const rows = checksOf({
       checks: [
-        { id: 'a', question: 'q', outcome: 'yes', numbers: { fills: 34, excessRatio: 0.4, x: 1 }, units: { fills: 'fills', excessRatio: 'ratio' }, detail: '' },
-        { id: 'b', question: 'q', outcome: 'yes', numbers: { trades: { value: 12, unit: 'trades' } }, detail: '' },
+        {
+          id: 'a',
+          question: 'q',
+          outcome: 'yes',
+          numbers: { fills: 34, excessRatio: 0.4, x: 1 },
+          units: { fills: 'fills', excessRatio: 'ratio' },
+          detail: '',
+        },
+        {
+          id: 'b',
+          question: 'q',
+          outcome: 'yes',
+          numbers: { trades: { value: 12, unit: 'trades' } },
+          detail: '',
+        },
       ],
     });
     expect(rows[0].numbers).toEqual([

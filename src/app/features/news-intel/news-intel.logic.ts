@@ -74,13 +74,7 @@ export function invalidExposureTokens(raw: string | null | undefined): string[] 
 // ── Asset class of a symbol ──────────────────────────────────────────────
 
 export type SymbolAssetClass =
-  | 'FX'
-  | 'Metal'
-  | 'Energy'
-  | 'Index'
-  | 'Stock'
-  | 'Crypto'
-  | 'Unplaced';
+  'FX' | 'Metal' | 'Energy' | 'Index' | 'Stock' | 'Crypto' | 'Unplaced';
 
 export const ASSET_CLASSES: readonly SymbolAssetClass[] = [
   'FX',

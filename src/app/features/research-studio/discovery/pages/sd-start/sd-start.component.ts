@@ -426,9 +426,7 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
           @if (allowance().data; as a) {
             @let v = view(a);
             <table class="rk-table">
-              <caption class="sr-only">
-                Compute allowance
-              </caption>
+              <caption class="sr-only"> Compute allowance </caption>
               <thead>
                 <tr>
                   <th scope="col">Window</th>
@@ -519,9 +517,7 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
           } @else if (budgets().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="History budget table">
               <table class="rk-table" data-testid="sd-history-table">
-                <caption class="sr-only">
-                  History budget per instrument
-                </caption>
+                <caption class="sr-only"> History budget per instrument </caption>
                 <thead>
                   <tr>
                     <th scope="col">Instrument</th>
@@ -592,9 +588,7 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
           @if (ctx.settings(); as s) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Switches table">
               <table class="rk-table">
-                <caption class="sr-only">
-                  Strategy discovery switches
-                </caption>
+                <caption class="sr-only"> Strategy discovery switches </caption>
                 <thead>
                   <tr>
                     <th scope="col">Switch</th>

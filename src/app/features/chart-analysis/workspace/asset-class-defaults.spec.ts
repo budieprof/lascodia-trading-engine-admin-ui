@@ -5,7 +5,11 @@ describe('US07 per-asset-class defaults', () => {
   it('keeps only valid classes, timeframes and template ids', () => {
     expect(
       parseAssetClassDefaults(
-        JSON.stringify({ Crypto: { resolution: '240', templateId: 't1' }, Fx: { resolution: '7s' }, Bogus: { resolution: '60' } }),
+        JSON.stringify({
+          Crypto: { resolution: '240', templateId: 't1' },
+          Fx: { resolution: '7s' },
+          Bogus: { resolution: '60' },
+        }),
       ),
     ).toEqual({ Crypto: { resolution: '240', templateId: 't1' } });
     expect(parseAssetClassDefaults('not json')).toEqual({});

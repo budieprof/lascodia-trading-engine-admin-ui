@@ -30,7 +30,11 @@ import {
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { SdAdmissionViewComponent } from '../../components/sd-admission-view/sd-admission-view.component';
-import { SdRailComponent, type SdHint, type SdRelated } from '../../components/sd-rail/sd-rail.component';
+import {
+  SdRailComponent,
+  type SdHint,
+  type SdRelated,
+} from '../../components/sd-rail/sd-rail.component';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
   DOSSIER_AREA,
@@ -68,14 +72,13 @@ import type { StrategyAdmission } from '../../types/dossier.types';
     SdRailComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   template: `
     @if (state().data; as a) {
       <rk-page-shell
-        [eyebrow]="'Admission record · v' + a.version + ' · ' + sourceWords(a.source) + ' · #' + a.id"
+        [eyebrow]="
+          'Admission record · v' + a.version + ' · ' + sourceWords(a.source) + ' · #' + a.id
+        "
         [title]="a.hypothesis ? '“' + a.hypothesis + '”' : 'Hypothesis not stated'"
         [lede]="lede()"
         [trail]="trail()"
@@ -90,15 +93,26 @@ import type { StrategyAdmission } from '../../types/dossier.types';
         <ng-container rkStatus>
           <rk-chip [tone]="a.stage === 'Admitted' ? 'ok' : 'info'" [label]="a.stage" />
           @if (a.backfilled) {
-            <span data-testid="sd-adm-backfilled"><rk-chip tone="warn" label="Backfilled" hint="Reconstructed after the fact from what was recorded then." /></span>
+            <span data-testid="sd-adm-backfilled"
+              ><rk-chip
+                tone="warn"
+                label="Backfilled"
+                hint="Reconstructed after the fact from what was recorded then."
+            /></span>
           }
           @if (gapCount()) {
-            <rk-chip tone="warn" [label]="gapCount() + (gapCount() === 1 ? ' evidence gap' : ' evidence gaps')" />
+            <rk-chip
+              tone="warn"
+              [label]="gapCount() + (gapCount() === 1 ? ' evidence gap' : ' evidence gaps')"
+            />
           }
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-          <a class="btn btn-sm" [routerLink]="[area, 'strategies', a.strategyId]" data-testid="sd-ad-dossier"
+          <a
+            class="btn btn-sm"
+            [routerLink]="[area, 'strategies', a.strategyId]"
+            data-testid="sd-ad-dossier"
             >Strategy dossier</a
           >
           <a
@@ -111,11 +125,16 @@ import type { StrategyAdmission } from '../../types/dossier.types';
         </ng-container>
         @if (stale(); as m) {
           <p rkNotice class="notice notice--warn" role="status" data-testid="sd-stale">
-            <span>Could not refresh: {{ m }} Showing the record read at {{ stamp(readAt()) }}.</span>
+            <span
+              >Could not refresh: {{ m }} Showing the record read at {{ stamp(readAt()) }}.</span
+            >
           </p>
         }
 
-        <rk-section title="What it is judged against" hint="The behaviour envelope, the evidence gaps and what would reopen it.">
+        <rk-section
+          title="What it is judged against"
+          hint="The behaviour envelope, the evidence gaps and what would reopen it."
+        >
           <app-sd-admission-view [admission]="a" [link]="false" [summary]="false" [detail]="true" />
         </rk-section>
 
@@ -127,11 +146,19 @@ import type { StrategyAdmission } from '../../types/dossier.types';
           testId="sd-ad-evidence"
         >
           @if (evidence().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Evidence at admission table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Evidence at admission table"
+            >
               <table class="rk-table">
                 <caption class="sr-only">Evidence at admission</caption>
                 <thead>
-                  <tr><th scope="col">Evidence</th><th scope="col">Value</th><th scope="col">Records</th></tr>
+                  <tr
+                    ><th scope="col">Evidence</th><th scope="col">Value</th
+                    ><th scope="col">Records</th></tr
+                  >
                 </thead>
                 <tbody>
                   @for (e of evidence(); track e.label) {
@@ -164,7 +191,13 @@ import type { StrategyAdmission } from '../../types/dossier.types';
           <rk-chip kind="fact" key="v" [label]="a.version" [mono]="true" />
           <rk-chip kind="fact" key="builder" [label]="a.builderVersion" [mono]="true" />
           @if (a.strategyConfigHash) {
-            <rk-chip kind="fact" key="config" [label]="sha(a.strategyConfigHash)" [mono]="true" [hint]="a.strategyConfigHash" />
+            <rk-chip
+              kind="fact"
+              key="config"
+              [label]="sha(a.strategyConfigHash)"
+              [mono]="true"
+              [hint]="a.strategyConfigHash"
+            />
           }
           @if (envSource()) {
             <rk-chip kind="fact" key="envelope" [label]="envSource()" />
@@ -232,8 +265,16 @@ export class SdAdmissionPageComponent implements OnInit {
     const a = this.state().data;
     if (!a) return [];
     return [
-      { kind: 'Strategy', label: strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState), route: ['/strategies', a.strategyId] },
-      { kind: 'Dossier', label: a.strategyName ?? `#${a.strategyId}`, route: [DOSSIER_AREA, 'strategies', a.strategyId] },
+      {
+        kind: 'Strategy',
+        label: strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState),
+        route: ['/strategies', a.strategyId],
+      },
+      {
+        kind: 'Dossier',
+        label: a.strategyName ?? `#${a.strategyId}`,
+        route: [DOSSIER_AREA, 'strategies', a.strategyId],
+      },
       { kind: 'Admission', label: `v${a.version}` },
     ];
   });
@@ -267,7 +308,9 @@ export class SdAdmissionPageComponent implements OnInit {
       {
         label: 'Rehabilitation',
         value: a.rehabilitationId ? `#${a.rehabilitationId}` : null,
-        route: a.rehabilitationId ? [DOSSIER_AREA, 'rehabilitations', a.rehabilitationId] : undefined,
+        route: a.rehabilitationId
+          ? [DOSSIER_AREA, 'rehabilitations', a.rehabilitationId]
+          : undefined,
         empty: 'none',
       },
       {
@@ -285,8 +328,16 @@ export class SdAdmissionPageComponent implements OnInit {
     const a = this.state().data;
     if (!a) return [];
     const out: SdRelated[] = [
-      { kind: 'Strategy', label: strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState), route: ['/strategies', a.strategyId] },
-      { kind: 'Dossier', label: a.strategyName ?? `#${a.strategyId}`, route: [DOSSIER_AREA, 'strategies', a.strategyId] },
+      {
+        kind: 'Strategy',
+        label: strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState),
+        route: ['/strategies', a.strategyId],
+      },
+      {
+        kind: 'Dossier',
+        label: a.strategyName ?? `#${a.strategyId}`,
+        route: [DOSSIER_AREA, 'strategies', a.strategyId],
+      },
       {
         kind: 'Other versions',
         label: 'Admission records of this strategy',
@@ -312,12 +363,28 @@ export class SdAdmissionPageComponent implements OnInit {
         label: `#${a.lineageRootStrategyId}`,
         route: [DOSSIER_AREA, 'strategies', a.lineageRootStrategyId],
       });
-    for (const e of this.evidence()) for (const l of e.links) out.push({ kind: 'Evidence', label: l.label, route: l.route });
-    if (a.researchHandoffId) out.push({ kind: 'Research handoff', label: `#${a.researchHandoffId}`, route: [RI_DEPLOYMENT] });
-    if (a.researchQuestionId) out.push({ kind: 'Research question', label: `#${a.researchQuestionId}`, route: [RI_QUESTION, a.researchQuestionId] });
+    for (const e of this.evidence())
+      for (const l of e.links) out.push({ kind: 'Evidence', label: l.label, route: l.route });
+    if (a.researchHandoffId)
+      out.push({
+        kind: 'Research handoff',
+        label: `#${a.researchHandoffId}`,
+        route: [RI_DEPLOYMENT],
+      });
+    if (a.researchQuestionId)
+      out.push({
+        kind: 'Research question',
+        label: `#${a.researchQuestionId}`,
+        route: [RI_QUESTION, a.researchQuestionId],
+      });
     const discovery = discoveryLinks(a.discovery);
-    for (const l of discovery) out.push({ kind: l.kind, label: l.label, route: l.route, query: l.queryParams });
-    if (!discovery.length) out.push({ kind: 'Discovery (SX-1)', label: 'none — the strategy did not come from the discovery queues' });
+    for (const l of discovery)
+      out.push({ kind: l.kind, label: l.label, route: l.route, query: l.queryParams });
+    if (!discovery.length)
+      out.push({
+        kind: 'Discovery (SX-1)',
+        label: 'none — the strategy did not come from the discovery queues',
+      });
     return out;
   });
 
@@ -327,12 +394,25 @@ export class SdAdmissionPageComponent implements OnInit {
     const e = envelopeOf(a);
     const out: SdHint[] = [];
     if (!e?.usable)
-      out.push({ tone: 'warn', text: 'Envelope not usable → any review of this version can only say insufficient evidence.' });
+      out.push({
+        tone: 'warn',
+        text: 'Envelope not usable → any review of this version can only say insufficient evidence.',
+      });
     if (a.backfilled)
-      out.push({ tone: 'warn', text: 'Backfilled: reconstructed from what was recorded then, not written at admission.' });
+      out.push({
+        tone: 'warn',
+        text: 'Backfilled: reconstructed from what was recorded then, not written at admission.',
+      });
     if (this.gapCount())
-      out.push({ tone: 'warn', text: `${this.gapCount()} evidence gap(s) named — the record says what was missing instead of guessing.` });
-    if (!out.length) out.push({ tone: 'ok', text: 'A usable envelope recorded at the time, with no evidence gap named.' });
+      out.push({
+        tone: 'warn',
+        text: `${this.gapCount()} evidence gap(s) named — the record says what was missing instead of guessing.`,
+      });
+    if (!out.length)
+      out.push({
+        tone: 'ok',
+        text: 'A usable envelope recorded at the time, with no evidence gap named.',
+      });
     return out.slice(0, 3);
   });
 
@@ -367,7 +447,10 @@ export class SdAdmissionPageComponent implements OnInit {
     this.api.admission(id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        const next = withHidden(envelopeState(r, 'The admission record could not be read.'), 'admission record');
+        const next = withHidden(
+          envelopeState(r, 'The admission record could not be read.'),
+          'admission record',
+        );
         if (keep && next.status !== 'ready') return this.stale.set(next.message ?? 'no answer.');
         this.stale.set(null);
         this.readAt.set(new Date().toISOString());

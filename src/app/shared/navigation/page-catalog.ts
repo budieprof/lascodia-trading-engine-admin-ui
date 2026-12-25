@@ -219,7 +219,8 @@ export const PAGE_CATALOG: readonly PageCommand[] = [
     group: 'ML & Optimization',
     label: 'Research Studio',
     route: '/research-studio',
-    keywords: 'study studies feature engineering pine features target barrier folds walk-forward purge embargo holdout brier calibration compare models hypothesis research',
+    keywords:
+      'study studies feature engineering pine features target barrier folds walk-forward purge embargo holdout brier calibration compare models hypothesis research',
   },
   {
     group: 'ML & Optimization',

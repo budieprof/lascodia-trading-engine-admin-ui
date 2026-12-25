@@ -28,14 +28,27 @@ describe('script-changes', () => {
   });
 
   it('runs a new source with its new name, and leaves a current copy alone', () => {
-    const next = refreshedItem(item, { name: 'LLM Playbook v26', pineSource: '//@version=6\nindicator("v2")', kind: 'indicator' });
-    expect(next).toEqual({ ...item, name: 'LLM Playbook v26', pineSource: '//@version=6\nindicator("v2")' });
+    const next = refreshedItem(item, {
+      name: 'LLM Playbook v26',
+      pineSource: '//@version=6\nindicator("v2")',
+      kind: 'indicator',
+    });
+    expect(next).toEqual({
+      ...item,
+      name: 'LLM Playbook v26',
+      pineSource: '//@version=6\nindicator("v2")',
+    });
     expect(next?.key).toBe('mine:21');
     expect(refreshedItem(item, { name: 'Renamed', pineSource: item.pineSource! })).toBeNull();
   });
 
   it('follows a kind change and keeps the item kind when the engine sends none', () => {
-    expect(refreshedItem(item, { name: 'x', pineSource: 'strategy("x")', kind: 'strategy' })?.kind).toBe('strategy');
-    expect(refreshedItem(item, { name: '', pineSource: 'y', kind: null })).toMatchObject({ kind: 'indicator', name: 'LLM Playbook' });
+    expect(
+      refreshedItem(item, { name: 'x', pineSource: 'strategy("x")', kind: 'strategy' })?.kind,
+    ).toBe('strategy');
+    expect(refreshedItem(item, { name: '', pineSource: 'y', kind: null })).toMatchObject({
+      kind: 'indicator',
+      name: 'LLM Playbook',
+    });
   });
 });

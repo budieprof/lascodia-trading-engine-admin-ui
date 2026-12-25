@@ -32,7 +32,9 @@ describe('MiComparisonPageComponent (SX-2 one comparison)', () => {
 
   it('verdict in words, the engine’s difference in the frozen currency, interval, episodes, delay, sources, policy', async () => {
     await open('4', ok(miComparison()));
-    expect(s!.q('mi-comparison-title')!.textContent).toContain('Regime-aware is better after switching costs');
+    expect(s!.q('mi-comparison-title')!.textContent).toContain(
+      'Regime-aware is better after switching costs',
+    );
     expect(s!.q('mi-comparison-kpi-diff')!.textContent).toContain('+412.50');
     expect(s!.el.textContent).toContain('USD');
     expect(s!.q('mi-comparison-interval')).not.toBeNull();
@@ -49,7 +51,11 @@ describe('MiComparisonPageComponent (SX-2 one comparison)', () => {
   });
 
   it('as of a time: the as-of goes to the engine; a comparison not finished then reads Queued and does not poll', async () => {
-    s = await setupMi(MiComparisonPageComponent, { status: miStatus(), params: { id: '4' }, query: { asOf: '2026-12-21T09:00:30.000Z' } });
+    s = await setupMi(MiComparisonPageComponent, {
+      status: miStatus(),
+      params: { id: '4' },
+      query: { asOf: '2026-12-21T09:00:30.000Z' },
+    });
     s.http
       .expectOne(`${MI_URL}/regime-comparisons/4?asOf=2026-12-21T09%3A00%3A30.000Z`)
       .flush(ok({ ...miComparisonQueued(), id: 4, asOfUtc: '2026-12-21T09:00:30Z' }));
@@ -61,7 +67,9 @@ describe('MiComparisonPageComponent (SX-2 one comparison)', () => {
 
   it('no interval says so in the engine’s words (never a zero-width bar); episode dependence names the flipping episode', async () => {
     await open('9', ok(miComparisonNoInterval()));
-    expect(s!.q('mi-comparison-no-interval')!.textContent).toContain('No interval: Only 12 comparable');
+    expect(s!.q('mi-comparison-no-interval')!.textContent).toContain(
+      'No interval: Only 12 comparable',
+    );
     teardown(s);
     await open('10', ok(miComparisonEpisodeDependent()));
     expect(s!.q('mi-comparison-title')!.textContent).toContain('Depends on one episode');

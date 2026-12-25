@@ -164,9 +164,7 @@ const PAGE = 20;
         @if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Commissions table">
             <table class="rk-table" data-testid="pi-cms-table">
-              <caption class="sr-only">
-                Commissions, newest first · times in UTC
-              </caption>
+              <caption class="sr-only"> Commissions, newest first · times in UTC </caption>
               <thead>
                 <tr>
                   <th scope="col">Commission</th>
@@ -316,7 +314,13 @@ export class PiCommissionsPageComponent implements OnInit {
     const of = filteredCaption(t);
     const kinds = totalsEntries(t, 'byKind').filter((k) => k.count > 0);
     return [
-      { label: 'Commissions', value: num(this.total()), unit: 'in all', caption: 'matching the filters', testId: 'pi-cms-kpi-total' },
+      {
+        label: 'Commissions',
+        value: num(this.total()),
+        unit: 'in all',
+        caption: 'matching the filters',
+        testId: 'pi-cms-kpi-total',
+      },
       {
         label: 'Open',
         value: num(totalIn(t, 'byStatus', ...COMMISSION_OPEN_STATUSES)),
@@ -342,7 +346,11 @@ export class PiCommissionsPageComponent implements OnInit {
         label: 'Most common kind',
         value: kinds.length ? kinds[0].key : null,
         unit: kinds.length ? `${num(kinds[0].count)} commissions` : undefined,
-        caption: kinds.length ? `observation kind, ${of}` : t ? 'none' : 'totals not sent by this engine',
+        caption: kinds.length
+          ? `observation kind, ${of}`
+          : t
+            ? 'none'
+            : 'totals not sent by this engine',
         testId: 'pi-cms-kpi-kind',
       },
     ];

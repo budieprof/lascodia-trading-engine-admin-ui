@@ -53,7 +53,9 @@ export class DiscoveryApiService {
   /** The page with `totals` over the whole filtered set (engine 52637aa35; absent on an older engine). */
   admissions(
     q: AdmissionQuery = {},
-  ): Observable<ResponseData<PagedData<DiscoveryAdmission> & { totals?: DiscoveryAdmissionTotals | null }>> {
+  ): Observable<
+    ResponseData<PagedData<DiscoveryAdmission> & { totals?: DiscoveryAdmissionTotals | null }>
+  > {
     return this.api.get(
       `${DISCOVERY_BASE}/admissions/list` +
         piQuery({
@@ -99,7 +101,9 @@ export class DiscoveryApiService {
   /** The page with `totals` over the whole filtered set (engine 52637aa35; absent on an older engine). */
   outcomes(
     q: OutcomeQuery = {},
-  ): Observable<ResponseData<PagedData<DiscoveryOutcome> & { totals?: DiscoveryOutcomeTotals | null }>> {
+  ): Observable<
+    ResponseData<PagedData<DiscoveryOutcome> & { totals?: DiscoveryOutcomeTotals | null }>
+  > {
     return this.api.get(
       `${DISCOVERY_BASE}/outcomes/list` +
         piQuery({

@@ -6,7 +6,12 @@ import { canAccessPath } from '@core/auth/can-access.guard';
 import type { AccessPath } from '@core/auth/route-access';
 
 /** The fund pages in sidebar order; `/fund` opens the first one the person may see. */
-const PAGES: AccessPath[] = ['fund/performance', 'fund/best-execution', 'fund/compliance', 'fund/regulatory'];
+const PAGES: AccessPath[] = [
+  'fund/performance',
+  'fund/best-execution',
+  'fund/compliance',
+  'fund/regulatory',
+];
 
 /** The fund module (enterprise program): performance statements, best-execution evidence, compliance exports. */
 export const FUND_ROUTES: Routes = [

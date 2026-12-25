@@ -58,14 +58,18 @@ describe('assistant usage', () => {
     expect(windowText(day(0.4))).toBe('120k / 300k tokens · 12 / 30 calls');
     expect(windowText(day(0, { tokensLimit: null, callsLimit: null }))).toContain('no limit');
     expect(resetText(day(0.4))).toBe('resets 00:00 UTC');
-    expect(resetText(day(0.4, { window: 'month', resetsAtUtc: '2026-12-01T00:00:00Z' }))).toBe('resets 1 Dec');
+    expect(resetText(day(0.4, { window: 'month', resetsAtUtc: '2026-12-01T00:00:00Z' }))).toBe(
+      'resets 1 Dec',
+    );
     expect(tierLabel('ai-add-on')).toBe('AI add-on');
   });
 
   it('the headline is the reached window, else the fullest', () => {
     const month = day(1, { window: 'month', resetsAtUtc: '2026-12-01T00:00:00Z' });
     expect(headlineWindow(usage({ daily: day(1), monthly: month })).window).toBe('month');
-    expect(headlineWindow(usage({ daily: day(0.9), monthly: day(0.1, { window: 'month' }) })).window).toBe('day');
+    expect(
+      headlineWindow(usage({ daily: day(0.9), monthly: day(0.1, { window: 'month' }) })).window,
+    ).toBe('day');
     expect(headlineWindow(usage({ monthly: null })).window).toBe('day');
   });
 });

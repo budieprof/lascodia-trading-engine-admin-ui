@@ -63,7 +63,9 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
       <header class="page-head">
         <div class="title">
           <h1>Tracked exposures</h1>
-          <app-ni-info text="What the module classifies news for. Every tracked key costs classification (model calls shared with spot analysis) and, where it has a search term, an aggregator search every cycle. An untracked key is never scored as zero — symbols that need it read as partial." />
+          <app-ni-info
+            text="What the module classifies news for. Every tracked key costs classification (model calls shared with spot analysis) and, where it has a search term, an aggregator search every cycle. An untracked key is never scored as zero — symbols that need it read as partial."
+          />
         </div>
       </header>
       <app-news-intel-nav [showRefresh]="true" [refreshing]="loading()" (refresh)="load()" />
@@ -80,33 +82,100 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
       }
 
       <div class="ni-kpis kpi6">
-        <app-ni-stat label="Tracked" [value]="tracked().length" [sub]="usingCurrencies() ? 'from Currencies (Exposures empty)' : 'NewsIntel:Exposures'" info="Keys the classifier labels news against right now." />
-        <app-ni-stat label="Recommended" [value]="recommended().length" sub="derived from the universe" info="Derived by the engine from the active symbol universe through the exposure map (NewsIntel:Exposures:Recommended, read-only)." />
-        <app-ni-stat label="Not tracked" [value]="missing().length" [sub]="recommended().length ? pctOf(missing().length, recommended().length) + ' of recommended' : null" [tone]="missing().length ? 'warn' : 'ok'" info="Recommended keys the module does not track — the symbols that need them read as partial." />
-        <app-ni-stat label="Searched" [value]="searchStats().polled" [sub]="searchStats().enabled" info="Keys whose search term the aggregator search source runs every cycle." />
-        <app-ni-stat label="Overrides" [value]="searchStats().overrides" sub="search terms from config" info="Search terms set in NewsIntel:Ingest:SearchQueriesJson (your override) rather than built-in or shipped defaults." />
-        <app-ni-stat label="Pending edit" [value]="dirty() ? '+' + added().length + ' / −' + removed().length : '—'" [sub]="dirty() ? 'review & save to apply' : 'no changes'" [tone]="dirty() ? 'warn' : null" info="Changes go through PUT news-intel/config: audit row, cache invalidation and risk-loosening governance; the engine answers per key." />
+        <app-ni-stat
+          label="Tracked"
+          [value]="tracked().length"
+          [sub]="usingCurrencies() ? 'from Currencies (Exposures empty)' : 'NewsIntel:Exposures'"
+          info="Keys the classifier labels news against right now."
+        />
+        <app-ni-stat
+          label="Recommended"
+          [value]="recommended().length"
+          sub="derived from the universe"
+          info="Derived by the engine from the active symbol universe through the exposure map (NewsIntel:Exposures:Recommended, read-only)."
+        />
+        <app-ni-stat
+          label="Not tracked"
+          [value]="missing().length"
+          [sub]="
+            recommended().length
+              ? pctOf(missing().length, recommended().length) + ' of recommended'
+              : null
+          "
+          [tone]="missing().length ? 'warn' : 'ok'"
+          info="Recommended keys the module does not track — the symbols that need them read as partial."
+        />
+        <app-ni-stat
+          label="Searched"
+          [value]="searchStats().polled"
+          [sub]="searchStats().enabled"
+          info="Keys whose search term the aggregator search source runs every cycle."
+        />
+        <app-ni-stat
+          label="Overrides"
+          [value]="searchStats().overrides"
+          sub="search terms from config"
+          info="Search terms set in NewsIntel:Ingest:SearchQueriesJson (your override) rather than built-in or shipped defaults."
+        />
+        <app-ni-stat
+          label="Pending edit"
+          [value]="dirty() ? '+' + added().length + ' / −' + removed().length : '—'"
+          [sub]="dirty() ? 'review & save to apply' : 'no changes'"
+          [tone]="dirty() ? 'warn' : null"
+          info="Changes go through PUT news-intel/config: audit row, cache invalidation and risk-loosening governance; the engine answers per key."
+        />
       </div>
 
       <div class="ni-grid-2">
-        <app-ni-panel title="Tracked now" [info]="usingCurrencies() ? exposuresKey + ' is empty, so the module tracks ' + currenciesKey + '. Adding a key here writes the full list into ' + exposuresKey + ' (currencies included).' : 'From ' + exposuresKey + '. Click × to mark a key for removal, ↺ to keep it.'">
+        <app-ni-panel
+          title="Tracked now"
+          [info]="
+            usingCurrencies()
+              ? exposuresKey +
+                ' is empty, so the module tracks ' +
+                currenciesKey +
+                '. Adding a key here writes the full list into ' +
+                exposuresKey +
+                ' (currencies included).'
+              : 'From ' + exposuresKey + '. Click × to mark a key for removal, ↺ to keep it.'
+          "
+        >
           <span meta>{{ tracked().length }} keys</span>
           @if (dirty()) {
             <div actions class="filters">
               <button type="button" class="btn subtle" (click)="discard()">Discard</button>
-              <button type="button" class="btn primary" [disabled]="!canEdit() || saving()" (click)="confirmOpen.set(true)">Review &amp; save</button>
+              <button
+                type="button"
+                class="btn primary"
+                [disabled]="!canEdit() || saving()"
+                (click)="confirmOpen.set(true)"
+                >Review &amp; save</button
+              >
             </div>
           }
           <div class="board">
             @for (g of trackedGroups(); track g.kind) {
               <div class="brow">
-                <div class="bk"><i [style.background]="kc(g.kind)"></i>{{ label(g.kind) }}<span>{{ g.keys.length }}</span></div>
+                <div class="bk"
+                  ><i [style.background]="kc(g.kind)"></i>{{ label(g.kind)
+                  }}<span>{{ g.keys.length }}</span></div
+                >
                 <div class="legs">
                   @for (k of g.keys; track k) {
-                    <span class="key chip" [class.untracked]="removed().includes(k)" [class.gone]="removed().includes(k)">
+                    <span
+                      class="key chip"
+                      [class.untracked]="removed().includes(k)"
+                      [class.gone]="removed().includes(k)"
+                    >
                       <i [style.background]="kc(g.kind)"></i>{{ k }}
                       @if (canEdit()) {
-                        <button type="button" class="x" [attr.aria-label]="(removed().includes(k) ? 'Keep ' : 'Remove ') + k" (click)="toggleRemove(k)">{{ removed().includes(k) ? '↺' : '×' }}</button>
+                        <button
+                          type="button"
+                          class="x"
+                          [attr.aria-label]="(removed().includes(k) ? 'Keep ' : 'Remove ') + k"
+                          (click)="toggleRemove(k)"
+                          >{{ removed().includes(k) ? '↺' : '×' }}</button
+                        >
                       }
                     </span>
                   }
@@ -115,10 +184,21 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
             }
             @if (added().length) {
               <div class="brow add">
-                <div class="bk"><i class="plus"></i>To add<span>{{ added().length }}</span></div>
+                <div class="bk"
+                  ><i class="plus"></i>To add<span>{{ added().length }}</span></div
+                >
                 <div class="legs">
                   @for (k of added(); track k) {
-                    <span class="key chip picked"><i [style.background]="kcKey(k)"></i>+ {{ k }}<button type="button" class="x" [attr.aria-label]="'Drop ' + k" (click)="toggleAdd(k)">×</button></span>
+                    <span class="key chip picked"
+                      ><i [style.background]="kcKey(k)"></i>+ {{ k
+                      }}<button
+                        type="button"
+                        class="x"
+                        [attr.aria-label]="'Drop ' + k"
+                        (click)="toggleAdd(k)"
+                        >×</button
+                      ></span
+                    >
                   }
                 </div>
               </div>
@@ -126,7 +206,14 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
           </div>
           @if (canEdit()) {
             <div class="filters addrow">
-              <input class="inp mono" placeholder="Add keys: WTI, IDX:US500, EQ:AAPL" aria-label="Exposure keys to add" [value]="draft()" (input)="draft.set($any($event.target).value)" (keydown.enter)="addDraft()" />
+              <input
+                class="inp mono"
+                placeholder="Add keys: WTI, IDX:US500, EQ:AAPL"
+                aria-label="Exposure keys to add"
+                [value]="draft()"
+                (input)="draft.set($any($event.target).value)"
+                (keydown.enter)="addDraft()"
+              />
               <button type="button" class="btn" (click)="addDraft()">Add</button>
               @if (draftInvalid().length) {
                 <span class="neg xsmall">Not exposure keys: {{ draftInvalid().join(', ') }}</span>
@@ -137,7 +224,14 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
           }
         </app-ni-panel>
 
-        <app-ni-panel title="Recommended — not tracked" [info]="'Read-only, derived by the engine from the active symbol universe (' + recommendedKey + '). Click a key to stage it for adding; pick what is worth the classification cost.'">
+        <app-ni-panel
+          title="Recommended — not tracked"
+          [info]="
+            'Read-only, derived by the engine from the active symbol universe (' +
+            recommendedKey +
+            '). Click a key to stage it for adding; pick what is worth the classification cost.'
+          "
+        >
           <span meta>{{ missing().length }} keys</span>
           @if (canEdit() && missing().length) {
             <button actions type="button" class="btn" (click)="addAllOfKind(null)">Add all</button>
@@ -146,15 +240,25 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
             @for (g of missingGroups(); track g.kind) {
               <div class="brow">
                 <div class="bk">
-                  <i [style.background]="kc(g.kind)"></i>{{ label(g.kind) }}<span>{{ g.keys.length }}</span>
+                  <i [style.background]="kc(g.kind)"></i>{{ label(g.kind)
+                  }}<span>{{ g.keys.length }}</span>
                   @if (canEdit()) {
-                    <button type="button" class="lnkbtn" (click)="addAllOfKind(g.kind)">add all</button>
+                    <button type="button" class="lnkbtn" (click)="addAllOfKind(g.kind)"
+                      >add all</button
+                    >
                   }
                 </div>
                 <div class="legs">
                   @for (k of g.keys; track k) {
-                    <button type="button" class="key untracked as-btn chip" [disabled]="!canEdit()" [class.picked]="added().includes(k)" (click)="toggleAdd(k)">
-                      <i [style.background]="kc(g.kind)"></i>{{ added().includes(k) ? '✓ ' : '' }}{{ k }}
+                    <button
+                      type="button"
+                      class="key untracked as-btn chip"
+                      [disabled]="!canEdit()"
+                      [class.picked]="added().includes(k)"
+                      (click)="toggleAdd(k)"
+                    >
+                      <i [style.background]="kc(g.kind)"></i>{{ added().includes(k) ? '✓ ' : ''
+                      }}{{ k }}
                     </button>
                   }
                 </div>
@@ -166,9 +270,20 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
         </app-ni-panel>
       </div>
 
-      <app-ni-panel title="Search term per key" [info]="'The aggregator query each key is searched with, and where it comes from: config (your override in ' + queriesKey + '), shipped default, built-in (the exposure catalogue term) or none. Polled = the search source runs that term now. Edit the JSON on the Settings tab (Sourcing).'" [flush]="true">
+      <app-ni-panel
+        title="Search term per key"
+        [info]="
+          'The aggregator query each key is searched with, and where it comes from: config (your override in ' +
+          queriesKey +
+          '), shipped default, built-in (the exposure catalogue term) or none. Polled = the search source runs that term now. Edit the JSON on the Settings tab (Sourcing).'
+        "
+        [flush]="true"
+      >
         @if (exposureList(); as xl) {
-          <span meta data-testid="search-terms-engine">search {{ xl.searchEnabled ? 'on' : 'OFF' }} · {{ filteredTerms().length }} of {{ xl.searchTerms.length }} keys</span>
+          <span meta data-testid="search-terms-engine"
+            >search {{ xl.searchEnabled ? 'on' : 'OFF' }} · {{ filteredTerms().length }} of
+            {{ xl.searchTerms.length }} keys</span
+          >
         } @else {
           <span meta>engine does not report effective terms</span>
         }
@@ -176,7 +291,9 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
           @if (exposureList()) {
             <span class="seg">
               @for (f of termFilters; track f) {
-                <button type="button" [class.on]="termFilter() === f" (click)="termFilter.set(f)">{{ f }}</button>
+                <button type="button" [class.on]="termFilter() === f" (click)="termFilter.set(f)">{{
+                  f
+                }}</button>
               }
             </span>
           }
@@ -198,8 +315,16 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
                 @for (t of filteredTerms(); track t.key) {
                   <tr>
                     <td><app-ni-key [key]="t.key" [untracked]="!t.tracked" /></td>
-                    <td><span class="pill" [class.ok]="t.tracked" [class.plain]="!t.tracked">{{ t.tracked ? 'tracked' : 'recommended' }}</span></td>
-                    <td><span class="pill plain" [class.info]="t.source === 'config'">{{ sourceLabel(t) }}</span></td>
+                    <td
+                      ><span class="pill" [class.ok]="t.tracked" [class.plain]="!t.tracked">{{
+                        t.tracked ? 'tracked' : 'recommended'
+                      }}</span></td
+                    >
+                    <td
+                      ><span class="pill plain" [class.info]="t.source === 'config'">{{
+                        sourceLabel(t)
+                      }}</span></td
+                    >
                     <td>
                       @if (t.polled) {
                         <span class="pill ok">yes</span>
@@ -258,7 +383,12 @@ const QUERIES = 'NewsIntel:Ingest:SearchQueriesJson';
       >
         <label class="small reason">
           Reason (recorded with the change)
-          <input class="inp" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="e.g. track WTI/BRENT for the oil CFDs" />
+          <input
+            class="inp"
+            [value]="reason()"
+            (input)="reason.set($any($event.target).value)"
+            placeholder="e.g. track WTI/BRENT for the oil CFDs"
+          />
         </label>
       </app-confirm-dialog>
     </div>
@@ -575,7 +705,11 @@ export class NewsExposuresPageComponent {
   readonly searchStats = computed(() => {
     const xl = this.exposureList();
     if (!xl) {
-      return { polled: '—', overrides: String(Object.keys(this.queries()).length), enabled: 'engine does not report' };
+      return {
+        polled: '—',
+        overrides: String(Object.keys(this.queries()).length),
+        enabled: 'engine does not report',
+      };
     }
     return {
       polled: String(xl.searchTerms.filter((t) => t.polled).length),

@@ -114,7 +114,9 @@ const PREVIEW_DEBOUNCE_MS = 350;
         <span class="ticket-sub">{{ kindLabel() }}</span>
         <!-- FR01: where this order would ACTUALLY route for the chosen account — the engine's answer, never the
              catalogue's exchange. -->
-        <span class="route-badge" data-testid="ticket-route" [title]="routeTitle()">{{ routeBadge() }}</span>
+        <span class="route-badge" data-testid="ticket-route" [title]="routeTitle()">{{
+          routeBadge()
+        }}</span>
         <button
           type="button"
           class="ticket-x"
@@ -370,7 +372,9 @@ const PREVIEW_DEBOUNCE_MS = 350;
               <dt>Funding</dt>
               <dd data-testid="venue-ticket-funding">
                 @if (funding(); as f) {
-                  {{ f.fundingRate === null ? '—' : (f.fundingRate * 100 | number: '1.4-4') + ' %' }}
+                  {{
+                    f.fundingRate === null ? '—' : (f.fundingRate * 100 | number: '1.4-4') + ' %'
+                  }}
                   @if (f.fundingIntervalHours) {
                     / {{ f.fundingIntervalHours }} h
                   }
@@ -826,17 +830,19 @@ export class VenueOrderTicketComponent {
   /** The instrument as the ROUTED venue trades it (minimum value, TIF set, fractional, minimum quantity). */
   readonly terms = computed(() => withRouteTerms(this.instrument(), this.routeState()));
 
-  readonly blockedReason = computed(() =>
-    sendBlockedReason({
-      canSend: this.canSend(),
-      off: switchesOff(this.switches(), this.preview()?.multiAssetRiskEnabled ?? null),
-      account: this.selectedAccount(),
-      problems: this.problems(),
-      preview: this.currentPreview(),
-      loading:
-        this.loading() || (this.previewKey() !== this.ticketKey() && this.previewError() === null),
-      submitting: this.submitting(),
-    }) ?? routeSendBlock(this.routeState()),
+  readonly blockedReason = computed(
+    () =>
+      sendBlockedReason({
+        canSend: this.canSend(),
+        off: switchesOff(this.switches(), this.preview()?.multiAssetRiskEnabled ?? null),
+        account: this.selectedAccount(),
+        problems: this.problems(),
+        preview: this.currentPreview(),
+        loading:
+          this.loading() ||
+          (this.previewKey() !== this.ticketKey() && this.previewError() === null),
+        submitting: this.submitting(),
+      }) ?? routeSendBlock(this.routeState()),
   );
   readonly confirm = computed(() => {
     const pv = this.currentPreview();
@@ -940,7 +946,10 @@ export class VenueOrderTicketComponent {
       if (!pf) return;
       untracked(() => {
         // FR07: open on the requester's (the ladder's) trading account so both route badges describe one account.
-        if (typeof pf.tradingAccountId === 'number' && pf.tradingAccountId !== this.tradingAccountId())
+        if (
+          typeof pf.tradingAccountId === 'number' &&
+          pf.tradingAccountId !== this.tradingAccountId()
+        )
           this.setTradingAccount(String(pf.tradingAccountId));
         this.patch(prefillPatch(this.instrument(), pf));
       });

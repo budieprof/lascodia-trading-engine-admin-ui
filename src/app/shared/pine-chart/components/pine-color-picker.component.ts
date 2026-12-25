@@ -38,7 +38,10 @@ const GREYS = [
   '#000000',
 ];
 
-const hex2 = (n: number) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0');
+const hex2 = (n: number) =>
+  Math.round(Math.max(0, Math.min(255, n)))
+    .toString(16)
+    .padStart(2, '0');
 
 /** `#RRGGBB` of a colour mixed toward `toward` by `k` (0 = itself, 1 = `toward`). */
 function mix(base: string, toward: number, k: number): string {

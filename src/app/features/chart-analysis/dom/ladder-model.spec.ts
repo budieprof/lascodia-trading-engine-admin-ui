@@ -16,7 +16,12 @@ import {
   rowPrice,
   type LadderOrder,
 } from './ladder-model';
-import { fxSessionStart, ladderOrdersFrom, ladderPositionsFrom, movedLevels } from './ladder-orders';
+import {
+  fxSessionStart,
+  ladderOrdersFrom,
+  ladderPositionsFrom,
+  movedLevels,
+} from './ladder-orders';
 import type { AccountStrip } from '../panels/side/chart-panels.types';
 import type { OcoGroup } from '../trading/manual-trading.types';
 
@@ -25,9 +30,25 @@ const PT = 0.00001;
 describe('the ladder reads the shared hub book', () => {
   it('takes the core BookState (S/D folded by the stream service) as it is', () => {
     const book = new BookState();
-    book.apply({ t: 1, k: 'S', b: [[1.1, 5], [1.09999, 3]], a: [[1.10002, 4]] });
+    book.apply({
+      t: 1,
+      k: 'S',
+      b: [
+        [1.1, 5],
+        [1.09999, 3],
+      ],
+      a: [[1.10002, 4]],
+    });
     book.apply({ t: 2, k: 'D', b: [[1.1, 0]], a: [] });
-    const rows = buildLadder({ rowSize: PT, centerIndex: 110000, halfRows: 2 }, 5, book, [], [], new Map(), PT);
+    const rows = buildLadder(
+      { rowSize: PT, centerIndex: 110000, halfRows: 2 },
+      5,
+      book,
+      [],
+      [],
+      new Map(),
+      PT,
+    );
     expect(rows.find((r) => r.price === 1.1)!.bidSize).toBe(0);
     expect(rows.find((r) => r.price === 1.09999)).toMatchObject({ bidSize: 3, bestBid: true });
     expect(rows.find((r) => r.price === 1.10002)).toMatchObject({ askSize: 4, bestAsk: true });
@@ -59,10 +80,26 @@ describe('the ladder grid', () => {
 
   it('rows carry book sizes, best prices, the spread, my orders, my position and the session ticks', () => {
     const book = new BookState();
-    book.apply({ t: 1, k: 'S', b: [[1.1, 2_000_000], [1.09998, 1_000_000]], a: [[1.10003, 500_000]] });
+    book.apply({
+      t: 1,
+      k: 'S',
+      b: [
+        [1.1, 2_000_000],
+        [1.09998, 1_000_000],
+      ],
+      a: [[1.10003, 500_000]],
+    });
     const order: LadderOrder = {
-      id: 7, isSignal: false, direction: 'Buy', price: 1.09998, lots: 0.1, stopLoss: null, takeProfit: null,
-      kind: 'Limit', status: 'Submitted', ocoGroupId: null,
+      id: 7,
+      isSignal: false,
+      direction: 'Buy',
+      price: 1.09998,
+      lots: 0.1,
+      stopLoss: null,
+      takeProfit: null,
+      kind: 'Limit',
+      status: 'Submitted',
+      ocoGroupId: null,
     };
     const ticks = new Map<number, number>();
     addTicks(ticks, [1.1, 1.1, 1.10001], PT);
@@ -88,10 +125,26 @@ describe('the ladder grid', () => {
 
   it('aggregates book levels and ticks into wider rows', () => {
     const book = new BookState();
-    book.apply({ t: 1, k: 'S', b: [[1.10001, 1], [1.10004, 2]], a: [[1.10012, 5]] });
+    book.apply({
+      t: 1,
+      k: 'S',
+      b: [
+        [1.10001, 1],
+        [1.10004, 2],
+      ],
+      a: [[1.10012, 5]],
+    });
     const ticks = new Map<number, number>();
     addTicks(ticks, [1.10001, 1.10009], PT);
-    const rows = buildLadder({ rowSize: PT * 10, centerIndex: 11000, halfRows: 2 }, 5, book, [], [], ticks, PT);
+    const rows = buildLadder(
+      { rowSize: PT * 10, centerIndex: 11000, halfRows: 2 },
+      5,
+      book,
+      [],
+      [],
+      ticks,
+      PT,
+    );
     const r = rows.find((x) => x.index === 11000)!;
     expect(r.bidSize).toBe(3);
     expect(r.ticks).toBe(2);
@@ -104,13 +157,29 @@ describe('what a ladder click means', () => {
   const ask = 1.10002;
 
   it('bid column = buy limit below the ask, ask column = sell limit above the bid', () => {
-    expect(ladderIntent('bid', 1.0999, bid, ask, false)).toEqual({ direction: 'Buy', kind: 'Limit', price: 1.0999 });
-    expect(ladderIntent('ask', 1.1003, bid, ask, false)).toEqual({ direction: 'Sell', kind: 'Limit', price: 1.1003 });
+    expect(ladderIntent('bid', 1.0999, bid, ask, false)).toEqual({
+      direction: 'Buy',
+      kind: 'Limit',
+      price: 1.0999,
+    });
+    expect(ladderIntent('ask', 1.1003, bid, ask, false)).toEqual({
+      direction: 'Sell',
+      kind: 'Limit',
+      price: 1.1003,
+    });
   });
 
   it('Shift = stops: the ask column a buy stop above the ask, the bid column a sell stop below the bid', () => {
-    expect(ladderIntent('ask', 1.1003, bid, ask, true)).toEqual({ direction: 'Buy', kind: 'Stop', price: 1.1003 });
-    expect(ladderIntent('bid', 1.0999, bid, ask, true)).toEqual({ direction: 'Sell', kind: 'Stop', price: 1.0999 });
+    expect(ladderIntent('ask', 1.1003, bid, ask, true)).toEqual({
+      direction: 'Buy',
+      kind: 'Stop',
+      price: 1.1003,
+    });
+    expect(ladderIntent('bid', 1.0999, bid, ask, true)).toEqual({
+      direction: 'Sell',
+      kind: 'Stop',
+      price: 1.0999,
+    });
   });
 
   it('a price on the wrong side is refused with the reason, never silently the other kind', () => {
@@ -129,8 +198,14 @@ describe('what a ladder click means', () => {
   });
 
   it('brackets from the ATR and the ticket defaults', () => {
-    expect(ladderBrackets('Buy', 1.1, 0.001, { stopAtr: 1.5, targetR: 2 }, 5)).toEqual({ stopLoss: 1.0985, takeProfit: 1.103 });
-    expect(ladderBrackets('Sell', 1.1, 0.001, { stopAtr: 1.5, targetR: 0 }, 5)).toEqual({ stopLoss: 1.1015, takeProfit: null });
+    expect(ladderBrackets('Buy', 1.1, 0.001, { stopAtr: 1.5, targetR: 2 }, 5)).toEqual({
+      stopLoss: 1.0985,
+      takeProfit: 1.103,
+    });
+    expect(ladderBrackets('Sell', 1.1, 0.001, { stopAtr: 1.5, targetR: 0 }, 5)).toEqual({
+      stopLoss: 1.1015,
+      takeProfit: null,
+    });
     expect(ladderBrackets('Buy', 1.1, null, { stopAtr: 1.5, targetR: 2 }, 5)).toBeNull();
   });
 
@@ -147,17 +222,106 @@ describe('my orders on the ladder', () => {
     tradingAccountIds: [17],
     symbol: 'EURUSD',
     positionsOnSymbol: [
-      { id: 1, tradingAccountId: 17, symbol: 'EURUSD', direction: 'Long', lots: 0.3, entryPrice: 1.098, stopLoss: null, takeProfit: null, unrealizedPnl: 0, isPaper: false, openedAt: '' },
-      { id: 2, tradingAccountId: 17, symbol: 'EURUSD', direction: 'Short', lots: 0.1, entryPrice: 1.2, stopLoss: null, takeProfit: null, unrealizedPnl: 0, isPaper: true, openedAt: '' },
+      {
+        id: 1,
+        tradingAccountId: 17,
+        symbol: 'EURUSD',
+        direction: 'Long',
+        lots: 0.3,
+        entryPrice: 1.098,
+        stopLoss: null,
+        takeProfit: null,
+        unrealizedPnl: 0,
+        isPaper: false,
+        openedAt: '',
+      },
+      {
+        id: 2,
+        tradingAccountId: 17,
+        symbol: 'EURUSD',
+        direction: 'Short',
+        lots: 0.1,
+        entryPrice: 1.2,
+        stopLoss: null,
+        takeProfit: null,
+        unrealizedPnl: 0,
+        isPaper: true,
+        openedAt: '',
+      },
     ],
     ordersOnSymbol: [
-      { id: 601, tradingAccountId: 17, symbol: 'EURUSD', side: 'Buy', executionType: 'Limit', status: 'Submitted', lots: 0.2, price: 1.095, stopLoss: 1.09, takeProfit: 1.105, tradeSignalId: 901, createdAt: '' },
-      { id: 602, tradingAccountId: 17, symbol: 'EURUSD', side: 'Sell', executionType: 'Limit', status: 'Filled', lots: 0.2, price: 1.105, stopLoss: null, takeProfit: null, tradeSignalId: null, createdAt: '' },
+      {
+        id: 601,
+        tradingAccountId: 17,
+        symbol: 'EURUSD',
+        side: 'Buy',
+        executionType: 'Limit',
+        status: 'Submitted',
+        lots: 0.2,
+        price: 1.095,
+        stopLoss: 1.09,
+        takeProfit: 1.105,
+        tradeSignalId: 901,
+        createdAt: '',
+      },
+      {
+        id: 602,
+        tradingAccountId: 17,
+        symbol: 'EURUSD',
+        side: 'Sell',
+        executionType: 'Limit',
+        status: 'Filled',
+        lots: 0.2,
+        price: 1.105,
+        stopLoss: null,
+        takeProfit: null,
+        tradeSignalId: null,
+        createdAt: '',
+      },
     ],
     signalsOnSymbol: [
-      { id: 901, strategyId: 3, strategyName: null, symbol: 'EURUSD', direction: 'Buy', status: 'Executed', entryPrice: 1.095, stopLoss: 1.09, takeProfit: 1.105, isManual: true, generatedAt: '', expiresAt: '' },
-      { id: 902, strategyId: 3, strategyName: null, symbol: 'EURUSD', direction: 'Sell', status: 'Approved', entryPrice: 1.105, stopLoss: 1.11, takeProfit: 1.095, isManual: true, generatedAt: '', expiresAt: '' },
-      { id: 903, strategyId: 4, strategyName: 'auto', symbol: 'EURUSD', direction: 'Sell', status: 'Pending', entryPrice: 1.106, stopLoss: 1.11, takeProfit: 1.095, isManual: false, generatedAt: '', expiresAt: '' },
+      {
+        id: 901,
+        strategyId: 3,
+        strategyName: null,
+        symbol: 'EURUSD',
+        direction: 'Buy',
+        status: 'Executed',
+        entryPrice: 1.095,
+        stopLoss: 1.09,
+        takeProfit: 1.105,
+        isManual: true,
+        generatedAt: '',
+        expiresAt: '',
+      },
+      {
+        id: 902,
+        strategyId: 3,
+        strategyName: null,
+        symbol: 'EURUSD',
+        direction: 'Sell',
+        status: 'Approved',
+        entryPrice: 1.105,
+        stopLoss: 1.11,
+        takeProfit: 1.095,
+        isManual: true,
+        generatedAt: '',
+        expiresAt: '',
+      },
+      {
+        id: 903,
+        strategyId: 4,
+        strategyName: 'auto',
+        symbol: 'EURUSD',
+        direction: 'Sell',
+        status: 'Pending',
+        entryPrice: 1.106,
+        stopLoss: 1.11,
+        takeProfit: 1.095,
+        isManual: false,
+        generatedAt: '',
+        expiresAt: '',
+      },
     ],
   } as unknown as AccountStrip;
   const pair = {
@@ -190,10 +354,16 @@ describe('my orders on the ladder', () => {
 
   it('the FX session starts at 17:00 New York', () => {
     // 2026-10-23 12:00 UTC = 08:00 EDT → the session began 2026-10-22 17:00 EDT = 21:00 UTC.
-    expect(new Date(fxSessionStart(Date.UTC(2026, 9, 23, 12, 0))).toISOString()).toBe('2026-10-22T21:00:00.000Z');
+    expect(new Date(fxSessionStart(Date.UTC(2026, 9, 23, 12, 0))).toISOString()).toBe(
+      '2026-10-22T21:00:00.000Z',
+    );
     // 22:30 UTC = 18:30 EDT → it began at 21:00 UTC the same day.
-    expect(new Date(fxSessionStart(Date.UTC(2026, 9, 23, 22, 30))).toISOString()).toBe('2026-10-23T21:00:00.000Z');
+    expect(new Date(fxSessionStart(Date.UTC(2026, 9, 23, 22, 30))).toISOString()).toBe(
+      '2026-10-23T21:00:00.000Z',
+    );
     // Winter (EST, UTC-5): 2026-12-01 12:00 UTC → 2026-11-30 22:00 UTC.
-    expect(new Date(fxSessionStart(Date.UTC(2026, 11, 1, 12, 0))).toISOString()).toBe('2026-11-30T22:00:00.000Z');
+    expect(new Date(fxSessionStart(Date.UTC(2026, 11, 1, 12, 0))).toISOString()).toBe(
+      '2026-11-30T22:00:00.000Z',
+    );
   });
 });

@@ -65,7 +65,9 @@ describe('PiShellComponent (area navigation and feed)', () => {
       ),
     );
     await s.render();
-    expect(s.q('pi-pause-banner')!.textContent).toContain('Paused platform-wide since 16 Dec 2026, 22:00 UTC');
+    expect(s.q('pi-pause-banner')!.textContent).toContain(
+      'Paused platform-wide since 16 Dec 2026, 22:00 UTC',
+    );
     expect(s.q('pi-pause-admin-link')).toBeNull();
   });
 });

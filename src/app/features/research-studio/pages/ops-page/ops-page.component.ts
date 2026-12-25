@@ -333,9 +333,7 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
               aria-label="Studio capabilities table"
             >
               <table class="rk-table">
-                <caption class="sr-only">
-                  Studio capabilities
-                </caption>
+                <caption class="sr-only"> Studio capabilities </caption>
                 <thead>
                   <tr>
                     <th scope="col">Capability</th>

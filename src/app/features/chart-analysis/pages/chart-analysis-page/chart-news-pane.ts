@@ -3,11 +3,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, of, type Observable } from 'rxjs';
 
 import type { CurrencyPairDto } from '@core/api/api.types';
-import type { EconomicImpact, UpcomingEconomicEvent } from '@core/services/economic-calendar.service';
+import type {
+  EconomicImpact,
+  UpcomingEconomicEvent,
+} from '@core/services/economic-calendar.service';
 import type { NewsIntelService } from '@core/services/news-intel.service';
 import type { NewsArticleView, NewsFocusResult } from '@features/news-intel/news-intel.types';
 import type { EventRelevance } from '../../panels/event-relevance';
-import { concernsPane, mergeArticles, type NewsArticleIngestedPayload } from '../../panels/news-pane';
+import {
+  concernsPane,
+  mergeArticles,
+  type NewsArticleIngestedPayload,
+} from '../../panels/news-pane';
 import type { SidePanel } from '../../panels/side/chart-panels.types';
 
 export type ChartSidePane = 'none' | 'details' | 'news' | 'calendar' | 'datawindow';
@@ -99,7 +106,9 @@ export class ChartNewsPane {
    */
   loadNews(): void {
     const d = this.deps;
-    const pair = d.symbols().find((p) => (p.symbol ?? '').toUpperCase() === d.symbol().toUpperCase());
+    const pair = d
+      .symbols()
+      .find((p) => (p.symbol ?? '').toUpperCase() === d.symbol().toUpperCase());
     const currencies = [...new Set([pair?.baseCurrency, pair?.quoteCurrency])]
       .map((c) => c?.toUpperCase())
       .filter((c): c is string => !!c);

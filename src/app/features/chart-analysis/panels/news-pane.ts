@@ -12,7 +12,9 @@ import { currencyFlag } from './economic-calendar';
  * Merge per-currency article lists: once per article, newest first. The pane asks for the base AND the quote
  * currency separately so each gets its own budget — one combined read let a busy USD tape crowd EUR out of EURUSD.
  */
-export function mergeArticles(...lists: ReadonlyArray<readonly NewsArticleView[] | null | undefined>): NewsArticleView[] {
+export function mergeArticles(
+  ...lists: ReadonlyArray<readonly NewsArticleView[] | null | undefined>
+): NewsArticleView[] {
   const byId = new Map<number, NewsArticleView>();
   for (const list of lists) for (const a of list ?? []) if (!byId.has(a.id)) byId.set(a.id, a);
   return [...byId.values()].sort(
@@ -95,7 +97,10 @@ export interface NewsArticleIngestedPayload {
 }
 
 /** Whether a pushed article is one the pane lists: labelled for one of `currencies` (the pair's two). Pure. */
-export function concernsPane(p: Pick<NewsArticleIngestedPayload, 'currencies'> | null | undefined, currencies: readonly string[]): boolean {
+export function concernsPane(
+  p: Pick<NewsArticleIngestedPayload, 'currencies'> | null | undefined,
+  currencies: readonly string[],
+): boolean {
   if (!p || !Array.isArray(p.currencies) || !currencies.length) return false;
   const wanted = new Set(currencies.map((c) => c.toUpperCase()));
   return p.currencies.some((c) => wanted.has(String(c).toUpperCase()));

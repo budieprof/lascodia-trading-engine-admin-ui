@@ -29,11 +29,7 @@ export const FUND_PREFIX = 'fund:';
 export const ALL_PATTERNS = 'all';
 
 export type StudyKind =
-  | 'indicator'
-  | 'profile'
-  | 'candle-pattern'
-  | 'chart-pattern'
-  | 'fundamental';
+  'indicator' | 'profile' | 'candle-pattern' | 'chart-pattern' | 'fundamental';
 
 /** Inputs that may be numeric, a select or a symbol — the studies bar renders all three. */
 export type StudyInput = IndicatorInput;

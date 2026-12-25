@@ -238,7 +238,9 @@ type StatusChange = 'Frozen' | 'Retired';
         <ng-container rkStatus>
           @if (policy(); as p) {
             <rk-chip [state]="statusState(p.status)" data-testid="pi-pol-status" />
-            <span class="small muted">v{{ baseVersion() }}{{ viewing() !== null ? ' (a past revision)' : '' }}</span>
+            <span class="small muted"
+              >v{{ baseVersion() }}{{ viewing() !== null ? ' (a past revision)' : '' }}</span
+            >
           }
           @if (ready()) {
             <span
@@ -299,7 +301,12 @@ type StatusChange = 'Frozen' | 'Retired';
                 </button>
               }
               @if (!editable()) {
-                <button type="button" class="btn btn-sm" (click)="forking.set(true)" data-testid="pi-pol-fork">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="forking.set(true)"
+                  data-testid="pi-pol-fork"
+                >
                   Fork to a new draft
                 </button>
               }
@@ -309,77 +316,89 @@ type StatusChange = 'Frozen' | 'Retired';
         </ng-container>
         <div rkNotice class="notices">
           @if (ready()) {
-          @if (viewing() !== null) {
-            <p class="notice notice--warn small" role="status" data-testid="pi-pol-viewing">
-              Viewing v{{ viewing() }} read-only.
-              <a [routerLink]="[]" [queryParams]="{ version: null }" queryParamsHandling="merge"
-                >Open the current version</a
-              >
-            </p>
-          } @else if (policy() && !editable()) {
-            <p class="notice notice--warn small" role="status" data-testid="pi-pol-immutable">
-              A {{ policy()!.status }} policy is immutable.
-              @if (canManage) {
-                Fork it to edit a new draft.
-              }
-            </p>
-          }
-          @if (!canManage) {
-            <p class="notice small" role="status" data-testid="pi-pol-readonly-role">
-              You can try edits and see the engine's diagnostics here (nothing is saved); saving,
-              freezing and running a comparison need <code>portfolio.manage</code>.
-            </p>
-          }
-          @if (remoteVersion(); as rv) {
-            <p class="notice notice--warn small" role="alert" data-testid="pi-pol-remote">
-              Someone saved v{{ rv }} since you opened v{{ baseVersion() }}. Your edit is kept; saving
-              it will be refused as stale until you reconcile the two.
-            </p>
-          }
-          @if (recovery(); as rec) {
-            <div class="notice notice--warn small" role="status" data-testid="pi-pol-recovery">
-              <span>
-                An unsaved edit of this policy is kept in this browser (edited from v{{
-                  rec.baseVersion || 'new'
-                }}, {{ utc(rec.savedAtUtc) }}).
-              </span>
-              <span class="row">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  (click)="restoreDraft()"
-                  data-testid="pi-pol-restore"
+            @if (viewing() !== null) {
+              <p class="notice notice--warn small" role="status" data-testid="pi-pol-viewing">
+                Viewing v{{ viewing() }} read-only.
+                <a [routerLink]="[]" [queryParams]="{ version: null }" queryParamsHandling="merge"
+                  >Open the current version</a
                 >
-                  Restore it
-                </button>
-                <rk-confirm-action
-                  label="Discard it"
-                  title="Discard the edit kept in this browser?"
-                  [summary]="'The unsaved edit of this policy (from v' + (rec.baseVersion || 'new') + ', kept ' + utc(rec.savedAtUtc) + ') is deleted from this browser.'"
-                  [changes]="['The kept edit is deleted from this browser.']"
-                  [unchanged]="['The saved policy and every revision.', 'The text in the editor now.', 'The live account.']"
-                  undo="Cannot be undone: restore it first if you may want it."
-                  confirmLabel="Discard the kept edit"
-                  variant="destructive"
-                  testId="pi-pol-discard"
-                  (confirmed)="discardDraft()"
-                />
-              </span>
-            </div>
-          }
-          @if (notice(); as n) {
-            <div
-              class="notice"
-              [class]="'notice notice--' + n.tone"
-              role="status"
-              data-testid="pi-pol-notice"
-            >
-              <span>{{ n.text }}</span>
-              @if (n.link) {
-                <a [routerLink]="n.link.route" data-testid="pi-pol-notice-link">{{ n.link.label }}</a>
-              }
-            </div>
-          }
+              </p>
+            } @else if (policy() && !editable()) {
+              <p class="notice notice--warn small" role="status" data-testid="pi-pol-immutable">
+                A {{ policy()!.status }} policy is immutable.
+                @if (canManage) {
+                  Fork it to edit a new draft.
+                }
+              </p>
+            }
+            @if (!canManage) {
+              <p class="notice small" role="status" data-testid="pi-pol-readonly-role">
+                You can try edits and see the engine's diagnostics here (nothing is saved); saving,
+                freezing and running a comparison need <code>portfolio.manage</code>.
+              </p>
+            }
+            @if (remoteVersion(); as rv) {
+              <p class="notice notice--warn small" role="alert" data-testid="pi-pol-remote">
+                Someone saved v{{ rv }} since you opened v{{ baseVersion() }}. Your edit is kept;
+                saving it will be refused as stale until you reconcile the two.
+              </p>
+            }
+            @if (recovery(); as rec) {
+              <div class="notice notice--warn small" role="status" data-testid="pi-pol-recovery">
+                <span>
+                  An unsaved edit of this policy is kept in this browser (edited from v{{
+                    rec.baseVersion || 'new'
+                  }}, {{ utc(rec.savedAtUtc) }}).
+                </span>
+                <span class="row">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    (click)="restoreDraft()"
+                    data-testid="pi-pol-restore"
+                  >
+                    Restore it
+                  </button>
+                  <rk-confirm-action
+                    label="Discard it"
+                    title="Discard the edit kept in this browser?"
+                    [summary]="
+                      'The unsaved edit of this policy (from v' +
+                      (rec.baseVersion || 'new') +
+                      ', kept ' +
+                      utc(rec.savedAtUtc) +
+                      ') is deleted from this browser.'
+                    "
+                    [changes]="['The kept edit is deleted from this browser.']"
+                    [unchanged]="[
+                      'The saved policy and every revision.',
+                      'The text in the editor now.',
+                      'The live account.',
+                    ]"
+                    undo="Cannot be undone: restore it first if you may want it."
+                    confirmLabel="Discard the kept edit"
+                    variant="destructive"
+                    testId="pi-pol-discard"
+                    (confirmed)="discardDraft()"
+                  />
+                </span>
+              </div>
+            }
+            @if (notice(); as n) {
+              <div
+                class="notice"
+                [class]="'notice notice--' + n.tone"
+                role="status"
+                data-testid="pi-pol-notice"
+              >
+                <span>{{ n.text }}</span>
+                @if (n.link) {
+                  <a [routerLink]="n.link.route" data-testid="pi-pol-notice-link">{{
+                    n.link.label
+                  }}</a>
+                }
+              </div>
+            }
           }
         </div>
 
@@ -390,227 +409,233 @@ type StatusChange = 'Frozen' | 'Retired';
         }
 
         @if (ready()) {
-        @if (conflict(); as c) {
-          <section
-            class="panel conflict"
-            aria-labelledby="pi-pol-conflict-h"
-            data-testid="pi-pol-conflict"
-          >
-            <h3 id="pi-pol-conflict-h">
-              Your save was refused: the policy changed (v{{ c.baseVersion }} → v{{
-                c.theirsVersion
-              }})
-            </h3>
-            <p class="small">
-              {{ c.message }} Nothing was overwritten. Your text is still in the editor and kept in
-              this browser.
-            </p>
-            <div class="grid2">
-              <div>
-                <label class="small" for="pi-pol-theirs"
-                  >v{{ c.theirsVersion }} (saved by someone else)</label
-                >
-                <textarea
-                  id="pi-pol-theirs"
-                  readonly
-                  [value]="c.theirs"
-                  data-testid="pi-pol-conflict-theirs"
-                ></textarea>
-              </div>
-              <div>
-                <label class="small" for="pi-pol-mine">Your edit (of v{{ c.baseVersion }})</label>
-                <textarea
-                  id="pi-pol-mine"
-                  readonly
-                  [value]="c.mine"
-                  data-testid="pi-pol-conflict-mine"
-                ></textarea>
-              </div>
-            </div>
-            <app-rs-diff-view
-              [lines]="conflictLines()"
-              label="v{{ c.theirsVersion }} → your edit"
-              fromLabel="v{{ c.theirsVersion }}"
-              toLabel="yours"
-            />
-            @if (c.merge; as m) {
-              <p class="small" data-testid="pi-pol-merge">
-                {{
-                  m.clean
-                    ? 'The two edits combine cleanly (three-way line merge).'
-                    : m.conflicts.length +
-                      ' region(s) were changed on both sides: no automatic merge.'
-                }}
-              </p>
-            }
-            <div class="row">
-              @if (c.merge?.clean) {
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  (click)="useMerged()"
-                  data-testid="pi-pol-use-merged"
-                >
-                  Use the merged text (on v{{ c.theirsVersion }})
-                </button>
-              }
-              <button
-                type="button"
-                class="btn btn-sm"
-                (click)="keepMine()"
-                data-testid="pi-pol-keep-mine"
-              >
-                Keep my text on v{{ c.theirsVersion }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm"
-                (click)="takeTheirs()"
-                data-testid="pi-pol-take-theirs"
-              >
-                Load v{{ c.theirsVersion }} (my text stays in this browser)
-              </button>
-            </div>
-            <p class="small muted">
-              Each choice only changes the editor: you review it and save again yourself.
-            </p>
-          </section>
-        }
-
-        @if (saveBlocker(); as b) {
-          <p class="small muted blocker" data-testid="pi-pol-save-blocker">{{ b }}</p>
-        }
-        @if (!isNew && policyId) {
-          <p class="small blocker">
-            <a
-              routerLink="/portfolio-intelligence/stress-runs"
-              [queryParams]="{ accountId: policy()?.tradingAccountId ?? null }"
-              >Stress lab</a
+          @if (conflict(); as c) {
+            <section
+              class="panel conflict"
+              aria-labelledby="pi-pol-conflict-h"
+              data-testid="pi-pol-conflict"
             >
-            <span class="muted"> — stress a comparison of this policy under seven scenarios.</span>
-          </p>
-        }
-        @if (unsafe().length) {
-          <div class="notice notice--bad small" role="alert" data-testid="pi-pol-unsafe">
-            <span>
-              <strong>The engine refuses an unsafe rule:</strong>
-              @for (d of unsafe(); track $index) {
-                <code>{{ d.code }}</code> at <code>{{ d.path }}</code> — {{ unsafeText(d.code)
-                }}{{ $last ? '.' : ';' }}
+              <h3 id="pi-pol-conflict-h">
+                Your save was refused: the policy changed (v{{ c.baseVersion }} → v{{
+                  c.theirsVersion
+                }})
+              </h3>
+              <p class="small">
+                {{ c.message }} Nothing was overwritten. Your text is still in the editor and kept
+                in this browser.
+              </p>
+              <div class="grid2">
+                <div>
+                  <label class="small" for="pi-pol-theirs"
+                    >v{{ c.theirsVersion }} (saved by someone else)</label
+                  >
+                  <textarea
+                    id="pi-pol-theirs"
+                    readonly
+                    [value]="c.theirs"
+                    data-testid="pi-pol-conflict-theirs"
+                  ></textarea>
+                </div>
+                <div>
+                  <label class="small" for="pi-pol-mine">Your edit (of v{{ c.baseVersion }})</label>
+                  <textarea
+                    id="pi-pol-mine"
+                    readonly
+                    [value]="c.mine"
+                    data-testid="pi-pol-conflict-mine"
+                  ></textarea>
+                </div>
+              </div>
+              <app-rs-diff-view
+                [lines]="conflictLines()"
+                label="v{{ c.theirsVersion }} → your edit"
+                fromLabel="v{{ c.theirsVersion }}"
+                toLabel="yours"
+              />
+              @if (c.merge; as m) {
+                <p class="small" data-testid="pi-pol-merge">
+                  {{
+                    m.clean
+                      ? 'The two edits combine cleanly (three-way line merge).'
+                      : m.conflicts.length +
+                        ' region(s) were changed on both sides: no automatic merge.'
+                  }}
+                </p>
               }
-            </span>
-          </div>
-        }
+              <div class="row">
+                @if (c.merge?.clean) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    (click)="useMerged()"
+                    data-testid="pi-pol-use-merged"
+                  >
+                    Use the merged text (on v{{ c.theirsVersion }})
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="keepMine()"
+                  data-testid="pi-pol-keep-mine"
+                >
+                  Keep my text on v{{ c.theirsVersion }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="takeTheirs()"
+                  data-testid="pi-pol-take-theirs"
+                >
+                  Load v{{ c.theirsVersion }} (my text stays in this browser)
+                </button>
+              </div>
+              <p class="small muted">
+                Each choice only changes the editor: you review it and save again yourself.
+              </p>
+            </section>
+          }
 
-        <div class="ws">
-          <section class="panel" aria-labelledby="pi-pol-src-h">
-            <div class="pane-head">
-              <h3 id="pi-pol-src-h">Source</h3>
-              <span class="row" role="toolbar" aria-label="Source edits">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="!undoStack().length || !sourceEditable()"
-                  (click)="undo()"
-                  data-testid="pi-pol-undo"
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="!redoStack().length || !sourceEditable()"
-                  (click)="redo()"
-                  data-testid="pi-pol-redo"
-                >
-                  Redo
-                </button>
+          @if (saveBlocker(); as b) {
+            <p class="small muted blocker" data-testid="pi-pol-save-blocker">{{ b }}</p>
+          }
+          @if (!isNew && policyId) {
+            <p class="small blocker">
+              <a
+                routerLink="/portfolio-intelligence/stress-runs"
+                [queryParams]="{ accountId: policy()?.tradingAccountId ?? null }"
+                >Stress lab</a
+              >
+              <span class="muted">
+                — stress a comparison of this policy under seven scenarios.</span
+              >
+            </p>
+          }
+          @if (unsafe().length) {
+            <div class="notice notice--bad small" role="alert" data-testid="pi-pol-unsafe">
+              <span>
+                <strong>The engine refuses an unsafe rule:</strong>
+                @for (d of unsafe(); track $index) {
+                  <code>{{ d.code }}</code> at <code>{{ d.path }}</code> — {{ unsafeText(d.code)
+                  }}{{ $last ? '.' : ';' }}
+                }
               </span>
             </div>
-            <label class="sr-only" for="pi-pol-source">Policy source (JSON with comments)</label>
-            <textarea
-              #sourceArea
-              id="pi-pol-source"
-              class="src input"
-              spellcheck="false"
-              [readOnly]="!sourceEditable()"
-              [value]="source()"
-              (input)="onSource($any($event.target).value)"
-              aria-describedby="pi-pol-source-help"
-              data-testid="pi-pol-source"
-            ></textarea>
-            <div class="diag">
-              <h4 id="pi-pol-diag-h" class="diag-h">
-                Diagnostics
-                <span class="small muted">— click one to jump to its line and column</span>
-              </h4>
-              <app-pi-policy-diagnostics [diagnostics]="diagnostics()" (jump)="jumpToDiagnostic($event)" />
-            </div>
-            <details class="small muted help">
-              <summary>About the source format</summary>
-            <p id="pi-pol-source-help" class="small muted">
-              Comments (<code>//</code>, <code>/* */</code>), trailing commas and
-              <code>$</code> annotations are allowed. The visual editor changes only the bytes of
-              the value it edits; annotations, unknown keys, duplicates and wrong-typed values stay
-              exactly as written (source-only).
-            </p>
-            </details>
-            <p class="small" role="status" data-testid="pi-pol-validation">
-              @if (validating()) {
-                Checking with the engine…
-              } @else if (validateError()) {
-                <span class="bad">{{ validateError() }}</span>
-              } @else if (validation(); as v) {
-                {{ v.valid ? 'Valid' : 'Not valid' }}
-                @if (v.hash) {
-                  · hash <code>{{ v.hash.slice(0, 12) }}</code>
+          }
+
+          <div class="ws">
+            <section class="panel" aria-labelledby="pi-pol-src-h">
+              <div class="pane-head">
+                <h3 id="pi-pol-src-h">Source</h3>
+                <span class="row" role="toolbar" aria-label="Source edits">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="!undoStack().length || !sourceEditable()"
+                    (click)="undo()"
+                    data-testid="pi-pol-undo"
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="!redoStack().length || !sourceEditable()"
+                    (click)="redo()"
+                    data-testid="pi-pol-redo"
+                  >
+                    Redo
+                  </button>
+                </span>
+              </div>
+              <label class="sr-only" for="pi-pol-source">Policy source (JSON with comments)</label>
+              <textarea
+                #sourceArea
+                id="pi-pol-source"
+                class="src input"
+                spellcheck="false"
+                [readOnly]="!sourceEditable()"
+                [value]="source()"
+                (input)="onSource($any($event.target).value)"
+                aria-describedby="pi-pol-source-help"
+                data-testid="pi-pol-source"
+              ></textarea>
+              <div class="diag">
+                <h4 id="pi-pol-diag-h" class="diag-h">
+                  Diagnostics
+                  <span class="small muted">— click one to jump to its line and column</span>
+                </h4>
+                <app-pi-policy-diagnostics
+                  [diagnostics]="diagnostics()"
+                  (jump)="jumpToDiagnostic($event)"
+                />
+              </div>
+              <details class="small muted help">
+                <summary>About the source format</summary>
+                <p id="pi-pol-source-help" class="small muted">
+                  Comments (<code>//</code>, <code>/* */</code>), trailing commas and
+                  <code>$</code> annotations are allowed. The visual editor changes only the bytes
+                  of the value it edits; annotations, unknown keys, duplicates and wrong-typed
+                  values stay exactly as written (source-only).
+                </p>
+              </details>
+              <p class="small" role="status" data-testid="pi-pol-validation">
+                @if (validating()) {
+                  Checking with the engine…
+                } @else if (validateError()) {
+                  <span class="bad">{{ validateError() }}</span>
+                } @else if (validation(); as v) {
+                  {{ v.valid ? 'Valid' : 'Not valid' }}
+                  @if (v.hash) {
+                    · hash <code>{{ v.hash.slice(0, 12) }}</code>
+                  }
+                  @if (v.estimate; as e) {
+                    · {{ e.alternatives }} alternative(s), {{ e.replays }} of at most
+                    {{ e.maxReplays }} replays, {{ e.members }} member(s), {{ e.windowDays }} day(s)
+                  }
                 }
-                @if (v.estimate; as e) {
-                  · {{ e.alternatives }} alternative(s), {{ e.replays }} of at most
-                  {{ e.maxReplays }} replays, {{ e.members }} member(s), {{ e.windowDays }} day(s)
-                }
-              }
-            </p>
-            @if (!isNew && validation()?.invalidationAgainstCurrent; as inv) {
-              <p class="small" data-testid="pi-pol-would-invalidate">
-                Saving this over v{{ baseVersion() }} changes: {{ invalidationLabel(inv) }}.
-                {{
-                  inv.invalidatesComparisons
-                    ? 'Saved comparisons of earlier revisions become stale.'
-                    : 'No saved comparison becomes stale.'
-                }}
               </p>
-            }
-          </section>
+              @if (!isNew && validation()?.invalidationAgainstCurrent; as inv) {
+                <p class="small" data-testid="pi-pol-would-invalidate">
+                  Saving this over v{{ baseVersion() }} changes: {{ invalidationLabel(inv) }}.
+                  {{
+                    inv.invalidatesComparisons
+                      ? 'Saved comparisons of earlier revisions become stale.'
+                      : 'No saved comparison becomes stale.'
+                  }}
+                </p>
+              }
+            </section>
 
-          <section class="panel" aria-labelledby="pi-pol-vis-h">
-            <h3 id="pi-pol-vis-h">Visual editor</h3>
-            <p class="small muted">Built from the engine's model; each change is one checked text splice.</p>
-            <app-pi-policy-visual
-              [model]="model()"
-              [disabled]="!sourceEditable()"
-              [busy]="visualBusy()"
-              [problem]="visualProblem()"
-              (edit)="applyVisual($event)"
-              (jumpLine)="jumpTo($event, 1)"
-              (jumpSpan)="jumpToSpan($event)"
-            />
-          </section>
-        </div>
+            <section class="panel" aria-labelledby="pi-pol-vis-h">
+              <h3 id="pi-pol-vis-h">Visual editor</h3>
+              <p class="small muted"
+                >Built from the engine's model; each change is one checked text splice.</p
+              >
+              <app-pi-policy-visual
+                [model]="model()"
+                [disabled]="!sourceEditable()"
+                [busy]="visualBusy()"
+                [problem]="visualProblem()"
+                (edit)="applyVisual($event)"
+                (jumpLine)="jumpTo($event, 1)"
+                (jumpSpan)="jumpToSpan($event)"
+              />
+            </section>
+          </div>
 
-
-        @if (!isNew && policyId) {
-          <section class="panel" aria-labelledby="pi-pol-rev-h">
-            <h3 id="pi-pol-rev-h">Revisions and diff</h3>
-            <app-pi-policy-revisions
-              #revisions
-              [policyId]="policyId"
-              [currentVersion]="currentVersion()"
-              [viewing]="viewing()"
-            />
-          </section>
+          @if (!isNew && policyId) {
+            <section class="panel" aria-labelledby="pi-pol-rev-h">
+              <h3 id="pi-pol-rev-h">Revisions and diff</h3>
+              <app-pi-policy-revisions
+                #revisions
+                [policyId]="policyId"
+                [currentVersion]="currentVersion()"
+                [viewing]="viewing()"
+              />
+            </section>
+          }
         }
-      }
       </rk-page-shell>
 
       <app-rs-reason-dialog
@@ -735,7 +760,9 @@ export class PiPolicyEditorPageComponent implements OnInit {
   eyebrow(): string {
     if (this.isNew) return 'Portfolio Intelligence · Author · new policy';
     const p = this.policy();
-    return p ? `Policy #${p.id} · ${p.status} · v${this.baseVersion()}` : `Policy #${this.policyId}`;
+    return p
+      ? `Policy #${p.id} · ${p.status} · v${this.baseVersion()}`
+      : `Policy #${this.policyId}`;
   }
   trail(): RkCrumb[] {
     const t: RkCrumb[] = [{ label: 'Policies', route: '/portfolio-intelligence/policies' }];
@@ -756,7 +783,11 @@ export class PiPolicyEditorPageComponent implements OnInit {
     if (!p) return [];
     const f: RkFact[] = [
       p.tradingAccountId
-        ? { label: 'Scope', value: `Account #${p.tradingAccountId}`, route: piAccountRoute(p.tradingAccountId)! }
+        ? {
+            label: 'Scope',
+            value: `Account #${p.tradingAccountId}`,
+            route: piAccountRoute(p.tradingAccountId)!,
+          }
         : p.portfolioBacktestRunId
           ? {
               label: 'Scope',
@@ -767,7 +798,10 @@ export class PiPolicyEditorPageComponent implements OnInit {
       {
         label: 'Objective',
         value: p.objectiveVersion === null ? null : `v${p.objectiveVersion}`,
-        route: p.tradingAccountId && p.objectiveVersion !== null ? piAccountRoute(p.tradingAccountId, 'objective')! : undefined,
+        route:
+          p.tradingAccountId && p.objectiveVersion !== null
+            ? piAccountRoute(p.tradingAccountId, 'objective')!
+            : undefined,
         empty: 'not bound',
       },
       { label: 'Hash', value: shortSha(p.hash), mono: true, hint: p.hash },
@@ -777,7 +811,11 @@ export class PiPolicyEditorPageComponent implements OnInit {
         aside: p.staleComparisons ? `${p.staleComparisons} stale` : 'none stale',
         testId: 'pi-pol-comparisons',
       },
-      { label: 'Created', value: utcStamp(p.createdAtUtc), aside: p.createdBy ? `by ${p.createdBy}` : undefined },
+      {
+        label: 'Created',
+        value: utcStamp(p.createdAtUtc),
+        aside: p.createdBy ? `by ${p.createdBy}` : undefined,
+      },
       { label: 'Updated', value: utcStamp(p.updatedAtUtc) },
     ];
     if (p.forkOfPolicyId)

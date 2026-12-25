@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DaemonSupervisorDto } from '@core/api/api.types';
-import { platformLabel, supervisorUpdatePill, supervisorVersionText } from './supervisor-status.logic';
+import {
+  platformLabel,
+  supervisorUpdatePill,
+  supervisorVersionText,
+} from './supervisor-status.logic';
 
 function sup(over: Partial<DaemonSupervisorDto> = {}): DaemonSupervisorDto {
   return {
@@ -29,7 +33,9 @@ describe('supervisor line on a computer card', () => {
   it('shows the update state as a pill', () => {
     expect(supervisorUpdatePill(sup())?.text).toBe('updating to 0.4.0…');
     expect(supervisorUpdatePill(sup({ updateState: 'current' }))?.tone).toBe('ok');
-    expect(supervisorUpdatePill(sup({ updateState: 'available' }))?.text).toBe('update available: 0.4.0');
+    expect(supervisorUpdatePill(sup({ updateState: 'available' }))?.text).toBe(
+      'update available: 0.4.0',
+    );
     expect(supervisorUpdatePill(sup({ updateState: 'failed' }))?.tone).toBe('bad');
     expect(supervisorUpdatePill(sup({ updateState: 'no-release' }))).toBeNull();
     expect(supervisorUpdatePill(sup({ updateState: 'unknown' }))).toBeNull();

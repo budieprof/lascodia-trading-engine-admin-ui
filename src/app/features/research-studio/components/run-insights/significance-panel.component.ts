@@ -98,9 +98,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
           [attr.aria-label]="label + ': deflated Sharpe per candidate'"
         >
           <table class="tbl">
-            <caption>
-              Deflated Sharpe per candidate (per-trade Sharpe of the replay)
-            </caption>
+            <caption> Deflated Sharpe per candidate (per-trade Sharpe of the replay) </caption>
             <thead>
               <tr>
                 <th scope="col">Candidate</th>

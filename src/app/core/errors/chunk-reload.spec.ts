@@ -14,11 +14,17 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<str
 
 describe('isChunkLoadError', () => {
   it('recognises every browser’s failed dynamic import, also wrapped', () => {
-    expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: https://x/chunk-ABCDEFGH.js'))).toBe(true);
+    expect(
+      isChunkLoadError(
+        new TypeError('Failed to fetch dynamically imported module: https://x/chunk-ABCDEFGH.js'),
+      ),
+    ).toBe(true);
     expect(isChunkLoadError(new TypeError('error loading dynamically imported module'))).toBe(true);
     expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true);
     expect(isChunkLoadError({ name: 'ChunkLoadError', message: 'x' })).toBe(true);
-    expect(isChunkLoadError({ rejection: new TypeError('Importing a module script failed.') })).toBe(true);
+    expect(
+      isChunkLoadError({ rejection: new TypeError('Importing a module script failed.') }),
+    ).toBe(true);
   });
 
   it('ignores everything else', () => {
@@ -40,14 +46,20 @@ describe('reloadOnceForChunkError', () => {
     expect(reload).toHaveBeenCalledTimes(1);
 
     expect(
-      reloadOnceForChunkError(err, { storage, reload, now: 1_000_000 + CHUNK_RELOAD_WINDOW_MS + 1 }),
+      reloadOnceForChunkError(err, {
+        storage,
+        reload,
+        now: 1_000_000 + CHUNK_RELOAD_WINDOW_MS + 1,
+      }),
     ).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('never reloads for other errors, or without storage for the loop guard', () => {
     const reload = vi.fn();
-    expect(reloadOnceForChunkError(new Error('boom'), { storage: memoryStorage(), reload })).toBe(false);
+    expect(reloadOnceForChunkError(new Error('boom'), { storage: memoryStorage(), reload })).toBe(
+      false,
+    );
     expect(reloadOnceForChunkError(err, { storage: null, reload })).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });

@@ -42,7 +42,12 @@ const TITLES: Record<SidePanel, string> = {
   template: `
     <div class="cpd-title">
       <span>{{ title() }} · {{ symbol() }}</span>
-      <button type="button" class="cpd-close" (click)="state.close()" [attr.aria-label]="'Close ' + title()">
+      <button
+        type="button"
+        class="cpd-close"
+        (click)="state.close()"
+        [attr.aria-label]="'Close ' + title()"
+      >
         ×
       </button>
     </div>

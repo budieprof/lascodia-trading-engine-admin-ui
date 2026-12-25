@@ -42,9 +42,18 @@ import type { AlgoOrderPage, ExecutionSettings } from '../execution.types';
           />
         }
         <div class="tiles">
-          <div class="tile"><span class="t-label">Working</span><span class="t-value">{{ s.workingParents }}</span></div>
-          <div class="tile"><span class="t-label">Paused (halt)</span><span class="t-value">{{ s.pausedParents }}</span></div>
-          <div class="tile"><span class="t-label">Open blocks</span><span class="t-value">{{ s.openBlocks }}</span></div>
+          <div class="tile"
+            ><span class="t-label">Working</span
+            ><span class="t-value">{{ s.workingParents }}</span></div
+          >
+          <div class="tile"
+            ><span class="t-label">Paused (halt)</span
+            ><span class="t-value">{{ s.pausedParents }}</span></div
+          >
+          <div class="tile"
+            ><span class="t-label">Open blocks</span
+            ><span class="t-value">{{ s.openBlocks }}</span></div
+          >
           <div class="tile">
             <span class="t-label">Router would use an algorithm (24 h)</span>
             <span class="t-value">{{ s.routerWouldUseAlgo24h }} / {{ s.routerDecisions24h }}</span>
@@ -64,7 +73,11 @@ import type { AlgoOrderPage, ExecutionSettings } from '../execution.types';
             </select>
           </label>
           <label class="check">
-            <input type="checkbox" [ngModel]="activeOnly()" (ngModelChange)="activeOnly.set($event); load()" />
+            <input
+              type="checkbox"
+              [ngModel]="activeOnly()"
+              (ngModelChange)="activeOnly.set($event); load()"
+            />
             working or paused only
           </label>
           <span class="spacer"></span>
@@ -94,16 +107,32 @@ import type { AlgoOrderPage, ExecutionSettings } from '../execution.types';
               <tbody>
                 @for (o of page.items; track o.id) {
                   <tr class="click" (click)="open(o.id)">
-                    <td><a [routerLink]="['/execution/algo-orders', o.id]">{{ o.id }}</a></td>
+                    <td
+                      ><a [routerLink]="['/execution/algo-orders', o.id]">{{ o.id }}</a></td
+                    >
                     <td>{{ o.accountName ?? o.tradingAccountId }}</td>
                     <td>{{ o.side }} {{ o.symbol }}</td>
-                    <td>{{ o.algorithm }} <span class="muted">({{ o.source }})</span></td>
-                    <td [class]="'tone-' + tone(o.status)" [title]="o.statusReason ?? ''">{{ o.status }}</td>
-                    <td class="num">{{ o.filledQuantity | number: '1.2-5' }} / {{ o.totalQuantity | number: '1.2-5' }}</td>
-                    <td><div class="bar"><div class="fill" [style.width.%]="pct(o)"></div></div></td>
-                    <td class="num">{{ o.averageFillPrice !== null ? (o.averageFillPrice | number: '1.5-5') : '—' }}</td>
+                    <td
+                      >{{ o.algorithm }} <span class="muted">({{ o.source }})</span></td
+                    >
+                    <td [class]="'tone-' + tone(o.status)" [title]="o.statusReason ?? ''">{{
+                      o.status
+                    }}</td>
+                    <td class="num"
+                      >{{ o.filledQuantity | number: '1.2-5' }} /
+                      {{ o.totalQuantity | number: '1.2-5' }}</td
+                    >
+                    <td
+                      ><div class="bar"><div class="fill" [style.width.%]="pct(o)"></div></div
+                    ></td>
+                    <td class="num">{{
+                      o.averageFillPrice !== null ? (o.averageFillPrice | number: '1.5-5') : '—'
+                    }}</td>
                     <td>{{ slip(o.slippagePips) }}</td>
-                    <td>{{ o.childrenFilled }} filled · {{ o.childrenRefused }} refused · {{ o.childrenSent }} sent</td>
+                    <td
+                      >{{ o.childrenFilled }} filled · {{ o.childrenRefused }} refused ·
+                      {{ o.childrenSent }} sent</td
+                    >
                     <td>{{ o.nextSliceAtUtc ? ago(o.nextSliceAtUtc) : '—' }}</td>
                   </tr>
                 }
@@ -112,8 +141,9 @@ import type { AlgoOrderPage, ExecutionSettings } from '../execution.types';
             <p class="muted" style="padding: 8px 16px">{{ page.total }} parent(s)</p>
           } @else {
             <p class="muted" style="padding: 12px 16px">
-              No algorithmic order{{ status() || activeOnly() ? ' matches the filter' : ' yet' }}. A parent appears when a
-              signal of a strategy set to an algorithm, or a live manual ticket that chose one, is claimed for an account.
+              No algorithmic order{{ status() || activeOnly() ? ' matches the filter' : ' yet' }}. A
+              parent appears when a signal of a strategy set to an algorithm, or a live manual
+              ticket that chose one, is claimed for an account.
             </p>
           }
         } @else if (orders.loading()) {
@@ -127,16 +157,32 @@ export class AlgoOrdersPageComponent {
   private readonly api = inject(ExecutionApiService);
   private readonly router = inject(Router);
 
-  protected readonly statuses = ['Working', 'Paused', 'Completed', 'Cancelled', 'Failed', 'Expired'];
+  protected readonly statuses = [
+    'Working',
+    'Paused',
+    'Completed',
+    'Cancelled',
+    'Failed',
+    'Expired',
+  ];
   readonly status = signal('');
   readonly activeOnly = signal(false);
 
   readonly orders = iamResource<AlgoOrderPage | null>(
-    () => this.api.algoOrders({ status: this.status() || null, activeOnly: this.activeOnly(), pageSize: 100 }),
+    () =>
+      this.api.algoOrders({
+        status: this.status() || null,
+        activeOnly: this.activeOnly(),
+        pageSize: 100,
+      }),
     null,
     'Could not load the algorithmic orders.',
   );
-  readonly settings = iamResource<ExecutionSettings | null>(() => this.api.settings(), null, 'Could not load the settings.');
+  readonly settings = iamResource<ExecutionSettings | null>(
+    () => this.api.settings(),
+    null,
+    'Could not load the settings.',
+  );
 
   readonly enabled = computed(() => {
     const k = this.settings.value()?.keys.find((x) => x.key === 'Execution:Algo:Enabled');
@@ -146,7 +192,8 @@ export class AlgoOrdersPageComponent {
     {
       label: 'Execution:Algo:Enabled is on',
       ok: this.enabled(),
-      detail: 'Platform staff switch it on in Execution settings once the fleet runs the EA build with command ExecuteOrder.',
+      detail:
+        'Platform staff switch it on in Execution settings once the fleet runs the EA build with command ExecuteOrder.',
       route: '/execution/settings',
     },
   ]);

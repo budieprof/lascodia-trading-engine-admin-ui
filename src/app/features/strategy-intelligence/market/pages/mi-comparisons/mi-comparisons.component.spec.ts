@@ -5,7 +5,13 @@ import { ok, paged } from '@features/portfolio-intelligence/testing/pi-fixtures'
 import { teardown, type PiSetup } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { MiComparisonsPageComponent } from './mi-comparisons.component';
-import { MI_URL, miComparisonRow, miComparisons, miStatus, miStatusOrgOff } from '../../testing/market-fixtures';
+import {
+  MI_URL,
+  miComparisonRow,
+  miComparisons,
+  miStatus,
+  miStatusOrgOff,
+} from '../../testing/market-fixtures';
 import { setupMi } from '../../testing/market-testbed';
 
 describe('MiComparisonsPageComponent (SX-2 aware vs blind)', () => {
@@ -19,7 +25,9 @@ describe('MiComparisonsPageComponent (SX-2 aware vs blind)', () => {
 
   it('rows with status, verdict and figures; NO difference column; a failed row shows its error; no queue without smx.manage', async () => {
     s = await setupMi(MiComparisonsPageComponent, { status: miStatus() });
-    s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`)).flush(ok(paged(miComparisons())));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`))
+      .flush(ok(paged(miComparisons())));
     await s.render();
     const head = s.q('mi-cmp-table')!.querySelector('thead')!.textContent!;
     expect(head).not.toMatch(/Difference|Δ/);
@@ -56,7 +64,9 @@ describe('MiComparisonsPageComponent (SX-2 aware vs blind)', () => {
   it('polls every 10 s while a row is Queued or Running, then stops when none is', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     s = await setupMi(MiComparisonsPageComponent, { status: miStatus() });
-    s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`)).flush(ok(paged(miComparisons())));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`))
+      .flush(ok(paged(miComparisons())));
     await s.render();
     vi.advanceTimersByTime(10_000);
     s.http
@@ -69,8 +79,13 @@ describe('MiComparisonsPageComponent (SX-2 aware vs blind)', () => {
   });
 
   it('smx.manage with the organisation switch off: queueing is disabled with "Switched off by an operator"', async () => {
-    s = await setupMi(MiComparisonsPageComponent, { status: miStatusOrgOff(), permissions: ['smx.read', 'smx.manage'] });
-    s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`)).flush(ok(paged([])));
+    s = await setupMi(MiComparisonsPageComponent, {
+      status: miStatusOrgOff(),
+      permissions: ['smx.read', 'smx.manage'],
+    });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${MI_URL}/regime-comparisons/list`))
+      .flush(ok(paged([])));
     await s.render();
     expect((s.q('mi-cmp-queue-off') as HTMLButtonElement).disabled).toBe(true);
     expect(s.el.textContent).toContain('Switched off by an operator');

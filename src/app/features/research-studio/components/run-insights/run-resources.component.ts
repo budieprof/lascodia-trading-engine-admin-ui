@@ -31,9 +31,7 @@ import { StudioUtcPipe } from '../studio-pipes';
       }
       <div class="charts2">
         <table class="tbl" data-testid="rs-run-admission">
-          <caption>
-            Admission estimate (at submission)
-          </caption>
+          <caption> Admission estimate (at submission) </caption>
           <tbody>
             @for (row of admission(); track row.label) {
               <tr>
@@ -48,9 +46,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           </tbody>
         </table>
         <table class="tbl" data-testid="rs-run-resources">
-          <caption>
-            Resources used
-          </caption>
+          <caption> Resources used </caption>
           <tbody>
             @for (row of resources(); track row.label) {
               <tr>
@@ -80,9 +76,7 @@ import { StudioUtcPipe } from '../studio-pipes';
       @if (r.attempts?.length) {
         <div class="scroll">
           <table class="tbl" data-testid="rs-run-attempts">
-            <caption>
-              Attempts (each claim of the run)
-            </caption>
+            <caption> Attempts (each claim of the run) </caption>
             <thead>
               <tr>
                 <th scope="col">#</th>

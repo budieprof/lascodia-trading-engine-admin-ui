@@ -28,7 +28,14 @@ export interface CompareSeriesSpec {
   color: string;
 }
 
-export const COMPARE_COLOURS = ['#FF6D00', '#AB47BC', '#00897B', '#F06292', '#5C6BC0', '#8D6E63'] as const;
+export const COMPARE_COLOURS = [
+  '#FF6D00',
+  '#AB47BC',
+  '#00897B',
+  '#F06292',
+  '#5C6BC0',
+  '#8D6E63',
+] as const;
 
 /** Most compare series on one chart (each loads a symbol's bars). */
 export const MAX_COMPARE_SERIES = 6;
@@ -63,18 +70,26 @@ export function specProblem(s: CompareSeriesSpec): string | null {
     if (syms.length < 2) return 'A basket needs at least two symbols.';
     if (syms.length > MAX_BASKET) return `A basket takes at most ${MAX_BASKET} symbols.`;
     if (new Set(syms).size !== syms.length) return 'Each symbol once in a basket.';
-    if (s.weights && (s.weights.length !== syms.length || s.weights.some((w) => !Number.isFinite(w) || w <= 0)))
+    if (
+      s.weights &&
+      (s.weights.length !== syms.length || s.weights.some((w) => !Number.isFinite(w) || w <= 0))
+    )
       return 'Every weight must be above 0.';
   }
-  if (s.kind === 'spread' && s.mult !== undefined && !Number.isFinite(s.mult)) return 'The multiplier must be a number.';
+  if (s.kind === 'spread' && s.mult !== undefined && !Number.isFinite(s.mult))
+    return 'The multiplier must be a number.';
   return null;
 }
 
 /** The symbols whose bars a set of specs needs, besides the chart's own. */
-export function compareSymbolsOf(specs: readonly CompareSeriesSpec[], chartSymbol: string): string[] {
+export function compareSymbolsOf(
+  specs: readonly CompareSeriesSpec[],
+  chartSymbol: string,
+): string[] {
   const own = chartSymbol.toUpperCase();
   const out = new Set<string>();
-  for (const s of specs) for (const sym of s.symbols) if (sym && sym.toUpperCase() !== own) out.add(sym.toUpperCase());
+  for (const s of specs)
+    for (const sym of s.symbols) if (sym && sym.toUpperCase() !== own) out.add(sym.toUpperCase());
   return [...out].sort();
 }
 
@@ -89,7 +104,10 @@ function closesByTime(bars: readonly Bar[]): Map<number, number> {
  * Whether a combined series' legs trade on different calendars (US04): `calendarOf` names each leg's calendar
  * (absent: all the same, as before).
  */
-export function legsDiffer(spec: CompareSeriesSpec, calendarOf?: (symbol: string) => string): boolean {
+export function legsDiffer(
+  spec: CompareSeriesSpec,
+  calendarOf?: (symbol: string) => string,
+): boolean {
   if (!calendarOf || spec.kind === 'compare') return false;
   return new Set(spec.symbols.map((s) => calendarOf(s.toUpperCase()))).size > 1;
 }
@@ -160,7 +178,12 @@ export function comparePanes(
         title: compareTitle(s),
         color: s.color,
         points: compareSeriesPoints(s, barsOf, calendarOf),
-        precision: s.kind === 'compare' || s.kind === 'spread' ? precisionOf(s.symbols[0]) : s.kind === 'ratio' ? 5 : 2,
+        precision:
+          s.kind === 'compare' || s.kind === 'spread'
+            ? precisionOf(s.symbols[0])
+            : s.kind === 'ratio'
+              ? 5
+              : 2,
       },
     ],
   }));
@@ -174,13 +197,19 @@ export function restoredCompare(raw: unknown): CompareSeriesSpec[] {
     if (!r || typeof r !== 'object' || out.length >= MAX_COMPARE_SERIES) continue;
     const o = r as Partial<CompareSeriesSpec>;
     if (!['compare', 'ratio', 'spread', 'basket'].includes(String(o.kind))) continue;
-    if (!Array.isArray(o.symbols) || !o.symbols.every((x) => typeof x === 'string' && /^[A-Z0-9._-]{1,20}$/i.test(x)))
+    if (
+      !Array.isArray(o.symbols) ||
+      !o.symbols.every((x) => typeof x === 'string' && /^[A-Z0-9._-]{1,20}$/i.test(x))
+    )
       continue;
     const spec: CompareSeriesSpec = {
       id: typeof o.id === 'string' && o.id ? o.id : `c${out.length}`,
       kind: o.kind as CompareKind,
       symbols: o.symbols.map((x) => x.toUpperCase()),
-      color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : COMPARE_COLOURS[out.length % COMPARE_COLOURS.length],
+      color:
+        typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color)
+          ? o.color
+          : COMPARE_COLOURS[out.length % COMPARE_COLOURS.length],
       ...(Array.isArray(o.weights) ? { weights: o.weights.map(Number) } : {}),
       ...(typeof o.mult === 'number' ? { mult: o.mult } : {}),
     };

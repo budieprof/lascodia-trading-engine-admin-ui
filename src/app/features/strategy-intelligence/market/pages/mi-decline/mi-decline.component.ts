@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -48,7 +55,11 @@ import {
 import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
-import type { DeclineAttribution, DeclineThresholds, RegimeDeclineFlag } from '../../types/market.types';
+import type {
+  DeclineAttribution,
+  DeclineThresholds,
+  RegimeDeclineFlag,
+} from '../../types/market.types';
 
 /** The engine's rate with its denominator ("18 % of 58 scorable"); nothing scorable = "— (none scorable)". */
 function rateOf(rate: number | null | undefined, scorable: number | null | undefined): string {
@@ -95,11 +106,20 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
         @if (state().status === 'notFound') {
           <rk-state
             status="hidden"
-            [message]="asOf() ? 'Hidden from you, does not exist, or written after the as-of you chose.' : 'Hidden from you or does not exist.'"
+            [message]="
+              asOf()
+                ? 'Hidden from you, does not exist, or written after the as-of you chose.'
+                : 'Hidden from you or does not exist.'
+            "
             data-testid="mi-dec-hidden"
           />
         } @else {
-          <rk-state [panel]="state()" permission="smx.read" why="reading a decline flag needs it" (retry)="load()" />
+          <rk-state
+            [panel]="state()"
+            permission="smx.read"
+            why="reading a decline flag needs it"
+            (retry)="load()"
+          />
         }
       </div>
     } @else {
@@ -159,7 +179,12 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
           </div>
         </rk-section>
 
-        <rk-section title="Every count" hint="What the diagnosis rests on, side by side." [flush]="true" testId="mi-decline-counts">
+        <rk-section
+          title="Every count"
+          hint="What the diagnosis rests on, side by side."
+          [flush]="true"
+          testId="mi-decline-counts"
+        >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Every count table">
             <table class="rk-table" data-testid="mi-decline-count-table">
               <caption class="sr-only">Baseline and decline windows</caption>
@@ -180,20 +205,30 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
                 }
                 <tr>
                   <th scope="row">Unlabelled trades (no record)</th>
-                  <td class="num" colspan="2">{{ n0(d.evidence?.unlabelledTrades) }} across both windows</td>
+                  <td class="num" colspan="2"
+                    >{{ n0(d.evidence?.unlabelledTrades) }} across both windows</td
+                  >
                 </tr>
                 <tr>
                   <th scope="row">Unscorable trades (no judgement)</th>
-                  <td class="num" colspan="2">{{ n0(d.evidence?.unscorableTrades) }} across both windows</td>
+                  <td class="num" colspan="2"
+                    >{{ n0(d.evidence?.unscorableTrades) }} across both windows</td
+                  >
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="clock" style="padding: 6px 14px">R: {{ d.evidence?.rUnit ?? 'unit not sent' }}.</p>
+          <p class="clock" style="padding: 6px 14px"
+            >R: {{ d.evidence?.rUnit ?? 'unit not sent' }}.</p
+          >
         </rk-section>
 
         <div class="pair">
-          <rk-section title="Thresholds" hint="As stored with this flag (plan defaults unless configured)." testId="mi-decline-thresholds">
+          <rk-section
+            title="Thresholds"
+            hint="As stored with this flag (plan defaults unless configured)."
+            testId="mi-decline-thresholds"
+          >
             <rk-fact-grid [facts]="thresholdFacts()" [columns]="2" />
           </rk-section>
           @if (d.coincidesWithVersionChange) {
@@ -202,7 +237,12 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
                 <li>
                   <span class="k">Before</span>
                   @if (d.versionBefore) {
-                    <a class="mono" [routerLink]="[area, 'classifiers', 'errors']" [queryParams]="{ version: d.versionBefore }">{{ d.versionBefore }}</a>
+                    <a
+                      class="mono"
+                      [routerLink]="[area, 'classifiers', 'errors']"
+                      [queryParams]="{ version: d.versionBefore }"
+                      >{{ d.versionBefore }}</a
+                    >
                   } @else {
                     <span class="muted">none recorded</span>
                   }
@@ -210,14 +250,22 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
                 <li>
                   <span class="k">After</span>
                   @if (d.versionAfter) {
-                    <a class="mono" [routerLink]="[area, 'classifiers', 'errors']" [queryParams]="{ version: d.versionAfter }">{{ d.versionAfter }}</a>
+                    <a
+                      class="mono"
+                      [routerLink]="[area, 'classifiers', 'errors']"
+                      [queryParams]="{ version: d.versionAfter }"
+                      >{{ d.versionAfter }}</a
+                    >
                   } @else {
                     <span class="muted">none recorded</span>
                   }
                 </li>
                 <li><span class="k">Changed at</span>{{ stamp(d.versionChangedAtUtc) }}</li>
               </ul>
-              <p class="small muted">Flagged because the version was first seen within 7 days of the decline window (or inside it).</p>
+              <p class="small muted"
+                >Flagged because the version was first seen within 7 days of the decline window (or
+                inside it).</p
+              >
             </rk-section>
           }
         </div>
@@ -227,29 +275,63 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
         <ng-container rkRail>
           <rk-section title="Related records">
             <ul class="links" data-testid="mi-decline-links">
-              <li><span class="k">Strategy</span><a [routerLink]="['/strategies', d.strategyId]">{{ sname() }}</a>@if (d.strategySymbol) { <span class="muted small"> {{ d.strategySymbol }}</span> }</li>
+              <li
+                ><span class="k">Strategy</span
+                ><a [routerLink]="['/strategies', d.strategyId]">{{ sname() }}</a>
+                @if (d.strategySymbol) {
+                  <span class="muted small"> {{ d.strategySymbol }}</span>
+                }
+              </li>
               <li>
                 <span class="k">SX-4 dossier</span
-                ><a [routerLink]="['/strategy-intelligence/dossier/strategies', d.strategyId]" data-testid="mi-decline-dossier">Strategy dossier</a>
-                <span class="hint">The retirement review that read this flag lives there (its id is not in this record).</span>
+                ><a
+                  [routerLink]="['/strategy-intelligence/dossier/strategies', d.strategyId]"
+                  data-testid="mi-decline-dossier"
+                  >Strategy dossier</a
+                >
+                <span class="hint"
+                  >The retirement review that read this flag lives there (its id is not in this
+                  record).</span
+                >
               </li>
-              <li><span class="k">SX-6 timeline</span><a [routerLink]="['/strategy-intelligence/investigations/strategies', d.strategyId]">Investigation timeline</a></li>
+              <li
+                ><span class="k">SX-6 timeline</span
+                ><a
+                  [routerLink]="['/strategy-intelligence/investigations/strategies', d.strategyId]"
+                  >Investigation timeline</a
+                ></li
+              >
               <li>
                 <span class="k">Regime labels</span
                 ><a
                   [routerLink]="[area, 'records']"
-                  [queryParams]="{ strategyId: d.strategyId, from: d.baselineFromUtc, to: d.declineToUtc }"
+                  [queryParams]="{
+                    strategyId: d.strategyId,
+                    from: d.baselineFromUtc,
+                    to: d.declineToUtc,
+                  }"
                   data-testid="mi-decline-records"
                   >Labels the strategy acted on in the window</a
                 >
               </li>
-              <li><span class="k">Research Intelligence</span><a [routerLink]="[ri]">Market Intelligence programme (RI)</a><span class="hint">needs intel.read</span></li>
+              <li
+                ><span class="k">Research Intelligence</span
+                ><a [routerLink]="[ri]">Market Intelligence programme (RI)</a
+                ><span class="hint">needs intel.read</span></li
+              >
             </ul>
           </rk-section>
-          <rk-section title="What this means" hint="Read from this flag only." testId="mi-decline-hints">
+          <rk-section
+            title="What this means"
+            hint="Read from this flag only."
+            testId="mi-decline-hints"
+          >
             <ul class="hints">
               @for (h of hints(); track $index) {
-                <li><span aria-hidden="true">{{ glyph(h.tone) }}</span><span>{{ h.text }}</span></li>
+                <li
+                  ><span aria-hidden="true">{{ glyph(h.tone) }}</span
+                  ><span>{{ h.text }}</span></li
+                >
               }
             </ul>
           </rk-section>
@@ -287,7 +369,9 @@ export class MiDeclinePageComponent implements OnInit {
   readonly loading = signal(false);
   readonly sname = computed(() => {
     const d = this.state().data;
-    return d ? (strategyLabel(d.strategyId, d.strategyName, d.strategyNameState) ?? 'no strategy') : '';
+    return d
+      ? (strategyLabel(d.strategyId, d.strategyName, d.strategyNameState) ?? 'no strategy')
+      : '';
   });
 
   constructor() {
@@ -297,7 +381,9 @@ export class MiDeclinePageComponent implements OnInit {
       .subscribe(() => this.load());
   }
 
-  readonly a = computed<DeclineAttribution | null>(() => this.state().data?.evidence?.attribution ?? null);
+  readonly a = computed<DeclineAttribution | null>(
+    () => this.state().data?.evidence?.attribution ?? null,
+  );
   readonly th = computed<DeclineThresholds>(() => this.state().data?.evidence?.thresholds ?? {});
   readonly diag = computed(() => declineState(this.state().data?.diagnosis));
   private readonly dark = computed(() => this.theme?.theme() === 'dark');
@@ -329,7 +415,11 @@ export class MiDeclinePageComponent implements OnInit {
         value: `${rText(a?.baselineCorrectMeanR)} → ${rText(a?.declineCorrectMeanR)}`,
         caption: `${num(a?.baselineCorrect ?? null)} → ${num(a?.declineCorrect ?? null)} correct trades`,
       },
-      { label: 'Wrongly-labelled mean R', value: rText(a?.declineWrongMeanR), caption: 'decline window' },
+      {
+        label: 'Wrongly-labelled mean R',
+        value: rText(a?.declineWrongMeanR),
+        caption: 'decline window',
+      },
       {
         label: 'Detector error rate',
         value: `${pct(d.baselineErrorRate)} → ${pct(d.declineErrorRate)}`,
@@ -354,10 +444,16 @@ export class MiDeclinePageComponent implements OnInit {
     return pairedBars(
       ['Baseline', 'Decline'],
       [toPct(d?.baselineErrorRate), toPct(d?.declineErrorRate)],
-      [`of ${num(a?.baselineScorable ?? null)} scorable`, `of ${num(a?.declineScorable ?? null)} scorable`],
+      [
+        `of ${num(a?.baselineScorable ?? null)} scorable`,
+        `of ${num(a?.declineScorable ?? null)} scorable`,
+      ],
       '%',
       rise != null && d?.baselineErrorRate != null
-        ? { value: (d.baselineErrorRate + rise) * 100, label: `+${num(rise * 100, 0)} pp = material` }
+        ? {
+            value: (d.baselineErrorRate + rise) * 100,
+            label: `+${num(rise * 100, 0)} pp = material`,
+          }
         : null,
       this.dark(),
     );
@@ -369,7 +465,10 @@ export class MiDeclinePageComponent implements OnInit {
     return pairedBars(
       ['Baseline', 'Decline'],
       [a?.baselineCorrectMeanR ?? null, a?.declineCorrectMeanR ?? null],
-      [`${num(a?.baselineCorrect ?? null)} correct trades`, `${num(a?.declineCorrect ?? null)} correct trades`],
+      [
+        `${num(a?.baselineCorrect ?? null)} correct trades`,
+        `${num(a?.declineCorrect ?? null)} correct trades`,
+      ],
       'R',
       drop != null && a?.baselineCorrectMeanR != null
         ? { value: a.baselineCorrectMeanR - drop, label: `−${num(drop, 2)} R = material` }
@@ -383,18 +482,49 @@ export class MiDeclinePageComponent implements OnInit {
     const d = this.state().data;
     const n = (v: number | null | undefined) => num(v ?? null);
     return [
-      { key: 'trades', label: 'Trades', baseline: n(a?.baselineTrades), decline: n(a?.declineTrades) },
-      { key: 'scorable', label: 'Scorable (judged labels)', baseline: n(a?.baselineScorable), decline: n(a?.declineScorable) },
-      { key: 'correct', label: 'Correctly labelled', baseline: n(a?.baselineCorrect), decline: n(a?.declineCorrect) },
+      {
+        key: 'trades',
+        label: 'Trades',
+        baseline: n(a?.baselineTrades),
+        decline: n(a?.declineTrades),
+      },
+      {
+        key: 'scorable',
+        label: 'Scorable (judged labels)',
+        baseline: n(a?.baselineScorable),
+        decline: n(a?.declineScorable),
+      },
+      {
+        key: 'correct',
+        label: 'Correctly labelled',
+        baseline: n(a?.baselineCorrect),
+        decline: n(a?.declineCorrect),
+      },
       {
         key: 'rate',
         label: 'Detector error rate',
         baseline: rateOf(d?.baselineErrorRate, a?.baselineScorable),
         decline: rateOf(d?.declineErrorRate, a?.declineScorable),
       },
-      { key: 'mean', label: 'Mean R', baseline: rText(d?.baselineMeanR), decline: rText(d?.declineMeanR), hint: d?.evidence?.rUnit },
-      { key: 'correct-mean', label: 'Correctly-labelled mean R', baseline: rText(a?.baselineCorrectMeanR), decline: rText(a?.declineCorrectMeanR) },
-      { key: 'wrong-mean', label: 'Wrongly-labelled mean R', baseline: '—', decline: rText(a?.declineWrongMeanR) },
+      {
+        key: 'mean',
+        label: 'Mean R',
+        baseline: rText(d?.baselineMeanR),
+        decline: rText(d?.declineMeanR),
+        hint: d?.evidence?.rUnit,
+      },
+      {
+        key: 'correct-mean',
+        label: 'Correctly-labelled mean R',
+        baseline: rText(a?.baselineCorrectMeanR),
+        decline: rText(a?.declineCorrectMeanR),
+      },
+      {
+        key: 'wrong-mean',
+        label: 'Wrongly-labelled mean R',
+        baseline: '—',
+        decline: rText(a?.declineWrongMeanR),
+      },
     ];
   });
 
@@ -403,8 +533,16 @@ export class MiDeclinePageComponent implements OnInit {
     const d = this.state().data;
     const w = d?.evidence?.windows;
     return [
-      { label: 'Material decline', value: t.materialDeclineR == null ? null : `−${num(t.materialDeclineR, 2)}`, unit: 'R' },
-      { label: 'Material error-rate rise', value: t.materialErrorRateRise == null ? null : `+${num(t.materialErrorRateRise * 100, 0)}`, unit: 'pp' },
+      {
+        label: 'Material decline',
+        value: t.materialDeclineR == null ? null : `−${num(t.materialDeclineR, 2)}`,
+        unit: 'R',
+      },
+      {
+        label: 'Material error-rate rise',
+        value: t.materialErrorRateRise == null ? null : `+${num(t.materialErrorRateRise * 100, 0)}`,
+        unit: 'pp',
+      },
       { label: 'Minimum trades per side', value: t.minTradesPerSide ?? null, unit: 'trades' },
       { label: 'Baseline from', value: utcStamp(w?.baselineFrom ?? d?.baselineFromUtc) },
       { label: 'Decline from', value: utcStamp(w?.declineFrom ?? d?.declineFromUtc) },
@@ -422,18 +560,31 @@ export class MiDeclinePageComponent implements OnInit {
         text: 'SX-4 treats this as normal variation against a wrong input: continue monitoring the strategy and treat the detector. This flag states no review outcome.',
       });
     else if (d.diagnosis === 'StrategyFailure')
-      out.push({ tone: 'warn', text: 'The labels held up; the strategy fell on correctly-labelled trades.' });
+      out.push({
+        tone: 'warn',
+        text: 'The labels held up; the strategy fell on correctly-labelled trades.',
+      });
     else if (d.diagnosis === 'Both')
-      out.push({ tone: 'warn', text: 'The detector got worse AND correctly-labelled trades fell: neither alone explains it.' });
+      out.push({
+        tone: 'warn',
+        text: 'The detector got worse AND correctly-labelled trades fell: neither alone explains it.',
+      });
     else if (d.diagnosis === 'Indeterminate')
       out.push({
         tone: 'warn',
         text: `Too little evidence on a side (fewer than ${num(this.th().minTradesPerSide ?? null)} trades, or nothing scorable): counted, not guessed.`,
       });
     if (d.coincidesWithVersionChange)
-      out.push({ tone: 'warn', text: `A classifier version change (${shortVersion(d.versionBefore)} → ${shortVersion(d.versionAfter)}) falls next to the decline.` });
+      out.push({
+        tone: 'warn',
+        text: `A classifier version change (${shortVersion(d.versionBefore)} → ${shortVersion(d.versionAfter)}) falls next to the decline.`,
+      });
     const unl = d.evidence?.unlabelledTrades ?? 0;
-    if (unl) out.push({ tone: 'neutral', text: `${num(unl)} trades carried no regime record and are outside the label comparison.` });
+    if (unl)
+      out.push({
+        tone: 'neutral',
+        text: `${num(unl)} trades carried no regime record and are outside the label comparison.`,
+      });
     return out.slice(0, 3);
   });
 
@@ -447,7 +598,11 @@ export class MiDeclinePageComponent implements OnInit {
   setAsOf(a: string | null): void {
     this.asOf.set(a);
     this.state.set(LOADING);
-    void this.router?.navigate([], { relativeTo: this.route ?? undefined, replaceUrl: true, queryParams: { asOf: a } });
+    void this.router?.navigate([], {
+      relativeTo: this.route ?? undefined,
+      replaceUrl: true,
+      queryParams: { asOf: a },
+    });
     this.load();
   }
 
@@ -471,4 +626,3 @@ export class MiDeclinePageComponent implements OnInit {
     });
   }
 }
-

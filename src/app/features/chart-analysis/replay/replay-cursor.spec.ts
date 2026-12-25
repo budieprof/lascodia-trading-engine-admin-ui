@@ -18,12 +18,23 @@ const H = 3_600_000;
 const M = 60_000;
 const T0 = Date.parse('2026-09-14T10:00:00Z');
 
-function bar(time: number, o: number, h: number, l: number, c: number, extra: Partial<Bar> = {}): Bar {
+function bar(
+  time: number,
+  o: number,
+  h: number,
+  l: number,
+  c: number,
+  extra: Partial<Bar> = {},
+): Bar {
   return { time, open: o, high: h, low: l, close: c, volume: 1, ...extra };
 }
 
 // Three H1 bars; the second has three "minutes" (shortened for the test), the others none.
-const bars = [bar(T0, 1, 2, 0.5, 1.5), bar(T0 + H, 1.5, 3, 1, 2.5), bar(T0 + 2 * H, 2.5, 2.6, 2, 2.2)];
+const bars = [
+  bar(T0, 1, 2, 0.5, 1.5),
+  bar(T0 + H, 1.5, 3, 1, 2.5),
+  bar(T0 + 2 * H, 2.5, 2.6, 2, 2.2),
+];
 const minutes = [
   bar(T0 + H, 1.5, 1.8, 1.2, 1.6, { spreadPoints: 7 }),
   bar(T0 + H + M, 1.6, 3, 1.5, 2.9, { spreadPoints: 9 }),
@@ -55,7 +66,15 @@ describe('barEndMs / minutesIn', () => {
 describe('formingBar', () => {
   it('folds the first n intrabar bars and keeps the bar’s open time and the last spread', () => {
     const f = formingBar(bars[1], minutes, 2);
-    expect(f).toMatchObject({ time: T0 + H, open: 1.5, high: 3, low: 1.2, close: 2.9, volume: 2, spreadPoints: 9 });
+    expect(f).toMatchObject({
+      time: T0 + H,
+      open: 1.5,
+      high: 3,
+      low: 1.2,
+      close: 2.9,
+      volume: 2,
+      spreadPoints: 9,
+    });
   });
 });
 
@@ -72,12 +91,21 @@ describe('stepCursor', () => {
     ]);
     expect(stepCursor(c, 1, bars, lookup, true)).toEqual(c); // at the end
     expect(stepCursor({ index: 1, sub: 2 }, -1, bars, lookup, true)).toEqual({ index: 1, sub: 1 });
-    expect(stepCursor({ index: 1, sub: 1 }, -1, bars, lookup, true)).toEqual({ index: 1, sub: null });
-    expect(stepCursor({ index: 1, sub: null }, -1, bars, lookup, true)).toEqual({ index: 1, sub: null });
+    expect(stepCursor({ index: 1, sub: 1 }, -1, bars, lookup, true)).toEqual({
+      index: 1,
+      sub: null,
+    });
+    expect(stepCursor({ index: 1, sub: null }, -1, bars, lookup, true)).toEqual({
+      index: 1,
+      sub: null,
+    });
   });
 
   it('steps whole bars with intrabar off', () => {
-    expect(stepCursor({ index: 1, sub: null }, 1, bars, lookup, false)).toEqual({ index: 2, sub: null });
+    expect(stepCursor({ index: 1, sub: null }, 1, bars, lookup, false)).toEqual({
+      index: 2,
+      sub: null,
+    });
   });
 });
 
@@ -98,9 +126,19 @@ describe('replayView', () => {
 
 describe('revealedUnits', () => {
   it('lists what a forward move revealed, intrabar bars where they were shown', () => {
-    expect(revealedUnits(bars, { index: 1, sub: null }, { index: 1, sub: 2 }, lookup).map((u) => u.close)).toEqual([1.6, 2.9]);
-    expect(revealedUnits(bars, { index: 1, sub: 2 }, { index: 3, sub: null }, lookup).map((u) => u.close)).toEqual([2.5, 2.2]);
-    expect(revealedUnits(bars, { index: 2, sub: null }, { index: 1, sub: null }, lookup)).toEqual([]);
+    expect(
+      revealedUnits(bars, { index: 1, sub: null }, { index: 1, sub: 2 }, lookup).map(
+        (u) => u.close,
+      ),
+    ).toEqual([1.6, 2.9]);
+    expect(
+      revealedUnits(bars, { index: 1, sub: 2 }, { index: 3, sub: null }, lookup).map(
+        (u) => u.close,
+      ),
+    ).toEqual([2.5, 2.2]);
+    expect(revealedUnits(bars, { index: 2, sub: null }, { index: 1, sub: null }, lookup)).toEqual(
+      [],
+    );
   });
 });
 

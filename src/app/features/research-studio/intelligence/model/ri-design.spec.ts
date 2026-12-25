@@ -112,8 +112,12 @@ describe('RI-9 design model', () => {
   });
 
   it('severity: the engine label wins; the scale words mirror the engine; out of scale is never clamped', () => {
-    expect(registerRow(riObjectionEntry({ severity: 3, severityLabel: 'Decisive' })).severity).toBe('3 · Decisive');
-    expect(registerRow(riObjectionEntry({ severity: 2, severityLabel: null })).severity).toBe('2 · Material');
+    expect(registerRow(riObjectionEntry({ severity: 3, severityLabel: 'Decisive' })).severity).toBe(
+      '3 · Decisive',
+    );
+    expect(registerRow(riObjectionEntry({ severity: 2, severityLabel: null })).severity).toBe(
+      '2 · Material',
+    );
     expect(registerRow(riObjectionEntry({ severity: null })).severity).toBeNull();
     expect(severityWords(1)).toBe('Minor');
     expect(severityWords(9)).toBe('Outside the scale');

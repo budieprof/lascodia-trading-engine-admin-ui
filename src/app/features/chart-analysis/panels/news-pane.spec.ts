@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { NewsArticleView, NewsLabelView } from '@features/news-intel/news-intel.types';
 import { articleFlags, headlineAge, mergeArticles } from './news-pane';
 
-const label = (currency: string, direction: string, relevance = 0.8, confidence = 0.8): NewsLabelView => ({
+const label = (
+  currency: string,
+  direction: string,
+  relevance = 0.8,
+  confidence = 0.8,
+): NewsLabelView => ({
   currency,
   category: 'MonetaryPolicy',
   direction,
@@ -17,7 +22,13 @@ const label = (currency: string, direction: string, relevance = 0.8, confidence 
 });
 
 const art = (id: number, at: string, labels: NewsLabelView[] = []): NewsArticleView =>
-  ({ id, title: `#${id}`, sourceName: 'Reuters', publishedAtUtc: at, labels }) as unknown as NewsArticleView;
+  ({
+    id,
+    title: `#${id}`,
+    sourceName: 'Reuters',
+    publishedAtUtc: at,
+    labels,
+  }) as unknown as NewsArticleView;
 
 describe('news pane (SP-07, SP-11, SP-I7)', () => {
   it('merges both legs once per article, newest first', () => {

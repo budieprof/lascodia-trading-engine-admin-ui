@@ -65,17 +65,15 @@ describe('HoldoutCardComponent (U12 / V03)', () => {
     http.expectNone(`${BASE}/strategy/9/holdout/evaluate`);
     expect(fixture.componentInstance.confirm()).toBe('evaluate');
     const done = fixture.componentInstance.act('evaluate');
-    http
-      .expectOne(`${BASE}/strategy/9/holdout/evaluate`)
-      .flush(
-        ok({
-          ...locked,
-          status: 'Spent',
-          spentAtUtc: '2026-11-07T12:00:00',
-          spentOnCurrentConfiguration: true,
-          result: { expectancyR: 0.2, totalTrades: 30, rTrades: 30 },
-        }),
-      );
+    http.expectOne(`${BASE}/strategy/9/holdout/evaluate`).flush(
+      ok({
+        ...locked,
+        status: 'Spent',
+        spentAtUtc: '2026-11-07T12:00:00',
+        spentOnCurrentConfiguration: true,
+        result: { expectancyR: 0.2, totalTrades: 30, rTrades: 30 },
+      }),
+    );
     await done;
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="ho-status"]')!.textContent).toContain(

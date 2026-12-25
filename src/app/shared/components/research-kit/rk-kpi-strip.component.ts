@@ -57,17 +57,17 @@ const STRIPE: Record<RkTone, string> = {
         @for (k of kpis(); track k.label) {
           <li [attr.title]="k.hint ?? null">
             <ng-template #tile>
-            <app-metric-card
-              [label]="k.label"
-              [displayValue]="k.value === null ? '—' : '' + k.value"
-              [unit]="k.unit ?? null"
-              [deltaText]="k.delta ?? null"
-              [deltaTone]="k.deltaTone ?? 'neutral'"
-              [caption]="k.caption ?? null"
-              [dotColor]="k.tone ? stripe[k.tone] : undefined"
-              [compact]="true"
-              [valueTestId]="k.testId ?? null"
-            />
+              <app-metric-card
+                [label]="k.label"
+                [displayValue]="k.value === null ? '—' : '' + k.value"
+                [unit]="k.unit ?? null"
+                [deltaText]="k.delta ?? null"
+                [deltaTone]="k.deltaTone ?? 'neutral'"
+                [caption]="k.caption ?? null"
+                [dotColor]="k.tone ? stripe[k.tone] : undefined"
+                [compact]="true"
+                [valueTestId]="k.testId ?? null"
+              />
             </ng-template>
             @if (k.route) {
               <a class="tile-link" [routerLink]="k.route" [queryParams]="k.queryParams ?? null"

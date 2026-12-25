@@ -72,7 +72,13 @@ const DQ = '/strategy-intelligence/discovery';
         <a [routerLink]="dq + '/admissions'">All admissions</a>
       </p>
     } @else {
-      <dq-state [state]="panel()" skeleton="facts" [count]="9" what="the admission" (retry)="load()" />
+      <dq-state
+        [state]="panel()"
+        skeleton="facts"
+        [count]="9"
+        what="the admission"
+        (retry)="load()"
+      />
       @if (a(); as a) {
         <rk-page-shell
           [trail]="trail()"
@@ -100,7 +106,11 @@ const DQ = '/strategy-intelligence/discovery';
             <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
             <details class="asof-pop">
               <summary class="btn btn-sm">Read as of…</summary>
-              <form class="asof-form" (ngSubmit)="applyAsOf()" aria-label="Read the admission as of an instant">
+              <form
+                class="asof-form"
+                (ngSubmit)="applyAsOf()"
+                aria-label="Read the admission as of an instant"
+              >
                 <label>
                   As of (UTC)
                   <input
@@ -142,7 +152,12 @@ const DQ = '/strategy-intelligence/discovery';
               hint="A Revisit is admitted only with at least one verified basis. Hover a basis for the engine's rule."
               [flush]="true"
             >
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Revisit bases table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Revisit bases table"
+              >
                 <table class="rk-table" data-testid="dq-ad-bases">
                   <caption class="sr-only">
                     Revisit bases, each verified or failed with its evidence
@@ -170,7 +185,13 @@ const DQ = '/strategy-intelligence/discovery';
 
           <rk-section
             title="Reserved"
-            [hint]="'Reservation ' + a.reservationState.toLowerCase() + ': what this admission holds on the ' + a.queue + ' queue until its investigation ends.'"
+            [hint]="
+              'Reservation ' +
+              a.reservationState.toLowerCase() +
+              ': what this admission holds on the ' +
+              a.queue +
+              ' queue until its investigation ends.'
+            "
           >
             <dq-resources [r]="a.reserved" label="Reserved" testId="dq-ad-reserved" />
           </rk-section>
@@ -181,9 +202,14 @@ const DQ = '/strategy-intelligence/discovery';
                 <li>
                   <span class="k">Question</span>
                   @if (a.questionId) {
-                    <a [routerLink]="[ri + '/questions', a.questionId]">question #{{ a.questionId }}</a>
+                    <a [routerLink]="[ri + '/questions', a.questionId]"
+                      >question #{{ a.questionId }}</a
+                    >
                   } @else {
-                    <span class="muted">none — {{ a.decision === 'Refused' ? 'refused at framing' : 'not sent' }}</span>
+                    <span class="muted"
+                      >none —
+                      {{ a.decision === 'Refused' ? 'refused at framing' : 'not sent' }}</span
+                    >
                   }
                 </li>
                 <li>
@@ -205,7 +231,9 @@ const DQ = '/strategy-intelligence/discovery';
                   </li>
                   <li>
                     <span class="k">Revisit check</span>
-                    <a [routerLink]="dq + '/revisit-check'" [queryParams]="{ prior: a.priorInvestigationId }"
+                    <a
+                      [routerLink]="dq + '/revisit-check'"
+                      [queryParams]="{ prior: a.priorInvestigationId }"
                       >check re-asking #{{ a.priorInvestigationId }} now</a
                     >
                   </li>
@@ -221,7 +249,9 @@ const DQ = '/strategy-intelligence/discovery';
                 <li>
                   <span class="k">Programme</span>
                   @if (a.programmeId) {
-                    <a [routerLink]="[ri + '/programmes', a.programmeId]" data-testid="dq-programme-link"
+                    <a
+                      [routerLink]="[ri + '/programmes', a.programmeId]"
+                      data-testid="dq-programme-link"
                       >programme #{{ a.programmeId }}</a
                     >
                   } @else {
@@ -331,7 +361,12 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
     const a = this.a();
     const out: RkCrumb[] = [{ label: 'All admissions', route: DQ + '/admissions' }];
     if (!a) return out;
-    if (a.questionId) out.push({ kind: 'Question', label: `#${a.questionId}`, route: [RI + '/questions', a.questionId] });
+    if (a.questionId)
+      out.push({
+        kind: 'Question',
+        label: `#${a.questionId}`,
+        route: [RI + '/questions', a.questionId],
+      });
     if (a.investigationId)
       out.push({
         kind: 'Investigation',
@@ -351,7 +386,12 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
   readonly lede = computed(() => {
     const a = this.a();
     if (!a) return null;
-    const what = a.decision === 'Admitted' ? 'admitted to' : a.decision === 'Refused' ? 'refused by' : 'classified into';
+    const what =
+      a.decision === 'Admitted'
+        ? 'admitted to'
+        : a.decision === 'Refused'
+          ? 'refused by'
+          : 'classified into';
     return `This question was ${what} the ${a.queue} queue by the engine's rule (${a.mode} mode). ${modeHint(a.mode)}`;
   });
 
@@ -362,7 +402,10 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
       {
         label: 'Queue',
         value: a.queue,
-        aside: a.declaredQueue && a.declaredQueue !== a.queue ? `declared ${a.declaredQueue}` : undefined,
+        aside:
+          a.declaredQueue && a.declaredQueue !== a.queue
+            ? `declared ${a.declaredQueue}`
+            : undefined,
       },
       { label: 'Decision', value: a.decision, state: admissionState(a.decision) },
       { label: 'Mode', value: a.mode },
@@ -376,9 +419,10 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
       },
       {
         label: 'Reserved · settled',
-        value: a.reservedAtUtc || a.settledAtUtc
-          ? `${a.reservedAtUtc ? 'reserved ' + utcStamp(a.reservedAtUtc) : 'not reserved'}${a.settledAtUtc ? ' · settled ' + utcStamp(a.settledAtUtc) : ''}`
-          : null,
+        value:
+          a.reservedAtUtc || a.settledAtUtc
+            ? `${a.reservedAtUtc ? 'reserved ' + utcStamp(a.reservedAtUtc) : 'not reserved'}${a.settledAtUtc ? ' · settled ' + utcStamp(a.settledAtUtc) : ''}`
+            : null,
         empty: 'not reserved',
       },
       {
@@ -400,7 +444,9 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
       { label: 'Known', value: utcStamp(a.knownAtUtc) },
       {
         label: 'Read',
-        value: a.asOfUtc ? `as it stood at ${utcStamp(a.asOfUtc)}` : `now (read ${utcStamp(this.readAt())})`,
+        value: a.asOfUtc
+          ? `as it stood at ${utcStamp(a.asOfUtc)}`
+          : `now (read ${utcStamp(this.readAt())})`,
         testId: 'dq-ad-asofutc',
       },
     ];

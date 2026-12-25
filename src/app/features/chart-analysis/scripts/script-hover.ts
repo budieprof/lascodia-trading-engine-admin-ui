@@ -33,7 +33,10 @@ export interface ScriptTooltip {
 
 /** The topmost script's region under the point: the last-added script draws on top. */
 export function topHit(
-  renderers: readonly { key: string; hitAt(pane: number, x: number, y: number): HitRegion | null }[],
+  renderers: readonly {
+    key: string;
+    hitAt(pane: number, x: number, y: number): HitRegion | null;
+  }[],
   paneIndex: number,
   x: number,
   y: number,

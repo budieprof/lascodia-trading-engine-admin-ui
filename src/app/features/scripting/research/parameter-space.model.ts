@@ -102,17 +102,15 @@ function text(v: number | null | undefined): string {
 export function draftFromSpace(space: ParameterSpaceDto): SpecDraft {
   const spec = space.searchSpec;
   const dimensions = space.searched.map((d) => dimensionDraft(d));
-  const skipped = space.skipped.map(
-    (s): SkippedDraft => ({
-      id: s.id,
-      title: s.title || s.id,
-      inputKind: s.inputKind,
-      reason: s.reason,
-      locked: s.locked,
-      lockValue: s.locked ? valueText(s.lockedValue) : valueText(s.current),
-      current: s.current,
-    }),
-  );
+  const skipped = space.skipped.map((s): SkippedDraft => ({
+    id: s.id,
+    title: s.title || s.id,
+    inputKind: s.inputKind,
+    reason: s.reason,
+    locked: s.locked,
+    lockValue: s.locked ? valueText(s.lockedValue) : valueText(s.current),
+    current: s.current,
+  }));
   return {
     dimensions,
     skipped,

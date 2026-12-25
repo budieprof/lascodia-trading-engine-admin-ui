@@ -219,7 +219,8 @@ export function restoredOrderFlow(
 
 /** How many order-flow layers are on (the toolbar's overlay count). */
 export function orderFlowCount(s: OrderFlowSettings): number {
-  return [s.heatmap, s.cvd, s.footprint, s.ribbon, s.fills, s.trades, s.cmeFlow].filter(Boolean).length;
+  return [s.heatmap, s.cvd, s.footprint, s.ribbon, s.fills, s.trades, s.cmeFlow].filter(Boolean)
+    .length;
 }
 
 // ── What the chart is showing (reported by the host's layers) ──────────────────

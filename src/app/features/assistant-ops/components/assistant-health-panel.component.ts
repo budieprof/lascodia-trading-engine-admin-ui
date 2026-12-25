@@ -348,7 +348,9 @@ const INFO = '#0071E3';
                     <th class="num">Typical</th>
                     <th class="num">Slowest 5%</th>
                     <th class="num" title="Reads stopped at their time limit">Timed out</th>
-                    <th class="num" title="Calls refused while the tool's circuit breaker was open">Paused</th>
+                    <th class="num" title="Calls refused while the tool's circuit breaker was open"
+                      >Paused</th
+                    >
                     <th class="num">Cut short</th>
                     <th class="num">In parallel</th>
                     <th class="num">Operator / engine</th>
@@ -371,8 +373,12 @@ const INFO = '#0071E3';
                       <td class="wrap">{{ counts(t.errorClasses) }}</td>
                       <td class="num">{{ msOf(t.p50Ms) }}</td>
                       <td class="num">{{ msOf(t.p95Ms) }}</td>
-                      <td class="num" [class.bad]="(t.timeouts ?? 0) > 0">{{ t.timeouts ?? '—' }}</td>
-                      <td class="num" [class.bad]="(t.circuitOpen ?? 0) > 0">{{ t.circuitOpen ?? '—' }}</td>
+                      <td class="num" [class.bad]="(t.timeouts ?? 0) > 0">{{
+                        t.timeouts ?? '—'
+                      }}</td>
+                      <td class="num" [class.bad]="(t.circuitOpen ?? 0) > 0">{{
+                        t.circuitOpen ?? '—'
+                      }}</td>
                       <td class="num">{{ t.calls > 0 ? pctOf(t.truncatedRate) : '—' }}</td>
                       <td class="num">{{ t.calls > 0 ? pctOf(t.parallelShare) : '—' }}</td>
                       <td class="num">{{ t.operatorCalls }} / {{ t.headlessCalls }}</td>

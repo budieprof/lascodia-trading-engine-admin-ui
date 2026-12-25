@@ -339,10 +339,9 @@ describe('placeRun', () => {
   it('a re-run keeps its place; a new script goes last', () => {
     const a = run('a');
     const b = run('b');
-    expect(placeRun([a, b], run('a', 'indicator', 'v2')).runs.map((r) => r.item.key + r.tag)).toEqual([
-      'av2',
-      'b',
-    ]);
+    expect(
+      placeRun([a, b], run('a', 'indicator', 'v2')).runs.map((r) => r.item.key + r.tag),
+    ).toEqual(['av2', 'b']);
     expect(placeRun([a, b], run('c')).runs.map((r) => r.item.key)).toEqual(['a', 'b', 'c']);
   });
 

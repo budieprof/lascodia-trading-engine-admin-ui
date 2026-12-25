@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -34,15 +41,30 @@ import { MiLimitsComponent } from '../../components/mi-limits/mi-limits.componen
 import { MiOffNoticeComponent } from '../../components/mi-off-notice/mi-off-notice.component';
 import { MiRegimeChipComponent } from '../../components/mi-regime-chip/mi-regime-chip.component';
 import { predictedRealisedBands } from '../../model/market-charts';
-import { MARKET_AREA, brier, emptyWords, errorRateText, pct, shortVersion } from '../../model/market-logic';
+import {
+  MARKET_AREA,
+  brier,
+  emptyWords,
+  errorRateText,
+  pct,
+  shortVersion,
+} from '../../model/market-logic';
 import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
-import { MARKET_REGIMES, type RegimeDetectorError, type RegimeVersionSummary } from '../../types/market.types';
+import {
+  MARKET_REGIMES,
+  type RegimeDetectorError,
+  type RegimeVersionSummary,
+} from '../../types/market.types';
 
 function resultState(e: RegimeDetectorError): RkState {
   if (e.realised === null)
-    return { tone: 'neutral', label: 'unscorable', hint: e.conditions?.unscorableReason ?? undefined };
+    return {
+      tone: 'neutral',
+      label: 'unscorable',
+      hint: e.conditions?.unscorableReason ?? undefined,
+    };
   return e.isError ? { tone: 'bad', label: 'wrong' } : { tone: 'ok', label: 'right' };
 }
 
@@ -79,9 +101,15 @@ function resultState(e: RegimeDetectorError): RkState {
     <rk-page-shell
       eyebrow="Classifier version"
       [title]="version() || 'All versions'"
-      [trail]="[{ label: 'Classifier versions', route: [area, 'classifiers'] }, { kind: 'Version', label: version() ? short(version()) : 'all' }]"
+      [trail]="[
+        { label: 'Classifier versions', route: [area, 'classifiers'] },
+        { kind: 'Version', label: version() ? short(version()) : 'all' },
+      ]"
       [asOf]="asOf() ?? undefined"
-      [source]="'engine GET market-intelligence/detector-errors/list' + (asOf() ? ' · as known at ' + stamp(asOf()) : '')"
+      [source]="
+        'engine GET market-intelligence/detector-errors/list' +
+        (asOf() ? ' · as known at ' + stamp(asOf()) : '')
+      "
       testId="mi-errors"
       titleTestId="mi-errors-title"
     >
@@ -98,7 +126,9 @@ function resultState(e: RegimeDetectorError): RkState {
             <rk-skeleton shape="facts" [count]="6" />
           } @else if (versions().status === 'ready' || versions().status === 'empty') {
             <p class="muted small" data-testid="mi-errors-no-summary">
-              The engine lists no summary for this exact version{{ asOf() ? ' as of ' + stamp(asOf()) : '' }}.
+              The engine lists no summary for this exact version{{
+                asOf() ? ' as of ' + stamp(asOf()) : ''
+              }}.
             </p>
           } @else {
             <rk-state [panel]="versions()" [compact]="true" (retry)="loadVersions()" />
@@ -107,14 +137,35 @@ function resultState(e: RegimeDetectorError): RkState {
       }
 
       <rk-section title="Filters" testId="mi-errors-filters">
-        <form class="toolbar" (submit)="$event.preventDefault(); apply()" aria-label="Filter the judgements">
-          <label class="f">Symbol<input class="input input-sm" name="symbol" [(ngModel)]="f.symbol" data-testid="mi-errors-symbol" /></label>
+        <form
+          class="toolbar"
+          (submit)="$event.preventDefault(); apply()"
+          aria-label="Filter the judgements"
+        >
+          <label class="f"
+            >Symbol<input
+              class="input input-sm"
+              name="symbol"
+              [(ngModel)]="f.symbol"
+              data-testid="mi-errors-symbol"
+          /></label>
           <label class="f check"
-            ><input type="checkbox" name="eo" [(ngModel)]="f.errorsOnly" data-testid="mi-errors-only" /> Errors only</label
+            ><input
+              type="checkbox"
+              name="eo"
+              [(ngModel)]="f.errorsOnly"
+              data-testid="mi-errors-only"
+            />
+            Errors only</label
           >
           <label class="f"
             >Predicted
-            <select class="input input-sm" name="pred" [(ngModel)]="f.regime" data-testid="mi-errors-regime">
+            <select
+              class="input input-sm"
+              name="pred"
+              [(ngModel)]="f.regime"
+              data-testid="mi-errors-regime"
+            >
               <option value="">any</option>
               @for (g of regimes; track g) {
                 <option [value]="g">{{ g }}</option>
@@ -123,26 +174,79 @@ function resultState(e: RegimeDetectorError): RkState {
           </label>
           <label class="f"
             >Realised
-            <select class="input input-sm" name="real" [(ngModel)]="f.realised" data-testid="mi-errors-realised">
+            <select
+              class="input input-sm"
+              name="real"
+              [(ngModel)]="f.realised"
+              data-testid="mi-errors-realised"
+            >
               <option value="">any</option>
               @for (g of regimes; track g) {
                 <option [value]="g">{{ g }}</option>
               }
             </select>
           </label>
-          <label class="f">Used by account<input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-errors-account" /></label>
-          <label class="f">Used by signal<input class="input input-sm" name="sig" inputmode="numeric" [(ngModel)]="f.tradeSignalId" data-testid="mi-errors-signal" /></label>
-          <label class="f">Used by strategy<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-errors-strategy" /></label>
-          <label class="f">Classification key<input class="input input-sm mono" name="ck" [(ngModel)]="f.classificationKey" data-testid="mi-errors-classification" /></label>
-          <label class="f">From (UTC)<input type="datetime-local" class="input input-sm" name="from" [(ngModel)]="f.from" /></label>
-          <label class="f">To (UTC)<input type="datetime-local" class="input input-sm" name="to" [(ngModel)]="f.to" /></label>
-          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-errors-apply">Apply</button>
+          <label class="f"
+            >Used by account<input
+              class="input input-sm"
+              name="acct"
+              inputmode="numeric"
+              [(ngModel)]="f.tradingAccountId"
+              data-testid="mi-errors-account"
+          /></label>
+          <label class="f"
+            >Used by signal<input
+              class="input input-sm"
+              name="sig"
+              inputmode="numeric"
+              [(ngModel)]="f.tradeSignalId"
+              data-testid="mi-errors-signal"
+          /></label>
+          <label class="f"
+            >Used by strategy<input
+              class="input input-sm"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="f.strategyId"
+              data-testid="mi-errors-strategy"
+          /></label>
+          <label class="f"
+            >Classification key<input
+              class="input input-sm mono"
+              name="ck"
+              [(ngModel)]="f.classificationKey"
+              data-testid="mi-errors-classification"
+          /></label>
+          <label class="f"
+            >From (UTC)<input
+              type="datetime-local"
+              class="input input-sm"
+              name="from"
+              [(ngModel)]="f.from"
+          /></label>
+          <label class="f"
+            >To (UTC)<input
+              type="datetime-local"
+              class="input input-sm"
+              name="to"
+              [(ngModel)]="f.to"
+          /></label>
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-errors-apply"
+            >Apply</button
+          >
           @if (problem()) {
             <span class="err" role="alert">{{ problem() }}</span>
           }
         </form>
         <p class="clock">
-          Window: {{ f.from || f.to ? 'as filtered' : f.classificationKey ? 'the classification’s own' : 'the last 30 days by window start' }}
+          Window:
+          {{
+            f.from || f.to
+              ? 'as filtered'
+              : f.classificationKey
+                ? 'the classification’s own'
+                : 'the last 30 days by window start'
+          }}
         </p>
         <mi-asof [asOf]="asOf()" (asOfChange)="setAsOf($event)" />
       </rk-section>
@@ -158,7 +262,11 @@ function resultState(e: RegimeDetectorError): RkState {
           <rk-mini-chart
             title="Predicted vs realised"
             unit="window (UTC)"
-            [note]="'from the ' + rows().length + ' judgements on this page · ▲ = wrong · hollow = unscorable'"
+            [note]="
+              'from the ' +
+              rows().length +
+              ' judgements on this page · ▲ = wrong · hollow = unscorable'
+            "
             [options]="bands().options"
             [table]="bands().table"
             emptyMessage="No judgements in this window for this version."
@@ -167,11 +275,22 @@ function resultState(e: RegimeDetectorError): RkState {
         }
       </rk-section>
 
-      <rk-section title="Judgements" [count]="total()" countNoun="judgements" [flush]="true" testId="mi-errors-table-section">
+      <rk-section
+        title="Judgements"
+        [count]="total()"
+        countNoun="judgements"
+        [flush]="true"
+        testId="mi-errors-table-section"
+      >
         @if (state().status === 'loading') {
           <rk-skeleton shape="table" [count]="8" />
         } @else if (state().status === 'ready') {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Detector judgements table — scrolls sideways">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Detector judgements table — scrolls sideways"
+          >
             <table class="rk-table" data-testid="mi-errors-table">
               <caption class="sr-only">Detector judgements, newest window first</caption>
               <thead>
@@ -194,13 +313,19 @@ function resultState(e: RegimeDetectorError): RkState {
               <tbody>
                 @for (e of rows(); track e.id) {
                   <tr [attr.data-testid]="'mi-err-row-' + e.id">
-                    <td>{{ stamp(e.windowFromUtc).replace(' UTC', '') }} – {{ stamp(e.windowToUtc).slice(-9).replace(' UTC', '') }}</td>
+                    <td
+                      >{{ stamp(e.windowFromUtc).replace(' UTC', '') }} –
+                      {{ stamp(e.windowToUtc).slice(-9).replace(' UTC', '') }}</td
+                    >
                     <td>{{ e.symbol }} · {{ e.timeframe }}</td>
                     @if (!version()) {
                       <td>
-                        <a class="mono" [routerLink]="[area, 'classifiers', 'errors']" [queryParams]="{ version: e.classifierVersion }">{{
-                          short(e.classifierVersion)
-                        }}</a>
+                        <a
+                          class="mono"
+                          [routerLink]="[area, 'classifiers', 'errors']"
+                          [queryParams]="{ version: e.classifierVersion }"
+                          >{{ short(e.classifierVersion) }}</a
+                        >
                       </td>
                     }
                     <td><mi-regime-chip [regime]="e.predicted" size="sm" /></td>
@@ -218,7 +343,9 @@ function resultState(e: RegimeDetectorError): RkState {
                         [routerLink]="[area, 'records']"
                         [queryParams]="usedBy(e)"
                         [attr.data-testid]="'mi-err-used-by-' + e.id"
-                        [attr.aria-label]="num(e.recordCount) + ' records that used this classification'"
+                        [attr.aria-label]="
+                          num(e.recordCount) + ' records that used this classification'
+                        "
                         >{{ num(e.recordCount) }} records</a
                       >
                     </td>
@@ -226,11 +353,19 @@ function resultState(e: RegimeDetectorError): RkState {
                       <details>
                         <summary>conditions</summary>
                         <dl class="small" style="margin: 4px 0 0">
-                          <dt class="f">Efficiency ratio</dt><dd>{{ n3(e.conditions?.realised?.efficiencyRatio) }}</dd>
-                          <dt class="f">Volatility ratio</dt><dd>{{ n3(e.conditions?.realised?.volatilityRatio) }}</dd>
-                          <dt class="f">Bearish share</dt><dd>{{ pct(e.conditions?.realised?.bearishShare) }}</dd>
-                          <dt class="f">Bars</dt><dd>{{ n0(e.conditions?.realised?.bars) }} of {{ n0(e.conditions?.horizonBars) }}</dd>
-                          <dt class="f">ATR at prediction</dt><dd>{{ n5(e.conditions?.predicted?.atr) }}</dd>
+                          <dt class="f">Efficiency ratio</dt
+                          ><dd>{{ n3(e.conditions?.realised?.efficiencyRatio) }}</dd>
+                          <dt class="f">Volatility ratio</dt
+                          ><dd>{{ n3(e.conditions?.realised?.volatilityRatio) }}</dd>
+                          <dt class="f">Bearish share</dt
+                          ><dd>{{ pct(e.conditions?.realised?.bearishShare) }}</dd>
+                          <dt class="f">Bars</dt
+                          ><dd
+                            >{{ n0(e.conditions?.realised?.bars) }} of
+                            {{ n0(e.conditions?.horizonBars) }}</dd
+                          >
+                          <dt class="f">ATR at prediction</dt
+                          ><dd>{{ n5(e.conditions?.predicted?.atr) }}</dd>
                         </dl>
                       </details>
                     </td>
@@ -241,9 +376,21 @@ function resultState(e: RegimeDetectorError): RkState {
             </table>
           </div>
           <div class="pager" style="padding: 8px 14px 10px">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+              >Previous</button
+            >
             <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} judgements</span>
-            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+              >Next</button
+            >
           </div>
         } @else if (state().status === 'empty') {
           <div style="padding: 0 14px 10px">
@@ -251,7 +398,12 @@ function resultState(e: RegimeDetectorError): RkState {
           </div>
         } @else {
           <div style="padding: 0 14px 10px">
-            <rk-state [panel]="state()" permission="smx.read" why="reading detector judgements needs it" (retry)="load()" />
+            <rk-state
+              [panel]="state()"
+              permission="smx.read"
+              why="reading detector judgements needs it"
+              (retry)="load()"
+            />
           </div>
         }
       </rk-section>
@@ -303,7 +455,9 @@ export class MiDetectorErrorsPageComponent implements OnInit {
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
-  readonly bands = computed(() => predictedRealisedBands(this.rows(), this.theme?.theme() === 'dark'));
+  readonly bands = computed(() =>
+    predictedRealisedBands(this.rows(), this.theme?.theme() === 'dark'),
+  );
   readonly summary = computed(
     () => (this.versions().data ?? []).find((v) => v.classifierVersion === this.version()) ?? null,
   );
@@ -317,7 +471,11 @@ export class MiDetectorErrorsPageComponent implements OnInit {
       { label: 'Previous', value: v.previousVersion, mono: true, empty: 'none (first version)' },
       { label: 'Judged', value: num(v.classifications), aside: `${num(v.scorable)} scorable` },
       { label: 'Errors', value: num(v.errors) },
-      { label: 'Error rate', value: errorRateText(v.errors, v.scorable, v.errorRate), testId: 'mi-errors-rate' },
+      {
+        label: 'Error rate',
+        value: errorRateText(v.errors, v.scorable, v.errorRate),
+        testId: 'mi-errors-rate',
+      },
       { label: 'Brier-style (mean)', value: brier(v.meanErrorMeasure), aside: 'lower is better' },
     ];
   });
@@ -338,7 +496,8 @@ export class MiDetectorErrorsPageComponent implements OnInit {
     this.store?.ensure();
     const q = this.route?.snapshot.queryParamMap;
     this.version.set(q?.get('version') ?? '');
-    const regime = (k: string) => ((MARKET_REGIMES as readonly string[]).includes(q?.get(k) ?? '') ? q!.get(k)! : '');
+    const regime = (k: string) =>
+      (MARKET_REGIMES as readonly string[]).includes(q?.get(k) ?? '') ? q!.get(k)! : '';
     this.f = {
       symbol: q?.get('symbol') ?? '',
       errorsOnly: q?.get('errorsOnly') === 'true',
@@ -418,7 +577,9 @@ export class MiDetectorErrorsPageComponent implements OnInit {
       this.problem.set('The window is not a valid date and time.');
       return false;
     }
-    const ids = [this.f.tradingAccountId, this.f.tradeSignalId, this.f.strategyId].map((v) => v.trim());
+    const ids = [this.f.tradingAccountId, this.f.tradeSignalId, this.f.strategyId].map((v) =>
+      v.trim(),
+    );
     if (ids.some((v) => v && positiveId(v) === null)) {
       this.problem.set('Account, signal and strategy ids are positive whole numbers.');
       return false;
@@ -447,7 +608,9 @@ export class MiDetectorErrorsPageComponent implements OnInit {
       })
       .subscribe({
         next: (r) => {
-          this.state.set(envelopeState(r, 'The engine refused the judgements.', (d) => !d?.data?.length));
+          this.state.set(
+            envelopeState(r, 'The engine refused the judgements.', (d) => !d?.data?.length),
+          );
         },
         error: (e) => this.state.set(failureState(e, 'Could not load the judgements.')),
       });

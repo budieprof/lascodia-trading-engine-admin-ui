@@ -56,7 +56,12 @@ const PAGE = 50;
         (retry)="load()"
       />
       @if (rows().length) {
-        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Refused at proposal table">
+        <div
+          class="rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Refused at proposal table"
+        >
           <table class="rk-table">
             <caption class="sr-only">
               Proposals refused by their source comparison, newest first · times in UTC
@@ -112,7 +117,12 @@ const PAGE = 50;
         </div>
         @if (pages() > 1) {
           <div class="pager" style="padding: 6px 14px">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span class="small">

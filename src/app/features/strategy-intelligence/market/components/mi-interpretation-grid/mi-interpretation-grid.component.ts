@@ -46,9 +46,16 @@ interface Column {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RkChipComponent, MiRegimeChipComponent],
   template: `
-    <div class="rk-table-wrap" tabindex="0" role="region" aria-label="The original and later views table">
+    <div
+      class="rk-table-wrap"
+      tabindex="0"
+      role="region"
+      aria-label="The original and later views table"
+    >
       <table class="rk-table cmp" data-testid="mi-views">
-        <caption class="sr-only">One column per view; the first is the record as it was used</caption>
+        <caption class="sr-only"
+          >One column per view; the first is the record as it was used</caption
+        >
         <thead>
           <tr>
             <th scope="col">Attribute</th>
@@ -128,7 +135,10 @@ interface Column {
           <summary>{{ c.head }} — realised conditions</summary>
           <dl>
             @for (h of c.hindsight; track h.label) {
-              <div><dt>{{ h.label }}</dt><dd>{{ h.value }}</dd></div>
+              <div
+                ><dt>{{ h.label }}</dt
+                ><dd>{{ h.value }}</dd></div
+              >
             }
           </dl>
         </details>
@@ -145,19 +155,74 @@ interface Column {
   `,
   styles: [
     `
-      .rk-table-wrap { overflow-x: auto; }
-      .cmp th[scope='col'] { white-space: normal; min-width: 130px; }
-      .dis { background: color-mix(in srgb, var(--rk-tone-info, #257de0) 9%, transparent); }
-      .lock { display: block; font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-secondary); }
-      .mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; overflow-wrap: anywhere; }
-      .note { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 320px; }
-      .hs, .methods details { font-size: 12.5px; margin-top: 6px; }
-      .hs dl { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 0; }
-      .hs dt { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
-      .hs dd { margin: 0; font-variant-numeric: tabular-nums; }
-      .methods { display: flex; flex-wrap: wrap; gap: 0 16px; }
-      .methods p { margin: 4px 0; color: var(--text-secondary); max-width: 60ch; }
-      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .rk-table-wrap {
+        overflow-x: auto;
+      }
+      .cmp th[scope='col'] {
+        white-space: normal;
+        min-width: 130px;
+      }
+      .dis {
+        background: color-mix(in srgb, var(--rk-tone-info, #257de0) 9%, transparent);
+      }
+      .lock {
+        display: block;
+        font-size: 10px;
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--text-secondary);
+      }
+      .mono {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 11.5px;
+        overflow-wrap: anywhere;
+      }
+      .note {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-width: 320px;
+      }
+      .hs,
+      .methods details {
+        font-size: 12.5px;
+        margin-top: 6px;
+      }
+      .hs dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 18px;
+        margin: 6px 0 0;
+      }
+      .hs dt {
+        font-size: 10.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+      }
+      .hs dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .methods {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 16px;
+      }
+      .methods p {
+        margin: 4px 0;
+        color: var(--text-secondary);
+        max-width: 60ch;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
     `,
   ],
 })

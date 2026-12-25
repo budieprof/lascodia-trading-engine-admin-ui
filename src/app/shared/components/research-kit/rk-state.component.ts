@@ -67,7 +67,12 @@ const GLYPH: Record<RkStatus, string> = {
   template: `
     @if (resolved(); as s) {
       @if (s === 'loading') {
-        <p class="st st--loading" role="status" aria-live="polite" [attr.data-testid]="resolvedTestId()">
+        <p
+          class="st st--loading"
+          role="status"
+          aria-live="polite"
+          [attr.data-testid]="resolvedTestId()"
+        >
           <span class="spin" aria-hidden="true"></span>{{ title() ?? head[s] }}
         </p>
       } @else {
@@ -85,8 +90,9 @@ const GLYPH: Record<RkStatus, string> = {
             }
             @if (permission() && (s === 'noPermission' || s === 'forbidden')) {
               <span class="perm">
-                Needs the permission <code>{{ permission() }}</code
-                >{{ why() ? ' — ' + why() : '' }}. Ask an organisation administrator to grant it.
+                Needs the permission <code>{{ permission() }}</code>{{
+                  why() ? ' — ' + why() : ''
+                }}. Ask an organisation administrator to grant it.
               </span>
             } @else if (why()) {
               <span class="why">{{ why() }}</span>

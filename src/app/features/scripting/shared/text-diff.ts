@@ -115,8 +115,10 @@ function myers(a: Int32Array, b: Int32Array, maxEdits: number): LineEdit[] | nul
   const n = a.length;
   const m = b.length;
   if (n === 0 && m === 0) return [];
-  if (n === 0) return Array.from({ length: m }, (_, j) => ({ kind: 'insert' as const, a: -1, b: j }));
-  if (m === 0) return Array.from({ length: n }, (_, i) => ({ kind: 'delete' as const, a: i, b: -1 }));
+  if (n === 0)
+    return Array.from({ length: m }, (_, j) => ({ kind: 'insert' as const, a: -1, b: j }));
+  if (m === 0)
+    return Array.from({ length: n }, (_, i) => ({ kind: 'delete' as const, a: i, b: -1 }));
 
   const limit = Math.min(n + m, maxEdits);
   const offset = limit + 1;
@@ -343,7 +345,8 @@ export function diffInputValues(
     const inA = Object.prototype.hasOwnProperty.call(a, id);
     if (inB && !inA) changes.push({ id, kind: 'removed', before: b[id] });
     else if (!inB && inA) changes.push({ id, kind: 'added', after: a[id] });
-    else if (!sameValue(b[id], a[id])) changes.push({ id, kind: 'changed', before: b[id], after: a[id] });
+    else if (!sameValue(b[id], a[id]))
+      changes.push({ id, kind: 'changed', before: b[id], after: a[id] });
   }
   return changes;
 }

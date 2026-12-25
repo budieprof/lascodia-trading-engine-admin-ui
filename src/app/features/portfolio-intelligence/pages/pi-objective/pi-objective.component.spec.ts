@@ -43,9 +43,12 @@ describe('PiObjectivePageComponent (FR-P01 objective, history, rule set)', () =>
   });
 
   it('amount limits carry the account currency; scope strategies are links; failure behaviours are words', async () => {
-    const { piAccountContext, PiAccountContext } = await import('../../services/pi-account-context');
+    const { piAccountContext, PiAccountContext } =
+      await import('../../services/pi-account-context');
     s = setupPi(PiObjectivePageComponent, {
-      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Exness Real9', 'USD') }],
+      providers: [
+        { provide: PiAccountContext, useValue: piAccountContext(7, 'Exness Real9', 'USD') },
+      ],
     });
     const base = piObjective();
     flushAll({
@@ -63,9 +66,12 @@ describe('PiObjectivePageComponent (FR-P01 objective, history, rule set)', () =>
   });
 
   it("money carries the objective's / rule set's own currency (contract §7) over the account context's", async () => {
-    const { piAccountContext, PiAccountContext } = await import('../../services/pi-account-context');
+    const { piAccountContext, PiAccountContext } =
+      await import('../../services/pi-account-context');
     s = setupPi(PiObjectivePageComponent, {
-      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Exness Real9', 'USD') }],
+      providers: [
+        { provide: PiAccountContext, useValue: piAccountContext(7, 'Exness Real9', 'USD') },
+      ],
     });
     s.http.expectOne(OBJ).flush(ok(piObjective({ currency: 'EUR' })));
     s.http.expectOne(HIST).flush(ok([piObjective({ currency: 'EUR' })]));

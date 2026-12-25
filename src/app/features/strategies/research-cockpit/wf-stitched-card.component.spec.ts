@@ -34,14 +34,12 @@ describe('WfStitchedCardComponent (U12 / C10)', () => {
     fixture.componentRef.setInput('strategyId', 9);
     fixture.componentRef.setInput('currentHash', 'b'.repeat(64));
     fixture.detectChanges();
-    http
-      .expectOne(`${BASE}/walk-forward/list`)
-      .flush({
-        data: { pager: {}, data: runs },
-        status: true,
-        message: 'Successful',
-        responseCode: '00',
-      });
+    http.expectOne(`${BASE}/walk-forward/list`).flush({
+      data: { pager: {}, data: runs },
+      status: true,
+      message: 'Successful',
+      responseCode: '00',
+    });
     await settle();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;

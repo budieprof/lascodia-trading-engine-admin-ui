@@ -182,7 +182,8 @@ export function describeAlert(alert: ChartAlertDto, precision: number): string {
   const freq =
     FREQUENCIES.find((f) => f.id === alert.frequency)?.label.toLowerCase() ?? alert.frequency;
   // UF04: a derivatives alert says its metric, comparator, value with its unit and window.
-  if (isMetricKind(alert.kind) && alert.metric) return `${describeMetric(alert.kind, alert.metric)} · ${freq}`;
+  if (isMetricKind(alert.kind) && alert.metric)
+    return `${describeMetric(alert.kind, alert.metric)} · ${freq}`;
   const what =
     alert.kind === 'Drawing'
       ? `the ${(alert.drawingKind ?? 'drawing').replace(/-/g, ' ')}`

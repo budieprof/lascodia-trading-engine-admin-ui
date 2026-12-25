@@ -157,21 +157,19 @@ export function normalizeLiveStatus(raw: unknown): ScriptLiveStatus | null {
     pendingOrders: rows(o['pendingOrders']),
     equity: isObject(o['equity']) ? camelShallow(o['equity']) : num(o['equity']),
     report: o['report'] ?? null,
-    divergences: rows(o['divergences']).map(
-      (d): ScriptDivergence => ({
-        timeUtc:
-          typeof d['timeUtc'] === 'string' ? (d['timeUtc'] as string) : String(d['timeUtc'] ?? ''),
-        accountId:
-          typeof d['accountId'] === 'number' || typeof d['accountId'] === 'string'
-            ? (d['accountId'] as number | string)
-            : null,
-        kind: typeof d['kind'] === 'string' ? (d['kind'] as string) : String(d['kind'] ?? ''),
-        detail:
-          typeof d['detail'] === 'string'
-            ? (d['detail'] as string)
-            : JSON.stringify(d['detail'] ?? ''),
-      }),
-    ),
+    divergences: rows(o['divergences']).map((d): ScriptDivergence => ({
+      timeUtc:
+        typeof d['timeUtc'] === 'string' ? (d['timeUtc'] as string) : String(d['timeUtc'] ?? ''),
+      accountId:
+        typeof d['accountId'] === 'number' || typeof d['accountId'] === 'string'
+          ? (d['accountId'] as number | string)
+          : null,
+      kind: typeof d['kind'] === 'string' ? (d['kind'] as string) : String(d['kind'] ?? ''),
+      detail:
+        typeof d['detail'] === 'string'
+          ? (d['detail'] as string)
+          : JSON.stringify(d['detail'] ?? ''),
+    })),
     orphanedPositions: rows(o['orphanedPositions']).map(orphanedPosition),
     entryDecisions: rows(o['entryDecisions']).map((r) => ({
       sequence: num(r['sequence']),

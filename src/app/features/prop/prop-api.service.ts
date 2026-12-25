@@ -182,9 +182,11 @@ export class PropApiService {
 
   private accountRows(): Observable<AccountRow[]> {
     return this.api
-      .post<
-        ResponseData<PagedData<TradingAccountDto>>
-      >('/trading-account/list', { currentPage: 1, itemCountPerPage: 500 }, SILENT)
+      .post<ResponseData<PagedData<TradingAccountDto>>>(
+        '/trading-account/list',
+        { currentPage: 1, itemCountPerPage: 500 },
+        SILENT,
+      )
       .pipe(
         map((res) =>
           (res?.data?.data ?? []).map((a) => ({
@@ -207,9 +209,11 @@ export class PropApiService {
   /** The organisation's trading accounts for the enrol form (`accounts.read`). */
   accounts(): Observable<AccountOption[]> {
     return this.api
-      .post<
-        ResponseData<PagedData<TradingAccountDto>>
-      >('/trading-account/list', { currentPage: 1, itemCountPerPage: 500 }, SILENT)
+      .post<ResponseData<PagedData<TradingAccountDto>>>(
+        '/trading-account/list',
+        { currentPage: 1, itemCountPerPage: 500 },
+        SILENT,
+      )
       .pipe(
         map((res) =>
           (res?.data?.data ?? []).map((a) => ({

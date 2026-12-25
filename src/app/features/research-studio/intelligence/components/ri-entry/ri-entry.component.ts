@@ -146,11 +146,7 @@ import type { LinkKind, ResearchLink, ResearchSearchHit } from '../../types/ri.t
           >Open in Research Intelligence →</a
         >
         @if (state().status === 'loading') {
-          <rk-state
-            [panel]="state()"
-            [compact]="true"
-            message="Looking up research…"
-          />
+          <rk-state [panel]="state()" [compact]="true" message="Looking up research…" />
         } @else {
           <rk-state
             [panel]="state()"

@@ -7,7 +7,8 @@ import { num } from '@shared/components/research-kit';
 
 import type { PortfolioListTotals } from '../types/pi.types';
 
-export type TotalsMap = 'byStatus' | 'byKind' | 'byDisposition' | 'byFailureKind' | 'byCurrency' | 'flags';
+export type TotalsMap =
+  'byStatus' | 'byKind' | 'byDisposition' | 'byFailureKind' | 'byCurrency' | 'flags';
 
 /** The list's total (`totals.total`), or null when the engine sent no totals. */
 export function totalOf(t: PortfolioListTotals | null | undefined): number | null {
@@ -36,7 +37,9 @@ export function totalIn(
 /** "of 42 in the filtered list" — the caption of a figure counted by the engine; "totals not sent" when it sent none. */
 export function filteredCaption(t: PortfolioListTotals | null | undefined): string {
   const total = totalOf(t);
-  return total === null ? 'totals not sent by this engine' : `of ${num(total)} in the filtered list`;
+  return total === null
+    ? 'totals not sent by this engine'
+    : `of ${num(total)} in the filtered list`;
 }
 
 /** The entries of a totals map, largest first (for a by-kind / by-currency breakdown); [] when not sent. */

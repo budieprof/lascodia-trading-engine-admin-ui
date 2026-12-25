@@ -70,10 +70,7 @@ const PAGE_SIZE = 50;
     SdPagerComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       .pad {
@@ -93,7 +90,10 @@ const PAGE_SIZE = 50;
       <ng-container rkActions>
         <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         @if (canManage) {
-          <a class="btn btn-sm btn-primary" [routerLink]="[area, 'rehabilitations', 'propose']" data-testid="sd-h-propose"
+          <a
+            class="btn btn-sm btn-primary"
+            [routerLink]="[area, 'rehabilitations', 'propose']"
+            data-testid="sd-h-propose"
             >Propose a rehabilitation…</a
           >
         } @else {
@@ -112,19 +112,43 @@ const PAGE_SIZE = 50;
         (changed)="asOfNow()"
       />
 
-      <rk-section title="Rehabilitations" [count]="total()" countNoun="rehabilitations" hint="Newest first. Times in UTC." [flush]="true">
+      <rk-section
+        title="Rehabilitations"
+        [count]="total()"
+        countNoun="rehabilitations"
+        hint="Newest first. Times in UTC."
+        [flush]="true"
+      >
         <form class="sd-toolbar pad" (ngSubmit)="apply()" aria-label="Filter rehabilitations">
           <label>
             Retired strategy id
-            <input class="input narrow" name="sid" inputmode="numeric" [(ngModel)]="strategy" data-testid="sd-h-strategy" />
+            <input
+              class="input narrow"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="strategy"
+              data-testid="sd-h-strategy"
+            />
           </label>
           <label>
             Retirement review id
-            <input class="input narrow" name="rid" inputmode="numeric" [(ngModel)]="retirement" data-testid="sd-h-retirement" />
+            <input
+              class="input narrow"
+              name="rid"
+              inputmode="numeric"
+              [(ngModel)]="retirement"
+              data-testid="sd-h-retirement"
+            />
           </label>
           <label>
             New draft (candidate) id
-            <input class="input narrow" name="cid" inputmode="numeric" [(ngModel)]="candidate" data-testid="sd-h-candidate" />
+            <input
+              class="input narrow"
+              name="cid"
+              inputmode="numeric"
+              [(ngModel)]="candidate"
+              data-testid="sd-h-candidate"
+            />
           </label>
           <label>
             State
@@ -137,7 +161,13 @@ const PAGE_SIZE = 50;
           </label>
           <label>
             As of (UTC)
-            <input class="input" type="datetime-local" name="asof" [(ngModel)]="asOf" data-testid="sd-h-asof" />
+            <input
+              class="input"
+              type="datetime-local"
+              name="asof"
+              [(ngModel)]="asOf"
+              data-testid="sd-h-asof"
+            />
           </label>
           <button type="submit" class="btn btn-sm">Apply</button>
           @if (problem()) {
@@ -180,22 +210,32 @@ const PAGE_SIZE = 50;
                 @for (x of rows(); track x.id) {
                   <tr [attr.data-testid]="'sd-h-row-' + x.id">
                     <th scope="row">
-                      <a [routerLink]="[area, 'rehabilitations', x.id]" [attr.data-testid]="'sd-h-link-' + x.id">#{{ x.id }}</a>
+                      <a
+                        [routerLink]="[area, 'rehabilitations', x.id]"
+                        [attr.data-testid]="'sd-h-link-' + x.id"
+                        >#{{ x.id }}</a
+                      >
                     </th>
                     <td>
-                      <a [routerLink]="[area, 'retirements', x.retirementRecordId]" [queryParams]="asOfQuery()"
+                      <a
+                        [routerLink]="[area, 'retirements', x.retirementRecordId]"
+                        [queryParams]="asOfQuery()"
                         >review #{{ x.retirementRecordId }}</a
                       >
                     </td>
                     <td>
-                      <a [routerLink]="[area, 'strategies', x.retiredStrategyId]" [queryParams]="asOfQuery()"
+                      <a
+                        [routerLink]="[area, 'strategies', x.retiredStrategyId]"
+                        [queryParams]="asOfQuery()"
                         >{{ retiredOf(x) }}</a
                       >
                     </td>
                     <td>
                       <rk-chip [state]="rehab(x.state)" size="sm" />
                       @if (x.stateReason) {
-                        <span class="sd-sub sd-clamp" [attr.title]="x.stateReason">{{ x.stateReason }}</span>
+                        <span class="sd-sub sd-clamp" [attr.title]="x.stateReason">{{
+                          x.stateReason
+                        }}</span>
                       }
                     </td>
                     <td>
@@ -209,8 +249,13 @@ const PAGE_SIZE = 50;
                     </td>
                     <td>
                       @if (x.candidateStrategyId) {
-                        <a [routerLink]="['/strategies', x.candidateStrategyId]">{{ candidateOf(x) }}</a>
-                        <a class="sd-sub" [routerLink]="[area, 'strategies', x.candidateStrategyId]" [queryParams]="asOfQuery()"
+                        <a [routerLink]="['/strategies', x.candidateStrategyId]">{{
+                          candidateOf(x)
+                        }}</a>
+                        <a
+                          class="sd-sub"
+                          [routerLink]="[area, 'strategies', x.candidateStrategyId]"
+                          [queryParams]="asOfQuery()"
                           >its dossier</a
                         >
                       } @else {
@@ -226,7 +271,11 @@ const PAGE_SIZE = 50;
                     </td>
                     <td class="num">{{ trials(x) }}</td>
                     <td class="num">{{ stamp(x.createdAtUtc) }}</td>
-                    <td><span class="sd-clamp" [attr.title]="x.premise">{{ cut(x.premise, 160) }}</span></td>
+                    <td
+                      ><span class="sd-clamp" [attr.title]="x.premise">{{
+                        cut(x.premise, 160)
+                      }}</span></td
+                    >
                   </tr>
                 }
               </tbody>
@@ -313,14 +362,26 @@ export class SdRehabilitationsPageComponent implements OnInit {
     return f.length ? `Failed: ${f.map((e) => e.id).join(', ')}` : null;
   }
   trials(x: StrategyRehabilitation): string {
-    return x.inheritedTrialCount === null || x.inheritedTrialCount === undefined ? 'unknown' : num(x.inheritedTrialCount);
+    return x.inheritedTrialCount === null || x.inheritedTrialCount === undefined
+      ? 'unknown'
+      : num(x.inheritedTrialCount);
   }
 
   retiredOf(x: StrategyRehabilitation): string {
-    return strategyLabel(x.retiredStrategyId, x.retiredStrategyName, x.retiredStrategySymbol, x.retiredStrategyNameState);
+    return strategyLabel(
+      x.retiredStrategyId,
+      x.retiredStrategyName,
+      x.retiredStrategySymbol,
+      x.retiredStrategyNameState,
+    );
   }
   candidateOf(x: StrategyRehabilitation): string {
-    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
+    return strategyLabel(
+      x.candidateStrategyId,
+      x.candidateStrategyName,
+      x.candidateStrategySymbol,
+      x.candidateStrategyNameState,
+    );
   }
 
   apply(): void {
@@ -380,7 +441,11 @@ export class SdRehabilitationsPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
-          const next = envelopeState(r, 'The engine refused the rehabilitations.', (d) => !d?.data?.length);
+          const next = envelopeState(
+            r,
+            'The engine refused the rehabilitations.',
+            (d) => !d?.data?.length,
+          );
           if (keep && next.status !== 'ready' && next.status !== 'empty') {
             this.stale.set(next.message ?? 'no answer.');
             return;
@@ -392,7 +457,10 @@ export class SdRehabilitationsPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const next = failureState<PagedData<StrategyRehabilitation>>(e, 'Could not load the rehabilitations.');
+          const next = failureState<PagedData<StrategyRehabilitation>>(
+            e,
+            'Could not load the rehabilitations.',
+          );
           if (keep) {
             this.stale.set(next.message ?? 'no answer.');
             return;

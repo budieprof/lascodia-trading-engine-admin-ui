@@ -20,9 +20,7 @@ describe('PiCommissionsPageComponent', () => {
   function accounts(t: PiSetup<PiCommissionsPageComponent>, list: unknown[] | null) {
     for (const r of t.http.match(ACCOUNTS))
       r.flush(
-        list
-          ? ok(paged(list))
-          : { status: false, data: null, message: 'no', responseCode: '-403' },
+        list ? ok(paged(list)) : { status: false, data: null, message: 'no', responseCode: '-403' },
       );
   }
 
@@ -36,8 +34,20 @@ describe('PiCommissionsPageComponent', () => {
         paged(
           [
             piCommissionListRow(),
-            piCommissionListRow({ id: 502, status: 'AnsweredFromMemory', returnComparisonId: null, returnVerdict: null, replayCount: 0 }),
-            piCommissionListRow({ id: 503, status: 'RefusedLoop', returnComparisonId: null, returnVerdict: null, replayCount: 0 }),
+            piCommissionListRow({
+              id: 502,
+              status: 'AnsweredFromMemory',
+              returnComparisonId: null,
+              returnVerdict: null,
+              replayCount: 0,
+            }),
+            piCommissionListRow({
+              id: 503,
+              status: 'RefusedLoop',
+              returnComparisonId: null,
+              returnVerdict: null,
+              replayCount: 0,
+            }),
           ],
           43,
         ),
@@ -61,27 +71,29 @@ describe('PiCommissionsPageComponent', () => {
   it("the KPIs are the engine's totals over the filtered list (contract §12), never the page", async () => {
     s = setupPi(PiCommissionsPageComponent);
     accounts(s, null);
-    s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/commissions/list`)).flush(
-      ok(
-        listPage(
-          [piCommissionListRow()],
-          {
-            byStatus: {
-              Commissioned: 4,
-              Returning: 1,
-              AnsweredFromMemory: 6,
-              RefusedDuplicate: 2,
-              RefusedLoop: 1,
-              Settled: 20,
-              Stopped: 3,
-              Declined: 1,
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/commissions/list`))
+      .flush(
+        ok(
+          listPage(
+            [piCommissionListRow()],
+            {
+              byStatus: {
+                Commissioned: 4,
+                Returning: 1,
+                AnsweredFromMemory: 6,
+                RefusedDuplicate: 2,
+                RefusedLoop: 1,
+                Settled: 20,
+                Stopped: 3,
+                Declined: 1,
+              },
+              byKind: { LittleCapital: 25, DuplicatedExposure: 13 },
             },
-            byKind: { LittleCapital: 25, DuplicatedExposure: 13 },
-          },
-          38,
+            38,
+          ),
         ),
-      ),
-    );
+      );
     await s.render();
     expect(s.q('pi-cms-kpi-total')!.textContent).toContain('38');
     expect(s.q('pi-cms-kpi-open')!.textContent).toContain('5');

@@ -103,7 +103,10 @@ describe('text tool', () => {
   });
   it('paints every wrapped line', () => {
     const ctx = mockCtx();
-    BEHAVIORS.text!.paint({ ...ctxFor(drawing('text', 'one two three', { wordWrap: true, wordWrapWidth: 70 }), ctx), selected: false });
+    BEHAVIORS.text!.paint({
+      ...ctxFor(drawing('text', 'one two three', { wordWrap: true, wordWrapWidth: 70 }), ctx),
+      selected: false,
+    });
     expect((ctx as unknown as { calls: string[] }).calls).toEqual(['one two', 'three']);
   });
 });
@@ -155,7 +158,14 @@ describe('table', () => {
     ]);
   });
   it('lays out columns by widest cell and finds cells', () => {
-    const d = drawing('table', '', { rows: 2, cols: 2, cells: [['Head', 'B'], ['longer cell', 'x']] });
+    const d = drawing('table', '', {
+      rows: 2,
+      cols: 2,
+      cells: [
+        ['Head', 'B'],
+        ['longer cell', 'x'],
+      ],
+    });
     const t = layoutTable(ctxFor(d));
     expect(t.colX[0]).toBe(100);
     expect(t.colW[0]).toBe(110 + 16);

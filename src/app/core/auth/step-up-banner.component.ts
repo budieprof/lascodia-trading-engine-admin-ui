@@ -24,10 +24,20 @@ import { StepUpService } from './step-up.service';
           Finish what you started: <code>{{ p.label }}</code>?
         </span>
         <span class="actions">
-          <button type="button" class="btn ghost" (click)="stepUp.discard()" [disabled]="stepUp.busy()">
+          <button
+            type="button"
+            class="btn ghost"
+            (click)="stepUp.discard()"
+            [disabled]="stepUp.busy()"
+          >
             Discard
           </button>
-          <button type="button" class="btn primary" (click)="stepUp.retry()" [disabled]="stepUp.busy()">
+          <button
+            type="button"
+            class="btn primary"
+            (click)="stepUp.retry()"
+            [disabled]="stepUp.busy()"
+          >
             {{ stepUp.busy() ? 'Finishing…' : 'Finish now' }}
           </button>
         </span>
@@ -112,7 +122,9 @@ export class StepUpBannerComponent {
   /** A step-up that failed still lands on a signed-in page, carrying `signin_error`. */
   private reportSignInError(): void {
     if (typeof location === 'undefined' || !location.search.includes(SIGNIN_ERROR_PARAM)) return;
-    const { url, error } = splitSignInError(`${location.pathname}${location.search}${location.hash}`);
+    const { url, error } = splitSignInError(
+      `${location.pathname}${location.search}${location.hash}`,
+    );
     if (!error) return;
     this.notify.error(signInErrorMessage(error) ?? 'Sign-in did not complete.');
     // Drop the param once the current navigation has settled, so a reload does not repeat it.

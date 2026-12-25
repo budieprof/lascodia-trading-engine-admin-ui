@@ -132,7 +132,10 @@ export interface ChartWorkspaceState {
    * Layout memory per symbol (CC-I11): `on` — a symbol switched to opens on the timeframe and zoom it was left on;
    * `symbols` — what each was left on (`workspace/symbol-memory.ts`). Absent: off.
    */
-  symbolMemory?: { on?: boolean; symbols?: Record<string, { resolution: string; view?: ChartViewState }> };
+  symbolMemory?: {
+    on?: boolean;
+    symbols?: Record<string, { resolution: string; view?: ChartViewState }>;
+  };
   timezone?: string;
   /** How the price-based styles are built (CC-I10); absent: ATR × 1, no wicks, 3 lines. */
   priceBased?: {
@@ -313,13 +316,18 @@ function migrateSplit(s: ChartWorkspaceState): ChartWorkspaceState {
   return {
     ...rest,
     v: 2,
-    ...(split ? { split: { ...(split.layout !== undefined ? { layout: split.layout } : {}) } } : {}),
+    ...(split
+      ? { split: { ...(split.layout !== undefined ? { layout: split.layout } : {}) } }
+      : {}),
     ...(charts.length ? { charts } : {}),
   };
 }
 
 /** Keep the v2 mirrors in place. The old fitTradeLines key was a default, never a choice. */
-export function migrateWorkspaceState(s: ChartWorkspaceState, readability = false): ChartWorkspaceState {
+export function migrateWorkspaceState(
+  s: ChartWorkspaceState,
+  readability = false,
+): ChartWorkspaceState {
   const state = s.v === 1 ? migrateSplit(s) : s;
   if (!readability || state.v >= DISPLAY_WORKSPACE_VERSION) return state;
   return {
@@ -345,12 +353,24 @@ function record(x: unknown): x is Record<string, unknown> {
  */
 function carryFields(saved: unknown, previous: unknown, next: unknown, field: string): unknown {
   if (Array.isArray(saved) && Array.isArray(next)) {
-    const key = field === 'scripts' ? 'key' : field === 'indicators' ? 'uid' : field === 'compare' ? 'id' : null;
+    const key =
+      field === 'scripts'
+        ? 'key'
+        : field === 'indicators'
+          ? 'uid'
+          : field === 'compare'
+            ? 'id'
+            : null;
     if (!key && field !== 'charts') return next;
     const byId = (rows: unknown[], item: unknown, index: number) =>
       key && record(item) ? rows.find((row) => record(row) && row[key] === item[key]) : rows[index];
     return next.map((item, i) =>
-      carryFields(byId(saved, item, i), Array.isArray(previous) ? byId(previous, item, i) : undefined, item, ''),
+      carryFields(
+        byId(saved, item, i),
+        Array.isArray(previous) ? byId(previous, item, i) : undefined,
+        item,
+        '',
+      ),
     );
   }
   if (!record(saved) || !record(next)) return next;

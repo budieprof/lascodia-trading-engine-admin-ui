@@ -24,7 +24,6 @@ import {
 } from '../../model/dossier-logic';
 import type { StrategyRetirement } from '../../types/dossier.types';
 
-
 /**
  * The body of one retirement review (FR-X15/X16), in the order the contract acts: the MANDATORY response first (the
  * lifecycle's own protection, with what was done and when — until it is in effect the review is awaiting and nothing
@@ -39,10 +38,7 @@ import type { StrategyRetirement } from '../../types/dossier.types';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RkChipComponent, RkSectionComponent],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       :host {
@@ -102,7 +98,12 @@ import type { StrategyRetirement } from '../../types/dossier.types';
             The lifecycle's own protection acts first; SX-4 never pauses, resumes or retires.
           </p>
           @if (detail().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="What the lifecycle did table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="What the lifecycle did table"
+            >
               <table class="rk-table">
                 <caption>What the lifecycle did, and when</caption>
                 <tbody>
@@ -125,8 +126,8 @@ import type { StrategyRetirement } from '../../types/dossier.types';
         </div>
         @if (awaiting()) {
           <p class="notice notice--warn" role="note">
-            Not diagnosed yet: a review is diagnosed only once its protection is in effect (or it was
-            not known at the chosen instant).
+            Not diagnosed yet: a review is diagnosed only once its protection is in effect (or it
+            was not known at the chosen instant).
           </p>
         }
       </rk-section>
@@ -153,9 +154,16 @@ import type { StrategyRetirement } from '../../types/dossier.types';
             }
           </div>
           @if (checks().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="'Checks of review ' + r.id">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              [attr.aria-label]="'Checks of review ' + r.id"
+            >
               <table class="rk-table" [attr.data-testid]="'sd-ret-checks-' + r.id">
-                <caption class="sr-only">The diagnosis checks, numbered in the order the contract runs them</caption>
+                <caption class="sr-only"
+                  >The diagnosis checks, numbered in the order the contract runs them</caption
+                >
                 <thead>
                   <tr>
                     <th scope="col">Check (contract order)</th>
@@ -169,7 +177,8 @@ import type { StrategyRetirement } from '../../types/dossier.types';
                     <tr>
                       <th scope="row">
                         <span class="sd-n" aria-hidden="true">{{ i + 1 }}</span>
-                        <span class="q">{{ c.question }}</span> <span class="cid">({{ c.id }})</span>
+                        <span class="q">{{ c.question }}</span>
+                        <span class="cid">({{ c.id }})</span>
                         @if (c.id === 'regime-detector') {
                           <span class="src">
                             Source: SX-2 market intelligence decline flag —
@@ -183,7 +192,9 @@ import type { StrategyRetirement } from '../../types/dossier.types';
                             } @else if (c.outcome === 'unknown') {
                               <span data-testid="sd-ret-decline-untested"
                                 >untested: no SX-2 decline flag for this window ·
-                                <a [routerLink]="[market, 'declines']" [queryParams]="{ strategyId: r.strategyId }"
+                                <a
+                                  [routerLink]="[market, 'declines']"
+                                  [queryParams]="{ strategyId: r.strategyId }"
                                   >decline flags</a
                                 ></span
                               >
@@ -206,7 +217,10 @@ import type { StrategyRetirement } from '../../types/dossier.types';
                         @if (c.figures.length) {
                           <ul class="sd-figs">
                             @for (f of c.figures; track f.label) {
-                              <li><span class="l">{{ f.label }}</span> <span class="v">{{ f.value }}</span></li>
+                              <li
+                                ><span class="l">{{ f.label }}</span>
+                                <span class="v">{{ f.value }}</span></li
+                              >
                             }
                           </ul>
                         } @else {
@@ -220,13 +234,20 @@ import type { StrategyRetirement } from '../../types/dossier.types';
               </table>
             </div>
           } @else {
-            <p class="sd-empty pad">The checks are recorded with the full review; none were sent here.</p>
+            <p class="sd-empty pad"
+              >The checks are recorded with the full review; none were sent here.</p
+            >
           }
         </rk-section>
       }
 
       @if (claims().length) {
-        <rk-section title="3 · Admission claims" [count]="claims().length" countNoun="claims" [flush]="true">
+        <rk-section
+          title="3 · Admission claims"
+          [count]="claims().length"
+          countNoun="claims"
+          [flush]="true"
+        >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Admission claims table">
             <table class="rk-table" [attr.data-testid]="'sd-ret-claims-' + r.id">
               <caption class="sr-only">Each admission claim and what the review found</caption>
@@ -252,7 +273,11 @@ import type { StrategyRetirement } from '../../types/dossier.types';
       }
 
       @if (r.negativeKnowledge) {
-        <rk-section title="4 · Negative knowledge" tone="info" hint="What this review learned does not hold.">
+        <rk-section
+          title="4 · Negative knowledge"
+          tone="info"
+          hint="What this review learned does not hold."
+        >
           <p class="notice notice--info" role="note" [attr.data-testid]="'sd-ret-negative-' + r.id">
             <span>{{ r.negativeKnowledge }}</span>
           </p>
@@ -268,7 +293,12 @@ import type { StrategyRetirement } from '../../types/dossier.types';
           [flush]="true"
         >
           @if (reopen().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Reopen triggers table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Reopen triggers table"
+            >
               <table class="rk-table" [attr.data-testid]="'sd-ret-reopen-' + r.id">
                 <caption class="sr-only">Reopen triggers of this review</caption>
                 <thead>
@@ -330,7 +360,8 @@ import type { StrategyRetirement } from '../../types/dossier.types';
             <p class="sd-note pad" [attr.data-testid]="'sd-ret-stops-' + r.id">
               Research stops behind this strategy:
               @for (s of stops(); track s) {
-                <a [routerLink]="[stop, s]">#{{ s }}</a>{{ $last ? '' : ', ' }}
+                <a [routerLink]="[stop, s]">#{{ s }}</a
+                >{{ $last ? '' : ', ' }}
               }
             </p>
           }
@@ -340,9 +371,16 @@ import type { StrategyRetirement } from '../../types/dossier.types';
       @if (limits().length || affected().length) {
         <rk-section title="6 · What it affects and what the data cannot say">
           <details [open]="limits().length > 0">
-            <summary>{{ affected().length }} affected · {{ limits().length }} data limit(s)</summary>
+            <summary
+              >{{ affected().length }} affected · {{ limits().length }} data limit(s)</summary
+            >
             @if (affected().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="What it affects table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="What it affects table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">What the review affects</caption>
                   <tbody>
@@ -364,7 +402,9 @@ import type { StrategyRetirement } from '../../types/dossier.types';
             @if (limits().length) {
               <ul class="sd-checklist">
                 @for (l of limits(); track $index) {
-                  <li><span class="g" aria-hidden="true">▲</span><span>{{ l }}</span></li>
+                  <li
+                    ><span class="g" aria-hidden="true">▲</span><span>{{ l }}</span></li
+                  >
                 }
               </ul>
             }
@@ -399,9 +439,10 @@ export class SdRetirementViewComponent {
   readonly claims = computed(() => claimsOf(this.review().claims));
   readonly reopen = computed(() => {
     // The same rows `reopenOf` reads (objects only), so the raw trigger lines up with its row.
-    const raw = (Array.isArray(this.review().reopenConditions)
-      ? (this.review().reopenConditions as unknown[])
-      : []
+    const raw = (
+      Array.isArray(this.review().reopenConditions)
+        ? (this.review().reopenConditions as unknown[])
+        : []
     ).filter((x) => !!x && typeof x === 'object' && !Array.isArray(x));
     return reopenOf(this.review().reopenConditions).map((t, i) => ({
       ...t,

@@ -36,17 +36,26 @@ function render(...perms: string[]) {
   const f = TestBed.createComponent(HostComponent);
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
-  return { f, el, link: () => el.querySelector('[data-testid="rs-entry-link"]') as HTMLAnchorElement | null };
+  return {
+    f,
+    el,
+    link: () => el.querySelector('[data-testid="rs-entry-link"]') as HTMLAnchorElement | null,
+  };
 }
 
 describe('entryContext', () => {
   it('names the market and the record the link carries', () => {
-    expect(entryContext({ source: 'symbolic-features', symbol: 'GBPUSD', timeframe: 'H4', featureId: 12 })).toBe(
-      'for GBPUSD H4, feature 12',
-    );
-    expect(entryContext({ source: 'trial-report', backtestId: 812, strategyId: 4, symbol: 'EURUSD' })).toBe(
-      'for EURUSD, backtest 812',
-    );
+    expect(
+      entryContext({
+        source: 'symbolic-features',
+        symbol: 'GBPUSD',
+        timeframe: 'H4',
+        featureId: 12,
+      }),
+    ).toBe('for GBPUSD H4, feature 12');
+    expect(
+      entryContext({ source: 'trial-report', backtestId: 812, strategyId: 4, symbol: 'EURUSD' }),
+    ).toBe('for EURUSD, backtest 812');
     expect(entryContext({ source: 'pine-strategy', strategyId: 4 })).toBe('strategy 4');
     expect(entryContext({ source: 'ml-models' })).toBe('');
   });

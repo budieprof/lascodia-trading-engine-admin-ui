@@ -12,7 +12,9 @@ export function dockPageState<R extends DockScriptRun>(
   scriptRuns: Signal<readonly R[]>,
   init: { editorOpen?: boolean; dockPreference?: 'editor' | 'tester'; testerOpen?: boolean } = {},
 ) {
-  const strategyRun = computed(() => scriptRuns().find((r) => r.result.kind === 'strategy') ?? null);
+  const strategyRun = computed(
+    () => scriptRuns().find((r) => r.result.kind === 'strategy') ?? null,
+  );
   const dock = new ChartDockState<R>({ scriptRuns, strategyRun });
   if (init.editorOpen !== undefined) dock.editorOpen.set(init.editorOpen);
   if (init.dockPreference !== undefined) dock.dockPreference.set(init.dockPreference);

@@ -2,7 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 
 import { RkChipComponent, utcStamp } from '@shared/components/research-kit';
 
-import { EI_UNITS, unitLabel, venueWord, type EiUnit, type EiVenue } from '../../model/execution-view';
+import {
+  EI_UNITS,
+  unitLabel,
+  venueWord,
+  type EiUnit,
+  type EiVenue,
+} from '../../model/execution-view';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
 
 export interface EiOption {
@@ -120,8 +126,17 @@ export class EiVenueControlComponent {
   imports: [RkChipComponent],
   styles: [
     `
-      :host { display: block; }
-      p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+      :host {
+        display: block;
+      }
+      p {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 12px;
+      }
     `,
   ],
   template: `

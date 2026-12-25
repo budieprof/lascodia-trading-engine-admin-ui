@@ -25,7 +25,12 @@ function phase(base: PropPhaseRules, patch: Partial<PropPhaseRules>): PropPhaseR
 
 /** CME futures, one step: 6 % target, 2 % daily loss, 4 % trailing drawdown locking at the start balance, contracts. */
 function futuresOneStep(): PropProgramRules {
-  const futuresWeekend = { startDay: 'Friday' as const, startTime: '16:00', endDay: 'Sunday' as const, endTime: '17:00' };
+  const futuresWeekend = {
+    startDay: 'Friday' as const,
+    startTime: '16:00',
+    endDay: 'Sunday' as const,
+    endTime: '17:00',
+  };
   const evaluation = phase(newPhase('Evaluation'), {
     profitTargetPct: 6,
     maxDailyLossPct: 2,
@@ -82,8 +87,18 @@ function cryptoTwoStep(): PropProgramRules {
   };
   return {
     phases: [
-      phase(newPhase('Evaluation'), { ...common, profitTargetPct: 8, minTradingDays: 5, timeLimitDays: 30 }),
-      phase(newPhase('Verification'), { ...common, profitTargetPct: 5, minTradingDays: 5, timeLimitDays: 60 }),
+      phase(newPhase('Evaluation'), {
+        ...common,
+        profitTargetPct: 8,
+        minTradingDays: 5,
+        timeLimitDays: 30,
+      }),
+      phase(newPhase('Verification'), {
+        ...common,
+        profitTargetPct: 5,
+        minTradingDays: 5,
+        timeLimitDays: 60,
+      }),
       phase(newPhase('Funded'), { ...common }),
     ],
     tradingDay: { resetTime: '00:00', timeZone: 'UTC' },
@@ -98,7 +113,8 @@ export const PROP_PRESETS: readonly PropPreset[] = [
     id: 'fx-two-step',
     label: 'FX two-step (lots)',
     unit: 'lots',
-    description: 'Evaluation 10 %, verification 5 %, funded 80/20, New York 17:00 day — the usual FX challenge.',
+    description:
+      'Evaluation 10 %, verification 5 %, funded 80/20, New York 17:00 day — the usual FX challenge.',
     rules: defaultRules,
   },
   {

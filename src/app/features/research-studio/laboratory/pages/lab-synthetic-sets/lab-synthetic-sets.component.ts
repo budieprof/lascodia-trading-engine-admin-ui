@@ -116,9 +116,7 @@ const SPEC_LABELS: Record<string, string> = {
           } @else if (rows().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Synthetic sets table">
               <table class="rk-table" data-testid="lab-set-table">
-                <caption class="sr-only">
-                  Synthetic sets
-                </caption>
+                <caption class="sr-only"> Synthetic sets </caption>
                 <thead>
                   <tr>
                     <th scope="col">Set</th>

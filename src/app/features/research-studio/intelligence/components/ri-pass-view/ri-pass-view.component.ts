@@ -27,7 +27,13 @@ import type { ResearchCriticPass } from '../../types/ri-design.types';
   selector: 'app-ri-pass-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RkChipComponent, RkFactGridComponent, RiDocFactsComponent, RiTranscriptComponent],
+  imports: [
+    RouterLink,
+    RkChipComponent,
+    RkFactGridComponent,
+    RiDocFactsComponent,
+    RiTranscriptComponent,
+  ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
     `
@@ -137,7 +143,8 @@ import type { ResearchCriticPass } from '../../types/ri-design.types';
               <p class="k">What it was shown</p>
               <details [attr.data-testid]="'ri-pass-shown-' + p.id">
                 <summary>
-                  {{ s.shown.length }} item(s) · digest <code [attr.title]="p.shownDigest">{{ sha(p.shownDigest) }}</code>
+                  {{ s.shown.length }} item(s) · digest
+                  <code [attr.title]="p.shownDigest">{{ sha(p.shownDigest) }}</code>
                 </summary>
                 @if (s.shown.length) {
                   <ul class="items">
@@ -207,9 +214,7 @@ import type { ResearchCriticPass } from '../../types/ri-design.types';
               [attr.aria-label]="'Objections of pass ' + p.id"
             >
               <table class="rk-table" [attr.data-testid]="'ri-pass-objections-' + p.id">
-                <caption class="sr-only">
-                  Objections raised by the challenge
-                </caption>
+                <caption class="sr-only"> Objections raised by the challenge </caption>
                 <thead>
                   <tr>
                     <th scope="col">Kind</th>
@@ -254,7 +259,9 @@ import type { ResearchCriticPass } from '../../types/ri-design.types';
                       <td class="rk-wrap">
                         {{ o.cheapestCheck ?? '—' }}
                         @if (o.checkKey) {
-                          <div class="sub"><code>{{ o.checkKey }}</code></div>
+                          <div class="sub"
+                            ><code>{{ o.checkKey }}</code></div
+                          >
                         }
                       </td>
                       <td class="rk-wrap">{{ o.settlingEvidence ?? '—' }}</td>
@@ -306,7 +313,11 @@ export class RiPassViewComponent {
       },
       { label: 'Prompt', value: p.promptVersion, mono: true },
       { label: 'Created', value: utcStamp(p.createdAtUtc) },
-      { label: 'Recorded', value: p.recordedAtUtc ? utcStamp(p.recordedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Recorded',
+        value: p.recordedAtUtc ? utcStamp(p.recordedAtUtc) : null,
+        empty: 'not yet',
+      },
     ];
   });
 

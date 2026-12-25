@@ -19,7 +19,9 @@ describe('PiPoliciesPageComponent', () => {
 
   /** The account picker's read: refused here, so the picker falls back to the id box. */
   function refuseAccounts(): void {
-    s!.http.expectOne(ACCOUNTS).flush({ status: false, responseCode: '-403', message: 'no', data: null });
+    s!.http
+      .expectOne(ACCOUNTS)
+      .flush({ status: false, responseCode: '-403', message: 'no', data: null });
   }
 
   it('lists policies with saved / stale counts; New needs portfolio.manage', async () => {

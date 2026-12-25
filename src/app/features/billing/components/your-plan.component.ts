@@ -162,8 +162,7 @@ type ReturnState = 'confirming' | 'waiting' | 'done' | 'late' | 'cancelled' | nu
               Payment received, but your plan has not updated yet. Refresh this page in a minute.
               @if (salesEmail) {
                 If it still shows the old plan, write to
-                <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a
-                >.
+                <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a>.
               }
             </p>
           }
@@ -231,8 +230,7 @@ type ReturnState = 'confirming' | 'waiting' | 'done' | 'late' | 'cancelled' | nu
               There are no paid plans to choose from yet.
               @if (salesEmail) {
                 To change your plan, write to
-                <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a
-                >.
+                <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a>.
               }
             </p>
           }
@@ -241,8 +239,7 @@ type ReturnState = 'confirming' | 'waiting' | 'done' | 'late' | 'cancelled' | nu
             @if (salesEmail) {
               <p class="small muted">
                 Plan changes are handled by Lascodia — contact
-                <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a
-                >.
+                <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a>.
               </p>
             } @else {
               <p class="small muted">Plan changes are handled by Lascodia.</p>

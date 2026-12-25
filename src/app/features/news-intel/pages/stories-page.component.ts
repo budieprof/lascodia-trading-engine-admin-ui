@@ -81,7 +81,10 @@ interface WeightPoint {
           <app-ni-info
             text="Articles about the same event, grouped — by the classifier's event key, else by lexical similarity within a window. Corroboration counts independent PUBLISHERS, not copies. State is the live reading: Developing → Confirmed (3+ publishers or an official source) → Denied (a denial cancels the rumour from then on, point-in-time) → Resolved."
           />
-          <span class="pill" [class.ok]="storyMode() === 'Enforce'" [class.info]="storyMode() === 'Observe'"
+          <span
+            class="pill"
+            [class.ok]="storyMode() === 'Enforce'"
+            [class.info]="storyMode() === 'Observe'"
             >mode {{ storyMode() }}</span
           >
           <span class="faint xsmall">
@@ -106,8 +109,18 @@ interface WeightPoint {
       <div class="ni-kpis">
         <app-ni-stat label="Stories" [value]="kpi().total" [sub]="'last ' + windowLabel()" />
         <app-ni-stat label="Developing" [value]="kpi().developing" sub="unconfirmed" />
-        <app-ni-stat label="Confirmed" [value]="kpi().confirmed" [sub]="kpi().confirmedShare" tone="ok" />
-        <app-ni-stat label="Denied" [value]="kpi().denied" sub="rumours cancelled" [tone]="kpi().deniedN ? 'warn' : null" />
+        <app-ni-stat
+          label="Confirmed"
+          [value]="kpi().confirmed"
+          [sub]="kpi().confirmedShare"
+          tone="ok"
+        />
+        <app-ni-stat
+          label="Denied"
+          [value]="kpi().denied"
+          sub="rumours cancelled"
+          [tone]="kpi().deniedN ? 'warn' : null"
+        />
         <app-ni-stat label="Resolved" [value]="kpi().resolved" sub="decaying" />
         <app-ni-stat
           label="Multi-source"
@@ -115,20 +128,38 @@ interface WeightPoint {
           sub="3+ publishers"
           info="Stories carried by at least three independent publishers — the confirmation threshold (Story:ConfirmMinPublishers)."
         />
-        <app-ni-stat label="Publishers" [value]="kpi().medianPubs" sub="median per story" [spark]="kpi().pubHist" [sparkLabels]="pubHistLabels" />
+        <app-ni-stat
+          label="Publishers"
+          [value]="kpi().medianPubs"
+          sub="median per story"
+          [spark]="kpi().pubHist"
+          [sparkLabels]="pubHistLabels"
+        />
         <app-ni-stat label="Articles" [value]="kpi().articles" [sub]="kpi().perStory" />
       </div>
 
       <div class="ni-grid-3">
-        <app-ni-panel title="Lifecycle" info="Share of stories in each state. Click a state to filter the table; click it again to clear.">
+        <app-ni-panel
+          title="Lifecycle"
+          info="Share of stories in each state. Click a state to filter the table; click it again to clear."
+        >
           <div class="state-bar" role="img" [attr.aria-label]="stateAria()">
             @for (s of stateMix(); track s.state) {
-              <span [style.flex-grow]="s.count" [class]="'sb ' + s.state" [title]="s.state + ': ' + s.count"></span>
+              <span
+                [style.flex-grow]="s.count"
+                [class]="'sb ' + s.state"
+                [title]="s.state + ': ' + s.count"
+              ></span>
             }
           </div>
           <div class="states">
             @for (s of stateMix(); track s.state) {
-              <button type="button" class="st-row" [class.on]="state() === s.state" (click)="setState(state() === s.state ? '' : s.state)">
+              <button
+                type="button"
+                class="st-row"
+                [class.on]="state() === s.state"
+                (click)="setState(state() === s.state ? '' : s.state)"
+              >
                 <i [class]="s.state"></i>
                 <span>{{ s.state }}</span>
                 <b>{{ s.count }}</b>
@@ -137,14 +168,34 @@ interface WeightPoint {
             }
           </div>
         </app-ni-panel>
-        <app-ni-panel title="Most-covered exposures" info="Exposure keys by number of stories touching them. Click a key to filter the table (server-side).">
+        <app-ni-panel
+          title="Most-covered exposures"
+          info="Exposure keys by number of stories touching them. Click a key to filter the table (server-side)."
+        >
           @if (exposure()) {
-            <button actions type="button" class="btn subtle" (click)="setExposure('')">{{ exposure() }} ✕</button>
+            <button actions type="button" class="btn subtle" (click)="setExposure('')"
+              >{{ exposure() }} ✕</button
+            >
           }
-          <app-ni-hbars [items]="exposureBars()" [limit]="8" [clickable]="true" (pick)="setExposure($event)" emptyText="No stories." style="--lab-w: 86px" />
+          <app-ni-hbars
+            [items]="exposureBars()"
+            [limit]="8"
+            [clickable]="true"
+            (pick)="setExposure($event)"
+            emptyText="No stories."
+            style="--lab-w: 86px"
+          />
         </app-ni-panel>
-        <app-ni-panel title="How stories grow" info="How the newest member of each story joined it: by the classifier's event key, by lexical title similarity, or the story is a single origin article.">
-          <app-ni-hbars [items]="basisBars()" [limit]="6" emptyText="No stories." style="--lab-w: 96px" />
+        <app-ni-panel
+          title="How stories grow"
+          info="How the newest member of each story joined it: by the classifier's event key, by lexical title similarity, or the story is a single origin article."
+        >
+          <app-ni-hbars
+            [items]="basisBars()"
+            [limit]="6"
+            emptyText="No stories."
+            style="--lab-w: 96px"
+          />
         </app-ni-panel>
       </div>
 
@@ -158,22 +209,43 @@ interface WeightPoint {
             [detail]="'Story mode is ' + storyMode() + '. Off stops clustering entirely.'"
           />
         }
-        <app-ni-panel title="Stories" [flush]="true" info="Most-corroborated first. Click a row for its member articles, publishers and weight over time.">
+        <app-ni-panel
+          title="Stories"
+          [flush]="true"
+          info="Most-corroborated first. Click a row for its member articles, publishers and weight over time."
+        >
           <span meta>{{ visible().length }} of {{ list.length }}</span>
           <div actions class="filters">
             <span class="seg" role="group" aria-label="Window">
               @for (h of [24, 48, 168]; track h) {
-                <button type="button" [class.on]="hours() === h" (click)="setHours(h + '')">{{ h === 168 ? '7d' : h + 'h' }}</button>
+                <button type="button" [class.on]="hours() === h" (click)="setHours(h + '')">{{
+                  h === 168 ? '7d' : h + 'h'
+                }}</button>
               }
             </span>
             <select class="sel" aria-label="State" (change)="setState($any($event.target).value)">
               <option value="" [selected]="!state()">All states</option>
               @for (s of states; track s) {
-                <option [value]="s" [selected]="state() === s">{{ s }} ({{ counts()[s] ?? 0 }})</option>
+                <option [value]="s" [selected]="state() === s"
+                  >{{ s }} ({{ counts()[s] ?? 0 }})</option
+                >
               }
             </select>
-            <input class="inp mono xp" placeholder="Exposure: USD" aria-label="Exposure key" [value]="exposure()" (change)="setExposure($any($event.target).value)" />
-            <input class="inp q" type="search" placeholder="Search titles…" aria-label="Search stories" [value]="q()" (input)="q.set($any($event.target).value)" />
+            <input
+              class="inp mono xp"
+              placeholder="Exposure: USD"
+              aria-label="Exposure key"
+              [value]="exposure()"
+              (change)="setExposure($any($event.target).value)"
+            />
+            <input
+              class="inp q"
+              type="search"
+              placeholder="Search titles…"
+              aria-label="Search stories"
+              [value]="q()"
+              (input)="q.set($any($event.target).value)"
+            />
           </div>
           <div class="table-wrap st-wrap">
             <table>
@@ -198,7 +270,9 @@ interface WeightPoint {
                         [class.ok]="s.state === 'Confirmed'"
                         [class.bad]="s.state === 'Denied'"
                         [class.info]="s.state === 'Developing'"
-                        [title]="'since ' + (s.stateChangedAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'"
+                        [title]="
+                          'since ' + (s.stateChangedAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'
+                        "
                         >{{ s.state }}</span
                       >
                     </td>
@@ -214,12 +288,18 @@ interface WeightPoint {
                           <app-ni-key [key]="k" [short]="true" />
                         }
                         @if (exposuresOf(s).length > 2) {
-                          <span class="faint xsmall plus" [title]="exposuresOf(s).join(', ')">+{{ exposuresOf(s).length - 2 }}</span>
+                          <span class="faint xsmall plus" [title]="exposuresOf(s).join(', ')"
+                            >+{{ exposuresOf(s).length - 2 }}</span
+                          >
                         }
                       </div>
                     </td>
                     <td class="pubs-cell" [title]="(s.publishers ?? []).join(', ')">
-                      <app-ni-meter [value]="s.publisherCount / maxPubs()" [label]="s.publisherCount + ''" [tone]="s.publisherCount >= 3 ? 'ok' : null" />
+                      <app-ni-meter
+                        [value]="s.publisherCount / maxPubs()"
+                        [label]="s.publisherCount + ''"
+                        [tone]="s.publisherCount >= 3 ? 'ok' : null"
+                      />
                     </td>
                     <td class="num">{{ s.articleCount }}</td>
                     <td class="faint xsmall">{{ s.lastMatchBasis ?? '—' }}</td>
@@ -236,19 +316,32 @@ interface WeightPoint {
                               <span>origin article #{{ s.firstArticleId }}</span>
                               <span>newest joined by {{ s.lastMatchBasis ?? 'unknown' }}</span>
                               @if (s.deniedAtUtc) {
-                                <span class="neg">denied {{ s.deniedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span>
+                                <span class="neg"
+                                  >denied {{ s.deniedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span
+                                >
                               }
                               @if (s.resolvedAtUtc) {
-                                <span>resolved {{ s.resolvedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span>
+                                <span
+                                  >resolved
+                                  {{ s.resolvedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span
+                                >
                               }
                             </p>
                             <div class="d-head">
                               <h3>Weight over time</h3>
-                              <app-ni-info text="Point-in-time pressure on the story's exposures at 8 instants across its life, summing the weighted contributors that belong to it. Bar = summed |weight|; red = net bearish signed weight. Contributors are the top weighted items per key, so a story too light to make that list reads as zero." />
+                              <app-ni-info
+                                text="Point-in-time pressure on the story's exposures at 8 instants across its life, summing the weighted contributors that belong to it. Bar = summed |weight|; red = net bearish signed weight. Contributors are the top weighted items per key, so a story too light to make that list reads as zero."
+                              />
                             </div>
                             @if (series(); as pts) {
                               @if (maxWeight() > 0) {
-                                <svg class="spark" viewBox="0 0 400 80" preserveAspectRatio="none" role="img" aria-label="Story weight over time">
+                                <svg
+                                  class="spark"
+                                  viewBox="0 0 400 80"
+                                  preserveAspectRatio="none"
+                                  role="img"
+                                  aria-label="Story weight over time"
+                                >
                                   @for (p of pts; track p.at; let i = $index) {
                                     <rect
                                       [attr.x]="(i * 400) / pts.length + 2"
@@ -266,10 +359,15 @@ interface WeightPoint {
                                 <div class="spark-axis">
                                   <span>{{ pts[0].at | date: 'MMM d HH:mm' : 'UTC' }}</span>
                                   <span>peak {{ f(maxWeight()) }}</span>
-                                  <span>{{ pts[pts.length - 1].at | date: 'MMM d HH:mm' : 'UTC' }}</span>
+                                  <span>{{
+                                    pts[pts.length - 1].at | date: 'MMM d HH:mm' : 'UTC'
+                                  }}</span>
                                 </div>
                               } @else {
-                                <p class="empty">Never made the weighted contributors of its exposures — untracked keys or too light to count.</p>
+                                <p class="empty"
+                                  >Never made the weighted contributors of its exposures — untracked
+                                  keys or too light to count.</p
+                                >
                               }
                             } @else {
                               <p class="empty">Reading history…</p>
@@ -292,8 +390,11 @@ interface WeightPoint {
                             <div class="d-head">
                               <h3>Member articles</h3>
                               @if (storyMembers(); as sm) {
-                                <span class="faint xsmall" [title]="(sm.story.publishers ?? []).join(', ')"
-                                  >{{ sm.articles.length }} articles · {{ sm.story.publishers?.length ?? 0 }} publishers</span
+                                <span
+                                  class="faint xsmall"
+                                  [title]="(sm.story.publishers ?? []).join(', ')"
+                                  >{{ sm.articles.length }} articles ·
+                                  {{ sm.story.publishers?.length ?? 0 }} publishers</span
                                 >
                               }
                             </div>
@@ -329,7 +430,13 @@ interface WeightPoint {
                                         </td>
                                         <td class="hl">
                                           @if (m.url) {
-                                            <a [href]="m.url" target="_blank" rel="noopener" [title]="m.title">{{ m.title }}</a>
+                                            <a
+                                              [href]="m.url"
+                                              target="_blank"
+                                              rel="noopener"
+                                              [title]="m.title"
+                                              >{{ m.title }}</a
+                                            >
                                           } @else {
                                             <span [title]="m.title">{{ m.title }}</span>
                                           }
@@ -343,12 +450,32 @@ interface WeightPoint {
                                               class="lab"
                                               [class.bull]="l.direction === 'Bullish'"
                                               [class.bear]="l.direction === 'Bearish'"
-                                              [title]="l.exposureKey + ' · ' + l.category + ' · ' + l.direction + ' · ' + l.novelty + ' · ' + l.certainty"
-                                              ><i [style.background]="kc(l.exposureKey)"></i>{{ short(l.exposureKey) }}<b>{{ l.direction === 'Bullish' ? '▲' : l.direction === 'Bearish' ? '▼' : '●' }}</b
+                                              [title]="
+                                                l.exposureKey +
+                                                ' · ' +
+                                                l.category +
+                                                ' · ' +
+                                                l.direction +
+                                                ' · ' +
+                                                l.novelty +
+                                                ' · ' +
+                                                l.certainty
+                                              "
+                                              ><i [style.background]="kc(l.exposureKey)"></i
+                                              >{{ short(l.exposureKey)
+                                              }}<b>{{
+                                                l.direction === 'Bullish'
+                                                  ? '▲'
+                                                  : l.direction === 'Bearish'
+                                                    ? '▼'
+                                                    : '●'
+                                              }}</b
                                               ><em>{{ l.novelty }}</em></span
                                             >
                                           } @empty {
-                                            <span class="faint xsmall">{{ m.classificationStatus }}</span>
+                                            <span class="faint xsmall">{{
+                                              m.classificationStatus
+                                            }}</span>
                                           }
                                         </td>
                                       </tr>
@@ -361,7 +488,10 @@ interface WeightPoint {
                                 </table>
                               </div>
                             } @else if (storyMembersMissing()) {
-                              <p class="empty">This engine build does not list a story's members — only those still weighted are shown.</p>
+                              <p class="empty"
+                                >This engine build does not list a story's members — only those
+                                still weighted are shown.</p
+                              >
                             } @else {
                               <p class="empty">Loading members…</p>
                             }
@@ -684,10 +814,14 @@ export class NewsStoriesPageComponent {
         Date.parse(b.lastSeenUtc) - Date.parse(a.lastSeenUtc),
     );
     return q
-      ? list.filter((s) => s.title.toLowerCase().includes(q) || (s.eventKey ?? '').toLowerCase().includes(q))
+      ? list.filter(
+          (s) => s.title.toLowerCase().includes(q) || (s.eventKey ?? '').toLowerCase().includes(q),
+        )
       : list;
   });
-  readonly maxPubs = computed(() => Math.max(3, ...(this.stories.value() ?? []).map((s) => s.publisherCount)));
+  readonly maxPubs = computed(() =>
+    Math.max(3, ...(this.stories.value() ?? []).map((s) => s.publisherCount)),
+  );
 
   readonly stateMix = computed(() => {
     const c = this.counts();
@@ -729,7 +863,20 @@ export class NewsStoriesPageComponent {
     const c = this.counts();
     if (!list) {
       const d = '—';
-      return { total: d, developing: d, confirmed: d, confirmedShare: null, denied: d, deniedN: 0, resolved: d, corroborated: d, medianPubs: d, pubHist: null, articles: d, perStory: null };
+      return {
+        total: d,
+        developing: d,
+        confirmed: d,
+        confirmedShare: null,
+        denied: d,
+        deniedN: 0,
+        resolved: d,
+        corroborated: d,
+        medianPubs: d,
+        pubHist: null,
+        articles: d,
+        perStory: null,
+      };
     }
     const pubs = list.map((s) => s.publisherCount).sort((a, b) => a - b);
     const median = pubs.length ? pubs[Math.floor(pubs.length / 2)] : 0;
@@ -740,7 +887,9 @@ export class NewsStoriesPageComponent {
       total: String(list.length),
       developing: String(c['Developing'] ?? 0),
       confirmed: String(c['Confirmed'] ?? 0),
-      confirmedShare: list.length ? `${Math.round(((c['Confirmed'] ?? 0) / list.length) * 100)}% of stories` : null,
+      confirmedShare: list.length
+        ? `${Math.round(((c['Confirmed'] ?? 0) / list.length) * 100)}% of stories`
+        : null,
       denied: String(c['Denied'] ?? 0),
       deniedN: c['Denied'] ?? 0,
       resolved: String(c['Resolved'] ?? 0),

@@ -255,8 +255,8 @@ import type { ComputeAllowance } from '../../types/sd.types';
             <ul class="list" data-testid="sd-brief-space">
               @for (row of allowedRows(); track row.kind) {
                 <li>
-                  <strong>{{ row.label }}</strong
-                  >: {{ row.keys.length ? row.keys.join(', ') : 'any block the catalogue allows' }}
+                  <strong>{{ row.label }}</strong>:
+                  {{ row.keys.length ? row.keys.join(', ') : 'any block the catalogue allows' }}
                 </li>
               } @empty {
                 <li class="muted">No slot restricted beyond the catalogue.</li>

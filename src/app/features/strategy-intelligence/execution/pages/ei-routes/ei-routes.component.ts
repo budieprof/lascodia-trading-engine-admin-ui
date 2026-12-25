@@ -138,7 +138,13 @@ type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
   template: `
     <rk-split-view
       [open]="!!selected() || !!wantedId()"
-      [title]="selected() ? 'Route #' + selected()!.id + ' · ' + selected()!.symbol : wantedId() ? 'Route #' + wantedId() : 'Route'"
+      [title]="
+        selected()
+          ? 'Route #' + selected()!.id + ' · ' + selected()!.symbol
+          : wantedId()
+            ? 'Route #' + wantedId()
+            : 'Route'
+      "
       [eyebrow]="selected() ? 'Route to research · strategy #' + selected()!.strategyId : null"
       testId="ei-rt-detail"
       (closed)="close()"
@@ -152,14 +158,25 @@ type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
         [flush]="true"
       >
         <ng-container rkToolbar>
-          <ei-venue-control label="Venue" [value]="venue" testId="ei-rt-venue" (changed)="setVenue($event)" />
+          <ei-venue-control
+            label="Venue"
+            [value]="venue"
+            testId="ei-rt-venue"
+            (changed)="setVenue($event)"
+          />
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         </ng-container>
         <div class="filter-block">
           <form class="ei-filters" (ngSubmit)="apply()" aria-label="Filter routes">
             <label>
               Strategy id
-              <input class="input id" name="strategy" inputmode="numeric" [(ngModel)]="strategy" data-testid="ei-rt-strategy" />
+              <input
+                class="input id"
+                name="strategy"
+                inputmode="numeric"
+                [(ngModel)]="strategy"
+                data-testid="ei-rt-strategy"
+              />
             </label>
             <button type="submit" class="btn btn-sm">Apply</button>
           </form>
@@ -195,7 +212,9 @@ type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
             (retry)="load()"
           />
           @if (stale()) {
-            <p class="stale" role="status">Could not refresh — showing the last answer. {{ stale() }}</p>
+            <p class="stale" role="status"
+              >Could not refresh — showing the last answer. {{ stale() }}</p
+            >
           }
         </div>
         @if (rows().length) {
@@ -220,34 +239,52 @@ type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
               </thead>
               <tbody>
                 @for (r of rows(); track r.id) {
-                  <tr [attr.data-testid]="'ei-rt-row-' + r.id" [class.rk-row-active]="selected()?.id === r.id">
+                  <tr
+                    [attr.data-testid]="'ei-rt-row-' + r.id"
+                    [class.rk-row-active]="selected()?.id === r.id"
+                  >
                     <td>
-                      <button type="button" class="open-btn" [attr.data-testid]="'ei-rt-open-' + r.id" (click)="open(r)">
+                      <button
+                        type="button"
+                        class="open-btn"
+                        [attr.data-testid]="'ei-rt-open-' + r.id"
+                        (click)="open(r)"
+                      >
                         Route #{{ r.id }}
                       </button>
                     </td>
-                    <td><a class="link" [routerLink]="['/strategies', r.strategyId]">Strategy #{{ r.strategyId }}</a></td>
+                    <td
+                      ><a class="link" [routerLink]="['/strategies', r.strategyId]"
+                        >Strategy #{{ r.strategyId }}</a
+                      ></td
+                    >
                     <td>{{ r.symbol }}</td>
                     <td><rk-chip size="sm" [state]="venue$(r.isPaperAccount)" /></td>
                     <td><rk-chip size="sm" [state]="cls(r.classification)" /></td>
                     <td><rk-chip size="sm" [state]="rstate(r.state)" /></td>
                     <td>
                       @if (r.researchQuestionId) {
-                        <a class="link" [routerLink]="[question, r.researchQuestionId]">Question #{{ r.researchQuestionId }}</a>
+                        <a class="link" [routerLink]="[question, r.researchQuestionId]"
+                          >Question #{{ r.researchQuestionId }}</a
+                        >
                       } @else {
                         <span class="muted">pending</span>
                       }
                     </td>
                     <td>
                       @if (r.investigationId) {
-                        <a class="link" [routerLink]="[investigation, r.investigationId]">Investigation #{{ r.investigationId }}</a>
+                        <a class="link" [routerLink]="[investigation, r.investigationId]"
+                          >Investigation #{{ r.investigationId }}</a
+                        >
                       } @else {
                         <span class="muted">none yet</span>
                       }
                     </td>
                     <td>
                       @if (r.stopRecordId) {
-                        <a class="link" [routerLink]="[stop, r.stopRecordId]">Stop #{{ r.stopRecordId }}</a>
+                        <a class="link" [routerLink]="[stop, r.stopRecordId]"
+                          >Stop #{{ r.stopRecordId }}</a
+                        >
                       }
                       @if (r.stoppedAtUtc) {
                         <span class="sub">{{ stamp(r.stoppedAtUtc) }}</span>
@@ -263,9 +300,13 @@ type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
                       }
                     </td>
                     <td>
-                      <a class="link" [routerLink]="[area, 'divergences', r.firstDivergenceId]">#{{ r.firstDivergenceId }}</a>
+                      <a class="link" [routerLink]="[area, 'divergences', r.firstDivergenceId]"
+                        >#{{ r.firstDivergenceId }}</a
+                      >
                       →
-                      <a class="link" [routerLink]="[area, 'divergences', r.lastDivergenceId]">latest #{{ r.lastDivergenceId }}</a>
+                      <a class="link" [routerLink]="[area, 'divergences', r.lastDivergenceId]"
+                        >latest #{{ r.lastDivergenceId }}</a
+                      >
                     </td>
                     <td>{{ stamp(r.updatedAtUtc) }}</td>
                   </tr>
@@ -274,12 +315,29 @@ type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
             </table>
           </div>
           @if (!canIntel) {
-            <p class="hint st-pad">Question, investigation and stop pages are Research Intelligence pages: they need intel.read.</p>
+            <p class="hint st-pad"
+              >Question, investigation and stop pages are Research Intelligence pages: they need
+              intel.read.</p
+            >
           }
           <div class="pager" role="navigation" aria-label="Pages of routes">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
-            <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} routes visible to you</span>
-            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+              >Previous</button
+            >
+            <span
+              >Page {{ page() }} of {{ pages() }} · {{ num(total()) }} routes visible to you</span
+            >
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+              >Next</button
+            >
           </div>
         }
       </rk-section>
@@ -329,7 +387,10 @@ export class EiRoutesPageComponent implements OnInit {
     const by = this.totals()?.byState ?? null;
     const n = (k: string) => (by && typeof by[k] === 'number' ? ` · ${num(by[k])}` : '');
     const any = by ? ` · ${num(Object.values(by).reduce((a, b) => a + b, 0))}` : '';
-    return [{ value: '', label: 'Any' + any }, ...ROUTE_STATES.map((s) => ({ value: s, label: s + n(s) }))];
+    return [
+      { value: '', label: 'Any' + any },
+      ...ROUTE_STATES.map((s) => ({ value: s, label: s + n(s) })),
+    ];
   });
   strategy = '';
   routeState = '';
@@ -342,7 +403,11 @@ export class EiRoutesPageComponent implements OnInit {
   readonly stale = signal<string | null>(null);
   readonly state = signal<PanelState<RouteList>>(LOADING);
   /** `GET routes/{id}` for a `?id=` that is not on the page shown (another page, filtered out, or hidden: -14). */
-  readonly detail = signal<PanelState<ExecutionRouteDetail>>({ status: 'idle', data: null, message: null });
+  readonly detail = signal<PanelState<ExecutionRouteDetail>>({
+    status: 'idle',
+    data: null,
+    message: null,
+  });
   readonly detailStatus = computed(() => eiStatus(this.detail()));
   readonly totals = computed(() => this.state().data?.totals ?? null);
   readonly classTotals = computed(() =>
@@ -465,7 +530,8 @@ export class EiRoutesPageComponent implements OnInit {
       next: (r) => {
         const next = envelopeState(r, `The engine refused route #${id}.`, (d) => !d?.route);
         this.detail.set(next);
-        if (next.status === 'ready' && next.data && this.wantedId() === id) this.selected.set(next.data.route);
+        if (next.status === 'ready' && next.data && this.wantedId() === id)
+          this.selected.set(next.data.route);
       },
       error: (e) => this.detail.set(failureState(e, `Could not load route #${id}.`)),
     });
@@ -506,25 +572,27 @@ export class EiRoutesPageComponent implements OnInit {
         itemCountPerPage: this.size,
       })
       .subscribe({
-        next: (r) => this.settle(prev, envelopeState(r, 'The engine refused the routes.', (d) => !d?.data?.length), quiet),
+        next: (r) =>
+          this.settle(
+            prev,
+            envelopeState(r, 'The engine refused the routes.', (d) => !d?.data?.length),
+            quiet,
+          ),
         error: (e) => this.settle(prev, failureState(e, 'Could not load the routes.'), quiet),
       });
   }
 
-  private settle(
-    prev: PanelState<RouteList>,
-    next: PanelState<RouteList>,
-    quiet: boolean,
-  ): void {
+  private settle(prev: PanelState<RouteList>, next: PanelState<RouteList>, quiet: boolean): void {
     this.loading.set(false);
     const k = keepOnQuietFailure(prev, next, quiet);
     this.state.set(k.state);
     this.stale.set(k.stale);
     // `?id=` opens that route; a re-read refreshes the open one in place.
     const want = this.wantedId();
-    const hit = want ? (k.state.data?.data ?? []).find((r) => r.id === want) ?? null : null;
+    const hit = want ? ((k.state.data?.data ?? []).find((r) => r.id === want) ?? null) : null;
     if (hit) this.selected.set(hit);
-    else if (want && this.selected()?.id !== want && this.detail().status !== 'loading') this.loadDetail();
+    else if (want && this.selected()?.id !== want && this.detail().status !== 'loading')
+      this.loadDetail();
   }
 
   private writeUrl(): void {

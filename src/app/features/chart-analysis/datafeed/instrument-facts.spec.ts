@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CurrencyPairDto } from '@core/api/api.types';
-import { fxPipSize, normaliseInstrument, setInstrumentCatalogue } from '@core/instruments/instrument-math';
+import {
+  fxPipSize,
+  normaliseInstrument,
+  setInstrumentCatalogue,
+} from '@core/instruments/instrument-math';
 import type { InstrumentDto } from '@core/instruments/instrument.types';
 import {
   decimalsOfPrices,
@@ -33,7 +37,12 @@ const pair = (p: Partial<CurrencyPairDto>): CurrencyPairDto => ({
 });
 
 const EURUSD = pair({});
-const USDJPY = pair({ symbol: 'USDJPY', baseCurrency: 'USD', quoteCurrency: 'JPY', decimalPlaces: 3 });
+const USDJPY = pair({
+  symbol: 'USDJPY',
+  baseCurrency: 'USD',
+  quoteCurrency: 'JPY',
+  decimalPlaces: 3,
+});
 const XAUUSD = pair({
   symbol: 'XAUUSD',
   baseCurrency: 'XAU',
@@ -58,7 +67,14 @@ const ES = row({
   maxQuantity: 500,
   priceDecimals: 2,
   displayDistance: 'Ticks',
-  future: { root: 'ES', contractCode: 'ESZ6', expiry: '2026-12-18', lastTradeDate: '2026-12-18', isFront: true, continuousSymbol: 'ES1!' },
+  future: {
+    root: 'ES',
+    contractCode: 'ESZ6',
+    expiry: '2026-12-18',
+    lastTradeDate: '2026-12-18',
+    isFront: true,
+    continuousSymbol: 'ES1!',
+  },
 });
 const BTC = row({
   symbol: 'BTC-USD',
@@ -132,7 +148,9 @@ describe('instrumentFacts — FX pinned (UI01)', () => {
 
   it('a pair without an asset class takes the catalogue / symbol class, not a blind FX pip', () => {
     // XAUUSD at 3 decimals: the FX rule would make the "pip" 0.01; it is a commodity, measured in its tick.
-    const f = instrumentFacts('XAUUSD', { pair: { ...XAUUSD, decimalPlaces: 3, assetClass: null } });
+    const f = instrumentFacts('XAUUSD', {
+      pair: { ...XAUUSD, decimalPlaces: 3, assetClass: null },
+    });
     expect(f.assetClass).toBe('Commodity');
     expect(f.distanceUnit).toBeCloseTo(0.001, 12);
     expect(f.distanceLabel).toBe('ticks');
@@ -140,11 +158,27 @@ describe('instrumentFacts — FX pinned (UI01)', () => {
 
   it('index CFDs in index points, equity CFDs in their currency — never MT5 points (browser check b1)', () => {
     // US500 legend read "+2.76 / +276.0 points"; AAPL "+22.0 points" for a 0.22 move.
-    const us500 = instrumentFacts('US500', { pair: pair({ symbol: 'US500', decimalPlaces: 2, assetClass: 'Index', baseCurrency: 'USD', quoteCurrency: 'USD' }) });
+    const us500 = instrumentFacts('US500', {
+      pair: pair({
+        symbol: 'US500',
+        decimalPlaces: 2,
+        assetClass: 'Index',
+        baseCurrency: 'USD',
+        quoteCurrency: 'USD',
+      }),
+    });
     expect(us500.distanceUnit).toBe(1);
     expect([us500.distanceLabel, us500.distanceLabelOne]).toEqual(['points', 'point']);
     expect(distanceIn(us500, 2.76)).toBeCloseTo(2.76, 12);
-    const aapl = instrumentFacts('AAPL', { pair: pair({ symbol: 'AAPL', decimalPlaces: 2, assetClass: 'Equity', baseCurrency: 'USD', quoteCurrency: 'USD' }) });
+    const aapl = instrumentFacts('AAPL', {
+      pair: pair({
+        symbol: 'AAPL',
+        decimalPlaces: 2,
+        assetClass: 'Equity',
+        baseCurrency: 'USD',
+        quoteCurrency: 'USD',
+      }),
+    });
     expect(aapl.distanceUnit).toBe(1);
     expect(aapl.distanceLabel).toBe('USD');
     expect(formatFactsDistance(aapl, 0.22, 2)).toBe('0.22 USD');
@@ -191,7 +225,7 @@ describe('instrumentFacts — other asset classes', () => {
     expect(pnlForMove(f, 50_000, 60_000, 10)).toBeCloseTo(10 * 100 * (1 / 50_000 - 1 / 60_000), 12);
   });
 
-  it('a guessed non-FX symbol: no money, no sizing, the bars\' own decimals', () => {
+  it("a guessed non-FX symbol: no money, no sizing, the bars' own decimals", () => {
     const f = instrumentFacts('ESZ5', { lookup: 'missing', digitsHint: 2 });
     expect(f.origin).toBe('guess');
     expect(f.assetClass).toBe('Future');
@@ -247,11 +281,17 @@ describe('quantity and decimals helpers', () => {
 
 describe('pairDistanceUnit (UI08: replaces symbol-info pipSizeFor)', () => {
   it('FX keeps the engine pip; a classless commodity pair is not given an FX pip', () => {
-    expect(pairDistanceUnit({ symbol: 'EURUSD', decimalPlaces: 5, assetClass: 'FxMajor' })).toBeCloseTo(0.0001, 12);
-    expect(pairDistanceUnit({ symbol: 'USDJPY', decimalPlaces: 3, assetClass: 'FxMajor' })).toBeCloseTo(0.01, 12);
+    expect(
+      pairDistanceUnit({ symbol: 'EURUSD', decimalPlaces: 5, assetClass: 'FxMajor' }),
+    ).toBeCloseTo(0.0001, 12);
+    expect(
+      pairDistanceUnit({ symbol: 'USDJPY', decimalPlaces: 3, assetClass: 'FxMajor' }),
+    ).toBeCloseTo(0.01, 12);
     expect(pairDistanceUnit({ symbol: 'EURUSD', decimalPlaces: 5 })).toBeCloseTo(0.0001, 12);
-    expect(pairDistanceUnit({ symbol: 'XAUUSD', decimalPlaces: 3, assetClass: null })).toBeCloseTo(0.001, 12);
+    expect(pairDistanceUnit({ symbol: 'XAUUSD', decimalPlaces: 3, assetClass: null })).toBeCloseTo(
+      0.001,
+      12,
+    );
     expect(pairDistanceUnit({ symbol: 'US500', decimalPlaces: 1, assetClass: 'Index' })).toBe(1);
   });
 });
-

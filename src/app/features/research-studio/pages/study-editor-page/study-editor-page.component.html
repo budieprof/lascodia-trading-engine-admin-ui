@@ -736,9 +736,7 @@
                   <table class="tbl">
                     <caption>
                       Feature coverage ·
-                      {{
-                        p.times.length
-                      }}
+                      {{ p.times.length }}
                       bars
                     </caption>
                     <thead>
@@ -781,13 +779,9 @@
                     <table class="tbl">
                       <caption>
                         Target outcomes · event rate
-                        {{
-                          pct(l.eventRate)
-                        }}
+                        {{ pct(l.eventRate) }}
                         · mean net
-                        {{
-                          l.meanNetR | rsR: 3
-                        }}
+                        {{ l.meanNetR | rsR: 3 }}
                       </caption>
                       <thead>
                         <tr>
@@ -1170,9 +1164,7 @@
                 aria-label="Runs table"
               >
                 <table class="tbl runs-tbl">
-                  <caption class="sr-only">
-                    Runs of this study, newest first
-                  </caption>
+                  <caption class="sr-only"> Runs of this study, newest first </caption>
                   <thead>
                     <tr>
                       <th scope="col">Run</th>
@@ -2435,9 +2427,7 @@
                       aria-label="Holdout candidates table"
                     >
                       <table class="tbl">
-                        <caption>
-                          Choose the candidate (development figures)
-                        </caption>
+                        <caption> Choose the candidate (development figures) </caption>
                         <thead>
                           <tr>
                             <th scope="col"><span class="sr-only">Choose</span></th>
@@ -2561,11 +2551,7 @@
                     [attr.aria-label]="'Holdout ' + h.id + ' result table'"
                   >
                     <table class="tbl">
-                      <caption class="sr-only">
-                        Holdout result of reservation #{{
-                          h.id
-                        }}
-                      </caption>
+                      <caption class="sr-only"> Holdout result of reservation #{{ h.id }} </caption>
                       <thead>
                         <tr>
                           <th scope="col">Model</th>
