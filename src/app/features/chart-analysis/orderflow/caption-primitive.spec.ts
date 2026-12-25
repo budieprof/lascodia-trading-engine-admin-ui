@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { CaptionPrimitive } from './caption-primitive';
 import {
   BADGE_GAP,
+  CAPTION_RIGHT_MARGIN,
   badgeColour,
   badgeWidth,
   drawCaptionRows,
   drawCaptions,
   formatUtcMs,
+  layoutCaptionRows,
+  wrapCaptionText,
   formatUtcShort,
   shortInstance,
 } from './canvas-text';
@@ -169,3 +172,113 @@ describe('CaptionPrimitive (C27)', () => {
     expect(drawPrimitive(p).texts).toEqual([]);
   });
 });
+
+describe('canvas-text: captions wrap to the pane instead of being cut off', () => {
+  const measure = (t: string) => t.length * 6;
+  const LONG = 'CME basis not estimated yet for this window: futures prices sit at their premium to spot';
+
+  it('wrapCaptionText keeps every word, in order, each line within the width', () => {
+    const lines = wrapCaptionText(measure, LONG, 120);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(' ')).toBe(LONG);
+    for (const l of lines) expect(measure(l)).toBeLessThanOrEqual(120);
+  });
+
+  it('wrapCaptionText: a line that fits, no width, or a bad width is one line', () => {
+    expect(wrapCaptionText(measure, 'short line', 300)).toEqual(['short line']);
+    expect(wrapCaptionText(measure, LONG)).toEqual([LONG]);
+    expect(wrapCaptionText(measure, LONG, 0)).toEqual([LONG]);
+    expect(wrapCaptionText(measure, LONG, Number.NaN)).toEqual([LONG]);
+  });
+
+  it('wrapCaptionText: a word wider than the width gets its own line, never cut or ellipsised', () => {
+    const word = 'LASC-MULTI-ABCDEFGHIJKLMNOP-849480';
+    const lines = wrapCaptionText(measure, `from ${word} only`, 60);
+    expect(lines).toEqual(['from', word, 'only']);
+    expect(lines.join(' ')).not.toContain('…');
+  });
+
+  it('a long badged row at 320 px wraps into n lines: no word lost, badge on the first line only', () => {
+    const f = fakeCtx();
+    const row = { text: LONG, badge: 'NOT BASIS-ADJUSTED', tone: 'warn' as const };
+    const lead = badgeWidth(f.ctx, row.badge) + BADGE_GAP;
+    const max = 320 - 8 - CAPTION_RIGHT_MARGIN - lead;
+    const placed = layoutCaptionRows(f.ctx, [row], 8, 320);
+    const n = placed.length;
+    expect(n).toBe(wrapCaptionText(measure, LONG, max).length);
+    expect(n).toBeGreaterThan(1);
+    expect(placed.map((p) => p.text).join(' ')).toBe(LONG);
+    expect(placed.filter((p) => p.first)).toHaveLength(1);
+    for (const p of placed) {
+      expect(p.x).toBe(8 + lead);
+      expect(8 + lead + measure(p.text)).toBeLessThanOrEqual(320 - CAPTION_RIGHT_MARGIN);
+    }
+
+    drawCaptionRows(f.ctx, [row], 100, false, 8, 320);
+    // the badge once, then the n text lines, stacked upwards from the bottom like rows
+    expect(f.texts.map((t) => t.text)).toEqual([row.badge, ...placed.map((p) => p.text)]);
+    expect(f.strokes).toHaveLength(1);
+    const lines = f.texts.slice(1);
+    lines.forEach((t, i) => {
+      expect(t.x).toBe(8 + lead);
+      expect(t.y).toBe(100 - (n - 1 - i) * 16 - 8);
+      expect(t.fill).toBe(badgeColour('warn', false));
+    });
+    // the badge sits on the first (top) line
+    expect(f.strokes[0].y).toBe(lines[0].y - 6.5 + 0.5);
+  });
+
+  it('wrapped lines of several rows stack in row order', () => {
+    const f = fakeCtx();
+    drawCaptionRows(
+      f.ctx,
+      [
+        { text: 'first row fits', badge: null, tone: null },
+        { text: LONG, badge: null, tone: null },
+      ],
+      200,
+      true,
+      8,
+      320,
+    );
+    const ys = f.texts.map((t) => t.y);
+    expect(f.texts[0].text).toBe('first row fits');
+    expect(ys).toEqual([...ys].sort((a, b) => a - b));
+    expect(ys.at(-1)).toBe(192);
+    expect(f.texts.slice(1).map((t) => t.text).join(' ')).toBe(LONG);
+  });
+
+  it('a row that fits is drawn exactly as without a width', () => {
+    const rows = [
+      { text: 'Broker DOM depth — EA1, sampled every 5 min', badge: null, tone: null },
+      { text: 'Depth: loading…', badge: 'LOADING', tone: 'quiet' as const },
+    ];
+    const a = fakeCtx();
+    const b = fakeCtx();
+    drawCaptionRows(a.ctx, rows, 100, false);
+    drawCaptionRows(b.ctx, rows, 100, false, 8, 1440);
+    expect(b.texts).toEqual(a.texts);
+    expect(b.rects).toEqual(a.rects);
+    expect(b.strokes).toEqual(a.strokes);
+  });
+
+  it('drawCaptions keeps its signature and wraps with the optional width', () => {
+    const plain = fakeCtx();
+    drawCaptions(plain.ctx, [LONG], 100, false);
+    expect(plain.texts.map((t) => t.text)).toEqual([LONG]);
+    const narrow = fakeCtx();
+    drawCaptions(narrow.ctx, [LONG], 100, false, 8, 320);
+    expect(narrow.texts.length).toBeGreaterThan(1);
+    expect(narrow.texts.map((t) => t.text).join(' ')).toBe(LONG);
+  });
+
+  it('the price-pane caption passes its pane width: a 320 px pane wraps, no word lost', () => {
+    const p = new CaptionPrimitive('price', () => false);
+    p.setLines([LONG]);
+    const f = drawPrimitive(p, 320);
+    expect(f.texts[0].text).toBe('NOT BASIS-ADJUSTED');
+    expect(f.texts.length).toBeGreaterThan(2);
+    expect(f.texts.slice(1).map((t) => t.text).join(' ')).toBe(LONG);
+  });
+});
+

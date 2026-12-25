@@ -41,13 +41,17 @@ export function drawHoverCard(
   ctx.restore();
 }
 
-/** Caption lines stacked upwards from `bottom` at the pane's left edge, each on a faint plate so it reads over bars. */
+/**
+ * Caption lines stacked upwards from `bottom` at the pane's left edge, each on a faint plate so it reads over bars.
+ * `width` (the pane's media width): a line wider than the pane wraps at word boundaries instead of being cut off.
+ */
 export function drawCaptions(
   ctx: CanvasRenderingContext2D,
   lines: readonly string[],
   bottom: number,
   dark: boolean,
   left = 8,
+  width?: number,
 ): void {
   drawCaptionRows(
     ctx,
@@ -55,6 +59,7 @@ export function drawCaptions(
     bottom,
     dark,
     left,
+    width,
   );
 }
 
@@ -110,9 +115,70 @@ export function drawBadge(
   return w + BADGE_GAP;
 }
 
+/** Space kept free at a caption's right edge when it wraps (media px). */
+export const CAPTION_RIGHT_MARGIN = 8;
+
+/**
+ * `text` split at word boundaries into lines no wider than `maxWidth`. Every word is kept, in order, and none is cut
+ * or ellipsised (a caption is a data-honesty statement): a single word wider than `maxWidth` gets a line of its own.
+ * Without a usable width the text is one line.
+ */
+export function wrapCaptionText(measure: (t: string) => number, text: string, maxWidth?: number): string[] {
+  if (maxWidth === undefined || !Number.isFinite(maxWidth) || maxWidth <= 0 || measure(text) <= maxWidth) return [text];
+  const words = text.split(' ');
+  const out: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measure(next) > maxWidth) {
+      out.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line || out.length === 0) out.push(line);
+  return out;
+}
+
+/** One drawn line of a caption row. */
+export interface PlacedCaptionLine {
+  /** The row it belongs to. */
+  row: number;
+  /** The first line of its row: the only one that carries the badge. */
+  first: boolean;
+  text: string;
+  /** Where the text starts (continuation lines are indented to the first line's text start). */
+  x: number;
+  /** The badge's width plus its gap on the first line, else 0. */
+  lead: number;
+}
+
+/**
+ * The lines caption rows are drawn as: each row's text wrapped to `width − left − CAPTION_RIGHT_MARGIN − lead`
+ * (`width` = the pane's media width; absent = no wrapping), in row order, top to bottom.
+ */
+export function layoutCaptionRows(
+  ctx: Pick<CanvasRenderingContext2D, 'measureText'>,
+  rows: readonly CaptionRowLike[],
+  left = 8,
+  width?: number,
+): PlacedCaptionLine[] {
+  const measure = (t: string) => ctx.measureText(t).width;
+  const out: PlacedCaptionLine[] = [];
+  rows.forEach((r, row) => {
+    const lead = r.badge ? badgeWidth(ctx, r.badge) + BADGE_GAP : 0;
+    const max = width === undefined ? undefined : width - left - CAPTION_RIGHT_MARGIN - lead;
+    wrapCaptionText(measure, r.text, max).forEach((text, i) =>
+      out.push({ row, first: i === 0, text, x: left + lead, lead: i === 0 ? lead : 0 }),
+    );
+  });
+  return out;
+}
+
 /**
  * Caption rows stacked upwards from `bottom` (as {@link drawCaptions}); a row that reports a state starts with its
- * badge, and its text takes the badge's colour so the state reads at a glance and by its word.
+ * badge, and its text takes the badge's colour so the state reads at a glance and by its word. With `width` a row wider
+ * than the pane wraps at word boundaries: its extra lines stack like rows, indented to the text start, badge on the
+ * first line only, no word dropped.
  */
 export function drawCaptionRows(
   ctx: CanvasRenderingContext2D,
@@ -120,22 +186,26 @@ export function drawCaptionRows(
   bottom: number,
   dark: boolean,
   left = 8,
+  width?: number,
 ): void {
   if (rows.length === 0) return;
   ctx.save();
   ctx.font = OF_FONT;
   ctx.textBaseline = 'middle';
   const lh = 16;
-  rows.forEach((row, i) => {
-    const cy = bottom - (rows.length - 1 - i) * lh - lh / 2;
-    const lead = row.badge ? badgeWidth(ctx, row.badge) + BADGE_GAP : 0;
-    const w = lead + ctx.measureText(row.text).width + 8;
+  const lines = layoutCaptionRows(ctx, rows, left, width);
+  lines.forEach((line, i) => {
+    const row = rows[line.row];
+    const cy = bottom - (lines.length - 1 - i) * lh - lh / 2;
+    const textW = ctx.measureText(line.text).width;
+    const plateX = line.first ? left - 4 : line.x - 4;
+    const w = line.lead + textW + 8;
     ctx.fillStyle = dark ? 'rgba(19,23,34,0.72)' : 'rgba(255,255,255,0.78)';
-    ctx.fillRect(left - 4, cy - lh / 2 + 1, w, lh - 2);
-    if (row.badge) drawBadge(ctx, left, cy - 6.5, row.badge, row.tone, dark);
+    ctx.fillRect(plateX, cy - lh / 2 + 1, w, lh - 2);
+    if (line.first && row.badge) drawBadge(ctx, left, cy - 6.5, row.badge, row.tone, dark);
     ctx.textBaseline = 'middle';
     ctx.fillStyle = row.badge && row.tone !== 'quiet' ? badgeColour(row.tone, dark) : dark ? '#b2b5be' : '#50535e';
-    ctx.fillText(row.text, left + lead, cy);
+    ctx.fillText(line.text, line.x, cy);
   });
   ctx.restore();
 }

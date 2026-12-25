@@ -67,7 +67,7 @@ export class CaptionPrimitive implements ISeriesPrimitive<Time> {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const dark = this.dark();
       if (this.place === 'price') {
-        drawCaptionRows(ctx, this.rows, mediaSize.height - FLAG_STRIP, dark);
+        drawCaptionRows(ctx, this.rows, mediaSize.height - FLAG_STRIP, dark, 8, mediaSize.width);
         return;
       }
       // A pane: its title in the top-left corner, notes after it on the same line when they fit, else below.
