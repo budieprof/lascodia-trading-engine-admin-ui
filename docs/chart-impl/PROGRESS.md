@@ -305,7 +305,13 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - Wrapped mocked Chromium run `tmp/p0-isolation.log` passed **5/5** in 48.1 s with no retries. `chart-matrix.spec.ts` passed 3/3 including current and legacy paper reads, `chart-dense.spec.ts` 1/1 keyboard journey and `order-safety.spec.ts` 1/1 display actions. One new test and four repeats. Strict targeted TypeScript, ESLint and Git diff checks passed. The private server stopped.
 - No app, CSS, mock, fixture or flag changes from `87c85f90`. The 18 assigned P0 exits remain Met on the local fixture. The latest operator note is still `69865a87`. Full sign-off remains pending the separate sustained report and operator gate.
 
+## Turn 8 · P0 evidence check · `ee3dca74`
+
+- Compared the [acceptance record](evidence/p0-acceptance.json) and [isolation handoff](READY-isolation-evidence.md) with the plan and five saved logs. The 18 assigned exits match §6.6. The logs confirm all 36 geometry observations, 60 invariance cases, 1,130 candle endpoints and 80 zoom samples. Both marker journeys took 2 presses to isolate and 1 to restore.
+- The application, mock, fixture and both baseline trees still match the tested revisions. The two local flag-off PNGs match byte for byte (1,126,474 bytes each). The recorded timings remain within limits at 18 ms pan p95 in both modes, 0.6695 ms placement p95, 34 ms inspector p95 and 12,902.5 ms to stale.
+- This was a check of existing results. No new test runs, application changes or release increment. `chart-readability` remains off. The latest operator note is `69865a87`, with no new P0 fixes or integration hooks assigned. The separate HEAP report and operator gate are still pending.
+
 ## Next
 
-1. Operator review of [strategy search](READY-strategy-search.md), the [marker-to-restore check](READY-isolation-evidence.md), the 18 local measurements and the separate HEAP report. Keep `chart-readability` disabled. Live review and rollout belong to the operator.
-2. Check `OPERATOR.md` for routed fixes or page and host integration hooks. None is currently routed. Include the new marker journey in the next integrated chart gate. Leave HEAP and parallel P1 files with their §7 owners. P1-E and P2 remain outside this assignment.
+1. Resume implementation when [OPERATOR.md](OPERATOR.md) routes a P0 fix or integration hook, or a new integrated revision requires verification. Run the affected checks on that revision and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
+2. Operator review covers [strategy search](READY-strategy-search.md), [marker isolation](READY-isolation-evidence.md), the 18 local exits and the separate sustained result. Keep the flag off. The operator owns live review and rollout. P1-E and P2 remain outside this assignment.
