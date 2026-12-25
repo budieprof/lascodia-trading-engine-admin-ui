@@ -161,7 +161,7 @@ The second run uncovered a periodic 404 for the session-state GET. The third run
 
 ## Blocked
 
-- **Current scope, 26 December, turn 10.** At `3969f466` the only changes since the last tested revision `cb7dad99` were this log and `READY-isolation-evidence.md`. The plan and operator instructions are unchanged. All 18 assigned local exits remain Met and the flag is off. No tests were rerun or new increment produced. Full sign-off awaits the separate HEAP report and operator review. The earlier sustained evidence below is historical.
+- **Current scope, 26 December, turn 11.** At `5b65d9ea` the only changes since the last tested revision `cb7dad99` were this log and `READY-isolation-evidence.md`. The plan and operator instructions are unchanged. All 18 assigned local exits remain Met and the flag is off. No tests were rerun or new increment produced. Full sign-off awaits the separate HEAP report and operator review. The earlier sustained evidence below is historical.
 
 ### Earlier sustained findings
 
@@ -313,5 +313,5 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 ## Next
 
-1. Resume on a new assignment in [OPERATOR.md](OPERATOR.md) after `69865a87` or an integration change since `cb7dad99`. Progress-only commits leave the previous measurements current. On integration, run the affected checks and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
+1. The operator can pause repeat turns until [OPERATOR.md](OPERATOR.md) changes from `69865a87` or a new integration lands. The last tested revision is `cb7dad99`. On integration, run the affected checks and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
 2. Operator review covers [strategy search](READY-strategy-search.md), [marker isolation](READY-isolation-evidence.md), the 18 local exits and the separate sustained result. Keep the flag off. The operator owns live review and rollout. P1-E and P2 remain outside this assignment.
