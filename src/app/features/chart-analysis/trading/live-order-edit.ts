@@ -105,7 +105,7 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
   if (!Number.isFinite(to) || to <= 0) return ['The new price is not a valid price.'];
   if (!onTick(to, spec))
     out.push(
-      `${fmt(to, spec)} is not on ${spec.symbol}'s tick of ${spec.tickSize}: the nearest legal price is ${fmt(snapToTick(to, spec), spec)}.`,
+      `${fmt(to, spec)} is not on ${spec.symbol}'s price step of ${spec.tickSize} (the broker may require a coarser tick): the nearest price on the step is ${fmt(snapToTick(to, spec), spec)}.`,
     );
   if (Math.abs(to - from) < spec.tickSize / 2)
     out.push('The new price is the same as the old one.');
@@ -185,7 +185,9 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
     ] as const) {
       if (level == null) continue;
       if (!onTick(level, spec))
-        out.push(`The moved ${stop ? 'stop' : 'target'} ${fmt(level, spec)} is not on the tick.`);
+        out.push(
+          `The moved ${stop ? 'stop' : 'target'} ${fmt(level, spec)} is not on the symbol's price step (the broker may require a coarser tick).`,
+        );
       const belowNeeded = stop === long;
       if (belowNeeded ? level >= to : level <= to)
         out.push(

@@ -328,7 +328,7 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.fixture.componentInstance.closeAction();
 
       t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.097505);
-      expect(t.byId('live-edit-problems')!.textContent).toContain('not on EURUSD');
+      expect(t.byId('live-edit-problems')!.textContent).toContain("not on EURUSD's price step");
       t.http.expectNone(`${BASE}/position/501/change-preview`);
     });
 

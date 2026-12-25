@@ -70,7 +70,7 @@ describe('live order editing: checks (P1-E)', () => {
     expect(stop(1.0975)).toEqual([]);
   });
 
-  it('names an off-tick price and the nearest legal one', () => {
+  it('M4: names an off-step price, the nearest one on the step, and that the broker may need a coarser tick', () => {
     const quarter: EditSpec = { symbol: 'ES', tickSize: 0.25, decimals: 2 };
     expect(
       editProblems(
@@ -83,7 +83,19 @@ describe('live order editing: checks (P1-E)', () => {
         },
         quarter,
       ),
-    ).toEqual([expect.stringContaining('nearest legal price is 5001.00')]);
+    ).toEqual([expect.stringContaining('nearest price on the step is 5001.00')]);
+    expect(
+      editProblems(
+        {
+          kind: 'positionStop',
+          long: true,
+          from: 5000,
+          to: 5001.1,
+          quote: { bid: 5010, ask: 5010.25 },
+        },
+        quarter,
+      )[0],
+    ).toContain('price step of 0.25 (the broker may require a coarser tick)');
   });
 
   it('refuses an unchanged level and an invalid price', () => {
