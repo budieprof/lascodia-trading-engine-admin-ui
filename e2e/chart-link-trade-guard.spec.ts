@@ -35,15 +35,19 @@ test.describe('chart readability link trade guard', () => {
     const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
     await expect(plot).toBeVisible({ timeout: 20_000 });
 
+    // The pane check runs first: no chart selected → "needs a selected chart"; focusing the main chart selects it.
+    await plot.focus();
     await page.getByTestId('open-ticket').click();
     const why = page.getByTestId('ticket-why');
-    await expect(why).toContainText('needs a selected chart');
-    await expect(page.getByTestId('ticket-submit')).toBeDisabled();
-
-    // Selecting the main chart (focus inside it) lifts the pane refusal; the engine's dry run is still required.
-    await plot.focus();
+    const submit = page.getByTestId('ticket-submit');
     await expect(why).not.toContainText('needs a selected chart');
-    await expect(page.getByTestId('ticket-submit')).toBeDisabled();
+    // The only live account was filled in, not chosen: refused until the operator picks it in the ticket.
+    await expect(why).toContainText('only live one; choose it in the ticket');
+    await expect(submit).toBeDisabled();
+    await page.getByTestId('ticket-account').selectOption('71');
+    await expect(why).not.toContainText('only live one');
+    // The engine's dry run is still required (it is aborted here), so Submit stays off.
+    await expect(submit).toBeDisabled();
 
     expect(tradeCalls.filter((c) => c.endsWith('/trade-signal/manual'))).toEqual([]);
     expect(mock.errors).toEqual([]);
