@@ -134,13 +134,13 @@ const SECTIONS: Section[] = [
     id: 'overlays',
     label: 'Trade and analysis layers',
     pick: (s) => s.overlays ?? {},
-    words: () => changed('Layer switches'),
+    words: () => 'Layer switches',
   },
   {
     id: 'display',
     label: 'Display preferences',
     pick: (s) => [s.display ?? null, s.layerGroups ?? null],
-    words: () => changed('Density, fading, fit or layer groups'),
+    words: () => 'Density, fading, fit or layer groups',
   },
   {
     id: 'panel',

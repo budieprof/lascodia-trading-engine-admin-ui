@@ -21,7 +21,11 @@ const ALL = [
 ];
 
 function setup(answer: unknown, grants = ALL) {
-  const get = vi.fn(() => (answer instanceof Error ? throwError(() => answer) : of(answer)));
+  const get = vi.fn(() =>
+    answer instanceof Error || answer instanceof HttpErrorResponse
+      ? throwError(() => answer)
+      : of(answer),
+  );
   TestBed.configureTestingModule({
     providers: [{ provide: ApiService, useValue: { get } }, provideAuthWithPermissions(...grants)],
   });

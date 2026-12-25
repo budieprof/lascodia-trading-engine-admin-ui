@@ -17,7 +17,9 @@ const FACTS: IdentityFacts = {
   resolution: '60',
 };
 
-function setup(result = run(), digest: string | null | undefined = 'sha256:0123456789ab') {
+// An explicit `undefined` digest means "not computed yet"; leave the argument out for the default digest.
+function setup(result = run(), ...given: [digest?: string | null | undefined]) {
+  const digest = given.length ? given[0] : 'sha256:0123456789ab';
   TestBed.configureTestingModule({ imports: [SourceIdentityPanelComponent] });
   const fixture = TestBed.createComponent(SourceIdentityPanelComponent);
   fixture.componentRef.setInput('identity', sourceIdentity(FACTS, result, digest));

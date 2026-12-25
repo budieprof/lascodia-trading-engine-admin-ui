@@ -64,7 +64,10 @@ export function decisionSections(
   return engineSections(subject, ev);
 }
 
-function simulationSections(subject: TradeInspectorSubject, ev: TradeEvidence): InspectorSection[] {
+function simulationSections(
+  subject: TradeInspectorSubject,
+  _ev: TradeEvidence,
+): InspectorSection[] {
   const t = subject.tester;
   const d = subject.priceDecimals ?? 5;
   if (!t)

@@ -443,7 +443,10 @@ export class ObjectTreeComponent {
 
   /** The selected drawings become a group; drawings that no longer exist leave their groups first. */
   groupSelection(): void {
-    const ids = this.selection().map((d) => d.id);
+    // Stored in drawing order (bottom of the tree first), so a group reads the same however it was selected.
+    const ids = this.selection()
+      .map((d) => d.id)
+      .reverse();
     if (ids.length < 2) return;
     this.groups.prune(this.symbol(), new Set(this.rows().map((d) => d.id)));
     this.groups.group(this.symbol(), ids);

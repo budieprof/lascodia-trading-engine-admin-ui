@@ -35,8 +35,10 @@ export const QUICK_LIMIT = 6;
 /** The selected drawing's on / off settings for the toolbar's quick menu, most used first; none for most tools. */
 export function quickToggles(
   d: Drawing,
-  options: readonly ToolOption[] | undefined = behaviorFor(d.kind)?.options,
+  // An explicit `undefined` means "this tool has no options"; leave the argument out to read the tool's registry.
+  ...given: [options?: readonly ToolOption[] | undefined]
 ): QuickToggle[] {
+  const options = given.length ? given[0] : behaviorFor(d.kind)?.options;
   const bools = (options ?? []).filter(
     (o): o is Extract<ToolOption, { type: 'bool' }> => o.type === 'bool',
   );
