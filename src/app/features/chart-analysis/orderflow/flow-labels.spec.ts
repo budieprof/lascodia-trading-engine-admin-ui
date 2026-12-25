@@ -42,7 +42,7 @@ describe('flow-labels (UF02)', () => {
     expect(cvdTitle(mt5)).toBe('Tick delta (CVD) — estimated (tick rule)');
     expect(cvdTitle(legacy)).toBe('Tick delta (CVD) — estimated (tick rule)');
     expect(cvdTitle(trades, 'BTC')).toBe('Trade delta (CVD) — Coinbase trades, BTC (aggressor side as reported)');
-    expect(cvdTitle(unsided, 'ETH')).toBe('Delta (CVD) — estimated (tick rule over X trade prices), ETH');
+    expect(cvdTitle(unsided, 'ETH')).toBe('Estimated delta (CVD) — tick rule over X trade prices, ETH');
     expect(cvdTitle(quotes)).toBe('Tick delta (CVD) — estimated (tick rule over Y quotes)');
   });
 
@@ -68,7 +68,7 @@ describe('flow-labels (UF02)', () => {
   });
 
   it('C27: existing captions keep their exact words (unchanged by P1-OF)', () => {
-    expect(cvdTitle(unsided)).toBe('Delta (CVD) — estimated (tick rule over X trade prices), base units');
+    expect(cvdTitle(unsided)).toBe('Estimated delta (CVD) — tick rule over X trade prices, base units');
     expect(footprintCaption(legacy, 'rows of 1 pip')).toBe(
       'Footprint — estimated (tick rule on broker quotes): tick counts (down × up), rows of 1 pip; shaded: 3:1 diagonal imbalance',
     );

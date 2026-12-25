@@ -52,7 +52,7 @@ export function cvdTitle(d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'so
     case 'trades':
       return `Trade delta (CVD) — ${venueName(d)} trades, ${unit} (aggressor side as reported)`;
     case 'tickRuleTrades':
-      return `Delta (CVD) — estimated (tick rule over ${venueName(d)} trade prices), ${unit}`;
+      return `Estimated delta (CVD) — tick rule over ${venueName(d)} trade prices, ${unit}`;
     default:
       return isVenueFlow(d)
         ? `Tick delta (CVD) — estimated (tick rule over ${venueName(d)} quotes)`
