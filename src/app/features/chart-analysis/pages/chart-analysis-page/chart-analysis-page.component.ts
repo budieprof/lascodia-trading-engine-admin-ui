@@ -1235,6 +1235,18 @@ export class ChartAnalysisPageComponent {
     this.host()?.panToRange(timeMs - 20 * step, timeMs + 20 * step);
   }
 
+  /**
+   * P1-E / C22 (the alert manager offers it only with `chart-live-order-editing` on): "Show the bar on the chart" on an
+   * alert fire — its bar panned into view, the zoom kept; a fire on another symbol only says so (nothing switches).
+   */
+  onAlertFireJump(fire: { symbol: string; barTimeMs: number }): void {
+    if (fire.symbol.toUpperCase() !== this.symbol().toUpperCase()) {
+      this.notify.info(`That alert fired on ${fire.symbol}. Open ${fire.symbol} to see its bar.`);
+      return;
+    }
+    this.focusBar(fire.barTimeMs);
+  }
+
   /** Other symbols' bars for compare studies, keyed by symbol. */
   /** Compare overlays + compare studies' other symbols (CC-I12, CC-13) — U13: {@link ChartCompareState}. */
   private readonly compareState = new ChartCompareState({

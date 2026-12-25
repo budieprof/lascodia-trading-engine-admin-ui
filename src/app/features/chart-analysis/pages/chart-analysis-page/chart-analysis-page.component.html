@@ -1269,6 +1269,7 @@
             [focusId]="alerts.alertFocusId()"
             [scriptAlertFocusId]="alerts.scriptAlertFocusId()"
             (closed)="alerts.closeAlertManager()"
+            (jump)="onAlertFireJump($event)"
           />
         }
         <!-- "Create alert on <script>" (PC-I14, SS-I1): a native dialog, so it sits above the chart and traps focus. -->
