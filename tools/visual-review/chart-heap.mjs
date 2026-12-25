@@ -21,6 +21,14 @@ const watchedObjects = new Set([
   'ChartScriptEngine',
   'ChartSessionStore',
   'ChartWorkspaceSync',
+  'AnimationRendererFactory',
+  'BaseAnimationRenderer',
+  'HttpRequest',
+  'HttpParams',
+  'HttpHeaders',
+  'HttpContext',
+  'Observable',
+  'ConsumerObserver',
   'CandleFeedService',
   'WarmSessionBook',
   'ChartReplayRuns',
@@ -51,7 +59,8 @@ const watchedNative = new Set([
   'TextMetrics',
 ]);
 const tracked = new Map([
-  ['system / Context', ['TRACKED_LVIEWS']],
+  ['system / Context', ['TRACKED_LVIEWS', 'handledEventElements']],
+  ['AnimationRendererFactory', ['_rendererCache']],
   ['LabelMetrics', ['widths']],
   ['ChartScriptEngine', ['formingByKey', 'resyncing', 'runsInFlight']],
   ['LiveRerunScheduler', ['state']],
@@ -240,7 +249,7 @@ async function sample(file, index) {
         const label = edgeName(k);
         if (!properties.includes(label)) continue;
         const map = target(k);
-        if (!['Map', 'Set'].includes(name(map))) continue;
+        if (!['Map', 'Set', 'WeakMap'].includes(name(map))) continue;
         for (let j = offsets[map]; j < offsets[map + 1]; j += stride) {
           if (edgeName(j) !== 'table') continue;
           const table = target(j);

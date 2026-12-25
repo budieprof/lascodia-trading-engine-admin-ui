@@ -1,0 +1,808 @@
+{
+  "app": "c6db82d2",
+  "harness": "40afd953",
+  "fixture": "6afc6307100a301d52c08633cb7004baa2b3e40d",
+  "mock": "fb27cae9ca5fa06d3c5c533e0be4c34816488cdb",
+  "browser": "Chromium 160.0.8195.19, 1440 × 900, DPR 2, isolated static dev build, mocked feed",
+  "notes": [
+    "Each run is 30 minutes. Heap values are unadjusted Runtime.getHeapUsage.usedSize after forced GC. The three diagnostic snapshots follow measurement at minutes 10, 20 and 30.",
+    "Rotating runs replace both script keys every half minute, alternating synthetic M15 with recorded EURUSD H1. See heap-feed-retainers.json for the fixed-key comparisons.",
+    "The empty document has the Playwright clock, a mock quote socket and a replay driver. It reissues the timed XHR and fetch requests from the indicated run as mocked local GETs. No Angular bootstrap, chart or engine responses.",
+    "Snapshot size changes describe shallow allocations in separate accounting domains. Counts on tables are graph edges, not entries. No values are deducted.",
+    "Survivors have the same ID and type at minutes 20 and 30 and were absent at minute 10. Paths give one non-weak route. A growing constructor count by itself does not prove retention of old instances."
+  ],
+  "interpreterOnlyOff": {
+    "elapsedMs": [600072, 1200195, 1800051],
+    "ticks": [599, 1197, 1796],
+    "cycles": [10, 20, 30],
+    "heap": [38424276, 37374548, 38376300],
+    "pending": [[], [], []],
+    "resources": [
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      }
+    ],
+    "dom": [
+      {
+        "documents": 4,
+        "nodes": 7946,
+        "jsEventListeners": 1155
+      },
+      {
+        "documents": 4,
+        "nodes": 7946,
+        "jsEventListeners": 1163
+      },
+      {
+        "documents": 4,
+        "nodes": 7946,
+        "jsEventListeners": 1163
+      }
+    ],
+    "pollFailures": [[], [], []],
+    "deltaBytes": -47976,
+    "monotonic": false,
+    "subscriptionBaseline": {
+      "observers": 1,
+      "symbols": ["EURUSD"],
+      "rooms": ["price:EURUSD"],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    }
+  },
+  "rotate-off": {
+    "elapsedMs": [600044, 1200061, 1800057],
+    "ticks": [599, 1198, 1796],
+    "cycles": [10, 20, 30],
+    "lastKey": [146, 186, 226],
+    "requests": [1104, 2209, 3313],
+    "heap": [46216132, 46505000, 46806524],
+    "pending": [[], [], []],
+    "resources": [
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      }
+    ],
+    "dom": [
+      {
+        "documents": 4,
+        "nodes": 7939,
+        "jsEventListeners": 1147
+      },
+      {
+        "documents": 4,
+        "nodes": 7939,
+        "jsEventListeners": 1147
+      },
+      {
+        "documents": 4,
+        "nodes": 7939,
+        "jsEventListeners": 1147
+      }
+    ],
+    "pollFailures": [[], [], []],
+    "deltaBytes": 590392,
+    "monotonic": true,
+    "subscriptionBaseline": {
+      "observers": 1,
+      "symbols": ["EURUSD"],
+      "rooms": ["price:EURUSD"],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "snapshotShallowBytes": {
+      "array": [4551280, 4561008, 4619536],
+      "closure": [2708808, 2708808, 2711588],
+      "code": [22727460, 22942816, 23146528],
+      "concatenated string": [450420, 450240, 449960],
+      "native": [69054880, 69687618, 70271468],
+      "number": [293664, 293700, 293736],
+      "object": [4369824, 4369864, 4373684],
+      "object shape": [2594916, 2594564, 2597088],
+      "string": [6115196, 6113668, 6114208]
+    },
+    "counts": {
+      "ChartReplayRuns": [1, 1, 1],
+      "ChartScheduler": [1, 1, 1],
+      "ChartScriptEngine": [1, 1, 1],
+      "ChartSessionStore": [1, 1, 1],
+      "ChartUndoController": [1, 1, 1],
+      "EventListener": [1147, 1147, 1152],
+      "EventMarksRenderer": [2, 2, 2],
+      "LiveRerunScheduler": [1, 1, 1],
+      "Map": [692, 692, 698],
+      "OperatorSubscriber": [517, 517, 529],
+      "ReplayScriptSessions": [1, 1, 1],
+      "ResizeObserver": [9, 9, 9],
+      "SafeSubscriber": [61, 61, 62],
+      "ScriptLayers": [1, 1, 1],
+      "ScriptRenderer": [2, 2, 2],
+      "Set": [310, 310, 310],
+      "Subscriber": [2, 2, 2],
+      "TextMetrics": [59, 61, 63],
+      "TradeLayersLoader": [1, 1, 1],
+      "TradeLinkRenderer": [1, 1, 1],
+      "UndoHistory": [1, 1, 1],
+      "V8EventListener": [1145, 1145, 1150],
+      "WarmSessionBook": [1, 1, 1],
+      "XMLHttpRequest": [0, 0, 1],
+      "ZoneTask": [1191, 1191, 1194],
+      "_CandleFeedService": [1, 1, 1],
+      "_ChartAnalysisPageComponent": [1, 1, 1],
+      "_ChartHostComponent": [1, 1, 1],
+      "_ChartWorkspaceSync": [1, 1, 1],
+      "_Subscription": [164, 164, 164],
+      "blink::DevToolsSession": [2, 2, 2],
+      "blink::InspectorNetworkAgent": [2, 2, 2],
+      "blink::NetworkResourcesData": [2, 2, 2],
+      "blink::NetworkResourcesData::ResourceData": [1310, 2415, 3520],
+      "blink::XHRReplayData": [1186, 2291, 3396],
+      "system / BytecodeArray": [8724, 8724, 8735],
+      "system / Code": [5771, 5835, 5857],
+      "system / FeedbackVector": [3907, 3907, 3907],
+      "system / InstructionStream": [5771, 5835, 5857],
+      "system / WeakArrayList": [3637, 3737, 3769]
+    },
+    "changedShallowBytes": {
+      "EventListener": [27544, 27544, 27664],
+      "Map": [11096, 11096, 11192],
+      "OperatorSubscriber": [28952, 28952, 29624],
+      "SafeSubscriber": [2196, 2196, 2232],
+      "TextMetrics": [7552, 7808, 8064],
+      "V8EventListener": [45800, 45800, 46000],
+      "XMLHttpRequest": [0, 0, 1624],
+      "ZoneTask": [66696, 66696, 66864],
+      "blink::NetworkResourcesData::ResourceData": [387760, 714840, 1041920],
+      "blink::XHRReplayData": [208736, 403216, 597696],
+      "system / BytecodeArray": [1718244, 1718244, 1719672],
+      "system / Code": [415512, 420120, 421704],
+      "system / InstructionStream": [5703136, 5810720, 5913888],
+      "system / WeakArrayList": [333812, 393396, 432764]
+    },
+    "tableEdges": {
+      "TRACKED_LVIEWS": [2105, 2105, 2105],
+      "adjustments": [1, 1, 1],
+      "byKey": [1, 1, 1],
+      "cache": [5, 5, 5],
+      "calendars": [1, 1, 1],
+      "computedCache": [1, 1, 1],
+      "formingByKey": [3, 3, 3],
+      "given": [5, 5, 5],
+      "gridCalendars": [1, 1, 1],
+      "held": [1, 1, 1],
+      "jobs": [13, 13, 13],
+      "learning": [1, 1, 1],
+      "panelFactsMemo": [1, 1, 1],
+      "pending": [1, 1, 1],
+      "renderers": [5, 5, 5],
+      "resyncing": [1, 1, 1],
+      "runsInFlight": [1, 1, 3],
+      "state": [5, 5, 5],
+      "subscribedSymbols": [2, 2, 2],
+      "syntheticBuilds": [1, 1, 1],
+      "tradingDates": [1, 1, 1],
+      "unaligned": [1, 1, 1]
+    },
+    "tableBytes": {
+      "TRACKED_LVIEWS": [57364, 57364, 114708],
+      "adjustments": [76, 76, 76],
+      "byKey": [76, 76, 76],
+      "cache": [76, 76, 76],
+      "calendars": [76, 76, 76],
+      "computedCache": [76, 76, 76],
+      "formingByKey": [76, 76, 76],
+      "given": [76, 76, 76],
+      "gridCalendars": [76, 76, 76],
+      "held": [76, 76, 76],
+      "jobs": [132, 132, 132],
+      "learning": [76, 76, 76],
+      "panelFactsMemo": [76, 76, 76],
+      "pending": [76, 76, 76],
+      "renderers": [76, 76, 76],
+      "resyncing": [76, 76, 76],
+      "runsInFlight": [76, 76, 76],
+      "state": [76, 76, 76],
+      "subscribedSymbols": [60, 60, 60],
+      "syntheticBuilds": [76, 76, 76],
+      "tradingDates": [76, 76, 76],
+      "unaligned": [60, 60, 60]
+    },
+    "survivors": {
+      "array": {
+        "count": 4,
+        "selfBytes": 20304
+      },
+      "string": {
+        "count": 7,
+        "selfBytes": 284
+      },
+      "code": {
+        "count": 1332,
+        "selfBytes": 481944
+      },
+      "native": {
+        "count": 3822,
+        "selfBytes": 2307310
+      },
+      "object shape": {
+        "count": 15,
+        "selfBytes": 1308
+      },
+      "object": {
+        "count": 2,
+        "selfBytes": 40
+      },
+      "number": {
+        "count": 7,
+        "selfBytes": 84
+      }
+    },
+    "survivorPaths": {
+      "synthetic → synthetic → array": {
+        "count": 1,
+        "selfBytes": 16404
+      },
+      "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.dialogs → _ScriptDialogService.appRef → _ApplicationRef._rendererFactory → AnimationRendererFactory._rendererCache → Map.table → array": {
+        "count": 1,
+        "selfBytes": 1812
+      },
+      "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.compareTitleOf → compareTitle.context → system / Context / scope.cache → WeakMap.table → array": {
+        "count": 1,
+        "selfBytes": 1044
+      },
+      "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object": {
+        "count": 2,
+        "selfBytes": 40
+      },
+      "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.handledEventElements → WeakMap.table → array": {
+        "count": 1,
+        "selfBytes": 1044
+      }
+    },
+    "growingObjects": {
+      "Array": {
+        "counts": [58632, 58632, 58654],
+        "selfBytes": [938268, 938268, 938620],
+        "deltaBytes": 352,
+        "examplePath": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.GENERATED_COMP_IDS → Map.table → array → _LucideTrendingUp → Object.features → Array"
+      },
+      "ConsumerObserver": {
+        "counts": [59, 59, 60],
+        "selfBytes": [944, 944, 960],
+        "deltaBytes": 16,
+        "examplePath": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.realtime → _RealtimeService.destroyRef → R3Injector._ngOnDestroyHooks → Set.table → array → _RouterPreloader.subscription → SafeSubscriber.destination → ConsumerObserver"
+      },
+      "HttpContext": {
+        "counts": [0, 0, 1],
+        "selfBytes": [0, 0, 16],
+        "deltaBytes": 16,
+        "examplePath": "synthetic → synthetic → Pending activities → blink::HeapVectorBacking → XMLHttpRequest.__zone_symbol__loadfalse → Array → ZoneTask.callback → closure.context → system / Context / scope.previous → system / Context / scope.req → _HttpRequest.context → HttpContext"
+      },
+      "HttpUrlEncodingCodec": {
+        "counts": [0, 0, 1],
+        "selfBytes": [0, 0, 12],
+        "deltaBytes": 12,
+        "examplePath": "synthetic → synthetic → Pending activities → blink::HeapVectorBacking → XMLHttpRequest.__zone_symbol__loadfalse → Array → ZoneTask.callback → closure.context → system / Context / scope.previous → system / Context / scope.req → _HttpRequest.params → _HttpParams.encoder → HttpUrlEncodingCodec"
+      },
+      "Map": {
+        "counts": [692, 692, 698],
+        "selfBytes": [11096, 11096, 11192],
+        "deltaBytes": 96,
+        "examplePath": "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.EMPTY_INSTRUCTION_MAP → ElementInstructionMap._map → Map"
+      },
+      "Object": {
+        "counts": [73030, 73032, 73044],
+        "selfBytes": [2149712, 2149752, 2149972],
+        "deltaBytes": 260,
+        "examplePath": "synthetic → synthetic → Object"
+      },
+      "OperatorSubscriber": {
+        "counts": [517, 517, 529],
+        "selfBytes": [28952, 28952, 29624],
+        "deltaBytes": 672,
+        "examplePath": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array → Array → _RouterLink.onChanges → Subject.observers → Array → OperatorSubscriber"
+      },
+      "SafeSubscriber": {
+        "counts": [61, 61, 62],
+        "selfBytes": [2196, 2196, 2232],
+        "deltaBytes": 36,
+        "examplePath": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.router → _Router.nonRouterCurrentEntryChangeSubscription → SafeSubscriber"
+      },
+      "ZoneTask": {
+        "counts": [1191, 1191, 1194],
+        "selfBytes": [66696, 66696, 66864],
+        "deltaBytes": 168,
+        "examplePath": "Window [JSGlobalObject] → HTMLDocument → blink::SVGDocumentExtensions → blink::HeapHashTableBacking → SVGSVGElement → native.__zone_symbol__clickfalse → Array → ZoneTask"
+      },
+      "_HttpHeaders": {
+        "counts": [1, 1, 3],
+        "selfBytes": [28, 28, 84],
+        "deltaBytes": 56,
+        "examplePath": "synthetic → synthetic → HttpErrorResponse.headers → _HttpHeaders"
+      },
+      "_HttpParams": {
+        "counts": [0, 0, 1],
+        "selfBytes": [0, 0, 28],
+        "deltaBytes": 28,
+        "examplePath": "synthetic → synthetic → Pending activities → blink::HeapVectorBacking → XMLHttpRequest.__zone_symbol__loadfalse → Array → ZoneTask.callback → closure.context → system / Context / scope.previous → system / Context / scope.req → _HttpRequest.params → _HttpParams"
+      },
+      "_HttpRequest": {
+        "counts": [0, 0, 2],
+        "selfBytes": [0, 0, 208],
+        "deltaBytes": 208,
+        "examplePath": "blink::HeapVectorBacking → XMLHttpRequest.__zone_symbol__loadfalse → Array → ZoneTask.callback → closure.context → system / Context / scope.observer → OperatorSubscriber._parentage → OperatorSubscriber._parentage → OperatorSubscriber._parentage → OperatorSubscriber._parentage → OperatorSubscriber._parentage → OperatorSubscriber._finalizers → Array → closure.context → system / Context / scope.req → _HttpRequest"
+      },
+      "_Observable": {
+        "counts": [32, 32, 43],
+        "selfBytes": [632, 632, 852],
+        "deltaBytes": 220,
+        "examplePath": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.realtime → _RealtimeService.messages → Subject.__proto__ → _Observable"
+      }
+    },
+    "paths": {
+      "system / WeakArrayList": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.sn → qi.__proto__ → Object.map → object shape.dependent_code → system / WeakArrayList",
+      "system / Code": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.compareTitleOf → compareTitle.context → system / Context / scope.extension → system / SourceTextModule → array → system / SourceTextModule → Generator.context → system / Context / scope.ThemeImpl → _ThemeImpl.shared → system / SharedFunctionInfo / _ThemeImpl.trusted_function_data → system / Code",
+      "system / BytecodeArray": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.GENERATED_COMP_IDS → Map.table → array → _LucideBarrel → _LucideBarrel.shared → system / SharedFunctionInfo / _LucideBarrel.trusted_function_data → system / BytecodeArray",
+      "TRACKED_LVIEWS": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array",
+      "Map": "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.EMPTY_INSTRUCTION_MAP → ElementInstructionMap._map → Map",
+      "OperatorSubscriber": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array → Array → _RouterLink.onChanges → Subject.observers → Array → OperatorSubscriber",
+      "ZoneTask": "Window [JSGlobalObject] → HTMLDocument → blink::SVGDocumentExtensions → blink::HeapHashTableBacking → SVGSVGElement → native.__zone_symbol__clickfalse → Array → ZoneTask",
+      "system / InstructionStream": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.__proto__ → Object.sync → sync.code → system / Code.instruction_stream → system / InstructionStream",
+      "TextMetrics": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object.Fs → TextMetrics",
+      "SafeSubscriber": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.router → _Router.nonRouterCurrentEntryChangeSubscription → SafeSubscriber",
+      "cache": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.feed → _CandleFeedService.cache → Map.table → array",
+      "renderers": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.renderers → Map.table → array",
+      "given": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.given → Map.table → array",
+      "runsInFlight": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.runsInFlight → Map.table → array",
+      "formingByKey": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+      "XMLHttpRequest": "synthetic → synthetic → Pending activities → blink::HeapVectorBacking → XMLHttpRequest",
+      "EventListener": "synthetic → synthetic → Pending activities → blink::HeapVectorBacking → XMLHttpRequest → blink::EventTargetData → blink::HeapVectorBacking → blink::BasicHeapVector → blink::RegisteredEventListener → EventListener",
+      "V8EventListener": "synthetic → synthetic → Pending activities → blink::HeapVectorBacking → XMLHttpRequest → blink::EventTargetData → blink::HeapVectorBacking → blink::BasicHeapVector → blink::RegisteredEventListener → EventListener → V8EventListener",
+      "blink::NetworkResourcesData::ResourceData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData",
+      "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData"
+    }
+  },
+  "rotate-on": {
+    "elapsedMs": [600051, 1200060, 1800053],
+    "ticks": [599, 1198, 1798],
+    "cycles": [10, 20, 30],
+    "lastKey": [146, 186, 226],
+    "requests": [1133, 2268, 3405],
+    "heap": [47013040, 47412204, 47698136],
+    "pending": [[], [], []],
+    "resources": [
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "forming": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      }
+    ],
+    "dom": [
+      {
+        "documents": 4,
+        "nodes": 8008,
+        "jsEventListeners": 1179
+      },
+      {
+        "documents": 4,
+        "nodes": 8008,
+        "jsEventListeners": 1195
+      },
+      {
+        "documents": 4,
+        "nodes": 8008,
+        "jsEventListeners": 1195
+      }
+    ],
+    "pollFailures": [[], [], []],
+    "deltaBytes": 685096,
+    "monotonic": true,
+    "subscriptionBaseline": {
+      "observers": 1,
+      "symbols": ["EURUSD"],
+      "rooms": ["price:EURUSD"],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "snapshotShallowBytes": {
+      "array": [4592344, 4592660, 4649876],
+      "closure": [2720644, 2720688, 2720688],
+      "code": [23311572, 23578676, 23766372],
+      "concatenated string": [462460, 462280, 462240],
+      "native": [69354969, 69988847, 70507749],
+      "number": [299352, 299328, 299400],
+      "object": [4410372, 4410284, 4410332],
+      "object shape": [2621000, 2620464, 2620652],
+      "string": [6146528, 6146644, 6146968]
+    },
+    "counts": {
+      "AnimationRendererFactory": [1, 1, 1],
+      "BaseAnimationRenderer": [48, 48, 48],
+      "ChartDisplayLayer": [1, 1, 1],
+      "ChartReplayRuns": [1, 1, 1],
+      "ChartScheduler": [1, 1, 1],
+      "ChartScriptEngine": [1, 1, 1],
+      "ChartSessionStore": [1, 1, 1],
+      "ChartUndoController": [1, 1, 1],
+      "ConsumerObserver": [63, 63, 63],
+      "EventListener": [1179, 1179, 1179],
+      "EventMarksRenderer": [2, 2, 2],
+      "LabelMetrics": [1, 1, 1],
+      "LiveRerunScheduler": [1, 1, 1],
+      "Map": [700, 701, 701],
+      "OperatorSubscriber": [545, 545, 545],
+      "ReplayScriptSessions": [1, 1, 1],
+      "ResizeObserver": [9, 9, 9],
+      "SafeSubscriber": [68, 68, 68],
+      "ScriptLayers": [1, 1, 1],
+      "ScriptRenderer": [2, 2, 2],
+      "Set": [312, 312, 312],
+      "Subscriber": [2, 2, 2],
+      "TextMetrics": [21, 23, 25],
+      "TradeLayersLoader": [1, 1, 1],
+      "TradeLinkRenderer": [1, 1, 1],
+      "TradeMarksPrimitive": [1, 1, 1],
+      "UndoHistory": [1, 1, 1],
+      "V8EventListener": [1177, 1177, 1177],
+      "WarmSessionBook": [1, 1, 1],
+      "ZoneTask": [1213, 1212, 1212],
+      "_CandleFeedService": [1, 1, 1],
+      "_ChartAnalysisPageComponent": [1, 1, 1],
+      "_ChartHostComponent": [1, 1, 1],
+      "_ChartWorkspaceSync": [1, 1, 1],
+      "_HttpHeaders": [1, 1, 1],
+      "_Observable": [36, 36, 36],
+      "_Subscription": [172, 172, 172],
+      "blink::DevToolsSession": [2, 2, 2],
+      "blink::InspectorNetworkAgent": [2, 2, 2],
+      "blink::NetworkResourcesData": [2, 2, 2],
+      "blink::NetworkResourcesData::ResourceData": [1337, 2474, 3611],
+      "blink::XHRReplayData": [1213, 2350, 3487],
+      "system / BytecodeArray": [8842, 8840, 8853],
+      "system / Code": [5937, 5993, 6020],
+      "system / FeedbackVector": [4024, 4024, 4024],
+      "system / InstructionStream": [5937, 5993, 6020],
+      "system / WeakArrayList": [3941, 4052, 4103]
+    },
+    "changedShallowBytes": {
+      "Map": [11224, 11240, 11240],
+      "TextMetrics": [2688, 2944, 3200],
+      "ZoneTask": [67928, 67872, 67872],
+      "blink::NetworkResourcesData::ResourceData": [395752, 732304, 1068856],
+      "blink::XHRReplayData": [213488, 413600, 613712],
+      "system / BytecodeArray": [1757116, 1757004, 1758544],
+      "system / Code": [427464, 431496, 433440],
+      "system / InstructionStream": [6058816, 6195296, 6277888],
+      "system / WeakArrayList": [347336, 402588, 444324]
+    },
+    "tableEdges": {
+      "TRACKED_LVIEWS": [2120, 2120, 2120],
+      "_rendererCache": [89, 89, 89],
+      "adjustments": [1, 1, 1],
+      "byKey": [1, 1, 1],
+      "cache": [5, 5, 5],
+      "calendars": [1, 1, 1],
+      "computedCache": [1, 1, 1],
+      "formingByKey": [3, 3, 3],
+      "given": [5, 5, 5],
+      "gridCalendars": [1, 1, 1],
+      "handledEventElements": [13, 12, 7],
+      "held": [1, 1, 1],
+      "jobs": [13, 13, 13],
+      "learning": [1, 1, 1],
+      "panelFactsMemo": [1, 1, 1],
+      "pending": [1, 1, 1],
+      "renderers": [5, 5, 5],
+      "resyncing": [1, 1, 1],
+      "runsInFlight": [1, 1, 1],
+      "state": [5, 5, 5],
+      "subscribedSymbols": [2, 2, 2],
+      "syntheticBuilds": [1, 1, 1],
+      "tradingDates": [1, 1, 1],
+      "unaligned": [1, 1, 1],
+      "widths": [331, 331, 331]
+    },
+    "tableBytes": {
+      "TRACKED_LVIEWS": [57364, 57364, 114708],
+      "_rendererCache": [1812, 1812, 1812],
+      "adjustments": [76, 76, 76],
+      "byKey": [76, 76, 76],
+      "cache": [76, 76, 76],
+      "calendars": [76, 76, 76],
+      "computedCache": [76, 76, 76],
+      "formingByKey": [76, 76, 76],
+      "given": [76, 76, 76],
+      "gridCalendars": [76, 76, 76],
+      "handledEventElements": [532, 532, 532],
+      "held": [76, 76, 76],
+      "jobs": [132, 132, 132],
+      "learning": [76, 76, 76],
+      "panelFactsMemo": [76, 76, 76],
+      "pending": [76, 76, 76],
+      "renderers": [76, 76, 76],
+      "resyncing": [76, 76, 76],
+      "runsInFlight": [76, 76, 76],
+      "state": [76, 76, 76],
+      "subscribedSymbols": [60, 60, 60],
+      "syntheticBuilds": [76, 76, 76],
+      "tradingDates": [76, 76, 76],
+      "unaligned": [60, 60, 60],
+      "widths": [7188, 7188, 7188]
+    },
+    "survivors": {
+      "string": {
+        "count": 8,
+        "selfBytes": 340
+      },
+      "native": {
+        "count": 3800,
+        "selfBytes": 2346342
+      },
+      "code": {
+        "count": 1340,
+        "selfBytes": 494604
+      },
+      "object": {
+        "count": 2,
+        "selfBytes": 40
+      },
+      "number": {
+        "count": 7,
+        "selfBytes": 84
+      }
+    },
+    "survivorPaths": {
+      "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object": {
+        "count": 2,
+        "selfBytes": 40
+      }
+    },
+    "growingObjects": {
+      "Array": {
+        "counts": [58940, 58941, 58941],
+        "selfBytes": [943196, 943212, 943212],
+        "deltaBytes": 16,
+        "examplePath": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.GENERATED_COMP_IDS → Map.table → array → _LucideShoppingBag → Object.features → Array"
+      },
+      "Map": {
+        "counts": [700, 701, 701],
+        "selfBytes": [11224, 11240, 11240],
+        "deltaBytes": 16,
+        "examplePath": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array → Array → Object.directiveToIndex → Map"
+      },
+      "Object": {
+        "counts": [73692, 73693, 73695],
+        "selfBytes": [2171220, 2171224, 2171272],
+        "deltaBytes": 52,
+        "examplePath": "synthetic → synthetic → Object"
+      },
+      "_X": {
+        "counts": [0, 1, 1],
+        "selfBytes": [0, 24, 24],
+        "deltaBytes": 24,
+        "examplePath": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.aM → _X"
+      }
+    },
+    "paths": {
+      "system / WeakArrayList": "synthetic → synthetic → system / NativeContext.empty_function → closure.map → object shape.dependent_code → system / WeakArrayList",
+      "system / Code": "Window [JSGlobalObject].__pwClock → Object.controller → ClockController.__proto__ → Object._callFirstTimer → _callFirstTimer.shared → system / SharedFunctionInfo / _callFirstTimer.trusted_function_data → system / Code",
+      "system / BytecodeArray": "Window [JSGlobalObject].fetch → closure.context → system / Context / scope.previous → system / Context / scope.extension → system / SourceTextModule → array → system / SourceTextModule → Generator.function → closure.shared → system / SharedFunctionInfo.trusted_function_data → system / BytecodeArray → (constant pool) → system / SharedFunctionInfo / _LucidePanelTopOpen.trusted_function_data → system / BytecodeArray",
+      "system / InstructionStream": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.__proto__ → Object.sync → sync.code → system / Code.instruction_stream → system / InstructionStream",
+      "TRACKED_LVIEWS": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array",
+      "handledEventElements": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.handledEventElements → WeakMap.table → array",
+      "ZoneTask": "Window [JSGlobalObject] → HTMLDocument → blink::SVGDocumentExtensions → blink::HeapHashTableBacking → SVGSVGElement → native.__zone_symbol__clickfalse → Array → ZoneTask",
+      "TextMetrics": "synthetic → synthetic → Object.host → _ChartHostComponent.chart → re.hv → Xn.nM → Array → _Un.Fm → On.rm → rt.Ls → Map.table → array → Object.Fs → TextMetrics",
+      "Map": "synthetic → synthetic → Object.host → _ChartHostComponent.container → computed2.context → system / Context / scope.previous → system / Context / scope.TRACKED_LVIEWS → Map.table → array → Array → Object.directiveToIndex → Map",
+      "renderers": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.renderers → Map.table → array",
+      "given": "synthetic → synthetic → Object.host → _ChartHostComponent.scriptLayers → ScriptLayers.given → Map.table → array",
+      "cache": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.feed → _CandleFeedService.cache → Map.table → array",
+      "formingByKey": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+      "_rendererCache": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.dialogs → _ScriptDialogService.appRef → _ApplicationRef._rendererFactory → AnimationRendererFactory._rendererCache → Map.table → array",
+      "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData",
+      "blink::NetworkResourcesData::ResourceData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData"
+    }
+  },
+  "blank-on": {
+    "elapsedMs": [600013, 1200013, 1800015],
+    "ticks": [598, 1197, 1796],
+    "cycles": [10, 20, 30],
+    "requests": [1133, 2268, 3405],
+    "heap": [1270052, 1274756, 1280024],
+    "dom": [
+      {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 3
+      },
+      {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 3
+      },
+      {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 3
+      }
+    ],
+    "replay": [
+      {
+        "bid": 1.14856,
+        "layout": 81,
+        "index": 1133,
+        "errors": 0,
+        "total": 3407
+      },
+      {
+        "bid": 1.14853,
+        "layout": 81,
+        "index": 2268,
+        "errors": 0,
+        "total": 3407
+      },
+      {
+        "bid": 1.14857,
+        "layout": 81,
+        "index": 3405,
+        "errors": 0,
+        "total": 3407
+      }
+    ],
+    "deltaBytes": 9972,
+    "monotonic": true,
+    "snapshotShallowBytes": {
+      "code": [221028, 227828, 232784],
+      "native": [1197808, 1733800, 2272712]
+    },
+    "counts": {
+      "EventListener": [3, 3, 3],
+      "Map": [6, 6, 6],
+      "Set": [2, 2, 2],
+      "V8EventListener": [2, 2, 2],
+      "blink::DevToolsSession": [2, 2, 2],
+      "blink::InspectorNetworkAgent": [2, 2, 2],
+      "blink::NetworkResourcesData": [2, 2, 2],
+      "blink::NetworkResourcesData::ResourceData": [1134, 2269, 3406],
+      "blink::XHRReplayData": [1133, 2268, 3405],
+      "system / BytecodeArray": [56, 56, 56],
+      "system / Code": [69, 69, 70],
+      "system / FeedbackVector": [49, 49, 49],
+      "system / InstructionStream": [69, 69, 70],
+      "system / WeakArrayList": [127, 127, 128]
+    },
+    "changedShallowBytes": {
+      "blink::NetworkResourcesData::ResourceData": [335664, 671624, 1008176],
+      "blink::XHRReplayData": [199408, 399168, 599280],
+      "system / Code": [4968, 4968, 5040],
+      "system / InstructionStream": [99936, 103872, 106528],
+      "system / WeakArrayList": [11404, 11032, 12004]
+    },
+    "tableEdges": {},
+    "tableBytes": {},
+    "survivors": {
+      "code": {
+        "count": 40,
+        "selfBytes": 14020
+      },
+      "native": {
+        "count": 2301,
+        "selfBytes": 537368
+      }
+    },
+    "survivorPaths": {},
+    "growingObjects": {},
+    "paths": {
+      "system / WeakArrayList": "Window [JSGlobalObject].__pwClock → Object.controller → ClockController.map → object shape.dependent_code → system / WeakArrayList",
+      "system / Code": "Window [JSGlobalObject].Date → ClockDate.context → system / Context / scope.previous → system / Context / scope.platformOriginals → platformOriginals.shared → system / SharedFunctionInfo / platformOriginals.trusted_function_data → system / Code",
+      "system / InstructionStream": "Window [JSGlobalObject].__pwClock → Object.controller → ClockController.__proto__ → Object._runTo → _runTo.code → system / Code.instruction_stream → system / InstructionStream",
+      "blink::NetworkResourcesData::ResourceData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData",
+      "blink::XHRReplayData": "blink::DevToolsSession → blink::HeapVectorBacking → blink::InspectorNetworkAgent → blink::NetworkResourcesData → blink::HeapHashTableBacking → blink::NetworkResourcesData::ResourceData → blink::XHRReplayData"
+    }
+  }
+}

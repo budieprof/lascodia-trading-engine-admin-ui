@@ -1,10 +1,10 @@
 # Chart implementation progress
 
-24 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
+25 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
 
 ## Done
 
-- The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The operator accepted the script cleanup through `94339e42` for a separate release.
+- The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The operator reports the script cleanup through `94339e42` shipped with main `415bb78b`, release `20261225-010414-415bb78b`, flag off. Merge `3d2096ca` brought the shared confirm-dialog scroll fix and tests only. The operator saw a one-off five-pixel variation on the Linux light 1440×900 enabled frame and ten clean repeats. Investigate if it recurs. No threshold change.
 
 - Read the console guide, implementation plan, roadmap and research UI kit. Installed the locked dependencies offline through the heavy-job wrapper.
 - WS-K defines the mark, placement, obstacle and sparse display contracts. The `chart-readability` flag is off.
@@ -96,7 +96,7 @@
 - WS-A and WS-B now supply the primary chart with a shared frame, Pine box, label and marker obstacles, true-price tags, age fading and the hidden list. Per-script box and label opacity is opt-in on display copies. Event flags and trade links consume display settings.
 - WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Name filtering stays local and numeric ID lookup uses debounced GET. The binding operator amendment allows all four NFR-CH01 reads. The picker’s debounced name POST is on hold while the shared heap fix takes priority.
 - WS-E and WS-F now connect capture-phase read-only hits, edge chips, keyboard and hover inspection, fit modes, density, commands and v3 mirrors behind disabled `chart-readability`. Display-only preferences wait in the device cache to accompany the next ordinary edit. The temporary edge fit is outside the saved preferences.
-- The mocked browser journeys pass, including symbol and replay changes. The latest full diagnostic feeds restored subscriptions and failed the raw heap bar in both modes. See the shared chart heap investigation below. P1 follows P0. C20–C22 remain untouched and P2 stays out of scope.
+- The mocked browser journeys pass, including symbol and replay changes. The latest full diagnostic feeds restored subscriptions and failed the raw heap bar in both modes. See the shared chart heap investigation below. Plan revision 2 assigns C12 to the parallel P1-WL track. The operator owns its merge. Do not edit `watchlist/**` here. The remaining work on this branch follows the P0 gate. C20–C22 remain untouched and P2 stays out of scope.
 
 ## Measurements and blockers
 
@@ -216,16 +216,32 @@ Both `chart-sustained.spec.ts` cases failed the unchanged heap assertion (**0/2 
 | Off | 45,801,932 | 46,045,680 | 46,283,416 | +481,484 | 1,796 | 7,946 | 1,163 / 1,147 / 1,147 |
 | On | 46,636,792 | 46,940,912 | 47,199,980 | +563,188 | 1,797 | 8,015 | 1,195 / 1,195 / 1,195 |
 
-[Script lifecycle fix ready for review](READY-heap-fix.md) covers only the confirmed retired-key and session cleanup. **CH-0.sustained remains open.** The ordinary measurement still grows. No display feature has been added on top of the cleanup.
+[Shipped script lifecycle fix](READY-heap-fix.md) covers only the confirmed retired-key and session cleanup. **CH-0.sustained remains open.** The ordinary measurement still grows. No display feature has been added on top of the cleanup.
 
 ### Separating causes of retained heap
 
 - Interpreter diagnostic only, `tmp/heap-off-interpreter.log`. Wrapped Chromium with `--js-flags=--jitless`, same mocked flag-off fixed-key feed for 30 minutes, no snapshots. One case passed with 1,796 ticks and 30 cycles. GC samples at minutes 10, 20 and 30 were 38,424,276 → 37,374,548 → 38,376,300 bytes (−47,976 bytes). This changes V8 execution and provides no passing evidence for standard Chromium.
-- In progress per operator review of `94339e42` — the rotating feed restores two fresh keys on each switch and alternates H1 with synthetic M15. A separate empty-route control replays only request timings and transport kinds as mocked GETs with the same quote cadence. Offline `chart-heap.test.mjs` passed 3/3, including a population that grows across disjoint object IDs. Targeted ESLint passed.
+- Following operator review of `94339e42`, the rotating feed restores two fresh keys on each switch and alternates H1 with synthetic M15. A separate empty-route control replays only request timings and transport kinds as mocked GETs with the same quote cadence. Offline `chart-heap.test.mjs` passed 3/3, including a population that grows across disjoint object IDs. Targeted ESLint passed.
 - Wrapped `chart-sustained.spec.ts` short cases passed 6/6 in `tmp/heap-rotate-check.log` after the rotating mock answered the drawings read. This includes the original fixed-key smoke and two retirement checks, both new rotating cases and one empty-route replay. Strict Angular compilation with the new harness passed.
+
+### Rotating layouts and empty-route control · 25 December
+
+App `c6db82d2`, harness `40afd953`. [Samples, collection sizes, surviving objects and paths](evidence/heap-rotation.json). Fixed-key measurements are above. Both new rotating cases of `chart-sustained.spec.ts` failed the unchanged raw heap assertion **0/2 passed**. The empty route also failed that assertion **0/1 passed**. Each run used its own mocked Chromium instance, 30 real minutes, quote pushes every second, a layout switch every 30 seconds, GC and then a snapshot at each measurement. All nine compressed snapshots were analyzed and deleted in sets of three. The server stopped after every run.
+
+| Run | 10 min bytes | 20 min bytes | 30 min bytes | Change | Ticks | Requests at sample times |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Rotating off | 46,216,132 | 46,505,000 | 46,806,524 | +590,392 | 1,796 | 1,104 / 2,209 / 3,313 |
+| Rotating on | 47,013,040 | 47,412,204 | 47,698,136 | +685,096 | 1,798 | 1,133 / 2,268 / 3,405 |
+| Empty, enabled traffic | 1,270,052 | 1,274,756 | 1,280,024 | +9,972 | 1,796 | 1,133 / 2,268 / 3,405 |
+
+- Each chart run restored 62 pairs of fresh script IDs including two warmup switches, through `mine:226`. The chart loaded alternating M15 and H1 bars and both matching runs. Every switch retained only the active forming keys. All 30 subscription comparisons and the final one passed. No failed polls. One host, two script renderers, one observer, six jobs, one active symbol and room, 76-byte forming and candle cache tables and nine ResizeObservers at every sample. The enabled label cache held 331 edges and 7,188 bytes. No accumulation of old script keys was seen.
+- **Ordinary objects** gained 3,860 shallow bytes off and lost 40 on. Two objects totalling 40 bytes per mode first appeared at minute 20 and survived to 30. Both paths lead through `ChartHostComponent.chart → rt.Ls → Map.table` in Lightweight Charts. Native `TextMetrics` counts were 59 / 61 / 63 off and 21 / 23 / 25 on. This axis text cache evicts the oldest measurement at 200 entries. The disabled final snapshot also caught one pending `XMLHttpRequest → ZoneTask → OperatorSubscriber → _HttpRequest` and a nonempty `runsInFlight` table. Subscriber counts were 517 / 517 / 529 off and 545 / 545 / 545 on. The page had no pending requests at raw measurement time. The snapshot follows it, with quotes still arriving. The extra subscribers were absent at minute 20.
+- **Angular** kept 2,105 off and 2,120 on graph edges in `ChartHostComponent.container → context → TRACKED_LVIEWS → Map.table`. In both runs table capacity grew from 57,364 to 114,708 bytes at minute 30. DOM counts stayed at 7,939 off and 8,008 on. The enabled `AnimationRendererFactory._rendererCache` table stayed at 89 edges and the `handledEventElements` weak table did not rise in bytes.
+- **Code** grew by 419,068 bytes off and 454,800 on. Examples of retained compiled code include `ChartHostComponent.scriptLayers → ScriptLayers.prototype.sync → Code → InstructionStream` and `object shape → dependent_code → WeakArrayList`. The empty page also added 11,756 code bytes, including `__pwClock → ClockController.prototype._runTo → Code → InstructionStream`.
+- **Inspection records** grew through `DevToolsSession → InspectorNetworkAgent → NetworkResourcesData → ResourceData → XHRReplayData`. Both native record counts added 2,210 off and 2,274 on. The empty document replayed all 3,407 timed requests as local GETs without errors, with two completing after the last measurement. It added 2,272 of each native record type while ordinary object, closure and array bytes stayed flat. The control shows browser and driver growth without Angular or the chart. It does not explain the entire difference. No shallow, code, native or control amount is subtracted from the gate.
 
 ## Next
 
-1. Run 30 minutes per flag state with rotating keys and three forced-GC snapshots. Compare each report with the fixed-key captures and the empty-route control. Delete each set after analysis. Address confirmed application retainers before new P0 work. Keep all bytes in the raw gate.
+1. Track creation and destruction of Angular views during idle quotes and layout replacement. Keep CH-0.sustained open and fix confirmed application retainers before new P0 work. Check for live PIDs in `/tmp/lascodia-heavy.prio` immediately before launching any long run. Combine variants where possible, run one diagnostic at a time, give releases priority and analyze and delete each set of three snapshots before the next capture.
 2. Resume the typed name search after the operator’s heap priority. Verify its exact read-POST contract, immediate local results, numeric GET, debounce and both engines. Keep the flag off.
-3. P1 follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.
+3. Leave C12 and `watchlist/**` to P1-WL under plan revision 2. P1 work on this branch follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.
