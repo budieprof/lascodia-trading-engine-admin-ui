@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderDto } from '@core/api/api.types';
 import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
+import { DENSE_EXTERNAL, DENSE_ORDER, DENSE_PAPER } from './__fixtures__/eurusd-h1-dense';
 import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import {
   closedTradeMarkers,
+  externalLines,
+  readableTradeLines,
   concernsSymbol,
   orderLines,
   paperTradeLines,
@@ -261,5 +264,70 @@ describe('paper trades on the chart (2026-12-03)', () => {
       ['target', 1.0813, '#1232 TP'],
     ]);
     expect(paperTradeMarkers([{ ...open, isSynthetic: true }], 'EURUSD', fx)).toEqual([]);
+  });
+});
+
+describe('readability exposure lines', () => {
+  const external = DENSE_EXTERNAL.positions.map((row) => ({
+    accountId: 17,
+    position: row,
+    asOfMs: DENSE_EXTERNAL.asOfMs,
+    stale: false,
+  }));
+
+  it('draws only the scoped external entries at their true prices with unreported protection', () => {
+    const lines = externalLines(external, 'eurusd', inScope);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      price: external[0].position.entryPrice,
+      kind: 'entry',
+      style: 'external',
+      overlayId: 'external:17:9002',
+      label: 'EXT #9002 Sell 0.15 · protection not reported',
+    });
+    expect(lines[0].external).toBe(external[0]);
+    expect(lines[0]).not.toHaveProperty('timeMs');
+    expect(externalLines(external, 'EURUSD', () => false)).toEqual([]);
+    expect(externalLines([{ ...external[0], stale: true }], 'EURUSD', inScope)[0].label).toContain(
+      'stale',
+    );
+  });
+
+  it('retains order and position prices, adds source words and calls out only a missing engine stop', () => {
+    const p = position({ stopLoss: null });
+    const order = { ...DENSE_ORDER, tradingAccountId: 17 } as OrderDto;
+    const input = {
+      positions: [p, position({ id: 2, isPaper: true })],
+      orders: [order],
+      symbol: 'EURUSD',
+      inScope,
+      paper: [{ ...DENSE_PAPER[0], status: 'Open', stopLoss: 1.145 }],
+      external,
+      quote: null,
+      units: FX_UNITS,
+      currencyOf: () => 'USD',
+    };
+    const lines = readableTradeLines(input);
+    expect(lines.map((row) => row.label)).toEqual(
+      expect.arrayContaining([
+        'ACCT LONG 0.50 · NO STOP',
+        'ACCT TP',
+        'ACCT LIMIT BUY 0.1',
+        'PAPER LONG 0.50',
+        'PAPER SL',
+        'PAPER TP',
+        'PAPER #1208 SL',
+      ]),
+    );
+    expect(lines.filter((line) => line.label.includes('NO STOP'))).toHaveLength(1);
+    expect(lines.find((line) => line.overlayId === 'position:1:entry')?.price).toBe(
+      p.averageEntryPrice,
+    );
+    expect(lines.find((line) => line.overlayId === 'order:44:order')?.price).toBe(order.price);
+    expect(new Set(lines.map((line) => line.overlayId)).size).toBe(lines.length);
+    expect(positionLines([p], 'EURUSD', inScope, null, FX_UNITS, () => 'USD')[0].label).toBe(
+      'LONG 0.50',
+    );
+    expect(orderLines([order], 'EURUSD', inScope)[0].label).toBe('LIMIT BUY 0.1');
   });
 });

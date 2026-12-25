@@ -10,6 +10,7 @@
 #   scripts/visual-linux.sh            # check: compare against the committed baselines (exit 1 on any diff)
 #   scripts/visual-linux.sh check      # same
 #   scripts/visual-linux.sh update     # regenerate the baselines (--update-snapshots) — review before committing
+#   scripts/visual-linux.sh check --chart  # offline chart-only suite on an isolated server
 #   scripts/visual-linux.sh check -g positions   # extra arguments go to `playwright test`
 #
 # The repo is bind-mounted at /work. node_modules and .angular/cache live in Docker volumes named after this
@@ -56,7 +57,15 @@ NPM_VOL="lascodia-ui-visual-npm-cache"
 PLATFORM_ARGS=()
 [ -n "${VISUAL_PLATFORM:-}" ] && PLATFORM_ARGS=(--platform "$VISUAL_PLATFORM")
 
+ISOLATION=()
 PW_ARGS=(e2e/v2-pages.visual.spec.ts)
+if [ "${1:-}" = --chart ]; then
+  shift
+  # The chart harness owns a private dev server and blocks unmocked requests.
+  # Neither the image nor the package install may reach the network.
+  ISOLATION=(--network none --pull never -e npm_config_offline=true -e CHART_VISUAL=1 -e NG_BUILD_MAX_WORKERS=1)
+  PW_ARGS=(--config playwright.chart.config.ts e2e/chart-dense.visual.spec.ts)
+fi
 [ "$MODE" = update ] && PW_ARGS+=(--update-snapshots)
 PW_ARGS+=("$@")
 
@@ -72,6 +81,9 @@ if [ "$(cat node_modules/.visual-linux-lock 2>/dev/null)" != "$LOCK_SUM" ]; then
   find node_modules -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   npm ci --no-audit --no-fund
   echo "$LOCK_SUM" > node_modules/.visual-linux-lock
+fi
+if [ "${CHART_VISUAL:-}" = 1 ]; then
+  exec node_modules/.bin/playwright test "$@"
 fi
 # The same `npm start` the config'"'"'s webServer would run, started here because a cold webpack dev build in the
 # container takes longer than its 120 s timeout; E2E_BASE_URL then tells playwright.config.ts not to start one.
@@ -91,10 +103,20 @@ E2E_BASE_URL=http://localhost:4200 npx playwright test "$@"'
 
 # NODE_OPTIONS: node sizes its default heap from the container'"'"'s memory (~1/4), smaller than on a 16 GB Mac or CI
 # runner — the Angular compiler worker died of JS heap OOM without it.
-RUN=(docker run --rm --init --ipc=host ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} --memory "${VISUAL_MEMORY:-10g}"
+RUN=(docker run --rm --init --ipc=host ${ISOLATION[@]+"${ISOLATION[@]}"} ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} --memory "${VISUAL_MEMORY:-10g}"
   -e CI=1 -e NG_CLI_ANALYTICS=false -e npm_config_update_notifier=false -e NODE_OPTIONS=--max-old-space-size=4096
   -v "$REPO:/work" -v "$NM_VOL:/work/node_modules" -v "$NG_VOL:/work/.angular/cache" -v "$NPM_VOL:/root/.npm"
   -w /work "$IMAGE" bash -c "$INNER" visual-linux "${PW_ARGS[@]}")
+
+if [ "${#ISOLATION[@]}" -gt 0 ]; then
+  # Compile natively to avoid exhausting the VM on Angular. Linux owns all
+  # browser rendering and snapshot comparison. Keep both under the same lock.
+  RUN=(bash -ec '
+    NG_BUILD_MAX_WORKERS=2 NG_CLI_ANALYTICS=false npm_config_offline=true node_modules/.bin/ng build \
+      --configuration development --source-map=false --output-path tmp/chart-visual
+    exec "$@"
+  ' chart-visual "${RUN[@]}")
+fi
 
 HEAVY="${VISUAL_HEAVY_WRAPPER:-/tmp/lascodia-heavy.sh}"   # any wrapper of the same lock
 if [ -x "$HEAVY" ]; then

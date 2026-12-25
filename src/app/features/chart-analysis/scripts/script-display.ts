@@ -1,3 +1,4 @@
+import { ageAlpha } from '../display/fade';
 import type { ColorTrack } from '@shared/pine-chart/core/color';
 import type { DisplayFlags } from '@shared/pine-chart/core/display';
 import type { ValueFormat } from '@shared/pine-chart/core/format';
@@ -448,6 +449,25 @@ function styles(s: ScriptDisplaySettings, model: PineRenderModel, guardTables: b
 
 const styled = new WeakMap<PineRenderModel, Map<string, PineRenderModel>>();
 
+/** The last bar covered by the object is its age anchor. A run in replay
+ * ends at or before the replay head. Leave outputs and hit geometry intact. */
+function fadedDrawings(pane: PaneModel, head: number): PaneModel {
+  const { drawings } = pane;
+  if (!drawings.labels.length && !drawings.boxes.length) return pane;
+  return {
+    ...pane,
+    drawings: {
+      ...drawings,
+      labels: drawings.labels.map((label) => ({
+        ...label, renderOpacity: ageAlpha(head - label.x),
+      })),
+      boxes: drawings.boxes.map((box) => ({
+        ...box, renderOpacity: ageAlpha(head - Math.max(box.left, box.right)),
+      })),
+    },
+  };
+}
+
 /**
  * The render model with a script's display settings applied (PC-01, PC-I4) — cached per model and
  * settings, so a crosshair move or a re-sync never restyles. `outputs` is the run's raw outputs:
@@ -459,14 +479,15 @@ export function styleRenderModel(
   s: ScriptDisplaySettings,
   outputs: unknown,
   chartBackground: string | null = null,
+  fadeDrawings = false,
 ): PineRenderModel {
   // The script pane's automatic precision, when the script declares none and the operator set none.
   const auto =
     s.precision === null && model.panes.script && !declaresFormat(model, outputs)
       ? autoPrecision(paneValues(model.panes.script))
       : null;
-  if (!styles(s, model, chartBackground !== null) && auto === null) return model;
-  const key = `${JSON.stringify(s)}|${auto ?? ''}|${chartBackground ?? ''}`;
+  if (!fadeDrawings && !styles(s, model, chartBackground !== null) && auto === null) return model;
+  const key = `${JSON.stringify(s)}|${auto ?? ''}|${chartBackground ?? ''}|${fadeDrawings}`;
   let byKey = styled.get(model);
   const hit = byKey?.get(key);
   if (hit) return hit;
@@ -480,7 +501,10 @@ export function styleRenderModel(
     ...model,
     bars: { ...model.bars, colors: styleBarColors(model.bars.colors, s) },
     format: paneFormat === null ? model.format : { ...model.format, precision: paneFormat },
-    panes: { main, script },
+    panes: fadeDrawings ? {
+      main: fadedDrawings(main, model.bars.time.length - 1),
+      script: script ? fadedDrawings(script, model.bars.time.length - 1) : null,
+    } : { main, script },
   };
   if (!byKey) {
     byKey = new Map();

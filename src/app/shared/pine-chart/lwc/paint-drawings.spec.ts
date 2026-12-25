@@ -394,3 +394,27 @@ describe('paintDrawings', () => {
     ]);
   });
 });
+
+it('multiplies only opted-in label opacity without changing hits, geometry or subsequent drawings', () => {
+  const draw = (renderOpacity?: number) => {
+    const ctx = new RecordingContext();
+    ctx.globalAlpha = 0.8;
+    const alphas: number[] = [];
+    const text = ctx.fillText.bind(ctx);
+    ctx.fillText = (...args) => {
+      alphas.push(ctx.globalAlpha);
+      text(...args);
+    };
+    const hits: HitRegion[] = [];
+    paintDrawings(ctx.asCtx(), proj(), set({labels: [lbl({renderOpacity, tooltip:'first'}), lbl({id:2,x:7,tooltip:'second'})]}), bars, hits);
+    expect(ctx.globalAlpha).toBe(0.8);
+    return { hits, ops: ctx.ops, alphas };
+  };
+  const before = draw();
+  const after = draw(0.5);
+  expect(after.alphas).toEqual([0.4, 0.8]);
+  expect(before.alphas).toEqual([0.8, 0.8]);
+  expect(after.hits).toHaveLength(2);
+  expect(after.hits).toEqual(before.hits);
+  expect(after.ops).toEqual(before.ops);
+});

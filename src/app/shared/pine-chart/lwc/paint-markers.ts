@@ -103,15 +103,58 @@ export function paintMarkers(
   bars: BarLookup | null,
   stacks: MarkerStacks,
 ): void {
+  renderMarkers(ctx, p, layer, bars, stacks);
+}
+
+export interface MarkerFootprint {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+type Probe = {
+  rectangles: MarkerFootprint[];
+  width: (font: string, text: string) => number;
+};
+
+/**
+ * Return the pane-relative boxes occupied by the drawn layers, in paint order.
+ * Pass a script's layers together so the probe owns a fresh stack per pass, just
+ * like the painter. The text measurer uses the chart's font and current DPR.
+ */
+export function markerFootprints(
+  layers: MarkerLayer | readonly MarkerLayer[],
+  bars: BarLookup | null,
+  projection: Projection,
+  width: Probe['width'],
+): MarkerFootprint[] {
+  const stacks = new MarkerStacks();
+  const probe: Probe = { rectangles: [], width };
+  for (const layer of Array.isArray(layers) ? layers : [layers]) {
+    renderMarkers(probe, projection, layer, bars, stacks);
+  }
+  return probe.rectangles;
+}
+
+function renderMarkers(
+  target: Ctx | Probe,
+  p: Projection,
+  layer: MarkerLayer,
+  bars: BarLookup | null,
+  stacks: MarkerStacks,
+): void {
   if (!layer.display.pane || layer.logicals.length === 0) return;
   const i0 = lowerBound(layer.logicals, p.from);
   const i1 = lowerBound(layer.logicals, p.to + 1) - 1;
   if (i0 > i1) return;
-  ctx.save();
-  ctx.setLineDash([]);
-  if (layer.kind === 'arrow') paintArrows(ctx, p, layer, bars, stacks, i0, i1);
-  else paintShapes(ctx, p, layer, bars, stacks, i0, i1);
-  ctx.restore();
+  if (!('rectangles' in target)) {
+    target.save();
+    target.setLineDash([]);
+  }
+  if (layer.kind === 'arrow') paintArrows(target, p, layer, bars, stacks, i0, i1);
+  else paintShapes(target, p, layer, bars, stacks, i0, i1);
+  if (!('rectangles' in target)) target.restore();
 }
 
 type Side = 'above' | 'below' | 'top' | 'bottom' | 'absolute';
@@ -132,7 +175,7 @@ function sideOf(location: string, bars: BarLookup | null): Side {
 }
 
 function paintShapes(
-  ctx: Ctx,
+  ctx: Ctx | Probe,
   p: Projection,
   layer: MarkerLayer,
   bars: BarLookup | null,
@@ -146,9 +189,19 @@ function paintShapes(
     ? charSizePx(layer.size, p.barSpacing)
     : shapeSizePx(layer.size, p.barSpacing);
   const bubble = !isChar && (layer.shape === 'labelup' || layer.shape === 'labeldown');
-  ctx.font = cssFont(TEXT_PX, FONT_DEFAULT);
+  const font = cssFont(TEXT_PX, FONT_DEFAULT);
   const textLines = splitLines(layer.text);
-  const textBlock = textLines.length ? measureBlock(ctx, textLines, TEXT_PX) : null;
+  let textBlock: ReturnType<typeof measureBlock> | null = null;
+  if ('rectangles' in ctx) {
+    if (textLines.length) {
+      const width = textLines.reduce((w, line) => Math.max(w, ctx.width(font, line)), 0);
+      const lineHeight = Math.round(TEXT_PX * 1.25);
+      textBlock = { lines: textLines, width, lineHeight, height: lineHeight * textLines.length };
+    }
+  } else {
+    ctx.font = font;
+    if (textLines.length) textBlock = measureBlock(ctx, textLines, TEXT_PX);
+  }
 
   for (let i = i0; i <= i1; i++) {
     const color = layer.colors[i];
@@ -196,6 +249,40 @@ function paintShapes(
       const used = stacks.take('bottom', logical, footprint);
       shapeTop = p.height - GAP - used - boxH;
       if (textH) textTop = shapeTop - textH;
+    }
+
+    if ('rectangles' in ctx) {
+      if (!Number.isFinite(x) || !Number.isFinite(shapeTop)) continue;
+      if (color) {
+        // Include round caps and match drawArrow's 90% head width.
+        const stroke =
+          !isChar && (layer.shape === 'xcross' || layer.shape === 'cross')
+            ? Math.max(1.5, size / 7)
+            : 0;
+        const width = isChar
+          ? ctx.width(cssFont(size, FONT_DEFAULT), layer.char)
+          : layer.shape === 'arrowup' || layer.shape === 'arrowdown'
+            ? Math.max(4, size * 0.9)
+            : boxW + stroke;
+        ctx.rectangles.push({
+          x: x - width / 2,
+          y: shapeTop - stroke / 2,
+          width,
+          height: boxH + stroke,
+        });
+      }
+      if (textBlock && textColor && (textTop !== null || (bubble && !color))) {
+        const y =
+          textTop ??
+          shapeTop + (layer.shape === 'labelup' ? 6 : 0) + (boxH - 6 - textBlock.height) / 2;
+        ctx.rectangles.push({
+          x: x - textBlock.width / 2,
+          y,
+          width: textBlock.width,
+          height: textBlock.height,
+        });
+      }
+      continue;
     }
 
     if (bubble) {
@@ -280,7 +367,7 @@ function drawBubble(
  * |value| in view.
  */
 function paintArrows(
-  ctx: Ctx,
+  ctx: Ctx | Probe,
   p: Projection,
   layer: MarkerLayer,
   bars: BarLookup | null,
@@ -314,7 +401,11 @@ function paintArrows(
       } else {
         tip = p.height - GAP - len - stacks.take('bottom', logical, len + 2);
       }
-      drawArrow(ctx, x, tip, tip + len, headW, color);
+      if ('rectangles' in ctx) {
+        if (len >= 1 && Number.isFinite(x) && Number.isFinite(tip)) {
+          ctx.rectangles.push({ x: x - headW / 2, y: tip, width: headW, height: len });
+        }
+      } else drawArrow(ctx, x, tip, tip + len, headW, color);
     } else {
       let tip: number;
       if (bars) {
@@ -324,7 +415,11 @@ function paintArrows(
       } else {
         tip = GAP + len + stacks.take('top', logical, len + 2);
       }
-      drawArrow(ctx, x, tip, tip - len, headW, color);
+      if ('rectangles' in ctx) {
+        if (len >= 1 && Number.isFinite(x) && Number.isFinite(tip)) {
+          ctx.rectangles.push({ x: x - headW / 2, y: tip - len, width: headW, height: len });
+        }
+      } else drawArrow(ctx, x, tip, tip - len, headW, color);
     }
   }
 }

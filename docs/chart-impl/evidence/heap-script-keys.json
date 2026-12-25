@@ -1,0 +1,285 @@
+{
+  "case": "e2e/chart-sustained.spec.ts • releases retired script keys",
+  "fixture": "6afc6307100a301d52c08633cb7004baa2b3e40d",
+  "mock": "232ee92184cdd2c824ce021bb03f54341e9607be",
+  "beforeApp": "e3724ed9",
+  "afterApp": "c6db82d2",
+  "snapshotSwitches": [
+    0,
+    5,
+    10
+  ],
+  "path": "synthetic → synthetic → Object.chartPage → _ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table → array",
+  "off": {
+    "before": {
+      "formingKeysBySwitch": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "mapTableSelfBytes": [
+        76,
+        244,
+        468
+      ],
+      "resourcesAtEveryLayout": {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      "snapshotCounts": {
+        "EventListener": [
+          1147,
+          1147,
+          1147
+        ],
+        "ResizeObserver": [
+          9,
+          9,
+          9
+        ],
+        "_ChartHostComponent": [
+          1,
+          1,
+          1
+        ],
+        "ChartScriptEngine": [
+          1,
+          1,
+          1
+        ],
+        "LiveRerunScheduler": [
+          1,
+          1,
+          1
+        ],
+        "ScriptRenderer": [
+          2,
+          2,
+          2
+        ],
+        "OperatorSubscriber": [
+          517,
+          517,
+          517
+        ]
+      }
+    },
+    "after": {
+      "formingKeysBySwitch": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "mapTableSelfBytes": [
+        76,
+        76,
+        76
+      ],
+      "resourcesAtEveryLayout": {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      "snapshotCounts": {
+        "EventListener": [
+          1147,
+          1147,
+          1147
+        ],
+        "ResizeObserver": [
+          9,
+          9,
+          9
+        ],
+        "_ChartHostComponent": [
+          1,
+          1,
+          1
+        ],
+        "ChartScriptEngine": [
+          1,
+          1,
+          1
+        ],
+        "LiveRerunScheduler": [
+          1,
+          1,
+          1
+        ],
+        "ScriptRenderer": [
+          2,
+          2,
+          2
+        ],
+        "OperatorSubscriber": [
+          517,
+          517,
+          517
+        ]
+      }
+    }
+  },
+  "on": {
+    "before": {
+      "formingKeysBySwitch": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "mapTableSelfBytes": [
+        76,
+        244,
+        468
+      ],
+      "resourcesAtEveryLayout": {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      "snapshotCounts": {
+        "EventListener": [
+          1179,
+          1178,
+          1179
+        ],
+        "ResizeObserver": [
+          9,
+          9,
+          9
+        ],
+        "_ChartHostComponent": [
+          1,
+          1,
+          1
+        ],
+        "ChartScriptEngine": [
+          1,
+          1,
+          1
+        ],
+        "LiveRerunScheduler": [
+          1,
+          1,
+          1
+        ],
+        "ScriptRenderer": [
+          2,
+          2,
+          2
+        ],
+        "OperatorSubscriber": [
+          545,
+          545,
+          545
+        ]
+      }
+    },
+    "after": {
+      "formingKeysBySwitch": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "mapTableSelfBytes": [
+        76,
+        76,
+        76
+      ],
+      "resourcesAtEveryLayout": {
+        "panes": 1,
+        "series": 2,
+        "lines": 0,
+        "scripts": 2,
+        "repaints": 0,
+        "warm": 0,
+        "resyncs": 0,
+        "observers": 1
+      },
+      "snapshotCounts": {
+        "EventListener": [
+          1179,
+          1178,
+          1179
+        ],
+        "ResizeObserver": [
+          9,
+          9,
+          9
+        ],
+        "_ChartHostComponent": [
+          1,
+          1,
+          1
+        ],
+        "ChartScriptEngine": [
+          1,
+          1,
+          1
+        ],
+        "LiveRerunScheduler": [
+          1,
+          1,
+          1
+        ],
+        "ScriptRenderer": [
+          2,
+          2,
+          2
+        ],
+        "OperatorSubscriber": [
+          545,
+          545,
+          545
+        ]
+      }
+    }
+  }
+}

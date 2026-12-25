@@ -989,6 +989,27 @@ export function sdHandedOffReport(): SdCampaignReportWire {
   });
 }
 
+/** The engine's sd-evidence/1 reason (`DiscoveryEvidenceEnding.Rewrite`, engine integrate/sd-k8), verbatim in form. */
+export const SD_INSUFFICIENT_REASON =
+  "the evidence is too thin to judge (sd-evidence/1): missing evidence: PI-2 comparison #12 alternative 2: 4 independent episode(s) against Keep (at least 10 needed for a verdict) — next observation: 6 more episodes; attempt 31: the account path cannot be reconstructed || the search's own end: ReturnedNoSurvivor: no candidate survived the registered rule";
+
+/** A campaign that ended InsufficientEvidence (sd-evidence/1): no finalist, nothing admitted — never a pass. */
+export function sdInsufficientEvidenceReport(): SdCampaignReportWire {
+  return sdReport({
+    stage: 'Returned',
+    status: 'Completed',
+    outcome: 'InsufficientEvidence',
+    recommendedAction: 'Defer',
+    recommendation:
+      'Defer: the evidence was too thin to judge; the report names the missing evidence. Nothing was admitted.',
+    outcomeReason: SD_INSUFFICIENT_REASON,
+    effectAfterCosts: null,
+    handedOffStrategyId: null,
+    handoffId: null,
+    confirmationId: null,
+  });
+}
+
 /** An assumed-shape forecast (the engine sends null until PI-5 Observe is wired) — for the forecast page's own spec. */
 export function sdForecast() {
   return {

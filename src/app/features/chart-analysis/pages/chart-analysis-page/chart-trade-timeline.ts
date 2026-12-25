@@ -1,5 +1,6 @@
 import { effect, signal, untracked } from '@angular/core';
 
+import type { ScriptParityTimeline } from '@features/scripting/api/scripting-api.types';
 import type { ScriptStrategyService } from '@features/scripting/api/script-strategy.service';
 import type { ChartMarker } from '../../chart/chart-host.component';
 import type { Bar } from '../../datafeed/candle-feed.service';
@@ -24,6 +25,7 @@ export class ChartTradeTimeline {
 
   /** The timeline is drawn (overlays menu "Trade timeline"); it needs an engine strategy script on the chart. */
   readonly show = signal(false);
+  readonly data = signal<ScriptParityTimeline | null>(null);
   readonly markers = signal<ChartMarker[]>([]);
   /** What the drawn timeline holds, or why nothing is drawn (the overlays menu shows it). */
   readonly info = signal<string | null>(null);
@@ -33,6 +35,7 @@ export class ChartTradeTimeline {
     const strategyId = this.deps.strategyId();
     const symbol = this.deps.symbol();
     const seq = ++this.seq;
+    this.data.set(null);
     if (!show || strategyId === null) {
       this.markers.set([]);
       this.info.set(show ? 'Add an engine strategy script to the chart to draw its trades.' : null);
@@ -49,6 +52,8 @@ export class ChartTradeTimeline {
             this.info.set(res?.message || 'The trade timeline could not be loaded.');
             return;
           }
+          if (res.data.symbol.toUpperCase() === symbol.toUpperCase() && res.data.strategyId === strategyId)
+            this.data.set(res.data);
           this.markers.set(timelineMarkers(res.data, symbol));
           this.info.set(
             res.data.symbol.toUpperCase() === symbol.toUpperCase()

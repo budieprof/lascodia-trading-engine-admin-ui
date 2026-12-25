@@ -1,0 +1,225 @@
+# Chart implementation progress
+
+24 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
+
+## Done
+
+- The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The script cleanup is still local.
+
+- Read the console guide, implementation plan, roadmap and research UI kit. Installed the locked dependencies offline through the heavy-job wrapper.
+- WS-K defines the mark, placement, obstacle and sparse display contracts. The `chart-readability` flag is off.
+- The R0 reader in local commit `9b9d479d` accepts positive integer versions. R0 alone still creates v2 layouts. The branch now opts into v3 only with the flag enabled. Sync retains future fields across page recapture, saves, conflicts, reloads, cache recovery, switching, rename and duplicate. Unload now includes the active revision so a closing tab cannot overwrite a newer layout blindly. A conflicting unconfirmed edit on unload loses to the newer server save on reopen.
+- A direct Node smoke check passed all 27 combinations of v3, v4 and v100 with three fit states and three strategy selections. Zero opaque fields were lost through recapture, symbol change and clearing the selection. This covers the pure helpers only. Targeted ESLint and `git diff --check` passed.
+- Wrapped Vitest passed **536/536 tests across 60 files**. Counts use the latest targeted run of each spec, excluding repeats. R0 was handed to the operator with 61 tests in seven files. The shared script lifecycle checks passed 95/95 across seven files. The matrix and refresh work covered 127 distinct cases in 18 files. The initial 86 unit and 23 component cases passed. The later engine refresh checks passed 22 unit and 5 component cases, including 9 repeated loader tests.
+
+| Spec | Passed |
+| --- | ---: |
+| `chart-analysis-page.editor.spec.ts` | 10 |
+| `chart-analysis-page.live.spec.ts` | 5 |
+| `chart-analysis-page.runs.spec.ts` | 28 |
+| `chart-analysis-page.strategy.spec.ts` | 5 |
+| `replay-script-sessions.spec.ts` | 7 |
+| `live-bar.spec.ts` | 27 |
+| `warm-sessions.spec.ts` | 13 |
+| `workspace-state.spec.ts` | 24 |
+| `workspace-sync.service.spec.ts` | 22 |
+| `device-sizes.spec.ts` | 4 |
+| `undo-history.spec.ts` | 5 |
+| `chart-analysis-page.overlays-persist.spec.ts` | 3 |
+| `chart-analysis-page.view.spec.ts` | 3 |
+| `chart-undo-controller.spec.ts` | 4 |
+| `clusters.spec.ts` | 4 |
+| `density.spec.ts` | 4 |
+| `fade.spec.ts` | 3 |
+| `strategy-filter.spec.ts` | 4 |
+| `placement.spec.ts` | 7 |
+| `placement.bench.spec.ts` | 2 |
+| `text-metrics.spec.ts` | 3 |
+| `obstacles.spec.ts` | 2 |
+| `display-frame.spec.ts` | 6 |
+| `trade-marks-primitive.spec.ts` | 2 |
+| `exposure-model.spec.ts` | 6 |
+| `exposure-strip.component.spec.ts` | 5 |
+| `strategy-picker.component.spec.ts` | 4 |
+| `shared/pine-chart/lwc/paint-markers.spec.ts` | 18 |
+| `trade-layer.spec.ts` | 16 |
+| `position-lines.spec.ts` | 13 |
+| `chart-overlay-settings.paper.spec.ts` | 3 |
+| `chart-overlay-settings.spec.ts` | 4 |
+| `chart-overlays-menu.template.spec.ts` | 2 |
+| `chart-overlays-menu.component.spec.ts` | 4 |
+| `overlay-renderer.spec.ts` | 6 |
+| `scale-fit.spec.ts` | 6 |
+| `script-renderer.spec.ts` | 34 |
+| `chart-bottom-bar.component.spec.ts` | 11 |
+| `edge-indicators-primitive.spec.ts` | 5 |
+| `inspector-model.spec.ts` | 7 |
+| `mark-inspector.component.spec.ts` | 6 |
+| `overlay-hits.spec.ts` | 3 |
+| `provenance.spec.ts` | 8 |
+| `chart-commands.spec.ts` | 60 |
+| `shared/pine-chart/lwc/paint-drawings.spec.ts` | 20 |
+| `script-display.spec.ts` | 14 |
+| `trade-layers-loader.spec.ts` | 13 |
+| `core/services/paper-trading.service.spec.ts` | 5 |
+| `chart-display-layer.spec.ts` | 5 |
+| `pine-obstacles.spec.ts` | 7 |
+| `event-marks-renderer.spec.ts` | 6 |
+| `chart-palette.spec.ts` | 4 |
+| `chart-records.spec.ts` | 5 |
+| `trade-link-renderer.spec.ts` | 1 |
+| `strategy-catalogue.component.spec.ts` | 3 |
+| `layer-groups-menu.component.spec.ts` | 2 |
+| `strategy-tester-panel.component.spec.ts` | 17 |
+| `bar-countdown.spec.ts` | 12 |
+| `tester-records.spec.ts` | 2 |
+| `futures-series.spec.ts` | 2 |
+
+- **R0 shipped by the operator** per [OPERATOR.md](OPERATOR.md), main `1bbc8215`, release `20261224-090210-1bbc8215`. The operator merged this into the branch at `fc1fe4d2` during this turn. See [READY-R0.md](READY-R0.md). R0 is isolated in `9b9d479d`. Test harness and release notes are in `77120b83`. Mocked `e2e/chart-dense.spec.ts` passed 2/2 on the branch and 1/1 baseline on `f4635f24`. Repeats are excluded from the counts.
+- The WS-A Pine marker refactor in `3bf81c31` shares stacking and projection math between the painter and the footprint probe. Repeating the flag-off check gave the same screenshot as R0. Targeted strict TypeScript checking including the new components, helpers and tests passed.
+- WS-D in `6f5de8ba` adds an optional menu picker with strategy isolation and restoration, including hidden ids. WS-C in `5e7e16c4` supports priority price tags, hit boxes at their placed locations and read-only external lines. WS-E in `603e9451` adds an optional fit selector and a price-range policy for trade overlays and script layers. Each leaves the legacy path active until WS-F connects it.
+- WS-E in `f20c901b` projects off-screen exposure using the series coordinate conversion, original price and instrument distance units. Seven chips and a stop tag had zero overlaps in the unit test. In `4a8dc85c` the inspector handles 60 records in two pages of 50 and 10. The model tests cover DST across entry and exit, replay cuts, stale external observations, reserved candle space and coincident external and managed lines. The component tests cover focus, permission loss, clipboard failure and pointer isolation. Targeted Angular compiler checks with strict templates passed, as did ESLint.
+
+- Integration checkpoint `09bf402642ea` connects WS-A through WS-F on the primary chart behind the off flag. Targeted strict Angular compilation, ESLint and Git checks passed. The mocked browser run passed **11/11** in one invocation. It covered eight cases in `e2e/chart-dense.spec.ts`, two in `e2e/order-safety.spec.ts` and one in `e2e/a11y.spec.ts`. This checkpoint has not cleared the P0 release gate.
+
+- Price tags now pack at neighbouring edges and can retain compact text when Pine blocks full text. The inspector reserves space after required text and keeps clear of the selected wick during resize. Enabled axis views keep a stable array so Lightweight Charts retains its collision offsets through paint. A 15% bottom margin leaves room for the price stack. Flag off retains 8%.
+- Signals, rungs, analysis and rollover marks now use the enabled frame, without duplicating Pine geometry. The Tester inspector resolves existing hit numbers to the report's original millisecond values and opens the existing detail modal without activating the dock. Per-layout staged display preferences recover only against the same server revision and never reinstate a view, drawing or script.
+- The phone legend now scrolls in its own row above the chart with readability on. Enabled trade links and dashed lines paint before the tag text. A canvas test checks painting order. The initial 390 px test failed because the floating legend left no space for five tags. The repaired view passes with expanded and collapsed exposure.
+- Combined mocked run on `f338db8d` in `tmp/matrix-final.log` passed **19/19** on Chromium 160.0.8195.19 with DPR 2. `e2e/chart-matrix.spec.ts` passed 8/8, `e2e/chart-dense.spec.ts` 8/8, `e2e/order-safety.spec.ts` 2/2 and `e2e/a11y.spec.ts` 1/1. Strict targeted Angular compilation, lint on the changed TypeScript files and production build passed. The app flag is still off.
+
+- [Offline chart matrix](READY-chart-matrix.md) and [engine refresh](READY-engine-refresh.md) have separate review notes. These are bounded increments with the feature flag off. Neither is a P0 release decision.
+- Read the operator's revision 1 notes during this turn. The operator reports E2–E6 live on engine `049682367`. In `aa00cee2`, the console recognises all four new events, coalesces in-flight book refreshes, retains the 15 s external poll and sends `strategyIds` on a scoped paper GET. Older-engine fallback, local ID filtering, restoring all rows, the capped state and denial are covered. E1 remains “not reported”. The operator's on-demand Docker rule applies. Linux checks used the wrapper.
+
+## In progress
+
+- WS-0 uses the dense EURUSD fixture, a mocked engine and a local Playwright config with an isolated loopback dev server. The reference build inputs in ignored `tmp/chart-reference` were extracted with `git archive f4635f24` inside this checkout. The Linux visual matrix passed twice on the merged checkout. The pinned offline mock in `bad85187` is Git blob `0474c7da152b06c9a98f90acdd79c0689613a19f`.
+- WS-A and WS-B now supply the primary chart with a shared frame, Pine box, label and marker obstacles, true-price tags, age fading and the hidden list. Per-script box and label opacity is opt-in on display copies. Event flags and trade links consume display settings.
+- WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Name filtering stays local and numeric ID lookup uses debounced GET. The binding operator amendment allows all four NFR-CH01 reads. The picker’s debounced name POST is on hold while the shared heap fix takes priority.
+- WS-E and WS-F now connect capture-phase read-only hits, edge chips, keyboard and hover inspection, fit modes, density, commands and v3 mirrors behind disabled `chart-readability`. Display-only preferences wait in the device cache to accompany the next ordinary edit. The temporary edge fit is outside the saved preferences.
+- The mocked browser journeys pass, including symbol and replay changes. The latest full diagnostic feeds restored subscriptions and failed the raw heap bar in both modes. See the shared chart heap investigation below. P1 follows P0. C20–C22 remain untouched and P2 stays out of scope.
+
+## Measurements and blockers
+
+Preliminary Node 24.15.0 measurements on the dev laptop after 40 warmups. These do not establish the Chromium gate.
+
+| Work | Timed samples | Measured | Target |
+| --- | ---: | ---: | ---: |
+| v2 migration, 204,850 bytes, 50 scripts, seven secondary panes | 10,000 | 0.078 ms maximum | ≤ 2 ms |
+| v4 recapture of the same layout | 1,000 | 0.0683 ms p95 | informational |
+| Seeded clustering, 2,000 marks | 200 | 0.656 ms p95 | ≤ 1 ms |
+| Local search, 1,000 candidates | 200 | 0.070 ms p95 | ≤ 5 ms |
+| Placement, 600 requests with 80 obstacles at 1440×900, Vitest, 20 warmups | 100 | 0.6855 ms p95 | ≤ 3 ms |
+| Fading, 600 marks | 200 | 0.0124 ms p95 | ≤ 0.3 ms |
+
+- The repository has the recorded 400 H1 candles. The available captured Bollinger run has a different date range. The two fixture overlays use deterministic mock output on the fixture clock. Matching recorded overlays remain unavailable under the local-only restriction.
+- Mocked Chromium 160.0.8195.19 at 1440×900, DPR 2 and the fixed clock. R0 pan p95 was 18 ms over 124 frames against 19 ms over 123 reference frames. The initial page transitions caused 534,036 pixel differences. After waiting for finite animations, the full PNG matched byte for byte. A further repeat exposed the laptop's changing online status, which added or removed a banner and caused 1,436,070 differences. Mock commit `bad85187` now fixes the browser status to offline and asserts the warning is visible. With that mock, `f4635f24` and the Pine refactor each measured 18 ms p95 over 125 and 124 frames respectively. Fit modes in `603e9451` measured 18 ms p95 over 123 frames and the latest check on `4a8dc85c` measured 18 ms p95 over 124 frames. All matched the R0 PNG, **0 differing pixels** across the full 2880×1800 frame. Local evidence is under `tmp/chart-evidence`.
+- The flag-off baseline has 113 paper labels, approximately 566 overlapping text pairs and an off-screen target. Startup includes the existing script runs and layout restore. The request assertion starts after startup and covers 2.3 seconds beyond the last display gesture, including the workspace debounce.
+- The new `playwright.chart.config.ts` isolates the mocked browser on `127.0.0.1:4372` with no server reuse. All other hosts go to a dead proxy. The first proxy rule order blocked even the static server. Reversing the order kept the block and allowed only the private server. HTTP and WS routes mock the engine before navigation. The production tunnel was never contacted.
+- The first Pine bounds check found a path starting 6.2 CSS px above the canvas. The spec now checks both the complete canvas path and its clipped obstacle. The loader fixture initially returned an immediate order for the new account. Separate cases check that valid response and cancellation of all three old requests.
+- Mocked Chromium 160.0.8195.19, 1440×900, DPR 2. The combined run in `tmp/p0-full-current.log` passed **11/11** on `09bf402642ea`. The fixture is Git blob `6afc6307100a301d52c08633cb7004baa2b3e40d` and the mock is `e7a9e24c9bbd0f3b92cec9d260c13e589cd663b2`. Run through `/tmp/lascodia-heavy.sh env NG_CLI_ANALYTICS=false NG_BUILD_MAX_WORKERS=2 node_modules/.bin/playwright test --config playwright.chart.config.ts e2e/chart-dense.spec.ts e2e/order-safety.spec.ts e2e/a11y.spec.ts --reporter=list`. Local evidence in `tmp/chart-evidence` includes `p0-adapter-off.png` and `p0-adapter-on-stale.png`.
+- Flag off matched `f4635f24` byte for byte at 2880×1800, SHA-256 `ec82be564b1bace21d372bef712fbd17bcd71871f72d2a3f71be9d2299f05f47`. Pan p95 measured **18 ms over 124 frames** off and **18 ms over 129 frames** on against ≤20 ms. Earlier enabled runs measured 18 and 20 ms. Cluster inspector p95 measured **47 ms over 24 samples** against ≤100 ms, from pointer release to a painted 14-row list.
+- The list contained IDs 7001–7014 exactly. Keyboard navigation, Escape and focus return passed. The pointer journey took two actions to focus #7001 and isolate #1208 from the open cluster, one to restore. The strip counted both external positions, one on EURUSD and one elsewhere, and displayed a stale 74-second snapshot. The external drag, long press, double click, entry tag, edge fit and display control checks observed zero ticket or action forms and zero non-GETs outside the exact four read routes. The empty, closed trade dialog already exists at startup. The guard observes transient opens and forms as well as ticket elements. Axe found zero serious or critical violations in all four tested states after fixing contrast, roles and accessible labels. No rules were disabled for these views.
+- The unknown-ID test caught a stale keyboard hit list on the frame between a filter change and the repaint. The layer now invalidates traversal synchronously and retains pointer interception until repaint. Selecting #9999 returned zero paper fills and five distinct exposure targets including the off-screen target. The stale warning appeared in **13.068 s** against ≤15 s. A delayed EURUSD poll did not replace GBPUSD data. Rewinding replay from 400 to 399 removed the tab-local fill, closed its pinned details and left zero navigable marks. Replay explicitly reports that live exposure is unavailable.
+- Targeted strict Angular compilation and updated TypeScript lint passed. Compressed Sass output measured 15,317 bytes for the page, 3,362 for the overlay menu and 1,356 for the legend. The production measurement is below. Shared wrapper waits included 27 minutes for the first Vitest group and about 92 minutes for compilation. No job bypassed the wrapper.
+- The first browser matrix exposed missing external tags at 4 px/bar, clipped inspector and selected marks, and native axis chips painted over each other. After fixes, **36/36** frames passed at 1920×1080, 1440×900 and 1280×720 with 4, 8 and 18 px/bar, light and dark, open and closed inspector. All five exposure targets were present. Zero required overflows, overlaps, clipped selections or leaders over 24 px. The membership comparison accounted for **3,368/3,368** in-view observations including 996 hidden ones. The list recovered **120/120** suppressed legs in pages of 50, 50 and 20. Resize during keyboard stepping passed.
+- All 60 density × fade × fit × flag combinations produced one hash per data set, including the v2 fit mirror while disabled. The mock's raw trade record SHA-256 was `cfa2b2ca185e543aa14a2fb2f128cfeedf9cd23b6ea57051d50e038e9d4f4c87`, its time and price pair hash was `61f051161270d7d5ac845a2fb2f9cd9d8824faf27dd1d6ee21b9ab3c093a709d` and normalized Pine outputs were `341607017d09cb7bec8baaa7a800ebd9d03a9b884ef7993df6ce76c99c74f073`. Raw mock Pine JSON omits some default fields, so the comparison uses the same input normalization on the fixture before display settings. Candle fit omitted zero highs or lows across 113 bars on each of five scales.
+- Placement p95 **0.953 ms** for 600 requests and 80 obstacles. The 200-sample checks measured **0.0265 ms** for a five-tag update over 120 cached fills with zero re-projections, **0.0078 ms** for exposure and **0.0174 ms** for 600-line autoscale, against 0.5, 1 and 0.3 ms. These are the final focused Vitest measurements.
+- The combined browser run on `f338db8d` measured pan **18 ms** p95 over 124 frames each way against ≤20 ms, **35 ms** inspector p95 over 24 samples against ≤100 ms and **12.930 s** to show stale against ≤15 s. The flag-off PNG again matched the full `f4635f24` reference byte for byte. Dense fixture blob `6afc6307100a301d52c08633cb7004baa2b3e40d`, engine mock blob `99f2ac8dcbbae42e088b339944a542239ff3889b`. See the [36 frames](evidence/geometry.json), [1920 px inspector](evidence/desktop-inspector.png) and 390 px strip [expanded](evidence/phone-false.png) and [collapsed](evidence/phone-true.png).
+- Wrapped production build passed in 84.644 seconds with a 1.99 MB initial bundle. `chart-analysis-page.component.scss` compiles to 15,433 bytes with compressed Sass. The scoped style string in the production bundle (`chunk-DlAcLExg.js`) is **20,716 bytes**, below 28 kB. The unrelated analysis monitors page is 36 bytes above the 16 kB warning threshold. No budget changed.
+- Mocked `chart-sustained.spec.ts` smoke passed 1/1 over 18.039 seconds, with three layout cycles, 18 pushes and the initial and final quotes received. Early heap samples increased from 46,790,900 through 47,044,828 to 47,341,780 bytes. This short run does not meet the 30-minute observation requirement.
+- Two offline Linux runner starts exited 137 while compiling Angular in the 9 GiB container, before any baselines were written. The chart-only mode now builds locally under the same wrapper, then serves the bundle in the pinned Linux container on its private static route. The mock blocks every other route and the container has no external network.
+
+- Linux candidate review found dashed lines over labels and a transitional saving status. The enabled renderer now paints text last. The visual spec waits for layout restore and checks that saving has settled. Committed five reviewed frames in `f338db8d`.
+- First strict Linux check passed 2/5. Volume bars differed by 1,625, 1,627 and 1,137 pixels. A new assertion reproduced the cause on desktop and phone. The 24 px event lane reserved 21.6 to 60.44 px because the size callback read the old pane height. `da38e58e` watches the actual rendered price row when the flag is on. All 36 matrix frames and both phone states then met the 24 px assertion. The corrected 1280 dark baseline matched the previous post-fix render byte for byte.
+- Another Linux difference involved five antialiased pixels on the zoom icons. The 1440 light image after the resize fix was identical across six renders, including four with full-tile rasterisation. `e95c6f0a` records that reviewed frame and Linux full-tile configuration. Both targeted corrections to the initial images are recorded separately. Existing v2 images, masks, pixel thresholds and diff limits were left unchanged.
+- The next strict Linux repeat passed 8/10. Both flag-off runs differed, by 5 and 2,185 pixels. One restored the two mock script responses in reverse order. The visual fixture now sequences those responses and asserts both keys. The ordered run passed all eight enabled frames. Both disabled frames still had a five-pixel toolbar difference with forced full-tile rendering. Restoring the repository’s standard Chromium arguments eliminated that difference. No further images changed.
+
+- **CH-0.visual-baselines passed** on the merged tree at `16900af3`. Wrapped offline `scripts/visual-linux.sh check --chart --repeat-each=2` passed **10/10** in 36.4 s on Playwright 1.66.0 Noble, log `tmp/matrix-default-tiles.log`. Zero pixel diffs at threshold 0 with no retries. The mock blob is `4cbf55f8270492529729a0276783479685e359fc`. Only five chart PNGs differ from main. Reviewed [1440 light](../../e2e/__screenshots__/chart-dense.visual.spec.ts/1440-900-light-on.png), [dark](../../e2e/__screenshots__/chart-dense.visual.spec.ts/1440-900-dark-on.png), [flag off](../../e2e/__screenshots__/chart-dense.visual.spec.ts/1440-900-light-off.png), [1280 light](../../e2e/__screenshots__/chart-dense.visual.spec.ts/1280-720-light-on.png) and [dark](../../e2e/__screenshots__/chart-dense.visual.spec.ts/1280-720-dark-on.png). Shared lock waits for the last two visual runs were about 60 and 64 minutes.
+
+## Sustained feed and merged build
+
+- The merged production build passed in **63.453 seconds**, 1.99 MB initial, 20,716 scoped bytes for the chart page in `chunk-DTJlS0Z1.js`. The existing analysis monitors warning remains. The merged Chromium run on code in `7b1ae218` passed **20/21** in `tmp/matrix-merged.log`. `chart-dense.spec.ts` 8/8, `chart-matrix.spec.ts` 8/8, `a11y.spec.ts` 1/1, `order-safety.spec.ts` 2/2 and `chart-sustained.spec.ts` 1/2. Flag off again matched the reference, all 36 geometry records matched the committed evidence, pan p95 was 18 ms, inspector p95 39 ms and stale appeared after 12.901 s.
+- **CH-0.sustained failed.** Each run used a Chromium page for 30 real minutes, alternating two layouts, checking 120 marks after each change and comparing the complete subscription baseline after each round trip. The browser received initial and final quotes from the mocked WebSocket. All 30 cycles in each run returned to one realtime observer, EURUSD, one price room and six scheduler jobs. The table shows retained bytes after garbage collection.
+
+| Run | 10 min | 20 min | 30 min | Growth from 10 min |
+| --- | ---: | ---: | ---: | ---: |
+| [First observation](evidence/feed-before.json) | 46,520,888 | 46,847,420 | 47,121,420 | +600,532 |
+| [Background poll mocks](evidence/feed-missing-session.json) | 46,571,208 | 46,894,456 | 47,167,324 | +596,116 |
+| [Session mock and diagnostics](evidence/feed-merged.json) | 46,542,948 | 46,876,420 | 47,211,748 | +668,800 |
+
+The second run uncovered a periodic 404 for the session-state GET. The third run added that fixture response and recorded no poll errors, 1,796 synthetic ticks and 8,015 DOM nodes at every sample. Listener counts were 1,189, 1,189 and 1,203. [Heap snapshot categories](evidence/heap-categories.json) show one chart page, host, display layer, label cache and loader throughout. V8 code self size increased by 469,420 bytes. Object and closure counts fell by 78 and 77. Angular’s tracked view map doubled its backing storage with 2,122 edges unchanged. Chromium retained 1,860 more network resource and XHR replay entries each. These categories have different accounting from the JS heap measurement. They do not establish the cause or offset any growth in the gate. The raw snapshots were collected after each measured sample with `CHART_HEAP_DIAGNOSTICS=1` and deleted after analysis. The 30-minute assertion is unchanged.
+
+## Final targeted regression on `aa00cee2`
+
+- Wrapped Vitest 27/27 on the changed services, loader, filter and strip. The two complete runs in `tmp/matrix-api-e2e.log` passed **22/22 each**. `chart-matrix.spec.ts` passed 11, `chart-dense.spec.ts` 8, `order-safety.spec.ts` 2 and `a11y.spec.ts` 1. New checks exercise the actual hub dispatch, both versions of the paper GET and zero non-GET requests during isolation and restore. The original 36 geometry rows were unchanged. The flag-off PNG continued to match the reference exactly. Dense mock blob `780703a211e60209a8d025ef81806bacf29581b3`.
+- Pan p95 was 17 and 19 ms on, 18 ms off. Inspector p95 was 49 and 37 ms. Stale warnings appeared in 12.687 and 12.964 s. The strict Linux check in `tmp/matrix-api-visual.log` passed 5/5 again. No changes to the existing v2 baselines.
+- Production build passed in **60.739 s** with 1.99 MB initial, 20,716 scoped bytes in `chunk-DAjmmtVe.js` and only the existing unrelated 36-byte warning. Strict Angular compilation and lint passed.
+
+## Blocked
+
+- **CH-0.sustained** is still below the acceptance bar. [Pre-fix comparison](evidence/feed-comparison.json) on app `aa00cee2`, harness through `227cf8b5`, dense mock `4659f63deda1709f08a6377c3431c4cb8b5a7445`. Both cold runs used the same browser, fixture, real-time duration, 30 layout cycles and 1,797 periodic quotes. No diagnostic heap snapshots ran in this pair. No failed polls. Both passed all subscription comparisons and failed the unchanged heap assertion in `e2e/chart-sustained.spec.ts`. Two earlier control starts failed before the observation window because the existing v2 viewport save was still dirty. The flag-off control now answers the existing PUT in memory, checks its version and waits for the save to finish before switching. The enabled harness does not use this route.
+
+| Run | 10 min bytes | 20 min bytes | 30 min bytes | Growth from 10 min | DOM nodes | Listener samples |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Readability on | 46,555,376 | 46,887,088 | 47,179,244 | +623,868 | 8,015 | 1,195 / 1,189 / 1,189 |
+| Flag-off control | 45,815,120 | 46,080,572 | 47,147,176 | +1,332,056 | 7,946 | 1,157 / 1,157 / 1,171 |
+
+Growth also occurs in the legacy path. Neither a specific application leak nor a browser-only cause is established. No pass is inferred from the relative difference. Test-only changes compiled under strict Angular and passed lint. To reproduce both runs on the same development bundle, use the isolated runner after a wrapped Linux visual check.
+
+```sh
+/tmp/lascodia-heavy.sh env CHART_VISUAL=1 CHART_SUSTAINED=1 CHART_CONTROL=1 node_modules/.bin/playwright test --config playwright.chart.config.ts e2e/chart-sustained.spec.ts -g '30 minutes' --reporter=list
+```
+
+- Matching recorded Pine overlays are unavailable locally. The gate uses mock outputs with recorded candles. Live review and rollout belong to the operator. `chart-readability` remains false. No P0 sign-off or DONE file.
+
+## Shared chart heap investigation
+
+- The operator's note on `b8c65932` prioritises both chart paths. The typed search draft and tests are set aside in ignored `tmp/strategy-search-20261224.patch` inside this worktree. Its queued Vitest invocation was cancelled before it acquired the lock. No test results are claimed for that draft.
+- The unmodified flag-off build in `tmp/chart-visual` passed one 30-minute diagnostic control with four snapshots (warm-up and every 10 minutes). Raw heap **46,819,396 → 47,765,572 → 46,684,452** bytes, delta −134,944. All 30 subscription comparisons passed, 1,793 ticks, 7,946 DOM nodes, one pane, two series, two script layers, zero failed polls. The final sample coincided with two pending reads. The earlier snapshot-free failure remains relevant.
+- Across its three timed snapshots there was one page, host, live scheduler and undo history, two script renderers, nine ResizeObservers, 517 OperatorSubscribers, 164 RxJS subscriptions and 1,147 native EventListeners at every sample. The enabled snapshots from the preceding turn had one in-flight paper history XHR in the first snapshot with five additional listeners. These disappeared on the next sample. The raw gate still counts all memory.
+- In both flag states the largest native growth comes from `blink::DevToolsSession → InspectorNetworkAgent → NetworkResourcesData → ResourceData → XHRReplayData`. Compiled V8 code grew by 443,008 bytes off and 469,420 bytes on. Angular’s `TRACKED_LVIEWS → Map.table` grew 57,344 bytes in each case with the same edge counts (2,107 off, 2,122 on). Lightweight Charts’ bounded text-width cache retains new label metrics. No category is subtracted from the gate.
+- The original layouts alternate density and fit, retaining the same two script keys. A separate regression now changes the keys on each switch. Before the fix, both new browser cases failed. The count of retained forming-bar keys grew **2 → 12 → 22** across zero, five and ten switches, with just two active scripts, two series and one pane at each sample. Both CDP traces show `_ChartAnalysisPageComponent.engine → ChartScriptEngine.formingByKey → Map.table` growing **76 → 244 → 468** shallow bytes. This is a separate reproducible leak. It cannot explain the entire fixed-key feed increase.
+- Layout replacement now releases forming and repaint history, cancels pending warm reads and retires old replay sessions. Replaced scripts lose their warm subscription and per-key history. A late replay start cannot reattach a retired session. A failed stale replay step cannot retire a new session using the same script key. Page destruction cancels busy-retry timers between requests. These lifecycle changes apply in both flag states. Wrapped strict Angular compilation, 95/95 targeted Vitest cases in `tmp/heap-unit.log` and 5/5 unchanged Linux chart baselines in `tmp/heap-linux.log` passed.
+
+### Verification after the reboot
+
+- The operator recovered the lifecycle changes in `c6db82d2`. The interrupted Playwright invocation had produced no output. Reviewed the diff and checked the restored local development bundle includes the new cleanup. The flag remains disabled. Removed all 13 previously analysed heap snapshots, recovering 2,035,281,969 bytes. Each new run takes three gzip-compressed snapshots, only after forced GC. Each set is analysed after Chromium exits and deleted before the next run.
+- [Distinct-script regression](evidence/heap-script-keys.json) on mocked Chromium 1440×900, DPR 2. The two `chart-sustained.spec.ts` cases failed on the old bundle as expected and passed **2/2** after the change. The same 22 script IDs were used over the initial layout and ten switches. Snapshot readings are at zero, five and ten switches.
+
+| Mode | Retained keys before | Retained keys after | Map table bytes before | Map table bytes after | Native listeners after |
+| --- | --- | --- | --- | --- | --- |
+| Off | 2 / 12 / 22 | 2 / 2 / 2 | 76 / 244 / 468 | 76 / 76 / 76 | 1,147 / 1,147 / 1,147 |
+| On | 2 / 12 / 22 | 2 / 2 / 2 | 76 / 244 / 468 | 76 / 76 / 76 | 1,179 / 1,178 / 1,179 |
+
+- Each switch kept two active script renderers, one chart pane, two series and one realtime observer. Each snapshot contained nine ResizeObservers and 517 (off) or 545 (on) OperatorSubscribers. The analyzer tests in `tools/visual-review/chart-heap.test.mjs` passed 2/2 under Node. The compressed captures took 31–32 MiB each. Both isolated static servers exited. No heap snapshots were added to Git.
+
+### Full feed on the fixed build
+
+App `c6db82d2`, harness `82adc52e`. Chromium 160.0.8195.19, 1440×900, DPR 2. Dense EURUSD fixture blob `6afc6307100a301d52c08633cb7004baa2b3e40d` and mocked engine blob `232ee92184cdd2c824ce021bb03f54341e9607be`. [Before and after profiles and measured samples](evidence/heap-feed-retainers.json). Both diagnostic runs lasted the full 30 minutes and failed the original `Runtime.getHeapUsage().usedSize` criterion. No bytes are excluded from the comparison.
+
+| Mode with CDP snapshots | 10 min bytes | 20 min bytes | 30 min bytes | Net bytes | Ticks | DOM nodes | JS listeners |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 45,783,132 | 46,081,480 | 46,350,272 | +567,140 | 1,796 | 7,946 | 1,163 |
+| On | 46,557,836 | 46,847,352 | 47,269,596 | +711,760 | 1,797 | 8,015 | 1,195 |
+
+- The 30 subscription checks and final check passed per run. Every sample had one active symbol, one realtime room, one observer, six scheduler jobs, two forming-bar keys and a 76-byte map table. No failed polls. Each of the six snapshots had one chart page and host, two script renderers, one undo history, one live rerun scheduler and nine ResizeObservers. Native EventListeners stayed at 1,147 off and 1,179 on. The enabled label map kept 329 edges and 7,188 bytes. Both sets of three snapshots were deleted after analysis.
+- V8 code self size increased **388,948** bytes off and **457,072** on. One retaining path was `ChartHostComponent.scriptLayers → ScriptLayers.prototype.sync → Code → InstructionStream`. Both Angular `TRACKED_LVIEWS` map tables again added 57,344 bytes with unchanged edge counts. Each mode had six surviving JavaScript objects totalling 116 shallow bytes whose IDs and types first appeared at 20 minutes and remained at 30. Four were cached Lightweight Charts text measurements and two were V8 allocation-site objects. This comparison does not classify all retained bytes.
+- DevTools’ network inspector held an additional 1,789 resource records and XHR replay entries each off and 1,849 each on. Native counts cannot explain the JS heap directly. The readings establish that retired script keys no longer accumulate. They do not establish a cause for all of the measured heap growth.
+- The wrapped production build passed in 55.201 s. Initial bundle 1.99 MB, chart page scoped CSS **20,716 bytes** in `chunk-BJWMyy5s.js` against 28 kB. The existing analysis monitors warning exceeded its 16 kB threshold by 36 bytes. Wrapped `tmp/heap-fixed-regression.log` passed 22/22. The counts were 8 `chart-dense.spec.ts`, 11 `chart-matrix.spec.ts`, 2 `order-safety.spec.ts` and 1 `a11y.spec.ts`. All 36 geometry rows passed and the full flag-off PNG matched `f4635f24` byte for byte. Pan p95 was 18 ms in both modes. Inspector p95 was 36 ms over 24 samples and the stale warning appeared in 12.845 s.
+
+### Standard feed without snapshots
+
+Both `chart-sustained.spec.ts` cases failed the unchanged heap assertion (**0/2 passed**) in `tmp/heap-fixed-ordinary.log`. All 30 cycle checks and the final subscription comparison passed in each mode. No mock poll failures. The test used the same bundle, clock, mock, browser, duration, viewport and GC calls without the optional heap profiler captures. [Full samples](evidence/heap-feed-retainers.json) are retained. Strict compilation of the updated harness and lint across all changed TypeScript and analysis tools passed.
+
+| Mode | 10 min bytes | 20 min bytes | 30 min bytes | Net bytes | Ticks | DOM nodes | Listener samples |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Off | 45,801,932 | 46,045,680 | 46,283,416 | +481,484 | 1,796 | 7,946 | 1,163 / 1,147 / 1,147 |
+| On | 46,636,792 | 46,940,912 | 47,199,980 | +563,188 | 1,797 | 8,015 | 1,195 / 1,195 / 1,195 |
+
+[Script lifecycle fix ready for review](READY-heap-fix.md) covers only the confirmed retired-key and session cleanup. **CH-0.sustained remains open.** The ordinary measurement still grows. No display feature has been added on top of the cleanup.
+
+## Next
+
+1. Compare the ordinary flag-off result with a separate interpreter-only profiling run to assess V8 compilation costs. Keep the standard Chromium gate and the measured failures unchanged.
+2. Resume the typed name search after the operator’s heap priority. Verify its exact read-POST contract, immediate local results, numeric GET, debounce and both engines. Keep the flag off.
+3. P1 follows the P0 gate. Use the operator’s E3 permission wording and 404 fallback when adding the per-symbol risk summary. Keep C20–C22 behind a separate default-off flag. No release, live review or rollout here.

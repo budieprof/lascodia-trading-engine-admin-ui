@@ -1,5 +1,10 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {
+  openReadableChart,
+  paintedLabels,
+  watchDisplayRequests,
+} from './support/chart-readability';
 import { signIn } from './support/console-session';
 
 const base = 'http://localhost:5081/api/v1/lascodia-trading-engine';
@@ -475,9 +480,114 @@ test('measure stale order duration over repeated isolated hub outages', async ({
     body: JSON.stringify({ staleMs, p95Ms }),
     contentType: 'application/json',
   });
-  if (process.env.ORDER_STALE_P95_MS !== undefined) {
-    const budget = Number(process.env.ORDER_STALE_P95_MS);
+  if (process.env['ORDER_STALE_P95_MS'] !== undefined) {
+    const budget = Number(process.env['ORDER_STALE_P95_MS']);
     expect(Number.isFinite(budget) && budget > 0).toBe(true);
     expect(p95Ms).toBeLessThanOrEqual(budget);
   }
+});
+
+test.describe('chart readability order safety', () => {
+  test.use({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    serviceWorkers: 'block',
+  });
+
+  test('external entry stays inert under drag, long press and double click', async ({
+    page,
+    baseURL,
+  }) => {
+    const { dialog, errors } = await openReadableChart(page, baseURL!);
+    const assertRequests = await watchDisplayRequests(page);
+    const labels = await paintedLabels(page);
+    const entry = labels.find((l) => l.visible && l.text === 'external entry line');
+    expect(entry, JSON.stringify(labels)).toBeDefined();
+    const { clientX: x, clientY: y } = entry!;
+    const ticket = page.locator(
+      'app-chart-trading .ticket-dock, [data-testid="trade-action-dialog"][open], [data-testid="trade-action-dialog"] form',
+    );
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 25, y + 60, { steps: 12 });
+    await page.mouse.up();
+    await expect(ticket).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.waitForTimeout(800);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.detach();
+    await expect(dialog).toContainText('External · not engine-managed');
+    await expect(dialog).toContainText('Not reported');
+    await dialog.getByRole('article').dblclick();
+    await expect(dialog.getByRole('button')).toHaveText(['Close', 'Copy ID']);
+    await expect(ticket).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    const tag = labels.find((l) => l.visible && l.text.startsWith('EXT #9002'));
+    expect(tag).toBeDefined();
+    await page.mouse.click(tag!.clientX, tag!.clientY);
+    await expect(dialog).toContainText('External · not engine-managed');
+    await page.keyboard.press('Escape');
+    const edge = labels.find((l) => l.visible && l.text.startsWith('▲ ACCT TP'));
+    expect(edge).toBeDefined();
+    await page.mouse.click(edge!.clientX, edge!.clientY);
+    await expect(page.getByTestId('chart-fit')).toHaveValue('orders');
+    await expect(ticket).toHaveCount(0);
+    await assertRequests();
+    expect(errors).toEqual([]);
+  });
+
+  test('density, fit, fading, picker, chip and cluster actions cannot trade', async ({
+    page,
+    baseURL,
+  }) => {
+    const { strip, dialog, errors } = await openReadableChart(page, baseURL!);
+    const assertRequests = await watchDisplayRequests(page);
+    const labels = await paintedLabels(page);
+    const cluster = labels.find((l) => l.visible && l.text === '14▲');
+    expect(cluster, JSON.stringify(labels)).toBeDefined();
+    await page.mouse.click(cluster!.clientX, cluster!.clientY);
+    await expect(dialog.getByRole('article')).toHaveCount(14);
+    await dialog.getByRole('button', { name: 'Focus #7001' }).click();
+    await expect(dialog.getByRole('article')).toHaveCount(1);
+    await expect(dialog).toContainText('#7001');
+    await dialog.getByRole('button', { name: 'Copy ID' }).click();
+    await dialog.getByRole('button', { name: 'Only this strategy' }).click();
+    await expect(strip.getByTestId('strategy-chip')).toContainText('Strategy #1208');
+    await strip.getByRole('button', { name: 'Restore previous filter' }).click();
+    await expect(strip.getByTestId('strategy-chip')).toHaveCount(0);
+    for (const value of ['orders', 'all', 'candles'])
+      await page.getByTestId('chart-fit').selectOption(value);
+    await page.getByTestId('overlays-button').click();
+    await page.getByText('Label density and fading', { exact: true }).click();
+    const selectors = page.getByRole('combobox', { name: /label density$/ });
+    await expect(selectors).toHaveCount(7);
+    for (const selector of await selectors.all()) {
+      const label = await selector.getAttribute('aria-label');
+      const levels = ['markers', 'compact', 'full', 'auto'];
+      if (!/^(Account|External)/.test(label!)) levels.unshift('off');
+      await expect(selector.locator('option')).toHaveCount(levels.length);
+      for (const value of levels) await selector.selectOption(value);
+    }
+    const fade = page.getByRole('checkbox', { name: 'Fade historical marks' });
+    await fade.uncheck();
+    await fade.check();
+    await page.getByTestId('strategy-filter').click();
+    const picker = page.getByTestId('strategy-picker');
+    await picker.getByRole('searchbox').fill('breakout');
+    await picker.getByRole('button', { name: 'Only this strategy #1208' }).click();
+    await page.keyboard.press('Escape');
+    await strip.getByRole('button', { name: 'Show all' }).click();
+    await expect(strip).toContainText('ACCT 1 position');
+    await expect(strip).toContainText('EXT 1 on EURUSD');
+    await expect(
+      page.locator(
+        'app-chart-trading .ticket-dock, [data-testid="trade-action-dialog"][open], [data-testid="trade-action-dialog"] form',
+      ),
+    ).toHaveCount(0);
+    await assertRequests();
+    expect(errors).toEqual([]);
+  });
 });

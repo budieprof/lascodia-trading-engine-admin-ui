@@ -1,0 +1,624 @@
+import { isDevMode, signal } from '@angular/core';
+import type { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts';
+import { barContaining } from '../chart/plotted-bars';
+import type { Bar } from '../datafeed/candle-feed.service';
+import type { InstrumentFacts } from '../datafeed/instrument-facts';
+import { testerRecords, type TesterSource } from './inspector/tester-records';
+import { displayHitAt, type DisplayHitRegion, type DisplayHits } from '../overlays/overlay-hits';
+import type { OverlayRenderer, PriceOverlay } from '../overlays/overlay-renderer';
+import { ageAlpha } from './fade';
+import { densityFor, type DensityReading } from './density';
+import { DisplayFrame, type FrameResult } from './display-frame';
+import type { DisplayState, FitMode } from './display-state';
+import {
+  EdgeIndicatorsPrimitive,
+  edgeIndicators,
+  type EdgeIndicator,
+} from './edge-indicators-primitive';
+import {
+  externalInspectorRow,
+  inspectorBox,
+  inspectorPage,
+  navigationTargets,
+  type InspectorRecord,
+  type InspectorPage,
+  type InspectorRow,
+} from './inspector/inspector-model';
+import type { DisplayMark, Obstacle, Rect } from './mark-model';
+import { LabelMetrics } from './placement/text-metrics';
+import type { Pane, PlacedLabel } from './placement/placement';
+import { MARK_FONT, TradeMarksPrimitive, type MarkPalette } from './trade-marks-primitive';
+
+export interface ChartDisplayData {
+  readonly context: string;
+  readonly eventOpacity?: number;
+  readonly tester?: TesterSource;
+  readonly records: ReadonlyMap<string, InspectorRecord>;
+  readonly preferences: DisplayState;
+  readonly fit: FitMode;
+  readonly units: Pick<InstrumentFacts, 'precision' | 'distanceUnit' | 'distanceLabel'>;
+  readonly unavailable: ReadonlySet<number>;
+  readonly strategiesReadable: boolean;
+}
+
+interface Host {
+  element: HTMLElement;
+  container: HTMLElement;
+  chart(): IChartApi | null;
+  price(): ISeriesApi<SeriesType, Time> | null;
+  bars(): readonly Bar[];
+  cut(): number;
+  zone(): string;
+  side(): 'left' | 'right';
+  palette(): MarkPalette;
+  obstacles(pane: Pane, left: number, measure: (font: string, text: string) => number): Obstacle[];
+  overlay: OverlayRenderer;
+  fitOrders(): void;
+}
+
+interface Inspection {
+  testerRows?: ReadonlyMap<string, InspectorRecord>;
+  ids: string[];
+  page: InspectorPage;
+  box: Rect;
+  pinned: boolean;
+  focus?: string;
+}
+
+const emptyHits = (): DisplayHits => ({ marks: [], lines: [], edges: [] });
+
+/** One instance per enabled primary chart. No injected services or order API.
+ * All three renderers consult this solve, including when a series is replaced. */
+export class ChartDisplayLayer {
+  private readonly frame = new DisplayFrame(isDevMode());
+  private readonly canvas = document.createElement('canvas').getContext('2d')!;
+  private readonly metrics = new LabelMetrics((font, text) => {
+    this.canvas.font = font;
+    return this.canvas.measureText(text).width;
+  }, document.fonts);
+  private readonly measure = (font: string, text: string) => this.metrics.width(font, text);
+  private readonly label = (text: string, cap?: number) => this.metrics.label(MARK_FONT, text, cap);
+  private hits: DisplayHits = emptyHits();
+  private historyPending = true;
+  private data!: ChartDisplayData;
+  private lines: readonly PriceOverlay[] = [];
+  private opacity = 1;
+  private indicators: readonly EdgeIndicator[] = [];
+  private readonly density = new Map<'account' | 'paper' | 'external' | 'events', DensityReading>();
+  private revision = 0;
+  private lastKey = '';
+  private lastFrame: FrameResult | null = null;
+  private readonly listeners = new AbortController();
+  private hoverTimer?: ReturnType<typeof setTimeout>;
+  private hoverId = '';
+  private keyboardId = '';
+  private navigation?: ReturnType<typeof navigationTargets>;
+  private navigationRange = '';
+  private press?: { id: number; x: number; y: number; hit: DisplayHitRegion };
+  private swallowClick = false;
+  readonly inspection = signal<Inspection | null>(null);
+  readonly announcement = signal('');
+  readonly hiddenCount = signal(0);
+  readonly overflowCount = signal(0);
+  readonly marks: TradeMarksPrimitive;
+  readonly edges: EdgeIndicatorsPrimitive;
+
+  constructor(private readonly host: Host) {
+    this.marks = new TradeMarksPrimitive(
+      (pane) => this.placed(pane),
+      host.palette,
+      (marks) => {
+        if (this.historyPending && marks.length) this.navigation = undefined;
+        this.historyPending = false;
+        this.hits = { ...this.hits, marks };
+      },
+    );
+    this.edges = new EdgeIndicatorsPrimitive(
+      (pane) => {
+        const placement = this.placed(pane);
+        return placement ? { placement, indicators: this.indicators } : null;
+      },
+      host.palette,
+      (edges) => (this.hits = { ...this.hits, edges }),
+    );
+    host.overlay.bindPlacement({
+      placed: (pane) => this.placed(pane),
+      publish: (lines) => (this.hits = { ...this.hits, lines }),
+    });
+    const opts = { capture: true, signal: this.listeners.signal };
+    // The editable primitive registers on the chart container in capture phase.
+    // Listen on its ancestor so ordering cannot depend on series attachment.
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const)
+      host.element.addEventListener(type, (ev) => this.pointer(ev), opts);
+    for (const type of [
+      'click',
+      'dblclick',
+      'mousedown',
+      'mouseup',
+      'contextmenu',
+      'touchstart',
+      'touchend',
+    ] as const)
+      host.element.addEventListener(
+        type,
+        (ev) => {
+          if (!host.container.contains(ev.target as Node)) return;
+          if (
+            this.press ||
+            this.swallowClick ||
+            ('clientX' in ev && this.hit(ev.clientX, ev.clientY))
+          )
+            this.consume(ev);
+        },
+        { ...opts, passive: false },
+      );
+    host.container.addEventListener('pointerleave', () => this.cancelHover(), opts);
+    host.container.addEventListener('keydown', (ev) => this.key(ev), opts);
+    document.fonts?.addEventListener('loadingdone', () => this.invalidate(), {
+      signal: opts.signal,
+    });
+  }
+
+  update(data: ChartDisplayData, lines: readonly PriceOverlay[], opacity: number): void {
+    if (
+      this.data?.context !== data.context ||
+      this.data.strategiesReadable !== data.strategiesReadable
+    ) {
+      this.close(false);
+      this.press = undefined;
+      this.swallowClick = false;
+      this.announcement.set('');
+      this.hiddenCount.set(0);
+      this.overflowCount.set(0);
+      this.density.clear();
+      this.hits = emptyHits();
+      this.lastFrame = null;
+    }
+    if (
+      this.data?.records !== data.records ||
+      this.data?.preferences !== data.preferences ||
+      this.data?.eventOpacity !== data.eventOpacity ||
+      this.data?.unavailable !== data.unavailable ||
+      opacity !== this.opacity
+    ) {
+      // The old glyphs still intercept pointer events until the next paint,
+      // but may no longer be opened or traversed after a filter change.
+      this.historyPending = true;
+      this.navigation = undefined;
+      this.lastFrame = null;
+      this.cancelHover();
+      const current = this.inspection();
+      if (!current?.testerRows && current?.ids.some((id) => !data.records.has(id)))
+        this.close(false);
+    }
+    if (this.inspection()?.testerRows && this.data?.tester?.strategy !== data.tester?.strategy)
+      this.close(false);
+    if (this.data?.preferences.strategyFilter !== data.preferences.strategyFilter)
+      this.close(false);
+    if (this.data?.records !== data.records) {
+      this.frame.setRecords(Array.from(data.records.values(), (r) => r.mark));
+    }
+    if (
+      this.data?.preferences !== data.preferences ||
+      this.data?.eventOpacity !== data.eventOpacity ||
+      this.data?.unavailable !== data.unavailable ||
+      this.opacity !== opacity
+    )
+      this.frame.setState(data.preferences, opacity, data.unavailable, data.eventOpacity);
+    this.data = data;
+    this.lines = lines;
+    this.opacity = opacity;
+    this.host.overlay.setFitMode(data.fit);
+    this.lastKey = '';
+    this.marks.refresh();
+  }
+
+  invalidate(): void {
+    this.revision++;
+    this.lastKey = '';
+    this.marks.refresh();
+  }
+
+  private left(): number {
+    return this.host.chart()?.priceScale('left').width() ?? 0;
+  }
+
+  private placed(pane: Pane): FrameResult | null {
+    const price = this.host.price(),
+      chart = this.host.chart();
+    const bars = this.host.bars();
+    const scale = chart?.timeScale();
+    const range = scale?.getVisibleLogicalRange();
+    if (!this.data || !price || !scale || !range || !bars.length) return null;
+    const cutMs = this.host.cut();
+    const head = bars.length - 1;
+    const barSpacing = scale.options().barSpacing;
+    const pixelRatio = window.devicePixelRatio || 1;
+    // An ordinary tick moves the close. Use two prices fixed for the life of
+    // this bar so only actual scale changes invalidate the projected history.
+    const base = bars[head].open;
+    const a = price.priceToCoordinate(base);
+    const b = price.priceToCoordinate(base + (this.data.units.distanceUnit || 1));
+    if (a === null || b === null) return null;
+    const key = [
+      pane.width,
+      pane.height,
+      range.from,
+      range.to,
+      barSpacing,
+      a,
+      b,
+      cutMs,
+      head,
+      pixelRatio,
+      this.revision,
+    ].join('/');
+    if (this.lastFrame && key === this.lastKey) return this.lastFrame;
+    const rangeKey = [range.from, range.to, barSpacing, head, cutMs].join('/');
+    if (rangeKey !== this.navigationRange) {
+      this.navigation = undefined;
+      this.navigationRange = rangeKey;
+    }
+    this.metrics.setPixelRatio(pixelRatio);
+    const obstacles = this.host.obstacles(pane, this.left(), this.measure);
+    const inspection = this.inspection();
+
+    this.indicators =
+      this.opacity > 0 ? edgeIndicators(this.lines, pane, price, this.data.units, this.label) : [];
+    this.frame.setPriceTags([
+      ...this.host.overlay.priceTags(pane, this.host.side(), this.label, {
+        account: this.level('account', barSpacing),
+        external: this.level('external', barSpacing),
+        paper: this.level('paper', barSpacing),
+      }),
+      ...this.indicators,
+    ]);
+    const project = (mark: DisplayMark) => {
+      const index = barContaining(bars, mark.timeMs, cutMs);
+      if (index < 0) return null;
+      const x = scale.logicalToCoordinate(index as Parameters<typeof scale.logicalToCoordinate>[0]);
+      const y = price.priceToCoordinate(
+        mark.price ?? (mark.barSide === 'above' ? bars[index].high : bars[index].low),
+      );
+      return x === null || y === null ? null : { x, y, index };
+    };
+    const result = this.frame.placed({
+      ...pane,
+      from: range.from,
+      to: range.to,
+      referenceY: [a, b],
+      pixelRatio,
+      barSpacing,
+      head,
+      cutMs,
+      project,
+      measure: this.label,
+      obstacles,
+      inspector: inspection
+        ? (required) => this.inspectorPlacement(inspection, required, obstacles)
+        : undefined,
+      obstacleRevision: this.revision,
+    });
+    this.lastKey = key;
+    this.lastFrame = result;
+    if (inspection && result.inspector) {
+      const { x, y, width, height } = result.inspector;
+      const old = inspection.box;
+      const left = x + this.left();
+      if (left !== old.x || y !== old.y || width !== old.width || height !== old.height)
+        this.inspection.set({ ...inspection, box: { x: left, y, width, height } });
+    }
+    this.hiddenCount.set(result.hidden.length);
+    this.overflowCount.set(result.requiredOverflow.length);
+    return result;
+  }
+
+  private level(source: 'account' | 'external' | 'paper' | 'events', spacing: number) {
+    const level = densityFor(
+      source,
+      this.data.preferences.density?.[source],
+      spacing,
+      this.density.get(source),
+    );
+    this.density.set(source, level);
+    return level.level;
+  }
+
+  eventLevel() {
+    return this.level('events', this.host.chart()?.timeScale().options().barSpacing ?? 0);
+  }
+
+  historyOpacity(timeMs: number, event: boolean, recordId?: number): number {
+    if (this.data.preferences.fade?.on === false) return 1;
+    const focus = this.inspection()?.focus;
+    const mark = focus ? this.data.records.get(focus)?.mark : null;
+    if (!event && mark?.source === 'paper' && mark.recordId === recordId) return 1;
+    const bars = this.host.bars();
+    const index = barContaining(bars, timeMs, this.host.cut());
+    return index < 0 ? 1 : ageAlpha(bars.length - 1 - index, event);
+  }
+
+  private hit(clientX: number, clientY: number): DisplayHitRegion | null {
+    const pane = this.host.chart()?.paneSize(0);
+    if (!pane) return null;
+    const rect = this.host.container.getBoundingClientRect();
+    const x = clientX - rect.left - this.left(),
+      y = clientY - rect.top;
+    return x < 0 || y < 0 || x > pane.width || y > pane.height
+      ? null
+      : displayHitAt(this.hits, x, y);
+  }
+
+  private consume(ev: Event): void {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }
+
+  private pointer(ev: PointerEvent): void {
+    if (!this.host.container.contains(ev.target as Node)) return;
+    if (ev.type === 'pointerdown') {
+      this.swallowClick = false;
+      const hit = this.hit(ev.clientX, ev.clientY);
+      if (!hit) {
+        this.close(false);
+        return;
+      }
+      this.consume(ev);
+      this.cancelHover();
+      this.press = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, hit };
+      this.host.container.setPointerCapture?.(ev.pointerId);
+      return;
+    }
+    if (this.press && this.press.id === ev.pointerId) {
+      this.consume(ev);
+      if (ev.type === 'pointermove') return;
+      const { hit, x, y } = this.press;
+      this.press = undefined;
+      this.swallowClick = true;
+      if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) <= 5)
+        this.open(hit, true);
+      return;
+    }
+    if (ev.type !== 'pointermove' || ev.buttons || this.inspection()?.pinned) return;
+    const hit = this.hit(ev.clientX, ev.clientY);
+    const id = hit && this.id(hit);
+    if (id && this.hoverId === id) return;
+    this.cancelHover();
+    if (!hit || !id) return;
+    this.hoverId = id;
+    this.hoverTimer = setTimeout(() => this.open(hit, false), 150);
+  }
+
+  private id(hit: DisplayHitRegion): string | undefined {
+    if (hit.type === 'edge') return hit.indicator.id;
+    if (hit.type === 'exposure') return hit.line.overlayId;
+    return hit.cluster.primary.mark.id;
+  }
+
+  private cancelHover(): void {
+    clearTimeout(this.hoverTimer);
+    if (this.hoverId && !this.inspection()?.pinned) this.close(false);
+    this.hoverId = '';
+  }
+
+  private key(ev: KeyboardEvent): void {
+    if (ev.altKey && (ev.code === 'BracketRight' || ev.code === 'BracketLeft')) {
+      this.consume(ev);
+      this.cancelHover();
+      // A preview is itself an obstacle. Keep the pre-preview hit list for
+      // the traversal so moving it cannot delete the next target.
+      const list = (this.navigation ??= navigationTargets(
+        this.historyPending ? { ...this.hits, marks: [] } : this.hits,
+      ));
+      if (!list.length) {
+        this.navigation = undefined;
+        this.announcement.set('No marks in view');
+        return;
+      }
+      const index = list.findIndex((t) => t.id === this.keyboardId);
+      const next = ev.code === 'BracketRight' ? index + 1 : index < 0 ? list.length - 1 : index - 1;
+      const item = list[(next + list.length) % list.length];
+      this.keyboardId = item.id;
+      this.open(item.region, false);
+    } else if (ev.key === 'Enter' && this.keyboardId) {
+      this.consume(ev);
+      const target = (this.navigation ?? navigationTargets(this.hits)).find(
+        (t) => t.id === this.keyboardId,
+      );
+      if (target) this.open(target.region, true);
+    } else if (ev.key === 'Escape' && this.inspection()) {
+      this.consume(ev);
+      this.close();
+    }
+  }
+
+  private context() {
+    return {
+      zone: this.host.zone(),
+      nowMs: Date.now(),
+      strategiesReadable: this.data.strategiesReadable,
+      cutMs: this.host.cut(),
+    };
+  }
+
+  private open(hit: DisplayHitRegion, pinned: boolean): void {
+    if (hit.type === 'edge') {
+      this.inspection.set(null);
+      this.frame.setFocus({});
+      this.invalidate();
+      this.announcement.set(hit.indicator.description + ' · Enter to include active orders');
+      if (pinned) {
+        this.close();
+        this.host.fitOrders();
+        this.announcement.set('Including active orders for this view only');
+      }
+      return;
+    }
+    if (hit.type === 'exposure') {
+      const line = hit.line;
+      const row: InspectorRow | null = line.external
+        ? // External lines exist only on a live chart. A weekend snapshot may
+          // legitimately postdate the last bar. Replay never receives live lines.
+          externalInspectorRow(line.external, { ...this.context(), cutMs: undefined })
+        : {
+            id: line.overlayId!,
+            recordId: String(line.recordId ?? line.overlayId),
+            badge: line.source === 'account' ? 'Account' : 'Paper',
+            summary: line.label,
+            fields: [
+              { name: 'Price', value: String(line.price) },
+              ...(line.pnl ? [{ name: 'P&L', value: line.pnl }] : []),
+            ],
+          };
+      if (!row) return;
+      this.show({ total: 1, start: 0, index: 0, lastPage: 0, rows: [row] }, [], pinned);
+    } else {
+      if (this.historyPending) return;
+      const ids = hit.cluster.members.map((m) => m.mark.id);
+      this.show(inspectorPage(ids, this.data.records, this.context()), ids, pinned, this.id(hit));
+    }
+  }
+
+  private inspectorPlacement(
+    {
+      page,
+      pinned,
+      focus,
+      testerRows,
+    }: Pick<Inspection, 'page' | 'pinned' | 'focus' | 'testerRows'>,
+    required: readonly PlacedLabel[],
+    obstacles: readonly Obstacle[],
+  ): Obstacle | null {
+    const chart = this.host.chart(),
+      price = this.host.price();
+    if (!chart || !price || !page.total) return null;
+    const pane = chart.paneSize(0);
+    const scale = chart.timeScale();
+    const mark = focus && (testerRows ?? this.data.records).get(focus)?.mark;
+    const i = mark ? barContaining(this.host.bars(), mark.timeMs, this.host.cut()) : -1;
+    const bar = this.host.bars()[i];
+    const w = scale.options().barSpacing;
+    const x = bar
+      ? scale.logicalToCoordinate(i as Parameters<typeof scale.logicalToCoordinate>[0])
+      : null;
+    const hi = bar ? price.priceToCoordinate(bar.high) : null;
+    const lo = bar ? price.priceToCoordinate(bar.low) : null;
+    const candle =
+      x != null && hi != null && lo != null
+        ? { x: x - w / 2, width: w, y: Math.min(hi, lo), height: Math.abs(hi - lo) }
+        : { x: 0, y: 0, width: 0, height: pane.height };
+    return inspectorBox(
+      pane,
+      candle,
+      {
+        width: 324,
+        height: page.total > 1 && pinned ? 370 : 255,
+      },
+      [
+        ...required.filter((label) => label.request.priority <= 2).map((label) => label.box),
+        ...obstacles.filter((r) => r.kind !== 'pine' && r.kind !== 'events'),
+      ],
+    );
+  }
+
+  inspectTester(scriptKey: string, numbers: readonly number[], bar: number | undefined): void {
+    const source = this.data.tester;
+    if (!source || source.key !== scriptKey) return;
+    const rows = testerRecords(source, numbers, bar, this.host.cut());
+    const ids = [...rows.keys()];
+    if (!ids.length) return;
+    this.show(inspectorPage(ids, rows, this.context()), ids, true, ids[0], rows);
+  }
+
+  private show(
+    page: InspectorPage,
+    ids: string[],
+    pinned: boolean,
+    focus?: string,
+    testerRows?: ReadonlyMap<string, InspectorRecord>,
+  ): void {
+    const mark = focus && this.data.records.get(focus)?.mark;
+    const box = this.inspectorPlacement(
+      { page, pinned, focus, testerRows },
+      this.lastFrame?.placed ?? [],
+      [],
+    );
+    if (!box) return;
+    if (pinned && !this.inspection()?.pinned) this.host.container.focus({ preventScroll: true });
+    this.inspection.set({
+      page,
+      ids,
+      pinned,
+      focus,
+      testerRows,
+      box: { ...box, x: box.x + this.left() },
+    });
+    const row = page.rows[0];
+    this.announcement.set(
+      [
+        page.total === 1 ? '1 mark' : page.total + ' marks',
+        row.badge,
+        row.summary,
+        '#' + row.recordId,
+      ].join(' · '),
+    );
+    const markIds = new Set<string>();
+    if (mark) {
+      for (const row of this.data.records.values()) {
+        const other = row.mark;
+        if (
+          other.source === mark.source &&
+          other.sourceClass === mark.sourceClass &&
+          other.recordId === mark.recordId
+        )
+          markIds.add(other.id);
+      }
+    }
+    this.frame.setFocus(
+      pinned ? { selected: focus, linked: markIds } : { hovered: focus, linked: markIds },
+    );
+    this.invalidate();
+  }
+
+  hidden(): void {
+    const ids = this.lastFrame?.hidden.map((record) => record.id) ?? [];
+    this.show(inspectorPage(ids, this.data.records, this.context()), ids, true);
+  }
+
+  focus(id: string): void {
+    const rows = this.inspection()?.testerRows;
+    this.show(inspectorPage([id], rows ?? this.data.records, this.context()), [id], true, id, rows);
+  }
+
+  page(index: number): void {
+    const current = this.inspection();
+    if (!current) return;
+    this.show(
+      inspectorPage(current.ids, current.testerRows ?? this.data.records, this.context(), index),
+      current.ids,
+      true,
+      current.focus,
+      current.testerRows,
+    );
+  }
+
+  close(restore = true): void {
+    clearTimeout(this.hoverTimer);
+    this.hoverId = '';
+    this.keyboardId = '';
+    this.navigation = undefined;
+    if (this.inspection()) {
+      this.inspection.set(null);
+      this.frame.setFocus({});
+      this.invalidate();
+      if (restore) this.host.container.focus({ preventScroll: true });
+    }
+  }
+
+  destroy(): void {
+    clearTimeout(this.hoverTimer);
+    this.listeners.abort();
+    this.metrics.destroy();
+    this.host.overlay.bindPlacement(undefined);
+  }
+}

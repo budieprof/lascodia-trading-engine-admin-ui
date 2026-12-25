@@ -137,7 +137,7 @@ export interface ScriptEngineState {
   warmKeys: WritableSignal<ReadonlySet<string>>;
   scriptRepaints: WritableSignal<ReadonlyMap<string, string>>;
   formingByKey: Map<string, number | null>;
-  resyncing: Set<string>;
+  resyncing: Map<string, Subscription>;
 }
 
 /**
@@ -182,7 +182,7 @@ export class ChartScriptEngine {
   /** PC-I9: per script, the bar_index of the forming bar of the run on the chart (null: none). */
   readonly formingByKey: Map<string, number | null>;
   /** Resyncs in flight, by script. */
-  readonly resyncing: Set<string>;
+  readonly resyncing: Map<string, Subscription>;
   /** Bar Replay (CC-I4): runs that follow the head through the engine's replay sessions. */
   readonly replayRuns: ChartReplayRuns;
 
@@ -210,7 +210,7 @@ export class ChartScriptEngine {
     this.warmKeys = state.warmKeys ?? signal<ReadonlySet<string>>(new Set());
     this.scriptRepaints = state.scriptRepaints ?? signal<ReadonlyMap<string, string>>(new Map());
     this.formingByKey = state.formingByKey ?? new Map();
-    this.resyncing = state.resyncing ?? new Set();
+    this.resyncing = state.resyncing ?? new Map();
     this.replayRuns = new ChartReplayRuns(host, {
       scheduler: () => this.runScheduler,
       runScript: (item, values, replace, done, quiet) =>
@@ -498,6 +498,8 @@ export class ChartScriptEngine {
     for (const r of placed.replaced) {
       this.abortRun(r.item.key, 'Another strategy took its place on the chart.');
       this.runScheduler.cancel(r.item.key);
+      this.releaseWarm(r.item.key);
+      this.forgetTruth(r.item.key);
       this.dropFailure(r.item.key);
     }
     // An edit took the place of the script it was edited from: that one leaves the chart, and the
@@ -600,7 +602,10 @@ export class ChartScriptEngine {
    */
   attachWarm(key: string, result: ChartScriptResult, sent: SessionDrawings | null = null): void {
     const replaced = this.warmSessions.attach(key, result.session, Date.now(), sent);
-    if (replaced) this.letGo(replaced.sessionId);
+    if (replaced) {
+      this.resyncing.get(key)?.unsubscribe();
+      this.letGo(replaced.sessionId);
+    }
     const now = this.warmSessions.get(key);
     this.setWarmKey(key, now !== null);
     if (!now) return;
@@ -618,6 +623,7 @@ export class ChartScriptEngine {
 
   /** Lets go of `key`'s warm session (the script left, was re-run without one, or its session cannot be followed). */
   releaseWarm(key: string): void {
+    this.resyncing.get(key)?.unsubscribe();
     const s = this.warmSessions.detach(key);
     if (s) this.letGo(s.sessionId);
     this.setWarmKey(key, false);
@@ -676,14 +682,12 @@ export class ChartScriptEngine {
   resyncWarm(key: string): void {
     const s = this.warmSessions.get(key);
     if (!s || this.resyncing.has(key)) return;
-    this.resyncing.add(key);
     const sessionId = s.sessionId;
-    this.host.scriptingApi
+    const read = this.host.scriptingApi
       .sessionFrame(sessionId, s.seq)
       .pipe(takeUntilDestroyed(this.host.destroyRef))
       .subscribe({
         next: (frame) => {
-          this.resyncing.delete(key);
           if (this.warmSessions.get(key)?.sessionId !== sessionId) return;
           if (frame.reset) {
             this.endWarm(key);
@@ -692,12 +696,17 @@ export class ChartScriptEngine {
           if (!this.applyWarmFrame(key, frame)) this.endWarm(key);
         },
         error: (err: unknown) => {
-          this.resyncing.delete(key);
           if (this.warmSessions.get(key)?.sessionId !== sessionId) return;
           // Busy (C5): asked again at the next minute; anything else (-14: it ended) runs the script again.
           if (!isBusy(err)) this.endWarm(key);
         },
       });
+    // The session GET belongs to the session, even if its script key is
+    // reused. Completion without a frame must also release the slot.
+    if (!read.closed) {
+      this.resyncing.set(key, read);
+      read.add(() => this.resyncing.delete(key));
+    }
   }
 
   /** The warm session ended (or cannot be followed): let it go and run the script again — a new session comes with it. */
@@ -736,6 +745,8 @@ export class ChartScriptEngine {
   retireScript(oldKey: string, newKey: string): void {
     this.abortRun(oldKey, 'An edit of this script took its place on the chart.');
     this.runScheduler.cancel(oldKey);
+    this.releaseWarm(oldKey);
+    this.forgetTruth(oldKey);
     this.host.restoringScripts.update((l) => l.filter((w) => w.key !== oldKey));
     this.dropPending(oldKey);
     this.dropFailure(oldKey);
@@ -808,12 +819,23 @@ export class ChartScriptEngine {
   abortAllRuns(why: string): void {
     for (const key of [...this.runsInFlight.keys()]) this.abortRun(key, why);
     this.runScheduler.cancelAll();
+    this.replayRuns.stopAll();
+    this.formingByKey.clear();
+    this.scriptRepaints.set(new Map());
     for (const s of this.warmSessions.all()) this.releaseWarm(s.key);
     this.runningKeys.set(new Map());
     this.waitingScripts.set(new Map());
     this.scriptUpdates.set(new Map());
     this.pendingScripts.set(new Map());
     this.scriptFailures.set(new Map());
+  }
+
+  /** Destroying the page also cancels explicit busy retries. During backoff
+   * there is no active HTTP subscription for takeUntilDestroyed to cancel. */
+  disposeRuns(): void {
+    for (const run of this.runsInFlight.values()) run.sub.unsubscribe();
+    this.runsInFlight.clear();
+    this.runScheduler.dispose();
   }
 
   clearRunning(key: string, ticket: number): void {

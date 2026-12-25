@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computed, signal } from '@angular/core';
-import { of, throwError, type Observable } from 'rxjs';
+import { of, Subject, throwError, type Observable } from 'rxjs';
 
 import { ScriptingApiError } from '@core/services/scripting.service';
 import type { ScriptInputValues } from '@core/api/scripting.types';
@@ -571,5 +571,97 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     p.runScript(m, {}, true);
     expect(p.scriptRuns()[0].until).toBe(T0 + 9 * H);
     expect(request).toHaveBeenCalledWith('mine:5');
+  });
+});
+
+describe('script lifetime across layouts', () => {
+  const session = (id: string) => ({
+    id, warm: true, seq: 3, barIndex: 30, fromBar: 0, lastBarForming: true, delta: false,
+  });
+
+  it('releases every layout key, session, resync and busy retry over 60 switches', () => {
+    vi.useFakeTimers();
+    const { p, answers, runOnChart } = page();
+    const end = vi.spyOn(p.scriptingApi, 'endSession');
+    const stop = vi.spyOn(p.replayScripts, 'stopAll');
+    for (let i = 0; i < 60; i++) {
+      const key = 'mine:' + i;
+      const frame = new Subject();
+      p.scriptingApi.sessionFrame = () => frame;
+      p.formingByKey.set(key, i);
+      p.scriptRepaints.set(new Map([[key, 'repaint']]));
+      p.warmSessions.attach(key, session('warm:' + i), 0);
+      p.engine.setWarmKey(key, true);
+      p.engine.resyncWarm(key);
+      expect(frame.observed).toBe(true);
+      const other = item('busy:' + i);
+      answers.set(other.key, [() => busy()]);
+      p.runScript(other, {});
+      p.abortAllRuns('replacing layout');
+      expect(frame.observed).toBe(false);
+      expect(p.resyncing.size).toBe(0);
+      expect(p.warmSessions.all()).toEqual([]);
+      expect(p.warmKeys().size).toBe(0);
+      expect(p.formingByKey.size).toBe(0);
+      expect(p.scriptRepaints().size).toBe(0);
+      expect(p.runsInFlight.size).toBe(0);
+    }
+    vi.advanceTimersByTime(2000);
+    expect(runOnChart).toHaveBeenCalledTimes(60);
+    expect(stop).toHaveBeenCalledTimes(60);
+    expect(end).toHaveBeenCalledTimes(60);
+  });
+
+  it('reuses the resync slot immediately on session replacement and on an empty completion', () => {
+    const { p } = page();
+    const key = 'mine:1';
+    const old = new Subject();
+    const fresh = new Subject();
+    p.scriptingApi.sessionFrame = vi.fn().mockReturnValueOnce(old).mockReturnValue(fresh);
+    p.warmSessions.attach(key, session('old'), 0);
+    p.engine.resyncWarm(key);
+    p.engine.resyncWarm(key);
+    expect(p.scriptingApi.sessionFrame).toHaveBeenCalledTimes(1);
+    p.engine.attachWarm(key, { ...ok(item(key)), session: session('new') });
+    expect(old.observed).toBe(false);
+    p.engine.resyncWarm(key);
+    expect(p.scriptingApi.sessionFrame).toHaveBeenLastCalledWith('new', 3);
+    expect(fresh.observed).toBe(true);
+    fresh.complete();
+    expect(p.resyncing.size).toBe(0);
+  });
+
+  it('retires a replaced script without clearing state belonging to the other script', () => {
+    const { p } = page([onChart(item('mine:1')), onChart(item('mine:2'))]);
+    const frame = new Subject();
+    p.scriptingApi.sessionFrame = () => frame;
+    p.warmSessions.attach('mine:1', session('old'), 0);
+    p.engine.resyncWarm('mine:1');
+    p.formingByKey.set('mine:1', 1);
+    p.formingByKey.set('mine:2', 2);
+    p.scriptRepaints.set(new Map([['mine:1', 'a'], ['mine:2', 'b']]));
+    p.editorKey.set('mine:1');
+    p.onEditorAdd({ source: '// changed', kind: 'indicator', name: 'changed' });
+    expect(frame.observed).toBe(false);
+    expect(p.warmSessions.all()).toEqual([]);
+    expect([...p.formingByKey]).toEqual([['mine:2', 2]]);
+    expect([...p.scriptRepaints()]).toEqual([['mine:2', 'b']]);
+  });
+
+  it('cancels a busy retry and a live run when the page is destroyed', () => {
+    vi.useFakeTimers();
+    const { p, answers, runOnChart } = page();
+    const pending = new Subject<ChartScriptResult>();
+    answers.set('mine:1', [() => busy()]);
+    answers.set('mine:2', [() => pending]);
+    p.runScript(item('mine:1'), {});
+    p.runScript(item('mine:2'), {});
+    expect(pending.observed).toBe(true);
+    p.engine.disposeRuns();
+    vi.advanceTimersByTime(30000);
+    expect(runOnChart).toHaveBeenCalledTimes(2);
+    expect(pending.observed).toBe(false);
+    expect(p.runsInFlight.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

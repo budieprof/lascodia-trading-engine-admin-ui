@@ -35,6 +35,7 @@ import {
   outcomeState,
   remaining,
   stageIndex,
+  insufficientEvidenceOf,
   stopReason,
 } from '../../model/sd-logic';
 import { SdActivityService } from '../../services/sd-activity.service';
@@ -136,6 +137,24 @@ import { SdContextService } from '../../services/sd-context.service';
               <span
                 ><strong>{{ s.title }}.</strong> {{ s.reason }}</span
               >
+            </div>
+          }
+          @if (evidence(); as ev) {
+            <div class="notice notice--info" role="status" data-testid="sd-campaign-insufficient">
+              <div>
+                <strong>Insufficient evidence — never a pass.</strong> The evidence was too thin to
+                judge, so nothing was admitted.
+                @if (ev.missing.length) {
+                  Missing evidence:
+                  <ul class="list" data-testid="sd-campaign-missing">
+                    @for (m of ev.missing; track $index) {
+                      <li>{{ m }}</li>
+                    }
+                  </ul>
+                } @else {
+                  {{ v.outcomeReason ?? 'The engine named no missing evidence.' }}
+                }
+              </div>
             </div>
           }
           @if (v.status === 'Interrupted') {
@@ -309,6 +328,11 @@ export class SdCampaignPageComponent implements OnInit {
   readonly statusState = computed(() => campaignState(this.c.view()?.status ?? ''));
   readonly outcome = computed(() => outcomeState(this.c.view()?.outcome ?? ''));
   readonly stop = computed(() => (this.c.view() ? stopReason(this.c.view()!) : null));
+  /** sd-evidence/1: the missing evidence the engine named (null for any other outcome). */
+  readonly evidence = computed(() => {
+    const v = this.c.view();
+    return v ? insufficientEvidenceOf(v.outcome, v.outcomeReason) : null;
+  });
   readonly rem = computed(() => (this.c.view() ? remaining(this.c.view()!, this.now()) : null));
 
   /** The "confirmation needs exposure capture" state: capture off and the campaign not past Confirm once. */

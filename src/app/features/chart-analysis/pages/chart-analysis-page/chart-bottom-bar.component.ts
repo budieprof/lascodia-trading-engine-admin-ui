@@ -1,3 +1,5 @@
+import { FIT_CHOICES } from '../../display/scale-fit';
+import type { FitMode } from '../../display/display-state';
 import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
@@ -139,10 +141,23 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
         [attr.aria-pressed]="scaleMode() === 'log'"
         (click)="scaleModeChange.emit(scaleMode() === 'log' ? 'normal' : 'log')"
         title="Logarithmic scale"
-        aria-label="Logarithmic scale"
+        [attr.aria-label]="fitMode() ? 'Log scale (logarithmic)' : 'Logarithmic scale'"
       >
         log
       </button>
+      @if (fitMode(); as current) {
+        <select
+          class="bb-btn bb-fit"
+          aria-label="Price scale fit"
+          data-testid="chart-fit"
+          [value]="current"
+          (change)="chooseFit($event)"
+        >
+          @for (choice of fits; track choice.id) {
+            <option [value]="choice.id" [selected]="choice.id === current">{{ choice.label }}</option>
+          }
+        </select>
+      }
       <button
         type="button"
         class="bb-btn"
@@ -156,6 +171,17 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
     </footer>
   `,
   styles: `
+    select.bb-fit {
+      max-width: min(154px, 26vw);
+      min-width: 72px;
+      text-overflow: ellipsis;
+      font: inherit;
+      background: var(--rk-surface);
+      color: var(--text-primary);
+    }
+    select.bb-fit:focus-visible {
+      outline: 2px solid var(--rk-focus);
+    }
     :host {
       display: block;
       flex: none;
@@ -381,6 +407,15 @@ export class ChartBottomBarComponent {
    * that, not by the mode (CC-19 — it lit for every "normal" scale, and pressing it turned log off).
    */
   readonly autoScaleOn = input(true);
+  readonly fitMode = input<FitMode | null>(null);
+  readonly fitChange = output<FitMode>();
+  protected readonly fits = FIT_CHOICES;
+
+  protected chooseFit(event: Event): void {
+    const selected = (event.target as HTMLSelectElement).value;
+    const choice = this.fits.find((c) => c.id === selected);
+    if (choice && this.fitMode() && this.fitMode() !== choice.id) this.fitChange.emit(choice.id);
+  }
   /** The dock's tab in front, if it is open. */
   readonly dockTab = input<'editor' | 'tester' | 'logs' | null>(null);
   /** A strategy is on the chart (the Strategy Tester's tooltip). */

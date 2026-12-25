@@ -123,10 +123,46 @@ export function denseRun(boxes: boolean) {
   };
 }
 
+/** Separate strategy run for the real Pine arrow → inspector → Tester journey. */
+function testerRun() {
+  const run = denseRun(false);
+  run.compile.declaration.kind = 'strategy';
+  return {
+    ...run,
+    report: {
+      meta: { symbol: DENSE_SYMBOL, accountCurrency: 'USD' },
+      trades: [
+        {
+          number: 7,
+          direction: 'long',
+          isOpen: false,
+          qty: 1000,
+          profit: 12,
+          entryId: 'Fixture',
+          entrySignal: 'Fixture',
+          entryBarIndex: 346,
+          entryTime: bars[346].t + 123,
+          entryPrice: bars[346].o,
+          exitId: 'Exit',
+          exitSignal: 'Exit',
+          exitBarIndex: 352,
+          exitTime: bars[352].t + 456,
+          exitPrice: bars[352].c,
+        },
+      ],
+    },
+  };
+}
+
 interface DenseOptions {
+  filteredHistory?: boolean;
+  orderedScripts?: boolean;
+  syntheticFeed?: boolean;
+  tester?: boolean;
   enabled?: boolean;
   state?: ChartWorkspaceState;
   stale?: boolean;
+  switchSymbols?: boolean;
 }
 
 export async function chartDenseEngine(page: Page, baseURL: string, options: DenseOptions = {}) {
@@ -134,9 +170,20 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
   if (!['localhost', '127.0.0.1'].includes(local.hostname) || local.port === '8080')
     throw new Error('A local test server is required');
   const requests: string[] = [];
+  const paperQueries: string[][] = [];
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.clock.setFixedTime(new Date(DENSE_NOW));
+  // Chromium inherits the laptop's online status. Keep the offline warning
+  // visible on both builds so a network change cannot resize the price pane.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  });
+  const started = Date.now();
+  // Run wall-clock timers inside the last H1 bar for the sustained test.
+  const epoch = DENSE_NOW - 35 * 60000;
+  if (options.syntheticFeed) await page.clock.install({ time: new Date(epoch) });
+  else await page.clock.setFixedTime(new Date(DENSE_NOW));
+  let publish: ((body: string) => void) | undefined;
   // Only local static GETs can leave Chromium. Install before signIn, whose routes
   // handle the entire mocked engine origin, including the session and sockets.
   await page.route('**/*', (route) => {
@@ -150,6 +197,28 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     return route.continue();
   });
   await signIn(page);
+  if (options.enabled || options.syntheticFeed) {
+    // Finish the local SignalR handshake so its retry loop doesn't mask a
+    // display-triggered POST. The socket has no upstream connection.
+    await page.routeWebSocket(/^ws:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
+      ws.onMessage((message) => {
+        if (String(message).includes('"protocol"')) {
+          ws.send('{}\x1e');
+          if (options.syntheticFeed) publish = (body) => ws.send(body);
+        } else if (options.syntheticFeed) {
+          for (const frame of String(message).split('\x1e').filter(Boolean)) {
+            const { invocationId } = JSON.parse(frame);
+            if (invocationId) ws.send(JSON.stringify({ type: 3, invocationId }) + '\x1e');
+          }
+        }
+      });
+    });
+  }
+  const candidates = DENSE_PAPER.slice(0, 6).map((row) => ({
+    id: row.strategyId,
+    name: row.strategyName,
+    symbol: row.symbol,
+  }));
   await page.route('**/config.json', (route) =>
     route.fulfill({
       json: {
@@ -158,7 +227,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       },
     }),
   );
-  const layout = {
+  let layout = {
     id: 81,
     name: 'EURUSD dense',
     version: 11,
@@ -204,7 +273,91 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
         totalPages: 1,
         itemCountPerPage: 500,
       });
+    if ((options.enabled || options.syntheticFeed) && key === 'POST /bff/ws-ticket')
+      return route.fulfill({ json: { ticket: 'dense-fixture' } });
+    // A 30-minute feed exercises background polls the fixed-clock visual
+    // fixture never needs. Give them real fixture replies. Repeated 404s
+    // otherwise populate Chromium's console throughout the heap observation.
+    if (options.syntheticFeed) {
+      // Only the legacy control autosaves its restored viewport. A failed
+      // save would leave it dirty and block the next simulated remote layout.
+      if (!options.enabled && key === 'PUT chart/layouts/' + layout.id) {
+        const body = req.postDataJSON();
+        if (body.expectedVersion !== layout.version || !body.state)
+          return route.fulfill({ status: 409 });
+        layout = { ...layout, state: body.state, version: layout.version + 1 };
+        return ok(layout);
+      }
+      switch (key) {
+        case 'GET instruments/EURUSD/session-state':
+          return ok({
+            open: true,
+            sessionKind: 'Regular',
+            nextOpen: null,
+            nextClose: null,
+            tradingDay: new Date(epoch).toISOString().slice(0, 10),
+            calendarCode: 'fx-24x5',
+          });
+        case 'GET order/oco':
+        case 'GET market-data/watchlist-quotes':
+        case 'GET chart-watchlist':
+        case 'GET chart-alert':
+        case 'GET news-intel/articles':
+          return ok([]);
+        case 'GET news-intel/focus':
+          return ok({
+            context: null,
+            includedInPrompt: false,
+            omissionReason: 'No news in the fixture',
+            baseCurrency: 'EUR',
+            quoteCurrency: 'USD',
+          });
+        case 'GET market-data/analysis-monitors/chart':
+          return ok({
+            symbol: DENSE_SYMBOL,
+            monitors: [],
+            events: [],
+            monitorsTruncated: false,
+            eventsTruncated: false,
+          });
+        case 'GET economic-event/news-blackout':
+          return ok({ active: false, minutesBefore: 0, minutesAfter: 0 });
+        case 'GET health/status':
+          return ok({
+            isRunning: true,
+            activeStrategies: 6,
+            openPositions: 1,
+            pendingOrders: 1,
+            paperMode: null,
+            checkedAt: new Date(epoch + Date.now() - started).toISOString(),
+          });
+        case 'GET admin/notifications/feed':
+          return ok({ items: [], unreadCount: 0, lastReadAtUtc: null, activeMutes: [] });
+        case 'GET admin/kill-switch/global':
+        case 'GET paper-trading/status':
+          return ok(false);
+      }
+    }
+    if (/^GET strategy\/\d+$/.test(key)) {
+      const row = candidates.find((c) => c.id === Number(path.split('/')[1]));
+      return row ? ok(row) : route.fulfill({ json: { status: false, responseCode: '-14' } });
+    }
     switch (key) {
+      case 'POST strategy/list': {
+        const { symbol, search } = req.postDataJSON().filter;
+        return list(candidates.filter((c) => c.symbol === symbol && c.name?.includes(search)));
+      }
+      case 'POST currency-pair/list':
+        if (!options.switchSymbols) return route.fallback();
+        return list(
+          ['EURUSD', 'GBPUSD'].map((symbol, i) => ({
+            id: i + 1,
+            symbol,
+            baseCurrency: symbol.slice(0, 3),
+            quoteCurrency: 'USD',
+            isActive: true,
+          })),
+        );
       case 'GET chart/layouts/active':
         return ok(layout);
       case 'GET chart/layouts':
@@ -222,10 +375,16 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
         return list(req.postDataJSON().filter?.status === 'Open' ? [DENSE_POSITION] : []);
       case 'POST order/list':
         return list(req.postDataJSON().filter?.status === 'Pending' ? [DENSE_ORDER] : []);
-      case 'GET paper-trading/executions/chart':
-        return ok(
-          new URL(req.url()).searchParams.get('symbol') === DENSE_SYMBOL ? DENSE_PAPER : [],
-        );
+      case 'GET paper-trading/executions/chart': {
+        const params = new URL(req.url()).searchParams;
+        const ids = params.getAll('strategyIds');
+        paperQueries.push(ids);
+        if (params.get('symbol') !== DENSE_SYMBOL) return ok([]);
+        if (!ids.length || !options.filteredHistory) return ok(DENSE_PAPER);
+        // The filtered result can include a fill older than the unfiltered page.
+        const older = { ...DENSE_PAPER[0], id: 6000, entryAt: DENSE_PAPER[14].entryAt };
+        return ok([...DENSE_PAPER, older].filter((row) => ids.includes(String(row.strategyId))));
+      }
       case 'POST economic-event/list':
         return list(DENSE_EVENTS);
       case 'POST market-data/candle/list': {
@@ -250,11 +409,75 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
           firstBarMs: bars[0].t,
           bars: [],
         });
-      case 'POST scripting/run':
-        return ok(denseRun(req.postDataJSON().source?.includes('Risk boxes')));
+      case 'POST scripting/run': {
+        if (options.tester) return ok(testerRun());
+        const boxes = req.postDataJSON().source?.includes('Risk boxes');
+        // Layout restore starts both requests concurrently. Give the visual
+        // fixture a fixed response order so the legend and dock use the same
+        // stacking order on every run, without touching either script output.
+        if (options.orderedScripts && boxes)
+          return page
+            .locator('app-chart-legend')
+            .getByText('H1 levels', { exact: true })
+            .first()
+            .waitFor({ state: 'visible', timeout: 10000 })
+            .then(() => ok(denseRun(true)));
+        return ok(denseRun(boxes));
+      }
       default:
         return route.fallback();
     }
   });
-  return { requests, errors };
+  return {
+    requests,
+    paperQueries,
+    errors,
+    pushEvent: (target: string, payload: unknown) => {
+      if (!publish) throw new Error('The local feed has not connected');
+      publish(JSON.stringify({ type: 1, target, arguments: [payload] }) + '\x1e');
+    },
+    pushQuote: (bid: number) => {
+      if (!publish) return false;
+      const timeUtc = epoch + Date.now() - started;
+      publish(
+        JSON.stringify({
+          type: 1,
+          target: 'priceUpdated',
+          arguments: [
+            {
+              symbol: DENSE_SYMBOL,
+              bid,
+              ask: bid + 0.00012,
+              timeUtc,
+              serverUtc: timeUtc,
+            },
+          ],
+        }) + '\x1e',
+      );
+      return true;
+    },
+    nextLayout: (alternate: boolean, firstScriptId?: number) => {
+      layout = {
+        ...layout,
+        id: alternate ? 82 : 81,
+        name: alternate ? 'Alternate' : 'EURUSD dense',
+        state: alternate
+          ? { ...DENSE_LAYOUT, v: 3, display: { fit: 'orders', density: { paper: 'markers' } } }
+          : DENSE_LAYOUT,
+      };
+      if (firstScriptId !== undefined) {
+        layout.state = {
+          ...layout.state,
+          scripts: DENSE_LAYOUT.scripts!.map((script, i) => ({
+            ...script,
+            key: 'mine:' + (firstScriptId + i),
+          })),
+        };
+      }
+      return layout.id;
+    },
+    staleSnapshot: () => {
+      account.externalExposure = { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 74_000, isStale: true };
+    },
+  };
 }

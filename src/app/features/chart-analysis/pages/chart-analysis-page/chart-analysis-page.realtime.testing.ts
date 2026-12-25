@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, throwError, type Subscription } from 'rxjs';
 
 import type { ScriptSessionSubscription } from '@core/api/scripting.types';
 import { WarmSessionBook } from '../../scripts/warm-sessions';
@@ -22,7 +22,7 @@ export function realtimePageState(
     warmKeys: signal<ReadonlySet<string>>(new Set()),
     scriptRepaints: signal<ReadonlyMap<string, string>>(new Map()),
     formingByKey: new Map<string, number | null>(),
-    resyncing: new Set<string>(),
+    resyncing: new Map<string, Subscription>(),
     scriptHub: {
       usable: hub.usable ?? (() => true),
       isConnected: hub.isConnected ?? (() => false),

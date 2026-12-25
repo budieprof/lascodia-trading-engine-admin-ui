@@ -246,3 +246,25 @@ describe('saving and listing', () => {
     expect(outs[0].colors).toHaveLength(1);
   });
 });
+
+it('applies age alpha only on opted-in drawing copies and retains the original model and Pine outputs', () => {
+  const result = run();
+  const outputs = result.run!.outputs;
+  const raw = JSON.stringify(outputs);
+  const model = structuredClone(scriptRenderModel(result, 5)!);
+  const drawings = model.panes.main.drawings;
+  const head = model.bars.time.length - 1;
+  // A plot-only run with drawing anchors injected into its render model.
+  drawings.boxes = [{left:head - 600, right:head - 500, top:1.2, bottom:1, text:'Level'} as typeof drawings.boxes[number]];
+  drawings.labels = [{x:head - 275,y:1.12,text:'Signal'} as typeof drawings.labels[number]];
+  const original = structuredClone(model);
+  const faded = styleRenderModel(model, DEFAULT_DISPLAY, outputs, null, true);
+  expect(faded.panes.main.drawings.boxes).toEqual([{ ...drawings.boxes[0],renderOpacity:0.35 }]);
+  expect(faded.panes.main.drawings.labels[0].renderOpacity).toBeCloseTo(.675);
+  expect(faded.panes.main.drawings.labels[0]).toMatchObject(drawings.labels[0]);
+  expect(faded.panes.main.series).toEqual(model.panes.main.series);
+  expect(styleRenderModel(model, DEFAULT_DISPLAY, outputs, null, true)).toBe(faded);
+  expect(styleRenderModel(model, DEFAULT_DISPLAY, outputs)).toBe(model);
+  expect(model).toEqual(original);
+  expect(JSON.stringify(outputs)).toBe(raw);
+});

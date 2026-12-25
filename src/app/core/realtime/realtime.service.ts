@@ -17,8 +17,12 @@ import { hubConnectPlan, legacyHubToken } from './hub-auth';
 export const REALTIME_EVENTS = [
   'orderCreated',
   'orderFilled',
+  'orderCancelled',
+  'orderModified',
   'positionOpened',
   'positionClosed',
+  'positionUpdated',
+  'externalExposureChanged',
   'tradeSignalCreated',
   'mlModelActivated',
   'vaRBreach',

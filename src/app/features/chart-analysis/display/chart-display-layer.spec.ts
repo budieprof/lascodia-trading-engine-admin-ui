@@ -1,0 +1,231 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CanvasRenderingTarget2D } from 'fancy-canvas';
+import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
+import { RecordingContext } from '@shared/pine-chart/testing/recording-context';
+import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
+import { ChartDisplayLayer, type ChartDisplayData } from './chart-display-layer';
+import { chartRecords } from './inspector/chart-records';
+import { DENSE_EXTERNAL, DENSE_NOW, DENSE_PAPER } from '../overlays/__fixtures__/eurusd-h1-dense';
+import { externalLines } from '../overlays/trade-layer';
+import type { Bar } from '../datafeed/candle-feed.service';
+
+const entry = DENSE_PAPER[0].entryPrice;
+const pane = { width: 840, height: 440 };
+const account: PriceOverlay = {
+  overlayId: 'position:7:entry',
+  timeMs: DENSE_NOW - 10000,
+  source: 'account',
+  price: entry,
+  kind: 'entry',
+  color: 'blue',
+  label: 'ACCT',
+};
+const external = externalLines(
+  [
+    {
+      accountId: 71,
+      position: DENSE_EXTERNAL.positions[0],
+      asOfMs: DENSE_NOW - 5000,
+      stale: false,
+    },
+  ],
+  'EURUSD',
+  () => true,
+)[0];
+const units = { precision: 5, distanceUnit: 0.0001, distanceLabel: 'pips', quantityDecimals: 2 };
+const data: ChartDisplayData = {
+  context: 'EURUSD',
+  unavailable: new Set(),
+  strategiesReadable: true,
+  units,
+  preferences: {},
+  fit: 'candles',
+  records: chartRecords({
+    symbol: 'EURUSD',
+    paper: DENSE_PAPER.slice(0, 14),
+    closed: [],
+    timeline: null,
+    replay: null,
+    units,
+    inScope: () => true,
+    currencyOf: () => null,
+  }),
+};
+
+function setup(lines: PriceOverlay[] = []) {
+  const element = document.createElement('div'),
+    container = document.createElement('div');
+  container.tabIndex = 0;
+  element.append(container);
+  document.body.append(element);
+  const ctx = new RecordingContext();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx.asCtx());
+  const chart = {
+    priceScale: () => ({ width: () => 34 }),
+    timeScale: () => ({
+      getVisibleLogicalRange: () => ({ from: 0, to: 1 }),
+      options: () => ({ barSpacing: 10 }),
+      logicalToCoordinate: () => 270,
+    }),
+    paneSize: () => pane,
+  } as unknown as IChartApi;
+  const price = {
+    priceToCoordinate: (p: number) => 180 - (p - entry) * 10000,
+    coordinateToPrice: (y: number) => (180 - y) / 10000 + entry,
+  } as unknown as ISeriesApi<SeriesType>;
+  const overlay = new OverlayRenderer(
+    () => price,
+    () => 5,
+  );
+  const fitOrders = vi.fn();
+  const obstacles = vi.fn(() => []);
+  const start = Date.parse(DENSE_PAPER[0].entryAt);
+  const layer = new ChartDisplayLayer({
+    element,
+    container,
+    chart: () => chart,
+    price: () => price,
+    overlay,
+    fitOrders,
+    obstacles,
+    bars: () => [
+      { time: start, open: entry, high: entry + 0.001, low: entry - 0.001, close: entry } as Bar,
+    ],
+    cut: () => start + 3600000,
+    zone: () => 'UTC',
+    side: () => 'right',
+    palette: () => ({ surface: 'white', ink: 'black', selection: 'blue' }),
+  });
+  const target = {
+    useMediaCoordinateSpace: (fn: (v: unknown) => void) =>
+      fn({ context: ctx.asCtx(), mediaSize: pane }),
+  } as CanvasRenderingTarget2D;
+  const draw = () => {
+    for (const primitive of [overlay, layer.edges, layer.marks])
+      primitive.paneViews()[0].renderer().draw(target);
+  };
+  layer.update(data, lines, 1);
+  overlay.setOverlays(lines);
+  draw();
+  const pointer = (type: string, x: number, y: number) => {
+    const event = new MouseEvent(type, {
+      clientX: x + 34,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, 'pointerId', { value: 2 });
+    return container.dispatchEvent(event);
+  };
+  const key = (code: string) =>
+    container.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        code,
+        key: code,
+        bubbles: true,
+        cancelable: true,
+        altKey: code.startsWith('Bracket'),
+      }),
+    );
+  return { layer, key, pointer, ctx, fitOrders, container, obstacles, draw };
+}
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('readable price pane', () => {
+  it('shares a single obstacle pass and steps to the exact 14-member cluster before the replay cut', () => {
+    const { layer, key, obstacles, container } = setup();
+    expect(obstacles).toHaveBeenCalledTimes(1);
+    expect(key('BracketRight')).toBe(false);
+    expect(layer.inspection()?.page.rows.map((r) => r.recordId)).toEqual(
+      DENSE_PAPER.slice(0, 14).map((t) => String(t.id)),
+    );
+    expect(layer.inspection()?.pinned).toBe(false);
+    key('Enter');
+    expect(layer.inspection()?.pinned).toBe(true);
+    layer.focus('paper:paper:7001:entry');
+    expect(layer.inspection()?.page.total).toBe(1);
+    key('Escape');
+    expect(layer.inspection()).toBeNull();
+    expect(document.activeElement).toBe(container);
+    layer.destroy();
+  });
+
+  it('preempts an editable capture listener for an external drag, click and double click, only until detach', () => {
+    const { layer, container, pointer } = setup([account, { ...external, price: entry }]);
+    const order = vi.fn();
+    for (const event of ['pointerdown', 'pointerup', 'dblclick'])
+      container.addEventListener(event, order, true);
+    pointer('pointerdown', 70, 185);
+    pointer('pointermove', 72, 300);
+    pointer('pointerup', 72, 300);
+    expect(layer.inspection()).toBeNull();
+    pointer('pointerdown', 75, 180);
+    pointer('pointerup', 75, 180);
+    pointer('dblclick', 75, 180);
+    expect(order).not.toHaveBeenCalled();
+    expect(layer.inspection()?.page.rows[0].recordId).toBe('9002');
+    layer.destroy();
+    pointer('pointerdown', 75, 180);
+    expect(order).toHaveBeenCalledOnce();
+  });
+
+  it('delays hover, drops a departed context and keeps the temporary orders fit out of preferences', () => {
+    vi.useFakeTimers();
+    const { layer, pointer, key, fitOrders } = setup([
+      account,
+      { ...account, overlayId: 'tp', kind: 'target', price: entry + 0.4 },
+    ]);
+    pointer('pointermove', 820, 180);
+    vi.advanceTimersByTime(149);
+    expect(layer.inspection()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(layer.inspection()?.pinned).toBe(false);
+    pointer('pointermove', 40, 35);
+    key('BracketLeft');
+    expect(layer.inspection()?.page.rows[0].badge).toBe('Account');
+    key('BracketLeft');
+    expect(layer.announcement()).toContain('ACCT TP');
+    key('Enter');
+    expect(fitOrders).toHaveBeenCalledOnce();
+    expect(data.preferences.fit).toBeUndefined();
+    expect(layer.announcement()).toContain('this view only');
+    layer.update({ ...data, context: 'GBPUSD' }, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    layer.destroy();
+  });
+
+  it('drops the previous traversal synchronously when an unknown-only filter replaces visible history', () => {
+    const { layer, key, draw } = setup([account]);
+    key('BracketRight');
+    expect(layer.inspection()?.page.total).toBe(14);
+    layer.update(
+      { ...data, records: new Map(), preferences: { strategyFilter: { ids: [9999] } } },
+      [account],
+      1,
+    );
+    expect(layer.inspection()).toBeNull();
+    // A keyboard shortcut can run before the chart requests its next animation frame.
+    key('BracketLeft');
+    expect(layer.inspection()?.page.rows[0].badge).toBe('Account');
+    draw();
+    key('BracketLeft');
+    expect(layer.inspection()?.page.rows[0].badge).toBe('Account');
+    expect(layer.announcement()).not.toContain('Paper');
+    layer.destroy();
+  });
+
+  it('never loses the hidden history list or interprets its items as orders', () => {
+    const { layer, draw } = setup();
+    layer.update({ ...data, preferences: { density: { paper: 'off' } } }, [], 1);
+    draw();
+    expect(layer.hiddenCount()).toBe(14);
+    layer.hidden();
+    expect(layer.inspection()?.page.total).toBe(14);
+    layer.destroy();
+  });
+});

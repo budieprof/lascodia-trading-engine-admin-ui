@@ -1,3 +1,4 @@
+import type { DensityLevel } from '../display/density';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { CURRENCY_FLAG_SVG } from '../watchlist/pair-icon.component';
@@ -149,6 +150,10 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
     /** UTC ms → x on the pane (media px), between bars and past the last one; null with no bars. */
     private readonly xAt: (utcMs: number) => number | null,
     private readonly now: () => number = () => Date.now(),
+    private readonly display?: () => {
+      level: DensityLevel;
+      alpha: (time: number) => number;
+    } | undefined,
   ) {}
 
   attached(param: { requestUpdate: () => void }): void {
@@ -272,6 +277,12 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
         }
       }
 
+      const display = this.display?.();
+      // Blackout policy shading remains independent of event label density.
+      if (display?.level === 'off') {
+        ctx.restore();
+        return;
+      }
       const now = this.now();
       let next: EventMark | null = null;
       const onScreen: { mark: EventMark; x: number }[] = [];
@@ -306,9 +317,33 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
         ctx.fillStyle = 'rgba(120,123,134,0.28)';
         ctx.fillRect(0, laneTop, w, 1);
         const y = laneTop + EVENT_LANE_HEIGHT / 2;
-        for (const g of groupEventMarks(onScreen)) {
-          this.drawBadge(ctx, g.mark, g.x, y, g.mark.time > now);
-          if (g.marks.length > 1) this.drawCount(ctx, g.marks.length, g.x, y);
+        const groups = groupEventMarks(onScreen);
+        for (let i = 0; i < groups.length; i++) {
+          const g = groups[i];
+          const alpha = this.opacity * (display ? Math.max(...g.marks.map(m => display.alpha(m.time))) : 1);
+          this.drawBadge(ctx, g.mark, g.x, y, g.mark.time > now, alpha);
+          if (g.marks.length > 1) this.drawCount(ctx, g.marks.length, g.x, y, alpha);
+          if (display && display.level !== 'markers') {
+            // Never displace the flag or obscure the adjacent group's count.
+            const x = g.x + BADGE_R + 7;
+            const space = (groups[i + 1]?.x ?? w) - BADGE_R - x - 2;
+            const compact = g.mark.currency;
+            const full = compact + ' · ' + g.mark.title;
+            ctx.save();
+            ctx.font = '11px -apple-system, system-ui, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            const text = display.level === 'full' && ctx.measureText(full).width <= space ? full : compact;
+            const width = ctx.measureText(text).width;
+            if (width + 6 <= space) {
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = '#303544';
+              ctx.fillRect(x, y - 8, width + 6, 16);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillText(text, x + 3, y);
+            }
+            ctx.restore();
+          }
           this.placedMarks.push({ mark: g.mark, marks: g.marks, x: g.x, y });
         }
         if (next) this.drawNextChip(ctx, next, w, laneTop, now);
@@ -328,10 +363,11 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
     x: number,
     y: number,
     upcoming: boolean,
+    alpha: number,
   ): void {
     const color = IMPACT_COLOR[mark.impact];
     ctx.save();
-    ctx.globalAlpha = (upcoming ? 0.6 : 1) * this.opacity;
+    ctx.globalAlpha = (upcoming ? 0.6 : 1) * alpha;
     ctx.beginPath();
     ctx.arc(x, y, BADGE_R, 0, Math.PI * 2);
     ctx.fillStyle = '#FFFFFF';
@@ -364,10 +400,10 @@ export class EventMarksRenderer implements ISeriesPrimitive<Time> {
   }
 
   /** How many events share a flag: a small count bubble on its upper right. */
-  private drawCount(ctx: CanvasRenderingContext2D, count: number, x: number, y: number): void {
+  private drawCount(ctx: CanvasRenderingContext2D, count: number, x: number, y: number, alpha: number): void {
     const text = count > 9 ? '9+' : String(count);
     ctx.save();
-    ctx.globalAlpha = this.opacity;
+    ctx.globalAlpha = alpha;
     ctx.font = '600 8px -apple-system, system-ui, sans-serif';
     const r = 5.5;
     const cx = x + BADGE_R - 1;
