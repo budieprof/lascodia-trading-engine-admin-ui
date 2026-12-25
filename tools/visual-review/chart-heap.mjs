@@ -176,6 +176,7 @@ async function sample(file, index) {
   const constructors = Object.create(null);
   const constructorPaths = Object.create(null);
   const groups = {};
+  const instructions = new Map();
   const largest = {};
   // Only the final snapshot needs paths. Walk from GC roots in breadth-first
   // order, retaining one shortest path per node, excluding weak edges.
@@ -193,6 +194,16 @@ async function sample(file, index) {
       }
     }
   }
+  function parent(k) {
+    let lo = 0;
+    let hi = count;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (offsets[mid] > k) hi = mid;
+      else lo = mid;
+    }
+    return lo;
+  }
   function path(i) {
     const result = [];
     for (let depth = 0; i && depth < 16; depth++) {
@@ -207,17 +218,35 @@ async function sample(file, index) {
       const k = incoming[i] - 1;
       const key = edgeName(k);
       if (/^[A-Za-z_$][\w$]{0,40}$/.test(key)) result.push('.' + key);
-      let lo = 0;
-      let hi = count;
-      while (lo + 1 < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (offsets[mid] > k) hi = mid;
-        else lo = mid;
-      }
-      i = lo;
+      i = parent(k);
     }
     if (result.at(-1)?.startsWith('.')) result.push('…');
     return result.reverse().join(' → ').replaceAll(' → .', '.');
+  }
+
+  // Name a function only for a direct closure.code → Code.instruction_stream
+  // chain. A closure somewhere higher up the graph can be an unrelated owner.
+  function recordStream(i, size) {
+    const stream = incoming[i] - 1;
+    const code = stream >= 0 ? parent(stream) : -1;
+    const reference = code >= 0 ? incoming[code] - 1 : -1;
+    const fn = reference >= 0 ? parent(reference) : -1;
+    const direct =
+      fn >= 0 &&
+      type(fn) === 'closure' &&
+      edgeName(reference) === 'code' &&
+      edgeName(stream) === 'instruction_stream' &&
+      /^[\w$]{1,80}$/.test(name(fn));
+    const retainingPath = path(i);
+    const row = instructions.get(retainingPath) ?? {
+      functionName: direct ? name(fn) : null,
+      retainingPath,
+      count: 0,
+      selfBytes: 0,
+    };
+    row.count++;
+    row.selfBytes += size;
+    instructions.set(retainingPath, row);
   }
 
   for (let i = 0; i < count; i++) {
@@ -274,6 +303,7 @@ async function sample(file, index) {
           paths[n] = path(i);
         }
         add(survivors, t, size);
+        if (t === 'code' && n === 'system / InstructionStream') recordStream(i, size);
         if (['array', 'closure', 'object'].includes(t)) add(groups, path(i), size);
       }
     }
@@ -283,7 +313,13 @@ async function sample(file, index) {
     watched,
     tables,
     constructors,
-    ...(index === 2 ? { groups, constructorPaths } : {}),
+    ...(index === 2
+      ? {
+          groups,
+          constructorPaths,
+          instructions: [...instructions.values()].sort((a, b) => b.selfBytes - a.selfBytes),
+        }
+      : {}),
   };
 }
 
@@ -319,6 +355,7 @@ console.log(
       ),
       survivors,
       survivorPaths: samples[2].groups,
+      survivingInstructionStreams: samples[2].instructions,
       paths,
     },
     null,
