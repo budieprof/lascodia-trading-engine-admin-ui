@@ -1,0 +1,646 @@
+{
+  "console": "87c85f90bce7c1424f7ca3bc67068f13db3fa7f5",
+  "fixtureBlob": "6afc6307100a301d52c08633cb7004baa2b3e40d",
+  "mockBlob": "872c26f0fb75b1370ca7838fea84418a7984465d",
+  "fixture": "400 recorded EURUSD H1 candles with deterministic mocked Pine output. All browser engine responses mocked.",
+  "deviceScaleFactor": 2,
+  "referenceViewport": [
+    1440,
+    900
+  ],
+  "caseColumns": [
+    "theme/width/pxPerBar",
+    "pinned",
+    "marksInView",
+    "hidden",
+    "selection",
+    "errors"
+  ],
+  "tests": {
+    "a11y.spec.ts": 1,
+    "chart-dense.spec.ts": 8,
+    "chart-matrix.spec.ts": 12,
+    "order-safety.spec.ts": 4
+  },
+  "images": {
+    "reference": "f4635f24",
+    "sha256": "ec82be564b1bace21d372bef712fbd17bcd71871f72d2a3f71be9d2299f05f47",
+    "matching": true
+  },
+  "browser": "160.0.8195.19",
+  "pan": {
+    "off": {
+      "frames": 124,
+      "p95Ms": 18
+    },
+    "on": {
+      "frames": 124,
+      "p95Ms": 18
+    }
+  },
+  "inspector": {
+    "p95Ms": 34,
+    "samples": 24
+  },
+  "staleMs": 12902.499374999992,
+  "geometry": {
+    "combinations": 18,
+    "observations": 36,
+    "pinned": 18,
+    "selected": 18,
+    "errors": [],
+    "marksInView": 3368,
+    "hidden": 996,
+    "byCase": [
+      [
+        "light/1920/4",
+        false,
+        120,
+        7,
+        null,
+        []
+      ],
+      [
+        "light/1920/4",
+        true,
+        120,
+        75,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1920/8",
+        false,
+        120,
+        2,
+        null,
+        []
+      ],
+      [
+        "light/1920/8",
+        true,
+        120,
+        34,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1920/18",
+        false,
+        74,
+        1,
+        null,
+        []
+      ],
+      [
+        "light/1920/18",
+        true,
+        74,
+        14,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1440/4",
+        false,
+        120,
+        9,
+        null,
+        []
+      ],
+      [
+        "light/1440/4",
+        true,
+        120,
+        80,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1440/8",
+        false,
+        112,
+        4,
+        null,
+        []
+      ],
+      [
+        "light/1440/8",
+        true,
+        112,
+        38,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1440/18",
+        false,
+        46,
+        0,
+        null,
+        []
+      ],
+      [
+        "light/1440/18",
+        true,
+        46,
+        13,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1280/4",
+        false,
+        120,
+        11,
+        null,
+        []
+      ],
+      [
+        "light/1280/4",
+        true,
+        120,
+        85,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1280/8",
+        false,
+        92,
+        44,
+        null,
+        []
+      ],
+      [
+        "light/1280/8",
+        true,
+        92,
+        63,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "light/1280/18",
+        false,
+        38,
+        2,
+        null,
+        []
+      ],
+      [
+        "light/1280/18",
+        true,
+        38,
+        16,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1920/4",
+        false,
+        120,
+        7,
+        null,
+        []
+      ],
+      [
+        "dark/1920/4",
+        true,
+        120,
+        75,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1920/8",
+        false,
+        120,
+        2,
+        null,
+        []
+      ],
+      [
+        "dark/1920/8",
+        true,
+        120,
+        34,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1920/18",
+        false,
+        74,
+        1,
+        null,
+        []
+      ],
+      [
+        "dark/1920/18",
+        true,
+        74,
+        14,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1440/4",
+        false,
+        120,
+        9,
+        null,
+        []
+      ],
+      [
+        "dark/1440/4",
+        true,
+        120,
+        80,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1440/8",
+        false,
+        112,
+        4,
+        null,
+        []
+      ],
+      [
+        "dark/1440/8",
+        true,
+        112,
+        38,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1440/18",
+        false,
+        46,
+        0,
+        null,
+        []
+      ],
+      [
+        "dark/1440/18",
+        true,
+        46,
+        13,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1280/4",
+        false,
+        120,
+        11,
+        null,
+        []
+      ],
+      [
+        "dark/1280/4",
+        true,
+        120,
+        85,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1280/8",
+        false,
+        92,
+        44,
+        null,
+        []
+      ],
+      [
+        "dark/1280/8",
+        true,
+        92,
+        63,
+        "paper:paper:7014:entry",
+        []
+      ],
+      [
+        "dark/1280/18",
+        false,
+        38,
+        2,
+        null,
+        []
+      ],
+      [
+        "dark/1280/18",
+        true,
+        38,
+        16,
+        "paper:paper:7014:entry",
+        []
+      ]
+    ]
+  },
+  "hashes": [
+    {
+      "enabled": true,
+      "cases": 30,
+      "records": "cfa2b2ca185e543aa14a2fb2f128cfeedf9cd23b6ea57051d50e038e9d4f4c87",
+      "pine": "341607017d09cb7bec8baaa7a800ebd9d03a9b884ef7993df6ce76c99c74f073",
+      "fills": "61f051161270d7d5ac845a2fb2f9cd9d8824faf27dd1d6ee21b9ab3c093a709d"
+    },
+    {
+      "enabled": false,
+      "cases": 30,
+      "records": "cfa2b2ca185e543aa14a2fb2f128cfeedf9cd23b6ea57051d50e038e9d4f4c87",
+      "pine": "341607017d09cb7bec8baaa7a800ebd9d03a9b884ef7993df6ce76c99c74f073",
+      "fills": "61f051161270d7d5ac845a2fb2f9cd9d8824faf27dd1d6ee21b9ab3c093a709d"
+    }
+  ],
+  "fit": [
+    {
+      "count": 113,
+      "missing": [],
+      "mode": 0,
+      "inverted": false
+    },
+    {
+      "count": 113,
+      "missing": [],
+      "mode": 1,
+      "inverted": false
+    },
+    {
+      "count": 113,
+      "missing": [],
+      "mode": 2,
+      "inverted": false
+    },
+    {
+      "count": 113,
+      "missing": [],
+      "mode": 3,
+      "inverted": false
+    },
+    {
+      "count": 113,
+      "missing": [],
+      "mode": 0,
+      "inverted": true
+    }
+  ],
+  "density": {
+    "oscillations": [
+      {
+        "threshold": 6,
+        "side": 0.8,
+        "initial": [
+          [
+            "account",
+            "full"
+          ],
+          [
+            "external",
+            "full"
+          ],
+          [
+            "closed",
+            "markers"
+          ],
+          [
+            "timeline",
+            "markers"
+          ],
+          [
+            "replay",
+            "markers"
+          ],
+          [
+            "events",
+            "markers"
+          ],
+          [
+            "paper",
+            "markers"
+          ]
+        ],
+        "spacing": [
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001
+        ],
+        "changes": []
+      },
+      {
+        "threshold": 6,
+        "side": 1.2,
+        "initial": [
+          [
+            "account",
+            "full"
+          ],
+          [
+            "external",
+            "full"
+          ],
+          [
+            "closed",
+            "compact"
+          ],
+          [
+            "timeline",
+            "compact"
+          ],
+          [
+            "replay",
+            "compact"
+          ],
+          [
+            "events",
+            "compact"
+          ],
+          [
+            "paper",
+            "compact"
+          ]
+        ],
+        "spacing": [
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001,
+          5.699999999999999,
+          6.300000000000001
+        ],
+        "changes": []
+      },
+      {
+        "threshold": 14,
+        "side": 0.8,
+        "initial": [
+          [
+            "account",
+            "full"
+          ],
+          [
+            "external",
+            "full"
+          ],
+          [
+            "closed",
+            "compact"
+          ],
+          [
+            "timeline",
+            "compact"
+          ],
+          [
+            "replay",
+            "compact"
+          ],
+          [
+            "events",
+            "compact"
+          ],
+          [
+            "paper",
+            "compact"
+          ]
+        ],
+        "spacing": [
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001
+        ],
+        "changes": []
+      },
+      {
+        "threshold": 14,
+        "side": 1.2,
+        "initial": [
+          [
+            "account",
+            "full"
+          ],
+          [
+            "external",
+            "full"
+          ],
+          [
+            "closed",
+            "full"
+          ],
+          [
+            "timeline",
+            "full"
+          ],
+          [
+            "replay",
+            "full"
+          ],
+          [
+            "events",
+            "full"
+          ],
+          [
+            "paper",
+            "full"
+          ]
+        ],
+        "spacing": [
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001,
+          13.299999999999999,
+          14.700000000000001
+        ],
+        "changes": []
+      }
+    ],
+    "start": {
+      "barSpacing": 8,
+      "offset": 5
+    },
+    "end": {
+      "barSpacing": 8,
+      "offset": 5
+    }
+  },
+  "placement": {
+    "p95Ms": 0.6694590000001881,
+    "samples": 100,
+    "warmups": 20,
+    "requests": 600,
+    "obstacles": 80
+  },
+  "linux": {
+    "passed": 5,
+    "changedPixels": 0,
+    "chartBaselines": "e1d21861c1c2d1deca7e85e8145e9e591cd8ff51",
+    "existingBaselines": "e5f84e80419aae4c7049f8640997a9d2e7f98e51"
+  }
+}
