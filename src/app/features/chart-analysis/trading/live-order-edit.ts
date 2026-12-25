@@ -1,0 +1,386 @@
+import type { OrderDto } from '@core/api/api.types';
+
+import { exactStepDecimals, type InstrumentFacts } from '../datafeed/instrument-facts';
+import type { ChartPosition, LiveQuote } from '../overlays/trade-layer';
+import type { OrderEntryMovePreview, PositionChangePreview } from './manual-trading.types';
+
+/**
+ * P1-E / C20: explicit live order editing on the chart, behind the `chart-live-order-editing` switch (D5, D14; off by
+ * default). With the switch off nothing here runs and the chart behaves as before.
+ *
+ * With it on, every drag of a position's stop or target, or of a working order's price, stop or target:
+ * - snaps to the symbol's tick while it moves;
+ * - is checked here against the symbol's specification (tick, digits, side of the market, side of the entry) before
+ *   the confirm dialog offers it, and again right before it is sent;
+ * - shows the old and new values and the original and proposed risk;
+ * - needs a fresh check: when the position or order, the account scope or the price changes after the engine's preview,
+ *   or the preview is too old, the preview is stale and must be run again.
+ * It then goes through the existing modify endpoints only (`position/{id}/modify-sl-tp`, `order/{id}/modify`,
+ * `order/{id}/move-entry`). Pure.
+ */
+
+export const LIVE_ORDER_EDITING_FLAG = 'chart-live-order-editing';
+
+/** A preview older than this must be run again before the change is sent. */
+export const PREVIEW_MAX_AGE_MS = 30_000;
+
+/** A price move of more than this many ticks since the preview makes it stale. */
+export const STALE_QUOTE_TICKS = 20;
+
+/** What a drag edits. */
+export type EditKind =
+  'positionStop' | 'positionTarget' | 'orderStop' | 'orderTarget' | 'orderPrice';
+
+/** The symbol's specification the checks use. */
+export interface EditSpec {
+  symbol: string;
+  tickSize: number;
+  /** Decimals a price is sent with: the quote's, or more when the tick needs them. */
+  decimals: number;
+}
+
+/**
+ * The specification edits are checked against, or the reason editing is off for the symbol: facts still resolving,
+ * or only guessed from the bars (no broker or catalogue row), or a tick that is not a positive number.
+ */
+export function editSpec(facts: InstrumentFacts | null | undefined): EditSpec | string {
+  if (!facts) return 'The symbol specification is not loaded yet, so a change cannot be checked.';
+  if (facts.resolving)
+    return `${facts.symbol} is still being resolved, so a change cannot be checked yet.`;
+  if (facts.origin === 'guess')
+    return `${facts.symbol} has no broker or catalogue specification (its tick is only guessed), so editing on the chart is off for it.`;
+  const tick = facts.tickSize;
+  if (!(tick > 0) || !Number.isFinite(tick))
+    return `${facts.symbol} has no valid tick size, so a change cannot be checked.`;
+  return {
+    symbol: facts.symbol,
+    tickSize: tick,
+    decimals: Math.max(0, Math.min(12, Math.max(facts.precision, exactStepDecimals(tick)))),
+  };
+}
+
+/** `price` on the nearest tick, at the spec's decimals. */
+export function snapToTick(price: number, spec: EditSpec): number {
+  const ticks = Math.round(price / spec.tickSize);
+  return Number((ticks * spec.tickSize).toFixed(spec.decimals));
+}
+
+/** `price` is a whole number of ticks (within float noise). */
+export function onTick(price: number, spec: EditSpec): boolean {
+  return Math.abs(snapToTick(price, spec) - price) <= spec.tickSize * 1e-6;
+}
+
+const fmt = (v: number, spec: EditSpec) => v.toFixed(spec.decimals);
+
+/** What one edit is checked against. */
+export interface EditCheck {
+  kind: EditKind;
+  /** A long position or a buy order. */
+  long: boolean;
+  from: number;
+  to: number;
+  quote: LiveQuote | null;
+  /** A working order's entry (its stop and target are checked against it). */
+  orderEntry?: number;
+  /** A working order's execution type (Limit, Stop, StopLimit): which side of the market its entry may be on. */
+  executionType?: string;
+  /** The stop and target an entry move sends with it. */
+  levels?: { stopLoss: number | null; takeProfit: number | null };
+}
+
+/**
+ * Every reason the edit cannot be offered, in the operator's words; empty when it passes. The engine checks again
+ * (the ATR stop guard, the EA, the account); these are the checks the chart can make itself.
+ */
+export function editProblems(check: EditCheck, specOrProblem: EditSpec | string): string[] {
+  if (typeof specOrProblem === 'string') return [specOrProblem];
+  const spec = specOrProblem;
+  const { kind, long, from, to } = check;
+  const out: string[] = [];
+  if (!Number.isFinite(to) || to <= 0) return ['The new price is not a valid price.'];
+  if (!onTick(to, spec))
+    out.push(
+      `${fmt(to, spec)} is not on ${spec.symbol}'s tick of ${spec.tickSize}: the nearest legal price is ${fmt(snapToTick(to, spec), spec)}.`,
+    );
+  if (Math.abs(to - from) < spec.tickSize / 2)
+    out.push('The new price is the same as the old one.');
+
+  const tick = spec.tickSize;
+  const q = check.quote;
+  const bid = q && Number.isFinite(q.bid) && q.bid > 0 ? q.bid : null;
+  const ask = q && q.ask != null && Number.isFinite(q.ask) && q.ask > 0 ? q.ask : bid;
+  const side = long ? 'long' : 'short';
+
+  if (kind === 'positionStop' || kind === 'positionTarget') {
+    // The price that would close the position now: the bid for a long, the ask for a short.
+    const trigger = long ? bid : ask;
+    if (trigger === null) {
+      out.push('There is no live quote, so the side of the market cannot be checked.');
+      return out;
+    }
+    const stop = kind === 'positionStop';
+    // At least one tick on the safe side: on or past the trigger it would close at once.
+    const belowNeeded = stop === long;
+    if (belowNeeded ? to > trigger - tick + tick * 1e-6 : to < trigger + tick - tick * 1e-6)
+      out.push(
+        `A ${side}'s ${stop ? 'stop' : 'target'} must stay ${belowNeeded ? 'below' : 'above'} the ${long ? 'bid' : 'ask'} ${fmt(trigger, spec)}: there it would close at once.`,
+      );
+    return out;
+  }
+
+  if (kind === 'orderStop' || kind === 'orderTarget') {
+    const entry = check.orderEntry;
+    if (entry == null || !Number.isFinite(entry)) {
+      out.push('The order has no entry price to check the level against.');
+      return out;
+    }
+    const stop = kind === 'orderStop';
+    const belowNeeded = stop === long;
+    if (belowNeeded ? to > entry - tick + tick * 1e-6 : to < entry + tick - tick * 1e-6)
+      out.push(
+        `A ${long ? 'buy' : 'sell'} order's ${stop ? 'stop' : 'target'} must stay ${belowNeeded ? 'below' : 'above'} its entry ${fmt(entry, spec)}.`,
+      );
+    return out;
+  }
+
+  // orderPrice: the entry must stay on its side of the market for its type, and its stop and target on theirs.
+  const type = String(check.executionType ?? '');
+  const market = long ? ask : bid;
+  if (market === null) {
+    out.push('There is no live quote, so the side of the market cannot be checked.');
+  } else if (type === 'Limit') {
+    if (long ? to >= market : to <= market) out.push(limitSideText(long, fmt(market, spec)));
+  } else if (type === 'Stop' || type === 'StopLimit') {
+    if (long ? to <= market : to >= market)
+      out.push(
+        long
+          ? `A buy stop must stay above the ask ${fmt(market, spec)}: there it would trigger at once.`
+          : `A sell stop must stay below the bid ${fmt(market, spec)}: there it would trigger at once.`,
+      );
+  } else {
+    out.push(`An order of type "${type || 'unknown'}" cannot have its entry moved from the chart.`);
+  }
+  const lv = check.levels;
+  if (lv) {
+    for (const [level, stop] of [
+      [lv.stopLoss, true],
+      [lv.takeProfit, false],
+    ] as const) {
+      if (level == null) continue;
+      if (!onTick(level, spec))
+        out.push(`The moved ${stop ? 'stop' : 'target'} ${fmt(level, spec)} is not on the tick.`);
+      const belowNeeded = stop === long;
+      if (belowNeeded ? level >= to : level <= to)
+        out.push(
+          `The ${stop ? 'stop' : 'target'} ${fmt(level, spec)} would be on the wrong side of the new entry ${fmt(to, spec)}.`,
+        );
+    }
+  }
+  return out;
+}
+
+/** Why a limit order's entry cannot go where it was dragged. */
+export function limitSideText(long: boolean, market: string): string {
+  return long
+    ? `A buy limit must stay below the ask ${market}: there it would fill at once.`
+    : `A sell limit must stay above the bid ${market}: there it would fill at once.`;
+}
+
+// ── Staleness ────────────────────────────────────────────────────────────────
+
+/** What a check was made against: compared with the state now to tell whether it still holds. */
+export interface EditBasis {
+  /** The position's or order's levels, size, status and account, as a key. */
+  target: string | null;
+  /** The account scope. */
+  scope: string;
+  /** The price the check was made at (the trigger for a position, the fill side for an order). */
+  price: number | null;
+  /** When the check was made (ms). */
+  at: number;
+}
+
+export function positionKey(p: ChartPosition | undefined): string | null {
+  return p
+    ? [p.id, p.tradingAccountId, p.openLots, p.stopLoss ?? null, p.takeProfit ?? null].join('|')
+    : null;
+}
+
+export function orderKey(o: OrderDto | undefined): string | null {
+  return o
+    ? [
+        o.id,
+        o.tradingAccountId,
+        o.status,
+        o.quantity,
+        o.price,
+        o.stopLoss ?? null,
+        o.takeProfit ?? null,
+        o.brokerOrderId ?? null,
+      ].join('|')
+    : null;
+}
+
+export function scopeKey(ids: ReadonlyArray<number>): string {
+  return [...ids].sort((a, b) => a - b).join(',');
+}
+
+/** The price an edit's preview depends on: the trigger for a position, the fill side for an order. */
+export function basisPrice(kind: EditKind, long: boolean, quote: LiveQuote | null): number | null {
+  if (!quote || !(quote.bid > 0)) return null;
+  const ask = quote.ask != null && quote.ask > 0 ? quote.ask : quote.bid;
+  const position = kind === 'positionStop' || kind === 'positionTarget';
+  return position ? (long ? quote.bid : ask) : long ? ask : quote.bid;
+}
+
+/** Why the check no longer describes the change (it must be run again), or null while it still holds. */
+export function staleReason(
+  basis: EditBasis,
+  now: EditBasis,
+  spec: EditSpec | string,
+  what: 'position' | 'order',
+): string | null {
+  if (now.target === null) return `The ${what} is no longer open or working.`;
+  if (basis.target !== now.target)
+    return `The ${what} changed since the check (its levels, size, status or account).`;
+  if (basis.scope !== now.scope) return 'The account scope changed since the check.';
+  if (now.at - basis.at > PREVIEW_MAX_AGE_MS)
+    return `The check is more than ${PREVIEW_MAX_AGE_MS / 1000} s old.`;
+  if (typeof spec !== 'string' && basis.price !== null && now.price !== null) {
+    const ticks = Math.abs(now.price - basis.price) / spec.tickSize;
+    if (ticks > STALE_QUOTE_TICKS + 1e-6)
+      return `The price moved ${Math.round(ticks)} ticks since the check.`;
+  }
+  if (basis.price !== null && now.price === null) return 'The live quote was lost since the check.';
+  return null;
+}
+
+// ── Original and proposed risk ───────────────────────────────────────────────
+
+export interface RiskRow {
+  label: string;
+  /** Money at the old level; null = none or not known. */
+  before: number | null;
+  /** Money at the new level; null = none or not known. */
+  after: number | null;
+  currency: string;
+  /** Estimated by the chart from the symbol's specification (not the engine's account-currency numbers). */
+  estimate?: boolean;
+}
+
+/** P&L of the position closed at `level`, from the preview's pip value; null when not known. */
+function positionPnlAt(p: PositionChangePreview, level: number | null): number | null {
+  if (level == null || p.pipValuePerLot == null || !(p.pipSize > 0)) return null;
+  const move = p.isLong ? level - p.entry : p.entry - level;
+  return (move / p.pipSize) * p.pipValuePerLot * p.openLots;
+}
+
+/** A position's stop or target move: the result at the old and the new level, in the account's currency. */
+export function positionRisk(
+  p: PositionChangePreview,
+  kind: 'stop' | 'target',
+  from: number,
+  to: number,
+): RiskRow {
+  if (kind === 'stop')
+    return {
+      label: 'If stopped',
+      before: positionPnlAt(p, p.currentStop ?? from),
+      after: p.pnlAtNewStop ?? positionPnlAt(p, to),
+      currency: p.currency,
+    };
+  return {
+    label: 'At the target',
+    before: positionPnlAt(p, p.currentTarget ?? from),
+    after: p.pnlAtNewTarget ?? positionPnlAt(p, to),
+    currency: p.currency,
+  };
+}
+
+/** A working order's entry move: the risk at the stop and the reward at the target, before and after. */
+export function entryMoveRisk(e: OrderEntryMovePreview): RiskRow[] {
+  const money = (a: number | null, b: number | null) =>
+    a == null || b == null || e.pipValuePerLot == null || !(e.pipSize > 0)
+      ? null
+      : (Math.abs(a - b) / e.pipSize) * e.pipValuePerLot * e.lots;
+  return [
+    {
+      label: 'If stopped',
+      before: neg(money(e.currentPrice, e.currentStop)),
+      after: neg(e.riskAtStop ?? money(e.newPrice, e.newStop)),
+      currency: e.currency,
+    },
+    {
+      label: 'At the target',
+      before: money(e.currentPrice, e.currentTarget),
+      after: e.rewardAtTarget ?? money(e.newPrice, e.newTarget),
+      currency: e.currency,
+    },
+  ];
+}
+
+const neg = (v: number | null) => (v == null ? null : -Math.abs(v));
+
+/**
+ * A working order's stop or target move (no engine preview exists for it): the money at the old and new level from
+ * the entry, estimated from the symbol's specification in its P&L currency; null when the money facts are unknown.
+ */
+export function orderLevelRisk(
+  o: Pick<OrderDto, 'price' | 'quantity' | 'orderType'>,
+  kind: 'orderStop' | 'orderTarget',
+  from: number,
+  to: number,
+  facts: InstrumentFacts | null | undefined,
+): RiskRow | null {
+  const vpp = facts?.valuePerPrice;
+  if (vpp == null || facts?.inverse || !(o.quantity > 0)) return null;
+  const long = String(o.orderType) === 'Buy';
+  const at = (level: number) => (long ? level - o.price : o.price - level) * o.quantity * vpp;
+  return {
+    label: kind === 'orderStop' ? 'If stopped' : 'At the target',
+    before: at(from),
+    after: at(to),
+    currency: facts?.pnlCurrency ?? '',
+    estimate: true,
+  };
+}
+
+// ── Acknowledgement ──────────────────────────────────────────────────────────
+
+/** Where a sent change stands, as the chart shows it until the operator dismisses it. */
+export type EditState = 'sending' | 'waiting' | 'confirmed' | 'refused' | 'unknown' | 'timedOut';
+
+export interface EditRecord {
+  correlationId: string;
+  /** "SL 1.09700 → 1.09750". */
+  text: string;
+  state: EditState;
+  /** The engine's or broker's words, when it refused. */
+  detail: string | null;
+  at: number;
+}
+
+/** How long a confirmed change stays in the list. Every other final state stays until dismissed. */
+export const CONFIRMED_VISIBLE_MS = 8_000;
+
+export function editStateText(state: EditState): string {
+  switch (state) {
+    case 'sending':
+      return 'Sending to the engine…';
+    case 'waiting':
+      return 'Accepted by the engine · waiting for the EA';
+    case 'confirmed':
+      return 'Confirmed by the EA';
+    case 'refused':
+      return 'Refused · the chart shows what the broker holds';
+    case 'unknown':
+      return 'Outcome unknown · the chart re-read what the broker holds; check before trying again';
+    case 'timedOut':
+      return 'No answer from the EA in two minutes · still queued; check before changing it again';
+  }
+}
+
+/** The records still shown at `now`: a confirmed one fades after a while, the others stay. */
+export function visibleRecords(records: readonly EditRecord[], now: number): EditRecord[] {
+  return records.filter((r) => r.state !== 'confirmed' || now - r.at < CONFIRMED_VISIBLE_MS);
+}
