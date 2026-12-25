@@ -35,7 +35,8 @@ import {
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
 import { warnBeforeUnload } from '@features/scripting/shared/unsaved-changes';
 import { ChartScriptService, type SavedChartScript } from './chart-script.service';
-import { detectScriptKind } from './chart-script.model';
+import { detectScriptKind, type ChartScriptResult } from './chart-script.model';
+import { editorErrorBar, errorJump, type BarJump } from './diagnostics/bar-jump';
 
 const STARTER = `//@version=6
 indicator("My script", overlay = true)
@@ -240,9 +241,40 @@ const ACTION_TEXT: Record<string, string> = {
             <span [class]="d.severity === 'error' ? 'err' : 'warn'"
               >{{ d.line }}:{{ d.column }} {{ d.message }}</span
             >
+            @if (barJumps() && d.severity === 'error') {
+              @if (diagnosticBars()[$index]; as j) {
+                @if (j.state === 'ok') {
+                  <button
+                    type="button"
+                    class="editor__jump"
+                    [attr.aria-label]="'Go to the bar of the error on line ' + d.line"
+                    (click)="barJump.emit(j.timeMs!)"
+                  >
+                    Go to bar
+                  </button>
+                } @else {
+                  <span class="info editor__jumpnote">{{ j.reason }}</span>
+                }
+              }
+            }
           }
         } @else if (savedNote(); as n) {
           <span class="ok">{{ n }}</span>
+        }
+        @if (runtimeRow(); as rt) {
+          <span class="err editor__rt">Runtime error on the chart: {{ rt.message }}</span>
+          @if (rt.bar.state === 'ok') {
+            <button
+              type="button"
+              class="editor__jump"
+              [attr.aria-label]="'Go to the bar of the runtime error'"
+              (click)="barJump.emit(rt.bar.timeMs!)"
+            >
+              Go to bar
+            </button>
+          } @else {
+            <span class="info editor__jumpnote">{{ rt.bar.reason }}</span>
+          }
         }
       </footer>
     </section>
@@ -411,6 +443,27 @@ const ACTION_TEXT: Record<string, string> = {
       .warn {
         color: var(--text-muted);
       }
+      .editor__jump {
+        align-self: flex-start;
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        background: none;
+        padding: 0 6px;
+        color: var(--accent, #2962ff);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .editor__jump:hover {
+        background: var(--tv-hover, rgba(0, 0, 0, 0.04));
+      }
+      .editor__jump:focus-visible {
+        outline: 2px solid var(--accent, #2962ff);
+        outline-offset: 1px;
+      }
+      .editor__jumpnote {
+        font-size: 12px;
+      }
     `,
   ],
 })
@@ -448,7 +501,19 @@ export class ScriptEditorPanelComponent {
    */
   readonly externalSource = input<{ text: string; seq: number } | null>(null);
 
+  /**
+   * C25 bar jumps (the page's `chart-readability` flag): an error row offers its bar on the chart.
+   * Off: the footer is exactly as before.
+   */
+  readonly barJumps = input(false);
+  /** The chart's run of this script — where a runtime error's bar comes from. Null: none. */
+  readonly chartResult = input<ChartScriptResult | null>(null);
+  /** Bar Replay's head (open of the last bar shown, Unix ms UTC); null outside replay. */
+  readonly replayHeadMs = input<number | null>(null);
+
   readonly add = output<ScriptEditorSubmit>();
+  /** "Go to bar" on an error row: the bar's open, Unix ms UTC (the page's `focusBar`). */
+  readonly barJump = output<number>();
   /** Every change to the buffer — typed, loaded or written from outside. */
   readonly sourceChange = output<string>();
   readonly saved = output<string>();
@@ -463,6 +528,28 @@ export class ScriptEditorPanelComponent {
   protected readonly diagnostics = computed<ScriptDiagnostic[]>(
     () => this.result()?.diagnostics ?? [],
   );
+  /** C25: each diagnostic's bar (aligned with `diagnostics()`); null for a row with no bar. */
+  protected readonly diagnosticBars = computed<(BarJump | null)[]>(() => {
+    if (!this.barJumps()) return [];
+    const run = this.chartResult();
+    const head = this.replayHeadMs();
+    return this.diagnostics().map((d) =>
+      d.severity === 'error' ? editorErrorBar(run, d.line, head) : null,
+    );
+  });
+  /**
+   * C25: the chart run's runtime error, which the compile diagnostics never list, as its own row —
+   * unless a compile row already offers that bar.
+   */
+  protected readonly runtimeRow = computed(() => {
+    if (!this.barJumps()) return null;
+    const run = this.chartResult();
+    if (!run?.run?.runtimeError) return null;
+    const e = errorJump(run, this.replayHeadMs());
+    if (!e || e.kind !== 'runtime') return null;
+    if (this.diagnosticBars().some((b) => b !== null)) return null;
+    return e;
+  });
 
   /** The saved script the buffer belongs to; null for a script not in My scripts yet. */
   readonly bound = signal<SavedChartScript | null>(null);

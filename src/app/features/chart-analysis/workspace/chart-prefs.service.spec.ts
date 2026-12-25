@@ -78,4 +78,11 @@ describe('ChartPrefsService', () => {
       ['lascodia.chart.pref.favouriteIntervals', '["45","180"]'],
     ]);
   });
+
+  it('chart modes follow the operator to other machines (C09)', async () => {
+    const { prefs, setPreference } = make([]);
+    prefs.setItem('lascodia.chart.modes.v1', '{"v":1}');
+    await vi.advanceTimersByTimeAsync(900);
+    expect(setPreference.mock.calls).toEqual([['lascodia.chart.modes.v1', '{"v":1}']]);
+  });
 });

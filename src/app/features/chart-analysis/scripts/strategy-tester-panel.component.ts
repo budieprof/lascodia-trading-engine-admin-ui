@@ -32,6 +32,7 @@ import {
 } from '@features/scripting/pine/pine-inputs';
 import { ChartIconComponent } from '../icons/chart-icon.component';
 import type { ChartScriptResult, ChartTrade } from './chart-script.model';
+import { tradeJump, type TradeJump } from './diagnostics/bar-jump';
 import {
   COMMISSION_TYPES,
   QTY_TYPES,
@@ -174,6 +175,7 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
                 <div #viewport class="tl__viewport" (scroll)="onScroll()">
                   <div
                     class="tl"
+                    [class.tl--jumps]="barJumps()"
                     role="table"
                     aria-label="List of trades"
                     [attr.aria-rowcount]="ordered().length + 1"
@@ -198,6 +200,9 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
                       <span role="columnheader" class="num">Qty</span>
                       <span role="columnheader" class="num">Profit</span>
                       <span role="columnheader" class="num">Cum. profit</span>
+                      @if (barJumps()) {
+                        <span role="columnheader">Bars</span>
+                      }
                     </div>
                     @if (ordered().length === 0) {
                       <p class="tester__muted tl__empty">No trades.</p>
@@ -249,6 +254,57 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
                             <span role="cell" class="num" [class]="tone(t.cumulativeProfit)">
                               {{ money(t.cumulativeProfit, true) }}
                             </span>
+                            @if (barJumps()) {
+                              @if (jumps().get(t.number); as j) {
+                                <span
+                                  role="cell"
+                                  class="tl__jumps"
+                                  (pointerdown)="$event.stopPropagation()"
+                                  (pointerup)="$event.stopPropagation()"
+                                  (click)="$event.stopPropagation()"
+                                  (contextmenu)="$event.stopPropagation()"
+                                  (keydown.enter)="$event.stopPropagation()"
+                                  (keydown.shift.enter)="$event.stopPropagation()"
+                                >
+                                  @if (j.entry.state === 'ok') {
+                                    <button
+                                      type="button"
+                                      class="tl__jump"
+                                      [attr.aria-label]="'Go to the entry bar of trade ' + t.number"
+                                      (click)="barJump.emit(j.entry.timeMs!)"
+                                    >
+                                      Entry bar
+                                    </button>
+                                  } @else {
+                                    <span class="tl__jumpnote" [title]="j.entry.reason ?? ''"
+                                      >Entry: {{ j.entry.reason }}</span
+                                    >
+                                  }
+                                  @if (j.exit; as x) {
+                                    @if (x.state === 'ok') {
+                                      <button
+                                        type="button"
+                                        class="tl__jump"
+                                        [attr.aria-label]="
+                                          'Go to the exit bar of trade ' + t.number
+                                        "
+                                        (click)="barJump.emit(x.timeMs!)"
+                                      >
+                                        Exit bar
+                                      </button>
+                                    } @else {
+                                      <span class="tl__jumpnote" [title]="x.reason ?? ''"
+                                        >Exit: {{ x.reason }}</span
+                                      >
+                                    }
+                                  } @else if (j.exitNote) {
+                                    <span class="tl__jumpnote" [title]="j.exitNote ?? ''">{{
+                                      j.exitNote
+                                    }}</span>
+                                  }
+                                </span>
+                              }
+                            }
                           </div>
                         }
                       </div>
@@ -903,6 +959,48 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       .tl__empty {
         padding: 8px;
       }
+      /* C25 bar jumps (chart-readability on): one more column. */
+      .tl--jumps {
+        min-width: 1240px;
+      }
+      .tl--jumps .tl__row {
+        grid-template-columns:
+          48px 92px minmax(120px, 1.4fr) minmax(120px, 1fr) 84px minmax(120px, 1fr) 84px
+          56px minmax(130px, 1fr) minmax(100px, 0.8fr) minmax(220px, 1.2fr);
+      }
+      .tl__jumps {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .tl__jump {
+        flex: none;
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        background: none;
+        padding: 0 6px;
+        color: var(--accent, #2962ff);
+        font: inherit;
+        font-size: 12px;
+        line-height: 20px;
+        cursor: pointer;
+      }
+      .tl__jump:hover {
+        background: var(--tv-hover, rgba(0, 0, 0, 0.04));
+      }
+      .tl__jump:focus-visible {
+        outline: 2px solid var(--accent, #2962ff);
+        outline-offset: 1px;
+      }
+      .tl__jumpnote {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--text-muted);
+        font-size: 12px;
+      }
       .num {
         text-align: right;
         font-variant-numeric: tabular-nums;
@@ -1157,8 +1255,18 @@ export class StrategyTesterPanelComponent implements OnDestroy {
   /** Re-run with these `strategy()` property overrides (`{}` = the script's own). */
   readonly rerunProperties = output<ScriptStrategyPropertyOverrides>();
   readonly closed = output<void>();
+  /**
+   * C25 bar jumps (the page's `chart-readability` flag): each trade row offers its entry and exit
+   * bars. Off: the list is exactly as before.
+   */
+  readonly barJumps = input(false);
+  /** Bar Replay's head (open of the last bar shown, Unix ms UTC); null outside replay. */
+  readonly replayHeadMs = input<number | null>(null);
+
   /** A trade row was clicked: the page frames that trade on the chart. */
   readonly tradeFocus = output<ChartTrade>();
+  /** "Entry bar" / "Exit bar" on a trade row: the bar's open, Unix ms UTC (the page's `focusBar`). */
+  readonly barJump = output<number>();
 
   protected readonly tabs: { id: TesterTab; label: string }[] = [
     { id: 'report', label: 'Report' },
@@ -1187,6 +1295,13 @@ export class StrategyTesterPanelComponent implements OnDestroy {
   protected readonly visible = computed(() => {
     const w = this.rows();
     return this.ordered().slice(w.start, w.end);
+  });
+  /** C25: the entry / exit bar of each rendered trade row, by trade number; empty when off. */
+  protected readonly jumps = computed<Map<number, TradeJump>>(() => {
+    if (!this.barJumps()) return new Map();
+    const r = this.result();
+    const head = this.replayHeadMs();
+    return new Map(this.visible().map((t) => [t.number, tradeJump(t, r, head)]));
   });
   private resizeObserver: ResizeObserver | null = null;
   private observed: HTMLElement | null = null;

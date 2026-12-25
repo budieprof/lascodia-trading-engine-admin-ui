@@ -27,7 +27,9 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartIconComponent, DecimalPipe, ReplayStatusComponent],
   template: `
-    <app-replay-status [status]="replay().status()" [formatTime]="formatTime()" />
+    @if (enhanced()) {
+      <app-replay-status [status]="replay().status()" [formatTime]="formatTime()" />
+    }
     <div class="rp-row" role="toolbar" aria-label="Bar replay">
       <button
         type="button"
@@ -156,110 +158,112 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         >Exit</button
       >
     </div>
-    <div class="rp-row rp-nav" role="toolbar" aria-label="Replay jumps and bookmarks">
-      <span class="rp-muted">Jump</span>
-      <span class="rp-pair" role="group" aria-label="Decisions">
-        <button
-          type="button"
-          class="rp-btn"
-          (click)="jump('decision', -1)"
-          data-testid="replay-prev-decision"
-          title="Back to the previous strategy decision on this chart"
-        >
-          ◂
-        </button>
-        <span class="rp-muted">Decision</span>
-        <button
-          type="button"
-          class="rp-btn"
-          (click)="jump('decision', 1)"
-          data-testid="replay-next-decision"
-          title="Forward to the next strategy decision on this chart (shown once the head reaches it)"
-        >
-          ▸
-        </button>
-      </span>
-      <span class="rp-pair" role="group" aria-label="Fills">
-        <button
-          type="button"
-          class="rp-btn"
-          (click)="jump('fill', -1)"
-          data-testid="replay-prev-fill"
-          title="Back to the previous fill on this chart"
-        >
-          ◂
-        </button>
-        <span class="rp-muted">Fill</span>
-        <button
-          type="button"
-          class="rp-btn"
-          (click)="jump('fill', 1)"
-          data-testid="replay-next-fill"
-          title="Forward to the next fill on this chart (shown once the head reaches it)"
-        >
-          ▸
-        </button>
-      </span>
-      <span class="rp-sep"></span>
-      @if (symbol()) {
-        <input
-          class="rp-label"
-          type="text"
-          maxlength="60"
-          placeholder="Bookmark name"
-          aria-label="Bookmark name"
-          [value]="bookmarkLabel()"
-          (input)="bookmarkLabel.set($any($event.target).value)"
-        />
-        <button
-          type="button"
-          class="rp-btn"
-          (click)="addBookmark()"
-          data-testid="replay-bookmark-add"
-          title="Bookmark the replay head (kept in this browser)"
-        >
-          Bookmark
-        </button>
-        <select
-          aria-label="Go to a bookmark"
-          data-testid="replay-bookmarks"
-          (change)="pickBookmark($any($event.target))"
-        >
-          <option value="" selected>
-            {{ bookmarks().length ? 'Bookmarks (' + bookmarks().length + ')' : 'No bookmarks' }}
-          </option>
-          @for (b of bookmarks(); track b.id) {
-            <option [value]="b.id">{{ bookmarkText(b) }}</option>
-          }
-        </select>
-        @if (lastBookmark(); as b) {
+    @if (enhanced()) {
+      <div class="rp-row rp-nav" role="toolbar" aria-label="Replay jumps and bookmarks">
+        <span class="rp-muted">Jump</span>
+        <span class="rp-pair" role="group" aria-label="Decisions">
           <button
             type="button"
-            class="rp-link"
-            (click)="removeBookmark(b.id)"
-            data-testid="replay-bookmark-remove"
-            [title]="'Delete the bookmark ' + bookmarkText(b)"
-            >Delete bookmark</button
+            class="rp-btn"
+            (click)="jump('decision', -1)"
+            data-testid="replay-prev-decision"
+            title="Back to the previous strategy decision on this chart"
           >
+            ◂
+          </button>
+          <span class="rp-muted">Decision</span>
+          <button
+            type="button"
+            class="rp-btn"
+            (click)="jump('decision', 1)"
+            data-testid="replay-next-decision"
+            title="Forward to the next strategy decision on this chart (shown once the head reaches it)"
+          >
+            ▸
+          </button>
+        </span>
+        <span class="rp-pair" role="group" aria-label="Fills">
+          <button
+            type="button"
+            class="rp-btn"
+            (click)="jump('fill', -1)"
+            data-testid="replay-prev-fill"
+            title="Back to the previous fill on this chart"
+          >
+            ◂
+          </button>
+          <span class="rp-muted">Fill</span>
+          <button
+            type="button"
+            class="rp-btn"
+            (click)="jump('fill', 1)"
+            data-testid="replay-next-fill"
+            title="Forward to the next fill on this chart (shown once the head reaches it)"
+          >
+            ▸
+          </button>
+        </span>
+        <span class="rp-sep"></span>
+        @if (symbol()) {
+          <input
+            class="rp-label"
+            type="text"
+            maxlength="60"
+            placeholder="Bookmark name"
+            aria-label="Bookmark name"
+            [value]="bookmarkLabel()"
+            (input)="bookmarkLabel.set($any($event.target).value)"
+          />
+          <button
+            type="button"
+            class="rp-btn"
+            (click)="addBookmark()"
+            data-testid="replay-bookmark-add"
+            title="Bookmark the replay head (kept in this browser)"
+          >
+            Bookmark
+          </button>
+          <select
+            aria-label="Go to a bookmark"
+            data-testid="replay-bookmarks"
+            (change)="pickBookmark($any($event.target))"
+          >
+            <option value="" selected>
+              {{ bookmarks().length ? 'Bookmarks (' + bookmarks().length + ')' : 'No bookmarks' }}
+            </option>
+            @for (b of bookmarks(); track b.id) {
+              <option [value]="b.id">{{ bookmarkText(b) }}</option>
+            }
+          </select>
+          @if (lastBookmark(); as b) {
+            <button
+              type="button"
+              class="rp-link"
+              (click)="removeBookmark(b.id)"
+              data-testid="replay-bookmark-remove"
+              [title]="'Delete the bookmark ' + bookmarkText(b)"
+              >Delete bookmark</button
+            >
+          }
+        } @else {
+          <span class="rp-muted">Bookmarks: the chart’s symbol is not known yet.</span>
         }
-      } @else {
-        <span class="rp-muted">Bookmarks: the chart’s symbol is not known yet.</span>
-      }
-    </div>
-    @if (replay().tradeFocus(); as f) {
-      <div class="rp-note rp-focus" role="status" data-testid="replay-trade-focus">
-        Replaying {{ f.label }}:
-        {{
-          f.closedAt === null
-            ? 'it was still open when recorded.'
-            : f.passed
-              ? 'its exit is behind the head.'
-              : 'play pauses once its exit is behind the head.'
-        }}
       </div>
-    }
-    @if (navNote() ?? replay().jumpNote(); as note) {
-      <div class="rp-note" role="status" data-testid="replay-jump-note">{{ note }}</div>
+      @if (replay().tradeFocus(); as f) {
+        <div class="rp-note rp-focus" role="status" data-testid="replay-trade-focus">
+          Replaying {{ f.label }}:
+          {{
+            f.closedAt === null
+              ? 'it was still open when recorded.'
+              : f.passed
+                ? 'its exit is behind the head.'
+                : 'play pauses once its exit is behind the head.'
+          }}
+        </div>
+      }
+      @if (navNote() ?? replay().jumpNote(); as note) {
+        <div class="rp-note" role="status" data-testid="replay-jump-note">{{ note }}</div>
+      }
     }
     @if (replay().intrabarNote(); as note) {
       <div class="rp-note" role="status">{{ note }}</div>
@@ -512,6 +516,8 @@ export class ReplayPanelComponent {
   });
 
   /** The chart's symbol (bookmarks are kept per symbol); empty: not known. */
+  /** P1-REPLAY (C23): the status strip, jumps and bookmarks; the page turns them on behind chart-readability. */
+  readonly enhanced = input(false);
   readonly symbol = input<string>('');
   /** The decisions and fills on the chart the jump buttons go to (the page's records). */
   readonly jumpTargets = input<JumpTargets>(NO_TARGETS);

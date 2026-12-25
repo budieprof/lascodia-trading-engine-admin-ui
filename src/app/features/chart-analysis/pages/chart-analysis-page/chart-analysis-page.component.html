@@ -601,6 +601,51 @@
     >
       <app-chart-icon name="redo" [size]="28" />
     </button>
+    <!-- P1-DR (C13): the visible undo list (chart-readability only). -->
+    @if (readability) {
+      <div class="tb-menu-anchor tb-wide">
+        <button
+          type="button"
+          class="tb-btn tb-text"
+          (click)="toggleMenu('history', $event)"
+          [class.open]="openMenu() === 'history'"
+          title="Undo history"
+          aria-label="Undo history"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="openMenu() === 'history'"
+          data-testid="undo-history-button"
+        >
+          History
+        </button>
+        @if (openMenu() === 'history') {
+          <div class="tb-menu" appClickBoundary>
+            <app-undo-list
+              [view]="chartUndo.undoList()"
+              (jump)="chartUndo.jumpTo($event)"
+              (dismissed)="openMenu.set(null)"
+            />
+          </div>
+        }
+      </div>
+    }
+    <!-- P1-MODES (C09): chart modes (chart-readability only). -->
+    @if (readability) {
+      <app-mode-picker
+        class="tb-wide"
+        data-testid="mode-picker"
+        [modes]="modeStore.modes()"
+        [activeId]="activeMode()?.id ?? null"
+        [differences]="modeDifferences()"
+        [customisedIds]="customisedModeIds()"
+        (modeSelect)="selectMode($event)"
+        (modeSaveInto)="modeStore.saveCurrentInto($event, modeTarget())"
+        (modeSaveAsNew)="saveModeAsNew()"
+        (modeDuplicate)="duplicateMode($event)"
+        (modeReset)="resetMode($event)"
+        (modeRemove)="removeMode($event)"
+        (modeClear)="modeStore.clear(workspace.active().id)"
+      />
+    }
     <button
       type="button"
       class="tb-btn tb-wide"
@@ -763,6 +808,26 @@
           <button type="button" class="menu-action" (click)="layoutActions.duplicateLayout()">
             <app-chart-icon name="save" [size]="18" /> Make a copy…
           </button>
+          @if (readability) {
+            <!-- P1-MODES (C15): previous version and a safe reset of the open layout. -->
+            <button
+              type="button"
+              class="menu-action"
+              data-testid="layout-restore-previous"
+              [title]="layoutActions.previousVersionText()"
+              (click)="layoutActions.restorePreviousVersion()"
+            >
+              <app-chart-icon name="undo" [size]="18" /> Restore previous version
+            </button>
+            <button
+              type="button"
+              class="menu-action"
+              data-testid="layout-reset"
+              (click)="layoutActions.resetLayout()"
+            >
+              <app-chart-icon name="close" [size]="18" /> Reset this layout…
+            </button>
+          }
           <button
             type="button"
             class="menu-action"
@@ -998,7 +1063,7 @@
     </app-exposure-strip>
   }
   <div class="chart-body" [style.--dock-width.px]="dockWidth()">
-    <app-chart-drawing-rail />
+    <app-chart-drawing-rail [toolSearch]="readability" />
 
     <app-chart-panel-strip
       [(watchlistOpen)]="watchlistOpen"
@@ -1039,11 +1104,13 @@
         class="chart-area primary"
         #chartArea
         (contextmenu)="openContextMenu($event)"
-        (pointerdown)="drawingMenu.set(null)"
+        (pointerdown)="drawingMenu.set(null); readability && linked.activate('main')"
+        (focusin)="readability && linked.activate('main')"
       >
         <app-chart-legend
           [class.readable]="readability"
           [marketView]="marketView()"
+          [dataQuality]="dataQuality()"
           [symbolChips]="symbolChips()"
           [seriesOptions]="seriesOptions()"
           [legend]="legend()"
@@ -1139,6 +1206,8 @@
           (scriptAction)="onScriptAction($event)"
           (scriptTradeClick)="onScriptTradeClick($event)"
           (inspectTrade)="inspectTrade($event)"
+          [tradeInspector]="readability"
+          (inspectRecord)="openTradeInspector($event)"
           [externalPanes]="chartExternalPanes()"
           [orderFlow]="orderFlowFeed.model()"
           (loadMore)="loadOlder()"
@@ -1147,6 +1216,26 @@
           (drawingSettings)="settingsFor.set($event)"
           (drawingContextMenu)="openDrawingMenu($event, chartArea)"
         />
+
+        <!-- P1-INSP (C16–C18): the full trade inspector, read only, beside the chart (chart-readability only). -->
+        @if (readability) {
+          @if (tradeInspectorSubject(); as subject) {
+            <app-trade-inspector
+              data-testid="trade-inspector-dock"
+              style="
+                position: absolute;
+                top: 8px;
+                right: 64px;
+                z-index: 30;
+                width: min(380px, calc(100% - 80px));
+                max-height: calc(100% - 16px);
+              "
+              [subject]="subject"
+              (closed)="closeTradeInspector()"
+              (goToCandle)="focusBar($event)"
+            />
+          }
+        }
 
         <!-- SP-I3/SP-I4 (trading): the order ticket and the draggable trading lines on the price pane. -->
         <!-- US04: none on a synthetic (spread / ratio) series: it is no instrument. -->
@@ -1290,8 +1379,34 @@
 
       @for (panel of comparePanels(); track panel.id) {
         @let look = panelLook(panel);
-        <div class="chart-area compare">
+        <div
+          class="chart-area compare"
+          [class.pane-active]="readability && linked.activePane() === panel.id"
+          (pointerdown)="readability && linked.activate(panel.id)"
+          (focusin)="readability && linked.activate(panel.id)"
+        >
           <div class="panel-bar">
+            @if (readability) {
+              @if (linked.chromeOf(panel.id); as c) {
+                <!-- P1-LINK (C14): the pane's link group in words, never colour alone. -->
+                <span
+                  class="panel-link-chip"
+                  data-testid="panel-link-chip"
+                  [attr.data-link-tone]="c.linkTone"
+                  [class.active]="c.active"
+                  [title]="c.description"
+                  [attr.aria-label]="c.description"
+                  style="
+                    padding: 0 6px;
+                    border: 1px solid var(--rk-hairline-strong);
+                    border-radius: 4px;
+                    font-size: 11px;
+                    white-space: nowrap;
+                  "
+                  >{{ c.label }} · {{ c.linkLabel }}{{ c.active ? ' · active' : '' }}</span
+                >
+              }
+            }
             <!--
               ngModel, not [value]: on a <select> whose <option>s come from a
               @for, the value is applied before the options exist, so the
@@ -1512,6 +1627,30 @@
             [symbol]="panel.symbol"
             (retry)="retryPanel(panel.id)"
           />
+          @if (readability) {
+            @if (linked.crosshairGaps().get(panel.id); as gap) {
+              <!-- P1-LINK (C14): the linked crosshair fell in a gap of this chart, in words. -->
+              <div
+                class="panel-gap"
+                role="status"
+                data-testid="panel-crosshair-gap"
+                style="
+                  position: absolute;
+                  left: 8px;
+                  bottom: 28px;
+                  z-index: 5;
+                  pointer-events: none;
+                  padding: 2px 6px;
+                  font-size: 11px;
+                  border-radius: 4px;
+                  background: var(--rk-surface);
+                  border: 1px solid var(--rk-hairline-strong);
+                "
+              >
+                {{ gap }}
+              </div>
+            }
+          }
         </div>
       }
     </div>
@@ -1577,6 +1716,11 @@
       [headLabel]="timeNav.replayTime()"
       [digits]="precision()"
       [facts]="facts()"
+      [enhanced]="readability"
+      [symbol]="readability ? symbol() : ''"
+      [jumpTargets]="replayJumpTargets()"
+      [formatTime]="readability ? replayFormatTime : null"
+      (loadBackTo)="timeNav.startReplayAtMs($event)"
       (pickStart)="timeNav.pickReplayStart()"
       (startAt)="timeNav.startReplayAt($event)"
       (exit)="timeNav.exitReplay()"
@@ -1780,6 +1924,18 @@
           (lineJump)="openScriptAt(lr.item.key, { line: $event.line, column: $event.column ?? 1 })"
           (closed)="closeLogs()"
         />
+        @if (logsDiagnostics(); as diag) {
+          <!-- P1-PINE (C25): the logged script's identity and jumps (chart-readability only). -->
+          <app-pine-source-identity
+            data-testid="pine-diagnostics"
+            [identity]="diag.identity"
+            [outputs]="diag.outputs"
+            [error]="diag.error"
+            [timezone]="timezone()"
+            (barJump)="focusBar($event)"
+            (lineJump)="openScriptAt(lr.item.key, { line: $event.line, column: $event.column })"
+          />
+        }
       } @else if (tab === 'editor') {
         <app-script-editor-panel
           [symbol]="symbol()"
@@ -1791,6 +1947,10 @@
           [strategyId]="editorTarget()?.strategyId ?? null"
           [scriptKey]="editorTarget()?.key ?? null"
           [externalSource]="assistSource()"
+          [barJumps]="readability"
+          [chartResult]="editorChartResult()"
+          [replayHeadMs]="replayHead()"
+          (barJump)="focusBar($event)"
           (sourceChange)="onEditorSource($event)"
           (add)="onEditorAdd($event)"
           (saved)="onEditorSaved()"
@@ -1811,6 +1971,9 @@
           (rerun)="rerunStrategy($event)"
           (rerunProperties)="settings.applyProperties(run.item.key, $event)"
           (tradeFocus)="focusTrade($event)"
+          [barJumps]="readability"
+          [replayHeadMs]="replayHead()"
+          (barJump)="focusBar($event)"
           (closed)="closeTester()"
         />
       } @else {
@@ -1890,4 +2053,15 @@
     [precision]="precision()"
     (closed)="inspectorDetail.set(null)"
   />
+}
+
+<!-- P1-MODES (C15): a layout saved elsewhere meanwhile — the operator chooses (chart-readability only). -->
+@if (readability) {
+  @if (workspace.conflict(); as conflict) {
+    <app-layout-conflict
+      [conflict]="conflict"
+      (resolved)="workspace.resolveConflict($event)"
+      (dismissed)="workspace.dismissConflict()"
+    />
+  }
 }

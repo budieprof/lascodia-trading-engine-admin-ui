@@ -1,4 +1,5 @@
 import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
+import type { InspectorRecord } from '../display/inspector/inspector-model';
 import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
 import type { Obstacle } from '../display/mark-model';
 import {
@@ -476,6 +477,8 @@ interface ExternalLineSeries {
           (isolate)="layer.close(); isolateStrategy.emit($event)"
           (showAll)="layer.close(); clearFilter.emit()"
           (tradeDetail)="layer.close(); inspectTrade.emit($event)"
+          [tradeInspector]="tradeInspector()"
+          (inspect)="openTradeInspector(layer, $event)"
         />
       }
     }
@@ -969,6 +972,10 @@ export class ChartHostComponent implements OnDestroy {
    * for (one, or several merged into one order) — the Strategy Tester selects that row (PC-I5).
    */
   readonly inspectTrade = output<{ scriptKey: string; tradeIndex: number }>();
+  /** P1-INSP (C16): offer the full trade inspector from the mark popover; the page turns it on behind chart-readability. */
+  readonly tradeInspector = input(false);
+  /** P1-INSP: the operator asked for the full trade inspector on this record. */
+  readonly inspectRecord = output<InspectorRecord>();
   readonly scriptTradeClick = output<{ key: string; trades: readonly number[] }>();
   /** A script's status line asked for something: hide/show, Settings, source, remove, a line. */
   readonly scriptAction = output<ScriptAction>();
@@ -1939,6 +1946,28 @@ export class ChartHostComponent implements OnDestroy {
       const to = utc[Math.max(0, Math.min(utc.length - 1, Math.ceil(range.to)))].time;
       if (to > from) this.rangeSync.emit({ fromMs: from, toMs: to });
     });
+  }
+
+  /** P1-REPLAY (C23): the time window on screen (UTC ms), so leaving replay can return to the live view; null before data. */
+  visibleRangeMs(): { fromMs: number; toMs: number } | null {
+    const range = this.chart?.timeScale().getVisibleLogicalRange();
+    const utc = this.plottedUtc;
+    if (!range || utc.length === 0) return null;
+    const fromMs = utc[Math.max(0, Math.min(utc.length - 1, Math.floor(range.from)))].time;
+    const toMs = utc[Math.max(0, Math.min(utc.length - 1, Math.ceil(range.to)))].time;
+    return toMs > fromMs ? { fromMs, toMs } : null;
+  }
+
+  /** Focus back on the chart (its keyboard group), e.g. when a side panel opened from it closes. */
+  focusChart(): void {
+    this.container().nativeElement.focus({ preventScroll: true });
+  }
+
+  /** P1-INSP: read the record before the popover closes (the Strategy Tester rows live on the open inspection). */
+  protected openTradeInspector(layer: ChartDisplayLayer, id: string): void {
+    const record = layer.record(id);
+    layer.close(false);
+    if (record) this.inspectRecord.emit(record);
   }
 
   /** Show [fromMs, toMs] (UTC) because a linked chart moved there; not reported back. */

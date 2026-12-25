@@ -14,6 +14,9 @@
       (switchSeries)="switchSeries.emit()"
       (adjustmentChange)="adjustmentChange.emit($event)"
     />
+    @if (dataQuality(); as quality) {
+      <app-data-quality-chip [quality]="quality" />
+    }
   </div>
   @if (legend(); as l) {
     <div class="legend-ohlc" [class.up]="legendUp()" [class.down]="!legendUp()">

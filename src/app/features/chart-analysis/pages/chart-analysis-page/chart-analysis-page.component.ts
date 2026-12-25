@@ -1,6 +1,22 @@
 import { passesImpact } from '../../overlays/chart-events';
 import type { ChartDisplayData } from '../../display/chart-display-layer';
 import { chartRecords } from '../../display/inspector/chart-records';
+import type { InspectorRecord } from '../../display/inspector/inspector-model';
+import { TradeInspectorComponent } from '../../display/trade-inspector/trade-inspector.component';
+import { subjectFromRecord } from '../../display/trade-inspector/trade-inspector-subject';
+import type { TradeInspectorSubject } from '../../display/trade-inspector/trade-inspector.types';
+import { testerTradeFacts } from '../../scripts/trade-detail';
+import { RecentDrawingTools } from '../../drawings/search/recent-tools.service';
+import { UndoListComponent } from '../../workspace/undo-list/undo-list.component';
+import { ModePickerComponent } from '../../workspace/modes/mode-picker.component';
+import { ModeStore } from '../../workspace/modes/mode-store.service';
+import type { ModeTarget } from '../../workspace/modes/chart-mode';
+import { LayoutConflictComponent } from '../../workspace/layout-versions/layout-conflict.component';
+import { SourceIdentityPanelComponent } from '../../scripts/diagnostics/source-identity-panel.component';
+import { errorJump, outputSources, sourceDigest, sourceIdentity } from '../../scripts/diagnostics';
+import { askName, confirmDelete } from '../../dialog/chart-dialogs';
+import { dataQuality, type DataQuality } from '../../datafeed/quality/data-quality';
+import { MissingIntervalsMemo } from '../../datafeed/quality/missing-intervals';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
@@ -446,6 +462,11 @@ export { normaliseView };
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ClickBoundaryDirective,
+    TradeInspectorComponent,
+    UndoListComponent,
+    ModePickerComponent,
+    LayoutConflictComponent,
+    SourceIdentityPanelComponent,
     FormsModule,
     PanelStateComponent,
     InstrumentIconComponent,
@@ -1027,6 +1048,11 @@ export class ChartAnalysisPageComponent {
   /** Engine strategy sources, fetched once per id. */
   private readonly strategySources = this.editor.strategySources;
   readonly editorTarget = this.editor.editorTarget;
+  /** P1-PINE (C25): the chart's run of the script the editor shows, so an error row can jump to its bar. */
+  readonly editorChartResult = computed(() => {
+    const key = this.editorTarget()?.key;
+    return key ? (this.scriptRuns().find((r) => r.item.key === key)?.result ?? null) : null;
+  });
   /** Set when the shown script was removed: the editor opens on the starter template ({@link ChartEditorState}). */
   private readonly editorCleared = this.editor.editorCleared;
 
@@ -1097,6 +1123,39 @@ export class ChartAnalysisPageComponent {
   readonly logsFront = this.dock.logsFront;
   readonly logsKey = this.dock.logsKey;
   readonly logsRun = this.dock.logsRun;
+  /** P1-PINE (C25): the console's digest of the logged run's source text (undefined while it is computed). */
+  private readonly logsDigest = signal<{ text: string; digest: string | null } | null>(null);
+  private readonly logsDigestEffect = effect(() => {
+    const text = this.readability ? (this.logsRun()?.item.pineSource ?? null) : null;
+    if (text === null || untracked(this.logsDigest)?.text === text) return;
+    void sourceDigest(text).then((digest) => this.logsDigest.set({ text, digest }));
+  });
+  /** C25: what exactly the logged script is — source digest, revision, inputs, outputs and its error's bar. */
+  readonly logsDiagnostics = computed(() => {
+    const lr = this.readability ? this.logsRun() : null;
+    if (!lr) return null;
+    const source =
+      lr.item.strategyId != null && !lr.item.pineSource ? null : (lr.item.pineSource ?? null);
+    const d = this.logsDigest();
+    const head = this.replayActive() ? this.replayHead() : null;
+    return {
+      identity: sourceIdentity(
+        {
+          name: lr.item.name,
+          origin: lr.item.source,
+          source,
+          values: lr.values,
+          resolution: lr.resolution,
+          chartType: lr.chartType,
+          until: head,
+        },
+        lr.result,
+        source !== null && d?.text === source ? d.digest : undefined,
+      ),
+      outputs: outputSources(lr.result.run),
+      error: errorJump(lr.result, head),
+    };
+  });
   readonly dockTab = this.dock.dockTab;
   readonly dockTabs = this.dock.dockTabs;
 
@@ -1537,6 +1596,66 @@ export class ChartAnalysisPageComponent {
     if (trade) this.inspectorDetail.set({ run, trade });
   }
 
+  /** P1-REPLAY (C23): where the replay jumps land — decisions and fills already on the chart, not replay's own fills. */
+  readonly replayJumpTargets = computed(() => {
+    if (!this.readability || !this.replayActive()) return { decisions: [], fills: [] };
+    const decisions: number[] = [];
+    for (const m of this.signalMarkers()) {
+      const t = m.sourceTime ?? m.time;
+      if (Number.isFinite(t)) decisions.push(t);
+    }
+    for (const t of this.strategyRun()?.result.strategy?.trades ?? []) {
+      decisions.push(t.entryTime);
+      if (t.exitTime !== null) decisions.push(t.exitTime);
+    }
+    const fills: number[] = [];
+    for (const r of this.displayRecords().values())
+      if (r.mark.source !== 'events' && r.mark.source !== 'replay') fills.push(r.mark.timeMs);
+    const sorted = (xs: number[]) => [...new Set(xs.filter(Number.isFinite))].sort((a, b) => a - b);
+    return { decisions: sorted(decisions), fills: sorted(fills) };
+  });
+  /** C23: replay times as the page prints every chart time. */
+  readonly replayFormatTime = (ms: number, _precise: boolean): string => this.formatTime(ms);
+
+  /** P1-INSP (C16–C18): the trade the full inspector explains; null closes it. Only behind chart-readability. */
+  readonly tradeInspectorSubject = signal<TradeInspectorSubject | null>(null);
+  private readonly tradeInspectorReset = effect(() => {
+    // A symbol, account-scope or organisation change closes it: the subject belongs to the old chart.
+    this.symbol();
+    this.accountScope.accountIdsKey();
+    untracked(() => this.tradeInspectorSubject.set(null));
+  });
+
+  /** The host's "Open trade inspector": a subject from the record's ids, or the P0 popover stays all there is. */
+  openTradeInspector(record: InspectorRecord): void {
+    if (!this.readability) return;
+    const replaying = this.replayActive();
+    const until = replaying ? this.replay.cut().until : Infinity;
+    const subject = subjectFromRecord(record, {
+      timeline: this.tradeTimeline.data(),
+      paper: this.paperTrades(),
+      replay: replaying ? this.replay.trades() : null,
+      tester: (key, n) => {
+        const run = this.strategyRun();
+        if (!run || run.item.key !== key) return null;
+        const trade = run.result.strategy?.trades.find((t) => t.number === n);
+        return trade
+          ? testerTradeFacts(run.result, trade, { series: true, precision: this.precision() })
+          : null;
+      },
+      currencyOf: (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
+      pipSize: this.pipSize(),
+      priceDecimals: this.precision(),
+      cutMs: Number.isFinite(until) ? until : undefined,
+    });
+    if (subject) this.tradeInspectorSubject.set(subject);
+  }
+
+  closeTradeInspector(): void {
+    this.tradeInspectorSubject.set(null);
+    this.host()?.focusChart();
+  }
+
   readonly chartDisplay = computed<ChartDisplayData | null>(() =>
     this.readability
       ? {
@@ -1969,14 +2088,17 @@ export class ChartAnalysisPageComponent {
     barTimeLabel: (bar) => this.barTimeLabel(bar),
     formatTime: (ms) => this.formatTime(ms),
     notify: inject(NotificationService),
+    restoreLiveViewport: this.readability,
   });
   /** The indicators' engine replay sessions: a head moving forward executes only the new bars (CC-I4). */
   private readonly replayScripts = new ReplayScriptSessions(inject(ScriptingRunService));
   /** US02b: the drawing-tool state (armed tool, magnet, stay-in-drawing, the rail's families and flyouts). */
+  private readonly recentTools = inject(RecentDrawingTools);
   readonly drawingTools = new ChartDrawingTools({
     readPref,
     writePref,
     favorites: inject(DrawingFavorites),
+    noteRecent: (kind) => this.recentTools.note(kind),
   });
   readonly tools = this.drawingTools.tools;
   readonly tool = this.drawingTools.tool;
@@ -2172,6 +2294,51 @@ export class ChartAnalysisPageComponent {
     this.scheduler.every('market-clock', 30_000, () => now.set(Date.now()));
     return now;
   })();
+  /** P1-DATA (C26): the quote-age row follows a 5 s clock (only behind chart-readability). */
+  private readonly qualityClock = (() => {
+    const now = signal(Date.now());
+    if (this.readability) this.scheduler.every('quality-clock', 5_000, () => now.set(Date.now()));
+    return now;
+  })();
+  private readonly gapsMemo = new MissingIntervalsMemo();
+  /** P1-DATA (C26): one worded data-quality model for the chart; null with chart-readability off. */
+  readonly dataQuality = computed<DataQuality | null>(() => {
+    if (!this.readability) return null;
+    const symbol = this.symbol();
+    const resolution = this.resolution();
+    const bars = this.bars();
+    const facts = this.feed.factsOf(symbol);
+    const nowMs = this.qualityClock();
+    const stored = this.session.lastStoredBarTime;
+    const forming = stored === null ? 0 : bars.filter((b) => b.time > stored).length;
+    const zone = this.timezone();
+    const replaying = this.replayActive();
+    return dataQuality({
+      symbol,
+      resolution,
+      intervalLabel: this.resolutionLabel(resolution),
+      source: facts?.source,
+      volumeKind: facts?.volumeKind ?? null,
+      market: this.marketView(),
+      feedAgeMs: this.feedAge.ageMs(nowMs, this.serverClock.skewMs()),
+      replay: replaying,
+      gaps: this.gapsMemo.read({
+        bars,
+        resolution,
+        calendar: this.calendarOf(symbol),
+        headMs: replaying ? this.replayHead() : null,
+        lastForming: forming > 0,
+      }),
+      formingBars: forming,
+      chartTimezone: zone,
+      chartTimezoneLabel: this.timezones.find((t) => t.id === zone)?.label ?? null,
+      session: this.sessionSpec(),
+      facts: this.facts(),
+      style: this.style(),
+      scriptsOnChart: this.scriptResults().length,
+      nowMs,
+    });
+  });
   readonly marketView = computed<MarketView>(() => {
     const symbol = this.symbol();
     const bars = this.bars();
@@ -2457,6 +2624,7 @@ export class ChartAnalysisPageComponent {
     drawingTemplates.useStorage(this.prefs.storage);
     prefsRef = this.prefs;
     this.layoutStore.reload();
+    if (this.readability) this.modeStore.reload();
     this.classDefaults.reload();
     this.favoriteTools.reload();
     this.drawingTools.reloadPrefs();
@@ -4332,6 +4500,9 @@ export class ChartAnalysisPageComponent {
   // ── Linked charts and the other charts' studies / scripts (CC-I5) ──────────
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
+    // P1-LINK (C14): gap words need the main bars; only behind chart-readability.
+    mainBars: this.readability ? () => this.bars() : undefined,
+    formatTime: this.readability ? (ms) => this.formatTime(ms) : undefined,
     comparePanels: this.comparePanels,
     mainLink: this.mainLink,
     chartSync: this.chartSync,
@@ -4807,6 +4978,73 @@ export class ChartAnalysisPageComponent {
 
   // ── Layout menu (server-backed), templates, exports, fullscreen ─────────────
   /** b9-maint: {@link ChartLayoutActions}; the template and the assistant's commands call it as `layoutActions`. */
+  // ── P1-MODES (C09): chart modes, behind chart-readability ──
+  readonly modeStore = inject(ModeStore);
+  readonly modeTarget = computed<ModeTarget>(() => ({
+    display: this.overlaySettings.preferences(),
+    layerGroups: this.overlaySettings.layerGroups(),
+    sidePane: this.newsPane.sidePane(),
+  }));
+  readonly activeMode = computed(() =>
+    this.readability ? this.modeStore.activeFor(this.workspace.active().id) : null,
+  );
+  readonly modeDifferences = computed(() =>
+    this.readability
+      ? this.modeStore.differences(this.workspace.active().id, this.modeTarget())
+      : [],
+  );
+  readonly customisedModeIds = computed(() =>
+    this.modeStore
+      .modes()
+      .filter((m) => this.modeStore.isCustomised(m.id))
+      .map((m) => m.id),
+  );
+
+  /** Put the open layout in a mode: the page applies the returned state like any display change. */
+  selectMode(modeId: string): void {
+    if (!this.readability) return;
+    const sw = this.modeStore.switchTo(this.workspace.active().id, modeId, this.modeTarget());
+    if (sw) this.applyModeTarget(sw.after);
+  }
+
+  private applyModeTarget(t: ModeTarget): void {
+    this.overlaySettings.preferences.set(t.display);
+    this.overlaySettings.layerGroups.set(t.layerGroups);
+    const pane = this.newsPane.sidePane();
+    if (t.sidePane === pane) return;
+    if (t.sidePane === 'none') this.newsPane.sidePane.set('none');
+    else this.newsPane.openSidePane(t.sidePane);
+  }
+
+  async saveModeAsNew(): Promise<void> {
+    const name = await askName(this.dialogs, {
+      title: 'Save as new mode',
+      label: 'Mode name',
+      value: this.activeMode()?.name ?? 'My mode',
+      confirmLabel: 'Save',
+    });
+    if (name === null) return;
+    const r = this.modeStore.saveAsNew(this.workspace.active().id, name, this.modeTarget());
+    if ('error' in r) this.notify.warning(r.error);
+  }
+
+  duplicateMode(modeId: string): void {
+    const r = this.modeStore.duplicate(modeId);
+    if ('error' in r) this.notify.warning(r.error);
+  }
+
+  resetMode(modeId: string): void {
+    const mode = this.modeStore.reset(modeId);
+    if (mode && this.activeMode()?.id === modeId) this.selectMode(modeId);
+  }
+
+  removeMode(modeId: string): void {
+    const mode = this.modeStore.modes().find((m) => m.id === modeId);
+    void confirmDelete(this.dialogs, `mode “${mode?.name ?? modeId}”`).then((yes) => {
+      if (yes) this.modeStore.remove(modeId);
+    });
+  }
+
   readonly layoutActions = new ChartLayoutActions({
     layoutMenuOpen: this.layoutMenuOpen,
     active: this.active,
@@ -4821,6 +5059,11 @@ export class ChartAnalysisPageComponent {
     layoutStore: this.layoutStore,
     dialogs: this.dialogs,
     notify: this.notify,
+    // P1-MODES (C15): reset / restore and the per-layout clean-up, only behind chart-readability.
+    layoutState: this.readability
+      ? { capture: () => this.captureState(), apply: (s) => this.applyState(s) }
+      : undefined,
+    layoutRemoved: this.readability ? (id) => this.modeStore.layoutRemoved(id) : undefined,
   });
 
   openContextMenu(ev: MouseEvent): void {

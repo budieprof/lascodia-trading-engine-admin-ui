@@ -8,6 +8,8 @@ import type { ScriptInputDto, ScriptInputValues } from '@core/api/scripting.type
 import { ScriptStrategyService } from '@features/scripting/api/script-strategy.service';
 import { withSavedDefaults } from '@features/scripting/pine/pine-inputs';
 import { StrategyTesterPanelComponent } from './strategy-tester-panel.component';
+import { AFTER_HEAD } from './diagnostics/bar-jump';
+import { H as BAR_H, T0 as BAR_T0, rawReport, run } from './diagnostics/diagnostics.fixtures';
 
 // Signal inputs cannot be set under the JIT harness before the first render, so the spec swaps the
 // component's input signals for writable ones before detectChanges (as the settings-dialog spec does),
@@ -391,5 +393,61 @@ describe('StrategyTesterPanelComponent — report, List of trades, deep backtest
     expect(cmp.deepError()).toBe('The end date must be after the start.');
     expect(queueBacktest).not.toHaveBeenCalled();
     fixture.detectChanges();
+  });
+});
+
+describe('StrategyTesterPanelComponent — C25 bar jumps on the List of trades', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  function render(barJumps: boolean, replayHeadMs: number | null = null) {
+    const fixture = setup();
+    const cmp = fixture.componentInstance as any;
+    cmp.result = signal(run({ report: rawReport() }));
+    cmp.inputs = signal([]);
+    cmp.values = signal({});
+    cmp.running = signal(false);
+    cmp.resolution = signal('60');
+    cmp.barJumps = signal(barJumps);
+    cmp.replayHeadMs = signal(replayHeadMs);
+    const focus = vi.fn();
+    const jump = vi.fn();
+    cmp.tradeFocus.subscribe(focus);
+    cmp.barJump.subscribe(jump);
+    cmp.tab.set('trades');
+    fixture.detectChanges();
+    return { host: fixture.nativeElement as HTMLElement, focus, jump };
+  }
+  const button = (host: HTMLElement, label: string) =>
+    host.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement | null;
+
+  it('flag off: no bar column and no jump buttons', () => {
+    const { host } = render(false);
+    expect(host.querySelectorAll('.tl__trade').length).toBe(2);
+    expect(host.querySelector('.tl--jumps')).toBeNull();
+    expect(host.querySelector('.tl__jumps, .tl__jump')).toBeNull();
+    expect(host.textContent).not.toContain('Entry bar');
+  });
+
+  it('on: Entry bar / Exit bar emit the bar opens, without framing the trade', () => {
+    const { host, focus, jump } = render(true);
+    const entry = button(host, 'Go to the entry bar of trade 1')!;
+    entry.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    entry.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+    entry.click();
+    expect(jump).toHaveBeenLastCalledWith(BAR_T0 + BAR_H);
+    button(host, 'Go to the exit bar of trade 1')!.click();
+    expect(jump).toHaveBeenLastCalledWith(BAR_T0 + 3 * BAR_H);
+    entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('an open trade says it has not exited; a bar past the replay head says why', () => {
+    const { host, jump } = render(true, BAR_T0 + 2 * BAR_H);
+    expect(host.textContent).toContain('Open trade: it has not exited yet.');
+    expect(button(host, 'Go to the entry bar of trade 1')).not.toBeNull();
+    expect(button(host, 'Go to the exit bar of trade 1')).toBeNull();
+    expect(button(host, 'Go to the entry bar of trade 2')).toBeNull();
+    expect(host.textContent).toContain(AFTER_HEAD);
+    expect(jump).not.toHaveBeenCalled();
   });
 });

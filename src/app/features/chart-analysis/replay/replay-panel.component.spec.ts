@@ -19,7 +19,7 @@ const hour = (i: number): Bar => ({
   spreadPoints: 10,
 });
 
-function render() {
+function render(enhanced = true) {
   const bars = signal<Bar[]>(Array.from({ length: 10 }, (_, i) => hour(i)));
   const replay = new ReplayController({
     bars,
@@ -33,6 +33,7 @@ function render() {
   const fixture = TestBed.createComponent(ReplayPanelComponent);
   fixture.componentRef.setInput('replay', replay);
   fixture.componentRef.setInput('total', 10);
+  fixture.componentRef.setInput('enhanced', enhanced);
   fixture.componentRef.setInput('symbol', 'EURUSD');
   fixture.componentRef.setInput('jumpTargets', { decisions: [], fills: [T0 + 6 * H + 5] });
   const loads: number[] = [];
@@ -50,6 +51,13 @@ function render() {
 
 describe('ReplayPanelComponent (C23)', () => {
   beforeEach(() => appStorage.removeItem(BOOKMARKS_KEY));
+
+  it('adds nothing while the page leaves C23 off (chart-readability off)', () => {
+    const { q } = render(false);
+    expect(q('replay-badge')).toBeNull();
+    expect(q('replay-next-fill')).toBeNull();
+    expect(q('replay-bookmarks')).toBeNull();
+  });
 
   it('always shows the simulation strip with the clock and the source', () => {
     const { q } = render();

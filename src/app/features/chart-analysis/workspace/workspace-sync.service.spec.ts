@@ -4,6 +4,8 @@ import { Subject, of, throwError } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import { appStorage } from '@core/storage/app-storage';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { listVersions, versionsKey } from './layout-versions/previous-versions';
 import { ChartLayoutStore, LEGACY_LAST_KEY, LEGACY_LAYOUTS_KEY } from './layout-store.service';
 import { ChartWorkspaceSync, WORKSPACE_CACHE_KEY } from './workspace-sync.service';
 import type { ChartWorkspaceState } from './workspace-state';
@@ -25,7 +27,7 @@ const layout = (
 });
 const ok = <T>(data: T) => of({ status: true, data, message: 'ok', responseCode: '00' });
 
-function make(remote: Partial<Record<keyof ChartLayoutsService, unknown>>) {
+function make(remote: Partial<Record<keyof ChartLayoutsService, unknown>>, readability?: boolean) {
   const api = {
     list: () => ok([]),
     active: () => ok(null),
@@ -52,6 +54,14 @@ function make(remote: Partial<Record<keyof ChartLayoutsService, unknown>>) {
         },
       },
       { provide: ChartWorkspaceSync, useClass: ChartWorkspaceSync },
+      ...(readability === undefined
+        ? []
+        : [
+            {
+              provide: FeatureFlagsService,
+              useValue: { isOn: (n: string) => readability && n === 'chart-readability' },
+            },
+          ]),
     ],
   });
   return { sync: injector.get(ChartWorkspaceSync), api };
@@ -493,6 +503,144 @@ describe('ChartWorkspaceSync', () => {
     expect(activate).toHaveBeenCalledWith(8);
     expect(sync.active()).toEqual({ id: 8, name: 'Gold', version: 4 });
     expect(sync.incoming()?.state).toEqual(S('XAUUSD'));
+  });
+});
+
+describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const theirs = { ...layout(7, 4, S('OTHER'), 'Main'), updatedAt: '2026-12-25T14:05:00Z' };
+  const conflicted = () =>
+    vi
+      .fn()
+      .mockReturnValueOnce(of({ status: false, responseCode: '-409', message: 'x', data: theirs }))
+      .mockReturnValue(ok(layout(7, 5, null, 'Main')));
+
+  async function raise(update: ReturnType<typeof vi.fn>, extra = {}) {
+    const made = make(
+      { active: () => ok(layout(7, 1, S('EURUSD'), 'Main')), update, ...extra },
+      true,
+    );
+    await made.sync.load();
+    made.sync.markDirty(S('MINE'));
+    await vi.advanceTimersByTimeAsync(1_600);
+    return made;
+  }
+
+  it('flag off: a -409 still re-sends silently and no copy is kept', async () => {
+    const update = conflicted();
+    const { sync } = make({ active: () => ok(layout(7, 1, S('EURUSD'))), update }, false);
+    await sync.load();
+    sync.markDirty(S('MINE'));
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(update.mock.calls.map((c) => c[1].expectedVersion)).toEqual([1, 4]);
+    expect(sync.conflict()).toBeNull();
+    expect(sync.status()).toBe('saved');
+    expect(listVersions(7)).toEqual([]);
+  });
+
+  it('flag on: a -409 stops, raises the conflict and keeps the session copy', async () => {
+    const update = conflicted();
+    const { sync } = await raise(update);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(sync.status()).toBe('error');
+    expect(sync.lastError()).toBe('Changed elsewhere — choose a version');
+    expect(sync.conflict()).toMatchObject({
+      layoutId: 7,
+      name: 'Main',
+      mine: S('MINE'),
+      theirs: S('OTHER'),
+      theirsVersion: 4,
+      theirsUpdatedAt: '2026-12-25T14:05:00Z',
+    });
+    expect(sync.conflict()!.differences.map((d) => d.section)).toEqual(['symbol']);
+    expect(listVersions(7).map((c) => [c.reason, c.state.symbol])).toEqual([['session', 'EURUSD']]);
+    // No silent write later either, and a switch is refused until it is settled.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(await sync.switchTo(8)).toBe(false);
+  });
+
+  it('"Keep my edit" keeps the other change as a copy and sends mine on its version', async () => {
+    const update = conflicted();
+    const { sync } = await raise(update);
+    expect(await sync.resolveConflict('mine')).toBe(true);
+    expect(update).toHaveBeenLastCalledWith(7, { state: S('MINE'), expectedVersion: 4 });
+    expect(sync.conflict()).toBeNull();
+    expect(sync.status()).toBe('saved');
+    expect(sync.active().version).toBe(5);
+    expect(listVersions(7)[0]).toMatchObject({
+      reason: 'conflict-theirs',
+      version: 4,
+      state: S('OTHER'),
+    });
+  });
+
+  it('"Take the other change" keeps my edit as a copy and applies theirs without a write', async () => {
+    const update = conflicted();
+    const { sync } = await raise(update);
+    expect(await sync.resolveConflict('theirs')).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(sync.conflict()).toBeNull();
+    expect(sync.incoming()?.state).toEqual(S('OTHER'));
+    expect(sync.active()).toEqual({ id: 7, name: 'Main', version: 4 });
+    expect(sync.status()).toBe('saved');
+    expect(listVersions(7).find((c) => c.reason === 'conflict-mine')).toMatchObject({
+      version: 1,
+      state: S('MINE'),
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Keep both" saves my edit as a new layout and opens it; the original is not written', async () => {
+    const update = conflicted();
+    const create = vi.fn(() => ok(layout(9, 1, S('MINE'), 'Main (this device)')));
+    const { sync } = await raise(update, { create });
+    expect(await sync.resolveConflict('both')).toBe(true);
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      name: 'Main (this device)',
+      state: S('MINE'),
+      activate: true,
+    });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(sync.conflict()).toBeNull();
+    expect(sync.active()).toEqual({ id: 9, name: 'Main (this device)', version: 1 });
+    expect(sync.incoming()?.state).toEqual(S('MINE'));
+  });
+
+  it('"Keep both" that fails leaves the conflict open; dismiss closes it, the edit unsaved', async () => {
+    const update = conflicted();
+    const create = vi.fn(() =>
+      of({ status: false, message: 'nope', responseCode: '-11', data: null }),
+    );
+    const { sync } = await raise(update, { create });
+    expect(await sync.resolveConflict('both')).toBe(false);
+    expect(sync.conflict()).not.toBeNull();
+    sync.dismissConflict();
+    expect(sync.conflict()).toBeNull();
+    expect(sync.status()).toBe('error');
+    expect(await sync.resolveConflict('mine')).toBe(false);
+  });
+
+  it('deleted elsewhere: the state is kept as a copy before it is re-created', async () => {
+    const update = vi.fn(() =>
+      of({ status: false, responseCode: '-14', message: 'gone', data: null }),
+    );
+    const create = vi.fn(() => ok(layout(11, 1, null)));
+    const { sync } = make({ active: () => ok(layout(7, 1, S('EURUSD'))), update, create }, true);
+    await sync.load();
+    // The load's own session copy would throttle this one ('session' copies are 30 min apart).
+    appStorage.removeItem(versionsKey(7));
+    sync.markDirty(S('MINE'));
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(create).toHaveBeenCalledOnce();
+    expect(sync.active().id).toBe(11);
+    expect(listVersions(7)[0]).toMatchObject({ reason: 'session', version: 1, state: S('MINE') });
   });
 });
 

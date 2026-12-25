@@ -8,6 +8,8 @@ import { ScriptDialogService } from '@features/scripting/shared/script-dialog.se
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { ChartScriptService, type SavedChartScript } from './chart-script.service';
 import { ScriptEditorPanelComponent } from './script-editor-panel.component';
+import { NOT_IN_RUN } from './diagnostics/bar-jump';
+import { H, T0, run } from './diagnostics/diagnostics.fixtures';
 
 // What a new editor panel starts from. The page mounts the panel only while the editor is the
 // dock's front tab, so every open is a new panel: once the page has nothing to load into it (the
@@ -79,6 +81,7 @@ describe('ScriptEditorPanelComponent', () => {
     initialSource: string | null,
     externalSource: { text: string; seq: number } | null = null,
     initialName: string | null = initialSource === null ? null : 'Smart Algo v2',
+    jumps: { barJumps?: boolean; chartResult?: unknown; replayHeadMs?: number | null } = {},
   ) {
     TestBed.configureTestingModule({
       imports: [ScriptEditorPanelComponent],
@@ -97,6 +100,9 @@ describe('ScriptEditorPanelComponent', () => {
     cmp.initialName = signal(initialName);
     cmp.externalSource = signal(externalSource);
     cmp.scriptKey = signal(null);
+    cmp.barJumps = signal(jumps.barJumps ?? false);
+    cmp.chartResult = signal(jumps.chartResult ?? null);
+    cmp.replayHeadMs = signal(jumps.replayHeadMs ?? null);
     const emitted: string[] = [];
     cmp.sourceChange.subscribe((t: string) => emitted.push(t));
     fixture.detectChanges();
@@ -232,6 +238,57 @@ describe('ScriptEditorPanelComponent', () => {
       expect(second.cmp.restorable()?.source).toContain('// kept');
       second.cmp.restoreLocalDraft();
       expect(second.cmp.source()).toContain('// kept');
+    });
+  });
+  describe('C25 — an error row offers its bar on the chart', () => {
+    const RT = { code: 'R', message: 'Division by zero', line: 9, column: 3, barIndex: 2 };
+    const goTo = (host: HTMLElement) =>
+      [...host.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Go to bar');
+
+    it('flag off: the footer offers no jump, even with a runtime error on the chart', () => {
+      const { host } = render(null, null, null, { chartResult: run({ runtimeError: RT }) });
+      expect(goTo(host)).toHaveLength(0);
+      expect(host.querySelector('.editor__jump, .editor__jumpnote, .editor__rt')).toBeNull();
+    });
+
+    it('on: the runtime error row emits its bar open (UTC ms)', () => {
+      const { cmp, host } = render(null, null, null, {
+        barJumps: true,
+        chartResult: run({ runtimeError: RT }),
+      });
+      const jump = vi.fn();
+      cmp.barJump.subscribe(jump);
+      expect(host.querySelector('.editor__rt')?.textContent).toContain('Division by zero');
+      const [btn] = goTo(host);
+      expect(btn.getAttribute('aria-label')).toBe('Go to the bar of the runtime error');
+      btn.click();
+      expect(jump).toHaveBeenCalledWith(T0 + 2 * H);
+    });
+
+    it('on: an error diagnostic at the runtime line gets the bar; the row it duplicates is dropped', () => {
+      const { cmp, host } = render(null, null, null, {
+        barJumps: true,
+        chartResult: run({ runtimeError: RT }),
+      });
+      cmp.result.set({
+        success: false,
+        diagnostics: [{ severity: 'error', line: 9, column: 3, message: 'boom' }],
+        inputs: [],
+      });
+      fixture.detectChanges();
+      expect(host.querySelector('.editor__rt')).toBeNull();
+      expect(
+        host.querySelector('button[aria-label="Go to the bar of the error on line 9"]'),
+      ).not.toBeNull();
+    });
+
+    it('on: a bar the run does not hold says so in words', () => {
+      const { host } = render(null, null, null, {
+        barJumps: true,
+        chartResult: run({ runtimeError: { ...RT, barIndex: 50 } }),
+      });
+      expect(goTo(host)).toHaveLength(0);
+      expect(host.querySelector('.editor__jumpnote')?.textContent).toContain(NOT_IN_RUN);
     });
   });
 });

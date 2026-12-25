@@ -27,6 +27,8 @@ export const SYNCED_PREF_KEYS = [
   'lascodia.chart.pref.autoAnalysis',
   // US07: per asset class, the timeframe and study template a symbol of that class opens with.
   'lascodia.chart.assetClassDefaults.v1',
+  // C09 chart modes (P1-MODES, `modes/mode-library.ts` MODES_PREF_KEY), written only by `ModeStore`.
+  'lascodia.chart.modes.v1',
 ] as const;
 export type SyncedPrefKey = (typeof SYNCED_PREF_KEYS)[number];
 

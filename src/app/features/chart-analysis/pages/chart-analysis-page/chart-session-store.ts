@@ -99,6 +99,10 @@ export class ChartSessionStore {
    * still forming, and is rebuilt from M1 rather than trusted.
    */
   private lastStored: number | null = null;
+  /** P1-DATA (C26): {@link lastStored}, read only — bars after it are still forming. */
+  get lastStoredBarTime(): number | null {
+    return this.lastStored;
+  }
   /** Ticks applied to the chart's newest bar, ever; against {@link tailMergedAt}: any since the last merge. */
   private ticksApplied = 0;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
