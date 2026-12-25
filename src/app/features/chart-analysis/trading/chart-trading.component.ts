@@ -84,6 +84,8 @@ import {
   type RiskRow,
 } from './live-order-edit';
 
+/** P1-E: how long typing in the proposed level must pause before the check runs again. */
+const LEVEL_RECHECK_DEBOUNCE_MS = 350;
 /** How often a pending change asks whether the EA has answered. */
 const PENDING_POLL_MS = 1_500;
 /** A change with no EA command (no broker ticket: engine-side only) is done once this old. */
@@ -374,6 +376,17 @@ type ChartAction =
                   }
                 </tbody>
               </table>
+              <label class="ta-field le-level">
+                <span class="ta-label">Proposed level</span>
+                <input
+                  type="number"
+                  [step]="editStep()"
+                  min="0"
+                  [value]="le.to"
+                  (input)="setProposedLevel($any($event.target).value)"
+                  data-testid="live-edit-level"
+                />
+              </label>
               @if (le.problems.length > 0) {
                 <ul class="le-problems" data-testid="live-edit-problems" role="alert">
                   @for (pr of le.problems; track pr) {
@@ -1239,6 +1252,12 @@ export class ChartTradingComponent {
     this.liveEditing() ? visibleRecords(this.editRecords(), this.editClock()) : [],
   );
   readonly editStateText = editStateText;
+  /** The proposed level's input step: the symbol's tick ("any" while the specification is not usable). */
+  readonly editStep = computed(() => {
+    const spec = this.editSpecOrProblem();
+    return typeof spec === 'string' ? 'any' : spec.tickSize;
+  });
+  private recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** The edit the dialog is about, checked: old and new values, problems, risk, staleness. Null with the switch off. */
   readonly liveEdit = computed(() => {
@@ -1473,7 +1492,10 @@ export class ChartTradingComponent {
     const editTick = setInterval(() => {
       if (this.liveEditing()) this.editClock.set(Date.now());
     }, 1_000);
-    this.destroyRef.onDestroy(() => clearInterval(editTick));
+    this.destroyRef.onDestroy(() => {
+      clearInterval(editTick);
+      this.clearRecheckTimer();
+    });
 
     // The parent owns the preview. A removed ticket can no longer emit through its output.
     effect(() => {
@@ -1663,6 +1685,7 @@ export class ChartTradingComponent {
    * nothing while one of the chart's checks fails.
    */
   recheck(): void {
+    this.clearRecheckTimer();
     const a = this.action();
     const le = this.liveEdit();
     if (!a || !le) return;
@@ -1702,6 +1725,42 @@ export class ChartTradingComponent {
       // No engine preview exists for a working order's stop / target: the chart's checks are the check.
       this.editBasis.set(basis());
     }
+  }
+
+  /**
+   * P1-E: the proposed level typed in the dialog. It snaps to the tick, voids the current check at once (Apply goes off)
+   * and the check runs again once typing pauses.
+   */
+  setProposedLevel(raw: string): void {
+    const a = this.action();
+    if (
+      !this.liveEditing() ||
+      !a ||
+      (a.type !== 'move' && a.type !== 'orderMove' && a.type !== 'orderEntry')
+    )
+      return;
+    const v = raw.trim() === '' ? Number.NaN : Number(raw);
+    const spec = this.editSpecOrProblem();
+    const to = typeof spec !== 'string' && Number.isFinite(v) && v > 0 ? snapToTick(v, spec) : v;
+    if (to === a.to) return;
+    this.action.set({ ...a, to });
+    ++this.previewSeq;
+    this.previewLoading.set(false);
+    this.editBasis.set(null);
+    this.editInvalidated.set(null);
+    this.actionError.set(null);
+    this.changePreview.set(null);
+    this.entryPreview.set(null);
+    this.clearRecheckTimer();
+    this.recheckTimer = setTimeout(() => {
+      this.recheckTimer = null;
+      this.recheck();
+    }, LEVEL_RECHECK_DEBOUNCE_MS);
+  }
+
+  private clearRecheckTimer(): void {
+    if (this.recheckTimer !== null) clearTimeout(this.recheckTimer);
+    this.recheckTimer = null;
   }
 
   dismissRecord(correlationId: string): void {
@@ -1768,6 +1827,7 @@ export class ChartTradingComponent {
   }
 
   closeAction(): void {
+    this.clearRecheckTimer();
     this.editBasis.set(null);
     this.editInvalidated.set(null);
     this.action.set(null);

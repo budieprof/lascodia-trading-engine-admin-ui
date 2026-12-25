@@ -399,6 +399,40 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.state.changed).toBeGreaterThan(0);
     });
 
+    it('re-runs the check, debounced, when the proposed level is typed', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(false);
+
+      const level = t.byId<HTMLInputElement>('live-edit-level')!;
+      const type = (v: string) => {
+        level.value = v;
+        level.dispatchEvent(new Event('input'));
+        t.fixture.detectChanges();
+      };
+      type('1.0976');
+      type('1.097623');
+      // The old check is void at once; nothing is asked while typing.
+      expect(t.applyButton().disabled).toBe(true);
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+      vi.advanceTimersByTime(400);
+      const pv = t.http.expectOne(`${BASE}/position/501/change-preview`);
+      // Snapped to the tick.
+      expect(pv.request.body).toEqual({ stopLoss: 1.09762 });
+      pv.flush(ok(preview({ newStop: 1.09762 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-new')!.textContent).toContain('1.09762');
+      expect(t.applyButton().disabled).toBe(false);
+
+      type('1.1005');
+      vi.advanceTimersByTime(400);
+      t.fixture.detectChanges();
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('below the bid');
+      expect(t.applyButton().disabled).toBe(true);
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
