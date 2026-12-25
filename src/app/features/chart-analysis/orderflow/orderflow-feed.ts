@@ -161,7 +161,11 @@ const MIN_BAND_PX = 4;
 /** A debounce never holds a fetch back longer than this (replay playing steps faster than the debounce). */
 const MAX_DEBOUNCE_MS = 1_500;
 
-/** A source's feeds the organisation may not view (C6), as words; null when all may be (or entitlements are unknown). */
+/**
+ * A source's feeds the organisation may not view (C6), as words; null when all may be (or entitlements are unknown).
+ * C27: when the engine could not read the entitlements (`degraded`, only the default rule applies) the refusal says so,
+ * so a temporary read failure is not mistaken for a licence decision.
+ */
 export function sourceRefusal(
   src: Pick<MdSource, 'feeds'>,
   me: MyMarketDataEntitlements | null,
@@ -169,7 +173,9 @@ export function sourceRefusal(
   const lost = Object.values(src.feeds ?? {}).filter(
     (feed): feed is string => !!feed && entitledIn(me, feed, 'display') === false,
   );
-  return lost.length ? `not entitled to ${[...new Set(lost)].join(', ')}` : null;
+  if (!lost.length) return null;
+  const refusal = `not entitled to ${[...new Set(lost)].join(', ')}`;
+  return me?.degraded ? `${refusal} (entitlements could not be read: only the default rule applies for now)` : refusal;
 }
 
 function errorText(e: unknown): string {

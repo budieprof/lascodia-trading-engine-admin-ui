@@ -33,4 +33,23 @@ describe('source picker entitlements (C6)', () => {
     });
     expect(sourceRefusal(cme, m)).toBe('not entitled to cme-l2');
   });
+
+  it('C27: a degraded entitlements read says so, and still reads "not entitled"', () => {
+    const m = me({ degraded: true });
+    const r = sourceRefusal(cme, m);
+    expect(r).toBe(
+      'not entitled to cme-l2, cme-trades (entitlements could not be read: only the default rule applies for now)',
+    );
+    expect(r?.startsWith('not entitled')).toBe(true);
+  });
+
+  it('C27: a degraded read that refuses nothing stays null; a source without feeds is never refused', () => {
+    expect(sourceRefusal(cme, me({ degraded: true, allFeeds: true }))).toBeNull();
+    expect(sourceRefusal({ feeds: {} }, me({}))).toBeNull();
+  });
+
+  it('C27: the same feed on two kinds is named once', () => {
+    expect(sourceRefusal({ feeds: { book: 'venue:okx', trades: 'venue:okx' } }, me({}))).toBe('not entitled to venue:okx');
+  });
 });
+
