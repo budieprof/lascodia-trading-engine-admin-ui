@@ -49,18 +49,93 @@ export function drawCaptions(
   dark: boolean,
   left = 8,
 ): void {
-  if (lines.length === 0) return;
+  drawCaptionRows(
+    ctx,
+    lines.map((text) => ({ text, badge: null, tone: null })),
+    bottom,
+    dark,
+    left,
+  );
+}
+
+/** One caption row: its text and, for a state (C27), the badge word and tone drawn before it. */
+export interface CaptionRowLike {
+  text: string;
+  badge: string | null;
+  tone: 'quiet' | 'warn' | 'stop' | null;
+}
+
+/** The colour of a state badge. Never the only signal: the badge always carries its word. */
+export function badgeColour(tone: CaptionRowLike['tone'], dark: boolean): string {
+  switch (tone) {
+    case 'stop':
+      return dark ? '#f7525f' : '#c62828';
+    case 'warn':
+      return dark ? '#f5b041' : '#a35c00';
+    default:
+      return dark ? '#9598a1' : '#5d606b';
+  }
+}
+
+/** Gap between a badge and its text (media px). */
+export const BADGE_GAP = 6;
+
+/** The width a badge takes (its word, padded); 0 without a badge. Measured with the context's current font. */
+export function badgeWidth(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, badge: string | null): number {
+  return badge ? Math.ceil(ctx.measureText(badge).width) + 8 : 0;
+}
+
+/**
+ * A state badge: its word in the tone's colour inside an outlined box, `top` = the box's top edge (13 px tall).
+ * Returns the width taken including the gap after it.
+ */
+export function drawBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  top: number,
+  badge: string,
+  tone: CaptionRowLike['tone'],
+  dark: boolean,
+): number {
+  const w = badgeWidth(ctx, badge);
+  const colour = badgeColour(tone, dark);
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, top + 0.5, w - 1, 12);
+  ctx.fillStyle = colour;
+  ctx.textBaseline = 'top';
+  ctx.fillText(badge, x + 4, top + 1);
+  ctx.restore();
+  return w + BADGE_GAP;
+}
+
+/**
+ * Caption rows stacked upwards from `bottom` (as {@link drawCaptions}); a row that reports a state starts with its
+ * badge, and its text takes the badge's colour so the state reads at a glance and by its word.
+ */
+export function drawCaptionRows(
+  ctx: CanvasRenderingContext2D,
+  rows: readonly CaptionRowLike[],
+  bottom: number,
+  dark: boolean,
+  left = 8,
+): void {
+  if (rows.length === 0) return;
   ctx.save();
   ctx.font = OF_FONT;
   ctx.textBaseline = 'middle';
   const lh = 16;
-  lines.forEach((text, i) => {
-    const cy = bottom - (lines.length - 1 - i) * lh - lh / 2;
-    const w = ctx.measureText(text).width + 8;
+  rows.forEach((row, i) => {
+    const cy = bottom - (rows.length - 1 - i) * lh - lh / 2;
+    const lead = row.badge ? badgeWidth(ctx, row.badge) + BADGE_GAP : 0;
+    const w = lead + ctx.measureText(row.text).width + 8;
     ctx.fillStyle = dark ? 'rgba(19,23,34,0.72)' : 'rgba(255,255,255,0.78)';
     ctx.fillRect(left - 4, cy - lh / 2 + 1, w, lh - 2);
-    ctx.fillStyle = dark ? '#b2b5be' : '#50535e';
-    ctx.fillText(text, left, cy);
+    if (row.badge) drawBadge(ctx, left, cy - 6.5, row.badge, row.tone, dark);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = row.badge && row.tone !== 'quiet' ? badgeColour(row.tone, dark) : dark ? '#b2b5be' : '#50535e';
+    ctx.fillText(row.text, left + lead, cy);
   });
   ctx.restore();
 }
