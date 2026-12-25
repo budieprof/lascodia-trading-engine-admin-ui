@@ -23,8 +23,11 @@ const MOCKED_WRITES = new Set([
   `POST position/${DENSE_POSITION.id}/change-preview`,
   `POST position/${DENSE_POSITION.id}/modify-sl-tp`,
 ]);
-/** The read-POSTs of plan NFR-CH01, the only other non-GETs allowed while editing. */
-const READ_POSTS = /^POST (position|order|strategy|trading-account)\/list$/;
+/**
+ * The read-POSTs of plan NFR-CH01, and the chart scripts' re-run (`scripting/run`, mocked by the dense engine), which the
+ * pushed quote triggers on the forming bar: the only other non-GETs allowed while editing.
+ */
+const READ_POSTS = /^POST ((position|order|strategy|trading-account)\/list|scripting\/run)$/;
 
 async function openTradingChart(page: Page, baseURL: string, liveEditing: boolean) {
   const mock = await chartDenseEngine(page, baseURL, { enabled: true });
@@ -114,33 +117,40 @@ async function openTradingChart(page: Page, baseURL: string, liveEditing: boolea
     }
     return route.fallback();
   });
-  // The trading hub: handshake, then one quote so the side checks have a market.
+  // The trading hub: handshake, then the quote on every message and every second (the page subscribes to the symbol
+  // after it loads), so the side checks have a market. The socket has no upstream connection.
+  const sockets: { send(m: string): void }[] = [];
+  const quote =
+    JSON.stringify({
+      type: 1,
+      target: 'priceUpdated',
+      arguments: [
+        { symbol: DENSE_SYMBOL, bid: BID, ask: BID + 0.00012, timeUtc: DENSE_NOW, serverUtc: DENSE_NOW },
+      ],
+    }) + '\x1e';
+  const timer = setInterval(() => sockets.forEach((ws) => ws.send(quote)), 1000);
+  page.on('close', () => clearInterval(timer));
   await page.routeWebSocket(/^ws:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
     ws.onMessage((message) => {
       for (const frame of String(message).split('\x1e').filter(Boolean)) {
         const parsed = JSON.parse(frame) as { protocol?: string; invocationId?: string };
         if (parsed.protocol) {
           ws.send('{}\x1e');
-          ws.send(
-            JSON.stringify({
-              type: 1,
-              target: 'priceUpdated',
-              arguments: [
-                { symbol: DENSE_SYMBOL, bid: BID, ask: BID + 0.00012, timeUtc: DENSE_NOW, serverUtc: DENSE_NOW },
-              ],
-            }) + '\x1e',
-          );
+          sockets.push(ws);
         } else if (parsed.invocationId) {
           ws.send(JSON.stringify({ type: 3, invocationId: parsed.invocationId }) + '\x1e');
         }
+        if (sockets.includes(ws)) ws.send(quote);
       }
     });
+    ws.onClose(() => sockets.splice(sockets.indexOf(ws), 1));
   });
   await page.addInitScript(observeChartLabels);
   await page.goto('/chart-analysis');
   const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
   await expect(plot).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('exposure-strip')).toContainText('ACCT 1 position', { timeout: 20_000 });
+  await expect.poll(() => sockets.length, { timeout: 20_000 }).toBeGreaterThan(0);
   // Every account level on screen.
   await page.getByTestId('chart-fit').selectOption('orders');
   await page.evaluate(async () => {
