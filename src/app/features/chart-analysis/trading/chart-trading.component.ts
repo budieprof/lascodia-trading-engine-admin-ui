@@ -326,6 +326,11 @@ type ChartAction =
                   data-testid="close-lots"
                 />
               </label>
+              @if (liveEditing() && !liveClose()) {
+                <p class="le-problems" role="alert" data-testid="live-close-missing">
+                  This position is no longer in the chart’s list, so it cannot be closed from here.
+                </p>
+              }
               @if (liveClose(); as lc) {
                 <p class="le-account" data-testid="live-close-account">
                   Account: {{ accountText(lc.account) }}
@@ -1674,6 +1679,9 @@ export class ChartTradingComponent {
     if (lcCheck && (lcCheck.problems.length > 0 || lcCheck.stale !== null)) return false;
     // C21: never a second close of a position while one is still on its way.
     if (this.liveClose()?.busy) return false;
+    // Review 2 H1: with the switch on a close fails closed — a position no longer in the list (scope change, refused
+    // read, list cap) has none of its checks, so nothing can be sent for it.
+    if (this.liveEditing() && a.type === 'close' && !lcCheck) return false;
     // H2: after an unknown outcome nothing is sent from this dialog until a new check.
     if (this.liveEditing() && this.editInvalidated() && a.type === 'close') return false;
     if (a.type === 'move') return !!this.changePreview()?.canApply;
@@ -2285,8 +2293,20 @@ export class ChartTradingComponent {
         return;
       }
       const lc = this.liveClose();
-      if (lc?.accountProblem) {
-        this.actionError.set(lc.accountProblem);
+      if (a.type === 'close' && !lc) {
+        this.actionError.set(
+          'This position is no longer in the chart’s list (the scope or the list changed), so nothing was sent.',
+        );
+        return;
+      }
+      if (lc && (lc.accountProblem || lc.busy || lc.problems.length > 0 || lc.stale !== null)) {
+        this.actionError.set(
+          lc.accountProblem ??
+            lc.problems[0] ??
+            (lc.busy
+              ? 'A close of this position is pending.'
+              : `${lc.stale} Check it again before sending.`),
+        );
         return;
       }
     }

@@ -842,6 +842,29 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.byId('live-edit-records')).toBeNull();
     });
 
+    it('Review 2 H1: a close fails closed when the position drops out of the list (Real account, scope change)', () => {
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Real 17', accountType: 'Real' },
+      ]);
+      t.fixture.detectChanges();
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Real', newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(true);
+      // The trade layer re-reads (scope change / refused read / list cap): the position is not in the list.
+      t.fixture.componentRef.setInput('positions', []);
+      t.fixture.detectChanges();
+      vi.advanceTimersByTime(60_000);
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-missing')).not.toBeNull();
+      expect(t.applyButton().disabled).toBe(true);
+      // Even a programmatic apply sends nothing.
+      t.fixture.componentInstance.apply();
+      t.http.expectNone(`${BASE}/position/501/close`);
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
