@@ -48,7 +48,11 @@ function target(): CanvasRenderingTarget2D {
 }
 
 function frame(setup: (r: AnalysisOverlayRenderer) => void): AnalysisOverlayRenderer {
-  const r = new AnalysisOverlayRenderer(() => series, () => 5, xOf);
+  const r = new AnalysisOverlayRenderer(
+    () => series,
+    () => 5,
+    xOf,
+  );
   setup(r);
   r.paneViews()[0].renderer().draw(target());
   return r;
@@ -70,7 +74,9 @@ describe('AnalysisOverlayRenderer — hover and right-click targets (PR-4, PR-7)
 
   it('explains the stop pool as an estimate band', () => {
     const r = frame((x) => x.setStructure(structure));
-    const pool = structure.zones.find((z) => z.kind === 'pool' && z.from >= rangeHigh.price - 1e-9)!;
+    const pool = structure.zones.find(
+      (z) => z.kind === 'pool' && z.from >= rangeHigh.price - 1e-9,
+    )!;
     const mid = yOf((pool.from + pool.to) / 2);
     expect(r.hit(400, mid)?.key).toBe('structure.pool');
     expect(r.hit(400, mid)?.facts.structure).toBe(structure.basis);

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { EI_BARS, eiAnalysis, eiChain, eiDivergence, eiPersistence, eiStatus } from '../testing/execution-fixtures';
+import {
+  EI_BARS,
+  eiAnalysis,
+  eiChain,
+  eiDivergence,
+  eiPersistence,
+  eiStatus,
+} from '../testing/execution-fixtures';
 import {
   backlogAgeText,
   classState,
@@ -46,8 +53,13 @@ describe('units', () => {
       value: 0.00003,
     });
     const a = eiAnalysis();
-    expect(perFillInUnit(a.components, 'realised', a.realisedCostPerFill, 'pips').value).toBeCloseTo(2.5, 10);
-    expect(perFillInUnit([], 'realised', 0.00025, 'pips')).toMatchObject({ unit: 'price', fellBack: true });
+    expect(
+      perFillInUnit(a.components, 'realised', a.realisedCostPerFill, 'pips').value,
+    ).toBeCloseTo(2.5, 10);
+    expect(perFillInUnit([], 'realised', 0.00025, 'pips')).toMatchObject({
+      unit: 'price',
+      fellBack: true,
+    });
     expect(divergencePerFill(eiDivergence(), 'assumed', 'pips').value).toBeCloseTo(1.5, 10);
   });
 
@@ -159,26 +171,47 @@ describe('UX gaps 2026-12-23: backlog age, pip size, the deciding bar', () => {
   it('the backlog age is the engine\'s, measured to its read time; an older engine says "age not sent"', () => {
     expect(
       backlogAgeText(
-        eiStatus({ outboxOldestPendingAtUtc: '2026-12-21T08:57:00Z', outboxBacklogAgeSeconds: 180, atUtc: '2026-12-21T09:00:00Z' }),
+        eiStatus({
+          outboxOldestPendingAtUtc: '2026-12-21T08:57:00Z',
+          outboxBacklogAgeSeconds: 180,
+          atUtc: '2026-12-21T09:00:00Z',
+        }),
       ),
     ).toContain('oldest waiting 3 min 00 s');
     expect(backlogAgeText(eiStatus())).toBe('· age not sent');
-    expect(backlogAgeText(eiStatus({ outboxPending: 0, outboxOldestPendingAtUtc: null, outboxBacklogAgeSeconds: null }))).toBe(
-      '· nothing waiting',
-    );
+    expect(
+      backlogAgeText(
+        eiStatus({
+          outboxPending: 0,
+          outboxOldestPendingAtUtc: null,
+          outboxBacklogAgeSeconds: null,
+        }),
+      ),
+    ).toBe('· nothing waiting');
   });
 
-  it('the analysis pip size converts price units to pips exactly; without it the components\' own pips are used', () => {
+  it("the analysis pip size converts price units to pips exactly; without it the components' own pips are used", () => {
     const c = eiAnalysis().components[0];
     expect(componentInUnit({ ...c, realisedMeanPips: null }, 'realised', 'pips', 0.0001)).toEqual({
       value: c.realisedMean / 0.0001,
       unit: 'pips',
       fellBack: false,
     });
-    expect(componentInUnit(c, 'excess', 'pips', 0.0001).value).toBeCloseTo(c.excessMean / 0.0001, 10);
-    expect(componentInUnit({ ...c, realisedMeanPips: null }, 'realised', 'pips').fellBack).toBe(true);
+    expect(componentInUnit(c, 'excess', 'pips', 0.0001).value).toBeCloseTo(
+      c.excessMean / 0.0001,
+      10,
+    );
+    expect(componentInUnit({ ...c, realisedMeanPips: null }, 'realised', 'pips').fellBack).toBe(
+      true,
+    );
     expect(perFillInUnit([], 'realised', 0.00025, 'pips', 0.0001).value).toBeCloseTo(2.5, 10);
-    expect(divergencePerFill(eiDivergence({ pipSize: 0.0001, components: { components: [], rates: [] } }), 'assumed', 'pips').value).toBeCloseTo(1.5, 10);
+    expect(
+      divergencePerFill(
+        eiDivergence({ pipSize: 0.0001, components: { components: [], rates: [] } }),
+        'assumed',
+        'pips',
+      ).value,
+    ).toBeCloseTo(1.5, 10);
   });
 
   it('the bar that decided "persistent" is the engine\'s words, null when not recorded', () => {
@@ -187,11 +220,21 @@ describe('UX gaps 2026-12-23: backlog age, pip size, the deciding bar', () => {
     expect(not.decided).toBe('Not persistent: decided by the fills bar');
     expect(not.detail).toBe('comparable fills 34 < 40');
     const yes = persistenceText(
-      eiPersistence({ persistent: true, comparableFills: 41, fillsMet: true, decidedBy: ['minFills', 'minSessions'] }),
+      eiPersistence({
+        persistent: true,
+        comparableFills: 41,
+        fillsMet: true,
+        decidedBy: ['minFills', 'minSessions'],
+      }),
     )!;
     expect(yes.decided).toContain('both bars held');
-    expect(persistenceText(eiPersistence({ ratesOverride: true }))!.ratesNote).toContain('rejection or partial-fill rate');
-    const check = verdictChecks({ ...eiAnalysis(), persistent: false, persistence: eiPersistence() }, EI_BARS)[1];
+    expect(persistenceText(eiPersistence({ ratesOverride: true }))!.ratesNote).toContain(
+      'rejection or partial-fill rate',
+    );
+    const check = verdictChecks(
+      { ...eiAnalysis(), persistent: false, persistence: eiPersistence() },
+      EI_BARS,
+    )[1];
     expect(check.decided).toContain("the engine's record");
     expect(check.consistent).toBe(true);
   });

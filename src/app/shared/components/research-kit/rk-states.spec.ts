@@ -20,7 +20,10 @@ describe('rk-states (one tone per meaning, glyph + word, never colour alone)', (
   });
 
   it('a rejection is a result (info), an invalidation a problem (bad)', () => {
-    expect(verdictState('SupportedInScope')).toMatchObject({ tone: 'ok', label: 'Supported in scope' });
+    expect(verdictState('SupportedInScope')).toMatchObject({
+      tone: 'ok',
+      label: 'Supported in scope',
+    });
     expect(verdictState('RejectedInScope').tone).toBe('info');
     expect(verdictState('InsufficientEvidence').tone).toBe('warn');
     expect(verdictState('Invalidated').tone).toBe('bad');
@@ -37,7 +40,10 @@ describe('rk-states (one tone per meaning, glyph + word, never colour alone)', (
   it('healthy / stale / failed', () => {
     expect(healthState('Observed')).toMatchObject({ tone: 'ok', label: 'Observed' });
     expect(healthState('stale').tone).toBe('warn');
-    expect(healthState('FeedUnavailable')).toMatchObject({ tone: 'bad', label: 'Feed unavailable' });
+    expect(healthState('FeedUnavailable')).toMatchObject({
+      tone: 'bad',
+      label: 'Feed unavailable',
+    });
     expect(healthState(null).label).toBe('Unknown');
   });
 

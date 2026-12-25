@@ -284,7 +284,15 @@ function displayCommands(display: NonNullable<ChartCommandHost['display']>): UiC
     {
       id: 'chart.fit',
       description: 'Choose which visible layers set the price range.',
-      params: [{ name: 'mode', type: 'enum', required: true, values: FIT_CHOICES.map((c) => c.id), description: 'Fit mode.' }],
+      params: [
+        {
+          name: 'mode',
+          type: 'enum',
+          required: true,
+          values: FIT_CHOICES.map((c) => c.id),
+          description: 'Fit mode.',
+        },
+      ],
       run: (args) => {
         const fit = FIT_CHOICES.find((c) => c.id === args['mode']);
         if (!fit) return fail('Unknown price fit.');
@@ -294,9 +302,16 @@ function displayCommands(display: NonNullable<ChartCommandHost['display']>): UiC
     },
     {
       id: 'chart.density',
-      description: 'Set the label density for one chart source. Account and external exposure always remain visible.',
+      description:
+        'Set the label density for one chart source. Account and external exposure always remain visible.',
       params: [
-        { name: 'source', type: 'enum', required: true, values: [...MARK_SOURCES], description: 'Label source.' },
+        {
+          name: 'source',
+          type: 'enum',
+          required: true,
+          values: [...MARK_SOURCES],
+          description: 'Label source.',
+        },
         { name: 'level', type: 'enum', required: true, values: levels, description: 'Density.' },
       ],
       run: (args) => {
@@ -312,7 +327,9 @@ function displayCommands(display: NonNullable<ChartCommandHost['display']>): UiC
     {
       id: 'chart.fade',
       description: 'Fade older historical marks.',
-      params: [{ name: 'enabled', type: 'boolean', required: true, description: 'Fade historical marks.' }],
+      params: [
+        { name: 'enabled', type: 'boolean', required: true, description: 'Fade historical marks.' },
+      ],
       run: (args) => {
         if (typeof args['enabled'] !== 'boolean') return fail('Choose whether to fade history.');
         display.fade(args['enabled']);
@@ -321,12 +338,16 @@ function displayCommands(display: NonNullable<ChartCommandHost['display']>): UiC
     },
     {
       id: 'chart.isolate',
-      description: 'Filter selected sources to one strategy on this chart. An unknown ID shows no matching fills.',
+      description:
+        'Filter selected sources to one strategy on this chart. An unknown ID shows no matching fills.',
       params: [{ name: 'id', type: 'number', required: true, description: 'Strategy ID.' }],
       run: (args) => {
         const id = args['id'];
-        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return fail('Choose a positive strategy ID.');
-        return display.isolate(id) ? ok('Filtering fills to strategy #' + id + '.') : fail('Strategy filtering needs strategies.read.');
+        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
+          return fail('Choose a positive strategy ID.');
+        return display.isolate(id)
+          ? ok('Filtering fills to strategy #' + id + '.')
+          : fail('Strategy filtering needs strategies.read.');
       },
     },
     {

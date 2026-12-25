@@ -524,8 +524,7 @@ export class FleetHealthPageComponent {
     { intervalMs: 10_000 },
   );
   protected readonly engineResource = createPolledResource(
-    () =>
-      this.observ.engine().pipe(map((r) => envelopeData<EngineObservabilityDto>(r, 'engine'))),
+    () => this.observ.engine().pipe(map((r) => envelopeData<EngineObservabilityDto>(r, 'engine'))),
     { intervalMs: 10_000 },
   );
   /**
@@ -821,7 +820,11 @@ export class FleetHealthPageComponent {
 }
 
 /** `data` of a successful envelope; throws on a refusal so the resource records it as an error. */
-function envelopeData<T>(r: { status?: boolean; data?: T | null; message?: string | null } | null, what: string): T | null {
-  if (!r || r.status === false) throw new Error(r?.message || `The ${what} observability read was refused.`);
+function envelopeData<T>(
+  r: { status?: boolean; data?: T | null; message?: string | null } | null,
+  what: string,
+): T | null {
+  if (!r || r.status === false)
+    throw new Error(r?.message || `The ${what} observability read was refused.`);
   return r.data ?? null;
 }

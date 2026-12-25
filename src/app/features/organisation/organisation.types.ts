@@ -87,12 +87,7 @@ export interface MachineCredential {
 
 /** `Default`, `Platform`, `Tenant`, `Account` or `LegacyAccountKey`. */
 export type ConfigSource =
-  | 'Default'
-  | 'Platform'
-  | 'Tenant'
-  | 'Account'
-  | 'LegacyAccountKey'
-  | string;
+  'Default' | 'Platform' | 'Tenant' | 'Account' | 'LegacyAccountKey' | string;
 
 /** One layer of an effective value, outermost first. */
 export interface ConfigLayerValue {

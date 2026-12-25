@@ -25,7 +25,11 @@ import { errorText, reportable } from '@features/iam/iam.logic';
             in {{ tenant() }}
           }
           — by {{ imp.actorName || 'platform staff' }}.
-          {{ imp.readOnly ? 'Read-only: nothing can be changed.' : 'Changes are allowed and recorded.' }}
+          {{
+            imp.readOnly
+              ? 'Read-only: nothing can be changed.'
+              : 'Changes are allowed and recorded.'
+          }}
         </span>
         <button type="button" class="end" [disabled]="busy()" (click)="end()">
           {{ busy() ? 'Ending…' : 'End impersonation' }}
@@ -86,7 +90,8 @@ export class ImpersonationBannerComponent {
       next: () => this.browser.assign(DEFAULT_POST_LOGIN_ROUTE),
       error: (e) => {
         this.busy.set(false);
-        if (reportable(e)) this.notify.error(errorText(e, 'Impersonation did not end. Sign out to end it.'));
+        if (reportable(e))
+          this.notify.error(errorText(e, 'Impersonation did not end. Sign out to end it.'));
       },
     });
   }

@@ -19,8 +19,8 @@ import { utcStamp } from '@shared/components/research-kit';
           ><strong>Could not refresh.</strong> {{ message() }}
           @if (readAt()) {
             Showing what was read {{ stamp(readAt()) }}.
-          }</span
-        >
+          }
+        </span>
         <button type="button" class="btn btn-sm" (click)="retry.emit()">Retry</button>
       </p>
     }

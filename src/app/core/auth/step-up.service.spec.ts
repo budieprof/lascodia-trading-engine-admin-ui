@@ -30,13 +30,18 @@ const ENGINE = `${API}/api/v1/lascodia-trading-engine`;
 
 describe('pendingFor', () => {
   it('keeps method, URL, JSON body and non-credential headers', () => {
-    const req = new HttpRequest('POST', `${ENGINE}/iam/grants`, { roleId: 3 }, {
-      headers: new HttpHeaders({
-        'X-CSRF-Token': 'secret',
-        Authorization: 'Bearer x',
-        'X-Lascodia-Actor': 'console',
-      }),
-    });
+    const req = new HttpRequest(
+      'POST',
+      `${ENGINE}/iam/grants`,
+      { roleId: 3 },
+      {
+        headers: new HttpHeaders({
+          'X-CSRF-Token': 'secret',
+          Authorization: 'Bearer x',
+          'X-Lascodia-Actor': 'console',
+        }),
+      },
+    );
     const p = pendingFor(req, '/iam/grants', 1000)!;
     expect(p).toEqual({
       method: 'POST',
@@ -49,7 +54,10 @@ describe('pendingFor', () => {
       tenantId: null,
       userId: null,
     });
-    expect(pendingFor(req, '/', 1, { tenantId: 3, userId: 12 })).toMatchObject({ tenantId: 3, userId: 12 });
+    expect(pendingFor(req, '/', 1, { tenantId: 3, userId: 12 })).toMatchObject({
+      tenantId: 3,
+      userId: 12,
+    });
   });
 
   it('refuses bodies it cannot replay faithfully', () => {
@@ -63,7 +71,9 @@ describe('pendingFor', () => {
     expect(describeRequest('delete', '/api/v1/lascodia-trading-engine/iam/grants/4?x=1')).toBe(
       'DELETE iam/grants/4',
     );
-    expect(describeRequest('POST', 'https://app.test/bff/switch-tenant')).toBe('POST bff/switch-tenant');
+    expect(describeRequest('POST', 'https://app.test/bff/switch-tenant')).toBe(
+      'POST bff/switch-tenant',
+    );
   });
 });
 
@@ -90,7 +100,10 @@ describe('StepUpService', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API, featureFlags: { bffAuth: true } } },
-        { provide: Router, useValue: { url: '/iam/security', navigate: vi.fn(), events: new Subject() } },
+        {
+          provide: Router,
+          useValue: { url: '/iam/security', navigate: vi.fn(), events: new Subject() },
+        },
         { provide: BrowserLocation, useValue: browser },
         { provide: NotificationService, useValue: notify },
       ],
@@ -99,7 +112,9 @@ describe('StepUpService', () => {
     const ctl = TestBed.inject(HttpTestingController);
     const init = auth.initialize();
     ctl.expectOne(`${API}/bff/session`).flush(
-      bffSession({ mfa: { satisfied: true, authTimeUtc: new Date(Date.now() - mfaAgoMs).toISOString() } }),
+      bffSession({
+        mfa: { satisfied: true, authTimeUtc: new Date(Date.now() - mfaAgoMs).toISOString() },
+      }),
     );
     await init;
     return { stepUp: TestBed.inject(StepUpService), ctl, notify, browser };

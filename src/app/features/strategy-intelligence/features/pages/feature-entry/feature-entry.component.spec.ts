@@ -120,14 +120,21 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
           implementationFeatureKey: 'studio:7:missing',
           implementationEntryId: null,
           novelty: {},
-          summary: { ...fcEntry().summary, equivalents: 0, equivalentsState: 'notScanned', equivalentsKnown: null },
+          summary: {
+            ...fcEntry().summary,
+            equivalents: 0,
+            equivalentsState: 'notScanned',
+            equivalentsKnown: null,
+          },
           equivalences: [],
         }),
       ),
     );
     await s!.render();
     const counterpart = s!.q('fc-e-rail-counterpart')!;
-    expect(counterpart.querySelector('a')!.getAttribute('href')).toBe('/strategy-intelligence/features/entries/44');
+    expect(counterpart.querySelector('a')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/features/entries/44',
+    );
     const impl = s!.q('fc-e-rail-implementation')!;
     expect(impl.querySelector('a')).toBeNull();
     expect(impl.textContent).toContain('not catalogued, or hidden from you');

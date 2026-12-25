@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { ActiveIndicator } from '../chart/chart-host.component';
-import { UndoHistory, describeChange, sameUndoable, undoableOf, type UndoEntry } from './undo-history';
+import {
+  UndoHistory,
+  describeChange,
+  sameUndoable,
+  undoableOf,
+  type UndoEntry,
+} from './undo-history';
 import type { ChartWorkspaceState } from './workspace-state';
 
-const rsi = { uid: 'a', defId: 'rsi', params: { length: 14 }, visible: true } as unknown as ActiveIndicator;
+const rsi = {
+  uid: 'a',
+  defId: 'rsi',
+  params: { length: 14 },
+  visible: true,
+} as unknown as ActiveIndicator;
 const state = (over: Partial<ChartWorkspaceState> = {}): ChartWorkspaceState => ({
   v: 1,
   symbol: 'EURUSD',
@@ -24,7 +35,9 @@ describe('undoableOf', () => {
     expect(u.indicators).toEqual([rsi]);
     expect(u.indicators[0]).not.toBe(rsi);
     // Another symbol, zoom or side panel is not a change to undo.
-    expect(sameUndoable(u, undoableOf(state({ indicators: [rsi], symbol: 'GBPUSD', panel: {} })))).toBe(true);
+    expect(
+      sameUndoable(u, undoableOf(state({ indicators: [rsi], symbol: 'GBPUSD', panel: {} }))),
+    ).toBe(true);
   });
 });
 
@@ -36,9 +49,17 @@ describe('describeChange', () => {
     expect(describeChange(withRsi, empty, name)).toBe('remove RSI');
     const longer = undoableOf(state({ indicators: [{ ...rsi, params: { length: 21 } }] }));
     expect(describeChange(withRsi, longer, name)).toBe('RSI settings');
-    const script = { key: 'mine:1', source: 'mine', name: 'Trend', kind: 'indicator', values: {} } as const;
+    const script = {
+      key: 'mine:1',
+      source: 'mine',
+      name: 'Trend',
+      kind: 'indicator',
+      values: {},
+    } as const;
     expect(describeChange(empty, undoableOf(state({ scripts: [script] })), name)).toBe('add Trend');
-    expect(describeChange(empty, undoableOf(state({ style: 'bars' })), name)).toBe('chart settings');
+    expect(describeChange(empty, undoableOf(state({ style: 'bars' })), name)).toBe(
+      'chart settings',
+    );
   });
 });
 

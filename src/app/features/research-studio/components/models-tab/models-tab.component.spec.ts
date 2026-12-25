@@ -247,9 +247,9 @@ describe('ModelsTabComponent (W5 adapter catalogue, worker pool, validation)', (
     setup();
     http.expectOne(CAPS).flush(ok(CAPABILITIES));
     render();
-    const headers = [...el.querySelectorAll('[data-testid="rs-models-measured"] th[scope="col"]')].map(
-      (h) => h.textContent!.trim(),
-    );
+    const headers = [
+      ...el.querySelectorAll('[data-testid="rs-models-measured"] th[scope="col"]'),
+    ].map((h) => h.textContent!.trim());
     if (headers.length) expect(headers).toContain('Actual ÷ estimate (time), ×');
   });
 });

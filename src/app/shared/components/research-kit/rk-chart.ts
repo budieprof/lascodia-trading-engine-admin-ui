@@ -125,7 +125,11 @@ export interface RkStyleOptions {
   readonly legend?: 'top' | 'bottom' | 'none';
 }
 
-export function rkStyleChart<T extends object>(option: T, dark: boolean, opts: RkStyleOptions = {}): T {
+export function rkStyleChart<T extends object>(
+  option: T,
+  dark: boolean,
+  opts: RkStyleOptions = {},
+): T {
   const o = option as Record<string, unknown>;
   const c = rkChrome(dark);
   const axis = (a: unknown) => {
@@ -135,7 +139,12 @@ export function rkStyleChart<T extends object>(option: T, dark: boolean, opts: R
       ...ax,
       axisLine: { show: ax['type'] === 'category', lineStyle: { color: c.axis } },
       axisTick: { show: false },
-      axisLabel: { color: c.ink, fontSize: 10.5, hideOverlap: true, ...(ax['axisLabel'] as object) },
+      axisLabel: {
+        color: c.ink,
+        fontSize: 10.5,
+        hideOverlap: true,
+        ...(ax['axisLabel'] as object),
+      },
       splitLine: { show: ax['type'] !== 'category', lineStyle: { color: c.grid } },
       nameTextStyle: { color: c.ink, fontSize: 10.5 },
       // The unit sits in the chart's title (rk-mini-chart): an axis name collides with the legend.
@@ -248,7 +257,11 @@ export function rkIntervalSeries(
       }
       if (mid != null && mid !== '') {
         const [mx, my] = api.coord([x, mid]);
-        children.push({ type: 'circle', shape: { cx: mx, cy: my, r: 3.5 }, style: { fill: color } });
+        children.push({
+          type: 'circle',
+          shape: { cx: mx, cy: my, r: 3.5 },
+          style: { fill: color },
+        });
       }
       return { type: 'group', children };
     },

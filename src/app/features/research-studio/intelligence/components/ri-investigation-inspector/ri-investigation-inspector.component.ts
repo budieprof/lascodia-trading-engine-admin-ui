@@ -60,7 +60,13 @@ import type {
   selector: 'app-ri-investigation-inspector',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PanelStateComponent, RiPassViewComponent, RkChipComponent, RkSectionComponent],
+  imports: [
+    RouterLink,
+    PanelStateComponent,
+    RiPassViewComponent,
+    RkChipComponent,
+    RkSectionComponent,
+  ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
     `
@@ -174,48 +180,52 @@ import type {
   ],
   template: `
     <div class="pair">
-    <rk-section title="Next decision" testId="ri-insp-next" hint="In the engine's words, from what is open now.">
-      <ul class="next">
-        @for (n of next(); track $index) {
-          <li>{{ n }}</li>
-        }
-      </ul>
-    </rk-section>
-    <rk-section
-      title="Decision boundary"
-      testId="ri-insp-boundary"
-      [count]="boundaryRows().length"
-      countNoun="checks"
-      hint="The rechecks before each irreversible step of this question (a holdout confirmation, a candidate handoff)."
-    >
-      <a rkToolbar class="small" routerLink="/research-studio/intelligence/boundary-checks"
-        >Every boundary check</a
+      <rk-section
+        title="Next decision"
+        testId="ri-insp-next"
+        hint="In the engine's words, from what is open now."
       >
-      <app-rs-panel-state
-        [state]="boundary()"
-        (retry)="loadBoundary()"
-        emptyText="No boundary check for this question."
-      />
-      @if (boundaryRows().length) {
-        <ul class="rows">
-          @for (b of boundaryRows(); track b.id) {
-            <li [attr.data-testid]="'ri-insp-boundary-' + b.id">
-              <span class="pill" [class]="'pill tone-' + (boundaryTone[b.outcome] ?? 'muted')">{{
-                b.outcome
-              }}</span>
-              <a [routerLink]="['/research-studio/intelligence/boundary-checks', b.id]"
-                >{{ b.boundary }} #{{ b.id }}</a
-              >
-              <span class="small muted">{{ boundaryVerdict(b) }}</span>
-            </li>
+        <ul class="next">
+          @for (n of next(); track $index) {
+            <li>{{ n }}</li>
           }
         </ul>
-      } @else if (boundary().status === 'ready') {
-        <p class="small muted" data-testid="ri-insp-boundary-none">
-          No boundary check for this question yet.
-        </p>
-      }
-    </rk-section>
+      </rk-section>
+      <rk-section
+        title="Decision boundary"
+        testId="ri-insp-boundary"
+        [count]="boundaryRows().length"
+        countNoun="checks"
+        hint="The rechecks before each irreversible step of this question (a holdout confirmation, a candidate handoff)."
+      >
+        <a rkToolbar class="small" routerLink="/research-studio/intelligence/boundary-checks"
+          >Every boundary check</a
+        >
+        <app-rs-panel-state
+          [state]="boundary()"
+          (retry)="loadBoundary()"
+          emptyText="No boundary check for this question."
+        />
+        @if (boundaryRows().length) {
+          <ul class="rows">
+            @for (b of boundaryRows(); track b.id) {
+              <li [attr.data-testid]="'ri-insp-boundary-' + b.id">
+                <span class="pill" [class]="'pill tone-' + (boundaryTone[b.outcome] ?? 'muted')">{{
+                  b.outcome
+                }}</span>
+                <a [routerLink]="['/research-studio/intelligence/boundary-checks', b.id]"
+                  >{{ b.boundary }} #{{ b.id }}</a
+                >
+                <span class="small muted">{{ boundaryVerdict(b) }}</span>
+              </li>
+            }
+          </ul>
+        } @else if (boundary().status === 'ready') {
+          <p class="small muted" data-testid="ri-insp-boundary-none">
+            No boundary check for this question yet.
+          </p>
+        }
+      </rk-section>
     </div>
 
     <rk-section
@@ -245,9 +255,7 @@ import type {
         @if (rows().length) {
           <div class="tbl-wrap" tabindex="0" role="region" aria-label="Objection register">
             <table class="tbl" data-testid="ri-insp-register-table">
-              <caption class="sr-only">
-                Objection register entries visible to you
-              </caption>
+              <caption class="sr-only"> Objection register entries visible to you </caption>
               <thead>
                 <tr>
                   <th scope="col">Source</th>
@@ -268,7 +276,10 @@ import type {
                       }
                       <div class="small muted">{{ r.kind }}</div>
                       @if (r.severity) {
-                        <div class="small" [attr.data-testid]="'ri-insp-register-severity-' + r.key">
+                        <div
+                          class="small"
+                          [attr.data-testid]="'ri-insp-register-severity-' + r.key"
+                        >
                           severity {{ r.severity }}
                         </div>
                       }
@@ -304,7 +315,8 @@ import type {
             <p class="small muted" data-testid="ri-insp-severity-scale">
               Severity ({{ registerState().data!.severityScaleVersion }}):
               @for (l of registerState().data!.severityScale!; track l.value; let last = $last) {
-                <span [title]="l.meaning">{{ l.value }} {{ l.label }}</span>{{ last ? '' : ' · ' }}
+                <span [title]="l.meaning">{{ l.value }} {{ l.label }}</span
+                >{{ last ? '' : ' · ' }}
               }
               — severity orders objections; blocking and reversing decide.
             </p>
@@ -312,8 +324,6 @@ import type {
         }
       }
     </rk-section>
-
-
 
     <div class="pair">
       <rk-section
@@ -372,9 +382,7 @@ import type {
             <p class="k">What each outcome does</p>
             <div class="tbl-wrap" tabindex="0" role="region" aria-label="Outcome to action">
               <table class="tbl" data-testid="ri-insp-outcomes">
-                <caption class="sr-only">
-                  Outcome to action
-                </caption>
+                <caption class="sr-only"> Outcome to action </caption>
                 <thead>
                   <tr>
                     <th scope="col">If</th>
@@ -402,8 +410,10 @@ import type {
       >
         @if (latest(); as l) {
           <p class="estimate" data-testid="ri-insp-design-estimate">
-            Design #{{ l.summary.id }} estimate: <strong>{{ l.computeSecondsEstimate }} s</strong> compute
-            ({{ dur(l.computeSecondsEstimate) }}) · <strong>{{ num(l.tokensEstimate) }}</strong> LLM tokens ·
+            Design #{{ l.summary.id }} estimate:
+            <strong>{{ l.computeSecondsEstimate }} s</strong> compute ({{
+              dur(l.computeSecondsEstimate)
+            }}) · <strong>{{ num(l.tokensEstimate) }}</strong> LLM tokens ·
             <strong>{{ l.exposureBucketsEstimate }}</strong> exposure bucket(s).
           </p>
         } @else {
@@ -428,7 +438,9 @@ import type {
             }
           </ul>
         } @else {
-          <p class="small muted">No Director forecast yet: nothing forecast, nothing spent on record.</p>
+          <p class="small muted"
+            >No Director forecast yet: nothing forecast, nothing spent on record.</p
+          >
         }
       </rk-section>
     </div>
@@ -472,7 +484,13 @@ import type {
               <summary>
                 <strong>Pass 2 — challenge #{{ c.id }}</strong>
                 <rk-chip [tone]="passTone(c.status)" [label]="c.status" size="sm" />
-                <span class="small muted">{{ c.agreesWithRecommendation === false ? 'disagrees with the recommendation' : c.agreesWithRecommendation ? 'agrees with the recommendation' : '' }}</span>
+                <span class="small muted">{{
+                  c.agreesWithRecommendation === false
+                    ? 'disagrees with the recommendation'
+                    : c.agreesWithRecommendation
+                      ? 'agrees with the recommendation'
+                      : ''
+                }}</span>
               </summary>
               <app-ri-pass-view [pass]="c" />
             </details>

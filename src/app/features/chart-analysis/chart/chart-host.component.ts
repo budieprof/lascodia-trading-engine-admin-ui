@@ -443,19 +443,37 @@ interface ExternalLineSeries {
 @Component({
   selector: 'app-chart-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MarkInspectorComponent, PineTableOverlayComponent, ScriptStatusLineComponent, ProvenanceTipComponent],
-  template: `<div class="chart-host" #container
+  imports: [
+    MarkInspectorComponent,
+    PineTableOverlayComponent,
+    ScriptStatusLineComponent,
+    ProvenanceTipComponent,
+  ],
+  template: `<div
+      class="chart-host"
+      #container
       [attr.tabindex]="displayData() ? 0 : null"
-      [attr.aria-label]="displayData() ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.' : null"
-      [attr.role]="displayData() ? 'group' : null"></div>
+      [attr.aria-label]="
+        displayData()
+          ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.'
+          : null
+      "
+      [attr.role]="displayData() ? 'group' : null"
+    ></div>
     @if (readable(); as layer) {
-      <span class="sr-only" role="status" aria-live="polite" data-testid="mark-announcement">{{ layer.announcement() }}</span>
+      <span class="sr-only" role="status" aria-live="polite" data-testid="mark-announcement">{{
+        layer.announcement()
+      }}</span>
       @if (layer.inspection(); as inspection) {
         <app-mark-inspector
-          [box]="inspection.box" [page]="inspection.page" [pinned]="inspection.pinned"
+          [box]="inspection.box"
+          [page]="inspection.page"
+          [pinned]="inspection.pinned"
           [filtered]="!!displayData()?.preferences?.strategyFilter?.ids?.length"
-          (changePage)="layer.page($event)" (focusMark)="layer.focus($event)"
-          (dismiss)="layer.close()" (isolate)="layer.close(); isolateStrategy.emit($event)"
+          (changePage)="layer.page($event)"
+          (focusMark)="layer.focus($event)"
+          (dismiss)="layer.close()"
+          (isolate)="layer.close(); isolateStrategy.emit($event)"
           (showAll)="layer.close(); clearFilter.emit()"
           (tradeDetail)="layer.close(); inspectTrade.emit($event)"
         />
@@ -532,8 +550,7 @@ interface ExternalLineSeries {
         <div class="row date">{{ tip.date }}</div>
         @for (r of tip.rows; track r.label) {
           <div class="row">
-            <span>{{ r.label }}</span
-            ><b [style.color]="r.color">{{ r.value }}</b>
+            <span>{{ r.label }}</span><b [style.color]="r.color">{{ r.value }}</b>
           </div>
         }
       </div>
@@ -556,8 +573,7 @@ interface ExternalLineSeries {
         <div class="row date">{{ tip.card.when }} · {{ tip.card.impact }} impact</div>
         @for (r of tip.card.rows; track r.label) {
           <div class="row">
-            <span>{{ r.label }}</span
-            ><b>{{ r.value }}</b>
+            <span>{{ r.label }}</span><b>{{ r.value }}</b>
           </div>
         }
         @if (tip.card.surprise) {
@@ -585,7 +601,10 @@ interface ExternalLineSeries {
         border-radius: 2px;
         outline: none;
       }
-      .chart-host:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
+      .chart-host:focus-visible {
+        outline: 2px solid var(--rk-focus);
+        outline-offset: -2px;
+      }
       .chart-host {
         position: absolute;
         inset: 0;
@@ -779,7 +798,9 @@ export class ChartHostComponent implements OnDestroy {
   protected readonly readable = signal<ChartDisplayLayer | null>(null);
   readonly hiddenMarks = computed(() => this.readable()?.hiddenCount() ?? 0);
   readonly requiredOverflow = computed(() => this.readable()?.overflowCount() ?? 0);
-  inspectHidden(): void { this.readable()?.hidden(); }
+  inspectHidden(): void {
+    this.readable()?.hidden();
+  }
   private readonly fitOverlay = (base: () => AutoscaleInfo | null) =>
     this.displayData()?.fit === 'all' ? base() : null;
   /** Whether those lines widen the price scale's fit (CC-10); off keeps the candles' own range. */
@@ -947,7 +968,7 @@ export class ChartHostComponent implements OnDestroy {
    * A strategy's fill arrow was clicked on the chart: the run's key and the trades the arrow stands
    * for (one, or several merged into one order) — the Strategy Tester selects that row (PC-I5).
    */
-  readonly inspectTrade = output<{scriptKey:string;tradeIndex:number}>();
+  readonly inspectTrade = output<{ scriptKey: string; tradeIndex: number }>();
   readonly scriptTradeClick = output<{ key: string; trades: readonly number[] }>();
   /** A script's status line asked for something: hide/show, Settings, source, remove, a line. */
   readonly scriptAction = output<ScriptAction>();
@@ -1273,7 +1294,9 @@ export class ChartHostComponent implements OnDestroy {
   );
   private readonly eventDisplay = () => {
     const layer = this.readable();
-    return layer ? { level: layer.eventLevel(), alpha: (time: number) => layer.historyOpacity(time, true) } : undefined;
+    return layer
+      ? { level: layer.eventLevel(), alpha: (time: number) => layer.historyOpacity(time, true) }
+      : undefined;
   };
   private readonly eventRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
@@ -1346,26 +1369,47 @@ export class ChartHostComponent implements OnDestroy {
       const opacity = effectiveOpacity(this.layerGroups(), 'trades');
       const container = this.container().nativeElement;
       untracked(() => {
-        const layer = this.readable() ?? new ChartDisplayLayer({
-          element: this.hostEl.nativeElement, container, overlay: this.overlayRenderer,
-          chart: () => this.chart, price: () => this.price, bars: () => this.plottedUtc,
-          cut: () => this.lastBarEnd(), zone: () => this.timezone(), side: () => this.scaleSide(),
-          palette: () => {
-            const palette = this.palette(this.theme.theme() === 'dark');
-            return { surface: palette.background, ink: palette.text, selection: '#2962ff' };
-          },
-          obstacles: (pane, left, measure) => {
-            const result: Obstacle[] = [];
-            const width = (this.legendRight() ?? 0) - this.hostEl.nativeElement.offsetLeft - left;
-            const height = (this.legendBottom() ?? 0) - this.hostEl.nativeElement.offsetTop;
-            if (width > 0 && height > 0) result.push({ kind: 'legend', x: 0, y: 0, width, height });
-            if (!this.eventLane && this.displayData()?.preferences.density?.events !== 'off' && this.events().length && effectiveOpacity(this.layerGroups(), 'events') > 0)
-              result.push({ kind: 'events', x: 0, y: pane.height - EVENT_LANE_HEIGHT, width: pane.width, height: EVENT_LANE_HEIGHT });
-            for (const script of this.scriptLayers.list()) result.push(...script.obstacles(pane.width, pane.height, measure));
-            return result;
-          },
-          fitOrders: () => this.includeOrders.emit(),
-        });
+        const layer =
+          this.readable() ??
+          new ChartDisplayLayer({
+            element: this.hostEl.nativeElement,
+            container,
+            overlay: this.overlayRenderer,
+            chart: () => this.chart,
+            price: () => this.price,
+            bars: () => this.plottedUtc,
+            cut: () => this.lastBarEnd(),
+            zone: () => this.timezone(),
+            side: () => this.scaleSide(),
+            palette: () => {
+              const palette = this.palette(this.theme.theme() === 'dark');
+              return { surface: palette.background, ink: palette.text, selection: '#2962ff' };
+            },
+            obstacles: (pane, left, measure) => {
+              const result: Obstacle[] = [];
+              const width = (this.legendRight() ?? 0) - this.hostEl.nativeElement.offsetLeft - left;
+              const height = (this.legendBottom() ?? 0) - this.hostEl.nativeElement.offsetTop;
+              if (width > 0 && height > 0)
+                result.push({ kind: 'legend', x: 0, y: 0, width, height });
+              if (
+                !this.eventLane &&
+                this.displayData()?.preferences.density?.events !== 'off' &&
+                this.events().length &&
+                effectiveOpacity(this.layerGroups(), 'events') > 0
+              )
+                result.push({
+                  kind: 'events',
+                  x: 0,
+                  y: pane.height - EVENT_LANE_HEIGHT,
+                  width: pane.width,
+                  height: EVENT_LANE_HEIGHT,
+                });
+              for (const script of this.scriptLayers.list())
+                result.push(...script.obstacles(pane.width, pane.height, measure));
+              return result;
+            },
+            fitOrders: () => this.includeOrders.emit(),
+          });
         this.readable.set(layer);
         layer.update(data, lines, opacity);
       });
@@ -1388,7 +1432,9 @@ export class ChartHostComponent implements OnDestroy {
       untracked(() => {
         this.markerApi?.applyOptions?.({ autoScale: fit === 'all' });
         for (const study of this.indicatorSeries) {
-          if (study.overlay) for (const plot of study.series) plot.markers?.api.applyOptions?.({ autoScale: fit === 'all' });
+          if (study.overlay)
+            for (const plot of study.series)
+              plot.markers?.api.applyOptions?.({ autoScale: fit === 'all' });
         }
       });
     });
@@ -2478,8 +2524,7 @@ export class ChartHostComponent implements OnDestroy {
       keyAt: (paneIndex) => this.studyAtPane(paneIndex),
       seriesFor: (uid) =>
         (this.indicatorSeries.find((s) => s.uid === uid)?.series[0]?.api as
-          | ISeriesApi<SeriesType>
-          | undefined) ?? null,
+          ISeriesApi<SeriesType> | undefined) ?? null,
     };
     this.controller.positionDefaults = () => this.positionFacts();
     this.controller.onToolComplete = () => this.toolComplete.emit();
@@ -3890,7 +3935,9 @@ export class ChartHostComponent implements OnDestroy {
                   HistogramSeries,
                   {
                     color: line.color,
-                    ...(onPrice && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
+                    ...(onPrice && this.displayData()
+                      ? { autoscaleInfoProvider: this.fitOverlay }
+                      : {}),
                     priceLineVisible: false,
                     title: line.title,
                     priceFormat: format,
@@ -3901,7 +3948,9 @@ export class ChartHostComponent implements OnDestroy {
                   LineSeries,
                   {
                     color: line.color,
-                    ...(onPrice && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
+                    ...(onPrice && this.displayData()
+                      ? { autoscaleInfoProvider: this.fitOverlay }
+                      : {}),
                     lineWidth: 2,
                     // Policy rates, swaps and roll-ups are step functions: a value holds until the next.
                     lineType: pane.stepped === false ? LineType.Simple : LineType.WithSteps,
@@ -3977,7 +4026,13 @@ export class ChartHostComponent implements OnDestroy {
       const model = scriptRenderModel(result, this.precision());
       const background = this.palette(this.theme.theme() === 'dark').background;
       return model
-        ? styleRenderModel(model, display, result.run?.outputs ?? null, background, this.fadedScripts()?.includes(key))
+        ? styleRenderModel(
+            model,
+            display,
+            result.run?.outputs ?? null,
+            background,
+            this.fadedScripts()?.includes(key),
+          )
         : null;
     },
   );
@@ -4308,7 +4363,8 @@ export class ChartHostComponent implements OnDestroy {
     if (!found?.hit.trades?.length) return;
     const layer = this.readable();
     if (layer) {
-      const time = param.logical == null ? undefined : this.plottedUtc[Math.round(param.logical)]?.time;
+      const time =
+        param.logical == null ? undefined : this.plottedUtc[Math.round(param.logical)]?.time;
       layer.inspectTester(found.key, found.hit.trades, time);
     } else this.scriptTradeClick.emit({ key: found.key, trades: found.hit.trades });
   }
@@ -4711,7 +4767,9 @@ export class ChartHostComponent implements OnDestroy {
               HistogramSeries,
               {
                 color: plot.color,
-                ...(overlay && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
+                ...(overlay && this.displayData()
+                  ? { autoscaleInfoProvider: this.fitOverlay }
+                  : {}),
                 priceFormat: { type: 'price', precision: 5, minMove: 0.00001 },
                 // TradingView's indicator defaults: the last value as a chip on the pane's scale, no price line.
                 lastValueVisible: true,
@@ -4723,7 +4781,9 @@ export class ChartHostComponent implements OnDestroy {
               LineSeries,
               {
                 color: plot.color,
-                ...(overlay && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
+                ...(overlay && this.displayData()
+                  ? { autoscaleInfoProvider: this.fitOverlay }
+                  : {}),
                 // TradingView draws built-in indicator lines 1px unless the study says otherwise.
                 lineWidth: (plot.lineWidth ?? 1) as DeepPartial<1 | 2 | 3 | 4>,
                 priceLineVisible: false,
@@ -4750,7 +4810,9 @@ export class ChartHostComponent implements OnDestroy {
         markers:
           markers && plot.marker
             ? {
-                api: createSeriesMarkers(api, [], { autoScale: !overlay || !this.displayData() || this.displayData()?.fit === 'all' }),
+                api: createSeriesMarkers(api, [], {
+                  autoScale: !overlay || !this.displayData() || this.displayData()?.fit === 'all',
+                }),
                 spec: plot.marker,
                 last: '',
               }

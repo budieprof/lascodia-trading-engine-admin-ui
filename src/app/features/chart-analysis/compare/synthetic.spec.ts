@@ -28,10 +28,22 @@ describe('US04 synthetic symbols', () => {
     const spec = { kind: 'spread' as const, a: 'EURUSD', b: 'GBPUSD', mult: 1.2 };
     expect(syntheticSymbol(spec)).toBe('SPREAD(EURUSD,GBPUSD,1.2)');
     expect(parseSynthetic('spread(eurusd,gbpusd,1.2)')).toEqual(spec);
-    expect(parseSynthetic('RATIO(BTC-USD,ES1!)')).toEqual({ kind: 'ratio', a: 'BTC-USD', b: 'ES1!', mult: 1 });
+    expect(parseSynthetic('RATIO(BTC-USD,ES1!)')).toEqual({
+      kind: 'ratio',
+      a: 'BTC-USD',
+      b: 'ES1!',
+      mult: 1,
+    });
     expect(syntheticSymbol({ kind: 'ratio', a: 'A', b: 'B', mult: 1 })).toBe('RATIO(A,B)');
     expect(syntheticTitle(spec)).toBe('EURUSD − 1.2 × GBPUSD');
-    for (const bad of ['EURUSD', 'RATIO(A,A)', 'RATIO(A,B,2)', 'SPREAD(A,B,0)', 'SPREAD(A,B,x)', 'RATIO(A)'])
+    for (const bad of [
+      'EURUSD',
+      'RATIO(A,A)',
+      'RATIO(A,B,2)',
+      'SPREAD(A,B,0)',
+      'SPREAD(A,B,x)',
+      'RATIO(A)',
+    ])
       expect(parseSynthetic(bad), bad).toBeNull();
   });
 
@@ -80,7 +92,7 @@ describe('US04 synthetic symbols', () => {
     expect(built.dropped).toBe(1);
   });
 
-  it('live: the price from both legs\' latest, seeded from their newest closes', () => {
+  it("live: the price from both legs' latest, seeded from their newest closes", () => {
     const t = new SyntheticTicks();
     t.reset({ kind: 'ratio', a: 'A', b: 'B', mult: 1 }, 2, 1);
     expect(t.isLeg('a')).toBe(true);
@@ -94,15 +106,31 @@ describe('US04 synthetic symbols', () => {
   it('compare panes: legs on the same calendar join exactly as before; on different hours, as of each bar', () => {
     const btc = [flat(0, 100), flat(1, 101), flat(2, 102), flat(3, 103)];
     const aapl = [flat(1, 10), flat(3, 11)];
-    const spec: CompareSeriesSpec = { id: 'r', kind: 'ratio', symbols: ['BTC', 'AAPL'], color: '#000000' };
+    const spec: CompareSeriesSpec = {
+      id: 'r',
+      kind: 'ratio',
+      symbols: ['BTC', 'AAPL'],
+      color: '#000000',
+    };
     const barsOf = (s: string) => (s === 'BTC' ? btc : aapl);
     // FX-style (no calendars / the same one): only shared times.
     expect(compareSeriesPoints(spec, barsOf).map((p) => p.time)).toEqual([T0 + H, T0 + 3 * H]);
     expect(compareSeriesPoints(spec, barsOf, () => 'fx').length).toBe(2);
     const cal = (s: string) => (s === 'BTC' ? '24x7' : 'nyse');
-    expect(compareSeriesPoints(spec, barsOf, cal).map((p) => p.value)).toEqual([101 / 10, 102 / 10, 103 / 11]);
+    expect(compareSeriesPoints(spec, barsOf, cal).map((p) => p.value)).toEqual([
+      101 / 10,
+      102 / 10,
+      103 / 11,
+    ]);
     const [pane] = comparePanes([spec], barsOf, () => 2, cal);
     expect(pane.note).toContain('as of each bar');
-    expect(comparePanes([spec], barsOf, () => 2, () => 'fx')[0].note).toBeNull();
+    expect(
+      comparePanes(
+        [spec],
+        barsOf,
+        () => 2,
+        () => 'fx',
+      )[0].note,
+    ).toBeNull();
   });
 });

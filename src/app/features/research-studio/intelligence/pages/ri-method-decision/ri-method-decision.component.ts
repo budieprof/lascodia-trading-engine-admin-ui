@@ -248,7 +248,12 @@ function altRows(v: unknown): { columns: string[]; rows: AltRow[]; raw: boolean 
           [flush]="x.scores.length > 0"
         >
           @if (x.scores.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Forecast scores table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Forecast scores table"
+            >
               <table class="rk-table" data-testid="ri-mdd-scores">
                 <caption class="sr-only">
                   Each forecast against its outcome and the prequential base rate
@@ -279,7 +284,9 @@ function altRows(v: unknown): { columns: string[]; rows: AltRow[]; raw: boolean 
                       </td>
                       <td class="num">
                         {{ pct(s.baseRate) }}
-                        <span class="cell-sub">n {{ s.baseRateSample }} · {{ s.baseRateStratum }}</span>
+                        <span class="cell-sub"
+                          >n {{ s.baseRateSample }} · {{ s.baseRateStratum }}</span
+                        >
                       </td>
                       <td class="num">{{ num(s.baseRateBrier) }}</td>
                       <td class="num">
@@ -361,9 +368,7 @@ function altRows(v: unknown): { columns: string[]; rows: AltRow[]; raw: boolean 
             @if (alts().rows.length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Alternatives table">
                 <table class="rk-table" data-testid="ri-mdd-alternatives">
-                  <caption class="sr-only">
-                    Ranked alternatives
-                  </caption>
+                  <caption class="sr-only"> Ranked alternatives </caption>
                   <thead>
                     <tr>
                       <th scope="col" class="num">#</th>
@@ -475,8 +480,16 @@ export class RiMethodDecisionPageComponent implements OnInit {
         caption: 'forecast probability',
         testId: 'ri-mdd-forecasts',
       },
-      { label: 'Resolution', value: pct(d.predictedResolutionProbability), caption: 'within the horizon' },
-      { label: 'Durability', value: pct(d.predictedDurabilityProbability), caption: 'of the answer' },
+      {
+        label: 'Resolution',
+        value: pct(d.predictedResolutionProbability),
+        caption: 'within the horizon',
+      },
+      {
+        label: 'Durability',
+        value: pct(d.predictedDurabilityProbability),
+        caption: 'of the answer',
+      },
       {
         label: 'Horizon',
         value: d.horizonDays,
@@ -505,7 +518,10 @@ export class RiMethodDecisionPageComponent implements OnInit {
       {
         label: 'Arm',
         value: d.arm,
-        aside: d.assignmentProbability === null ? undefined : `assignment p ${pct(d.assignmentProbability)}`,
+        aside:
+          d.assignmentProbability === null
+            ? undefined
+            : `assignment p ${pct(d.assignmentProbability)}`,
         empty: 'none (not in a comparison)',
       },
       {
@@ -520,12 +536,13 @@ export class RiMethodDecisionPageComponent implements OnInit {
       {
         label: 'Question',
         value: d.questionType,
-        aside: [
-          d.difficulty !== null ? `difficulty ${d.difficulty}` : '',
-          d.queue ? `queue ${d.queue}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ') || undefined,
+        aside:
+          [
+            d.difficulty !== null ? `difficulty ${d.difficulty}` : '',
+            d.queue ? `queue ${d.queue}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined,
         empty: 'not recorded',
       },
       {
@@ -557,7 +574,10 @@ export class RiMethodDecisionPageComponent implements OnInit {
     if (!x) return [];
     const out: RiHint[] = [];
     if (!x.decision.digestValid)
-      out.push({ tone: 'bad', text: 'The content digest does not verify: the record changed after it was written.' });
+      out.push({
+        tone: 'bad',
+        text: 'The content digest does not verify: the record changed after it was written.',
+      });
     if (this.split().missing.length)
       out.push({
         tone: 'warn',

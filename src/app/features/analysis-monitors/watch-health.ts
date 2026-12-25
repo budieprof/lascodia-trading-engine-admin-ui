@@ -85,9 +85,7 @@ export function watchHealthOf(
 /** The board banner for unhealthy Pine watches, or null when every one is healthy. */
 export function unhealthyBanner(
   counters:
-    | { unhealthyScriptWatches?: number; scriptWatchesOnFallback?: number }
-    | null
-    | undefined,
+    { unhealthyScriptWatches?: number; scriptWatchesOnFallback?: number } | null | undefined,
 ): string | null {
   const n = counters?.unhealthyScriptWatches ?? 0;
   const f = counters?.scriptWatchesOnFallback ?? 0;

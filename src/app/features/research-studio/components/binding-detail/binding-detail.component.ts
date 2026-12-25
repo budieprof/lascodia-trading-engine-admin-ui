@@ -551,13 +551,9 @@ const DECISIONS_PAGE = 50;
                 >
                   <table class="rk-table" [attr.data-testid]="'rs-binding-revisions-' + ph">
                     <caption class="sr-only">
-                      {{
-                        ph
-                      }}
+                      {{ ph }}
                       revisions of binding
-                      {{
-                        b.alias
-                      }}
+                      {{ b.alias }}
                     </caption>
                     <thead>
                       <tr>
@@ -666,9 +662,7 @@ const DECISIONS_PAGE = 50;
                       <table class="rk-table">
                         <caption class="sr-only">
                           Replica reports recorded for
-                          {{
-                            revisionRef(r)
-                          }}
+                          {{ revisionRef(r) }}
                         </caption>
                         <thead>
                           <tr>
@@ -715,9 +709,7 @@ const DECISIONS_PAGE = 50;
                       <table class="rk-table">
                         <caption class="sr-only">
                           Replicas of
-                          {{
-                            revisionRef(r)
-                          }}
+                          {{ revisionRef(r) }}
                         </caption>
                         <thead>
                           <tr>
@@ -776,9 +768,7 @@ const DECISIONS_PAGE = 50;
               <table class="rk-table">
                 <caption class="sr-only">
                   Outputs of binding
-                  {{
-                    b.alias
-                  }}
+                  {{ b.alias }}
                 </caption>
                 <thead>
                   <tr>
@@ -842,9 +832,7 @@ const DECISIONS_PAGE = 50;
               <table class="rk-table" data-testid="rs-replicas">
                 <caption class="sr-only">
                   Replicas of binding
-                  {{
-                    b.alias
-                  }}
+                  {{ b.alias }}
                 </caption>
                 <thead>
                   <tr>
@@ -931,9 +919,7 @@ const DECISIONS_PAGE = 50;
               aria-label="Decision records table (scrolls sideways)"
             >
               <table class="rk-table" data-testid="rs-binding-decisions">
-                <caption class="sr-only">
-                  Decision records with score quality
-                </caption>
+                <caption class="sr-only"> Decision records with score quality </caption>
                 <thead>
                   <tr>
                     <th scope="col">Decision (UTC)</th>

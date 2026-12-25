@@ -172,8 +172,8 @@ const REQUEST_STATUSES = ['Requested', 'Accepted', 'Declined', 'Expired'] as con
         <app-refresh-button [refreshing]="loading()" (refresh)="loadAll(); wave.loadAll()" />
       </ng-container>
       <p rkLede class="lede">
-        Validated candidates are confirmed once on fresh history and handed to the strategy pipeline,
-        whose gates decide. Nothing waits for you; halts are optional.
+        Validated candidates are confirmed once on fresh history and handed to the strategy
+        pipeline, whose gates decide. Nothing waits for you; halts are optional.
       </p>
       <ng-container rkNotice>
         <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="loadAll()" />
@@ -184,7 +184,9 @@ const REQUEST_STATUSES = ['Requested', 'Accepted', 'Declined', 'Expired'] as con
 
         <rk-split-view
           [open]="!!openRequest()"
-          [title]="openRequest() ? 'Confirmation request #' + openRequest()!.id : 'Confirmation request'"
+          [title]="
+            openRequest() ? 'Confirmation request #' + openRequest()!.id : 'Confirmation request'
+          "
           eyebrow="From the research loop"
           testId="ri-deployment-request-detail"
           (closed)="openRequest.set(null)"
@@ -220,13 +222,20 @@ const REQUEST_STATUSES = ['Requested', 'Accepted', 'Declined', 'Expired'] as con
               <rk-state
                 [panel]="requests()"
                 [compact]="true"
-                [title]="requests().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                [title]="
+                  requests().status === 'notFound' ? 'Hidden from you or does not exist' : null
+                "
                 emptyText="No confirmation requests. The loop raises one when a candidate passes development."
                 (retry)="loadRequests()"
               />
             }
             @if (requestRows().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Confirmation requests table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Confirmation requests table"
+              >
                 <table class="rk-table" data-testid="ri-deployment-requests">
                   <caption class="sr-only">
                     Confirmation requests; open one for its frozen candidate
@@ -308,7 +317,11 @@ const REQUEST_STATUSES = ['Requested', 'Accepted', 'Declined', 'Expired'] as con
               </div>
               <div class="block">
                 <h4>Frozen candidate</h4>
-                <app-ri-doc-facts [doc]="r.candidate" [columns]="2" emptyText="No candidate recorded." />
+                <app-ri-doc-facts
+                  [doc]="r.candidate"
+                  [columns]="2"
+                  emptyText="No candidate recorded."
+                />
               </div>
             }
           </div>
@@ -325,7 +338,12 @@ const REQUEST_STATUSES = ['Requested', 'Accepted', 'Declined', 'Expired'] as con
           @if (changes().status === 'loading') {
             <rk-skeleton shape="facts" [count]="3" label="Loading the autonomy history…" />
           } @else {
-            <rk-state [panel]="changes()" [compact]="true" emptyText="No level changes." (retry)="loadChanges()" />
+            <rk-state
+              [panel]="changes()"
+              [compact]="true"
+              emptyText="No level changes."
+              (retry)="loadChanges()"
+            />
           }
           @if (changes().status === 'ready') {
             @if (relevant().length) {
@@ -494,11 +512,19 @@ export class RiDeploymentPageComponent implements OnInit {
         next: (r) =>
           this.keep(
             this.requests,
-            envelopeState(r, 'The confirmation requests could not be read.', (d) => !d.data?.length),
+            envelopeState(
+              r,
+              'The confirmation requests could not be read.',
+              (d) => !d.data?.length,
+            ),
             quiet,
           ),
         error: (e: unknown) =>
-          this.keep(this.requests, failureState(e, 'The confirmation requests could not be read.'), quiet),
+          this.keep(
+            this.requests,
+            failureState(e, 'The confirmation requests could not be read.'),
+            quiet,
+          ),
       });
   }
 
@@ -507,7 +533,11 @@ export class RiDeploymentPageComponent implements OnInit {
     this.governance.autonomyChanges(CHANGES_TAKE).subscribe({
       // An empty history is still a successful read: the page words "nothing reached L4" itself.
       next: (r) =>
-        this.keep(this.changes, envelopeState(r, 'The autonomy history could not be read.', () => false), quiet),
+        this.keep(
+          this.changes,
+          envelopeState(r, 'The autonomy history could not be read.', () => false),
+          quiet,
+        ),
       error: (e: unknown) =>
         this.keep(this.changes, failureState(e, 'The autonomy history could not be read.'), quiet),
     });

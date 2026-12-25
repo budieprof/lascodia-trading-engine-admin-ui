@@ -512,17 +512,15 @@ export class CandleHistoryComponent {
       flex: 1,
       valueFormatter: (p: { value: string }) => this.formatUtcMinute(p.value),
     },
-    ...(['open', 'high', 'low', 'close'] as const).map(
-      (field): ColDef => ({
-        field,
-        headerName: field[0].toUpperCase() + field.slice(1),
-        sortable: false,
-        width: 120,
-        cellClass: 'ag-right-aligned-cell',
-        valueFormatter: (p: { value: number | null; data?: CandleDto }) =>
-          p.value == null ? '—' : this.formatPrice()(p.value, p.data?.symbol ?? null),
-      }),
-    ),
+    ...(['open', 'high', 'low', 'close'] as const).map((field): ColDef => ({
+      field,
+      headerName: field[0].toUpperCase() + field.slice(1),
+      sortable: false,
+      width: 120,
+      cellClass: 'ag-right-aligned-cell',
+      valueFormatter: (p: { value: number | null; data?: CandleDto }) =>
+        p.value == null ? '—' : this.formatPrice()(p.value, p.data?.symbol ?? null),
+    })),
     {
       field: 'volume',
       headerName: 'Volume',

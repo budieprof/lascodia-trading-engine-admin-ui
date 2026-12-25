@@ -258,7 +258,9 @@ const PAGE = 20;
           <p class="foot">
             <a routerLink="../objective">Objective ceiling and rules</a>
             ·
-            <a routerLink="/portfolio-intelligence/authority">Organisation authority (P2 and the ceiling)</a>
+            <a routerLink="/portfolio-intelligence/authority"
+              >Organisation authority (P2 and the ceiling)</a
+            >
             ·
             <a routerLink="../scorecard">This account's scorecard</a>
           </p>
@@ -274,7 +276,12 @@ const PAGE = 20;
             hint="The proposals against the previous policy, each with the engine's bar."
             [flush]="true"
           >
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Scorecard comparisons table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Scorecard comparisons table"
+            >
               <table class="rk-table" data-testid="pi-p3-scorecard">
                 <caption class="sr-only">
                   Proposal against the previous policy, each with its bar
@@ -293,7 +300,9 @@ const PAGE = 20;
                       <th scope="row">{{ c.statement }}</th>
                       <td>
                         {{ c.measured
-                        }}{{ (c.denominator ?? null) !== null ? ' (n = ' + c.denominator + ')' : '' }}
+                        }}{{
+                          (c.denominator ?? null) !== null ? ' (n = ' + c.denominator + ')' : ''
+                        }}
                       </td>
                       <td class="barcell">
                         @for (b of bars(c); track b.name) {
@@ -330,11 +339,14 @@ const PAGE = 20;
             [flush]="others().length > 0"
           >
             @if (others().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Prerequisites table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Prerequisites table"
+              >
                 <table class="rk-table" data-testid="pi-p3-prereq">
-                  <caption class="sr-only">
-                    Prerequisites and ceilings for P3
-                  </caption>
+                  <caption class="sr-only"> Prerequisites and ceilings for P3 </caption>
                   <thead>
                     <tr>
                       <th scope="col">Criterion</th>
@@ -415,7 +427,9 @@ const PAGE = 20;
                   <th scope="col" class="num">Shadow days</th>
                   <th scope="col" class="num">Episodes</th>
                   <th scope="col" class="num">Scored</th>
-                  <th scope="col" class="num">Σ effect{{ currency() ? ' (' + currency() + ')' : '' }}</th>
+                  <th scope="col" class="num"
+                    >Σ effect{{ currency() ? ' (' + currency() + ')' : '' }}</th
+                  >
                   <th scope="col">Demotion reasons</th>
                 </tr>
               </thead>
@@ -455,7 +469,9 @@ const PAGE = 20;
               >
                 Previous
               </button>
-              <span class="small">Page {{ page() }} of {{ pages() }} · {{ historyTotal() }} evaluations</span>
+              <span class="small"
+                >Page {{ page() }} of {{ pages() }} · {{ historyTotal() }} evaluations</span
+              >
               <button
                 type="button"
                 class="btn btn-sm"
@@ -537,10 +553,15 @@ export class PiAccountAuthorityPageComponent implements OnInit {
         label: 'Σ realised effect',
         value: c.incrementalNet === null ? null : amount(c.incrementalNet, null),
         unit: this.currency() ?? 'account currency',
-        caption:
-          c.incrementalNet === null ? 'not recorded yet' : 'against the incumbent, realised',
+        caption: c.incrementalNet === null ? 'not recorded yet' : 'against the incumbent, realised',
         deltaTone:
-          c.incrementalNet === null ? 'neutral' : c.incrementalNet > 0 ? 'good' : c.incrementalNet < 0 ? 'bad' : 'neutral',
+          c.incrementalNet === null
+            ? 'neutral'
+            : c.incrementalNet > 0
+              ? 'good'
+              : c.incrementalNet < 0
+                ? 'bad'
+                : 'neutral',
         testId: 'pi-p3-effect',
       },
       {

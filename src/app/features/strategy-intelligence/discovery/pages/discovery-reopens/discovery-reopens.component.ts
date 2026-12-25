@@ -39,7 +39,9 @@ const RI = '/research-studio/intelligence';
       title="Corrections that reached an ended investigation"
       [count]="total()"
       countNoun="reopen decisions"
-      [hint]="asOfLine() + ' · a material correction reopens the investigation once, as a new Revisit.'"
+      [hint]="
+        asOfLine() + ' · a material correction reopens the investigation once, as a new Revisit.'
+      "
       [flush]="true"
       testId="dq-ro"
     >
@@ -83,9 +85,7 @@ const RI = '/research-studio/intelligence';
       @if (rows().length) {
         <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Reopen decisions table">
           <table class="rk-table" data-testid="dq-ro-table">
-            <caption class="sr-only">
-              Reopen decisions, newest first
-            </caption>
+            <caption class="sr-only"> Reopen decisions, newest first </caption>
             <thead>
               <tr>
                 <th scope="col">Prior investigation</th>
@@ -109,17 +109,25 @@ const RI = '/research-studio/intelligence';
                       >#{{ r.priorInvestigationId }}</a
                     >
                   </td>
-                  <td><code>{{ r.correctionKey }}</code></td>
+                  <td
+                    ><code>{{ r.correctionKey }}</code></td
+                  >
                   <td>
                     @if (r.findingId) {
-                      <a [routerLink]="[ri + '/findings', r.findingId]">finding #{{ r.findingId }}</a>
+                      <a [routerLink]="[ri + '/findings', r.findingId]"
+                        >finding #{{ r.findingId }}</a
+                      >
                     } @else {
                       <span class="muted">none</span>
                     }
                   </td>
                   <td>
                     @if (r.dependencyFlagId) {
-                      <a [routerLink]="ri + '/dependencies'" [attr.title]="'Dependency flag ' + r.dependencyFlagId + ' on RI Dependencies'"
+                      <a
+                        [routerLink]="ri + '/dependencies'"
+                        [attr.title]="
+                          'Dependency flag ' + r.dependencyFlagId + ' on RI Dependencies'
+                        "
                         >flag #{{ r.dependencyFlagId }}</a
                       >
                     } @else {

@@ -96,7 +96,9 @@ describe('TickReplay (UF07): no depth history', () => {
   it('a source that kept quotes but no book says so instead of showing an empty book as real', async () => {
     const tr = new TickReplay({
       history: async (r) => ({
-        sources: [{ sourceId: 'crypto-coinbase', ticks: { t: [r.from + 10], b: [75_000], a: [75_000.5] } }],
+        sources: [
+          { sourceId: 'crypto-coinbase', ticks: { t: [r.from + 10], b: [75_000], a: [75_000.5] } },
+        ],
         truncated: false,
         message: null,
       }),
@@ -110,7 +112,9 @@ describe('TickReplay (UF07): no depth history', () => {
     });
     await tr.start(T0);
     await Promise.resolve();
-    expect(tr.note()).toBe('No depth history for BTC-USD from crypto-coinbase here: quotes only — the book stays empty.');
+    expect(tr.note()).toBe(
+      'No depth history for BTC-USD from crypto-coinbase here: quotes only — the book stays empty.',
+    );
   });
 });
 

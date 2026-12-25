@@ -16,7 +16,10 @@ import { parseSynthetic, syntheticSymbol } from '../compare/synthetic';
  *
  * `assetClass`, when the catalogue knows it, keeps a non-future that happens to look like a contract code its own.
  */
-export function instrumentKey(symbol: string | null | undefined, assetClass?: InstrumentAssetClass | null): string {
+export function instrumentKey(
+  symbol: string | null | undefined,
+  assetClass?: InstrumentAssetClass | null,
+): string {
   const s = (symbol ?? '').trim().toUpperCase();
   if (!s) return s;
   const synthetic = parseSynthetic(s);

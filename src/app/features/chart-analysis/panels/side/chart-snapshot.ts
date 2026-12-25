@@ -12,7 +12,11 @@ export interface Box {
 }
 
 /** Where each canvas lands on the output, in output pixels: its offset in the chart box × the scale. Pure. */
-export function placeCanvases(container: Box, canvases: readonly Box[], scale: number): {
+export function placeCanvases(
+  container: Box,
+  canvases: readonly Box[],
+  scale: number,
+): {
   width: number;
   height: number;
   items: Box[];
@@ -33,7 +37,11 @@ export function placeCanvases(container: Box, canvases: readonly Box[], scale: n
 }
 
 /** The scale that keeps the picture at most `maxWidth` pixels wide (never upscaled). Pure. */
-export function scaleFor(containerWidth: number, devicePixelRatio: number, maxWidth = 1600): number {
+export function scaleFor(
+  containerWidth: number,
+  devicePixelRatio: number,
+  maxWidth = 1600,
+): number {
   const native = Math.max(1, devicePixelRatio || 1);
   return containerWidth * native > maxWidth ? maxWidth / containerWidth : native;
 }
@@ -55,7 +63,11 @@ export function captureChart(area: HTMLElement | null): string | null {
 
   for (const shrink of [1, 0.6]) {
     const scale = scaleFor(box.width, window.devicePixelRatio) * shrink;
-    const plan = placeCanvases(box, canvases.map((c) => c.getBoundingClientRect()), scale);
+    const plan = placeCanvases(
+      box,
+      canvases.map((c) => c.getBoundingClientRect()),
+      scale,
+    );
     const out = document.createElement('canvas');
     out.width = plan.width;
     out.height = plan.height;

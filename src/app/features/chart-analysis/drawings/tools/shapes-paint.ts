@@ -28,7 +28,12 @@ export function fillAndStroke(ctx: CanvasRenderingContext2D, fill: string | null
 }
 
 /** TradingView line-end arrow: an open chevron at `tip`, pointing away from `from`. */
-export function lineEndArrow(ctx: CanvasRenderingContext2D, from: Pt, tip: Pt, width: number): void {
+export function lineEndArrow(
+  ctx: CanvasRenderingContext2D,
+  from: Pt,
+  tip: Pt,
+  width: number,
+): void {
   const ang = Math.atan2(tip.y - from.y, tip.x - from.x);
   if (!Number.isFinite(ang) || (from.x === tip.x && from.y === tip.y)) return;
   const size = Math.max(8, width * 4);
@@ -55,7 +60,8 @@ export function strokeEnds(ctx: CanvasRenderingContext2D, pts: Pt[], d: Drawing,
     return pts[from + step];
   };
   if (o['leftEnd'] === 'Arrow') lineEndArrow(ctx, back(0, 1), pts[0], d.style.width);
-  if (o['rightEnd'] === 'Arrow') lineEndArrow(ctx, back(pts.length - 1, -1), pts[pts.length - 1], d.style.width);
+  if (o['rightEnd'] === 'Arrow')
+    lineEndArrow(ctx, back(pts.length - 1, -1), pts[pts.length - 1], d.style.width);
 }
 
 export function fontOf(d: Drawing, size = d.style.fontSize): string {
@@ -78,12 +84,17 @@ export function boxText(
   ctx.fillStyle = d.style.textColor ?? d.style.color;
   const pad = 4;
   ctx.textAlign = horz === 'left' ? 'left' : horz === 'right' ? 'right' : 'center';
-  const x = horz === 'left' ? box.x + pad : horz === 'right' ? box.x + box.w - pad : box.x + box.w / 2;
+  const x =
+    horz === 'left' ? box.x + pad : horz === 'right' ? box.x + box.w - pad : box.x + box.w / 2;
   const lines = text.split('\n');
   const lh = d.style.fontSize * 1.25;
   const total = lh * lines.length;
   const top =
-    vert === 'top' ? box.y + pad : vert === 'bottom' ? box.y + box.h - pad - total : box.y + box.h / 2 - total / 2;
+    vert === 'top'
+      ? box.y + pad
+      : vert === 'bottom'
+        ? box.y + box.h - pad - total
+        : box.y + box.h / 2 - total / 2;
   ctx.textBaseline = 'top';
   lines.forEach((l, i) => ctx.fillText(l, x, top + i * lh));
   ctx.restore();
@@ -93,7 +104,12 @@ export function boxText(
 
 export const END_CHOICES = ['Normal', 'Arrow'] as const;
 
-export const fillOption = (on = true): ToolOption => ({ key: 'fillBackground', label: 'Background', type: 'bool', default: on });
+export const fillOption = (on = true): ToolOption => ({
+  key: 'fillBackground',
+  label: 'Background',
+  type: 'bool',
+  default: on,
+});
 export const FILL_OPTION: ToolOption = fillOption(true);
 
 export const ENDS_OPTIONS = (left: 'Normal' | 'Arrow', right: 'Normal' | 'Arrow'): ToolOption[] => [
@@ -107,6 +123,20 @@ export const EXTEND_OPTIONS: ToolOption[] = [
 ];
 
 export const TEXT_ALIGN_OPTIONS: ToolOption[] = [
-  { key: 'horzLabelsAlign', label: 'Text alignment', type: 'select', default: 'center', choices: ['left', 'center', 'right'], tab: 'text' },
-  { key: 'vertLabelsAlign', label: 'Text position', type: 'select', default: 'middle', choices: ['top', 'middle', 'bottom'], tab: 'text' },
+  {
+    key: 'horzLabelsAlign',
+    label: 'Text alignment',
+    type: 'select',
+    default: 'center',
+    choices: ['left', 'center', 'right'],
+    tab: 'text',
+  },
+  {
+    key: 'vertLabelsAlign',
+    label: 'Text position',
+    type: 'select',
+    default: 'middle',
+    choices: ['top', 'middle', 'bottom'],
+    tab: 'text',
+  },
 ];

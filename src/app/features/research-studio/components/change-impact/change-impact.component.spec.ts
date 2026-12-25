@@ -97,23 +97,21 @@ describe('ChangeImpactComponent (roadmap S1: what this change affects)', () => {
     c.from = 103;
     c.to = 104;
     c.load();
-    http
-      .expectOne(`${BASE}/studies/7/impact?fromRevisionId=103&toRevisionId=104`)
-      .flush(
-        ok(
-          s1Impact({
-            to: {
-              kind: 'revision',
-              revisionId: 104,
-              revisionNumber: 4,
-              draftVersion: null,
-              contentHash: 'h4',
-              valid: true,
-              problems: [],
-            },
-          }),
-        ),
-      );
+    http.expectOne(`${BASE}/studies/7/impact?fromRevisionId=103&toRevisionId=104`).flush(
+      ok(
+        s1Impact({
+          to: {
+            kind: 'revision',
+            revisionId: 104,
+            revisionNumber: 4,
+            draftVersion: null,
+            contentHash: 'h4',
+            valid: true,
+            problems: [],
+          },
+        }),
+      ),
+    );
     await render();
     expect(q('rs-impact-summary')!.textContent).toContain('revision 3 → revision 4');
     c.to = 103;

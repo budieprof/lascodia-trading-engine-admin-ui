@@ -19,7 +19,11 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         gap: 2px;
         padding: 8px 12px;
         border-left: 3px solid var(--rk-tone-info, var(--accent));
-        background: color-mix(in srgb, var(--rk-tone-info, #257de0) 6%, var(--rk-surface-sunken, transparent));
+        background: color-mix(
+          in srgb,
+          var(--rk-tone-info, #257de0) 6%,
+          var(--rk-surface-sunken, transparent)
+        );
         border-radius: 6px;
         font-size: 12.5px;
         color: var(--text-secondary);

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CurrencyPairDto } from '@core/api/api.types';
-import { instrumentFromCurrencyPair, setInstrumentCatalogue } from '@core/instruments/instrument-math';
+import {
+  instrumentFromCurrencyPair,
+  setInstrumentCatalogue,
+} from '@core/instruments/instrument-math';
 import type { InstrumentDto } from '@core/instruments/instrument.types';
 
 import {
@@ -79,7 +82,12 @@ function pairs(): InstrumentDto[] {
 function engineRows(): InstrumentDto[] {
   return pairs().map((p) => ({
     ...p,
-    assetClass: p.symbol === 'US500' || p.symbol === 'NAS100' || p.symbol === 'DE40' ? 'Index' : p.symbol === 'XAUUSD' ? 'Commodity' : 'Fx',
+    assetClass:
+      p.symbol === 'US500' || p.symbol === 'NAS100' || p.symbol === 'DE40'
+        ? 'Index'
+        : p.symbol === 'XAUUSD'
+          ? 'Commodity'
+          : 'Fx',
     exchange: 'OTC',
     future: null,
     crypto: null,
@@ -104,7 +112,14 @@ const ES: InstrumentDto = {
   displayDistance: 'Ticks',
   tradingCalendarCode: 'cme-globex',
   status: 'Active',
-  future: { root: 'ES', contractCode: 'ESZ6', expiry: null, lastTradeDate: null, isFront: true, continuousSymbol: 'ES1!' },
+  future: {
+    root: 'ES',
+    contractCode: 'ESZ6',
+    expiry: null,
+    lastTradeDate: null,
+    isFront: true,
+    continuousSymbol: 'ES1!',
+  },
 };
 
 afterEach(() => setInstrumentCatalogue([]));
@@ -125,13 +140,28 @@ describe('FX golden: every live MT5 symbol keeps today’s ticket and ladder', (
   });
 
   it('no catalogue (engine unreachable): nothing is exchange-traded', () => {
-    for (const s of ['EURUSD', 'ESZ6', 'BTC-USDT-PERP', 'AAPL']) expect(venueInstrumentFor(s)).toBeNull();
+    for (const s of ['EURUSD', 'ESZ6', 'BTC-USDT-PERP', 'AAPL'])
+      expect(venueInstrumentFor(s)).toBeNull();
   });
 
   it('an asset class alone is not enough: the exchange detail must be there', () => {
     expect(isExchangeTraded({ ...ES, future: null })).toBe(false);
-    expect(isExchangeTraded({ ...ES, assetClass: 'Crypto', future: null, crypto: { kind: 'Perpetual', settleAsset: 'USDT', fundingIntervalHours: 8 } })).toBe(true);
-    expect(isExchangeTraded({ ...ES, assetClass: 'Equity', future: null, equity: { primaryExchange: 'XNAS', shortable: true } })).toBe(true);
+    expect(
+      isExchangeTraded({
+        ...ES,
+        assetClass: 'Crypto',
+        future: null,
+        crypto: { kind: 'Perpetual', settleAsset: 'USDT', fundingIntervalHours: 8 },
+      }),
+    ).toBe(true);
+    expect(
+      isExchangeTraded({
+        ...ES,
+        assetClass: 'Equity',
+        future: null,
+        equity: { primaryExchange: 'XNAS', shortable: true },
+      }),
+    ).toBe(true);
     expect(isExchangeTraded({ ...ES, assetClass: 'Index' })).toBe(false);
   });
 });
@@ -153,11 +183,23 @@ describe('enum names and words', () => {
 
 describe('credentials', () => {
   it('names the fields each adapter reads and never sends a missing required one', () => {
-    expect(credentialFieldsFor('okx-swap').map((f) => f.name)).toEqual(['apiKey', 'apiSecret', 'passphrase']);
-    expect(credentialFieldsFor('tradovate').map((f) => f.name)).toEqual(['apiKey', 'password', 'cid', 'apiSecret']);
+    expect(credentialFieldsFor('okx-swap').map((f) => f.name)).toEqual([
+      'apiKey',
+      'apiSecret',
+      'passphrase',
+    ]);
+    expect(credentialFieldsFor('tradovate').map((f) => f.name)).toEqual([
+      'apiKey',
+      'password',
+      'cid',
+      'apiSecret',
+    ]);
     expect(credentialFieldsFor('tradier')).toEqual([{ name: 'apiKey', label: 'Access token' }]);
     const binance = credentialFieldsFor('binance-usdm');
-    expect(credentialBody(binance, { apiKey: ' k ', apiSecret: 's', privateKeyPem: '' })).toEqual({ apiKey: 'k', apiSecret: 's' });
+    expect(credentialBody(binance, { apiKey: ' k ', apiSecret: 's', privateKeyPem: '' })).toEqual({
+      apiKey: 'k',
+      apiSecret: 's',
+    });
     expect(credentialBody(binance, { apiKey: 'k', apiSecret: ' ' })).toBeNull();
   });
 });
@@ -166,31 +208,72 @@ describe('fee schedules', () => {
   it('mirrors the engine’s rules', () => {
     const f = { ...emptyFee('Future'), code: 'cme:ES', venue: 'cme', commissionPerContract: 0.85 };
     expect(feeProblems(f)).toEqual([]);
-    expect(feeProblems({ ...f, commissionPerContract: null })).toContain('Give at least one fee of the asset class.');
-    expect(feeProblems({ ...emptyFee('Crypto'), code: 'b', venue: 'binance', takerFeeBps: 2000 }).length).toBeGreaterThan(0);
-    expect(feeProblems({ ...emptyFee('Crypto'), code: 'b', venue: 'binance', makerFeeBps: -1, takerFeeBps: 4 })).toEqual([]);
-    expect(feeProblems({ ...f, effectiveToUtc: f.effectiveFromUtc })).toContain('The end must be after the start.');
+    expect(feeProblems({ ...f, commissionPerContract: null })).toContain(
+      'Give at least one fee of the asset class.',
+    );
+    expect(
+      feeProblems({ ...emptyFee('Crypto'), code: 'b', venue: 'binance', takerFeeBps: 2000 }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      feeProblems({
+        ...emptyFee('Crypto'),
+        code: 'b',
+        venue: 'binance',
+        makerFeeBps: -1,
+        takerFeeBps: 4,
+      }),
+    ).toEqual([]);
+    expect(feeProblems({ ...f, effectiveToUtc: f.effectiveFromUtc })).toContain(
+      'The end must be after the start.',
+    );
   });
 
   it('sends only the class’s own amounts', () => {
-    const body = feeBody({ ...emptyFee('Future'), code: ' cme:ES ', venue: 'CME', currency: 'usd', commissionPerContract: 1, takerFeeBps: 5 });
+    const body = feeBody({
+      ...emptyFee('Future'),
+      code: ' cme:ES ',
+      venue: 'CME',
+      currency: 'usd',
+      commissionPerContract: 1,
+      takerFeeBps: 5,
+    });
     expect(body.takerFeeBps).toBeNull();
     expect(body.commissionPerContract).toBe(1);
     expect(body.venue).toBe('cme');
     expect(body.currency).toBe('USD');
-    expect(feeSummary({ ...body, exchangeFeePerContract: 1.38 })).toBe('2.38 USD per contract per side');
+    expect(feeSummary({ ...body, exchangeFeePerContract: 1.38 })).toBe(
+      '2.38 USD per contract per side',
+    );
   });
 });
 
 describe('margin requirements', () => {
   it('refuses rows the models cannot use', () => {
-    const fut = { ...emptyMargin('FuturesContract'), symbol: 'ES', source: 'cme', initialMargin: 15000, maintenanceMargin: 13600 };
+    const fut = {
+      ...emptyMargin('FuturesContract'),
+      symbol: 'ES',
+      source: 'cme',
+      initialMargin: 15000,
+      maintenanceMargin: 13600,
+    };
     expect(marginProblems(fut)).toEqual([]);
-    expect(marginProblems({ ...fut, maintenanceMargin: 16000 })).toContain('Maintenance margin cannot exceed the initial margin.');
-    const tier = { ...emptyMargin('CryptoLeverageTier'), symbol: 'BTC-USDT-PERP', source: 'binance', maxLeverage: 125, maintenanceMarginRate: 0.004 };
+    expect(marginProblems({ ...fut, maintenanceMargin: 16000 })).toContain(
+      'Maintenance margin cannot exceed the initial margin.',
+    );
+    const tier = {
+      ...emptyMargin('CryptoLeverageTier'),
+      symbol: 'BTC-USDT-PERP',
+      source: 'binance',
+      maxLeverage: 125,
+      maintenanceMarginRate: 0.004,
+    };
     expect(marginProblems(tier)).toEqual([]);
-    expect(marginProblems({ ...tier, maintenanceMarginRate: 0.01 }).join(' ')).toMatch(/liquidated/);
-    expect(marginProblems({ ...emptyMargin('Equity'), symbol: 'AAPL', source: 'house' })).toContain('Give an initial or a maintenance rate.');
+    expect(marginProblems({ ...tier, maintenanceMarginRate: 0.01 }).join(' ')).toMatch(
+      /liquidated/,
+    );
+    expect(marginProblems({ ...emptyMargin('Equity'), symbol: 'AAPL', source: 'house' })).toContain(
+      'Give an initial or a maintenance rate.',
+    );
     expect(marginBody({ ...tier, initialMargin: 5 }).initialMargin).toBeNull();
   });
 });
@@ -198,8 +281,39 @@ describe('margin requirements', () => {
 describe('drift', () => {
   it('summarises accounts and differences', () => {
     const s = driftSummary([
-      { adapterKind: 'binance-usdm', executionAccountId: 1, tradingAccountId: null, atUtc: '', enginePositions: 1, venuePositions: 0, engineOrders: 0, venueOrders: 0, drift: [{ kind: 0, symbol: 'BTC-USDT-PERP', venueId: null, engineId: 5, engineQuantity: 1, venueQuantity: null }], skipped: null },
-      { adapterKind: 'mt5-ea', executionAccountId: null, tradingAccountId: 17, atUtc: '', enginePositions: 0, venuePositions: 0, engineOrders: 0, venueOrders: 0, drift: [], skipped: 'no snapshot' },
+      {
+        adapterKind: 'binance-usdm',
+        executionAccountId: 1,
+        tradingAccountId: null,
+        atUtc: '',
+        enginePositions: 1,
+        venuePositions: 0,
+        engineOrders: 0,
+        venueOrders: 0,
+        drift: [
+          {
+            kind: 0,
+            symbol: 'BTC-USDT-PERP',
+            venueId: null,
+            engineId: 5,
+            engineQuantity: 1,
+            venueQuantity: null,
+          },
+        ],
+        skipped: null,
+      },
+      {
+        adapterKind: 'mt5-ea',
+        executionAccountId: null,
+        tradingAccountId: 17,
+        atUtc: '',
+        enginePositions: 0,
+        venuePositions: 0,
+        engineOrders: 0,
+        venueOrders: 0,
+        drift: [],
+        skipped: 'no snapshot',
+      },
     ]);
     expect(s).toEqual({ accounts: 2, withDrift: 1, drifts: 1, skipped: 1 });
   });
@@ -223,7 +337,9 @@ describe('margin CSV import', () => {
 
   it('reads the result a refused file carries, and nothing else', () => {
     const bad = { ...ok, errors: ['line 3: Symbol is required.'] };
-    expect(marginImportFromError({ status: 400, error: { data: bad, responseCode: '-11' } })).toEqual(bad);
+    expect(
+      marginImportFromError({ status: 400, error: { data: bad, responseCode: '-11' } }),
+    ).toEqual(bad);
     expect(marginImportFromError({ response: { data: bad } })).toEqual(bad);
     expect(marginImportFromError({ response: { data: null } })).toBeNull();
     expect(marginImportFromError(new Error('network'))).toBeNull();

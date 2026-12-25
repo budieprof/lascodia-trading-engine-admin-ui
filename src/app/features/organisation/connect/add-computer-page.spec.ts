@@ -25,9 +25,30 @@ const setup: SupervisorSetup = {
   windowsCommandTemplate: `& ([scriptblock]::Create((irm ${base}/onboarding/supervisor/install.ps1))) {token}`,
   webRequestAllowUrl: 'https://app.example.com',
   platforms: [
-    { platform: 'macos-arm64', label: 'macOS (Apple silicon)', available: true, version: '0.4.0', sizeBytes: 1, publishedAtUtc: null },
-    { platform: 'macos-x86_64', label: 'macOS (Intel)', available: true, version: '0.4.0', sizeBytes: 1, publishedAtUtc: null },
-    { platform: 'windows-x64', label: 'Windows', available: false, version: null, sizeBytes: null, publishedAtUtc: null },
+    {
+      platform: 'macos-arm64',
+      label: 'macOS (Apple silicon)',
+      available: true,
+      version: '0.4.0',
+      sizeBytes: 1,
+      publishedAtUtc: null,
+    },
+    {
+      platform: 'macos-x86_64',
+      label: 'macOS (Intel)',
+      available: true,
+      version: '0.4.0',
+      sizeBytes: 1,
+      publishedAtUtc: null,
+    },
+    {
+      platform: 'windows-x64',
+      label: 'Windows',
+      available: false,
+      version: null,
+      sizeBytes: null,
+      publishedAtUtc: null,
+    },
   ],
   autoUpdate: true,
   enrollmentTokenHours: 24,
@@ -77,7 +98,10 @@ describe('AddComputerPageComponent', () => {
         { provide: OrganisationApiService, useValue: api },
         { provide: NotificationService, useValue: { error: vi.fn(), success: vi.fn() } },
         { provide: AuthService, useValue: { hasPermission: () => true } },
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
       ],
     });
   });
@@ -95,7 +119,9 @@ describe('AddComputerPageComponent', () => {
     p.label.set('  Office Mac ');
     p.create();
     expect(api.createEnrollmentToken).toHaveBeenCalledWith({ kind: 'Daemon', label: 'Office Mac' });
-    expect(p.command()).toBe(`curl -fsSL ${base}/onboarding/supervisor/install.sh | sh -s -- lsc_enr_abcd1234_SECRET`);
+    expect(p.command()).toBe(
+      `curl -fsSL ${base}/onboarding/supervisor/install.sh | sh -s -- lsc_enr_abcd1234_SECRET`,
+    );
     expect(api.enrollmentProgress).toHaveBeenCalledWith(77);
     expect(p.headline().text).toContain('Waiting for your computer');
     expect(p.expiry().expired).toBe(false);
@@ -114,7 +140,9 @@ describe('AddComputerPageComponent', () => {
   });
 
   it('follows a line made earlier from ?token=', () => {
-    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap({ token: '77' }) } } });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ token: '77' }) } },
+    });
     const p = page();
     expect(p.tokenId()).toBe(77);
     expect(api.enrollmentProgress).toHaveBeenCalledWith(77);
@@ -123,7 +151,14 @@ describe('AddComputerPageComponent', () => {
   it('offers the double-click installer on a Mac once it is published, named after the install code', async () => {
     const withPkg: SupervisorSetup = {
       ...setup,
-      macInstaller: { platform: 'macos-pkg', label: 'macOS installer (double-click)', available: true, version: '1.0.0', sizeBytes: 12_000, publishedAtUtc: null },
+      macInstaller: {
+        platform: 'macos-pkg',
+        label: 'macOS installer (double-click)',
+        available: true,
+        version: '1.0.0',
+        sizeBytes: 12_000,
+        publishedAtUtc: null,
+      },
       macInstallerFileNameTemplate: 'Lascodia Setup {token}.pkg',
     };
     api.supervisorSetup.mockReturnValue(of(withPkg));
@@ -146,7 +181,14 @@ describe('AddComputerPageComponent', () => {
   it('offers the double-click installer on Windows once it is published, as an .exe named after the code', async () => {
     const withExe: SupervisorSetup = {
       ...setup,
-      windowsInstaller: { platform: 'windows-exe', label: 'Windows installer (double-click)', available: true, version: '1.0.0', sizeBytes: 90_000, publishedAtUtc: null },
+      windowsInstaller: {
+        platform: 'windows-exe',
+        label: 'Windows installer (double-click)',
+        available: true,
+        version: '1.0.0',
+        sizeBytes: 90_000,
+        publishedAtUtc: null,
+      },
       windowsInstallerFileNameTemplate: 'Lascodia Setup {token}.exe',
     };
     api.supervisorSetup.mockReturnValue(of(withExe));
@@ -154,7 +196,7 @@ describe('AddComputerPageComponent', () => {
     save.mockClear();
     const p = page();
     p.os.set('macos');
-    expect(p.pkgOffered()).toBe(false);   // only the Windows one is published
+    expect(p.pkgOffered()).toBe(false); // only the Windows one is published
     p.os.set('windows');
     expect(p.pkgOffered()).toBe(true);
     p.label.set('Office PC');

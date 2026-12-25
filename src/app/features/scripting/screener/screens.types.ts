@@ -42,16 +42,7 @@ export interface ScreenerResultRow extends ScreenerRow {
 }
 
 export type ScreenFilterOp =
-  | 'gt'
-  | 'gte'
-  | 'lt'
-  | 'lte'
-  | 'eq'
-  | 'ne'
-  | 'between'
-  | 'outside'
-  | 'isna'
-  | 'notna';
+  'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'ne' | 'between' | 'outside' | 'isna' | 'notna';
 
 /** A condition a symbol must meet to match (a plot title, `metric:{key}`, `alerts` or `alert:{title}`). */
 export interface ScreenFilter {

@@ -69,15 +69,29 @@ describe('monitor-format', () => {
   it('life progress stops where a finished watch ended', () => {
     const now = Date.parse('2026-11-12T12:00:00Z');
     expect(lifeProgress(mon(), now)).toBeCloseTo(0.5, 5);
-    expect(lifeProgress(mon({ status: 'Triggered', lastCheckedAtUtc: '2026-11-12T06:00:00' }), now)).toBeCloseTo(0.25, 5);
+    expect(
+      lifeProgress(mon({ status: 'Triggered', lastCheckedAtUtc: '2026-11-12T06:00:00' }), now),
+    ).toBeCloseTo(0.25, 5);
   });
 
   it('flags what needs a look and nothing else', () => {
     expect(attentionReasons(mon())).toEqual([]);
     expect(attentionReasons(mon({ secondsSinceLastCheck: 600 }))).toContain('overdue for a check');
-    expect(attentionReasons(mon({ awaitingAckSinceUtc: '2026-11-12T00:00:00' }))).toContain('needs acknowledgement');
-    expect(attentionReasons(mon({ maxActionTier: 2, dryRunActions: false }))).toContain('acts on live trading');
+    expect(attentionReasons(mon({ awaitingAckSinceUtc: '2026-11-12T00:00:00' }))).toContain(
+      'needs acknowledgement',
+    );
+    expect(attentionReasons(mon({ maxActionTier: 2, dryRunActions: false }))).toContain(
+      'acts on live trading',
+    );
     // An LLM-judged watch throttled to 10 minutes is not overdue at 15.
-    expect(attentionReasons(mon({ evaluationMode: 'LlmAssisted', minEvalIntervalSeconds: 600, secondsSinceLastCheck: 900 }))).toEqual([]);
+    expect(
+      attentionReasons(
+        mon({
+          evaluationMode: 'LlmAssisted',
+          minEvalIntervalSeconds: 600,
+          secondsSinceLastCheck: 900,
+        }),
+      ),
+    ).toEqual([]);
   });
 });

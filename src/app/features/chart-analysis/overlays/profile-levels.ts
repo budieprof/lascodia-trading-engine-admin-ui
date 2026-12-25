@@ -115,7 +115,10 @@ export interface ProfileExtrasSettings {
   developing: boolean;
 }
 
-export const DEFAULT_PROFILE_EXTRAS: ProfileExtrasSettings = { nakedPocs: false, developing: false };
+export const DEFAULT_PROFILE_EXTRAS: ProfileExtrasSettings = {
+  nakedPocs: false,
+  developing: false,
+};
 
 /** What the overlay draws besides the profiles themselves. */
 export interface ProfileExtras {
@@ -141,7 +144,9 @@ export function profileExtras(
   let naked: OverlayNakedPoc[] = [];
   if (settings.nakedPocs && !notice) {
     const source =
-      mode === 'sessions' || mode === 'session' ? periods : periodProfiles(bars, 'session', { dayOf });
+      mode === 'sessions' || mode === 'session'
+        ? periods
+        : periodProfiles(bars, 'session', { dayOf });
     naked = nakedPocLevels(bars, source);
   }
   const developing =

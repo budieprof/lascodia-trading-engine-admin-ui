@@ -103,9 +103,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         <div class="tbl-wrap" tabindex="0" role="region" aria-label="Mined features table">
           <table class="tbl">
             <caption>
-              {{
-                list.length
-              }}
+              {{ list.length }}
               feature(s)
             </caption>
             <thead>

@@ -137,7 +137,9 @@ export class RiMethodApiService {
     return this.api.get(`${ML}/protocol`, SILENT);
   }
 
-  boundaryChecks(q: BoundaryCheckQuery = {}): Observable<ResponseData<RiPage<BoundaryCheck, BoundaryCheckTotals>>> {
+  boundaryChecks(
+    q: BoundaryCheckQuery = {},
+  ): Observable<ResponseData<RiPage<BoundaryCheck, BoundaryCheckTotals>>> {
     return this.api.get(
       `${RI_BASE}/boundary-checks/list${riQuery({
         boundary: q.boundary,

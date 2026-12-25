@@ -192,7 +192,11 @@ const PUBLISHED_PAGE = 20;
           <rk-chip
             [tone]="pol.defaultIncumbent ? 'neutral' : 'info'"
             [label]="'Active policy: ' + pol.activePolicyKey"
-            [hint]="pol.defaultIncumbent ? 'The engine’s own ranking — no challenger adopted' : 'An adopted challenger'"
+            [hint]="
+              pol.defaultIncumbent
+                ? 'The engine’s own ranking — no challenger adopted'
+                : 'An adopted challenger'
+            "
           />
         }
         @if (openComparison(); as c) {
@@ -288,11 +292,14 @@ const PUBLISHED_PAGE = 20;
           />
         }
         @if (comparisons().data?.data?.length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Director comparisons table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Director comparisons table"
+          >
             <table class="rk-table">
-              <caption class="sr-only">
-                Director comparisons, newest first
-              </caption>
+              <caption class="sr-only"> Director comparisons, newest first </caption>
               <thead>
                 <tr>
                   <th scope="col">Comparison</th>
@@ -359,11 +366,14 @@ const PUBLISHED_PAGE = 20;
             }}
           </p>
           @if (pol.versions.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Director policy versions table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Director policy versions table"
+            >
               <table class="rk-table" data-testid="ri-ml-versions">
-                <caption class="sr-only">
-                  Every Director policy version, nothing deleted
-                </caption>
+                <caption class="sr-only"> Every Director policy version, nothing deleted </caption>
                 <thead>
                   <tr>
                     <th scope="col">Version</th>
@@ -473,7 +483,12 @@ const PUBLISHED_PAGE = 20;
         </p>
       }
       @if (notice(); as n) {
-        <p class="notice" [class]="'notice notice--' + n.tone" role="status" data-testid="ri-ml-notice">
+        <p
+          class="notice"
+          [class]="'notice notice--' + n.tone"
+          role="status"
+          data-testid="ri-ml-notice"
+        >
           <span>{{ n.text }}</span>
           @if (n.id) {
             <app-ri-ref kind="comparison" [id]="n.id" />
@@ -510,7 +525,11 @@ const PUBLISHED_PAGE = 20;
               </dd>
               <dt>Switches</dt>
               <dd class="chips" data-testid="ri-ml-switches">
-                <rk-chip [tone]="p.enabled ? 'ok' : 'neutral'" [label]="'method learning ' + onOff(p.enabled)" size="sm" />
+                <rk-chip
+                  [tone]="p.enabled ? 'ok' : 'neutral'"
+                  [label]="'method learning ' + onOff(p.enabled)"
+                  size="sm"
+                />
                 <rk-chip
                   [tone]="p.shadowChallenger ? 'ok' : 'neutral'"
                   [label]="'shadow challenger ' + onOff(p.shadowChallenger)"
@@ -556,7 +575,9 @@ const PUBLISHED_PAGE = 20;
                 <li>
                   <a [routerLink]="[intel, 'method', 'scorecards', s.id]">{{ s.period }}</a>
                   <span class="cell-sub"
-                    >{{ s.decisions }} decisions · coverage {{ pct(s.coverage) }} ({{ s.scored }}
+                    >{{ s.decisions }} decisions · coverage {{ pct(s.coverage) }} ({{
+                      s.scored
+                    }}
                     scored, {{ s.missing }} missing, {{ s.pending }} pending)</span
                   >
                   <span class="cell-sub"
@@ -663,9 +684,7 @@ export class RiMethodPageComponent implements OnInit {
   /** The person's reason (engine gaps/ri: stored on the comparison, its registered event and the history). */
   readonly reason = signal('');
   readonly reasonProblem = computed(() => writeReasonProblem(this.reason()));
-  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; id?: number } | null>(
-    null,
-  );
+  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; id?: number } | null>(null);
 
   readonly anyLoading = computed(() => this.pending() > 0);
   readonly typedOk = computed(() => typedMatches(this.typed(), REGISTER_WORD));
@@ -686,7 +705,9 @@ export class RiMethodPageComponent implements OnInit {
       return {
         label,
         value: v === null ? null : signed(v, '', 3),
-        caption: f ? `Brier ${fmt(f.brier)} vs base ${fmt(f.baseRateBrier)}` : 'not in the scorecard',
+        caption: f
+          ? `Brier ${fmt(f.brier)} vs base ${fmt(f.baseRateBrier)}`
+          : 'not in the scorecard',
         tone: v === null ? undefined : v < 0 ? 'bad' : v > 0 ? 'ok' : 'warn',
       };
     };
@@ -699,13 +720,17 @@ export class RiMethodPageComponent implements OnInit {
       {
         label: 'Coverage',
         value: pct(dc?.coverage ?? null),
-        caption: dc ? `${dc.scored} of ${dc.scored + dc.missing} decision-change forecasts scored` : 'not sent',
+        caption: dc
+          ? `${dc.scored} of ${dc.scored + dc.missing} decision-change forecasts scored`
+          : 'not sent',
         tone: dc && dc.missing > 0 ? 'warn' : undefined,
       },
       {
         label: 'False stops',
         value: pct(d.overall?.falseStopRate ?? null),
-        caption: d.overall ? `${d.overall.falseStops} of ${d.overall.stopsAsserted} stops` : 'not sent',
+        caption: d.overall
+          ? `${d.overall.falseStops} of ${d.overall.stopsAsserted} stops`
+          : 'not sent',
       },
       {
         label: 'Exploration',
@@ -747,7 +772,12 @@ export class RiMethodPageComponent implements OnInit {
   }
 
   canRegister(): boolean {
-    return this.typedOk() && !this.busy() && registerProblems(this.draft).length === 0 && !this.reasonProblem();
+    return (
+      this.typedOk() &&
+      !this.busy() &&
+      registerProblems(this.draft).length === 0 &&
+      !this.reasonProblem()
+    );
   }
 
   private track<T>(set: (s: PanelState<T>) => void, s: PanelState<T>): void {
@@ -769,9 +799,15 @@ export class RiMethodPageComponent implements OnInit {
     this.pending.update((n) => n + 1);
     this.api.protocol().subscribe({
       next: (r) =>
-        this.track((s) => this.protocol.set(s), envelopeState(r, 'The engine refused the protocol.')),
+        this.track(
+          (s) => this.protocol.set(s),
+          envelopeState(r, 'The engine refused the protocol.'),
+        ),
       error: (e) =>
-        this.track((s) => this.protocol.set(s), failureState<ComparisonProtocol>(e, 'Could not load the protocol.')),
+        this.track(
+          (s) => this.protocol.set(s),
+          failureState<ComparisonProtocol>(e, 'Could not load the protocol.'),
+        ),
     });
   }
 

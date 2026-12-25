@@ -336,7 +336,10 @@ export interface InputPick {
                 <!-- Named templates (PC-I12): saved with the chart preferences, on every chart. -->
                 <div class="sd-sep" role="separator"></div>
                 @if (naming()) {
-                  <form class="sd-name" (submit)="$event.preventDefault(); saveAsTemplate(name.value)">
+                  <form
+                    class="sd-name"
+                    (submit)="$event.preventDefault(); saveAsTemplate(name.value)"
+                  >
                     <input
                       #name
                       class="sd-sel"
@@ -837,7 +840,10 @@ export class ScriptSettingsDialogComponent implements OnDestroy {
     const list = this.inputs();
     const inp = list?.find((i) => i.id === req.inputId);
     if (value !== null && list && inp) {
-      const next = { ...resolveInputValues(list, this.draft()), [inp.id]: coerceInputValue(inp, value) };
+      const next = {
+        ...resolveInputValues(list, this.draft()),
+        [inp.id]: coerceInputValue(inp, value),
+      };
       this.edit(inputOverrides(list, next));
     }
     if (value === null) this.pickQueue = [];
@@ -857,7 +863,9 @@ export class ScriptSettingsDialogComponent implements OnDestroy {
   startNaming(): void {
     this.naming.set(true);
     setTimeout(() =>
-      (this.box()?.nativeElement.querySelector('.sd-name input') as HTMLInputElement | null)?.focus(),
+      (
+        this.box()?.nativeElement.querySelector('.sd-name input') as HTMLInputElement | null
+      )?.focus(),
     );
   }
 

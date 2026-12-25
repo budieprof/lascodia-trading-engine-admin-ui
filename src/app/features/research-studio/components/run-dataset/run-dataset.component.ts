@@ -227,9 +227,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         @if (d.sideInputs.length) {
           <div class="tbl-wrap">
             <table class="tbl">
-              <caption>
-                Side-input snapshots
-              </caption>
+              <caption> Side-input snapshots </caption>
               <thead>
                 <tr>
                   <th scope="col">Input</th>
@@ -316,9 +314,7 @@ import { StudioUtcPipe } from '../studio-pipes';
             @if (st.sideInputs.length) {
               <div class="tbl-wrap">
                 <table class="tbl">
-                  <caption>
-                    Side inputs joined point in time
-                  </caption>
+                  <caption> Side inputs joined point in time </caption>
                   <thead>
                     <tr>
                       <th scope="col">Input</th>
@@ -358,9 +354,7 @@ import { StudioUtcPipe } from '../studio-pipes';
             @if (st.context.length) {
               <div class="tbl-wrap">
                 <table class="tbl">
-                  <caption>
-                    Context series alignment
-                  </caption>
+                  <caption> Context series alignment </caption>
                   <thead>
                     <tr>
                       <th scope="col">Series</th>

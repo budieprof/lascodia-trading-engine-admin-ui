@@ -165,8 +165,9 @@ import {
                           <div class="person">
                             <span class="avatar" aria-hidden="true">{{ initials(m) }}</span>
                             <div>
-                              <span class="strong">{{ label(m) }}</span
-                              ><span class="sub">{{ m.email || '' }}</span>
+                              <span class="strong">{{ label(m) }}</span><span class="sub">{{
+                                m.email || ''
+                              }}</span>
                             </div>
                           </div>
                         </td>

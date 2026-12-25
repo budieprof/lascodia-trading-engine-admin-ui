@@ -50,7 +50,15 @@ import {
 import { RiIdentityKeysComponent } from '../../components/ri-identity-keys/ri-identity-keys.component';
 import { evidenceLabel, evidenceTone } from '../../model/ri-logic';
 import { SEALED_BADGE, visibleToViewer } from '../../model/ri-judgment';
-import { INTEL, crumb, related, relatedRows, riRoute, riTrail, type RiRelated } from '../../model/ri-links';
+import {
+  INTEL,
+  crumb,
+  related,
+  relatedRows,
+  riRoute,
+  riTrail,
+  type RiRelated,
+} from '../../model/ri-links';
 import { relationGroups } from '../../model/ri-memory';
 import { riState } from '../../model/ri-states';
 import { capText } from '../../model/ri-url';
@@ -249,9 +257,8 @@ const CAP = 50;
           }
         </ng-container>
         <p rkLede class="lede">
-          The decision it serves: <strong>{{ x.decision }}</strong> (owner
-          {{ x.decisionOwner }}). The loop closes questions by their stop rule; closing here is
-          optional.
+          The decision it serves: <strong>{{ x.decision }}</strong> (owner {{ x.decisionOwner }}).
+          The loop closes questions by their stop rule; closing here is optional.
         </p>
 
         <ng-container rkNotice>
@@ -305,7 +312,12 @@ const CAP = 50;
                       : 'NOT declared before results — findings stay exploratory'
                   "
                 />
-                <span>Combine: <strong>{{ r.combine === 'any' ? 'any criterion' : 'all criteria' }}</strong> ({{ r.combine }})</span>
+                <span
+                  >Combine:
+                  <strong>{{ r.combine === 'any' ? 'any criterion' : 'all criteria' }}</strong> ({{
+                    r.combine
+                  }})</span
+                >
                 @if (x.decisionRuleDeclaredAtUtc) {
                   <span class="muted">declared {{ stamp(x.decisionRuleDeclaredAtUtc) }}</span>
                 }
@@ -321,9 +333,7 @@ const CAP = 50;
                   aria-label="Decision rule criteria table"
                 >
                   <table class="rk-table">
-                    <caption class="sr-only">
-                      Decision rule criteria
-                    </caption>
+                    <caption class="sr-only"> Decision rule criteria </caption>
                     <thead>
                       <tr>
                         <th scope="col">Criterion</th>
@@ -355,10 +365,16 @@ const CAP = 50;
             }
           </rk-section>
 
-          <rk-section title="Competing explanations" [count]="x.competingExplanations.length" countNoun="explanations">
+          <rk-section
+            title="Competing explanations"
+            [count]="x.competingExplanations.length"
+            countNoun="explanations"
+          >
             <p class="keys">
               <span class="k">Identity keys</span>
-              <span data-testid="ri-question-keys"><app-ri-identity-keys [keys]="x.identityKeys" /></span>
+              <span data-testid="ri-question-keys"
+                ><app-ri-identity-keys [keys]="x.identityKeys"
+              /></span>
             </p>
             <ul class="plain-list">
               @for (c of x.competingExplanations; track c) {
@@ -382,11 +398,14 @@ const CAP = 50;
           }
           <rk-state [panel]="findings()" emptyText="No findings yet." (retry)="loadFindings()" />
           @if (findingRows().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Findings of this question table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Findings of this question table"
+            >
               <table class="rk-table" data-testid="ri-question-findings">
-                <caption class="sr-only">
-                  Findings of this question
-                </caption>
+                <caption class="sr-only"> Findings of this question </caption>
                 <thead>
                   <tr>
                     <th scope="col">Finding</th>
@@ -416,7 +435,9 @@ const CAP = 50;
                       <td class="wrap">{{ f.statement }}</td>
                       <td><rk-chip [state]="riState('evidence', f.evidenceState)" size="sm" /></td>
                       <td class="num">{{ numbers(f) }}</td>
-                      <td><rk-chip [state]="riState('dependency', f.dependencyStatus)" size="sm" /></td>
+                      <td
+                        ><rk-chip [state]="riState('dependency', f.dependencyStatus)" size="sm"
+                      /></td>
                       <td>{{ stamp(f.createdAtUtc) }}</td>
                     </tr>
                   }
@@ -441,17 +462,22 @@ const CAP = 50;
           }
           <rk-state
             [panel]="investigations()"
-            [title]="investigations().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+            [title]="
+              investigations().status === 'notFound' ? 'Hidden from you or does not exist' : null
+            "
             emptyText="No investigation yet."
             (retry)="loadInvestigations()"
           />
           @if (investigations().data?.data; as rows) {
             @if (rows.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Investigations table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Investigations table"
+              >
                 <table class="rk-table" data-testid="ri-question-investigations">
-                  <caption class="sr-only">
-                    Investigations of this question
-                  </caption>
+                  <caption class="sr-only"> Investigations of this question </caption>
                   <thead>
                     <tr>
                       <th scope="col">Investigation</th>
@@ -472,7 +498,11 @@ const CAP = 50;
                         <td class="wrap">{{ i.title }}</td>
                         <td><rk-chip [state]="riState('stage', i.stage)" size="sm" /></td>
                         <td>
-                          <rk-chip [state]="riState('investigationOutcome', i.outcome)" size="sm" [hint]="i.outcomeReason" />
+                          <rk-chip
+                            [state]="riState('investigationOutcome', i.outcome)"
+                            size="sm"
+                            [hint]="i.outcomeReason"
+                          />
                         </td>
                         <td>{{ i.track }}</td>
                         <td class="num">{{ i.iteration }}</td>
@@ -540,9 +570,7 @@ const CAP = 50;
                 [attr.aria-label]="relationLabel(g.relation) + ' links table'"
               >
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    {{ relationLabel(g.relation) }} links
-                  </caption>
+                  <caption class="sr-only"> {{ relationLabel(g.relation) }} links </caption>
                   <thead>
                     <tr>
                       <th scope="col">Direction</th>
@@ -646,7 +674,11 @@ export class RiQuestionDetailPageComponent implements OnInit {
   readonly findings = signal<PanelState<RiPage<ResearchFindingSummary, FindingTotals>>>(IDLE);
   /** Defence in depth (FR-26): a sealed finding renders only for intel.admin (the engine already removed it otherwise). */
   readonly findingRows = computed(() =>
-    visibleToViewer(this.findings().data?.data ?? [], this.isAdmin(), (f) => !!f.sealedForEvaluation),
+    visibleToViewer(
+      this.findings().data?.data ?? [],
+      this.isAdmin(),
+      (f) => !!f.sealedForEvaluation,
+    ),
   );
   readonly investigations = signal<PanelState<PagedData<ResearchInvestigation>>>(IDLE);
   readonly links = signal<PanelState<ResearchLink[]>>(IDLE);
@@ -711,7 +743,9 @@ export class RiQuestionDetailPageComponent implements OnInit {
       {
         label: 'Import candidate',
         value: x.importCandidateId ? `#${x.importCandidateId}` : null,
-        route: x.importCandidateId ? (riRoute('importCandidate', x.importCandidateId) ?? undefined) : undefined,
+        route: x.importCandidateId
+          ? (riRoute('importCandidate', x.importCandidateId) ?? undefined)
+          : undefined,
         empty: 'not imported',
         hint: 'The ledger import this question was accepted from.',
       },
@@ -725,7 +759,9 @@ export class RiQuestionDetailPageComponent implements OnInit {
     const t = this.findings().data?.totals ?? null;
     const n = (st: string) => (t ? countOf(t.byEvidenceState, st) : null);
     const inv = this.investigations().data?.data ?? [];
-    const open = inv.filter((i) => !i.closedAtUtc && i.stage !== 'Closed' && i.stage !== 'Stopped').length;
+    const open = inv.filter(
+      (i) => !i.closedAtUtc && i.stage !== 'Closed' && i.stage !== 'Stopped',
+    ).length;
     const of = t ? 'visible to you, all pages' : 'not counted by the engine';
     return [
       { label: 'Findings', value: x.findingCount, caption: 'recorded on this question' },
@@ -740,7 +776,9 @@ export class RiQuestionDetailPageComponent implements OnInit {
       {
         label: 'Investigations',
         value: this.investigations().data ? inv.length : null,
-        caption: this.investigations().data ? `${open} open · ${inv.length - open} closed` : 'not read',
+        caption: this.investigations().data
+          ? `${open} open · ${inv.length - open} closed`
+          : 'not read',
       },
       { label: 'Decisions', value: x.decisions.length, caption: 'recorded' },
       {
@@ -832,7 +870,10 @@ export class RiQuestionDetailPageComponent implements OnInit {
         text: `${riState('question', x.status).label}. The loop closes it by its stop rule; nothing waits for you.`,
       });
     if (x.decisions.some((d) => d.dissent?.length))
-      out.push({ tone: 'warn', text: 'A recorded decision carries dissent — read it beside the decision.' });
+      out.push({
+        tone: 'warn',
+        text: 'A recorded decision carries dissent — read it beside the decision.',
+      });
     return out.slice(0, 3);
   });
 
@@ -857,9 +898,11 @@ export class RiQuestionDetailPageComponent implements OnInit {
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
     if (this.activity) {
-      const a = merge(this.activity.changes('findings'), this.activity.changes('agents')).subscribe(() => {
-        if (!this.closing()) this.refresh();
-      });
+      const a = merge(this.activity.changes('findings'), this.activity.changes('agents')).subscribe(
+        () => {
+          if (!this.closing()) this.refresh();
+        },
+      );
       this.destroyRef.onDestroy(() => a.unsubscribe());
     }
   }
@@ -956,7 +999,12 @@ export class RiQuestionDetailPageComponent implements OnInit {
 
   loadLinks(quiet = false): void {
     if (!this.valid()) return;
-    this.read(this.memory.links('Question', this.id()), this.links, 'The links could not be read.', quiet);
+    this.read(
+      this.memory.links('Question', this.id()),
+      this.links,
+      'The links could not be read.',
+      quiet,
+    );
   }
 
   private read<T>(

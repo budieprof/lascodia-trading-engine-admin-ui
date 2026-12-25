@@ -350,7 +350,6 @@ export const BENCHMARK_CONFIRM_WORD = 'RUN';
 
 // ── Research kit v2 (PI-4 pages, 22 Dec 2026): human labels and state chips — pure, words only ──
 
-
 /** The observation kinds in plain words (the engine's enum NAME stays visible as the chip's hint). */
 export const OBSERVATION_KIND_LABEL: Record<string, string> = {
   ContributionFell: 'Contribution fell',
@@ -456,7 +455,11 @@ export function passRateText(m: PortfolioJudgmentMetricsPayload | null | undefin
 export function passRateState(m: PortfolioJudgmentMetricsPayload | null | undefined): RkState {
   const p = m?.passRate;
   if (typeof p !== 'number' || !Number.isFinite(p))
-    return { tone: 'neutral', label: 'Not scored', hint: 'The engine sent no pass rate for this run.' };
+    return {
+      tone: 'neutral',
+      label: 'Not scored',
+      hint: 'The engine sent no pass rate for this run.',
+    };
   return p >= PASS_RATE_TARGET
     ? { tone: 'ok', label: 'At or above the bar' }
     : { tone: 'bad', label: 'Below the bar' };
@@ -478,12 +481,18 @@ export interface ObservationCounts {
 }
 
 export function observationCounts(
-  rows: readonly { blocksReallocation: boolean; commissionId: number | null; commissionLink?: string; supported: string | null }[],
+  rows: readonly {
+    blocksReallocation: boolean;
+    commissionId: number | null;
+    commissionLink?: string;
+    supported: string | null;
+  }[],
 ): ObservationCounts {
   return {
     total: rows.length,
     blocking: rows.filter((r) => r.blocksReallocation).length,
-    commissioned: rows.filter((r) => r.commissionId !== null || r.commissionLink === 'withheld').length,
+    commissioned: rows.filter((r) => r.commissionId !== null || r.commissionLink === 'withheld')
+      .length,
     supported: rows.filter((r) => r.supported !== null && r.supported !== '').length,
     inconclusive: rows.filter((r) => r.supported === null || r.supported === '').length,
   };
@@ -577,9 +586,15 @@ export function observationNumber(
     case 'turnover':
       return { value: num(value, 2), unit: 'turnover (Σ |Δ multiplier|)', note, known: true };
     case 'flag':
-      return { value: value === 1 ? 'yes' : value === 0 ? 'no' : num(value), unit: '', note, known: true };
+      return {
+        value: value === 1 ? 'yes' : value === 0 ? 'no' : num(value),
+        unit: '',
+        note,
+        known: true,
+      };
     default:
-      if (unit && COUNT_UNITS[unit]) return { value: num(value), unit: COUNT_UNITS[unit], note, known: true };
+      if (unit && COUNT_UNITS[unit])
+        return { value: num(value), unit: COUNT_UNITS[unit], note, known: true };
       return { value: num(value), unit: '', note, known: false };
   }
 }
@@ -589,9 +604,10 @@ export function observationNumber(
  * for; anything else stays text (never parsed into a guessed link).
  */
 export function evidenceRefRoute(ref: string): (string | number)[] | null {
-  const m = /^(comparison|decision|application|policy|commission|proposal|strategy|stress-run|statistic):(\d+)$/i.exec(
-    ref.trim(),
-  );
+  const m =
+    /^(comparison|decision|application|policy|commission|proposal|strategy|stress-run|statistic):(\d+)$/i.exec(
+      ref.trim(),
+    );
   if (!m) return null;
   const id = Number(m[2]);
   if (!Number.isSafeInteger(id) || id <= 0) return null;

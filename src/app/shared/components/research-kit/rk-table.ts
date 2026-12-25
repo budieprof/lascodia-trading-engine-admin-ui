@@ -63,7 +63,11 @@ export function rkNumberCol<T>(c: ColBase<T> & { unit?: string; digits?: number 
     headerClass: ['ag-right-aligned-header', 'rk-num-head'],
     width: c.width ?? 96,
     valueFormatter: (p) =>
-      typeof p.value === 'number' ? num(p.value, c.digits) : p.value == null ? NOT_SENT : String(p.value),
+      typeof p.value === 'number'
+        ? num(p.value, c.digits)
+        : p.value == null
+          ? NOT_SENT
+          : String(p.value),
   };
 }
 
@@ -74,7 +78,9 @@ export function rkDateCol<T>(c: ColBase<T> & { withTime?: boolean }): ColDef<T> 
     cellClass: 'rk-num',
     width: c.width ?? 150,
     valueFormatter: (p) =>
-      typeof p.value === 'string' ? utcStamp(p.value, c.withTime ?? true).replace(' UTC', '') : NOT_SENT,
+      typeof p.value === 'string'
+        ? utcStamp(p.value, c.withTime ?? true).replace(' UTC', '')
+        : NOT_SENT,
   };
 }
 

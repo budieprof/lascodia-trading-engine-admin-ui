@@ -259,7 +259,8 @@ export function toChartScriptResult(raw: unknown): ChartScriptResult {
     errorStack: firstError ? [] : (rt?.callStack ?? []),
     strategy: kind === 'strategy' && rawReport ? strategyToChart(rawReport) : null,
     run,
-    session: ((raw as { session?: ScriptRunSession | null } | null)?.session ?? null) as ScriptRunSession | null,
+    session: ((raw as { session?: ScriptRunSession | null } | null)?.session ??
+      null) as ScriptRunSession | null,
   };
 }
 

@@ -6,7 +6,11 @@ import { strategyReportFixture } from '../testing/strategy-report.fixture';
 import { liveClosedTradesFixture } from '../testing/live-status.fixture';
 import type { ScriptLiveClosedTrade } from '../api/scripting-api.types';
 
-const lines = (csv: string) => csv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+const lines = (csv: string) =>
+  csv
+    .replace(/^\uFEFF/, '')
+    .trimEnd()
+    .split('\r\n');
 
 describe('report-csv — PE-I14 trade lists for a spreadsheet', () => {
   it('writes every listed trade with UTC times, units, R and the account currency in the header', () => {

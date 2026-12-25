@@ -75,7 +75,12 @@ const TABS: Tab[] = [
 export class PiShellComponent {
   /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
   readonly navTabs = computed<RkTab[]>(() =>
-    this.tabs().map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'pi-tab-' + (t.path === '.' ? 'accounts' : t.path) })),
+    this.tabs().map((t) => ({
+      path: t.path,
+      label: t.label,
+      exact: !!t.exact,
+      testId: 'pi-tab-' + (t.path === '.' ? 'accounts' : t.path),
+    })),
   );
   readonly activity = inject(PiActivityService);
   private readonly auth = inject(AuthService);

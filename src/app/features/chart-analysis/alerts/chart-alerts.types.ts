@@ -39,11 +39,7 @@ export interface ChartAlertMetricDto extends ChartAlertMetricInput {
 export type ChartAlertSide = 'Bid' | 'Ask' | 'Mid';
 
 export type ChartAlertCondition =
-  | 'CrossingUp'
-  | 'CrossingDown'
-  | 'Crossing'
-  | 'EnteringChannel'
-  | 'ExitingChannel';
+  'CrossingUp' | 'CrossingDown' | 'Crossing' | 'EnteringChannel' | 'ExitingChannel';
 
 export type ChartAlertStatus = 'Active' | 'Paused' | 'Triggered' | 'Expired';
 

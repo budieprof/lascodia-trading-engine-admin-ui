@@ -84,9 +84,7 @@ type Lifecycle = 'pause' | 'resume' | 'cancel';
       <div class="pair">
         <rk-section title="Progress" testId="sd-search-progress">
           <table class="rk-table">
-            <caption class="sr-only">
-              Search progress
-            </caption>
+            <caption class="sr-only"> Search progress </caption>
             <tbody>
               <tr>
                 <th scope="row">Distinct families</th>
@@ -355,9 +353,7 @@ type Lifecycle = 'pause' | 'resume' | 'cancel';
         } @else if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Attempts table">
             <table class="rk-table" data-testid="sd-attempt-table">
-              <caption class="sr-only">
-                Attempts
-              </caption>
+              <caption class="sr-only"> Attempts </caption>
               <thead>
                 <tr>
                   <th scope="col">Attempt</th>

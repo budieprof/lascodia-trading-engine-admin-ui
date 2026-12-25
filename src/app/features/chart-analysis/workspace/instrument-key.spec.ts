@@ -10,7 +10,16 @@ describe('US07 instrument keys', () => {
   });
 
   it('FX, CFDs and crypto keep their engine symbol (upper case); a catalogued non-future is never folded', () => {
-    for (const s of ['EURUSD', 'usdjpy', 'US500', 'HK50', 'DE40', 'BTC-USD', 'BTC-USDT-PERP', 'XAUUSD'])
+    for (const s of [
+      'EURUSD',
+      'usdjpy',
+      'US500',
+      'HK50',
+      'DE40',
+      'BTC-USD',
+      'BTC-USDT-PERP',
+      'XAUUSD',
+    ])
       expect(instrumentKey(s)).toBe(s.toUpperCase());
     expect(instrumentKey('ABCZ5', 'Equity')).toBe('ABCZ5');
   });

@@ -273,9 +273,7 @@ const STALE_MS = 2 * 86_400_000;
             aria-label="Metrics by subject table (scrolls sideways)"
           >
             <table class="rk-table" data-testid="ri-performance-matrix">
-              <caption class="sr-only">
-                Latest metrics per subject; units in the headers
-              </caption>
+              <caption class="sr-only"> Latest metrics per subject; units in the headers </caption>
               <thead>
                 <tr>
                   <th scope="col">Subject</th>
@@ -290,7 +288,9 @@ const STALE_MS = 2 * 86_400_000;
               </thead>
               <tbody>
                 @for (g of groups(); track g.key) {
-                  <tr [attr.data-testid]="'ri-performance-record-' + g.subject + '-' + g.subjectKey">
+                  <tr
+                    [attr.data-testid]="'ri-performance-record-' + g.subject + '-' + g.subjectKey"
+                  >
                     <th scope="row">
                       <span class="sub">{{ subjectLabel(g.subject) }}</span>
                       @if (subjectRoute(g); as r) {
@@ -307,9 +307,13 @@ const STALE_MS = 2 * 86_400_000;
                       <button
                         type="button"
                         class="linkbtn"
-                        [attr.aria-label]="'Trend of ' + subjectText(g) + ': ' + g.windows.length + ' windows'"
+                        [attr.aria-label]="
+                          'Trend of ' + subjectText(g) + ': ' + g.windows.length + ' windows'
+                        "
                         (click)="openTrend(g)"
-                        [attr.data-testid]="'ri-performance-trend-' + g.subject + '-' + g.subjectKey"
+                        [attr.data-testid]="
+                          'ri-performance-trend-' + g.subject + '-' + g.subjectKey
+                        "
                       >
                         {{ g.windows.length }}
                       </button>
@@ -360,16 +364,16 @@ const STALE_MS = 2 * 86_400_000;
                 note="One point per window, by its end (UTC)"
                 [options]="trendOptions()"
                 [table]="trendTable()"
-                [emptyMessage]="trendHasValues() ? null : 'This metric was not recorded in any window.'"
+                [emptyMessage]="
+                  trendHasValues() ? null : 'This metric was not recorded in any window.'
+                "
               />
             }
             <div class="detail-block">
               <h4>Windows ({{ g.windows.length }})</h4>
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Windows table">
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    Every window of this subject
-                  </caption>
+                  <caption class="sr-only"> Every window of this subject </caption>
                   <thead>
                     <tr>
                       <th scope="col">Window (UTC)</th>
@@ -428,11 +432,14 @@ const STALE_MS = 2 * 86_400_000;
           />
         }
         @if (forecastList().length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Director forecasts table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Director forecasts table"
+          >
             <table class="rk-table" data-testid="ri-performance-forecasts">
-              <caption class="sr-only">
-                Forecasts against actuals
-              </caption>
+              <caption class="sr-only"> Forecasts against actuals </caption>
               <thead>
                 <tr>
                   <th scope="col">Investigation</th>
@@ -549,7 +556,12 @@ const STALE_MS = 2 * 86_400_000;
           />
         }
         @if (historyRows().length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Director forecast history table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Director forecast history table"
+          >
             <table class="rk-table" data-testid="ri-performance-history">
               <caption class="sr-only">
                 Director forecast history; open a record for its question, payload and evidence
@@ -580,7 +592,9 @@ const STALE_MS = 2 * 86_400_000;
                       <button
                         type="button"
                         class="linkbtn"
-                        [attr.aria-label]="'Forecast record ' + h.id + ', ' + stamp(h.recordedAtUtc)"
+                        [attr.aria-label]="
+                          'Forecast record ' + h.id + ', ' + stamp(h.recordedAtUtc)
+                        "
                         (click)="detail.set(h)"
                       >
                         {{ stamp(h.recordedAtUtc) }}
@@ -588,7 +602,9 @@ const STALE_MS = 2 * 86_400_000;
                     </th>
                     <td class="nowrap">
                       <rk-chip tone="neutral" [label]="humanize(h.phase)" size="sm" />
-                      <span class="sub">#{{ h.sequence }}{{ h.cycleKey ? ' · ' + h.cycleKey : '' }}</span>
+                      <span class="sub"
+                        >#{{ h.sequence }}{{ h.cycleKey ? ' · ' + h.cycleKey : '' }}</span
+                      >
                     </td>
                     <td>
                       @if (h.investigationId) {
@@ -655,7 +671,9 @@ const STALE_MS = 2 * 86_400_000;
       <rk-split-view
         [open]="!!detail()"
         [title]="detail() ? 'Forecast record #' + detail()!.id : 'Forecast record'"
-        [eyebrow]="detail() ? humanize(detail()!.phase) + ' · ' + stamp(detail()!.recordedAtUtc) : null"
+        [eyebrow]="
+          detail() ? humanize(detail()!.phase) + ' · ' + stamp(detail()!.recordedAtUtc) : null
+        "
         testId="ri-performance-hist-detail"
         (closed)="detail.set(null)"
       >
@@ -709,7 +727,12 @@ const STALE_MS = 2 * 86_400_000;
           @if (roles().status === 'loading') {
             <rk-skeleton shape="facts" [count]="4" label="Loading the roles…" />
           } @else {
-            <rk-state [panel]="roles()" [compact]="true" emptyText="No roles." (retry)="loadRoles()" />
+            <rk-state
+              [panel]="roles()"
+              [compact]="true"
+              emptyText="No roles."
+              (retry)="loadRoles()"
+            />
           }
           @if (roles().data; as rs) {
             <ul class="roles" data-testid="ri-performance-roles">
@@ -733,8 +756,20 @@ const STALE_MS = 2 * 86_400_000;
                     [label]="r.identityLevel ? level(r.identityLevel) : 'no level earned'"
                     size="sm"
                   />
-                  <rk-chip kind="fact" key="prompt" [label]="r.promptVersion" [mono]="true" size="sm" />
-                  <rk-chip kind="fact" key="template" [label]="r.templateId" [mono]="true" size="sm" />
+                  <rk-chip
+                    kind="fact"
+                    key="prompt"
+                    [label]="r.promptVersion"
+                    [mono]="true"
+                    size="sm"
+                  />
+                  <rk-chip
+                    kind="fact"
+                    key="template"
+                    [label]="r.templateId"
+                    [mono]="true"
+                    size="sm"
+                  />
                   <span class="tools-list">
                     Tools ({{ r.allowedTools.length }}): {{ r.allowedTools.join(', ') || 'none' }}
                     @if (r.deliverableTools.length) {
@@ -780,7 +815,9 @@ export class RiPerformancePageComponent implements OnInit {
   readonly forecasts = signal<PanelState<PagedData<ResearchForecast>>>(IDLE);
   readonly forecastList = computed(() => this.forecasts().data?.data ?? []);
   readonly forecastTotal = computed(
-    () => this.forecasts().data?.pager?.totalItemCount ?? (this.forecasts().data ? this.forecastList().length : null),
+    () =>
+      this.forecasts().data?.pager?.totalItemCount ??
+      (this.forecasts().data ? this.forecastList().length : null),
   );
 
   readonly history = signal<PanelState<PagedData<ResearchForecastRecord>>>(IDLE);
@@ -823,7 +860,11 @@ export class RiPerformancePageComponent implements OnInit {
           label: `Latest window ended ${utcStamp(latest.windowEndUtc, false)}`,
           hint: 'Performance records are produced daily; the newest is older than two days.',
         }
-      : { tone: 'ok', label: 'Measured daily', hint: `Latest window ends ${utcStamp(latest.windowEndUtc)}` };
+      : {
+          tone: 'ok',
+          label: 'Measured daily',
+          hint: `Latest window ends ${utcStamp(latest.windowEndUtc)}`,
+        };
   });
 
   readonly kpis = computed<RkKpi[]>(() => {
@@ -852,12 +893,18 @@ export class RiPerformancePageComponent implements OnInit {
       {
         label: 'Mean decision Brier',
         value: brier === null ? null : num(brier, 3),
-        caption: brier === null ? 'no scored forecast shown' : `over the ${scoredRows.length} scored shown · lower is better`,
+        caption:
+          brier === null
+            ? 'no scored forecast shown'
+            : `over the ${scoredRows.length} scored shown · lower is better`,
       },
       {
         label: 'Mean compute log error',
         value: logErr === null ? null : num(logErr, 3),
-        caption: logErr === null ? 'no scored forecast shown' : `over the ${scoredRows.length} scored shown`,
+        caption:
+          logErr === null
+            ? 'no scored forecast shown'
+            : `over the ${scoredRows.length} scored shown`,
       },
       {
         label: 'Promotions',
@@ -874,14 +921,19 @@ export class RiPerformancePageComponent implements OnInit {
       {
         label: 'Forecast records',
         value: this.historyTotal(),
-        caption: this.awaiting() ? 'awaiting later evidence' : this.phase() ? humanize(this.phase()) : 'every phase',
+        caption: this.awaiting()
+          ? 'awaiting later evidence'
+          : this.phase()
+            ? humanize(this.phase())
+            : 'every phase',
       },
     ];
   });
 
   readonly changesHint = computed(() => {
     const n = this.changeList().length;
-    const capped = n >= CHANGES_TAKE ? ` — the ${CHANGES_TAKE} latest; older ones are not listed here` : '';
+    const capped =
+      n >= CHANGES_TAKE ? ` — the ${CHANGES_TAKE} latest; older ones are not listed here` : '';
     return `Automatic, by measured criteria (plan §7.4); there is no human unlock${capped}.`;
   });
 
@@ -908,7 +960,11 @@ export class RiPerformancePageComponent implements OnInit {
     return rkStyleChart(
       {
         ...base,
-        xAxis: { ...base.xAxis, type: 'category', data: pts.map((p) => utcStamp(p.windowEndUtc, false)) },
+        xAxis: {
+          ...base.xAxis,
+          type: 'category',
+          data: pts.map((p) => utcStamp(p.windowEndUtc, false)),
+        },
         yAxis: { ...base.yAxis, type: 'value' },
         series: [
           {
@@ -1018,8 +1074,10 @@ export class RiPerformancePageComponent implements OnInit {
   subjectRoute(
     g: Pick<SubjectWindows, 'subject' | 'subjectKey'>,
   ): { route: (string | number)[]; query: Record<string, string> | null } | null {
-    if (g.subject === 'Programme') return { route: [INTEL, 'programmes', g.subjectKey], query: null };
-    if (g.subject === 'AgentRole') return { route: [INTEL, 'agents'], query: { role: g.subjectKey } };
+    if (g.subject === 'Programme')
+      return { route: [INTEL, 'programmes', g.subjectKey], query: null };
+    if (g.subject === 'AgentRole')
+      return { route: [INTEL, 'agents'], query: { role: g.subjectKey } };
     return null;
   }
   metricLabel(key: string): string {
@@ -1073,9 +1131,17 @@ export class RiPerformancePageComponent implements OnInit {
       .performance({ subject: this.subject() || null, window: this.window() })
       .subscribe({
         next: (r) =>
-          this.keep(this.records, envelopeState(r, 'The performance records could not be read.'), quiet),
+          this.keep(
+            this.records,
+            envelopeState(r, 'The performance records could not be read.'),
+            quiet,
+          ),
         error: (e: unknown) =>
-          this.keep(this.records, failureState(e, 'The performance records could not be read.'), quiet),
+          this.keep(
+            this.records,
+            failureState(e, 'The performance records could not be read.'),
+            quiet,
+          ),
       });
   }
 
@@ -1117,7 +1183,11 @@ export class RiPerformancePageComponent implements OnInit {
             quiet,
           ),
         error: (e: unknown) =>
-          this.keep(this.history, failureState(e, 'The forecast history could not be read.'), quiet),
+          this.keep(
+            this.history,
+            failureState(e, 'The forecast history could not be read.'),
+            quiet,
+          ),
       });
   }
 
@@ -1125,7 +1195,8 @@ export class RiPerformancePageComponent implements OnInit {
     if (!quiet || !this.roles().data) this.roles.set(LOADING);
     this.agents.roles().subscribe({
       next: (r) => this.keep(this.roles, envelopeState(r, 'The roles could not be read.'), quiet),
-      error: (e: unknown) => this.keep(this.roles, failureState(e, 'The roles could not be read.'), quiet),
+      error: (e: unknown) =>
+        this.keep(this.roles, failureState(e, 'The roles could not be read.'), quiet),
     });
   }
 

@@ -11,7 +11,6 @@ import * as Sentry from '@sentry/angular';
 function report(metric: Metric): void {
   // Log in dev so you see the numbers in the console without leaving the page.
   if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
-     
     console.info(`[web-vitals] ${metric.name}: ${metric.value.toFixed(1)}`);
   }
 

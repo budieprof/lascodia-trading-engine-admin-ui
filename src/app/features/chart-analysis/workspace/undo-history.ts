@@ -151,7 +151,11 @@ export class UndoHistory {
     this.bump();
   }
 
-  private move(from: UndoEntry[], to: UndoEntry[], applies: (e: UndoEntry) => boolean): UndoEntry | null {
+  private move(
+    from: UndoEntry[],
+    to: UndoEntry[],
+    applies: (e: UndoEntry) => boolean,
+  ): UndoEntry | null {
     for (let i = from.length - 1; i >= 0; i--) {
       if (!applies(from[i])) continue;
       const [e] = from.splice(i, 1);

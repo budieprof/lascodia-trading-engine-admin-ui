@@ -93,18 +93,28 @@ describe('EventMarksRenderer hit testing (CC-I2, PR-6 lane)', () => {
 });
 
 it('keeps lane membership at every visible density, including faded flags, and clears hidden hits', () => {
-  let level: 'markers'|'compact'|'full'|'off' = 'markers';
+  let level: 'markers' | 'compact' | 'full' | 'off' = 'markers';
   const seen: number[] = [];
-  const r = new EventMarksRenderer(() => 120, () => NOW, () => ({ level, alpha:(time) => {seen.push(time);return .5;} }));
-  r.setMarks([mark(1,NOW-H), mark(2,NOW)]);
-  const draw = () => r.paneViews()[0].renderer().draw(target(800,500));
-  for (level of ['markers','compact','full'] as const) {
+  const r = new EventMarksRenderer(
+    () => 120,
+    () => NOW,
+    () => ({
+      level,
+      alpha: (time) => {
+        seen.push(time);
+        return 0.5;
+      },
+    }),
+  );
+  r.setMarks([mark(1, NOW - H), mark(2, NOW)]);
+  const draw = () => r.paneViews()[0].renderer().draw(target(800, 500));
+  for (level of ['markers', 'compact', 'full'] as const) {
     draw();
-    expect(r.hitGroup(120,489)?.map(m=>m.id)).toEqual([1,2]);
+    expect(r.hitGroup(120, 489)?.map((m) => m.id)).toEqual([1, 2]);
   }
-  expect(seen).toEqual([NOW-H,NOW,NOW-H,NOW,NOW-H,NOW]);
+  expect(seen).toEqual([NOW - H, NOW, NOW - H, NOW, NOW - H, NOW]);
   level = 'off';
   draw();
-  expect(r.hitGroup(120,489)).toBeNull();
+  expect(r.hitGroup(120, 489)).toBeNull();
   expect(r.placed()).toEqual([]);
 });

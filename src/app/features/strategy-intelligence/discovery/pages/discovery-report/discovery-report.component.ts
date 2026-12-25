@@ -58,7 +58,8 @@ const DQ = '/strategy-intelligence/discovery';
   template: `
     @if (mode.kind === 'invalid') {
       <p class="notice notice--warn invalid" role="alert" data-testid="dq-rep-invalid">
-        <strong>Not found, or not visible to you</strong> — that is not a report id or a yyyy-MM month.
+        <strong>Not found, or not visible to you</strong> — that is not a report id or a yyyy-MM
+        month.
         <a [routerLink]="dq + '/reports'">All reports</a>
       </p>
     } @else {
@@ -132,7 +133,11 @@ export class DiscoveryReportPageComponent implements OnInit {
   readonly report = computed(() => (this.state().status === 'ready' ? this.state().data : null));
   readonly month = computed(() => {
     const r = this.report();
-    return r ? monthKey(r.report.periodStartUtc) : this.mode.kind === 'month' ? this.mode.month : null;
+    return r
+      ? monthKey(r.report.periodStartUtc)
+      : this.mode.kind === 'month'
+        ? this.mode.month
+        : null;
   });
 
   viewMode(): 'id' | 'month' | 'current' {

@@ -2,7 +2,18 @@ import type { PaintCtx } from '../paint-ctx';
 import type { Pt } from '../geometry';
 import type { Drawing } from '../model';
 import type { ToolBehavior } from './types';
-import { TV_BLUE, fillLines, fontOf, inRect, layoutText, measurerFor, num, str, type Rect, type TextLayout } from './text-layout';
+import {
+  TV_BLUE,
+  fillLines,
+  fontOf,
+  inRect,
+  layoutText,
+  measurerFor,
+  num,
+  str,
+  type Rect,
+  type TextLayout,
+} from './text-layout';
 
 /**
  * Table tool. Cells live in `drawing.options.cells` as `string[][]` (row-major,
@@ -24,13 +35,22 @@ export function tableCells(options: Record<string, unknown>): string[][] {
   const out: string[][] = [];
   for (let r = 0; r < rows; r++) {
     const row = Array.isArray(raw[r]) ? (raw[r] as unknown[]) : [];
-    out.push(Array.from({ length: cols }, (_, c) => (typeof row[c] === 'string' ? (row[c] as string) : '')));
+    out.push(
+      Array.from({ length: cols }, (_, c) =>
+        typeof row[c] === 'string' ? (row[c] as string) : '',
+      ),
+    );
   }
   return out;
 }
 
 /** Immutable cell update for inline editing: returns the new options object. */
-export function setTableCell(drawing: Drawing, row: number, col: number, value: string): Record<string, unknown> {
+export function setTableCell(
+  drawing: Drawing,
+  row: number,
+  col: number,
+  value: string,
+): Record<string, unknown> {
   const options = { ...(drawing.options ?? {}) };
   const cells = tableCells(options).map((r) => [...r]);
   if (cells[row] && col < cells[row].length) cells[row][col] = value;
@@ -56,11 +76,16 @@ export function layoutTable(p: P): TableLayout {
   const layouts = cells.map((row, r) =>
     row.map((t) => {
       const font = r === 0 ? headFont : bodyFont;
-      return layoutText(measurerFor(p.ctx, font, s.fontSize), t, s.fontSize, font, { padX: PAD_X, padY: PAD_Y });
+      return layoutText(measurerFor(p.ctx, font, s.fontSize), t, s.fontSize, font, {
+        padX: PAD_X,
+        padY: PAD_Y,
+      });
     }),
   );
   const cols = cells[0].length;
-  const colW = Array.from({ length: cols }, (_, c) => Math.max(MIN_CELL_W, ...layouts.map((row) => row[c].width)));
+  const colW = Array.from({ length: cols }, (_, c) =>
+    Math.max(MIN_CELL_W, ...layouts.map((row) => row[c].width)),
+  );
   const rowH = layouts.map((row) => Math.max(...row.map((l) => l.height)));
   const colX: number[] = [];
   let x = at.x;
@@ -74,11 +99,22 @@ export function layoutTable(p: P): TableLayout {
     rowY.push(y);
     y += h;
   }
-  return { cells, colX, colW, rowY, rowH, layouts, bounds: { x: at.x, y: at.y, w: x - at.x, h: y - at.y } };
+  return {
+    cells,
+    colX,
+    colW,
+    rowY,
+    rowH,
+    layouts,
+    bounds: { x: at.x, y: at.y, w: x - at.x, h: y - at.y },
+  };
 }
 
 /** Which cell a screen point lands in (for double-click-to-edit), or null. */
-export function tableCellAt(t: TableLayout, at: Pt): { row: number; col: number; rect: Rect } | null {
+export function tableCellAt(
+  t: TableLayout,
+  at: Pt,
+): { row: number; col: number; rect: Rect } | null {
   for (let r = 0; r < t.rowY.length; r++)
     for (let c = 0; c < t.colX.length; c++) {
       const rect = { x: t.colX[c], y: t.rowY[r], w: t.colW[c], h: t.rowH[r] };
@@ -102,11 +138,47 @@ export const TABLE_BEHAVIOR: ToolBehavior = {
   },
   defaultStyle: { fontSize: 14, color: '#434651', textColor: '#131722', text: '' },
   options: [
-    { key: 'rows', label: 'Rows', type: 'number', default: TABLE_DEFAULT_ROWS, min: 1, max: 30, step: 1, tab: 'style' },
-    { key: 'cols', label: 'Columns', type: 'number', default: TABLE_DEFAULT_COLS, min: 1, max: 20, step: 1, tab: 'style' },
-    { key: 'backgroundColor', label: 'Background', type: 'color', default: '#FFFFFF', tab: 'style' },
-    { key: 'headerColor', label: 'Header background', type: 'color', default: TV_BLUE, tab: 'style' },
-    { key: 'headerTextColor', label: 'Header text', type: 'color', default: '#FFFFFF', tab: 'text' },
+    {
+      key: 'rows',
+      label: 'Rows',
+      type: 'number',
+      default: TABLE_DEFAULT_ROWS,
+      min: 1,
+      max: 30,
+      step: 1,
+      tab: 'style',
+    },
+    {
+      key: 'cols',
+      label: 'Columns',
+      type: 'number',
+      default: TABLE_DEFAULT_COLS,
+      min: 1,
+      max: 20,
+      step: 1,
+      tab: 'style',
+    },
+    {
+      key: 'backgroundColor',
+      label: 'Background',
+      type: 'color',
+      default: '#FFFFFF',
+      tab: 'style',
+    },
+    {
+      key: 'headerColor',
+      label: 'Header background',
+      type: 'color',
+      default: TV_BLUE,
+      tab: 'style',
+    },
+    {
+      key: 'headerTextColor',
+      label: 'Header text',
+      type: 'color',
+      default: '#FFFFFF',
+      tab: 'text',
+    },
     { key: 'borderColor', label: 'Border', type: 'color', default: '#B2B5BE', tab: 'style' },
   ],
   paint: (p) => {
@@ -136,7 +208,13 @@ export const TABLE_BEHAVIOR: ToolBehavior = {
     const head = str(o['headerTextColor'], '#FFFFFF');
     t.layouts.forEach((row, r) =>
       row.forEach((l, c) =>
-        fillLines(ctx, l, { x: t.colX[c], y: t.rowY[r], w: t.colW[c], h: t.rowH[r] }, r === 0 ? head : body, 'left'),
+        fillLines(
+          ctx,
+          l,
+          { x: t.colX[c], y: t.rowY[r], w: t.colW[c], h: t.rowH[r] },
+          r === 0 ? head : body,
+          'left',
+        ),
       ),
     );
     ctx.restore();

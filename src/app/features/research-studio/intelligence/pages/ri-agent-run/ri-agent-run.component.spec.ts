@@ -104,7 +104,7 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('reads a step\'s LLM call on demand (engine llm-invocations/{id}); a hidden one reads hidden-or-missing', async () => {
+  it("reads a step's LLM call on demand (engine llm-invocations/{id}); a hidden one reads hidden-or-missing", async () => {
     setup('intel.read');
     flush();
     await render();
@@ -155,9 +155,13 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     (q('ri-agent-run-step-toggle-1') as HTMLButtonElement).click();
     await render();
     (q('ri-agent-run-llm-read-1') as HTMLButtonElement).click();
-    http.expectOne(`${RI_URL}/llm-invocations/5512`).flush(refused('LLM invocation not found', '-14'));
+    http
+      .expectOne(`${RI_URL}/llm-invocations/5512`)
+      .flush(refused('LLM invocation not found', '-14'));
     await render();
-    expect(q('ri-agent-run-llm-missing-1')!.textContent).toContain('hidden from you or does not exist');
+    expect(q('ri-agent-run-llm-missing-1')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
   });
 
   it('fenced retrieved text and the agent decision are marked untrusted; injection flags are prominent', async () => {
@@ -309,7 +313,9 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: '77' }), fragment: 'step-901' } },
+          useValue: {
+            snapshot: { paramMap: convertToParamMap({ id: '77' }), fragment: 'step-901' },
+          },
         },
       ],
     });

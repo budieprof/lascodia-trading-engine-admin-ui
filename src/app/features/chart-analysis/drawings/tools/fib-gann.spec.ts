@@ -47,7 +47,15 @@ describe('gann angles', () => {
     expect(gannSlope(8, 0.001)).toBeCloseTo(0.008);
     expect(gannSlope(1 / 8, 0.008)).toBeCloseTo(0.001);
     expect([8, 4, 3, 2, 1, 1 / 2, 1 / 3, 1 / 4, 1 / 8].map(gannAngleLabel)).toEqual([
-      '8/1', '4/1', '3/1', '2/1', '1/1', '1/2', '1/3', '1/4', '1/8',
+      '8/1',
+      '4/1',
+      '3/1',
+      '2/1',
+      '1/1',
+      '1/2',
+      '1/3',
+      '1/4',
+      '1/8',
     ]);
   });
 });
@@ -56,8 +64,17 @@ describe('defaults', () => {
   it('uses TV retracement colours', () => {
     const vis = FIB_LEVELS_TV.filter((l) => l.visible).map((l) => [l.value, l.color]);
     expect(vis).toEqual([
-      [0, '#787B86'], [0.236, '#F23645'], [0.382, '#FF9800'], [0.5, '#4CAF50'], [0.618, '#089981'],
-      [0.786, '#00BCD4'], [1, '#787B86'], [1.618, '#2962FF'], [2.618, '#F23645'], [3.618, '#9C27B0'], [4.236, '#E91E63'],
+      [0, '#787B86'],
+      [0.236, '#F23645'],
+      [0.382, '#FF9800'],
+      [0.5, '#4CAF50'],
+      [0.618, '#089981'],
+      [0.786, '#00BCD4'],
+      [1, '#787B86'],
+      [1.618, '#2962FF'],
+      [2.618, '#F23645'],
+      [3.618, '#9C27B0'],
+      [4.236, '#E91E63'],
     ]);
   });
   it('every tool exposes a levels option or is a non-level tool', () => {
@@ -67,7 +84,13 @@ describe('defaults', () => {
       const b = BEHAVIORS[k as keyof typeof BEHAVIORS]!;
       expect(typeof b.paint).toBe('function');
       for (const o of b.options ?? []) {
-        if (o.type === 'levels') for (const l of o.default) expect(l).toEqual({ value: expect.any(Number), color: expect.stringMatching(/^#/), visible: expect.any(Boolean) });
+        if (o.type === 'levels')
+          for (const l of o.default)
+            expect(l).toEqual({
+              value: expect.any(Number),
+              color: expect.stringMatching(/^#/),
+              visible: expect.any(Boolean),
+            });
       }
     }
     expect(BEHAVIORS['fib-extension']!.points).toBe(3);
@@ -88,7 +111,15 @@ describe('hit test', () => {
   it('hits lines and arcs', () => {
     const s = emptyScene();
     s.lines.push({ a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, color: '#000', width: 1 });
-    s.arcs.push({ c: { x: 200, y: 200 }, rx: 50, ry: 50, start: Math.PI, end: Math.PI * 2, color: '#000', width: 1 });
+    s.arcs.push({
+      c: { x: 200, y: 200 },
+      rx: 50,
+      ry: 50,
+      start: Math.PI,
+      end: Math.PI * 2,
+      color: '#000',
+      width: 1,
+    });
     expect(hitScene(s, { x: 50, y: 3 }, 6)).toBe(true);
     expect(hitScene(s, { x: 200, y: 150 }, 6)).toBe(true); // top of arc
     expect(hitScene(s, { x: 200, y: 250 }, 6)).toBe(false); // other half

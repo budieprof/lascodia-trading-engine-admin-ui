@@ -199,7 +199,12 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
           [flush]="a.overlay.length > 0"
         >
           @if (a.overlay.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Lot multipliers table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Lot multipliers table"
+            >
               <table class="rk-table" data-testid="pi-al-overlay">
                 <caption class="sr-only">
                   Each strategy's current lot multiplier on this account · times in UTC
@@ -240,7 +245,11 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
                             class="scale"
                             role="img"
                             [attr.aria-label]="mult(o.lotMultiplier) + ' of a maximum of 1.0'"
-                            ><span class="fill" [class.bad]="b.outOfRange" [style.width.%]="b.width"></span
+                            ><span
+                              class="fill"
+                              [class.bad]="b.outOfRange"
+                              [style.width.%]="b.width"
+                            ></span
                             ><span class="one" aria-hidden="true"></span
                           ></span>
                         }
@@ -274,11 +283,14 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
           testId="pi-al-baseline"
         >
           @if (members().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Baseline members table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Baseline members table"
+            >
               <table class="rk-table">
-                <caption class="sr-only">
-                  Baseline members of this account's allocation
-                </caption>
+                <caption class="sr-only"> Baseline members of this account's allocation </caption>
                 <thead>
                   <tr>
                     <th scope="col">Member</th>
@@ -309,7 +321,11 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
               </table>
             </div>
           } @else {
-            <rk-state status="empty" [compact]="true" title="The engine listed no baseline member." />
+            <rk-state
+              status="empty"
+              [compact]="true"
+              title="The engine listed no baseline member."
+            />
           }
           <p class="foot">
             <a
@@ -420,7 +436,9 @@ export class PiAllocationPageComponent implements OnInit {
       {
         label: 'Change in effect',
         value: a.activeApplicationId ? '#' + a.activeApplicationId : 'None',
-        caption: a.activeApplicationId ? 'live — see the banner above' : 'baseline allocation applies',
+        caption: a.activeApplicationId
+          ? 'live — see the banner above'
+          : 'baseline allocation applies',
         tone: a.activeApplicationId ? 'bad' : undefined,
       },
     ];

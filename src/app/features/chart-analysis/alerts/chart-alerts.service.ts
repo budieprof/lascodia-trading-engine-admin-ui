@@ -43,9 +43,7 @@ export class ChartAlertsService {
   readonly activeCount = computed(() => this._alerts().filter((a) => a.status === 'Active').length);
 
   constructor() {
-    this.realtime
-      .on<PriceTick>('priceUpdated')
-      .subscribe((tick) => this.recordQuote(tick));
+    this.realtime.on<PriceTick>('priceUpdated').subscribe((tick) => this.recordQuote(tick));
     // A fire changes the alert (a "once" alert is now Fired, counts move): re-read the list.
     this.realtime.on<AlertFiredPayload>('alertFired').subscribe((fired) => {
       if (fired?.source === 'price' || fired?.source === 'drawing') this.refresh();

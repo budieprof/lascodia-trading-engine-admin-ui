@@ -87,9 +87,7 @@ import type { PolicyDiffDto, PolicyInvalidation } from '../../types/pi-author.ty
     @if (d.diff.nodes.length) {
       <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Node changes table">
         <table class="rk-table" data-testid="pi-diff-nodes">
-          <caption class="sr-only">
-            Changed nodes by stable id
-          </caption>
+          <caption class="sr-only"> Changed nodes by stable id </caption>
           <thead>
             <tr>
               <th scope="col">Node</th>
@@ -149,14 +147,7 @@ import type { PolicyDiffDto, PolicyInvalidation } from '../../types/pi-author.ty
         data-testid="pi-diff-hunks"
       >
         <table class="diff">
-          <caption class="sr-only">
-            Line diff v{{
-              d.from
-            }}
-            → v{{
-              d.to
-            }}
-          </caption>
+          <caption class="sr-only"> Line diff v{{ d.from }} → v{{ d.to }} </caption>
           <thead class="sr-only">
             <tr>
               <th scope="col">v{{ d.from }} line</th>

@@ -12,6 +12,9 @@ export function linkedRevisionOf(v: string | null | undefined): number | null {
 }
 
 /** Whether the linked revision is one of the study's revisions (a link to a revision the study does not have marks nothing). */
-export function linkedRevisionPresent(revisions: readonly { id: number }[] | null | undefined, id: number | null): boolean {
+export function linkedRevisionPresent(
+  revisions: readonly { id: number }[] | null | undefined,
+  id: number | null,
+): boolean {
   return id !== null && !!revisions?.some((r) => r.id === id);
 }

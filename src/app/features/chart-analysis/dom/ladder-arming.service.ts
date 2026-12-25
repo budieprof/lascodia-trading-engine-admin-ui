@@ -36,7 +36,10 @@ export function restoredIdleMinutes(raw: string | null | undefined): number {
 }
 
 /** The instant an armed state expires for idleness. */
-export function armingExpiresAt(a: Pick<LadderArming, 'lastActivityAt'>, idleMinutes: number): number {
+export function armingExpiresAt(
+  a: Pick<LadderArming, 'lastActivityAt'>,
+  idleMinutes: number,
+): number {
   return a.lastActivityAt + idleMinutes * 60_000;
 }
 
@@ -153,7 +156,9 @@ export class LadderArmingService {
   /** Armed for exactly this account and symbol. */
   isArmedFor(accountId: number | null, symbol: string): boolean {
     const a = this.state();
-    return !!a && accountId !== null && a.accountId === accountId && a.symbol === symbol.toUpperCase();
+    return (
+      !!a && accountId !== null && a.accountId === accountId && a.symbol === symbol.toUpperCase()
+    );
   }
 
   private schedule(now: number): void {

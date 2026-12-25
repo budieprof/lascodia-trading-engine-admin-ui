@@ -171,10 +171,4 @@ export interface OrderBookSnapshot {
 }
 
 export type SidePanel =
-  | 'notes'
-  | 'depth'
-  | 'ladder'
-  | 'multibook'
-  | 'sentiment'
-  | 'account'
-  | 'fundamentals';
+  'notes' | 'depth' | 'ladder' | 'multibook' | 'sentiment' | 'account' | 'fundamentals';

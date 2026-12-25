@@ -67,9 +67,10 @@ interface InputsPanel {
     <section class="card" aria-labelledby="pf-new-title" data-testid="portfolio-form">
       <h2 class="card-title" id="pf-new-title">New portfolio backtest</h2>
       <p class="muted small intro">
-        Every member trades the same account on one bar clock: equity-sized orders compound on one balance, every
-        order's margin comes out of the whole account, and the account applies the live currency-exposure limits. Each
-        member also runs alone so you can see what sharing the account changed.
+        Every member trades the same account on one bar clock: equity-sized orders compound on one
+        balance, every order's margin comes out of the whole account, and the account applies the
+        live currency-exposure limits. Each member also runs alone so you can see what sharing the
+        account changed.
       </p>
 
       <h3 class="section-title">Members</h3>
@@ -78,7 +79,11 @@ interface InputsPanel {
           <li class="member" [attr.data-testid]="'member-' + i">
             <div class="member-head">
               <span class="member-no">{{ i + 1 }}</span>
-              <div class="kinds" role="radiogroup" [attr.aria-label]="'Member ' + (i + 1) + ' script'">
+              <div
+                class="kinds"
+                role="radiogroup"
+                [attr.aria-label]="'Member ' + (i + 1) + ' script'"
+              >
                 <label
                   ><input
                     type="radio"
@@ -120,10 +125,16 @@ interface InputsPanel {
                     [attr.data-testid]="'member-strategy-' + i"
                   >
                     <option value="">
-                      {{ strategiesLoading() ? 'Loading script strategies…' : 'Choose a script strategy…' }}
+                      {{
+                        strategiesLoading()
+                          ? 'Loading script strategies…'
+                          : 'Choose a script strategy…'
+                      }}
                     </option>
                     @for (s of strategyOptions(); track s.id) {
-                      <option [value]="s.id" [selected]="s.id === m.strategyId">{{ s.label }}</option>
+                      <option [value]="s.id" [selected]="s.id === m.strategyId">{{
+                        s.label
+                      }}</option>
                     }
                   </select>
                 </label>
@@ -145,7 +156,9 @@ interface InputsPanel {
                 <input
                   class="field-input"
                   maxlength="120"
-                  [placeholder]="m.kind === 'strategy' ? 'the strategy’s name' : 'Member ' + (i + 1)"
+                  [placeholder]="
+                    m.kind === 'strategy' ? 'the strategy’s name' : 'Member ' + (i + 1)
+                  "
                   [value]="m.name"
                   (input)="patch(m.uid, { name: $any($event.target).value })"
                 />
@@ -156,7 +169,11 @@ interface InputsPanel {
                   class="field-input"
                   list="pf-symbols"
                   maxlength="20"
-                  [placeholder]="m.kind === 'strategy' ? (strategyOf(m)?.symbol ?? 'the strategy’s own') : 'EURUSD'"
+                  [placeholder]="
+                    m.kind === 'strategy'
+                      ? (strategyOf(m)?.symbol ?? 'the strategy’s own')
+                      : 'EURUSD'
+                  "
                   [value]="m.symbol"
                   (input)="patch(m.uid, { symbol: $any($event.target).value })"
                   [attr.data-testid]="'member-symbol-' + i"
@@ -188,7 +205,9 @@ interface InputsPanel {
                   step="1"
                   placeholder="100"
                   [value]="m.equitySharePct ?? ''"
-                  (input)="patch(m.uid, { equitySharePct: numberOrNull($any($event.target).value) })"
+                  (input)="
+                    patch(m.uid, { equitySharePct: numberOrNull($any($event.target).value) })
+                  "
                   [attr.data-testid]="'member-share-' + i"
                 />
               </label>
@@ -211,9 +230,15 @@ interface InputsPanel {
             <!-- Kept mounted while closed: the editor holds the values typed into it and re-emits "no change" when it
                  is created again. -->
             @if (panels()[m.uid]; as p) {
-              <div class="inputs-panel" [hidden]="openInputs() !== m.uid" [attr.data-testid]="'member-inputs-' + i">
+              <div
+                class="inputs-panel"
+                [hidden]="openInputs() !== m.uid"
+                [attr.data-testid]="'member-inputs-' + i"
+              >
                 @if (p.loading) {
-                  <p class="muted small"><span class="spinner"></span> Reading the script's inputs…</p>
+                  <p class="muted small"
+                    ><span class="spinner"></span> Reading the script's inputs…</p
+                  >
                 } @else {
                   @if (p.note) {
                     <p class="note">{{ p.note }}</p>
@@ -221,7 +246,11 @@ interface InputsPanel {
                   @if (m.kind === 'source' && p.source !== m.pineSource) {
                     <p class="note">
                       The source changed after its inputs were read.
-                      <button type="button" class="btn btn-ghost btn-sm" (click)="rereadInputs(m.uid)">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        (click)="rereadInputs(m.uid)"
+                      >
                         Read them again
                       </button>
                       (this clears the values changed here)
@@ -342,7 +371,9 @@ interface InputsPanel {
             >
               <option value="">Choose an account…</option>
               @for (a of accounts(); track a.id) {
-                <option [value]="a.id" [selected]="a.id === draft().tradingAccountId">{{ accountLabel(a) }}</option>
+                <option [value]="a.id" [selected]="a.id === draft().tradingAccountId">{{
+                  accountLabel(a)
+                }}</option>
               }
             </select>
           </label>
@@ -357,7 +388,9 @@ interface InputsPanel {
             >
               <option value="">Choose a profile…</option>
               @for (p of profiles(); track p.id) {
-                <option [value]="p.id" [selected]="p.id === draft().riskProfileId">{{ profileLabel(p) }}</option>
+                <option [value]="p.id" [selected]="p.id === draft().riskProfileId">{{
+                  profileLabel(p)
+                }}</option>
               }
             </select>
           </label>
@@ -389,9 +422,9 @@ interface InputsPanel {
         </label>
       </div>
       <p class="muted small">
-        The account refuses an entry the live account's risk check would refuse: a currency already held that many
-        times in the same direction, or a correlation group already full. Empty uses the profile's limit; 0 means no
-        limit.
+        The account refuses an entry the live account's risk check would refuse: a currency already
+        held that many times in the same direction, or a correlation group already full. Empty uses
+        the profile's limit; 0 means no limit.
       </p>
 
       <h3 class="section-title">Window and name</h3>
@@ -449,38 +482,136 @@ interface InputsPanel {
           }
           Queue the portfolio backtest
         </button>
-        <span class="muted small">It runs in the research process, one backtest at a time with the queued backtests.</span>
+        <span class="muted small"
+          >It runs in the research process, one backtest at a time with the queued backtests.</span
+        >
       </div>
     </section>
   `,
   styles: [
     SCRIPTING_UI_STYLES,
     `
-      :host { display: block; }
-      .card { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--bg-secondary); }
-      .card-title { margin: 0 0 4px; font-size: var(--text-lg); font-weight: var(--font-semibold); }
-      .intro { margin: 0 0 var(--space-4); max-width: 72ch; }
-      .section-title { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--font-semibold); }
-      .members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-      .member { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-primary); }
-      .member-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); }
-      .member-no {
-        display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
-        border-radius: 50%; background: var(--bg-tertiary); font-size: 12px; font-weight: var(--font-semibold);
+      :host {
+        display: block;
       }
-      .member-head .btn { margin-left: auto; }
-      .kinds { display: flex; gap: var(--space-4); flex-wrap: wrap; font-size: 13px; }
-      .kinds label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: var(--space-3); }
-      .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); min-width: 0; }
-      .field.wide { grid-column: 1 / -1; }
-      .source { height: auto; padding: 8px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; resize: vertical; }
-      .inputs-row { margin-top: var(--space-2); }
-      .add-row, .actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-3); }
-      .actions { margin-top: var(--space-5); }
-      .problems { margin: var(--space-4) 0 0; padding: 8px 12px 8px 28px; border-radius: 8px; background: rgba(255, 149, 0, 0.1); font-size: 13px; }
-      .note { margin: 6px 0; font-size: 12px; color: var(--text-secondary); }
-      .error-box { margin-top: var(--space-3); }
+      .card {
+        padding: var(--space-5);
+        border-radius: var(--radius-lg);
+        background: var(--bg-secondary);
+      }
+      .card-title {
+        margin: 0 0 4px;
+        font-size: var(--text-lg);
+        font-weight: var(--font-semibold);
+      }
+      .intro {
+        margin: 0 0 var(--space-4);
+        max-width: 72ch;
+      }
+      .section-title {
+        margin: var(--space-5) 0 var(--space-2);
+        font-size: var(--text-sm);
+        font-weight: var(--font-semibold);
+      }
+      .members {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+      .member {
+        padding: var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--bg-primary);
+      }
+      .member-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        margin-bottom: var(--space-2);
+      }
+      .member-no {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--bg-tertiary);
+        font-size: 12px;
+        font-weight: var(--font-semibold);
+      }
+      .member-head .btn {
+        margin-left: auto;
+      }
+      .kinds {
+        display: flex;
+        gap: var(--space-4);
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      .kinds label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+        gap: var(--space-3);
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        min-width: 0;
+      }
+      .field.wide {
+        grid-column: 1 / -1;
+      }
+      .source {
+        height: auto;
+        padding: 8px;
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 12px;
+        resize: vertical;
+      }
+      .inputs-row {
+        margin-top: var(--space-2);
+      }
+      .add-row,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        margin-top: var(--space-3);
+      }
+      .actions {
+        margin-top: var(--space-5);
+      }
+      .problems {
+        margin: var(--space-4) 0 0;
+        padding: 8px 12px 8px 28px;
+        border-radius: 8px;
+        background: rgba(255, 149, 0, 0.1);
+        font-size: 13px;
+      }
+      .note {
+        margin: 6px 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .error-box {
+        margin-top: var(--space-3);
+      }
     `,
   ],
 })
@@ -510,7 +641,8 @@ export class PortfolioBacktestFormComponent implements OnInit {
     const list = validateDraft(this.draft());
     const valid = this.inputsValid();
     this.draft().members.forEach((m, i) => {
-      if (valid[m.uid] === false) list.push(`Member ${i + 1}: an input value is not valid; correct it or reset it.`);
+      if (valid[m.uid] === false)
+        list.push(`Member ${i + 1}: an input value is not valid; correct it or reset it.`);
     });
     return list;
   });
@@ -534,7 +666,10 @@ export class PortfolioBacktestFormComponent implements OnInit {
       .subscribe((res) => {
         const rows = res && isOk(res) ? (res.data?.data ?? []) : [];
         this.symbols.set(
-          rows.map((p) => p.symbol ?? '').filter((s) => s !== '').sort((a, b) => a.localeCompare(b)),
+          rows
+            .map((p) => p.symbol ?? '')
+            .filter((s) => s !== '')
+            .sort((a, b) => a.localeCompare(b)),
         );
       });
     this.accountsApi
@@ -590,7 +725,9 @@ export class PortfolioBacktestFormComponent implements OnInit {
   }
 
   strategyOf(m: MemberDraft): StrategyOption | null {
-    return m.strategyId === null ? null : (this.strategyOptions().find((s) => s.id === m.strategyId) ?? null);
+    return m.strategyId === null
+      ? null
+      : (this.strategyOptions().find((s) => s.id === m.strategyId) ?? null);
   }
 
   accountLabel(a: TradingAccountDto): string {
@@ -636,7 +773,13 @@ export class PortfolioBacktestFormComponent implements OnInit {
   private async loadPanel(uid: number): Promise<void> {
     const m = this.draft().members.find((x) => x.uid === uid);
     if (!m) return;
-    const loading: InputsPanel = { loading: true, defs: null, baseline: {}, note: null, source: m.pineSource };
+    const loading: InputsPanel = {
+      loading: true,
+      defs: null,
+      baseline: {},
+      note: null,
+      source: m.pineSource,
+    };
     this.setPanel(uid, loading);
     // The member may change (or go) while the engine answers; then this answer is for nothing on screen.
     const current = () => this.panels()[uid] === loading;
@@ -654,7 +797,8 @@ export class PortfolioBacktestFormComponent implements OnInit {
             loading: false,
             note: s
               ? 'That strategy has no Pine source to read its inputs from; enter overrides by input id.'
-              : describeFailure(res, 'The strategy could not be read.') + ' Enter overrides by input id.',
+              : describeFailure(res, 'The strategy could not be read.') +
+                ' Enter overrides by input id.',
           });
           return;
         }
@@ -665,14 +809,18 @@ export class PortfolioBacktestFormComponent implements OnInit {
         this.setPanel(uid, {
           ...loading,
           loading: false,
-          note: describeFailure(err, 'The strategy could not be read.') + ' Enter overrides by input id.',
+          note:
+            describeFailure(err, 'The strategy could not be read.') +
+            ' Enter overrides by input id.',
         });
         return;
       }
     }
     try {
       // A script with errors still resolves (with its diagnostics); only an unreachable engine rejects.
-      const result = await firstValueFrom(this.scripting.compile({ source, timeframe: m.timeframe || null }));
+      const result = await firstValueFrom(
+        this.scripting.compile({ source, timeframe: m.timeframe || null }),
+      );
       if (!current()) return;
       const error = (result.diagnostics ?? []).find((d) => d.severity === 'error');
       this.setPanel(uid, {
@@ -680,7 +828,9 @@ export class PortfolioBacktestFormComponent implements OnInit {
         loading: false,
         defs: (result.inputs ?? []) as ScriptInputDef[],
         baseline,
-        note: error ? `The script does not compile yet (line ${error.line}: ${error.message}).` : null,
+        note: error
+          ? `The script does not compile yet (line ${error.line}: ${error.message}).`
+          : null,
       });
     } catch (err) {
       if (!current()) return;
@@ -736,7 +886,13 @@ export class PortfolioBacktestFormComponent implements OnInit {
   private loadStrategies(): void {
     this.strategiesLoading.set(true);
     this.strategiesApi
-      .list({ currentPage: 1, itemCountPerPage: 500, filter: null, sortBy: 'name', sortDirection: 'asc' })
+      .list({
+        currentPage: 1,
+        itemCountPerPage: 500,
+        filter: null,
+        sortBy: 'name',
+        sortDirection: 'asc',
+      })
       .pipe(catchError(() => of(null)))
       .subscribe((res) => {
         this.strategiesLoading.set(false);
@@ -749,7 +905,8 @@ export class PortfolioBacktestFormComponent implements OnInit {
             .filter((r) => (modeKnown ? isScriptStrategy(r) : r.strategyType === 'RuleBased'))
             .map((r) => ({
               id: r.id,
-              label: `${r.name || `Strategy #${r.id}`} — ${r.symbol ?? '?'} ${r.timeframe ?? ''}`.trim(),
+              label:
+                `${r.name || `Strategy #${r.id}`} — ${r.symbol ?? '?'} ${r.timeframe ?? ''}`.trim(),
               symbol: r.symbol ?? null,
               timeframe: r.timeframe ?? null,
             }))

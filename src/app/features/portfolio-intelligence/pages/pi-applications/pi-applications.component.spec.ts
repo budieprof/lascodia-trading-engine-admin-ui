@@ -30,26 +30,37 @@ describe('PiApplicationsPageComponent (PI-6 change history)', () => {
   function open(query?: Record<string, string>) {
     s = setupPi(PiApplicationsPageComponent, { query });
     // the account picker's read is refused here: it falls back to the id box
-    for (const r of s.http.match(isAccounts)) r.flush({ data: null, status: false, message: 'no', responseCode: '-11' });
+    for (const r of s.http.match(isAccounts))
+      r.flush({ data: null, status: false, message: 'no', responseCode: '-11' });
   }
 
   it('one job per cell: id link, kind, account → allocation, decision, status with the live marker, times, refusal in the engine’s words', async () => {
     open();
-    s!.http
-      .expectOne(isList)
-      .flush(
-        ok(
-          paged([
+    s!.http.expectOne(isList).flush(
+      ok(
+        paged(
+          [
             piApplication(),
             piRefusedApplication(),
-            piApplication({ id: 82, kind: 'Revert', revertsApplicationId: 81, decisionId: null, status: 'Proposed', appliedAtUtc: null }),
-          ], 3),
+            piApplication({
+              id: 82,
+              kind: 'Revert',
+              revertsApplicationId: 81,
+              decisionId: null,
+              status: 'Proposed',
+              appliedAtUtc: null,
+            }),
+          ],
+          3,
         ),
-      );
+      ),
+    );
     await s!.render();
     const row = s!.q('pi-apps-row-81')!;
     expect(row.querySelector('a[href="/portfolio-intelligence/applications/81"]')).not.toBeNull();
-    expect(row.querySelector('a[href="/portfolio-intelligence/accounts/7/allocation"]')).not.toBeNull();
+    expect(
+      row.querySelector('a[href="/portfolio-intelligence/accounts/7/allocation"]'),
+    ).not.toBeNull();
     expect(row.querySelector('a[href="/portfolio-intelligence/decisions/41"]')).not.toBeNull();
     expect(s!.q('pi-apps-live-81')!.textContent).toContain('In effect on the live account');
     expect(s!.q('pi-apps-live-83')).toBeNull();
@@ -74,7 +85,15 @@ describe('PiApplicationsPageComponent (PI-6 change history)', () => {
         listPage(
           [piApplication()],
           {
-            byStatus: { Proposed: 3, Applied: 2, Refused: 7, Expired: 0, Superseded: 0, Revoked: 1, Reverted: 1 },
+            byStatus: {
+              Proposed: 3,
+              Applied: 2,
+              Refused: 7,
+              Expired: 0,
+              Superseded: 0,
+              Revoked: 1,
+              Reverted: 1,
+            },
             byKind: { Apply: 13, Revert: 1 },
             byFailureKind: { None: 6, NotEligible: 7, StaleEvidence: 1 },
             flags: { increasesExposure: 2 },
@@ -93,7 +112,9 @@ describe('PiApplicationsPageComponent (PI-6 change history)', () => {
     expect(s!.q('pi-apps-page')!.textContent).not.toContain('shown');
     expect(s!.q('pi-apps-pager')!.textContent).toContain('of 14 applications');
     s!.fixture.componentInstance.load();
-    s!.http.expectOne(isList).flush(ok(paged([piApplication({ capacity: undefined, claimUnit: undefined })])));
+    s!.http
+      .expectOne(isList)
+      .flush(ok(paged([piApplication({ capacity: undefined, claimUnit: undefined })])));
     await s!.render();
     expect(s!.q('pi-apps-kpi-live')!.textContent).toContain('—');
     expect(s!.q('pi-apps-claim-81')!.textContent).toContain('capacity not sent');
@@ -127,7 +148,11 @@ describe('PiApplicationsPageComponent (PI-6 change history)', () => {
     await s!.render();
     // the propose-time refusals follow the same account / decision filters
     const refusals = s!.http.match(isRefusals);
-    expect(refusals.some((r) => r.request.url.includes('accountId=7') && r.request.url.includes('decisionId=41'))).toBe(true);
+    expect(
+      refusals.some(
+        (r) => r.request.url.includes('accountId=7') && r.request.url.includes('decisionId=41'),
+      ),
+    ).toBe(true);
     for (const r of refusals) r.flush(ok(paged([piProposalRefusal()])));
     await s!.render();
     expect(s!.q('pi-pr-cause-4401')!.textContent).toContain('not ShadowCandidate');

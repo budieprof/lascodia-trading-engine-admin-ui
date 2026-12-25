@@ -102,7 +102,9 @@ import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
           title="Reproduce this run"
           summary="Queues a Reproduction run that refits this run's frozen revision on a worker and compares every prediction and metric with the source run."
           [changes]="[
-            'A new Reproduction run is queued for run #' + run().id + ' (it uses worker time like any run).',
+            'A new Reproduction run is queued for run #' +
+              run().id +
+              ' (it uses worker time like any run).',
             'Its parity report appears here when the worker publishes it.',
           ]"
           [unchanged]="[

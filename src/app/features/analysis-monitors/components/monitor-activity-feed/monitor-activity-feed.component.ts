@@ -5,7 +5,16 @@ import type { AnalysisMonitorActivity } from '@features/analysis-monitors/analys
 import { humanizeNote } from '@features/analysis-monitors/monitor-format';
 
 /** Activity kinds that get their own filter chip, in reading order; any others follow alphabetically. */
-const KIND_ORDER = ['Fired', 'Touched', 'Invalidated', 'ScriptStep', 'Created', 'Expired', 'Cancelled', 'EvalError'];
+const KIND_ORDER = [
+  'Fired',
+  'Touched',
+  'Invalidated',
+  'ScriptStep',
+  'Created',
+  'Expired',
+  'Cancelled',
+  'EvalError',
+];
 
 /**
  * The fleet-wide "what just happened" feed: fires, touches, thesis breaks, expiries and operator
@@ -21,14 +30,23 @@ const KIND_ORDER = ['Fired', 'Touched', 'Invalidated', 'ScriptStep', 'Created', 
     <section class="panel">
       <header class="panel-head">
         <h2>Recent activity</h2>
-        <span class="muted small">Fires, touches, breaks, expiries and operator actions across the fleet — routine checks excluded</span>
+        <span class="muted small"
+          >Fires, touches, breaks, expiries and operator actions across the fleet — routine checks
+          excluded</span
+        >
       </header>
       <div class="chips">
         <button type="button" class="chip" [class.on]="kind() === ''" (click)="kind.set('')">
           All <span class="c">{{ activity().length }}</span>
         </button>
         @for (k of kinds(); track k.key) {
-          <button type="button" class="chip" [class.on]="kind() === k.key" [attr.data-kind]="k.key" (click)="kind.set(kind() === k.key ? '' : k.key)">
+          <button
+            type="button"
+            class="chip"
+            [class.on]="kind() === k.key"
+            [attr.data-kind]="k.key"
+            (click)="kind.set(kind() === k.key ? '' : k.key)"
+          >
             {{ k.key }} <span class="c">{{ k.count }}</span>
           </button>
         }
@@ -42,7 +60,9 @@ const KIND_ORDER = ['Fired', 'Touched', 'Invalidated', 'ScriptStep', 'Created', 
             <span class="fdot" [attr.data-kind]="a.kind"></span>
             <span class="mono muted">{{ a.occurredAtUtc | date: 'HH:mm' : 'UTC' }}</span>
             <span class="kind" [attr.data-kind]="a.kind">{{ a.kind }}</span>
-            <button type="button" class="link mono" (click)="openMonitor.emit(a.monitorId)">#{{ a.monitorId }}</button>
+            <button type="button" class="link mono" (click)="openMonitor.emit(a.monitorId)"
+              >#{{ a.monitorId }}</button
+            >
             <span class="sym mono">{{ a.symbol }}</span>
             <span class="tf">{{ a.timeframe }}</span>
             <span class="note" [title]="note(a)">{{ note(a) }}</span>
@@ -252,7 +272,9 @@ export class MonitorActivityFeedComponent {
     return k ? this.activity().filter((a) => a.kind === k) : this.activity();
   });
 
-  protected readonly visible = computed(() => (this.expanded() ? this.filtered() : this.filtered().slice(0, this.preview)));
+  protected readonly visible = computed(() =>
+    this.expanded() ? this.filtered() : this.filtered().slice(0, this.preview),
+  );
 
   protected day(a: AnalysisMonitorActivity): string {
     return a.occurredAtUtc.slice(0, 10);

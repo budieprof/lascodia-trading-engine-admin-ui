@@ -232,7 +232,8 @@ export class DrawingStore {
         const rows: Drawing[] = [];
         for (const row of res.data) {
           const d = fromDto(row);
-          if (!d || this.outbox.get(d.id)?.op === 'delete' || this.all().some((x) => x.id === d.id)) continue;
+          if (!d || this.outbox.get(d.id)?.op === 'delete' || this.all().some((x) => x.id === d.id))
+            continue;
           this.setVersion(d.id, row.updatedAt);
           rows.push(d);
         }
@@ -254,7 +255,8 @@ export class DrawingStore {
       this.outbox.delete(from.id);
       if (!isTransient(to)) this.enqueue({ op: 'upsert', drawing: to });
       // Acknowledged once (or a delete was already on its way): the engine has the row; else it never had it.
-      if (this.versions.has(from.id) || pending?.op === 'delete') this.enqueue({ op: 'delete', drawing: from });
+      if (this.versions.has(from.id) || pending?.op === 'delete')
+        this.enqueue({ op: 'delete', drawing: from });
     }
     this.pending.set(this.outbox.size);
     this.persistSync();

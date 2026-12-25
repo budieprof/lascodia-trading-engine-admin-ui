@@ -45,11 +45,14 @@ import type { StrategyAdmission } from '../../types/dossier.types';
   selector: 'app-sd-admission-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RkChipComponent, RkFactGridComponent, RkKpiStripComponent, RkSectionComponent],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
+  imports: [
+    RouterLink,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
   ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       :host {
@@ -96,7 +99,10 @@ import type { StrategyAdmission } from '../../types/dossier.types';
   ],
   template: `
     @let a = admission();
-    <article [attr.aria-labelledby]="'sd-adm-h-' + a.id" [attr.data-testid]="'sd-admission-' + a.id">
+    <article
+      [attr.aria-labelledby]="'sd-adm-h-' + a.id"
+      [attr.data-testid]="'sd-admission-' + a.id"
+    >
       @if (summary()) {
         <h4 class="head" [id]="'sd-adm-h-' + a.id">
           @if (link()) {
@@ -107,7 +113,9 @@ import type { StrategyAdmission } from '../../types/dossier.types';
           <rk-chip kind="fact" key="source" [label]="words(a.source)" size="sm" />
           <rk-chip [tone]="a.stage === 'Admitted' ? 'ok' : 'info'" [label]="a.stage" size="sm" />
           @if (a.backfilled) {
-            <span data-testid="sd-adm-backfilled"><rk-chip tone="warn" label="Backfilled" size="sm" /></span>
+            <span data-testid="sd-adm-backfilled"
+              ><rk-chip tone="warn" label="Backfilled" size="sm"
+            /></span>
           }
         </h4>
         <blockquote class="sd-quote" [attr.data-testid]="'sd-adm-hypothesis-' + a.id">
@@ -145,7 +153,9 @@ import type { StrategyAdmission } from '../../types/dossier.types';
             </p>
           }
         } @else {
-          <p class="sd-empty">No behaviour envelope recorded — a review can only say insufficient evidence.</p>
+          <p class="sd-empty"
+            >No behaviour envelope recorded — a review can only say insufficient evidence.</p
+          >
         }
       </div>
 
@@ -154,7 +164,9 @@ import type { StrategyAdmission } from '../../types/dossier.types';
           <h5>Evidence gaps ({{ gaps().length }})</h5>
           <ul class="sd-checklist" aria-label="Evidence gaps">
             @for (g of gaps(); track $index) {
-              <li><span class="g" aria-hidden="true">▲</span><span>{{ g }}</span></li>
+              <li
+                ><span class="g" aria-hidden="true">▲</span><span>{{ g }}</span></li
+              >
             }
           </ul>
         </div>
@@ -164,7 +176,9 @@ import type { StrategyAdmission } from '../../types/dossier.types';
           <h5>Reopen when</h5>
           <ul class="sd-checklist neutral">
             @for (r of reopen(); track $index) {
-              <li><span class="g" aria-hidden="true">○</span><span>{{ r }}</span></li>
+              <li
+                ><span class="g" aria-hidden="true">○</span><span>{{ r }}</span></li
+              >
             }
           </ul>
         </div>
@@ -172,9 +186,19 @@ import type { StrategyAdmission } from '../../types/dossier.types';
 
       @if (detail() && (gates().length || funding().length)) {
         <div class="sd-pairs block">
-          <rk-section title="Gates at admission" [count]="gates().length" countNoun="gates" [flush]="true">
+          <rk-section
+            title="Gates at admission"
+            [count]="gates().length"
+            countNoun="gates"
+            [flush]="true"
+          >
             @if (gates().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Gates at admission table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Gates at admission table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">Gates at admission</caption>
                   <thead>
@@ -203,9 +227,19 @@ import type { StrategyAdmission } from '../../types/dossier.types';
               <pre>{{ json(a.gates) }}</pre>
             </details>
           </rk-section>
-          <rk-section title="Funding at admission" [count]="funding().length" countNoun="entries" [flush]="true">
+          <rk-section
+            title="Funding at admission"
+            [count]="funding().length"
+            countNoun="entries"
+            [flush]="true"
+          >
             @if (funding().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Funding at admission table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Funding at admission table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">Funding at admission</caption>
                   <thead>
@@ -278,20 +312,42 @@ export class SdAdmissionViewComponent {
       {
         label: 'Inherited trials',
         // Unknown is "unknown", never 0 (release fix).
-        value: a.lineageTrialCount === null || a.lineageTrialCount === undefined ? null : num(a.lineageTrialCount),
+        value:
+          a.lineageTrialCount === null || a.lineageTrialCount === undefined
+            ? null
+            : num(a.lineageTrialCount),
         unit: 'trials',
         empty: a.lineageTrialCountReason ? `unknown — ${a.lineageTrialCountReason}` : 'unknown',
         hint: 'Trials of the lineage that count against the deflated-Sharpe / PBO gates.',
         testId: 'sd-adm-lineage-trials-' + a.id,
       },
       ...(a.researchHandoffId
-        ? [{ label: 'Research handoff', value: `#${a.researchHandoffId}`, route: [RI_DEPLOYMENT], testId: 'sd-adm-handoff-' + a.id } as RkFact]
+        ? [
+            {
+              label: 'Research handoff',
+              value: `#${a.researchHandoffId}`,
+              route: [RI_DEPLOYMENT],
+              testId: 'sd-adm-handoff-' + a.id,
+            } as RkFact,
+          ]
         : []),
       ...(a.researchQuestionId
-        ? [{ label: 'Research question', value: `#${a.researchQuestionId}`, route: [RI_QUESTION, a.researchQuestionId] } as RkFact]
+        ? [
+            {
+              label: 'Research question',
+              value: `#${a.researchQuestionId}`,
+              route: [RI_QUESTION, a.researchQuestionId],
+            } as RkFact,
+          ]
         : []),
       ...this.discovery().map(
-        (l) => ({ label: l.kind, value: l.label, route: l.route, testId: 'sd-adm-discovery-' + l.kind.toLowerCase().replace(/\s+/g, '-') }) as RkFact,
+        (l) =>
+          ({
+            label: l.kind,
+            value: l.label,
+            route: l.route,
+            testId: 'sd-adm-discovery-' + l.kind.toLowerCase().replace(/\s+/g, '-'),
+          }) as RkFact,
       ),
       ...(a.rehabilitationId
         ? [

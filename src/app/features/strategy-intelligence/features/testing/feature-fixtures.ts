@@ -345,7 +345,9 @@ export function fcEntry(p: Partial<FeatureCatalogEntry> = {}): FeatureCatalogEnt
 }
 
 /** `evaluations/list` totals (engine, over the whole filter). */
-export function fcEvaluationTotals(p: Partial<FeatureEvaluationTotals> = {}): FeatureEvaluationTotals {
+export function fcEvaluationTotals(
+  p: Partial<FeatureEvaluationTotals> = {},
+): FeatureEvaluationTotals {
   return {
     total: 2,
     byStatus: { Queued: 0, Running: 0, Completed: 1, Refused: 1, Failed: 0 },

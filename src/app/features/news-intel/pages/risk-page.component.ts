@@ -121,7 +121,13 @@ interface ModeControl {
           label="Study verdict"
           [value]="latestStudy()?.alignmentVerdict ?? '—'"
           [sub]="studySub()"
-          [tone]="latestStudy()?.alignmentVerdict === 'Positive' ? 'ok' : latestStudy()?.alignmentVerdict === 'Negative' ? 'bad' : null"
+          [tone]="
+            latestStudy()?.alignmentVerdict === 'Positive'
+              ? 'ok'
+              : latestStudy()?.alignmentVerdict === 'Negative'
+                ? 'bad'
+                : null
+          "
           info="Event study alignment: mean signed forward return (ATR units) of trades aligned with news direction, with a bootstrap CI. Only a CI fully above zero supports signed direction in the prompt."
         />
         <app-ni-stat
@@ -131,8 +137,17 @@ interface ModeControl {
           [spark]="obsPerDay().values"
           [sparkLabels]="obsPerDay().labels"
         />
-        <app-ni-stat label="Would block" [value]="modeCount('Observe')" sub="Observe · let through" />
-        <app-ni-stat label="Refused" [value]="modeCount('Enforce')" sub="Enforce · blocked" [tone]="modeCountN('Enforce') ? 'warn' : null" />
+        <app-ni-stat
+          label="Would block"
+          [value]="modeCount('Observe')"
+          sub="Observe · let through"
+        />
+        <app-ni-stat
+          label="Refused"
+          [value]="modeCount('Enforce')"
+          sub="Enforce · blocked"
+          [tone]="modeCountN('Enforce') ? 'warn' : null"
+        />
       </div>
 
       <app-ni-panel
@@ -168,7 +183,10 @@ interface ModeControl {
                           [class.enf]="o === 'Enforce' && o === c.value"
                           [attr.aria-pressed]="o === c.value"
                           [disabled]="!canEdit() || busy() || o === c.value"
-                          [title]="(c.explain[o] ?? o) + (o === c.shippedDefault ? ' (shipped default)' : '')"
+                          [title]="
+                            (c.explain[o] ?? o) +
+                            (o === c.shippedDefault ? ' (shipped default)' : '')
+                          "
                           (click)="ask(c, o)"
                         >
                           {{ o }}
@@ -184,8 +202,13 @@ interface ModeControl {
                           sev ≥ {{ cfg('NewsIntel:BreakingGate:MinSeverity', '0.7') }} · mag ≥
                           {{ cfg('NewsIntel:BreakingGate:MinMagnitude', '0.7') }} · leg |w| ≥
                           {{ cfg('NewsIntel:BreakingGate:MinLegWeight', '0.5') }} · pause
-                          {{ cfg('NewsIntel:BreakingGate:PauseMinutes', '30') }}m · open-position alerts
-                          {{ cfg('NewsIntel:BreakingGate:OpenExposureAlerts', 'true') === 'true' ? 'on' : 'off' }}
+                          {{ cfg('NewsIntel:BreakingGate:PauseMinutes', '30') }}m · open-position
+                          alerts
+                          {{
+                            cfg('NewsIntel:BreakingGate:OpenExposureAlerts', 'true') === 'true'
+                              ? 'on'
+                              : 'off'
+                          }}
                           <app-ni-info
                             align="right"
                             text="Fires on a story that is New and Official/Confirmed, above the severity and magnitude floors, on a leg whose |weight| clears the floor; pauses new entries on the symbol. Open positions raise an alert — never an automatic close. Refusals under Enforce appear on Rejections with reason news_breaking; Observe would-blocks are recorded below."
@@ -195,7 +218,8 @@ interface ModeControl {
                       }
                       @case (stopKey) {
                         <span class="detail-line">
-                          cap ×{{ cfg('NewsIntel:Risk:StopWidening:MaxFactor', '1.5') }} · never tightens
+                          cap ×{{ cfg('NewsIntel:Risk:StopWidening:MaxFactor', '1.5') }} · never
+                          tightens
                           <app-ni-info
                             align="right"
                             text="Widens a stop by the news volatility multiplier, capped. It never tightens a stop and every existing cap still applies. Would-be stops are recorded below once wired to the observation log."
@@ -206,9 +230,18 @@ interface ModeControl {
                         <span class="detail-line">
                           study
                           @if (latestStudy(); as st) {
-                            <span class="pill plain" [class.ok]="st.alignmentVerdict === 'Positive'" [class.bad]="st.alignmentVerdict === 'Negative'">{{ st.alignmentVerdict ?? 'no verdict' }}</span>
+                            <span
+                              class="pill plain"
+                              [class.ok]="st.alignmentVerdict === 'Positive'"
+                              [class.bad]="st.alignmentVerdict === 'Negative'"
+                              >{{ st.alignmentVerdict ?? 'no verdict' }}</span
+                            >
                             @if (st.alignmentMean !== null) {
-                              <span class="mono">{{ sg(st.alignmentMean) }} ATR [{{ sg(st.alignmentCiLow) }}, {{ sg(st.alignmentCiHigh) }}] @{{ st.alignmentHorizonMinutes }}m · #{{ st.id }}</span>
+                              <span class="mono"
+                                >{{ sg(st.alignmentMean) }} ATR [{{ sg(st.alignmentCiLow) }},
+                                {{ sg(st.alignmentCiHigh) }}] @{{ st.alignmentHorizonMinutes }}m ·
+                                #{{ st.id }}</span
+                              >
                             }
                           } @else {
                             <span class="faint">{{ studyMissing() }}</span>
@@ -226,7 +259,10 @@ interface ModeControl {
                       }
                     }
                     @if (c.via === 'news' && !hasRow(c.key)) {
-                      <span class="detail-line warn">No engine row yet — the shipped default applies; an engine that does not know the key ignores it.</span>
+                      <span class="detail-line warn"
+                        >No engine row yet — the shipped default applies; an engine that does not
+                        know the key ignores it.</span
+                      >
                     }
                   </td>
                 </tr>
@@ -252,16 +288,27 @@ interface ModeControl {
             </select>
             <span class="seg" role="group" aria-label="Window">
               @for (d of [1, 7, 30]; track d) {
-                <button type="button" [class.on]="obsDays() === d" (click)="setObsDays(d + '')">{{ d === 1 ? '24h' : d + 'd' }}</button>
+                <button type="button" [class.on]="obsDays() === d" (click)="setObsDays(d + '')">{{
+                  d === 1 ? '24h' : d + 'd'
+                }}</button>
               }
             </span>
-            <input class="inp mono sym" placeholder="Symbol" aria-label="Observation symbol" (change)="setObsSymbol($any($event.target).value)" />
+            <input
+              class="inp mono sym"
+              placeholder="Symbol"
+              aria-label="Observation symbol"
+              (change)="setObsSymbol($any($event.target).value)"
+            />
           </div>
           @if (obs(); as o) {
             <div class="obs-top">
               <div>
                 <h3>By kind</h3>
-                <app-ni-hbars [items]="obsKindBars()" emptyText="Nothing recorded." style="--lab-w: 170px" />
+                <app-ni-hbars
+                  [items]="obsKindBars()"
+                  emptyText="Nothing recorded."
+                  style="--lab-w: 170px"
+                />
               </div>
               <div>
                 <h3>Top symbols</h3>
@@ -271,7 +318,14 @@ interface ModeControl {
                       <span
                         class="key sym-chip"
                         [class.enf]="c.mode === 'Enforce'"
-                        [title]="kindLabel(c.kind) + ' · ' + c.mode + ' · last ' + (c.lastObservedAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'"
+                        [title]="
+                          kindLabel(c.kind) +
+                          ' · ' +
+                          c.mode +
+                          ' · last ' +
+                          (c.lastObservedAtUtc | date: 'MMM d HH:mm' : 'UTC') +
+                          'Z'
+                        "
                         >{{ c.symbol }} <b>{{ c.count }}</b></span
                       >
                     }
@@ -295,16 +349,35 @@ interface ModeControl {
                 <tbody>
                   @for (i of o.items; track i.id) {
                     <tr>
-                      <td class="num faint" [title]="(i.observedAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'">{{ i.observedAtUtc | date: 'd MMM HH:mm' : 'UTC' }}</td>
+                      <td
+                        class="num faint"
+                        [title]="(i.observedAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'"
+                        >{{ i.observedAtUtc | date: 'd MMM HH:mm' : 'UTC' }}</td
+                      >
                       <td class="xsmall nowrap">{{ kindLabel(i.kind) }}</td>
-                      <td><span class="pill" [class.bad]="i.mode === 'Enforce'" [class.info]="i.mode === 'Observe'">{{ i.mode }}</span></td>
+                      <td
+                        ><span
+                          class="pill"
+                          [class.bad]="i.mode === 'Enforce'"
+                          [class.info]="i.mode === 'Observe'"
+                          >{{ i.mode }}</span
+                        ></td
+                      >
                       <td class="nowrap">
                         <span class="mono">{{ i.symbol }}</span>
                         @if (i.key) {
                           <app-ni-key [key]="i.key" [short]="true" />
                         }
                       </td>
-                      <td class="what" [title]="(i.detail ?? i.eventRef ?? '') + (i.eventAtUtc ? ' · event at ' + (i.eventAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z' : '')">
+                      <td
+                        class="what"
+                        [title]="
+                          (i.detail ?? i.eventRef ?? '') +
+                          (i.eventAtUtc
+                            ? ' · event at ' + (i.eventAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'
+                            : '')
+                        "
+                      >
                         {{ i.detail ?? i.eventRef ?? '' }}
                         @if (i.eventAtUtc) {
                           <span class="faint"> · {{ i.eventAtUtc | date: 'HH:mm' : 'UTC' }}Z</span>
@@ -320,7 +393,10 @@ interface ModeControl {
               </table>
             </div>
           } @else if (obsMissing()) {
-            <p class="empty pad">This engine build does not record observations — would-blocks live only in the <code>trading.news_blackout.*</code> metrics and log lines.</p>
+            <p class="empty pad"
+              >This engine build does not record observations — would-blocks live only in the
+              <code>trading.news_blackout.*</code> metrics and log lines.</p
+            >
           } @else {
             <p class="empty pad">Loading…</p>
           }
@@ -349,12 +425,29 @@ interface ModeControl {
                   [sub]="'vs normal · ' + r.volatility.horizonMinutes + 'm'"
                   [tone]="r.volatility.multiplier >= 1.5 ? 'warn' : null"
                 />
-                <app-ni-stat label="In play" [value]="f2(r.volatility.absolutePressure)" sub="abs pressure on legs" />
-                <app-ni-stat label="High events" [value]="r.volatility.scheduledHighEvents" sub="in horizon" [tone]="r.volatility.scheduledHighEvents ? 'warn' : null" />
-                <app-ni-stat label="Breaking" [value]="r.breakingStories.length" sub="stories pausing" [tone]="r.breakingStories.length ? 'bad' : null" />
+                <app-ni-stat
+                  label="In play"
+                  [value]="f2(r.volatility.absolutePressure)"
+                  sub="abs pressure on legs"
+                />
+                <app-ni-stat
+                  label="High events"
+                  [value]="r.volatility.scheduledHighEvents"
+                  sub="in horizon"
+                  [tone]="r.volatility.scheduledHighEvents ? 'warn' : null"
+                />
+                <app-ni-stat
+                  label="Breaking"
+                  [value]="r.breakingStories.length"
+                  sub="stories pausing"
+                  [tone]="r.breakingStories.length ? 'bad' : null"
+                />
               </div>
               <p class="faint xsmall">
-                {{ checked() }} · coefficients from {{ r.volatility.source }} · pressure ×{{ f2(r.volatility.pressureCoefficient) }} · event ×{{ f2(r.volatility.eventCoefficient) }}
+                {{ checked() }} · coefficients from {{ r.volatility.source }} · pressure ×{{
+                  f2(r.volatility.pressureCoefficient)
+                }}
+                · event ×{{ f2(r.volatility.eventCoefficient) }}
               </p>
               <h3>Breaking stories</h3>
               @if (r.breakingStories.length) {
@@ -363,8 +456,13 @@ interface ModeControl {
                     <li>
                       <app-ni-key [key]="b.key" [short]="true" />
                       <span class="t" [title]="b.headline">{{ b.headline }}</span>
-                      <span class="faint nowrap">{{ b.category }} · {{ b.certainty }} · sev {{ f2(b.severity) }} · mag {{ f2(b.magnitude) }}</span>
-                      <span class="pill bad plain">until {{ b.pauseUntilUtc | date: 'HH:mm' : 'UTC' }}Z</span>
+                      <span class="faint nowrap"
+                        >{{ b.category }} · {{ b.certainty }} · sev {{ f2(b.severity) }} · mag
+                        {{ f2(b.magnitude) }}</span
+                      >
+                      <span class="pill bad plain"
+                        >until {{ b.pauseUntilUtc | date: 'HH:mm' : 'UTC' }}Z</span
+                      >
                     </li>
                   }
                 </ul>
@@ -378,8 +476,12 @@ interface ModeControl {
                     <li>
                       <app-ni-key [key]="e.key" [short]="true" />
                       <span class="t" [title]="e.title">{{ e.title }}</span>
-                      <span class="faint nowrap">{{ e.scheduledAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span>
-                      <span class="pill plain" [class.warn]="e.impact === 'High'">{{ e.impact }}</span>
+                      <span class="faint nowrap"
+                        >{{ e.scheduledAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span
+                      >
+                      <span class="pill plain" [class.warn]="e.impact === 'High'">{{
+                        e.impact
+                      }}</span>
                     </li>
                   }
                 </ul>
@@ -387,7 +489,10 @@ interface ModeControl {
                 <p class="empty">No scheduled event in the horizon.</p>
               }
             } @else {
-              <p class="empty">This engine build returns no risk block for {{ checked() }} (the validation work is not deployed, or the module is off).</p>
+              <p class="empty"
+                >This engine build returns no risk block for {{ checked() }} (the validation work is
+                not deployed, or the module is off).</p
+              >
             }
           } @else if (focusError(); as fe) {
             <p class="neg small">{{ fe }}</p>
@@ -620,7 +725,12 @@ export class NewsRiskPageComponent {
     return NEWS_RISK_OBSERVATION_KINDS.map((k) => ({
       label: riskObservationKindLabel(k),
       value: c[k] ?? 0,
-      color: k === 'StopWidening' ? 'var(--ni-k-factor)' : k === 'BreakingGate' ? 'var(--ni-k-crypto)' : 'var(--ni-k-commodity)',
+      color:
+        k === 'StopWidening'
+          ? 'var(--ni-k-factor)'
+          : k === 'BreakingGate'
+            ? 'var(--ni-k-crypto)'
+            : 'var(--ni-k-commodity)',
     })).filter((x) => x.value > 0);
   });
 
@@ -639,7 +749,9 @@ export class NewsRiskPageComponent {
     return { values: days > 1 ? values : null, labels };
   });
 
-  readonly obsWindowText = computed(() => (this.obsDays() === 1 ? '24 h' : `${this.obsDays()} days`));
+  readonly obsWindowText = computed(() =>
+    this.obsDays() === 1 ? '24 h' : `${this.obsDays()} days`,
+  );
 
   readonly studySub = computed(() => {
     const s = this.latestStudy();
@@ -649,7 +761,9 @@ export class NewsRiskPageComponent {
   });
 
   modeCountN(mode: string): number {
-    return (this.obs()?.counts ?? []).filter((c) => c.mode === mode).reduce((s, c) => s + c.count, 0);
+    return (this.obs()?.counts ?? [])
+      .filter((c) => c.mode === mode)
+      .reduce((s, c) => s + c.count, 0);
   }
   modeCount(mode: string): string {
     return this.obs() ? String(this.modeCountN(mode)) : '—';

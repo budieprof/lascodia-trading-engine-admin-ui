@@ -9,7 +9,12 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { DiscoveryAdmissionsPageComponent } from './discovery-admissions.component';
-import { DQ_URL, dqAdmission, dqAdmissionTotals, dqAdmitted } from '../../testing/discovery-fixtures';
+import {
+  DQ_URL,
+  dqAdmission,
+  dqAdmissionTotals,
+  dqAdmitted,
+} from '../../testing/discovery-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${DQ_URL}/admissions/list`);
 
@@ -27,7 +32,9 @@ describe('DiscoveryAdmissionsPageComponent', () => {
     await s.render();
     const row = s.q('dq-adm-row-21')!;
     expect(row.querySelector('a')).toBe(s.q('dq-adm-link-21'));
-    expect(s.q('dq-adm-link-21')!.getAttribute('href')).toContain('/strategy-intelligence/discovery/admissions/21');
+    expect(s.q('dq-adm-link-21')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/discovery/admissions/21',
+    );
     expect(row.querySelector('.t-info')!.textContent).toContain('Refused');
     expect(row.textContent).toContain('revisits #801');
     const admitted = s.q('dq-adm-row-22')!;
@@ -81,7 +88,10 @@ describe('DiscoveryAdmissionsPageComponent', () => {
   });
 
   it('the investigation filter is read from the URL, sent, and checked', async () => {
-    s = setupPi(DiscoveryAdmissionsPageComponent, { permissions: ['smx.read'], query: { investigationId: '802' } });
+    s = setupPi(DiscoveryAdmissionsPageComponent, {
+      permissions: ['smx.read'],
+      query: { investigationId: '802' },
+    });
     const req = s.http.expectOne(isList);
     expect(req.request.url).toContain('investigationId=802');
     req.flush(ok(paged([dqAdmitted()])));

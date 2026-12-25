@@ -141,7 +141,9 @@ export class PiApiService {
    * Statistics of an account and / or a comparison (`GET statistics/list`, portfolio.read; contract §3), newest
    * `computedAtUtc` first — what the Accounts page, the comparison page and the statistic page's "compare with" list.
    */
-  statistics(q: StatisticListQuery): Observable<ResponseData<PortfolioListPage<PortfolioStatisticDto>>> {
+  statistics(
+    q: StatisticListQuery,
+  ): Observable<ResponseData<PortfolioListPage<PortfolioStatisticDto>>> {
     return this.api.get(
       `${PI_BASE}/statistics/list` +
         piQuery({

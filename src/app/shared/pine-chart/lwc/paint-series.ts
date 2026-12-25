@@ -729,7 +729,14 @@ function paintGradientFill(ctx: Ctx, p: Projection, layer: FillLayer): void {
           ctx.fillStyle = unitGradient(ctx, tc ?? 'rgba(0,0,0,0)', bc ?? 'rgba(0,0,0,0)');
           // base · translate(0, ty) · scale(1, by − ty): unit y 0 → ty, 1 → by.
           const s = by - ty;
-          ctx.setTransform(base.a, base.b, base.c * s, base.d * s, base.c * ty + base.e, base.d * ty + base.f);
+          ctx.setTransform(
+            base.a,
+            base.b,
+            base.c * s,
+            base.d * s,
+            base.c * ty + base.e,
+            base.d * ty + base.f,
+          );
           ctx.fill();
           ctx.setTransform(base);
         } else {

@@ -74,7 +74,10 @@ describe('flow-source', () => {
     expect(realFlowSource(list, 'EURUSD', 'cme-6e')).toMatchObject({ venue: 'cme', picked: true });
     expect(realFlowSource(list, 'EURUSD', null)).toMatchObject({ venue: 'cme', picked: false });
     // A crypto source picked on an FX chart carries nothing: CME, not picked.
-    expect(realFlowSource(list, 'EURUSD', 'crypto-coinbase')).toMatchObject({ venue: 'cme', picked: false });
+    expect(realFlowSource(list, 'EURUSD', 'crypto-coinbase')).toMatchObject({
+      venue: 'cme',
+      picked: false,
+    });
     expect(realFlowSource([mt5], 'EURUSD', null)).toBeNull();
   });
 
@@ -88,7 +91,9 @@ describe('flow-source', () => {
       picked: false,
       source: { sourceId: 'crypto-kraken' },
     });
-    expect(realFlowSource(list, 'BTC-USD', null)).toMatchObject({ source: { sourceId: 'crypto-coinbase' } });
+    expect(realFlowSource(list, 'BTC-USD', null)).toMatchObject({
+      source: { sourceId: 'crypto-coinbase' },
+    });
     expect(realFlowSource(list, 'BTC-USD-PERP', 'crypto-coinbase')).toMatchObject({
       picked: false,
       source: { sourceId: 'crypto-kraken' },
@@ -101,7 +106,9 @@ describe('flow-source', () => {
     expect(realFlowUnit({ venue: 'cme' }, 'BTC')).toBe('contracts');
     expect(realFlowUnit({ venue: 'crypto' }, 'btc')).toBe('BTC');
     expect(realFlowUnit({ venue: 'crypto' }, null)).toBe('coins');
-    expect(cryptoFlowLabel(coinbase, 'btc-usd')).toBe('Coinbase Advanced Trade BTC-USD (exchange trades)');
+    expect(cryptoFlowLabel(coinbase, 'btc-usd')).toBe(
+      'Coinbase Advanced Trade BTC-USD (exchange trades)',
+    );
   });
 
   it('formats traded volumes without scientific notation', () => {

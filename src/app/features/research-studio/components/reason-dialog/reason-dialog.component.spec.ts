@@ -104,7 +104,9 @@ describe('ReasonDialogComponent — no audited change from one click', () => {
 
   it('initialFocus="cancel" marks Cancel as the safe autofocus; wide widens the dialog', () => {
     const { el } = open({ initialFocus: 'cancel', width: 'wide' });
-    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!;
+    const cancel = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!;
     expect(cancel.hasAttribute('data-autofocus')).toBe(true);
     expect(el.querySelector('[role="dialog"]')!.classList.contains('wide')).toBe(true);
   });

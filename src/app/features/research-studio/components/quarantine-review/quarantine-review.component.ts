@@ -46,9 +46,7 @@ import { RkChipComponent } from '@shared/components/research-kit';
     <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="caption() + ' table'">
       <table class="rk-table" data-testid="rs-quarantines">
         <caption>
-          {{
-            caption()
-          }}
+          {{ caption() }}
         </caption>
         <thead>
           <tr>

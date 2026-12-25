@@ -26,16 +26,10 @@ import { type DiffLine, summarize, toHunks } from '../../model/text-diff';
       <div class="scroll" tabindex="0" [attr.aria-label]="label() + ' differences'">
         <table class="diff">
           <caption class="sr-only">
-            {{
-              label()
-            }}:
-            {{
-              fromLabel()
-            }}
+            {{ label() }}:
+            {{ fromLabel() }}
             →
-            {{
-              toLabel()
-            }}
+            {{ toLabel() }}
           </caption>
           <thead class="sr-only">
             <tr>
@@ -59,8 +53,7 @@ import { type DiffLine, summarize, toHunks } from '../../model/text-diff';
                   <td class="m">
                     <span aria-hidden="true">{{
                       l.op === 'insert' ? '+' : l.op === 'delete' ? '−' : ' '
-                    }}</span
-                    ><span class="sr-only">{{
+                    }}</span><span class="sr-only">{{
                       l.op === 'insert' ? 'added' : l.op === 'delete' ? 'removed' : 'unchanged'
                     }}</span>
                   </td>

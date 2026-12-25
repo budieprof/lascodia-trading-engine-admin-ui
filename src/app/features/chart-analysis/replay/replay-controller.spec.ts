@@ -21,16 +21,42 @@ const minutesOf = (from: number, to: number): Bar[] => {
   const out: Bar[] = [];
   for (let t = from - (from % H); t < to; t += H) {
     if (t < from) continue;
-    out.push({ time: t, open: 1.1, high: 1.1005, low: 1.0995, close: 1.1, volume: 1, spreadPoints: 6 });
-    out.push({ time: t + M, open: 1.1, high: 1.1, low: 1.097, close: 1.098, volume: 1, spreadPoints: 7 });
-    out.push({ time: t + 2 * M, open: 1.098, high: 1.1, low: 1.098, close: 1.099, volume: 1, spreadPoints: 8 });
+    out.push({
+      time: t,
+      open: 1.1,
+      high: 1.1005,
+      low: 1.0995,
+      close: 1.1,
+      volume: 1,
+      spreadPoints: 6,
+    });
+    out.push({
+      time: t + M,
+      open: 1.1,
+      high: 1.1,
+      low: 1.097,
+      close: 1.098,
+      volume: 1,
+      spreadPoints: 7,
+    });
+    out.push({
+      time: t + 2 * M,
+      open: 1.098,
+      high: 1.1,
+      low: 1.098,
+      close: 1.099,
+      volume: 1,
+      spreadPoints: 8,
+    });
   }
   return out;
 };
 
 function setup(n = 10) {
   const bars = signal<Bar[]>(Array.from({ length: n }, (_, i) => hour(i)));
-  const fetchIntrabar = vi.fn((_res: string, from: number, to: number) => Promise.resolve(minutesOf(from, to + 1)));
+  const fetchIntrabar = vi.fn((_res: string, from: number, to: number) =>
+    Promise.resolve(minutesOf(from, to + 1)),
+  );
   const c = new ReplayController({
     bars,
     resolution: () => '60',

@@ -53,7 +53,9 @@ describe('ticket model (SP-I4)', () => {
     expect(ticketRequest(state({ atMarket: false, entry: null }), 'EURUSD')).toBeNull();
     expect(ticketRequest(state({ atMarket: false, entry: 0 }), 'EURUSD')).toBeNull();
     expect(ticketRequest(state({ atMarket: false, entry: Number.NaN }), 'EURUSD')).toBeNull();
-    expect(ticketEntryProblem(state({ atMarket: false, entry: null }))).toContain('Set the entry price');
+    expect(ticketEntryProblem(state({ atMarket: false, entry: null }))).toContain(
+      'Set the entry price',
+    );
     expect(ticketEntryProblem(state({ atMarket: false, entry: 1.095 }))).toBeNull();
     // At market the entry is irrelevant (the engine prices it).
     expect(ticketEntryProblem(state({ atMarket: true, entry: null }))).toBeNull();
@@ -63,9 +65,16 @@ describe('ticket model (SP-I4)', () => {
   it('defaults to paper', () => expect(DEFAULT_TICKET.mode).toBe('Paper'));
 
   it('asks a live ticket for its execution algorithm only when one is chosen (gaps program)', () => {
-    expect(ticketRequest(state({ mode: 'Live', algorithm: 'Direct' }), 'EURUSD')).not.toHaveProperty('executionAlgorithm');
-    expect(ticketRequest(state({ mode: 'Paper', algorithm: 'TWAP', algoMinutes: 15 }), 'EURUSD')).not.toHaveProperty('executionAlgorithm');
-    const twap = ticketRequest(state({ mode: 'Live', algorithm: 'TWAP', algoMinutes: 15, algoSlices: 5 }), 'EURUSD')!;
+    expect(
+      ticketRequest(state({ mode: 'Live', algorithm: 'Direct' }), 'EURUSD'),
+    ).not.toHaveProperty('executionAlgorithm');
+    expect(
+      ticketRequest(state({ mode: 'Paper', algorithm: 'TWAP', algoMinutes: 15 }), 'EURUSD'),
+    ).not.toHaveProperty('executionAlgorithm');
+    const twap = ticketRequest(
+      state({ mode: 'Live', algorithm: 'TWAP', algoMinutes: 15, algoSlices: 5 }),
+      'EURUSD',
+    )!;
     expect(twap.executionAlgorithm).toBe('TWAP');
     expect(twap.algoDurationSeconds).toBe(900);
     expect(twap.algoSlices).toBe(5);
@@ -131,7 +140,12 @@ describe('ticket model (SP-I4)', () => {
     );
     expect(pending.map((l) => l.kind)).toEqual(['ticketEntry', 'ticketStop']);
     // A future's brackets count ticks (UI02).
-    const es = ticketLines(state({ stop: 4990, target: 5020 }), 5000, { distanceUnit: 0.25, distanceLabel: 'ticks' }, null);
+    const es = ticketLines(
+      state({ stop: 4990, target: 5020 }),
+      5000,
+      { distanceUnit: 0.25, distanceLabel: 'ticks' },
+      null,
+    );
     expect(es[0].label).toBe('BUY SL 40.0t');
   });
 

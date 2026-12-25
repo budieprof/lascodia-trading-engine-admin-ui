@@ -1,8 +1,4 @@
-import {
-  quantityWord,
-  snapQuantityDown,
-  type InstrumentFacts,
-} from '../datafeed/instrument-facts';
+import { quantityWord, snapQuantityDown, type InstrumentFacts } from '../datafeed/instrument-facts';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ChartIconComponent } from '../icons/chart-icon.component';
@@ -39,10 +35,20 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
       </button>
       <label class="rp-start" title="Start replay at a date and time on the chart's clock">
         Start at
-        <input type="datetime-local" (change)="startAt.emit($any($event.target).value)" aria-label="Start replay at" />
+        <input
+          type="datetime-local"
+          (change)="startAt.emit($any($event.target).value)"
+          aria-label="Start replay at"
+        />
       </label>
       <span class="rp-sep"></span>
-      <button type="button" class="rp-btn" (click)="replay().step(-1)" title="Back one step (Shift+←)" aria-label="Back one step">
+      <button
+        type="button"
+        class="rp-btn"
+        (click)="replay().step(-1)"
+        title="Back one step (Shift+←)"
+        aria-label="Back one step"
+      >
         <app-chart-icon name="step-back" [size]="18" />
       </button>
       <button
@@ -54,7 +60,13 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
       >
         <app-chart-icon [name]="replay().isPlaying() ? 'pause' : 'play'" [size]="18" />
       </button>
-      <button type="button" class="rp-btn" (click)="replay().step(1)" title="Forward one step (Shift+→)" aria-label="Forward one step">
+      <button
+        type="button"
+        class="rp-btn"
+        (click)="replay().step(1)"
+        title="Forward one step (Shift+→)"
+        aria-label="Forward one step"
+      >
         <app-chart-icon name="step-forward" [size]="18" />
       </button>
       <input
@@ -71,7 +83,11 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
       @if (replay().tickHead() !== null && replay().tick; as tick) {
         <label class="rp-muted" title="Replay speed against real time">
           Speed
-          <select [value]="tick.speed()" (change)="replay().setSpeed(+$any($event.target).value)" aria-label="Replay speed">
+          <select
+            [value]="tick.speed()"
+            (change)="replay().setSpeed(+$any($event.target).value)"
+            aria-label="Replay speed"
+          >
             @for (s of tickSpeeds; track s) {
               <option [value]="s">{{ s }}×</option>
             }
@@ -80,7 +96,11 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
       } @else {
         <label class="rp-muted">
           Speed
-          <select [value]="replay().speed()" (change)="replay().setSpeed(+$any($event.target).value)" aria-label="Steps per second">
+          <select
+            [value]="replay().speed()"
+            (change)="replay().setSpeed(+$any($event.target).value)"
+            aria-label="Steps per second"
+          >
             @for (s of speeds; track s) {
               <option [value]="s">{{ s }}/s</option>
             }
@@ -107,8 +127,15 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         }
       }
       @if (!replay().tickMode() && replay().intrabarSource(); as src) {
-        <label class="rp-muted" [title]="'Step through each bar’s ' + (src === '1' ? '1-minute' : '1-hour') + ' bars'">
-          <input type="checkbox" [checked]="replay().intrabar()" (change)="replay().setIntrabar($any($event.target).checked)" />
+        <label
+          class="rp-muted"
+          [title]="'Step through each bar’s ' + (src === '1' ? '1-minute' : '1-hour') + ' bars'"
+        >
+          <input
+            type="checkbox"
+            [checked]="replay().intrabar()"
+            (change)="replay().setIntrabar($any($event.target).checked)"
+          />
           {{ src === '1' ? '1m' : '1h' }} steps
         </label>
       }
@@ -116,7 +143,13 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         <span class="rp-muted">Loading intrabar bars…</span>
       }
       <span class="rp-grow"></span>
-      <button type="button" class="rp-btn" (click)="exit.emit()" title="Leave Bar Replay (paper trades end with it)">Exit</button>
+      <button
+        type="button"
+        class="rp-btn"
+        (click)="exit.emit()"
+        title="Leave Bar Replay (paper trades end with it)"
+        >Exit</button
+      >
     </div>
     @if (replay().intrabarNote(); as note) {
       <div class="rp-note" role="status">{{ note }}</div>
@@ -125,10 +158,43 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
       <div class="rp-note" role="status">{{ note }}</div>
     }
     <div class="rp-row rp-paper" aria-label="Paper trading">
-      <span class="rp-tag" title="Simulated in this browser tab only: nothing is sent to the engine or a broker">Paper</span>
-      <label class="rp-muted">{{ qtyTitle() }} <input class="rp-num" type="number" [min]="qtyStep() ?? 0" [step]="qtyStep() ?? 'any'" [value]="size() ?? ''" (input)="lots.set(num($any($event.target).value))" /></label>
-      <label class="rp-muted">Stop <input class="rp-num" type="number" min="0" step="1" [placeholder]="unitLabel()" [value]="stopPips() ?? ''" (input)="stopPips.set(num($any($event.target).value))" /></label>
-      <label class="rp-muted">Target <input class="rp-num" type="number" min="0" step="1" [placeholder]="unitLabel()" [value]="targetPips() ?? ''" (input)="targetPips.set(num($any($event.target).value))" /></label>
+      <span
+        class="rp-tag"
+        title="Simulated in this browser tab only: nothing is sent to the engine or a broker"
+        >Paper</span
+      >
+      <label class="rp-muted"
+        >{{ qtyTitle() }}
+        <input
+          class="rp-num"
+          type="number"
+          [min]="qtyStep() ?? 0"
+          [step]="qtyStep() ?? 'any'"
+          [value]="size() ?? ''"
+          (input)="lots.set(num($any($event.target).value))"
+      /></label>
+      <label class="rp-muted"
+        >Stop
+        <input
+          class="rp-num"
+          type="number"
+          min="0"
+          step="1"
+          [placeholder]="unitLabel()"
+          [value]="stopPips() ?? ''"
+          (input)="stopPips.set(num($any($event.target).value))"
+      /></label>
+      <label class="rp-muted"
+        >Target
+        <input
+          class="rp-num"
+          type="number"
+          min="0"
+          step="1"
+          [placeholder]="unitLabel()"
+          [value]="targetPips() ?? ''"
+          (input)="targetPips.set(num($any($event.target).value))"
+      /></label>
       <button type="button" class="rp-btn rp-buy" (click)="order('buy')" [disabled]="!head()">
         Buy {{ head() ? (head()!.close + head()!.spread | number: digitsFormat()) : '' }}
       </button>
@@ -143,8 +209,13 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
     @if (replay().openRows().length || tally().trades) {
       <div class="rp-row rp-trades">
         @for (t of replay().openRows(); track t.id) {
-          <span class="rp-trade" [class.up]="(t.money ?? t.pips) >= 0" [class.down]="(t.money ?? t.pips) < 0">
-            {{ t.side === 'buy' ? 'Buy' : 'Sell' }} {{ t.lots }} &#64; {{ t.entry | number: digitsFormat() }}
+          <span
+            class="rp-trade"
+            [class.up]="(t.money ?? t.pips) >= 0"
+            [class.down]="(t.money ?? t.pips) < 0"
+          >
+            {{ t.side === 'buy' ? 'Buy' : 'Sell' }} {{ t.lots }} &#64;
+            {{ t.entry | number: digitsFormat() }}
             @if (t.stop !== null) {
               · SL {{ t.stop | number: digitsFormat() }}
             }
@@ -157,8 +228,8 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         }
         <span class="rp-grow"></span>
         <span class="rp-tally" data-testid="paper-tally">
-          Closed {{ tally().trades }} · won {{ tally().wins }} · {{ signed(tally().pips, 1) }} {{ unitLabel() }} ·
-          {{ money(tally().money) }} · {{ signed(tally().r, 2) }}R
+          Closed {{ tally().trades }} · won {{ tally().wins }} · {{ signed(tally().pips, 1) }}
+          {{ unitLabel() }} · {{ money(tally().money) }} · {{ signed(tally().r, 2) }}R
           @if (replay().openRows().length) {
             · open {{ signed(tally().openPips, 1) }} {{ unitLabel() }}
           }
@@ -166,7 +237,13 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         @if (replay().openRows().length) {
           <button type="button" class="rp-btn" (click)="replay().closeAll()">Close all</button>
         }
-        <button type="button" class="rp-btn" (click)="replay().resetPaper()" title="Clear the paper trades">Reset</button>
+        <button
+          type="button"
+          class="rp-btn"
+          (click)="replay().resetPaper()"
+          title="Clear the paper trades"
+          >Reset</button
+        >
       </div>
     }
   `,

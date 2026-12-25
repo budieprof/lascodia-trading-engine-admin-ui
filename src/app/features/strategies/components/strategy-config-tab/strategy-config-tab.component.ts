@@ -97,9 +97,7 @@ export type ConfigTabTarget = 'signals' | 'orders' | 'optimization' | 'backtests
             </div>
             <div class="detail-item">
               <span class="detail-label">Timeframe</span>
-              <span class="detail-value">{{
-                strategy().timeframe | enumLabel: 'timeframe'
-              }}</span>
+              <span class="detail-value">{{ strategy().timeframe | enumLabel: 'timeframe' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Type</span>
@@ -149,9 +147,7 @@ export type ConfigTabTarget = 'signals' | 'orders' | 'optimization' | 'backtests
                 }
               </dl>
             } @else {
-              <p class="muted">
-                Every parameter is unset — the strategy runs on code defaults.
-              </p>
+              <p class="muted"> Every parameter is unset — the strategy runs on code defaults. </p>
             }
             <details class="json-fold">
               <summary>View raw JSON</summary>
@@ -470,7 +466,6 @@ export type ConfigTabTarget = 'signals' | 'orders' | 'optimization' | 'backtests
       .detail-value.mono {
         font-family: 'SF Mono', 'Fira Code', monospace;
       }
-
     `,
   ],
 })

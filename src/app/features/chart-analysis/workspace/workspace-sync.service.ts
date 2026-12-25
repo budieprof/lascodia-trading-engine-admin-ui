@@ -6,7 +6,12 @@ import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-l
 import type { ResponseData } from '@core/api/api.types';
 import { forgetDisplay, stageDisplay, stagedDisplay } from './staged-display';
 import { ChartLayoutStore } from './layout-store.service';
-import { readDeviceSizes, rememberDeviceSizes, withDeviceSizes, withoutDeviceSizes } from './device-sizes';
+import {
+  readDeviceSizes,
+  rememberDeviceSizes,
+  withDeviceSizes,
+  withoutDeviceSizes,
+} from './device-sizes';
 import {
   DISPLAY_WORKSPACE_VERSION,
   WORKSPACE_VERSION,
@@ -31,11 +36,21 @@ function sharedJson(state: ChartWorkspaceState): string {
 /** A readability gesture must never start a layout write, including after the
  * debounce, on blur or on pagehide. Compare only the page's known captures.
  * A real edit (e.g. a changed symbol) still saves the entire v3 snapshot. */
-function displayOnly(previous: ChartWorkspaceState | null, next: ChartWorkspaceState | null): boolean {
-  if (previous?.v !== DISPLAY_WORKSPACE_VERSION || next?.v !== DISPLAY_WORKSPACE_VERSION) return false;
+function displayOnly(
+  previous: ChartWorkspaceState | null,
+  next: ChartWorkspaceState | null,
+): boolean {
+  if (previous?.v !== DISPLAY_WORKSPACE_VERSION || next?.v !== DISPLAY_WORKSPACE_VERSION)
+    return false;
   const rest = ({ display: _display, overlays, layerGroups, ...state }: ChartWorkspaceState) => {
-    const { paperStrategies: _filter, tradeLinesFit: _fit, showPositions: _positions,
-      showOrders: _orders, showClosedTrades: _closed, ...other } = overlays ?? {};
+    const {
+      paperStrategies: _filter,
+      tradeLinesFit: _fit,
+      showPositions: _positions,
+      showOrders: _orders,
+      showClosedTrades: _closed,
+      ...other
+    } = overlays ?? {};
     const { trades: _trades, ...groups } = layerGroups?.groups ?? {};
     return sharedJson({ ...state, overlays: other, layerGroups: { v: 1, groups } });
   };
@@ -43,13 +58,7 @@ function displayOnly(previous: ChartWorkspaceState | null, next: ChartWorkspaceS
 }
 
 export type WorkspaceSaveStatus =
-  | 'idle'
-  | 'loading'
-  | 'pending'
-  | 'saving'
-  | 'saved'
-  | 'offline'
-  | 'error';
+  'idle' | 'loading' | 'pending' | 'saving' | 'saved' | 'offline' | 'error';
 
 /** The offline copy of the open layout: what the engine last confirmed plus any unsent edit. */
 interface WorkspaceCache {
@@ -299,13 +308,21 @@ export class ChartWorkspaceSync {
 
     if (res.data) {
       const l = res.data;
-      const serverState = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
-      if ((cache?.dirty || cache?.stagedDisplay) && cache.layoutId === l.id && cache.version === l.version && cache.state) {
+      const serverState = isWorkspaceState(l.state)
+        ? withDeviceSizes(l.state, readDeviceSizes(l.id))
+        : null;
+      if (
+        (cache?.dirty || cache?.stagedDisplay) &&
+        cache.layoutId === l.id &&
+        cache.version === l.version &&
+        cache.state
+      ) {
         // An edit this browser never got confirmed, and nobody saved since: it is the newest.
         // A dirty cache left by a v2-only tab must not replace fields it could not read.
-        const recovered = cache.state.v < DISPLAY_WORKSPACE_VERSION
-          ? workspaceForSave(serverState, null, cache.state)
-          : cache.state;
+        const recovered =
+          cache.state.v < DISPLAY_WORKSPACE_VERSION
+            ? workspaceForSave(serverState, null, cache.state)
+            : cache.state;
         this.initialState = recovered;
         this.active.set({ id: l.id, name: l.name, version: l.version });
         this.current = recovered;
@@ -399,9 +416,18 @@ export class ChartWorkspaceSync {
       res =
         id === null
           ? await firstValueFrom(
-              this.remote.create({ name: this.active().name, state: withoutDeviceSizes(state), activate: true }),
+              this.remote.create({
+                name: this.active().name,
+                state: withoutDeviceSizes(state),
+                activate: true,
+              }),
             )
-          : await firstValueFrom(this.remote.update(id, { state: withoutDeviceSizes(state), expectedVersion: version }));
+          : await firstValueFrom(
+              this.remote.update(id, {
+                state: withoutDeviceSizes(state),
+                expectedVersion: version,
+              }),
+            );
     } catch (err) {
       if (
         err instanceof HttpErrorResponse &&
@@ -488,7 +514,9 @@ export class ChartWorkspaceSync {
   private adopt(res: ResponseData<ChartLayoutDto | null> | null, apply = true): boolean {
     if (!res?.status || !res.data) return this.fail(res);
     const l = res.data;
-    const server = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
+    const server = isWorkspaceState(l.state)
+      ? withDeviceSizes(l.state, readDeviceSizes(l.id))
+      : null;
     this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
       const local = stagedDisplay(l.id, l.version, server ?? { v: WORKSPACE_VERSION });
@@ -545,8 +573,7 @@ export class ChartWorkspaceSync {
       dirty: this.dirty,
       ...(this.stagedDisplay ? { stagedDisplay: true } : {}),
     };
-    if (id !== null && this.stagedDisplay && this.current)
-      stageDisplay(id, version, this.current);
+    if (id !== null && this.stagedDisplay && this.current) stageDisplay(id, version, this.current);
     try {
       appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cache));
     } catch {

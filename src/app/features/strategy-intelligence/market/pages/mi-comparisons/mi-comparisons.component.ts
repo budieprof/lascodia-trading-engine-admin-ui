@@ -87,30 +87,72 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
           <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="load()" />
           @if (canManage) {
             @if (store?.status() && !store!.orgEnabled()) {
-              <button type="button" class="btn btn-sm btn-primary" disabled data-testid="mi-cmp-queue-off"
-                title="Switched off by an operator: Smx:MarketIntelligence:Enabled">
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                disabled
+                data-testid="mi-cmp-queue-off"
+                title="Switched off by an operator: Smx:MarketIntelligence:Enabled"
+              >
                 Queue a comparison
               </button>
               <span class="small muted">Switched off by an operator</span>
             } @else {
-              <a class="btn btn-sm btn-primary" [routerLink]="[area, 'comparisons', 'new']" data-testid="mi-cmp-queue">Queue a comparison</a>
+              <a
+                class="btn btn-sm btn-primary"
+                [routerLink]="[area, 'comparisons', 'new']"
+                data-testid="mi-cmp-queue"
+                >Queue a comparison</a
+              >
             }
           }
         </div>
-        <form class="toolbar" (submit)="$event.preventDefault(); apply()" aria-label="Filter the comparisons">
-          <label class="f">Account id<input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-cmp-account" /></label>
-          <label class="f">Strategy id<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-cmp-strategy" /></label>
-          <label class="f">Portfolio backtest run<input class="input input-sm" name="run" inputmode="numeric" [(ngModel)]="f.portfolioBacktestRunId" data-testid="mi-cmp-run" /></label>
+        <form
+          class="toolbar"
+          (submit)="$event.preventDefault(); apply()"
+          aria-label="Filter the comparisons"
+        >
+          <label class="f"
+            >Account id<input
+              class="input input-sm"
+              name="acct"
+              inputmode="numeric"
+              [(ngModel)]="f.tradingAccountId"
+              data-testid="mi-cmp-account"
+          /></label>
+          <label class="f"
+            >Strategy id<input
+              class="input input-sm"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="f.strategyId"
+              data-testid="mi-cmp-strategy"
+          /></label>
+          <label class="f"
+            >Portfolio backtest run<input
+              class="input input-sm"
+              name="run"
+              inputmode="numeric"
+              [(ngModel)]="f.portfolioBacktestRunId"
+              data-testid="mi-cmp-run"
+          /></label>
           <label class="f"
             >Status
-            <select class="input input-sm" name="st" [(ngModel)]="f.status" data-testid="mi-cmp-status">
+            <select
+              class="input input-sm"
+              name="st"
+              [(ngModel)]="f.status"
+              data-testid="mi-cmp-status"
+            >
               <option value="">any</option>
               @for (s of statuses; track s) {
                 <option [value]="s">{{ s }}</option>
               }
             </select>
           </label>
-          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-cmp-apply">Apply</button>
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-cmp-apply"
+            >Apply</button
+          >
           @if (problem()) {
             <span class="err" role="alert">{{ problem() }}</span>
           }
@@ -122,7 +164,12 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
         <rk-skeleton shape="table" [count]="6" label="Loading the comparisons…" />
       } @else if (state().data?.data?.length) {
         <rk-section title="Comparisons" [count]="total()" countNoun="comparisons" [flush]="true">
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Comparisons table — scrolls sideways">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Comparisons table — scrolls sideways"
+          >
             <table class="rk-table" data-testid="mi-cmp-table">
               <caption class="sr-only">Comparisons, newest requested first</caption>
               <thead>
@@ -146,7 +193,13 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
               <tbody>
                 @for (c of rows(); track c.id) {
                   <tr [attr.data-testid]="'mi-cmp-row-' + c.id">
-                    <td><a [routerLink]="[area, 'comparisons', c.id]" [attr.data-testid]="'mi-cmp-link-' + c.id">#{{ c.id }}</a></td>
+                    <td
+                      ><a
+                        [routerLink]="[area, 'comparisons', c.id]"
+                        [attr.data-testid]="'mi-cmp-link-' + c.id"
+                        >#{{ c.id }}</a
+                      ></td
+                    >
                     <td class="wrap">
                       @if (subject(c).route; as rt) {
                         <a [routerLink]="rt">{{ subject(c).label }}</a>
@@ -154,7 +207,12 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
                         {{ subject(c).label }}
                       }
                       @if (c.strategyId) {
-                        · <a [routerLink]="['/strategies', c.strategyId]" [attr.data-testid]="'mi-cmp-strategy-' + c.id">{{ sname(c) }}</a>
+                        ·
+                        <a
+                          [routerLink]="['/strategies', c.strategyId]"
+                          [attr.data-testid]="'mi-cmp-strategy-' + c.id"
+                          >{{ sname(c) }}</a
+                        >
                       }
                     </td>
                     <td>{{ day(c.windowFromUtc) }} – {{ day(c.windowToUtc) }}</td>
@@ -168,12 +226,16 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
                     <td class="num">{{ m(c.awareNet, c.currency) }}</td>
                     <td class="num">{{ m(c.blindNet, c.currency) }}</td>
                     <td class="num">{{ m(c.switchingCost, c.currency) }}</td>
-                    <td [attr.data-testid]="'mi-cmp-currency-' + c.id">{{ c.currency ?? (c.status === 'Completed' ? 'not sent' : 'when it completes') }}</td>
+                    <td [attr.data-testid]="'mi-cmp-currency-' + c.id">{{
+                      c.currency ?? (c.status === 'Completed' ? 'not sent' : 'when it completes')
+                    }}</td>
                     <td class="num">{{ n(c.switches) }}</td>
                     <td class="num">{{ n(c.episodes) }}</td>
                     <td class="mono">{{ c.requestedBy }}</td>
                     <td>{{ stamp(c.requestedAtUtc).replace(' UTC', '') }}</td>
-                    <td>{{ c.completedAtUtc ? stamp(c.completedAtUtc).replace(' UTC', '') : '—' }}</td>
+                    <td>{{
+                      c.completedAtUtc ? stamp(c.completedAtUtc).replace(' UTC', '') : '—'
+                    }}</td>
                   </tr>
                 }
               </tbody>
@@ -183,18 +245,45 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
             No difference column: the engine states it only on the comparison's page.
           </p>
           <div class="pager" style="padding: 8px 14px 10px">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+              >Previous</button
+            >
             <span>Page {{ page() }} of {{ pages() }} · {{ n(total()) }} comparisons</span>
-            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+              >Next</button
+            >
           </div>
         </rk-section>
         @if (stale()) {
-          <rk-state status="error" [message]="'Could not refresh: ' + stale()" [compact]="true" (retry)="load()" />
+          <rk-state
+            status="error"
+            [message]="'Could not refresh: ' + stale()"
+            [compact]="true"
+            (retry)="load()"
+          />
         }
       } @else if (state().status === 'empty') {
-        <rk-state status="empty" [title]="emptyText().title" [message]="emptyText().message" data-testid="mi-cmp-empty" />
+        <rk-state
+          status="empty"
+          [title]="emptyText().title"
+          [message]="emptyText().message"
+          data-testid="mi-cmp-empty"
+        />
       } @else if (state().status !== 'loading') {
-        <rk-state [panel]="state()" permission="smx.read" why="reading comparisons needs it" (retry)="load()" />
+        <rk-state
+          [panel]="state()"
+          permission="smx.read"
+          why="reading comparisons needs it"
+          (retry)="load()"
+        />
       }
     </div>
   `,
@@ -216,7 +305,8 @@ export class MiComparisonsPageComponent implements OnInit {
   readonly verdict = verdictShort;
   readonly size = 20;
   m = (v: number | null, currency: string | null | undefined) => money(v, currency ?? null);
-  sname = (c: RegimeComparison) => strategyLabel(c.strategyId, c.strategyName, c.strategyNameState) ?? '';
+  sname = (c: RegimeComparison) =>
+    strategyLabel(c.strategyId, c.strategyName, c.strategyNameState) ?? '';
   n = (v: number | null) => num(v);
   day = (iso: string) => utcStamp(iso, false);
   trim = (s: string) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
@@ -303,7 +393,11 @@ export class MiComparisonsPageComponent implements OnInit {
     const acct = this.f.tradingAccountId.trim();
     const sid = this.f.strategyId.trim();
     const run = this.f.portfolioBacktestRunId.trim();
-    if ((acct && positiveId(acct) === null) || (sid && positiveId(sid) === null) || (run && positiveId(run) === null)) {
+    if (
+      (acct && positiveId(acct) === null) ||
+      (sid && positiveId(sid) === null) ||
+      (run && positiveId(run) === null)
+    ) {
       this.problem.set('Account, strategy and run ids are positive whole numbers.');
       return false;
     }
@@ -321,7 +415,11 @@ export class MiComparisonsPageComponent implements OnInit {
       })
       .subscribe({
         next: (r) => {
-          const s = envelopeState(r, 'The engine refused the comparisons.', (d) => !d?.data?.length);
+          const s = envelopeState(
+            r,
+            'The engine refused the comparisons.',
+            (d) => !d?.data?.length,
+          );
           if (quiet && s.status !== 'ready' && s.status !== 'empty' && this.state().data) {
             this.stale.set(s.message ?? 'the engine refused');
           } else {

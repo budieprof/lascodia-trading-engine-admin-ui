@@ -221,7 +221,9 @@ function dayMonth(dateMs: number): string {
  * opening Sunday 17:00 New York is Monday's), the Monday of its week, its month.
  */
 export function periodLabel(time: number, mode: PeriodMode, dayOf?: DayOf): string {
-  const date = dayOf ? Math.floor(dayOf(time) / DAY_MS) * DAY_MS : Math.floor(time / DAY_MS) * DAY_MS;
+  const date = dayOf
+    ? Math.floor(dayOf(time) / DAY_MS) * DAY_MS
+    : Math.floor(time / DAY_MS) * DAY_MS;
   const d = new Date(date);
   if (mode === 'month') return `${MONTH[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   if (mode === 'week') {

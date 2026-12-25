@@ -12,7 +12,10 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { FeatureShellComponent, provideFeatureStatus } from './feature-shell.component';
-import { FeatureActivityService, type FeatureTickle } from '../../services/feature-activity.service';
+import {
+  FeatureActivityService,
+  type FeatureTickle,
+} from '../../services/feature-activity.service';
 import { FC_URL, fcStatus } from '../../testing/feature-fixtures';
 
 /** A stand-in feed: the spec pushes tickles by hand. */

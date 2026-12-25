@@ -185,13 +185,7 @@ export interface WaitingScoreboard {
 
 /** Day-of-week names the engine parses (invariant English DayOfWeek names). */
 export type WeekDay =
-  | 'Sunday'
-  | 'Monday'
-  | 'Tuesday'
-  | 'Wednesday'
-  | 'Thursday'
-  | 'Friday'
-  | 'Saturday';
+  'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
 export const ALL_WEEK_DAYS: WeekDay[] = [
   'Sunday',
   'Monday',

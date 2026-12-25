@@ -99,7 +99,8 @@ export function ticketEntry(
   s: Pick<VenueTicketState, 'side' | 'orderType' | 'price' | 'stopPrice'>,
   quote: { bid: number | null; ask: number | null } | null,
 ): number | null {
-  if ((s.orderType === 'Limit' || s.orderType === 'StopLimit') && s.price && s.price > 0) return s.price;
+  if ((s.orderType === 'Limit' || s.orderType === 'StopLimit') && s.price && s.price > 0)
+    return s.price;
   if (s.orderType === 'Stop' && s.stopPrice && s.stopPrice > 0) return s.stopPrice;
   const q = s.side === 'Buy' ? quote?.ask : quote?.bid;
   return q && q > 0 ? q : null;
@@ -116,7 +117,9 @@ export function bracketPrices(
 ): { stopLoss: number | null; takeProfit: number | null } {
   const sign = side === 'Buy' ? 1 : -1;
   const at = (ticks: number | null, dir: number) =>
-    ticks && ticks > 0 ? roundTo(entry + dir * sign * ticks * tick, Math.max(decimals, stepDecimals(tick))) : null;
+    ticks && ticks > 0
+      ? roundTo(entry + dir * sign * ticks * tick, Math.max(decimals, stepDecimals(tick)))
+      : null;
   return { stopLoss: at(stopLossTicks, -1), takeProfit: at(takeProfitTicks, 1) };
 }
 
@@ -131,14 +134,16 @@ export function ticksBetween(a: number, b: number, tick: number): number {
  * not linear in price, so it needs the entry; null without one.
  */
 export function moneyForTicks(
-  inst: Pick<InstrumentDto, 'tickValue'> & Partial<Pick<InstrumentDto, 'contractType' | 'multiplier' | 'tickSize'>>,
+  inst: Pick<InstrumentDto, 'tickValue'> &
+    Partial<Pick<InstrumentDto, 'contractType' | 'multiplier' | 'tickSize'>>,
   ticks: number,
   qty: number,
   entry?: number | null,
 ): number | null {
   if (inst.contractType === 'Inverse') {
     const tick = inst.tickSize ?? 0;
-    if (!entry || !(entry > 0) || !(tick > 0) || !(inst.multiplier && inst.multiplier > 0)) return null;
+    if (!entry || !(entry > 0) || !(tick > 0) || !(inst.multiplier && inst.multiplier > 0))
+      return null;
     const exit = entry + ticks * tick;
     if (!(exit > 0)) return null;
     return qty * inst.multiplier * Math.abs(1 / entry - 1 / exit);
@@ -165,7 +170,11 @@ function lastTradeMs(inst: InstrumentDto): number | null {
 }
 
 /** The order's value in the quote currency (inverse: contracts × contract value, already in USD); null = unknown. */
-export function orderNotional(s: Pick<VenueTicketState, 'quantity'>, inst: InstrumentDto, refPrice: number | null | undefined): number | null {
+export function orderNotional(
+  s: Pick<VenueTicketState, 'quantity'>,
+  inst: InstrumentDto,
+  refPrice: number | null | undefined,
+): number | null {
   if (!(s.quantity > 0)) return null;
   const mult = inst.multiplier > 0 ? inst.multiplier : 1;
   if (inst.contractType === 'Inverse') return s.quantity * mult;
@@ -188,36 +197,56 @@ export function venueTicketProblems(
   if (!(s.quantity > 0)) p.push('Enter a quantity.');
   else {
     if (!onGrid(s.quantity, step)) p.push(`Quantity must be a multiple of ${step}.`);
-    if (inst.minQuantity > 0 && s.quantity < inst.minQuantity) p.push(`The minimum is ${inst.minQuantity}.`);
-    if (inst.maxQuantity > 0 && s.quantity > inst.maxQuantity) p.push(`The maximum is ${inst.maxQuantity}.`);
+    if (inst.minQuantity > 0 && s.quantity < inst.minQuantity)
+      p.push(`The minimum is ${inst.minQuantity}.`);
+    if (inst.maxQuantity > 0 && s.quantity > inst.maxQuantity)
+      p.push(`The maximum is ${inst.maxQuantity}.`);
   }
   const needsPrice = s.orderType === 'Limit' || s.orderType === 'StopLimit';
   const needsStop = s.orderType === 'Stop' || s.orderType === 'StopLimit';
   if (needsPrice && !(s.price && s.price > 0)) p.push('A limit order needs a price.');
   if (needsStop && !(s.stopPrice && s.stopPrice > 0)) p.push('A stop order needs a trigger price.');
-  if (needsPrice && s.price && !onGrid(s.price, inst.tickSize)) p.push(`Price must be on the ${inst.tickSize} tick grid.`);
-  if (needsStop && s.stopPrice && !onGrid(s.stopPrice, inst.tickSize)) p.push(`Trigger must be on the ${inst.tickSize} tick grid.`);
-  if (!tifChoices(s.orderType).includes(s.tif)) p.push(`${s.tif.toUpperCase()} is not offered for a ${s.orderType} order.`);
+  if (needsPrice && s.price && !onGrid(s.price, inst.tickSize))
+    p.push(`Price must be on the ${inst.tickSize} tick grid.`);
+  if (needsStop && s.stopPrice && !onGrid(s.stopPrice, inst.tickSize))
+    p.push(`Trigger must be on the ${inst.tickSize} tick grid.`);
+  if (!tifChoices(s.orderType).includes(s.tif))
+    p.push(`${s.tif.toUpperCase()} is not offered for a ${s.orderType} order.`);
   else if (!tifChoices(s.orderType, inst).includes(s.tif))
-    p.push(`${inst.exchange || 'The venue'} does not offer ${s.tif.toUpperCase()} for ${inst.symbol}.`);
-  if (kind === 'equity' && inst.fractionable === false && s.quantity > 0 && !Number.isInteger(s.quantity))
+    p.push(
+      `${inst.exchange || 'The venue'} does not offer ${s.tif.toUpperCase()} for ${inst.symbol}.`,
+    );
+  if (
+    kind === 'equity' &&
+    inst.fractionable === false &&
+    s.quantity > 0 &&
+    !Number.isInteger(s.quantity)
+  )
     p.push(`${inst.symbol} trades in whole shares only.`);
   const minNotional = inst.minNotional ?? 0;
   const notional = minNotional > 0 ? orderNotional(s, inst, ctx.refPrice) : null;
   if (notional !== null && notional < minNotional - 1e-9)
     p.push(
-      `Order value ≈ ${roundTo(notional, 2)} ${inst.quoteCurrency ?? ''} is below the venue minimum of ${minNotional} ${inst.quoteCurrency ?? ''}.`.replace(/ +\./g, '.'),
+      `Order value ≈ ${roundTo(notional, 2)} ${inst.quoteCurrency ?? ''} is below the venue minimum of ${minNotional} ${inst.quoteCurrency ?? ''}.`.replace(
+        / +\./g,
+        '.',
+      ),
     );
   const last = kind === 'future' ? lastTradeMs(inst) : null;
   if (last !== null && (ctx.now ?? Date.now()) > last && !s.reduceOnly)
-    p.push(`${inst.symbol} stopped trading (last trade ${new Date(last).toISOString().slice(0, 10)}): use the next contract.`);
+    p.push(
+      `${inst.symbol} stopped trading (last trade ${new Date(last).toISOString().slice(0, 10)}): use the next contract.`,
+    );
   if (s.postOnly && !(s.orderType === 'Limit' && (s.tif === 'Gtc' || s.tif === 'Day')))
     p.push('Post-only needs a Limit order resting Gtc or Day.');
   if (s.reduceOnly && !(kind === 'future' || kind === 'crypto-derivative'))
     p.push('Reduce-only exists only for futures and crypto derivatives.');
-  if (s.leverage !== null && kind !== 'crypto-derivative') p.push('Leverage is set only for crypto derivatives.');
-  if (s.marginMode !== null && kind !== 'crypto-derivative') p.push('Margin mode is set only for crypto derivatives.');
-  if (s.leverage !== null && !(s.leverage >= 1 && s.leverage <= 500)) p.push('Leverage between 1 and 500.');
+  if (s.leverage !== null && kind !== 'crypto-derivative')
+    p.push('Leverage is set only for crypto derivatives.');
+  if (s.marginMode !== null && kind !== 'crypto-derivative')
+    p.push('Margin mode is set only for crypto derivatives.');
+  if (s.leverage !== null && !(s.leverage >= 1 && s.leverage <= 500))
+    p.push('Leverage between 1 and 500.');
   return p;
 }
 
@@ -236,15 +265,28 @@ export function venueTicketWarnings(
   const last = kind === 'future' ? lastTradeMs(inst) : null;
   const now = ctx.now ?? Date.now();
   if (last !== null && now <= last && last - now < EXPIRY_WARN_DAYS * 86_400_000)
-    w.push(`${inst.symbol} stops trading ${new Date(last).toISOString().slice(0, 10)}: consider the next contract.`);
+    w.push(
+      `${inst.symbol} stops trading ${new Date(last).toISOString().slice(0, 10)}: consider the next contract.`,
+    );
   if (last !== null && now > last && s.reduceOnly)
-    w.push(`${inst.symbol} is past its last trade date: only closing is possible, if the venue still accepts it.`);
+    w.push(
+      `${inst.symbol} is past its last trade date: only closing is possible, if the venue still accepts it.`,
+    );
   if (kind === 'equity' && s.side === 'Sell' && inst.equity && inst.equity.shortable === false)
     w.push(`${inst.symbol} is not shortable here: a sell can only close shares you hold.`);
-  if (kind === 'equity' && inst.fractionable == null && s.quantity > 0 && !Number.isInteger(s.quantity))
-    w.push(`Whether ${inst.symbol} takes fractional shares is not known: the venue may refuse ${s.quantity}.`);
+  if (
+    kind === 'equity' &&
+    inst.fractionable == null &&
+    s.quantity > 0 &&
+    !Number.isInteger(s.quantity)
+  )
+    w.push(
+      `Whether ${inst.symbol} takes fractional shares is not known: the venue may refuse ${s.quantity}.`,
+    );
   if (inst.contractType === 'Inverse')
-    w.push(`Inverse contract: P&L and margin are in ${inst.crypto?.settleAsset || inst.baseCurrency || 'the coin'}, one contract = ${inst.multiplier} ${inst.quoteCurrency ?? ''}.`.trim());
+    w.push(
+      `Inverse contract: P&L and margin are in ${inst.crypto?.settleAsset || inst.baseCurrency || 'the coin'}, one contract = ${inst.multiplier} ${inst.quoteCurrency ?? ''}.`.trim(),
+    );
   return w;
 }
 
@@ -311,7 +353,16 @@ export function prefillPatch(
   p: { side: VenueSide; orderType: VenueOrderType; price: number | null },
 ): Partial<VenueTicketState> {
   const price = p.price === null ? null : snapPrice(p.price, inst.tickSize, inst.priceDecimals);
-  if (p.orderType === 'Stop') return { side: p.side, orderType: 'Stop', stopPrice: price, price: null, postOnly: false };
-  if (p.orderType === 'Market') return { side: p.side, orderType: 'Market', price: null, stopPrice: null, tif: 'Ioc', postOnly: false };
+  if (p.orderType === 'Stop')
+    return { side: p.side, orderType: 'Stop', stopPrice: price, price: null, postOnly: false };
+  if (p.orderType === 'Market')
+    return {
+      side: p.side,
+      orderType: 'Market',
+      price: null,
+      stopPrice: null,
+      tif: 'Ioc',
+      postOnly: false,
+    };
   return { side: p.side, orderType: p.orderType, price, stopPrice: null };
 }

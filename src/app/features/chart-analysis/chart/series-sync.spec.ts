@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  SeriesSync,
-  planTail,
-  sameOhlcRow,
-  sameValueRow,
-  type SyncTarget,
-} from './series-sync';
+import { SeriesSync, planTail, sameOhlcRow, sameValueRow, type SyncTarget } from './series-sync';
 
 type Row = { time: number; open: number; high: number; low: number; close: number };
 
@@ -34,7 +28,13 @@ class RecordingSeries implements SyncTarget<Row> {
   }
 }
 
-const bar = (t: number, c: number): Row => ({ time: t, open: c, high: c + 1, low: c - 1, close: c });
+const bar = (t: number, c: number): Row => ({
+  time: t,
+  open: c,
+  high: c + 1,
+  low: c - 1,
+  close: c,
+});
 const history = (n: number) => Array.from({ length: n }, (_, i) => bar(i * 3600, 100 + i));
 
 describe('planTail', () => {

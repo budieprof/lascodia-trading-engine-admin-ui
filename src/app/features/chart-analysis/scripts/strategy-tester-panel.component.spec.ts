@@ -28,16 +28,15 @@ class StrategyReportStubComponent {
 }
 
 /** The engine's backtest queue, as the tester's "Deep backtest…" calls it. */
-const queueBacktest = vi.fn((_req: unknown) => of({ status: true, responseCode: '00', data: 4321 }));
+const queueBacktest = vi.fn((_req: unknown) =>
+  of({ status: true, responseCode: '00', data: 4321 }),
+);
 
 /** TestBed for the panel: its children stubbed, the backtest queue faked, a router for its links. */
 function setup(): ComponentFixture<StrategyTesterPanelComponent> {
   TestBed.configureTestingModule({
     imports: [StrategyTesterPanelComponent],
-    providers: [
-      provideRouter([]),
-      { provide: ScriptStrategyService, useValue: { queueBacktest } },
-    ],
+    providers: [provideRouter([]), { provide: ScriptStrategyService, useValue: { queueBacktest } }],
   });
   TestBed.overrideComponent(StrategyTesterPanelComponent, {
     set: { imports: [ChartIconStubComponent, StrategyReportStubComponent, RouterLink] },
@@ -182,7 +181,6 @@ describe('StrategyTesterPanelComponent — Inputs against the defaults the strat
     expect(rerun).toHaveBeenCalledWith({ 'Main::Length': 20 });
   });
 });
-
 
 describe('StrategyTesterPanelComponent — Bar Replay (PC-08)', () => {
   afterEach(() => TestBed.resetTestingModule());

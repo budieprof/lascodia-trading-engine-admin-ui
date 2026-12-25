@@ -36,15 +36,7 @@ import {
 } from '@features/analysis-monitors/monitor-format';
 
 export type MonitorDrawerAction =
-  | 'pause'
-  | 'resume'
-  | 'fire'
-  | 'extend'
-  | 'cancel'
-  | 'duplicate'
-  | 'ack'
-  | 'disarm'
-  | 'chart';
+  'pause' | 'resume' | 'fire' | 'extend' | 'cancel' | 'duplicate' | 'ack' | 'disarm' | 'chart';
 
 type Tab = 'overview' | 'timeline' | 'spec' | 'signals' | 'lineage';
 

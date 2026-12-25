@@ -102,7 +102,11 @@ describe('EiDecompositionComponent', () => {
   it('a component without pips falls back to price units for the whole chart and says so', async () => {
     const a = eiAnalysis();
     const components = a.components.map((c, i) => (i === 0 ? { ...c, realisedMeanPips: null } : c));
-    s = await setupPiAsync(EiDecompositionComponent, { inputs: { data: input({ components }) } }, KIT_CHARTS);
+    s = await setupPiAsync(
+      EiDecompositionComponent,
+      { inputs: { data: input({ components }) } },
+      KIT_CHARTS,
+    );
     await s.render();
     expect(s.el.textContent).toContain('pips not sent — price units');
     expect(s.q('ei-dec-components')!.textContent).toContain('Realised (price units)');
@@ -135,7 +139,11 @@ describe('EiDecompositionComponent', () => {
   it('the engine names the bar that decided "persistent" and the pip size; nothing is re-judged here', async () => {
     s = await setupPiAsync(
       EiDecompositionComponent,
-      { inputs: { data: input({ persistent: false, persistence: eiPersistence(), pipSize: 0.0001 }) } },
+      {
+        inputs: {
+          data: input({ persistent: false, persistence: eiPersistence(), pipSize: 0.0001 }),
+        },
+      },
       KIT_CHARTS,
     );
     await s.render();
@@ -147,7 +155,11 @@ describe('EiDecompositionComponent', () => {
   });
 
   it('without the engine persistence or pip size it says not sent and keeps the engine flag', async () => {
-    s = await setupPiAsync(EiDecompositionComponent, { inputs: { data: input({ thresholds: null }) } }, KIT_CHARTS);
+    s = await setupPiAsync(
+      EiDecompositionComponent,
+      { inputs: { data: input({ thresholds: null }) } },
+      KIT_CHARTS,
+    );
     await s.render();
     expect(s.q('ei-dec-check-persistent')!.textContent).toContain('Bars not recorded');
     expect(s.q('ei-dec-pip')!.textContent).toContain('Pip size not sent');

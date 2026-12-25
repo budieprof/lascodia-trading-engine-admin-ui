@@ -31,12 +31,19 @@ let scratch: CanvasRenderingContext2D | null | undefined;
  * (the controller has no canvas), so this falls back to a scratch canvas, and
  * finally to a width estimate when no canvas exists at all (tests, SSR).
  */
-export function measurerFor(ctx: CanvasRenderingContext2D | null | undefined, font: string, fontSize: number): Measure {
+export function measurerFor(
+  ctx: CanvasRenderingContext2D | null | undefined,
+  font: string,
+  fontSize: number,
+): Measure {
   let c = ctx ?? null;
   if (!c) {
     if (scratch === undefined) {
       try {
-        scratch = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+        scratch =
+          typeof document !== 'undefined'
+            ? document.createElement('canvas').getContext('2d')
+            : null;
       } catch {
         scratch = null;
       }
@@ -113,7 +120,13 @@ export interface LayoutOpts {
   minWidth?: number;
 }
 
-export function layoutText(measure: Measure, text: string, fontSize: number, font: string, o: LayoutOpts = {}): TextLayout {
+export function layoutText(
+  measure: Measure,
+  text: string,
+  fontSize: number,
+  font: string,
+  o: LayoutOpts = {},
+): TextLayout {
   const padX = o.padX ?? 0;
   const padY = o.padY ?? 0;
   const lines = wrapText(measure, text, o.wrapWidth ?? null);
@@ -144,7 +157,13 @@ export function inRect(p: Pt, r: Rect, tol = 0): boolean {
 }
 
 /** Paint the lines of `l` into box `r`, honouring alignment. */
-export function fillLines(ctx: CanvasRenderingContext2D, l: TextLayout, r: Rect, color: string, align: TextAlign): void {
+export function fillLines(
+  ctx: CanvasRenderingContext2D,
+  l: TextLayout,
+  r: Rect,
+  color: string,
+  align: TextAlign,
+): void {
   ctx.font = l.font;
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
@@ -174,7 +193,13 @@ export function roundRectPath(ctx: CanvasRenderingContext2D, r: Rect, radius: nu
  * the box edge nearest the tip, with a base `base` px wide, so it reads as one
  * outline when stroked (callout / comment / balloon).
  */
-export function bubblePath(ctx: CanvasRenderingContext2D, r: Rect, radius: number, tip: Pt, base = 12): void {
+export function bubblePath(
+  ctx: CanvasRenderingContext2D,
+  r: Rect,
+  radius: number,
+  tip: Pt,
+  base = 12,
+): void {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   if (inRect(tip, r)) {
@@ -242,7 +267,13 @@ export const opt = {
     choices: ['left', 'center', 'right'],
     tab: 'text',
   }),
-  background: (on: boolean): ToolOption => ({ key: 'background', label: 'Background', type: 'bool', default: on, tab: 'text' }),
+  background: (on: boolean): ToolOption => ({
+    key: 'background',
+    label: 'Background',
+    type: 'bool',
+    default: on,
+    tab: 'text',
+  }),
   backgroundColor: (c: string): ToolOption => ({
     key: 'backgroundColor',
     label: 'Background color',
@@ -250,9 +281,27 @@ export const opt = {
     default: c,
     tab: 'text',
   }),
-  border: (on: boolean): ToolOption => ({ key: 'border', label: 'Border', type: 'bool', default: on, tab: 'text' }),
-  borderColor: (c: string): ToolOption => ({ key: 'borderColor', label: 'Border color', type: 'color', default: c, tab: 'text' }),
-  wordWrap: (on = false): ToolOption => ({ key: 'wordWrap', label: 'Text wrap', type: 'bool', default: on, tab: 'text' }),
+  border: (on: boolean): ToolOption => ({
+    key: 'border',
+    label: 'Border',
+    type: 'bool',
+    default: on,
+    tab: 'text',
+  }),
+  borderColor: (c: string): ToolOption => ({
+    key: 'borderColor',
+    label: 'Border color',
+    type: 'color',
+    default: c,
+    tab: 'text',
+  }),
+  wordWrap: (on = false): ToolOption => ({
+    key: 'wordWrap',
+    label: 'Text wrap',
+    type: 'bool',
+    default: on,
+    tab: 'text',
+  }),
   wordWrapWidth: (w = 200): ToolOption => ({
     key: 'wordWrapWidth',
     label: 'Wrap width',
@@ -266,7 +315,8 @@ export const opt = {
 };
 
 export const str = (v: unknown, d: string): string => (typeof v === 'string' ? v : d);
-export const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+export const num = (v: unknown, d: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : d;
 export const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
 export function alignOf(v: unknown): TextAlign {
   return v === 'center' || v === 'right' ? v : 'left';

@@ -69,7 +69,12 @@ interface CellGroup {
                   <span class="sc">{{ sign(c.score) }}</span>
                 </span>
                 @if (c.spark && c.spark.length > 1) {
-                  <svg class="spk" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true">
+                  <svg
+                    class="spk"
+                    viewBox="0 0 100 18"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
                     <line x1="0" x2="100" y1="9" y2="9" class="zl" />
                     <path [attr.d]="sparkPath(c.spark)" />
                   </svg>
@@ -78,17 +83,33 @@ interface CellGroup {
                 }
                 <span class="abs"><i [style.width.%]="Math.min(100, c.absolute * 100)"></i></span>
                 @if (selectedIndex(c.key) >= 0) {
-                  <span class="dot" [style.background]="seriesColors()[selectedIndex(c.key)]"></span>
+                  <span
+                    class="dot"
+                    [style.background]="seriesColors()[selectedIndex(c.key)]"
+                  ></span>
                 }
                 <span class="tip" role="tooltip">
-                  <span class="th"><b>{{ c.key }}</b><span [class.pos]="c.score > 0" [class.neg]="c.score < 0">{{ sign(c.score, 3) }}</span></span>
-                  <span class="tr"><span>In play</span><b>{{ c.absolute.toFixed(3) }}</b></span>
-                  <span class="tr"><span>Articles · stories</span><b>{{ c.articles }} · {{ c.stories }}</b></span>
+                  <span class="th"
+                    ><b>{{ c.key }}</b
+                    ><span [class.pos]="c.score > 0" [class.neg]="c.score < 0">{{
+                      sign(c.score, 3)
+                    }}</span></span
+                  >
+                  <span class="tr"
+                    ><span>In play</span><b>{{ c.absolute.toFixed(3) }}</b></span
+                  >
+                  <span class="tr"
+                    ><span>Articles · stories</span><b>{{ c.articles }} · {{ c.stories }}</b></span
+                  >
                   @if (c.category) {
-                    <span class="tr"><span>Dominant</span><b>{{ c.category }}</b></span>
+                    <span class="tr"
+                      ><span>Dominant</span><b>{{ c.category }}</b></span
+                    >
                   }
                   @if (c.liveShare !== null) {
-                    <span class="tr"><span>Live edge</span><b>{{ (c.liveShare * 100).toFixed(0) }}%</b></span>
+                    <span class="tr"
+                      ><span>Live edge</span><b>{{ (c.liveShare * 100).toFixed(0) }}%</b></span
+                    >
                   }
                   @if (c.headline) {
                     <span class="hl">“{{ c.headline }}”</span>
@@ -153,12 +174,16 @@ interface CellGroup {
         font: inherit;
         outline: none;
         box-shadow: inset 0 0 0 1px var(--border);
-        transition: transform 0.1s ease, box-shadow 0.1s ease;
+        transition:
+          transform 0.1s ease,
+          box-shadow 0.1s ease;
       }
       .cell:hover,
       .cell:focus-visible {
         transform: translateY(-1px);
-        box-shadow: inset 0 0 0 1px var(--text-tertiary), var(--shadow-md);
+        box-shadow:
+          inset 0 0 0 1px var(--text-tertiary),
+          var(--shadow-md);
         z-index: 5;
       }
       .cell.sel {
@@ -319,10 +344,23 @@ export class NiPressureMapComponent {
       (by.get(k) ?? by.set(k, []).get(k)!).push(c);
     }
     return KIND_ORDER.filter((k) => by.has(k)).map((k) => {
-      const cells = [...by.get(k)!].sort((a, b) => Math.abs(b.score) - Math.abs(a.score) || a.key.localeCompare(b.key));
+      const cells = [...by.get(k)!].sort(
+        (a, b) => Math.abs(b.score) - Math.abs(a.score) || a.key.localeCompare(b.key),
+      );
       return {
         kind: k,
-        label: k === 'Currency' ? 'Currencies' : k === 'EquityIndex' ? 'Indices' : k === 'Equity' ? 'Stocks' : k === 'Commodity' ? 'Commodities' : k === 'Factor' ? 'Factors' : kindLabel(k),
+        label:
+          k === 'Currency'
+            ? 'Currencies'
+            : k === 'EquityIndex'
+              ? 'Indices'
+              : k === 'Equity'
+                ? 'Stocks'
+                : k === 'Commodity'
+                  ? 'Commodities'
+                  : k === 'Factor'
+                    ? 'Factors'
+                    : kindLabel(k),
         color: kindColor(k),
         cells,
         net: cells.reduce((s, c) => s + c.score, 0),
@@ -377,10 +415,22 @@ export interface LineSeries {
         [attr.aria-label]="'Line chart of ' + series().length + ' series'"
       >
         @for (g of yTicks(); track g.v) {
-          <line [attr.x1]="0" [attr.x2]="PW" [attr.y1]="g.y" [attr.y2]="g.y" [class.zero]="g.v === 0" class="grid" />
+          <line
+            [attr.x1]="0"
+            [attr.x2]="PW"
+            [attr.y1]="g.y"
+            [attr.y2]="g.y"
+            [class.zero]="g.v === 0"
+            class="grid"
+          />
         }
         @for (s of drawn(); track s.key) {
-          <path [attr.d]="s.d" [attr.stroke]="s.color" class="ln" [class.dim]="focusKey() !== null && focusKey() !== s.key" />
+          <path
+            [attr.d]="s.d"
+            [attr.stroke]="s.color"
+            class="ln"
+            [class.dim]="focusKey() !== null && focusKey() !== s.key"
+          />
         }
         @if (cross(); as c) {
           <line [attr.x1]="c.x" [attr.x2]="c.x" y1="0" [attr.y2]="PH" class="xh" />
@@ -396,19 +446,28 @@ export interface LineSeries {
       </div>
       <div class="ends">
         @for (e of endLabels(); track e.key) {
-          <span [style.top.%]="(e.y / H) * 100" [style.color]="'var(--text-primary)'" (mouseenter)="focusKey.set(e.key)" (mouseleave)="focusKey.set(null)">
+          <span
+            [style.top.%]="(e.y / H) * 100"
+            [style.color]="'var(--text-primary)'"
+            (mouseenter)="focusKey.set(e.key)"
+            (mouseleave)="focusKey.set(null)"
+          >
             <i [style.background]="e.color"></i>{{ e.label }} <b>{{ e.value }}</b>
           </span>
         }
       </div>
       <div class="xlab">
-        <span>{{ xStart() }}</span><span>{{ xMid() }}</span><span>now</span>
+        <span>{{ xStart() }}</span><span>{{ xMid() }}</span
+        ><span>now</span>
       </div>
       @if (cross(); as c) {
         <div class="tip" [style.left.%]="(c.x / W) * 100" [class.flip]="c.x > PW * 0.6">
           <div class="tt">{{ c.time }}</div>
           @for (p of c.points; track p.key) {
-            <div class="tr"><i [style.background]="p.color"></i><span>{{ p.label }}</span><b>{{ p.text }}</b></div>
+            <div class="tr"
+              ><i [style.background]="p.color"></i><span>{{ p.label }}</span
+              ><b>{{ p.text }}</b></div
+            >
           }
         </div>
       }
@@ -594,7 +653,9 @@ export class NiLinesComponent {
     this.series().map((s) => ({
       key: s.key,
       color: s.color,
-      d: s.points.map((p, i) => `${i ? 'L' : 'M'}${this.x(p.t).toFixed(1)},${this.y(p.v).toFixed(1)}`).join(''),
+      d: s.points
+        .map((p, i) => `${i ? 'L' : 'M'}${this.x(p.t).toFixed(1)},${this.y(p.v).toFixed(1)}`)
+        .join(''),
     })),
   );
   readonly endLabels = computed(() => {
@@ -602,11 +663,18 @@ export class NiLinesComponent {
       .filter((s) => s.points.length)
       .map((s) => {
         const last = s.points[s.points.length - 1];
-        return { key: s.key, label: shortKey(s.key), color: s.color, y: this.y(last.v), value: signed(last.v, this.digits()) };
+        return {
+          key: s.key,
+          label: shortKey(s.key),
+          color: s.color,
+          y: this.y(last.v),
+          value: signed(last.v, this.digits()),
+        };
       })
       .sort((a, b) => a.y - b.y);
     const gap = 13;
-    for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < gap) items[i].y = items[i - 1].y + gap;
+    for (let i = 1; i < items.length; i++)
+      if (items[i].y - items[i - 1].y < gap) items[i].y = items[i - 1].y + gap;
     return items;
   });
   readonly cross = computed(() => {
@@ -617,11 +685,23 @@ export class NiLinesComponent {
     const points = this.series()
       .map((s) => {
         const p = nearest(s.points, t);
-        return p ? { key: s.key, label: shortKey(s.key), color: s.color, y: this.y(p.v), text: signed(p.v, this.digits()) } : null;
+        return p
+          ? {
+              key: s.key,
+              label: shortKey(s.key),
+              color: s.color,
+              y: this.y(p.v),
+              text: signed(p.v, this.digits()),
+            }
+          : null;
       })
       .filter((p): p is NonNullable<typeof p> => p !== null);
     const d = new Date(t);
-    return { x: hx, points, time: d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) };
+    return {
+      x: hx,
+      points,
+      time: d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+    };
   });
   readonly xStart = computed(() => rel(this.tRange()[0]));
   readonly xMid = computed(() => rel((this.tRange()[0] + this.tRange()[1]) / 2));
@@ -636,7 +716,10 @@ export class NiLinesComponent {
   }
 }
 
-function nearest(pts: readonly { t: number; v: number }[], t: number): { t: number; v: number } | null {
+function nearest(
+  pts: readonly { t: number; v: number }[],
+  t: number,
+): { t: number; v: number } | null {
   if (!pts.length) return null;
   let lo = 0;
   let hi = pts.length - 1;
@@ -672,7 +755,11 @@ export interface StackBucket {
     <div class="sb" (mouseleave)="hover.set(null)">
       <div class="plot" [style.height.px]="height()">
         @for (b of bars(); track $index) {
-          <div class="col" (mouseenter)="hover.set($index)" [class.dim]="hover() !== null && hover() !== $index">
+          <div
+            class="col"
+            (mouseenter)="hover.set($index)"
+            [class.dim]="hover() !== null && hover() !== $index"
+          >
             <div class="stack" [style.height.%]="b.pct">
               @for (s of b.segs; track s.cat) {
                 <i [style.flex-grow]="s.v" [style.background]="s.color"></i>
@@ -681,21 +768,36 @@ export interface StackBucket {
           </div>
         }
         @if (hover() !== null && bars()[hover()!]; as b) {
-          <div class="tip" [style.left.%]="((hover()! + 0.5) / bars().length) * 100" [class.flip]="hover()! > bars().length * 0.6">
-            <div class="tt">{{ b.label }} · <b>{{ b.total }}</b></div>
+          <div
+            class="tip"
+            [style.left.%]="((hover()! + 0.5) / bars().length) * 100"
+            [class.flip]="hover()! > bars().length * 0.6"
+          >
+            <div class="tt"
+              >{{ b.label }} · <b>{{ b.total }}</b></div
+            >
             @for (s of b.segsDesc; track s.cat) {
-              <div class="tr"><i [style.background]="s.color"></i><span>{{ s.cat }}</span><b>{{ s.v }}</b></div>
+              <div class="tr"
+                ><i [style.background]="s.color"></i><span>{{ s.cat }}</span
+                ><b>{{ s.v }}</b></div
+              >
             }
           </div>
         }
       </div>
-      <div class="axis"><span>{{ bars()[0]?.label }}</span><span>peak {{ peak() }}/bucket</span><span>{{ bars()[bars().length - 1]?.label }}</span></div>
+      <div class="axis"
+        ><span>{{ bars()[0]?.label }}</span
+        ><span>peak {{ peak() }}/bucket</span
+        ><span>{{ bars()[bars().length - 1]?.label }}</span></div
+      >
       @if (showLegend()) {
-      <div class="legend">
-        @for (c of legend(); track c.cat) {
-          <span><i [style.background]="c.color"></i>{{ c.cat }} <b>{{ c.total }}</b></span>
-        }
-      </div>
+        <div class="legend">
+          @for (c of legend(); track c.cat) {
+            <span
+              ><i [style.background]="c.color"></i>{{ c.cat }} <b>{{ c.total }}</b></span
+            >
+          }
+        </div>
       }
     </div>
   `,
@@ -823,7 +925,9 @@ export class NiStackedComponent {
   private fold(parts: Readonly<Record<string, number>>): { cat: string; v: number }[] {
     const shown = new Set(this.shown());
     const out = this.shown().map((cat) => ({ cat, v: parts[cat] ?? 0 }));
-    const other = Object.entries(parts).filter(([k]) => !shown.has(k)).reduce((s, [, v]) => s + v, 0);
+    const other = Object.entries(parts)
+      .filter(([k]) => !shown.has(k))
+      .reduce((s, [, v]) => s + v, 0);
     if (other > 0) out.push({ cat: 'Other', v: other });
     return out;
   }
@@ -836,12 +940,21 @@ export class NiStackedComponent {
         .filter((s) => s.v > 0)
         .map((s) => ({ ...s, color: this.colorOf(s.cat) }));
       const total = segs.reduce((s, x) => s + x.v, 0);
-      return { label: b.label, total, pct: (total / this.peak()) * 100, segs, segsDesc: [...segs].reverse() };
+      return {
+        label: b.label,
+        total,
+        pct: (total / this.peak()) * 100,
+        segs,
+        segsDesc: [...segs].reverse(),
+      };
     }),
   );
   readonly legend = computed(() => {
     const totals = new Map<string, number>();
-    for (const b of this.buckets()) for (const s of this.fold(b.parts)) totals.set(s.cat, (totals.get(s.cat) ?? 0) + s.v);
-    return [...totals.entries()].filter(([, v]) => v > 0).map(([cat, total]) => ({ cat, total, color: this.colorOf(cat) }));
+    for (const b of this.buckets())
+      for (const s of this.fold(b.parts)) totals.set(s.cat, (totals.get(s.cat) ?? 0) + s.v);
+    return [...totals.entries()]
+      .filter(([, v]) => v > 0)
+      .map(([cat, total]) => ({ cat, total, color: this.colorOf(cat) }));
   });
 }

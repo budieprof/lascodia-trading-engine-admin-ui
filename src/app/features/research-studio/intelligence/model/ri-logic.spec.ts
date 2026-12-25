@@ -615,7 +615,10 @@ describe('realtime', () => {
   it('views per activity kind; unknown kinds refresh everything', () => {
     expect(viewsOf({ kind: 'mandate.issued', subjectType: 'mandate' })).toContain('mandates');
     // Engine gaps/ri: an agent proposal has its own kind and view key.
-    expect(viewsOf({ kind: 'proposal.drafted', subjectType: 'proposal' })).toEqual(['proposals', 'agents']);
+    expect(viewsOf({ kind: 'proposal.drafted', subjectType: 'proposal' })).toEqual([
+      'proposals',
+      'agents',
+    ]);
     expect(viewsOf({ kind: 'proposal.expired', subjectType: 'proposal' })).toContain('proposals');
     expect(viewsOf({ kind: 'run.started', subjectType: 'run' })).toContain('agents');
     expect(viewsOf({ kind: 'switch.tenantPaused', subjectType: 'switch' })).toContain('admin');

@@ -60,10 +60,14 @@ describe('CiInvestigationPageComponent (SX-6 investigation detail)', () => {
     expect(checks).toContain('Excess 66.7 %');
     expect(checks).not.toContain('unit not sent');
     // A check whose numbers have no catalogued unit still says so, naming them.
-    expect(s.q('ci-d-check-forecast-held')!.textContent).toContain('unit not sent: brier now, brier at admission');
+    expect(s.q('ci-d-check-forecast-held')!.textContent).toContain(
+      'unit not sent: brier now, brier at admission',
+    );
     // The strategy by name, and the RI investigation it was asked from.
     expect(s.q('ci-d-strategy')!.textContent).toContain('EURUSD H1 compression (#1209, EURUSD)');
-    expect(s.q('ci-d-asked-from')!.getAttribute('href')).toBe('/research-studio/intelligence/investigations/640');
+    expect(s.q('ci-d-asked-from')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/investigations/640',
+    );
     // Refs are labelled by their area; effects are joined to their action by key.
     expect(s.q('ci-d-action-0')!.textContent).toContain('RI investigation #301');
     expect(s.q('ci-d-effect-key-501')!.textContent).toContain('x6:1209:ExecutionCostOnly:queue:70');

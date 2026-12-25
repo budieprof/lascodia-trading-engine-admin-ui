@@ -59,13 +59,19 @@ interface ReportTradeLike {
 }
 
 const fmt = (v: number | null | undefined, d: number): string =>
-  v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  v === null || v === undefined || !Number.isFinite(v)
+    ? '—'
+    : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 const money = (v: number | null | undefined, ccy: string): string =>
-  v === null || v === undefined || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fmt(v, 2)} ${ccy}`.trim();
+  v === null || v === undefined || !Number.isFinite(v)
+    ? '—'
+    : `${v >= 0 ? '+' : ''}${fmt(v, 2)} ${ccy}`.trim();
 
 const pct = (v: number | null | undefined): string =>
-  v === null || v === undefined || !Number.isFinite(v) ? '' : ` (${v >= 0 ? '+' : ''}${fmt(v, 2)}%)`;
+  v === null || v === undefined || !Number.isFinite(v)
+    ? ''
+    : ` (${v >= 0 ? '+' : ''}${fmt(v, 2)}%)`;
 
 /**
  * A trade's entry or exit time (Lightweight Charts seconds — the open of the bar it filled on). On
@@ -85,7 +91,9 @@ function duration(fromSec: number, toSec: number): string {
   const d = Math.floor(m / 1440);
   const h = Math.floor((m % 1440) / 60);
   const mm = m % 60;
-  return [d ? `${d}d` : '', h ? `${h}h` : '', !d && mm ? `${mm}m` : ''].filter(Boolean).join(' ') || '0m';
+  return (
+    [d ? `${d}d` : '', h ? `${h}h` : '', !d && mm ? `${mm}m` : ''].filter(Boolean).join(' ') || '0m'
+  );
 }
 
 /**
@@ -157,11 +165,15 @@ export function tradeDetail(
 ): TradeDetail {
   const when = (sec: number | null) => tradeTimeLabel(sec, resolution);
   const ccy = result.strategy?.metrics.currency ?? '';
-  const raw = ((result.strategy?.report as { trades?: ReportTradeLike[] } | undefined)?.trades ?? []).find(
-    (x) => Number(x.number) === t.number,
-  );
+  const raw = (
+    (result.strategy?.report as { trades?: ReportTradeLike[] } | undefined)?.trades ?? []
+  ).find((x) => Number(x.number) === t.number);
   const long = t.side === 'long';
-  const exitLegs: Record<string, string> = { TakeProfit: 'take profit', StopLoss: 'stop loss', Trailing: 'trailing stop' };
+  const exitLegs: Record<string, string> = {
+    TakeProfit: 'take profit',
+    StopLoss: 'stop loss',
+    Trailing: 'trailing stop',
+  };
 
   const trade: DetailRow[] = [
     { label: 'Direction', value: long ? 'Long' : 'Short', tone: long ? 'pos' : 'neg' },
@@ -169,12 +181,18 @@ export function tradeDetail(
     { label: 'Entry', value: `${fmt(t.entryPrice, precision)} · ${when(t.entryTime)}` },
     {
       label: 'Exit signal',
-      value: t.isOpen ? 'Open' : `${t.exitSignal ?? '—'}${raw?.exitLeg && exitLegs[raw.exitLeg] ? ` (${exitLegs[raw.exitLeg]})` : ''}`,
+      value: t.isOpen
+        ? 'Open'
+        : `${t.exitSignal ?? '—'}${raw?.exitLeg && exitLegs[raw.exitLeg] ? ` (${exitLegs[raw.exitLeg]})` : ''}`,
     },
-    { label: 'Exit', value: t.isOpen ? 'Still open' : `${fmt(t.exitPrice, precision)} · ${when(t.exitTime)}` },
+    {
+      label: 'Exit',
+      value: t.isOpen ? 'Still open' : `${fmt(t.exitPrice, precision)} · ${when(t.exitTime)}`,
+    },
     { label: 'Quantity', value: `${fmt(t.qty, 0)} units` },
   ];
-  if (raw?.positionValue !== undefined) trade.push({ label: 'Position value', value: `${fmt(raw.positionValue, 2)} ${ccy}`.trim() });
+  if (raw?.positionValue !== undefined)
+    trade.push({ label: 'Position value', value: `${fmt(raw.positionValue, 2)} ${ccy}`.trim() });
   if (t.exitTime !== null)
     trade.push({
       label: 'Held',
@@ -185,18 +203,44 @@ export function tradeDetail(
     v === null || v === undefined ? undefined : v >= 0 ? 'pos' : 'neg';
   const priceMove = t.exitPrice !== null ? (t.exitPrice - t.entryPrice) * (long ? 1 : -1) : null;
   const outcome: DetailRow[] = [
-    { label: t.isOpen ? 'Open P&L' : 'Net profit', value: money(t.profit, ccy) + pct(t.profitPercent), tone: tone(t.profit) },
-    { label: 'Price move', value: priceMove === null ? '—' : `${priceMove >= 0 ? '+' : ''}${fmt(priceMove, precision)}`, tone: tone(priceMove) },
-    { label: 'Run-up (MFE)', value: money(raw?.runUp, ccy) + pct(raw?.runUpPercent), tone: raw?.runUp !== undefined ? 'pos' : undefined },
+    {
+      label: t.isOpen ? 'Open P&L' : 'Net profit',
+      value: money(t.profit, ccy) + pct(t.profitPercent),
+      tone: tone(t.profit),
+    },
+    {
+      label: 'Price move',
+      value: priceMove === null ? '—' : `${priceMove >= 0 ? '+' : ''}${fmt(priceMove, precision)}`,
+      tone: tone(priceMove),
+    },
+    {
+      label: 'Run-up (MFE)',
+      value: money(raw?.runUp, ccy) + pct(raw?.runUpPercent),
+      tone: raw?.runUp !== undefined ? 'pos' : undefined,
+    },
     {
       label: 'Drawdown (MAE)',
-      value: raw?.drawdown !== undefined ? money(-Math.abs(raw.drawdown), ccy) + pct(raw.drawdownPercent !== undefined ? -Math.abs(raw.drawdownPercent) : undefined) : '—',
+      value:
+        raw?.drawdown !== undefined
+          ? money(-Math.abs(raw.drawdown), ccy) +
+            pct(raw.drawdownPercent !== undefined ? -Math.abs(raw.drawdownPercent) : undefined)
+          : '—',
       tone: raw?.drawdown !== undefined ? 'neg' : undefined,
     },
-    { label: 'Cumulative profit', value: money(t.cumulativeProfit, ccy) + pct(raw?.cumulativeProfitPercent), tone: tone(t.cumulativeProfit) },
+    {
+      label: 'Cumulative profit',
+      value: money(t.cumulativeProfit, ccy) + pct(raw?.cumulativeProfitPercent),
+      tone: tone(t.cumulativeProfit),
+    },
   ];
-  const costs = [raw?.commission, raw?.swap, raw?.executionCost].filter((v): v is number => typeof v === 'number');
-  if (costs.length) outcome.push({ label: 'Costs (commission, swap, execution)', value: costs.map((c) => fmt(c, 2)).join(' / ') + (ccy ? ` ${ccy}` : '') });
+  const costs = [raw?.commission, raw?.swap, raw?.executionCost].filter(
+    (v): v is number => typeof v === 'number',
+  );
+  if (costs.length)
+    outcome.push({
+      label: 'Costs (commission, swap, execution)',
+      value: costs.map((c) => fmt(c, 2)).join(' / ') + (ccy ? ` ${ccy}` : ''),
+    });
 
   const series = seriesAtFills(
     result,
@@ -206,10 +250,12 @@ export function tradeDetail(
   );
 
   const runBars = result.run?.bars ?? [];
-  const barAt = (sec: number | null) => (sec === null ? null : (runBars.find((b) => b.t === sec * 1000) ?? null));
+  const barAt = (sec: number | null) =>
+    sec === null ? null : (runBars.find((b) => b.t === sec * 1000) ?? null);
   const eb = barAt(t.entryTime);
   const xb = barAt(t.exitTime);
-  const ohlc = (b: typeof eb, k: 'o' | 'h' | 'l' | 'c' | 'v') => (b ? fmt(b[k], k === 'v' ? 0 : precision) : null);
+  const ohlc = (b: typeof eb, k: 'o' | 'h' | 'l' | 'c' | 'v') =>
+    b ? fmt(b[k], k === 'v' ? 0 : precision) : null;
   const bars = (['o', 'h', 'l', 'c', 'v'] as const).map((k) => ({
     label: { o: 'Open', h: 'High', l: 'Low', c: 'Close', v: 'Volume' }[k],
     entry: ohlc(eb, k),
@@ -228,7 +274,11 @@ export function tradeDetail(
  * The window TradingView-style "go to trade" frames: the whole trade plus a margin of
  * max(10 bars, 30% of the trade's length) on each side, so a one-bar trade still has context.
  */
-export function tradeWindow(t: ChartTrade, barSeconds: number, nowSec: number): { fromMs: number; toMs: number } {
+export function tradeWindow(
+  t: ChartTrade,
+  barSeconds: number,
+  nowSec: number,
+): { fromMs: number; toMs: number } {
   const end = t.exitTime ?? nowSec;
   const span = Math.max(0, end - t.entryTime);
   const pad = Math.max(10 * barSeconds, span * 0.3);

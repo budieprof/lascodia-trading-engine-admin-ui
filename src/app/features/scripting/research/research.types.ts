@@ -10,11 +10,7 @@
 // ── §8a Search space and spec ─────────────────────────────────────────────
 
 export type OptimizationObjective =
-  | 'HealthScore'
-  | 'ExpectancyR'
-  | 'SharpeRatio'
-  | 'SortinoRatio'
-  | 'ProfitFactor';
+  'HealthScore' | 'ExpectancyR' | 'SharpeRatio' | 'SortinoRatio' | 'ProfitFactor';
 
 /** A number range (`step` optional; 0 = continuous float) or a subset of a choice input's options. */
 export interface SearchRange {

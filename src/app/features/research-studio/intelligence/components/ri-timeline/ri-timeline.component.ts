@@ -92,7 +92,11 @@ import type { ResearchTimeline } from '../../types/ri-stopping.types';
                   </div>
                 }
                 @for (c of r.corrections; track c.ref) {
-                  <div class="correction" [attr.data-testid]="'ri-tl-correction-' + c.ref" role="note">
+                  <div
+                    class="correction"
+                    [attr.data-testid]="'ri-tl-correction-' + c.ref"
+                    role="note"
+                  >
                     <span class="pill tone-bad">Correction</span>
                     <span class="sub">{{ stamp(c.atUtc) }}</span>
                     {{ c.summary }}

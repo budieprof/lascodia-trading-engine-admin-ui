@@ -70,12 +70,7 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
 
       <div class="actions" role="group" aria-label="Resolve the conflict">
         @if (c.merge.clean) {
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="busy()"
-            (click)="ask('merged')"
-          >
+          <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="ask('merged')">
             Use the merge (both edits)
           </button>
         }

@@ -321,7 +321,9 @@ describe('resolveApprovalBody — page command results', () => {
   });
 
   it('sends a buffer hand-off only when well formed', () => {
-    expect(resolveApprovalBody({ clientBuffer: { name: 'live', text: 'x' } })['clientBuffer']).toEqual({ name: 'live', text: 'x' });
+    expect(
+      resolveApprovalBody({ clientBuffer: { name: 'live', text: 'x' } })['clientBuffer'],
+    ).toEqual({ name: 'live', text: 'x' });
     expect(resolveApprovalBody({ clientBuffer: null })['clientBuffer']).toBeUndefined();
   });
 });

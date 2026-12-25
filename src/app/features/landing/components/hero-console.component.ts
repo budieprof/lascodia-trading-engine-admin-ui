@@ -215,8 +215,7 @@ const WATCH = [
               }
               <div class="hc__row" [class.ask]="r.side === 'ask'" [class.bid]="r.side === 'bid'">
                 <i [style.width.%]="(r.size / 20) * 100"></i>
-                <span>{{ fmt(r.price) }}</span
-                ><span>{{ r.size.toFixed(1) }}</span>
+                <span>{{ fmt(r.price) }}</span><span>{{ r.size.toFixed(1) }}</span>
               </div>
             }
             <div class="hc__ticket">

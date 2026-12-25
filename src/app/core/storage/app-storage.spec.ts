@@ -155,13 +155,15 @@ describe('NamespacedStorage', () => {
 describe('no direct localStorage use', () => {
   const root = join(__dirname, '..', '..');
   const ALLOWED = new Set(['core/storage/app-storage.ts']);
-  const USE = /\blocalStorage\s*(\?\.|\.)\s*(getItem|setItem|removeItem|key|clear|length)\b|[:=(]\s*localStorage\b(?!\s*\()/;
+  const USE =
+    /\blocalStorage\s*(\?\.|\.)\s*(getItem|setItem|removeItem|key|clear|length)\b|[:=(]\s*localStorage\b(?!\s*\()/;
 
   function walk(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
       const p = join(dir, name);
       if (statSync(p).isDirectory()) walk(p, out);
-      else if (p.endsWith('.ts') && !p.endsWith('.spec.ts') && !p.includes('_generated')) out.push(p);
+      else if (p.endsWith('.ts') && !p.endsWith('.spec.ts') && !p.includes('_generated'))
+        out.push(p);
     }
     return out;
   }

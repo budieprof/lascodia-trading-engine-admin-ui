@@ -32,17 +32,11 @@ import { StudioUtcPipe } from '../studio-pipes';
       >
         <table class="tbl">
           <caption>
-            {{
-              m.label
-            }}
+            {{ m.label }}
             ·
-            {{
-              m.feed
-            }}
+            {{ m.feed }}
             —
-            {{
-              m.missingSlots
-            }}
+            {{ m.missingSlots }}
             missing open-market slot(s), longest first
           </caption>
           <thead>
@@ -80,9 +74,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         data-testid="rs-pi-context"
       >
         <table class="tbl">
-          <caption>
-            Context feed alignment over the preview's decisions
-          </caption>
+          <caption> Context feed alignment over the preview's decisions </caption>
           <thead>
             <tr>
               <th scope="col">Series</th>

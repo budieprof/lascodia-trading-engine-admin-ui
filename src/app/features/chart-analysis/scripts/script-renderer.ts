@@ -149,7 +149,7 @@ export class ScriptRenderer {
     this.mainLayers = new OffsetLayersPrimitive(
       this.hooks(true),
       offset,
-      () => this.drawn() ? (this.host.tableMarginPx?.(0) ?? 0) : 0,
+      () => (this.drawn() ? (this.host.tableMarginPx?.(0) ?? 0) : 0),
       () => {
         const fit = this.host.fitMode?.();
         return !fit || this.mainScale !== 'price' || contributes(fit, 'script');
@@ -330,21 +330,37 @@ export class ScriptRenderer {
   }
 
   /** Re-project before the shared solve, even when this primitive paints last. */
-  obstacles(width: number, height: number, measure: (font: string, text: string) => number): Obstacle[] {
+  obstacles(
+    width: number,
+    height: number,
+    measure: (font: string, text: string) => number,
+  ): Obstacle[] {
     const m = this.model;
     const chart = this.host.chart();
     if (!this.drawn() || !this.mainSeries || !m || !chart) return [];
     const main = m.panes.main;
-    if (!main.drawings.boxes.length && !main.drawings.labels.length && !main.markers.length) return [];
+    if (!main.drawings.boxes.length && !main.drawings.labels.length && !main.markers.length)
+      return [];
     const offset = this.offset();
     if (offset === null) return [];
-    const p = createProjection(shiftedChart(chart, () => offset), this.mainSeries, width, height, m.timeline.length - 1);
+    const p = createProjection(
+      shiftedChart(chart, () => offset),
+      this.mainSeries,
+      width,
+      height,
+      m.timeline.length - 1,
+    );
     if (!p) return [];
     const { high, low } = m.bars;
-    return pineObstacles(main, {
-      high: (l) => high[l] ?? NaN,
-      low: (l) => low[l] ?? NaN,
-    }, p, measure);
+    return pineObstacles(
+      main,
+      {
+        high: (l) => high[l] ?? NaN,
+        low: (l) => low[l] ?? NaN,
+      },
+      p,
+      measure,
+    );
   }
 
   /** The tooltip region under a pane-relative point in the last frame, topmost first. */
@@ -607,10 +623,7 @@ export class ScriptRenderer {
  * the same bars (a tick moved the forming one), one `update()` for a bar opened on the end, one
  * `pop()` for bars taken off it (replay stepping back), else every time again (a rebuild).
  */
-export function syncAnchorData(
-  anchor: Pick<Anchor, 'series' | 'written'>,
-  times: HostTimes,
-): void {
+export function syncAnchorData(anchor: Pick<Anchor, 'series' | 'written'>, times: HostTimes): void {
   const w = anchor.written;
   const n = times.length;
   const m = w.length;

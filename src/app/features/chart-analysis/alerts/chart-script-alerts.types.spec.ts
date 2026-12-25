@@ -50,19 +50,30 @@ function alert(over: Partial<ChartScriptAlertDto> = {}): ChartScriptAlertDto {
 
 describe('scriptAlertStatusText (SS-I1)', () => {
   it('shows the engine’s own note while it reports', () => {
-    expect(scriptAlertStatusText(alert(), NOW)).toEqual({ text: 'Watching EURUSD, GBPUSD on 60.', stale: false });
+    expect(scriptAlertStatusText(alert(), NOW)).toEqual({
+      text: 'Watching EURUSD, GBPUSD on 60.',
+      stale: false,
+    });
   });
 
   it('says when no engine process has reported for a while', () => {
-    const s = scriptAlertStatusText(alert({ statusAt: new Date(NOW - STATUS_STALE_MS - 60_000).toISOString() }), NOW);
+    const s = scriptAlertStatusText(
+      alert({ statusAt: new Date(NOW - STATUS_STALE_MS - 60_000).toISOString() }),
+      NOW,
+    );
     expect(s.stale).toBe(true);
     expect(s.text).toContain('the engine may not be watching it');
   });
 
   it('a new alert waits for the engine; a stopped one says why', () => {
-    expect(scriptAlertStatusText(alert({ statusAt: null }), NOW).text).toBe('Armed — waiting for the engine to pick it up.');
+    expect(scriptAlertStatusText(alert({ statusAt: null }), NOW).text).toBe(
+      'Armed — waiting for the engine to pick it up.',
+    );
     expect(
-      scriptAlertStatusText(alert({ isEnabled: false, status: 'Disabled', disabledReason: 'Fired once.' }), NOW).text,
+      scriptAlertStatusText(
+        alert({ isEnabled: false, status: 'Disabled', disabledReason: 'Fired once.' }),
+        NOW,
+      ).text,
     ).toBe('Disabled — Fired once.');
   });
 });
@@ -70,10 +81,12 @@ describe('scriptAlertStatusText (SS-I1)', () => {
 describe('describeScriptAlert / timeframeLabel', () => {
   it('says what it watches in a line', () => {
     expect(describeScriptAlert(alert())).toBe('“Cross up” · EURUSD, GBPUSD · 1h');
-    expect(describeScriptAlert(alert({ alertKey: 'alert()', watchlistName: 'Majors', timeframe: '15' }))).toBe(
-      'alert() calls · watchlist Majors · 15m',
+    expect(
+      describeScriptAlert(alert({ alertKey: 'alert()', watchlistName: 'Majors', timeframe: '15' })),
+    ).toBe('alert() calls · watchlist Majors · 15m');
+    expect(describeScriptAlert(alert({ alertKey: 'order-fills', timeframe: '1D' }))).toBe(
+      'order fills · EURUSD, GBPUSD · 1D',
     );
-    expect(describeScriptAlert(alert({ alertKey: 'order-fills', timeframe: '1D' }))).toBe('order fills · EURUSD, GBPUSD · 1D');
   });
 
   it('names Pine timeframes as people say them', () => {

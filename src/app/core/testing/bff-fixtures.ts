@@ -20,4 +20,3 @@ export function bffSession(over: Partial<BffSession> = {}): BffSession {
     ...over,
   };
 }
-

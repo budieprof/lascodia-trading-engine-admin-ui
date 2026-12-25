@@ -143,7 +143,16 @@ const RI = '/research-studio/intelligence';
         <rk-split-view
           [open]="!!selected()"
           [title]="selected() ? selected()!.sourceKey : 'Charge'"
-          [eyebrow]="selected() ? 'Charge #' + selected()!.id + ' · ' + selected()!.queue + ' · ' + source(selected()!.sourceKind) : null"
+          [eyebrow]="
+            selected()
+              ? 'Charge #' +
+                selected()!.id +
+                ' · ' +
+                selected()!.queue +
+                ' · ' +
+                source(selected()!.sourceKind)
+              : null
+          "
           testId="dq-ch-detail"
           (closed)="selected.set(null)"
         >
@@ -171,7 +180,10 @@ const RI = '/research-studio/intelligence';
               </thead>
               <tbody>
                 @for (c of rows(); track c.id) {
-                  <tr [attr.data-testid]="'dq-ch-row-' + c.id" [class.rk-row-active]="selected()?.id === c.id">
+                  <tr
+                    [attr.data-testid]="'dq-ch-row-' + c.id"
+                    [class.rk-row-active]="selected()?.id === c.id"
+                  >
                     <td>
                       <a
                         [routerLink]="['/strategy-intelligence/discovery/charges', c.id]"
@@ -182,7 +194,9 @@ const RI = '/research-studio/intelligence';
                     </td>
                     <td>{{ c.queue }}</td>
                     <td><rk-chip kind="fact" size="sm" [label]="source(c.sourceKind)" /></td>
-                    <td><code>{{ c.sourceKey }}</code></td>
+                    <td
+                      ><code>{{ c.sourceKey }}</code></td
+                    >
                     <td>
                       @if (c.symbol) {
                         {{ c.symbol }} {{ c.timeframe }}
@@ -289,7 +303,14 @@ const RI = '/research-studio/intelligence';
 })
 export class DiscoveryChargesPageComponent extends DqListPage<DiscoveryCharge> {
   private readonly api = inject(DiscoveryApiService);
-  protected override readonly keys = ['queue', 'source', 'period', 'investigationId', 'asOf', 'page'] as const;
+  protected override readonly keys = [
+    'queue',
+    'source',
+    'period',
+    'investigationId',
+    'asOf',
+    'page',
+  ] as const;
   protected override readonly what = 'the charges';
   override readonly size = 50;
   readonly queues = DISCOVERY_QUEUES;

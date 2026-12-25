@@ -396,8 +396,7 @@ import type { EnrollmentProgress, TerminalSetup } from './terminal-wizard.types'
                 hand:
                 <pre class="copy"
                   >{{ engineInput() }}={{ engineUrl() }}
-{{ tokenInput() }}={{ tokenValue() }}</pre
-                >
+{{ tokenInput() }}={{ tokenValue() }}</pre>
               </li>
               <li>
                 Press OK and make sure the toolbar's <strong>Algo Trading</strong> button is green.

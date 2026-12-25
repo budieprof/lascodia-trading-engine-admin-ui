@@ -70,7 +70,8 @@ export class ChartScheduler {
   /** The base timer runs while there are jobs and the tab shows. */
   private sync(): void {
     const want = !this.disposed && this.jobs.size > 0 && !this.env.hidden();
-    if (want && this.handle === null) this.handle = this.env.setInterval(() => this.tick(), BASE_TICK_MS);
+    if (want && this.handle === null)
+      this.handle = this.env.setInterval(() => this.tick(), BASE_TICK_MS);
     else if (!want && this.handle !== null) {
       this.env.clearInterval(this.handle);
       this.handle = null;

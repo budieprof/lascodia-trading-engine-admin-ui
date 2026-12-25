@@ -79,12 +79,22 @@ describe('LadderArmingService (UF05)', () => {
     const a: LadderArming = { accountId: 17, symbol: 'EURUSD', armedAt: T, lastActivityAt: T };
     const ok = { accountLive: true, accountActive: true, lastStripOkAt: T, bookLostSince: null };
     expect(armingStaleReason(a, ok, T + 10_000)).toBeNull();
-    expect(armingStaleReason(a, { ...ok, accountActive: false }, T)).toBe('the account was deactivated');
-    expect(armingStaleReason(a, { ...ok, accountLive: false }, T)).toBe('the account has no active EA any more');
-    expect(armingStaleReason(a, ok, T + 31_000)).toContain("orders and positions could not be read for 31 s");
-    expect(armingStaleReason(a, { ...ok, lastStripOkAt: null }, T + 29_000)).toBeNull();
-    expect(armingStaleReason(a, { ...ok, lastStripOkAt: T + 20_000, bookLostSince: T + 5_000 }, T + 21_000)).toContain(
-      'no live book for 16 s',
+    expect(armingStaleReason(a, { ...ok, accountActive: false }, T)).toBe(
+      'the account was deactivated',
     );
+    expect(armingStaleReason(a, { ...ok, accountLive: false }, T)).toBe(
+      'the account has no active EA any more',
+    );
+    expect(armingStaleReason(a, ok, T + 31_000)).toContain(
+      'orders and positions could not be read for 31 s',
+    );
+    expect(armingStaleReason(a, { ...ok, lastStripOkAt: null }, T + 29_000)).toBeNull();
+    expect(
+      armingStaleReason(
+        a,
+        { ...ok, lastStripOkAt: T + 20_000, bookLostSince: T + 5_000 },
+        T + 21_000,
+      ),
+    ).toContain('no live book for 16 s');
   });
 });

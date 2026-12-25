@@ -13,7 +13,10 @@ import { ChartScriptAlertFormComponent } from './chart-script-alert-form.compone
 import type { ChartScriptAlertDto } from './chart-script-alerts.types';
 
 declareSignalIo(ChartScriptAlertsTabComponent, { inputs: ['symbol', 'allSymbols', 'focusId'] });
-declareSignalIo(ChartScriptAlertFormComponent, { inputs: ['target', 'edit'], outputs: ['saved', 'cancelled'] });
+declareSignalIo(ChartScriptAlertFormComponent, {
+  inputs: ['target', 'edit'],
+  outputs: ['saved', 'cancelled'],
+});
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine';
 const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', responseCode: '00' });
@@ -21,7 +24,9 @@ const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', respons
 class FakeRealtime {
   readonly fired = new Subject<unknown>();
   on(name: RealtimeEventName) {
-    return name === 'alertFired' ? this.fired.asObservable() : new Subject<unknown>().asObservable();
+    return name === 'alertFired'
+      ? this.fired.asObservable()
+      : new Subject<unknown>().asObservable();
   }
 }
 
@@ -73,7 +78,9 @@ describe('ChartScriptAlertsTabComponent (SS-I1)', () => {
   const q = <T extends Element>(sel: string) => el.querySelector(sel) as T;
   const rows = () => [...el.querySelectorAll('[data-script-alert-id]')];
   const button = (row: Element, text: string) =>
-    [...row.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+    [...row.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === text,
+    ) as HTMLButtonElement;
 
   function render(list: ChartScriptAlertDto[], inputs: Record<string, unknown> = {}): void {
     fixture = TestBed.createComponent(ChartScriptAlertsTabComponent);
@@ -112,11 +119,18 @@ describe('ChartScriptAlertsTabComponent (SS-I1)', () => {
 
   it('says when the chart script changed and re-arms it with the current version', () => {
     render([dto({ scriptChanged: true })]);
-    expect(q('[data-testid="sat-changed"]').textContent).toContain('changed since this alert was armed');
+    expect(q('[data-testid="sat-changed"]').textContent).toContain(
+      'changed since this alert was armed',
+    );
     (q('[data-testid="sat-changed"] button') as HTMLButtonElement).click();
     const put = http.expectOne(`${BASE}/scripting/alerts/1`);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toMatchObject({ rearm: true, alertKey: 'Cross up', symbols: ['EURUSD'], timeframe: '60' });
+    expect(put.request.body).toMatchObject({
+      rearm: true,
+      alertKey: 'Cross up',
+      symbols: ['EURUSD'],
+      timeframe: '60',
+    });
     put.flush(ok(dto({ scriptChanged: false })));
     fixture.detectChanges();
     expect(q('[data-testid="sat-changed"]')).toBeNull();
@@ -125,12 +139,17 @@ describe('ChartScriptAlertsTabComponent (SS-I1)', () => {
   it('pauses, resumes and shows a refusal in the engine’s words', () => {
     render([dto()]);
     button(rows()[0], 'Pause').click();
-    http.expectOne(`${BASE}/scripting/alerts/1/pause`).flush(ok(dto({ isEnabled: false, status: 'Paused' })));
+    http
+      .expectOne(`${BASE}/scripting/alerts/1/pause`)
+      .flush(ok(dto({ isEnabled: false, status: 'Paused' })));
     fixture.detectChanges();
     button(rows()[0], 'Resume').click();
-    http
-      .expectOne(`${BASE}/scripting/alerts/1/resume`)
-      .flush({ data: null, status: false, message: 'The alert has expired — edit it with a later expiry.', responseCode: '-11' });
+    http.expectOne(`${BASE}/scripting/alerts/1/resume`).flush({
+      data: null,
+      status: false,
+      message: 'The alert has expired — edit it with a later expiry.',
+      responseCode: '-11',
+    });
     fixture.detectChanges();
     expect(el.textContent).toContain('The alert has expired');
   });
@@ -138,7 +157,9 @@ describe('ChartScriptAlertsTabComponent (SS-I1)', () => {
   it('a fire re-reads the list (counts move, a once alert pauses itself)', () => {
     render([dto()]);
     realtime.fired.next({ source: 'chart-script', alertId: 1 });
-    http.expectOne(`${BASE}/scripting/alerts`).flush(ok([dto({ fireCount: 1, lastFiredAt: new Date().toISOString() })]));
+    http
+      .expectOne(`${BASE}/scripting/alerts`)
+      .flush(ok([dto({ fireCount: 1, lastFiredAt: new Date().toISOString() })]));
     fixture.detectChanges();
     expect(el.textContent).toContain('fired');
   });

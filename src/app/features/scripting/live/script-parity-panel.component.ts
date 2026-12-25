@@ -267,9 +267,7 @@ interface ReconcileFetch {
             <p class="line">
               Compared from {{ utc(rc.compareFromUtc) }} to {{ utc(rc.compareToUtc) }} UTC; the
               backtest started at {{ utc(rc.fromUtc) }} to warm up. Entries match when they are at
-              most {{ rc.matchToleranceBars }} bar{{
-                rc.matchToleranceBars === 1 ? '' : 's'
-              }}
+              most {{ rc.matchToleranceBars }} bar{{ rc.matchToleranceBars === 1 ? '' : 's' }}
               apart.
               @if (!rc.session.isCurrentRevision) {
                 <span class="warn-text">The session ran an earlier version of the script.</span>

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -95,11 +102,27 @@ const SIZES = [50, 100, 200] as const;
         <div rkToolbar class="toolbar">
           <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="load()" />
         </div>
-        <form class="toolbar" (submit)="$event.preventDefault(); apply()" aria-label="Filter the records">
-          <label class="f">Symbol<input class="input input-sm" name="symbol" [(ngModel)]="f.symbol" placeholder="EURUSD" data-testid="mi-rec-symbol" /></label>
+        <form
+          class="toolbar"
+          (submit)="$event.preventDefault(); apply()"
+          aria-label="Filter the records"
+        >
+          <label class="f"
+            >Symbol<input
+              class="input input-sm"
+              name="symbol"
+              [(ngModel)]="f.symbol"
+              placeholder="EURUSD"
+              data-testid="mi-rec-symbol"
+          /></label>
           <label class="f"
             >Timeframe
-            <select class="input input-sm" name="tf" [(ngModel)]="f.timeframe" data-testid="mi-rec-timeframe">
+            <select
+              class="input input-sm"
+              name="tf"
+              [(ngModel)]="f.timeframe"
+              data-testid="mi-rec-timeframe"
+            >
               <option value="">any</option>
               @for (t of timeframes; track t) {
                 <option [value]="t">{{ t }}</option>
@@ -108,7 +131,12 @@ const SIZES = [50, 100, 200] as const;
           </label>
           <label class="f"
             >Consumer
-            <select class="input input-sm" name="consumer" [(ngModel)]="f.consumer" data-testid="mi-rec-consumer">
+            <select
+              class="input input-sm"
+              name="consumer"
+              [(ngModel)]="f.consumer"
+              data-testid="mi-rec-consumer"
+            >
               <option value="">any consumer</option>
               @for (c of consumers(); track c.key) {
                 <option [value]="c.key">{{ label(c.key) }}</option>
@@ -118,29 +146,103 @@ const SIZES = [50, 100, 200] as const;
               }
             </select>
           </label>
-          <label class="f">Strategy id<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-rec-strategy" /></label>
-          <label class="f">Model id<input class="input input-sm" name="mid" inputmode="numeric" [(ngModel)]="f.modelId" data-testid="mi-rec-model" /></label>
-          <label class="f">Classifier version<input class="input input-sm mono" name="ver" [(ngModel)]="f.classifierVersion" data-testid="mi-rec-version" /></label>
+          <label class="f"
+            >Strategy id<input
+              class="input input-sm"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="f.strategyId"
+              data-testid="mi-rec-strategy"
+          /></label>
+          <label class="f"
+            >Model id<input
+              class="input input-sm"
+              name="mid"
+              inputmode="numeric"
+              [(ngModel)]="f.modelId"
+              data-testid="mi-rec-model"
+          /></label>
+          <label class="f"
+            >Classifier version<input
+              class="input input-sm mono"
+              name="ver"
+              [(ngModel)]="f.classifierVersion"
+              data-testid="mi-rec-version"
+          /></label>
           <label class="f"
             >Regime
-            <select class="input input-sm" name="regime" [(ngModel)]="f.regime" data-testid="mi-rec-regime">
+            <select
+              class="input input-sm"
+              name="regime"
+              [(ngModel)]="f.regime"
+              data-testid="mi-rec-regime"
+            >
               <option value="">any label</option>
               @for (g of regimes; track g) {
                 <option [value]="g">{{ g }}</option>
               }
             </select>
           </label>
-          <details class="more" [open]="!!(f.from || f.to || f.tradingAccountId || f.tradeSignalId || f.classificationKey)">
-            <summary>More filters (window{{ f.from || f.to ? '' : f.classificationKey ? ': the classification’s own' : ': last 7 days' }})</summary>
+          <details
+            class="more"
+            [open]="
+              !!(f.from || f.to || f.tradingAccountId || f.tradeSignalId || f.classificationKey)
+            "
+          >
+            <summary
+              >More filters (window{{
+                f.from || f.to
+                  ? ''
+                  : f.classificationKey
+                    ? ': the classification’s own'
+                    : ': last 7 days'
+              }})</summary
+            >
             <div class="toolbar">
-              <label class="f">Account id<input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-rec-account" /></label>
-              <label class="f">Signal id<input class="input input-sm" name="sig" inputmode="numeric" [(ngModel)]="f.tradeSignalId" data-testid="mi-rec-signal" /></label>
-              <label class="f">Classification key<input class="input input-sm mono" name="ck" [(ngModel)]="f.classificationKey" data-testid="mi-rec-classification" /></label>
-              <label class="f">From (UTC)<input type="datetime-local" class="input input-sm" name="from" [(ngModel)]="f.from" data-testid="mi-rec-from" /></label>
-              <label class="f">To (UTC)<input type="datetime-local" class="input input-sm" name="to" [(ngModel)]="f.to" data-testid="mi-rec-to" /></label>
+              <label class="f"
+                >Account id<input
+                  class="input input-sm"
+                  name="acct"
+                  inputmode="numeric"
+                  [(ngModel)]="f.tradingAccountId"
+                  data-testid="mi-rec-account"
+              /></label>
+              <label class="f"
+                >Signal id<input
+                  class="input input-sm"
+                  name="sig"
+                  inputmode="numeric"
+                  [(ngModel)]="f.tradeSignalId"
+                  data-testid="mi-rec-signal"
+              /></label>
+              <label class="f"
+                >Classification key<input
+                  class="input input-sm mono"
+                  name="ck"
+                  [(ngModel)]="f.classificationKey"
+                  data-testid="mi-rec-classification"
+              /></label>
+              <label class="f"
+                >From (UTC)<input
+                  type="datetime-local"
+                  class="input input-sm"
+                  name="from"
+                  [(ngModel)]="f.from"
+                  data-testid="mi-rec-from"
+              /></label>
+              <label class="f"
+                >To (UTC)<input
+                  type="datetime-local"
+                  class="input input-sm"
+                  name="to"
+                  [(ngModel)]="f.to"
+                  data-testid="mi-rec-to"
+              /></label>
             </div>
           </details>
-          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-rec-apply">Apply</button>
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-rec-apply"
+            >Apply</button
+          >
           @if (problem()) {
             <span class="err" role="alert" data-testid="mi-rec-problem">{{ problem() }}</span>
           }
@@ -159,14 +261,20 @@ const SIZES = [50, 100, 200] as const;
         testId="mi-rec-bands"
       >
         @if (!singleMarket()) {
-          <p class="muted small" data-testid="mi-rec-bands-hint">Pick a symbol and timeframe to see the label bands.</p>
+          <p class="muted small" data-testid="mi-rec-bands-hint"
+            >Pick a symbol and timeframe to see the label bands.</p
+          >
         } @else if (state().status === 'loading') {
           <rk-skeleton shape="chart" />
         } @else {
           <rk-mini-chart
             title="Labels acted on, by consumer"
             unit="decision time (UTC)"
-            [note]="'from the ' + rows().length + ' records on this page (newest first); widen the page for more'"
+            [note]="
+              'from the ' +
+              rows().length +
+              ' records on this page (newest first); widen the page for more'
+            "
             [options]="bands().options"
             [table]="bands().table"
             emptyMessage="No records in this window."
@@ -197,7 +305,12 @@ const SIZES = [50, 100, 200] as const;
         @if (state().status === 'loading') {
           <rk-skeleton shape="table" [count]="8" />
         } @else if (state().status === 'ready') {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Regime decision records table — scrolls sideways">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Regime decision records table — scrolls sideways"
+          >
             <table class="rk-table" data-testid="mi-rec-table">
               <caption class="sr-only">Regime decision records, newest first</caption>
               <thead>
@@ -241,11 +354,17 @@ const SIZES = [50, 100, 200] as const;
                     </td>
                     <td>
                       @if (r.strategyId) {
-                        <a [routerLink]="['/strategies', r.strategyId]" [attr.data-testid]="'mi-rec-strategy-' + r.id">{{ sname(r) }}</a>
+                        <a
+                          [routerLink]="['/strategies', r.strategyId]"
+                          [attr.data-testid]="'mi-rec-strategy-' + r.id"
+                          >{{ sname(r) }}</a
+                        >
                       } @else if (r.mlModelId) {
                         <a [routerLink]="['/ml-models', r.mlModelId]">Model #{{ r.mlModelId }}</a>
                       } @else if (r.tradingAccountId) {
-                        <a [routerLink]="['/trading-accounts', r.tradingAccountId]">Account #{{ r.tradingAccountId }}</a>
+                        <a [routerLink]="['/trading-accounts', r.tradingAccountId]"
+                          >Account #{{ r.tradingAccountId }}</a
+                        >
                       } @else {
                         {{ r.symbol }}
                       }
@@ -274,7 +393,11 @@ const SIZES = [50, 100, 200] as const;
                     <td [attr.data-testid]="'mi-rec-views-' + r.id">
                       <span class="chips">
                         @for (m of agreement(r).byMethod; track m.method) {
-                          <rk-chip kind="count" size="sm" [label]="method(m.method) + ' ' + m.count" />
+                          <rk-chip
+                            kind="count"
+                            size="sm"
+                            [label]="method(m.method) + ' ' + m.count"
+                          />
                         }
                         <rk-chip [state]="agreement(r).state" size="sm" />
                       </span>
@@ -284,14 +407,18 @@ const SIZES = [50, 100, 200] as const;
                       <td>{{ stamp(r.classifiedAtUtc).replace(' UTC', '') }}</td>
                       <td>
                         @if (r.tradeSignalId) {
-                          <a [routerLink]="['/trade-signals', r.tradeSignalId]">#{{ r.tradeSignalId }}</a>
+                          <a [routerLink]="['/trade-signals', r.tradeSignalId]"
+                            >#{{ r.tradeSignalId }}</a
+                          >
                         } @else {
                           —
                         }
                       </td>
                       <td>
                         @if (r.tradingAccountId) {
-                          <a [routerLink]="['/trading-accounts', r.tradingAccountId]">#{{ r.tradingAccountId }}</a>
+                          <a [routerLink]="['/trading-accounts', r.tradingAccountId]"
+                            >#{{ r.tradingAccountId }}</a
+                          >
                         } @else {
                           —
                         }
@@ -306,14 +433,34 @@ const SIZES = [50, 100, 200] as const;
               </tbody>
             </table>
           </div>
-          <p class="scroll-cue" style="padding: 0 14px">The table scrolls sideways inside its frame (focus it and use the arrow keys).</p>
+          <p class="scroll-cue" style="padding: 0 14px"
+            >The table scrolls sideways inside its frame (focus it and use the arrow keys).</p
+          >
           <div class="pager" style="padding: 8px 14px 10px">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+              >Previous</button
+            >
             <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} records</span>
-            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+              >Next</button
+            >
             <label class="f check"
               >Per page
-              <select class="input input-sm" name="size" [ngModel]="size()" (ngModelChange)="setSize($event)" data-testid="mi-rec-size">
+              <select
+                class="input input-sm"
+                name="size"
+                [ngModel]="size()"
+                (ngModelChange)="setSize($event)"
+                data-testid="mi-rec-size"
+              >
                 @for (s of sizes; track s) {
                   <option [ngValue]="s">{{ s }}</option>
                 }
@@ -322,11 +469,21 @@ const SIZES = [50, 100, 200] as const;
           </div>
         } @else if (state().status === 'empty') {
           <div style="padding: 0 14px 10px">
-            <rk-state status="empty" [title]="emptyText().title" [message]="emptyText().message" data-testid="mi-rec-empty" />
+            <rk-state
+              status="empty"
+              [title]="emptyText().title"
+              [message]="emptyText().message"
+              data-testid="mi-rec-empty"
+            />
           </div>
         } @else if (state().status !== 'error') {
           <div style="padding: 0 14px 10px">
-            <rk-state [panel]="state()" permission="smx.read" why="reading regime records needs it" (retry)="load()" />
+            <rk-state
+              [panel]="state()"
+              permission="smx.read"
+              why="reading regime records needs it"
+              (retry)="load()"
+            />
           </div>
         }
       </rk-section>
@@ -356,7 +513,8 @@ export class MiRecordsPageComponent implements OnInit {
   readonly stale = staleState;
   readonly agreement = (r: RegimeRecord) => agreementOf(r.interpretations);
   readonly regimes = MARKET_REGIMES;
-  sname = (r: RegimeRecord) => strategyLabel(r.strategyId, r.strategyName, r.strategyNameState) ?? '';
+  sname = (r: RegimeRecord) =>
+    strategyLabel(r.strategyId, r.strategyName, r.strategyNameState) ?? '';
 
   f = {
     symbol: '',

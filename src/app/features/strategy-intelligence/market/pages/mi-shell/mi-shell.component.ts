@@ -33,7 +33,13 @@ const TABS: RkTab[] = [
   selector: 'app-mi-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RkPageShellComponent, RkChipComponent, RkTabNavComponent, RkStateComponent],
+  imports: [
+    RouterOutlet,
+    RkPageShellComponent,
+    RkChipComponent,
+    RkTabNavComponent,
+    RkStateComponent,
+  ],
   providers: [MarketStatusStore, MarketActivityService],
   template: `
     <rk-page-shell

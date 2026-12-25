@@ -80,7 +80,11 @@ export function clampCursor(c: ReplayCursor, total: number): ReplayCursor {
 }
 
 /** What the chart plots at `cursor`: the closed bars, then the bar forming at the head. */
-export function replayView(bars: readonly Bar[], cursor: ReplayCursor, intrabar: IntrabarLookup): Bar[] {
+export function replayView(
+  bars: readonly Bar[],
+  cursor: ReplayCursor,
+  intrabar: IntrabarLookup,
+): Bar[] {
   const c = clampCursor(cursor, bars.length);
   const shown = bars.slice(0, c.index);
   if (c.sub !== null) {
@@ -108,10 +112,14 @@ export function stepCursor(
   if (dir > 0) {
     if (cur.index >= bars.length) return cur;
     const n = lookup(bars[cur.index].time)?.length ?? 0;
-    if (cur.sub !== null) return cur.sub + 1 >= n ? { index: cur.index + 1, sub: null } : { index: cur.index, sub: cur.sub + 1 };
+    if (cur.sub !== null)
+      return cur.sub + 1 >= n
+        ? { index: cur.index + 1, sub: null }
+        : { index: cur.index, sub: cur.sub + 1 };
     return intrabar && n >= 2 ? { index: cur.index, sub: 1 } : { index: cur.index + 1, sub: null };
   }
-  if (cur.sub !== null) return cur.sub > 1 ? { index: cur.index, sub: cur.sub - 1 } : { index: cur.index, sub: null };
+  if (cur.sub !== null)
+    return cur.sub > 1 ? { index: cur.index, sub: cur.sub - 1 } : { index: cur.index, sub: null };
   return { index: Math.max(1, cur.index - 1), sub: null };
 }
 

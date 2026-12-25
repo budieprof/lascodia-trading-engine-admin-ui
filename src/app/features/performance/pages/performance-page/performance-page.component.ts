@@ -10,7 +10,11 @@ import { createPolledResource } from '@core/polling/polled-resource';
 import { RealtimeService } from '@core/realtime/realtime.service';
 
 import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
-import { fmtProfitFactor, isNoLossProfitFactor, profitFactorTitle } from '@shared/utils/metric-format';
+import {
+  fmtProfitFactor,
+  isNoLossProfitFactor,
+  profitFactorTitle,
+} from '@shared/utils/metric-format';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { TabsComponent, TabItem } from '@shared/components/ui/tabs/tabs.component';
@@ -295,7 +299,9 @@ const DD_CAP = 100;
                       <td class="mono" [title]="s.name ?? ''">#{{ s.strategyId }}</td>
                       <td class="num">{{ int(s.trades) }}</td>
                       <td class="num">{{ pct(s.winRate * 100) }}</td>
-                      <td class="num" [title]="pfTitle(s.profitFactor)">{{ pf(s.profitFactor) }}</td>
+                      <td class="num" [title]="pfTitle(s.profitFactor)">{{
+                        pf(s.profitFactor)
+                      }}</td>
                       <td
                         class="num"
                         [class.profit]="(s.sharpe ?? 0) > 1"
@@ -512,7 +518,9 @@ const DD_CAP = 100;
                         {{ signedPct(row.sharePct) }}
                       </td>
                       <td class="num">{{ num(row.sharpe) }}</td>
-                      <td class="num" [title]="pfTitle(row.profitFactor)">{{ pf(row.profitFactor) }}</td>
+                      <td class="num" [title]="pfTitle(row.profitFactor)">{{
+                        pf(row.profitFactor)
+                      }}</td>
                     </tr>
                   }
                 </tbody>

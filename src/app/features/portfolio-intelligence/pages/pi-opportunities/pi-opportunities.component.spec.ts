@@ -76,20 +76,18 @@ describe('PiOpportunitiesPageComponent (§5.3 opportunity stream explorer)', () 
     expect(s.q('pi-op-page')!.textContent).toContain('51–100 of 120');
   });
 
-  it('links each record to its signal and order; the strategy filter is a picker of the window\'s strategies', async () => {
+  it("links each record to its signal and order; the strategy filter is a picker of the window's strategies", async () => {
     s = setupPi(PiOpportunitiesPageComponent);
-    s.http
-      .expectOne(isOps)
-      .flush(
-        ok(
-          piOpportunities({
-            records: [
-              piOpportunity({ id: 1, strategyId: 1208, tradeSignalId: 900, orderId: 77 }),
-              piOpportunity({ id: 2, strategyId: 1300, tradeSignalId: null, orderId: null }),
-            ],
-          }),
-        ),
-      );
+    s.http.expectOne(isOps).flush(
+      ok(
+        piOpportunities({
+          records: [
+            piOpportunity({ id: 1, strategyId: 1208, tradeSignalId: 900, orderId: 77 }),
+            piOpportunity({ id: 2, strategyId: 1300, tradeSignalId: null, orderId: null }),
+          ],
+        }),
+      ),
+    );
     await s.render();
     expect(s.q('pi-op-signal-1')!.getAttribute('href')).toBe('/trade-signals/900');
     expect(s.q('pi-op-order-1')!.getAttribute('href')).toBe('/orders/77');

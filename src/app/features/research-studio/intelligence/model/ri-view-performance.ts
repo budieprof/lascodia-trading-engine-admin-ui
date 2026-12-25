@@ -36,7 +36,14 @@ export function subjectWindows(records: readonly ResearchPerformanceRecord[]): S
       const latest = windows[0];
       const metrics: Record<string, MetricView> = {};
       for (const m of recordMetrics(latest)) metrics[m.key] = m;
-      return { key, subject: latest.subject, subjectKey: latest.subjectKey, windows, latest, metrics };
+      return {
+        key,
+        subject: latest.subject,
+        subjectKey: latest.subjectKey,
+        windows,
+        latest,
+        metrics,
+      };
     })
     .sort((a, b) => a.subject.localeCompare(b.subject) || a.subjectKey.localeCompare(b.subjectKey));
 }

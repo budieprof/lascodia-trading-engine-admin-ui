@@ -11,7 +11,8 @@ export const TV_GREEN = '#089981';
 export const TV_RED = '#F23645';
 export const TV_BLUE = '#2962FF';
 export const TV_GREY = '#787B86';
-export const FONT = '12px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+export const FONT =
+  '12px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
 
 export function rgba(hex: string, alpha: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex);

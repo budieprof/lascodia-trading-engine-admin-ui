@@ -73,7 +73,7 @@ describe('SX-3 feature catalogue model', () => {
     expect(coverageOf(fcStatus({ coverage: { enumerated: 0 } }))).toBeNull();
   });
 
-  it('the evaluation backlog age reads the engine\'s seconds, never the console clock', () => {
+  it("the evaluation backlog age reads the engine's seconds, never the console clock", () => {
     expect(backlogAgeText(null)).toBeNull();
     expect(backlogAgeText(undefined)).toBeNull();
     expect(backlogAgeText(42)).toBe('42 s');
@@ -83,9 +83,15 @@ describe('SX-3 feature catalogue model', () => {
   });
 
   it('the equivalents count follows the engine\'s scan state: "not scanned" is never 0', () => {
-    expect(equivalentsText({ equivalents: 0, equivalentsState: 'notScanned', equivalentsKnown: null })).toBe('not scanned');
-    expect(equivalentsText({ equivalents: 0, equivalentsState: 'scanned', equivalentsKnown: 0 })).toBe('none found');
-    expect(equivalentsText({ equivalents: 2, equivalentsState: 'scanned', equivalentsKnown: 2 })).toBe('2');
+    expect(
+      equivalentsText({ equivalents: 0, equivalentsState: 'notScanned', equivalentsKnown: null }),
+    ).toBe('not scanned');
+    expect(
+      equivalentsText({ equivalents: 0, equivalentsState: 'scanned', equivalentsKnown: 0 }),
+    ).toBe('none found');
+    expect(
+      equivalentsText({ equivalents: 2, equivalentsState: 'scanned', equivalentsKnown: 2 }),
+    ).toBe('2');
     // An older engine without the state cannot tell a 0 apart: it says both, never guesses.
     expect(equivalentsText({ equivalents: 0 })).toBe('none found or not scanned');
     expect(equivalentsText({ equivalents: 3 })).toBe('3');
@@ -334,15 +340,26 @@ describe('SX-3 feature catalogue model', () => {
 
   it('a coverage kind the build did not report is "unknown", never dropped; totals when sent', () => {
     const rows = coverageOf(
-      fcStatus({ coverage: { vector: { enumerated: 3, catalogued: 3, missing: [], complete: true } } }),
+      fcStatus({
+        coverage: { vector: { enumerated: 3, catalogued: 3, missing: [], complete: true } },
+      }),
     )!;
     expect(rows.map((r) => [r.kind, r.known])).toEqual([
       ['Vector', true],
       ['Symbolic', false],
       ['Studio', false],
     ]);
-    expect(rows[1]).toMatchObject({ enumerated: null, catalogued: null, gap: null, complete: false });
-    expect(coverageTotalsOf(fcStatus())).toEqual({ enumerated: 164, catalogued: 162, complete: false });
+    expect(rows[1]).toMatchObject({
+      enumerated: null,
+      catalogued: null,
+      gap: null,
+      complete: false,
+    });
+    expect(coverageTotalsOf(fcStatus())).toEqual({
+      enumerated: 164,
+      catalogued: 162,
+      complete: false,
+    });
     expect(coverageTotalsOf(fcStatus({ coverage: { vector: {} } }))).toBeNull();
   });
 
@@ -359,14 +376,19 @@ describe('SX-3 feature catalogue model', () => {
     expect(parityState('Disagreed').tone).toBe('bad');
     expect(parityState('NotServed').tone).toBe('neutral');
     expect(predictorState('Failed').tone).toBe('info');
-    expect(evaluationVerdictState('ForecastOnly')).toMatchObject({ tone: 'info', label: 'Forecast only' });
+    expect(evaluationVerdictState('ForecastOnly')).toMatchObject({
+      tone: 'info',
+      label: 'Forecast only',
+    });
     expect(evaluationVerdictState('Inconclusive').tone).toBe('warn');
     expect(evaluationVerdictState('NoIncrementalValue').tone).toBe('neutral');
     expect(evaluationVerdictState('None').label).toBe('No verdict');
   });
 
   it('documents in words, never raw JSON; result figures with signs and denominators', () => {
-    expect(valueText({ releases: [{ id: 12, status: 'Active' }] })).toBe('releases #12 · status Active');
+    expect(valueText({ releases: [{ id: 12, status: 'Active' }] })).toBe(
+      'releases #12 · status Active',
+    );
     expect(labelledFacts({ releaseParityChecks: 1 })).toEqual([
       { label: 'Release parity checks', value: '1' },
     ]);
@@ -375,7 +397,9 @@ describe('SX-3 feature catalogue model', () => {
     expect(windowsImprovedText(r.delta)).toBe('4 of 5');
     expect(r.windows[0]).toMatchObject({ logLossWithout: 0.69, aucWith: 0.55 });
     expect(r.delta!.meanFoldDelta).toBe(-0.004);
-    const chart = brierWindowsChart(r.windows) as unknown as { series: { data: (number | string)[] }[] };
+    const chart = brierWindowsChart(r.windows) as unknown as {
+      series: { data: (number | string)[] }[];
+    };
     expect(chart.series[1].data[2]).toBe('-');
     expect(studyIdOfKey('studio:7:range_compression')).toBe(7);
     expect(studyIdOfKey('symbolic:88')).toBeNull();

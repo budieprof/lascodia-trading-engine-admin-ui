@@ -9,7 +9,11 @@ const exchangeSessions: ExchangeSessions = {
   code: 'test',
   zone: 'Etc/UTC',
   is24x7: false,
-  windows: { Pre: allDay('0000', '0800'), Regular: allDay('0800', '1600'), Post: allDay('1600', '2400') },
+  windows: {
+    Pre: allDay('0000', '0800'),
+    Regular: allDay('0800', '1600'),
+    Post: allDay('1600', '2400'),
+  },
 };
 
 /**

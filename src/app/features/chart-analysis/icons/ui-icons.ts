@@ -103,23 +103,28 @@ export const UI_ICONS: Record<string, string> = {
   volume:
     '<path d="M5.5 22.5h17"/><path d="M8.5 22.5v-5M11.5 22.5v-9M14.5 22.5v-6M17.5 22.5v-11M20.5 22.5v-7"/>',
   // Price ladder (DOM): bid / price / ask columns, the market row marked.
-  ladder: '<rect x="6.5" y="5.5" width="15" height="17" rx="1.5"/><path d="M11.5 5.5v17M16.5 5.5v17M6.5 10h15M6.5 18h15"/><path d="M6.5 14h15" stroke-width="2.4"/>',
+  ladder:
+    '<rect x="6.5" y="5.5" width="15" height="17" rx="1.5"/><path d="M11.5 5.5v17M16.5 5.5v17M6.5 10h15M6.5 18h15"/><path d="M6.5 14h15" stroke-width="2.4"/>',
   // Multibook: one ladder, levels split into per-source segments.
   multibook:
     '<path d="M6.5 7.5h6M12.5 7.5h5M6.5 11.5h4M10.5 11.5h8M6.5 16.5h7M13.5 16.5h3M6.5 20.5h5M11.5 20.5h9"/><path d="M5.5 14h17" stroke-width="2.4"/>',
   // Fundamentals (multi-asset WS7 7.9): a term-structure curve over a baseline.
-  fundamentals: '<path d="M5.5 22.5h17"/><path d="M6.5 18.5c3-1 5-6 8-7s5 1 7-2"/>' + DOT(14.5, 11.5, 1.4),
+  fundamentals:
+    '<path d="M5.5 22.5h17"/><path d="M6.5 18.5c3-1 5-6 8-7s5 1 7-2"/>' + DOT(14.5, 11.5, 1.4),
   trades: '<path d="M5.5 20l5-6 4 3 7-8.5"/><path d="M8 8.5h4M10 6.5v4"/>' + DOT(21.5, 8.5, 1.4),
   alert:
     '<path d="M14 5.5a5.5 5.5 0 0 0-5.5 5.5v4.5L6.5 19h15l-2-3.5V11A5.5 5.5 0 0 0 14 5.5z"/><path d="M12 21.5a2 2 0 0 0 4 0"/>',
   'goto-date':
     '<rect x="5.5" y="7.5" width="17" height="15" rx="1.5"/><path d="M5.5 11.5h17M10.5 5v4M17.5 5v4"/><path d="M12 17h6M16 15l2 2-2 2"/>',
   // Panel layouts of the Pine Editor / Strategy Tester dock: below the chart, beside it, maximised, restored.
-  'dock-bottom': '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M4.5 15.5h19"/><path d="M7 18.5h6"/>',
-  'dock-right': '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M15.5 5.5v17"/><path d="M18 9h3M18 12h3"/>',
+  'dock-bottom':
+    '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M4.5 15.5h19"/><path d="M7 18.5h6"/>',
+  'dock-right':
+    '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M15.5 5.5v17"/><path d="M18 9h3M18 12h3"/>',
   'panel-max':
     '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M4.5 9.5h19"/><path d="M11 13l3-2.5 3 2.5M11 18l3-2.5 3 2.5"/>',
-  'panel-restore': '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M4.5 15.5h19"/><path d="M11 9l3 2.5 3-2.5"/>',
+  'panel-restore':
+    '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M4.5 15.5h19"/><path d="M11 9l3 2.5 3-2.5"/>',
   // Data window: a label | value table (the object tree keeps its tree icon).
   'data-window':
     '<rect x="4.5" y="5.5" width="19" height="17" rx="1.5"/><path d="M4.5 11.5h19M4.5 16.5h19M12.5 5.5v17"/>',

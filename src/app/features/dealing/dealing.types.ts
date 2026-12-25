@@ -7,13 +7,7 @@
 export type DealingSide = 'Buy' | 'Sell' | number;
 export type DealingLeg = 'Open' | 'Close' | number;
 export type MarkoutStatus =
-  | 'Complete'
-  | 'Partial'
-  | 'Pending'
-  | 'NoQuotes'
-  | 'NotEntitled'
-  | 'UnknownSymbol'
-  | number;
+  'Complete' | 'Partial' | 'Pending' | 'NoQuotes' | 'NotEntitled' | 'UnknownSymbol' | number;
 
 export type Classification = 'insufficient-data' | 'benign' | 'watch' | 'toxic';
 export type Suggestion = 'none' | 'a-book-candidate' | 'b-book-candidate' | 'no-change';

@@ -471,9 +471,7 @@ function purposeState(p: string): RkState {
           @if (instruments().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Instruments table">
               <table class="rk-table">
-                <caption class="sr-only">
-                  Freshness per instrument for the window applied
-                </caption>
+                <caption class="sr-only"> Freshness per instrument for the window applied </caption>
                 <thead>
                   <tr>
                     <th scope="col">Instrument</th>
@@ -515,7 +513,9 @@ function purposeState(p: string): RkState {
                             [label]="r.enforced ? 'On' : 'Report only'"
                             size="sm"
                           />
-                          <div class="sub">{{ r.enforceSource }} · catalogue v{{ r.catalogVersion }}</div>
+                          <div class="sub"
+                            >{{ r.enforceSource }} · catalogue v{{ r.catalogVersion }}</div
+                          >
                         </td>
                         <td>
                           {{ month(r.fromUtc) }} – {{ lastMonth(r.toUtc) }}
@@ -526,7 +526,11 @@ function purposeState(p: string): RkState {
                       } @else {
                         <td colspan="6">
                           @if (i.state.status === 'loading') {
-                            <rk-skeleton shape="table" [count]="1" [label]="'Reading ' + i.symbol + '…'" />
+                            <rk-skeleton
+                              shape="table"
+                              [count]="1"
+                              [label]="'Reading ' + i.symbol + '…'"
+                            />
                           } @else {
                             <rk-state
                               [panel]="i.state"
@@ -554,11 +558,15 @@ function purposeState(p: string): RkState {
         >
           <div class="legend" aria-label="Legend">
             <span><span class="cell cell--ok" aria-hidden="true">U</span> Untouched</span>
-            <span><span class="cell cell--warn" aria-hidden="true">D 40</span> Development used (trials)</span>
+            <span
+              ><span class="cell cell--warn" aria-hidden="true">D 40</span> Development used
+              (trials)</span
+            >
             <span><span class="cell cell--bad" aria-hidden="true">S</span> Spent</span>
             <span>“+” lower bound (history before the ledger)</span>
             <span
-              >Keyboard: arrows move, Home/End jump in a row, Enter or Space shows the exposure rows.</span
+              >Keyboard: arrows move, Home/End jump in a row, Enter or Space shows the exposure
+              rows.</span
             >
           </div>
           @if (loading() && !rows().length) {
@@ -586,7 +594,8 @@ function purposeState(p: string): RkState {
                 (keydown)="onGridKey($event)"
               >
                 <caption id="ri-fr-heat-cap" class="sr-only">
-                  Freshness per instrument, outcome family and timeframe (rows) by month in UTC (columns)
+                  Freshness per instrument, outcome family and timeframe (rows) by month in UTC
+                  (columns)
                 </caption>
                 <thead>
                   <tr>
@@ -615,7 +624,11 @@ function purposeState(p: string): RkState {
                           <button
                             type="button"
                             class="cell"
-                            [class]="'cell cell--' + rkTone(c.tone) + (isSelected(row, c) ? ' cell--sel' : '')"
+                            [class]="
+                              'cell cell--' +
+                              rkTone(c.tone) +
+                              (isSelected(row, c) ? ' cell--sel' : '')
+                            "
                             [attr.tabindex]="r === focusRow() && ci === focusCol() ? 0 : -1"
                             [attr.aria-label]="c.label"
                             [attr.title]="c.label"
@@ -649,9 +662,7 @@ function purposeState(p: string): RkState {
             >
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Spenders table">
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    Who spent which months
-                  </caption>
+                  <caption class="sr-only"> Who spent which months </caption>
                   <thead>
                     <tr>
                       <th scope="col">Spender</th>
@@ -664,7 +675,9 @@ function purposeState(p: string): RkState {
                       <tr>
                         <th scope="row">
                           @if (refRoute(s.who); as rt) {
-                            <a [routerLink]="rt"><code>{{ s.who }}</code></a>
+                            <a [routerLink]="rt"
+                              ><code>{{ s.who }}</code></a
+                            >
                           } @else {
                             <code>{{ s.who }}</code>
                           }
@@ -683,7 +696,12 @@ function purposeState(p: string): RkState {
             title="Trial registration"
             hint="A pre-registration (hypothesis, family, window, design hash, planned trials) and the exposure declared against it. Unregistered exposure still spends freshness but can never back a finding."
           >
-            <form rkToolbar class="reg-form" (ngSubmit)="lookupRegistration()" aria-label="Look up a registration">
+            <form
+              rkToolbar
+              class="reg-form"
+              (ngSubmit)="lookupRegistration()"
+              aria-label="Look up a registration"
+            >
               <label>
                 Registration id
                 <input
@@ -715,7 +733,9 @@ function purposeState(p: string): RkState {
             } @else {
               <rk-state
                 [panel]="registration()"
-                [title]="registration().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                [title]="
+                  registration().status === 'notFound' ? 'Hidden from you or does not exist' : null
+                "
                 (retry)="lookupRegistration()"
               />
             }
@@ -784,14 +804,17 @@ function purposeState(p: string): RkState {
       @if (st.status === 'loading') {
         <rk-skeleton shape="table" [count]="3" label="Reading the exposure rows…" />
       } @else {
-        <rk-state [panel]="st" [compact]="true" emptyText="No exposure rows." (retry)="retryExposure(st)" />
+        <rk-state
+          [panel]="st"
+          [compact]="true"
+          emptyText="No exposure rows."
+          (retry)="retryExposure(st)"
+        />
       }
       @if (st.data?.data?.length) {
         <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Exposure rows table">
           <table class="rk-table" data-testid="ri-freshness-exposure">
-            <caption class="sr-only">
-              Exposure rows, newest first
-            </caption>
+            <caption class="sr-only"> Exposure rows, newest first </caption>
             <thead>
               <tr>
                 <th scope="col">Producer</th>
@@ -810,18 +833,24 @@ function purposeState(p: string): RkState {
                     {{ words(e.producerKind) }}
                     <div class="sub">
                       @if (refRoute(e.producerKey); as rt) {
-                        <a [routerLink]="rt"><code>{{ e.producerKey }}</code></a>
+                        <a [routerLink]="rt"
+                          ><code>{{ e.producerKey }}</code></a
+                        >
                       } @else {
                         <code>{{ e.producerKey }}</code>
                       }
                     </div>
                     @if (e.sourceRef) {
-                      <div class="sub">source <code>{{ e.sourceRef }}</code></div>
+                      <div class="sub"
+                        >source <code>{{ e.sourceRef }}</code></div
+                      >
                     }
                   </td>
                   <td>
                     {{ words(e.actorKind) }}
-                    <div class="sub"><code>{{ e.actorId }}</code></div>
+                    <div class="sub"
+                      ><code>{{ e.actorId }}</code></div
+                    >
                     @if (e.mandateId) {
                       <div class="sub">
                         <a [routerLink]="mandateRoute(e.mandateId)">mandate #{{ e.mandateId }}</a>
@@ -867,7 +896,11 @@ function purposeState(p: string): RkState {
                     {{ stamp(e.occurredAtUtc) }}
                     <div class="sub">recorded {{ stamp(e.recordedAtUtc) }}</div>
                     @if (hasDetails(e.details)) {
-                      <app-ri-doc-facts [doc]="e.details" [columns]="1" rawLabel="Details as recorded" />
+                      <app-ri-doc-facts
+                        [doc]="e.details"
+                        [columns]="1"
+                        rawLabel="Details as recorded"
+                      />
                     }
                   </td>
                 </tr>
@@ -969,7 +1002,12 @@ export class RiFreshnessPageComponent implements OnInit {
         tone: reps.length && allowed < reps.length ? 'bad' : undefined,
         testId: 'ri-freshness-kpi-confirm',
       },
-      { label: 'Spent months', value: cells.length ? n('Spent') : null, caption: of, tone: n('Spent') ? 'bad' : undefined },
+      {
+        label: 'Spent months',
+        value: cells.length ? n('Spent') : null,
+        caption: of,
+        tone: n('Spent') ? 'bad' : undefined,
+      },
       {
         label: 'Development used',
         value: cells.length ? n('DevelopmentUsed') : null,
@@ -985,7 +1023,13 @@ export class RiFreshnessPageComponent implements OnInit {
       },
       {
         label: 'Enforcement',
-        value: reps.length ? (enforced === reps.length ? 'On' : enforced === 0 ? 'Report only' : `${enforced} of ${reps.length} on`) : null,
+        value: reps.length
+          ? enforced === reps.length
+            ? 'On'
+            : enforced === 0
+              ? 'Report only'
+              : `${enforced} of ${reps.length} on`
+          : null,
         caption: reps[0]?.enforceSource ? `source ${reps[0].enforceSource}` : undefined,
         tone: reps.length && enforced < reps.length ? 'warn' : undefined,
       },
@@ -1009,15 +1053,29 @@ export class RiFreshnessPageComponent implements OnInit {
     return [
       { label: 'State', value: null, state: riState('freshness', d.cell.state) },
       { label: 'Month (UTC)', value: d.month },
-      { label: 'Own trials', value: b ? b.trialCount : 0, unit: 'trials', hint: 'Charged to this exact family and timeframe.' },
-      { label: 'Inherited', value: b ? b.inheritedTrialCount : 0, unit: 'trials', hint: 'From overlapping families and timeframes.' },
+      {
+        label: 'Own trials',
+        value: b ? b.trialCount : 0,
+        unit: 'trials',
+        hint: 'Charged to this exact family and timeframe.',
+      },
+      {
+        label: 'Inherited',
+        value: b ? b.inheritedTrialCount : 0,
+        unit: 'trials',
+        hint: 'From overlapping families and timeframes.',
+      },
       {
         label: 'Effective',
         value: b ? b.effectiveTrialCount : 0,
         unit: 'trials',
         aside: b?.lowerBound ? 'lower bound — history before the ledger' : undefined,
       },
-      { label: 'Looks', value: b ? b.exposureCount : 0, unit: b && b.exposureCount === 1 ? 'look' : 'looks' },
+      {
+        label: 'Looks',
+        value: b ? b.exposureCount : 0,
+        unit: b && b.exposureCount === 1 ? 'look' : 'looks',
+      },
       {
         label: 'Spent by',
         value: b?.spentBy ?? null,
@@ -1025,7 +1083,11 @@ export class RiFreshnessPageComponent implements OnInit {
         empty: d.cell.state === 'Spent' ? 'the trial count passed the limit' : 'not spent',
         route: b?.spentBy ? (this.refRoute(b.spentBy) ?? undefined) : undefined,
       },
-      { label: 'Spent at', value: b?.spentAtUtc ? utcStamp(b.spentAtUtc) : null, empty: 'not spent' },
+      {
+        label: 'Spent at',
+        value: b?.spentAtUtc ? utcStamp(b.spentAtUtc) : null,
+        empty: 'not spent',
+      },
       {
         label: 'Confirmation spent it',
         value: b ? (b.confirmationSpent ? 'yes' : 'no') : 'no',
@@ -1042,10 +1104,18 @@ export class RiFreshnessPageComponent implements OnInit {
     if (!g) return [];
     return [
       { label: 'Registration', value: `#${g.id}`, mono: true },
-      { label: 'Status', value: null, state: this.regState(g.status), aside: `expires ${utcStamp(g.expiresAtUtc, false)}` },
+      {
+        label: 'Status',
+        value: null,
+        state: this.regState(g.status),
+        aside: `expires ${utcStamp(g.expiresAtUtc, false)}`,
+      },
       { label: 'Hypothesis', value: g.hypothesis, wide: true },
       { label: 'Family · market', value: `${g.family} · ${g.symbol} ${g.timeframe}` },
-      { label: 'Window (UTC)', value: `${utcStamp(g.fromUtc, false)} – ${utcStamp(g.toUtc, false)}` },
+      {
+        label: 'Window (UTC)',
+        value: `${utcStamp(g.fromUtc, false)} – ${utcStamp(g.toUtc, false)}`,
+      },
       {
         label: 'Purpose',
         value: null,
@@ -1056,7 +1126,10 @@ export class RiFreshnessPageComponent implements OnInit {
         value: `${g.plannedTrials} planned · ${g.declaredTrials} declared · ${g.remainingPlannedTrials} remaining`,
         testId: 'ri-freshness-reg-trials',
       },
-      { label: 'Declarations', value: `${g.registeredDeclarations} registered of ${g.declarations}` },
+      {
+        label: 'Declarations',
+        value: `${g.registeredDeclarations} registered of ${g.declarations}`,
+      },
       { label: 'Design hash', value: shortSha(g.designHash), mono: true, hint: g.designHash },
       {
         label: 'Mandate',
@@ -1070,7 +1143,11 @@ export class RiFreshnessPageComponent implements OnInit {
         aside: `${enumWords(String(g.actorKind))}${g.externalRef ? ' · ' + g.externalRef : ''}`,
       },
       { label: 'Created', value: utcStamp(g.createdAtUtc) },
-      { label: 'Last declared', value: g.lastDeclaredAtUtc ? utcStamp(g.lastDeclaredAtUtc) : null, empty: 'nothing declared yet' },
+      {
+        label: 'Last declared',
+        value: g.lastDeclaredAtUtc ? utcStamp(g.lastDeclaredAtUtc) : null,
+        empty: 'nothing declared yet',
+      },
     ];
   });
 
@@ -1133,7 +1210,11 @@ export class RiFreshnessPageComponent implements OnInit {
   }
 
   hasDetails(v: unknown): boolean {
-    return v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v as object).length === 0);
+    return (
+      v !== null &&
+      v !== undefined &&
+      !(typeof v === 'object' && Object.keys(v as object).length === 0)
+    );
   }
 
   ngOnInit(): void {
@@ -1143,8 +1224,10 @@ export class RiFreshnessPageComponent implements OnInit {
     if (syms) this.symbolsText.set(syms);
     if (/^\d{4}-\d{2}$/.test(readStr(qp, 'from'))) this.fromMonth.set(readStr(qp, 'from'));
     if (/^\d{4}-\d{2}$/.test(readStr(qp, 'to'))) this.toMonth.set(readStr(qp, 'to'));
-    if ((TIMEFRAMES as readonly string[]).includes(readStr(qp, 'tf'))) this.timeframe.set(readStr(qp, 'tf'));
-    if ((OUTCOME_FAMILIES_V1 as readonly string[]).includes(readStr(qp, 'family'))) this.family.set(readStr(qp, 'family'));
+    if ((TIMEFRAMES as readonly string[]).includes(readStr(qp, 'tf')))
+      this.timeframe.set(readStr(qp, 'tf'));
+    if ((OUTCOME_FAMILIES_V1 as readonly string[]).includes(readStr(qp, 'family')))
+      this.family.set(readStr(qp, 'family'));
     this.apply(false);
     // Deep link from a descriptor whose source is a trial registration: `?registration=<id>`.
     const reg = readInt(qp, 'registration');

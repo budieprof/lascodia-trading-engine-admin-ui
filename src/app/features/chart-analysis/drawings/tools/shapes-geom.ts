@@ -114,7 +114,13 @@ export function rectHandles(a: Pt, b: Pt): Pt[] {
   ];
 }
 
-export function hitPolygonOutline(p: Pt, pts: Pt[], closed: boolean, filled: boolean, tol: number): boolean {
+export function hitPolygonOutline(
+  p: Pt,
+  pts: Pt[],
+  closed: boolean,
+  filled: boolean,
+  tol: number,
+): boolean {
   const n = pts.length;
   if (n === 0) return false;
   if (n === 1) return dist(p, pts[0]) <= tol;
@@ -127,7 +133,10 @@ export function hitPolygonOutline(p: Pt, pts: Pt[], closed: boolean, filled: boo
 
 export function quadAt(a: Pt, c: Pt, b: Pt, t: number): Pt {
   const u = 1 - t;
-  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
+  return {
+    x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
+    y: u * u * a.y + 2 * u * t * c.y + t * t * b.y,
+  };
 }
 
 export function cubicAt(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {

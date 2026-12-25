@@ -195,7 +195,9 @@ const RUNS_PAGE = 20;
               >
                 <rk-fact-grid [facts]="suiteFacts()" [columns]="2" />
                 @if (s.newCases.length) {
-                  <p class="small"><strong>New in this version:</strong> {{ s.newCases.join(', ') }}</p>
+                  <p class="small"
+                    ><strong>New in this version:</strong> {{ s.newCases.join(', ') }}</p
+                  >
                 }
               </rk-section>
               <rk-section
@@ -235,11 +237,14 @@ const RUNS_PAGE = 20;
               (retry)="loadRuns()"
             />
             @if (runRows().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Benchmark runs table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Benchmark runs table"
+              >
                 <table class="rk-table" data-testid="pi-bm-runs-table">
-                  <caption class="sr-only">
-                    Benchmark runs, newest first · times in UTC
-                  </caption>
+                  <caption class="sr-only"> Benchmark runs, newest first · times in UTC </caption>
                   <thead>
                     <tr>
                       <th scope="col">Run</th>
@@ -274,8 +279,13 @@ const RUNS_PAGE = 20;
                           @let m = metrics(r);
                           @if (pct(m) !== null) {
                             <div class="rate">
-                              <span class="pi-bar" [class.pi-bar--ok]="(m?.passRate ?? 0) >= target" [class.pi-bar--bad]="(m?.passRate ?? 0) < target" aria-hidden="true"
-                                ><span [style.width.%]="pct(m)"></span><i class="ref" [style.left.%]="target * 100"></i
+                              <span
+                                class="pi-bar"
+                                [class.pi-bar--ok]="(m?.passRate ?? 0) >= target"
+                                [class.pi-bar--bad]="(m?.passRate ?? 0) < target"
+                                aria-hidden="true"
+                                ><span [style.width.%]="pct(m)"></span
+                                ><i class="ref" [style.left.%]="target * 100"></i
                               ></span>
                               <span class="small">{{ rate(m) }}</span>
                             </div>
@@ -287,13 +297,17 @@ const RUNS_PAGE = 20;
                         <td class="num">{{ num(r.tokensUsed) }}</td>
                         <td class="small">
                           @if (r.mandateId) {
-                            <a [routerLink]="riRoute.mandate(r.mandateId)">mandate #{{ r.mandateId }}</a>
+                            <a [routerLink]="riRoute.mandate(r.mandateId)"
+                              >mandate #{{ r.mandateId }}</a
+                            >
                           } @else {
                             <span class="muted">none (offline)</span>
                           }
                         </td>
                         <td class="small">{{ stamp(r.startedAtUtc) }}</td>
-                        <td class="small">{{ r.completedAtUtc ? stamp(r.completedAtUtc) : 'not finished' }}</td>
+                        <td class="small">{{
+                          r.completedAtUtc ? stamp(r.completedAtUtc) : 'not finished'
+                        }}</td>
                       </tr>
                     }
                   </tbody>
@@ -360,7 +374,9 @@ const RUNS_PAGE = 20;
                   />
                   <span class="small"
                     >The mandate whose model budget pays for every sealed case.
-                    <a routerLink="/research-studio/intelligence/programmes">Find a mandate</a></span
+                    <a routerLink="/research-studio/intelligence/programmes"
+                      >Find a mandate</a
+                    ></span
                   >
                 </label>
               }
@@ -456,7 +472,9 @@ export class PiBenchmarkPageComponent implements OnInit {
       ? (this.runs().data?.pager?.totalItemCount ?? this.runRows().length)
       : 0,
   );
-  readonly runsFrom = computed(() => (this.runsTotal() ? (this.runsPage() - 1) * RUNS_PAGE + 1 : 0));
+  readonly runsFrom = computed(() =>
+    this.runsTotal() ? (this.runsPage() - 1) * RUNS_PAGE + 1 : 0,
+  );
   readonly runsTo = computed(() => (this.runsPage() - 1) * RUNS_PAGE + this.runRows().length);
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
@@ -482,10 +500,24 @@ export class PiBenchmarkPageComponent implements OnInit {
     const s = this.s();
     if (!s) return [];
     return [
-      { label: 'Cases passed', value: ofTotal(s.casesPassed, s.cases), caption: 'reference analyst', testId: 'pi-bm-kpi-cases' },
-      { label: 'Variants passed', value: ofTotal(s.variantsPassed, s.variants), caption: 'paraphrases, renames, controls' },
+      {
+        label: 'Cases passed',
+        value: ofTotal(s.casesPassed, s.cases),
+        caption: 'reference analyst',
+        testId: 'pi-bm-kpi-cases',
+      },
+      {
+        label: 'Variants passed',
+        value: ofTotal(s.variantsPassed, s.variants),
+        caption: 'paraphrases, renames, controls',
+      },
       { label: 'Checks passed', value: ofTotal(s.checksPassed, s.checks) },
-      { label: 'Sealed / retired', value: `${num(s.sealedCases)} / ${num(s.retiredCases)}`, unit: 'cases', caption: 'retired = exposed to a real model' },
+      {
+        label: 'Sealed / retired',
+        value: `${num(s.sealedCases)} / ${num(s.retiredCases)}`,
+        unit: 'cases',
+        caption: 'retired = exposed to a real model',
+      },
       {
         label: 'Catalogue',
         value: s.needsReplenishing ? 'Needs replenishing' : 'Sufficient',
@@ -500,12 +532,19 @@ export class PiBenchmarkPageComponent implements OnInit {
     const s = this.s();
     if (!s) return [];
     return [
-      { label: 'Cases', value: ratioText(s.casesPassed, s.cases), aside: 'pass (reference analyst)' },
+      {
+        label: 'Cases',
+        value: ratioText(s.casesPassed, s.cases),
+        aside: 'pass (reference analyst)',
+      },
       { label: 'Variants', value: ratioText(s.variantsPassed, s.variants) },
       { label: 'Checks', value: ratioText(s.checksPassed, s.checks) },
       { label: 'Decline-every-change variants', value: num(s.declineEveryChangeVariants) },
       { label: 'Genuine-improvement variants', value: num(s.genuineImprovementVariants) },
-      { label: 'Sealed / retired', value: `${num(s.sealedCases)} sealed · ${num(s.retiredCases)} retired` },
+      {
+        label: 'Sealed / retired',
+        value: `${num(s.sealedCases)} sealed · ${num(s.retiredCases)} retired`,
+      },
       { label: 'Catalogue digest', value: s.catalogueDigest, mono: true },
     ];
   });
@@ -543,7 +582,11 @@ export class PiBenchmarkPageComponent implements OnInit {
   });
   readonly chartTable = computed<RkChartTable>(() => ({
     columns: ['Run', 'Started (UTC)', 'Pass rate'],
-    rows: this.chartRows().map((r) => [`#${r.id}`, utcStamp(r.startedAtUtc), passRateText(metricsOf(r.metrics))]),
+    rows: this.chartRows().map((r) => [
+      `#${r.id}`,
+      utcStamp(r.startedAtUtc),
+      passRateText(metricsOf(r.metrics)),
+    ]),
   }));
 
   ngOnInit(): void {
@@ -650,7 +693,9 @@ export class PiBenchmarkPageComponent implements OnInit {
         error: (e) => {
           this.busy.set(false);
           this.dialogError.set(
-            isConflict(e) ? conflictText(e) : writeFailure(e, 'The engine refused the run.').message,
+            isConflict(e)
+              ? conflictText(e)
+              : writeFailure(e, 'The engine refused the run.').message,
           );
         },
       });

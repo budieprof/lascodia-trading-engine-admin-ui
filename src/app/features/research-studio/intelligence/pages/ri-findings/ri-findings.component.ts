@@ -390,9 +390,7 @@ type Drawer = 'ask' | 'record' | null;
                   aria-label="Search results table"
                 >
                   <table class="rk-table" data-testid="ri-findings-hits">
-                    <caption class="sr-only">
-                      Search results, contradictions first
-                    </caption>
+                    <caption class="sr-only"> Search results, contradictions first </caption>
                     <thead>
                       <tr>
                         <th scope="col">Match</th>
@@ -523,9 +521,7 @@ type Drawer = 'ask' | 'record' | null;
             @if (findingRows().length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Findings table">
                 <table class="rk-table" data-testid="ri-findings-table">
-                  <caption class="sr-only">
-                    Findings
-                  </caption>
+                  <caption class="sr-only"> Findings </caption>
                   <thead>
                     <tr>
                       <th scope="col">Finding</th>
@@ -679,9 +675,7 @@ type Drawer = 'ask' | 'record' | null;
             @if (questionRows().length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Questions table">
                 <table class="rk-table" data-testid="ri-findings-questions">
-                  <caption class="sr-only">
-                    Questions
-                  </caption>
+                  <caption class="sr-only"> Questions </caption>
                   <thead>
                     <tr>
                       <th scope="col">Question</th>

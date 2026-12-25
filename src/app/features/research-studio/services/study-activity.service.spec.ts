@@ -64,7 +64,10 @@ function setup(pages: ResearchStudyEvent[][]) {
       { provide: DestroyRef, useValue: { onDestroy: (cb: () => void) => destroyCbs.push(cb) } },
       // A root-scoped injector, so the signal → observable bridge finds its scheduler.
       { provide: INJECTOR_SCOPE, useValue: 'root' },
-      { provide: ChangeDetectionScheduler, useValue: { notify: () => undefined, runningTick: false } },
+      {
+        provide: ChangeDetectionScheduler,
+        useValue: { notify: () => undefined, runningTick: false },
+      },
       { provide: StudyActivityService, useClass: StudyActivityService },
     ],
   });

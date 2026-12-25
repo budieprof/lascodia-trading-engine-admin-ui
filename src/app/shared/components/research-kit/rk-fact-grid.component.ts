@@ -55,9 +55,12 @@ export interface RkFact {
             } @else if (isEmpty(f.value)) {
               <span class="empty">{{ f.empty ?? 'not sent' }}</span>
             } @else if (f.route) {
-              <a [routerLink]="f.route" [queryParams]="f.queryParams ?? null" [class.mono]="f.mono">{{
-                f.value
-              }}</a>
+              <a
+                [routerLink]="f.route"
+                [queryParams]="f.queryParams ?? null"
+                [class.mono]="f.mono"
+                >{{ f.value }}</a
+              >
             } @else {
               <span class="val" [class.mono]="f.mono" [class.num]="isNumber(f.value)">{{
                 f.value
@@ -86,7 +89,10 @@ export interface RkFact {
         display: grid;
         grid-template-columns: repeat(
           auto-fill,
-          minmax(min(100%, max(150px, calc((100% - (var(--cols, 3) - 1) * 16px) / var(--cols, 3)))), 1fr)
+          minmax(
+            min(100%, max(150px, calc((100% - (var(--cols, 3) - 1) * 16px) / var(--cols, 3)))),
+            1fr
+          )
         );
         gap: 10px 16px;
         margin: 0;

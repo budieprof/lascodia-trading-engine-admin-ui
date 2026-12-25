@@ -365,7 +365,9 @@ export class EaOpsService {
   }
 
   private upsert(item: TrackedAction): void {
-    this._tracked.update((list) => [item, ...list.filter((t) => t.key !== item.key)].slice(0, MAX_TRACKED));
+    this._tracked.update((list) =>
+      [item, ...list.filter((t) => t.key !== item.key)].slice(0, MAX_TRACKED),
+    );
   }
 
   private patch(key: string, patch: Partial<TrackedAction>): TrackedAction | null {

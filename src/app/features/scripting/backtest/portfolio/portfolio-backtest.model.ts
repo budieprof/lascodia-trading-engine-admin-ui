@@ -1,7 +1,12 @@
 import type { EChartsOption } from 'echarts';
 
 import { withAlpha, type ReportPalette } from '../../report/report-charts';
-import { formatDateTime, formatMoney, formatNumber, formatPercent } from '../../report/report-format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from '../../report/report-format';
 import type {
   PortfolioExposurePoint,
   PortfolioMarginDay,
@@ -116,7 +121,8 @@ export function validateDraft(d: PortfolioDraft): string[] {
     problems.push(`A portfolio has at most ${MAX_PORTFOLIO_MEMBERS} members.`);
   if (!d.fromDate || !d.toDate) problems.push('Choose the window: a start and an end date.');
   else if (d.toDate <= d.fromDate) problems.push('The window must end after it starts.');
-  if (d.initialBalance !== null && !(d.initialBalance > 0)) problems.push('The starting balance must be above zero.');
+  if (d.initialBalance !== null && !(d.initialBalance > 0))
+    problems.push('The starting balance must be above zero.');
   if (d.accountCurrency.trim() !== '' && !/^[A-Za-z]{3}$/.test(d.accountCurrency.trim()))
     problems.push('The account currency is a three-letter code, such as USD.');
   if (d.leverage !== null && !(d.leverage >= 1 && d.leverage <= 1_000))
@@ -134,9 +140,11 @@ export function validateDraft(d: PortfolioDraft): string[] {
   }
   d.members.forEach((m, i) => {
     const who = `Member ${i + 1}`;
-    if (m.kind === 'strategy' && m.strategyId === null) problems.push(`${who}: choose a script strategy.`);
+    if (m.kind === 'strategy' && m.strategyId === null)
+      problems.push(`${who}: choose a script strategy.`);
     if (m.kind === 'source') {
-      if (m.pineSource.trim() === '') problems.push(`${who}: write the Pine source of a strategy() script.`);
+      if (m.pineSource.trim() === '')
+        problems.push(`${who}: write the Pine source of a strategy() script.`);
       if (m.symbol.trim() === '' || m.timeframe.trim() === '')
         problems.push(`${who}: written source needs a symbol and a timeframe.`);
     }
@@ -168,8 +176,10 @@ export function buildRequest(d: PortfolioDraft): QueuePortfolioBacktestRequest {
   if (d.accountCurrency.trim()) request.accountCurrency = d.accountCurrency.trim().toUpperCase();
   if (d.leverage !== null) request.leverage = d.leverage;
   if (d.barMagnifier !== 'script') request.barMagnifier = d.barMagnifier === 'on';
-  if (d.limitsFrom === 'account' && d.tradingAccountId !== null) request.tradingAccountId = d.tradingAccountId;
-  if (d.limitsFrom === 'profile' && d.riskProfileId !== null) request.riskProfileId = d.riskProfileId;
+  if (d.limitsFrom === 'account' && d.tradingAccountId !== null)
+    request.tradingAccountId = d.tradingAccountId;
+  if (d.limitsFrom === 'profile' && d.riskProfileId !== null)
+    request.riskProfileId = d.riskProfileId;
   if (d.legsOverride !== null) request.maxSameDirectionCurrencyLegs = d.legsOverride;
   if (d.correlatedOverride !== null) request.maxCorrelatedPositions = d.correlatedOverride;
   return request;
@@ -210,7 +220,9 @@ export function refusalKindLabel(kind: PortfolioRefusalKind): string {
 }
 
 /** How many entries the account did not take, per reason, most first. */
-export function refusalCounts(refusals: readonly PortfolioRefusal[]): { kind: PortfolioRefusalKind; label: string; count: number }[] {
+export function refusalCounts(
+  refusals: readonly PortfolioRefusal[],
+): { kind: PortfolioRefusalKind; label: string; count: number }[] {
   const counts = new Map<PortfolioRefusalKind, number>();
   for (const r of refusals) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
   return [...counts.entries()]
@@ -248,7 +260,9 @@ export interface MemberTradeRow {
  */
 export function memberTradeRows(trades: readonly PortfolioTrade[]): MemberTradeRow[] {
   const sorted = [...trades].sort(
-    (a, b) => Date.parse(a.exitTime) - Date.parse(b.exitTime) || Date.parse(a.entryTime) - Date.parse(b.entryTime),
+    (a, b) =>
+      Date.parse(a.exitTime) - Date.parse(b.exitTime) ||
+      Date.parse(a.entryTime) - Date.parse(b.entryTime),
   );
   let sum = 0;
   return sorted.map((trade, i) => {
@@ -325,7 +339,10 @@ function esc(text: string): string {
  * The account over time: equity and balance, the fall from the running peak, and the margin its positions held — three
  * panels on one time axis (different units never share an axis). Null with fewer than two points.
  */
-export function accountCurveOptions(result: PortfolioResult, palette: ReportPalette): EChartsOption | null {
+export function accountCurveOptions(
+  result: PortfolioResult,
+  palette: ReportPalette,
+): EChartsOption | null {
   const curve = result.curve;
   if (curve.length < 2) return null;
   const currency = result.accountCurrency;
@@ -333,12 +350,18 @@ export function accountCurveOptions(result: PortfolioResult, palette: ReportPale
   const splitLine = { lineStyle: { color: palette.gridLine } };
   return {
     animation: false,
-    legend: { top: 0, textStyle: { color: palette.text, fontSize: 12 }, data: ['Equity', 'Balance'] },
+    legend: {
+      top: 0,
+      textStyle: { color: palette.text, fontSize: 12 },
+      data: ['Equity', 'Balance'],
+    },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'line' },
       formatter: (params: unknown) => {
-        const list = Array.isArray(params) ? (params as { axisValue: number; seriesName: string; value: [number, number] }[]) : [];
+        const list = Array.isArray(params)
+          ? (params as { axisValue: number; seriesName: string; value: [number, number] }[])
+          : [];
         if (list.length === 0) return '';
         const lines = [esc(formatDateTime(list[0].axisValue))];
         for (const p of list) {
@@ -363,9 +386,32 @@ export function accountCurveOptions(result: PortfolioResult, palette: ReportPale
       splitLine: { show: false },
     })),
     yAxis: [
-      { type: 'value', gridIndex: 0, scale: true, name: currency, nameTextStyle: axisLabel, axisLabel, splitLine },
-      { type: 'value', gridIndex: 1, name: 'DD %', nameTextStyle: axisLabel, axisLabel: { ...axisLabel, formatter: (v: number) => `−${v}` }, inverse: true, splitLine },
-      { type: 'value', gridIndex: 2, name: 'Margin', nameTextStyle: axisLabel, axisLabel, splitLine },
+      {
+        type: 'value',
+        gridIndex: 0,
+        scale: true,
+        name: currency,
+        nameTextStyle: axisLabel,
+        axisLabel,
+        splitLine,
+      },
+      {
+        type: 'value',
+        gridIndex: 1,
+        name: 'DD %',
+        nameTextStyle: axisLabel,
+        axisLabel: { ...axisLabel, formatter: (v: number) => `−${v}` },
+        inverse: true,
+        splitLine,
+      },
+      {
+        type: 'value',
+        gridIndex: 2,
+        name: 'Margin',
+        nameTextStyle: axisLabel,
+        axisLabel,
+        splitLine,
+      },
     ],
     series: [
       {
@@ -420,7 +466,10 @@ export function accountCurveOptions(result: PortfolioResult, palette: ReportPale
  * The account's profit against the sum of its members' own backtests (each alone on its own capital): what sharing the
  * account changed. Null with fewer than two points.
  */
-export function comparisonOptions(result: PortfolioResult, palette: ReportPalette): EChartsOption | null {
+export function comparisonOptions(
+  result: PortfolioResult,
+  palette: ReportPalette,
+): EChartsOption | null {
   const points = result.comparison.curve;
   if (points.length < 2) return null;
   const axisLabel = { color: palette.textMuted, fontSize: 11 };
@@ -431,11 +480,18 @@ export function comparisonOptions(result: PortfolioResult, palette: ReportPalett
     legend: { top: 0, textStyle: { color: palette.text, fontSize: 12 } },
     tooltip: {
       trigger: 'axis',
-      valueFormatter: (v: unknown) => (typeof v === 'number' ? formatMoney(v, '', { signed: true }) : String(v)),
+      valueFormatter: (v: unknown) =>
+        typeof v === 'number' ? formatMoney(v, '', { signed: true }) : String(v),
     },
     grid: { left: 72, right: 24, top: 32, bottom: 32 },
     xAxis: { type: 'time', axisLabel, splitLine: { show: false } },
-    yAxis: { type: 'value', name: 'Profit', nameTextStyle: axisLabel, axisLabel, splitLine: { lineStyle: { color: palette.gridLine } } },
+    yAxis: {
+      type: 'value',
+      name: 'Profit',
+      nameTextStyle: axisLabel,
+      axisLabel,
+      splitLine: { lineStyle: { color: palette.gridLine } },
+    },
     series: [
       {
         name: portfolioName,
@@ -461,7 +517,8 @@ export function comparisonOptions(result: PortfolioResult, palette: ReportPalett
 export function exposedCurrencies(points: readonly PortfolioExposurePoint[], max = 6): string[] {
   const peak = new Map<string, number>();
   for (const p of points)
-    for (const c of p.currencies) peak.set(c.currency, Math.max(peak.get(c.currency) ?? 0, Math.abs(c.net)));
+    for (const c of p.currencies)
+      peak.set(c.currency, Math.max(peak.get(c.currency) ?? 0, Math.abs(c.net)));
   return [...peak.entries()]
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -492,7 +549,11 @@ export function exposureOptions(
     tooltip: {
       trigger: 'axis',
       valueFormatter: (v: unknown) =>
-        typeof v !== 'number' ? String(v) : mode === 'legs' ? formatNumber(v, 0, true) : formatMoney(v, accountCurrency, { signed: true }),
+        typeof v !== 'number'
+          ? String(v)
+          : mode === 'legs'
+            ? formatNumber(v, 0, true)
+            : formatMoney(v, accountCurrency, { signed: true }),
     },
     grid: { left: 72, right: 24, top: 32, bottom: 32 },
     xAxis: { type: 'time', axisLabel, splitLine: { show: false } },
@@ -524,7 +585,10 @@ export function exposureOptions(
 }
 
 /** The day's highest margin use as % of equity, one bar per trading day. Null without a day. */
-export function marginOptions(days: readonly PortfolioMarginDay[], palette: ReportPalette): EChartsOption | null {
+export function marginOptions(
+  days: readonly PortfolioMarginDay[],
+  palette: ReportPalette,
+): EChartsOption | null {
   if (days.length === 0) return null;
   const axisLabel = { color: palette.textMuted, fontSize: 11 };
   return {
@@ -535,7 +599,13 @@ export function marginOptions(days: readonly PortfolioMarginDay[], palette: Repo
     },
     grid: { left: 56, right: 24, top: 24, bottom: 32 },
     xAxis: { type: 'time', axisLabel, splitLine: { show: false } },
-    yAxis: { type: 'value', name: '% of equity', nameTextStyle: axisLabel, axisLabel, splitLine: { lineStyle: { color: palette.gridLine } } },
+    yAxis: {
+      type: 'value',
+      name: '% of equity',
+      nameTextStyle: axisLabel,
+      axisLabel,
+      splitLine: { lineStyle: { color: palette.gridLine } },
+    },
     series: [
       {
         name: 'Highest margin use',

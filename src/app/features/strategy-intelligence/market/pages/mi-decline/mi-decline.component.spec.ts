@@ -26,7 +26,9 @@ describe('MiDeclinePageComponent (SX-2 one decline flag)', () => {
     expect(s.q('mi-decline-count-rate')!.textContent).toContain('18 % of 58 scorable');
     expect(s.q('mi-decline-thresholds')!.textContent).toContain('−0.25');
     expect(s.q('mi-decline-version')!.textContent).toContain('Configurable/2#9f2c11aa');
-    expect(s.q('mi-decline-dossier')!.getAttribute('href')).toBe('/strategy-intelligence/dossier/strategies/42');
+    expect(s.q('mi-decline-dossier')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/dossier/strategies/42',
+    );
     expect(s.q('mi-decline-records')!.getAttribute('href')).toContain('strategyId=42');
     expect(s.q('mi-decline-hints')!.textContent).toContain('treat the detector');
     expect(s.el.textContent).not.toContain('as known now');
@@ -34,7 +36,11 @@ describe('MiDeclinePageComponent (SX-2 one decline flag)', () => {
   });
 
   it('as of a time: the as-of goes to the engine; a flag written later reads hidden', async () => {
-    s = await setupMi(MiDeclinePageComponent, { status: miStatus(), params: { id: '3' }, query: { asOf: '2026-12-01T00:00:00.000Z' } });
+    s = await setupMi(MiDeclinePageComponent, {
+      status: miStatus(),
+      params: { id: '3' },
+      query: { asOf: '2026-12-01T00:00:00.000Z' },
+    });
     s.http
       .expectOne(`${MI_URL}/decline-flags/3?asOf=2026-12-01T00%3A00%3A00.000Z`)
       .flush(refused('Decline flag not found', '-14'));

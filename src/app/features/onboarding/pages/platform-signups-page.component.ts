@@ -255,8 +255,8 @@ import type { SignupStatus, TenantSignup } from '../onboarding.types';
               </li>
               <li>
                 The engine creates the organisation on the default plan
-                <strong>{{ defaultPlan()?.name ?? '—' }}</strong
-                >, demo accounts only, with the person as Owner, and opens its onboarding checklist.
+                <strong>{{ defaultPlan()?.name ?? '—' }}</strong>, demo accounts only, with the
+                person as Owner, and opens its onboarding checklist.
               </li>
             </ol>
           </div>

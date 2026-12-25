@@ -167,8 +167,10 @@ type Dialog =
                   @for (e of list.value(); track e.id) {
                     <tr>
                       <td>
-                        <a [routerLink]="['/prop/enrollments', e.id]">{{ e.traderName }}</a
-                        ><span class="sub">{{ e.accountLabel }}</span>
+                        <a [routerLink]="['/prop/enrollments', e.id]">{{ e.traderName }}</a><span
+                          class="sub"
+                          >{{ e.accountLabel }}</span
+                        >
                       </td>
                       <td>
                         {{ e.programName }} · {{ e.phaseName

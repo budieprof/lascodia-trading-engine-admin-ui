@@ -121,7 +121,9 @@ describe('normalize', () => {
     const r = normalizeRunResult({
       compile: {
         success: false,
-        diagnostics: [{ code: 'PS2001', severity: 'error', message: 'x', line: 4, column: 2, unit: 'me/lib/1' }],
+        diagnostics: [
+          { code: 'PS2001', severity: 'error', message: 'x', line: 4, column: 2, unit: 'me/lib/1' },
+        ],
         declaration: null,
       },
       bars: [],

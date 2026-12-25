@@ -223,8 +223,8 @@ type Pending =
                 >{{ n.text }}
                 @if (n.imports) {
                   <a [routerLink]="[intel, 'imports']">Open the import queue →</a>
-                }</span
-              >
+                }
+              </span>
               <button
                 type="button"
                 class="btn btn-sm"
@@ -277,9 +277,7 @@ type Pending =
           } @else {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent tools table">
               <table class="rk-table">
-                <caption class="sr-only">
-                  Agent tools and their switches
-                </caption>
+                <caption class="sr-only"> Agent tools and their switches </caption>
                 <thead>
                   <tr>
                     <th scope="col">Tool</th>
@@ -321,7 +319,9 @@ type Pending =
                       <td>
                         <div class="chips">
                           @for (r of t.roles; track r) {
-                            <a [routerLink]="[intel, 'agents']" [queryParams]="{ role: r }">{{ r }}</a>
+                            <a [routerLink]="[intel, 'agents']" [queryParams]="{ role: r }">{{
+                              r
+                            }}</a>
                           } @empty {
                             <span class="muted">none</span>
                           }
@@ -372,7 +372,9 @@ type Pending =
                               type="button"
                               class="btn btn-sm"
                               [attr.aria-label]="
-                                (t.enabledPlatform ? 'Platform-wide: disable…' : 'Platform-wide: enable…') +
+                                (t.enabledPlatform
+                                  ? 'Platform-wide: disable…'
+                                  : 'Platform-wide: enable…') +
                                 ' ' +
                                 t.name
                               "
@@ -386,7 +388,11 @@ type Pending =
                                 })
                               "
                             >
-                              {{ t.enabledPlatform ? 'Platform-wide: disable…' : 'Platform-wide: enable…' }}
+                              {{
+                                t.enabledPlatform
+                                  ? 'Platform-wide: disable…'
+                                  : 'Platform-wide: enable…'
+                              }}
                             </button>
                           }
                         </div>
@@ -487,10 +493,15 @@ export class RiAdminPageComponent implements OnInit {
     const s = this.status();
     if (!s) return { tone: 'neutral', label: 'Unknown' };
     if (!s.platformAgentsEnabled) return { tone: 'bad', label: 'Agents off platform-wide' };
-    if (s.globalPaused) return { tone: 'bad', label: 'Paused platform-wide', hint: s.globalReason ?? undefined };
+    if (s.globalPaused)
+      return { tone: 'bad', label: 'Paused platform-wide', hint: s.globalReason ?? undefined };
     if (!s.tenantEnabled) return { tone: 'neutral', label: 'Off by standing policy' };
     if (s.tenantPaused)
-      return { tone: 'bad', label: 'Paused for this organisation', hint: s.tenantPausedReason ?? undefined };
+      return {
+        tone: 'bad',
+        label: 'Paused for this organisation',
+        hint: s.tenantPausedReason ?? undefined,
+      };
     return { tone: 'ok', label: 'Running' };
   });
 
@@ -559,11 +570,30 @@ export class RiAdminPageComponent implements OnInit {
     const offPlatform = s.tools.filter((t) => !t.enabledPlatform).length;
     const irreversible = s.tools.filter((t) => !!t.irreversibility).length;
     return [
-      { label: 'Active runs', value: s.activeRuns, caption: 'agent runs in progress', tone: s.activeRuns ? 'info' : undefined },
+      {
+        label: 'Active runs',
+        value: s.activeRuns,
+        caption: 'agent runs in progress',
+        tone: s.activeRuns ? 'info' : undefined,
+      },
       { label: 'Active mandates', value: s.activeMandates, caption: 'funding research now' },
-      { label: 'Tools enabled here', value: `${here} of ${n}`, caption: 'organisation and platform both on' },
-      { label: 'Disabled platform-wide', value: offPlatform, caption: `of ${n} tools`, tone: offPlatform ? 'warn' : undefined },
-      { label: 'Irreversible tools', value: irreversible, caption: `of ${n} — agents may not undo them`, tone: irreversible ? 'bad' : undefined },
+      {
+        label: 'Tools enabled here',
+        value: `${here} of ${n}`,
+        caption: 'organisation and platform both on',
+      },
+      {
+        label: 'Disabled platform-wide',
+        value: offPlatform,
+        caption: `of ${n} tools`,
+        tone: offPlatform ? 'warn' : undefined,
+      },
+      {
+        label: 'Irreversible tools',
+        value: irreversible,
+        caption: `of ${n} — agents may not undo them`,
+        tone: irreversible ? 'bad' : undefined,
+      },
     ];
   });
   /** House (or a legacy session, which acts in House): the platform-wide switches are offered. */

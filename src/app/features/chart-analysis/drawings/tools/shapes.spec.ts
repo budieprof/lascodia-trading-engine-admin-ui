@@ -27,12 +27,30 @@ const near = (a: Pt, b: Pt) => {
   expect(a.y).toBeCloseTo(b.y, 6);
 };
 
-function drawing(kind: DrawingKind, points: DrawingPoint[], options?: Record<string, unknown>): Drawing {
-  return { id: 'd', kind, symbol: 'X', resolution: '60', points, style: styleFor(kind), locked: false, createdAt: 0, options };
+function drawing(
+  kind: DrawingKind,
+  points: DrawingPoint[],
+  options?: Record<string, unknown>,
+): Drawing {
+  return {
+    id: 'd',
+    kind,
+    symbol: 'X',
+    resolution: '60',
+    points,
+    style: styleFor(kind),
+    locked: false,
+    createdAt: 0,
+    options,
+  };
 }
 
 function ctxFor(kind: DrawingKind, pts: Pt[], options?: Record<string, unknown>) {
-  const d = drawing(kind, pts.map((p) => dp(p.x, p.y)), options);
+  const d = drawing(
+    kind,
+    pts.map((p) => dp(p.x, p.y)),
+    options,
+  );
   return {
     ctx: null as unknown as CanvasRenderingContext2D,
     drawing: d,
@@ -83,10 +101,16 @@ describe('ellipse', () => {
 
   it('hit-tests the outline, and the inside only when filled', () => {
     const b = behaviorFor('ellipse')!;
-    const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 30 }];
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 50, y: 30 },
+    ];
     expect(b.hitTest!(ctxFor('ellipse', pts), { x: 50, y: 31 }, 6)).toBe(true);
     expect(b.hitTest!(ctxFor('ellipse', pts), { x: 50, y: 5 }, 6)).toBe(true);
-    expect(b.hitTest!(ctxFor('ellipse', pts, { fillBackground: false }), { x: 50, y: 5 }, 6)).toBe(false);
+    expect(b.hitTest!(ctxFor('ellipse', pts, { fillBackground: false }), { x: 50, y: 5 }, 6)).toBe(
+      false,
+    );
     expect(b.hitTest!(ctxFor('ellipse', pts), { x: 50, y: 60 }, 6)).toBe(false);
   });
 
@@ -131,12 +155,21 @@ describe('rectangle', () => {
 
   it('hit-tests edges, inside when filled, and extends right', () => {
     const b = behaviorFor('rectangle')!;
-    const pts = [{ x: 10, y: 10 }, { x: 110, y: 60 }];
+    const pts = [
+      { x: 10, y: 10 },
+      { x: 110, y: 60 },
+    ];
     expect(b.hitTest!(ctxFor('rectangle', pts), { x: 60, y: 35 }, 6)).toBe(true);
-    expect(b.hitTest!(ctxFor('rectangle', pts, { fillBackground: false }), { x: 60, y: 35 }, 6)).toBe(false);
-    expect(b.hitTest!(ctxFor('rectangle', pts, { fillBackground: false }), { x: 60, y: 12 }, 6)).toBe(true);
+    expect(
+      b.hitTest!(ctxFor('rectangle', pts, { fillBackground: false }), { x: 60, y: 35 }, 6),
+    ).toBe(false);
+    expect(
+      b.hitTest!(ctxFor('rectangle', pts, { fillBackground: false }), { x: 60, y: 12 }, 6),
+    ).toBe(true);
     expect(b.hitTest!(ctxFor('rectangle', pts), { x: 500, y: 35 }, 6)).toBe(false);
-    expect(b.hitTest!(ctxFor('rectangle', pts, { extendRight: true }), { x: 500, y: 35 }, 6)).toBe(true);
+    expect(b.hitTest!(ctxFor('rectangle', pts, { extendRight: true }), { x: 500, y: 35 }, 6)).toBe(
+      true,
+    );
   });
 
   it('defaults to TradingView purple at 20%', () => {
@@ -150,7 +183,11 @@ describe('rotated rectangle', () => {
     const c = rotatedRectCorners({ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 30, y: 40 });
     near(c[2], { x: 100, y: 40 });
     near(c[3], { x: 0, y: 40 });
-    const h = rotatedRectHandles([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 30, y: 40 }]);
+    const h = rotatedRectHandles([
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 30, y: 40 },
+    ]);
     near(h[2], { x: 50, y: 40 });
   });
 
@@ -162,7 +199,11 @@ describe('rotated rectangle', () => {
 
   it('hit-tests the filled body', () => {
     const b = behaviorFor('rotated-rectangle')!;
-    const pts = [{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 40 }];
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 40 },
+    ];
     expect(b.hitTest!(ctxFor('rotated-rectangle', pts), { x: 50, y: 50 }, 6)).toBe(true);
     expect(b.hitTest!(ctxFor('rotated-rectangle', pts), { x: 90, y: 10 }, 6)).toBe(false);
   });
@@ -170,7 +211,10 @@ describe('rotated rectangle', () => {
 
 describe('circle', () => {
   it('centre handle translates, perimeter handle resizes', () => {
-    const d = drawing('circle', [{ time: 0, price: 0 }, { time: 10, price: 0 }]);
+    const d = drawing('circle', [
+      { time: 0, price: 0 },
+      { time: 10, price: 0 },
+    ]);
     expect(moveCircleHandle(d, 0, { time: 5, price: 5 })).toEqual([
       { time: 5, price: 5 },
       { time: 15, price: 5 },
@@ -179,22 +223,39 @@ describe('circle', () => {
   });
   it('hit-tests ring and filled interior', () => {
     const b = behaviorFor('circle')!;
-    const pts = [{ x: 0, y: 0 }, { x: 50, y: 0 }];
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+    ];
     expect(b.hitTest!(ctxFor('circle', pts), { x: 0, y: 10 }, 6)).toBe(true);
-    expect(b.hitTest!(ctxFor('circle', pts, { fillBackground: false }), { x: 0, y: 10 }, 6)).toBe(false);
-    expect(b.hitTest!(ctxFor('circle', pts, { fillBackground: false }), { x: 0, y: 52 }, 6)).toBe(true);
+    expect(b.hitTest!(ctxFor('circle', pts, { fillBackground: false }), { x: 0, y: 10 }, 6)).toBe(
+      false,
+    );
+    expect(b.hitTest!(ctxFor('circle', pts, { fillBackground: false }), { x: 0, y: 52 }, 6)).toBe(
+      true,
+    );
   });
 });
 
 describe('strokes, curves and marks', () => {
   it('polyline closes when the last click returns to the first point', () => {
-    const r = polylineClosed([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }, { x: 2, y: 2 }]);
+    const r = polylineClosed([
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 50 },
+      { x: 2, y: 2 },
+    ]);
     expect(r.closed).toBe(true);
     expect(r.pts).toHaveLength(3);
   });
 
   it('brush smoothing keeps endpoints', () => {
-    const pts = [{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 0 }, { x: 30, y: 10 }];
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 20, y: 0 },
+      { x: 30, y: 10 },
+    ];
     const s = smoothStroke(pts, 5);
     near(s[0], pts[0]);
     near(s[3], pts[3]);
@@ -209,8 +270,26 @@ describe('strokes, curves and marks', () => {
 
   it('arrow line hit-tests its segment', () => {
     const b = behaviorFor('arrow')!;
-    expect(b.hitTest!(ctxFor('arrow', [{ x: 0, y: 0 }, { x: 100, y: 0 }]), { x: 50, y: 3 }, 6)).toBe(true);
-    expect(b.hitTest!(ctxFor('arrow', [{ x: 0, y: 0 }, { x: 100, y: 0 }]), { x: 150, y: 0 }, 6)).toBe(false);
+    expect(
+      b.hitTest!(
+        ctxFor('arrow', [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ]),
+        { x: 50, y: 3 },
+        6,
+      ),
+    ).toBe(true);
+    expect(
+      b.hitTest!(
+        ctxFor('arrow', [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ]),
+        { x: 150, y: 0 },
+        6,
+      ),
+    ).toBe(false);
   });
 
   it('arrow mark tip sits on the anchor and the glyph is grabbable', () => {
@@ -220,16 +299,35 @@ describe('strokes, curves and marks', () => {
     const down = arrowMarkPolygon({ x: 100, y: 100 }, 'down');
     expect(Math.min(...down.map((p) => p.y))).toBe(74);
     const b = behaviorFor('arrow-mark-up')!;
-    expect(b.hitTest!(ctxFor('arrow-mark-up', [{ x: 100, y: 100 }]), { x: 100, y: 115 }, 6)).toBe(true);
-    expect(b.hitTest!(ctxFor('arrow-mark-up', [{ x: 100, y: 100 }]), { x: 100, y: 60 }, 6)).toBe(false);
+    expect(b.hitTest!(ctxFor('arrow-mark-up', [{ x: 100, y: 100 }]), { x: 100, y: 115 }, 6)).toBe(
+      true,
+    );
+    expect(b.hitTest!(ctxFor('arrow-mark-up', [{ x: 100, y: 100 }]), { x: 100, y: 60 }, 6)).toBe(
+      false,
+    );
     expect(styleFor('arrow-mark-down').color).toBe('#CC2F3C');
   });
 
   it('every Geometric-shapes tool has a behaviour', () => {
     const kinds: DrawingKind[] = [
-      'brush', 'highlighter', 'arrow', 'arrow-mark-up', 'arrow-mark-down', 'arrow-mark-left', 'arrow-mark-right',
-      'rectangle', 'rotated-rectangle', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve',
-      'double-curve', 'arc-curve',
+      'brush',
+      'highlighter',
+      'arrow',
+      'arrow-mark-up',
+      'arrow-mark-down',
+      'arrow-mark-left',
+      'arrow-mark-right',
+      'rectangle',
+      'rotated-rectangle',
+      'path',
+      'circle',
+      'ellipse',
+      'polyline',
+      'triangle',
+      'arc',
+      'curve',
+      'double-curve',
+      'arc-curve',
     ];
     for (const k of kinds) expect(behaviorFor(k), k).toBeDefined();
   });

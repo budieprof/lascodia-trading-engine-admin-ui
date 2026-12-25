@@ -105,39 +105,39 @@ import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
                 </div>
                 <div class="hero-meta">
                   @if (canSeeInfra()) {
-                  <span class="meta-pair">
-                    <span class="meta-label">Workers</span>
-                    <span class="meta-value">{{ workerSnapshots().length }}</span>
-                  </span>
-                  <span class="meta-pair">
-                    <span class="meta-label">Healthy %</span>
-                    <!-- Uncoloured "—" until workers report: a failed read is unknown, not 0%. -->
-                    <span
-                      class="meta-value"
-                      [class.good]="workerSnapshots().length > 0 && healthyPct() >= 95"
-                      [class.warn]="
-                        workerSnapshots().length > 0 && healthyPct() < 95 && healthyPct() >= 80
-                      "
-                      [class.bad]="workerSnapshots().length > 0 && healthyPct() < 80"
-                      [title]="
-                        workersResource.error() && workerSnapshots().length === 0
-                          ? 'Worker snapshots could not be loaded'
-                          : 'Healthy workers / all workers. Idle workers (no completed cycle yet) count as not healthy.'
-                      "
-                    >
-                      {{ workerSnapshots().length > 0 ? healthyPct().toFixed(0) + '%' : '—' }}
+                    <span class="meta-pair">
+                      <span class="meta-label">Workers</span>
+                      <span class="meta-value">{{ workerSnapshots().length }}</span>
                     </span>
-                  </span>
-                  <span class="meta-pair">
-                    <span class="meta-label">Unresolved DLQ</span>
-                    <span
-                      class="meta-value"
-                      [class.bad]="dlqTotal() !== null && dlqTotal()! > 0"
-                      [class.good]="dlqTotal() === 0"
-                    >
-                      {{ dlqTotal() ?? '—' }}
+                    <span class="meta-pair">
+                      <span class="meta-label">Healthy %</span>
+                      <!-- Uncoloured "—" until workers report: a failed read is unknown, not 0%. -->
+                      <span
+                        class="meta-value"
+                        [class.good]="workerSnapshots().length > 0 && healthyPct() >= 95"
+                        [class.warn]="
+                          workerSnapshots().length > 0 && healthyPct() < 95 && healthyPct() >= 80
+                        "
+                        [class.bad]="workerSnapshots().length > 0 && healthyPct() < 80"
+                        [title]="
+                          workersResource.error() && workerSnapshots().length === 0
+                            ? 'Worker snapshots could not be loaded'
+                            : 'Healthy workers / all workers. Idle workers (no completed cycle yet) count as not healthy.'
+                        "
+                      >
+                        {{ workerSnapshots().length > 0 ? healthyPct().toFixed(0) + '%' : '—' }}
+                      </span>
                     </span>
-                  </span>
+                    <span class="meta-pair">
+                      <span class="meta-label">Unresolved DLQ</span>
+                      <span
+                        class="meta-value"
+                        [class.bad]="dlqTotal() !== null && dlqTotal()! > 0"
+                        [class.good]="dlqTotal() === 0"
+                      >
+                        {{ dlqTotal() ?? '—' }}
+                      </span>
+                    </span>
                   }
                 </div>
               </div>
@@ -159,38 +159,40 @@ import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
                   [caption]="s.pendingOrders > 0 ? 'Waiting to be filled or cancelled' : null"
                 />
                 @if (canSeeInfra()) {
-                <app-metric-card
-                  label="Healthy workers"
-                  [value]="workerCounts().Healthy"
-                  format="number"
-                  dotColor="var(--profit)"
-                  [caption]="'of ' + workerSnapshots().length + ' workers'"
-                />
-                <app-metric-card
-                  label="Degraded workers"
-                  [value]="workerCounts().Degraded"
-                  format="number"
-                  [dotColor]="workerCounts().Degraded > 0 ? 'var(--warning)' : ''"
-                />
-                <app-metric-card
-                  label="Failed workers"
-                  [value]="workerCounts().Failed"
-                  format="number"
-                  [dotColor]="workerCounts().Failed > 0 ? 'var(--loss)' : ''"
-                />
-                <app-metric-card
-                  label="Idle workers"
-                  [value]="workerCounts().Idle"
-                  format="number"
-                  [caption]="workerCounts().Idle > 0 ? 'Running, no completed cycle yet' : null"
-                />
-                <app-metric-card
-                  label="DLQ unresolved"
-                  [value]="dlqTotal()"
-                  format="number"
-                  [dotColor]="(dlqTotal() ?? 0) > 0 ? 'var(--loss)' : ''"
-                  [caption]="(dlqTotal() ?? 0) > 0 ? 'Events never delivered to a consumer' : null"
-                />
+                  <app-metric-card
+                    label="Healthy workers"
+                    [value]="workerCounts().Healthy"
+                    format="number"
+                    dotColor="var(--profit)"
+                    [caption]="'of ' + workerSnapshots().length + ' workers'"
+                  />
+                  <app-metric-card
+                    label="Degraded workers"
+                    [value]="workerCounts().Degraded"
+                    format="number"
+                    [dotColor]="workerCounts().Degraded > 0 ? 'var(--warning)' : ''"
+                  />
+                  <app-metric-card
+                    label="Failed workers"
+                    [value]="workerCounts().Failed"
+                    format="number"
+                    [dotColor]="workerCounts().Failed > 0 ? 'var(--loss)' : ''"
+                  />
+                  <app-metric-card
+                    label="Idle workers"
+                    [value]="workerCounts().Idle"
+                    format="number"
+                    [caption]="workerCounts().Idle > 0 ? 'Running, no completed cycle yet' : null"
+                  />
+                  <app-metric-card
+                    label="DLQ unresolved"
+                    [value]="dlqTotal()"
+                    format="number"
+                    [dotColor]="(dlqTotal() ?? 0) > 0 ? 'var(--loss)' : ''"
+                    [caption]="
+                      (dlqTotal() ?? 0) > 0 ? 'Events never delivered to a consumer' : null
+                    "
+                  />
                 }
               </div>
 
@@ -277,101 +279,101 @@ import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
               <!-- Fleet + dead letters side by side. The fleet is a proportional bar, not a donut:
                    at 94 of 98 healthy a donut is one green ring (the donut is on Infrastructure). -->
               @if (canSeeInfra()) {
-              <div class="hp-charts">
-                <section class="hp-board">
-                  <header class="hp-board-head">
-                    <h3>Worker fleet</h3>
-                    <span class="muted">{{ workerSnapshots().length }} background workers</span>
-                  </header>
-                  @if (workerSnapshots().length === 0) {
-                    <p class="hp-board-empty">
-                      <strong>No worker snapshots yet</strong>
-                      {{
-                        workersResource.error()
-                          ? 'The /health/workers read failed; retrying every 15 s.'
-                          : 'Waiting for the first read.'
-                      }}
-                    </p>
-                  } @else {
-                    <div class="hp-board-body">
-                      <div class="fleet-bar" role="img" [attr.aria-label]="fleetAria()">
-                        @for (seg of fleetSegments(); track seg.key) {
-                          @if (seg.count > 0) {
-                            <span
-                              [class]="'seg-' + seg.key"
-                              [style.width.%]="seg.pct"
-                              [title]="seg.label + ': ' + seg.count"
-                            ></span>
-                          }
-                        }
-                      </div>
-                      <ul class="fleet-legend">
-                        @for (seg of fleetSegments(); track seg.key) {
-                          <li [class.zero]="seg.count === 0">
-                            <span class="sw" [class]="'sw seg-' + seg.key"></span>
-                            <span class="lbl">{{ seg.label }}</span>
-                            <span class="n">{{ seg.count }}</span>
-                            <span class="pct">{{ seg.pct.toFixed(0) }}%</span>
-                          </li>
-                        }
-                      </ul>
-                      <p class="fleet-note">
-                        Idle = running but no completed cycle yet; it lowers Healthy % without
-                        anything being wrong.
-                      </p>
-                    </div>
-                  }
-                </section>
-
-                <!-- A donut with one or two slices says nothing a number can't;
-                     below three event types the breakdown renders as a list. -->
-                @if (dlqEventTypeRows().length >= 3) {
-                  <app-chart-card
-                    title="Unresolved DLQ by event type"
-                    subtitle="Event types in the last 25 unresolved rows"
-                    [options]="dlqEventTypeOptions()"
-                    height="240px"
-                  />
-                } @else {
+                <div class="hp-charts">
                   <section class="hp-board">
                     <header class="hp-board-head">
-                      <h3>Unresolved DLQ by event type</h3>
-                      <span class="muted">Event types in the last 25 unresolved rows</span>
-                      <a routerLink="/dead-letter" class="head-link">Dead-letter queue →</a>
+                      <h3>Worker fleet</h3>
+                      <span class="muted">{{ workerSnapshots().length }} background workers</span>
                     </header>
-                    @if (dlqError() && dlqTotal() === null) {
-                      <p class="hp-board-empty" role="alert">
-                        <strong>The dead-letter queue could not be read.</strong>
-                        {{ dlqError() }} Retrying every 15 s.
-                      </p>
-                    } @else if (dlqEventTypeRows().length === 0) {
-                      <p class="hp-board-empty good">
-                        <strong>No unresolved dead-letter events.</strong>
-                        Every integration event has reached its consumers.
+                    @if (workerSnapshots().length === 0) {
+                      <p class="hp-board-empty">
+                        <strong>No worker snapshots yet</strong>
+                        {{
+                          workersResource.error()
+                            ? 'The /health/workers read failed; retrying every 15 s.'
+                            : 'Waiting for the first read.'
+                        }}
                       </p>
                     } @else {
                       <div class="hp-board-body">
-                        <ul class="hp-type-list">
-                          @for (row of dlqEventTypeRows(); track row.name) {
-                            <li>
-                              <span [title]="row.name">
-                                <span class="ev-name">{{ row.label }}</span>
-                                <span class="ev-raw">{{ row.name }}</span>
-                              </span>
-                              <span class="type-bar">
-                                <span class="type-fill" [style.width.%]="row.share"></span>
-                              </span>
-                              <span class="type-count">
-                                {{ row.value }} · {{ row.share.toFixed(0) }}%
-                              </span>
+                        <div class="fleet-bar" role="img" [attr.aria-label]="fleetAria()">
+                          @for (seg of fleetSegments(); track seg.key) {
+                            @if (seg.count > 0) {
+                              <span
+                                [class]="'seg-' + seg.key"
+                                [style.width.%]="seg.pct"
+                                [title]="seg.label + ': ' + seg.count"
+                              ></span>
+                            }
+                          }
+                        </div>
+                        <ul class="fleet-legend">
+                          @for (seg of fleetSegments(); track seg.key) {
+                            <li [class.zero]="seg.count === 0">
+                              <span class="sw" [class]="'sw seg-' + seg.key"></span>
+                              <span class="lbl">{{ seg.label }}</span>
+                              <span class="n">{{ seg.count }}</span>
+                              <span class="pct">{{ seg.pct.toFixed(0) }}%</span>
                             </li>
                           }
                         </ul>
+                        <p class="fleet-note">
+                          Idle = running but no completed cycle yet; it lowers Healthy % without
+                          anything being wrong.
+                        </p>
                       </div>
                     }
                   </section>
-                }
-              </div>
+
+                  <!-- A donut with one or two slices says nothing a number can't;
+                     below three event types the breakdown renders as a list. -->
+                  @if (dlqEventTypeRows().length >= 3) {
+                    <app-chart-card
+                      title="Unresolved DLQ by event type"
+                      subtitle="Event types in the last 25 unresolved rows"
+                      [options]="dlqEventTypeOptions()"
+                      height="240px"
+                    />
+                  } @else {
+                    <section class="hp-board">
+                      <header class="hp-board-head">
+                        <h3>Unresolved DLQ by event type</h3>
+                        <span class="muted">Event types in the last 25 unresolved rows</span>
+                        <a routerLink="/dead-letter" class="head-link">Dead-letter queue →</a>
+                      </header>
+                      @if (dlqError() && dlqTotal() === null) {
+                        <p class="hp-board-empty" role="alert">
+                          <strong>The dead-letter queue could not be read.</strong>
+                          {{ dlqError() }} Retrying every 15 s.
+                        </p>
+                      } @else if (dlqEventTypeRows().length === 0) {
+                        <p class="hp-board-empty good">
+                          <strong>No unresolved dead-letter events.</strong>
+                          Every integration event has reached its consumers.
+                        </p>
+                      } @else {
+                        <div class="hp-board-body">
+                          <ul class="hp-type-list">
+                            @for (row of dlqEventTypeRows(); track row.name) {
+                              <li>
+                                <span [title]="row.name">
+                                  <span class="ev-name">{{ row.label }}</span>
+                                  <span class="ev-raw">{{ row.name }}</span>
+                                </span>
+                                <span class="type-bar">
+                                  <span class="type-fill" [style.width.%]="row.share"></span>
+                                </span>
+                                <span class="type-count">
+                                  {{ row.value }} · {{ row.share.toFixed(0) }}%
+                                </span>
+                              </li>
+                            }
+                          </ul>
+                        </div>
+                      }
+                    </section>
+                  }
+                </div>
               }
 
               <!-- Quick actions / drill-down links -->
@@ -382,18 +384,18 @@ import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
                   <span class="hp-action-desc"> Combined status + worker + DLQ panel </span>
                 </a>
                 @if (canSeeInfra()) {
-                <a routerLink="/worker-health" class="hp-action">
-                  <span class="hp-action-label">Worker Health</span>
-                  <span class="hp-action-desc">
-                    {{ workerSnapshots().length }} workers · cycle duration · error rate
-                  </span>
-                </a>
-                <a routerLink="/dead-letter" class="hp-action">
-                  <span class="hp-action-label">Dead-letter queue</span>
-                  <span class="hp-action-desc">
-                    {{ dlqTotal() ?? '—' }} unresolved · retry posture
-                  </span>
-                </a>
+                  <a routerLink="/worker-health" class="hp-action">
+                    <span class="hp-action-label">Worker Health</span>
+                    <span class="hp-action-desc">
+                      {{ workerSnapshots().length }} workers · cycle duration · error rate
+                    </span>
+                  </a>
+                  <a routerLink="/dead-letter" class="hp-action">
+                    <span class="hp-action-label">Dead-letter queue</span>
+                    <span class="hp-action-desc">
+                      {{ dlqTotal() ?? '—' }} unresolved · retry posture
+                    </span>
+                  </a>
                 }
                 <a routerLink="/audit-trail" class="hp-action">
                   <span class="hp-action-label">Audit trail</span>
@@ -769,9 +771,15 @@ export class HealthPageComponent {
     () =>
       // No catchError: a refusal or an outage reaches `.error()` and the page says the engine could
       // not be read (with the engine's words), instead of a bare "not responding".
-      this.healthService.getStatus().pipe(
-        map((r) => assertEnvelopeOk(r, 'The engine refused the status read.').data as EngineStatusDto | null),
-      ),
+      this.healthService
+        .getStatus()
+        .pipe(
+          map(
+            (r) =>
+              assertEnvelopeOk(r, 'The engine refused the status read.')
+                .data as EngineStatusDto | null,
+          ),
+        ),
     { intervalMs: 15_000 },
   );
 
@@ -792,13 +800,16 @@ export class HealthPageComponent {
   private readonly dlqResource = createPolledResource(
     () =>
       this.deadLetterSvc
-        .list({
-          currentPage: 1,
-          itemCountPerPage: 25,
-          filter: { isResolved: false },
-          sortBy: 'deadLetteredAt',
-          sortDirection: 'desc',
-        }, { silent: true })
+        .list(
+          {
+            currentPage: 1,
+            itemCountPerPage: 25,
+            filter: { isResolved: false },
+            sortBy: 'deadLetteredAt',
+            sortDirection: 'desc',
+          },
+          { silent: true },
+        )
         .pipe(
           map((r) => ({
             rows: r.data?.data ?? [],
@@ -811,7 +822,9 @@ export class HealthPageComponent {
   readonly status = computed(() => this.resource.value());
   /** Why the status read failed (the engine's words); null while it succeeds. */
   readonly statusError = computed(() =>
-    this.resource.error() ? loadErrorMessage(this.resource.error(), 'The status read failed.') : null,
+    this.resource.error()
+      ? loadErrorMessage(this.resource.error(), 'The status read failed.')
+      : null,
   );
   /** Why the dead-letter read failed; null while it succeeds (never shown as "queue clean"). */
   readonly dlqError = computed(() =>

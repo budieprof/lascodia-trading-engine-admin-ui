@@ -275,8 +275,9 @@ import type {
               <p class="notice notice--warn" role="note" data-testid="pi-app-live">
                 <span
                   ><strong>Live account #{{ a.tradingAccountId }}:</strong> this application changes
-                  (or changed) the account’s allocation multipliers; it is not in effect now
-                  ({{ a.status }}). It never places or closes an order.</span
+                  (or changed) the account’s allocation multipliers; it is not in effect now ({{
+                    a.status
+                  }}). It never places or closes an order.</span
                 >
               </p>
             }
@@ -311,11 +312,14 @@ import type {
               [flush]="changes().length > 0"
             >
               @if (changes().length) {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Member multipliers table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Member multipliers table"
+                >
                   <table class="rk-table" data-testid="pi-app-members">
-                    <caption class="sr-only">
-                      Each member's lot multiplier from → target
-                    </caption>
+                    <caption class="sr-only"> Each member's lot multiplier from → target </caption>
                     <thead>
                       <tr>
                         <th scope="col">Member</th>
@@ -342,7 +346,9 @@ import type {
                           <td class="num" [class.bad]="c.outOfRange">
                             {{ mult(c.to) }}
                             @if (c.outOfRange) {
-                              <span class="flag">outside [0, 1]: an engine invariant is broken</span>
+                              <span class="flag"
+                                >outside [0, 1]: an engine invariant is broken</span
+                              >
                             }
                           </td>
                           <td>
@@ -350,7 +356,13 @@ import type {
                               <span
                                 class="scale"
                                 role="img"
-                                [attr.aria-label]="'from ' + mult(c.from) + ' to ' + mult(c.to) + ' on a scale of 0 to 1'"
+                                [attr.aria-label]="
+                                  'from ' +
+                                  mult(c.from) +
+                                  ' to ' +
+                                  mult(c.to) +
+                                  ' on a scale of 0 to 1'
+                                "
                               >
                                 @if (f && t) {
                                   <span
@@ -363,7 +375,11 @@ import type {
                                   <span class="dot from" [style.left.%]="f.width"></span>
                                 }
                                 @if (t) {
-                                  <span class="dot to" [class.bad]="t.outOfRange" [style.left.%]="t.width"></span>
+                                  <span
+                                    class="dot to"
+                                    [class.bad]="t.outOfRange"
+                                    [style.left.%]="t.width"
+                                  ></span>
                                 }
                                 <span class="one" aria-hidden="true"></span>
                               </span>
@@ -371,7 +387,13 @@ import type {
                           </td>
                           <td>
                             <rk-chip
-                              [tone]="c.direction === 'raise' ? 'warn' : c.direction === 'reduce' ? 'info' : 'neutral'"
+                              [tone]="
+                                c.direction === 'raise'
+                                  ? 'warn'
+                                  : c.direction === 'reduce'
+                                    ? 'info'
+                                    : 'neutral'
+                              "
                               [label]="c.direction"
                               size="sm"
                             />
@@ -404,7 +426,12 @@ import type {
                 [flush]="eligibility().rules.length > 0"
               >
                 @if (eligibility().rules.length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Eligibility table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Eligibility table"
+                  >
                     <table class="rk-table" data-testid="pi-app-eligibility">
                       <caption class="sr-only">Eligibility rules</caption>
                       <thead>
@@ -456,7 +483,12 @@ import type {
                         Defined response (FR-P22): {{ rv.response }}
                       </p>
                     }
-                    <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Rechecks table">
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      aria-label="Rechecks table"
+                    >
                       <table class="rk-table">
                         <caption class="sr-only">Rechecks at apply time, in order</caption>
                         <thead>
@@ -473,7 +505,9 @@ import type {
                               <td class="small muted">
                                 {{ i.detail || '—' }}
                                 @if (!i.passed && i.failureKind !== 'None') {
-                                  <div>failure kind <code>{{ i.failureKind }}</code></div>
+                                  <div
+                                    >failure kind <code>{{ i.failureKind }}</code></div
+                                  >
                                 }
                               </td>
                               <td><rk-chip [state]="passed(i.passed)" size="sm" /></td>
@@ -502,9 +536,13 @@ import type {
                 <rk-fact-grid [facts]="reconFacts()" [columns]="3" />
                 @if (recon().nested.length) {
                   <details>
-                    <summary class="small">Raw engine record ({{ recon().nested.length }} nested parts)</summary>
+                    <summary class="small"
+                      >Raw engine record ({{ recon().nested.length }} nested parts)</summary
+                    >
                     @for (n of recon().nested; track n.key) {
-                      <p class="small"><code>{{ n.key }}</code></p>
+                      <p class="small"
+                        ><code>{{ n.key }}</code></p
+                      >
                       <pre class="raw">{{ n.json }}</pre>
                     }
                   </details>
@@ -569,26 +607,37 @@ import type {
             <rk-section title="Related records" [level]="3">
               <ul class="rail-list" data-testid="pi-app-related">
                 <li>
-                  <a [routerLink]="allocation(a.tradingAccountId)">Account #{{ a.tradingAccountId }} allocation</a>
+                  <a [routerLink]="allocation(a.tradingAccountId)"
+                    >Account #{{ a.tradingAccountId }} allocation</a
+                  >
                 </li>
                 @if (a.decisionId) {
-                  <li><a [routerLink]="decision(a.decisionId)">Decision #{{ a.decisionId }}</a></li>
+                  <li
+                    ><a [routerLink]="decision(a.decisionId)">Decision #{{ a.decisionId }}</a></li
+                  >
                 }
                 @if (a.revertsApplicationId) {
                   <li>
                     Reverts
-                    <a [routerLink]="appRoute(a.revertsApplicationId)">application #{{ a.revertsApplicationId }}</a>
+                    <a [routerLink]="appRoute(a.revertsApplicationId)"
+                      >application #{{ a.revertsApplicationId }}</a
+                    >
                   </li>
                 }
                 @if (a.revertedByApplicationId) {
                   <li>
                     Reverted by
-                    <a [routerLink]="appRoute(a.revertedByApplicationId)">application #{{ a.revertedByApplicationId }}</a>
+                    <a [routerLink]="appRoute(a.revertedByApplicationId)"
+                      >application #{{ a.revertedByApplicationId }}</a
+                    >
                   </li>
                 }
                 @for (c of changes(); track c.strategyId) {
                   @if (strategy(c.strategyId); as link) {
-                    <li><a [routerLink]="link">Strategy #{{ c.strategyId }}</a> <span class="muted">{{ c.memberKey }}</span></li>
+                    <li
+                      ><a [routerLink]="link">Strategy #{{ c.strategyId }}</a>
+                      <span class="muted">{{ c.memberKey }}</span></li
+                    >
                   }
                 }
                 <li>
@@ -614,7 +663,12 @@ import type {
                 <rk-chip
                   kind="fact"
                   key="allocation"
-                  [label]="'v' + a.fromStateVersion + ' → ' + (a.toStateVersion === null ? 'not applied' : 'v' + a.toStateVersion)"
+                  [label]="
+                    'v' +
+                    a.fromStateVersion +
+                    ' → ' +
+                    (a.toStateVersion === null ? 'not applied' : 'v' + a.toStateVersion)
+                  "
                 />
               </div>
             </rk-section>
@@ -662,7 +716,8 @@ export class PiApplicationPageComponent implements OnInit {
   readonly appRoute = (id: number) => piRoute.application(id) ?? [];
   readonly decision = (id: number) => piRoute.decision(id) ?? [];
   readonly allocation = (id: number) => piAccountRoute(id, 'allocation') ?? [];
-  readonly met = (v: boolean): RkState => (v ? { tone: 'ok', label: 'Met' } : { tone: 'warn', label: 'Not met' });
+  readonly met = (v: boolean): RkState =>
+    v ? { tone: 'ok', label: 'Met' } : { tone: 'warn', label: 'Not met' };
   readonly passed = (v: boolean): RkState =>
     v ? { tone: 'ok', label: 'Passed' } : { tone: 'bad', label: 'Failed' };
   readonly readAt = signal<string | null | undefined>(undefined);
@@ -685,7 +740,11 @@ export class PiApplicationPageComponent implements OnInit {
   readonly rechecks = computed(() => recheckView(this.app()?.rechecks));
   readonly recon = computed(() => docFacts(this.app()?.reconciliation));
   readonly reconFacts = computed<RkFact[]>(() =>
-    this.recon().facts.map((f) => ({ label: f.label, value: f.value, testId: 'pi-app-rec-' + f.key })),
+    this.recon().facts.map((f) => ({
+      label: f.label,
+      value: f.value,
+      testId: 'pi-app-rec-' + f.key,
+    })),
   );
 
   readonly title = computed(() => {
@@ -704,8 +763,17 @@ export class PiApplicationPageComponent implements OnInit {
     const a = this.app();
     const t: RkCrumb[] = [{ label: 'Applications', route: '/portfolio-intelligence/applications' }];
     if (a) {
-      t.push({ kind: 'Account', label: `#${a.tradingAccountId}`, route: piAccountRoute(a.tradingAccountId, 'allocation') ?? undefined });
-      if (a.decisionId) t.push({ kind: 'Decision', label: `#${a.decisionId}`, route: piRoute.decision(a.decisionId) ?? undefined });
+      t.push({
+        kind: 'Account',
+        label: `#${a.tradingAccountId}`,
+        route: piAccountRoute(a.tradingAccountId, 'allocation') ?? undefined,
+      });
+      if (a.decisionId)
+        t.push({
+          kind: 'Decision',
+          label: `#${a.decisionId}`,
+          route: piRoute.decision(a.decisionId) ?? undefined,
+        });
     }
     t.push({ kind: 'Application', label: `#${this.raw}` });
     return t;
@@ -736,8 +804,16 @@ export class PiApplicationPageComponent implements OnInit {
       },
       { label: 'Trigger', value: a.trigger },
       { label: 'Proposed', value: utc(a.proposedAtUtc) },
-      { label: 'Expires', value: utc(a.expiresAtUtc), aside: a.status === 'Proposed' ? 'if not applied by then' : undefined },
-      { label: 'Applied', value: a.appliedAtUtc ? utc(a.appliedAtUtc) : null, empty: 'not applied' },
+      {
+        label: 'Expires',
+        value: utc(a.expiresAtUtc),
+        aside: a.status === 'Proposed' ? 'if not applied by then' : undefined,
+      },
+      {
+        label: 'Applied',
+        value: a.appliedAtUtc ? utc(a.appliedAtUtc) : null,
+        empty: 'not applied',
+      },
       {
         label: 'Revoked',
         value: a.revokedAtUtc ? utc(a.revokedAtUtc) : null,
@@ -761,13 +837,18 @@ export class PiApplicationPageComponent implements OnInit {
         label: 'Members changed',
         value: ch.filter((c) => c.direction === 'reduce' || c.direction === 'raise').length,
         unit: `of ${ch.length}`,
-        caption: ch.some((c) => c.outOfRange) ? 'a target is outside [0, 1]' : 'multipliers from → target',
+        caption: ch.some((c) => c.outOfRange)
+          ? 'a target is outside [0, 1]'
+          : 'multipliers from → target',
         tone: ch.some((c) => c.outOfRange) ? 'bad' : undefined,
       },
       {
         label: 'Claim after',
         value: a.claimAfter.toFixed(4),
-        unit: cap === null ? (a.claimUnit ?? 'claim') : 'of ' + cap.toFixed(4) + (a.claimUnit ? ' ' + a.claimUnit : ''),
+        unit:
+          cap === null
+            ? (a.claimUnit ?? 'claim')
+            : 'of ' + cap.toFixed(4) + (a.claimUnit ? ' ' + a.claimUnit : ''),
         caption: cap === null ? 'capacity not recorded' : claimOfCapacity(a.claimAfter, cap),
       },
       {
@@ -790,14 +871,22 @@ export class PiApplicationPageComponent implements OnInit {
     if (!a) return [];
     const h: string[] = [];
     if (a.status === 'Applied')
-      h.push('This change sizes the live account’s next entries now; revoking it queues its revert through the allocation service.');
+      h.push(
+        'This change sizes the live account’s next entries now; revoking it queues its revert through the allocation service.',
+      );
     else if (a.status === 'Proposed')
-      h.push(`Not applied yet: every recheck is read again at apply time, and it expires at ${utc(a.expiresAtUtc)}.`);
+      h.push(
+        `Not applied yet: every recheck is read again at apply time, and it expires at ${utc(a.expiresAtUtc)}.`,
+      );
     else if (a.status === 'Refused') h.push('Refused: nothing was changed on the account.');
     else h.push(`${a.status}: not in effect on the account now.`);
     if (this.changes().some((c) => c.outOfRange))
-      h.push('A target multiplier is outside [0, 1]: an engine invariant is broken — it is shown as sent, never clamped.');
-    h.push('Open positions keep their exits and stops: a governed change never places or closes an order.');
+      h.push(
+        'A target multiplier is outside [0, 1]: an engine invariant is broken — it is shown as sent, never clamped.',
+      );
+    h.push(
+      'Open positions keep their exits and stops: a governed change never places or closes an order.',
+    );
     return h.slice(0, 3);
   });
   readonly revocable = computed(() =>

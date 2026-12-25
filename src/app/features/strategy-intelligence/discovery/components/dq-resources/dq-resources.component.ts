@@ -21,11 +21,16 @@ import {
   template: `
     <dl class="res" [attr.aria-label]="label() + ': ' + sentence()" [attr.data-testid]="testId()">
       @for (c of cells(); track c.key) {
-        <div class="cell" [attr.data-testid]="testId() ? testId() + '-' + c.key : null" [attr.title]="c.hint">
+        <div
+          class="cell"
+          [attr.data-testid]="testId() ? testId() + '-' + c.key : null"
+          [attr.title]="c.hint"
+        >
           <dt>{{ c.label }}</dt>
           <dd>
-            <span class="fig">{{ c.figure }}</span
-            ><span class="unit">{{ c.unit ? ' ' + c.unit : '' }}</span>
+            <span class="fig">{{ c.figure }}</span><span class="unit">{{
+              c.unit ? ' ' + c.unit : ''
+            }}</span>
           </dd>
         </div>
       }

@@ -152,13 +152,17 @@ describe('PiStressRunPageComponent (the engine’s stress records)', () => {
     expect(t.q('pi-sr-again')!.getAttribute('href')).toContain('comparisonId=91');
   });
 
-  it('the currency falls back to the comparison\'s frozen start when the provenance is absent', async () => {
+  it("the currency falls back to the comparison's frozen start when the provenance is absent", async () => {
     const run = piStressRun();
     s = setupPi(PiStressRunPageComponent, { params: { id: String(run.id) } });
     s.http.expectOne(`${PI_URL}/stress-runs/${run.id}`).flush(ok({ ...run, provenance: [] }));
     await s.render();
     s.http.expectOne(`${PI_URL}/comparisons/91`).flush(
-      ok({ ...piComparison(), startStateDigest: 'abc123def4567890', startStateJson: '{"currency":"EUR"}' }),
+      ok({
+        ...piComparison(),
+        startStateDigest: 'abc123def4567890',
+        startStateJson: '{"currency":"EUR"}',
+      }),
     );
     await s.render();
     expect(s.q('pi-sr-matrix-ReducedCapacity')!.textContent).toContain('EUR');

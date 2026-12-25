@@ -300,8 +300,7 @@ interface GrantRow {
             </ol>
             @if (usage.value(); as u) {
               <p class="muted">
-                Plan <strong>{{ u.plan?.name ?? '—' }}</strong
-                >: {{ memberLimitText() }}.
+                Plan <strong>{{ u.plan?.name ?? '—' }}</strong>: {{ memberLimitText() }}.
               </p>
             }
           </div>

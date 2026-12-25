@@ -17,8 +17,14 @@ export const COMPUTER_LABEL_MAX = 128;
 type Tone = 'ok' | 'info' | 'warn' | 'bad';
 
 /** The OS of the browser, as a first guess for "which computer is it?" (null = cannot tell). */
-export function detectOs(nav: { userAgent?: string; platform?: string; userAgentData?: { platform?: string } } | null | undefined): ComputerOs | null {
-  const hint = `${nav?.userAgentData?.platform ?? ''} ${nav?.platform ?? ''} ${nav?.userAgent ?? ''}`.toLowerCase();
+export function detectOs(
+  nav:
+    | { userAgent?: string; platform?: string; userAgentData?: { platform?: string } }
+    | null
+    | undefined,
+): ComputerOs | null {
+  const hint =
+    `${nav?.userAgentData?.platform ?? ''} ${nav?.platform ?? ''} ${nav?.userAgent ?? ''}`.toLowerCase();
   if (/iphone|ipad|android/.test(hint)) return null;
   if (/mac/.test(hint)) return 'macos';
   if (/win/.test(hint)) return 'windows';
@@ -34,7 +40,11 @@ export function osLabel(os: ComputerOs): string {
  * The one line to paste, or null when the engine has no line for that OS. The engine's template
  * carries `{token}`; the install code never contains spaces or quotes, so it is put in as it is.
  */
-export function installCommand(setup: SupervisorSetup | null, os: ComputerOs, token: string): string | null {
+export function installCommand(
+  setup: SupervisorSetup | null,
+  os: ComputerOs,
+  token: string,
+): string | null {
   const template = os === 'macos' ? setup?.macCommandTemplate : setup?.windowsCommandTemplate;
   if (!template || !token) return null;
   return template.replace('{token}', token);
@@ -44,9 +54,14 @@ export function installCommand(setup: SupervisorSetup | null, os: ComputerOs, to
  * Whether the installer can work for this OS now: a bundle must be published. For a Mac either
  * architecture counts (the installer picks the right one), but a missing one is named.
  */
-export function osAvailability(setup: SupervisorSetup | null, os: ComputerOs): { available: boolean; note: string | null } {
+export function osAvailability(
+  setup: SupervisorSetup | null,
+  os: ComputerOs,
+): { available: boolean; note: string | null } {
   if (!setup) return { available: false, note: null };
-  const bundles = setup.platforms.filter((p) => (os === 'macos' ? p.platform.startsWith('macos-') : p.platform.startsWith('windows-')));
+  const bundles = setup.platforms.filter((p) =>
+    os === 'macos' ? p.platform.startsWith('macos-') : p.platform.startsWith('windows-'),
+  );
   const ready = bundles.filter((b) => b.available);
   if (ready.length === 0)
     return {
@@ -74,7 +89,10 @@ export function macInstallerAvailable(setup: SupervisorSetup | null, os: Compute
  */
 export function macInstallerFileName(setup: SupervisorSetup | null, token: string): string {
   const template = setup?.macInstallerFileNameTemplate || MAC_INSTALLER_FILE_NAME;
-  return (template.includes('{token}') ? template : MAC_INSTALLER_FILE_NAME).replace('{token}', token);
+  return (template.includes('{token}') ? template : MAC_INSTALLER_FILE_NAME).replace(
+    '{token}',
+    token,
+  );
 }
 
 /**
@@ -122,10 +140,17 @@ export function installerAvailable(setup: SupervisorSetup | null, os: ComputerOs
 }
 
 /** The name the installer is saved under; the installer reads the install code back from it. */
-export function installerFileName(setup: SupervisorSetup | null, os: ComputerOs, token: string): string {
+export function installerFileName(
+  setup: SupervisorSetup | null,
+  os: ComputerOs,
+  token: string,
+): string {
   if (os === 'macos') return macInstallerFileName(setup, token);
   const template = setup?.windowsInstallerFileNameTemplate || WINDOWS_INSTALLER_FILE_NAME;
-  return (template.includes('{token}') ? template : WINDOWS_INSTALLER_FILE_NAME).replace('{token}', token);
+  return (template.includes('{token}') ? template : WINDOWS_INSTALLER_FILE_NAME).replace(
+    '{token}',
+    token,
+  );
 }
 
 /** The steps for the downloaded installer on this OS. */
@@ -148,7 +173,8 @@ export function macInstallerErrorText(err: unknown): string {
   const status = (err as { status?: unknown } | null)?.status;
   if (status === 403)
     return 'You may not download the installer here: it needs the permission to connect accounts, and the demonstration organisation cannot connect computers.';
-  if (status === 404) return 'The installer has not been published yet. Use the install line below instead.';
+  if (status === 404)
+    return 'The installer has not been published yet. Use the install line below instead.';
   if (status === 429) return 'Too many downloads in a short time. Wait a minute and try again.';
   if (status === 0) return 'The engine could not be reached. Check your connection and try again.';
   return 'The installer could not be downloaded. Try again, or use the install line below.';
@@ -177,7 +203,10 @@ export const WHAT_IT_DOES: readonly string[] = [
 ];
 
 /** "in 23 h 40 min" / "in 12 min" / "expired". */
-export function expiresInText(expiresAtUtc: string | null | undefined, nowMs: number): { text: string; expired: boolean } {
+export function expiresInText(
+  expiresAtUtc: string | null | undefined,
+  nowMs: number,
+): { text: string; expired: boolean } {
   const at = expiresAtUtc ? Date.parse(expiresAtUtc) : NaN;
   if (!Number.isFinite(at)) return { text: '', expired: false };
   const ms = at - nowMs;
@@ -225,7 +254,11 @@ export function daemonHeadline(p: EnrollmentProgress | null): { text: string; to
 }
 
 /** One EA's line on a terminal, and whether to show the WebRequest instructions under it. */
-export function eaStatus(ea: DaemonEaProgress): { text: string; tone: Tone; showAllowList: boolean } {
+export function eaStatus(ea: DaemonEaProgress): {
+  text: string;
+  tone: Tone;
+  showAllowList: boolean;
+} {
   switch (ea.status) {
     case 'ok':
       return { text: 'EA running and connected.', tone: 'ok', showAllowList: false };
@@ -237,12 +270,16 @@ export function eaStatus(ea: DaemonEaProgress): { text: string; tone: Tone; show
       };
     case 'webrequest-suspected':
       return {
-        text: 'The EA is running but has not reached the engine yet — almost always because the address below is not in MetaTrader 5\'s allowed list.',
+        text: "The EA is running but has not reached the engine yet — almost always because the address below is not in MetaTrader 5's allowed list.",
         tone: 'warn',
         showAllowList: true,
       };
     case 'start-failed':
-      return { text: 'The EA could not start on its chart. Open the terminal and look at the Experts tab for the reason.', tone: 'bad', showAllowList: false };
+      return {
+        text: 'The EA could not start on its chart. Open the terminal and look at the Experts tab for the reason.',
+        tone: 'bad',
+        showAllowList: false,
+      };
     case 'algo-trading-off':
       return {
         text: 'Algo Trading is switched off in this terminal. Click the "Algo Trading" button in its toolbar so it turns green.',
@@ -265,7 +302,8 @@ export function eaStatus(ea: DaemonEaProgress): { text: string; tone: Tone; show
 /** "Running" / "Not running" / "" for one install's process. */
 export function installRunningText(i: DaemonInstallProgress): string {
   if (i.running === true) return 'Running';
-  if (i.running === false) return i.desiredState === 'Stopped' ? 'Stopped (kept off)' : 'Not running';
+  if (i.running === false)
+    return i.desiredState === 'Stopped' ? 'Stopped (kept off)' : 'Not running';
   return '';
 }
 
@@ -285,12 +323,16 @@ export function installNeedsAction(i: DaemonInstallProgress): boolean {
 /** Everything is set up: connected, at least one terminal, every terminal with a working EA. */
 export function isAllDone(p: EnrollmentProgress | null): boolean {
   const installs = p?.daemon?.installs ?? [];
-  return p?.stage === 'reporting' && installs.length > 0 && installs.every((i) => !installNeedsAction(i));
+  return (
+    p?.stage === 'reporting' && installs.length > 0 && installs.every((i) => !installNeedsAction(i))
+  );
 }
 
 /** Is any EA on the computer blocked (or likely blocked) by the WebRequest list? */
 export function anyAllowListProblem(p: EnrollmentProgress | null): boolean {
-  return (p?.daemon?.installs ?? []).some((i) => i.eaInstances.some((e) => eaStatus(e).showAllowList));
+  return (p?.daemon?.installs ?? []).some((i) =>
+    i.eaInstances.some((e) => eaStatus(e).showAllowList),
+  );
 }
 
 /** When to read the progress again (ms), or null to stop. */
@@ -298,7 +340,8 @@ export function nextDaemonPollMs(p: EnrollmentProgress | null, waitedMs: number)
   if (!p) return 3_000;
   if (isDaemonSettled(p.stage)) return null;
   if (isAllDone(p)) return 15_000;
-  if (p.stage === 'waiting' || p.stage === 'refused') return waitedMs < 10 * 60_000 ? 3_000 : 10_000;
+  if (p.stage === 'waiting' || p.stage === 'refused')
+    return waitedMs < 10 * 60_000 ? 3_000 : 10_000;
   if (p.stage === 'offline') return 10_000;
   return 4_000;
 }

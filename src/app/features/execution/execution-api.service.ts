@@ -63,15 +63,21 @@ export class ExecutionApiService {
   }
 
   algoOrder(id: number): Observable<AlgoOrderDetail> {
-    return settled(this.api.get<ResponseData<AlgoOrderDetail>>(`/execution/algo-orders/${id}`, SILENT));
+    return settled(
+      this.api.get<ResponseData<AlgoOrderDetail>>(`/execution/algo-orders/${id}`, SILENT),
+    );
   }
 
   cancel(id: number): Observable<boolean> {
-    return settled(this.api.post<ResponseData<boolean>>(`/execution/algo-orders/${id}/cancel`, {}, SILENT));
+    return settled(
+      this.api.post<ResponseData<boolean>>(`/execution/algo-orders/${id}/cancel`, {}, SILENT),
+    );
   }
 
   settings(): Observable<ExecutionSettings> {
-    return settled(this.api.get<ResponseData<ExecutionSettings>>('/execution/algo/settings', SILENT));
+    return settled(
+      this.api.get<ResponseData<ExecutionSettings>>('/execution/algo/settings', SILENT),
+    );
   }
 
   routerDecisions(nonDirectOnly: boolean, take = 100): Observable<RouterDecisionPage> {
@@ -92,23 +98,39 @@ export class ExecutionApiService {
       displayQuantity?: number | null;
     },
   ): Observable<ResponseData<boolean>> {
-    return this.api.put<ResponseData<boolean>>(`/execution/strategies/${strategyId}/algorithm`, body, SILENT);
+    return this.api.put<ResponseData<boolean>>(
+      `/execution/strategies/${strategyId}/algorithm`,
+      body,
+      SILENT,
+    );
   }
 
   groups(): Observable<AllocationGroup[]> {
-    return settled(this.api.get<ResponseData<AllocationGroup[]>>('/execution/allocation-groups', SILENT));
+    return settled(
+      this.api.get<ResponseData<AllocationGroup[]>>('/execution/allocation-groups', SILENT),
+    );
   }
 
   createGroup(body: SaveAllocationGroup): Observable<AllocationGroup> {
-    return settled(this.api.post<ResponseData<AllocationGroup>>('/execution/allocation-groups', body, SILENT));
+    return settled(
+      this.api.post<ResponseData<AllocationGroup>>('/execution/allocation-groups', body, SILENT),
+    );
   }
 
   updateGroup(id: number, body: SaveAllocationGroup): Observable<AllocationGroup> {
-    return settled(this.api.put<ResponseData<AllocationGroup>>(`/execution/allocation-groups/${id}`, body, SILENT));
+    return settled(
+      this.api.put<ResponseData<AllocationGroup>>(
+        `/execution/allocation-groups/${id}`,
+        body,
+        SILENT,
+      ),
+    );
   }
 
   deleteGroup(id: number): Observable<boolean> {
-    return settled(this.api.delete<ResponseData<boolean>>(`/execution/allocation-groups/${id}`, SILENT));
+    return settled(
+      this.api.delete<ResponseData<boolean>>(`/execution/allocation-groups/${id}`, SILENT),
+    );
   }
 
   preview(groupId: number | null, body: AllocationPreviewRequest): Observable<AllocationPreview> {

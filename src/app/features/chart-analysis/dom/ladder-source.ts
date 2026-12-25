@@ -49,14 +49,20 @@ function venueFacts(f: InstrumentFacts | null | undefined): InstrumentFacts | nu
 }
 
 /** A chip / position-tag number: MT5 as it always was (`0.1`); a venue quantity at its step's decimals (`0.015`). */
-export function ladderQuantityText(qty: number | null | undefined, f: InstrumentFacts | null | undefined): string {
+export function ladderQuantityText(
+  qty: number | null | undefined,
+  f: InstrumentFacts | null | undefined,
+): string {
   if (qty == null || !Number.isFinite(qty)) return '·';
   const v = venueFacts(f);
   return v ? qty.toFixed(v.quantityDecimals) : String(qty);
 }
 
 /** The same quantity with its unit, for a title: `0.10 lots` (MT5), `0.015 BTC`, `2 contracts`, `10 shares`. */
-export function ladderQuantityTitle(qty: number | null | undefined, f: InstrumentFacts | null | undefined): string {
+export function ladderQuantityTitle(
+  qty: number | null | undefined,
+  f: InstrumentFacts | null | undefined,
+): string {
   if (qty == null || !Number.isFinite(qty)) return '';
   const v = venueFacts(f);
   if (!v) return `${qty} lot${qty === 1 ? '' : 's'}`;

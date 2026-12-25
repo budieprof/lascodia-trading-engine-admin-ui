@@ -47,7 +47,12 @@ const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans
 export function anchorPt(p: Pick<P, 'pts' | 'options' | 'width' | 'height'>): Pt {
   const ax = p.options['ax'];
   const ay = p.options['ay'];
-  if (typeof ax === 'number' && typeof ay === 'number' && Number.isFinite(ax) && Number.isFinite(ay))
+  if (
+    typeof ax === 'number' &&
+    typeof ay === 'number' &&
+    Number.isFinite(ax) &&
+    Number.isFinite(ay)
+  )
     return { x: ax * p.width, y: ay * p.height };
   return p.pts[0];
 }
@@ -63,11 +68,22 @@ export function formatPrice(price: number, precision: number): string {
   return price.toFixed(p);
 }
 
-function measureLayout(p: P, text: string, pad: { x: number; y: number }, wrap: number | null, minWidth = 0): TextLayout {
+function measureLayout(
+  p: P,
+  text: string,
+  pad: { x: number; y: number },
+  wrap: number | null,
+  minWidth = 0,
+): TextLayout {
   const s = p.drawing.style;
   const font = fontOf(s);
   const m = measurerFor(p.ctx, font, s.fontSize);
-  return layoutText(m, text, s.fontSize, font, { padX: pad.x, padY: pad.y, wrapWidth: wrap, minWidth });
+  return layoutText(m, text, s.fontSize, font, {
+    padX: pad.x,
+    padY: pad.y,
+    wrapWidth: wrap,
+    minWidth,
+  });
 }
 
 export interface Shape {
@@ -85,17 +101,39 @@ export interface Shape {
 function plainBox(p: P, at: Pt): Shape {
   const o = p.options;
   const boxed = bool(o['background'], false) || bool(o['border'], false);
-  const layout = measureLayout(p, textOf(p.drawing), boxed ? { x: 8, y: 6 } : { x: 0, y: 0 }, wrapWidthOf(o));
+  const layout = measureLayout(
+    p,
+    textOf(p.drawing),
+    boxed ? { x: 8, y: 6 } : { x: 0, y: 0 },
+    wrapWidthOf(o),
+  );
   return { layout, box: { x: at.x, y: at.y, w: layout.width, h: layout.height } };
 }
 
 /** Bubble above-right of `tip`, tail from its bottom-left (comment / balloon / price label). */
-function bubbleAbove(p: P, text: string, tip: Pt, pad: { x: number; y: number }, gap: number): Shape {
+function bubbleAbove(
+  p: P,
+  text: string,
+  tip: Pt,
+  pad: { x: number; y: number },
+  gap: number,
+): Shape {
   const layout = measureLayout(p, text, pad, wrapWidthOf(p.options), 24);
-  return { layout, box: { x: tip.x - 6, y: tip.y - gap - layout.height, w: layout.width, h: layout.height }, tip };
+  return {
+    layout,
+    box: { x: tip.x - 6, y: tip.y - gap - layout.height, w: layout.width, h: layout.height },
+    tip,
+  };
 }
 
-function drawBox(p: P, s: Shape, bg: string | null, border: string | null, radius: number, textColor: string): void {
+function drawBox(
+  p: P,
+  s: Shape,
+  bg: string | null,
+  border: string | null,
+  radius: number,
+  textColor: string,
+): void {
   const { ctx } = p;
   ctx.save();
   ctx.setLineDash([]);
@@ -124,7 +162,8 @@ export function hitShape(s: Shape | null, at: Pt, tol: number): boolean {
     if (distToSegment(at, c, s.tip) <= tol + 4) return true;
   }
   for (const [a, b] of s.segments ?? []) if (distToSegment(at, a, b) <= tol) return true;
-  for (const c of s.circles ?? []) if (Math.hypot(at.x - c.c.x, at.y - c.c.y) <= c.r + tol) return true;
+  for (const c of s.circles ?? [])
+    if (Math.hypot(at.x - c.c.x, at.y - c.c.y) <= c.r + tol) return true;
   return false;
 }
 
@@ -162,7 +201,14 @@ const bubbleOptions = (bg: string, border: string): readonly ToolOption[] => [
 const TEXT = boxTool(
   {
     points: 1,
-    defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: TV_BLUE, textColor: TV_BLUE, bold: false, italic: false },
+    defaultStyle: {
+      text: DEFAULT_TEXT,
+      fontSize: 14,
+      color: TV_BLUE,
+      textColor: TV_BLUE,
+      bold: false,
+      italic: false,
+    },
     options: [
       opt.align('left'),
       opt.background(false),
@@ -190,7 +236,13 @@ const PIN_R = 9;
 function notePin(p: P): Shape {
   const a = anchorPt(p);
   const head = { x: a.x, y: a.y - 22 };
-  const s = bubbleAbove(p, textOf(p.drawing), { x: head.x, y: head.y - PIN_R }, { x: 10, y: 8 }, 10);
+  const s = bubbleAbove(
+    p,
+    textOf(p.drawing),
+    { x: head.x, y: head.y - PIN_R },
+    { x: 10, y: 8 },
+    10,
+  );
   s.box.x = head.x - s.box.w / 2;
   s.circles = [{ c: head, r: PIN_R }];
   s.segments = [[a, head]];
@@ -198,50 +250,59 @@ function notePin(p: P): Shape {
 }
 function makeNote(screen: boolean): ToolBehavior {
   return {
-  points: 1,
-  ...(screen ? { screenAnchored: true, handles: (p: P) => (p.pts.length ? [anchorPt(p)] : []) } : {}),
-  defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: TV_BLUE, textColor: WHITE },
-  options: [
-    opt.align('left'),
-    opt.backgroundColor('rgba(41,98,255,0.7)'),
-    opt.borderColor(TV_BLUE),
-    opt.wordWrap(true),
-    opt.wordWrapWidth(240),
-  ],
-  paint: (p) => {
-    if (!p.pts.length) return;
-    const s = notePin(p);
-    const { ctx } = p;
-    const a = anchorPt(p);
-    const head = s.circles![0].c;
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = p.drawing.style.color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(head.x, head.y);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(head.x, head.y, PIN_R, 0, Math.PI * 2);
-    ctx.fillStyle = p.drawing.style.color;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(head.x, head.y, 3, 0, Math.PI * 2);
-    ctx.fillStyle = WHITE;
-    ctx.fill();
-    ctx.restore();
-    // The text shows while the pin is hovered or selected, as on TradingView.
-    if (p.selected || p.hovered) {
-      drawBox(p, s, str(p.options['backgroundColor'], 'rgba(41,98,255,0.7)'), str(p.options['borderColor'], TV_BLUE), 6, textColorOf(p, WHITE));
-    }
-  },
-  // Only the pin is clickable; the text box is a hover/selection affordance.
-  hitTest: (p, at, tol) => {
-    if (!p.pts.length) return false;
-    const s = notePin(p);
-    return hitShape({ ...s, box: { x: -1e9, y: -1e9, w: 0, h: 0 }, tip: undefined }, at, tol);
-  },
+    points: 1,
+    ...(screen
+      ? { screenAnchored: true, handles: (p: P) => (p.pts.length ? [anchorPt(p)] : []) }
+      : {}),
+    defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: TV_BLUE, textColor: WHITE },
+    options: [
+      opt.align('left'),
+      opt.backgroundColor('rgba(41,98,255,0.7)'),
+      opt.borderColor(TV_BLUE),
+      opt.wordWrap(true),
+      opt.wordWrapWidth(240),
+    ],
+    paint: (p) => {
+      if (!p.pts.length) return;
+      const s = notePin(p);
+      const { ctx } = p;
+      const a = anchorPt(p);
+      const head = s.circles![0].c;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = p.drawing.style.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(head.x, head.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, PIN_R, 0, Math.PI * 2);
+      ctx.fillStyle = p.drawing.style.color;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = WHITE;
+      ctx.fill();
+      ctx.restore();
+      // The text shows while the pin is hovered or selected, as on TradingView.
+      if (p.selected || p.hovered) {
+        drawBox(
+          p,
+          s,
+          str(p.options['backgroundColor'], 'rgba(41,98,255,0.7)'),
+          str(p.options['borderColor'], TV_BLUE),
+          6,
+          textColorOf(p, WHITE),
+        );
+      }
+    },
+    // Only the pin is clickable; the text box is a hover/selection affordance.
+    hitTest: (p, at, tol) => {
+      if (!p.pts.length) return false;
+      const s = notePin(p);
+      return hitShape({ ...s, box: { x: -1e9, y: -1e9, w: 0, h: 0 }, tip: undefined }, at, tol);
+    },
   };
 }
 const NOTE = makeNote(false);
@@ -252,7 +313,14 @@ const ANCHORED_TEXT: ToolBehavior = {
   ...boxTool(
     {
       points: 1,
-      defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: TV_BLUE, textColor: TV_BLUE, bold: false, italic: false },
+      defaultStyle: {
+        text: DEFAULT_TEXT,
+        fontSize: 14,
+        color: TV_BLUE,
+        textColor: TV_BLUE,
+        bold: false,
+        italic: false,
+      },
       options: [
         opt.align('left'),
         opt.background(false),
@@ -323,26 +391,50 @@ const PRICE_NOTE: ToolBehavior = {
     ctx.fillStyle = p.drawing.style.color;
     ctx.fill();
     ctx.restore();
-    drawBox(p, s, str(p.options['backgroundColor'], PRICE_NOTE_BG), p.drawing.style.color, 4, textColorOf(p, WHITE));
+    drawBox(
+      p,
+      s,
+      str(p.options['backgroundColor'], PRICE_NOTE_BG),
+      p.drawing.style.color,
+      4,
+      textColorOf(p, WHITE),
+    );
   },
   hitTest: (p, at, tol) => (p.pts.length ? hitShape(priceNoteShape(p), at, tol) : false),
 };
 
 // ── Comment (blue rounded bubble, white text, tail to the anchor) ──────────
-const commentShape = (p: P): Shape => bubbleAbove(p, textOf(p.drawing), p.pts[0], { x: 12, y: 8 }, 14);
+const commentShape = (p: P): Shape =>
+  bubbleAbove(p, textOf(p.drawing), p.pts[0], { x: 12, y: 8 }, 14);
 const COMMENT = boxTool(
-  { points: 1, defaultStyle: { text: DEFAULT_TEXT, fontSize: 16, color: TV_BLUE, textColor: WHITE }, options: bubbleOptions(TV_BLUE, TV_BLUE) },
+  {
+    points: 1,
+    defaultStyle: { text: DEFAULT_TEXT, fontSize: 16, color: TV_BLUE, textColor: WHITE },
+    options: bubbleOptions(TV_BLUE, TV_BLUE),
+  },
   commentShape,
   (p, s) =>
-    drawBox(p, s, colorOpt(p, 'backgroundColor', 'background', TV_BLUE, true), colorOpt(p, 'borderColor', 'border', TV_BLUE, true), 16, textColorOf(p, WHITE)),
+    drawBox(
+      p,
+      s,
+      colorOpt(p, 'backgroundColor', 'background', TV_BLUE, true),
+      colorOpt(p, 'borderColor', 'border', TV_BLUE, true),
+      16,
+      textColorOf(p, WHITE),
+    ),
 );
 
 // ── Balloon (legacy yellow speech balloon) ─────────────────────────────────
 const BALLOON_BG = 'rgba(156,39,176,0.7)';
 const BALLOON_BORDER = 'rgba(156,39,176,0)';
-const balloonShape = (p: P): Shape => bubbleAbove(p, textOf(p.drawing), p.pts[0], { x: 10, y: 6 }, 16);
+const balloonShape = (p: P): Shape =>
+  bubbleAbove(p, textOf(p.drawing), p.pts[0], { x: 10, y: 6 }, 16);
 const BALLOON = boxTool(
-  { points: 1, defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: '#9C27B0', textColor: WHITE }, options: bubbleOptions(BALLOON_BG, BALLOON_BORDER) },
+  {
+    points: 1,
+    defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: '#9C27B0', textColor: WHITE },
+    options: bubbleOptions(BALLOON_BG, BALLOON_BORDER),
+  },
   balloonShape,
   (p, s) =>
     drawBox(
@@ -367,7 +459,13 @@ function calloutShape(p: P): Shape {
 const CALLOUT = boxTool(
   {
     points: 2,
-    defaultStyle: { text: DEFAULT_TEXT, fontSize: 14, color: CALLOUT_BORDER, textColor: WHITE, width: 2 },
+    defaultStyle: {
+      text: DEFAULT_TEXT,
+      fontSize: 14,
+      color: CALLOUT_BORDER,
+      textColor: WHITE,
+      width: 2,
+    },
     options: bubbleOptions(CALLOUT_BG, CALLOUT_BORDER),
   },
   calloutShape,
@@ -386,7 +484,9 @@ const CALLOUT = boxTool(
 function priceLabelShape(p: P): Shape {
   const a = p.pts[0];
   const price = p.drawing.points[0]?.price ?? p.priceAt(a.y);
-  const text = p.drawing.style.text || (price === null || price === undefined ? '' : formatPrice(price, p.precision));
+  const text =
+    p.drawing.style.text ||
+    (price === null || price === undefined ? '' : formatPrice(price, p.precision));
   return bubbleAbove(p, text, a, { x: 8, y: 4 }, 12);
 }
 const PRICE_LABEL = boxTool(
@@ -396,7 +496,15 @@ const PRICE_LABEL = boxTool(
     options: [opt.backgroundColor(TV_BLUE), opt.border(true), opt.borderColor(TV_BLUE)],
   },
   priceLabelShape,
-  (p, s) => drawBox(p, s, str(p.options['backgroundColor'], TV_BLUE), colorOpt(p, 'borderColor', 'border', TV_BLUE, true), 4, textColorOf(p, WHITE)),
+  (p, s) =>
+    drawBox(
+      p,
+      s,
+      str(p.options['backgroundColor'], TV_BLUE),
+      colorOpt(p, 'borderColor', 'border', TV_BLUE, true),
+      4,
+      textColorOf(p, WHITE),
+    ),
 );
 
 // ── Signpost (vertical pole from the bar's high/low to an emoji head + label) ─
@@ -501,18 +609,49 @@ const FLAG: ToolBehavior = {
     ctx.restore();
   },
   hitTest: (p, at, tol) =>
-    !!p.pts.length && inRect(at, { x: p.pts[0].x - 2, y: p.pts[0].y - FLAG_H, w: FLAG_W + 2, h: FLAG_H }, tol),
+    !!p.pts.length &&
+    inRect(at, { x: p.pts[0].x - 2, y: p.pts[0].y - FLAG_H, w: FLAG_W + 2, h: FLAG_H }, tol),
 };
 
 // ── Sticker (emoji, centred on the anchor) ─────────────────────────────────
-const STICKERS = ['⭐', '🚀', '💰', '🔥', '🎯', '⚠️', '👍', '👎', '🐂', '🐻', '💎', '📈', '📉'] as const;
+const STICKERS = [
+  '⭐',
+  '🚀',
+  '💰',
+  '🔥',
+  '🎯',
+  '⚠️',
+  '👍',
+  '👎',
+  '🐂',
+  '🐻',
+  '💎',
+  '📈',
+  '📉',
+] as const;
 const stickerSize = (p: P): number => num(p.options['size'], 48);
 const STICKER: ToolBehavior = {
   points: 1,
   defaultStyle: { text: '' },
   options: [
-    { key: 'sticker', label: 'Sticker', type: 'select', default: '⭐', choices: STICKERS, tab: 'style' },
-    { key: 'size', label: 'Size', type: 'number', default: 48, min: 16, max: 160, step: 4, tab: 'style' },
+    {
+      key: 'sticker',
+      label: 'Sticker',
+      type: 'select',
+      default: '⭐',
+      choices: STICKERS,
+      tab: 'style',
+    },
+    {
+      key: 'size',
+      label: 'Size',
+      type: 'number',
+      default: 48,
+      min: 16,
+      max: 160,
+      step: 4,
+      tab: 'style',
+    },
   ],
   paint: (p) => {
     if (!p.pts.length) return;
@@ -543,8 +682,17 @@ const STICKER: ToolBehavior = {
 // ── Idea (lightbulb badge + title) ────────────────────────────────────────
 function ideaShape(p: P): Shape {
   const a = p.pts[0];
-  const layout = measureLayout(p, textOf(p.drawing, 'Idea'), { x: 8, y: 4 }, wrapWidthOf(p.options));
-  return { layout, box: { x: a.x + 16, y: a.y - layout.height / 2, w: layout.width, h: layout.height }, circles: [{ c: a, r: 12 }] };
+  const layout = measureLayout(
+    p,
+    textOf(p.drawing, 'Idea'),
+    { x: 8, y: 4 },
+    wrapWidthOf(p.options),
+  );
+  return {
+    layout,
+    box: { x: a.x + 16, y: a.y - layout.height / 2, w: layout.width, h: layout.height },
+    circles: [{ c: a, r: 12 }],
+  };
 }
 const IDEA = boxTool(
   {
@@ -567,7 +715,14 @@ const IDEA = boxTool(
     ctx.textBaseline = 'middle';
     ctx.fillText('💡', c.c.x, c.c.y + 1);
     ctx.restore();
-    drawBox(p, s, str(p.options['backgroundColor'], WHITE), str(p.options['borderColor'], '#FF9800'), 4, textColorOf(p, DARK));
+    drawBox(
+      p,
+      s,
+      str(p.options['backgroundColor'], WHITE),
+      str(p.options['borderColor'], '#FF9800'),
+      4,
+      textColorOf(p, DARK),
+    );
   },
 );
 

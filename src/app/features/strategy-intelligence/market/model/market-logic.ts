@@ -121,7 +121,8 @@ export const METHOD_HELP: Readonly<Record<RegimeInterpretationMethod, string>> =
   Hindsight:
     'The conditions actually realised over the error horizon (3 bars of the resolution), classified deterministically.',
   Reclassified: 'A different classifier version applied to the inputs available at the decision.',
-  Revised: 'The same classifier version re-run on the inputs as stored now (revised or late candles).',
+  Revised:
+    'The same classifier version re-run on the inputs as stored now (revised or late candles).',
   Operator: "A person's note (smx.manage). The module never waits for it.",
 };
 
@@ -200,7 +201,9 @@ export function versionLink(v: string | null | undefined): {
 // ── Freshness and agreement ──
 
 /** "12 min 04 s before the decision" (+ "stale"), "classification time not sent" or "no classification". */
-export function stalenessText(r: Pick<RegimeRecord, 'stalenessSeconds' | 'isStale' | 'regime'>): string {
+export function stalenessText(
+  r: Pick<RegimeRecord, 'stalenessSeconds' | 'isStale' | 'regime'>,
+): string {
   if (r.stalenessSeconds === null || r.stalenessSeconds === undefined)
     return r.regime ? 'classification time not sent' : 'no classification';
   const d = `${duration(r.stalenessSeconds)} old`;
@@ -259,7 +262,13 @@ export function agreesState(v: boolean | null | undefined): RkState {
 /** "person:jane@x" → kind + id; shown verbatim in mono (no "an agent" unless the engine says so). */
 export function authorKind(author: string | null | undefined): string {
   const k = (author ?? '').split(':')[0];
-  return k === 'person' ? 'a person' : k === 'machine' ? 'a machine identity' : k === 'system' ? 'the engine' : 'unknown';
+  return k === 'person'
+    ? 'a person'
+    : k === 'machine'
+      ? 'a machine identity'
+      : k === 'system'
+        ? 'the engine'
+        : 'unknown';
 }
 
 // ── String payloads (tolerant: bad JSON = "not sent", never a guess) ──
@@ -372,7 +381,9 @@ export interface ConfusionMatrix {
 }
 
 /** `confusion` `{ "Trending->Ranging": n }` as a 6 × 6 matrix. */
-export function confusionMatrix(confusion: Record<string, number> | null | undefined): ConfusionMatrix {
+export function confusionMatrix(
+  confusion: Record<string, number> | null | undefined,
+): ConfusionMatrix {
   const regimes = MARKET_REGIMES;
   const cells = regimes.map(() => regimes.map(() => 0));
   const other: { key: string; count: number }[] = [];
@@ -425,7 +436,9 @@ const DIAGNOSIS: Record<RegimeDeclineDiagnosis, RkState> = {
 };
 
 export function declineState(d: RegimeDeclineDiagnosis | string | null | undefined): RkState {
-  return DIAGNOSIS[d as RegimeDeclineDiagnosis] ?? { tone: 'neutral', label: d ? spaced(d) : 'unknown' };
+  return (
+    DIAGNOSIS[d as RegimeDeclineDiagnosis] ?? { tone: 'neutral', label: d ? spaced(d) : 'unknown' }
+  );
 }
 
 // ── Comparisons ──
@@ -541,7 +554,13 @@ export function isReclassification(s: string): boolean {
 /** The market views a push can concern. */
 export type MarketView = 'status' | 'records' | 'errors' | 'declines' | 'comparisons';
 
-export const MARKET_VIEWS: readonly MarketView[] = ['status', 'records', 'errors', 'declines', 'comparisons'];
+export const MARKET_VIEWS: readonly MarketView[] = [
+  'status',
+  'records',
+  'errors',
+  'declines',
+  'comparisons',
+];
 
 /** `smxMarketActivity` carries the `market.*` kinds only. */
 export function isMarketKind(kind: string | null | undefined): boolean {
@@ -616,7 +635,8 @@ export interface QueueForm {
 
 export type QueueProblems = Partial<Record<keyof QueueForm | 'window', string>>;
 
-const posInt = (s: string): number | null => (/^[1-9]\d{0,17}$/.test(s.trim()) ? Number(s.trim()) : null);
+const posInt = (s: string): number | null =>
+  /^[1-9]\d{0,17}$/.test(s.trim()) ? Number(s.trim()) : null;
 
 export function parseUtcInput(v: string | null | undefined): number | null {
   if (!v) return null;
@@ -653,7 +673,8 @@ export function validateQueue(f: QueueForm): QueueProblems {
   if (conf && !(Number.isFinite(Number(conf)) && Number(conf) >= 0 && Number(conf) <= 1))
     p.minConfidence = 'Minimum confidence is between 0 and 1 (or blank).';
   if (f.policyKind === 'explicit') {
-    if (!f.allowed.length) p.allowed = 'Add at least one member, or use the engine’s archetype gate.';
+    if (!f.allowed.length)
+      p.allowed = 'Add at least one member, or use the engine’s archetype gate.';
     else if (f.allowed.some((a) => !/^s\d+$/.test(a.member)))
       p.allowed = 'Member keys are s{strategyId}, e.g. s42.';
   }
@@ -688,12 +709,20 @@ export function queueBody(f: QueueForm) {
  * The failure of `POST regime-comparisons`. Switched off (`Smx:MarketIntelligence:Enabled`) is HTTP 503 with `-503` —
  * the kit's disabled state (gap G5, the Studio convention). `-403` / HTTP 403 is a refusal → forbidden.
  */
-export function queueFailure(
-  resOrErr: ResponseData<unknown> | unknown,
-): { status: PanelStatus; message: string } {
+export function queueFailure(resOrErr: ResponseData<unknown> | unknown): {
+  status: PanelStatus;
+  message: string;
+} {
   const r = resOrErr as ResponseData<unknown> | null;
-  if (r && typeof r === 'object' && 'status' in r && (r as ResponseData<unknown>).status === false && !(resOrErr instanceof HttpErrorResponse)) {
-    const msg = (typeof r.message === 'string' && r.message.trim()) || 'The engine refused to queue it.';
+  if (
+    r &&
+    typeof r === 'object' &&
+    'status' in r &&
+    (r as ResponseData<unknown>).status === false &&
+    !(resOrErr instanceof HttpErrorResponse)
+  ) {
+    const msg =
+      (typeof r.message === 'string' && r.message.trim()) || 'The engine refused to queue it.';
     if (r.responseCode === '-503') return { status: 'disabled', message: msg };
     if (r.responseCode === '-403') return { status: 'forbidden', message: msg };
     if (r.responseCode === '-14') return { status: 'notFound', message: msg };
@@ -719,10 +748,15 @@ export function offReason(s: MarketIntelligenceStatus | null | undefined): OffRe
   if (!s.enabled) switches.push('organisation');
   if (!s.platformEnabled) switches.push('platform');
   if (!s.captureEnabled) switches.push('capture');
-  if (!switches.length) return { off: false, switches, sentence: 'Recording: all three switches are on.' };
+  if (!switches.length)
+    return { off: false, switches, sentence: 'Recording: all three switches are on.' };
   const names = switches
     .map((w) =>
-      w === 'organisation' ? `organisation (${MI_ENABLED_KEY})` : w === 'platform' ? 'platform' : 'capture',
+      w === 'organisation'
+        ? `organisation (${MI_ENABLED_KEY})`
+        : w === 'platform'
+          ? 'platform'
+          : 'capture',
     )
     .join(', ');
   return {
@@ -733,7 +767,10 @@ export function offReason(s: MarketIntelligenceStatus | null | undefined): OffRe
 }
 
 /** The shell's effective-state chip. */
-export function effectiveState(s: MarketIntelligenceStatus | null | undefined, failed = false): RkState {
+export function effectiveState(
+  s: MarketIntelligenceStatus | null | undefined,
+  failed = false,
+): RkState {
   if (failed || !s)
     return {
       tone: 'warn',
@@ -750,7 +787,10 @@ export function effectiveState(s: MarketIntelligenceStatus | null | undefined, f
 }
 
 /** A read's empty state: the module-off words when off, else the page's own "who fills it" sentence. */
-export function emptyWords(off: OffReason | null, onText: string): { title: string; message: string } {
+export function emptyWords(
+  off: OffReason | null,
+  onText: string,
+): { title: string; message: string } {
   if (off?.off) return { title: 'Switched off by an operator', message: off.sentence };
   return {
     title: 'Nothing here yet',
@@ -764,7 +804,10 @@ export function readFailure<T>(e: unknown, fallback: string): PanelState<T> {
 }
 
 /** The tone of a mean-R delta: a fall is bad news, a rise good, none neutral. */
-export function deltaTone(from: number | null | undefined, to: number | null | undefined): 'good' | 'bad' | 'neutral' {
+export function deltaTone(
+  from: number | null | undefined,
+  to: number | null | undefined,
+): 'good' | 'bad' | 'neutral' {
   if (from == null || to == null || from === to) return 'neutral';
   return to > from ? 'good' : 'bad';
 }

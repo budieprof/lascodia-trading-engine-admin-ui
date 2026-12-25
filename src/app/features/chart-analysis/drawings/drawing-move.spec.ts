@@ -9,8 +9,11 @@ const bars = [fri, fri + H, fri + 2 * H, mon, mon + H, mon + 2 * H].map((time) =
 
 function logicalAt(t: number): number {
   for (let i = 0; i < bars.length - 1; i++)
-    if (t >= bars[i].time && t <= bars[i + 1].time) return i + (t - bars[i].time) / (bars[i + 1].time - bars[i].time);
-  return t < bars[0].time ? (t - bars[0].time) / H : bars.length - 1 + (t - bars[bars.length - 1].time) / H;
+    if (t >= bars[i].time && t <= bars[i + 1].time)
+      return i + (t - bars[i].time) / (bars[i + 1].time - bars[i].time);
+  return t < bars[0].time
+    ? (t - bars[0].time) / H
+    : bars.length - 1 + (t - bars[bars.length - 1].time) / H;
 }
 function timeAtLogical(l: number): number {
   if (l <= 0) return bars[0].time + l * H;
@@ -37,7 +40,14 @@ describe('moving drawings by bars', () => {
   });
 
   it('falls back to a time shift when bars are unknown', () => {
-    const moved = shiftPointsByBars([{ time: 0, price: 1 }], 3, 0, () => null, () => null, 3 * H);
+    const moved = shiftPointsByBars(
+      [{ time: 0, price: 1 }],
+      3,
+      0,
+      () => null,
+      () => null,
+      3 * H,
+    );
     expect(moved[0].time).toBe(3 * H);
   });
 });

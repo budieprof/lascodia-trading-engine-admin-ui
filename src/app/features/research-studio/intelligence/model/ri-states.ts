@@ -134,7 +134,11 @@ const TABLES: Readonly<Record<RiStateKind, Table>> = {
     Linking: ['info', 'Linking'],
     Deciding: ['info', 'Deciding'],
     Waiting: ['warn', 'Waiting'],
-    AwaitingAutonomy: ['warn', 'Awaiting autonomy', 'Needs a higher autonomy level than its mandate allows.'],
+    AwaitingAutonomy: [
+      'warn',
+      'Awaiting autonomy',
+      'Needs a higher autonomy level than its mandate allows.',
+    ],
     ConfirmationRequested: ['warn', 'Confirmation requested'],
     Closed: ['ok', 'Closed'],
     Stopped: ['neutral', 'Stopped'],
@@ -185,7 +189,11 @@ const TABLES: Readonly<Record<RiStateKind, Table>> = {
   },
   freshness: {
     Untouched: ['ok', 'Untouched', 'Never read — still usable for confirmation.'],
-    DevelopmentUsed: ['warn', 'Development used', 'Read during development; confirmation needs other history.'],
+    DevelopmentUsed: [
+      'warn',
+      'Development used',
+      'Read during development; confirmation needs other history.',
+    ],
     Spent: ['bad', 'Spent', 'Used for confirmation; never usable for confirmation again.'],
   },
   dependency: {
@@ -208,7 +216,11 @@ const TABLES: Readonly<Record<RiStateKind, Table>> = {
     Frozen: ['info', 'Frozen', 'Fixed before execution; changes need an amendment.'],
     Executed: ['ok', 'Executed'],
     Waiting: ['warn', 'Waiting'],
-    ClosedSameAction: ['neutral', 'Closed — same action', 'No affordable test could change the action.'],
+    ClosedSameAction: [
+      'neutral',
+      'Closed — same action',
+      'No affordable test could change the action.',
+    ],
     ClosedInfeasible: ['bad', 'Closed — infeasible'],
     Superseded: ['neutral', 'Superseded'],
   },

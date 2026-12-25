@@ -23,7 +23,17 @@ const trade = (over: Partial<TradeDrawing>): TradeDrawing =>
 describe('mergeFills (one arrow per order, as TradingView)', () => {
   it('merges a reversal into a single order with the summed quantity', () => {
     const shortT = trade({});
-    const longT = trade({ number: 2, direction: 'long', entryX: 20, entryPrice: 1.09, entrySignal: 'Long', exitX: null, exitPrice: null, exitSignal: null, isOpen: true });
+    const longT = trade({
+      number: 2,
+      direction: 'long',
+      entryX: 20,
+      entryPrice: 1.09,
+      entrySignal: 'Long',
+      exitX: null,
+      exitPrice: null,
+      exitSignal: null,
+      isOpen: true,
+    });
     const merged = mergeFills([...tradeMarkers(shortT), ...tradeMarkers(longT)]);
     const at20 = merged.filter((m) => Math.round(m.logical) === 20);
     expect(at20).toHaveLength(1);

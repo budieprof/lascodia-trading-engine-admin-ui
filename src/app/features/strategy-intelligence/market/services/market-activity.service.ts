@@ -48,7 +48,9 @@ export class MarketActivityService {
         .pipe(startWith(this.realtime.state()), pairwise())
         .subscribe(([prev, cur]) => {
           const live = cur === HubConnectionState.Connected;
-          this.mode.set(live ? 'live' : cur === HubConnectionState.Disconnected ? 'offline' : 'polling');
+          this.mode.set(
+            live ? 'live' : cur === HubConnectionState.Disconnected ? 'offline' : 'polling',
+          );
           if (live && prev !== HubConnectionState.Connected)
             this.tickles.next({ cause: 'reconnect', views: [...MARKET_VIEWS] });
           this.schedule();

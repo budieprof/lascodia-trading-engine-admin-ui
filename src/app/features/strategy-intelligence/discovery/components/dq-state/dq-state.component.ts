@@ -1,10 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import {
-  RkSkeletonComponent,
-  RkStateComponent,
-  utcStamp,
-} from '@shared/components/research-kit';
+import { RkSkeletonComponent, RkStateComponent, utcStamp } from '@shared/components/research-kit';
 import type { PanelState } from '@features/research-studio/model/panel-state';
 
 /**

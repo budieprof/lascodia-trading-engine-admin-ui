@@ -2,11 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
-import {
-  RkFactGridComponent,
-  utcStamp,
-  type RkFact,
-} from '@shared/components/research-kit';
+import { RkFactGridComponent, utcStamp, type RkFact } from '@shared/components/research-kit';
 
 import { EXECUTION_AREA, RI_INVESTIGATION, RI_QUESTION } from '../../model/execution-logic';
 import { classState, routeStateOf } from '../../model/execution-view';
@@ -92,7 +88,11 @@ export class EiRouteCardComponent {
         label: 'Stop (RI-10)',
         value: r.stopRecordId ? `Stop #${r.stopRecordId}` : null,
         route: r.stopRecordId ? [RI_STOP, r.stopRecordId] : undefined,
-        aside: r.stoppedAtUtc ? `stopped ${utcStamp(r.stoppedAtUtc)}` : r.stopRecordId ? needs : undefined,
+        aside: r.stoppedAtUtc
+          ? `stopped ${utcStamp(r.stoppedAtUtc)}`
+          : r.stopRecordId
+            ? needs
+            : undefined,
         empty: r.stoppedAtUtc ? `stopped ${utcStamp(r.stoppedAtUtc)}` : 'not stopped',
         testId: 'ei-route-stop',
       },

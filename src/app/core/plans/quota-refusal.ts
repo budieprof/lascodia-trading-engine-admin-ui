@@ -96,7 +96,10 @@ export function isUnitRefusal(r: Pick<QuotaRefusal, 'quota'>): boolean {
 }
 
 /** Where a refused organisation can see its usage and add more: Organisation → Usage & billing. */
-export const USAGE_AND_ADD_ONS_LINK = { label: 'See usage & add-ons', route: '/organisation/billing' } as const;
+export const USAGE_AND_ADD_ONS_LINK = {
+  label: 'See usage & add-ons',
+  route: '/organisation/billing',
+} as const;
 
 /** The toast link for a quota refusal (limits and priced units), or null for anything else. */
 export function quotaRefusalLink(err: unknown): { label: string; route: string } | null {
@@ -128,7 +131,8 @@ export function quotaRefusalMessage(err: unknown): string | null {
   const env = envelopeOf(err);
   if (env?.responseCode !== QUOTA_RESPONSE_CODE) return null;
   if (isRefusal(env.data)) {
-    if (isUnitRefusal(env.data) && typeof env.message === 'string' && env.message) return env.message;
+    if (isUnitRefusal(env.data) && typeof env.message === 'string' && env.message)
+      return env.message;
     return describeQuotaRefusal(env.data);
   }
   return typeof env.message === 'string' && env.message

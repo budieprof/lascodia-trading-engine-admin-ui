@@ -894,8 +894,7 @@ import {
             <ul class="gov-list">
               @for (c of loosening(); track c.field) {
                 <li>
-                  <strong>{{ c.label }}</strong
-                  >: {{ c.from | number: '1.0-4' }} →
+                  <strong>{{ c.label }}</strong>: {{ c.from | number: '1.0-4' }} →
                   {{ c.to | number: '1.0-4' }}
                 </li>
               }

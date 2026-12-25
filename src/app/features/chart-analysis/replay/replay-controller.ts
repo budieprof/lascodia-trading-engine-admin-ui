@@ -40,7 +40,12 @@ export interface ReplayDeps {
   /** Pip size and contract size, for the paper P&L. */
   symbolFacts: () => PaperSymbol;
   /** Intrabar bars at `resolution` opening in [`fromMs`, `toMs`], at most `count` of them, ascending. */
-  fetchIntrabar: (resolution: TvResolution, fromMs: number, toMs: number, count: number) => Promise<readonly Bar[]>;
+  fetchIntrabar: (
+    resolution: TvResolution,
+    fromMs: number,
+    toMs: number,
+    count: number,
+  ) => Promise<readonly Bar[]>;
   /**
    * Tick + book replay (`tick-replay.ts`): the recorded stream from `md/history` (C5). Absent: no tick mode. The
    * symbol and source come from the page; `now` caps the replay at the present.
@@ -117,10 +122,14 @@ export class ReplayController {
   readonly tickMode = signal(false);
 
   /** The tick-replay head (≤ 15 Hz signal) while in tick mode, else null. */
-  readonly tickHead = computed(() => (this.active() && this.tickMode() ? (this.tick?.head() ?? null) : null));
+  readonly tickHead = computed(() =>
+    this.active() && this.tickMode() ? (this.tick?.head() ?? null) : null,
+  );
 
   /** Playing — bars or ticks. */
-  readonly isPlaying = computed(() => (this.tickHead() !== null ? this.tick!.playing() : this.playing()));
+  readonly isPlaying = computed(() =>
+    this.tickHead() !== null ? this.tick!.playing() : this.playing(),
+  );
 
   /** Whole bars that ENDED by the tick head. */
   private readonly tickClosed = computed(() => {
@@ -165,7 +174,15 @@ export class ReplayController {
     this.tick!.version();
     const q = this.tick!.tape?.lastTick(head);
     if (!q) return null;
-    return { time: q.t, open: q.bid, high: q.bid, low: q.bid, close: q.bid, volume: 0, spreadPoints: (q.ask - q.bid) / 10 ** -this.deps.digits() };
+    return {
+      time: q.t,
+      open: q.bid,
+      high: q.bid,
+      low: q.bid,
+      close: q.bid,
+      volume: 0,
+      spreadPoints: (q.ask - q.bid) / 10 ** -this.deps.digits(),
+    };
   });
 
   /** The last price unit revealed: the newest tick (tick mode), the newest intrabar bar of the forming bar, else the last closed bar. */
@@ -198,8 +215,14 @@ export class ReplayController {
           symbol: td.symbol,
           sourceId: td.sourceId,
           now: td.now,
-          raf: (cb) => (typeof requestAnimationFrame !== 'undefined' ? requestAnimationFrame(cb) : (setTimeout(() => cb(Date.now()), 16) as unknown as number)),
-          caf: (id) => (typeof cancelAnimationFrame !== 'undefined' ? cancelAnimationFrame(id) : clearTimeout(id)),
+          raf: (cb) =>
+            typeof requestAnimationFrame !== 'undefined'
+              ? requestAnimationFrame(cb)
+              : (setTimeout(() => cb(Date.now()), 16) as unknown as number),
+          caf: (id) =>
+            typeof cancelAnimationFrame !== 'undefined'
+              ? cancelAnimationFrame(id)
+              : clearTimeout(id),
           wall: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
           moved: (from, to) => this.tickMoved(from, to),
         })
@@ -219,7 +242,8 @@ export class ReplayController {
     if (on) {
       const bars = this.deps.bars();
       const c = this.cursor();
-      const start = c.index > 0 ? barEndMs(bars, c.index - 1, this.deps.resolution()) : (bars[0]?.time ?? 0);
+      const start =
+        c.index > 0 ? barEndMs(bars, c.index - 1, this.deps.resolution()) : (bars[0]?.time ?? 0);
       this.sub.set(null);
       this.tickMode.set(true);
       void this.tick.start(start);
@@ -238,9 +262,14 @@ export class ReplayController {
     if (!tape || !this.book.trades().length) return;
     if (to > from) {
       if (!this.book.open().length) return;
-      const units: PaperUnit[] = tape
-        .ticksIn(from, to)
-        .map((q) => ({ time: q.t, open: q.bid, high: q.bid, low: q.bid, close: q.bid, spread: q.ask - q.bid }));
+      const units: PaperUnit[] = tape.ticksIn(from, to).map((q) => ({
+        time: q.t,
+        open: q.bid,
+        high: q.bid,
+        low: q.bid,
+        close: q.bid,
+        spread: q.ask - q.bid,
+      }));
       if (units.length && this.book.advance(units).length) this.bumpPaper();
     } else {
       this.book.rewind(to);
@@ -321,9 +350,18 @@ export class ReplayController {
     if (!this.active() || this.stepping) return;
     this.stepping = true;
     try {
-      if (dir > 0 && this.intrabar() && this.cursor().sub === null) await this.ensureIntrabar(this.cursor().index);
+      if (dir > 0 && this.intrabar() && this.cursor().sub === null)
+        await this.ensureIntrabar(this.cursor().index);
       if (!this.active()) return;
-      this.moveTo(stepCursor(this.cursor(), dir, this.deps.bars(), this.lookup, this.intrabar() && !!this.intrabarSource()));
+      this.moveTo(
+        stepCursor(
+          this.cursor(),
+          dir,
+          this.deps.bars(),
+          this.lookup,
+          this.intrabar() && !!this.intrabarSource(),
+        ),
+      );
     } finally {
       this.stepping = false;
     }
@@ -360,10 +398,13 @@ export class ReplayController {
     this.clearTimer();
     this.playing.set(true);
     // Steps per second; a step still loading its intrabar bars holds the next ones back.
-    this.timer = setInterval(() => {
-      if (this.stepping) return;
-      void this.step(1);
-    }, 1000 / Math.max(1, this.speed()));
+    this.timer = setInterval(
+      () => {
+        if (this.stepping) return;
+        void this.step(1);
+      },
+      1000 / Math.max(1, this.speed()),
+    );
   }
 
   pause(): void {
@@ -454,9 +495,14 @@ export class ReplayController {
         if (gen !== this.generation) return;
         const sorted = [...rows].sort((a, b) => a.time - b.time);
         const held = new Map(this.minutes());
-        for (let k = i; k <= j; k++) held.set(bars[k].time, minutesIn(sorted, bars[k].time, barEndMs(bars, k, resolution)));
+        for (let k = i; k <= j; k++)
+          held.set(bars[k].time, minutesIn(sorted, bars[k].time, barEndMs(bars, k, resolution)));
         this.minutes.set(held);
-        this.intrabarNote.set(sorted.length ? null : 'No intrabar bars are stored for these bars: replay steps whole bars here.');
+        this.intrabarNote.set(
+          sorted.length
+            ? null
+            : 'No intrabar bars are stored for these bars: replay steps whole bars here.',
+        );
       })
       .catch((e: unknown) => {
         if (gen !== this.generation) return;
@@ -465,7 +511,9 @@ export class ReplayController {
         for (let k = i; k <= j; k++) held.set(bars[k].time, []);
         this.minutes.set(held);
         const why = e instanceof Error && e.message ? e.message : 'the engine could not be reached';
-        this.intrabarNote.set(`Intrabar bars could not be loaded (${why}): replay steps whole bars here.`);
+        this.intrabarNote.set(
+          `Intrabar bars could not be loaded (${why}): replay steps whole bars here.`,
+        );
       })
       .finally(() => {
         this.inFlight.delete(from);
@@ -509,7 +557,12 @@ export class ReplayController {
    * Buy or sell at the head: `stopPips` / `targetPips` from the fill (null: none). Returns why it was refused, or
    * null once placed.
    */
-  place(side: PaperSide, lots: number, stopPips: number | null, targetPips: number | null): string | null {
+  place(
+    side: PaperSide,
+    lots: number,
+    stopPips: number | null,
+    targetPips: number | null,
+  ): string | null {
     const head = this.headUnit();
     if (!this.active() || !head) return 'Start Bar Replay first.';
     if (!Number.isFinite(lots) || lots <= 0) return 'Enter a size above 0.';
@@ -549,7 +602,15 @@ export class ReplayController {
     const sym = this.deps.symbolFacts();
     return this.book.open().map((t) => {
       const p = head ? pnlOf(t, markOf(t, head), sym) : { pips: 0, money: 0, r: null };
-      return { id: t.id, side: t.side, lots: t.lots, entry: t.entry, stop: t.stop, target: t.target, ...p };
+      return {
+        id: t.id,
+        side: t.side,
+        lots: t.lots,
+        entry: t.entry,
+        stop: t.stop,
+        target: t.target,
+        ...p,
+      };
     });
   });
 
@@ -604,7 +665,8 @@ export class ReplayController {
       const s = bars[k].spreadPoints;
       if (s !== undefined) return s;
       const m = this.lookup(bars[k].time);
-      for (let q = (m?.length ?? 0) - 1; q >= 0; q--) if (m![q].spreadPoints !== undefined) return m![q].spreadPoints!;
+      for (let q = (m?.length ?? 0) - 1; q >= 0; q--)
+        if (m![q].spreadPoints !== undefined) return m![q].spreadPoints!;
     }
     return null;
   }

@@ -99,7 +99,16 @@ describe('RiProposalsPageComponent (GET proposals/list?source=agent)', () => {
         ...paged([riAgentProposal()], 45),
         totals: {
           total: 45,
-          byStatus: { Proposed: 9, Accepted: 20, Rejected: 6, Expired: 4, Completed: 3, BudgetExceeded: 1, Quarantined: 1, Failed: 1 },
+          byStatus: {
+            Proposed: 9,
+            Accepted: 20,
+            Rejected: 6,
+            Expired: 4,
+            Completed: 3,
+            BudgetExceeded: 1,
+            Quarantined: 1,
+            Failed: 1,
+          },
           failedOrQuarantined: 3,
           expiringWithin24Hours: 2,
           computedAtUtc: '2026-12-23T10:00:00Z',
@@ -115,19 +124,25 @@ describe('RiProposalsPageComponent (GET proposals/list?source=agent)', () => {
   });
 
   it('a ?proposal= not on this page is read by id; -14 reads hidden or missing', async () => {
-    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=99', ['intel.read']);
+    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=99', [
+      'intel.read',
+    ]);
     p.http.expectOne(LIST).flush(ok(paged([riAgentProposal()])));
     await p.render();
     p.http.expectOne(`${RI_URL}/proposals/99`).flush(ok({ ...riAgentProposal(), id: 99 }));
     await p.render();
     expect(p.q('ri-proposals-detail')!.textContent).toContain('research-intelligence.designer');
     TestBed.resetTestingModule();
-    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=98', ['intel.read']);
+    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=98', [
+      'intel.read',
+    ]);
     p.http.expectOne(LIST).flush(ok(paged([riAgentProposal()])));
     await p.render();
     p.http.expectOne(`${RI_URL}/proposals/98`).flush(refused('Proposal not found', '-14'));
     await p.render();
-    expect(p.q('ri-proposals-not-here')!.textContent).toContain('hidden from you or does not exist');
+    expect(p.q('ri-proposals-not-here')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
   });
 
   it('empty and failures are their own states', async () => {

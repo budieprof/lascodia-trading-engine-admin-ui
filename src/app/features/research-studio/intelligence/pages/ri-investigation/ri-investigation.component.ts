@@ -428,67 +428,67 @@ function triggerState(status: string): RkState {
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         </ng-container>
         <p rkLede class="lede">
-          The loop decides <strong>{{ i.decision }}</strong> (owner {{ i.decisionOwner }}). Read only
-          — research never waits for an observer; every action is the loop's own.
+          The loop decides <strong>{{ i.decision }}</strong> (owner {{ i.decisionOwner }}). Read
+          only — research never waits for an observer; every action is the loop's own.
         </p>
 
         <div class="pair">
           <rk-section
-          title="Where the loop is"
-          [hint]="stageHint()"
-          testId="ri-investigation-progress"
-        >
-          <ol class="stepper" aria-label="Loop stages">
-            @for (st of path; track st; let k = $index) {
-              <li
-                class="step"
-                [class.done]="k < stageIndex()"
-                [class.current]="k === stageIndex()"
-                [attr.aria-current]="k === stageIndex() ? 'step' : null"
-              >
-                {{ humanize(st) }}
-              </li>
-            }
-          </ol>
-          @if (stageIndex() < 0) {
-            <p class="side">
-              Now <strong>{{ humanize(i.stage) }}</strong> — outside the main path (a wait, a
-              confirmation or a stop).
-            </p>
-          }
-        </rk-section>
-        <rk-section title="What is being tested" hint="As the loop declared them before results.">
-          <div class="rules">
-            <div class="rule">
-              <h4>Smallest test</h4>
-              @if (i.smallestTest) {
-                <p class="m0">{{ i.smallestTest }}</p>
-              } @else {
-                <p class="m0 muted">none declared</p>
+            title="Where the loop is"
+            [hint]="stageHint()"
+            testId="ri-investigation-progress"
+          >
+            <ol class="stepper" aria-label="Loop stages">
+              @for (st of path; track st; let k = $index) {
+                <li
+                  class="step"
+                  [class.done]="k < stageIndex()"
+                  [class.current]="k === stageIndex()"
+                  [attr.aria-current]="k === stageIndex() ? 'step' : null"
+                >
+                  {{ humanize(st) }}
+                </li>
               }
-            </div>
-            <div class="rule">
-              <h4>Stop rule</h4>
-              <ul>
-                @for (l of lines(i.stopRule); track $index) {
-                  <li>{{ l }}</li>
-                } @empty {
-                  <li class="muted">none declared</li>
+            </ol>
+            @if (stageIndex() < 0) {
+              <p class="side">
+                Now <strong>{{ humanize(i.stage) }}</strong> — outside the main path (a wait, a
+                confirmation or a stop).
+              </p>
+            }
+          </rk-section>
+          <rk-section title="What is being tested" hint="As the loop declared them before results.">
+            <div class="rules">
+              <div class="rule">
+                <h4>Smallest test</h4>
+                @if (i.smallestTest) {
+                  <p class="m0">{{ i.smallestTest }}</p>
+                } @else {
+                  <p class="m0 muted">none declared</p>
                 }
-              </ul>
+              </div>
+              <div class="rule">
+                <h4>Stop rule</h4>
+                <ul>
+                  @for (l of lines(i.stopRule); track $index) {
+                    <li>{{ l }}</li>
+                  } @empty {
+                    <li class="muted">none declared</li>
+                  }
+                </ul>
+              </div>
+              <div class="rule">
+                <h4>Competing explanations</h4>
+                <ul>
+                  @for (l of lines(i.competingExplanations); track $index) {
+                    <li>{{ l }}</li>
+                  } @empty {
+                    <li class="muted">none recorded</li>
+                  }
+                </ul>
+              </div>
             </div>
-            <div class="rule">
-              <h4>Competing explanations</h4>
-              <ul>
-                @for (l of lines(i.competingExplanations); track $index) {
-                  <li>{{ l }}</li>
-                } @empty {
-                  <li class="muted">none recorded</li>
-                }
-              </ul>
-            </div>
-          </div>
-        </rk-section>
+          </rk-section>
         </div>
 
         <app-ri-investigation-inspector [detail]="d" />
@@ -502,11 +502,14 @@ function triggerState(status: string): RkState {
           [flush]="d.critiques.length > 0"
         >
           @if (d.critiques.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Critic objections table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Critic objections table"
+            >
               <table class="rk-table" data-testid="ri-investigation-critiques">
-                <caption class="sr-only">
-                  Critic objections
-                </caption>
+                <caption class="sr-only"> Critic objections </caption>
                 <thead>
                   <tr>
                     <th scope="col" class="w-kind">Kind</th>
@@ -540,7 +543,8 @@ function triggerState(status: string): RkState {
                         @if (c.findingId) {
                           <div class="cell-sub">
                             On
-                            <a [routerLink]="['/research-studio/intelligence/findings', c.findingId]"
+                            <a
+                              [routerLink]="['/research-studio/intelligence/findings', c.findingId]"
                               >finding #{{ c.findingId }}</a
                             >
                           </div>
@@ -575,7 +579,12 @@ function triggerState(status: string): RkState {
               </table>
             </div>
           } @else {
-            <rk-state status="empty" [compact]="true" title="No objections recorded" message="The Critic records one when it challenges a step." />
+            <rk-state
+              status="empty"
+              [compact]="true"
+              title="No objections recorded"
+              message="The Critic records one when it challenges a step."
+            />
           }
         </rk-section>
 
@@ -603,7 +612,13 @@ function triggerState(status: string): RkState {
                 </summary>
                 <app-ri-transcript [text]="x.summary" [allUntrusted]="true" />
                 <p class="deliv__meta">
-                  <rk-chip kind="fact" key="prompt" [label]="x.promptVersion" [mono]="true" size="sm" />
+                  <rk-chip
+                    kind="fact"
+                    key="prompt"
+                    [label]="x.promptVersion"
+                    [mono]="true"
+                    size="sm"
+                  />
                   @if (x.agentRunId) {
                     <a [routerLink]="['/research-studio/intelligence/agents', x.agentRunId]"
                       >run #{{ x.agentRunId }}</a
@@ -625,7 +640,12 @@ function triggerState(status: string): RkState {
               </details>
             </article>
           } @empty {
-            <rk-state status="empty" [compact]="true" title="No deliverables yet" message="An agent hands one in when its step ends." />
+            <rk-state
+              status="empty"
+              [compact]="true"
+              title="No deliverables yet"
+              message="An agent hands one in when its step ends."
+            />
           }
         </rk-section>
 
@@ -639,9 +659,7 @@ function triggerState(status: string): RkState {
           @if (forecasts().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Forecasts table">
               <table class="rk-table" data-testid="ri-investigation-forecasts">
-                <caption class="sr-only">
-                  Forecasts against actuals
-                </caption>
+                <caption class="sr-only"> Forecasts against actuals </caption>
                 <thead>
                   <tr>
                     <th scope="col">Rank</th>
@@ -667,55 +685,60 @@ function triggerState(status: string): RkState {
               </table>
             </div>
           } @else {
-            <rk-state status="empty" [compact]="true" title="No forecasts" message="The Director forecasts when it ranks this investigation." />
+            <rk-state
+              status="empty"
+              [compact]="true"
+              title="No forecasts"
+              message="The Director forecasts when it ranks this investigation."
+            />
           }
         </rk-section>
 
         <app-ri-timeline [investigationId]="d.investigation.id" [refresh]="reads()" />
 
         <div class="pair">
-        <rk-section
-          title="Triggers"
-          [count]="d.triggers.length"
-          countNoun="triggers"
-          hint="What started or re-opened this investigation, in the engine's order."
-        >
-          <rk-timeline [items]="triggerItems()" emptyText="No triggers recorded." />
-        </rk-section>
-        <rk-section
-          title="Confirmation requests"
-          [count]="d.confirmationRequests.length"
-          countNoun="requests"
-          hint="A candidate the loop wants confirmed on fresh history."
-        >
-          <ul class="conf" data-testid="ri-investigation-confirmations">
-            @for (c of d.confirmationRequests; track c.id) {
-              <li>
-                <strong>#{{ c.id }}</strong>
-                <rk-chip [state]="confirmationState(c.status)" [label]="c.status" size="sm" />
-                <span>{{ c.rationale }}</span>
-                @if (c.statusReason) {
-                  <span class="small muted">({{ c.statusReason }})</span>
-                }
-                <span class="small muted">{{ stamp(c.createdAtUtc) }}</span>
-              </li>
-            } @empty {
-              <li class="muted">None.</li>
-            }
-          </ul>
-          @if (d.childInvestigationIds.length) {
-            <p class="follow">
-              <span class="k">Follow-up investigations</span>
-              @for (c of d.childInvestigationIds; track c) {
-                <rk-chip
-                  kind="fact"
-                  [label]="'#' + c"
-                  [route]="['/research-studio/intelligence/investigations', c]"
-                />
+          <rk-section
+            title="Triggers"
+            [count]="d.triggers.length"
+            countNoun="triggers"
+            hint="What started or re-opened this investigation, in the engine's order."
+          >
+            <rk-timeline [items]="triggerItems()" emptyText="No triggers recorded." />
+          </rk-section>
+          <rk-section
+            title="Confirmation requests"
+            [count]="d.confirmationRequests.length"
+            countNoun="requests"
+            hint="A candidate the loop wants confirmed on fresh history."
+          >
+            <ul class="conf" data-testid="ri-investigation-confirmations">
+              @for (c of d.confirmationRequests; track c.id) {
+                <li>
+                  <strong>#{{ c.id }}</strong>
+                  <rk-chip [state]="confirmationState(c.status)" [label]="c.status" size="sm" />
+                  <span>{{ c.rationale }}</span>
+                  @if (c.statusReason) {
+                    <span class="small muted">({{ c.statusReason }})</span>
+                  }
+                  <span class="small muted">{{ stamp(c.createdAtUtc) }}</span>
+                </li>
+              } @empty {
+                <li class="muted">None.</li>
               }
-            </p>
-          }
-        </rk-section>
+            </ul>
+            @if (d.childInvestigationIds.length) {
+              <p class="follow">
+                <span class="k">Follow-up investigations</span>
+                @for (c of d.childInvestigationIds; track c) {
+                  <rk-chip
+                    kind="fact"
+                    [label]="'#' + c"
+                    [route]="['/research-studio/intelligence/investigations', c]"
+                  />
+                }
+              </p>
+            }
+          </rk-section>
         </div>
 
         <ng-container rkRail>
@@ -791,7 +814,10 @@ export class RiInvestigationPageComponent implements OnInit {
 
   /** The loop's main path (INVESTIGATION_STAGES without its side states) — for the "where is it" stepper. */
   readonly path: readonly string[] = INVESTIGATION_STAGES.filter(
-    (s) => !(['Waiting', 'AwaitingAutonomy', 'ConfirmationRequested', 'Stopped'] as string[]).includes(s),
+    (s) =>
+      !(['Waiting', 'AwaitingAutonomy', 'ConfirmationRequested', 'Stopped'] as string[]).includes(
+        s,
+      ),
   );
   readonly stageIndex = computed(() => {
     const st = this.state().data?.investigation.stage;
@@ -830,7 +856,9 @@ export class RiInvestigationPageComponent implements OnInit {
   readonly trail = computed<RkCrumb[]>(() => {
     const i = this.state().data?.investigation;
     if (!i) return [];
-    const out: RkCrumb[] = [{ label: 'Research Intelligence', route: '/research-studio/intelligence' }];
+    const out: RkCrumb[] = [
+      { label: 'Research Intelligence', route: '/research-studio/intelligence' },
+    ];
     if (i.programmeId)
       out.push({
         kind: 'Programme',
@@ -961,7 +989,9 @@ export class RiInvestigationPageComponent implements OnInit {
       detail: `${t.subjectRef}${t.statusReason ? ` · ${t.statusReason}` : ''}${
         t.consumedAtUtc ? ` · consumed ${utcStamp(t.consumedAtUtc)}` : ''
       }`,
-      route: t.programmeId ? ['/research-studio/intelligence/programmes', t.programmeId] : undefined,
+      route: t.programmeId
+        ? ['/research-studio/intelligence/programmes', t.programmeId]
+        : undefined,
       routeText: t.programmeId ? `Programme #${t.programmeId}` : undefined,
     })),
   );

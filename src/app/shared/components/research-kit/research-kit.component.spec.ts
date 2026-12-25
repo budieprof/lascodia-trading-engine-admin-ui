@@ -30,7 +30,10 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
         { kind: 'Programme', label: '#3', withheld: true },
         { kind: 'Investigation', label: '#21' },
       ]"
-      [facts]="[{ label: 'Decision', value: 'Adopt or not' }, { label: 'Mandate', value: null }]"
+      [facts]="[
+        { label: 'Decision', value: 'Adopt or not' },
+        { label: 'Mandate', value: null },
+      ]"
       [kpis]="[{ label: 'Open objections', value: 2, caption: '1 blocking', testId: 'k-obj' }]"
       asOf="2026-12-22T14:05:00Z"
       source="engine record v3"
@@ -146,8 +149,13 @@ describe('Research kit components', () => {
     f.componentRef.setInput('showRetry', null);
     f.componentRef.setInput('panel', { status: 'unavailable', message: null });
     f.detectChanges();
-    expect(el.querySelector('[data-testid="rk-state-unavailable"]')!.textContent).toContain('Not available yet');
-    f.componentRef.setInput('panel', { status: 'refused', message: 'The window is at most 400 days.' });
+    expect(el.querySelector('[data-testid="rk-state-unavailable"]')!.textContent).toContain(
+      'Not available yet',
+    );
+    f.componentRef.setInput('panel', {
+      status: 'refused',
+      message: 'The window is at most 400 days.',
+    });
     f.detectChanges();
     expect(el.querySelector('[data-testid="rk-state-refused"]')!.textContent).toContain('400 days');
     f.componentRef.setInput('panel', { status: 'ready', message: null });
@@ -156,7 +164,10 @@ describe('Research kit components', () => {
   });
 
   it('fact grid: units after numbers, links for records, an explicit empty word', async () => {
-    TestBed.configureTestingModule({ imports: [RkFactGridComponent], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      imports: [RkFactGridComponent],
+      providers: [provideRouter([])],
+    });
     const f = TestBed.createComponent(RkFactGridComponent);
     f.componentRef.setInput('facts', [
       { label: 'Net', value: 12, unit: 'USD' },
@@ -219,7 +230,10 @@ describe('Research kit components', () => {
   });
 
   it('tab nav: every tab keeps its link and test id; without layout all sit in the row and More is absent', async () => {
-    TestBed.configureTestingModule({ imports: [RkTabNavComponent], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      imports: [RkTabNavComponent],
+      providers: [provideRouter([])],
+    });
     const f = TestBed.createComponent(RkTabNavComponent);
     f.componentRef.setInput('label', 'Research Intelligence');
     f.componentRef.setInput('testIdPrefix', 'ri-tab-');
@@ -232,7 +246,9 @@ describe('Research kit components', () => {
     await settle();
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Research Intelligence');
-    expect(el.querySelector('[data-testid="ri-tab-findings"]')!.getAttribute('href')).toBe('/findings');
+    expect(el.querySelector('[data-testid="ri-tab-findings"]')!.getAttribute('href')).toBe(
+      '/findings',
+    );
     expect(el.querySelectorAll('.row a')).toHaveLength(3);
     expect(el.querySelector('[data-testid="ri-tab-more"]')).toBeNull();
     expect(el.querySelector('[data-testid="ri-tab-admin"]')!.textContent).toContain('Admin');

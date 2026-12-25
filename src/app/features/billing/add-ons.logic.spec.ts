@@ -35,7 +35,7 @@ describe('usage units', () => {
     expect(usedLabel({ used: 2.25, allowance: 3 })).toBe('2.25 of 3');
     expect(usedLabel({ used: 4, allowance: null })).toBe('4 (unlimited)');
     expect(usedLabel({ used: 0, allowance: 0 })).toBe('Not included');
-    expect(usedLabel({ used: 1, allowance: 0 })).toBe('1 of 0');   // over a lowered allowance: still shown
+    expect(usedLabel({ used: 1, allowance: 0 })).toBe('1 of 0'); // over a lowered allowance: still shown
     expect(showsBar({ used: 0, allowance: 0 })).toBe(false);
     expect(showsBar({ used: 1, allowance: 3 })).toBe(true);
   });
@@ -53,14 +53,20 @@ describe('usage units', () => {
 
 describe('add-on cards', () => {
   it('describes what an add-on grants', () => {
-    expect(grantsLabel({ 'ai.analysis': 30, 'watches.active': 10 })).toBe('+30 AI analyses, +10 watches');
+    expect(grantsLabel({ 'ai.analysis': 30, 'watches.active': 10 })).toBe(
+      '+30 AI analyses, +10 watches',
+    );
     expect(grantsLabel({})).toBe('Nothing yet');
   });
 
   it('offers Manage when paying by card, Buy when it can be bought, the trial otherwise, else contact', () => {
     expect(addOnAction(addOn({ held: true, manageAvailable: true }))).toBe('manage');
-    expect(addOnAction(addOn({ held: true, heldVia: 'trial', checkoutAvailable: true }))).toBe('buy');
-    expect(addOnAction(addOn({ held: true, heldVia: 'staff', checkoutAvailable: false }))).toBe('held');
+    expect(addOnAction(addOn({ held: true, heldVia: 'trial', checkoutAvailable: true }))).toBe(
+      'buy',
+    );
+    expect(addOnAction(addOn({ held: true, heldVia: 'staff', checkoutAvailable: false }))).toBe(
+      'held',
+    );
     expect(addOnAction(addOn({ checkoutAvailable: true, trialAvailable: true }))).toBe('buy');
     expect(addOnAction(addOn({ checkoutAvailable: false, trialAvailable: true }))).toBe('trial');
     expect(addOnAction(addOn({ checkoutAvailable: false, trialAvailable: false }))).toBe('contact');
@@ -68,9 +74,9 @@ describe('add-on cards', () => {
 
   it('says how and until when it is held', () => {
     const fmt = (iso: string) => iso.slice(0, 10);
-    expect(heldLabel(addOn({ held: true, heldVia: 'trial', heldUntilUtc: '2026-11-19T09:00:00Z' }), fmt)).toBe(
-      'On until 2026-11-19 (trial)',
-    );
+    expect(
+      heldLabel(addOn({ held: true, heldVia: 'trial', heldUntilUtc: '2026-11-19T09:00:00Z' }), fmt),
+    ).toBe('On until 2026-11-19 (trial)');
     expect(heldLabel(addOn({ held: true, heldVia: 'stripe' }), fmt)).toBe('On (paid by card)');
     expect(heldLabel(addOn({ held: false }), fmt)).toBe('');
   });
@@ -142,7 +148,10 @@ describe('plan-limit refusals', () => {
       "Your organisation's plan and add-ons allow 3 AI analyses a month; 3 used. Add the AI analyst add-on, or wait until 1 December when the allowance starts again.",
     );
     expect(quotaRefusalMessage(err)).toContain('AI analyst add-on');
-    expect(quotaRefusalLink(err)).toEqual({ label: 'See usage & add-ons', route: '/organisation/billing' });
+    expect(quotaRefusalLink(err)).toEqual({
+      label: 'See usage & add-ons',
+      route: '/organisation/billing',
+    });
   });
 
   it('keeps the built sentence for a plan limit, with the same link', () => {

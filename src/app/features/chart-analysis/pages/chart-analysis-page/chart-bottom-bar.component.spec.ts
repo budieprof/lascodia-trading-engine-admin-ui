@@ -62,7 +62,11 @@ describe('ChartBottomBarComponent', () => {
     set('fitMode', 'orders');
     const control = el().querySelector<HTMLSelectElement>('[data-testid="chart-fit"]')!;
     expect(control.value).toBe('orders');
-    expect([...control.options].map((option) => option.value)).toEqual(['candles', 'orders', 'all']);
+    expect([...control.options].map((option) => option.value)).toEqual([
+      'candles',
+      'orders',
+      'all',
+    ]);
     control.value = 'candles';
     control.dispatchEvent(new Event('change'));
     expect(change).toHaveBeenCalledExactlyOnceWith('candles');

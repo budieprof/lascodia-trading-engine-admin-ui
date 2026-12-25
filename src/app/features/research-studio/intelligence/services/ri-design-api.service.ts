@@ -1,4 +1,9 @@
-import type { CriticPassTotals, CriticResolutionTotals, DesignTotals, RiPage } from '../types/ri-totals.types';
+import type {
+  CriticPassTotals,
+  CriticResolutionTotals,
+  DesignTotals,
+  RiPage,
+} from '../types/ri-totals.types';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
@@ -31,7 +36,9 @@ const SILENT = { silent: true } as const;
 export class RiDesignApiService {
   private readonly api = inject(ApiService);
 
-  designs(q: DesignListQuery = {}): Observable<ResponseData<RiPage<ResearchDesignSummary, DesignTotals>>> {
+  designs(
+    q: DesignListQuery = {},
+  ): Observable<ResponseData<RiPage<ResearchDesignSummary, DesignTotals>>> {
     return this.api.get(
       `${RI_BASE}/designs/list${riQuery({ investigationId: q.investigationId, status: q.status, key: q.key, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       SILENT,
@@ -47,7 +54,9 @@ export class RiDesignApiService {
     return this.api.get(`${RI_BASE}/designs/${id}`, SILENT);
   }
 
-  criticPasses(q: CriticPassQuery = {}): Observable<ResponseData<RiPage<ResearchCriticPass, CriticPassTotals>>> {
+  criticPasses(
+    q: CriticPassQuery = {},
+  ): Observable<ResponseData<RiPage<ResearchCriticPass, CriticPassTotals>>> {
     return this.api.get(
       `${RI_BASE}/critic-passes/list${riQuery({ investigationId: q.investigationId, pass: q.pass, status: q.status, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       SILENT,

@@ -285,14 +285,12 @@ export class DealingClientPageComponent {
     const d = this.data();
     return curveChart(
       null,
-      (d?.symbols ?? [])
-        .slice(0, 8)
-        .map((s) => ({
-          key: s.symbol,
-          fills: s.fills,
-          volumeLots: s.volumeLots,
-          markouts: s.markouts,
-        })),
+      (d?.symbols ?? []).slice(0, 8).map((s) => ({
+        key: s.symbol,
+        fills: s.fills,
+        volumeLots: s.volumeLots,
+        markouts: s.markouts,
+      })),
     );
   });
 

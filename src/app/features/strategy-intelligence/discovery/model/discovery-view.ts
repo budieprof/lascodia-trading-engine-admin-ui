@@ -43,8 +43,20 @@ export interface ResourceDef {
 
 export const RESOURCES: readonly ResourceDef[] = [
   { key: 'computeSeconds', label: 'Compute', unit: '', one: '', hint: 'Compute time (s, min, h)' },
-  { key: 'llmTokens', label: 'Tokens', unit: 'tokens', one: 'token', hint: 'Language-model tokens' },
-  { key: 'trials', label: 'Trials', unit: 'trials', one: 'trial', hint: 'Backtest / evaluation trials' },
+  {
+    key: 'llmTokens',
+    label: 'Tokens',
+    unit: 'tokens',
+    one: 'token',
+    hint: 'Language-model tokens',
+  },
+  {
+    key: 'trials',
+    label: 'Trials',
+    unit: 'trials',
+    one: 'trial',
+    hint: 'Backtest / evaluation trials',
+  },
   {
     key: 'exposureBuckets',
     label: 'Buckets',
@@ -54,7 +66,10 @@ export const RESOURCES: readonly ResourceDef[] = [
   },
 ];
 
-export function resourceValue(r: DiscoveryResource | null | undefined, key: ResourceKey): number | null {
+export function resourceValue(
+  r: DiscoveryResource | null | undefined,
+  key: ResourceKey,
+): number | null {
   const v = r ? r[key] : null;
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
@@ -103,10 +118,11 @@ export function usedPct(
   return ratioPct(resourceValue(charged, key), resourceValue(allotted, key));
 }
 
-export function sumResources(rows: readonly (DiscoveryResource | null | undefined)[]): DiscoveryResource {
+export function sumResources(
+  rows: readonly (DiscoveryResource | null | undefined)[],
+): DiscoveryResource {
   const out: DiscoveryResource = { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 };
-  for (const r of rows)
-    for (const d of RESOURCES) out[d.key] += resourceValue(r, d.key) ?? 0;
+  for (const r of rows) for (const d of RESOURCES) out[d.key] += resourceValue(r, d.key) ?? 0;
   return out;
 }
 
@@ -169,7 +185,12 @@ export function budgetCharts(rows: readonly BudgetUseRow[]): BudgetChart[] {
         legend: { data: series.map((s) => s.name) },
         xAxis: { type: 'value' },
         yAxis: { type: 'category', data: queues, inverse: true },
-        series: series.map((s) => ({ type: 'bar', stack: 'allotment', name: s.name, data: s.data })),
+        series: series.map((s) => ({
+          type: 'bar',
+          stack: 'allotment',
+          name: s.name,
+          data: s.data,
+        })),
       },
       table: {
         columns: ['Queue', 'Charged', 'Open reserved', 'Headroom', 'Allotted', 'Used of allotted'],
@@ -182,7 +203,9 @@ export function budgetCharts(rows: readonly BudgetUseRow[]): BudgetChart[] {
           usedPct(r.charged, r.allotted, d.key),
         ]),
       },
-      empty: nothing ? `Nothing was allotted or charged for ${d.label.toLowerCase()} in any queue.` : null,
+      empty: nothing
+        ? `Nothing was allotted or charged for ${d.label.toLowerCase()} in any queue.`
+        : null,
       alt: rows
         .map(
           (r) =>
@@ -219,9 +242,17 @@ export const WOULD_REFUSE: RkState = {
 export function reservationState(s: string | null | undefined): RkState {
   switch (s) {
     case 'Reserved':
-      return { tone: 'info', label: 'Reserved', hint: 'Held on the queue until the investigation ends.' };
+      return {
+        tone: 'info',
+        label: 'Reserved',
+        hint: 'Held on the queue until the investigation ends.',
+      };
     case 'Settled':
-      return { tone: 'ok', label: 'Settled', hint: 'The investigation ended; the reservation was settled.' };
+      return {
+        tone: 'ok',
+        label: 'Settled',
+        hint: 'The investigation ended; the reservation was settled.',
+      };
     case 'None':
       return { tone: 'neutral', label: 'None', hint: 'Nothing reserved.' };
     default:
@@ -253,7 +284,11 @@ export function outcomeState(kind: string | null | undefined): RkState {
     case 'ConfirmationRequested':
       return { tone: 'ok', label };
     case 'RuledOut':
-      return { tone: 'info', label, hint: 'A result: the idea was ruled out and the finding kept.' };
+      return {
+        tone: 'info',
+        label,
+        hint: 'A result: the idea was ruled out and the finding kept.',
+      };
     case 'Amended':
       return { tone: 'info', label };
     case 'Inconclusive':
@@ -281,7 +316,11 @@ export function reopenState(d: string | null | undefined): RkState {
     case 'Reopened':
       return { tone: 'info', label, hint: 'One new Revisit investigation was queued.' };
     case 'NotMaterial':
-      return { tone: 'info', label, hint: 'A result: the correction did not touch the deciding finding.' };
+      return {
+        tone: 'info',
+        label,
+        hint: 'A result: the correction did not touch the deciding finding.',
+      };
     default:
       return { tone: 'neutral', label };
   }
@@ -408,7 +447,10 @@ export function generateFailure(e: unknown): GenerateOutcome {
       kind: 'conflict',
       text: `${(typeof body?.message === 'string' && body.message) || 'Another regeneration of this month ran at the same time.'} The list was read again: check the newest version before regenerating again.`,
     };
-  return { kind: 'refused', text: writeFailure(e, 'The engine refused to generate the report.').message };
+  return {
+    kind: 'refused',
+    text: writeFailure(e, 'The engine refused to generate the report.').message,
+  };
 }
 
 // ── The list query string (read AND written; defaults are left out so a bare tab URL stays bare) ──

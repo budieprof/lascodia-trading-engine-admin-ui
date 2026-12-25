@@ -107,9 +107,9 @@ describe('RiPerformancePageComponent', () => {
       '/research-studio/intelligence/programmes/3',
     );
     // An agent role opens its runs.
-    expect(
-      researcher.querySelector('a')!.getAttribute('href'),
-    ).toBe('/research-studio/intelligence/agents?role=Researcher');
+    expect(researcher.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/agents?role=Researcher',
+    );
     // A metric the subject did not record is "—", never 0.
     expect(q('ri-performance-record-Programme-3')!.textContent).toContain('—');
     expect(q('ri-performance-roles')!.textContent).toContain('Deep');

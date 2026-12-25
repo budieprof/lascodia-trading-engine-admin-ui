@@ -35,7 +35,9 @@ export interface AssistantUsage {
 
 export type UsageTone = 'ok' | 'warn' | 'limit';
 
-export function usageTone(u: Pick<AssistantUsage, 'reached' | 'warning'> | null | undefined): UsageTone {
+export function usageTone(
+  u: Pick<AssistantUsage, 'reached' | 'warning'> | null | undefined,
+): UsageTone {
   if (!u) return 'ok';
   if (u.reached) return 'limit';
   return u.warning ? 'warn' : 'ok';
@@ -60,7 +62,8 @@ export function tierLabel(tier: string | null | undefined): string {
 /** "1.2M" / "850k" / "42". */
 export function compactNumber(n: number | null | undefined): string {
   const v = typeof n === 'number' && Number.isFinite(n) ? n : 0;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 0 : 1).replace(/\.0$/, '')}M`;
+  if (v >= 1_000_000)
+    return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 0 : 1).replace(/\.0$/, '')}M`;
   if (v >= 1_000) return `${Math.round(v / 1_000)}k`;
   return String(Math.round(v));
 }

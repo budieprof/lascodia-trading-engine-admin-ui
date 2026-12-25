@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal, effect } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  signal,
+  effect,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { utcStamp } from '@shared/components/research-kit';
@@ -17,29 +25,34 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
   template: `
     <div class="asof" data-testid="mi-asof">
       @if (asOf()) {
-          <span class="chip warn" role="status" data-testid="mi-asof-active"
-            >▲ Viewing as known at {{ stamp(asOf()) }}</span
-          >
-          <button type="button" class="btn btn-sm" data-testid="mi-asof-now" (click)="asOfChange.emit(null)">
-            Back to now
-          </button>
-      }
-        <label class="f">
-          <span>As of (UTC)</span>
-          <input
-            type="datetime-local"
-            class="input input-sm"
-            [(ngModel)]="draft"
-            name="asof"
-            data-testid="mi-asof-input"
-          />
-        </label>
-        <button type="button" class="btn btn-sm" data-testid="mi-asof-apply" (click)="apply()">
-          View as of
+        <span class="chip warn" role="status" data-testid="mi-asof-active"
+          >▲ Viewing as known at {{ stamp(asOf()) }}</span
+        >
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-testid="mi-asof-now"
+          (click)="asOfChange.emit(null)"
+        >
+          Back to now
         </button>
-        @if (problem()) {
-          <span class="err" role="alert">{{ problem() }}</span>
-        }
+      }
+      <label class="f">
+        <span>As of (UTC)</span>
+        <input
+          type="datetime-local"
+          class="input input-sm"
+          [(ngModel)]="draft"
+          name="asof"
+          data-testid="mi-asof-input"
+        />
+      </label>
+      <button type="button" class="btn btn-sm" data-testid="mi-asof-apply" (click)="apply()">
+        View as of
+      </button>
+      @if (problem()) {
+        <span class="err" role="alert">{{ problem() }}</span>
+      }
     </div>
   `,
   styles: [

@@ -56,7 +56,12 @@ const PROFILE_TRACE_BARS = 100;
 @Component({
   selector: 'app-script-logs-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartIconComponent, PineLogsPaneComponent, PineTracePaneComponent, PineProfilerPaneComponent],
+  imports: [
+    ChartIconComponent,
+    PineLogsPaneComponent,
+    PineTracePaneComponent,
+    PineProfilerPaneComponent,
+  ],
   template: `
     <section class="lp" aria-label="Pine Logs">
       <header class="lp__bar">
@@ -147,7 +152,8 @@ const PROFILE_TRACE_BARS = 100;
               />
             } @else {
               <p class="lp__muted lp__hint">
-                “Profile run” runs the script once more, timing every line — the chart keeps its run.
+                “Profile run” runs the script once more, timing every line — the chart keeps its
+                run.
               </p>
             }
           }
@@ -295,7 +301,9 @@ export class ScriptLogsPanelComponent {
     let shown: string | null = null;
     effect(() => {
       const req = this.request();
-      const key = req ? `${req.item.key}|${JSON.stringify(req.values)}|${req.symbol}|${req.resolution}` : null;
+      const key = req
+        ? `${req.item.key}|${JSON.stringify(req.values)}|${req.symbol}|${req.resolution}`
+        : null;
       untracked(() => {
         if (key === shown) return;
         shown = key;

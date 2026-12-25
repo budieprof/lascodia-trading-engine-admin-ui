@@ -145,7 +145,11 @@ export class CiShellComponent {
     return m === 'live'
       ? { tone: 'ok', label: 'Live updates' }
       : m === 'polling'
-        ? { tone: 'info', label: 'Refreshing every 10 s', hint: 'The live feed is not connected; the pages re-read every 10 seconds.' }
+        ? {
+            tone: 'info',
+            label: 'Refreshing every 10 s',
+            hint: 'The live feed is not connected; the pages re-read every 10 seconds.',
+          }
         : { tone: 'warn', label: 'Offline — retrying' };
   });
 

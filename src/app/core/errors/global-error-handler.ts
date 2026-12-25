@@ -34,7 +34,9 @@ export class GlobalErrorHandler implements ErrorHandler {
     // release once; a repeat within the guard window is explained instead of looping.
     if (isChunkLoadError(error)) {
       if (reloadOnceForChunkError(error)) return;
-      this.notifications.error('Part of the console could not be loaded. Reload the page to get the current version.');
+      this.notifications.error(
+        'Part of the console could not be loaded. Reload the page to get the current version.',
+      );
       return;
     }
 

@@ -31,10 +31,17 @@ const key = (k: string) => new KeyboardEvent('keydown', { key: k });
 
 describe('ChartPaletteComponent (CC-I11)', () => {
   it('filters as the operator types and runs the chosen entry with Enter', () => {
-    const { fixture, cmp, run, host } = render([action('Timeframe: 1h'), action('Timeframe: 4h'), action('Style: Renko')]);
+    const { fixture, cmp, run, host } = render([
+      action('Timeframe: 1h'),
+      action('Timeframe: 4h'),
+      action('Style: Renko'),
+    ]);
     cmp.onQuery('timeframe');
     fixture.detectChanges();
-    expect([...host.querySelectorAll('.cp-title')].map((e) => e.textContent)).toEqual(['Timeframe: 1h', 'Timeframe: 4h']);
+    expect([...host.querySelectorAll('.cp-title')].map((e) => e.textContent)).toEqual([
+      'Timeframe: 1h',
+      'Timeframe: 4h',
+    ]);
     cmp.onKey(key('ArrowDown'));
     cmp.onKey(key('Enter'));
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ title: 'Timeframe: 4h' }));

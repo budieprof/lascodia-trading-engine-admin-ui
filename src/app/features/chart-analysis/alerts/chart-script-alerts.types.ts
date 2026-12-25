@@ -97,7 +97,10 @@ export interface ChartScriptAlertFireDto {
 export const STATUS_STALE_MS = 12 * 60_000;
 
 /** The status line of an alert, with the engine's own note and how fresh it is. Pure. */
-export function scriptAlertStatusText(a: ChartScriptAlertDto, nowMs: number): { text: string; stale: boolean } {
+export function scriptAlertStatusText(
+  a: ChartScriptAlertDto,
+  nowMs: number,
+): { text: string; stale: boolean } {
   if (!a.isEnabled || a.status !== 'Active') {
     const why = a.disabledReason ? ` — ${a.disabledReason}` : '';
     return { text: `${a.status}${why}`, stale: false };
@@ -108,14 +111,23 @@ export function scriptAlertStatusText(a: ChartScriptAlertDto, nowMs: number): { 
   const stale = nowMs - at > STATUS_STALE_MS;
   const note = a.statusNote?.trim() || 'Watching.';
   return stale
-    ? { text: `${note} (last report ${Math.round((nowMs - at) / 60_000)} min ago — the engine may not be watching it)`, stale }
+    ? {
+        text: `${note} (last report ${Math.round((nowMs - at) / 60_000)} min ago — the engine may not be watching it)`,
+        stale,
+      }
     : { text: note, stale };
 }
 
 /** "Cross up · EURUSD, GBPUSD · 1h" — what an alert watches, in a line. */
-export function describeScriptAlert(a: Pick<ChartScriptAlertDto, 'alertKey' | 'symbols' | 'watchlistName' | 'timeframe'>): string {
+export function describeScriptAlert(
+  a: Pick<ChartScriptAlertDto, 'alertKey' | 'symbols' | 'watchlistName' | 'timeframe'>,
+): string {
   const what =
-    a.alertKey === ALERT_CALLS_KEY ? 'alert() calls' : a.alertKey === ORDER_FILLS_KEY ? 'order fills' : `“${a.alertKey}”`;
+    a.alertKey === ALERT_CALLS_KEY
+      ? 'alert() calls'
+      : a.alertKey === ORDER_FILLS_KEY
+        ? 'order fills'
+        : `“${a.alertKey}”`;
   const where = a.watchlistName ? `watchlist ${a.watchlistName}` : a.symbols.join(', ');
   return `${what} · ${where} · ${timeframeLabel(a.timeframe)}`;
 }

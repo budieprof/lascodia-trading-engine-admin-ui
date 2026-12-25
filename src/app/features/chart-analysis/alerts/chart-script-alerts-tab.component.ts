@@ -37,7 +37,11 @@ import {
   template: `
     @if (editing(); as ed) {
       <div class="sat-editor">
-        <app-chart-script-alert-form [edit]="ed" (saved)="editing.set(null)" (cancelled)="editing.set(null)" />
+        <app-chart-script-alert-form
+          [edit]="ed"
+          (saved)="editing.set(null)"
+          (cancelled)="editing.set(null)"
+        />
       </div>
     }
     @if (error(); as e) {
@@ -51,21 +55,32 @@ import {
         @let st = status(a);
         <li class="sat-row" [class.focus]="a.id === focusId()" [attr.data-script-alert-id]="a.id">
           <div class="sat-main">
-            <span class="sat-dot" [class]="'s-' + a.status.toLowerCase()" [class.stale]="st.stale"></span>
+            <span
+              class="sat-dot"
+              [class]="'s-' + a.status.toLowerCase()"
+              [class.stale]="st.stale"
+            ></span>
             <div class="sat-text">
               <div class="sat-title">{{ a.displayName }}</div>
               <div class="sat-sub">{{ describe(a) }}</div>
-              <div class="sat-status" [class.stale]="st.stale" data-testid="sat-status">{{ st.text }}</div>
+              <div class="sat-status" [class.stale]="st.stale" data-testid="sat-status">{{
+                st.text
+              }}</div>
               @if (a.scriptChanged) {
                 <div class="sat-banner" data-testid="sat-changed">
-                  “{{ a.scriptName }}” changed since this alert was armed — it still runs the version it was armed with.
+                  “{{ a.scriptName }}” changed since this alert was armed — it still runs the
+                  version it was armed with.
                   <button type="button" (click)="rearm(a)">Re-arm</button>
                 </div>
               } @else if (a.scriptMissing) {
-                <div class="sat-banner">“{{ a.scriptName }}” was deleted — the alert keeps running its own copy.</div>
+                <div class="sat-banner"
+                  >“{{ a.scriptName }}” was deleted — the alert keeps running its own copy.</div
+                >
               }
               @if (a.lastFiredAt) {
-                <div class="sat-sub">fired {{ a.lastFiredAt | date: 'MMM d, HH:mm' }} ({{ a.fireCount }})</div>
+                <div class="sat-sub"
+                  >fired {{ a.lastFiredAt | date: 'MMM d, HH:mm' }} ({{ a.fireCount }})</div
+                >
               }
               @if (a.lastDeliveryError) {
                 <div class="sat-sub warn">{{ a.lastDeliveryError }}</div>
@@ -79,7 +94,9 @@ import {
               <button type="button" (click)="resume(a)" title="Arm it again">Resume</button>
             }
             <button type="button" (click)="editing.set(a)" title="Edit (re-arms it)">Edit</button>
-            <button type="button" (click)="toggleFires(a)" [class.on]="openFires() === a.id">Log</button>
+            <button type="button" (click)="toggleFires(a)" [class.on]="openFires() === a.id"
+              >Log</button
+            >
             <button type="button" class="danger" (click)="askDelete(a)">Delete</button>
           </div>
           @if (openFires() === a.id) {
@@ -90,8 +107,13 @@ import {
                   <div class="sat-sub">{{ f.firedAtUtc | date: 'MMM d, HH:mm:ss' }}</div>
                   <div class="sat-deliveries">
                     @for (d of f.deliveries; track d.channel) {
-                      <span class="sat-chip" [class]="'d-' + d.status.toLowerCase()" [title]="d.lastError ?? d.status">
-                        {{ d.channel === 'InApp' ? 'In app' : d.channel }}: {{ deliveryLabel(d.status) }}
+                      <span
+                        class="sat-chip"
+                        [class]="'d-' + d.status.toLowerCase()"
+                        [title]="d.lastError ?? d.status"
+                      >
+                        {{ d.channel === 'InApp' ? 'In app' : d.channel }}:
+                        {{ deliveryLabel(d.status) }}
                       </span>
                     }
                   </div>
@@ -302,7 +324,10 @@ export class ChartScriptAlertsTabComponent {
     const focus = this.focusId();
     const list = this.allSymbols() ? this.alerts.alerts() : this.alerts.forSymbol(this.symbol());
     // The bell's alert is listed whatever the scope.
-    const focused = focus !== null && !list.some((a) => a.id === focus) ? this.alerts.alerts().find((a) => a.id === focus) : null;
+    const focused =
+      focus !== null && !list.some((a) => a.id === focus)
+        ? this.alerts.alerts().find((a) => a.id === focus)
+        : null;
     return focused ? [focused, ...list] : list;
   });
 

@@ -198,7 +198,17 @@ export function dqOutcomeTotals(rows: readonly DiscoveryOutcome[]): DiscoveryOut
     total: rows.length,
     byKind: count(
       rows,
-      ['Supported', 'RuledOut', 'Inconclusive', 'NoDecisionChange', 'Unanswerable', 'Stopped', 'Refused', 'ConfirmationRequested', 'Amended'],
+      [
+        'Supported',
+        'RuledOut',
+        'Inconclusive',
+        'NoDecisionChange',
+        'Unanswerable',
+        'Stopped',
+        'Refused',
+        'ConfirmationRequested',
+        'Amended',
+      ],
       (o) => String(o.kind),
     ),
     byQueue: count(rows, ['Explore', 'Challenge', 'Revisit'], (o) => String(o.queue)),

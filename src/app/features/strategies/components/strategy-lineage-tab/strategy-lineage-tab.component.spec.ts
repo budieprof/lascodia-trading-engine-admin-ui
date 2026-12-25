@@ -26,14 +26,12 @@ const node = (id: number, depthOffset: number, parentInTree: number | null) => (
 
 describe('StrategyLineageTabComponent (U13 split, behaviour unchanged)', () => {
   it('reads the lineage of its strategy and draws the tree with links to the others', () => {
-    const getLineage = vi
-      .fn()
-      .mockReturnValue(
-        of({
-          status: true,
-          data: { focusStrategyId: 2, nodes: [node(1, -1, null), node(2, 0, 1), node(3, 1, 2)] },
-        }),
-      );
+    const getLineage = vi.fn().mockReturnValue(
+      of({
+        status: true,
+        data: { focusStrategyId: 2, nodes: [node(1, -1, null), node(2, 0, 1), node(3, 1, 2)] },
+      }),
+    );
     TestBed.configureTestingModule({
       imports: [StrategyLineageTabComponent],
       providers: [

@@ -38,7 +38,10 @@ export function withAlpha(c: string, alpha: number): string {
 }
 
 /** The palette with the appearance applied: colours the dialog cannot have written are ignored. */
-export function applyAppearance<P extends AppearancePalette>(p: P, a: ChartAppearance | null | undefined): P {
+export function applyAppearance<P extends AppearancePalette>(
+  p: P,
+  a: ChartAppearance | null | undefined,
+): P {
   if (!a) return p;
   const out = { ...p };
   if (isHexColour(a.up)) {
@@ -54,7 +57,10 @@ export function applyAppearance<P extends AppearancePalette>(p: P, a: ChartAppea
 }
 
 /** The grid lines' visibility. */
-export function gridVisibility(a: ChartAppearance | null | undefined): { vert: boolean; horz: boolean } {
+export function gridVisibility(a: ChartAppearance | null | undefined): {
+  vert: boolean;
+  horz: boolean;
+} {
   const g = a?.grid ?? 'both';
   return { vert: g === 'both' || g === 'vertical', horz: g === 'both' || g === 'horizontal' };
 }
@@ -72,6 +78,7 @@ export function restoredAppearance(a: unknown): ChartAppearance | null {
   if (isHexColour(o['up'])) out.up = o['up'];
   if (isHexColour(o['down'])) out.down = o['down'];
   if (isHexColour(o['background'])) out.background = o['background'];
-  if (o['grid'] === 'vertical' || o['grid'] === 'horizontal' || o['grid'] === 'none') out.grid = o['grid'];
+  if (o['grid'] === 'vertical' || o['grid'] === 'horizontal' || o['grid'] === 'none')
+    out.grid = o['grid'];
   return Object.keys(out).length ? out : null;
 }

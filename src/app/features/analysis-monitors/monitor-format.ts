@@ -52,12 +52,20 @@ function utcMs(iso: string): number {
 }
 
 /** 0..1 — how much of its armed life (creation → expiry) a monitor has used. */
-export function lifeProgress(m: Pick<AnalysisMonitorDto, 'createdAtUtc' | 'expiresAtUtc' | 'status' | 'lastCheckedAtUtc'>, nowMs = Date.now()): number {
+export function lifeProgress(
+  m: Pick<AnalysisMonitorDto, 'createdAtUtc' | 'expiresAtUtc' | 'status' | 'lastCheckedAtUtc'>,
+  nowMs = Date.now(),
+): number {
   const a = utcMs(m.createdAtUtc);
   const b = utcMs(m.expiresAtUtc);
   if (!(b > a)) return 1;
   // A finished watch stops where it ended, not where the clock is now.
-  const end = m.status === 'Active' || m.status === 'Paused' ? nowMs : m.lastCheckedAtUtc ? utcMs(m.lastCheckedAtUtc) : b;
+  const end =
+    m.status === 'Active' || m.status === 'Paused'
+      ? nowMs
+      : m.lastCheckedAtUtc
+        ? utcMs(m.lastCheckedAtUtc)
+        : b;
   return Math.min(1, Math.max(0, (end - a) / (b - a)));
 }
 
@@ -66,14 +74,21 @@ export function lifeProgress(m: Pick<AnalysisMonitorDto, 'createdAtUtc' | 'expir
  * quotes in 0.01, everything else in 0.0001. Metals, indices and crypto get percentages instead.
  */
 export function pipSize(symbol: string, price: number): number | null {
-  const s = (symbol || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
+  const s = (symbol || '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .slice(0, 6);
   if (s.length !== 6 || /^(XAU|XAG|XPT|XPD|BTC|ETH)/.test(s)) return null;
   if (price > 500) return null;
   return s.endsWith('JPY') ? 0.01 : 0.0001;
 }
 
 /** Signed distance from price to a level: "+12.4 pips" (level above) or "−0.35%". */
-export function levelDistance(price: number, level: number, m: Pick<AnalysisMonitorDto, 'symbol'>): string {
+export function levelDistance(
+  price: number,
+  level: number,
+  m: Pick<AnalysisMonitorDto, 'symbol'>,
+): string {
   const diff = level - price;
   const sign = diff > 0 ? '+' : diff < 0 ? '−' : '';
   const pip = pipSize(m.symbol, price);
@@ -105,7 +120,8 @@ export function nearestLevel(m: AnalysisMonitorDto): Proximity | null {
   const waits = m.levels.filter((l) => l.kind === 'trigger' || l.kind === 'entry');
   const pool = waits.length ? waits : m.levels;
   let best: AnalysisMonitorLevel | null = null;
-  for (const l of pool) if (!best || Math.abs(l.price - price) < Math.abs(best.price - price)) best = l;
+  for (const l of pool)
+    if (!best || Math.abs(l.price - price) < Math.abs(best.price - price)) best = l;
   if (!best) return null;
   const pip = pipSize(m.symbol, price);
   // Scale: 100 pips (FX) or 1% (everything else) away reads as "far".
@@ -124,7 +140,9 @@ export function nearestLevel(m: AnalysisMonitorDto): Proximity | null {
  * ones at twice their throttle.
  */
 export function expectedCadence(m: AnalysisMonitorDto): number {
-  return m.evaluationMode === 'Deterministic' ? 120 : Math.max(120, (m.minEvalIntervalSeconds ?? 300) * 2);
+  return m.evaluationMode === 'Deterministic'
+    ? 120
+    : Math.max(120, (m.minEvalIntervalSeconds ?? 300) * 2);
 }
 
 export function isOverdue(m: AnalysisMonitorDto): boolean {
@@ -142,6 +160,7 @@ export function attentionReasons(m: AnalysisMonitorDto): string[] {
   if (isOverdue(m)) r.push('overdue for a check');
   if (m.isLive && (m.secondsToExpiry ?? Infinity) < 3600) r.push('expires within the hour');
   if ((m.maxActionTier ?? 0) >= 2 && !m.dryRunActions) r.push('acts on live trading');
-  if ((m.llmSpendCapUsd ?? 0) > 0 && (m.llmSpendUsd ?? 0) / (m.llmSpendCapUsd ?? 1) > 0.8) r.push('near its LLM spend cap');
+  if ((m.llmSpendCapUsd ?? 0) > 0 && (m.llmSpendUsd ?? 0) / (m.llmSpendCapUsd ?? 1) > 0.8)
+    r.push('near its LLM spend cap');
   return r;
 }

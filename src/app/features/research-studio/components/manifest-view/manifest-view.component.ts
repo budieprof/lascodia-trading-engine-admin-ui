@@ -118,9 +118,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         </label>
         <div class="tbl-wrap">
           <table class="tbl">
-            <caption class="sr-only">
-              Packages
-            </caption>
+            <caption class="sr-only"> Packages </caption>
             <thead>
               <tr>
                 <th scope="col">Package</th>
@@ -147,9 +145,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         <summary>Executed cells, in execution order ({{ cells().total }})</summary>
         <div class="tbl-wrap">
           <table class="tbl">
-            <caption class="sr-only">
-              Executed cells
-            </caption>
+            <caption class="sr-only"> Executed cells </caption>
             <thead>
               <tr>
                 <th scope="col">#</th>
@@ -192,9 +188,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         <summary>Engine reads ({{ m.inputs.length }})</summary>
         <div class="tbl-wrap">
           <table class="tbl">
-            <caption class="sr-only">
-              Engine reads
-            </caption>
+            <caption class="sr-only"> Engine reads </caption>
             <thead>
               <tr>
                 <th scope="col">Method</th>

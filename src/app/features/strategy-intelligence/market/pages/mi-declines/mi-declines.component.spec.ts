@@ -27,7 +27,13 @@ describe('MiDeclinesPageComponent (SX-2 decline attribution)', () => {
     totals.flush(
       ok({
         total: 57,
-        byDiagnosis: { DetectorError: 21, StrategyFailure: 14, Both: 9, Indeterminate: 8, NoDecline: 5 },
+        byDiagnosis: {
+          DetectorError: 21,
+          StrategyFailure: 14,
+          Both: 9,
+          Indeterminate: 8,
+          NoDecline: 5,
+        },
         withVersionChange: 6,
         asOfUtc: '2026-12-01T00:00:00Z',
       }),
@@ -53,6 +59,8 @@ describe('MiDeclinesPageComponent (SX-2 decline attribution)', () => {
     expect(s.el.textContent).not.toContain('Strategy #');
     expect(s.q('mi-asof-active')!.textContent).toContain('Viewing as known at');
     expect(s.el.textContent).not.toContain('not applied here');
-    expect(s.q('mi-dec-link-3')!.getAttribute('href')).toBe('/strategy-intelligence/market/declines/3');
+    expect(s.q('mi-dec-link-3')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/market/declines/3',
+    );
   });
 });

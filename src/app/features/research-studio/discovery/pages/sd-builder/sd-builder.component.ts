@@ -337,9 +337,7 @@ function verdictState(v: LockVerdict): RkState {
                       <table class="rk-table">
                         <caption class="sr-only">
                           Parameters of
-                          {{
-                            b.id
-                          }}
+                          {{ b.id }}
                         </caption>
                         <thead>
                           <tr>

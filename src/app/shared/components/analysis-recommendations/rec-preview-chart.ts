@@ -145,8 +145,7 @@ export function buildRecPreviewChartOption(
       formatter: (params: unknown) => {
         const arr = Array.isArray(params) ? params : [params];
         const candle = arr.find((p: { seriesType?: string }) => p.seriesType === 'candlestick') as
-          | { dataIndex: number }
-          | undefined;
+          { dataIndex: number } | undefined;
         if (!candle) return '';
         const c = candles[candle.dataIndex];
         if (!c) return '';

@@ -13,7 +13,10 @@ import {
 
 import { asOfIso, isPolicyChange } from '../model/discovery-logic';
 import { cleanQuery, keyOf, pageOf, queryKey, type QueryValue } from '../model/discovery-view';
-import { DiscoveryActivityService, type DiscoveryTickle } from '../services/discovery-activity.service';
+import {
+  DiscoveryActivityService,
+  type DiscoveryTickle,
+} from '../services/discovery-activity.service';
 
 /**
  * What every discovery list shares (docs/design/research-ui-kit.md §6 / §9):

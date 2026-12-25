@@ -215,8 +215,14 @@ const PAGE = 20;
           title="Build a briefing now?"
           confirmLabel="Brief me now"
           summary="The Briefing agent builds an on-demand briefing now. This spends LLM budget (the organisation's tokens); the daily briefing still comes on its own."
-          [changes]="['A new on-demand briefing is built and listed here.', 'LLM tokens are spent from the organisation’s budget.']"
-          [unchanged]="['Research itself — nothing waits for a briefing.', 'The daily briefing and its schedule.']"
+          [changes]="[
+            'A new on-demand briefing is built and listed here.',
+            'LLM tokens are spent from the organisation’s budget.',
+          ]"
+          [unchanged]="[
+            'Research itself — nothing waits for a briefing.',
+            'The daily briefing and its schedule.',
+          ]"
           undo="Cannot be undone (the tokens are spent)."
           [busy]="requesting()"
           busyLabel="Requesting…"
@@ -254,7 +260,11 @@ const PAGE = 20;
         }
         <p class="lede">
           A record of what research did and concluded. It is never awaited: reading or acknowledging
-          it is optional{{ shown() && !shown()!.acknowledgedAtUtc && shown()!.status === 'Delivered' ? ' — nothing waits for it' : '' }}.
+          it is optional{{
+            shown() && !shown()!.acknowledgedAtUtc && shown()!.status === 'Delivered'
+              ? ' — nothing waits for it'
+              : ''
+          }}.
         </p>
       </div>
 
@@ -376,18 +386,25 @@ const PAGE = 20;
               @for (s of stages(); track s.stage) {
                 <li>
                   <rk-chip [state]="stageState(s.stage)" size="sm" />
-                  <span class="bar" [style.width.%]="(s.count / stageMax()) * 100" aria-hidden="true"></span>
+                  <span
+                    class="bar"
+                    [style.width.%]="(s.count / stageMax()) * 100"
+                    aria-hidden="true"
+                  ></span>
                   <span class="n">{{ s.count }}</span>
                 </li>
               }
             </ul>
           }
           @if (l.queue.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Director's queue table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Director's queue table"
+            >
               <table class="rk-table">
-                <caption class="sr-only">
-                  Queue
-                </caption>
+                <caption class="sr-only"> Queue </caption>
                 <thead>
                   <tr>
                     <th scope="col">Investigation</th>
@@ -489,11 +506,14 @@ const PAGE = 20;
           <rk-state [panel]="list()" emptyText="No briefings match." (retry)="loadList()" />
         }
         @if (list().data; as pg) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Earlier briefings table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Earlier briefings table"
+          >
             <table class="rk-table" data-testid="ri-briefing-list">
-              <caption class="sr-only">
-                Earlier briefings
-              </caption>
+              <caption class="sr-only"> Earlier briefings </caption>
               <thead>
                 <tr>
                   <th scope="col">Date (local)</th>
@@ -921,7 +941,8 @@ export class RiBriefingPageComponent implements OnInit {
         if (r.status && r.data) {
           this.selected.set(r.data);
           if (sync) this.syncUrl();
-        } else this.notice.set({ tone: 'bad', text: r.message ?? 'The briefing could not be read.' });
+        } else
+          this.notice.set({ tone: 'bad', text: r.message ?? 'The briefing could not be read.' });
       },
       error: (e: unknown) =>
         this.notice.set({

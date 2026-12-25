@@ -230,8 +230,8 @@ const START_PATH = ['getting-started', 'ea-install', 'user-guide', 'trading-guid
           <div>
             <strong>Still stuck?</strong>
             <p>
-              Ask the assistant (the Ask button at the top right of every page, or ⌘/): it can see the
-              page you are on. Or look a word up in
+              Ask the assistant (the Ask button at the top right of every page, or ⌘/): it can see
+              the page you are on. Or look a word up in
               <a routerLink="/docs/glossary">Words explained</a>.
             </p>
           </div>

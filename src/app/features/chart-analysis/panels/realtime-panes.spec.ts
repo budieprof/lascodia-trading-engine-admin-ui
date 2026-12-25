@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { UpcomingEconomicEvent } from '@core/services/economic-calendar.service';
-import { FAST_REFRESH_MS, SLOW_REFRESH_MS, refreshInterval, upsertEvent } from './economic-calendar';
+import {
+  FAST_REFRESH_MS,
+  SLOW_REFRESH_MS,
+  refreshInterval,
+  upsertEvent,
+} from './economic-calendar';
 import { concernsPane } from './news-pane';
 
 /** EV-1: the calendar and news panes follow the engine's pushes instead of polling for them. */
@@ -39,10 +44,22 @@ describe('upsertEvent (economicEventActualRecorded)', () => {
   it('adds an event the pane does not list yet only when it passes the pane’s filter', () => {
     const list = [event()];
     expect(upsertEvent(list, event({ id: 3, currency: 'JPY', actual: '1' }), filter)).toBe(list);
-    expect(upsertEvent(list, event({ id: 4, impact: 'Low', actual: '1' }), { ...filter, minImpact: 'High' })).toBe(list);
-    expect(upsertEvent(list, event({ id: 5, currency: 'usd', actual: '1' }), filter)).toHaveLength(2);
+    expect(
+      upsertEvent(list, event({ id: 4, impact: 'Low', actual: '1' }), {
+        ...filter,
+        minImpact: 'High',
+      }),
+    ).toBe(list);
+    expect(upsertEvent(list, event({ id: 5, currency: 'usd', actual: '1' }), filter)).toHaveLength(
+      2,
+    );
     // All currencies: anything passes the currency side.
-    expect(upsertEvent(list, event({ id: 6, currency: 'JPY', actual: '1' }), { currencies: [], minImpact: 'Low' })).toHaveLength(2);
+    expect(
+      upsertEvent(list, event({ id: 6, currency: 'JPY', actual: '1' }), {
+        currencies: [],
+        minImpact: 'Low',
+      }),
+    ).toHaveLength(2);
   });
 });
 

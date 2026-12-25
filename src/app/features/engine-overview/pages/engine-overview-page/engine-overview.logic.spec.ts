@@ -51,7 +51,12 @@ describe('attentionItems / overallTone', () => {
   });
 
   it('never reports an unreadable worker list or queue as all clear', () => {
-    const items = attentionItems({ ...base, dlqTotal: null, workersUnreadable: true, dlqUnreadable: true });
+    const items = attentionItems({
+      ...base,
+      dlqTotal: null,
+      workersUnreadable: true,
+      dlqUnreadable: true,
+    });
     expect(items.map((x) => x.text)).toEqual([
       'Worker health could not be read',
       'Dead-letter queue could not be read',

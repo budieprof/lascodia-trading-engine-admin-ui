@@ -99,9 +99,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
 
       <h5>Feature values</h5>
       <table class="tbl">
-        <caption class="sr-only">
-          Feature values on this bar
-        </caption>
+        <caption class="sr-only"> Feature values on this bar </caption>
         <thead>
           <tr>
             <th scope="col">Output</th>
@@ -304,9 +302,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             Price path ({{ t.path.length }} bar{{ t.path.length === 1 ? '' : 's' }}, engine)
           </summary>
           <table class="tbl">
-            <caption class="sr-only">
-              Price path of the target window
-            </caption>
+            <caption class="sr-only"> Price path of the target window </caption>
             <thead>
               <tr>
                 <th scope="col">Bar (UTC)</th>
@@ -346,9 +342,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
       }
       @if (b.folds.length) {
         <table class="tbl">
-          <caption class="sr-only">
-            The bar's role in each fold
-          </caption>
+          <caption class="sr-only"> The bar's role in each fold </caption>
           <thead>
             <tr>
               <th scope="col">Fold</th>

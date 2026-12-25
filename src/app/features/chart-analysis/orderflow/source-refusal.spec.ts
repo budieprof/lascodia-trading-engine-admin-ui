@@ -15,7 +15,18 @@ const cme = { feeds: { book: 'cme-l2', trades: 'cme-trades' } };
 
 describe('source picker entitlements (C6)', () => {
   it('names the feeds of a source the organisation may not view', () => {
-    const m = me({ feeds: [{ feedId: 'cme-l2', name: 'CME depth', display: true, nonDisplay: false, validTo: null, source: 'grant' }] });
+    const m = me({
+      feeds: [
+        {
+          feedId: 'cme-l2',
+          name: 'CME depth',
+          display: true,
+          nonDisplay: false,
+          validTo: null,
+          source: 'grant',
+        },
+      ],
+    });
     expect(sourceRefusal(cme, m)).toBe('not entitled to cme-trades');
   });
 
@@ -27,8 +38,22 @@ describe('source picker entitlements (C6)', () => {
   it('a non-display-only licence does not let people view the feed', () => {
     const m = me({
       feeds: [
-        { feedId: 'cme-l2', name: '', display: false, nonDisplay: true, validTo: null, source: 'grant' },
-        { feedId: 'cme-trades', name: '', display: true, nonDisplay: true, validTo: null, source: 'grant' },
+        {
+          feedId: 'cme-l2',
+          name: '',
+          display: false,
+          nonDisplay: true,
+          validTo: null,
+          source: 'grant',
+        },
+        {
+          feedId: 'cme-trades',
+          name: '',
+          display: true,
+          nonDisplay: true,
+          validTo: null,
+          source: 'grant',
+        },
       ],
     });
     expect(sourceRefusal(cme, m)).toBe('not entitled to cme-l2');

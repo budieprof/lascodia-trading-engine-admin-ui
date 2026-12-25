@@ -58,7 +58,11 @@ describe('draft-store — local autosave of unsaved Pine edits', () => {
     ).toBe(false);
 
     const now = 10 * DRAFT_MAX_AGE_MS;
-    writeDraft(draftKey('chart', 3), { source: 'old', baseRevision: null, savedAt: now - DRAFT_MAX_AGE_MS - 1 });
+    writeDraft(draftKey('chart', 3), {
+      source: 'old',
+      baseRevision: null,
+      savedAt: now - DRAFT_MAX_AGE_MS - 1,
+    });
     writeDraft(draftKey('chart', 4), { source: 'new', baseRevision: null, savedAt: now });
     expect(readDraft(draftKey('chart', 3))).toBeNull();
     expect(readDraft(draftKey('chart', 4))?.source).toBe('new');

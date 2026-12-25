@@ -39,7 +39,11 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiDocFactsComponent } from '../../components/ri-kit/ri-doc-facts.component';
-import { RiRailComponent, type RiHint, type RiProvenance } from '../../components/ri-kit/ri-rail.component';
+import {
+  RiRailComponent,
+  type RiHint,
+  type RiProvenance,
+} from '../../components/ri-kit/ri-rail.component';
 import { RiStaleComponent } from '../../components/ri-kit/ri-stale.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import {
@@ -237,8 +241,16 @@ const CHECK_FIELDS = [
           @if (!d.isCurrent) {
             <rk-chip
               tone="neutral"
-              [label]="d.supersededByDescriptorId ? 'Superseded by #' + d.supersededByDescriptorId : 'Superseded'"
-              [route]="d.supersededByDescriptorId ? [intel, 'descriptors', d.supersededByDescriptorId] : null"
+              [label]="
+                d.supersededByDescriptorId
+                  ? 'Superseded by #' + d.supersededByDescriptorId
+                  : 'Superseded'
+              "
+              [route]="
+                d.supersededByDescriptorId
+                  ? [intel, 'descriptors', d.supersededByDescriptorId]
+                  : null
+              "
             />
           }
         </ng-container>
@@ -285,7 +297,12 @@ const CHECK_FIELDS = [
           title="Seven dimensions"
           [count]="factCount()"
           countNoun="facts"
-          [hint]="unknownCount() + ' of ' + factCount() + ' facts are unknown. Deterministic: read from a structured record · Derived: the vocabulary matched these words · Extracted: two independent extractions agreed, quoted verbatim · Unknown: the record does not say — never guessed.'"
+          [hint]="
+            unknownCount() +
+            ' of ' +
+            factCount() +
+            ' facts are unknown. Deterministic: read from a structured record · Derived: the vocabulary matched these words · Extracted: two independent extractions agreed, quoted verbatim · Unknown: the record does not say — never guessed.'
+          "
           [flush]="true"
         >
           <label rkToolbar class="tools">
@@ -299,9 +316,7 @@ const CHECK_FIELDS = [
           </label>
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Seven dimensions table">
             <table class="rk-table">
-              <caption class="sr-only">
-                The seven dimensions: every fact with its source
-              </caption>
+              <caption class="sr-only"> The seven dimensions: every fact with its source </caption>
               <thead>
                 <tr>
                   <th scope="col">Fact</th>
@@ -314,7 +329,8 @@ const CHECK_FIELDS = [
                 <tbody [attr.data-testid]="'ri-descriptor-dim-' + dim.dimension">
                   <tr class="group">
                     <th scope="colgroup" colspan="4">
-                      {{ dim.label }}<span class="k">{{ dim.known }} of {{ dim.facts.length }} known</span>
+                      {{ dim.label
+                      }}<span class="k">{{ dim.known }} of {{ dim.facts.length }} known</span>
                     </th>
                   </tr>
                   @for (f of dim.facts; track f.path) {
@@ -395,7 +411,11 @@ const CHECK_FIELDS = [
             title="Concepts matched"
             [count]="conceptCount()"
             countNoun="concepts"
-            [hint]="'Controlled vocabulary ' + (d.descriptor?.conceptsVersion ?? 'version not recorded') + ', per dimension.'"
+            [hint]="
+              'Controlled vocabulary ' +
+              (d.descriptor?.conceptsVersion ?? 'version not recorded') +
+              ', per dimension.'
+            "
           >
             @if (conceptRows().length) {
               <ul class="concepts" data-testid="ri-descriptor-concepts">
@@ -422,11 +442,14 @@ const CHECK_FIELDS = [
           [flush]="results().length > 0"
         >
           @if (results().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Recorded results table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Recorded results table"
+            >
               <table class="rk-table" data-testid="ri-descriptor-results">
-                <caption class="sr-only">
-                  Result figures by population
-                </caption>
+                <caption class="sr-only"> Result figures by population </caption>
                 <thead>
                   <tr>
                     <th scope="col">Variant</th>
@@ -458,12 +481,16 @@ const CHECK_FIELDS = [
         </rk-section>
 
         <div class="pair">
-          <rk-section title="Versions" [count]="d.versions.length" countNoun="versions" hint="Every version of this lineage; versions are never edited." [flush]="true">
+          <rk-section
+            title="Versions"
+            [count]="d.versions.length"
+            countNoun="versions"
+            hint="Every version of this lineage; versions are never edited."
+            [flush]="true"
+          >
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Versions table">
               <table class="rk-table" data-testid="ri-descriptor-versions">
-                <caption class="sr-only">
-                  Versions of lineage {{ d.lineageKey }}
-                </caption>
+                <caption class="sr-only"> Versions of lineage {{ d.lineageKey }} </caption>
                 <thead>
                   <tr>
                     <th scope="col">Version</th>
@@ -487,7 +514,9 @@ const CHECK_FIELDS = [
                       </th>
                       <td><rk-chip [state]="descriptorState(v.status)" size="sm" /></td>
                       <td class="nowrap">{{ stamp(v.createdAtUtc) }}</td>
-                      <td><code [attr.title]="v.contentDigest">{{ sha(v.contentDigest) }}</code></td>
+                      <td
+                        ><code [attr.title]="v.contentDigest">{{ sha(v.contentDigest) }}</code></td
+                      >
                     </tr>
                   }
                 </tbody>
@@ -495,7 +524,10 @@ const CHECK_FIELDS = [
             </div>
           </rk-section>
 
-          <rk-section title="Dual-extraction check" hint="The two independent extractions and the checks between them.">
+          <rk-section
+            title="Dual-extraction check"
+            hint="The two independent extractions and the checks between them."
+          >
             <app-ri-doc-facts
               [doc]="d.extractionCheck"
               [fields]="checkFields"
@@ -507,8 +539,17 @@ const CHECK_FIELDS = [
         </div>
 
         <ng-container rkRail>
-          <app-ri-rail [related]="relatedLinks()" [hints]="hints()" [provenance]="provenance()" testIdPrefix="ri-descriptor">
-            <rk-section title="Not stated by the record" [count]="d.unknowns.length" countNoun="facts">
+          <app-ri-rail
+            [related]="relatedLinks()"
+            [hints]="hints()"
+            [provenance]="provenance()"
+            testIdPrefix="ri-descriptor"
+          >
+            <rk-section
+              title="Not stated by the record"
+              [count]="d.unknowns.length"
+              countNoun="facts"
+            >
               @if (d.unknowns.length) {
                 <div class="unknowns" data-testid="ri-descriptor-unknowns">
                   @for (u of d.unknowns; track u) {
@@ -520,10 +561,17 @@ const CHECK_FIELDS = [
               }
             </rk-section>
             @if (d.descriptor?.references?.length) {
-              <rk-section title="Names other experiments" [count]="d.descriptor!.references!.length" countNoun="references">
+              <rk-section
+                title="Names other experiments"
+                [count]="d.descriptor!.references!.length"
+                countNoun="references"
+              >
                 <p class="refs">
                   @for (ref of d.descriptor!.references!; track ref) {
-                    <a [routerLink]="[intel, 'descriptors']" [queryParams]="{ search: ref }" [attr.aria-label]="'Find descriptors for ' + ref"
+                    <a
+                      [routerLink]="[intel, 'descriptors']"
+                      [queryParams]="{ search: ref }"
+                      [attr.aria-label]="'Find descriptors for ' + ref"
                       ><code>{{ ref }}</code></a
                     >
                   }
@@ -576,9 +624,13 @@ export class RiDescriptorDetailPageComponent implements OnInit {
       .filter(([, v]) => v?.length)
       .map(([dimension, values]) => ({ dimension, label: spaced(dimension), values })),
   );
-  readonly conceptCount = computed(() => this.conceptRows().reduce((n, c) => n + c.values.length, 0));
+  readonly conceptCount = computed(() =>
+    this.conceptRows().reduce((n, c) => n + c.values.length, 0),
+  );
 
-  readonly statusState = computed<RkState>(() => this.descriptorState(this.descriptor()?.status ?? ''));
+  readonly statusState = computed<RkState>(() =>
+    this.descriptorState(this.descriptor()?.status ?? ''),
+  );
 
   readonly trail = computed<RkCrumb[]>(() => {
     const d = this.descriptor();
@@ -598,7 +650,11 @@ export class RiDescriptorDetailPageComponent implements OnInit {
     if (!d) return [];
     const src = descriptorSourceRoute(d.sourceKind, d.sourceId);
     return [
-      { label: 'Source', value: this.label(d.sourceKind), aside: d.sourceId !== null ? `source id #${d.sourceId}` : undefined },
+      {
+        label: 'Source',
+        value: this.label(d.sourceKind),
+        aside: d.sourceId !== null ? `source id #${d.sourceId}` : undefined,
+      },
       {
         label: 'Source reference',
         value: d.sourceRef,
@@ -618,10 +674,23 @@ export class RiDescriptorDetailPageComponent implements OnInit {
         empty: 'none',
       },
       { label: 'Extractor version', value: d.extractorVersion, mono: true },
-      { label: 'Extraction attempts', value: d.extractionAttempts, unit: d.extractionAttempts === 1 ? 'attempt' : 'attempts' },
-      { label: 'Models A / B', value: d.modelA || d.modelB ? `${d.modelA ?? '—'} / ${d.modelB ?? '—'}` : null, empty: 'no model used' },
+      {
+        label: 'Extraction attempts',
+        value: d.extractionAttempts,
+        unit: d.extractionAttempts === 1 ? 'attempt' : 'attempts',
+      },
+      {
+        label: 'Models A / B',
+        value: d.modelA || d.modelB ? `${d.modelA ?? '—'} / ${d.modelB ?? '—'}` : null,
+        empty: 'no model used',
+      },
       { label: 'Recorded', value: utcStamp(d.createdAtUtc) },
-      { label: 'Content digest', value: shortSha(d.contentDigest), mono: true, hint: d.contentDigest },
+      {
+        label: 'Content digest',
+        value: shortSha(d.contentDigest),
+        mono: true,
+        hint: d.contentDigest,
+      },
     ];
   });
 
@@ -632,7 +701,11 @@ export class RiDescriptorDetailPageComponent implements OnInit {
     const full = dims.filter((x) => x.known === x.facts.length).length;
     const known = this.factCount() - this.unknownCount();
     return [
-      { label: 'Facts known', value: `${known} of ${this.factCount()}`, caption: 'over the seven dimensions' },
+      {
+        label: 'Facts known',
+        value: `${known} of ${this.factCount()}`,
+        caption: 'over the seven dimensions',
+      },
       {
         label: 'Unknown facts',
         value: this.unknownCount(),
@@ -663,12 +736,15 @@ export class RiDescriptorDetailPageComponent implements OnInit {
     const rows: (RiRelated | null)[] = [
       related('question', d.questionId),
       related('import', d.importCandidateId),
-      d.supersededByDescriptorId ? related('descriptor', d.supersededByDescriptorId, 'supersedes this') : null,
+      d.supersededByDescriptorId
+        ? related('descriptor', d.supersededByDescriptorId, 'supersedes this')
+        : null,
     ];
     // The source record (a trial registration opens its row in Freshness; other sources have no console page).
     if (descriptorSourceRoute(d.sourceKind, d.sourceId) && d.sourceId !== null)
       rows.unshift(related('registration', d.sourceId, 'source', d.sourceRef));
-    for (const v of d.versions) if (v.id !== d.id) rows.push(related('descriptor', v.id, `v${v.version}`));
+    for (const v of d.versions)
+      if (v.id !== d.id) rows.push(related('descriptor', v.id, `v${v.version}`));
     return relatedRows(rows);
   });
 
@@ -677,16 +753,25 @@ export class RiDescriptorDetailPageComponent implements OnInit {
     if (!d) return [];
     const out: RiHint[] = [];
     if (d.status === 'Ambiguous')
-      out.push({ tone: 'bad', text: 'The extractions disagreed: no extracted fact on this page is used; deterministic facts are.' });
+      out.push({
+        tone: 'bad',
+        text: 'The extractions disagreed: no extracted fact on this page is used; deterministic facts are.',
+      });
     else if (d.status === 'Pending')
-      out.push({ tone: 'warn', text: 'Only deterministic facts so far; the prose extraction has not run.' });
+      out.push({
+        tone: 'warn',
+        text: 'Only deterministic facts so far; the prose extraction has not run.',
+      });
     if (this.unknownCount() > 0)
       out.push({
         tone: 'warn',
         text: `${this.unknownCount()} of ${this.factCount()} facts are unknown — related work cannot match on them.`,
       });
     if (!d.isCurrent)
-      out.push({ tone: 'neutral', text: `A later version${d.supersededByDescriptorId ? ` (#${d.supersededByDescriptorId})` : ''} replaces this one.` });
+      out.push({
+        tone: 'neutral',
+        text: `A later version${d.supersededByDescriptorId ? ` (#${d.supersededByDescriptorId})` : ''} replaces this one.`,
+      });
     return out.slice(0, 3);
   });
 
@@ -749,7 +834,11 @@ export class RiDescriptorDetailPageComponent implements OnInit {
         this.loading.set(false);
         let s = envelopeState(r, 'The descriptor could not be read.');
         if (s.data?.sealedForEvaluation && !this.isAdmin())
-          s = { status: 'notFound', data: null, message: 'This descriptor is hidden from you or does not exist.' };
+          s = {
+            status: 'notFound',
+            data: null,
+            message: 'This descriptor is hidden from you or does not exist.',
+          };
         if (quiet && s.status !== 'ready' && this.descriptor()) {
           this.refreshError.set(s.message ?? 'The descriptor could not be read.');
           return;

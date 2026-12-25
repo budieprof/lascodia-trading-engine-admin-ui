@@ -208,7 +208,12 @@ describe('rollRows', () => {
 
 describe('workerRequirement', () => {
   const cursor = (updatedAtUtc: string) =>
-    ({ symbol: 'BTC-USD', kind: 'Instrument', status: 'Live', updatedAtUtc }) as unknown as InstrumentCandleState['cursors'][number];
+    ({
+      symbol: 'BTC-USD',
+      kind: 'Instrument',
+      status: 'Live',
+      updatedAtUtc,
+    }) as unknown as InstrumentCandleState['cursors'][number];
 
   it('is unknown with a plain reason when neither a snapshot nor a cursor exists', () => {
     const w = workerRequirement(state(), readiness({ workerLastSuccessUtc: null }), NOW);
@@ -239,7 +244,10 @@ describe('workerRequirement', () => {
   it('takes the newer of snapshot and cursor evidence and flags a stale worker', () => {
     const stale = workerRequirement(
       state(),
-      readiness({ workerLastSuccessUtc: '2026-10-28T10:00:00Z', builderLastCycleUtc: '2026-10-28T10:30:00Z' }),
+      readiness({
+        workerLastSuccessUtc: '2026-10-28T10:00:00Z',
+        builderLastCycleUtc: '2026-10-28T10:30:00Z',
+      }),
       NOW,
     );
     expect(stale.ok).toBe(false);

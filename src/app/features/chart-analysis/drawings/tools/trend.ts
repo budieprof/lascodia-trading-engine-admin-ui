@@ -172,7 +172,8 @@ export function statsLines(p: P, a: Pt, b: Pt): string[] {
     const d = p1 - p0;
     const parts: string[] = [];
     if (o['showPriceRange'] === true) parts.push(fmtSigned(d, p.precision));
-    if (o['showPercentChange'] === true && p0 !== 0) parts.push(`(${fmtSigned((d / Math.abs(p0)) * 100, 2)}%)`);
+    if (o['showPercentChange'] === true && p0 !== 0)
+      parts.push(`(${fmtSigned((d / Math.abs(p0)) * 100, 2)}%)`);
     if (o['showPipsChange'] === true) parts.push(fmtSigned(Math.round(d * 10 ** p.precision), 0));
     if (parts.length) out.push(parts.join(' '));
   }
@@ -186,7 +187,8 @@ export function statsLines(p: P, a: Pt, b: Pt): string[] {
     if (o['showDateTimeRange'] === true) parts.push(formatSpan(t1 - t0));
     if (parts.length) out.push(parts.join(', '));
   }
-  if (o['showDistance'] === true) out.push(`Distance: ${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} px`);
+  if (o['showDistance'] === true)
+    out.push(`Distance: ${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} px`);
   if (o['showAngle'] === true) out.push(`∠ ${screenAngle(a, b).toFixed(2)}°`);
   return out;
 }
@@ -204,13 +206,23 @@ const stats = (on: boolean): ToolOption[] => [
   { key: 'showAngle', label: 'Angle', type: 'bool', default: on },
 ];
 
-function trendOptions(extendRight: boolean, extendLeft: boolean, alwaysStats: boolean): ToolOption[] {
+function trendOptions(
+  extendRight: boolean,
+  extendLeft: boolean,
+  alwaysStats: boolean,
+): ToolOption[] {
   return [
     { key: 'extendLeft', label: 'Extend left', type: 'bool', default: extendLeft },
     { key: 'extendRight', label: 'Extend right', type: 'bool', default: extendRight },
     { key: 'showMiddlePoint', label: 'Middle point', type: 'bool', default: false },
     { key: 'showPriceLabels', label: 'Price labels', type: 'bool', default: false },
-    { key: 'statsPosition', label: 'Stats position', type: 'select', default: alwaysStats ? 'center' : 'right', choices: ['left', 'center', 'right'] },
+    {
+      key: 'statsPosition',
+      label: 'Stats position',
+      type: 'select',
+      default: alwaysStats ? 'center' : 'right',
+      choices: ['left', 'center', 'right'],
+    },
     { key: 'alwaysShowStats', label: 'Always show stats', type: 'bool', default: alwaysStats },
     ...stats(alwaysStats),
   ];
@@ -219,7 +231,14 @@ function trendOptions(extendRight: boolean, extendLeft: boolean, alwaysStats: bo
 // ── 2-point lines: trend line / ray / info line / extended line ────────────
 
 function extended(p: P, a: Pt, b: Pt): [Pt, Pt] {
-  return extendSegment(a, b, bool(p.options, 'extendLeft'), bool(p.options, 'extendRight'), p.width, p.height);
+  return extendSegment(
+    a,
+    b,
+    bool(p.options, 'extendLeft'),
+    bool(p.options, 'extendRight'),
+    p.width,
+    p.height,
+  );
 }
 
 function trendSegment(p: P): [Pt, Pt] | null {
@@ -248,7 +267,12 @@ function paintTrend(p: P & { selected: boolean }): void {
     const lines = statsLines(p, a, b);
     const pos = o['statsPosition'];
     const [l, r] = a.x <= b.x ? [a, b] : [b, a];
-    statsBox(ctx, lines, pos === 'left' ? l : pos === 'center' ? mid(a, b) : r, drawing.style.color);
+    statsBox(
+      ctx,
+      lines,
+      pos === 'left' ? l : pos === 'center' ? mid(a, b) : r,
+      drawing.style.color,
+    );
   }
 }
 
@@ -311,7 +335,12 @@ const trendAngle: ToolBehavior = {
 
 // ── horizontal / vertical / cross ──────────────────────────────────────────
 
-const PRICE_LABEL: ToolOption = { key: 'showPrice', label: 'Show price', type: 'bool', default: true };
+const PRICE_LABEL: ToolOption = {
+  key: 'showPrice',
+  label: 'Show price',
+  type: 'bool',
+  default: true,
+};
 const TIME_LABEL: ToolOption = { key: 'showTime', label: 'Show time', type: 'bool', default: true };
 
 function priceAxisTag(p: P, y: number): void {
@@ -416,7 +445,12 @@ const crossLine: ToolBehavior = {
 // ── handle plumbing in screen space ────────────────────────────────────────
 
 /** Project every anchor (and the drag target), run `f` in screen space, unproject the result. */
-function viaScreen(d: Drawing, to: DrawingPoint, geo: ToolGeometry, f: (s: Pt[], t: Pt) => Pt[]): DrawingPoint[] {
+function viaScreen(
+  d: Drawing,
+  to: DrawingPoint,
+  geo: ToolGeometry,
+  f: (s: Pt[], t: Pt) => Pt[],
+): DrawingPoint[] {
   const s = d.points.map((pt) => geo.project(pt));
   const t = geo.project(to);
   if (!t || s.some((q) => q === null)) return d.points;
@@ -447,10 +481,18 @@ export function moveParallelHandle(s: Pt[], i: number, to: Pt): Pt[] {
   let { a, b } = r;
   let off = dy;
   switch (i) {
-    case 0: a = to; break;
-    case 1: b = to; break;
-    case 2: a = { x: to.x, y: to.y - dy }; break;
-    case 3: b = { x: to.x, y: to.y - dy }; break;
+    case 0:
+      a = to;
+      break;
+    case 1:
+      b = to;
+      break;
+    case 2:
+      a = { x: to.x, y: to.y - dy };
+      break;
+    case 3:
+      b = { x: to.x, y: to.y - dy };
+      break;
     case 4: {
       const shift = to.y - mid(a, b).y;
       a = { x: a.x, y: a.y + shift };
@@ -458,7 +500,9 @@ export function moveParallelHandle(s: Pt[], i: number, to: Pt): Pt[] {
       off = dy - shift;
       break;
     }
-    case 5: off = to.y - mid(a, b).y; break;
+    case 5:
+      off = to.y - mid(a, b).y;
+      break;
   }
   return [a, b, { x: a.x, y: a.y + off }];
 }
@@ -501,7 +545,10 @@ const parallelChannel: ToolBehavior = {
     if (p.pts.length < 3) return [r.a, r.b];
     return [r.a, r.b, r.c, r.d, mid(r.a, r.b), mid(r.c, r.d)];
   },
-  moveHandle: (d, i, to, geo) => viaScreen(d, to, geo, (s, t) => (s.length < 3 ? s.map((q, k) => (k === i ? t : q)) : moveParallelHandle(s, i, t))),
+  moveHandle: (d, i, to, geo) =>
+    viaScreen(d, to, geo, (s, t) =>
+      s.length < 3 ? s.map((q, k) => (k === i ? t : q)) : moveParallelHandle(s, i, t),
+    ),
   hitTest(p, at, tol) {
     const r = parallelRails(p.pts);
     if (!r) return false;
@@ -510,7 +557,10 @@ const parallelChannel: ToolBehavior = {
     if (p.pts.length < 3) return false;
     const [c1, d1] = extended(p, r.c, r.d);
     if (distanceToSegment(at, c1, d1) <= tol) return true;
-    return p.options['showMiddleLine'] !== false && distanceToSegment(at, mid(a1, c1), mid(b1, d1)) <= tol;
+    return (
+      p.options['showMiddleLine'] !== false &&
+      distanceToSegment(at, mid(a1, c1), mid(b1, d1)) <= tol
+    );
   },
 };
 
@@ -529,10 +579,14 @@ export function moveFlatHandle(pts: DrawingPoint[], i: number, to: DrawingPoint)
   const [a, b, c] = pts;
   if (!c) return pts.map((q, k) => (k === i ? to : q));
   switch (i) {
-    case 0: return [to, b, c];
-    case 1: return [a, to, c];
-    case 2: return [{ time: to.time, price: a.price }, b, { time: to.time, price: to.price }];
-    default: return [a, { time: to.time, price: b.price }, { time: c.time, price: to.price }];
+    case 0:
+      return [to, b, c];
+    case 1:
+      return [a, to, c];
+    case 2:
+      return [{ time: to.time, price: a.price }, b, { time: to.time, price: to.price }];
+    default:
+      return [a, { time: to.time, price: b.price }, { time: c.time, price: to.price }];
   }
 }
 
@@ -596,10 +650,14 @@ const disjointChannel: ToolBehavior = {
       const [a, b] = s;
       const [q1, q2] = disjointSecond(a, b, s[2]);
       switch (i) {
-        case 0: return [t, b, { x: t.x, y: q1.y }];
-        case 1: return [a, t, q1];
-        case 2: return [a, b, { x: a.x, y: t.y }];
-        default: return [a, b, { x: a.x, y: q1.y + (t.y - q2.y) }];
+        case 0:
+          return [t, b, { x: t.x, y: q1.y }];
+        case 1:
+          return [a, t, q1];
+        case 2:
+          return [a, b, { x: a.x, y: t.y }];
+        default:
+          return [a, b, { x: a.x, y: q1.y + (t.y - q2.y) }];
       }
     }),
   hitTest(p, at, tol) {
@@ -626,13 +684,20 @@ const SOURCES = ['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4'] as cons
 
 function sourceOf(bar: Bar, src: unknown): number {
   switch (src) {
-    case 'open': return bar.open;
-    case 'high': return bar.high;
-    case 'low': return bar.low;
-    case 'hl2': return (bar.high + bar.low) / 2;
-    case 'hlc3': return (bar.high + bar.low + bar.close) / 3;
-    case 'ohlc4': return (bar.open + bar.high + bar.low + bar.close) / 4;
-    default: return bar.close;
+    case 'open':
+      return bar.open;
+    case 'high':
+      return bar.high;
+    case 'low':
+      return bar.low;
+    case 'hl2':
+      return (bar.high + bar.low) / 2;
+    case 'hlc3':
+      return (bar.high + bar.low + bar.close) / 3;
+    case 'ohlc4':
+      return (bar.open + bar.high + bar.low + bar.close) / 4;
+    default:
+      return bar.close;
   }
 }
 
@@ -668,7 +733,12 @@ export function regressionLines(p: P): RegressionLines | null {
 const regressionTrend: ToolBehavior = {
   points: 2,
   // RegressiontrendLineToolOverrides: up/down rgba(41,98,255,0.3) 2px, base rgba(242,54,69,0.3) dashed 1px, transparency 70.
-  defaultStyle: { color: 'rgba(41,98,255,0.3)', width: 2, dash: 'solid', fill: 'rgba(41,98,255,0.09)' },
+  defaultStyle: {
+    color: 'rgba(41,98,255,0.3)',
+    width: 2,
+    dash: 'solid',
+    fill: 'rgba(41,98,255,0.09)',
+  },
   options: [
     { key: 'upperDeviation', label: 'Upper deviation', type: 'number', default: 2, step: 0.1 },
     { key: 'lowerDeviation', label: 'Lower deviation', type: 'number', default: -2, step: 0.1 },
@@ -721,7 +791,9 @@ const regressionTrend: ToolBehavior = {
   handles(p) {
     const r = regressionLines(p);
     if (!r) return p.pts;
-    return (timeOf(p, 0) ?? 0) <= (timeOf(p, 1) ?? 0) ? [r.base[0], r.base[1]] : [r.base[1], r.base[0]];
+    return (timeOf(p, 0) ?? 0) <= (timeOf(p, 1) ?? 0)
+      ? [r.base[0], r.base[1]]
+      : [r.base[1], r.base[0]];
   },
   hitTest(p, at, tol) {
     const r = regressionLines(p);
@@ -803,7 +875,15 @@ function pitchfork(variant: PitchforkVariant): ToolBehavior {
     options: [
       { key: 'extendLines', label: 'Extend lines', type: 'bool', default: false },
       { key: 'showBackground', label: 'Background', type: 'bool', default: true },
-      { key: 'backgroundOpacity', label: 'Background opacity', type: 'number', default: 0.2, min: 0, max: 1, step: 0.05 },
+      {
+        key: 'backgroundOpacity',
+        label: 'Background opacity',
+        type: 'number',
+        default: 0.2,
+        min: 0,
+        max: 1,
+        step: 0.05,
+      },
       { key: 'levels', label: 'Levels', type: 'levels', default: PITCHFORK_LEVELS },
     ],
     paint(p) {

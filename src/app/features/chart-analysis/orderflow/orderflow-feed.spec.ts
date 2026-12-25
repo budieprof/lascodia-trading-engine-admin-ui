@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { MarketDataStreamService } from '@core/realtime/marketdata-stream.service';
-import type { CmeOrderFlow, CmeOrderFlowRequest, MdHistoryRequest, MdSource } from '@core/realtime/marketdata.types';
+import type {
+  CmeOrderFlow,
+  CmeOrderFlowRequest,
+  MdHistoryRequest,
+  MdSource,
+} from '@core/realtime/marketdata.types';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import type { Bar } from '../datafeed/candle-feed.service';
@@ -119,7 +124,16 @@ function cryptoFlowAnswer(r: CmeOrderFlowRequest): CmeOrderFlow {
     to: r.to,
     barSeconds: r.barSeconds,
     label: 'Coinbase Advanced Trade (spot) — BTC-USD (exchange trades)',
-    spot: { mapped: false, inverted: false, basisAdjusted: false, basis: null, rowsWithoutBasis: 0, sizeUnit: 'coins', contractSize: 1, contractCurrency: '' },
+    spot: {
+      mapped: false,
+      inverted: false,
+      basisAdjusted: false,
+      basis: null,
+      rowsWithoutBasis: 0,
+      sizeUnit: 'coins',
+      contractSize: 1,
+      contractCurrency: '',
+    },
     contracts: [],
     thresholds: {
       barSeconds: r.barSeconds,
@@ -136,7 +150,20 @@ function cryptoFlowAnswer(r: CmeOrderFlowRequest): CmeOrderFlow {
     },
     cvdAnchor: 'window',
     bars: [
-      { t: T0 + 46 * H, o: 1, h: 1, l: 1, c: 1, volume: 7.5, buy: 1.5, sell: 6, delta: -4.5, cvd: -4.5, trades: 10, footprint: [[1, 1.5, 6]] },
+      {
+        t: T0 + 46 * H,
+        o: 1,
+        h: 1,
+        l: 1,
+        c: 1,
+        volume: 7.5,
+        buy: 1.5,
+        sell: 6,
+        delta: -4.5,
+        cvd: -4.5,
+        trades: 10,
+        footprint: [[1, 1.5, 6]],
+      },
     ],
     bubbles: [],
     largeLots: [],
@@ -466,7 +493,10 @@ describe('OrderFlowFeed', () => {
       isFx: false,
       tickSize: 0.01,
       precision: 2,
-      instrument: { baseCurrency: 'BTC', candleSource: { id: 'crypto-coinbase', kind: 'venue', label: 'Coinbase' } },
+      instrument: {
+        baseCurrency: 'BTC',
+        candleSource: { id: 'crypto-coinbase', kind: 'venue', label: 'Coinbase' },
+      },
     } as unknown as InstrumentFacts;
 
     beforeEach(() => {
@@ -483,7 +513,9 @@ describe('OrderFlowFeed', () => {
       expect(req.sourceId).toBe('crypto-coinbase');
       expect(req.symbol).toBe('BTC-USD');
       const m = feed.model()!;
-      expect(m.captions[0]).toContain('Exchange order flow — Coinbase Advanced Trade BTC-USD (exchange trades)');
+      expect(m.captions[0]).toContain(
+        'Exchange order flow — Coinbase Advanced Trade BTC-USD (exchange trades)',
+      );
       expect(m.captions[0]).toContain('large lots ≥ 3.3 BTC');
       expect(m.captions.join(' ')).toContain('L2 book has no order ids');
       expect(m.cme).toMatchObject({ sizeUnit: 'BTC', book: 'L2' });
@@ -496,7 +528,9 @@ describe('OrderFlowFeed', () => {
       await settle();
       expect(api.cryptoOrderFlow).toHaveBeenCalled();
       const cvd = feed.model()!.cvd!;
-      expect(cvd.title).toBe('Real aggressor delta (CVD) — Coinbase Advanced Trade BTC-USD (exchange trades), BTC');
+      expect(cvd.title).toBe(
+        'Real aggressor delta (CVD) — Coinbase Advanced Trade BTC-USD (exchange trades), BTC',
+      );
       expect(cvd.notes[0]).toContain('not a tick rule');
     });
 
@@ -507,21 +541,30 @@ describe('OrderFlowFeed', () => {
           deltaSource: 'trades',
           volumeUnit: 'base',
           source: { id: 'crypto-coinbase', kind: 'venue', label: 'Coinbase' },
-          bars: tickAnswer(req).bars.map((b) => ({ ...b, footprint: [{ price: 1.1, up: 0.0153, down: 1.25 }] })),
+          bars: tickAnswer(req).bars.map((b) => ({
+            ...b,
+            footprint: [{ price: 1.1, up: 0.0153, down: 1.25 }],
+          })),
         }),
       );
       settings.set({ ...DEFAULT_ORDER_FLOW, footprint: true, cvd: true });
       view.update((v) => ({ ...v!, barSpacing: 80, fromIndex: 38, fromUtc: T0 + 38 * H }));
       const feed = make('BTC-USD', btcFacts);
       await settle();
-      const fpReq = api.tickBars.mock.calls.map((c) => c[0] as TickBarsRequest).find((r) => r.footprint)!;
+      const fpReq = api.tickBars.mock.calls
+        .map((c) => c[0] as TickBarsRequest)
+        .find((r) => r.footprint)!;
       expect(fpReq.footprintRowTicks).toBe(1);
       expect(fpReq.footprintRowPoints).toBeUndefined();
       const m = feed.model()!;
-      expect(m.captions[0]).toContain('Coinbase trades: BTC traded (sell × buy, aggressor side as reported), rows of 1 tick (auto)');
+      expect(m.captions[0]).toContain(
+        'Coinbase trades: BTC traded (sell × buy, aggressor side as reported), rows of 1 tick (auto)',
+      );
       expect(m.footprint!.rowPrice).toBeCloseTo(0.01);
       expect(m.footprint!.format!(0.0153)).toBe('0.0153');
-      expect(m.cvd!.title).toBe('Trade delta (CVD) — Coinbase trades, BTC (aggressor side as reported)');
+      expect(m.cvd!.title).toBe(
+        'Trade delta (CVD) — Coinbase trades, BTC (aggressor side as reported)',
+      );
     });
 
     it('UF03: a venue heatmap names the venue, its unit and the span read; no broker DOM poll', async () => {
@@ -538,7 +581,9 @@ describe('OrderFlowFeed', () => {
       const feed = make('BTC-USD', btcFacts);
       await settle();
       const lines = feed.model()!.captions;
-      expect(lines[0]).toBe('Coinbase book (venue L2) — last book in each ' + lines[0].split('last book in each ')[1]);
+      expect(lines[0]).toBe(
+        'Coinbase book (venue L2) — last book in each ' + lines[0].split('last book in each ')[1],
+      );
       expect(lines[0]).toContain('sizes in BTC');
       expect(lines.join(' ')).toContain('earlier buckets were not read');
       expect(lines.join(' ')).not.toContain('Broker DOM');
@@ -550,7 +595,9 @@ describe('OrderFlowFeed', () => {
       const feed = make();
       await settle();
       await settle();
-      expect(feed.model()!.captions[0]).toContain('no source you are entitled to publishes trades for EURUSD');
+      expect(feed.model()!.captions[0]).toContain(
+        'no source you are entitled to publishes trades for EURUSD',
+      );
       expect(api.cryptoOrderFlow).not.toHaveBeenCalled();
     });
   });

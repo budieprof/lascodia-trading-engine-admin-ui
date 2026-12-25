@@ -1,6 +1,14 @@
 import { signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, forkJoin, from, map, of, switchMap as switchMapTo, type Observable } from 'rxjs';
+import {
+  catchError,
+  forkJoin,
+  from,
+  map,
+  of,
+  switchMap as switchMapTo,
+  type Observable,
+} from 'rxjs';
 
 import type { ActiveIndicator, ExternalPane } from '../../chart/chart-host.component';
 import type { Bar } from '../../datafeed/candle-feed.service';
@@ -56,7 +64,8 @@ export class ChartFundamentalsLoader {
       const id = fundamentalIdOf(a.defId);
       const pane = (lines: ExternalPane['lines']): ExternalPane => ({ uid: a.uid, lines });
       // UA03: a pane saved with a layout on a symbol it does not apply to says why instead of slicing the symbol.
-      if (!paneApplies(id, scope)) return of({ uid: a.uid, lines: [], note: notApplicable(id, scope) });
+      if (!paneApplies(id, scope))
+        return of({ uid: a.uid, lines: [], note: notApplicable(id, scope) });
       switch (id) {
         case 'rate-differential':
           return d.fundamentals
@@ -122,7 +131,9 @@ export class ChartFundamentalsLoader {
         one(a).pipe(
           catchError((err: unknown) => {
             const title = FUNDAMENTAL_PANES.find((f) => f.id === fundamentalIdOf(a.defId))?.title;
-            d.scriptError().set(`${title ?? a.defId}: ${err instanceof Error ? err.message : 'unavailable'}`);
+            d.scriptError().set(
+              `${title ?? a.defId}: ${err instanceof Error ? err.message : 'unavailable'}`,
+            );
             return of({ uid: a.uid, lines: [] } as ExternalPane);
           }),
         ),

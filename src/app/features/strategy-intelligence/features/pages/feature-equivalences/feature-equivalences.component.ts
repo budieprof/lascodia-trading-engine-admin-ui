@@ -237,7 +237,9 @@ const PAGE = 50;
         }
 
         @if (state().status === 'loading') {
-          <div class="sk"><rk-skeleton shape="table" [count]="6" label="Loading equivalences…" /></div>
+          <div class="sk"
+            ><rk-skeleton shape="table" [count]="6" label="Loading equivalences…"
+          /></div>
         } @else if (state().status === 'empty') {
           <div class="sk">
             <rk-state status="empty" [title]="emptyTitle()" [emptyText]="emptyText()" />
@@ -301,7 +303,9 @@ const PAGE = 50;
                       <td>
                         <rk-chip
                           [tone]="e.method === 'Definition' ? 'accent' : 'info'"
-                          [label]="e.method === 'Definition' ? 'Identical definition' : 'Same ranking'"
+                          [label]="
+                            e.method === 'Definition' ? 'Identical definition' : 'Same ranking'
+                          "
                           size="sm"
                         />
                       </td>
@@ -314,7 +318,9 @@ const PAGE = 50;
                           <span class="muted">—</span>
                         }
                       </td>
-                      <td>{{ e.symbol ? e.symbol + ' ' + (e.timeframe ?? '') : 'the definition itself' }}</td>
+                      <td>{{
+                        e.symbol ? e.symbol + ' ' + (e.timeframe ?? '') : 'the definition itself'
+                      }}</td>
                       <td>
                         @if (e.populationFromUtc || e.populationToUtc) {
                           {{ day(e.populationFromUtc) }} – {{ day(e.populationToUtc) }}
@@ -351,7 +357,12 @@ const PAGE = 50;
             </div>
           </rk-split-view>
           <div class="pager">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span data-testid="fc-eq-total"
@@ -431,7 +442,8 @@ export class FeatureEquivalencesPageComponent implements OnInit {
     const at = q?.get('asOf');
     if (at) {
       this.asOf = localOf(at);
-      if (!this.asOf) this.problem.set('The as-of in the address is not a date and time; showing now.');
+      if (!this.asOf)
+        this.problem.set('The as-of in the address is not a date and time; showing now.');
     }
     const p = Number(q?.get('page'));
     if (Number.isInteger(p) && p > 1) this.page.set(p);
@@ -461,14 +473,25 @@ export class FeatureEquivalencesPageComponent implements OnInit {
   detailFacts(e: FeatureEquivalence): RkFact[] {
     const detail = labelledFacts(e.detail).map((f) => ({ label: f.label, value: f.value }));
     return [
-      { label: 'Method', value: e.method === 'Definition' ? 'Identical definition' : 'Same ranking (Spearman)' },
-      { label: 'ρ', value: e.method === 'Definition' ? null : this.rho(e.statistic), empty: 'not applicable' },
-      { label: 'Market', value: e.symbol ? `${e.symbol} ${e.timeframe ?? ''}` : 'the definition itself' },
+      {
+        label: 'Method',
+        value: e.method === 'Definition' ? 'Identical definition' : 'Same ranking (Spearman)',
+      },
+      {
+        label: 'ρ',
+        value: e.method === 'Definition' ? null : this.rho(e.statistic),
+        empty: 'not applicable',
+      },
+      {
+        label: 'Market',
+        value: e.symbol ? `${e.symbol} ${e.timeframe ?? ''}` : 'the definition itself',
+      },
       {
         label: 'Population',
-        value: e.populationFromUtc || e.populationToUtc
-          ? `${this.day(e.populationFromUtc)} – ${this.day(e.populationToUtc)}`
-          : null,
+        value:
+          e.populationFromUtc || e.populationToUtc
+            ? `${this.day(e.populationFromUtc)} – ${this.day(e.populationToUtc)}`
+            : null,
         empty: 'not a data population',
       },
       { label: 'Rows', value: e.symbol ? num(e.rows) : null, empty: 'not a data comparison' },
@@ -546,7 +569,10 @@ export class FeatureEquivalencesPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const next = failureState<PagedData<FeatureEquivalence>>(e, 'Could not load the equivalences.');
+          const next = failureState<PagedData<FeatureEquivalence>>(
+            e,
+            'Could not load the equivalences.',
+          );
           if (quiet && had) {
             this.refreshError.set(next.message);
             return;

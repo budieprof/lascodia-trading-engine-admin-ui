@@ -52,7 +52,8 @@ export function deviceSizesOf(state: ChartWorkspaceState): DeviceSizes {
   if (state.view?.paneHeights?.length) sizes.paneHeights = [...state.view.paneHeights];
   if (typeof state.panel?.width === 'number') sizes.watchlistWidth = state.panel.width;
   for (const [sym, entry] of Object.entries(state.symbolMemory?.symbols ?? {})) {
-    if (entry.view?.paneHeights?.length) (sizes.symbolPaneHeights ??= {})[sym] = [...entry.view.paneHeights];
+    if (entry.view?.paneHeights?.length)
+      (sizes.symbolPaneHeights ??= {})[sym] = [...entry.view.paneHeights];
   }
   return sizes;
 }
@@ -61,16 +62,22 @@ export function deviceSizesOf(state: ChartWorkspaceState): DeviceSizes {
  * A layout from the engine with THIS device's sizes put back. Where the device has none, what the layout carries is
  * kept (layouts saved before sizes went device-local still open as they were) — otherwise the defaults apply.
  */
-export function withDeviceSizes(state: ChartWorkspaceState, sizes: DeviceSizes | null): ChartWorkspaceState {
+export function withDeviceSizes(
+  state: ChartWorkspaceState,
+  sizes: DeviceSizes | null,
+): ChartWorkspaceState {
   if (!sizes) return state;
   const out: ChartWorkspaceState = { ...state };
-  if (sizes.paneHeights && out.view) out.view = { ...out.view, paneHeights: [...sizes.paneHeights] };
-  if (sizes.watchlistWidth !== undefined) out.panel = { ...(out.panel ?? {}), width: sizes.watchlistWidth };
+  if (sizes.paneHeights && out.view)
+    out.view = { ...out.view, paneHeights: [...sizes.paneHeights] };
+  if (sizes.watchlistWidth !== undefined)
+    out.panel = { ...(out.panel ?? {}), width: sizes.watchlistWidth };
   if (sizes.symbolPaneHeights && out.symbolMemory?.symbols) {
     const symbols = { ...out.symbolMemory.symbols };
     for (const [sym, heights] of Object.entries(sizes.symbolPaneHeights)) {
       const entry = symbols[sym];
-      if (entry?.view) symbols[sym] = { ...entry, view: { ...entry.view, paneHeights: [...heights] } };
+      if (entry?.view)
+        symbols[sym] = { ...entry, view: { ...entry.view, paneHeights: [...heights] } };
     }
     out.symbolMemory = { ...out.symbolMemory, symbols };
   }
@@ -100,7 +107,10 @@ export function readDeviceSizes(layoutId: number | null): DeviceSizes | null {
 }
 
 /** Remember a layout's sizes on this device; an unsaved layout's move to its id once it has one. */
-export function rememberDeviceSizes(layoutId: number | null, state: ChartWorkspaceState | null): void {
+export function rememberDeviceSizes(
+  layoutId: number | null,
+  state: ChartWorkspaceState | null,
+): void {
   if (!state) return;
   const all = readAll();
   const key = layoutId === null ? UNSAVED : String(layoutId);

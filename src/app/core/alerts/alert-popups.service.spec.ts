@@ -166,7 +166,9 @@ describe('AlertPopupsService', () => {
       }),
     );
     expect(service.popups()).toEqual([]);
-    expect(api.calls.map((c) => [c.path, c.opts])).toEqual([['/scripting/alerts/41', { silent: true }]]);
+    expect(api.calls.map((c) => [c.path, c.opts])).toEqual([
+      ['/scripting/alerts/41', { silent: true }],
+    ]);
     api.answer(0, { data: { id: 41 }, status: true, message: 'ok', responseCode: '00' });
     expect(service.popups()[0].link).toEqual({
       route: ['/chart-analysis', 'EURUSD'],
@@ -175,7 +177,12 @@ describe('AlertPopupsService', () => {
 
     // Another operator's: -14, nothing pops up.
     realtime.emit('alertFired', fired({ source: 'chart-script', alertId: 42, title: 'Not mine' }));
-    api.answer(1, { data: null, status: false, message: 'Script alert 42 not found.', responseCode: '-14' });
+    api.answer(1, {
+      data: null,
+      status: false,
+      message: 'Script alert 42 not found.',
+      responseCode: '-14',
+    });
     expect(service.popups().map((p) => p.payload.alertId)).toEqual([41]);
   });
 

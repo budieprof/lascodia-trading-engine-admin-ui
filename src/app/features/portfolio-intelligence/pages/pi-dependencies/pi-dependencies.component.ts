@@ -119,18 +119,36 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
       hint="Strategies that lose together, and why — from evidence with denominators. Feed outages and execution delays are never called economic risk; unknown lineage never counts as different. Built by the dependency worker; nothing here waits for you."
       testId="pi-dependencies"
     >
-      <form rkToolbar class="pi-toolbar" (ngSubmit)="discover()" aria-label="Discover dependencies now">
+      <form
+        rkToolbar
+        class="pi-toolbar"
+        (ngSubmit)="discover()"
+        aria-label="Discover dependencies now"
+      >
         <label>
           From (UTC date)
-          <input class="input" type="date" name="from" [(ngModel)]="from" data-testid="pi-dep-from" />
+          <input
+            class="input"
+            type="date"
+            name="from"
+            [(ngModel)]="from"
+            data-testid="pi-dep-from"
+          />
         </label>
         <label>
           To (UTC date)
           <input class="input" type="date" name="to" [(ngModel)]="to" data-testid="pi-dep-to" />
         </label>
-        <button type="submit" class="btn btn-sm" data-testid="pi-dep-discover">Discover now (read-only)</button>
+        <button type="submit" class="btn btn-sm" data-testid="pi-dep-discover"
+          >Discover now (read-only)</button
+        >
         @if (fresh()) {
-          <button type="button" class="btn btn-sm" (click)="load(false)" data-testid="pi-dep-stored">
+          <button
+            type="button"
+            class="btn btn-sm"
+            (click)="load(false)"
+            data-testid="pi-dep-stored"
+          >
             Show stored groups
           </button>
         }
@@ -145,20 +163,27 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
             [kpis]="kpis()"
             label="Groups"
             [asOf]="d.report ? readAt() : (d.computedAtUtc ?? readAt())"
-            [source]="d.report ? 'computed now, not stored' : d.stored ? 'stored by the dependency worker' : 'nothing stored yet'"
+            [source]="
+              d.report
+                ? 'computed now, not stored'
+                : d.stored
+                  ? 'stored by the dependency worker'
+                  : 'nothing stored yet'
+            "
           />
           <p class="origin" data-testid="pi-dep-origin">
             @if (d.report) {
-              Computed now, not stored ({{ d.report.engineVersion }}) — {{ utc(d.report.windowFromUtc) }} →
-              {{ utc(d.report.windowToUtc) }}.
+              Computed now, not stored ({{ d.report.engineVersion }}) —
+              {{ utc(d.report.windowFromUtc) }} → {{ utc(d.report.windowToUtc) }}.
               @if (d.report.averageCorrelation !== null) {
                 Average pairwise daily correlation {{ d.report.averageCorrelation.toFixed(2) }}.
               }
             } @else if (d.stored) {
-              Stored by the dependency worker, computed {{ utc(d.computedAtUtc) }}{{ storedWindow() }}.
+              Stored by the dependency worker, computed {{ utc(d.computedAtUtc)
+              }}{{ storedWindow() }}.
             } @else {
-              No groups are stored for this account yet — the dependency worker computes them on its own;
-              “Discover now” shows a read-only result.
+              No groups are stored for this account yet — the dependency worker computes them on its
+              own; “Discover now” shows a read-only result.
             }
           </p>
           @if (d.report?.notes?.length) {
@@ -186,11 +211,18 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                 [testId]="'pi-dep-kind-' + kind"
               >
                 @for (g of list; track g.key) {
-                  <article class="group" [attr.aria-label]="g.label" [attr.data-testid]="'pi-dep-group-' + g.key">
+                  <article
+                    class="group"
+                    [attr.aria-label]="g.label"
+                    [attr.data-testid]="'pi-dep-group-' + g.key"
+                  >
                     <p class="group__head">
                       <strong>{{ g.label }}</strong>
                       @if (g.provisional) {
-                        <span class="pill tone-warn" [attr.data-testid]="'pi-dep-provisional-' + g.key">
+                        <span
+                          class="pill tone-warn"
+                          [attr.data-testid]="'pi-dep-provisional-' + g.key"
+                        >
                           provisional — n = {{ g.episodeCount }} (fewer than {{ sufficient(g) }})
                         </span>
                       } @else {
@@ -201,7 +233,9 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                       <span class="muted">Members:</span>
                       @for (m of g.members; track m) {
                         @if (strategyOf(m); as sid) {
-                          <a [routerLink]="strategyRoute(sid)" [attr.title]="m">Strategy #{{ sid }}</a>
+                          <a [routerLink]="strategyRoute(sid)" [attr.title]="m"
+                            >Strategy #{{ sid }}</a
+                          >
                         } @else {
                           <code>{{ m }}</code>
                         }
@@ -219,9 +253,11 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                     }
                     <details class="ev">
                       <summary>
-                        Evidence ({{ g.evidence.length }}){{ g.episodes.length ? ' · ' + g.episodes.length + ' joint-loss episode(s)' : '' }}{{
-                          g.sampleRows.length ? ' · sample of ' + g.sampleRows.length : ''
-                        }}
+                        Evidence ({{ g.evidence.length }}){{
+                          g.episodes.length
+                            ? ' · ' + g.episodes.length + ' joint-loss episode(s)'
+                            : ''
+                        }}{{ g.sampleRows.length ? ' · sample of ' + g.sampleRows.length : '' }}
                       </summary>
                       <ul class="small">
                         @for (e of g.evidence; track $index) {
@@ -230,7 +266,9 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                             @if (e.numerator !== undefined && e.denominator !== undefined) {
                               <span class="muted"
                                 >({{ e.numerator }} / {{ e.denominator
-                                }}{{ e.threshold !== undefined ? ', threshold ' + e.threshold : '' }})</span
+                                }}{{
+                                  e.threshold !== undefined ? ', threshold ' + e.threshold : ''
+                                }})</span
                               >
                             } @else if (e.value !== undefined) {
                               <span class="muted">({{ e.value }})</span>
@@ -239,14 +277,24 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                         }
                       </ul>
                       @if (g.episodes.length) {
-                        <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="'Joint-loss episodes of ' + g.label + ' table'">
+                        <div
+                          class="rk-table-wrap"
+                          tabindex="0"
+                          role="region"
+                          [attr.aria-label]="'Joint-loss episodes of ' + g.label + ' table'"
+                        >
                           <table class="rk-table" [attr.data-testid]="'pi-dep-episodes-' + g.key">
-                            <caption class="sr-only">Joint-loss episodes with the shared exposure before each loss</caption>
+                            <caption class="sr-only"
+                              >Joint-loss episodes with the shared exposure before each
+                              loss</caption
+                            >
                             <thead>
                               <tr>
                                 <th scope="col">Days (account clock)</th>
                                 <th scope="col">Members</th>
-                                <th scope="col" class="num">Loss{{ currency() ? ' (' + currency() + ')' : '' }}</th>
+                                <th scope="col" class="num"
+                                  >Loss{{ currency() ? ' (' + currency() + ')' : '' }}</th
+                                >
                                 <th scope="col">Cause</th>
                                 <th scope="col">Shared exposure before the loss</th>
                               </tr>
@@ -254,12 +302,22 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                             <tbody>
                               @for (ep of g.episodes; track $index) {
                                 <tr>
-                                  <td>{{ ep.fromDay }}{{ ep.toDay !== ep.fromDay ? ' → ' + ep.toDay : '' }}</td>
+                                  <td
+                                    >{{ ep.fromDay
+                                    }}{{ ep.toDay !== ep.fromDay ? ' → ' + ep.toDay : '' }}</td
+                                  >
                                   <td class="small">{{ (ep.members ?? []).join(', ') }}</td>
                                   <td class="num">{{ loss(ep.loss) }}</td>
-                                  <td class="small">{{ ep.cause }}{{ ep.causeDetail ? ' — ' + ep.causeDetail : '' }}</td>
+                                  <td class="small"
+                                    >{{ ep.cause
+                                    }}{{ ep.causeDetail ? ' — ' + ep.causeDetail : '' }}</td
+                                  >
                                   <td class="small">
-                                    {{ ep.cause === 'economic' ? exposure(ep.commonExposure) : 'not economic (operational cause)' }}
+                                    {{
+                                      ep.cause === 'economic'
+                                        ? exposure(ep.commonExposure)
+                                        : 'not economic (operational cause)'
+                                    }}
                                   </td>
                                 </tr>
                               }
@@ -272,7 +330,9 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                           <summary>Raw engine sample ({{ g.sampleRows.length }} row(s))</summary>
                           <ul>
                             @for (s of g.sampleRows; track $index) {
-                              <li><code>{{ json(s) }}</code></li>
+                              <li
+                                ><code>{{ json(s) }}</code></li
+                              >
                             }
                           </ul>
                         </details>
@@ -288,7 +348,12 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
             @if (rep.pairs.length) {
               <details class="panel" data-testid="pi-dep-pairs">
                 <summary>Every pair ({{ rep.pairs.length }})</summary>
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Pair measures table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Pair measures table"
+                >
                   <table class="rk-table">
                     <caption class="sr-only">Pairwise measures</caption>
                     <thead>
@@ -304,10 +369,14 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                     <tbody>
                       @for (p of rep.pairs; track p.a + p.b) {
                         <tr>
-                          <td><code>{{ p.a }}</code> · <code>{{ p.b }}</code></td>
+                          <td
+                            ><code>{{ p.a }}</code> · <code>{{ p.b }}</code></td
+                          >
                           <td class="small">
                             {{ p.lineage.length ? p.lineage.join('; ') : 'none known'
-                            }}{{ p.descriptorDifference ? ' — differs: ' + p.descriptorDifference : '' }}
+                            }}{{
+                              p.descriptorDifference ? ' — differs: ' + p.descriptorDifference : ''
+                            }}
                           </td>
                           <td class="num">
                             {{ p.matchedDecisions }} of {{ min(p.decisionsA, p.decisionsB) }} ({{
@@ -315,11 +384,16 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
                             }}
                             %)
                           </td>
-                          <td class="num">{{ p.jointLossDays }} ({{ (p.jointShare * 100).toFixed(0) }} %)</td>
-                          <td class="num">{{ p.dailyCorrelation === null ? 'n/a' : p.dailyCorrelation.toFixed(2) }}</td>
+                          <td class="num"
+                            >{{ p.jointLossDays }} ({{ (p.jointShare * 100).toFixed(0) }} %)</td
+                          >
+                          <td class="num">{{
+                            p.dailyCorrelation === null ? 'n/a' : p.dailyCorrelation.toFixed(2)
+                          }}</td>
                           <td class="small">
-                            {{ p.sharedCurrencies.join(', ') || 'no currency' }}{{ p.sameVenue ? ' · venue' : ''
-                            }}{{ p.sameFeed ? ' · feed' : '' }} · sessions {{ (p.sessionSimilarity * 100).toFixed(0) }} %
+                            {{ p.sharedCurrencies.join(', ') || 'no currency'
+                            }}{{ p.sameVenue ? ' · venue' : '' }}{{ p.sameFeed ? ' · feed' : '' }} ·
+                            sessions {{ (p.sessionSimilarity * 100).toFixed(0) }} %
                           </td>
                         </tr>
                       }
@@ -356,7 +430,9 @@ export class PiDependenciesPageComponent implements OnInit {
   }
   readonly storedWindow = computed(() => {
     const g = this.views()[0];
-    return g?.windowFromUtc && g.windowToUtc ? ` over ${utc(g.windowFromUtc)} → ${utc(g.windowToUtc)}` : '';
+    return g?.windowFromUtc && g.windowToUtc
+      ? ` over ${utc(g.windowFromUtc)} → ${utc(g.windowToUtc)}`
+      : '';
   });
   readonly kpis = computed<RkKpi[]>(() => {
     const d = this.data();

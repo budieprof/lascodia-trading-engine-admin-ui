@@ -64,7 +64,11 @@ const DQ = '/strategy-intelligence/discovery';
         <a [routerLink]="dq + '/charges'">All charges</a>
       </p>
     } @else {
-      <form class="asof-form bar" (ngSubmit)="applyAsOf()" aria-label="Read the charge as of an instant">
+      <form
+        class="asof-form bar"
+        (ngSubmit)="applyAsOf()"
+        aria-label="Read the charge as of an instant"
+      >
         <label>
           As of (UTC)
           <input
@@ -76,7 +80,9 @@ const DQ = '/strategy-intelligence/discovery';
           />
         </label>
         <button type="submit" class="btn btn-sm">Read as of</button>
-        <button type="button" class="btn btn-sm" (click)="readNow()" data-testid="dq-cd-now">Read now</button>
+        <button type="button" class="btn btn-sm" (click)="readNow()" data-testid="dq-cd-now"
+          >Read now</button
+        >
         @if (asOf) {
           <rk-chip tone="warn" size="sm" [label]="'Viewing as known at ' + stamp(asOf)" />
         }
@@ -140,7 +146,9 @@ const DQ = '/strategy-intelligence/discovery';
                 <li>
                   <span class="k">Programme</span>
                   @if (c.programmeId) {
-                    <a [routerLink]="[ri + '/programmes', c.programmeId]" data-testid="dq-programme-link"
+                    <a
+                      [routerLink]="[ri + '/programmes', c.programmeId]"
+                      data-testid="dq-programme-link"
                       >programme #{{ c.programmeId }}</a
                     >
                   } @else {
@@ -166,7 +174,9 @@ const DQ = '/strategy-intelligence/discovery';
                 }
                 <li>
                   <span class="k">Report</span>
-                  <a [routerLink]="[dq + '/reports/month', month(c.periodStartUtc)]" [queryParams]="{ asOf: asOf }"
+                  <a
+                    [routerLink]="[dq + '/reports/month', month(c.periodStartUtc)]"
+                    [queryParams]="{ asOf: asOf }"
                     >{{ month(c.periodStartUtc) }} report</a
                   >
                 </li>
@@ -214,7 +224,10 @@ export class DiscoveryChargePageComponent implements OnInit {
   readonly title = computed(() => {
     const c = this.c();
     if (!c) return 'Charge';
-    return c.sourceKey || `${chargeSourceLabel(c.sourceKind)} charge for investigation #${c.investigationId}`;
+    return (
+      c.sourceKey ||
+      `${chargeSourceLabel(c.sourceKind)} charge for investigation #${c.investigationId}`
+    );
   });
 
   readonly trail = computed<RkCrumb[]>(() => {
@@ -227,9 +240,18 @@ export class DiscoveryChargePageComponent implements OnInit {
         label: `#${c.investigationId}`,
         route: [RI + '/investigations', c.investigationId],
       });
-    if (c.mandateId) out.push({ kind: 'Mandate', label: `#${c.mandateId}`, route: [RI + '/mandates', c.mandateId] });
+    if (c.mandateId)
+      out.push({
+        kind: 'Mandate',
+        label: `#${c.mandateId}`,
+        route: [RI + '/mandates', c.mandateId],
+      });
     if (c.programmeId)
-      out.push({ kind: 'Programme', label: `#${c.programmeId}`, route: [RI + '/programmes', c.programmeId] });
+      out.push({
+        kind: 'Programme',
+        label: `#${c.programmeId}`,
+        route: [RI + '/programmes', c.programmeId],
+      });
     out.push({ kind: 'Charge', label: `#${c.id}` });
     return out;
   });
@@ -252,13 +274,19 @@ export class DiscoveryChargePageComponent implements OnInit {
         label: 'Freshness',
         value: c.freshnessReportOnly ? 'Report-only' : 'Enforced',
         state: c.freshnessReportOnly
-          ? { tone: 'warn', label: 'Report-only', hint: 'Charged while freshness enforcement was off.' }
+          ? {
+              tone: 'warn',
+              label: 'Report-only',
+              hint: 'Charged while freshness enforcement was off.',
+            }
           : { tone: 'ok', label: 'Enforced' },
       },
       {
         label: 'Queues',
         value: c.queueReportOnly ? 'Report mode' : 'Enforced',
-        state: c.queueReportOnly ? { tone: 'warn', label: 'Report mode' } : { tone: 'ok', label: 'Enforced' },
+        state: c.queueReportOnly
+          ? { tone: 'warn', label: 'Report mode' }
+          : { tone: 'ok', label: 'Enforced' },
       },
       ...(c.note ? [{ label: 'Note', value: c.note, wide: true } as RkFact] : []),
       { label: 'Month', value: monthKey(c.periodStartUtc) },
@@ -266,7 +294,9 @@ export class DiscoveryChargePageComponent implements OnInit {
       { label: 'Known', value: utcStamp(c.knownAtUtc) },
       {
         label: 'Read',
-        value: this.asOf ? `as known at ${utcStamp(this.asOf)}` : `now (read ${utcStamp(this.readAt())})`,
+        value: this.asOf
+          ? `as known at ${utcStamp(this.asOf)}`
+          : `now (read ${utcStamp(this.readAt())})`,
       },
     ];
   });

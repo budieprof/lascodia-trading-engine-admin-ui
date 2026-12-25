@@ -107,11 +107,14 @@ import type { AccountCostModelView } from '../../types/pi.types';
             }}
           </p>
           @if (v.members.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Member cost models table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Member cost models table"
+            >
               <table class="rk-table" data-testid="pi-cm-members">
-                <caption class="sr-only">
-                  Cost model per bound member and symbol
-                </caption>
+                <caption class="sr-only"> Cost model per bound member and symbol </caption>
                 <thead>
                   <tr>
                     <th scope="col">Member</th>
@@ -125,10 +128,14 @@ import type { AccountCostModelView } from '../../types/pi.types';
                 </thead>
                 <tbody>
                   @for (m of v.members; track $index) {
-                    <tr [attr.data-testid]="'pi-cm-row-' + (m.strategyId ?? 'none') + '-' + m.symbol">
+                    <tr
+                      [attr.data-testid]="'pi-cm-row-' + (m.strategyId ?? 'none') + '-' + m.symbol"
+                    >
                       <td>
                         @if (m.strategyId) {
-                          <a [routerLink]="['/strategies', m.strategyId]">Strategy #{{ m.strategyId }}</a>
+                          <a [routerLink]="['/strategies', m.strategyId]"
+                            >Strategy #{{ m.strategyId }}</a
+                          >
                         } @else {
                           —
                         }
@@ -146,8 +153,12 @@ import type { AccountCostModelView } from '../../types/pi.types';
                         <code>{{ m.costModelKey }}</code>
                         <span class="sub">{{ m.description }}</span>
                       </td>
-                      <td><code>{{ m.swapSource }}</code></td>
-                      <td [attr.title]="m.commission ?? null">{{ commissionText(m.commission) }}</td>
+                      <td
+                        ><code>{{ m.swapSource }}</code></td
+                      >
+                      <td [attr.title]="m.commission ?? null">{{
+                        commissionText(m.commission)
+                      }}</td>
                       <td>
                         {{
                           m.tcaPriced === null
@@ -198,7 +209,12 @@ export class PiCostModelPageComponent implements OnInit {
     const bad = this.mismatches();
     const strategies = new Set(v.members.map((m) => m.strategyId).filter((x) => x !== null)).size;
     return [
-      { label: 'Members', value: num(n), unit: 'rows', caption: `${num(strategies)} strategies × their symbols` },
+      {
+        label: 'Members',
+        value: num(n),
+        unit: 'rows',
+        caption: `${num(strategies)} strategies × their symbols`,
+      },
       {
         label: 'On the account’s key',
         value: num(n - bad),

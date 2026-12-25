@@ -23,7 +23,11 @@ describe('PiAccountScorecardPageComponent (one account, kit v2)', () => {
   async function open(currency: string | null = null) {
     s = await setupPiAsync(
       PiAccountScorecardPageComponent,
-      { providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Real9', currency) }] },
+      {
+        providers: [
+          { provide: PiAccountContext, useValue: piAccountContext(7, 'Real9', currency) },
+        ],
+      },
       [PiScorecardViewComponent, RkMiniChartComponent],
     );
     return s;
@@ -34,9 +38,13 @@ describe('PiAccountScorecardPageComponent (one account, kit v2)', () => {
     v.http.expectOne(SC7).flush(ok(piScorecard({ tradingAccountId: 7 })));
     await v.render();
     expect(v.q('pi-sc-objective')!.textContent).toContain('preserve drawdown buffer');
-    const hrefs = [...v.q('pi-acsc-links')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    const hrefs = [...v.q('pi-acsc-links')!.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href'),
+    );
     expect(hrefs).toContain('/portfolio-intelligence/scorecard');
-    expect(hrefs.some((h) => h?.startsWith('/portfolio-intelligence/decisions?accountId=7'))).toBe(true);
+    expect(hrefs.some((h) => h?.startsWith('/portfolio-intelligence/decisions?accountId=7'))).toBe(
+      true,
+    );
   });
 
   it("labels money with the engine's account currency; from an older engine, the account context's", async () => {

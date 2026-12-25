@@ -74,7 +74,9 @@ import { MetricAvailabilityService } from './metric-availability.service';
           <select (change)="setKind($any($event.target).value)" data-testid="caf-kind">
             <option value="Price" [selected]="kind() === 'Price'">Price</option>
             @for (m of kindChoices(); track m.kind) {
-              <option [value]="m.kind" [selected]="m.kind === kind()" [title]="m.hint">{{ m.label }}</option>
+              <option [value]="m.kind" [selected]="m.kind === kind()" [title]="m.hint">{{
+                m.label
+              }}</option>
             }
           </select>
         </label>
@@ -122,10 +124,15 @@ import { MetricAvailabilityService } from './metric-availability.service';
         @if (metricSources().length > 1) {
           <label class="caf-row">
             <span>Source</span>
-            <select (change)="metricSource.set($any($event.target).value || null)" data-testid="caf-metric-source">
+            <select
+              (change)="metricSource.set($any($event.target).value || null)"
+              data-testid="caf-metric-source"
+            >
               <option value="" [selected]="!metricSource()">First with data</option>
               @for (src of metricSources(); track src.sourceId) {
-                <option [value]="src.sourceId" [selected]="src.sourceId === metricSource()">{{ src.label }}</option>
+                <option [value]="src.sourceId" [selected]="src.sourceId === metricSource()">{{
+                  src.label
+                }}</option>
               }
             </select>
           </label>
@@ -133,7 +140,9 @@ import { MetricAvailabilityService } from './metric-availability.service';
         @if (metricNow(); as now) {
           <div class="caf-live" data-testid="caf-metric-now">Now: {{ now }}</div>
         }
-        <p class="caf-note">Checked by the engine every 15 s from the stored derivatives data, not per tick.</p>
+        <p class="caf-note"
+          >Checked by the engine every 15 s from the stored derivatives data, not per tick.</p
+        >
       }
 
       <!-- [selected] per option, not [value] on the select: the options of a @for do not exist yet when the select's

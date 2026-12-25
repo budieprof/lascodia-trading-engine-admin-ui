@@ -13,7 +13,9 @@ import { failureMessage } from '../../util/api-failure';
 export const PINE_STRATEGY_TYPES: readonly string[] = ['RuleBased', 'LlmProposal'];
 
 /** Templates that can still seed a strategy — never a legacy JSON-rules (Pine type) one. */
-export function loadableTemplates(list: StrategyTemplateDto[] | null | undefined): StrategyTemplateDto[] {
+export function loadableTemplates(
+  list: StrategyTemplateDto[] | null | undefined,
+): StrategyTemplateDto[] {
   return (list ?? []).filter((t) => !PINE_STRATEGY_TYPES.includes(t.strategyType));
 }
 

@@ -25,7 +25,9 @@ describe('LayerGroupsMenuComponent (PR-5)', () => {
       '✓ Events',
       '✓ Trades',
     ]);
-    expect(el.querySelector('[data-testid="layer-group-flow"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(el.querySelector('[data-testid="layer-group-flow"]')!.getAttribute('aria-checked')).toBe(
+      'true',
+    );
     expect(rows[2].querySelector('.lg-value')!.textContent).toBe('100%');
   });
 

@@ -314,7 +314,7 @@ describe('ChartTradingComponent (SP-I3)', () => {
     http.expectNone(`${BASE}/position/501/change-preview`);
   });
 
-  it('snaps a partial close to the instrument step and sends it at the step\'s decimals (UI04)', () => {
+  it("snaps a partial close to the instrument step and sends it at the step's decimals (UI04)", () => {
     // A 0.001 MT5 lot step: the old 2-decimal rounding sent 0.02 for 0.015.
     fixture.componentRef.setInput(
       'facts',
@@ -323,7 +323,9 @@ describe('ChartTradingComponent (SP-I3)', () => {
     fixture.detectChanges();
     click({ kind: 'positionEntry', refId: 501, price: 1.1 });
     fixture.detectChanges();
-    http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview({ closeLots: 0.5, closePnl: 0 })));
+    http
+      .expectOne(`${BASE}/position/501/change-preview`)
+      .flush(ok(preview({ closeLots: 0.5, closePnl: 0 })));
     fixture.detectChanges();
     const lots = byId<HTMLInputElement>('close-lots');
     lots.value = '0.0159';
@@ -347,7 +349,9 @@ describe('ChartTradingComponent (SP-I3)', () => {
     fixture.detectChanges();
     click({ kind: 'positionEntry', refId: 501, price: 1.1 });
     fixture.detectChanges();
-    http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview({ closeLots: 0.5, closePnl: 0 })));
+    http
+      .expectOne(`${BASE}/position/501/change-preview`)
+      .flush(ok(preview({ closeLots: 0.5, closePnl: 0 })));
     fixture.detectChanges();
     expect(byId<HTMLButtonElement>('trade-action-apply').disabled).toBe(false);
     const lots = byId<HTMLInputElement>('close-lots');
@@ -368,7 +372,9 @@ describe('ChartTradingComponent (SP-I3)', () => {
     lots.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(byId<HTMLButtonElement>('trade-action-apply').disabled).toBe(true);
-    http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview({ closeLots: 0.2, closePnl: 0 })));
+    http
+      .expectOne(`${BASE}/position/501/change-preview`)
+      .flush(ok(preview({ closeLots: 0.2, closePnl: 0 })));
     fixture.detectChanges();
     expect(byId<HTMLButtonElement>('trade-action-apply').disabled).toBe(false);
   });
@@ -530,8 +536,28 @@ describe('ChartTradingComponent (SP-I3)', () => {
     updatedAtUtc: '2026-10-23T12:00:00Z',
     closedAtUtc: null,
     legs: [
-      { leg: 1, tradeSignalId: 901, orderId: 601, direction: 'Buy', entryPrice: 1.095, stopLoss: 1.092, takeProfit: 1.101, phase: 'OrderWorking', detail: '' },
-      { leg: 2, tradeSignalId: 902, orderId: null, direction: 'Sell', entryPrice: 1.105, stopLoss: 1.108, takeProfit: 1.099, phase: 'SignalWorking', detail: '' },
+      {
+        leg: 1,
+        tradeSignalId: 901,
+        orderId: 601,
+        direction: 'Buy',
+        entryPrice: 1.095,
+        stopLoss: 1.092,
+        takeProfit: 1.101,
+        phase: 'OrderWorking',
+        detail: '',
+      },
+      {
+        leg: 2,
+        tradeSignalId: 902,
+        orderId: null,
+        direction: 'Sell',
+        entryPrice: 1.105,
+        stopLoss: 1.108,
+        takeProfit: 1.099,
+        phase: 'SignalWorking',
+        detail: '',
+      },
     ],
   };
 

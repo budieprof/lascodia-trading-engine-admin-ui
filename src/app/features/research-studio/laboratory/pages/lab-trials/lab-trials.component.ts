@@ -80,9 +80,7 @@ const PAGE_SIZE = 50;
       } @else if (rows().length) {
         <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Trials table">
           <table class="rk-table" data-testid="lab-trial-table">
-            <caption class="sr-only">
-              Trials
-            </caption>
+            <caption class="sr-only"> Trials </caption>
             <thead>
               <tr>
                 <th scope="col">Trial</th>

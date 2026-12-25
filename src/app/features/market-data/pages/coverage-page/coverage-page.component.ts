@@ -8,7 +8,12 @@ import { MarketDataService } from '@core/services/market-data.service';
 import type { CandleCoverageDto, ResponseData, Timeframe } from '@core/api/api.types';
 import { ApiService } from '@core/api/api.service';
 import type { CandleWatermark } from '../order-book-page/order-book-board.logic';
-import { MATRIX_TIMEFRAMES, ageText, watermarkMatrix, type MatrixRow } from './watermark-matrix.logic';
+import {
+  MATRIX_TIMEFRAMES,
+  ageText,
+  watermarkMatrix,
+  type MatrixRow,
+} from './watermark-matrix.logic';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
@@ -97,8 +102,9 @@ interface CoverageResult {
           <header class="fresh-head">
             <h3>Newest candle per symbol</h3>
             <span class="muted small">
-              {{ currentCount() }} of {{ matrix().length }} symbols current on every timeframe · forex candles come from
-              the EA, futures / crypto / stock candles from the instrument candle builder
+              {{ currentCount() }} of {{ matrix().length }} symbols current on every timeframe ·
+              forex candles come from the EA, futures / crypto / stock candles from the instrument
+              candle builder
             </span>
           </header>
           <div class="fresh-wrap">
@@ -115,14 +121,25 @@ interface CoverageResult {
               <tbody>
                 @for (r of shownMatrix(); track r.symbol) {
                   <tr>
-                    <td><code>{{ r.symbol }}</code></td>
+                    <td
+                      ><code>{{ r.symbol }}</code></td
+                    >
                     @for (tf of MATRIX_TIMEFRAMES; track tf) {
-                      <td class="num" [class.stale]="!r.cells[tf].fresh" [title]="r.cells[tf].latest ?? 'no candle'">
+                      <td
+                        class="num"
+                        [class.stale]="!r.cells[tf].fresh"
+                        [title]="r.cells[tf].latest ?? 'no candle'"
+                      >
                         {{ age(r.cells[tf].ageMinutes) }}
                       </td>
                     }
                     <td class="num">
-                      <button type="button" class="btn btn-secondary btn-xs" (click)="probeOne(r.symbol)">Probe gaps</button>
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-xs"
+                        (click)="probeOne(r.symbol)"
+                        >Probe gaps</button
+                      >
                     </td>
                   </tr>
                 }
@@ -134,7 +151,10 @@ interface CoverageResult {
               {{ allMatrix() ? 'Show fewer' : 'Show all ' + matrix().length + ' symbols' }}
             </button>
           }
-          <p class="muted small">Age of the newest stored bar; grey = older than that timeframe should be (market closed, or the producer stopped).</p>
+          <p class="muted small"
+            >Age of the newest stored bar; grey = older than that timeframe should be (market
+            closed, or the producer stopped).</p
+          >
         </section>
       }
 

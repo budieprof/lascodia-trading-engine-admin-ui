@@ -40,9 +40,7 @@ interface GroupVm {
     <div class="wrap" role="region" [attr.aria-label]="caption()" tabindex="0">
       <table>
         <caption class="sr-only">
-          {{
-            caption()
-          }}
+          {{ caption() }}
         </caption>
         <thead>
           <tr>

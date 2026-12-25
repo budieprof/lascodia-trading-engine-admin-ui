@@ -55,7 +55,11 @@ import type { ScorecardReport } from '../../types/pi-observe.types';
         (retry)="load()"
       />
       @if (report(); as r) {
-        <app-pi-scorecard-view [report]="r" [asOf]="readAt()" source="the organisation's accounts" />
+        <app-pi-scorecard-view
+          [report]="r"
+          [asOf]="readAt()"
+          source="the organisation's accounts"
+        />
       }
     </rk-page-shell>
   `,

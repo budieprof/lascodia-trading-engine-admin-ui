@@ -75,7 +75,12 @@ export function claimOfCapacity(
   claimed: number | null | undefined,
   capacity: number | null | undefined,
 ): string {
-  if (claimed == null || capacity == null || !Number.isFinite(claimed) || !Number.isFinite(capacity))
+  if (
+    claimed == null ||
+    capacity == null ||
+    !Number.isFinite(claimed) ||
+    !Number.isFinite(capacity)
+  )
     return 'unknown';
   const share = capacity > 0 ? ` (${((claimed / capacity) * 100).toFixed(1)} %)` : '';
   return `${claimed.toFixed(4)} of ${capacity.toFixed(4)} capacity${share}`;
@@ -91,7 +96,9 @@ export function claimShare(
 }
 
 /** A multiplier's position on the FIXED 0–1 scale as a percentage width for a bar (0..100), plus the flag. */
-export function multiplierBar(v: number | null | undefined): { width: number; outOfRange: boolean } | null {
+export function multiplierBar(
+  v: number | null | undefined,
+): { width: number; outOfRange: boolean } | null {
   if (v == null || !Number.isFinite(v)) return null;
   const outOfRange = v < 0 || v > 1;
   return { width: Math.max(0, Math.min(1, v)) * 100, outOfRange };
@@ -146,7 +153,8 @@ export function tightenOptions(inForce: string | null | undefined): AuthorityLev
 /** The reason the tighten control is disabled, or null when it may be used. */
 export function tightenDisabledReason(inForce: string | null | undefined): string | null {
   const cur = LEVELS.indexOf(String(inForce ?? '') as AuthorityLevel);
-  if (cur < 0) return 'The ceiling in force could not be read: nothing can be tightened until it is.';
+  if (cur < 0)
+    return 'The ceiling in force could not be read: nothing can be tightened until it is.';
   if (cur === 0) return 'The ceiling in force is already P0: there is no lower level.';
   return null;
 }
@@ -172,9 +180,7 @@ export function barProgress(b: AuthorityBarValue): number | null {
 /** The requirement state of a criterion row (met / open), or triggered for a fired demotion. */
 export function criterionState(met: boolean, demotion = false): RkState {
   if (demotion)
-    return met
-      ? { tone: 'bad', label: 'Triggered' }
-      : { tone: 'ok', label: 'Not triggered' };
+    return met ? { tone: 'bad', label: 'Triggered' } : { tone: 'ok', label: 'Not triggered' };
   return met ? { tone: 'ok', label: 'Met' } : { tone: 'warn', label: 'Not met' };
 }
 
@@ -216,7 +222,8 @@ export function docFacts(v: unknown): DocFacts {
   const facts: DocFacts['facts'] = [];
   const nested: DocFacts['nested'] = [];
   for (const [key, x] of Object.entries(v)) {
-    if (x === null || x === undefined) facts.push({ key, label: spaced(key), value: 'not recorded' });
+    if (x === null || x === undefined)
+      facts.push({ key, label: spaced(key), value: 'not recorded' });
     else if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean')
       facts.push({
         key,

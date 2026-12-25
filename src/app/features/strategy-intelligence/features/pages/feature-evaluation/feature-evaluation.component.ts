@@ -154,7 +154,9 @@ import type { FeatureEvaluation } from '../../types/feature.types';
     @if (e(); as e) {
       <rk-page-shell
         [trail]="trail()"
-        [eyebrow]="'Evaluation #' + e.id + ' · ' + e.direction + ' · ' + e.symbol + ' ' + e.timeframe"
+        [eyebrow]="
+          'Evaluation #' + e.id + ' · ' + e.direction + ' · ' + e.symbol + ' ' + e.timeframe
+        "
         [title]="e.direction + ' ' + e.candidateFeatureKey"
         [kpis]="kpis()"
         kpiLabel="Result"
@@ -171,7 +173,9 @@ import type { FeatureEvaluation } from '../../types/feature.types';
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
-          <a class="btn btn-sm" [routerLink]="[area, 'entries', e.candidateEntryId]">Open the feature</a>
+          <a class="btn btn-sm" [routerLink]="[area, 'entries', e.candidateEntryId]"
+            >Open the feature</a
+          >
         </ng-container>
         <div rkLede>
           @if (e.verdict !== 'None' || e.status === 'Completed') {
@@ -183,7 +187,13 @@ import type { FeatureEvaluation } from '../../types/feature.types';
         </div>
 
         @if (refreshError(); as m) {
-          <rk-state status="error" title="Could not refresh — showing the last answer" [message]="m" [compact]="true" (retry)="load(true)" />
+          <rk-state
+            status="error"
+            title="Could not refresh — showing the last answer"
+            [message]="m"
+            [compact]="true"
+            (retry)="load(true)"
+          />
         }
 
         @if (e.refusalReason) {
@@ -191,14 +201,19 @@ import type { FeatureEvaluation } from '../../types/feature.types';
             <p>Refused: {{ e.refusalReason }}</p>
             <p class="muted">
               The refusal is stored as this evaluation; nothing was fitted and no trial was charged.
-              <a [routerLink]="[area, 'entries', e.candidateEntryId]" data-testid="fc-ev-counterpart"
+              <a
+                [routerLink]="[area, 'entries', e.candidateEntryId]"
+                data-testid="fc-ev-counterpart"
                 >Open the candidate to evaluate its predictor variant</a
               >
             </p>
           </rk-section>
         }
 
-        <rk-section title="How it was run" hint="Development data of the Studio revision; the holdout is never loaded.">
+        <rk-section
+          title="How it was run"
+          hint="Development data of the Studio revision; the holdout is never loaded."
+        >
           <rk-fact-grid [facts]="facts()" [columns]="3" />
         </rk-section>
 
@@ -210,8 +225,9 @@ import type { FeatureEvaluation } from '../../types/feature.types';
             <p data-testid="fc-ev-delta">
               @if (r.delta; as d) {
                 Pooled Brier Δ {{ pooled(d) }} (with − without; negative = the feature helps) ·
-                {{ improved(d) }} windows improved · mean per-window Δ {{ delta(d.meanFoldDelta) }} ·
-                moving blocks of {{ num(d.blockBars) }} bars, {{ num(d.resamples) }} resamples
+                {{ improved(d) }} windows improved · mean per-window Δ
+                {{ delta(d.meanFoldDelta) }} · moving blocks of {{ num(d.blockBars) }} bars,
+                {{ num(d.resamples) }} resamples
               } @else {
                 The paired Brier delta was not computed.
               }
@@ -224,7 +240,9 @@ import type { FeatureEvaluation } from '../../types/feature.types';
             note="Test windows in time order, identical for both variants; a gap is a window whose score is undefined."
             [options]="chartOptions()"
             [table]="chartTable()"
-            [emptyMessage]="r.windows.length ? null : 'No window was scored, so there is nothing to draw.'"
+            [emptyMessage]="
+              r.windows.length ? null : 'No window was scored, so there is nothing to draw.'
+            "
             testId="fc-ev-chart"
           />
 
@@ -237,11 +255,16 @@ import type { FeatureEvaluation } from '../../types/feature.types';
             testId="fc-ev-windows"
           >
             @if (r.windows.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Evaluation windows table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Evaluation windows table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">
-                    Each window: fit and test range, rows, Brier, log loss and AUC without and with the feature,
-                    and the decision comparison
+                    Each window: fit and test range, rows, Brier, log loss and AUC without and with
+                    the feature, and the decision comparison
                   </caption>
                   <thead>
                     <tr>
@@ -278,7 +301,9 @@ import type { FeatureEvaluation } from '../../types/feature.types';
                             <rk-chip tone="neutral" label="no gain" size="sm" />
                           }
                         </td>
-                        <td class="num">{{ three(w.logLossWithout) }} → {{ three(w.logLossWith) }}</td>
+                        <td class="num"
+                          >{{ three(w.logLossWithout) }} → {{ three(w.logLossWith) }}</td
+                        >
                         <td class="num">{{ three(w.aucWithout) }} → {{ three(w.aucWith) }}</td>
                         <td class="num">{{ num(w.decisionsChanged) }}</td>
                         <td class="num">{{ w.tradesWithout }} → {{ w.tradesWith }}</td>
@@ -305,10 +330,14 @@ import type { FeatureEvaluation } from '../../types/feature.types';
           <rk-section title="Related records" [level]="3">
             <ul class="rail-list">
               <li>
-                <a [routerLink]="[area, 'entries', e.candidateEntryId]">Feature <code>{{ e.candidateFeatureKey }}</code></a>
+                <a [routerLink]="[area, 'entries', e.candidateEntryId]"
+                  >Feature <code>{{ e.candidateFeatureKey }}</code></a
+                >
               </li>
               <li>
-                <a [routerLink]="[area, 'evaluations']" [queryParams]="{ featureKey: e.candidateFeatureKey }"
+                <a
+                  [routerLink]="[area, 'evaluations']"
+                  [queryParams]="{ featureKey: e.candidateFeatureKey }"
                   >Every evaluation of this feature</a
                 >
               </li>
@@ -337,13 +366,24 @@ import type { FeatureEvaluation } from '../../types/feature.types';
           <rk-section title="What this means" [level]="3">
             <ul class="rail-list">
               @if (e.verdict === 'ForecastOnly') {
-                <li>The forecasts improve but no decision changes at the threshold: the trading claim is unresolved.</li>
+                <li
+                  >The forecasts improve but no decision changes at the threshold: the trading claim
+                  is unresolved.</li
+                >
               }
               @if (e.status === 'Refused') {
-                <li>A diagnostic is never evaluated as a predictor; evaluate its predictor variant instead.</li>
+                <li
+                  >A diagnostic is never evaluated as a predictor; evaluate its predictor variant
+                  instead.</li
+                >
               }
-              <li>Brier Δ is with − without: below zero, the feature makes the forecasts better.</li>
-              <li>Both variants are fitted on the same windows of development data; the holdout is never loaded.</li>
+              <li
+                >Brier Δ is with − without: below zero, the feature makes the forecasts better.</li
+              >
+              <li
+                >Both variants are fitted on the same windows of development data; the holdout is
+                never loaded.</li
+              >
             </ul>
           </rk-section>
           <rk-section title="Provenance" [level]="3">
@@ -395,7 +435,11 @@ export class FeatureEvaluationPageComponent implements OnInit {
     if (!e) return [];
     return [
       { label: 'Catalogue', route: [FC_AREA, 'entries'] },
-      { kind: 'Feature', label: e.candidateFeatureKey, route: [FC_AREA, 'entries', e.candidateEntryId] },
+      {
+        kind: 'Feature',
+        label: e.candidateFeatureKey,
+        route: [FC_AREA, 'entries', e.candidateEntryId],
+      },
       { label: 'Evaluations', route: [FC_AREA, 'evaluations'] },
       { kind: 'Evaluation', label: `#${e.id}` },
     ];
@@ -417,7 +461,10 @@ export class FeatureEvaluationPageComponent implements OnInit {
         label: 'Pooled Brier Δ',
         value: d ? brierDeltaText(d.pooledDelta) : null,
         caption: 'with − without; lower Brier is better',
-        delta: d && d.ciLow !== null && d.ciHigh !== null ? `95 % CI [${brierDeltaText(d.ciLow)}, ${brierDeltaText(d.ciHigh)}]` : undefined,
+        delta:
+          d && d.ciLow !== null && d.ciHigh !== null
+            ? `95 % CI [${brierDeltaText(d.ciLow)}, ${brierDeltaText(d.ciHigh)}]`
+            : undefined,
         deltaTone: d && d.ciHigh !== null && d.ciHigh < 0 ? 'good' : 'neutral',
         testId: 'fc-ev-pooled',
       },
@@ -434,9 +481,24 @@ export class FeatureEvaluationPageComponent implements OnInit {
         caption: `at the registered threshold ${num(e.decisionThreshold, 2)}`,
         testId: 'fc-ev-decisions',
       },
-      { label: 'Trading claim', value: r.tradingClaim === 'notSupported' ? 'not supported' : r.tradingClaim },
-      { label: 'Rows', value: num(r.rows), unit: 'rows', caption: r.fromUtc ? `${utcStamp(r.fromUtc, false)} – ${utcStamp(r.toUtc, false)}` : undefined },
-      { label: 'Trials charged', value: num(e.trials), unit: 'trials', caption: 'to the research ledger' },
+      {
+        label: 'Trading claim',
+        value: r.tradingClaim === 'notSupported' ? 'not supported' : r.tradingClaim,
+      },
+      {
+        label: 'Rows',
+        value: num(r.rows),
+        unit: 'rows',
+        caption: r.fromUtc
+          ? `${utcStamp(r.fromUtc, false)} – ${utcStamp(r.toUtc, false)}`
+          : undefined,
+      },
+      {
+        label: 'Trials charged',
+        value: num(e.trials),
+        unit: 'trials',
+        caption: 'to the research ledger',
+      },
     ];
   });
 
@@ -446,11 +508,25 @@ export class FeatureEvaluationPageComponent implements OnInit {
     const r = this.result();
     const base = this.baseline();
     return [
-      { label: 'Study', value: `#${e.researchStudyId}`, route: ['/research-studio', e.researchStudyId], aside: `revision ${e.researchStudyRevisionId}` },
+      {
+        label: 'Study',
+        value: `#${e.researchStudyId}`,
+        route: ['/research-studio', e.researchStudyId],
+        aside: `revision ${e.researchStudyRevisionId}`,
+      },
       { label: 'Market', value: `${e.symbol} ${e.timeframe}` },
       { label: 'Baseline', value: base.length ? base.join(', ') : 'the study’s first feature set' },
-      { label: 'Windows', value: `${num(e.windows)} expanding fit windows`, aside: `purged by ${num(e.horizonBars)} bars` },
-      { label: 'Decision threshold', value: num(e.decisionThreshold, 2), unit: 'probability', aside: 'the study’s registered threshold' },
+      {
+        label: 'Windows',
+        value: `${num(e.windows)} expanding fit windows`,
+        aside: `purged by ${num(e.horizonBars)} bars`,
+      },
+      {
+        label: 'Decision threshold',
+        value: num(e.decisionThreshold, 2),
+        unit: 'probability',
+        aside: 'the study’s registered threshold',
+      },
       {
         label: 'Block bootstrap',
         value: r?.delta ? `${num(r.delta.blockBars)} bars` : null,
@@ -465,9 +541,18 @@ export class FeatureEvaluationPageComponent implements OnInit {
         testId: 'fc-ev-claim',
       },
       { label: 'Requested', value: utcStamp(e.requestedAtUtc), aside: `by ${e.requestedBy}` },
-      { label: 'Completed', value: e.completedAtUtc ? utcStamp(e.completedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Completed',
+        value: e.completedAtUtc ? utcStamp(e.completedAtUtc) : null,
+        empty: 'not yet',
+      },
       { label: 'Known', value: utcStamp(e.knownAtUtc) },
-      { label: 'Ledger key', value: e.exposureProducerKey, mono: true, empty: 'none (nothing charged)' },
+      {
+        label: 'Ledger key',
+        value: e.exposureProducerKey,
+        mono: true,
+        empty: 'none (nothing charged)',
+      },
     ];
   });
 
@@ -479,7 +564,12 @@ export class FeatureEvaluationPageComponent implements OnInit {
     if (!w.length) return null;
     return {
       columns: ['Window', 'Brier without', 'Brier with', 'Δ (with − without)'],
-      rows: w.map((x) => [`W${x.index + 1}`, brierText(x.brierWithout), brierText(x.brierWith), brierDeltaText(x.brierDelta)]),
+      rows: w.map((x) => [
+        `W${x.index + 1}`,
+        brierText(x.brierWithout),
+        brierText(x.brierWith),
+        brierDeltaText(x.brierDelta),
+      ]),
     };
   });
 

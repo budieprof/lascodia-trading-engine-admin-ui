@@ -103,11 +103,11 @@ import { ApiService } from '@core/api/api.service';
       </p>
       <p class="note">
         What gets sent (platform settings, the same for every organisation): an alert whose
-        condition stays active is repeated only as a reminder — after 1 hour, 2, 4, 8, 16, then
-        once a day — not every time it is re-checked, and a condition that keeps clearing and
-        coming back is announced once. By default e-mail sends only Critical alerts straight away
-        (at most 6 an hour) and collects Medium and High ones into one digest e-mail an hour.
-        Every alert is still listed on the Alerts page.
+        condition stays active is repeated only as a reminder — after 1 hour, 2, 4, 8, 16, then once
+        a day — not every time it is re-checked, and a condition that keeps clearing and coming back
+        is announced once. By default e-mail sends only Critical alerts straight away (at most 6 an
+        hour) and collects Medium and High ones into one digest e-mail an hour. Every alert is still
+        listed on the Alerts page.
       </p>
 
       @if (channels.error(); as err) {

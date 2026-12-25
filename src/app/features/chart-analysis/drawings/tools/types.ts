@@ -25,9 +25,25 @@ export interface ToolGeometry {
 /** A setting on the tool's Style/Text tab, rendered generically by the settings dialog. */
 export type ToolOption =
   | { key: string; label: string; type: 'bool'; default: boolean; tab?: 'style' | 'text' }
-  | { key: string; label: string; type: 'number'; default: number; min?: number; max?: number; step?: number; tab?: 'style' | 'text' }
+  | {
+      key: string;
+      label: string;
+      type: 'number';
+      default: number;
+      min?: number;
+      max?: number;
+      step?: number;
+      tab?: 'style' | 'text';
+    }
   | { key: string; label: string; type: 'color'; default: string; tab?: 'style' | 'text' }
-  | { key: string; label: string; type: 'select'; default: string; choices: readonly string[]; tab?: 'style' | 'text' }
+  | {
+      key: string;
+      label: string;
+      type: 'select';
+      default: string;
+      choices: readonly string[];
+      tab?: 'style' | 'text';
+    }
   | { key: string; label: string; type: 'text'; default: string; tab?: 'style' | 'text' }
   /** A picture chosen from a file, kept as a data URL small enough for the engine's options column (DR-I12). */
   | { key: string; label: string; type: 'image'; default: string; tab?: 'style' | 'text' }
@@ -56,7 +72,9 @@ export interface ToolBehavior {
   options?: readonly ToolOption[];
 
   /** `hovered` is true while the pointer is over the drawing (and it is not selected). */
-  paint(p: PaintCtx & { selected: boolean; hovered?: boolean; options: Record<string, unknown> }): void;
+  paint(
+    p: PaintCtx & { selected: boolean; hovered?: boolean; options: Record<string, unknown> },
+  ): void;
 
   /** Screen positions of the grab handles. Defaults to the projected anchors. */
   handles?(p: PaintCtx & { options: Record<string, unknown> }): Pt[];
@@ -118,7 +136,10 @@ export interface InlineEdit {
 export type ToolBehaviorMap = Partial<Record<DrawingKind, ToolBehavior>>;
 
 /** Resolved options: tool defaults overlaid with what the drawing stores. */
-export function optionsOf(behavior: ToolBehavior | undefined, drawing: Drawing): Record<string, unknown> {
+export function optionsOf(
+  behavior: ToolBehavior | undefined,
+  drawing: Drawing,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const o of behavior?.options ?? []) out[o.key] = o.default;
   return { ...out, ...(drawing.options ?? {}) };

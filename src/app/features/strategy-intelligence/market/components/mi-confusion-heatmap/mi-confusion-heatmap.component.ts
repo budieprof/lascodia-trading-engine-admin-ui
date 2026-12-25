@@ -17,8 +17,16 @@ import { confusionMatrix, regimeLabel } from '../../model/market-logic';
     <figure class="hm" [attr.data-testid]="testId()">
       <figcaption>
         <span class="t">{{ title() }}</span>
-        <span class="u">count of scorable classifications · {{ m().total }} in all · {{ m().diagonal }} right</span>
-        <button type="button" class="btn btn-sm btn-ghost" [attr.aria-pressed]="plain()" (click)="plain.set(!plain())">
+        <span class="u"
+          >count of scorable classifications · {{ m().total }} in all ·
+          {{ m().diagonal }} right</span
+        >
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost"
+          [attr.aria-pressed]="plain()"
+          (click)="plain.set(!plain())"
+        >
           Table<span class="sr-only"> of {{ title() }}</span>
         </button>
       </figcaption>
@@ -28,11 +36,18 @@ import { confusionMatrix, regimeLabel } from '../../model/market-logic';
         <div class="wrap" tabindex="0" role="region" [attr.aria-label]="title() + ' — pairs'">
           <table class="rk-table" data-testid="mi-confusion-pairs">
             <thead>
-              <tr><th scope="col">Predicted</th><th scope="col">Realised</th><th scope="col" class="num">Count</th></tr>
+              <tr
+                ><th scope="col">Predicted</th><th scope="col">Realised</th
+                ><th scope="col" class="num">Count</th></tr
+              >
             </thead>
             <tbody>
               @for (p of pairs(); track p.key) {
-                <tr><td>{{ p.p }}</td><td>{{ p.r }}</td><td class="num">{{ p.n }}</td></tr>
+                <tr
+                  ><td>{{ p.p }}</td
+                  ><td>{{ p.r }}</td
+                  ><td class="num">{{ p.n }}</td></tr
+                >
               }
             </tbody>
           </table>
@@ -40,7 +55,9 @@ import { confusionMatrix, regimeLabel } from '../../model/market-logic';
       } @else {
         <div class="wrap" tabindex="0" role="region" [attr.aria-label]="title() + ' — heatmap'">
           <table class="grid" data-testid="mi-confusion-grid">
-            <caption class="sr-only">Rows: what the detector predicted. Columns: what was realised.</caption>
+            <caption class="sr-only"
+              >Rows: what the detector predicted. Columns: what was realised.</caption
+            >
             <thead>
               <tr>
                 <th scope="col" class="corner">Predicted ↓ · realised →</th>
@@ -59,7 +76,8 @@ import { confusionMatrix, regimeLabel } from '../../model/market-logic';
                       [style.background]="bg(c)"
                       [style.color]="ink(c)"
                       [attr.data-testid]="'mi-cm-' + m().regimes[i] + '-' + m().regimes[j]"
-                    >{{ n(c) }}</td>
+                      >{{ n(c) }}</td
+                    >
                   }
                 </tr>
               }
@@ -79,21 +97,85 @@ import { confusionMatrix, regimeLabel } from '../../model/market-logic';
   `,
   styles: [
     `
-      .hm { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-      figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-      .t { font-size: 13px; font-weight: 600; }
-      .u { font-size: 11px; color: var(--text-secondary); flex: 1 1 auto; }
-      .wrap { overflow-x: auto; max-width: 100%; }
-      .wrap:focus-visible { outline: 2px solid var(--rk-focus, var(--accent)); outline-offset: 2px; }
-      .grid { border-collapse: separate; border-spacing: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
-      .grid th { font-size: 10.5px; font-weight: 600; color: var(--text-secondary); padding: 2px 6px; text-align: left; white-space: nowrap; }
-      .grid thead th { text-align: center; }
-      .grid td { min-width: 52px; height: 30px; text-align: center; border-radius: 4px; border: 1px solid var(--rk-hairline, var(--border)); }
-      .grid td.diag { outline: 2px solid var(--text-primary); outline-offset: -2px; }
-      .corner { font-weight: 500; }
-      .empty, .other { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
-      code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; }
-      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .hm {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      figcaption {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 10px;
+      }
+      .t {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .u {
+        font-size: 11px;
+        color: var(--text-secondary);
+        flex: 1 1 auto;
+      }
+      .wrap {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      .wrap:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+      .grid {
+        border-collapse: separate;
+        border-spacing: 2px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .grid th {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        padding: 2px 6px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .grid thead th {
+        text-align: center;
+      }
+      .grid td {
+        min-width: 52px;
+        height: 30px;
+        text-align: center;
+        border-radius: 4px;
+        border: 1px solid var(--rk-hairline, var(--border));
+      }
+      .grid td.diag {
+        outline: 2px solid var(--text-primary);
+        outline-offset: -2px;
+      }
+      .corner {
+        font-weight: 500;
+      }
+      .empty,
+      .other {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      code {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 11.5px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
     `,
   ],
 })
@@ -109,7 +191,13 @@ export class MiConfusionHeatmapComponent {
     const out: { key: string; p: string; r: string; n: number }[] = [];
     m.cells.forEach((row, i) =>
       row.forEach((n, j) => {
-        if (n) out.push({ key: `${i}-${j}`, p: regimeLabel(m.regimes[i]), r: regimeLabel(m.regimes[j]), n });
+        if (n)
+          out.push({
+            key: `${i}-${j}`,
+            p: regimeLabel(m.regimes[i]),
+            r: regimeLabel(m.regimes[j]),
+            n,
+          });
       }),
     );
     return out;

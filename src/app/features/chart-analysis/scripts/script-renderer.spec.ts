@@ -742,7 +742,11 @@ describe('chartScriptLayers (PC-09, PC-08)', () => {
 describe('syncAnchorData', () => {
   function anchor() {
     const series = new FakeSeries(new FakeChart(), {});
-    return { series: series as unknown as ISeriesApi<'Line', Time>, written: [] as number[], s: series };
+    return {
+      series: series as unknown as ISeriesApi<'Line', Time>,
+      written: [] as number[],
+      s: series,
+    };
   }
 
   it('writes every time once, then only what changed at the end', () => {

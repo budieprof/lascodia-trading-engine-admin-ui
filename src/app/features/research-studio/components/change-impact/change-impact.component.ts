@@ -114,9 +114,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           @if (d.documentChanges.length) {
             <div class="tbl-wrap" tabindex="0" role="region" aria-label="Changed document paths">
               <table class="tbl" data-testid="rs-impact-paths">
-                <caption class="sr-only">
-                  Changed paths of the study document
-                </caption>
+                <caption class="sr-only"> Changed paths of the study document </caption>
                 <thead>
                   <tr>
                     <th scope="col">Path</th>
@@ -169,9 +167,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           @if (affected().length) {
             <div class="tbl-wrap" tabindex="0" role="region" aria-label="Affected trials">
               <table class="tbl">
-                <caption class="sr-only">
-                  Every trial the change affects, with its reason
-                </caption>
+                <caption class="sr-only"> Every trial the change affects, with its reason </caption>
                 <thead>
                   <tr>
                     <th scope="col">Run</th>

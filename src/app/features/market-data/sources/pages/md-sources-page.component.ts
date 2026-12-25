@@ -238,8 +238,7 @@ const TONE = {
             @if (e.enabled && !e.row.enabled) {
               <p class="note warn">
                 Enabling starts storing this source's data from its writers and shows it to every
-                organisation entitled to <code>{{ e.row.feedId }}</code
-                >. Check the licence first.
+                organisation entitled to <code>{{ e.row.feedId }}</code>. Check the licence first.
               </p>
             }
             <label class="toggle" [class.on]="e.enabled">

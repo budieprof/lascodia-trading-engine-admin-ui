@@ -288,10 +288,16 @@ describe('research kit page helpers (verdict first, Δ vs Keep)', () => {
     const { comparisonTitle, subjectIdsOf } = await import('./pi-compare');
     expect(comparisonTitle(piComparison())).toBe('What did Strategy #3 add?');
     expect(
-      comparisonTitle(piComparison({ subjectStrategyId: null, requestJson: '{"subjectStrategyIds":[3,5]}' })),
+      comparisonTitle(
+        piComparison({ subjectStrategyId: null, requestJson: '{"subjectStrategyIds":[3,5]}' }),
+      ),
     ).toBe('What did Strategies #3, #5 add?');
-    expect(comparisonTitle(piComparison({ kind: 'ExplicitAlternatives' }))).toBe('Explicit alternatives');
-    expect(subjectIdsOf(piComparison({ subjectStrategyId: null, requestJson: 'not json' }))).toEqual([]);
+    expect(comparisonTitle(piComparison({ kind: 'ExplicitAlternatives' }))).toBe(
+      'Explicit alternatives',
+    );
+    expect(
+      subjectIdsOf(piComparison({ subjectStrategyId: null, requestJson: 'not json' })),
+    ).toEqual([]);
   });
 
   it('the best alternative vs Keep, Keep pinned first, sub-labels never repeat the label', async () => {
@@ -305,7 +311,9 @@ describe('research kit page helpers (verdict first, Δ vs Keep)', () => {
     expect(reordered.slice(1).map((r) => r.dto.ordinal)).toEqual([1, 2, 3]);
     const keep = rows.find((r) => r.isKeep)!;
     expect(alternativeSubLabel({ ...keep, label: 'Keep (current policy)' })).not.toContain('Keep');
-    expect(alternativeSubLabel(rows.find((r) => r.kind === 'AddSubstitute')!)).toContain('Add / substitute');
+    expect(alternativeSubLabel(rows.find((r) => r.kind === 'AddSubstitute')!)).toContain(
+      'Add / substitute',
+    );
   });
 
   it('the cumulative difference from Keep uses only instants both stored curves share (never interpolated)', async () => {
@@ -321,11 +329,10 @@ describe('research kit page helpers (verdict first, Δ vs Keep)', () => {
 
   it('the Δ chart has Keep as a zero reference line, one colour per series', async () => {
     const { deltaChart } = await import('./pi-charts');
-    const o = deltaChart(
-      [{ label: 'A', points: [['t', 1]] }],
-      'USD',
-      ['#257de0'],
-    ) as { series: { markLine?: { data: { yAxis: number }[] }; lineStyle?: { color: string } }[]; yAxis: { name: string } };
+    const o = deltaChart([{ label: 'A', points: [['t', 1]] }], 'USD', ['#257de0']) as {
+      series: { markLine?: { data: { yAxis: number }[] }; lineStyle?: { color: string } }[];
+      yAxis: { name: string };
+    };
     expect(o.series[0].markLine!.data[0].yAxis).toBe(0);
     expect(o.series[0].lineStyle!.color).toBe('#257de0');
     expect(o.yAxis.name).toBe('USD');

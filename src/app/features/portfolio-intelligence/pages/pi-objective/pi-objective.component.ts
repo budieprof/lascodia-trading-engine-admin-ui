@@ -255,7 +255,8 @@ const LEVEL_LABEL: Record<string, string> = {
                     }
                   }
                   @if (o.document.scope.symbols.length) {
-                    <span class="muted small">· symbols</span> {{ o.document.scope.symbols.join(', ') }}
+                    <span class="muted small">· symbols</span>
+                    {{ o.document.scope.symbols.join(', ') }}
                   }
                   @if (o.document.scope.currencies.length) {
                     <span class="muted small">· currencies</span>
@@ -272,7 +273,10 @@ const LEVEL_LABEL: Record<string, string> = {
                   <p class="note">
                     The account's existing risk limits, from risk profile
                     @if (riskProfileRoute(o); as rp) {
-                      <a [routerLink]="rp">{{ o.document.hardConstraints.riskProfileName ?? '#' + o.document.hardConstraints.riskProfileId }}</a>.
+                      <a [routerLink]="rp">{{
+                        o.document.hardConstraints.riskProfileName ??
+                          '#' + o.document.hardConstraints.riskProfileId
+                      }}</a>.
                     } @else {
                       {{ o.document.hardConstraints.riskProfileName ?? 'none' }}.
                     }
@@ -330,8 +334,8 @@ const LEVEL_LABEL: Record<string, string> = {
               @if (r.current.rules.undeclaredRules.length) {
                 <p class="notice notice--warn" role="status" data-testid="pi-rules-undeclared">
                   Undeclared: {{ r.current.rules.undeclaredRules.join(', ') }} — a compliance claim
-                  that depends on them is incomplete (FR-P11). A null rule is “not declared”, never “no
-                  limit”.
+                  that depends on them is incomplete (FR-P11). A null rule is “not declared”, never
+                  “no limit”.
                 </p>
               }
               @for (n of r.current.rules.notes; track $index) {
@@ -394,7 +398,9 @@ const LEVEL_LABEL: Record<string, string> = {
                           {{ utc(v.effectiveFromUtc) }} →
                           {{ v.supersededAtUtc ? utc(v.supersededAtUtc) : 'now' }}
                         </td>
-                        <td><code>{{ v.changedBy }}</code></td>
+                        <td
+                          ><code>{{ v.changedBy }}</code></td
+                        >
                         <td>{{ v.changeReason ?? '—' }}</td>
                         <td>
                           @if (rows[i + 1]; as prev) {
@@ -402,7 +408,10 @@ const LEVEL_LABEL: Record<string, string> = {
                               <summary>{{ diffOf(prev, v).length }} field(s)</summary>
                               <ul class="diff-list">
                                 @for (c of diffOf(prev, v); track c.path) {
-                                  <li><code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}</li>
+                                  <li
+                                    ><code>{{ c.path }}</code
+                                    >: {{ c.before }} → {{ c.after }}</li
+                                  >
                                 }
                               </ul>
                             </details>
@@ -411,7 +420,13 @@ const LEVEL_LABEL: Record<string, string> = {
                           }
                         </td>
                         <td>
-                          <rk-chip kind="fact" [label]="sha(v.documentHash)" [mono]="true" size="sm" [hint]="v.documentHash" />
+                          <rk-chip
+                            kind="fact"
+                            [label]="sha(v.documentHash)"
+                            [mono]="true"
+                            size="sm"
+                            [hint]="v.documentHash"
+                          />
                         </td>
                       </tr>
                     }
@@ -461,7 +476,10 @@ const LEVEL_LABEL: Record<string, string> = {
                               <summary>{{ rulesDiffOf(prev, h).length }} rule(s)</summary>
                               <ul class="diff-list">
                                 @for (c of rulesDiffOf(prev, h); track c.path) {
-                                  <li><code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}</li>
+                                  <li
+                                    ><code>{{ c.path }}</code
+                                    >: {{ c.before }} → {{ c.after }}</li
+                                  >
                                 }
                               </ul>
                             </details>
@@ -485,8 +503,8 @@ const LEVEL_LABEL: Record<string, string> = {
         @if (draft(); as d) {
           <form (submit)="$event.preventDefault(); review()" data-testid="pi-objective-form">
             <p class="note" style="margin: 0 0 10px">
-              Optional: the module never waits for it, and the derived default applies until a person
-              changes it. Writing affects every future decision for this live account.
+              Optional: the module never waits for it, and the derived default applies until a
+              person changes it. Writing affects every future decision for this live account.
             </p>
             <div class="form">
               <label class="full">
@@ -630,7 +648,10 @@ const LEVEL_LABEL: Record<string, string> = {
     >
       <ul class="diff-list" data-testid="pi-objective-diff">
         @for (c of changes(); track c.path) {
-          <li><code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}</li>
+          <li
+            ><code>{{ c.path }}</code
+            >: {{ c.before }} → {{ c.after }}</li
+          >
         }
       </ul>
       <app-typed-confirm [word]="confirmWord" [(typed)]="typed" />
@@ -898,13 +919,19 @@ export class PiObjectivePageComponent implements OnInit {
       {
         label: 'Weekend holding',
         value:
-          x.weekendHoldingAllowed === null ? null : x.weekendHoldingAllowed ? 'allowed' : 'not allowed',
+          x.weekendHoldingAllowed === null
+            ? null
+            : x.weekendHoldingAllowed
+              ? 'allowed'
+              : 'not allowed',
         empty: ND,
       },
       {
         label: 'Trading windows',
         value: x.tradingWindows.length
-          ? x.tradingWindows.map((w) => `${w.day ?? 'Every day'} ${w.fromLocal}–${w.toLocal}`).join('; ')
+          ? x.tradingWindows
+              .map((w) => `${w.day ?? 'Every day'} ${w.fromLocal}–${w.toLocal}`)
+              .join('; ')
           : null,
         empty: ND,
         wide: true,

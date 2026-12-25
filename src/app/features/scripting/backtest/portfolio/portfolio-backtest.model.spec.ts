@@ -18,7 +18,12 @@ import {
   validateDraft,
   type PortfolioDraft,
 } from './portfolio-backtest.model';
-import type { PortfolioExposurePoint, PortfolioRefusal, PortfolioResult, PortfolioTrade } from './portfolio-backtest.types';
+import type {
+  PortfolioExposurePoint,
+  PortfolioRefusal,
+  PortfolioResult,
+  PortfolioTrade,
+} from './portfolio-backtest.types';
 
 const palette = reportPalette('light');
 
@@ -171,30 +176,59 @@ describe('portfolio backtest charts', () => {
   });
 
   it('draws one step line per currency, in positions or in value', () => {
-    const legs = exposureOptions(exposure, palette, 'legs', 'USD') as { series: { name: string; data: number[][] }[] };
+    const legs = exposureOptions(exposure, palette, 'legs', 'USD') as {
+      series: { name: string; data: number[][] }[];
+    };
     expect(legs.series.map((s) => s.name)).toEqual(['USD', 'EUR', 'GBP']);
     expect(legs.series[0].data).toEqual([
       [Date.parse('2026-01-01T10:00:00Z'), -2],
       [Date.parse('2026-01-02T10:00:00Z'), 0],
     ]);
-    const value = exposureOptions(exposure, palette, 'notional', 'USD') as { series: { data: number[][] }[] };
+    const value = exposureOptions(exposure, palette, 'notional', 'USD') as {
+      series: { data: number[][] }[];
+    };
     expect(value.series[0].data[0][1]).toBe(-20_000);
     expect(exposureOptions([], palette, 'legs', 'USD')).toBeNull();
   });
 
   it('draws the account curve only with two points or more', () => {
-    const point = (t: string, equity: number) => ({ timeUtc: t, equity, balance: equity, drawdownPct: 0, marginUsed: 0 });
-    const result = { accountCurrency: 'USD', curve: [point('2026-01-01T00:00:00Z', 10_000)] } as unknown as PortfolioResult;
+    const point = (t: string, equity: number) => ({
+      timeUtc: t,
+      equity,
+      balance: equity,
+      drawdownPct: 0,
+      marginUsed: 0,
+    });
+    const result = {
+      accountCurrency: 'USD',
+      curve: [point('2026-01-01T00:00:00Z', 10_000)],
+    } as unknown as PortfolioResult;
     expect(accountCurveOptions(result, palette)).toBeNull();
-    const two = { ...result, curve: [...result.curve, point('2026-01-02T00:00:00Z', 10_100)] } as PortfolioResult;
+    const two = {
+      ...result,
+      curve: [...result.curve, point('2026-01-02T00:00:00Z', 10_100)],
+    } as PortfolioResult;
     const options = accountCurveOptions(two, palette) as { series: { name: string }[] };
-    expect(options.series.map((s) => s.name)).toEqual(['Equity', 'Balance', 'Drawdown', 'Margin used']);
+    expect(options.series.map((s) => s.name)).toEqual([
+      'Equity',
+      'Balance',
+      'Drawdown',
+      'Margin used',
+    ]);
   });
 
   it('draws one margin bar per trading day', () => {
     expect(marginOptions([], palette)).toBeNull();
     const options = marginOptions(
-      [{ day: '2026-01-02T00:00:00', equity: 10_000, maxMarginUsed: 500, minFreeMargin: 9_500, maxMarginUsePct: 5 }],
+      [
+        {
+          day: '2026-01-02T00:00:00',
+          equity: 10_000,
+          maxMarginUsed: 500,
+          minFreeMargin: 9_500,
+          maxMarginUsePct: 5,
+        },
+      ],
       palette,
     ) as { series: { data: number[][] }[] };
     expect(options.series[0].data).toEqual([[Date.parse('2026-01-02T00:00:00Z'), 5]]);
@@ -234,7 +268,16 @@ describe('portfolio member trades', () => {
       trade({ direction: 'Sell', pnL: -4, rMultiple: -0.5 }),
       trade({ direction: 'Sell', pnL: 0, rMultiple: null }),
     ]);
-    expect(s).toEqual({ trades: 3, longs: 1, shorts: 2, winners: 1, losers: 1, netPnL: 6, averageR: 0.25, rTrades: 2 });
+    expect(s).toEqual({
+      trades: 3,
+      longs: 1,
+      shorts: 2,
+      winners: 1,
+      losers: 1,
+      netPnL: 6,
+      averageR: 0.25,
+      rTrades: 2,
+    });
     expect(memberTradeSummary([]).averageR).toBeNull();
   });
 

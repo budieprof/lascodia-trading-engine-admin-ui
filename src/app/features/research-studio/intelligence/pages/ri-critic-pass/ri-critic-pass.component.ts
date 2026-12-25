@@ -105,7 +105,12 @@ type BlindRead =
     @if (state().data; as p) {
       <rk-page-shell
         [eyebrow]="
-          'Critic pass #' + p.id + ' · iteration ' + p.iteration + ' · ' + (p.pass === 'Blind' ? 'Blind' : 'Challenge')
+          'Critic pass #' +
+          p.id +
+          ' · iteration ' +
+          p.iteration +
+          ' · ' +
+          (p.pass === 'Blind' ? 'Blind' : 'Challenge')
         "
         [title]="title()"
         [trail]="trail()"
@@ -128,7 +133,9 @@ type BlindRead =
               >used by <app-ri-ref kind="critic-resolution" [id]="p.resolutionId"
             /></span>
           } @else if (p.resolutionLink === 'none') {
-            <span class="small muted" data-testid="ri-cp-resolution">no resolution has used this pass yet</span>
+            <span class="small muted" data-testid="ri-cp-resolution"
+              >no resolution has used this pass yet</span
+            >
           }
         </ng-container>
         <ng-container rkActions>
@@ -257,7 +264,9 @@ export class RiCriticPassPageComponent implements OnInit {
       {
         label: 'Highest severity',
         value: sev.length ? severityWords(Math.max(...sev)) : null,
-        caption: sev.length ? `${Math.max(...sev)} on the engine’s scale (${SEVERITY_SCALE_TEXT})` : 'none stated',
+        caption: sev.length
+          ? `${Math.max(...sev)} on the engine’s scale (${SEVERITY_SCALE_TEXT})`
+          : 'none stated',
       },
     ];
   });
@@ -270,12 +279,18 @@ export class RiCriticPassPageComponent implements OnInit {
       related('design', p.designRecordId),
       related('finding', p.findingId),
       related('run', p.agentRunId, 'Critic'),
-      p.pass !== 'Blind' ? related('critic-pass', this.blindPass()?.id ?? null, 'blind pass') : null,
+      p.pass !== 'Blind'
+        ? related('critic-pass', this.blindPass()?.id ?? null, 'blind pass')
+        : null,
       // Engine gaps/ri: the resolution that used this pass, by id; an older engine sends no link (the filtered list stays).
       p.resolutionId != null
         ? related('critic-resolution', p.resolutionId, 'the resolution that used this pass')
         : p.resolutionLink === 'none'
-          ? { kind: 'Critique resolution', label: 'none', aside: 'no resolution has used this pass yet' }
+          ? {
+              kind: 'Critique resolution',
+              label: 'none',
+              aside: 'no resolution has used this pass yet',
+            }
           : {
               kind: 'Resolutions',
               label: `for investigation #${p.investigationId}`,
@@ -294,7 +309,10 @@ export class RiCriticPassPageComponent implements OnInit {
     if (!p) return [];
     const out: RiHint[] = [];
     if (p.status === 'Failed')
-      out.push({ tone: 'bad', text: `The pass failed${p.failedReason ? `: ${p.failedReason}` : ''}.` });
+      out.push({
+        tone: 'bad',
+        text: `The pass failed${p.failedReason ? `: ${p.failedReason}` : ''}.`,
+      });
     if (p.pass === 'Blind') {
       out.push({
         tone: 'info',
@@ -380,7 +398,10 @@ export class RiCriticPassPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           if (!r?.status) {
-            this.blind.set({ status: 'error', message: r?.message || 'The engine refused the read.' });
+            this.blind.set({
+              status: 'error',
+              message: r?.message || 'The engine refused the read.',
+            });
             return;
           }
           const same = (r.data?.data ?? []).filter((x) => x.iteration === p.iteration);
@@ -389,7 +410,9 @@ export class RiCriticPassPageComponent implements OnInit {
         error: (e) =>
           this.blind.set({
             status: 'error',
-            message: failureState(e, 'The blind pass could not be read.').message ?? 'The blind pass could not be read.',
+            message:
+              failureState(e, 'The blind pass could not be read.').message ??
+              'The blind pass could not be read.',
           }),
       });
   }

@@ -69,8 +69,11 @@ import { engineUtcMs } from '../../model/studio-format';
       <!-- Where the person is: freeze the draft → check the resolved plan → run it. -->
       <ol class="steps" aria-label="Steps" data-testid="rs-pf-steps">
         @for (st of steps(); track st.n) {
-          <li [class.on]="st.state === 'current'" [class.done]="st.state === 'done'"
-            [attr.aria-current]="st.state === 'current' ? 'step' : null">
+          <li
+            [class.on]="st.state === 'current'"
+            [class.done]="st.state === 'done'"
+            [attr.aria-current]="st.state === 'current' ? 'step' : null"
+          >
             <span class="n" aria-hidden="true">{{ st.state === 'done' ? '✓' : st.n }}</span>
             {{ st.label }}
           </li>
@@ -126,7 +129,10 @@ import { engineUtcMs } from '../../model/studio-format';
         @if (preflight(); as p) {
           <p class="muted small">
             Revision {{ p.revisionNumber }} · plan digest <code>{{ digestShort() }}</code> valid
-            until <span data-testid="rs-pf-expires">{{ p.expiresAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }}</span>
+            until
+            <span data-testid="rs-pf-expires">{{
+              p.expiresAtUtc | rsUtc: 'd MMM y, HH:mm:ss'
+            }}</span>
             @if (expired()) {
               — <strong class="warn">expired</strong>
             }

@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { OrderBookSnapshot } from './chart-panels.types';
 import { formatUnits, parseDepth, snapshotAgeSeconds } from './depth';
 
-const snap = (levelsJson: string | null, over: Partial<OrderBookSnapshot> = {}): OrderBookSnapshot => ({
+const snap = (
+  levelsJson: string | null,
+  over: Partial<OrderBookSnapshot> = {},
+): OrderBookSnapshot => ({
   id: 1,
   symbol: 'GBPUSD',
   bidPrice: 1.32411,

@@ -242,7 +242,9 @@ export function isAggregated(e: Pick<AuditEventDto, 'after'>): boolean {
 }
 
 export function aggregateCount(e: Pick<AuditEventDto, 'after'>): number | null {
-  return isAggregated(e) ? ((e.after as { aggregate: { count: number } }).aggregate.count ?? null) : null;
+  return isAggregated(e)
+    ? ((e.after as { aggregate: { count: number } }).aggregate.count ?? null)
+    : null;
 }
 
 // ── Chain verification badge ───────────────────────────────────────────────
