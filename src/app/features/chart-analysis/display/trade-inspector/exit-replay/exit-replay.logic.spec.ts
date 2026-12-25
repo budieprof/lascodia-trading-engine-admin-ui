@@ -79,7 +79,20 @@ describe('C19 exit replay logic', () => {
       kind: 'refused',
       text: 'Rule refused',
     });
-    expect(replayRefusal(null).kind).toBe('error');
+    expect(replayRefusal(null).kind).toBe('unavailable');
+    // A network failure (status 0) is an error, not "not available".
+    expect(replayRefusal({ status: 0, error: null }).kind).toBe('error');
+  });
+
+  it('reads an engine without the route as not available yet', () => {
+    expect(replayRefusal({ status: 404, error: null })).toEqual({
+      kind: 'unavailable',
+      text: 'Exit replays aren’t available on this engine yet.',
+    });
+    expect(replayRefusal('<!doctype html>').kind).toBe('unavailable');
+    expect(replayRefusal({ data: [] }).kind).toBe('unavailable');
+    // A 404 that carries the engine's envelope is the engine speaking: -14 = hidden.
+    expect(replayRefusal({ status: 404, error: { responseCode: '-14' } }).kind).toBe('hidden');
   });
 
   it('labels the control as the baseline and both replays as hypothetical', () => {

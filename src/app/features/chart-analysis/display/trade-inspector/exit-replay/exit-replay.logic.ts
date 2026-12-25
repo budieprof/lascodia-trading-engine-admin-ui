@@ -121,13 +121,29 @@ export type ReplayRefusal =
   | { kind: 'forbidden'; text: string }
   | { kind: 'hidden'; text: string }
   | { kind: 'refused'; text: string }
+  | { kind: 'unavailable'; text: string }
   | { kind: 'error'; text: string };
+
+/** The engine does not serve the route yet (an older engine: a plain 404, or an answer that is not an envelope). */
+export const NOT_AVAILABLE_TEXT = 'Exit replays aren’t available on this engine yet.';
+
+/** The answer is the engine's `ResponseData` envelope (a boolean `status`). */
+export function isEnvelope(answer: unknown): boolean {
+  return (
+    !!answer &&
+    typeof answer === 'object' &&
+    typeof (answer as { status?: unknown }).status === 'boolean'
+  );
+}
 
 /** The engine's answer (an envelope, or an HTTP error carrying one) as words. */
 export function replayRefusal(answer: unknown): ReplayRefusal {
   const env = envelopeOf(answer);
   const code = env?.responseCode ?? null;
   const status = (answer as { status?: unknown } | null)?.status;
+  // An older engine: no route (a plain 404 without the engine's envelope), or a 2xx that is not an envelope at all.
+  if (!env && (status === 404 || (typeof status !== 'number' && !isEnvelope(answer))))
+    return { kind: 'unavailable', text: NOT_AVAILABLE_TEXT };
   if (code === '-503' || status === 503)
     return { kind: 'off', text: 'Exit replays are switched off.' };
   if (code === '-403' || status === 403)

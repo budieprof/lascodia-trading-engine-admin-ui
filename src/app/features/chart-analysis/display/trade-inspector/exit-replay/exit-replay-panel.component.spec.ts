@@ -192,6 +192,31 @@ describe('ExitReplayPanelComponent (C19)', () => {
     expect(q('exit-replay-result')).toBeNull();
   });
 
+  it("says exit replays aren't available on an engine without the route (plain 404 or a non-envelope answer)", () => {
+    setup(
+      ['lab.investigate'],
+      throwError(() => ({ status: 404, error: 'Not Found' })),
+    );
+    addTrailing();
+    (q('exit-replay-run') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (q('exit-replay-run-confirmed') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(q('exit-replay-refusal')!.textContent).toContain(
+      'Exit replays aren’t available on this engine yet.',
+    );
+  });
+
+  it('reads a 2xx answer that is not an envelope as not available', () => {
+    setup(['lab.investigate'], '<!doctype html><html></html>');
+    addTrailing();
+    (q('exit-replay-run') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (q('exit-replay-run-confirmed') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(q('exit-replay-refusal')!.getAttribute('data-kind')).toBe('unavailable');
+  });
+
   it('offers no run without lab.investigate, and reads a stored replay with lab.read', () => {
     setup(['lab.read']);
     addTrailing();

@@ -19,6 +19,7 @@ import {
   REFUSED_BLOCKS,
   STOP_BLOCKS,
   buildRule,
+  isEnvelope,
   laterTradeChangeText,
   outcomeColumns,
   replayRefusal,
@@ -612,7 +613,7 @@ export class ExitReplayPanelComponent {
     obs.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.busy.set(false);
-        if (res?.status && res.data) this.replay.set(res.data);
+        if (isEnvelope(res) && res.status && res.data) this.replay.set(res.data);
         else this.refusal.set(replayRefusal(res));
       },
       error: (err: unknown) => {
