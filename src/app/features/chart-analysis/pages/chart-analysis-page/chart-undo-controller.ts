@@ -12,6 +12,7 @@ import {
   type UndoEntry,
   type UndoableChart,
 } from '../../workspace/undo-history';
+import { buildUndoList, jumpPlan, type UndoListView } from '../../workspace/undo-list/undo-list';
 import {
   restoredScriptItem,
   type ChartWorkspaceState,
@@ -90,6 +91,41 @@ export class ChartUndoController {
     this.deps.drawings.canRedo();
     return this.undoHistory.peekRedo(this.undoApplies) !== null;
   });
+
+  /**
+   * C13: the history as the visible list shows it — this chart's steps (chart steps, this symbol's drawing steps), the
+   * one it stands on marked, the undone ones after it. Read-only: {@link jumpTo} moves along it.
+   */
+  readonly undoList = computed<UndoListView>(() => {
+    this.undoHistory.revision();
+    this.deps.drawings.canUndo();
+    this.deps.drawings.canRedo();
+    return buildUndoList(this.undoHistory.timeline(this.undoApplies));
+  });
+
+  /**
+   * C13: the list's row `position` clicked — Undo or Redo as many times as it is away, each exactly as ⌘Z / ⇧⌘Z would
+   * take it (same order, same drawing hand-off, same restore). A burst still settling is recorded first; if that ended
+   * the redo steps, a row among them is gone and nothing happens.
+   */
+  jumpTo(position: number): void {
+    const before = this.undoList();
+    const revision = this.undoHistory.revision();
+    this.commitUndoStep();
+    const now = this.undoList();
+    if (this.undoHistory.revision() !== revision && position > before.current) return;
+    const plan = jumpPlan(now.current, position, now.rows.length);
+    if (!plan) return;
+    for (let i = 0; i < plan.times; i++) {
+      const has =
+        plan.op === 'undo'
+          ? this.undoHistory.peekUndo(this.undoApplies)
+          : this.undoHistory.peekRedo(this.undoApplies);
+      if (!has) return;
+      if (plan.op === 'undo') this.undo();
+      else this.redo();
+    }
+  }
 
   private undoEntryLabel(e: UndoEntry): string {
     return e.kind === 'drawing' ? 'drawing' : e.label;

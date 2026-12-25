@@ -34,6 +34,16 @@ export type UndoEntry =
   | { kind: 'drawing'; symbol: string }
   | { kind: 'chart'; before: UndoableChart; after: UndoableChart; label: string };
 
+/** A read-only view of the history for the visible list (C13); see {@link UndoHistory.timeline}. */
+export interface UndoTimeline {
+  /** What Undo can take, oldest first: the last one is the step the chart stands on. */
+  readonly done: readonly UndoEntry[];
+  /** What Redo can bring back, next first. */
+  readonly undone: readonly UndoEntry[];
+  /** Steps left out because they do not apply here (another symbol's drawings). */
+  readonly waiting: number;
+}
+
 /** Entries kept; older ones fall off. */
 export const UNDO_LIMIT = 200;
 
@@ -127,6 +137,21 @@ export class UndoHistory {
 
   peekRedo(applies: (e: UndoEntry) => boolean): UndoEntry | null {
     return this.peek(this.redoList, applies);
+  }
+
+  /**
+   * C13: the history as the visible list reads it, without changing it. `done` is what Undo can take, OLDEST first
+   * (its last entry is the step the chart now stands on); `undone` is what Redo can bring back, NEXT first. Both hold
+   * only the entries `applies` accepts, so taking Undo k times walks `done` back from its end one entry at a time, and
+   * Redo k times walks `undone` forward. `waiting` counts the steps it left out (another symbol's drawing steps):
+   * they are not lost, they wait for their chart.
+   */
+  timeline(applies: (e: UndoEntry) => boolean = () => true): UndoTimeline {
+    const done = this.undoList.filter(applies);
+    const undone = this.redoList.filter(applies).reverse();
+    const waiting =
+      this.undoList.length + this.redoList.length - done.length - undone.length;
+    return { done, undone, waiting };
   }
 
   /**

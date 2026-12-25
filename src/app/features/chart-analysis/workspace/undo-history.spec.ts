@@ -105,4 +105,29 @@ describe('UndoHistory', () => {
     expect(h.undo(onEurusd)).toMatchObject({ kind: 'drawing' });
     expect(h.undo(onEurusd)).toBeNull();
   });
+
+  it('timeline (C13): done oldest first, undone next first, other symbols counted as waiting', () => {
+    const h = new UndoHistory();
+    const r0 = h.revision();
+    h.record(chart('a'));
+    h.record({ kind: 'drawing', symbol: 'GBPUSD' });
+    h.record(chart('b'));
+    h.record(chart('c'));
+    h.undo(onEurusd);
+    h.undo(onEurusd);
+    const t = h.timeline(onEurusd);
+    expect(t.done.map((e) => (e.kind === 'chart' ? e.label : 'd'))).toEqual(['a']);
+    expect(t.undone.map((e) => (e.kind === 'chart' ? e.label : 'd'))).toEqual(['b', 'c']);
+    expect(t.waiting).toBe(1);
+    // Reading it changes nothing: same revision, and Undo / Redo take what it says they will.
+    const rev = h.revision();
+    expect(rev).toBeGreaterThan(r0);
+    h.timeline(onEurusd);
+    expect(h.revision()).toBe(rev);
+    expect(h.peekRedo(onEurusd)).toBe(t.undone[0]);
+    expect(h.peekUndo(onEurusd)).toBe(t.done.at(-1));
+    // Without a filter every step is listed.
+    expect(h.timeline().done).toHaveLength(2);
+    expect(h.timeline().waiting).toBe(0);
+  });
 });
