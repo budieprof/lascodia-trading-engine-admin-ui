@@ -11,6 +11,8 @@ import {
   sdConfirmation,
   sdDesignWire,
   sdHandedOffReport,
+  sdInsufficientEvidenceReport,
+  SD_INSUFFICIENT_REASON,
   sdHandoff,
   sdReport,
   sdSettingsOn,
@@ -93,5 +95,38 @@ describe('SdResultTabComponent', () => {
     expect(s.q('sd-result-handoff')!.textContent).toContain('strategy #1300');
     expect(s.q('sd-result-capture')).toBeNull();
     expect((s.q('sd-export-download') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('InsufficientEvidence (sd-evidence/1): a neutral Defer, the missing evidence listed from the engine record, never a pass', async () => {
+    s = setupSd(SdResultTabComponent, { campaignId: 7, stubCharts: true });
+    TestBed.inject(SdCampaignContext).state.set({
+      status: 'ready',
+      data: sdCampaign({ outcome: 'InsufficientEvidence', outcomeReason: SD_INSUFFICIENT_REASON }),
+      message: null,
+    });
+    s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettingsOn()));
+    s.http.expectOne(`${SD_URL}/campaigns/7/report`).flush(ok(sdInsufficientEvidenceReport()));
+    s.http.expectOne(`${SD_URL}/campaigns/7/shortlist`).flush(ok(sdShortlist()));
+    await s.render();
+    for (const r of s.http.match((req) => req.url.includes('/designs/')))
+      r.flush(ok(sdDesignWire()));
+    await s.render();
+    expect(s.q('sd-result-recommended')!.textContent).toContain(
+      'Defer: the evidence was too thin to judge',
+    );
+    const missing = [...s.q('sd-result-missing')!.querySelectorAll('li')].map((li) =>
+      li.textContent!.trim(),
+    );
+    expect(missing).toEqual([
+      'PI-2 comparison #12 alternative 2: 4 independent episode(s) against Keep (at least 10 needed for a verdict) — next observation: 6 more episodes',
+      'attempt 31: the account path cannot be reconstructed',
+    ]);
+    expect(s.q('sd-result-search-end')!.textContent).toContain('ReturnedNoSurvivor');
+    expect(s.q('sd-result-insufficient')!.textContent).toContain('never a pass');
+    // No success styling: the outcome chip is the neutral tone, never ok.
+    const chip = s.q('sd-result-action')!.querySelector('rk-chip');
+    expect(chip!.innerHTML).toContain('t-neutral');
+    expect(chip!.innerHTML).not.toContain('t-ok');
+    expect(chip!.textContent).toContain('Insufficient evidence');
   });
 });
