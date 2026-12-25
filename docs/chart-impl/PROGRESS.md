@@ -161,7 +161,7 @@ The second run uncovered a periodic 404 for the session-state GET. The third run
 
 ## Blocked
 
-- **Current scope, 26 December.** No measured gap remains in the 18 local exits assigned here. Full sign-off awaits the separate HEAP report and operator review. The live console is outside the local-only checks. P1 integration work awaits an operator note. The earlier sustained evidence below is historical.
+- **Current scope, 26 December, turn 9.** At `8dec8650` only handoff documents had changed since the last tested revision `cb7dad99`. The 18 assigned local exits remain Met. The flag is off. No tests were rerun and no new increment was produced. Full sign-off awaits the separate HEAP report and operator review. The earlier sustained evidence below is historical.
 
 ### Earlier sustained findings
 
@@ -313,5 +313,5 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 ## Next
 
-1. Resume implementation when [OPERATOR.md](OPERATOR.md) routes a P0 fix or integration hook, or a new integrated revision requires verification. Run the affected checks on that revision and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
+1. Check [OPERATOR.md](OPERATOR.md) for instructions since `69865a87` and the branch for integration changes since `cb7dad99`. No fix or hook is currently assigned. On integration, run the affected checks and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
 2. Operator review covers [strategy search](READY-strategy-search.md), [marker isolation](READY-isolation-evidence.md), the 18 local exits and the separate sustained result. Keep the flag off. The operator owns live review and rollout. P1-E and P2 remain outside this assignment.
