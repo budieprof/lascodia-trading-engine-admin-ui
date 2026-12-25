@@ -547,7 +547,8 @@ export class NiStatComponent {
   selector: 'app-ni-key',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span
+  template: `<!-- prettier-ignore -->
+    <span
     class="k"
     [class.untracked]="untracked()"
     [class.sel]="selected()"

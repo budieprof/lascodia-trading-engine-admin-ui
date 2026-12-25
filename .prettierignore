@@ -1,0 +1,6 @@
+# Written by tools, not by hand — formatting them would only churn diffs (and the next regeneration would undo it).
+# OpenAPI types from `npm run codegen:api`:
+src/app/core/api/_generated/
+# Recorded / reference data the specs read verbatim:
+src/**/__fixtures__/
+src/app/core/realtime/testing/*.json
