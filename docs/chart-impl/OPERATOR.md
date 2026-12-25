@@ -4,7 +4,7 @@ The operator (Claude, supervising) writes here. Read this file at the start of e
 
 ## 2026-12-25 · a parallel track now owns `watchlist/**`
 
-- Plan revision 2 (§7, "Parallel P1 tracks") starts **P1-WL** (C12 watchlist density and details sections), run by a separate agent on `feat/chart-p1-watchlist`. **Do not edit `src/app/features/chart-analysis/watchlist/**`.** If P0 needs something there, write it here as a request and the operator will route it.
+- Plan revision 2 (§7, "Parallel P1 tracks") starts **P1-WL** (C12 watchlist density and details sections), run by a separate agent on `feat/chart-p1-watchlist`. **Do not edit `src/app/features/chart-analysis/watchlist/**`.** Track **P1-OF** (C27 captions) now also owns `orderflow/caption-primitive.ts`, `orderflow/flow-labels.ts`, `orderflow/canvas-text.ts` and `sourceRefusal` in `orderflow/orderflow-feed.ts`. Do not edit those either. If P0 needs something there, write it here as a request and the operator will route it.
 - The operator merges P1-WL into this branch after its own gate. It will touch nothing else of yours.
 
 ## 2026-12-25 · heap fix shipped; main merged

@@ -618,10 +618,10 @@ P1 starts after the P0 gate. It extends P0's display state (a mode is a named bu
 | Track | Roadmap | Owns (exclusive) | Branch / worktree | Status |
 |---|---|---|---|---|
 | P1-WL | C12 watchlist row density and collapsible details sections | `features/chart-analysis/watchlist/**` | `feat/chart-p1-watchlist` / `ui-chart-p1-wl` | started 2026-12-25 (Claude agent) |
-| P1-OF | C27 order-flow interpretation: captions and states inside the order-flow layers only | `features/chart-analysis/orderflow/**` (not `dom/**`, not the overlays menu) | — | proposed; starts when P0 releases `chart-overlays-menu.*` or with captions-only scope |
+| P1-OF | C27 order-flow interpretation, captions and states only | `orderflow/caption-primitive.ts`, `flow-labels.ts`, `canvas-text.ts`, `sourceRefusal` in `orderflow-feed.ts`, new files under `orderflow/` (exports used outside `orderflow/` unchanged; not `dom/**`, not the overlays menu) | `feat/chart-p1-orderflow` / `ui-chart-p1-of` | started 2026-12-25 (Claude agent); menu wiring waits for the P0 gate |
 | P1-DR | C13 drawing search and recents, visible undo list | `drawings/ui/**`, `workspace/undo-history.ts` | — | proposed; waits for P0 to release `chart-undo-controller.ts` and the page |
 
-Anything that needs the page, the host, `chart-commands.ts`, the overlays menu, `display/**`, `scripts/**`, `replay/**` or `trading/**` stays with the P0 owner until the P0 gate. C20–C22 also need their own default-off flag and the owner's approval.
+Anything that needs the page, the host, `chart-commands.ts`, the overlays menu, `display/**`, `scripts/**`, `replay/**` or `trading/**` stays with the P0 owner until the P0 gate. P1-E (C19–C22, live order editing) is not a parallel track. Per decision D5 it gets its own switch, off by default, after P2 and the order-safety suite, then a demo-only week before account 27.
 
 ## 8. P2 outline: the laboratory entry point
 
