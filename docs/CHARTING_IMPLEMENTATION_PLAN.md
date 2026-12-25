@@ -623,6 +623,21 @@ P1 starts after the P0 gate. It extends P0's display state (a mode is a named bu
 
 Anything that needs the page, the host, `chart-commands.ts`, the overlays menu, `display/**`, `scripts/**`, `replay/**` or `trading/**` stays with the P0 owner until the P0 gate. P1-E (C19–C22, live order editing) is not a parallel track. Per decision D5 it gets its own switch, off by default, after P2 and the order-safety suite, then a demo-only week before account 27.
 
+**Revision 3 (2026-12-25): every track in parallel.** Each track is one Claude agent in its own worktree. All tracks are cut from `base/chart-fmt` (feat at `62734a53` + main `46007303`, past the format baseline). Each builds its core in its own files now. Its page and host wiring goes later to the P0 owner, as hooks specified in the track's report. P1-E (C19–C22) is not a track (D5). P2 waits for the laboratory (AL-1/AL-2, E7–E9).
+
+| Track | Roadmap | Owns now (exclusive) | Wires later (through the operator) |
+|---|---|---|---|
+| HEAP | CH-0.sustained | `tools/visual-review/chart-heap*.mjs`, `e2e/chart-sustained.spec.ts`, `docs/chart-impl/evidence/heap-*`, `docs/chart-impl/heap/**` | any app fix in P0-owned files |
+| P1-DR | C13 drawing search and recents, visible undo list | `drawings/ui/**`, new `drawings/search/**`, `workspace/undo-history.ts`, `pages/chart-analysis-page/chart-undo-controller.ts`, new `workspace/undo-list/**` | mount the undo list and search on the page |
+| P1-MODES | C09, C10, C15 modes, immersive workspace, portable preferences | new `workspace/modes/**`, new `workspace/layout-versions/**`, `pages/chart-analysis-page/chart-layout-actions.ts` | mode switcher on the page; the visible conflict and previous-version copy in `workspace-sync.service.ts` |
+| P1-LINK | C14 linked charts | `pages/chart-analysis-page/chart-linked-charts.ts`, `workspace/chart-panels.ts`, `drawings/drawing-sync.ts`, new `workspace/linking/**` | active-pane and link-group chrome on the page and host |
+| P1-INSP | C16–C18 trade inspector, decision reconstruction, intended vs actual | new `display/trade-inspector/**`, `scripts/trade-detail.ts`, `trading/trade-timeline.ts` | opening it from the P0 popover (`display/inspector/**`) and the page |
+| P1-REPLAY | C23, C24 replay and the information cut | `replay/**` except `replay-script-sessions.*`, new `replay/cut/**` | the cut applied to linked panes, events, tooltips and the P0 inspector |
+| P1-PINE | C25 Pine diagnostics | new `scripts/diagnostics/**`, `scripts/realtime-truth.ts` | jumps from the editor, the tester and plots (`script-renderer`, `strategy-tester-panel`) |
+| P1-DATA | C26 data quality | `datafeed/**` except `futures-series.ts`, new `datafeed/quality/**` | the strip and legend on the page; `chart/feed-age-primitive.ts` |
+
+P1-WL and P1-OF are done and merged.
+
 ## 8. P2 outline: the laboratory entry point
 
 **Gate.** P2 starts only when every exit of AL-1 and AL-2 is Met in the engine's exit registry (plan `AL`), and when E7 and E8 have engine owners. A plan revision then expands this outline to P0 detail.
@@ -702,6 +717,7 @@ No decision is required; the plan runs on these until they are changed. The owne
 | Date | Decision | By |
 |---|---|---|
 | 2026-12-23 | Plan defaults D-CH1–D-CH20 adopted under the owner's delegation | Claude (delegated) |
+| 2026-12-25 | Revision 3: every track in parallel (table in §7); the heap moves to its own agent; Codex keeps P0 only | Claude (operator, owner asked for parallel work) |
 | 2026-12-25 | C27 wording: CVD built by the tick rule over venue trade prices reads "Estimated delta (CVD) — tick rule over X trade prices" (was "Delta (CVD) — estimated (…)"), so the estimate is named first; the pinned spec was changed on purpose | Claude (operator, delegated) |
 | 2026-12-25 | Revision 2: parallel P1 tracks with exclusive folders (§7); P1-WL (C12) started before the P0 gate because it touches no P0 file | Claude (operator, owner asked for speed) |
 | 2026-12-24 | Revision 1: engine answers to E1–E6 recorded (§5.2). The console adopts them behind fallbacks, and nothing that depends on them ships before the engine release is live | Claude (operator) |
