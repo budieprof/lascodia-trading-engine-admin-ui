@@ -1238,6 +1238,13 @@ so a new built-in needs no console change.
   resolve/discard, activate: confirm first (`app-confirm-dialog`). Read the envelope, not the
   transport: `PUT /config` answers HTTP 200 for applied, `QueuedForCoolingOff` and refused alike —
   use `ConfigUpsertResponse.outcome` / `isQueuedForCoolingOff()`.
+- **An assistant approval card keeps the page's typed word** (assistant-modules, 2026-12-25; engine
+  `AssistantTypedConfirmation`). A card the engine stamps `args.confirmation = {word, why}` (pausing Research Studio
+  admissions → `PAUSE`, revoking every notebook kernel grant → `REVOKE`) renders `app-typed-confirm` under its safety
+  strip, and "Confirm & run" stays disabled until the word matches (`approveBlockedByWord`, the same `typedMatches`
+  rule); the resolve sends `typedConfirmation`, and the engine refuses without it (`-28`, card stays Pending — the
+  field is cleared and the refusal shown on the card). Such a card is left out of batch approve (`batchableCards`):
+  a batch carries no word. Helpers and spec: `analysis-chat/card-safety.ts`, `card-typed-word.spec.ts`.
 - **Component styles stay scoped.** Two ea-instances components leaked `.btn`, `.actions` and `code`
   rules to every page after a visit. No `ViewEncapsulation.None` / global selectors from a feature.
 - **Refresh buttons give feedback:** `app-refresh-button` bound to the resource's in-flight flag;

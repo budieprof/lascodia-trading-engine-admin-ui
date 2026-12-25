@@ -159,6 +159,41 @@ export function irreversibleOf(toolArgsJson: string | null | undefined): string 
   return reason ? `Cannot be undone: ${reason}` : null;
 }
 
+// ── Typed confirmation word ──────────────────────────────────────────────────
+
+/** The engine refused a confirm because the card's typed word was missing or wrong (the card stays pending). */
+export const WORD_REQUIRED_CODE = '-28';
+
+/** A card whose change the console guards with a typed word elsewhere (engine `AssistantTypedConfirmation`). */
+export interface ConfirmationWordView {
+  /** The exact word to type (case kept, spaces around it ignored — `typedMatches`). */
+  word: string;
+  /** What the change does, shown beside the field. */
+  why: string | null;
+}
+
+/**
+ * `args.confirmation = {word, why}`, stamped when the card is proposed: pausing Research Studio admissions (PAUSE),
+ * revoking every notebook kernel grant (REVOKE) … The engine refuses the confirm (-28) unless the resolve carries the
+ * word, so Approve stays disabled until it is typed. Null when the card needs none.
+ */
+export function confirmationWordOf(toolArgsJson: string | null | undefined): ConfirmationWordView | null {
+  const c = obj(parse(toolArgsJson)?.['confirmation']);
+  const word = str(c?.['word']);
+  return word ? { word, why: str(c?.['why']) } : null;
+}
+
+/** Approve is allowed unless the card needs a typed word and what was typed is not exactly it. */
+export function approveBlockedByWord(toolArgsJson: string | null | undefined, typed: string | null | undefined): boolean {
+  const cw = confirmationWordOf(toolArgsJson);
+  return cw !== null && (typed ?? '').trim() !== cw.word;
+}
+
+/** How many of these cards need their own typed word (a batch approve never carries one, so the engine refuses them). */
+export function batchWordCount(cards: readonly SpotAnalysisFollowUpTurnDto[]): number {
+  return cards.filter((c) => confirmationWordOf(c.toolArgsJson) !== null).length;
+}
+
 /** How many of these cards cannot be undone. */
 export function batchIrreversibleCount(cards: readonly SpotAnalysisFollowUpTurnDto[]): number {
   return cards.filter((c) => irreversibleOf(c.toolArgsJson) !== null).length;
@@ -260,7 +295,10 @@ export function batchableCards(
         t.role === 'ActionProposal' &&
         t.id > 0 &&
         (t.actionStatus ?? 'Pending').toLowerCase() === 'pending' &&
-        t.toolName !== 'ui_action',
+        t.toolName !== 'ui_action' &&
+        // A card that needs its own typed word (PAUSE, REVOKE …) is approved on its own card: a batch carries no word,
+        // so the engine would refuse it there (-28).
+        confirmationWordOf(t.toolArgsJson) === null,
     )
     .sort((a, b) => a.id - b.id)
     .slice(0, BATCH_MAX);
