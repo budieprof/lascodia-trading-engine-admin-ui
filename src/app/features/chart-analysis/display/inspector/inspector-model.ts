@@ -38,8 +38,6 @@ export interface InspectorRow {
   readonly fields: readonly { name: string; value: string }[];
   readonly strategyId?: number;
   readonly tester?: InspectorRecord['tester'];
-  /** P1-INSP: a trade the full trade inspector can explain (not an annotation or an external position). */
-  readonly inspectable?: boolean;
 }
 
 /** Trade sources the full trade inspector reads (C16); annotations and external positions stay P0-only. */
@@ -50,6 +48,11 @@ const INSPECTABLE_SOURCES: ReadonlySet<string> = new Set([
   'timeline',
   'replay',
 ]);
+
+/** P1-INSP: a record the full trade inspector can explain (not an annotation or an external position). */
+export function isInspectable(record: InspectorRecord | undefined): boolean {
+  return !!record && (!!record.tester || INSPECTABLE_SOURCES.has(record.mark.source));
+}
 
 export const INSPECTOR_PAGE_SIZE = 50;
 export interface InspectorPage {
@@ -148,7 +151,6 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
         : [BADGE[mark.source], mark.sourceClass].filter(Boolean).join(' · '),
     strategyId,
     tester: canSeeExit || cutMs === undefined ? record.tester : undefined,
-    inspectable: !!record.tester || INSPECTABLE_SOURCES.has(mark.source),
   };
 }
 

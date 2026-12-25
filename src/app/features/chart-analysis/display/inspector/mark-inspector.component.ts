@@ -126,7 +126,7 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
               @if (filtered()) {
                 <button type="button" class="btn btn-sm" (click)="showAll.emit()">Show all</button>
               }
-              @if (tradeInspector() && row.inspectable) {
+              @if (canInspect()?.(row.id)) {
                 <button type="button" class="btn btn-sm" (click)="inspect.emit(row.id)">
                   Open trade inspector
                 </button>
@@ -234,8 +234,8 @@ export class MarkInspectorComponent {
   readonly isolate = output<number>();
   readonly showAll = output<void>();
   readonly tradeDetail = output<NonNullable<InspectorRecord['tester']>>();
-  /** P1-INSP: offer "Open trade inspector" on inspectable rows (the host turns it on behind chart-readability). */
-  readonly tradeInspector = input(false);
+  /** P1-INSP: whether a row offers "Open trade inspector"; null (the default, chart-readability off): never. */
+  readonly canInspect = input<((id: string) => boolean) | null>(null);
   /** The mark id of the row to open in the full trade inspector. */
   readonly inspect = output<string>();
   protected readonly notice = signal('');

@@ -1,5 +1,5 @@
 import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
-import type { InspectorRecord } from '../display/inspector/inspector-model';
+import { isInspectable, type InspectorRecord } from '../display/inspector/inspector-model';
 import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
 import type { Obstacle } from '../display/mark-model';
 import {
@@ -477,7 +477,7 @@ interface ExternalLineSeries {
           (isolate)="layer.close(); isolateStrategy.emit($event)"
           (showAll)="layer.close(); clearFilter.emit()"
           (tradeDetail)="layer.close(); inspectTrade.emit($event)"
-          [tradeInspector]="tradeInspector()"
+          [canInspect]="inspectCheck()"
           (inspect)="openTradeInspector(layer, $event)"
         />
       }
@@ -1962,6 +1962,12 @@ export class ChartHostComponent implements OnDestroy {
   focusChart(): void {
     this.container().nativeElement.focus({ preventScroll: true });
   }
+
+  /** P1-INSP: which popover rows offer the full trade inspector (null: none, chart-readability off). */
+  protected readonly inspectCheck = computed(() => {
+    const layer = this.readable();
+    return layer && this.tradeInspector() ? (id: string) => isInspectable(layer.record(id)) : null;
+  });
 
   /** P1-INSP: read the record before the popover closes (the Strategy Tester rows live on the open inspection). */
   protected openTradeInspector(layer: ChartDisplayLayer, id: string): void {
