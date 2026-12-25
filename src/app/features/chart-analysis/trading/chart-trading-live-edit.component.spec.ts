@@ -45,6 +45,7 @@ declareSignalIo(ChartTradingComponent, {
     'positions',
     'orders',
     'accountIds',
+    'accounts',
     'open',
     'prefill',
   ],
@@ -182,6 +183,7 @@ function setup(flag: boolean) {
   ref.setInput('positions', [POSITION]);
   ref.setInput('orders', [ORDER]);
   ref.setInput('accountIds', [17]);
+  ref.setInput('accounts', [{ id: 17, accountName: 'Demo 17', accountType: 'Demo' }]);
   const state = { changed: 0 };
   fixture.componentInstance.changed.subscribe(() => state.changed++);
   fixture.detectChanges();
@@ -562,6 +564,59 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.fixture.componentInstance.pending()).toHaveLength(0);
       vi.advanceTimersByTime(1600);
       t.http.expectNone((r) => r.url.includes('command-status'));
+    });
+
+    it('H3: names the account in every edit dialog, an order stop included', () => {
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-account')!.textContent).toContain('Demo 17 (#17) · Demo');
+      t.fixture.componentInstance.closeAction();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-account')!.textContent).toContain('(#17) · Demo');
+    });
+
+    it('H3: refuses an edit on a non-Demo account, from the preview or the account list', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Real' })));
+      t.fixture.detectChanges();
+      // The list says Demo, the engine says Real: a disagreement is "not known" — refused either way.
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain('not known');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.closeAction();
+
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Real 17', accountType: 'Real' },
+      ]);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain(
+        'limited to Demo accounts',
+      );
+      expect(t.applyButton().disabled).toBe(true);
+      t.applyButton().click();
+      t.http.expectNone(`${BASE}/order/601/modify`);
+      t.fixture.componentInstance.closeAction();
+
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Real', newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-account-problem')!.textContent).toContain(
+        'limited to Demo accounts',
+      );
+      expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it('H3: refuses an order edit whose account type is unknown', () => {
+      t.fixture.componentRef.setInput('accounts', []);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain('not known');
+      expect(t.applyButton().disabled).toBe(true);
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {

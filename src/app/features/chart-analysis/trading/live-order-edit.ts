@@ -461,3 +461,33 @@ export function closeOutcomeFromAck(
   if (text.includes('partial fill')) return { kind: 'partial', brokerRemaining: null };
   return { kind: 'unreported' };
 }
+
+// ── H3: demo accounts only ───────────────────────────────────────────────────
+
+/** The account an edit acts on, as the dialog names it. */
+export interface EditAccount {
+  id: number;
+  name: string | null;
+  /** The engine's account type (Demo, Real, …); null = not known yet. */
+  type: string | null;
+}
+
+/**
+ * Why an edit on this account is refused, or null: until the owner widens it (D5), live editing from the chart acts
+ * only on a broker Demo account. Not known = refused.
+ */
+export function demoOnlyProblem(account: EditAccount | null): string | null {
+  if (!account)
+    return 'The account of this position or order is not known, so it cannot be changed from the chart.';
+  if (!account.type)
+    return `The type of account #${account.id} is not known yet, so it cannot be changed from the chart.`;
+  if (account.type.toLowerCase() !== 'demo')
+    return `Changes from the chart are limited to Demo accounts for now; account #${account.id} is ${account.type}.`;
+  return null;
+}
+
+/** "Desk 27 (#27) · Demo" */
+export function accountText(account: EditAccount | null): string {
+  if (!account) return 'unknown account';
+  return `${account.name ? `${account.name} ` : ''}(#${account.id}) · ${account.type ?? 'type not known'}`;
+}

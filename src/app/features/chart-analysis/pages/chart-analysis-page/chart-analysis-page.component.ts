@@ -2032,6 +2032,8 @@ export class ChartAnalysisPageComponent {
   readonly ticketOpen = signal(false);
   /** The account scope's ids, for the chart's trading lines (the same filter the trade layer draws with). */
   readonly accountIdsInScope = computed(() => this.accountScope.accountIds());
+  /** P1-E / H3: the scope's accounts with their type, for the chart's live-edit Demo-only gate. */
+  protected readonly scopeAccounts = computed(() => this.accountScope.accounts());
   readonly ticketPrefill = signal<TicketPrefill | null>(null);
 
   /** A ticket went through: the trade layers show the new position / order once the engine reports it. */

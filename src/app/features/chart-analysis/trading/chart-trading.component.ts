@@ -74,6 +74,9 @@ import {
   positionKey,
   positionRisk,
   closeOutcomeFromAck,
+  demoOnlyProblem,
+  accountText,
+  type EditAccount,
   MULTIPLE_TARGETS_UNAVAILABLE,
   scopeKey,
   snapToTick,
@@ -322,6 +325,14 @@ type ChartAction =
                 />
               </label>
               @if (liveClose(); as lc) {
+                <p class="le-account" data-testid="live-close-account">
+                  Account: {{ accountText(lc.account) }}
+                </p>
+                @if (lc.accountProblem; as ap) {
+                  <p class="le-problems" role="alert" data-testid="live-close-account-problem">
+                    {{ ap }}
+                  </p>
+                }
                 <dl class="facts le-close" data-testid="live-close">
                   <div>
                     <dt>Remains open</dt>
@@ -403,6 +414,14 @@ type ChartAction =
             <!-- P1-E (switch chart-live-order-editing): old and new values, original and proposed risk, the chart's
                  own checks and whether the check still holds. Nothing is sent until Apply. -->
             <section class="le" data-testid="live-edit" aria-label="Change to confirm">
+              <p class="le-account" data-testid="live-edit-account">
+                Account: {{ accountText(le.account) }}
+              </p>
+              @if (le.accountProblem; as ap) {
+                <p class="le-problems" role="alert" data-testid="live-edit-account-problem">
+                  {{ ap }}
+                </p>
+              }
               <table class="le-table">
                 <thead>
                   <tr>
@@ -1165,6 +1184,10 @@ type ChartAction =
         font: inherit;
         cursor: pointer;
       }
+      .le-account {
+        margin: 0;
+        font-weight: 600;
+      }
       .le-ok {
         margin: 0;
         color: var(--text-secondary);
@@ -1252,6 +1275,13 @@ export class ChartTradingComponent {
   readonly positions = input<readonly ChartPosition[]>([]);
   readonly orders = input<readonly OrderDto[]>([]);
   readonly accountIds = input<ReadonlyArray<number>>([]);
+  /**
+   * H3: the accounts in scope with their type, so an edit names its account and is limited to Demo accounts (the page's
+   * account list). Unknown = the engine's preview decides; neither = refused.
+   */
+  readonly accounts = input<
+    ReadonlyArray<{ id: number; accountName?: string | null; accountType?: string | null }>
+  >([]);
   /** The ticket is open (the toolbar's "Trade" toggles it). */
   readonly open = model(false);
   /** Open the ticket with these values (a position tool's "Stage…", DR-I9); null = nothing to apply. */
@@ -1350,7 +1380,10 @@ export class ChartTradingComponent {
     const ocoIds = new Set(
       this.ocoGroups().flatMap((g) => g.legs.map((l) => l.orderId).filter((id) => id != null)),
     );
+    const account = this.editAccount(p.tradingAccountId, this.changePreview()?.accountType ?? null);
     return {
+      account,
+      accountProblem: demoOnlyProblem(account),
       positionId: p.id,
       open: p.openLots,
       lots: a.lots,
@@ -1424,6 +1457,18 @@ export class ChartTradingComponent {
       const e = this.entryPreview();
       if (e) risk = entryMoveRisk(e);
     }
+    const accountId =
+      a.type === 'move'
+        ? (this.positions().find((x) => x.id === a.positionId)?.tradingAccountId ?? null)
+        : (a.order.tradingAccountId ?? null);
+    const previewType =
+      a.type === 'move'
+        ? (this.changePreview()?.accountType ?? null)
+        : a.type === 'orderEntry'
+          ? (this.entryPreview()?.accountType ?? null)
+          : null;
+    const account = this.editAccount(accountId, previewType);
+    const accountProblem = demoOnlyProblem(account);
     const basis = this.editBasis();
     const current: EditBasis = {
       target,
@@ -1433,8 +1478,38 @@ export class ChartTradingComponent {
     };
     const stale =
       this.editInvalidated() ?? (basis ? staleReason(basis, current, spec, what) : null);
-    return { kind, long, label, from: a.from, to: a.to, problems, risk, stale, checked: !!basis };
+    return {
+      kind,
+      long,
+      label,
+      from: a.from,
+      to: a.to,
+      problems,
+      risk,
+      stale,
+      checked: !!basis,
+      account,
+      accountProblem,
+    };
   });
+
+  /** H3: the account by id, its type from the engine's preview when there is one, else from the account list. */
+  private editAccount(
+    id: number | null | undefined,
+    previewType: string | null,
+  ): EditAccount | null {
+    if (id == null) return null;
+    const row = this.accounts().find((x) => x.id === id);
+    const listType = row?.accountType ?? null;
+    // A disagreement between the two is treated as not known.
+    const type =
+      previewType && listType && previewType.toLowerCase() !== listType.toLowerCase()
+        ? null
+        : (previewType ?? listType);
+    return { id, name: row?.accountName ?? null, type };
+  }
+
+  readonly accountText = accountText;
 
   private readonly lines = new TradeLinesPrimitive(
     () => this.precision(),
@@ -1532,6 +1607,9 @@ export class ChartTradingComponent {
     // P1-E: with the switch on an edit also needs the chart's checks to pass and a check that still holds.
     const le = this.liveEdit();
     if (le && (le.problems.length > 0 || le.stale !== null || !le.checked)) return false;
+    // H3: Demo accounts only.
+    if (le?.accountProblem) return false;
+    if (this.liveClose()?.accountProblem) return false;
     // C21: never a second close of a position while one is still on its way.
     if (this.liveClose()?.busy) return false;
     // H2: after an unknown outcome nothing is sent from this dialog until a new check.
@@ -2102,8 +2180,15 @@ export class ChartTradingComponent {
     if (this.liveEditing()) {
       this.editClock.set(Date.now());
       const le = this.liveEdit();
-      if (le && (le.problems.length > 0 || le.stale !== null)) {
-        this.actionError.set(le.problems[0] ?? `${le.stale} Check it again before sending.`);
+      if (le && (le.problems.length > 0 || le.stale !== null || le.accountProblem)) {
+        this.actionError.set(
+          le.problems[0] ?? le.accountProblem ?? `${le.stale} Check it again before sending.`,
+        );
+        return;
+      }
+      const lc = this.liveClose();
+      if (lc?.accountProblem) {
+        this.actionError.set(lc.accountProblem);
         return;
       }
     }
