@@ -193,6 +193,7 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                       <td>
                         <span class="pill" [class.ok]="r.status === 'Completed'" [class.bad]="r.status === 'Failed' || r.status === 'Abandoned'" [class.info]="r.status === 'Running'">{{ r.status }}</span>
                       </td>
+                      <!-- prettier-ignore -->
                       <td class="num" [title]="r.draftLabelCount ? r.draftLabelCount + ' unreviewed draft labels' : ''">
                         {{ r.articleCount }}@if (r.draftLabelCount) {<span class="faint">ᵈ</span>}
                       </td>
