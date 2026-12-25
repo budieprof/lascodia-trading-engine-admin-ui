@@ -2,6 +2,13 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-25 · heap fix shipped; main merged
+
+- **Live in production:** main `415bb78b`, releaseId `20261225-010414-415bb78b`, `chart-readability` `{ "enabled": false }`. That is your heap fix (`94339e42`) plus main's confirm-dialog U2 scroll fix (`6734c115`).
+- The operator merged origin/main into this branch. It brings only the shared `confirm-dialog` component, its spec and `e2e/confirm-dialog-scroll.spec.ts`; nothing under `chart-analysis`.
+- Gate note: one Linux chart frame (`1440-900-light-on`) once showed 5 pixels of ±1 RGB antialiasing on the toolbar icon row (y≈170), then passed 10/10 on a repeat. Nothing was changed for it. If it recurs in your runs, find the source and stabilise it: icon rasterisation or font timing. Never raise the threshold.
+- CH-0.sustained remains open. Continue per the heap notes, and follow the long-run rule above.
+
 ## 2026-12-25 · long diagnostic runs: one at a time, after releases (binding)
 
 - Your sustained heap run held the laptop's main heavy lock for more than 80 minutes, while release gates queued behind it: K8's sealed-set run, engine fixes and the lab gate. From now on:
