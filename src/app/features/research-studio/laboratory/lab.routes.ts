@@ -9,7 +9,7 @@ import { idPathMatcher } from '../discovery/sd.routes';
  * switches), `/research-studio/lab/investigations/:id` (Decision · Attribution · Trials), `/research-studio/lab/
  * calibrations/:id` and `/research-studio/lab/synthetic-sets` (`?set=` opens one). Route `lab.read` only (a standalone
  * rule in `route-access.ts`); cancel (`lab.investigate`) and the switches (`lab.admin`) are gated in the pages. Ids are
- * positive integers (`idPathMatcher`); anything else reaches the Studio not-found page and calls nothing.
+ * positive integers (`idPathMatcher`); anything else reaches the lab's own not-found page (inside the shell) and calls nothing.
  */
 export const LAB_ROUTES: Routes = [
   {
@@ -77,8 +77,8 @@ export const LAB_ROUTES: Routes = [
         path: '**',
         data: { breadcrumb: 'Not found' },
         loadComponent: () =>
-          import('../pages/studio-not-found/studio-not-found.component').then(
-            (m) => m.StudioNotFoundComponent,
+          import('./pages/lab-not-found/lab-not-found.component').then(
+            (m) => m.LabNotFoundComponent,
           ),
       },
     ],

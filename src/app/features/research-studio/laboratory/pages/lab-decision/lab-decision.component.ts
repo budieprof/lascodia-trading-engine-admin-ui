@@ -1,22 +1,31 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { ThemeService } from '@core/theme/theme.service';
 import {
   RkChipComponent,
   RkFactGridComponent,
+  RkMiniChartComponent,
   RkSectionComponent,
   utcStamp,
+  type RkChartTable,
   type RkFact,
   type RkState,
 } from '@shared/components/research-kit';
 
 import { LAB_OUTCOMES, type LabInterval } from '../../types/lab.types';
+import { decisionOption } from '../../model/lab-charts';
 import {
   OUTCOME_LABELS,
   OUTCOME_RULES,
   computeText,
+  noDecisionReason,
   outcomeState,
+  refRoute,
+  refText,
   rText,
+  spaced,
+  stageState,
 } from '../../model/lab.logic';
 import { LabInvestigationContext } from '../../services/lab-investigation-context';
 
@@ -29,7 +38,13 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
   selector: 'app-lab-decision',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RkChipComponent, RkFactGridComponent, RkSectionComponent],
+  imports: [
+    RouterLink,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkMiniChartComponent,
+    RkSectionComponent,
+  ],
   styleUrls: [
     '../../../styles/rs-ops.scss',
     '../../../intelligence/styles/ri.scss',
@@ -57,16 +72,28 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
           @if (inv.outcomeReason) {
             <p class="m0" data-testid="lab-decision-reason">{{ inv.outcomeReason }}</p>
           }
+          @if (hasIntervals()) {
+            <rk-mini-chart
+              title="Is the effect real, and does it survive costs?"
+              unit="R per opportunity"
+              note="95 % intervals · dashed line: the minimum useful gain · the figures are in the header"
+              height="150px"
+              [options]="decisionChart()"
+              [table]="decisionTable()"
+              testId="lab-decision-chart"
+              tableTestId="lab-decision-chart-table"
+            />
+          }
           @if (inv.outcome === 'WorthStrategyExperiment') {
             <p class="side" data-testid="lab-decision-not-claim">
               This recommends a bounded strategy discovery campaign under the same mandate. It is
-              not a discovery claim: SD-3 and SD-5 remain the gate.
+              not a discovery claim: discovery's own admission gates still decide.
             </p>
           }
         </div>
       </rk-section>
 
-      <div class="pair-auto">
+      <div class="pair-auto pair-start">
         <rk-section title="Strongest evidence against it" testId="lab-counter">
           <div class="body-pad">
             @if (inv.counterEvidence; as ce) {
@@ -90,9 +117,10 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
             } @else {
               <p class="muted m0">
                 {{
-                  inv.outcome
-                    ? 'Not recorded for this investigation.'
-                    : 'Recorded with the decision.'
+                  noDecision() ??
+                    (inv.outcome
+                      ? 'Not recorded for this investigation.'
+                      : 'Recorded with the decision.')
                 }}
               </p>
             }
@@ -114,9 +142,12 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
             } @else {
               <p class="muted m0">
                 {{
-                  inv.outcome === 'WorthStrategyExperiment'
-                    ? 'None: no stop is recorded for this outcome.'
-                    : 'Not recorded.'
+                  noDecision() ??
+                    (inv.outcome === 'WorthStrategyExperiment'
+                      ? 'None: no stop is recorded for this outcome.'
+                      : inv.outcome
+                        ? 'Not recorded.'
+                        : 'Recorded with the decision.')
                 }}
               </p>
             }
@@ -126,7 +157,7 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
                 <a
                   [routerLink]="['/research-studio/intelligence/stops', inv.stop.id]"
                   data-testid="lab-stop-link"
-                  >RI-10 stop #{{ inv.stop.id }}</a
+                  >Stop #{{ inv.stop.id }}</a
                 >
               } @else {
                 <span data-testid="lab-stop-link">{{ refText(inv.stop.state) }}</span>
@@ -138,12 +169,12 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
 
       <rk-section
         title="The four-outcome rule"
-        hint="Classified from the facts by LabOutcomeRules; neither a person nor an agent can overrule it."
+        hint="Classified from these facts by the outcome rule; neither a person nor an agent can overrule it."
         testId="lab-rules"
       >
         <div class="body-pad">
           @if (facts().length) {
-            <rk-fact-grid [facts]="facts()" [columns]="4" />
+            <rk-fact-grid class="rule-facts" [facts]="facts()" [columns]="4" />
           }
           <ul class="rules">
             @for (o of outcomes; track o) {
@@ -161,8 +192,10 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
             <p class="side" data-testid="lab-rule-applied">
               The row that applied: {{ r }}
               @if (inv.outcomeFacts?.rules; as v) {
-                (<code>{{ v }}</code
-                >)
+                <span class="muted">
+                  · rule set
+                  <code [title]="'Provenance: the rule set the engine applied'">{{ v }}</code></span
+                >
               }
             </p>
           }
@@ -179,16 +212,27 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               }
               @if (d.duplicateOf) {
                 <p class="side" data-testid="lab-freshness-duplicate-of">
-                  Same experiment as <code>{{ d.duplicateOf }}</code>
+                  Same experiment as
+                  @if (route(d.duplicateOf); as rt) {
+                    <a [routerLink]="rt">{{ refWords(d.duplicateOf) }}</a>
+                  } @else {
+                    <code>{{ d.duplicateOf }}</code>
+                  }
                 </p>
               }
               @if (d.considered.length) {
                 <ul class="list" data-testid="lab-freshness-considered">
                   @for (c of d.considered; track c.key) {
                     <li>
-                      <code>{{ c.key }}</code>
+                      @if (route(c.key); as rt) {
+                        <a [routerLink]="rt" [attr.data-testid]="'lab-freshness-link-' + c.key">{{
+                          refWords(c.key)
+                        }}</a>
+                      } @else {
+                        <code>{{ c.key }}</code>
+                      }
                       @if (c.source) {
-                        <span class="muted"> ({{ c.source }})</span>
+                        <span class="muted"> ({{ words(c.source) }})</span>
                       }
                       — {{ c.duplicate ? 'the same experiment' : 'materially different' }}
                       @if (c.verdict) {
@@ -202,7 +246,7 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               <p class="muted m0">Not recorded.</p>
             }
             <p class="side">
-              RI-10's duplicate-stop precheck runs before any trial; a duplicate is refused and
+              The duplicate-question check runs before any trial; a duplicate is refused and
               redirected, never run.
             </p>
           </div>
@@ -258,9 +302,46 @@ export class LabDecisionTabComponent {
   readonly rules = OUTCOME_RULES;
   readonly applied: RkState = { tone: 'accent', label: 'Applied' };
 
+  private readonly theme = inject(ThemeService);
+  private readonly dark = computed(() => this.theme.theme() === 'dark');
+
   readonly outcome = computed(() => {
     const i = this.c.investigation();
-    return outcomeState(i?.outcome ?? null, i?.outcomeRaw ?? null);
+    return outcomeState(i?.outcome ?? null, i?.outcomeRaw ?? null, i?.status ?? null);
+  });
+  readonly noDecision = computed(() =>
+    this.c.investigation()?.outcome ? null : noDecisionReason(this.c.investigation()?.status),
+  );
+
+  readonly hasIntervals = computed(() => {
+    const f = this.c.investigation()?.outcomeFacts;
+    return !!(f?.idealised || f?.realistic);
+  });
+  readonly decisionChart = computed(() => {
+    const f = this.c.investigation()?.outcomeFacts;
+    return decisionOption(
+      f?.idealised ?? null,
+      f?.realistic ?? null,
+      f?.minimumUsefulGain ?? null,
+      this.dark(),
+    );
+  });
+  readonly decisionTable = computed<RkChartTable>(() => {
+    const f = this.c.investigation()?.outcomeFacts;
+    const row = (n: string, x: LabInterval | null | undefined) => [
+      n,
+      rText(x?.estimate),
+      rText(x?.low),
+      rText(x?.high),
+    ];
+    return {
+      columns: ['Run', 'Estimate', '95 % low', '95 % high'],
+      rows: [
+        row('Idealised', f?.idealised),
+        row('Realistic', f?.realistic),
+        ['Minimum useful gain', rText(f?.minimumUsefulGain), '', ''],
+      ],
+    };
   });
 
   readonly freshState = computed<RkState>(() => {
@@ -313,7 +394,7 @@ export class LabDecisionTabComponent {
         ? [
             {
               label: 'Largest cost step',
-              value: f.largestCostStep,
+              value: spaced(f.largestCostStep),
               aside:
                 f.largestCostShare === null
                   ? undefined
@@ -322,12 +403,12 @@ export class LabDecisionTabComponent {
             },
           ]
         : []),
-      ...(f.lossStage ? [{ label: 'Loss stage', value: f.lossStage }] : []),
+      ...(f.lossStage ? [{ label: 'Loss stage', value: stageState(f.lossStage).label }] : []),
       ...(f.operational
         ? [
             {
               label: 'Operational cause',
-              value: f.operational,
+              value: spaced(f.operational),
               aside: f.operationalDetail ?? undefined,
               asideTone: 'warn' as const,
               testId: 'lab-fact-operational',
@@ -338,13 +419,18 @@ export class LabDecisionTabComponent {
     ];
   });
 
-  /** The reopen document as labelled facts (it has no single text field). */
+  /** The reopen document as labelled facts (it has no single text field): enums in words, reference keys linked. */
   readonly reopenFacts = computed<RkFact[]>(() =>
-    (this.c.investigation()?.reopen?.facts ?? []).map(([label, value], i) => ({
-      label,
-      value,
-      testId: 'lab-reopen-fact-' + i,
-    })),
+    (this.c.investigation()?.reopen?.facts ?? []).map(([label, value], i) => {
+      const parts = value.split(', ');
+      const one = parts.length === 1 ? refRoute(parts[0]) : null;
+      return {
+        label: /\s/.test(label) ? label : spaced(label),
+        value: parts.map((x) => this.words(x)).join(', '),
+        ...(one ? { route: one } : {}),
+        testId: 'lab-reopen-fact-' + i,
+      };
+    }),
   );
 
   readonly costFacts = computed<RkFact[]>(() => {
@@ -354,7 +440,12 @@ export class LabDecisionTabComponent {
       { label: 'Trials', value: i.trialCount, unit: 'trials', empty: 'not recorded' },
       { label: 'Compute', value: computeText(i.computeSeconds) },
       { label: 'LLM tokens', value: i.llmTokens, unit: 'tokens', empty: 'not recorded' },
-      { label: 'Elapsed', value: computeText(i.elapsedSeconds) },
+      {
+        label: 'Elapsed',
+        value: computeText(i.elapsedSeconds),
+        aside:
+          i.status === 'Running' || i.status === 'Queued' ? 'so far' : 'from opening to the end',
+      },
       {
         label: 'Finding',
         value:
@@ -374,6 +465,19 @@ export class LabDecisionTabComponent {
       },
     ];
   });
+
+  /** One stored value in words: a reference key ("Question #41"), an enum ("Failed adoption"), yes / no. */
+  words(x: string): string {
+    if (refRoute(x)) return refText(x);
+    if (x === 'yes' || x === 'no') return x === 'yes' ? 'Yes' : 'No';
+    return /^[A-Za-z][A-Za-z0-9]*$/.test(x) ? spaced(x) : x;
+  }
+  route(ref: string | null): (string | number)[] | null {
+    return ref ? refRoute(ref) : null;
+  }
+  refWords(ref: string): string {
+    return refText(ref);
+  }
 
   refText(state: 'linked' | 'withheld' | 'none'): string {
     return state === 'withheld' ? 'hidden from you' : state === 'none' ? 'none' : 'not sent';

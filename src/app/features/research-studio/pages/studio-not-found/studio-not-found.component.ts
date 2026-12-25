@@ -53,6 +53,12 @@ export const STUDIO_PAGES: readonly {
     what: 'the autonomous research programme (briefing, findings, investigations)',
     words: ['intelligence', 'ri', 'research-intelligence', 'findings', 'briefing'],
   },
+  {
+    path: '/research-studio/lab',
+    label: 'Alpha Research Laboratory',
+    what: 'investigations of where an effect was lost, calibrations and synthetic sets',
+    words: ['lab', 'laboratory', 'alpha-lab', 'investigations', 'calibrations', 'synthetic-sets'],
+  },
 ];
 
 /** The page a mistyped last segment most likely meant (word match). Pure: specs drive it. */

@@ -80,6 +80,7 @@ let nextId = 0;
       [title]="title() ?? label()"
       [message]="summary()"
       [confirmLabel]="confirmLabel() ?? label()"
+      [cancelLabel]="cancelLabel()"
       [confirmVariant]="variant() === 'destructive' ? 'destructive' : 'primary'"
       [confirmDisabled]="!canConfirm()"
       [confirmTestId]="resolvedConfirmTestId()"
@@ -112,7 +113,9 @@ let nextId = 0;
         <app-typed-confirm [word]="word()!" [(typed)]="typed" />
       }
       @if (error(); as e) {
-        <p class="error" role="alert" [attr.data-testid]="testId() ? testId() + '-error' : null">{{ e }}</p>
+        <p class="error" role="alert" [attr.data-testid]="testId() ? testId() + '-error' : null">
+          {{ e }}
+        </p>
       }
     </app-confirm-dialog>
   `,
@@ -174,6 +177,8 @@ export class RkConfirmActionComponent {
   /** The typed word the engine requires (null = none). */
   readonly word = input<string | null>(null);
   readonly confirmLabel = input<string | null>(null);
+  /** The safe button's words (default "Cancel"); say what staying means when "Cancel" would be ambiguous ("Keep it running"). */
+  readonly cancelLabel = input('Cancel');
   readonly variant = input<'primary' | 'destructive' | 'secondary'>('secondary');
   readonly busy = input(false);
   readonly busyLabel = input('Working…');
@@ -224,7 +229,9 @@ export class RkConfirmActionComponent {
     const w = this.word();
     return !w || typedMatches(this.typed(), w);
   });
-  readonly canConfirm = computed(() => this.typedOk() && this.reasonOk() && !this.confirmDisabled());
+  readonly canConfirm = computed(
+    () => this.typedOk() && this.reasonOk() && !this.confirmDisabled(),
+  );
   readonly resolvedConfirmTestId = computed(
     () => this.confirmTestId() ?? (this.testId() ? `${this.testId()}-confirm` : null),
   );

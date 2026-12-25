@@ -14,6 +14,32 @@
   gap: var(--rk-gap, 12px);
 }
 
+// Three recovery charts (k = 1, 10, 50) sit on one row once there is room (≥ 1200 px).
+@media (min-width: 1200px) {
+  .charts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.mde {
+  max-width: 520px;
+  margin-bottom: 8px;
+}
+
+// Plain links in text are underlined, quietly (kit v4; as pi.scss).
+a:not(.btn):not(.rk-chip) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+// Mono values never break inside a word (a digest or a key splits only at its own separators).
+.mono-keep {
+  word-break: keep-all;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .chips-grid {
   display: flex;
   flex-wrap: wrap;
@@ -90,4 +116,54 @@
   display: block;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+// The coalition table shows many more rows than the kit's default 240 px scroller.
+.tall-table {
+  --rk-mini-table-h: 420px;
+}
+
+// A pair of sections of different heights: each keeps its own height (no tall empty block under the shorter one).
+.pair-start {
+  align-items: start;
+}
+
+.rule-facts {
+  display: block;
+  margin-bottom: 8px;
+}
+
+// Dense tables (investigations, trials): text cells wrap at a smaller floor than sd.scss's 200 px `.wrap`, so the key
+// columns stay on screen at 1440 px; numbers, stamps and digests never wrap.
+.rk-table td.wrap-s,
+.rk-table th.wrap-s {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 110px;
+}
+
+.rk-table .nowrap {
+  white-space: nowrap;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.warn-text {
+  color: var(--rk-tone-warn-ink, var(--warning, #b25000));
+}
+
+// A set name keeps its words whole; it may break only at its own hyphens.
+.rk-table .name.mono-keep {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.spec-fields {
+  margin: 4px 0 8px;
+  font-size: 12.5px;
 }

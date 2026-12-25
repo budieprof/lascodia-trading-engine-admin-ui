@@ -29,7 +29,12 @@ import {
   type RkTimelineItem,
 } from '@shared/components/research-kit';
 
-import { coalitionsTable, sharesOption, sharesTable } from '../../model/lab-charts';
+import {
+  coalitionsOption,
+  coalitionsTable,
+  sharesOption,
+  sharesTable,
+} from '../../model/lab-charts';
 import {
   asPanel,
   concerns,
@@ -37,7 +42,7 @@ import {
   labEnvelope,
   labFailure,
   rText,
-  sharesByLoss,
+  spaced,
   stageState,
   type LabState,
 } from '../../model/lab.logic';
@@ -121,7 +126,9 @@ export function sdCompareRoute(
         }
         @let s = state();
         @if (s.status === 'unavailable') {
-          <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
+          <p class="muted small m0" data-testid="lab-unavailable">
+            Shown here once the engine serves the laboratory.
+          </p>
         } @else if (s.status === 'loading') {
           <rk-skeleton shape="facts" [count]="8" label="Loading the attribution…" />
         } @else if (a(); as at) {
@@ -183,42 +190,14 @@ export function sdCompareRoute(
                 <rk-mini-chart
                   title="Shapley share per step, with its order range"
                   unit="R per opportunity"
-                  note="Bar = share; whisker = smallest to largest marginal effect over all orderings"
+                  note="Largest loss first · bar = share; whisker = smallest to largest marginal effect over all orderings"
                   [options]="sharesOptions()"
                   [table]="sharesTableData()"
+                  [startOnTable]="true"
                   testId="lab-attr-shares-chart"
                   tableTestId="lab-attr-shares-table"
                   rowTestIdPrefix="lab-attr-share"
                 />
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Shares table">
-                  <table class="rk-table" data-testid="lab-attr-shares-rows">
-                    <caption class="sr-only">
-                      Shares, largest loss first
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Step</th>
-                        <th scope="col" class="num">Share (R)</th>
-                        <th scope="col" class="num">Order range (R)</th>
-                        <th scope="col" class="num">Alone (R)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (sh of byLoss(); track sh.player) {
-                        <tr [attr.data-testid]="'lab-share-' + sh.player">
-                          <th scope="row">
-                            <code>{{ sh.player }}</code>
-                          </th>
-                          <td class="num">{{ r(sh.value, true) }}</td>
-                          <td class="num">
-                            {{ r(sh.minMarginal, true) }} to {{ r(sh.maxMarginal, true) }}
-                          </td>
-                          <td class="num">{{ r(sh.singleStep, true) }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
               } @else {
                 <p class="muted">No share was recorded{{ at.refusal ? ' (refused)' : '' }}.</p>
               }
@@ -269,7 +248,7 @@ export function sdCompareRoute(
           >
             <div class="body-pad pair-auto">
               <div data-testid="lab-link-chains">
-                <h4 class="m0 small">Execution chains (SX-5)</h4>
+                <h4 class="m0 small">Execution chains (Execution Intelligence)</h4>
                 @switch (at.links.executionChains.state) {
                   @case ('hidden') {
                     <rk-chip [state]="hidden('executionChains')" size="sm" />
@@ -298,7 +277,7 @@ export function sdCompareRoute(
                 }
               </div>
               <div data-testid="lab-link-divergence">
-                <h4 class="m0 small">Portfolio divergence (PI)</h4>
+                <h4 class="m0 small">Portfolio divergence (Portfolio Intelligence)</h4>
                 @switch (at.links.portfolioDivergence.state) {
                   @case ('hidden') {
                     <rk-chip [state]="hidden('portfolioDivergence')" size="sm" />
@@ -312,7 +291,7 @@ export function sdCompareRoute(
                 }
               </div>
               <div data-testid="lab-link-cross">
-                <h4 class="m0 small">Cross-capability investigation (SX-6)</h4>
+                <h4 class="m0 small">Cross-capability investigation</h4>
                 @switch (at.links.crossInvestigation.state) {
                   @case ('hidden') {
                     <rk-chip [state]="hidden('crossInvestigation')" size="sm" />
@@ -329,7 +308,7 @@ export function sdCompareRoute(
                               '/strategy-intelligence/investigations',
                               x.investigationId,
                             ]"
-                            >SX-6 investigation #{{ x.investigationId }}</a
+                            >Investigation #{{ x.investigationId }}</a
                           >
                         }
                         — its cause: <strong>{{ x.cause ?? 'not sent' }}</strong>
@@ -338,14 +317,15 @@ export function sdCompareRoute(
                         <p class="side">{{ x.summary }}</p>
                       }
                       <p class="side">
-                        The cause is SX-6's; the laboratory assigns none to a live strategy.
+                        The cause is that investigation's; the laboratory assigns none to a live
+                        strategy.
                       </p>
                     }
                   }
                 }
               </div>
               <div data-testid="lab-link-sd">
-                <h4 class="m0 small">Trade comparison and handoff (SD)</h4>
+                <h4 class="m0 small">Trade comparison and handoff (Strategy discovery)</h4>
                 @switch (at.links.sdComparison.state) {
                   @case ('hidden') {
                     <rk-chip [state]="hidden('sdComparison')" size="sm" />
@@ -389,9 +369,11 @@ export function sdCompareRoute(
               @let cs = coalitions();
               @if (cs.status === 'ready') {
                 <rk-mini-chart
-                  title="Value per coalition"
+                  class="tall-table"
+                  title="Value per coalition, sorted"
                   unit="R per opportunity"
-                  note="Same eligible opportunities and reference risk in every coalition"
+                  [note]="coalitionNote()"
+                  [options]="coalitionOptions()"
                   [table]="coalitionTable()"
                   [startOnTable]="true"
                   testId="lab-attr-coalition-chart"
@@ -432,7 +414,18 @@ export class LabAttributionTabComponent {
   readonly coalitionPanel = computed(() => asPanel(this.coalitions()));
   readonly a = computed(() => this.state().data);
   readonly coalitionRows = computed(() => this.coalitions().data ?? []);
-  readonly coalitionTable = computed(() => coalitionsTable(this.coalitionRows()));
+  private readonly playerCount = computed(() => this.a()?.players.length ?? 0);
+  readonly coalitionTable = computed(() =>
+    coalitionsTable(this.coalitionRows(), this.playerCount()),
+  );
+  readonly coalitionOptions = computed(() =>
+    coalitionsOption(this.coalitionRows(), this.playerCount(), this.dark()),
+  );
+  readonly coalitionNote = computed(() => {
+    const n = this.coalitionRows().length;
+    const base = 'Same eligible opportunities and reference risk in every coalition';
+    return n > 8 ? `${n} coalitions — scroll the table · ${base}` : base;
+  });
 
   readonly choices = computed<RkSegment[]>(() =>
     (this.c.investigation()?.attributionIds ?? []).map((id) => ({
@@ -445,7 +438,6 @@ export class LabAttributionTabComponent {
   private readonly dark = computed(() => this.theme.theme() === 'dark');
   readonly sharesOptions = computed(() => sharesOption(this.a()?.shares ?? [], this.dark()));
   readonly sharesTableData = computed(() => sharesTable(this.a()?.shares ?? []));
-  readonly byLoss = computed(() => sharesByLoss(this.a()?.shares ?? []));
   readonly efficiency = computed(() => {
     const at = this.a();
     return efficiencyState(
@@ -457,8 +449,8 @@ export class LabAttributionTabComponent {
   readonly stage = computed(() => stageState(this.a()?.firstLoss?.stage ?? 'None'));
   readonly knownRule = computed<RkState>(() =>
     this.a()?.knownRuleMatch
-      ? { tone: 'ok', label: 'Matches the K1 diagnosis' }
-      : { tone: 'bad', label: 'Differs from the K1 diagnosis' },
+      ? { tone: 'ok', label: 'Matches the known-rule diagnosis' }
+      : { tone: 'bad', label: 'Differs from the known-rule diagnosis' },
   );
   readonly compareLink = computed(() => {
     const s = this.a()?.links.sdComparison;
@@ -474,7 +466,7 @@ export class LabAttributionTabComponent {
         ? at.realisticValue - at.idealisedValue
         : null);
     return [
-      { label: 'Status', value: at.status, empty: 'not sent' },
+      { label: 'Status', value: at.status ? spaced(at.status) : null, empty: 'not sent' },
       {
         label: 'Design',
         value: at.designId === null ? null : `#${at.designId}`,
@@ -498,7 +490,12 @@ export class LabAttributionTabComponent {
         empty: 'not sent',
       },
       { label: 'Eligible opportunities', value: at.opportunityCount, empty: 'not recorded' },
-      { label: 'Reference risk', value: at.referenceRisk, empty: 'not recorded' },
+      {
+        label: 'Reference risk',
+        value: at.referenceRisk === null ? null : `${at.referenceRisk} R`,
+        aside: 'the risk unit every value is measured in',
+        empty: 'not recorded',
+      },
       {
         label: 'Idealised value',
         value: rText(at.idealisedValue),

@@ -3,7 +3,15 @@ import { convertToParamMap } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
 import { labCalibration, labSettingsOff, labSettingsOn, labTrials } from '../testing/lab-fixtures';
-import { coalitionsTable, recoveryOption, recoveryTable, sharesTable } from './lab-charts';
+import {
+  coalitionsOption,
+  coalitionsTable,
+  decisionOption,
+  recoveryOption,
+  recoveryTable,
+  sharesOption,
+  sharesTable,
+} from './lab-charts';
 import { calibrationOf, settingsOf, trialOf } from './lab-wire';
 import {
   LAB_VIEWS,
@@ -28,8 +36,19 @@ import {
   ledgerState,
   maskPlayers,
   moduleState,
+  minimumRecovered,
+  noDecisionReason,
   nullPointState,
+  nullsToBound,
   outcomeState,
+  plural,
+  projectedEffective,
+  r3,
+  refRoute,
+  refText,
+  spaced,
+  subjectLink,
+  wilsonUpper,
   pct,
   rText,
   routeNotServed,
@@ -138,6 +157,27 @@ describe('lab.logic — module state and switches', () => {
     ]);
   });
 
+  it("projects each switch's EFFECTIVE value after the change (the platform and the master still decide)", () => {
+    const off = settingsOf(labSettingsOff());
+    const d = draftOf(off);
+    d.switches.enabled = true;
+    expect(projectedEffective(off, d, 'enabled')).toEqual({
+      on: false,
+      why: 'stays off: off on the platform (master)',
+    });
+    const on = settingsOf(labSettingsOn());
+    const d2 = draftOf(on);
+    expect(projectedEffective(on, d2, 'calibrationEnabled').on).toBe(true);
+    d2.switches.enabled = false;
+    expect(projectedEffective(on, d2, 'calibrationEnabled').why).toBe(
+      'stays off: the laboratory is off',
+    );
+    const noPlatform = settingsOf(labSettingsOn({ platform: { calibrationEnabled: false } }));
+    expect(projectedEffective(noPlatform, draftOf(noPlatform), 'calibrationEnabled').why).toBe(
+      'stays off: off on the platform',
+    );
+  });
+
   it('reasons are 5–1000 characters', () => {
     expect(labReasonProblem('abc')).toContain('at least 5');
     expect(labReasonProblem('a valid reason')).toBeNull();
@@ -177,6 +217,25 @@ describe('lab.logic — investigations', () => {
     expect(outcomeState('Unresolved').tone).toBe('warn');
     expect(outcomeState(null).label).toBe('No outcome yet');
     expect(outcomeState(null, 'Future').label).toBe('Future');
+    expect(outcomeState(null, 'SomeNewOutcome').label).toBe('Some new outcome');
+    // A terminal investigation without an outcome never reads "yet".
+    expect(outcomeState(null, null, 'Refused').label).toBe('No outcome (refused)');
+    expect(outcomeState(null, null, 'Interrupted').label).toBe('No outcome (interrupted)');
+    expect(noDecisionReason('Refused')).toBe('None — refused before any trial.');
+    expect(noDecisionReason('Running')).toBeNull();
+    expect(spaced('CostSurvival')).toBe('Cost survival');
+    expect(refRoute('question:41')).toEqual(['/research-studio/intelligence/questions', 41]);
+    expect(refRoute('finding:77')).toEqual(['/research-studio/intelligence/findings', 77]);
+    expect(refRoute('execution')).toBeNull();
+    expect(refText('question:41')).toBe('Question #41');
+    expect(subjectLink('CalibrationRun', 3)).toEqual({
+      label: 'Calibration run #3',
+      route: ['/research-studio/lab/calibrations', 3],
+    });
+    expect(subjectLink('Attempt', 905)).toEqual({ label: 'Discovery attempt #905', route: null });
+    expect(plural(1, 'active investigation')).toBe('1 active investigation');
+    expect(plural(3, 'active investigation')).toBe('3 active investigations');
+    expect(r3(-0.0405)).toBe('−0.041 R');
     expect(Object.keys(OUTCOME_RULES)).toHaveLength(4);
     expect(statusState('Interrupted').hint).toContain('not a scientific result');
   });
@@ -252,20 +311,78 @@ describe('lab.logic + lab-charts — attribution and calibration', () => {
       sharesTable([
         { player: 'spread', value: -0.1, minMarginal: -0.2, maxMarginal: 0, singleStep: null },
       ]).rows[0],
-    ).toEqual(['spread', '−0.10 R', '−0.20 R', '0.00 R', 'not recorded']);
-    expect(
-      coalitionsTable([
+    ).toEqual(['spread', '−0.100 R', '−0.200 R to 0.000 R', 'not recorded']);
+    const co = (mask: number, present: string[], value: number | null) => ({
+      mask,
+      present,
+      designId: 1,
+      value,
+      trades: null,
+      trialId: 9,
+      replayed: false,
+    });
+    const t = coalitionsTable([co(0, [], 0.2), co(3, ['a', 'b'], -0.04), co(1, ['a'], 0.2061)], 2);
+    expect(t.columns[0]).toBe('Realistic steps');
+    expect(t.rows.map((r) => r[0])).toEqual(['idealised', 'realistic', 'a']);
+    // One precision for every value.
+    expect(t.rows.map((r) => r[2])).toEqual(['0.200 R', '−0.040 R', '0.206 R']);
+    // The chart: sorted by value, idealised and realistic in their own series, a missing value left out.
+    const opt = coalitionsOption(
+      [co(0, [], 0.2), co(3, ['a', 'b'], -0.04), co(1, ['a'], null)],
+      2,
+      false,
+    ) as {
+      xAxis: { data: string[] };
+      series: { name: string; data: (number | null)[] }[];
+    };
+    expect(opt.xAxis.data).toEqual(['realistic', 'idealised']);
+    expect(opt.series.find((x) => x.name.startsWith('Idealised'))!.data).toEqual([null, 0.2]);
+  });
+
+  it("shares chart: largest loss first (the table's order), a true minus on the axis, whiskers in the bar's colour", () => {
+    const opt = sharesOption(
+      [
+        { player: 'exit', value: -0.002, minMarginal: -0.01, maxMarginal: 0.004, singleStep: null },
         {
-          mask: 0,
-          present: [],
-          designId: 1,
-          value: 0.2,
-          trades: null,
-          trialId: 9,
-          replayed: false,
+          player: 'spread',
+          value: -0.178,
+          minMarginal: -0.2,
+          maxMarginal: -0.15,
+          singleStep: null,
         },
-      ]).rows[0][1],
-    ).toBe('none (idealised)');
+        { player: 'stop', value: 0.004, minMarginal: -0.01, maxMarginal: 0.02, singleStep: null },
+      ],
+      false,
+    ) as unknown as {
+      xAxis: { data: string[] };
+      yAxis: { axisLabel: { formatter: (v: number) => string } };
+      legend: { data: string[] };
+    };
+    expect(opt.xAxis.data).toEqual(['spread', 'exit', 'stop']);
+    expect(opt.yAxis.axisLabel.formatter(-0.1)).toBe('−0.1');
+    expect(opt.legend.data).toEqual(['Shapley share (R)']);
+  });
+
+  it('decision chart: both intervals and a dashed line at the minimum gain', () => {
+    const opt = decisionOption(
+      { estimate: 0.21, low: 0.09, high: 0.33 },
+      { estimate: -0.04, low: -0.15, high: 0.02 },
+      0.05,
+      false,
+    ) as unknown as {
+      xAxis: { data: string[] };
+      series: { type: string; data: unknown[]; markLine?: { data: { yAxis: number }[] } }[];
+    };
+    expect(opt.xAxis.data).toEqual(['Idealised', 'Realistic']);
+    expect(opt.series[0].markLine!.data[0].yAxis).toBe(0.05);
+    expect(opt.series[1].data).toEqual([
+      ['Idealised', 0.09, 0.33, null],
+      ['Realistic', -0.15, 0.02, null],
+    ]);
+    const noGain = decisionOption(null, null, null, false) as unknown as {
+      series: { markLine?: unknown }[];
+    };
+    expect(noGain.series[0].markLine).toBeUndefined();
   });
 
   it('efficiency: within tolerance, above it, or not recorded', () => {
@@ -280,11 +397,24 @@ describe('lab.logic + lab-charts — attribution and calibration', () => {
     const bad = c.protocols[0].nulls.find((n) => n.point === 'null-e40-k50')!;
     const good = c.protocols[0].nulls.find((n) => n.point === 'null-e100-k1')!;
     expect(nullPointState(bad, 0.05).tone).toBe('bad');
-    expect(nullPointState(bad, 0.05).label).toBe('3 of 20 admitted · above 5 %');
-    expect(nullPointState(good, 0.05).tone).toBe('ok');
-    expect(nullPointState({ ...good, admitted: { ...good.admitted, n: 12 } }, 0.05).tone).toBe(
-      'warn',
+    expect(nullPointState(bad, 0.05).label).toBe('3 of 20 admitted · ≤ 36 % at 95 % · above 5 %');
+    // 0 of 20 cannot place the rate under 5 %: the Wilson upper bound is ~16 % — never a green chip.
+    const zero = nullPointState(good, 0.05);
+    expect(zero.tone).toBe('warn');
+    expect(zero.label).toBe('0 of 20 admitted · ≤ 16 % at 95 % · too few nulls to tell');
+    expect(zero.hint).toContain('point-rate check');
+    // Enough nulls: even the bound is under the bar.
+    const many = nullPointState(
+      { ...good, admitted: { positive: 0, n: 80, rate: 0, low: null, high: null } },
+      0.05,
     );
+    expect(many.tone).toBe('ok');
+    expect(many.label).toBe('0 of 80 admitted · ≤ 5 % at 95 % · under 5 %');
+    expect(wilsonUpper(0, 20)).toBeCloseTo(0.161, 3);
+    expect(nullsToBound(0.05)).toBe(73);
+    // No bar sent: the numbers in a neutral tone, never a guessed bar.
+    expect(nullPointState(good, null).tone).toBe('neutral');
+    expect(nullPointState(good, null).hint).toContain('not sent');
     expect(
       nullPointState(
         { ...good, admitted: { positive: null, n: 0, rate: null, low: null, high: null } },
@@ -303,16 +433,44 @@ describe('lab.logic + lab-charts — attribution and calibration', () => {
     const lines = opt.series.filter((s) => s.type === 'line');
     expect(lines).toHaveLength(3);
     expect(lines[0].data).toHaveLength(4);
+    // A value axis in pips: each point is [strength, % recovered].
+    expect((lines[0].data[0] as unknown[])[0]).toBe(2);
+    const full = opt as unknown as {
+      xAxis: { type: string };
+      legend: { data: string[]; top?: unknown };
+      series: { name: string; type: string; lineStyle?: { color: string }; renderItem?: unknown }[];
+    };
+    expect(full.xAxis.type).toBe('value');
+    // The legend lists the lines only, on top (clear of the axis labels).
+    expect(full.legend.data).toEqual(['40 episodes', '100 episodes', '250 episodes']);
+    expect(full.legend.top).toBe(0);
+    // Each interval's whiskers are drawn in its own line's colour.
+    const intervals = full.series.filter((s) => s.type === 'custom');
+    intervals.forEach((iv, i) => {
+      const line = full.series.filter((s) => s.type === 'line')[i];
+      const drawn = (
+        iv.renderItem as (
+          p: unknown,
+          api: unknown,
+        ) => { children: { style: { stroke?: string } }[] }
+      )(null, { value: (j: number) => [2, 10, 20, null][j], coord: () => [0, 0] });
+      expect(drawn.children[0].style.stroke).toBe(line.lineStyle!.color);
+    });
     const missing = recoveryOption({ ...p, cells: [] }, 10, c.strengths, c.episodes, false) as {
       series: { type: string; data: unknown[] }[];
     };
     expect(missing.series.filter((s) => s.type === 'line')[0].data).toEqual([
-      null,
-      null,
-      null,
-      null,
+      [2, null],
+      [4, null],
+      [8, null],
+      [12, null],
     ]);
     expect(recoveryTable(p, 10).rows).toHaveLength(12);
+    // The comparison a researcher reads it for: the smallest strength recovered ≥ 80 % per episodes × k.
+    const mde = minimumRecovered(p.cells, c.episodes, c.variants, 0.8);
+    expect(mde).toHaveLength(9);
+    expect(mde.find((m) => m.episodes === 250 && m.variants === 1)!.strength).toBe(4);
+    expect(mde.find((m) => m.episodes === 40 && m.variants === 50)!.strength).toBe(null);
   });
 });
 
