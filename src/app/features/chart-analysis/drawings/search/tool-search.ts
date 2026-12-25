@@ -67,7 +67,12 @@ export function toolCatalogue(): ToolHit[] {
   for (const t of TOOLS) {
     if (seen.has(t.kind)) continue;
     seen.add(t.kind);
-    out.push({ kind: t.kind, label: t.label, family: GROUP_FAMILY[t.group] ?? t.group, section: '' });
+    out.push({
+      kind: t.kind,
+      label: t.label,
+      family: GROUP_FAMILY[t.group] ?? t.group,
+      section: '',
+    });
   }
   return out;
 }

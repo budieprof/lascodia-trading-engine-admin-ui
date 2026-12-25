@@ -23,7 +23,8 @@ describe('UndoListComponent (C13 visible undo history)', () => {
     fixture.detectChanges();
   }
   const el = () => fixture.nativeElement as HTMLElement;
-  const row = (p: number) => el().querySelector<HTMLButtonElement>(`[data-testid="undo-row-${p}"]`)!;
+  const row = (p: number) =>
+    el().querySelector<HTMLButtonElement>(`[data-testid="undo-row-${p}"]`)!;
 
   beforeEach(() => TestBed.resetTestingModule());
 

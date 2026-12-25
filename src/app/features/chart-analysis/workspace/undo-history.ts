@@ -149,8 +149,7 @@ export class UndoHistory {
   timeline(applies: (e: UndoEntry) => boolean = () => true): UndoTimeline {
     const done = this.undoList.filter(applies);
     const undone = this.redoList.filter(applies).reverse();
-    const waiting =
-      this.undoList.length + this.redoList.length - done.length - undone.length;
+    const waiting = this.undoList.length + this.redoList.length - done.length - undone.length;
     return { done, undone, waiting };
   }
 

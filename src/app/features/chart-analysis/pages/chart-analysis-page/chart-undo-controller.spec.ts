@@ -166,7 +166,12 @@ describe('chart page — one undo history (CC-I11)', () => {
       expect(style()).toBe('candles');
       expect(active()).toEqual([rsi]);
       expect(u.undoList().current).toBe(1);
-      expect(u.undoList().rows.slice(2).every((r) => r.state === 'undone')).toBe(true);
+      expect(
+        u
+          .undoList()
+          .rows.slice(2)
+          .every((r) => r.state === 'undone'),
+      ).toBe(true);
       await Promise.resolve();
       u.jumpTo(3);
       expect(style()).toBe('line');
@@ -200,4 +205,3 @@ describe('chart page — one undo history (CC-I11)', () => {
     });
   });
 });
-
