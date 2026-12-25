@@ -21,8 +21,11 @@ import { ChartPrefsService } from '../../workspace/chart-prefs.service';
 import { canAlertOn, fibAlertLevels } from '../drawing-alert';
 import { isPositionTool } from '../position-link';
 import { appStorage } from '@core/storage/app-storage';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { quickToggles } from './contextual-options';
 
-type Pop = 'templates' | 'line' | 'fill' | 'text' | 'width' | 'dash' | 'more' | 'alert' | null;
+type Pop =
+  'templates' | 'line' | 'fill' | 'text' | 'width' | 'dash' | 'quick' | 'more' | 'alert' | null;
 
 const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
 
@@ -36,7 +39,7 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
 @Component({
   selector: 'app-drawing-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartIconComponent, ColorPopoverComponent, TemplateMenuComponent],
+  imports: [ChartIconComponent, ColorPopoverComponent, TemplateMenuComponent, ModalA11yDirective],
   template: `
     @let d = drawing();
     <div
@@ -205,6 +208,50 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
           </div>
         }
       </span>
+
+      @if (quick().length) {
+        <!-- C13: the selected tool's own on / off settings (extend, labels, background…), without opening Settings. -->
+        <span class="dt-anchor">
+          <button
+            type="button"
+            class="dt-btn dt-text-btn"
+            title="Quick options for this tool"
+            data-testid="dt-quick"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="pop() === 'quick'"
+            [class.open]="pop() === 'quick'"
+            (click)="toggle('quick')"
+          >
+            Options
+          </button>
+          @if (pop() === 'quick') {
+            <div
+              class="dt-pop dt-menu"
+              role="menu"
+              aria-label="Quick options"
+              appModalA11y
+              [appModalA11yTrap]="false"
+              (dismiss)="pop.set(null)"
+            >
+              @for (q of quick(); track q.key) {
+                <button
+                  type="button"
+                  class="dt-item"
+                  role="menuitemcheckbox"
+                  [attr.aria-checked]="q.on"
+                  [attr.data-testid]="'dt-quick-' + q.key"
+                  [class.on]="q.on"
+                  (click)="quickToggle(q.key, !q.on)"
+                >
+                  <span class="dt-check" aria-hidden="true">{{ q.on ? '✓' : '' }}</span>
+                  <span>{{ q.label }}</span>
+                  <span class="dt-state">{{ q.on ? 'on' : 'off' }}</span>
+                </button>
+              }
+            </div>
+          }
+        </span>
+      }
 
       <span class="dt-sep"></span>
 
@@ -470,6 +517,16 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
     .dt-ico {
       width: 20px;
     }
+    .dt-check {
+      width: 14px;
+      text-align: center;
+    }
+    .dt-state {
+      margin-left: auto;
+      padding-left: 12px;
+      color: var(--tv-muted, #787b86);
+      font-size: 12px;
+    }
     .dt-msep {
       height: 1px;
       margin: 6px 0;
@@ -529,6 +586,13 @@ export class DrawingToolbarComponent {
     this.addAlert.emit({ id: this.drawing().id, level });
   }
   readonly texty = computed(() => hasText(this.drawing()));
+  /** C13: the tool's own on / off settings for the Options menu (none for most tools: no button then). */
+  readonly quick = computed(() => quickToggles(this.drawing()));
+
+  /** One quick option flipped: one undo step, as in Settings. The menu stays open for the next one. */
+  quickToggle(key: string, on: boolean): void {
+    this.store.updateOptions(this.drawing().id, { [key]: on });
+  }
   /** Picking a colour for an unfilled shape starts from TV's 20% tint of the line. */
   readonly fillSeed = computed(() => {
     const { hex } = parseColor(this.drawing().style.color);
