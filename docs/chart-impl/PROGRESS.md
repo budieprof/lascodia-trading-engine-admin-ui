@@ -4,6 +4,7 @@
 
 ## Done
 
+- Turn 7 verified [strategy isolation from the marker](READY-isolation-evidence.md) in `cb7dad99`. Both starting filters took 2 presses to isolate and 1 to restore. This adds one browser regression to the earlier matrix. The application and flag are unchanged.
 - Turn 6 finished [typed strategy search](READY-strategy-search.md) in `87c85f90` and the [local P0 measurements](evidence/p0-acceptance.json). All **18 assigned exits** are Met on the mocked fixture. See the §6.6 table below for the measurements and scope.
 - The operator reports the earlier heap fix shipped dark on main `415bb78b`. Revision 3 assigns subsequent sustained work to HEAP. The current checkout covers P0 and leaves the parallel tracks to their owners.
 
@@ -284,7 +285,7 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 | `CH-0.anchor-invariance` | Met | 0 record, Pine, fill time/price or line price differences in 5 densities × 2 fade states × 3 fits × 2 flags. `chart-matrix.spec.ts` compared all 60 against the fixture, with 5 enabled prices and the 4 legacy prices while disabled. |
 | `CH-0.external-counted` | Met | 2/2 external positions counted, one here and one elsewhere. 0 false empty states with reported exposure. Stale warning in 12,902.5 ms against 15,000 ms. `chart-dense.spec.ts` also rejected the old symbol’s late poll. |
 | `CH-0.external-inert` | Met | 0 grabs and 0 tickets. `order-safety.spec.ts` covered line drag, 800 ms touch hold, popover double click, tag and edge. `position-lines.spec.ts` checks read-only hit behavior. |
-| `CH-0.isolation-two-actions` | Met | 2 actions from the open 14-member list (focus #7001 and isolate #1208), 1 restore. The separate copy action in `order-safety.spec.ts` exercises Copy ID. `chart-dense.spec.ts` also completed the keyboard path. |
+| `CH-0.isolation-two-actions` | Met | [Turn 7 direct measurement](READY-isolation-evidence.md) from the canvas marker in `chart-matrix.spec.ts`. 2 presses to isolate #1208 and 1 to restore in both the 14-member and 6-member clusters. Exact filter, scope and leg IDs restored. The keyboard journey also passed. |
 | `CH-0.never-widens` | Met | 0 matching historical marks for #9999. `chart-dense.spec.ts` traversed only the 5 mandatory account and external targets. The picker also rejects a stale name after a refused ID lookup. |
 | `CH-0.candle-fit` | Met | 0 missing highs or lows in 1,130 endpoint checks, 113 candles per scale across normal, log, percent, indexed and inverted in `chart-matrix.spec.ts`. |
 | `CH-0.density-stable` | Met | 0 level changes across 80 browser samples with 7 sources, ±5% around 6 and 14 px/bar from both sides in `chart-matrix.spec.ts`. Started and ended at 8 px/bar and offset 5. The 800 unit samples in `density.spec.ts` also had 0 flips. |
@@ -297,7 +298,14 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 | `CH-0.flag-off-identical` | Met | `chart-dense.spec.ts` off frame byte-identical to `f4635f24`, 0 different bytes at 2880×1800. SHA-256 `ec82be564b1bace21d372bef712fbd17bcd71871f72d2a3f71be9d2299f05f47`. |
 | `CH-0.replay-cut` | Met | 0 future marks, simulated rows or pinned details after rewinding from bar 400 to 399 in `chart-dense.spec.ts`. |
 
+## Turn 7 · Strategy isolation from the marker · `cb7dad99`
+
+- The earlier action count started at the open cluster. The roadmap starts at the marker. The new regression starts counting at the canvas, opens the cluster and clicks **Only this strategy** directly on the #7001 row. Both controls were fully in view before the click. The test also watches for keystrokes and wheel events.
+- The default view went from 120 loaded legs to 20 and back to 120, with the same 112 in-view IDs restored. Starting with #1208 and #1209 and backtest filtering disabled gave 40 → 20 → 40, with the same 39 in-view IDs restored. Both journeys took **2 presses to isolate and 1 to restore** against limits of 2 and 2. All five exposure prices were present after both restores. Zero disallowed requests or tickets.
+- Wrapped mocked Chromium run `tmp/p0-isolation.log` passed **5/5** in 48.1 s with no retries. `chart-matrix.spec.ts` passed 3/3 including current and legacy paper reads, `chart-dense.spec.ts` 1/1 keyboard journey and `order-safety.spec.ts` 1/1 display actions. One new test and four repeats. Strict targeted TypeScript, ESLint and Git diff checks passed. The private server stopped.
+- No app, CSS, mock, fixture or flag changes from `87c85f90`. The 18 assigned P0 exits remain Met on the local fixture. The latest operator note is still `69865a87`. Full sign-off remains pending the separate sustained report and operator gate.
+
 ## Next
 
-1. Operator review of [READY-strategy-search.md](READY-strategy-search.md), the 18 local measurements above and the separate HEAP report. Keep `chart-readability` disabled. The operator owns any live review or rollout.
-2. Check `OPERATOR.md` for routed fixes or page and host integration hooks. No outstanding P0 change is currently routed. Re-run the affected checks on the integrated revision. Leave HEAP and parallel P1 files with their §7 owners. P1-E and P2 remain outside this assignment.
+1. Operator review of [strategy search](READY-strategy-search.md), the [marker-to-restore check](READY-isolation-evidence.md), the 18 local measurements and the separate HEAP report. Keep `chart-readability` disabled. Live review and rollout belong to the operator.
+2. Check `OPERATOR.md` for routed fixes or page and host integration hooks. None is currently routed. Include the new marker journey in the next integrated chart gate. Leave HEAP and parallel P1 files with their §7 owners. P1-E and P2 remain outside this assignment.
