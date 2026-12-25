@@ -456,8 +456,25 @@ button {
     }
   }
 
+  // C12: selected is shown by shape and weight, not colour alone — an outline, a bar on the left edge in the text
+  // colour (so it reads in both themes) and a bold symbol.
   &.selected {
-    border-color: var(--text, #131722);
+    border-color: var(--text, currentColor);
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 3px;
+      bottom: 3px;
+      width: 3px;
+      border-radius: 0 2px 2px 0;
+      background: currentColor;
+    }
+
+    .wl-symbol {
+      font-weight: 700;
+    }
   }
 
   &.dragging {
@@ -473,6 +490,41 @@ button {
     height: 2px;
     background: var(--accent, #2962ff);
   }
+}
+
+@media (forced-colors: active) {
+  .wl-row.selected {
+    border-color: Highlight;
+
+    &::after {
+      background: Highlight;
+    }
+  }
+}
+
+// C12: compact rows (the default is comfortable, the height the rows always had).
+:host(.wl-compact) {
+  .wl-row {
+    height: 24px;
+  }
+
+  .wl-section {
+    height: 22px;
+  }
+}
+
+.wl-density-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.wl-section-sel {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .wl-section.drop-before {
@@ -709,6 +761,65 @@ button {
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+// C12: collapsible details sections.
+.wl-d-sec {
+  position: relative;
+  margin-bottom: 4px;
+}
+
+.wl-d-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  // Lines up with the titles the sections print themselves.
+  padding: 2px 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--text-muted, #787b86);
+  border-radius: 3px;
+
+  &:hover {
+    color: var(--text, #131722);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent, #2962ff);
+    outline-offset: 1px;
+  }
+}
+
+.wl-d-toggle-hint {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 11px;
+}
+
+// The section prints its own title while open: the toggle is only its chevron, at the title's right.
+.wl-d-sec.titled:not(.collapsed) .wl-d-toggle {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  z-index: 1;
+  width: auto;
+  padding: 2px;
+
+  .wl-d-toggle-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+.wl-d-empty {
+  padding: 0 10px 10px;
+  font-size: 12px;
 }
 
 // The digits the last tick changed, as in the list's Last cell.
