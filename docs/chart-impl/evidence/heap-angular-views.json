@@ -1,0 +1,292 @@
+{
+  "app": "c6db82d2",
+  "harness": "40afd953",
+  "source": "Short, separate local Playwright diagnostic on the same mocked static dev build. 1440 × 900, DPR 2, 1 Hz quotes.",
+  "method": [
+    "Temporarily observe Map insertions and deletions in page context after startup. Locate Angular TRACKED_LVIEWS using the array TVIEW blueprint at index 1 and ID at index 19 matching the numeric key. Count only new keys on set and present keys on delete. Restore Map methods at cleanup.",
+    "Twelve seconds of quotes, four fixed-key layout switches, four switches with fresh IDs alternating M15 and H1, then ten seconds of quotes. Sample two seconds after each switch.",
+    "The first registration identifies the registry. Prior removals can be missed on switch 1. Use switches 2–4 and 6–8 for repeated swaps. No snapshots or memory measurements in this probe."
+  ],
+  "samples": [
+    {
+      "enabled": false,
+      "phase": "quotes before",
+      "registrySize": null,
+      "registrations": 0,
+      "unregistrations": 0,
+      "iconRegistrations": 0
+    },
+    {
+      "enabled": false,
+      "phase": "fixed",
+      "switch": 1,
+      "registrySize": 2106,
+      "registrations": 35,
+      "unregistrations": 33,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": false,
+      "phase": "fixed",
+      "switch": 2,
+      "registrySize": 2106,
+      "registrations": 35,
+      "unregistrations": 35,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": false,
+      "phase": "fixed",
+      "switch": 3,
+      "registrySize": 2106,
+      "registrations": 35,
+      "unregistrations": 35,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": false,
+      "phase": "fixed",
+      "switch": 4,
+      "registrySize": 2106,
+      "registrations": 35,
+      "unregistrations": 35,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": false,
+      "phase": "rotate",
+      "switch": 5,
+      "registrySize": 2104,
+      "registrations": 44,
+      "unregistrations": 46,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": false,
+      "phase": "rotate",
+      "switch": 6,
+      "registrySize": 2104,
+      "registrations": 44,
+      "unregistrations": 44,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": false,
+      "phase": "rotate",
+      "switch": 7,
+      "registrySize": 2104,
+      "registrations": 44,
+      "unregistrations": 44,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": false,
+      "phase": "rotate",
+      "switch": 8,
+      "registrySize": 2104,
+      "registrations": 44,
+      "unregistrations": 44,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": false,
+      "phase": "quotes after",
+      "registrySize": 2104,
+      "registrations": 0,
+      "unregistrations": 0,
+      "iconRegistrations": 0
+    },
+    {
+      "enabled": true,
+      "phase": "quotes before",
+      "registrySize": null,
+      "registrations": 0,
+      "unregistrations": 0,
+      "iconRegistrations": 0
+    },
+    {
+      "enabled": true,
+      "phase": "fixed",
+      "switch": 1,
+      "registrySize": 2120,
+      "registrations": 35,
+      "unregistrations": 34,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": true,
+      "phase": "fixed",
+      "switch": 2,
+      "registrySize": 2121,
+      "registrations": 36,
+      "unregistrations": 35,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": true,
+      "phase": "fixed",
+      "switch": 3,
+      "registrySize": 2120,
+      "registrations": 35,
+      "unregistrations": 36,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": true,
+      "phase": "fixed",
+      "switch": 4,
+      "registrySize": 2121,
+      "registrations": 36,
+      "unregistrations": 35,
+      "iconRegistrations": 18
+    },
+    {
+      "enabled": true,
+      "phase": "rotate",
+      "switch": 5,
+      "registrySize": 2118,
+      "registrations": 44,
+      "unregistrations": 47,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": true,
+      "phase": "rotate",
+      "switch": 6,
+      "registrySize": 2119,
+      "registrations": 45,
+      "unregistrations": 44,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": true,
+      "phase": "rotate",
+      "switch": 7,
+      "registrySize": 2118,
+      "registrations": 44,
+      "unregistrations": 45,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": true,
+      "phase": "rotate",
+      "switch": 8,
+      "registrySize": 2119,
+      "registrations": 45,
+      "unregistrations": 44,
+      "iconRegistrations": 22
+    },
+    {
+      "enabled": true,
+      "phase": "quotes after",
+      "registrySize": 2119,
+      "registrations": 0,
+      "unregistrations": 0,
+      "iconRegistrations": 0
+    }
+  ],
+  "exampleRegistrations": {
+    "fixedOff": {
+      "ScriptChipComponent_Conditional_7_Template": 2,
+      "ScriptChipComponent_Conditional_2_Template": 2,
+      "ChartIconComponent_Template": 18,
+      "ScriptChipComponent_Conditional_15_Template": 2,
+      "ScriptChipComponent_Conditional_18_Template": 2,
+      "ScriptChipComponent_Conditional_19_Template": 2,
+      "ChartLegendComponent_For_11_Template": 2,
+      "ScriptStatusLineComponent_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_For_1_Template": 1
+    },
+    "rotatingOff": {
+      "ChartAnalysisPageComponent_Conditional_66_Template": 1,
+      "ChartStudiesStripComponent_Conditional_0_For_2_Template": 2,
+      "ScriptChipComponent_Template": 2,
+      "ChartIconComponent_Template": 22,
+      "ScriptChipComponent_Conditional_7_Template": 2,
+      "ScriptChipComponent_Conditional_2_Template": 2,
+      "ScriptChipComponent_Conditional_15_Template": 2,
+      "ScriptChipComponent_Conditional_18_Template": 2,
+      "ScriptChipComponent_Conditional_19_Template": 2,
+      "ChartLegendComponent_For_11_Template": 2,
+      "ScriptStatusLineComponent_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_For_1_Template": 1
+    },
+    "fixedOn": {
+      "ScriptChipComponent_Conditional_7_Template": 2,
+      "ChartAnalysisPageComponent_Conditional_90_Conditional_1_Template": 1,
+      "ScriptChipComponent_Conditional_2_Template": 2,
+      "ChartIconComponent_Template": 18,
+      "ScriptChipComponent_Conditional_15_Template": 2,
+      "ScriptChipComponent_Conditional_18_Template": 2,
+      "ScriptChipComponent_Conditional_19_Template": 2,
+      "ChartLegendComponent_For_11_Template": 2,
+      "ScriptStatusLineComponent_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_For_1_Template": 1
+    },
+    "rotatingOn": {
+      "ChartAnalysisPageComponent_Conditional_66_Template": 1,
+      "ChartStudiesStripComponent_Conditional_0_For_2_Template": 2,
+      "ScriptChipComponent_Template": 2,
+      "ChartIconComponent_Template": 22,
+      "ScriptChipComponent_Conditional_7_Template": 2,
+      "ScriptChipComponent_Conditional_2_Template": 2,
+      "ScriptChipComponent_Conditional_15_Template": 2,
+      "ScriptChipComponent_Conditional_18_Template": 2,
+      "ScriptChipComponent_Conditional_19_Template": 2,
+      "ChartLegendComponent_For_11_Template": 2,
+      "ScriptStatusLineComponent_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_Template": 2,
+      "ScriptStatusLineComponent_Conditional_7_For_1_Template": 1,
+      "ChartAnalysisPageComponent_Conditional_90_Conditional_1_Template": 1
+    }
+  },
+  "censusAfterThreeFixedKeySwitches": [
+    {
+      "enabled": false,
+      "total": 2106,
+      "lucide": 1544,
+      "topTemplates": {
+        "LucideDynamicIcon_For_3_Template": 688,
+        "LucideDynamicIcon_For_3_Case_1_Template": 567,
+        "LucideDynamicIcon_Template": 168,
+        "SidebarComponent_For_8_For_3_Template": 162,
+        "SidebarComponent_For_8_For_3_Conditional_2_Template": 162,
+        "ChartIconComponent_Template": 79,
+        "LucideDynamicIcon_For_3_Case_5_Template": 73,
+        "LucideDynamicIcon_For_3_Case_7_Template": 33,
+        "SidebarComponent_For_8_Template": 14,
+        "SidebarComponent_For_8_Conditional_0_Template": 14,
+        "LucideDynamicIcon_For_3_Case_2_Template": 14,
+        "ChartBottomBarComponent_For_3_Template": 9,
+        "LucideWifiOff_For_3_Template": 7,
+        "LucideWifiOff_For_3_Case_1_Template": 7,
+        "ChartDrawingRailComponent_For_4_Template": 6
+      }
+    },
+    {
+      "enabled": true,
+      "total": 2120,
+      "lucide": 1544,
+      "topTemplates": {
+        "LucideDynamicIcon_For_3_Template": 688,
+        "LucideDynamicIcon_For_3_Case_1_Template": 567,
+        "LucideDynamicIcon_Template": 168,
+        "SidebarComponent_For_8_For_3_Template": 162,
+        "SidebarComponent_For_8_For_3_Conditional_2_Template": 162,
+        "ChartIconComponent_Template": 79,
+        "LucideDynamicIcon_For_3_Case_5_Template": 73,
+        "LucideDynamicIcon_For_3_Case_7_Template": 33,
+        "SidebarComponent_For_8_Template": 14,
+        "SidebarComponent_For_8_Conditional_0_Template": 14,
+        "LucideDynamicIcon_For_3_Case_2_Template": 14,
+        "ChartBottomBarComponent_For_3_Template": 9,
+        "LucideWifiOff_For_3_Template": 7,
+        "LucideWifiOff_For_3_Case_1_Template": 7,
+        "ChartDrawingRailComponent_For_4_Template": 6
+      }
+    }
+  ]
+}
