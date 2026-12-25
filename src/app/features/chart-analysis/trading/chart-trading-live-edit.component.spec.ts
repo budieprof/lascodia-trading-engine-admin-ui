@@ -542,6 +542,12 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
       t.fixture.detectChanges();
       expect(t.byId('live-close-blocked')).toBeNull();
+      expect(t.applyButton().disabled).toBe(true);
+      t.byId<HTMLButtonElement>('live-close-recheck')!.click();
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
       expect(t.applyButton().disabled).toBe(false);
     });
 

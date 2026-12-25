@@ -1600,6 +1600,26 @@ export class ChartTradingComponent {
         dragText: (line, price) => this.dragText(line, price),
       });
     });
+    // H2: when the page has read the positions again, a blocked close is released — and its old check is dropped, so
+    // a new preview is made after the re-read.
+    effect(() => {
+      const list = this.positions();
+      const blocks = this.closeBlocks();
+      if (blocks.size === 0) return;
+      untracked(() => {
+        const released = [...blocks].filter(([, ref]) => ref !== list).map(([id]) => id);
+        if (released.length === 0) return;
+        const next = new Map(blocks);
+        released.forEach((id) => next.delete(id));
+        this.closeBlocks.set(next);
+        const a = this.action();
+        if (a?.type === 'close' && released.includes(a.positionId)) {
+          ++this.previewSeq;
+          this.previewLoading.set(false);
+          this.changePreview.set(null);
+        }
+      });
+    });
     const editTick = setInterval(() => {
       if (this.liveEditing()) this.editClock.set(Date.now());
     }, 1_000);
