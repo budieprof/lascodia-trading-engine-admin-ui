@@ -675,6 +675,7 @@ import {
                             }
                           }
                         </td>
+                        <!-- prettier-ignore -->
                         <td class="src" [title]="a.sourceName + ' · ' + a.sourceKind">
                           <span>{{ a.sourceName }} <span class="faint">· {{ a.sourceKind }}@if (a.classifierModel?.startsWith('lexicon')) { · <span class="rumor" title="Keyword fallback — the model was unavailable. Low confidence by design.">lexicon</span> }</span></span>
                         </td>

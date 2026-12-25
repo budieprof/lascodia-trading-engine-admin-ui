@@ -126,7 +126,22 @@ npm start        # ng serve on :4200 — yours to break, reaches nothing live
 npm run build    # production build → dist/lascodia-admin/browser/
 npm test         # vitest, one-shot
 npm run lint     # eslint
+npm run format   # prettier --write src/**/*.{ts,html,scss,json}  (format:check = the CI gate)
 ```
+
+**Formatting has ONE scope: `src/**/*.{ts,html,scss,json}`** — `npm run format`, `format:check` (a blocking CI step) and
+the pre-commit hook (lint-staged: `eslint --fix` on staged `*.{ts,html}`, `prettier --write` on staged files in that
+scope) all use it with `.prettierrc`. Two rules keep it safe: **`htmlWhitespaceSensitivity: "strict"`** — in the default
+`css` mode Prettier adds or drops whitespace at the edges of block / inline-block elements (`>Save</button>` →
+`> Save </button>`), and Angular keeps that whitespace in the DOM (`textContent`, specs); strict never does. And **two
+passes** (`npm run format` and the hook both run Prettier twice): one pass is not idempotent on some inline templates.
+Where even strict mode would add a space before a control-flow block (`{{ x }}@if (…) {`), the node carries
+`<!-- prettier-ignore -->` (Angular drops template comments) — keep those. The tree was formatted once on 2026-12-25 (U30; the commit is listed in
+`.git-blame-ignore-revs` — `git config blame.ignoreRevsFile .git-blame-ignore-revs`). Before that, about 900 `src` files had
+never been formatted and the hook also ran Prettier on Markdown, so it rewrote unrelated lines of whatever shared file
+was staged and agents committed with `--no-verify`. Don't: the hook now only changes what you wrote. A branch cut before
+the format commit merges main with `scripts/merge-format-baseline.sh` (skips the format commit's hunks by re-running
+`npm run format` on the merged tree) instead of resolving formatting conflicts by hand.
 
 **Visual baselines are Linux renders — check and refresh them in Docker, not on macOS.**
 `e2e/__screenshots__/v2-pages.visual.spec.ts/` (14 pages) diff against macOS font antialiasing, so
@@ -579,6 +594,32 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `model/sd-logic.ts` (spec); realtime `strategyDiscoveryActivity` → `SdActivityService` (shell); fixtures
   `testing/sd-fixtures.ts` (wire shapes), testbed `testing/sd-testbed.ts`; E2E `e2e/strategy-discovery.spec.ts` (mock
   `e2e/support/sd-engine.ts`).
+- **Alpha Research Laboratory (engine module AL, phase 1; plan `docs/strategy-discovery/alpha-research-laboratory-implementation-plan.md`
+  §5.9/§5.11/§5.12, workstream LW-G; contract = LW-F's `AlphaLabController` DTOs, engine `wip/lab/p1-api-persistence`
+  b46e43d2a).** `features/research-studio/laboratory/` — `/research-studio/lab` (sidebar ML & Optimization → "Alpha Research
+  Laboratory"; investigations: question, closest prior result, outcome, trials, cost, remaining budget; filters kind / outcome /
+  status in the URL, last filter via `appStorage`; the switches), `/research-studio/lab/investigations/:id` (tabs Decision ·
+  Attribution · Trials), `/research-studio/lab/calibrations/:id`, `/research-studio/lab/synthetic-sets` (`?set=`). Route
+  `lab.read` ONLY (standalone rule); cancel = `lab.investigate` (reason + typed CANCEL, sends `expectedVersion`), switches =
+  `lab.admin` (reason + typed CHANGE, only changed switches). ZERO-TOUCH: no route opens an investigation or records an outcome
+  by hand. THREE distinct states: a plain 404 with no envelope = NOT AVAILABLE YET (re-probed every 60 s), effective master off =
+  MODULE OFF (records stay readable), `-14` = "hidden from you or does not exist"; an attribution section served
+  `{ hidden: true }` (`hiddenSections`) is labelled hidden, never empty. A REFUSED evaluation records nothing, so it is never a
+  trial row: a refused investigation reads "refused before any trial: nothing recorded" (with its `statusReason`); a FAILED
+  evaluation is still a trial (`failure`). `model/lab-wire.ts` is the ONLY reader of the DTOs (records keyed `id`; JSON
+  columns as objects or text, either casing; coalitions `{ attributionId, coalitions }`; the set list is paged (20) summaries
+  with `caseCount`, a set's `specs` is `lab-synthetic-set/1` `{ schema, cases }` with digests keyed by case id; `budgetState`
+  Available / Exhausted / MandateInactive / Unknown and `closestPriorState` None / Fresh / Duplicate are the engine's words — an
+  exhausted mandate is never "available"; `lab-outcome/1` nests its facts under `facts`; counter-evidence `{ claim, against,
+  details }`; the duplicate check `{ fresh, duplicateOf, considered }`; the reopen trigger has no text field, so it is shown as
+  labelled facts (`docFactsOf`); curve cells carry `cellStrengthPips`; before completion the grid is at `grid.grid`). Answer-like spec fields are dropped even if sent (`SEALED_FIELD`). Realtime: `alphaLabActivity`
+  (REALTIME_EVENTS, `{ tenantId, dedupeKey, eventId, kind, subjectType, subjectId, summary, atUtc }`, kinds `lab.*`) is a
+  TICKLE — `LabActivityService` (area shell) drops redeliveries by `dedupeKey`, maps kind → views (`labViewsOf`), skips a push
+  about another record of the same type (`concerns`), polls 15 s ONLY while the hub is down (visible tab) and catches every
+  view up on reconnect; the shell shows the feed state. Decisions `model/lab.logic.ts`, charts `model/lab-charts.ts` (one
+  recovery chart per k, ≤ 3 series), fixtures `testing/lab-fixtures.ts` (LW-F shapes), testbed `testing/lab-testbed.ts`
+  (`FakeLabActivity`); E2E `e2e/alpha-lab.spec.ts` (mock `e2e/support/alpha-lab-engine.ts`, which also aborts every
+  non-local request).
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route

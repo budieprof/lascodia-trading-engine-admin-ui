@@ -258,6 +258,7 @@ interface WeightPoint {
                                       rx="2"
                                       [class.neg-bar]="p.signed < 0"
                                     >
+                                      <!-- prettier-ignore -->
                                       <title>{{ p.at | date: 'MMM d HH:mm' : 'UTC' }}Z — weight {{ f(p.total) }}, signed {{ sg(p.signed) }}</title>
                                     </rect>
                                   }

@@ -93,6 +93,14 @@ export const RESEARCH_STUDIO_ROUTES: Routes = [
     loadChildren: () => import('./discovery/sd.routes').then((m) => m.SD_BUILDER_ROUTES),
   },
   {
+    // Alpha Research Laboratory (engine plan §5.12): investigations (decision · attribution · trials), calibrations and
+    // synthetic calibration sets. Route lab.read only (standalone rule); cancel and switches are gated in the pages.
+    path: 'lab',
+    data: { breadcrumb: 'Alpha Research Laboratory' },
+    canActivate: [canAccessPath('research-studio/lab')],
+    loadChildren: () => import('./laboratory/lab.routes').then((m) => m.LAB_ROUTES),
+  },
+  {
     matcher: studyIdMatcher,
     // A fresh editor per study (review 2026-12-16): after "Fork" navigated /research-studio/2 → /3, Angular reused
     // the editor instance, whose ngOnInit had read the id once — the URL named the fork while the editor still showed

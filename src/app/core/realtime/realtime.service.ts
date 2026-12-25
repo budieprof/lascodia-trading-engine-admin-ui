@@ -171,6 +171,12 @@ export const REALTIME_EVENTS = [
   //    reserved|confirmed|failed`, `sd.handoff.created`, `sd.settings.changed` — per person, sd.read holders at push time.
   //    Tickles: `SdActivityService` re-reads the discovery views. ──
   'strategyDiscoveryActivity',
+  // ── Alpha Research Laboratory (engine plan §5.11, LW-F `AlphaLabRealtime`): `alphaLabActivity` `{ tenantId, dedupeKey,
+  //    eventId, kind, subjectType, subjectId, summary, atUtc }` with `lab.investigation.opened|running|completed|
+  //    interrupted|cancelled|refused`, `lab.attribution.completed`, `lab.calibration.progress` (counts only, ≤ 1 per run per
+  //    5 s), `lab.calibration.completed`, `lab.settings.changed` — lab.read holders at push time (fail closed). Ids and
+  //    counts only. Tickles: `LabActivityService` re-reads the laboratory views. ──
+  'alphaLabActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

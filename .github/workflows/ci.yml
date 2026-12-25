@@ -29,6 +29,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Format check (Prettier)
+        # Blocking. Same files and options as `npm run format` and the pre-commit hook
+        # (lint-staged runs `prettier --write` on staged `src/**/*.{ts,html,scss,json}`), so a
+        # commit the hook let through passes here and the hook never reflows a clean file.
+        run: npm run format:check
+
       - name: Unit tests (Vitest)
         run: npm test
 

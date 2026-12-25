@@ -424,6 +424,7 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
                       <td>
                         {{ e.reason }}
                         @if (e.postedBy || e.postedReason) {
+                          <!-- prettier-ignore -->
                           <div class="cell-sub" [attr.data-testid]="'ri-stop-event-posted-' + e.id">
                             posted by {{ e.postedBy ?? 'a person' }}@if (e.postedReason) {
                               : “{{ e.postedReason }}”
