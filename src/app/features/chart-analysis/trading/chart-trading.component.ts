@@ -64,6 +64,7 @@ import {
 import { TradeLinesPrimitive, type TradeLineMove } from './trade-lines-primitive';
 import {
   LIVE_ORDER_EDITING_FLAG,
+  PREVIEW_MAX_AGE_MS,
   basisPrice,
   editProblems,
   editSpec,
@@ -369,6 +370,24 @@ type ChartAction =
                   <p class="le-stale" role="alert" data-testid="live-close-blocked">
                     A close of this position is pending or its last outcome is unknown. Wait for the
                     positions to be read again, then check again.
+                  </p>
+                } @else if (lc.problems.length > 0) {
+                  <ul class="le-problems" role="alert" data-testid="live-close-problems">
+                    @for (pr of lc.problems; track pr) {
+                      <li>{{ pr }}</li>
+                    }
+                  </ul>
+                } @else if (lc.stale; as why) {
+                  <p class="le-stale" role="alert" data-testid="live-close-stale">
+                    {{ why }} Check it again before sending.
+                    <button
+                      type="button"
+                      class="le-recheck"
+                      (click)="recheckClose()"
+                      data-testid="live-close-recheck"
+                    >
+                      Check again
+                    </button>
                   </p>
                 } @else if (!changePreview() && !previewLoading()) {
                   <p class="le-stale" role="alert" data-testid="live-close-stale">
@@ -1350,7 +1369,7 @@ export class ChartTradingComponent {
    * only when the page has read the positions again (a new list); a new preview is still required.
    */
   /** L2: when the close in the dialog was last checked by the engine. */
-  readonly closeCheckedAt = signal<number | null>(null);
+  readonly closeCheck = signal<{ at: number; target: string | null; scope: string } | null>(null);
   readonly closeBlocks = signal<Map<number, readonly ChartPosition[]>>(new Map());
   /** C21: what a sent close expects the engine to hold afterwards, by correlation id. */
   private readonly closeExpectations = new Map<
@@ -1396,8 +1415,47 @@ export class ChartTradingComponent {
       busy:
         this.pending().some((x) => x.refId === p.id && x.kind === 'close') ||
         this.closeBlocks().get(p.id) === this.positions(),
+      problems: this.closeProblems(p.openLots, a.lots, remaining),
+      stale: this.closeStale(p),
     };
   });
+
+  /** L2: the close quantity against the symbol's lot step and minimum (what the chart can check itself). */
+  private closeProblems(open: number, lots: number, remaining: number): string[] {
+    const f = this.facts();
+    const out: string[] = [];
+    const full = remaining <= 1e-12;
+    const step = f?.quantityStep ?? null;
+    if (!full && step === null)
+      out.push(
+        `The lot step of ${this.symbol()} is not known, so a partial close cannot be checked.`,
+      );
+    if (step !== null && !full) {
+      const ratio = lots / step;
+      if (Math.abs(ratio - Math.round(ratio)) > 1e-6)
+        out.push(`${lots} is not a whole number of lot steps (${step}).`);
+    }
+    const min = f?.minQuantity ?? null;
+    if (min !== null && lots < min - 1e-12)
+      out.push(`${lots} is below the minimum of ${this.qtyText(min)}.`);
+    if (min !== null && !full && remaining < min - 1e-12)
+      out.push(
+        `Closing ${lots} of ${open} would leave ${this.qtyText(remaining)}, below the minimum of ${this.qtyText(min)}: close all of it or less.`,
+      );
+    return out;
+  }
+
+  /** L2: why the close's check no longer holds (age, position, scope), or null. */
+  private closeStale(p: ChartPosition): string | null {
+    const c = this.closeCheck();
+    if (!c || !this.changePreview()) return null;
+    if (c.target !== positionKey(p)) return 'The position changed since the check.';
+    if (c.scope !== scopeKey(this.accountIds()))
+      return 'The account scope changed since the check.';
+    if (this.editClock() - c.at > PREVIEW_MAX_AGE_MS)
+      return `The check is more than ${PREVIEW_MAX_AGE_MS / 1000} s old.`;
+    return null;
+  }
 
   /** The edit the dialog is about, checked: old and new values, problems, risk, staleness. Null with the switch off. */
   readonly liveEdit = computed(() => {
@@ -1611,6 +1669,8 @@ export class ChartTradingComponent {
     // H3: Demo accounts only.
     if (le?.accountProblem) return false;
     if (this.liveClose()?.accountProblem) return false;
+    const lcCheck = this.liveClose();
+    if (lcCheck && (lcCheck.problems.length > 0 || lcCheck.stale !== null)) return false;
     // C21: never a second close of a position while one is still on its way.
     if (this.liveClose()?.busy) return false;
     // H2: after an unknown outcome nothing is sent from this dialog until a new check.
@@ -1989,9 +2049,7 @@ export class ChartTradingComponent {
     this.editInvalidated.set(null);
     this.actionError.set(null);
     this.changePreview.set(null);
-    this.loadChangePreview(a.positionId, { closeLots: a.lots }, () =>
-      this.closeCheckedAt.set(Date.now()),
-    );
+    this.loadChangePreview(a.positionId, { closeLots: a.lots });
   }
 
   dismissRecord(correlationId: string): void {
@@ -2091,6 +2149,13 @@ export class ChartTradingComponent {
           this.previewLoading.set(false);
           if (res?.status && res.data) {
             this.changePreview.set(res.data);
+            // L2: what a close's check was made against (its age, the position, the scope).
+            if (change.closeLots != null)
+              this.closeCheck.set({
+                at: Date.now(),
+                target: positionKey(this.positions().find((x) => x.id === positionId)),
+                scope: scopeKey(this.accountIds()),
+              });
             onPreview?.();
           } else this.actionError.set(res?.message || 'The engine could not check the change.');
         },

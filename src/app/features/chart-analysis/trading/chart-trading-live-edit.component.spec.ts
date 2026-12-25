@@ -783,6 +783,51 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       mv.flush(ok('Queued'));
     });
 
+    it('L2: checks a partial close against the minimum and the lot step', () => {
+      t.fixture.componentRef.setInput('facts', {
+        ...EURUSD_FACTS,
+        minQuantity: 0.1,
+        quantityStep: 0.01,
+      });
+      t.fixture.detectChanges();
+      openClose();
+      const lots = t.byId<HTMLInputElement>('close-lots')!;
+      lots.value = '0.45';
+      lots.dispatchEvent(new Event('change'));
+      t.fixture.detectChanges();
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.45, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-problems')!.textContent).toContain('below the minimum');
+      expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it('L2: a close check older than 30 s must be made again', () => {
+      openClose();
+      expect(t.applyButton().disabled).toBe(false);
+      vi.advanceTimersByTime(31_000);
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-stale')!.textContent).toContain('30 s old');
+      expect(t.applyButton().disabled).toBe(true);
+      t.byId<HTMLButtonElement>('live-close-recheck')!.click();
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(false);
+    });
+
+    it('scope change during a close: the check no longer holds', () => {
+      openClose();
+      t.fixture.componentRef.setInput('accountIds', [17, 18]);
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-stale')!.textContent).toContain('account scope changed');
+      expect(t.applyButton().disabled).toBe(true);
+      t.applyButton().click();
+      t.http.expectNone(`${BASE}/position/501/close`);
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
