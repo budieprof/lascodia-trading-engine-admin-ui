@@ -32,6 +32,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
     @if (open()) {
       <div
         class="mp-menu"
+        [class.mp-up]="dropUp()"
         role="menu"
         aria-label="Chart modes"
         appModalA11y
@@ -178,6 +179,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         color: inherit;
         font: inherit;
         font-size: 12px;
+        white-space: nowrap;
         cursor: pointer;
       }
       .mp-trigger:focus-visible,
@@ -193,6 +195,10 @@ import type { ChartMode, ModeDifference } from './chart-mode';
       }
       .mp-caret {
         color: var(--tv-muted, #787b86);
+      }
+      .mp-menu.mp-up {
+        top: auto;
+        bottom: calc(100% + 4px);
       }
       .mp-menu {
         position: absolute;
@@ -306,6 +312,8 @@ export class ModePickerComponent {
   /** How the chart differs from the active mode (`diffMode`); empty = exactly the mode. */
   readonly differences = input<readonly ModeDifference[]>([]);
   readonly customisedIds = input<readonly string[]>([]);
+  /** Open the menu upwards (the picker sits in the chart's bottom bar). */
+  readonly dropUp = input(false);
 
   readonly modeSelect = output<string>();
   readonly modeSaveInto = output<string>();
