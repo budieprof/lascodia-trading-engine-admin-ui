@@ -173,6 +173,7 @@ function testerRun() {
 }
 
 interface DenseOptions {
+  strategySearch?: 'current' | 'legacy';
   filteredHistory?: boolean;
   orderedScripts?: boolean;
   syntheticFeed?: boolean;
@@ -280,18 +281,18 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     requests.push(key);
     const ok = (data: unknown) =>
       route.fulfill({ json: { status: true, responseCode: '00', data } });
-    const list = (data: unknown[]) =>
+    const list = (data: unknown[], total = data.length) =>
       ok({
         data,
         pager: {
-          totalItemCount: data.length,
+          totalItemCount: total,
           filter: {},
           currentPage: 1,
           itemCountPerPage: 500,
           pageNo: 1,
           pageSize: 500,
         },
-        totalRecords: data.length,
+        totalRecords: total,
         currentPage: 1,
         totalPages: 1,
         itemCountPerPage: 500,
@@ -370,7 +371,21 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     switch (key) {
       case 'POST strategy/list': {
         const { symbol, search } = req.postDataJSON().filter;
-        return list(candidates.filter((c) => c.symbol === symbol && c.name?.includes(search)));
+        const scoped = candidates.filter((c) => c.symbol === symbol);
+        if (!options.strategySearch) return list(scoped.filter((c) => c.name?.includes(search)));
+        // The seventh strategy is beyond the initial page and has no loaded fills.
+        if (!search) return list(scoped, scoped.length + 1);
+        const all = [...scoped, { id: 8001, name: 'ORBIT', symbol: 'EURUSD' }];
+        return list(
+          all.filter(
+            (c) =>
+              c.symbol === symbol &&
+              (options.strategySearch === 'legacy'
+                ? c.name?.includes(search)
+                : c.name?.toUpperCase().includes(search.toUpperCase()) ||
+                  String(c.id).includes(search)),
+          ),
+        );
       }
       case 'POST currency-pair/list':
         if (!options.switchSymbols) return route.fallback();

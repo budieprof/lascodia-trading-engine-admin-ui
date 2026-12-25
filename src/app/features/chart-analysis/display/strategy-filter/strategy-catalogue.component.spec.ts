@@ -50,7 +50,7 @@ const response = {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('symbol strategy catalogue', () => {
-  it('loads by symbol and keeps only names and ids, with no POST on search or selection', () => {
+  it('loads by symbol and keeps only names and ids, without reloading on local filtering or selection', () => {
     const { catalogue, requests, list } = setup();
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({
