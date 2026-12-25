@@ -436,6 +436,72 @@ test('readability preserves the strip and exposure on a 390 px phone', async ({
   expect(errors).toEqual([]);
 });
 
+test('readability isolates from the cluster marker in two actions and restores in one', async ({
+  page,
+  baseURL,
+}) => {
+  const { dialog, strip, errors, paperQueries } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const verify = await watchDisplayRequests(page);
+  const view = () =>
+    probe.evaluate(({ chartPage, host }) => ({
+      filter: chartPage.overlaySettings.strategyFilter(),
+      ids: [...host.displayData()!.records.keys()].sort(),
+    }));
+  const legs = (ids: number[]) =>
+    DENSE_PAPER.filter((row) => !ids.length || ids.includes(row.strategyId))
+      .flatMap((row) => ['entry', 'exit'].map((kind) => `paper:paper:${row.id}:${kind}`))
+      .sort();
+  // Count input at capture time, including the first press on the canvas.
+  // The inspector stops propagation and can also be operated by keyboard.
+  const inputs = await page.evaluateHandle(() => {
+    const events: string[] = [];
+    for (const type of ['pointerdown', 'keydown', 'wheel'])
+      window.addEventListener(type, (event) => events.push(event.type), true);
+    return () => events.splice(0);
+  });
+  for (const ids of [[], [1208, 1209]]) {
+    // Also restore a non-default scope so Show all cannot stand in for Restore.
+    if (ids.length)
+      await probe.evaluate(({ chartPage }, ids) => {
+        chartPage.overlaySettings.setStrategyFilter({ ids, scope: { backtest: false } });
+      }, ids);
+    await expect.poll(async () => (await view()).ids).toEqual(legs(ids));
+    const before = await view();
+    const marker = await snapshot(probe);
+    expect(marker.point).toBeTruthy();
+    await page.mouse.click(marker.point!.x, marker.point!.y);
+    await expect(dialog.getByRole('article')).toHaveCount(ids.length ? 6 : 14);
+    const row = dialog.getByRole('article').filter({
+      has: page.getByRole('button', { name: 'Focus #7001', exact: true }),
+    });
+    const only = row.getByRole('button', { name: 'Only this strategy' });
+    await expect(only).toBeInViewport({ ratio: 1 });
+    await only.click();
+    await expect.poll(() => paperQueries.at(-1)).toEqual(['1208']);
+    await expect.poll(view).toEqual({
+      filter: { ...before.filter, ids: [1208] },
+      ids: legs([1208]),
+    });
+    await expect(strip.getByTestId('strategy-chip')).toContainText('Strategy #1208');
+    const isolate = await inputs.evaluate((take) => take());
+    expect(isolate).toEqual(['pointerdown', 'pointerdown']);
+    const restore = strip.getByRole('button', { name: 'Restore previous filter' });
+    await expect(restore).toBeInViewport({ ratio: 1 });
+    await restore.click();
+    await expect.poll(() => paperQueries.at(-1)).toEqual(ids.map(String));
+    await expect.poll(view).toEqual(before);
+    const after = await snapshot(probe);
+    expect(after.recovered).toEqual(marker.recovered);
+    expect(after.prices).toEqual([1.1468, 1.14832, 1.14845, 1.14849, 1.16645]);
+    const restored = await inputs.evaluate((take) => take());
+    expect(restored).toEqual(['pointerdown']);
+    console.log(JSON.stringify({ filter: before.filter, isolate, restored, legs: after.recovered.length }));
+  }
+  await verify();
+  expect(errors).toEqual([]);
+});
+
 for (const filteredHistory of [false, true]) {
   test(
     'readability isolates paper via GET with engine filtering ' + filteredHistory,
