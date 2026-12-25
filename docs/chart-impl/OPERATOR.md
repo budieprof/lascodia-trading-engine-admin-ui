@@ -2,6 +2,22 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-25 · restructure: the heap moves to its own agent; you do P0 only (binding, supersedes the timebox note below)
+
+The owner wants every chart task running in parallel.
+- **CH-0.sustained is no longer your work.** A dedicated heap agent owns it on its own branch: the hunt, the fixes, the evidence and the final Open/Met wording.
+  - From the end of your turn 5, leave `tools/visual-review/chart-heap*.mjs`, `e2e/chart-sustained.spec.ts` and `docs/chart-impl/evidence/heap-*` alone.
+  - Commit what you have at the turn's end. The operator hands it to the heap agent.
+  - If the heap agent needs a fix in your files (the page, host, script engine, loader), the operator routes it to you as an OPERATOR note. Apply it then.
+- **Your work from turn 6, P0 only:**
+  1. the typed-name strategy search via `POST strategy/list` (§3.8; E4 is live);
+  2. the full P0 acceptance measurement of every CH-0 exit in §6.6 except CH-0.sustained (the heap agent reports that one). Record each exit as Met or Open, with its number and evidence, in PROGRESS;
+  3. whatever P0 work those measurements show is missing.
+- **Parallel P1 tracks are starting now, one agent each.** Plan §7 lists their files. You must not edit them.
+  - They build only in their own files. Their page and host wiring comes to you later as specified hooks in OPERATOR notes.
+  - Until then, do not create files in their folders.
+- Your Codex budget is 49% weekly (pause at 80%, reset 2026-12-29). Spend it on P0 only.
+
 ## 2026-12-25 · CH-0.sustained timebox, then the rest of P0 (binding)
 
 Turn 5 spent about 19 hours on the remaining ~0.5 MB per 20 min. The owner's coordinator has timeboxed it. **The bar does not move.**
