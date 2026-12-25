@@ -1,7 +1,7 @@
 import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import { computed, signal } from '@angular/core';
 import type { Bar } from '../datafeed/candle-feed.service';
-import type { TvResolution } from '../datafeed/resolution';
+import { resolutionMs, type TvResolution } from '../datafeed/resolution';
 import type { ChartMarker } from '../chart/chart-host.component';
 import {
   barEndMs,
@@ -17,6 +17,19 @@ import {
 } from './replay-cursor';
 import type { MdHistory, MdHistoryRequest } from '@core/realtime/marketdata.types';
 import { TickReplay, tickReplayView } from './tick-replay';
+import { LIVE_CUT, cutAt, isLive, ownBarEnd, type InformationCut } from './cut/information-cut';
+import { replayStatus, type ReplayStatus } from './replay-status';
+import {
+  LiveViewportMemory,
+  TRADE_LEAD_BARS,
+  nextTarget,
+  noTargetWords,
+  prevTarget,
+  tradeStartIndex,
+  type JumpKind,
+  type JumpTargets,
+  type ReplayTradeSelection,
+} from './replay-navigation';
 import {
   PaperBook,
   levelsProblem,
@@ -207,6 +220,68 @@ export class ReplayController {
   /** The intrabar resolution steps come from on this chart (null: a 1m chart). */
   readonly intrabarSource = computed(() => intrabarResolution(this.deps.resolution()));
 
+  // ── The information cut (C24) and what replay always shows (C23) ────────────────────────────────
+
+  /**
+   * The instant everything on the chart stands on ({@link InformationCut}): live outside replay; in replay the end of
+   * the last closed bar, of the last intrabar bar revealed, or the tick head. Bar ends come from the bar itself (its
+   * close, else its open + the resolution) — never from the next bar, so the cut does not depend on later data.
+   */
+  readonly cut = computed<InformationCut>(() => {
+    if (!this.active()) return LIVE_CUT;
+    const head = this.tickHead();
+    if (head !== null) return cutAt(head + 1, 'tick');
+    const bars = this.deps.bars();
+    const c = this.cursor();
+    const resMs = resolutionMs(this.deps.resolution()) ?? 60_000;
+    if (c.sub !== null) {
+      const forming = bars[c.index];
+      const m = forming ? this.lookup(forming.time) : null;
+      // As the view: a bar forms only while some of its intrabar bars are still hidden.
+      if (forming && m && m.length > c.sub) {
+        const srcMs = resolutionMs(this.intrabarSource() ?? '1') ?? 60_000;
+        return cutAt(
+          Math.min(ownBarEnd(m[c.sub - 1], srcMs), ownBarEnd(forming, resMs)),
+          'intrabar',
+        );
+      }
+    }
+    const last = bars[c.index - 1];
+    // Replay with no bars admits nothing.
+    return last ? cutAt(ownBarEnd(last, resMs), 'bar') : cutAt(Number.MIN_SAFE_INTEGER, 'bar');
+  });
+
+  /** The replay clock, last closed bar, speed, source and simulation badge; null outside replay. */
+  readonly status = computed<ReplayStatus | null>(() => {
+    if (!this.active()) return null;
+    const tickHead = this.tickHead();
+    const tick = tickHead !== null && this.tick ? this.tick : null;
+    if (tick) tick.version();
+    const cut = this.cut();
+    return replayStatus({
+      tickMode: tick !== null,
+      tickSourceId: tick?.tape?.sourceId ?? null,
+      resolution: this.deps.resolution(),
+      intrabarSource: this.intrabarSource(),
+      intrabarOn: this.intrabar(),
+      intrabarNote: this.intrabarNote(),
+      forming: tick === null && this.cursor().sub !== null,
+      playing: this.isPlaying(),
+      speed: tick ? tick.speed() : this.speed(),
+      clockMs: tick ? tickHead : isLive(cut) ? null : cut.until,
+      lastClosedMs: this.closedHead()?.time ?? null,
+    });
+  });
+
+  /** The live viewport replay started from; the page remembers it on start and restores it on exit. */
+  readonly liveViewport = new LiveViewportMemory();
+
+  /** The trade being replayed ({@link replayTrade}); `passed`: its exit is behind the head. */
+  readonly tradeFocus = signal<(ReplayTradeSelection & { passed: boolean }) | null>(null);
+
+  /** Why the last jump went nowhere (fixed words), or null. */
+  readonly jumpNote = signal<string | null>(null);
+
   constructor(private readonly deps: ReplayDeps) {
     const td = deps.tickData;
     this.tick = td
@@ -258,6 +333,7 @@ export class ReplayController {
 
   /** The tick head moved: the paper trades see every tick revealed (forward) or forget what was undone (back). */
   private tickMoved(from: number, to: number): void {
+    this.followTrade(to + 1);
     const tape = this.tick?.tape;
     if (!tape || !this.book.trades().length) return;
     if (to > from) {
@@ -287,6 +363,8 @@ export class ReplayController {
       this.tickMode.set(false);
     }
     this.selecting.set(false);
+    this.tradeFocus.set(null);
+    this.jumpNote.set(null);
     this.book.clear();
     this.bumpPaper();
     this.index.set(Math.max(1, Math.min(Math.trunc(index), this.deps.bars().length)));
@@ -307,6 +385,8 @@ export class ReplayController {
     this.selecting.set(false);
     this.active.set(false);
     this.sub.set(null);
+    this.tradeFocus.set(null);
+    this.jumpNote.set(null);
     this.book.clear();
     this.bumpPaper();
   }
@@ -338,7 +418,86 @@ export class ReplayController {
         this.bumpPaper();
       }
     }
+    this.followTrade();
     this.prefetch();
+  }
+
+  // ── Jumps, bookmarks and trade replay (C23) ─────────────────────────────────────────────────────
+
+  /**
+   * Move the head to the bar holding `timeMs` (shown as the last closed bar, so a fill at `timeMs` is visible), or
+   * the tick at it in tick replay. Pauses play. `before-history`: the instant is before the loaded bars (the page
+   * loads history back and asks again).
+   */
+  jumpToTime(timeMs: number): 'moved' | 'before-history' | 'none' {
+    if (!this.active() || !Number.isFinite(timeMs)) return 'none';
+    const bars = this.deps.bars();
+    if (!bars.length) return 'none';
+    if (timeMs < bars[0].time) return 'before-history';
+    this.pause();
+    if (this.tickMode() && this.tick) {
+      void this.tick.seek(timeMs);
+      return 'moved';
+    }
+    this.moveTo({ index: indexAt(bars, timeMs), sub: null });
+    return 'moved';
+  }
+
+  /**
+   * Jump to the next (`1`) or previous (`-1`) decision or fill among `targets`. Next: the first not yet visible.
+   * Previous: the last in a bar before the head's. Returns the instant jumped to, or null — with fixed words in
+   * {@link jumpNote} that say nothing about what lies ahead.
+   */
+  jump(kind: JumpKind, dir: 1 | -1, targets: JumpTargets): number | null {
+    if (!this.active()) return null;
+    const times = kind === 'decision' ? targets.decisions : targets.fills;
+    const tickHead = this.tickHead();
+    const t =
+      dir > 0
+        ? nextTarget(times, this.cut().until)
+        : prevTarget(
+            times,
+            tickHead !== null
+              ? { tick: tickHead }
+              : { bars: this.deps.bars(), headIndex: this.cursor().index },
+          );
+    if (t === null) {
+      this.jumpNote.set(noTargetWords(kind, dir));
+      return null;
+    }
+    const moved = this.jumpToTime(t);
+    this.jumpNote.set(
+      moved === 'before-history'
+        ? 'That moment is before the loaded history: scroll the chart back to load it, then jump again.'
+        : null,
+    );
+    return moved === 'moved' ? t : null;
+  }
+
+  /**
+   * Replay a selected trade: restart replay `lead` bars before the bar holding its entry (its entry not yet shown);
+   * play pauses once its exit is behind the head. Paper trades start empty, as with any start.
+   */
+  replayTrade(
+    trade: ReplayTradeSelection,
+    lead = TRADE_LEAD_BARS,
+  ): 'started' | 'before-history' | 'none' {
+    const i = tradeStartIndex(this.deps.bars(), trade.openedAt, lead);
+    if (i === null) return 'none';
+    if (i === 'before-history') return 'before-history';
+    this.start(i);
+    this.tradeFocus.set({ ...trade, passed: false });
+    return 'started';
+  }
+
+  /** The replayed trade's exit came behind the head (`until`, default the cut): play pauses there, once. */
+  private followTrade(until = this.cut().until): void {
+    const f = this.tradeFocus();
+    if (!f || f.closedAt === null) return;
+    const passed = Number.isFinite(f.closedAt) && f.closedAt < until;
+    if (passed === f.passed) return;
+    this.tradeFocus.set({ ...f, passed });
+    if (passed) this.pause();
   }
 
   /** One step forward or back — with intrabar steps, after loading the next bar's intrabar bars when needed. */

@@ -6,6 +6,10 @@ import type { ReplayController } from './replay-controller';
 import { SPEEDS as TICK_SPEEDS } from './tick-replay';
 import { formatUtcMs } from '../orderflow/canvas-text';
 import type { PaperSide } from './paper-broker';
+import { ReplayStatusComponent } from './replay-status.component';
+import { utcStamp } from './replay-status';
+import { ReplayBookmarks, type ReplayBookmark } from './replay-bookmarks';
+import { NO_TARGETS, type JumpKind, type JumpTargets } from './replay-navigation';
 
 /** Speeds offered, in steps per second. */
 const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
@@ -21,8 +25,9 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
 @Component({
   selector: 'app-replay-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartIconComponent, DecimalPipe],
+  imports: [ChartIconComponent, DecimalPipe, ReplayStatusComponent],
   template: `
+    <app-replay-status [status]="replay().status()" [formatTime]="formatTime()" />
     <div class="rp-row" role="toolbar" aria-label="Bar replay">
       <button
         type="button"
@@ -151,6 +156,111 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         >Exit</button
       >
     </div>
+    <div class="rp-row rp-nav" role="toolbar" aria-label="Replay jumps and bookmarks">
+      <span class="rp-muted">Jump</span>
+      <span class="rp-pair" role="group" aria-label="Decisions">
+        <button
+          type="button"
+          class="rp-btn"
+          (click)="jump('decision', -1)"
+          data-testid="replay-prev-decision"
+          title="Back to the previous strategy decision on this chart"
+        >
+          ◂
+        </button>
+        <span class="rp-muted">Decision</span>
+        <button
+          type="button"
+          class="rp-btn"
+          (click)="jump('decision', 1)"
+          data-testid="replay-next-decision"
+          title="Forward to the next strategy decision on this chart (shown once the head reaches it)"
+        >
+          ▸
+        </button>
+      </span>
+      <span class="rp-pair" role="group" aria-label="Fills">
+        <button
+          type="button"
+          class="rp-btn"
+          (click)="jump('fill', -1)"
+          data-testid="replay-prev-fill"
+          title="Back to the previous fill on this chart"
+        >
+          ◂
+        </button>
+        <span class="rp-muted">Fill</span>
+        <button
+          type="button"
+          class="rp-btn"
+          (click)="jump('fill', 1)"
+          data-testid="replay-next-fill"
+          title="Forward to the next fill on this chart (shown once the head reaches it)"
+        >
+          ▸
+        </button>
+      </span>
+      <span class="rp-sep"></span>
+      @if (symbol()) {
+        <input
+          class="rp-label"
+          type="text"
+          maxlength="60"
+          placeholder="Bookmark name"
+          aria-label="Bookmark name"
+          [value]="bookmarkLabel()"
+          (input)="bookmarkLabel.set($any($event.target).value)"
+        />
+        <button
+          type="button"
+          class="rp-btn"
+          (click)="addBookmark()"
+          data-testid="replay-bookmark-add"
+          title="Bookmark the replay head (kept in this browser)"
+        >
+          Bookmark
+        </button>
+        <select
+          aria-label="Go to a bookmark"
+          data-testid="replay-bookmarks"
+          (change)="pickBookmark($any($event.target))"
+        >
+          <option value="" selected>
+            {{ bookmarks().length ? 'Bookmarks (' + bookmarks().length + ')' : 'No bookmarks' }}
+          </option>
+          @for (b of bookmarks(); track b.id) {
+            <option [value]="b.id">{{ bookmarkText(b) }}</option>
+          }
+        </select>
+        @if (lastBookmark(); as b) {
+          <button
+            type="button"
+            class="rp-link"
+            (click)="removeBookmark(b.id)"
+            data-testid="replay-bookmark-remove"
+            [title]="'Delete the bookmark ' + bookmarkText(b)"
+            >Delete bookmark</button
+          >
+        }
+      } @else {
+        <span class="rp-muted">Bookmarks: the chart’s symbol is not known yet.</span>
+      }
+    </div>
+    @if (replay().tradeFocus(); as f) {
+      <div class="rp-note rp-focus" role="status" data-testid="replay-trade-focus">
+        Replaying {{ f.label }}:
+        {{
+          f.closedAt === null
+            ? 'it was still open when recorded.'
+            : f.passed
+              ? 'its exit is behind the head.'
+              : 'play pauses once its exit is behind the head.'
+        }}
+      </div>
+    }
+    @if (navNote() ?? replay().jumpNote(); as note) {
+      <div class="rp-note" role="status" data-testid="replay-jump-note">{{ note }}</div>
+    }
     @if (replay().intrabarNote(); as note) {
       <div class="rp-note" role="status">{{ note }}</div>
     }
@@ -353,6 +463,23 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
     .rp-tally {
       font-variant-numeric: tabular-nums;
     }
+    .rp-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rp-label {
+      width: 120px;
+      border: 1px solid var(--border, #e6e9ef);
+      border-radius: 4px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      padding: 2px 4px;
+    }
+    .rp-focus {
+      color: inherit;
+    }
     .rp-link {
       border: none;
       background: none;
@@ -383,6 +510,85 @@ export class ReplayPanelComponent {
     const w = f ? quantityWord(f) : 'size';
     return w.charAt(0).toUpperCase() + w.slice(1);
   });
+
+  /** The chart's symbol (bookmarks are kept per symbol); empty: not known. */
+  readonly symbol = input<string>('');
+  /** The decisions and fills on the chart the jump buttons go to (the page's records). */
+  readonly jumpTargets = input<JumpTargets>(NO_TARGETS);
+  /** How the page prints an instant on the chart's clock (`precise`: to the millisecond); default UTC. */
+  readonly formatTime = input<((ms: number, precise: boolean) => string) | null>(null);
+
+  /** A bookmark before the loaded history: the page loads history back to it, then starts replay there. */
+  readonly loadBackTo = output<number>();
+
+  private readonly bookmarkStore = new ReplayBookmarks();
+  private readonly bookmarkVersion = signal(0);
+  readonly bookmarkLabel = signal('');
+  readonly bookmarks = computed<ReplayBookmark[]>(() => {
+    this.bookmarkVersion();
+    const sym = this.symbol();
+    return sym ? this.bookmarkStore.list(sym) : [];
+  });
+  /** The bookmark most recently added or visited (the one "Delete bookmark" removes). */
+  readonly lastBookmark = signal<ReplayBookmark | null>(null);
+  /** Words from the panel's own navigation (bookmarks). */
+  readonly navNote = signal<string | null>(null);
+
+  jump(kind: JumpKind, dir: 1 | -1): void {
+    this.navNote.set(null);
+    this.replay().jump(kind, dir, this.jumpTargets());
+  }
+
+  addBookmark(): void {
+    const r = this.replay();
+    const tick = r.tickHead();
+    const at = tick ?? r.closedHead()?.time ?? null;
+    if (at === null) {
+      this.navNote.set('Nothing to bookmark yet: start replay first.');
+      return;
+    }
+    const b = this.bookmarkStore.add(
+      this.symbol(),
+      at,
+      tick !== null ? 'tick' : 'bar',
+      this.bookmarkLabel(),
+    );
+    this.bookmarkVersion.update((v) => v + 1);
+    this.bookmarkLabel.set('');
+    this.lastBookmark.set(b);
+    this.navNote.set(b ? null : 'This bookmark could not be kept.');
+  }
+
+  goToBookmark(id: string): void {
+    const b = this.bookmarks().find((x) => x.id === id);
+    if (!b) return;
+    this.lastBookmark.set(b);
+    const moved = this.replay().jumpToTime(b.timeMs);
+    if (moved === 'before-history') {
+      this.navNote.set('That bookmark is before the loaded history: loading it…');
+      this.loadBackTo.emit(b.timeMs);
+    } else {
+      this.navNote.set(moved === 'none' ? 'Start replay first.' : null);
+    }
+  }
+
+  /** A bookmark chosen in the list: go there, and put the list back on its title. */
+  pickBookmark(select: HTMLSelectElement): void {
+    const id = select.value;
+    select.value = '';
+    if (id) this.goToBookmark(id);
+  }
+
+  removeBookmark(id: string): void {
+    this.bookmarkStore.remove(this.symbol(), id);
+    this.bookmarkVersion.update((v) => v + 1);
+    this.lastBookmark.set(null);
+  }
+
+  bookmarkText(b: ReplayBookmark): string {
+    const when = (this.formatTime() ?? utcStamp)(b.timeMs, b.basis === 'tick');
+    return b.label ? `${b.label} · ${when}` : when;
+  }
 
   /** Choose the start with a click on the chart. */
   readonly pickStart = output<void>();
