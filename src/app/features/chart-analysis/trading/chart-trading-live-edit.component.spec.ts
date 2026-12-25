@@ -201,11 +201,18 @@ function setup(flag: boolean) {
     http
       .match((r) => r.method === 'GET' && r.url.startsWith(`${BASE}/order/oco`))
       .forEach((r) => r.flush(ok([])));
+  const click = (line: Partial<TradeLine>) => {
+    (fixture.componentInstance as unknown as { onLineClicked(l: TradeLine): void }).onLineClicked(
+      line as TradeLine,
+    );
+    fixture.detectChanges();
+  };
   return {
     fixture,
     http,
     el,
     drag,
+    click,
     byId,
     applyButton,
     notify,
