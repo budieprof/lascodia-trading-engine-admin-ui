@@ -348,7 +348,15 @@ export function orderLevelRisk(
 // ── Acknowledgement ──────────────────────────────────────────────────────────
 
 /** Where a sent change stands, as the chart shows it until the operator dismisses it. */
-export type EditState = 'sending' | 'waiting' | 'confirmed' | 'refused' | 'unknown' | 'timedOut';
+export type EditState =
+  | 'sending'
+  | 'waiting'
+  | 'reconciling'
+  | 'confirmed'
+  | 'partial'
+  | 'refused'
+  | 'unknown'
+  | 'timedOut';
 
 export interface EditRecord {
   correlationId: string;
@@ -369,8 +377,12 @@ export function editStateText(state: EditState): string {
       return 'Sending to the engine…';
     case 'waiting':
       return 'Accepted by the engine · waiting for the EA';
+    case 'reconciling':
+      return 'Confirmed by the EA · checking the position with the engine…';
     case 'confirmed':
       return 'Confirmed by the EA';
+    case 'partial':
+      return 'Partly done · the rest stays open; the chart shows what the broker holds';
     case 'refused':
       return 'Refused · the chart shows what the broker holds';
     case 'unknown':
@@ -383,4 +395,38 @@ export function editStateText(state: EditState): string {
 /** The records still shown at `now`: a confirmed one fades after a while, the others stay. */
 export function visibleRecords(records: readonly EditRecord[], now: number): EditRecord[] {
   return records.filter((r) => r.state !== 'confirmed' || now - r.at < CONFIRMED_VISIBLE_MS);
+}
+
+// ── C21: partial exits ───────────────────────────────────────────────────────
+
+/**
+ * What the chart cannot do for C21 because no engine route exists, said where the operator would look for it. The
+ * position has one take-profit (`position/{id}/modify-sl-tp` takes a single `takeProfit`).
+ */
+export const MULTIPLE_TARGETS_UNAVAILABLE =
+  'More than one take-profit per position is not available: the engine has no route for target levels (modify-sl-tp takes one take-profit).';
+
+/** How a confirmed close compares with what the engine now holds. */
+export type CloseReconciliation =
+  | { kind: 'closed'; remaining: number }
+  | { kind: 'partial'; closed: number; remaining: number }
+  | { kind: 'unchanged'; remaining: number };
+
+/**
+ * Reconciles a close the EA confirmed with the position re-read from the engine: the expected remainder (the whole
+ * close, or `before − lots`), part of it (the broker closed less), or nothing. `after` null = the position is no longer
+ * open (fully closed). `step` is the quantity tolerance (half a lot step).
+ */
+export function reconcileClose(
+  before: number,
+  lots: number,
+  after: number | null,
+  step: number,
+): CloseReconciliation {
+  const tol = Math.max(step / 2, 1e-9);
+  const remaining = after ?? 0;
+  const expected = Math.max(0, before - lots);
+  if (remaining <= expected + tol) return { kind: 'closed', remaining };
+  if (remaining < before - tol) return { kind: 'partial', closed: before - remaining, remaining };
+  return { kind: 'unchanged', remaining };
 }

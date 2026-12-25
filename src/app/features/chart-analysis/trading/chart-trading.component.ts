@@ -73,6 +73,8 @@ import {
   orderLevelRisk,
   positionKey,
   positionRisk,
+  reconcileClose,
+  MULTIPLE_TARGETS_UNAVAILABLE,
   scopeKey,
   snapToTick,
   staleReason,
@@ -319,6 +321,43 @@ type ChartAction =
                   data-testid="close-lots"
                 />
               </label>
+              @if (liveClose(); as lc) {
+                <dl class="facts le-close" data-testid="live-close">
+                  <div>
+                    <dt>Remains open</dt>
+                    <dd data-testid="live-close-remaining">
+                      {{ lc.full ? 'nothing (full close)' : qtyText(lc.remaining) }}
+                    </dd>
+                  </div>
+                  @if (!lc.full) {
+                    <div>
+                      <dt>Protection of the rest</dt>
+                      <dd data-testid="live-close-protection">
+                        Stop
+                        {{ lc.stopLoss === null ? 'none' : (lc.stopLoss | number: digits()) }} ·
+                        target
+                        {{ lc.takeProfit === null ? 'none' : (lc.takeProfit | number: digits()) }}
+                        @if (lc.stopLoss === null) {
+                          <strong class="neg"> · no stop protects the remaining quantity</strong>
+                        }
+                      </dd>
+                    </div>
+                  }
+                  <div>
+                    <dt>Linked orders</dt>
+                    <dd data-testid="live-close-linked">
+                      {{ lc.workingOrders }} working on this account and symbol
+                      @if (lc.ocoLinked > 0) {
+                        ({{ lc.ocoLinked }} in an OCO pair)
+                      }
+                      · not changed by this close
+                    </dd>
+                  </div>
+                </dl>
+                <p class="muted" data-testid="live-close-targets">
+                  {{ multipleTargetsUnavailable }}
+                </p>
+              }
             }
             @case ('ocoCancel') {
               <ul class="ta-legs">
@@ -1258,6 +1297,47 @@ export class ChartTradingComponent {
     return typeof spec === 'string' ? 'any' : spec.tickSize;
   });
   private recheckTimer: ReturnType<typeof setTimeout> | null = null;
+  /** C21: what a sent close expects the engine to hold afterwards, by correlation id. */
+  private readonly closeExpectations = new Map<
+    string,
+    { positionId: number; before: number; lots: number }
+  >();
+  readonly multipleTargetsUnavailable = MULTIPLE_TARGETS_UNAVAILABLE;
+
+  /**
+   * C21 (switch on): a (partial) close in the dialog — what remains, whether the stop and target still protect it, and
+   * the orders linked to the position's account and symbol. Null with the switch off.
+   */
+  readonly liveClose = computed(() => {
+    if (!this.liveEditing()) return null;
+    const a = this.action();
+    if (a?.type !== 'close') return null;
+    const p = this.positions().find((x) => x.id === a.positionId);
+    if (!p) return null;
+    const decimals = this.facts()?.quantityDecimals ?? 2;
+    const remaining = Math.max(0, Number((p.openLots - a.lots).toFixed(decimals)));
+    const working = this.orders().filter(
+      (o) =>
+        o.tradingAccountId === p.tradingAccountId &&
+        (o.symbol ?? '').toUpperCase() === (p.symbol ?? '').toUpperCase() &&
+        ['Pending', 'Submitted', 'PartialFill'].includes(String(o.status)),
+    );
+    const ocoIds = new Set(
+      this.ocoGroups().flatMap((g) => g.legs.map((l) => l.orderId).filter((id) => id != null)),
+    );
+    return {
+      positionId: p.id,
+      open: p.openLots,
+      lots: a.lots,
+      remaining,
+      full: remaining === 0,
+      stopLoss: p.stopLoss || null,
+      takeProfit: p.takeProfit || null,
+      workingOrders: working.length,
+      ocoLinked: working.filter((o) => ocoIds.has(o.id)).length,
+      busy: this.pending().some((x) => x.refId === p.id && x.kind === 'close'),
+    };
+  });
 
   /** The edit the dialog is about, checked: old and new values, problems, risk, staleness. Null with the switch off. */
   readonly liveEdit = computed(() => {
@@ -1425,6 +1505,8 @@ export class ChartTradingComponent {
     // P1-E: with the switch on an edit also needs the chart's checks to pass and a check that still holds.
     const le = this.liveEdit();
     if (le && (le.problems.length > 0 || le.stale !== null || !le.checked)) return false;
+    // C21: never a second close of a position while one is still on its way.
+    if (this.liveClose()?.busy) return false;
     if (a.type === 'move') return !!this.changePreview()?.canApply;
     if (a.type === 'close') {
       // Only a preview of THIS quantity counts: an edit (valid or not) voids the previous answer.
@@ -2072,12 +2154,22 @@ export class ChartTradingComponent {
       label: string;
     },
   ): void {
-    const live = this.liveEditing() && this.liveEdit();
+    const edit = this.liveEditing() ? this.liveEdit() : null;
+    const close = this.liveEditing() ? this.liveClose() : null;
+    const live = edit || (close && change.kind === 'close') ? true : false;
+    if (close && change.kind === 'close')
+      this.closeExpectations.set(change.correlationId, {
+        positionId: close.positionId,
+        before: close.open,
+        lots: close.lots,
+      });
     if (live)
       this.editRecords.update((list) => [
         {
           correlationId: change.correlationId,
-          text: `${live.label} ${live.from.toFixed(this.precision())} → ${change.price.toFixed(this.precision())}`,
+          text: edit
+            ? `${edit.label} ${edit.from.toFixed(this.precision())} → ${change.price.toFixed(this.precision())}`
+            : `Close ${this.qtyText(close!.lots)} of ${this.qtyText(close!.open)}`,
           state: 'sending',
           detail: null,
           at: Date.now(),
@@ -2174,6 +2266,13 @@ export class ChartTradingComponent {
 
   private settle(p: PendingChange, applied: boolean, result: string | null): void {
     this.pending.update((list) => list.filter((x) => x.correlationId !== p.correlationId));
+    const expectation = this.closeExpectations.get(p.correlationId);
+    this.closeExpectations.delete(p.correlationId);
+    if (applied && expectation && this.liveEditing()) {
+      // C21: the EA's "done" is not declared until the engine's position agrees with it.
+      this.reconcileClose(p, expectation);
+      return;
+    }
     this.recordEdit(p.correlationId, applied ? 'confirmed' : 'refused', applied ? null : result);
     if (applied)
       this.notify.success(
@@ -2184,6 +2283,61 @@ export class ChartTradingComponent {
         `The broker refused it${result ? `: ${result}` : ''}. The chart shows what the broker still holds.`,
       );
     this.changed.emit();
+  }
+
+  /** C21: re-reads the position after a confirmed close and says how much of it the broker really closed. */
+  private reconcileClose(
+    p: PendingChange,
+    e: { positionId: number; before: number; lots: number },
+  ): void {
+    this.recordEdit(p.correlationId, 'reconciling');
+    const step = this.facts()?.quantityStep ?? 0.01;
+    const finish = (after: number | null) => {
+      const r = reconcileClose(e.before, e.lots, after, step);
+      if (r.kind === 'closed') {
+        this.recordEdit(p.correlationId, 'confirmed', `${this.qtyText(r.remaining)} remain open`);
+        this.notify.success(`${p.label}: confirmed by the EA and the engine.`);
+      } else if (r.kind === 'partial') {
+        this.recordEdit(
+          p.correlationId,
+          'partial',
+          `Closed ${this.qtyText(r.closed)} of ${this.qtyText(e.lots)} asked; ${this.qtyText(r.remaining)} remain open.`,
+        );
+        this.notify.warning(
+          `Only part of the close went through: ${this.qtyText(r.remaining)} remain open.`,
+        );
+      } else {
+        this.recordEdit(
+          p.correlationId,
+          'unknown',
+          `The EA reported it done, but the engine still holds ${this.qtyText(r.remaining)}. Check the position before closing again.`,
+        );
+      }
+      this.changed.emit();
+    };
+    this.trading
+      .position(e.positionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          if (!res?.status || !res.data) {
+            // -14: the position is no longer there (closed in full).
+            if (res?.responseCode === '-14') finish(null);
+            else finish(e.before);
+            return;
+          }
+          const open = String(res.data.status) === 'Open' ? res.data.openLots : null;
+          finish(open);
+        },
+        error: () => {
+          this.recordEdit(
+            p.correlationId,
+            'unknown',
+            'The EA reported it done, but the engine could not be asked. Check the position before closing again.',
+          );
+          this.changed.emit();
+        },
+      });
   }
 
   onSubmitted(result: ManualTradeResult): void {

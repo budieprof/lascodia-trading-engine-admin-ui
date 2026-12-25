@@ -202,6 +202,13 @@ export class ManualTradingService {
     );
   }
 
+  /** `GET position/{id}` — the position as the engine holds it now (C21 reconciles a confirmed close against it). */
+  position(
+    positionId: number,
+  ): Observable<ResponseData<{ id: number; openLots: number; status: string }>> {
+    return this.api.get(`/position/${positionId}`, { silent: true });
+  }
+
   /** `GET position/command-status?correlationId=` — has the EA acknowledged it, and did it apply it. */
   commandStatus(correlationId: string): Observable<ResponseData<EaCommandStatus>> {
     return this.api.get(

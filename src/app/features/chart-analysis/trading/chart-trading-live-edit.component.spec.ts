@@ -253,6 +253,14 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.notify.warning).toHaveBeenCalledWith(expect.stringContaining('below'));
       t.http.expectNone(`${BASE}/position/501/change-preview`);
       expect(t.byId('live-edit-records')).toBeNull();
+      t.fixture.componentInstance.closeAction();
+
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close')).toBeNull();
     });
   });
 
@@ -431,6 +439,62 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.http.expectNone(`${BASE}/position/501/change-preview`);
       expect(t.byId('live-edit-problems')!.textContent).toContain('below the bid');
       expect(t.applyButton().disabled).toBe(true);
+    });
+
+    const closeFlow = (afterLots: number | null) => {
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-remaining')!.textContent).toContain('full close');
+      const lots = t.byId<HTMLInputElement>('close-lots')!;
+      lots.value = '0.2';
+      lots.dispatchEvent(new Event('change'));
+      t.fixture.detectChanges();
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.2, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-remaining')!.textContent).toContain('0.3');
+      expect(t.byId('live-close-protection')!.textContent).toContain('1.09700');
+      expect(t.byId('live-close-linked')!.textContent).toContain('1 working');
+      expect(t.byId('live-close-targets')!.textContent).toContain('More than one take-profit');
+      t.applyButton().click();
+      const close = t.http.expectOne(`${BASE}/position/501/close`);
+      expect(close.request.body).toMatchObject({ closeLots: 0.2, brokerRouteOnly: true });
+      const cid = (close.request.body as { correlationId: string }).correlationId;
+      close.flush(ok('Queued'));
+      t.fixture.detectChanges();
+      vi.advanceTimersByTime(1600);
+      t.http
+        .expectOne(`${BASE}/position/command-status?correlationId=${cid}`)
+        .flush(ok({ acknowledged: true, succeeded: true, result: null }));
+      t.fixture.detectChanges();
+      // Not declared done until the engine's position agrees.
+      expect(t.byId('live-edit-records')!.textContent).toContain('checking the position');
+      t.http
+        .expectOne(`${BASE}/position/501`)
+        .flush(
+          afterLots === null
+            ? { status: false, responseCode: '-14', message: 'Not found', data: null }
+            : ok({ id: 501, openLots: afterLots, status: 'Open' }),
+        );
+      t.fixture.detectChanges();
+      return t.byId('live-edit-records')!.textContent!;
+    };
+
+    it('shows what a partial close leaves and reconciles it with the engine before declaring it done', () => {
+      const text = closeFlow(0.3);
+      expect(text).toContain('Close 0.2');
+      expect(text).toContain('Confirmed by the EA');
+      expect(text).toContain('remain open');
+    });
+
+    it('says when the broker closed only part of it', () => {
+      const text = closeFlow(0.4);
+      expect(text).toContain('Partly done');
+      expect(text).toContain('remain open');
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {

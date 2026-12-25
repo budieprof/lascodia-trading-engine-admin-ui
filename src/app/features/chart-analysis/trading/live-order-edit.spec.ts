@@ -9,6 +9,7 @@ import {
   onTick,
   orderLevelRisk,
   positionRisk,
+  reconcileClose,
   snapToTick,
   staleReason,
   visibleRecords,
@@ -250,5 +251,16 @@ describe('live order editing: acknowledgement (P1-E)', () => {
     const list = [rec('confirmed', 0), rec('refused', 0)];
     expect(visibleRecords(list, CONFIRMED_VISIBLE_MS - 1)).toHaveLength(2);
     expect(visibleRecords(list, CONFIRMED_VISIBLE_MS).map((r) => r.state)).toEqual(['refused']);
+  });
+});
+
+describe('live order editing: partial exits (P1-E / C21)', () => {
+  it('reconciles a confirmed close with the position the engine holds', () => {
+    expect(reconcileClose(0.5, 0.2, 0.3, 0.01)).toEqual({ kind: 'closed', remaining: 0.3 });
+    expect(reconcileClose(0.5, 0.5, null, 0.01)).toEqual({ kind: 'closed', remaining: 0 });
+    const partial = reconcileClose(0.5, 0.2, 0.4, 0.01);
+    expect(partial.kind).toBe('partial');
+    expect(partial.kind === 'partial' && partial.closed).toBeCloseTo(0.1, 9);
+    expect(reconcileClose(0.5, 0.2, 0.5, 0.01)).toEqual({ kind: 'unchanged', remaining: 0.5 });
   });
 });
