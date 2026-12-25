@@ -287,8 +287,10 @@ export function persistBundle(b: ModeBundle): PersistedModeBundle {
  * by hand or by a newer build can never hide exposure here.
  */
 export function restoreBundle(raw: unknown): ModeBundle {
-  const r = raw && typeof raw === 'object' ? (raw as Partial<PersistedModeBundle>) : {};
-  const d = r.display && typeof r.display === 'object' ? r.display : {};
+  const r: Partial<PersistedModeBundle> =
+    raw && typeof raw === 'object' ? (raw as Partial<PersistedModeBundle>) : {};
+  const d: PersistedModeBundle['display'] =
+    r.display && typeof r.display === 'object' ? r.display : {};
   const density = {} as Record<MarkSource, DensityChoice>;
   for (const s of MARK_SOURCES) {
     const v = d.density?.[s];
