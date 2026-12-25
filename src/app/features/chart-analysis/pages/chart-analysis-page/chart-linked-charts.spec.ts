@@ -6,7 +6,8 @@ import type { Bar } from '../../datafeed/candle-feed.service';
 import { SplitPanelsController, type ComparePanel } from '../../compare/split-panels.controller';
 import { noDataMessage } from '../../datafeed/data-availability';
 import type { ChartSync } from '../../workspace/workspace-state';
-import { ChartLinkedCharts } from './chart-linked-charts';
+import { ChartLinkedCharts, type ChartLinkedChartsDeps } from './chart-linked-charts';
+import { DEFAULT_STYLE, type Drawing } from '../../drawings/model';
 
 // b10-ui: the split view's linked charts and the other charts' studies / scripts (CC-I5), moved out of the page into
 // ChartLinkedCharts with these cases (they were in chart-analysis-page.split.spec, driving page privates). Built as the
@@ -28,7 +29,10 @@ const hours = (from: number, n: number) =>
 type Host = { syncCrosshair: ReturnType<typeof vi.fn>; syncRange: ReturnType<typeof vi.fn> };
 const fakeHost = (): Host => ({ syncCrosshair: vi.fn(), syncRange: vi.fn() });
 
-function setup(sync: Partial<Required<ChartSync>> = {}) {
+function setup(
+  sync: Partial<Required<ChartSync>> = {},
+  extra: Partial<ChartLinkedChartsDeps> = {},
+) {
   const symbol = signal('EURUSD');
   const resolution = signal('60');
   const mainLink = signal(0);
@@ -97,6 +101,7 @@ function setup(sync: Partial<Required<ChartSync>> = {}) {
     scriptRuns: () => [],
     chartScripts: { runOnChart } as never,
     destroyRef: { destroyed: false, onDestroy: () => () => undefined } as never,
+    ...extra,
   });
   return {
     linked,
@@ -221,5 +226,135 @@ describe('chart page — linked charts (CC-I5)', () => {
     linked.setSync('symbol', true);
     expect(chartSync().symbol).toBe(true);
     expect(linked.syncKeys.map((k) => k.key)).toEqual(['symbol', 'interval', 'crosshair', 'time']);
+  });
+});
+
+describe('chart page — C14 linked-chart refinements', () => {
+  const panel = (id: string, link: number, symbol = 'EURUSD') =>
+    ({
+      id,
+      symbol,
+      resolution: '60',
+      bars: hours(2, 3), // 11:00, 12:00, 13:00 on 2026-10-07
+      indicators: [],
+      link,
+      scripts: [],
+    }) as ComparePanel;
+  const at = (hhmm: string) => Date.parse(`2026-10-07T${hhmm}:00Z`);
+
+  function c14(
+    extra: Partial<ChartLinkedChartsDeps> = {},
+    sync: Partial<Required<ChartSync>> = {},
+  ) {
+    const s = setup(sync, extra);
+    s.mainLink.set(1);
+    s.split.panels.set([panel('a', 1), panel('b', 2, 'USDJPY')]);
+    return s;
+  }
+
+  it('the active pane is the main chart until one is selected, and falls back when its chart closes', () => {
+    const { linked, split } = c14();
+    expect(linked.activePane()).toBe('main');
+    expect(linked.activePaneChosen()).toBe(false);
+    linked.activate('a');
+    expect(linked.activePane()).toBe('a');
+    expect(linked.activePaneChosen()).toBe(true);
+    linked.activate('nope');
+    expect(linked.activePane()).toBe('a');
+    split.panels.set([panel('b', 2)]);
+    expect(linked.activePane()).toBe('main');
+    expect(linked.activePaneChosen()).toBe(false);
+  });
+
+  it('steps the active pane through the charts', () => {
+    const { linked } = c14();
+    linked.stepActive(1);
+    expect(linked.activePane()).toBe('a');
+    linked.stepActive(-1);
+    linked.stepActive(-1);
+    expect(linked.activePane()).toBe('b');
+  });
+
+  it('the chrome names each pane’s group, members and what it shares', () => {
+    const { linked } = c14({ drawingSync: () => true });
+    linked.activate('a');
+    expect(linked.chromeOf('main')).toMatchObject({
+      label: 'Chart 1',
+      active: false,
+      linkLabel: 'Link 1',
+      linkedWith: ['Chart 2'],
+      shares: 'crosshair, time range, drawings',
+    });
+    expect(linked.chromeOf('a')?.active).toBe(true);
+    expect(linked.chromeOf('b')?.shares).toBe('nothing yet: no other chart is in this group');
+    expect(linked.chromeOf('gone')).toBeNull();
+  });
+
+  it('a linked chart without a bar at the crosshair gets the gap in words; a bar there clears it', () => {
+    const { linked, hosts } = c14();
+    linked.onChartCrosshair('main', at('15:00'));
+    expect(hosts[0].syncCrosshair).toHaveBeenCalledWith(at('15:00'));
+    expect(linked.crosshairGaps().get('a')).toBe(
+      'EURUSD: no bar at 2026-10-07 15:00 UTC. Its latest bar opened at 2026-10-07 13:00 UTC.',
+    );
+    expect(linked.crosshairGaps().has('b')).toBe(false); // another group
+    const before = linked.crosshairGaps();
+    linked.onChartCrosshair('main', at('15:00'));
+    expect(linked.crosshairGaps()).toBe(before); // same words: no new map
+    linked.onChartCrosshair('main', at('12:30'));
+    expect(linked.crosshairGaps().size).toBe(0);
+    linked.onChartCrosshair('main', at('15:00'));
+    linked.onChartCrosshair('main', null);
+    expect(linked.crosshairGaps().size).toBe(0);
+  });
+
+  it('the main chart’s gap is known only when its bars are given, in the chart’s time format', () => {
+    const none = c14();
+    none.linked.onChartCrosshair('a', at('15:00'));
+    expect(none.linked.crosshairGaps().has('main')).toBe(false);
+    const withBars = c14({ mainBars: () => hours(2, 3), formatTime: () => 'then' });
+    withBars.linked.onChartCrosshair('a', at('15:00'));
+    expect(withBars.linked.crosshairGaps().get('main')).toBe(
+      'EURUSD: no bar at then. Its latest bar opened at then.',
+    );
+  });
+
+  it('with crosshair sync off there are no gaps', () => {
+    const { linked, chartSync } = c14();
+    linked.onChartCrosshair('main', at('15:00'));
+    chartSync.update((s) => ({ ...s, crosshair: false }));
+    linked.onChartCrosshair('main', at('15:00'));
+    expect(linked.crosshairGaps().size).toBe(0);
+  });
+
+  it('keeps independent price scales: time sync passes only times, and no sync switch names a scale', () => {
+    const { linked, hosts } = c14();
+    linked.onChartRange('main', { fromMs: 1, toMs: 2 });
+    expect(hosts[0].syncRange).toHaveBeenCalledWith(1, 2);
+    expect(linked.syncKeys.some((k) => /scale|price/i.test(`${k.key} ${k.label}`))).toBe(false);
+    expect(linked.chromeOf('a')?.description).toContain('Own price scale.');
+  });
+
+  it('a linked panel shows the main chart’s compatible drawings only with drawing sync on', () => {
+    const d: Drawing = {
+      id: 'd1',
+      kind: 'horizontal-line',
+      symbol: 'EURUSD',
+      resolution: '240',
+      points: [{ time: at('11:00'), price: 1.1 }],
+      style: { ...DEFAULT_STYLE },
+      locked: false,
+      createdAt: 0,
+    };
+    let sync = false;
+    const { linked } = c14({ drawingSync: () => sync });
+    expect(linked.linkedDrawingsFor('a', [d])).toMatchObject({
+      shown: [],
+      summary: 'Drawing sync is off for this link group.',
+    });
+    sync = true;
+    expect(linked.linkedDrawingsFor('a', [d]).shown).toEqual([d]);
+    expect(linked.linkedDrawingsFor('b', [d])).toEqual({ shown: [], skipped: [], summary: null });
+    expect(linked.linkedDrawingsFor('gone', [d]).shown).toEqual([]);
   });
 });
