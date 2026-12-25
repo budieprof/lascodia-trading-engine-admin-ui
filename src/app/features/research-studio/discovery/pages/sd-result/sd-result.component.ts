@@ -41,6 +41,7 @@ import {
   attemptState,
   confirmationNeedsCapture,
   confirmationState,
+  insufficientEvidenceOf,
   outcomeState,
   spacedAction,
   utcDay,
@@ -93,7 +94,28 @@ import type {
           <rk-chip kind="fact" size="sm" [label]="'Stage ' + r.stage + ' · ' + r.status" />
           <rk-chip kind="fact" [mono]="true" size="sm" [label]="r.recommendedAction" />
         </div>
-        @if (r.outcomeReason) {
+        @if (evidenceOf(r.outcome, r.outcomeReason); as ev) {
+          <div data-testid="sd-result-insufficient">
+            <p class="m0">
+              <strong>Insufficient evidence — never a pass.</strong> Nothing was admitted; the
+              engine named what it would need to judge.
+            </p>
+            @if (ev.missing.length) {
+              <ul class="list" data-testid="sd-result-missing">
+                @for (m of ev.missing; track $index) {
+                  <li>{{ m }}</li>
+                }
+              </ul>
+            } @else if (r.outcomeReason) {
+              <p class="side">Reason: {{ r.outcomeReason }}</p>
+            }
+            @if (ev.searchEnd) {
+              <p class="side" data-testid="sd-result-search-end">
+                The search's own end, replaced by this ending: {{ ev.searchEnd }}
+              </p>
+            }
+          </div>
+        } @else if (r.outcomeReason) {
           <p class="side">Reason: {{ r.outcomeReason }}</p>
         }
         @if (r.handedOffStrategyId) {
@@ -660,6 +682,10 @@ export class SdResultTabComponent implements OnInit {
 
   action(a: string): string {
     return spacedAction(a);
+  }
+  /** sd-evidence/1: the missing evidence the engine named (null for any other outcome). */
+  evidenceOf(outcome: string, reason: string | null) {
+    return insufficientEvidenceOf(outcome, reason);
   }
   outcome(o: string) {
     return outcomeState(o);

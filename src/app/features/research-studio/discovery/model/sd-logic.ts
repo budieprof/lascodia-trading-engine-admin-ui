@@ -240,6 +240,7 @@ const OUTCOME_WORDS: Record<string, string> = {
   StoppedBudget: 'Stopped: budget reached',
   DeniedRevisit: 'Stopped: revisit denied',
   Interrupted: 'Interrupted',
+  InsufficientEvidence: 'Insufficient evidence',
 };
 
 export function outcomeState(outcome: string): RkState {
@@ -259,6 +260,13 @@ export function outcomeState(outcome: string): RkState {
       return { tone: 'warn', label };
     case 'Interrupted':
       return { tone: 'bad', label, hint: 'A technical outage, not a scientific result.' };
+    case 'InsufficientEvidence':
+      // sd-evidence/1: never a pass and never a failure of the search — the evidence was too thin to judge.
+      return {
+        tone: 'neutral',
+        label,
+        hint: 'The evidence was too thin to judge; the missing evidence is named. Nothing was admitted — never a pass.',
+      };
     case 'None':
       return { tone: 'neutral', label };
     default:
@@ -370,6 +378,7 @@ const ACTION_WORDS: Record<string, string> = {
   Resume: 'Resume or fork',
   Cancelled: 'Cancelled: no result',
   InProgress: 'In progress',
+  Defer: 'Defer: the evidence was too thin to judge',
 };
 
 /** The report's recommended action code as a headline (an unknown code is spaced, never dropped). */
@@ -506,6 +515,47 @@ export function stopReason(c: CampaignView): { title: string; reason: string } |
       reason: c.outcomeReason ?? 'The engine sent no reason.',
     };
   return null;
+}
+
+/** sd-evidence/1: what the engine named as missing, and the search's own end it replaced. */
+export interface InsufficientEvidenceView {
+  /** Each piece of missing evidence the engine named (at most 6), in its words. */
+  missing: string[];
+  /** The end the search reached on its own before sd-evidence/1 replaced it ("ReturnedNoSurvivor: …"), when stated. */
+  searchEnd: string | null;
+}
+
+/**
+ * The missing evidence of an InsufficientEvidence campaign, read from the engine's record (`outcomeReason`, written by
+ * `DiscoveryEvidenceEnding.Rewrite`: "the evidence is too thin to judge (sd-evidence/1): missing evidence: A; B || the search's
+ * own end: X: …"). Null for any other outcome. An unparsable reason gives no list (the page then shows the reason verbatim) —
+ * never a guessed item.
+ */
+export function insufficientEvidenceOf(
+  outcome: string | null | undefined,
+  reason: string | null | undefined,
+): InsufficientEvidenceView | null {
+  if (outcome !== 'InsufficientEvidence') return null;
+  const text = reason ?? '';
+  const at = text.indexOf('missing evidence:');
+  if (at < 0) return { missing: [], searchEnd: null };
+  const rest = text.slice(at + 'missing evidence:'.length);
+  const split = rest.indexOf('||');
+  const named = (split < 0 ? rest : rest.slice(0, split)).trim();
+  const end =
+    split < 0
+      ? null
+      : rest
+          .slice(split + 2)
+          .trim()
+          .replace(/^the search's own end:\s*/, '');
+  return {
+    missing: named
+      .split(/;\s+/)
+      .map((x) => x.trim())
+      .filter((x) => x.length > 0),
+    searchEnd: end ? end : null,
+  };
 }
 
 // ═══════════════════════════════ commission preflight ═══════════════════════════════

@@ -4,6 +4,7 @@ import type { FreshnessReport } from '@features/research-studio/intelligence/typ
 
 import { sdViewsOf } from '../services/sd-activity.service';
 import {
+  SD_INSUFFICIENT_REASON,
   sdAllowance,
   sdCampaign,
   sdCatalogue,
@@ -15,8 +16,10 @@ import {
   sdSettingsOff,
   sdSettingsOn,
 } from '../testing/sd-fixtures';
-import type { CampaignForecast } from '../types/sd.types';
+import { CAMPAIGN_OUTCOMES, REPORT_ACTIONS, type CampaignForecast } from '../types/sd.types';
 import {
+  insufficientEvidenceOf,
+  spacedAction,
   SWITCHES,
   allowanceView,
   attemptState,
@@ -397,5 +400,36 @@ describe('families and realtime', () => {
     expect(sdViewsOf('sd.settings.changed')).toContain('settings');
     expect(sdViewsOf('sd.handoff.created')).toContain('result');
     expect(sdViewsOf('sd.new.thing').length).toBe(7);
+  });
+});
+
+describe('sd-evidence/1 — InsufficientEvidence (engine K8)', () => {
+  it('a neutral "Insufficient evidence", never success-toned; the Defer action has its headline', () => {
+    const st = outcomeState('InsufficientEvidence');
+    expect(st.label).toBe('Insufficient evidence');
+    expect(st.tone).toBe('neutral');
+    expect(st.hint).toContain('never a pass');
+    expect(CAMPAIGN_OUTCOMES).toContain('InsufficientEvidence');
+    expect(REPORT_ACTIONS).toContain('Defer');
+    expect(spacedAction('Defer')).toBe('Defer: the evidence was too thin to judge');
+  });
+
+  it("reads the missing evidence and the search's own end from the engine record", () => {
+    expect(insufficientEvidenceOf('InsufficientEvidence', SD_INSUFFICIENT_REASON)).toEqual({
+      missing: [
+        'PI-2 comparison #12 alternative 2: 4 independent episode(s) against Keep (at least 10 needed for a verdict) — next observation: 6 more episodes',
+        'attempt 31: the account path cannot be reconstructed',
+      ],
+      searchEnd: 'ReturnedNoSurvivor: no candidate survived the registered rule',
+    });
+    expect(insufficientEvidenceOf('InsufficientEvidence', 'no recognisable form')).toEqual({
+      missing: [],
+      searchEnd: null,
+    });
+    expect(insufficientEvidenceOf('InsufficientEvidence', null)).toEqual({
+      missing: [],
+      searchEnd: null,
+    });
+    expect(insufficientEvidenceOf('ReturnedNoSurvivor', SD_INSUFFICIENT_REASON)).toBeNull();
   });
 });

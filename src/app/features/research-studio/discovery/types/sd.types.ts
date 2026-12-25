@@ -56,6 +56,8 @@ export const CAMPAIGN_OUTCOMES = [
   'StoppedBudget',
   'DeniedRevisit',
   'Interrupted',
+  /** sd-evidence/1 (engine K8): no finalist, the evidence too thin to judge, the missing evidence named. Never a pass. */
+  'InsufficientEvidence',
 ] as const;
 export type DiscoveryCampaignOutcome = (typeof CAMPAIGN_OUTCOMES)[number];
 
@@ -1003,6 +1005,8 @@ export const REPORT_ACTIONS = [
   'Resume',
   'Cancelled',
   'InProgress',
+  /** sd-evidence/1: the evidence was too thin to judge; nothing was admitted. */
+  'Defer',
 ] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
