@@ -2,6 +2,10 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-25 18:15 · formatting (binding)
+
+Console main now has a formatting baseline (f6a18a6c; Prettier `htmlWhitespaceSensitivity: "strict"`, two passes, scope `src/**/*.{ts,html,scss,json}`). It is already merged into this branch (c5092653). From now on format only with `npm run format`, never raw `prettier`, and do not reformat files you did not change.
+
 ## 2026-12-25 · restructure: the heap moves to its own agent; you do P0 only (binding, supersedes the timebox note below)
 
 The owner wants every chart task running in parallel.
