@@ -613,6 +613,16 @@ P1 starts after the P0 gate. It extends P0's display state (a mode is a named bu
 
 **Total:** about 70 agent-days, about 6–7 weeks with four to five parallel agents. C20–C22 change how live orders are edited and are the only roadmap items that alter trading behaviour. They need the owner's approval before release, even under the standing approval to ship.
 
+**Parallel P1 tracks (plan revision 2, 2026-12-25).** The owner asked for the chart work to go faster. P1 items that touch no P0 file and need nothing from P0 state may start before the P0 gate. Each runs on its own branch and worktree, owns its files exclusively under the §6.1 rule, and merges into `feat/chart-readability` only after the operator's gate.
+
+| Track | Roadmap | Owns (exclusive) | Branch / worktree | Status |
+|---|---|---|---|---|
+| P1-WL | C12 watchlist row density and collapsible details sections | `features/chart-analysis/watchlist/**` | `feat/chart-p1-watchlist` / `ui-chart-p1-wl` | started 2026-12-25 (Claude agent) |
+| P1-OF | C27 order-flow interpretation: captions and states inside the order-flow layers only | `features/chart-analysis/orderflow/**` (not `dom/**`, not the overlays menu) | — | proposed; starts when P0 releases `chart-overlays-menu.*` or with captions-only scope |
+| P1-DR | C13 drawing search and recents, visible undo list | `drawings/ui/**`, `workspace/undo-history.ts` | — | proposed; waits for P0 to release `chart-undo-controller.ts` and the page |
+
+Anything that needs the page, the host, `chart-commands.ts`, the overlays menu, `display/**`, `scripts/**`, `replay/**` or `trading/**` stays with the P0 owner until the P0 gate. C20–C22 also need their own default-off flag and the owner's approval.
+
 ## 8. P2 outline: the laboratory entry point
 
 **Gate.** P2 starts only when every exit of AL-1 and AL-2 is Met in the engine's exit registry (plan `AL`), and when E7 and E8 have engine owners. A plan revision then expands this outline to P0 detail.
@@ -692,6 +702,7 @@ No decision is required; the plan runs on these until they are changed. The owne
 | Date | Decision | By |
 |---|---|---|
 | 2026-12-23 | Plan defaults D-CH1–D-CH20 adopted under the owner's delegation | Claude (delegated) |
+| 2026-12-25 | Revision 2: parallel P1 tracks with exclusive folders (§7); P1-WL (C12) started before the P0 gate because it touches no P0 file | Claude (operator, owner asked for speed) |
 | 2026-12-24 | Revision 1: engine answers to E1–E6 recorded (§5.2). The console adopts them behind fallbacks, and nothing that depends on them ships before the engine release is live | Claude (operator) |
 
 ## 11. Risks
