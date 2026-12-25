@@ -865,6 +865,68 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.http.expectNone(`${BASE}/position/501/close`);
     });
 
+    const failWith = (result: string) => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      const mod = t.http.expectOne(`${BASE}/position/501/modify-sl-tp`);
+      const cid = (mod.request.body as { correlationId: string }).correlationId;
+      mod.flush(ok('Queued'));
+      vi.advanceTimersByTime(1600);
+      t.http
+        .expectOne(`${BASE}/position/command-status?correlationId=${cid}`)
+        .flush(ok({ acknowledged: true, succeeded: false, result }));
+      t.fixture.detectChanges();
+      return t.byId('live-edit-records')!.textContent!;
+    };
+
+    for (const result of [
+      'SL/TP modify: no broker confirmation within 30000 ms',
+      'EA restarted before the broker confirmed the trade request - check positions/orders for the actual outcome',
+      'Execution failed',
+    ])
+      it(`Review 2 H2: "${result.slice(0, 40)}…" is an unknown outcome that holds the line until two re-reads`, () => {
+        const text = failWith(result);
+        expect(text).toContain('Outcome unknown');
+        expect(text).not.toContain('Refused');
+        // Still blocked and no longer polled.
+        expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
+        vi.advanceTimersByTime(3_000);
+        t.http.expectNone((r) => r.url.includes('/position/command-status'));
+        // The first new list may have been in flight: still blocked. The second releases it.
+        t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
+        t.fixture.detectChanges();
+        expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
+        t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
+        t.fixture.detectChanges();
+        expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(true);
+      });
+
+    it('Review 2 H2: a failed FULL close says the engine retries it automatically', () => {
+      openClose();
+      t.applyButton().click();
+      const close = t.http.expectOne(`${BASE}/position/501/close`);
+      const cid = (close.request.body as { correlationId: string }).correlationId;
+      close.flush(ok('Closed'));
+      vi.advanceTimersByTime(1600);
+      t.http.expectOne(`${BASE}/position/command-status?correlationId=${cid}`).flush(
+        ok({
+          acknowledged: true,
+          succeeded: false,
+          result: 'close: no broker confirmation within 30000 ms',
+        }),
+      );
+      t.fixture.detectChanges();
+      const text = t.byId('live-edit-records')!.textContent!;
+      expect(text).toContain('Outcome unknown');
+      expect(text).toContain('the engine retries the close automatically');
+    });
+
+    it('a genuine broker refusal is still refused', () => {
+      expect(failWith('SL/TP modify: broker rejected')).toContain('Refused');
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');

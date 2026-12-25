@@ -76,6 +76,7 @@ import {
   positionKey,
   positionRisk,
   closeOutcomeFromAck,
+  unknownFailure,
   demoOnlyProblem,
   accountText,
   type EditAccount,
@@ -1630,7 +1631,10 @@ export class ChartTradingComponent {
       this.inScope(),
       this.pending(),
     ),
-    ...pendingLines(this.pending(), this.precision()),
+    ...pendingLines(
+      this.pending().filter((p) => !p.held),
+      this.precision(),
+    ),
     ...this.proposalLines(),
   ]);
 
@@ -1771,6 +1775,32 @@ export class ChartTradingComponent {
           );
         }
         editingWas = on;
+      });
+    });
+    // Review 2 H2: a held change is released on the SECOND new list after it — the first may have been in flight.
+    effect(() => {
+      const positions = this.positions();
+      const orders = this.orders();
+      untracked(() => {
+        const list = this.pending();
+        if (!list.some((p) => p.held)) return;
+        let changed = false;
+        const next: PendingChange[] = [];
+        for (const p of list) {
+          if (!p.held) {
+            next.push(p);
+            continue;
+          }
+          const now = p.held.list === 'orders' ? orders : positions;
+          if (now === p.held.ref) {
+            next.push(p);
+            continue;
+          }
+          changed = true;
+          const seen = p.held.seen + 1;
+          if (seen < 2) next.push({ ...p, held: { ...p.held, ref: now, seen } });
+        }
+        if (changed) this.pending.set(next);
       });
     });
     // H2: when the page has read the positions again, a blocked close is released — and its old check is dropped, so
@@ -2512,7 +2542,9 @@ export class ChartTradingComponent {
     if (this.liveEditing()) {
       // M4: a change past the wait stays pending — its line stays blocked — until command-status reports an outcome or
       // the operator dismisses it.
-      const expired = all.filter((p) => !p.timedOut && now - p.startedAt >= PENDING_TIMEOUT_MS);
+      const expired = all.filter(
+        (p) => !p.held && !p.timedOut && now - p.startedAt >= PENDING_TIMEOUT_MS,
+      );
       if (expired.length > 0) {
         const ids = new Set(expired.map((p) => p.correlationId));
         this.pending.set(all.map((p) => (ids.has(p.correlationId) ? { ...p, timedOut: true } : p)));
@@ -2536,7 +2568,9 @@ export class ChartTradingComponent {
     this.pollEach(live);
   }
 
-  private pollEach(live: readonly PendingChange[]): void {
+  private pollEach(all: readonly PendingChange[]): void {
+    // A held change (unknown outcome) is not polled: it waits for the lists to be read again.
+    const live = all.filter((p) => !p.held);
     this.polling = live.length > 0;
     let remaining = live.length;
     for (const p of live) {
@@ -2584,6 +2618,41 @@ export class ChartTradingComponent {
     if (applied && expectation && this.liveEditing()) {
       // C21: the EA's "done" is not declared until the engine's position agrees with it.
       this.reconcileClose(p, expectation, result);
+      return;
+    }
+    if (!applied && this.liveEditing() && unknownFailure(result)) {
+      // Review 2 H2: a timeout, a restart or a bare "Execution failed" is not a refusal — the outcome is unknown.
+      const fullClose =
+        p.kind === 'close' && !!expectation && expectation.lots >= expectation.before - 1e-9;
+      this.recordEdit(
+        p.correlationId,
+        'unknown',
+        `${result}. ${
+          fullClose
+            ? "The engine's record shows the position closed; while the broker still holds it, the engine retries the close automatically."
+            : 'Check the position before trying again.'
+        }`,
+      );
+      const orderKind =
+        p.kind === 'orderStop' ||
+        p.kind === 'orderTarget' ||
+        p.kind === 'orderEntry' ||
+        p.kind === 'cancel';
+      this.pending.update((list) => [
+        ...list,
+        {
+          ...p,
+          held: {
+            list: orderKind ? 'orders' : 'positions',
+            ref: orderKind ? this.orders() : this.positions(),
+            seen: 0,
+          },
+        },
+      ]);
+      this.notify.warning(
+        `The outcome is unknown: ${result}. The line stays blocked until the positions are read again.`,
+      );
+      this.changed.emit();
       return;
     }
     this.recordEdit(p.correlationId, applied ? 'confirmed' : 'refused', applied ? null : result);

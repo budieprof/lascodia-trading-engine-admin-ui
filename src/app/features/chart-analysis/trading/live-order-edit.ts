@@ -513,3 +513,21 @@ export function accountText(account: EditAccount | null): string {
   if (!account) return 'unknown account';
   return `${account.name ? `${account.name} ` : ''}(#${account.id}) · ${account.type ?? 'type not known'}`;
 }
+
+// ── Review 2 H2: an EA "Failed" that is not a broker refusal ──────────────────
+
+/**
+ * The EA acknowledged Failed without the broker having refused: it timed out waiting ("close: no broker confirmation
+ * within 30000 ms", AsyncTradeOpTracker), restarted before the broker answered ("EA restarted before the broker
+ * confirmed the trade request - …", PendingAckHelpers), or reported a bare "Execution failed". The outcome is unknown,
+ * never "refused".
+ */
+export function unknownFailure(result: string | null | undefined): boolean {
+  const t = (result ?? '').trim().toLowerCase();
+  return (
+    t.includes('no broker confirmation within') ||
+    t.includes('ea restarted before the broker confirmed') ||
+    t === 'execution failed' ||
+    /:\s*execution failed$/.test(t)
+  );
+}
