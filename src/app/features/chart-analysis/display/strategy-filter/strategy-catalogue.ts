@@ -7,32 +7,16 @@ import {
   untracked,
   type Signal,
 } from '@angular/core';
-import { AuthService } from '@core/auth/auth.service';
-import { Permission } from '@core/auth/permissions.generated';
-import { AccountScopeService } from '@core/scope/account-scope.service';
 import { StrategiesService } from '@core/services/strategies.service';
 import type { StrategyCandidate } from './strategy-filter';
+import { strategyContextFor, strategyNames, type StrategyResult } from './strategy-search';
 
-interface Catalogue {
-  key: string;
-  candidates: readonly StrategyCandidate[];
-  notice: string;
-}
-
-/** Load once on a chart context change. Text search, selection and reopening the
- * picker are local, so no display control can submit a list POST. Numeric
- * lookups from the picker are merged only for the current chart context. */
+/** Load once per live chart context. Keep selected search results and numeric
+ * lookups only until the identity, account scope or symbol changes. */
 export function strategyCatalogueFor(symbol: Signal<string>) {
-  const auth = inject(AuthService);
-  const scope = inject(AccountScopeService);
   const strategies = inject(StrategiesService);
-  const allowed = computed(() => auth.hasPermission(Permission.StrategiesRead));
-  const key = computed(() => {
-    const identity = auth.storageIdentity();
-    if (!identity || !allowed() || !symbol()) return '';
-    return JSON.stringify([identity.tenantId, identity.userKey, scope.accountIdsKey(), symbol()]);
-  });
-  const loaded = signal<Catalogue | null>(null);
+  const { allowed, key } = strategyContextFor(symbol);
+  const loaded = signal<(StrategyResult & { key: string }) | null>(null);
   const lookedUp = linkedSignal({
     source: key,
     computation: (): Map<number, StrategyCandidate> => new Map(),
@@ -42,42 +26,10 @@ export function strategyCatalogueFor(symbol: Signal<string>) {
     loaded.set(null);
     if (!requested) return;
     const current = untracked(symbol).toUpperCase();
-    const finish = (candidates: StrategyCandidate[], notice: string) => {
-      if (key() === requested) loaded.set({ key: requested, candidates, notice });
-    };
-    const unavailable = (hidden: boolean) =>
-      finish(
-        [],
-        hidden
-          ? 'Strategy catalogue hidden · needs strategies.read'
-          : 'Strategy catalogue unavailable',
-      );
     const subscription = untracked(() =>
-      strategies
-        .list({
-          currentPage: 1,
-          itemCountPerPage: 1000,
-          filter: { search: '', symbol: current },
-          sortBy: 'name',
-          sortDirection: 'asc',
-        })
-        .subscribe({
-          next: (response) => {
-            const page = response?.data;
-            if (!response?.status || !Array.isArray(page?.data))
-              return unavailable(response?.responseCode === '-403');
-            const rows = page.data
-              .filter((row) => row.symbol?.toUpperCase() === current)
-              .map(({ id, name }) => ({ id, name }));
-            finish(
-              rows,
-              page.pager?.totalItemCount > page.data.length
-                ? 'Strategy catalogue capped · search by ID for more'
-                : '',
-            );
-          },
-          error: (e) => unavailable(e?.status === 403),
-        }),
+      strategyNames(strategies, current).subscribe((result) => {
+        if (key() === requested) loaded.set({ key: requested, ...result });
+      }),
     );
     onCleanup(() => subscription.unsubscribe());
   });

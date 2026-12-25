@@ -46,7 +46,7 @@ test.describe('chart readability accessibility', () => {
     page,
     baseURL,
   }) => {
-    const { plot, dialog, errors } = await openReadableChart(page, baseURL!);
+    const { plot, dialog, errors } = await openReadableChart(page, baseURL!, false, 'current');
     const scan = async (view: string) => {
       const report = await new AxeBuilder({ page }).analyze();
       const failures = report.violations
@@ -62,6 +62,10 @@ test.describe('chart readability accessibility', () => {
     await page.getByTestId('strategy-filter').click();
     await expect(page.getByTestId('strategy-picker')).toBeVisible();
     await scan('Strategy picker');
+    const picker = page.getByTestId('strategy-picker');
+    await picker.getByRole('searchbox').fill('orbit');
+    await expect(picker.getByRole('button', { name: 'Only this strategy #8001' })).toBeVisible();
+    await scan('Strategy search results');
     await page.keyboard.press('Escape');
     if (await page.getByTestId('strategy-filter').isVisible()) await page.keyboard.press('Escape');
     await plot.focus();

@@ -4,12 +4,11 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   input,
   output,
   signal,
 } from '@angular/core';
-import { AuthService } from '@core/auth/auth.service';
-import { Permission } from '@core/auth/permissions.generated';
 import { StrategiesService } from '@core/services/strategies.service';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import type { StrategyFilter, StrategyScope } from '../display-state';
@@ -21,8 +20,14 @@ import {
   searchCandidates,
   type StrategyCandidate,
 } from './strategy-filter';
+import {
+  strategyById,
+  strategyContextFor,
+  strategyNames,
+  type StrategyResult,
+} from './strategy-search';
 
-/** The picker reads loaded names locally. Only a numeric lookup may leave the component (GET). */
+/** Match loaded candidates immediately and look beyond the catalogue after a pause. */
 @Component({
   selector: 'app-strategy-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,7 +63,7 @@ import {
                 <input
                   type="checkbox"
                   [checked]="filter().ids.includes(row.id)"
-                  (change)="toggle(row.id)"
+                  (change)="toggle(row)"
                 />
                 <span
                   >{{ label(row.id, row) }}
@@ -74,7 +79,7 @@ import {
                 type="button"
                 class="btn btn-sm"
                 [attr.aria-label]="'Only this strategy #' + row.id"
-                (click)="only(row.id)"
+                (click)="only(row)"
               >
                 Only this strategy
               </button>
@@ -164,7 +169,6 @@ import {
   ],
 })
 export class StrategyPickerComponent {
-  private readonly auth = inject(AuthService);
   private readonly strategies = inject(StrategiesService);
 
   readonly candidates = input.required<readonly StrategyCandidate[]>();
@@ -176,17 +180,39 @@ export class StrategyPickerComponent {
   readonly dismiss = output<void>();
 
   protected readonly query = signal('');
-  protected readonly status = signal('');
-  protected readonly allowed = computed(() => this.auth.hasPermission(Permission.StrategiesRead));
+  private readonly context = strategyContextFor(this.symbol);
+  protected readonly allowed = this.context.allowed;
   protected readonly keys = SCOPE_KEYS;
   protected readonly labels = SCOPE_LABELS;
   protected readonly scope = computed(() => ({ ...DEFAULT_SCOPE, ...this.filter().scope }));
   protected readonly label = candidateLabel;
-  private readonly lookup = signal<StrategyCandidate | null>(null);
+  private readonly request = computed(() => {
+    const term = this.query().trim().replace(/^#/, '');
+    if (!term || !this.context.key()) return null;
+    const id = /^\d+$/.test(term) ? Number(term) : null;
+    if (id !== null && (!Number.isSafeInteger(id) || id <= 0)) return null;
+    return { term, id, symbol: this.symbol().toUpperCase() };
+  });
+  private readonly result = linkedSignal({
+    source: this.request,
+    computation: (request): StrategyResult => ({
+      candidates: [],
+      notice: !request
+        ? ''
+        : request.id
+          ? 'Looking up #' + request.id + '…'
+          : 'Searching strategies…',
+    }),
+  });
+  protected readonly status = computed(() => this.result().notice);
   protected readonly matches = computed(() => {
     const rows = new Map(this.candidates().map((row) => [row.id, row]));
-    const lookedUp = this.lookup();
-    if (lookedUp) rows.set(lookedUp.id, lookedUp);
+    for (const item of this.result().candidates) {
+      const local = rows.get(item.id);
+      if (item.unavailable) rows.set(item.id, item);
+      else if (!local?.unavailable)
+        rows.set(item.id, { ...local, ...item, name: item.name ?? local?.name ?? null });
+    }
     for (const id of this.filter().ids)
       if (!rows.has(id)) rows.set(id, { id, name: null, unavailable: true });
     return searchCandidates([...rows.values()], this.query());
@@ -194,34 +220,19 @@ export class StrategyPickerComponent {
 
   constructor() {
     effect((onCleanup) => {
-      const term = this.query().trim().replace(/^#/, '');
-      const symbol = this.symbol();
-      this.lookup.set(null);
-      this.status.set('');
-      if (!this.allowed() || !/^\d+$/.test(term)) return;
-      const id = Number(term);
-      if (!Number.isSafeInteger(id) || id <= 0) return;
-      this.status.set('Looking up #' + id + '…');
-      const finish = (item: StrategyCandidate) => {
-        this.lookup.set(item);
-        this.status.set('');
-        this.lookedUp.emit(item);
-      };
-      const unavailable = () => finish({ id, name: null, unavailable: true });
-      const failed = () => this.status.set('Strategy lookup unavailable');
+      const request = this.request();
+      if (!request) return;
+      const { term, id, symbol } = request;
       let sub: { unsubscribe(): void } | undefined;
       const timer = setTimeout(() => {
-        sub = this.strategies.getById(id).subscribe({
-          next: (res) => {
-            if (res?.responseCode === '-14' || res?.responseCode === '-403') return unavailable();
-            if (!res?.status || !res.data || res.data.id !== id) return failed();
-            if (res.data.symbol && res.data.symbol.toUpperCase() !== symbol.toUpperCase()) {
-              this.status.set('Strategy #' + id + ' trades a different symbol');
-              return;
-            }
-            finish({ id, name: res.data.name });
-          },
-          error: (err) => (err?.status === 403 || err?.status === 404 ? unavailable() : failed()),
+        if (this.request() !== request) return;
+        const read = id
+          ? strategyById(this.strategies, symbol, id)
+          : strategyNames(this.strategies, symbol, term);
+        sub = read.subscribe((result) => {
+          if (this.request() !== request) return;
+          this.result.set(result);
+          if (id && result.candidates[0]) this.lookedUp.emit(result.candidates[0]);
         });
       }, 250);
       onCleanup(() => {
@@ -231,8 +242,16 @@ export class StrategyPickerComponent {
     });
   }
 
-  protected toggle(id: number): void {
+  private remember(row: StrategyCandidate): void {
+    if (this.request()?.id !== null || row.unavailable) return;
+    const match = this.result().candidates.find((item) => item.id === row.id);
+    if (match) this.lookedUp.emit(match);
+  }
+
+  protected toggle(row: StrategyCandidate): void {
+    const id = row.id;
     const { ids } = this.filter();
+    if (!ids.includes(id)) this.remember(row);
     this.changeFilter.emit({
       ...this.filter(),
       ids: ids.includes(id) ? ids.filter((n) => n !== id) : [...ids, id],
@@ -246,8 +265,9 @@ export class StrategyPickerComponent {
     });
   }
 
-  protected only(id: number): void {
-    this.isolate.emit(id);
+  protected only(row: StrategyCandidate): void {
+    this.remember(row);
+    this.isolate.emit(row.id);
     this.dismiss.emit();
   }
 

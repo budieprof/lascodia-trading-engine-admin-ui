@@ -1379,7 +1379,7 @@ export class ChartAnalysisPageComponent {
         )
       : [];
     return {
-      symbol: this.symbol(),
+      symbol: this.liveSymbol(),
       candidates,
       chip: strategyChip(
         this.overlaySettings.strategyFilter(),

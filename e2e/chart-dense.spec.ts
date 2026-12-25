@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { observeChartLabels, measurePan } from '../tools/visual-review/chart-dense-measure';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import {
+  closeOverlaysAfterIsolation,
   openReadableChart,
   paintedLabels,
   stepToSharedCluster,
@@ -367,7 +368,7 @@ test('readability unknown-only filter never widens and external staleness surfac
   await expect(picker).toContainText('#9999 · not found or hidden');
   expect(requests).toContain('GET strategy/9999');
   await picker.getByRole('button', { name: 'Only this strategy #9999' }).click();
-  await page.keyboard.press('Escape');
+  await closeOverlaysAfterIsolation(page);
   await expect(strip.getByTestId('strategy-chip')).toContainText(
     'Strategy #9999 · not found or hidden',
   );

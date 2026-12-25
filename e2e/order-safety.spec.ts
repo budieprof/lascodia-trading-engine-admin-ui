@@ -1,6 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
+  closeOverlaysAfterIsolation,
   openReadableChart,
   paintedLabels,
   watchDisplayRequests,
@@ -495,6 +496,49 @@ test.describe('chart readability order safety', () => {
     serviceWorkers: 'block',
   });
 
+  for (const engine of ['current', 'legacy'] as const) {
+    test(
+      'picker sends only the scoped strategy/list read on the ' + engine + ' engine',
+      async ({ page, baseURL }) => {
+        const { strip, requests, errors } = await openReadableChart(page, baseURL!, false, engine);
+        const assertRequests = await watchDisplayRequests(page);
+        const bodies: unknown[] = [];
+        page.on('request', (r) => {
+          if (r.method() === 'POST' && r.url() === base + '/strategy/list')
+            bodies.push(r.postDataJSON());
+        });
+        await page.getByTestId('overlays-button').click();
+        await page.getByTestId('strategy-filter').click();
+        const picker = page.getByTestId('strategy-picker');
+        const search = picker.getByRole('searchbox');
+        await expect(picker).not.toContainText('ORBIT');
+        await search.fill('#1208');
+        await expect.poll(() => requests).toContain('GET strategy/1208');
+        await expect(picker).toContainText('paper trades');
+        await search.fill('orbit');
+        await picker.getByRole('button', { name: 'Only this strategy #8001' }).click();
+        await closeOverlaysAfterIsolation(page);
+        await expect(strip.getByTestId('strategy-chip')).toContainText('Strategy #8001 ORBIT');
+        await expect(strip).toContainText('ACCT 1 position');
+        await expect(strip).toContainText('EXT 1 on EURUSD');
+        await strip.getByRole('button', { name: 'Show all' }).click();
+        await expect(strip.getByTestId('strategy-chip')).toHaveCount(0);
+        const terms = engine === 'current' ? ['orbit'] : ['orbit', 'ORBIT'];
+        expect(await assertRequests()).toEqual(terms.map(() => 'POST ' + base + '/strategy/list'));
+        expect(bodies).toEqual(
+          terms.map((search) => ({
+            currentPage: 1,
+            itemCountPerPage: 100,
+            filter: { search, symbol: 'EURUSD' },
+            sortBy: 'name',
+            sortDirection: 'asc',
+          })),
+        );
+        expect(errors).toEqual([]);
+      },
+    );
+  }
+
   test('external entry stays inert under drag, long press and double click', async ({
     page,
     baseURL,
@@ -578,7 +622,7 @@ test.describe('chart readability order safety', () => {
     const picker = page.getByTestId('strategy-picker');
     await picker.getByRole('searchbox').fill('breakout');
     await picker.getByRole('button', { name: 'Only this strategy #1208' }).click();
-    await page.keyboard.press('Escape');
+    await closeOverlaysAfterIsolation(page);
     await strip.getByRole('button', { name: 'Show all' }).click();
     await expect(strip).toContainText('ACCT 1 position');
     await expect(strip).toContainText('EXT 1 on EURUSD');
