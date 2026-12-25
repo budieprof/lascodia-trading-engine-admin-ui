@@ -541,6 +541,8 @@ export { normaliseView };
 })
 export class ChartAnalysisPageComponent {
   readonly readability = inject(FeatureFlagsService).isOn('chart-readability');
+  /** P1-LINK trade-target guard (own flag, default off): the order ticket trades only from the selected main chart. */
+  readonly linkTradeGuard = inject(FeatureFlagsService).isOn('chart-link-trade-guard');
   private readonly displayAuth = inject(AuthService);
   private readonly pairs = inject(CurrencyPairsService);
   /** The instrument catalogue (multi-asset WS7): the symbol search lists every asset class it holds. */

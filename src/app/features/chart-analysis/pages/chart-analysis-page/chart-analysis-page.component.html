@@ -1104,8 +1104,10 @@
         class="chart-area primary"
         #chartArea
         (contextmenu)="openContextMenu($event)"
-        (pointerdown)="drawingMenu.set(null); readability && linked.activate('main')"
-        (focusin)="readability && linked.activate('main')"
+        (pointerdown)="
+          drawingMenu.set(null); (readability || linkTradeGuard) && linked.activate('main')
+        "
+        (focusin)="(readability || linkTradeGuard) && linked.activate('main')"
       >
         <app-chart-legend
           [class.readable]="readability"
@@ -1251,6 +1253,9 @@
             [positions]="openPositions()"
             [orders]="workingOrders()"
             [accountIds]="accountIdsInScope()"
+            [activePaneId]="linked.activePaneChosen() ? linked.activePane() : null"
+            [replay]="replayActive()"
+            [synthetic]="synthetic()"
             (submitted)="onTicketSubmitted()"
             (changed)="onChartTradeChanged()"
           />
@@ -1382,8 +1387,8 @@
         <div
           class="chart-area compare"
           [class.pane-active]="readability && linked.activePane() === panel.id"
-          (pointerdown)="readability && linked.activate(panel.id)"
-          (focusin)="readability && linked.activate(panel.id)"
+          (pointerdown)="(readability || linkTradeGuard) && linked.activate(panel.id)"
+          (focusin)="(readability || linkTradeGuard) && linked.activate(panel.id)"
         >
           <div class="panel-bar">
             @if (readability) {
