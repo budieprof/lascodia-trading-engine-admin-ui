@@ -50,7 +50,11 @@ export class MarketStatusStore {
       error: (e: { status?: number; message?: string }) => {
         this.loading.set(false);
         this.forbidden.set(e?.status === 403);
-        this.failure.set(e?.status === 403 ? 'smx.read is needed to read the status.' : 'Could not read the status.');
+        this.failure.set(
+          e?.status === 403
+            ? 'smx.read is needed to read the status.'
+            : 'Could not read the status.',
+        );
       },
     });
   }

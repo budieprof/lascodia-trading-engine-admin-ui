@@ -115,7 +115,11 @@ export class BffSessionService {
   async logout(): Promise<string> {
     try {
       const r = await firstValueFrom(
-        this.http.post<BffLogoutResponse>(this.url('logout'), {}, { withCredentials: true, context: quiet() }),
+        this.http.post<BffLogoutResponse>(
+          this.url('logout'),
+          {},
+          { withCredentials: true, context: quiet() },
+        ),
       );
       return typeof r?.logoutUrl === 'string' && r.logoutUrl ? r.logoutUrl : '/';
     } catch {
@@ -129,7 +133,11 @@ export class BffSessionService {
   async wsTicket(): Promise<string | null> {
     try {
       const r = await firstValueFrom(
-        this.http.post<BffWsTicket>(this.url('ws-ticket'), {}, { withCredentials: true, context: quiet() }),
+        this.http.post<BffWsTicket>(
+          this.url('ws-ticket'),
+          {},
+          { withCredentials: true, context: quiet() },
+        ),
       );
       return typeof r?.ticket === 'string' && r.ticket ? r.ticket : null;
     } catch {

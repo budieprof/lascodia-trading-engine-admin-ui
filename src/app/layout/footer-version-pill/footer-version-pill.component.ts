@@ -281,9 +281,9 @@ export class FooterVersionPillComponent {
       !this.auth.hasPermission(Permission.AccessViewer)
         ? of<HealthStatusDto | null>(null)
         : this.health.getStatus().pipe(
-        map((res) => (res.status ? (res.data ?? null) : null)),
-        catchError(() => of<HealthStatusDto | null>(null)),
-      ),
+            map((res) => (res.status ? (res.data ?? null) : null)),
+            catchError(() => of<HealthStatusDto | null>(null)),
+          ),
     { intervalMs: 60_000 },
   );
 

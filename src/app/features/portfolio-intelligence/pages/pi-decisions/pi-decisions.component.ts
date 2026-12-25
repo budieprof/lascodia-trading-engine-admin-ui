@@ -205,9 +205,7 @@ const PAGE = 20;
         @if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decisions table">
             <table class="rk-table" data-testid="pi-dec-table">
-              <caption class="sr-only">
-                Decisions, newest first · times in UTC
-              </caption>
+              <caption class="sr-only"> Decisions, newest first · times in UTC </caption>
               <thead>
                 <tr>
                   <th scope="col">Decision</th>
@@ -259,7 +257,9 @@ const PAGE = 20;
                     </td>
                     <td class="ids" [attr.data-testid]="'pi-dec-app-' + d.id">
                       @if (d.applicationId) {
-                        <a [routerLink]="applicationRoute(d.applicationId)">#{{ d.applicationId }}</a>
+                        <a [routerLink]="applicationRoute(d.applicationId)"
+                          >#{{ d.applicationId }}</a
+                        >
                         @if (d.applicationStatus) {
                           <div class="small muted">{{ label(d.applicationStatus) }}</div>
                         }
@@ -293,7 +293,8 @@ const PAGE = 20;
                           ></span>
                         }
                         <span class="small muted"
-                          >ends {{ utc(d.horizonEndUtc) }}{{ el !== null ? ' · ' + pctText(el) + ' elapsed' : '' }}</span
+                          >ends {{ utc(d.horizonEndUtc)
+                          }}{{ el !== null ? ' · ' + pctText(el) + ' elapsed' : '' }}</span
                         >
                       </div>
                     </td>
@@ -502,7 +503,8 @@ export class PiDecisionsPageComponent implements OnInit {
     if (this.route) {
       const raw = queryText(this.route, 'accountId');
       const a = queryId(this.route, 'accountId');
-      if (raw && a === null) this.problem.set(`“${raw}” is not an account id (a positive whole number).`);
+      if (raw && a === null)
+        this.problem.set(`“${raw}” is not an account id (a positive whole number).`);
       this.accountId.set(a);
       const rawCmp = queryText(this.route, 'comparisonId');
       this.comparisonText = rawCmp;

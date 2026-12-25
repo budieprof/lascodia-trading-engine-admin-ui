@@ -14,7 +14,11 @@ import {
 import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
 import { DqResourcesComponent } from '../../components/dq-resources/dq-resources.component';
 import { DqStateComponent } from '../../components/dq-state/dq-state.component';
-import { DqTotalsComponent, totalsOf, type DqTotalsGroup } from '../../components/dq-totals/dq-totals.component';
+import {
+  DqTotalsComponent,
+  totalsOf,
+  type DqTotalsGroup,
+} from '../../components/dq-totals/dq-totals.component';
 import { asOfIso, basesOf, isMonth, monthKey } from '../../model/discovery-logic';
 import {
   BASIS_SHORT,
@@ -88,7 +92,12 @@ const RI = '/research-studio/intelligence';
         </label>
         <label>
           Decision
-          <select class="input" name="decision" [(ngModel)]="decision" data-testid="dq-adm-decision">
+          <select
+            class="input"
+            name="decision"
+            [(ngModel)]="decision"
+            data-testid="dq-adm-decision"
+          >
             <option value="">Any</option>
             <option value="Admitted">Admitted</option>
             <option value="Refused">Refused</option>
@@ -147,15 +156,17 @@ const RI = '/research-studio/intelligence';
         <rk-split-view
           [open]="!!selected()"
           [title]="selected()?.title ?? 'Admission'"
-          [eyebrow]="selected() ? 'Admission #' + selected()!.id + ' · ' + selected()!.queue + ' queue' : null"
+          [eyebrow]="
+            selected()
+              ? 'Admission #' + selected()!.id + ' · ' + selected()!.queue + ' queue'
+              : null
+          "
           testId="dq-adm-detail"
           (closed)="selected.set(null)"
         >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Admissions table">
             <table class="rk-table" data-testid="dq-adm-table">
-              <caption class="sr-only">
-                Admissions, newest first
-              </caption>
+              <caption class="sr-only"> Admissions, newest first </caption>
               <thead>
                 <tr>
                   <th scope="col">Admission</th>
@@ -203,7 +214,9 @@ const RI = '/research-studio/intelligence';
                     <td class="num">{{ compute(a) }}</td>
                     <td class="links">
                       @if (a.questionId) {
-                        <a [routerLink]="[ri + '/questions', a.questionId]">question #{{ a.questionId }}</a>
+                        <a [routerLink]="[ri + '/questions', a.questionId]"
+                          >question #{{ a.questionId }}</a
+                        >
                       }
                       @if (a.investigationId) {
                         <a [routerLink]="[ri + '/investigations', a.investigationId]"
@@ -321,11 +334,21 @@ export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmiss
     return [
       {
         title: 'Decision',
-        items: totalsOf(t.byDecision, ['Admitted', 'Refused'], (k) => k, (k) => this.withFilter('decision', k)),
+        items: totalsOf(
+          t.byDecision,
+          ['Admitted', 'Refused'],
+          (k) => k,
+          (k) => this.withFilter('decision', k),
+        ),
       },
       {
         title: 'Queue',
-        items: totalsOf(t.byQueue, DISCOVERY_QUEUES, (k) => k, (k) => this.withFilter('queue', k)),
+        items: totalsOf(
+          t.byQueue,
+          DISCOVERY_QUEUES,
+          (k) => k,
+          (k) => this.withFilter('queue', k),
+        ),
       },
       {
         title: 'Report mode',
@@ -391,7 +414,11 @@ export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmiss
 
   factsOf(a: DiscoveryAdmission): RkFact[] {
     return [
-      { label: 'Queue', value: a.queue, aside: a.declaredQueue ? `declared ${a.declaredQueue}` : undefined },
+      {
+        label: 'Queue',
+        value: a.queue,
+        aside: a.declaredQueue ? `declared ${a.declaredQueue}` : undefined,
+      },
       { label: 'Source', value: a.source },
       { label: 'Mode', value: a.mode },
       { label: 'Month · policy', value: `${monthKey(a.periodStartUtc)} · v${a.policyVersion}` },

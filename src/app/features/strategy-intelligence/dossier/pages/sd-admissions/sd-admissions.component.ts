@@ -31,7 +31,15 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
 import { SdAsOfComponent } from '../../components/sd-asof/sd-asof.component';
 import { SdPagerComponent } from '../../components/sd-pager/sd-pager.component';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
-import { DOSSIER_AREA, asOfParams, envelopeOf, evidenceTradesOf, strategyLabel, stringsOf, words } from '../../model/dossier-logic';
+import {
+  DOSSIER_AREA,
+  asOfParams,
+  envelopeOf,
+  evidenceTradesOf,
+  strategyLabel,
+  stringsOf,
+  words,
+} from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
 import {
@@ -61,10 +69,7 @@ const PAGE_SIZE = 50;
     SdPagerComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   template: `
     <rk-page-shell
       eyebrow="Admission records · every version"
@@ -93,7 +98,13 @@ const PAGE_SIZE = 50;
         <form class="sd-toolbar pad" (ngSubmit)="apply()" aria-label="Filter admission records">
           <label>
             Strategy id
-            <input class="input narrow" name="sid" inputmode="numeric" [(ngModel)]="strategy" data-testid="sd-a-strategy" />
+            <input
+              class="input narrow"
+              name="sid"
+              inputmode="numeric"
+              [(ngModel)]="strategy"
+              data-testid="sd-a-strategy"
+            />
           </label>
           <label>
             Source
@@ -123,7 +134,13 @@ const PAGE_SIZE = 50;
           </label>
           <label>
             As of (UTC)
-            <input class="input" type="datetime-local" name="asof" [(ngModel)]="asOf" data-testid="sd-a-asof" />
+            <input
+              class="input"
+              type="datetime-local"
+              name="asof"
+              [(ngModel)]="asOf"
+              data-testid="sd-a-asof"
+            />
           </label>
           <button type="submit" class="btn btn-sm">Apply</button>
           @if (problem()) {
@@ -146,7 +163,12 @@ const PAGE_SIZE = 50;
           />
         </div>
         @if (rows().length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Admission records table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Admission records table"
+          >
             <table class="rk-table" data-testid="sd-a-table">
               <caption class="sr-only">Admission records, newest first · times in UTC</caption>
               <thead>
@@ -167,20 +189,28 @@ const PAGE_SIZE = 50;
                 @for (a of rows(); track a.id) {
                   <tr [attr.data-testid]="'sd-a-row-' + a.id">
                     <th scope="row">
-                      <a [routerLink]="[area, 'admissions', a.id]" [attr.data-testid]="'sd-a-link-' + a.id"
+                      <a
+                        [routerLink]="[area, 'admissions', a.id]"
+                        [attr.data-testid]="'sd-a-link-' + a.id"
                         >#{{ a.id }} v{{ a.version }}</a
                       >
                       @if (a.backfilled) {
-                        <span class="sd-sub"><rk-chip tone="warn" label="Backfilled" size="sm" /></span>
+                        <span class="sd-sub"
+                          ><rk-chip tone="warn" label="Backfilled" size="sm"
+                        /></span>
                       }
                     </th>
                     <td>
-                      <a [routerLink]="[area, 'strategies', a.strategyId]" [queryParams]="asOfQuery()"
+                      <a
+                        [routerLink]="[area, 'strategies', a.strategyId]"
+                        [queryParams]="asOfQuery()"
                         [attr.data-testid]="'sd-a-strategy-' + a.id"
                         >{{ strategyOf(a) }}</a
                       >
                       @if (a.rehabilitationId) {
-                        <a class="sd-sub" [routerLink]="[area, 'rehabilitations', a.rehabilitationId]"
+                        <a
+                          class="sd-sub"
+                          [routerLink]="[area, 'rehabilitations', a.rehabilitationId]"
                           >rehabilitation #{{ a.rehabilitationId }}</a
                         >
                       }
@@ -191,11 +221,20 @@ const PAGE_SIZE = 50;
                         <span class="sd-sub">{{ a.sourceDetail }}</span>
                       }
                     </td>
-                    <td><rk-chip [tone]="a.stage === 'Admitted' ? 'ok' : 'info'" [label]="a.stage" size="sm" /></td>
-                    <td class="num">{{ a.admittedAtUtc ? stamp(a.admittedAtUtc) : 'candidate' }}</td>
+                    <td
+                      ><rk-chip
+                        [tone]="a.stage === 'Admitted' ? 'ok' : 'info'"
+                        [label]="a.stage"
+                        size="sm"
+                    /></td>
+                    <td class="num">{{
+                      a.admittedAtUtc ? stamp(a.admittedAtUtc) : 'candidate'
+                    }}</td>
                     <td>
                       @if (a.hypothesis) {
-                        <span class="sd-clamp" [attr.title]="a.hypothesis">“{{ a.hypothesis }}”</span>
+                        <span class="sd-clamp" [attr.title]="a.hypothesis"
+                          >“{{ a.hypothesis }}”</span
+                        >
                       } @else {
                         <rk-chip tone="neutral" label="Not stated" size="sm" />
                       }
@@ -203,7 +242,11 @@ const PAGE_SIZE = 50;
                     <td>
                       <span class="sd-chips">
                         {{ words(a.envelopeBasis) }}
-                        <rk-chip [tone]="usable(a) ? 'ok' : 'warn'" [label]="usable(a) ? 'Usable' : 'Not usable'" size="sm" />
+                        <rk-chip
+                          [tone]="usable(a) ? 'ok' : 'warn'"
+                          [label]="usable(a) ? 'Usable' : 'Not usable'"
+                          size="sm"
+                        />
                       </span>
                     </td>
                     <td class="num" [attr.title]="tradesReason(a)">{{ trades(a) }}</td>
@@ -374,7 +417,11 @@ export class SdAdmissionsPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
-          const next = envelopeState(r, 'The engine refused the admission records.', (d) => !d?.data?.length);
+          const next = envelopeState(
+            r,
+            'The engine refused the admission records.',
+            (d) => !d?.data?.length,
+          );
           if (keep && next.status !== 'ready' && next.status !== 'empty') {
             this.stale.set(next.message ?? 'no answer.');
             return;
@@ -386,7 +433,10 @@ export class SdAdmissionsPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const next = failureState<PagedData<StrategyAdmission>>(e, 'Could not load the admission records.');
+          const next = failureState<PagedData<StrategyAdmission>>(
+            e,
+            'Could not load the admission records.',
+          );
           if (keep) {
             this.stale.set(next.message ?? 'no answer.');
             return;

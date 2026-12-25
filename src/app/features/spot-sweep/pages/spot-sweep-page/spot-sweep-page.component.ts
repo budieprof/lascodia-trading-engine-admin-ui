@@ -963,9 +963,9 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
                         ) {
                           (avg {{ st.priceTriggerSameWatches.avgR | number: '1.2-2' }}R)
                         }
-                        . Never ready: <strong>{{ st.neverReady }}</strong
-                        >, of which <strong>{{ st.priceWinsScriptNeverReady }}</strong> hit target
-                        on the price trigger.
+                        . Never ready: <strong>{{ st.neverReady }}</strong>, of which
+                        <strong>{{ st.priceWinsScriptNeverReady }}</strong> hit target on the price
+                        trigger.
                       </p>
                     }
                     @if (sb.standAsides.count > 0) {

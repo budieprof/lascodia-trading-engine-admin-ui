@@ -106,7 +106,9 @@ import { loadErrorMessage } from '@core/api/load-error';
             <div class="status-text">
               <span class="status-label">Engine</span>
               <span class="status-value">
-                {{ statusUnreachable() ? 'Unreachable' : status()?.isRunning ? 'Running' : 'Stopped' }}
+                {{
+                  statusUnreachable() ? 'Unreachable' : status()?.isRunning ? 'Running' : 'Stopped'
+                }}
               </span>
               @if (statusUnreachable()) {
                 <span class="status-meta">
@@ -172,37 +174,39 @@ import { loadErrorMessage } from '@core/api/load-error';
             }
           </div>
           @if (canSeeWorkers()) {
-          <div class="kpi">
-            <span class="label">Total workers</span>
-            <span class="value">{{ workerSnapshots().length }}</span>
-            @if (workerSnapshots().length > 0) {
-              <span class="hint">{{ workerCounts().Healthy }} healthy</span>
-            }
-          </div>
-          <!-- Uncoloured until the fleet has reported: 0 workers is unknown, not 0% healthy. -->
-          <div
-            class="kpi"
-            [class.pos]="workerSnapshots().length > 0 && healthyPct() >= 95"
-            [class.warn]="workerSnapshots().length > 0 && healthyPct() < 95 && healthyPct() >= 80"
-            [class.neg]="workerSnapshots().length > 0 && healthyPct() < 80"
-          >
-            <span class="label">Healthy %</span>
-            <span
-              class="value"
-              [class.good]="workerSnapshots().length > 0 && healthyPct() >= 95"
+            <div class="kpi">
+              <span class="label">Total workers</span>
+              <span class="value">{{ workerSnapshots().length }}</span>
+              @if (workerSnapshots().length > 0) {
+                <span class="hint">{{ workerCounts().Healthy }} healthy</span>
+              }
+            </div>
+            <!-- Uncoloured until the fleet has reported: 0 workers is unknown, not 0% healthy. -->
+            <div
+              class="kpi"
+              [class.pos]="workerSnapshots().length > 0 && healthyPct() >= 95"
               [class.warn]="workerSnapshots().length > 0 && healthyPct() < 95 && healthyPct() >= 80"
-              [class.bad]="workerSnapshots().length > 0 && healthyPct() < 80"
+              [class.neg]="workerSnapshots().length > 0 && healthyPct() < 80"
             >
-              {{ workerSnapshots().length > 0 ? healthyPct().toFixed(0) + '%' : '—' }}
-            </span>
-            @if (workerSnapshots().length > 0) {
-              <span class="hint">{{
-                workerCounts().Failed + workerCounts().Degraded === 0
-                  ? '0 failed / degraded'
-                  : workerCounts().Failed + workerCounts().Degraded + ' failed / degraded'
-              }}</span>
-            }
-          </div>
+              <span class="label">Healthy %</span>
+              <span
+                class="value"
+                [class.good]="workerSnapshots().length > 0 && healthyPct() >= 95"
+                [class.warn]="
+                  workerSnapshots().length > 0 && healthyPct() < 95 && healthyPct() >= 80
+                "
+                [class.bad]="workerSnapshots().length > 0 && healthyPct() < 80"
+              >
+                {{ workerSnapshots().length > 0 ? healthyPct().toFixed(0) + '%' : '—' }}
+              </span>
+              @if (workerSnapshots().length > 0) {
+                <span class="hint">{{
+                  workerCounts().Failed + workerCounts().Degraded === 0
+                    ? '0 failed / degraded'
+                    : workerCounts().Failed + workerCounts().Degraded + ' failed / degraded'
+                }}</span>
+              }
+            </div>
           }
           @if (canSeeDeadLetters()) {
             <div class="kpi" [class.warn]="dlqTotal() > 0">
@@ -323,59 +327,65 @@ import { loadErrorMessage } from '@core/api/load-error';
         <!-- Worker health row -->
         <section class="row">
           @if (canSeeWorkers()) {
-          <div class="panel">
-            <header class="panel-head">
-              <h3>Workers</h3>
-              <button type="button" class="link" (click)="goWorkers()">View all →</button>
-            </header>
-            <!-- A zero is neutral: "0 failed" painted red reads as a failure. -->
-            <div class="worker-totals">
-              <div class="bucket" data-bucket="healthy" [class.zero]="workerCounts().Healthy === 0">
-                <span class="bucket-count">{{ workerCounts().Healthy }}</span>
-                <span class="bucket-label">Healthy</span>
+            <div class="panel">
+              <header class="panel-head">
+                <h3>Workers</h3>
+                <button type="button" class="link" (click)="goWorkers()">View all →</button>
+              </header>
+              <!-- A zero is neutral: "0 failed" painted red reads as a failure. -->
+              <div class="worker-totals">
+                <div
+                  class="bucket"
+                  data-bucket="healthy"
+                  [class.zero]="workerCounts().Healthy === 0"
+                >
+                  <span class="bucket-count">{{ workerCounts().Healthy }}</span>
+                  <span class="bucket-label">Healthy</span>
+                </div>
+                <div
+                  class="bucket"
+                  data-bucket="degraded"
+                  [class.zero]="workerCounts().Degraded === 0"
+                >
+                  <span class="bucket-count">{{ workerCounts().Degraded }}</span>
+                  <span class="bucket-label">Degraded</span>
+                </div>
+                <div class="bucket" data-bucket="failed" [class.zero]="workerCounts().Failed === 0">
+                  <span class="bucket-count">{{ workerCounts().Failed }}</span>
+                  <span class="bucket-label">Failed</span>
+                </div>
+                <div class="bucket" data-bucket="idle" [class.zero]="workerCounts().Idle === 0">
+                  <span class="bucket-count">{{ workerCounts().Idle }}</span>
+                  <span class="bucket-label">Idle</span>
+                </div>
               </div>
-              <div
-                class="bucket"
-                data-bucket="degraded"
-                [class.zero]="workerCounts().Degraded === 0"
-              >
-                <span class="bucket-count">{{ workerCounts().Degraded }}</span>
-                <span class="bucket-label">Degraded</span>
-              </div>
-              <div class="bucket" data-bucket="failed" [class.zero]="workerCounts().Failed === 0">
-                <span class="bucket-count">{{ workerCounts().Failed }}</span>
-                <span class="bucket-label">Failed</span>
-              </div>
-              <div class="bucket" data-bucket="idle" [class.zero]="workerCounts().Idle === 0">
-                <span class="bucket-count">{{ workerCounts().Idle }}</span>
-                <span class="bucket-label">Idle</span>
-              </div>
+              @if (worstWorkers().length > 0) {
+                <p class="list-caption">
+                  Showing {{ worstWorkers().length }} of {{ nonHealthyCount() }} non-healthy
+                  {{ nonHealthyCount() === 1 ? 'worker' : 'workers' }} — failed first, then
+                  degraded, then idle.
+                </p>
+                <ul class="worker-list">
+                  @for (w of worstWorkers(); track w.name) {
+                    <li class="worker-item" [attr.data-status]="w.status.toLowerCase()">
+                      <span class="status-pill">{{ w.status }}</span>
+                      <span class="worker-name" [title]="w.name">{{ w.name }}</span>
+                      @if (w.lastErrorMessage) {
+                        <span class="worker-msg" [title]="w.lastErrorMessage">
+                          {{ w.lastErrorMessage }}
+                        </span>
+                      }
+                    </li>
+                  }
+                </ul>
+              } @else if (workersError() && workerSnapshots().length === 0) {
+                <p class="muted small" role="alert"
+                  >Worker health could not be read: {{ workersError() }}</p
+                >
+              } @else {
+                <p class="muted small">All workers reporting healthy.</p>
+              }
             </div>
-            @if (worstWorkers().length > 0) {
-              <p class="list-caption">
-                Showing {{ worstWorkers().length }} of {{ nonHealthyCount() }} non-healthy
-                {{ nonHealthyCount() === 1 ? 'worker' : 'workers' }} — failed first, then degraded,
-                then idle.
-              </p>
-              <ul class="worker-list">
-                @for (w of worstWorkers(); track w.name) {
-                  <li class="worker-item" [attr.data-status]="w.status.toLowerCase()">
-                    <span class="status-pill">{{ w.status }}</span>
-                    <span class="worker-name" [title]="w.name">{{ w.name }}</span>
-                    @if (w.lastErrorMessage) {
-                      <span class="worker-msg" [title]="w.lastErrorMessage">
-                        {{ w.lastErrorMessage }}
-                      </span>
-                    }
-                  </li>
-                }
-              </ul>
-            } @else if (workersError() && workerSnapshots().length === 0) {
-              <p class="muted small" role="alert">Worker health could not be read: {{ workersError() }}</p>
-            } @else {
-              <p class="muted small">All workers reporting healthy.</p>
-            }
-          </div>
           }
 
           <!-- The queue is platform machinery (platform.infrastructure.manage, catalog v2): without
@@ -943,15 +953,18 @@ export class EngineOverviewPageComponent {
         : of(null),
       deadLetters: this.canSeeDeadLetters()
         ? this.deadLetterSvc
-            .list({
-              currentPage: 1,
-              itemCountPerPage: 25,
-              filter: { isResolved: false },
-              sortBy: 'deadLetteredAt',
-              sortDirection: 'desc',
-              // Silent: the panel shows a failure itself (it used to read as "Queue clean"), so a
-              // refused read is not also toasted on every 10 s poll.
-            }, { silent: true })
+            .list(
+              {
+                currentPage: 1,
+                itemCountPerPage: 25,
+                filter: { isResolved: false },
+                sortBy: 'deadLetteredAt',
+                sortDirection: 'desc',
+                // Silent: the panel shows a failure itself (it used to read as "Queue clean"), so a
+                // refused read is not also toasted on every 10 s poll.
+              },
+              { silent: true },
+            )
             .pipe(
               catchError((err: unknown) => {
                 this.dlqError.set(loadErrorMessage(err, 'The dead-letter read failed.'));

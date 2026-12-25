@@ -122,11 +122,27 @@ export type SourceGroup = 'receiving' | 'stored' | 'waiting' | 'enabled' | 'disa
 
 export const SOURCE_GROUPS: { group: SourceGroup; title: string; hint: string }[] = [
   { group: 'receiving', title: 'Receiving today', hint: 'stored data today (UTC)' },
-  { group: 'waiting', title: 'Enabled — nothing arriving', hint: 'enabled, but the store got nothing from it today' },
-  { group: 'stored', title: 'Disabled — history kept', hint: 'disabled; earlier data is still in the store' },
-  { group: 'disabled', title: 'Disabled — nothing stored', hint: 'registered for later; never stored anything' },
+  {
+    group: 'waiting',
+    title: 'Enabled — nothing arriving',
+    hint: 'enabled, but the store got nothing from it today',
+  },
+  {
+    group: 'stored',
+    title: 'Disabled — history kept',
+    hint: 'disabled; earlier data is still in the store',
+  },
+  {
+    group: 'disabled',
+    title: 'Disabled — nothing stored',
+    hint: 'registered for later; never stored anything',
+  },
   // Without the store's coverage (older engine) nothing is claimed about arrival:
-  { group: 'enabled', title: 'Enabled', hint: 'what the store holds is not reported by this engine yet' },
+  {
+    group: 'enabled',
+    title: 'Enabled',
+    hint: 'what the store holds is not reported by this engine yet',
+  },
   { group: 'off', title: 'Disabled', hint: 'registered, not enabled' },
 ];
 

@@ -74,7 +74,11 @@ const REPLAY_READ_MS = 400;
             }
           }
           @if (d.bidShare !== null) {
-            <span class="dp-imb" [title]="'Bid share of the volume shown: ' + (d.bidShare * 100 | number: '1.0-0') + '%'"
+            <span
+              class="dp-imb"
+              [title]="
+                'Bid share of the volume shown: ' + (d.bidShare * 100 | number: '1.0-0') + '%'
+              "
               >bids {{ d.bidShare * 100 | number: '1.0-0' }}%</span
             >
           }
@@ -91,7 +95,13 @@ const REPLAY_READ_MS = 400;
       <div class="dp-foot muted">
         @if (snapshot()?.sourceId; as src) {
           Source {{ src }} · {{ asOfUtc() === null ? 'streamed' : 'recorded stream' }} ·
-          {{ asOfUtc() === null ? (age() === null ? '' : age() + ' s since last change') : 'at ' + utc(capturedMs()) }}
+          {{
+            asOfUtc() === null
+              ? age() === null
+                ? ''
+                : age() + ' s since last change'
+              : 'at ' + utc(capturedMs())
+          }}
         } @else if (asOfUtc() === null) {
           EA {{ shortInstance() }} · {{ age() === null ? '' : age() + ' s old' }}
           @if ((age() ?? 0) > 30) {
@@ -226,10 +236,13 @@ export class DepthPanelComponent {
     const head = this.asOfUtc();
     if (head === null) return this.live()?.error() ?? null;
     if (this.tickReplayBook() !== undefined)
-      return this.tickReplayBook() ? null : `No book in the recorded stream at ${this.utc(head)} (none before it in the replay window).`;
+      return this.tickReplayBook()
+        ? null
+        : `No book in the recorded stream at ${this.utc(head)} (none before it in the replay window).`;
     if (this.replayError()) return this.replayError();
     const b = this.replayBook();
-    if (b?.kind === 'none') return `No broker depth stored for ${this.symbol()} at or before ${this.utc(head)} (order books are kept 7 days).`;
+    if (b?.kind === 'none')
+      return `No broker depth stored for ${this.symbol()} at or before ${this.utc(head)} (order books are kept 7 days).`;
     if (b?.kind === 'future')
       return 'The engine answered with a book captured after the replay head, so none is shown (it did not apply the point-in-time filter).';
     return null;

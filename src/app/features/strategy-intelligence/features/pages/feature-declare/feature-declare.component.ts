@@ -191,14 +191,29 @@ import type { FeatureInput } from '../../types/feature.types';
         />
         <p class="muted" data-testid="fc-dec-forbidden">Declaring a feature needs smx.manage.</p>
       } @else if (notice(); as n) {
-        <div class="success" [class.warn]="n.tone === 'warn'" role="status" data-testid="fc-dec-notice">
+        <div
+          class="success"
+          [class.warn]="n.tone === 'warn'"
+          role="status"
+          data-testid="fc-dec-notice"
+        >
           <p><strong>Declared.</strong> {{ n.text }}</p>
-          <p class="muted">A new catalogue entry, versioned; nothing in research, risk, sizing or a strategy changed.</p>
+          <p class="muted"
+            >A new catalogue entry, versioned; nothing in research, risk, sizing or a strategy
+            changed.</p
+          >
           <div class="actions">
             @if (createdId()) {
-              <a [routerLink]="[area, 'entries', createdId()]" data-testid="fc-dec-open">Open the entry</a>
+              <a [routerLink]="[area, 'entries', createdId()]" data-testid="fc-dec-open"
+                >Open the entry</a
+              >
             }
-            <button type="button" class="btn btn-sm" (click)="another()" data-testid="fc-dec-another">
+            <button
+              type="button"
+              class="btn btn-sm"
+              (click)="another()"
+              data-testid="fc-dec-another"
+            >
               Declare another
             </button>
           </div>
@@ -259,7 +274,10 @@ import type { FeatureInput } from '../../types/feature.types';
               </div>
             </rk-section>
 
-            <rk-section title="Scope" hint="Empty symbol and timeframe = any market. Keys are catalogue feature keys (see the catalogue).">
+            <rk-section
+              title="Scope"
+              hint="Empty symbol and timeframe = any market. Keys are catalogue feature keys (see the catalogue)."
+            >
               <div class="grid">
                 <label>
                   Symbol
@@ -314,7 +332,12 @@ import type { FeatureInput } from '../../types/feature.types';
               hint="1–100 inputs. The anchor decides the timing: anything observed after the decision makes a diagnostic."
               [flush]="true"
             >
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Lineage inputs editor table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Lineage inputs editor table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">Each input with its availability</caption>
                   <thead>
@@ -401,7 +424,9 @@ import type { FeatureInput } from '../../types/feature.types';
                             placeholder="none"
                             [attr.aria-label]="'Input ' + (n + 1) + ' publication delay in minutes'"
                             [ngModel]="i.publicationDelayMinutes"
-                            (ngModelChange)="input(n, { publicationDelayMinutes: numOrNull($event) })"
+                            (ngModelChange)="
+                              input(n, { publicationDelayMinutes: numOrNull($event) })
+                            "
                           />
                         </td>
                         <td class="num">
@@ -512,7 +537,10 @@ import type { FeatureInput } from '../../types/feature.types';
               </div>
             </rk-section>
 
-            <rk-section title="The search that produced it" hint="FR-X13: a searched formula states how many trials it was chosen from, over which window.">
+            <rk-section
+              title="The search that produced it"
+              hint="FR-X13: a searched formula states how many trials it was chosen from, over which window."
+            >
               <div class="grid">
                 <label>
                   Trials tested (0 = no search)
@@ -585,8 +613,8 @@ import type { FeatureInput } from '../../types/feature.types';
             <rk-section title="Timing preview" testId="fc-dec-preview">
               <span rkTitleAfter><rk-chip [state]="previewState()" size="sm" /></span>
               <p class="muted" style="margin: 0">
-                {{ timingText[preview().timingClass] }} A preview (timing-v1): the engine classifies on
-                submit and states the class it decided.
+                {{ timingText[preview().timingClass] }} A preview (timing-v1): the engine classifies
+                on submit and states the class it decided.
               </p>
               <ul class="reasons">
                 @for (r of preview().reasons; track $index) {
@@ -604,8 +632,8 @@ import type { FeatureInput } from '../../types/feature.types';
                 </ul>
               } @else if (problems().length) {
                 <p class="muted" style="margin: 8px 0 0">
-                  {{ problems().length === 1 ? '1 thing' : problems().length + ' things' }} to complete before
-                  declaring.
+                  {{ problems().length === 1 ? '1 thing' : problems().length + ' things' }} to
+                  complete before declaring.
                 </p>
               }
               <div class="rail-actions">
@@ -658,7 +686,11 @@ export class FeatureDeclarePageComponent {
     return [
       { label: 'Name', value: d.name.trim(), empty: 'not given yet' },
       { label: 'Key', value: d.key.trim(), empty: 'derived by the engine', mono: true },
-      { label: 'Inputs', value: num(d.inputs.length), unit: d.inputs.length === 1 ? 'input' : 'inputs' },
+      {
+        label: 'Inputs',
+        value: num(d.inputs.length),
+        unit: d.inputs.length === 1 ? 'input' : 'inputs',
+      },
       {
         label: 'Search trials',
         value: d.searchTrials === null ? null : num(d.searchTrials),

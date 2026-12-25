@@ -62,13 +62,9 @@ const PAGE = 100;
       <table class="tbl">
         <caption class="sr-only">
           Out-of-sample predictions of
-          {{
-            trialKey()
-          }}
+          {{ trialKey() }}
           at threshold
-          {{
-            threshold()
-          }}
+          {{ threshold() }}
         </caption>
         <thead>
           <tr>

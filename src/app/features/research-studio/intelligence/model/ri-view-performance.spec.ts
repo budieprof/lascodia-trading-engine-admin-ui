@@ -1,13 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
 import { riPerformance } from '../testing/ri-fixtures';
-import { chartValue, meanOf, metricColumns, metricTrend, subjectWindows } from './ri-view-performance';
+import {
+  chartValue,
+  meanOf,
+  metricColumns,
+  metricTrend,
+  subjectWindows,
+} from './ri-view-performance';
 
 describe('ri-view-performance — every window is kept', () => {
   const recs = [
-    riPerformance({ id: 1, windowEndUtc: '2026-12-15T00:00:00Z', metricsJson: '{"criticRuleAgreement":0.7}' }),
+    riPerformance({
+      id: 1,
+      windowEndUtc: '2026-12-15T00:00:00Z',
+      metricsJson: '{"criticRuleAgreement":0.7}',
+    }),
     riPerformance({ id: 2, windowEndUtc: '2026-12-16T00:00:00Z' }),
-    riPerformance({ id: 3, subject: 'Programme', subjectKey: '3', metricsJson: '{"replicationRate":0.5}' }),
+    riPerformance({
+      id: 3,
+      subject: 'Programme',
+      subjectKey: '3',
+      metricsJson: '{"replicationRate":0.5}',
+    }),
   ];
 
   it('groups windows per subject, newest first, without dropping older ones', () => {
@@ -20,7 +35,11 @@ describe('ri-view-performance — every window is kept', () => {
 
   it('lists the metric columns in catalogue order with units', () => {
     const cols = metricColumns(subjectWindows(recs));
-    expect(cols[0]).toEqual({ key: 'criticRuleAgreement', label: 'Critic–rule agreement', unit: '%' });
+    expect(cols[0]).toEqual({
+      key: 'criticRuleAgreement',
+      label: 'Critic–rule agreement',
+      unit: '%',
+    });
     expect(cols.map((c) => c.key)).toContain('replicationRate');
   });
 

@@ -83,14 +83,17 @@
           [attr.aria-expanded]="pickerOpen()"
           (click)="pickerOpen.set(!pickerOpen())"
           data-testid="strategy-filter"
-        >{{ data.chip || 'Filter strategy fills' }}</button>
+          >{{ data.chip || 'Filter strategy fills' }}</button
+        >
         @if (overlays.previousStrategyFilter()) {
           <button class="tb-menu-item" type="button" (click)="overlays.restoreStrategyFilter()">
             Restore previous filter
           </button>
         }
         @if (pickerOpen()) {
-          @if (data.notice) { <span role="status">{{ data.notice }}</span> }
+          @if (data.notice) {
+            <span role="status">{{ data.notice }}</span>
+          }
           <app-strategy-picker
             [symbol]="data.symbol"
             [candidates]="data.candidates"
@@ -112,9 +115,15 @@
               >
                 @for (level of levels; track level) {
                   @if (level !== 'off' || (source !== 'account' && source !== 'external')) {
-                    <option [value]="level"
-                      [selected]="level === (overlays.display().density?.[source] ?? (source === 'account' || source === 'external' ? 'full' : 'auto'))"
-                    >{{ level }}</option>
+                    <option
+                      [value]="level"
+                      [selected]="
+                        level ===
+                        (overlays.display().density?.[source] ??
+                          (source === 'account' || source === 'external' ? 'full' : 'auto'))
+                      "
+                      >{{ level }}</option
+                    >
                   }
                 }
               </select>
@@ -122,15 +131,21 @@
           }
           <label class="tb-menu-field">
             Fade historical marks
-            <input type="checkbox" [checked]="overlays.display().fade?.on !== false"
-              (change)="overlays.setFade($any($event.target).checked)" />
+            <input
+              type="checkbox"
+              [checked]="overlays.display().fade?.on !== false"
+              (change)="overlays.setFade($any($event.target).checked)"
+            />
           </label>
           @for (script of fadeScripts(); track script.key) {
             <label class="tb-menu-field">
               Fade boxes and labels · {{ script.result.title }}
-              <input type="checkbox" [checked]="overlays.display().fade?.scripts?.includes(script.key) ?? false"
+              <input
+                type="checkbox"
+                [checked]="overlays.display().fade?.scripts?.includes(script.key) ?? false"
                 [disabled]="overlays.display().fade?.on === false"
-                (change)="overlays.setScriptFade(script.key, $any($event.target).checked)" />
+                (change)="overlays.setScriptFade(script.key, $any($event.target).checked)"
+              />
             </label>
           }
         </details>

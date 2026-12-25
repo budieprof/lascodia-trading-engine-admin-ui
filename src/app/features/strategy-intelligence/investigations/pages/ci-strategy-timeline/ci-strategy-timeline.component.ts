@@ -151,12 +151,16 @@ const RECENT = 50;
             <ul class="links">
               @for (r of recent(); track r.strategyId) {
                 <li>
-                  <span class="k">{{ r.count }} {{ r.count === 1 ? 'investigation' : 'investigations' }}</span>
+                  <span class="k"
+                    >{{ r.count }} {{ r.count === 1 ? 'investigation' : 'investigations' }}</span
+                  >
                   <a
                     [routerLink]="[area, 'strategies', r.strategyId]"
                     [queryParams]="asOfLink()"
                     [attr.data-testid]="'ci-st-recent-' + r.strategyId"
-                    >{{ r.name ? r.name + ' (#' + r.strategyId + ')' : 'Strategy #' + r.strategyId }}</a
+                    >{{
+                      r.name ? r.name + ' (#' + r.strategyId + ')' : 'Strategy #' + r.strategyId
+                    }}</a
                   >
                 </li>
               }
@@ -202,7 +206,6 @@ const RECENT = 50;
             <app-ci-timeline [timeline]="t" [asOf]="asOf()" />
           </rk-section>
         }
-
       }
       <ng-container rkRail>
         @if (strategyId()) {
@@ -210,7 +213,9 @@ const RECENT = 50;
             <ul class="links">
               <li>
                 <span class="k">Strategy</span>
-                <a [routerLink]="['/strategies', strategyId()]" data-testid="ci-st-strategy-link">{{ strategyCap() }}</a>
+                <a [routerLink]="['/strategies', strategyId()]" data-testid="ci-st-strategy-link">{{
+                  strategyCap()
+                }}</a>
               </li>
               <li>
                 <span class="k">SX-4 dossier</span>
@@ -329,7 +334,11 @@ export class CiStrategyTimelinePageComponent implements OnInit {
       const e = m.get(x.strategyId);
       m.set(x.strategyId, { count: (e?.count ?? 0) + 1, name: e?.name ?? x.strategyName ?? null });
     }
-    return [...m.entries()].map(([strategyId, e]) => ({ strategyId, count: e.count, name: e.name }));
+    return [...m.entries()].map(([strategyId, e]) => ({
+      strategyId,
+      count: e.count,
+      name: e.name,
+    }));
   });
 
   /** The strategy in the engine's words (UX gaps 2026-12-23: the timeline carries its name and symbol); "strategy #N" before it is read. */
@@ -338,7 +347,9 @@ export class CiStrategyTimelinePageComponent implements OnInit {
     const t = this.state().data;
     return id ? strategyWords(t && t.strategyId === id ? t : { strategyId: id }) : '';
   });
-  readonly strategyCap = computed(() => this.strategyLabel().charAt(0).toUpperCase() + this.strategyLabel().slice(1));
+  readonly strategyCap = computed(
+    () => this.strategyLabel().charAt(0).toUpperCase() + this.strategyLabel().slice(1),
+  );
   readonly titleText = computed(() => `${this.strategyCap()} across every capability`);
 
   readonly kpis = computed<RkKpi[]>(() => {
@@ -348,7 +359,13 @@ export class CiStrategyTimelinePageComponent implements OnInit {
     const withRecords = counts.filter((c) => c.count > 0).length;
     const latest = this.latest();
     return [
-      { label: 'Entries', value: t.entries.length, unit: 'entries', caption: 'visible to you', testId: 'ci-st-kpi-entries' },
+      {
+        label: 'Entries',
+        value: t.entries.length,
+        unit: 'entries',
+        caption: 'visible to you',
+        testId: 'ci-st-kpi-entries',
+      },
       {
         label: 'Areas with records',
         value: ofTotal(withRecords, counts.length),
@@ -496,7 +513,10 @@ export class CiStrategyTimelinePageComponent implements OnInit {
         itemCountPerPage: id ? 5 : RECENT,
       })
       .subscribe({
-        next: (r) => this.recentState.set(readState(r, 'The investigations could not be read.', 'list', () => false)),
+        next: (r) =>
+          this.recentState.set(
+            readState(r, 'The investigations could not be read.', 'list', () => false),
+          ),
         error: (e) =>
           this.recentState.set(
             readFailure<PagedData<StrategyInvestigation>>(

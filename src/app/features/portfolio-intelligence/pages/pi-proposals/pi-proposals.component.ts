@@ -158,9 +158,7 @@ const PAGE = 50;
         @if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Proposals table">
             <table class="rk-table" data-testid="pi-props-table">
-              <caption class="sr-only">
-                Proposals, newest first · times in UTC
-              </caption>
+              <caption class="sr-only"> Proposals, newest first · times in UTC </caption>
               <thead>
                 <tr>
                   <th scope="col">Proposal</th>
@@ -178,7 +176,9 @@ const PAGE = 50;
                 @for (p of rows(); track p.id) {
                   <tr [attr.data-testid]="'pi-props-row-' + p.id">
                     <td>
-                      <a [routerLink]="piRoute.proposal(p.id)">#{{ p.id }} {{ p.alternativeLabel }}</a>
+                      <a [routerLink]="piRoute.proposal(p.id)"
+                        >#{{ p.id }} {{ p.alternativeLabel }}</a
+                      >
                     </td>
                     <td><rk-chip [state]="state_(p.status)" size="sm" /></td>
                     <td class="small">
@@ -258,7 +258,12 @@ const PAGE = 50;
         }
         <div rkFooter class="pager" data-testid="pi-props-pager">
           @if (total() > 0) {
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span class="small"
@@ -326,10 +331,32 @@ export class PiProposalsPageComponent implements OnInit {
     const by = (s: string) => totalIn(t, 'byStatus', s);
     const held = by('Held');
     return [
-      { label: 'Proposals', value: num(this.total()), unit: 'in all', caption: 'matching the filters', testId: 'pi-props-kpi-total' },
-      { label: 'Held', value: num(held), caption: of, tone: held ? 'warn' : undefined, testId: 'pi-props-kpi-held' },
-      { label: 'Awaiting critique', value: num(by('AwaitingCritique')), caption: of, testId: 'pi-props-kpi-awaiting' },
-      { label: 'Cleared', value: num(by('Cleared')), caption: `${of} · a recommendation only`, testId: 'pi-props-kpi-cleared' },
+      {
+        label: 'Proposals',
+        value: num(this.total()),
+        unit: 'in all',
+        caption: 'matching the filters',
+        testId: 'pi-props-kpi-total',
+      },
+      {
+        label: 'Held',
+        value: num(held),
+        caption: of,
+        tone: held ? 'warn' : undefined,
+        testId: 'pi-props-kpi-held',
+      },
+      {
+        label: 'Awaiting critique',
+        value: num(by('AwaitingCritique')),
+        caption: of,
+        testId: 'pi-props-kpi-awaiting',
+      },
+      {
+        label: 'Cleared',
+        value: num(by('Cleared')),
+        caption: `${of} · a recommendation only`,
+        testId: 'pi-props-kpi-cleared',
+      },
       { label: 'Lapsed', value: num(by('Lapsed')), caption: of, testId: 'pi-props-kpi-lapsed' },
     ];
   });

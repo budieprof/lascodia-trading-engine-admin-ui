@@ -153,7 +153,15 @@ interface SituationBar {
         testId="sd-status"
       >
         <ng-container rkStatus>
-          <rk-chip [state]="onOff(s.platformEnabled && s.workerEnabled && s.organisationEnabled, 'Running', 'Switched off')" />
+          <rk-chip
+            [state]="
+              onOff(
+                s.platformEnabled && s.workerEnabled && s.organisationEnabled,
+                'Running',
+                'Switched off'
+              )
+            "
+          />
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
@@ -170,7 +178,9 @@ interface SituationBar {
               [routerLink]="[area, 'retirements']"
               [queryParams]="{ state: 'AwaitingMandatoryResponse' }"
               data-testid="sd-st-go-awaiting"
-              >Reviews awaiting their mandatory response ({{ num(s.reviewsAwaitingMandatoryResponse) }})</a
+              >Reviews awaiting their mandatory response ({{
+                num(s.reviewsAwaitingMandatoryResponse)
+              }})</a
             >
           </li>
           <li>
@@ -218,22 +228,36 @@ interface SituationBar {
                   <a
                     [routerLink]="[area, 'retirements']"
                     [queryParams]="{ situation: b.key }"
-                    [attr.aria-label]="sit(b.key).label + ': ' + b.n + ' of ' + s.reviewsDiagnosed + ' diagnosed reviews'"
+                    [attr.aria-label]="
+                      sit(b.key).label +
+                      ': ' +
+                      b.n +
+                      ' of ' +
+                      s.reviewsDiagnosed +
+                      ' diagnosed reviews'
+                    "
                     ><rk-chip [state]="sit(b.key)" size="sm"
                   /></a>
                   <span class="track" aria-hidden="true"
-                    ><span class="fill" [class]="'fill t-' + sit(b.key).tone" [style.width.%]="b.width"></span
+                    ><span
+                      class="fill"
+                      [class]="'fill t-' + sit(b.key).tone"
+                      [style.width.%]="b.width"
+                    ></span
                   ></span>
-                  <span class="cnt">{{ b.n }} <span class="muted">of {{ s.reviewsDiagnosed }} · {{ b.share }}</span></span>
+                  <span class="cnt"
+                    >{{ b.n }}
+                    <span class="muted">of {{ s.reviewsDiagnosed }} · {{ b.share }}</span></span
+                  >
                 </li>
               }
             </ul>
           </rk-section>
         </div>
         <p class="sd-note" data-testid="sd-st-coverage">
-          {{ num(s.strategiesWithAdmissionRecord) }} of {{ num(s.strategies) }} strategies have an admission record;
-          {{ num(uncovered()) }} have none yet (the engine lists no ids for those — open a strategy's dossier to see
-          its own).
+          {{ num(s.strategiesWithAdmissionRecord) }} of {{ num(s.strategies) }} strategies have an
+          admission record; {{ num(uncovered()) }} have none yet (the engine lists no ids for those
+          — open a strategy's dossier to see its own).
         </p>
       </rk-page-shell>
     } @else {
@@ -241,7 +265,13 @@ interface SituationBar {
         <h2>Status</h2>
         <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
       </div>
-      <app-sd-state [state]="state()" skeleton="kpis" [skeletonCount]="5" loadingLabel="Loading the status…" (retry)="load()" />
+      <app-sd-state
+        [state]="state()"
+        skeleton="kpis"
+        [skeletonCount]="5"
+        loadingLabel="Loading the status…"
+        (retry)="load()"
+      />
     }
   `,
 })

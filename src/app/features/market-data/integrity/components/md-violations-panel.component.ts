@@ -139,9 +139,7 @@ const KINDS = ['mixing', 'divergence', 'consistency', 'fallback-history'] as con
       } @else {
         <div class="table-wrap">
           <table class="grid" data-testid="mdi-vio-rows">
-            <caption class="sr-only">
-              Integrity violations
-            </caption>
+            <caption class="sr-only"> Integrity violations </caption>
             <thead>
               <tr>
                 <th scope="col">Severity</th>

@@ -126,7 +126,10 @@ export function chartScriptLayers<R extends LayerRun>(
 }
 
 /** Two lists of layers draw and label the same: what the page's computed compares by. */
-export function sameLayers(a: readonly ChartScriptLayer[], b: readonly ChartScriptLayer[]): boolean {
+export function sameLayers(
+  a: readonly ChartScriptLayer[],
+  b: readonly ChartScriptLayer[],
+): boolean {
   return (
     a.length === b.length &&
     a.every(
@@ -152,8 +155,11 @@ export function hiddenOnTimeframe(
 }
 
 /** The render model a layer draws: its run's, with its display settings applied. */
-export type LayerModel = (result: ChartScriptResult, display: ScriptDisplaySettings, key: string) =>
-  PineRenderModel | null;
+export type LayerModel = (
+  result: ChartScriptResult,
+  display: ScriptDisplaySettings,
+  key: string,
+) => PineRenderModel | null;
 
 /**
  * The scripts on the chart, by key (PC-04, PC-I3). `sync` diffs the page's layers against what is

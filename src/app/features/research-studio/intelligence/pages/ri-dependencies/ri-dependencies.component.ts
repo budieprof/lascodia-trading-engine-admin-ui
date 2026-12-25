@@ -230,8 +230,8 @@ const NOT_COUNTED = 'not counted by the engine';
       </ng-container>
       <p rkLede class="lede">
         What a corrected feed, indicator, model, dataset, run or invalidated finding affects: every
-        finding, question and study that depends on it, transitively. Flags are raised
-        automatically — nothing waits for this view; it is for looking.
+        finding, question and study that depends on it, transitively. Flags are raised automatically
+        — nothing waits for this view; it is for looking.
       </p>
       <app-ri-stale rkNotice [message]="refreshError()" [readAt]="readAt()" (retry)="refresh()" />
 
@@ -364,9 +364,7 @@ const NOT_COUNTED = 'not counted by the engine';
                             @for (h of hops(d.path); track $index) {
                               @if (h.arrow) {
                                 <span class="arrow" aria-hidden="true">{{ h.arrow }}</span>
-                                <span class="sr-only">{{
-                                  h.arrow === '←' ? 'from' : 'to'
-                                }}</span>
+                                <span class="sr-only">{{ h.arrow === '←' ? 'from' : 'to' }}</span>
                               } @else {
                                 <app-ri-ref [ref]="h.ref" />
                               }
@@ -383,7 +381,10 @@ const NOT_COUNTED = 'not counted by the engine';
                         </td>
                         <td>
                           @if (d.dependencyStatus) {
-                            <rk-chip [state]="riState('dependency', d.dependencyStatus)" size="sm" />
+                            <rk-chip
+                              [state]="riState('dependency', d.dependencyStatus)"
+                              size="sm"
+                            />
                           } @else {
                             <span class="muted">—</span>
                           }
@@ -433,9 +434,7 @@ const NOT_COUNTED = 'not counted by the engine';
               aria-label="Flagged findings table"
             >
               <table class="rk-table" data-testid="ri-deps-flagged">
-                <caption class="sr-only">
-                  Flagged findings, newest first
-                </caption>
+                <caption class="sr-only"> Flagged findings, newest first </caption>
                 <thead>
                   <tr>
                     <th scope="col">Finding</th>
@@ -553,9 +552,24 @@ export class RiDependenciesPageComponent implements OnInit {
           caption: `of ${r.kind} #${r.id} within ${count(r.maxDepth, 'hop')}`,
           testId: 'ri-deps-kpi-total',
         },
-        { label: 'Findings', value: by('finding'), caption: t ? `${num(t.flaggedFindings)} flagged · ${all}` : NOT_COUNTED, testId: 'ri-deps-kpi-findings' },
-        { label: 'Questions', value: by('question'), caption: t ? all : NOT_COUNTED, testId: 'ri-deps-kpi-questions' },
-        { label: 'Studies', value: by('study'), caption: t ? all : NOT_COUNTED, testId: 'ri-deps-kpi-studies' },
+        {
+          label: 'Findings',
+          value: by('finding'),
+          caption: t ? `${num(t.flaggedFindings)} flagged · ${all}` : NOT_COUNTED,
+          testId: 'ri-deps-kpi-findings',
+        },
+        {
+          label: 'Questions',
+          value: by('question'),
+          caption: t ? all : NOT_COUNTED,
+          testId: 'ri-deps-kpi-questions',
+        },
+        {
+          label: 'Studies',
+          value: by('study'),
+          caption: t ? all : NOT_COUNTED,
+          testId: 'ri-deps-kpi-studies',
+        },
         {
           label: 'Deepest hop',
           value: t && t.total ? t.deepestHop : null,

@@ -86,7 +86,10 @@ export function badgeColour(tone: CaptionRowLike['tone'], dark: boolean): string
 export const BADGE_GAP = 6;
 
 /** The width a badge takes (its word, padded); 0 without a badge. Measured with the context's current font. */
-export function badgeWidth(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, badge: string | null): number {
+export function badgeWidth(
+  ctx: Pick<CanvasRenderingContext2D, 'measureText'>,
+  badge: string | null,
+): number {
   return badge ? Math.ceil(ctx.measureText(badge).width) + 8 : 0;
 }
 
@@ -123,8 +126,18 @@ export const CAPTION_RIGHT_MARGIN = 8;
  * or ellipsised (a caption is a data-honesty statement): a single word wider than `maxWidth` gets a line of its own.
  * Without a usable width the text is one line.
  */
-export function wrapCaptionText(measure: (t: string) => number, text: string, maxWidth?: number): string[] {
-  if (maxWidth === undefined || !Number.isFinite(maxWidth) || maxWidth <= 0 || measure(text) <= maxWidth) return [text];
+export function wrapCaptionText(
+  measure: (t: string) => number,
+  text: string,
+  maxWidth?: number,
+): string[] {
+  if (
+    maxWidth === undefined ||
+    !Number.isFinite(maxWidth) ||
+    maxWidth <= 0 ||
+    measure(text) <= maxWidth
+  )
+    return [text];
   const words = text.split(' ');
   const out: string[] = [];
   let line = '';
@@ -204,7 +217,12 @@ export function drawCaptionRows(
     ctx.fillRect(plateX, cy - lh / 2 + 1, w, lh - 2);
     if (line.first && row.badge) drawBadge(ctx, left, cy - 6.5, row.badge, row.tone, dark);
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = row.badge && row.tone !== 'quiet' ? badgeColour(row.tone, dark) : dark ? '#b2b5be' : '#50535e';
+    ctx.fillStyle =
+      row.badge && row.tone !== 'quiet'
+        ? badgeColour(row.tone, dark)
+        : dark
+          ? '#b2b5be'
+          : '#50535e';
     ctx.fillText(line.text, line.x, cy);
   });
   ctx.restore();

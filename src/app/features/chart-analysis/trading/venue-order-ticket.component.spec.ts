@@ -16,7 +16,11 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { declareSignalIo } from '@shared/testing/jit-signal-io';
-import type { ExecutionAccount, VenueRoute, VenueTicketPreview } from '@features/venues/venues.types';
+import type {
+  ExecutionAccount,
+  VenueRoute,
+  VenueTicketPreview,
+} from '@features/venues/venues.types';
 
 import { VenueOrderTicketComponent } from './venue-order-ticket.component';
 import { SWITCHED_OFF_MESSAGE } from './venue-ticket-send';
@@ -426,7 +430,9 @@ describe('VenueOrderTicketComponent — Send', () => {
 
   it('FR01: asks the engine for the chosen trading + venue account, and the badge says where it routes', async () => {
     await ready();
-    expect(q('[data-testid="ticket-route"]')?.textContent?.trim()).toBe('Routes to CQG (CME) · ESZ6 (paper)');
+    expect(q('[data-testid="ticket-route"]')?.textContent?.trim()).toBe(
+      'Routes to CQG (CME) · ESZ6 (paper)',
+    );
     expect(q('[data-testid="ticket-route-why"]')).toBeNull();
     expect(q<HTMLButtonElement>('[data-testid="venue-ticket-submit"]')!.disabled).toBe(false);
   });
@@ -435,26 +441,33 @@ describe('VenueOrderTicketComponent — Send', () => {
     await ready({ route: null });
     const asked = routeRequests();
     expect(asked.length).toBeGreaterThan(0);
-    expect(asked.at(-1)!.request.urlWithParams).toContain('symbol=ESZ6&tradingAccountId=7&executionAccountId=3');
+    expect(asked.at(-1)!.request.urlWithParams).toContain(
+      'symbol=ESZ6&tradingAccountId=7&executionAccountId=3',
+    );
     expect(q('[data-testid="ticket-route"]')?.textContent?.trim()).toBe('Route: resolving…');
     expect(q<HTMLButtonElement>('[data-testid="venue-ticket-submit"]')!.disabled).toBe(true);
-    expect(q('[data-testid="venue-ticket-why"]')?.textContent).toContain('where this order would route');
+    expect(q('[data-testid="venue-ticket-why"]')?.textContent).toContain(
+      'where this order would route',
+    );
   });
 
   it('FR01: no route → "No route for this account (why)" in the engine\'s words, and Send is disabled', async () => {
-    const reason = 'The execution account has no verified credential: the dispatcher could not sign in.';
+    const reason =
+      'The execution account has no verified credential: the dispatcher could not sign in.';
     await ready({ route: { kind: 'none', routable: false, reason } });
-    expect(q('[data-testid="ticket-route"]')?.textContent?.trim()).toBe('No route for this account');
+    expect(q('[data-testid="ticket-route"]')?.textContent?.trim()).toBe(
+      'No route for this account',
+    );
     expect(q('[data-testid="ticket-route-why"]')?.textContent).toContain(reason);
     expect(q('[data-testid="ticket-route"]')?.textContent).not.toContain('CME');
     expect(q<HTMLButtonElement>('[data-testid="venue-ticket-submit"]')!.disabled).toBe(true);
     expect(q('[data-testid="venue-ticket-why"]')?.textContent).toContain(reason);
   });
 
-  it('FR04: the time-in-force choices are the routed adapter\'s', async () => {
+  it("FR04: the time-in-force choices are the routed adapter's", async () => {
     await ready({ route: { timeInForce: ['Day'] } });
-    const tifs = Array.from(el().querySelectorAll('select[aria-label="Time in force"] option')).map((o) =>
-      o.textContent?.trim(),
+    const tifs = Array.from(el().querySelectorAll('select[aria-label="Time in force"] option')).map(
+      (o) => o.textContent?.trim(),
     );
     expect(tifs).toEqual(['DAY']);
   });
@@ -463,31 +476,63 @@ describe('VenueOrderTicketComponent — Send', () => {
 
   it('FR07: a prefill naming a trading account switches the ticket to it (and its venue account) and asks for its route', async () => {
     await ready();
-    fixture.componentRef.setInput('prefill', { side: 'Sell', orderType: 'Limit', price: 6001, tradingAccountId: 9, seq: 1 });
+    fixture.componentRef.setInput('prefill', {
+      side: 'Sell',
+      orderType: 'Limit',
+      price: 6001,
+      tradingAccountId: 9,
+      seq: 1,
+    });
     fixture.detectChanges();
     expect(fixture.componentInstance.tradingAccountId()).toBe(9);
     expect(fixture.componentInstance.state().executionAccountId).toBe(5);
-    expect(routeRequests().at(-1)!.request.urlWithParams).toContain('tradingAccountId=9&executionAccountId=5');
+    expect(routeRequests().at(-1)!.request.urlWithParams).toContain(
+      'tradingAccountId=9&executionAccountId=5',
+    );
   });
 
-  it('FR07: the ladder\'s account is offered even without venue accounts, and the ticket says it has no route', async () => {
+  it("FR07: the ladder's account is offered even without venue accounts, and the ticket says it has no route", async () => {
     await ready();
-    fixture.componentRef.setInput('prefill', { side: 'Buy', orderType: 'Market', price: null, tradingAccountId: 17, seq: 2 });
+    fixture.componentRef.setInput('prefill', {
+      side: 'Buy',
+      orderType: 'Market',
+      price: null,
+      tradingAccountId: 17,
+      seq: 2,
+    });
     fixture.detectChanges();
     expect(fixture.componentInstance.tradingAccountId()).toBe(17);
     expect(fixture.componentInstance.state().executionAccountId).toBeNull();
-    const options = Array.from(el().querySelectorAll('[data-testid="venue-ticket-trading-account"] option')).map((o) => o.getAttribute('value'));
+    const options = Array.from(
+      el().querySelectorAll('[data-testid="venue-ticket-trading-account"] option'),
+    ).map((o) => o.getAttribute('value'));
     expect(options).toContain('17');
     routeRequests().forEach((r) =>
-      r.flush(ok(routeOf({ kind: 'none', routable: false, reason: 'This trading account has no venue execution account.', venueSymbol: null }))),
+      r.flush(
+        ok(
+          routeOf({
+            kind: 'none',
+            routable: false,
+            reason: 'This trading account has no venue execution account.',
+            venueSymbol: null,
+          }),
+        ),
+      ),
     );
     fixture.detectChanges();
-    expect(q('[data-testid="ticket-route-why"]')?.textContent).toContain('no venue execution account');
+    expect(q('[data-testid="ticket-route-why"]')?.textContent).toContain(
+      'no venue execution account',
+    );
   });
 
-  it('FR07: a prefill without an account keeps the ticket\'s choice', async () => {
+  it("FR07: a prefill without an account keeps the ticket's choice", async () => {
     await ready();
-    fixture.componentRef.setInput('prefill', { side: 'Buy', orderType: 'Limit', price: 6000, seq: 3 });
+    fixture.componentRef.setInput('prefill', {
+      side: 'Buy',
+      orderType: 'Limit',
+      price: 6000,
+      seq: 3,
+    });
     fixture.detectChanges();
     expect(fixture.componentInstance.tradingAccountId()).toBe(7);
     expect(fixture.componentInstance.state().executionAccountId).toBe(3);
@@ -502,9 +547,23 @@ describe('VenueOrderTicketComponent — Send', () => {
     [undefined, '—'],
   ])('FR08: account leverage %s reads %s', async (lev, text) => {
     const perp = {
-      ...ES, symbol: 'BTC-USDT-PERP', assetClass: 'Crypto', exchange: 'BINANCE', future: null, quantityUnit: 'Coins',
-      quantityStep: 0.001, minQuantity: 0.001, tickSize: 0.1,
-      crypto: { kind: 'Perpetual', baseAsset: 'BTC', quoteAsset: 'USDT', settleAsset: 'USDT', isInverse: false, fundingIntervalHours: 8 },
+      ...ES,
+      symbol: 'BTC-USDT-PERP',
+      assetClass: 'Crypto',
+      exchange: 'BINANCE',
+      future: null,
+      quantityUnit: 'Coins',
+      quantityStep: 0.001,
+      minQuantity: 0.001,
+      tickSize: 0.1,
+      crypto: {
+        kind: 'Perpetual',
+        baseAsset: 'BTC',
+        quoteAsset: 'USDT',
+        settleAsset: 'USDT',
+        isInverse: false,
+        fundingIntervalHours: 8,
+      },
     } as unknown as InstrumentDto;
     fixture = TestBed.createComponent(VenueOrderTicketComponent);
     fixture.componentRef.setInput('instrument', perp);

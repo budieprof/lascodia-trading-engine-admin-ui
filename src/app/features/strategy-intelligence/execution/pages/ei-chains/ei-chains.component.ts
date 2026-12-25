@@ -118,11 +118,23 @@ interface ChainRow {
         <form class="ei-filters" (ngSubmit)="apply()" aria-label="Filter execution chains">
           <label>
             Strategy id
-            <input class="input id" name="strategy" inputmode="numeric" [(ngModel)]="strategy" data-testid="ei-ch-strategy" />
+            <input
+              class="input id"
+              name="strategy"
+              inputmode="numeric"
+              [(ngModel)]="strategy"
+              data-testid="ei-ch-strategy"
+            />
           </label>
           <label>
             Symbol
-            <input class="input id" name="symbol" maxlength="20" [(ngModel)]="symbol" data-testid="ei-ch-symbol" />
+            <input
+              class="input id"
+              name="symbol"
+              maxlength="20"
+              [(ngModel)]="symbol"
+              data-testid="ei-ch-symbol"
+            />
           </label>
           <label>
             Outcome
@@ -139,7 +151,13 @@ interface ChainRow {
             <div class="more">
               <label>
                 Trading account id
-                <input class="input id" name="account" inputmode="numeric" [(ngModel)]="account" data-testid="ei-ch-account" />
+                <input
+                  class="input id"
+                  name="account"
+                  inputmode="numeric"
+                  [(ngModel)]="account"
+                  data-testid="ei-ch-account"
+                />
               </label>
               <label>
                 Decided from (UTC)
@@ -151,7 +169,13 @@ interface ChainRow {
               </label>
               <label>
                 As of (UTC)
-                <input class="input" type="datetime-local" name="asOf" [(ngModel)]="asOf" data-testid="ei-ch-asof" />
+                <input
+                  class="input"
+                  type="datetime-local"
+                  name="asOf"
+                  [(ngModel)]="asOf"
+                  data-testid="ei-ch-asof"
+                />
               </label>
             </div>
           </details>
@@ -162,7 +186,8 @@ interface ChainRow {
         <ei-as-of [asOf]="asOfParam()" (back)="backToNow()" />
         @if (unitFallback()) {
           <p class="hint">
-            <rk-chip tone="neutral" size="sm" [label]="unitName() + ' not sent'" /> for some rows: those show price units.
+            <rk-chip tone="neutral" size="sm" [label]="unitName() + ' not sent'" /> for some rows:
+            those show price units.
           </p>
         }
       </div>
@@ -178,11 +203,18 @@ interface ChainRow {
           (retry)="load()"
         />
         @if (stale()) {
-          <p class="stale" role="status">Could not refresh — showing the last answer. {{ stale() }}</p>
+          <p class="stale" role="status"
+            >Could not refresh — showing the last answer. {{ stale() }}</p
+          >
         }
       </div>
       @if (rows().length) {
-        <div class="rk-table-wrap tall" tabindex="0" role="region" aria-label="Execution chains table">
+        <div
+          class="rk-table-wrap tall"
+          tabindex="0"
+          role="region"
+          aria-label="Execution chains table"
+        >
           <table class="rk-table" data-testid="ei-ch-table">
             <caption class="sr-only">Execution chains, newest decision first</caption>
             <thead>
@@ -217,7 +249,9 @@ interface ChainRow {
                   </td>
                   <td>
                     @if (r.c.strategyId) {
-                      <a [routerLink]="['/strategies', r.c.strategyId]">Strategy #{{ r.c.strategyId }}</a>
+                      <a [routerLink]="['/strategies', r.c.strategyId]"
+                        >Strategy #{{ r.c.strategyId }}</a
+                      >
                     } @else {
                       <span class="muted">no strategy</span>
                     }
@@ -230,7 +264,12 @@ interface ChainRow {
                   <td><rk-chip size="sm" [state]="outcome$(r.c.outcome)" /></td>
                   <td class="num">{{ num(r.c.filledLots) }} of {{ num(r.c.requestedLots) }}</td>
                   <td class="wide-only">
-                    <span class="strip" role="img" [attr.aria-label]="r.stageText" [attr.title]="r.stageText">
+                    <span
+                      class="strip"
+                      role="img"
+                      [attr.aria-label]="r.stageText"
+                      [attr.title]="r.stageText"
+                    >
                       @for (d of r.stageDots; track d.stage) {
                         <span class="dot" [class.unknown]="!d.known"></span>
                       }
@@ -259,9 +298,17 @@ interface ChainRow {
           </table>
         </div>
         <div class="pager" role="navigation" aria-label="Pages of execution chains">
-          <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+          <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)"
+            >Previous</button
+          >
           <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} chains</span>
-          <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() >= pages()"
+            (click)="go(page() + 1)"
+            >Next</button
+          >
         </div>
       }
     </rk-section>
@@ -453,7 +500,8 @@ export class EiChainsPageComponent implements OnInit {
         itemCountPerPage: this.size,
       })
       .subscribe({
-        next: (r) => settle(envelopeState(r, 'The engine refused the chains.', (d) => !d?.data?.length)),
+        next: (r) =>
+          settle(envelopeState(r, 'The engine refused the chains.', (d) => !d?.data?.length)),
         error: (e) => settle(failureState(e, 'Could not load the chains.')),
       });
   }

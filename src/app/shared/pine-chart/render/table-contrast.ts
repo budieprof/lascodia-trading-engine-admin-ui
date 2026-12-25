@@ -44,7 +44,9 @@ export function readableText(text: string, background: Rgba): string {
   if (!t || t.a <= 0) return text;
   const shown = over(t, background);
   if (contrastRatio(shown, background) >= MIN_TABLE_CONTRAST) return text;
-  return toCss(contrastRatio(BLACK, background) >= contrastRatio(WHITE, background) ? BLACK : WHITE);
+  return toCss(
+    contrastRatio(BLACK, background) >= contrastRatio(WHITE, background) ? BLACK : WHITE,
+  );
 }
 
 /** A table with every cell's text readable over the chart's `chartBackground` (a CSS colour). */

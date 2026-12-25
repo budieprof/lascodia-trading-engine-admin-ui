@@ -249,9 +249,7 @@ import type { AcceptedDataGap } from './accepted-gaps.types';
         } @else if (rows().length) {
           <div class="table-wrap">
             <table class="grid" data-testid="gap-rows">
-              <caption class="sr-only">
-                Accepted data gaps
-              </caption>
+              <caption class="sr-only"> Accepted data gaps </caption>
               <thead>
                 <tr>
                   <th scope="col">Symbol</th>

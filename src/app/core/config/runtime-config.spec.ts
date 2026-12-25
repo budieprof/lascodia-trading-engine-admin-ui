@@ -23,14 +23,12 @@ describe('loadRuntimeConfig', () => {
   });
 
   it('copies the Research Studio dashboard link only when config.json names one', async () => {
-    const withUrl = vi
-      .fn()
-      .mockResolvedValue(
-        jsonResponse({
-          ...GOOD,
-          researchStudioDashboardUrl: 'https://grafana.example/d/lascodia-research-studio',
-        }),
-      );
+    const withUrl = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ...GOOD,
+        researchStudioDashboardUrl: 'https://grafana.example/d/lascodia-research-studio',
+      }),
+    );
     expect(
       (await loadRuntimeConfig({ fetchFn: withUrl, sleep: noSleep, onFailure: 'throw' }))
         .researchStudioDashboardUrl,

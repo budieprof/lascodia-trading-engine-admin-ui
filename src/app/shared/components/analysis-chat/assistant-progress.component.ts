@@ -190,7 +190,9 @@ export class AssistantProgressComponent {
     this.realtime
       .on<AnswerDeltaEvent>('assistantAnswerDelta')
       .pipe(takeUntilDestroyed())
-      .subscribe((ev) => this.draft.update((d) => reduceAnswerDraft(d, ev, this.llmInvocationId())));
+      .subscribe((ev) =>
+        this.draft.update((d) => reduceAnswerDraft(d, ev, this.llmInvocationId())),
+      );
 
     // A new conversation: drop the old line and ask whether a question is still running there.
     effect(() => {

@@ -52,7 +52,8 @@ describe('normaliseKillSwitch', () => {
 
 describe('KillSwitchService global read failure (failure ≠ last known state)', () => {
   const engaged = () => of({ status: true, data: true });
-  const refused = () => of({ status: false, data: null, message: 'Engine busy', responseCode: '-11' });
+  const refused = () =>
+    of({ status: false, data: null, message: 'Engine busy', responseCode: '-11' });
   const down = () => throwError(() => new HttpErrorResponse({ status: 0 }));
 
   it('one failed poll is a blip: the state is not marked unknown', async () => {

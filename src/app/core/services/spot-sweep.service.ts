@@ -85,9 +85,10 @@ export class SpotSweepService {
     if (opts?.immediate) params.set('immediate', 'true');
     const qs = params.toString();
     return this.api
-      .put<
-        ResponseData<SpotSweepConfig>
-      >(`/market-data/spot-sweep/config${qs ? `?${qs}` : ''}`, config)
+      .put<ResponseData<SpotSweepConfig>>(
+        `/market-data/spot-sweep/config${qs ? `?${qs}` : ''}`,
+        config,
+      )
       .pipe(
         map((res) => {
           const saved = unwrapResponse(res);

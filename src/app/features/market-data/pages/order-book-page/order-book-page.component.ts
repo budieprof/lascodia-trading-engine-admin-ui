@@ -261,18 +261,26 @@ interface DepthLevel {
                 @for (r of board(); track r.symbol) {
                   <tr [class.current]="r.symbol === symbol()">
                     <td>
-                      <button type="button" class="link" (click)="pick(r.symbol)">{{ r.symbol }}</button>
+                      <button type="button" class="link" (click)="pick(r.symbol)">{{
+                        r.symbol
+                      }}</button>
                     </td>
                     @if (r.snapshot; as b) {
                       <td class="num mono">{{ b.bidPrice | number: '1.0-5' }}</td>
                       <td class="num mono">{{ b.askPrice | number: '1.0-5' }}</td>
                       <td class="num mono">{{ b.askPrice - b.bidPrice | number: '1.0-5' }}</td>
                       <td class="num">{{ r.depth || 'top only' }}</td>
-                      <td [class.stale]="(r.ageSeconds ?? 0) > 300">{{ b.capturedAt | relativeTime }}</td>
+                      <td [class.stale]="(r.ageSeconds ?? 0) > 300">{{
+                        b.capturedAt | relativeTime
+                      }}</td>
                       <td class="muted small">{{ b.instanceId }}</td>
                     } @else {
                       <td colspan="6" class="muted small">
-                        {{ r.symbol.includes('-') ? 'exchange-traded (crypto) — no broker book; its depth is on the chart’s order-flow views' : 'no depth snapshot recorded — the broker streams no DOM for it' }}
+                        {{
+                          r.symbol.includes('-')
+                            ? 'exchange-traded (crypto) — no broker book; its depth is on the chart’s order-flow views'
+                            : 'no depth snapshot recorded — the broker streams no DOM for it'
+                        }}
                       </td>
                     }
                   </tr>
@@ -281,7 +289,10 @@ interface DepthLevel {
             </table>
           </div>
         } @else if (!boardLoading()) {
-          <p class="muted small">No symbol has streamed one-minute candles in the last 3 days, so there is no book to list.</p>
+          <p class="muted small"
+            >No symbol has streamed one-minute candles in the last 3 days, so there is no book to
+            list.</p
+          >
         }
       </section>
     </div>
@@ -618,7 +629,9 @@ export class OrderBookPageComponent {
             ? forkJoin(
                 symbols.map((sym) =>
                   this.marketData.getLatestOrderBook(sym).pipe(
-                    map((res) => boardRow(sym, res?.status ? (res.data ?? null) : null, Date.now())),
+                    map((res) =>
+                      boardRow(sym, res?.status ? (res.data ?? null) : null, Date.now()),
+                    ),
                     catchError(() => of(boardRow(sym, null, Date.now()))),
                   ),
                 ),

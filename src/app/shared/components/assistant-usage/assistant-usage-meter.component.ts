@@ -46,8 +46,13 @@ import {
           [attr.aria-label]="'AI allowance ' + headlinePct() + '% used'"
           [title]="title()"
         >
-          <span class="label">{{ u.scope === 'global' ? 'Engine AI' : 'AI' }} {{ headline()?.window === 'month' ? 'this month' : 'today' }}</span>
-          <span class="bar" aria-hidden="true"><span class="fill" [style.width.%]="headlinePct()"></span></span>
+          <span class="label"
+            >{{ u.scope === 'global' ? 'Engine AI' : 'AI' }}
+            {{ headline()?.window === 'month' ? 'this month' : 'today' }}</span
+          >
+          <span class="bar" aria-hidden="true"
+            ><span class="fill" [style.width.%]="headlinePct()"></span
+          ></span>
           <span class="pct">{{ headlinePct() }}%</span>
           <span class="reset">· {{ resetOf(headline()) }}</span>
         </div>
@@ -55,7 +60,11 @@ import {
           <p class="note" [class.limit]="u.reached">{{ u.message }}</p>
         }
       } @else {
-        <section class="meter full" [class.warn]="tone() === 'warn'" [class.limit]="tone() === 'limit'">
+        <section
+          class="meter full"
+          [class.warn]="tone() === 'warn'"
+          [class.limit]="tone() === 'limit'"
+        >
           <header>
             <h3>AI allowance</h3>
             <span class="sub">
@@ -71,7 +80,9 @@ import {
           @for (w of windows(); track w.window) {
             <div class="row">
               <span class="win">{{ w.window === 'month' ? 'This month' : 'Today' }}</span>
-              <span class="bar" aria-hidden="true"><span class="fill" [style.width.%]="pct(w.usedFraction)"></span></span>
+              <span class="bar" aria-hidden="true"
+                ><span class="fill" [style.width.%]="pct(w.usedFraction)"></span
+              ></span>
               <span class="pct">{{ pct(w.usedFraction) }}%</span>
               <span class="detail">{{ textOf(w) }} · {{ resetOf(w) }}</span>
             </div>
@@ -201,7 +212,10 @@ export class AssistantUsageMeterComponent {
   protected readonly title = computed(() => {
     const u = this.usage();
     if (!u) return '';
-    return [tierLabel(u.tier), ...this.windows().map((w) => `${w.window === 'month' ? 'Month' : 'Today'}: ${windowText(w)}`)].join('\n');
+    return [
+      tierLabel(u.tier),
+      ...this.windows().map((w) => `${w.window === 'month' ? 'Month' : 'Today'}: ${windowText(w)}`),
+    ].join('\n');
   });
 
   protected readonly pct = percent;
@@ -226,7 +240,8 @@ export class AssistantUsageMeterComponent {
 
   private load(): void {
     this.api.get<ResponseData<AssistantUsage>>('/assistant/usage', { silent: true }).subscribe({
-      next: (res) => this.usage.set(res?.status && res.data && typeof res.data === 'object' ? res.data : null),
+      next: (res) =>
+        this.usage.set(res?.status && res.data && typeof res.data === 'object' ? res.data : null),
       // An engine without the endpoint (or a caller without access) simply has no meter.
       error: () => this.usage.set(null),
     });

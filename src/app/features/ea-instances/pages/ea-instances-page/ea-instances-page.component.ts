@@ -1053,9 +1053,11 @@ export class EAInstancesPageComponent {
     () =>
       // No catchError: a failed read reaches `.error()` — it used to become [] and read as
       // "No EA instances registered" (the whole fleet gone) during an engine outage.
-      this.admin.listFleet().pipe(
-        map((r) => assertEnvelopeOk(r, 'The engine refused the fleet list request.').data ?? []),
-      ),
+      this.admin
+        .listFleet()
+        .pipe(
+          map((r) => assertEnvelopeOk(r, 'The engine refused the fleet list request.').data ?? []),
+        ),
     {
       // Push-driven: the interval is only a fallback for a missed
       // push or a reconnect gap.
@@ -1208,7 +1210,9 @@ export class EAInstancesPageComponent {
   readonly loading = computed(() => this.resource.loading() && this.resource.value() === null);
   /** Why the last fleet read failed (the engine's words); null while reads succeed. */
   readonly fleetError = computed(() =>
-    this.resource.error() ? loadErrorMessage(this.resource.error(), 'The fleet read failed.') : null,
+    this.resource.error()
+      ? loadErrorMessage(this.resource.error(), 'The fleet read failed.')
+      : null,
   );
 
   retryFleet(): void {
@@ -1435,8 +1439,7 @@ export class EAInstancesPageComponent {
         axisPointer: { type: 'shadow' },
         formatter: (params: unknown) => {
           const first = (Array.isArray(params) ? params[0] : params) as
-            | { dataIndex?: number; value?: unknown }
-            | undefined;
+            { dataIndex?: number; value?: unknown } | undefined;
           const row = first?.dataIndex != null ? rows[first.dataIndex] : undefined;
           if (!row) return '';
           const noun = row.value === 1 ? 'symbol' : 'symbols';

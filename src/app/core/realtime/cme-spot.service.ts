@@ -34,7 +34,10 @@ export class CmeSpotService {
   private readonly api = inject(MarketDataApiService);
   private sources: MdSource[] | null = null;
   private sourcesAsked = false;
-  private readonly pairs = new Map<string, FuturesSpotState & { lastFrame: number; lastRead: number; reading: boolean }>();
+  private readonly pairs = new Map<
+    string,
+    FuturesSpotState & { lastFrame: number; lastRead: number; reading: boolean }
+  >();
 
   /** The stream core's `mapFrame`: mapped frame, the frame itself, or null (drop: futures source not resolved yet). */
   mapFrame(f: MdFrame): MdFrame | null {
@@ -50,7 +53,10 @@ export class CmeSpotService {
     const key = `${f.symbol.toUpperCase()}|${f.sourceId}`;
     let pair = this.pairs.get(key);
     if (!pair) {
-      const spec = futuresSymbolOf(this.sources.find((s) => s.sourceId === f.sourceId), f.symbol);
+      const spec = futuresSymbolOf(
+        this.sources.find((s) => s.sourceId === f.sourceId),
+        f.symbol,
+      );
       if (!spec) return f;
       pair = {
         spec,
@@ -64,7 +70,8 @@ export class CmeSpotService {
     }
     const now = Date.now();
     pair.lastFrame = now;
-    if (!pair.reading && now - pair.lastRead >= BASIS_REFRESH_MS) this.readBasis(f.symbol.toUpperCase(), f.sourceId, pair);
+    if (!pair.reading && now - pair.lastRead >= BASIS_REFRESH_MS)
+      this.readBasis(f.symbol.toUpperCase(), f.sourceId, pair);
     return mapFrame(f, pair.mapping);
   }
 
@@ -90,20 +97,33 @@ export class CmeSpotService {
     );
   }
 
-  private readBasis(symbol: string, sourceId: string, pair: { basis: CmeBasis | null; mapping: SpotMapping; lastRead: number; reading: boolean; lastFrame: number }): void {
+  private readBasis(
+    symbol: string,
+    sourceId: string,
+    pair: {
+      basis: CmeBasis | null;
+      mapping: SpotMapping;
+      lastRead: number;
+      reading: boolean;
+      lastFrame: number;
+    },
+  ): void {
     pair.reading = true;
     pair.lastRead = Date.now();
-    this.api.basis(symbol, sourceId).then(
-      (b) => {
-        pair.basis = b;
-        const v = b.latest?.rolling ?? null;
-        // A stale estimate is still the best offset there is; the legend says it is stale.
-        pair.mapping = { inverted: pair.mapping.inverted, basis: v };
-      },
-      () => undefined,
-    ).finally(() => {
-      pair.reading = false;
-      if (Date.now() - pair.lastFrame > BASIS_IDLE_MS) pair.lastRead = 0;
-    });
+    this.api
+      .basis(symbol, sourceId)
+      .then(
+        (b) => {
+          pair.basis = b;
+          const v = b.latest?.rolling ?? null;
+          // A stale estimate is still the best offset there is; the legend says it is stale.
+          pair.mapping = { inverted: pair.mapping.inverted, basis: v };
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        pair.reading = false;
+        if (Date.now() - pair.lastFrame > BASIS_IDLE_MS) pair.lastRead = 0;
+      });
   }
 }

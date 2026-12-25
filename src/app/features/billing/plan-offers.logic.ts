@@ -216,10 +216,7 @@ export const CHECKOUT_RETURN_PARAMS = ['checkout', 'session_id', 'reference', 't
  * `cancelled` — not paid (the same notice as Stripe's `checkout=cancelled`); `error` — say `text`.
  */
 export type PaystackOutcome =
-  | { kind: 'done' }
-  | { kind: 'wait' }
-  | { kind: 'cancelled' }
-  | { kind: 'error'; text: string };
+  { kind: 'done' } | { kind: 'wait' } | { kind: 'cancelled' } | { kind: 'error'; text: string };
 
 export const PAYSTACK_CONFIRM_FALLBACK =
   'We could not confirm your payment. If you paid, refresh this page in a minute.';

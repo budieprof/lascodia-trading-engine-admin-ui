@@ -1,7 +1,14 @@
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 
-import { BADGE_GAP, OF_FONT, badgeColour, badgeWidth, drawBadge, drawCaptionRows } from './canvas-text';
+import {
+  BADGE_GAP,
+  OF_FONT,
+  badgeColour,
+  badgeWidth,
+  drawBadge,
+  drawCaptionRows,
+} from './canvas-text';
 import { captionRows, type CaptionRow } from './flow-captions';
 
 /** The economic-event flag strip at the bottom of the price pane: captions sit above it. */

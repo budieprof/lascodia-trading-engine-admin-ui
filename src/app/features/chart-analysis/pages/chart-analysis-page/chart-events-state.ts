@@ -76,14 +76,16 @@ export class ChartEventsState {
     () => {
       const r = this.eventRelevance();
       const f = this.deps.facts();
-      const source = this.deps.feed.factsOf(this.deps.symbol())?.source ?? f.instrument.candleSource ?? null;
+      const source =
+        this.deps.feed.factsOf(this.deps.symbol())?.source ?? f.instrument.candleSource ?? null;
       return {
         symbol: this.deps.symbol().toUpperCase(),
         kind: r.kind,
         perpetual: r.funding,
         sourceId: source && source.kind !== 'mt5' && source.id !== 'mt5' ? source.id : null,
         futureRoot: f.instrument.future?.root ?? null,
-        currencies: r.kind === 'fx' || r.kind === 'future' ? r.currencies.filter((c) => c.length === 3) : [],
+        currencies:
+          r.kind === 'fx' || r.kind === 'future' ? r.currencies.filter((c) => c.length === 3) : [],
       };
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },

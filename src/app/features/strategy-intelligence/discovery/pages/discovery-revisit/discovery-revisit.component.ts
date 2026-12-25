@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -90,7 +97,9 @@ const RI = '/research-studio/intelligence';
             }
           </label>
           <div class="actions">
-            <button type="submit" class="btn btn-sm btn-primary" data-testid="dq-rv-check">Check</button>
+            <button type="submit" class="btn btn-sm btn-primary" data-testid="dq-rv-check"
+              >Check</button
+            >
             <span id="dq-rv-problem" class="problem" role="alert">{{ problem() ?? '' }}</span>
           </div>
         </form>
@@ -193,9 +202,12 @@ export class DiscoveryRevisitPageComponent implements OnInit {
   control = '';
   corrected = '';
   /** What the shown result was checked with (echoed, client-side). */
-  private readonly sent = signal<{ prior: number; control: string | null; corrected: string | null; at: string } | null>(
-    null,
-  );
+  private readonly sent = signal<{
+    prior: number;
+    control: string | null;
+    corrected: string | null;
+    at: string;
+  } | null>(null);
   readonly problem = signal<string | null>(null);
   readonly state = signal<PanelState<DiscoveryRevisitCheck>>(IDLE);
   readonly result = computed(() => (this.state().status === 'ready' ? this.state().data : null));
@@ -232,7 +244,12 @@ export class DiscoveryRevisitPageComponent implements OnInit {
         route: [RI + '/investigations', r.priorInvestigationId],
       },
       { label: 'Prior ended', value: r.priorEnded ? 'yes' : 'no' },
-      { label: 'Checked control', value: s?.control ?? null, empty: 'none given', testId: 'dq-rv-sent-control' },
+      {
+        label: 'Checked control',
+        value: s?.control ?? null,
+        empty: 'none given',
+        testId: 'dq-rv-sent-control',
+      },
       {
         label: 'Checked assumption',
         value: s?.corrected ?? null,
@@ -266,12 +283,14 @@ export class DiscoveryRevisitPageComponent implements OnInit {
         replaceUrl: true,
       });
     this.state.set(LOADING);
-    this.api.revisitCheck({ priorInvestigationId: id, control, correctedAssumption: corrected }).subscribe({
-      next: (r) => {
-        this.sent.set({ prior: id, control, corrected, at: new Date().toISOString() });
-        this.state.set(envelopeState(r, 'The engine refused the check.'));
-      },
-      error: (e) => this.state.set(failureState(e, 'Could not run the check.')),
-    });
+    this.api
+      .revisitCheck({ priorInvestigationId: id, control, correctedAssumption: corrected })
+      .subscribe({
+        next: (r) => {
+          this.sent.set({ prior: id, control, corrected, at: new Date().toISOString() });
+          this.state.set(envelopeState(r, 'The engine refused the check.'));
+        },
+        error: (e) => this.state.set(failureState(e, 'Could not run the check.')),
+      });
   }
 }

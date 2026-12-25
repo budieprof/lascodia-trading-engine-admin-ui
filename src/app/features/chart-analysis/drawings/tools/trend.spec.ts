@@ -12,7 +12,14 @@ import {
   pitchforkLines,
   regressionLines,
 } from './trend';
-import { channelOffset, extendSegment, formatSpan, linearRegression, pitchforkOrigin, screenAngle } from './trend-geometry';
+import {
+  channelOffset,
+  extendSegment,
+  formatSpan,
+  linearRegression,
+  pitchforkOrigin,
+  screenAngle,
+} from './trend-geometry';
 
 const W = 800;
 const H = 400;
@@ -24,14 +31,27 @@ function drawing(kind: Drawing['kind'], n = 2, options?: Record<string, unknown>
     symbol: 'EURUSD',
     resolution: '60',
     points: Array.from({ length: n }, (_, i) => ({ time: i * 3_600_000, price: 1 + i })),
-    style: { color: '#2962FF', width: 2, dash: 'solid', fill: null, fontSize: 12, text: '', showLabels: true },
+    style: {
+      color: '#2962FF',
+      width: 2,
+      dash: 'solid',
+      fill: null,
+      fontSize: 12,
+      text: '',
+      showLabels: true,
+    },
     locked: false,
     createdAt: 0,
     options,
   };
 }
 
-function ctxFor(kind: Drawing['kind'], pts: { x: number; y: number }[], extra: Partial<PaintCtx> = {}, opts?: Record<string, unknown>) {
+function ctxFor(
+  kind: Drawing['kind'],
+  pts: { x: number; y: number }[],
+  extra: Partial<PaintCtx> = {},
+  opts?: Record<string, unknown>,
+) {
   const d = drawing(kind, pts.length, opts);
   return {
     ctx: null as unknown as CanvasRenderingContext2D,
@@ -88,7 +108,11 @@ describe('trend geometry', () => {
 });
 
 describe('parallel channel', () => {
-  const s = [{ x: 0, y: 200 }, { x: 100, y: 100 }, { x: 50, y: 250 }];
+  const s = [
+    { x: 0, y: 200 },
+    { x: 100, y: 100 },
+    { x: 50, y: 250 },
+  ];
 
   it('second rail is a vertical offset through P3', () => {
     expect(channelOffset(s[0], s[1], s[2])).toBe(100);
@@ -128,7 +152,11 @@ describe('parallel channel', () => {
 
 describe('flat top/bottom', () => {
   it('flat handle moves level and that end in time', () => {
-    const pts = [{ time: 0, price: 1 }, { time: 10, price: 2 }, { time: 5, price: 3 }];
+    const pts = [
+      { time: 0, price: 1 },
+      { time: 10, price: 2 },
+      { time: 5, price: 3 },
+    ];
     expect(moveFlatHandle(pts, 3, { time: 12, price: 4 })).toEqual([
       { time: 0, price: 1 },
       { time: 12, price: 2 },
@@ -140,11 +168,25 @@ describe('flat top/bottom', () => {
 
 describe('regression trend', () => {
   it('fits the closes between the anchors and offsets ±2σ', () => {
-    const bars = [1.2, 1.4, 1.3, 1.5].map((close, i) => ({ time: i * 1000, open: close, high: close, low: close, close, volume: 0 }));
-    const p = ctxFor('regression-channel', [{ x: 100, y: 0 }, { x: 400, y: 0 }], {
-      bars,
-      timeAt: (x: number) => (x === 100 ? 0 : 3000),
-    });
+    const bars = [1.2, 1.4, 1.3, 1.5].map((close, i) => ({
+      time: i * 1000,
+      open: close,
+      high: close,
+      low: close,
+      close,
+      volume: 0,
+    }));
+    const p = ctxFor(
+      'regression-channel',
+      [
+        { x: 100, y: 0 },
+        { x: 400, y: 0 },
+      ],
+      {
+        bars,
+        timeAt: (x: number) => (x === 100 ? 0 : 3000),
+      },
+    );
     const r = regressionLines(p)!;
     const y = (price: number) => (2 - price) * H;
     // fit: slope 0.08, intercept 1.23, σ = sqrt(0.0045)
@@ -170,7 +212,9 @@ describe('pitchforks', () => {
   });
 
   it('default levels: 0.5 and 1 visible; level 1 passes through P2/P3 parallel to the median', () => {
-    expect(PITCHFORK_LEVELS.map((l) => l.value)).toEqual([0.25, 0.382, 0.5, 0.618, 0.75, 1, 1.5, 1.75, 2]);
+    expect(PITCHFORK_LEVELS.map((l) => l.value)).toEqual([
+      0.25, 0.382, 0.5, 0.618, 0.75, 1, 1.5, 1.75, 2,
+    ]);
     expect(PITCHFORK_LEVELS.filter((l) => l.visible).map((l) => l.value)).toEqual([0.5, 1]);
     const L = pitchforkLines('pitchfork', [p1, p2, p3], {}, W, H)!;
     expect(L.median).toEqual([p1, { x: 300, y: 200 }]);
@@ -192,15 +236,29 @@ describe('pitchforks', () => {
 describe('lines', () => {
   it('option defaults: ray extends right, extended line both, info line shows stats', () => {
     const o = (k: Drawing['kind']) => optionsOf(BEHAVIORS[k], drawing(k));
-    expect(o('trend-line')).toMatchObject({ extendLeft: false, extendRight: false, alwaysShowStats: false, showAngle: false, showPriceRange: false });
+    expect(o('trend-line')).toMatchObject({
+      extendLeft: false,
+      extendRight: false,
+      alwaysShowStats: false,
+      showAngle: false,
+      showPriceRange: false,
+    });
     expect(o('ray')).toMatchObject({ extendLeft: false, extendRight: true });
     expect(o('extended-line')).toMatchObject({ extendLeft: true, extendRight: true });
-    expect(o('info-line')).toMatchObject({ alwaysShowStats: true, showAngle: true, showBarsRange: true, statsPosition: 'center' });
+    expect(o('info-line')).toMatchObject({
+      alwaysShowStats: true,
+      showAngle: true,
+      showBarsRange: true,
+      statsPosition: 'center',
+    });
     expect(BEHAVIORS['trend-line']!.defaultStyle).toMatchObject({ color: '#2962FF', width: 2 });
   });
 
   it('ray is grabbable beyond P2 but not behind P1', () => {
-    const p = ctxFor('ray', [{ x: 100, y: 100 }, { x: 200, y: 100 }]);
+    const p = ctxFor('ray', [
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+    ]);
     const hit = BEHAVIORS['ray']!.hitTest!;
     expect(hit(p, { x: 700, y: 101 }, 4)).toBe(true);
     expect(hit(p, { x: 50, y: 100 }, 4)).toBe(false);
@@ -212,10 +270,15 @@ describe('lines', () => {
     }
     const v = ctxFor('vertical-line', [{ x: 300, y: 50 }]);
     expect(BEHAVIORS['vertical-line']!.handles!(v)).toEqual([{ x: 300, y: H / 2 }]);
-    const moved = BEHAVIORS['vertical-line']!.moveHandle!(drawing('vertical-line', 1), 0, { time: 99, price: 7 }, {
-      project: () => null,
-      unproject: () => null,
-    });
+    const moved = BEHAVIORS['vertical-line']!.moveHandle!(
+      drawing('vertical-line', 1),
+      0,
+      { time: 99, price: 7 },
+      {
+        project: () => null,
+        unproject: () => null,
+      },
+    );
     expect(moved).toEqual([{ time: 99, price: 1 }]);
     const hr = ctxFor('horizontal-ray', [{ x: 300, y: 50 }]);
     expect(BEHAVIORS['horizontal-ray']!.hitTest!(hr, { x: 700, y: 50 }, 4)).toBe(true);

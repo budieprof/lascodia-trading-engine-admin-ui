@@ -144,9 +144,7 @@ interface SectionView {
 
 /** What the rows show: a list, a flag across every list, or a server-side hotlist. Only a list is editable. */
 type WatchView =
-  | { kind: 'list' }
-  | { kind: 'flag'; flag: WatchFlag }
-  | { kind: 'hotlist'; hot: HotlistKind };
+  { kind: 'list' } | { kind: 'flag'; flag: WatchFlag } | { kind: 'hotlist'; hot: HotlistKind };
 
 /** The engine sends `assetClass` with every pair; the console's shared type does not declare it yet. */
 type PairMeta = CurrencyPairDto & { assetClass?: string | null };

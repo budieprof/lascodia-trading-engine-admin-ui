@@ -43,69 +43,78 @@ import { StudioUtcPipe } from '../studio-pipes';
         }
       </p>
       <!-- Never wider than its card: the table scrolls inside its own region (it had no wrapper). -->
-      <div class="wrap" tabindex="0" role="region" aria-label="Baseline and new run candidates table">
-      <table class="tbl">
-        <caption class="sr-only">
-          Candidates of both runs, paired by key
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Candidate</th>
-            <th scope="col" class="num">Brier, 0–1 (baseline → new)</th>
-            <th scope="col" class="num">Δ Brier (lower is better)</th>
-            <th scope="col" class="num">Skill, % vs baseline (baseline → new)</th>
-            <th scope="col" class="num">Δ skill (pp)</th>
-            <th scope="col" class="num">Δ AUC</th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (d of deltas(); track d.key) {
+      <div
+        class="wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Baseline and new run candidates table"
+      >
+        <table class="tbl">
+          <caption class="sr-only"> Candidates of both runs, paired by key </caption>
+          <thead>
             <tr>
-              <th scope="row">
-                {{ d.key }}
-                @if (d.reused) {
-                  <span class="tag">same fit</span>
-                }
-              </th>
-              <td class="num">
-                {{ fmt(d.baseline?.pooledBrier ?? null, 5) }} →
-                {{ d.current ? fmt(d.current.pooledBrier, 5) : running() ? 'pending…' : 'not run' }}
-              </td>
-              <td class="num" [class]="tone(d.brierDelta, true)">{{ signed(d.brierDelta, 5) }}</td>
-              <td class="num">
-                {{ pct(d.baseline?.pooledBrierSkill ?? null, 2) }} →
-                {{ d.current ? pct(d.current.pooledBrierSkill, 2) : '…' }}
-              </td>
-              <td class="num" [class]="tone(d.skillDelta, false)">
-                {{
-                  d.skillDelta === null
-                    ? '—'
-                    : (d.skillDelta * 100 > 0 ? '+' : '') + (d.skillDelta * 100).toFixed(2) + ' pp'
-                }}
-              </td>
-              <td class="num">{{ signed(d.aucDelta, 3) }}</td>
-              <td>
-                @if (d.baseline && d.current) {
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="
-                      compareTrials.emit({ controlId: d.baseline.id, candidateId: d.current.id })
-                    "
-                  >
-                    Paired compare
-                  </button>
-                }
-              </td>
+              <th scope="col">Candidate</th>
+              <th scope="col" class="num">Brier, 0–1 (baseline → new)</th>
+              <th scope="col" class="num">Δ Brier (lower is better)</th>
+              <th scope="col" class="num">Skill, % vs baseline (baseline → new)</th>
+              <th scope="col" class="num">Δ skill (pp)</th>
+              <th scope="col" class="num">Δ AUC</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="7" class="muted">No candidates yet.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (d of deltas(); track d.key) {
+              <tr>
+                <th scope="row">
+                  {{ d.key }}
+                  @if (d.reused) {
+                    <span class="tag">same fit</span>
+                  }
+                </th>
+                <td class="num">
+                  {{ fmt(d.baseline?.pooledBrier ?? null, 5) }} →
+                  {{
+                    d.current ? fmt(d.current.pooledBrier, 5) : running() ? 'pending…' : 'not run'
+                  }}
+                </td>
+                <td class="num" [class]="tone(d.brierDelta, true)">{{
+                  signed(d.brierDelta, 5)
+                }}</td>
+                <td class="num">
+                  {{ pct(d.baseline?.pooledBrierSkill ?? null, 2) }} →
+                  {{ d.current ? pct(d.current.pooledBrierSkill, 2) : '…' }}
+                </td>
+                <td class="num" [class]="tone(d.skillDelta, false)">
+                  {{
+                    d.skillDelta === null
+                      ? '—'
+                      : (d.skillDelta * 100 > 0 ? '+' : '') +
+                        (d.skillDelta * 100).toFixed(2) +
+                        ' pp'
+                  }}
+                </td>
+                <td class="num">{{ signed(d.aucDelta, 3) }}</td>
+                <td>
+                  @if (d.baseline && d.current) {
+                    <button
+                      type="button"
+                      class="link"
+                      (click)="
+                        compareTrials.emit({ controlId: d.baseline.id, candidateId: d.current.id })
+                      "
+                    >
+                      Paired compare
+                    </button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="muted">No candidates yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
       <p class="muted small">
         Δ = new − baseline; for Brier, negative is better. Differences across revisions may also

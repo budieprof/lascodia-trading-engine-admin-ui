@@ -253,14 +253,29 @@ describe('settings values (MarketDataIntegritySettingsCatalog.ValidateValue / Ef
     expect(effectiveValue(CATALOG[0], null)).toBe('20');
     expect(effectiveValue(CATALOG[0], '900')).toBe('300');
     expect(effectiveValue(CATALOG[0], 'junk')).toBe('20');
-    expect(effectiveValue(CATALOG.find((s) => s.type === 'bool')!, 'NO')).toBe('false');
-    expect(effectiveValue(CATALOG.find((s) => s.type === 'sourceList')!, 'a;b a')).toBe('a,b');
+    expect(
+      effectiveValue(
+        CATALOG.find((s) => s.type === 'bool')!,
+        'NO',
+      ),
+    ).toBe('false');
+    expect(
+      effectiveValue(
+        CATALOG.find((s) => s.type === 'sourceList')!,
+        'a;b a',
+      ),
+    ).toBe('a,b');
   });
 
   it('compares a draft with the value in force by value', () => {
     expect(differsFromEffective(CATALOG[4], '2.0')).toBe(false);
     expect(differsFromEffective(CATALOG[4], '2.5')).toBe(true);
-    expect(differsFromEffective(CATALOG.find((s) => s.type === 'bool')!, 'TRUE')).toBe(false);
+    expect(
+      differsFromEffective(
+        CATALOG.find((s) => s.type === 'bool')!,
+        'TRUE',
+      ),
+    ).toBe(false);
   });
 });
 

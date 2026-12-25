@@ -234,7 +234,9 @@ export function registerRow(e: ResearchObjectionEntry, i = 0): RegisterRow {
     route,
     raisedAtUtc: e.raisedAtUtc,
     severity:
-      e.severity === null || e.severity === undefined ? null : `${e.severity} · ${severityText(e.severity, e.severityLabel)}`,
+      e.severity === null || e.severity === undefined
+        ? null
+        : `${e.severity} · ${severityText(e.severity, e.severityLabel)}`,
   };
 }
 
@@ -319,7 +321,6 @@ export function nextDecision(
   out.push(`The decision this investigation informs: ${investigationDecision}`);
   return out;
 }
-
 
 /**
  * The engine's objection severity scale (`ri-objection-severity/1`, engine `Loop/ResearchObjectionSeverity`): 1 Minor, 2

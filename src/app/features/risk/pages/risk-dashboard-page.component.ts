@@ -48,26 +48,49 @@ import { RiskControlsComponent } from '../components/risk-controls.component';
       >
         <label class="scope">
           <span class="sr-only">Scope</span>
-          <select class="select" [ngModel]="accountId()" (ngModelChange)="accountId.set($event)" aria-label="Account or organisation book">
+          <select
+            class="select"
+            [ngModel]="accountId()"
+            (ngModelChange)="accountId.set($event)"
+            aria-label="Account or organisation book"
+          >
             <option [ngValue]="null">Organisation book (USD)</option>
             @for (a of accounts(); track a.tradingAccountId) {
-              <option [ngValue]="a.tradingAccountId">{{ a.accountName || a.accountId }} · {{ a.accountId }}{{ a.isPaper ? ' (paper)' : '' }}</option>
+              <option [ngValue]="a.tradingAccountId"
+                >{{ a.accountName || a.accountId }} · {{ a.accountId
+                }}{{ a.isPaper ? ' (paper)' : '' }}</option
+              >
             }
           </select>
         </label>
-        <button type="button" class="btn btn-secondary" (click)="overview.refresh()" [disabled]="overview.refreshing()">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="overview.refresh()"
+          [disabled]="overview.refreshing()"
+        >
           {{ overview.refreshing() ? 'Refreshing…' : 'Refresh' }}
         </button>
       </app-page-header>
 
       @if (overview.error() && !overview.value()) {
-        <section class="card"><p class="pad" role="alert"><span class="chip bad">Could not load</span> The risk overview did not load. Refresh to try again.</p></section>
+        <section class="card"
+          ><p class="pad" role="alert"
+            ><span class="chip bad">Could not load</span> The risk overview did not load. Refresh to
+            try again.</p
+          ></section
+        >
       }
 
       @if (overview.value(); as o) {
         <p class="mode-line">
-          <span [class]="'chip ' + modeTone(o.stressMode)">Stress pre-trade check: {{ o.stressMode }}</span>
-          <span class="small muted">{{ modeExplainer(o.stressMode) }} Limits: worst scenario ≤ {{ o.maxScenarioLossPct }} % of equity, stop-out ≥ {{ o.minStopOutSigma }} one-day σ.</span>
+          <span [class]="'chip ' + modeTone(o.stressMode)"
+            >Stress pre-trade check: {{ o.stressMode }}</span
+          >
+          <span class="small muted"
+            >{{ modeExplainer(o.stressMode) }} Limits: worst scenario ≤ {{ o.maxScenarioLossPct }} %
+            of equity, stop-out ≥ {{ o.minStopOutSigma }} one-day σ.</span
+          >
         </p>
         @if (!o.snapshotsEnabled || (!o.book && noSnapshotYet())) {
           <app-feature-state
@@ -76,7 +99,13 @@ import { RiskControlsComponent } from '../components/risk-controls.component';
             [stateLabel]="o.snapshotsEnabled ? 'Waiting for the first snapshot' : 'History off'"
             switchKey="PortfolioRisk:Snapshot:Enabled"
             summary="The portfolio risk worker stores VaR / CVaR, exposure and the stop-out forecast for every active account at the snapshot interval; this page charts that history."
-            [detail]="o.snapshotsEnabled ? 'Snapshots are on; the first one is written within ' + o.snapshotIntervalSeconds + ' s of the worker running. The Controls tab shows the worker and can take one now.' : 'Turn PortfolioRisk:Snapshot:Enabled on in the Controls tab.'"
+            [detail]="
+              o.snapshotsEnabled
+                ? 'Snapshots are on; the first one is written within ' +
+                  o.snapshotIntervalSeconds +
+                  ' s of the worker running. The Controls tab shows the worker and can take one now.'
+                : 'Turn PortfolioRisk:Snapshot:Enabled on in the Controls tab.'
+            "
           />
         }
       }
@@ -85,7 +114,12 @@ import { RiskControlsComponent } from '../components/risk-controls.component';
 
       @switch (tab()) {
         @case ('overview') {
-          <app-risk-overview [overview]="overview.value()" [loading]="overview.loading()" [accountId]="accountId()" (selectAccount)="accountId.set($event)" />
+          <app-risk-overview
+            [overview]="overview.value()"
+            [loading]="overview.loading()"
+            [accountId]="accountId()"
+            (selectAccount)="accountId.set($event)"
+          />
         }
         @case ('stress') {
           <app-risk-stress [accountId]="accountId()" [canManage]="canManage()" />
@@ -129,5 +163,7 @@ export class RiskDashboardPageComponent {
   readonly accounts = computed(() => this.overview.value()?.accounts ?? []);
   readonly noSnapshotYet = computed(() => this.accounts().every((a) => !a.latest));
   readonly canManage = computed(() => this.auth.hasPermission(Permission.RiskManage));
-  readonly canManagePlatform = computed(() => this.auth.hasPermission(Permission.PlatformDataManage));
+  readonly canManagePlatform = computed(() =>
+    this.auth.hasPermission(Permission.PlatformDataManage),
+  );
 }

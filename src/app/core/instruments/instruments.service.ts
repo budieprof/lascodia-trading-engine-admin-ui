@@ -207,7 +207,8 @@ export class InstrumentsService {
         { silent: true },
       ),
     );
-    if (res && res.status === false) throw new Error(res.message || 'The engine refused the search.');
+    if (res && res.status === false)
+      throw new Error(res.message || 'The engine refused the search.');
     const list = Array.isArray(res?.data) ? res.data : [];
     const rows = list
       .map((r) => normaliseInstrument(r as Partial<InstrumentDto>))

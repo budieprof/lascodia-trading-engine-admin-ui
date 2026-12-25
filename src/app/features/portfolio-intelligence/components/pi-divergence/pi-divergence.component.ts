@@ -319,9 +319,7 @@ const EXPORT_PAGE = 200;
             aria-label="Table — scrolls sideways when narrow"
           >
             <table class="tbl" data-testid="pi-div-table">
-              <caption class="small muted">
-                In sequence · times in UTC
-              </caption>
+              <caption class="small muted"> In sequence · times in UTC </caption>
               <thead>
                 <tr>
                   <th scope="col">#</th>
@@ -376,7 +374,9 @@ const EXPORT_PAGE = 200;
                             type="button"
                             class="link-btn"
                             (click)="jumpTo(r.causeSequence)"
-                            [attr.aria-label]="'#' + r.causeSequence + ' — go to the divergence that caused this one'"
+                            [attr.aria-label]="
+                              '#' + r.causeSequence + ' — go to the divergence that caused this one'
+                            "
                           >
                             #{{ r.causeSequence }}
                           </button>

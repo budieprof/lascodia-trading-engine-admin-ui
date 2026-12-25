@@ -52,7 +52,10 @@ export class FeatureStatusStore {
       },
       error: (e) => {
         this.loading.set(false);
-        const next = failureState<FeatureCatalogueStatus>(e, 'Could not load the catalogue status.');
+        const next = failureState<FeatureCatalogueStatus>(
+          e,
+          'Could not load the catalogue status.',
+        );
         if (quiet && had) {
           this.refreshError.set(next.message ?? 'Could not refresh the catalogue status.');
           return;

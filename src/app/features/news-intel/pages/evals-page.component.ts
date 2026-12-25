@@ -121,12 +121,55 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
           [tone]="reviewedTone()"
           info="Share of gold labels an operator has confirmed or edited. Until this is high, scores are version-vs-version, not absolute."
         />
-        <app-ni-stat label="Relevance F1" [value]="kv('rel')" [spark]="series('rel')" sparkKind="line" [sub]="kSub('rel')" info="Did the classifier keep/skip the right articles (pass 1 of the latest completed run)? Line = across runs." />
-        <app-ni-stat label="Exposure F1" [value]="kv('exp')" [spark]="series('exp')" sparkKind="line" [sub]="kSub('exp')" info="Did it tag the right exposure keys (article × key pairs)?" />
-        <app-ni-stat label="Category F1" [value]="kv('cat')" [spark]="series('cat')" sparkKind="line" [sub]="kSub('cat')" info="Macro F1 over event categories, on pairs where both sides labelled the key." />
-        <app-ni-stat label="Direction F1" [value]="kv('dir')" [spark]="series('dir')" sparkKind="line" [sub]="kSub('dir')" info="Macro F1 over Bullish / Bearish / Neutral." />
-        <app-ni-stat label="Certainty F1" [value]="kv('cer')" [spark]="series('cer')" sparkKind="line" [sub]="kSub('cer')" [tone]="rumorZero() ? 'warn' : null" info="Macro F1 over Official / Confirmed / Reported / Rumor. A Rumor F1 of 0 means rumours are weighted like reported news." />
-        <app-ni-stat label="Agreement" [value]="kv('agr')" [spark]="series('agr')" sparkKind="line" [sub]="kSub('agr')" info="Run-to-run agreement when the same articles are classified twice — the classifier's own consistency ceiling." />
+        <app-ni-stat
+          label="Relevance F1"
+          [value]="kv('rel')"
+          [spark]="series('rel')"
+          sparkKind="line"
+          [sub]="kSub('rel')"
+          info="Did the classifier keep/skip the right articles (pass 1 of the latest completed run)? Line = across runs."
+        />
+        <app-ni-stat
+          label="Exposure F1"
+          [value]="kv('exp')"
+          [spark]="series('exp')"
+          sparkKind="line"
+          [sub]="kSub('exp')"
+          info="Did it tag the right exposure keys (article × key pairs)?"
+        />
+        <app-ni-stat
+          label="Category F1"
+          [value]="kv('cat')"
+          [spark]="series('cat')"
+          sparkKind="line"
+          [sub]="kSub('cat')"
+          info="Macro F1 over event categories, on pairs where both sides labelled the key."
+        />
+        <app-ni-stat
+          label="Direction F1"
+          [value]="kv('dir')"
+          [spark]="series('dir')"
+          sparkKind="line"
+          [sub]="kSub('dir')"
+          info="Macro F1 over Bullish / Bearish / Neutral."
+        />
+        <app-ni-stat
+          label="Certainty F1"
+          [value]="kv('cer')"
+          [spark]="series('cer')"
+          sparkKind="line"
+          [sub]="kSub('cer')"
+          [tone]="rumorZero() ? 'warn' : null"
+          info="Macro F1 over Official / Confirmed / Reported / Rumor. A Rumor F1 of 0 means rumours are weighted like reported news."
+        />
+        <app-ni-stat
+          label="Agreement"
+          [value]="kv('agr')"
+          [spark]="series('agr')"
+          sparkKind="line"
+          [sub]="kSub('agr')"
+          info="Run-to-run agreement when the same articles are classified twice — the classifier's own consistency ceiling."
+        />
       </div>
 
       <!-- ── Scores by run | Runs ── -->
@@ -149,7 +192,10 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
               }
             </div>
           } @else {
-            <p class="empty">No completed evaluation yet. Seed the gold set, then run one to record the baseline.</p>
+            <p class="empty"
+              >No completed evaluation yet. Seed the gold set, then run one to record the
+              baseline.</p
+            >
           }
         </app-ni-panel>
 
@@ -161,11 +207,27 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
           @if (canManage()) {
             <div actions class="ni-toolbar">
               <span class="seg" role="group" aria-label="Passes">
-                <button type="button" [class.on]="repeats() === 1" (click)="repeats.set(1)">1 pass</button>
-                <button type="button" [class.on]="repeats() === 2" (click)="repeats.set(2)">2 · agreement</button>
+                <button type="button" [class.on]="repeats() === 1" (click)="repeats.set(1)"
+                  >1 pass</button
+                >
+                <button type="button" [class.on]="repeats() === 2" (click)="repeats.set(2)"
+                  >2 · agreement</button
+                >
               </span>
-              <label class="chk"><input type="checkbox" [checked]="reviewedOnly()" (change)="reviewedOnly.set(!reviewedOnly())" /> reviewed only</label>
-              <button type="button" class="btn primary" [disabled]="busy() || anyRunning()" (click)="pending.set({ kind: 'run' })">
+              <label class="chk"
+                ><input
+                  type="checkbox"
+                  [checked]="reviewedOnly()"
+                  (change)="reviewedOnly.set(!reviewedOnly())"
+                />
+                reviewed only</label
+              >
+              <button
+                type="button"
+                class="btn primary"
+                [disabled]="busy() || anyRunning()"
+                (click)="pending.set({ kind: 'run' })"
+              >
                 {{ anyRunning() ? 'Run in progress…' : 'Run evaluation' }}
               </button>
             </div>
@@ -189,9 +251,25 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                   @for (r of list; track r.id) {
                     <tr class="clickable" (click)="openRun(r)" [class.sel]="detail()?.id === r.id">
                       <td class="mono">{{ r.id }}</td>
-                      <td class="faint nowrap" [title]="(r.classifierModel ?? '—') + ' · ' + (r.promptVersion ?? '') + ' · triage ' + (r.triageMode ?? '—')">{{ r.startedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</td>
+                      <td
+                        class="faint nowrap"
+                        [title]="
+                          (r.classifierModel ?? '—') +
+                          ' · ' +
+                          (r.promptVersion ?? '') +
+                          ' · triage ' +
+                          (r.triageMode ?? '—')
+                        "
+                        >{{ r.startedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</td
+                      >
                       <td>
-                        <span class="pill" [class.ok]="r.status === 'Completed'" [class.bad]="r.status === 'Failed' || r.status === 'Abandoned'" [class.info]="r.status === 'Running'">{{ r.status }}</span>
+                        <span
+                          class="pill"
+                          [class.ok]="r.status === 'Completed'"
+                          [class.bad]="r.status === 'Failed' || r.status === 'Abandoned'"
+                          [class.info]="r.status === 'Running'"
+                          >{{ r.status }}</span
+                        >
                       </td>
                       <!-- prettier-ignore -->
                       <td class="num" [title]="r.draftLabelCount ? r.draftLabelCount + ' unreviewed draft labels' : ''">
@@ -204,7 +282,9 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" class="empty pad">No evaluation has run yet. Seed the gold set, then run one.</td>
+                      <td colspan="8" class="empty pad"
+                        >No evaluation has run yet. Seed the gold set, then run one.</td
+                      >
                     </tr>
                   }
                 </tbody>
@@ -216,8 +296,14 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
 
       <!-- ── Selected run ── -->
       @if (detail(); as d) {
-        <app-ni-panel [title]="'Run #' + d.id" info="Pass 1 per-class F1 below (lightest = weakest, red outline = never right), then every pass's scores and the run-to-run agreement.">
-          <span meta>{{ d.classifierModel ?? '—' }} · {{ d.promptVersion ?? '—' }} · triage {{ d.triageMode ?? '—' }} · {{ d.startedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</span>
+        <app-ni-panel
+          [title]="'Run #' + d.id"
+          info="Pass 1 per-class F1 below (lightest = weakest, red outline = never right), then every pass's scores and the run-to-run agreement."
+        >
+          <span meta
+            >{{ d.classifierModel ?? '—' }} · {{ d.promptVersion ?? '—' }} · triage
+            {{ d.triageMode ?? '—' }} · {{ d.startedAtUtc | date: 'MMM d HH:mm' : 'UTC' }}</span
+          >
           @if (d.error) {
             <div class="banner error">{{ d.error }}</div>
           }
@@ -226,7 +312,9 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
               <div class="banner warn">{{ c }}</div>
             }
             <div class="keys-line">
-              <span class="faint">{{ m.reviewedOnly ? 'reviewed labels only' : 'all labels' }} · tracked:</span>
+              <span class="faint"
+                >{{ m.reviewedOnly ? 'reviewed labels only' : 'all labels' }} · tracked:</span
+              >
               @for (k of m.trackedKeys; track k) {
                 <app-ni-key [key]="k" [short]="true" />
               } @empty {
@@ -235,9 +323,21 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
             </div>
             @if (m.passes[0]; as p1) {
               <div class="ni-grid-3">
-                <app-ni-f1-strip label="Category" [perClass]="p1.category?.perClassF1 ?? {}" [macro]="p1.category?.macroF1 ?? null" />
-                <app-ni-f1-strip label="Direction" [perClass]="p1.direction?.perClassF1 ?? {}" [macro]="p1.direction?.macroF1 ?? null" />
-                <app-ni-f1-strip label="Certainty" [perClass]="p1.certainty?.perClassF1 ?? {}" [macro]="p1.certainty?.macroF1 ?? null" />
+                <app-ni-f1-strip
+                  label="Category"
+                  [perClass]="p1.category?.perClassF1 ?? {}"
+                  [macro]="p1.category?.macroF1 ?? null"
+                />
+                <app-ni-f1-strip
+                  label="Direction"
+                  [perClass]="p1.direction?.perClassF1 ?? {}"
+                  [macro]="p1.direction?.macroF1 ?? null"
+                />
+                <app-ni-f1-strip
+                  label="Certainty"
+                  [perClass]="p1.certainty?.perClassF1 ?? {}"
+                  [macro]="p1.certainty?.macroF1 ?? null"
+                />
               </div>
             }
             <div class="detail-col">
@@ -262,14 +362,32 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                       <tr>
                         <td>{{ $index + 1 }}</td>
                         <td class="num">{{ ps.articlesWithVerdict }} / {{ ps.articles }}</td>
-                        <td class="num">{{ f(ps.relevance?.precision, 2) }} / {{ f(ps.relevance?.recall, 2) }} / <b>{{ f(ps.relevance?.f1, 2) }}</b></td>
-                        <td class="num">{{ f(ps.exposurePairs?.precision, 2) }} / {{ f(ps.exposurePairs?.recall, 2) }}</td>
-                        <td class="num">{{ f(ps.category?.accuracy, 2) }} / <b>{{ f(ps.category?.macroF1, 2) }}</b></td>
-                        <td class="num">{{ f(ps.direction?.accuracy, 2) }} / <b>{{ f(ps.direction?.macroF1, 2) }}</b></td>
-                        <td class="num">{{ f(ps.certainty?.accuracy, 2) }} / <b>{{ f(ps.certainty?.macroF1, 2) }}</b></td>
+                        <td class="num"
+                          >{{ f(ps.relevance?.precision, 2) }} / {{ f(ps.relevance?.recall, 2) }} /
+                          <b>{{ f(ps.relevance?.f1, 2) }}</b></td
+                        >
+                        <td class="num"
+                          >{{ f(ps.exposurePairs?.precision, 2) }} /
+                          {{ f(ps.exposurePairs?.recall, 2) }}</td
+                        >
+                        <td class="num"
+                          >{{ f(ps.category?.accuracy, 2) }} /
+                          <b>{{ f(ps.category?.macroF1, 2) }}</b></td
+                        >
+                        <td class="num"
+                          >{{ f(ps.direction?.accuracy, 2) }} /
+                          <b>{{ f(ps.direction?.macroF1, 2) }}</b></td
+                        >
+                        <td class="num"
+                          >{{ f(ps.certainty?.accuracy, 2) }} /
+                          <b>{{ f(ps.certainty?.macroF1, 2) }}</b></td
+                        >
                         <td class="num">{{ f(ps.relevanceMae, 3) }}</td>
                         <td class="num">{{ p(ps.stanceAccuracy) }}</td>
-                        <td class="num">{{ f(ps.sameEventPairs?.precision, 2) }} / {{ f(ps.sameEventPairs?.recall, 2) }}</td>
+                        <td class="num"
+                          >{{ f(ps.sameEventPairs?.precision, 2) }} /
+                          {{ f(ps.sameEventPairs?.recall, 2) }}</td
+                        >
                       </tr>
                     }
                   </tbody>
@@ -277,11 +395,18 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
               </div>
               @if (m.agreement; as a) {
                 <div class="agree">
-                  <div class="agree-h">Run-to-run agreement <span class="faint">· {{ a.articles }} articles</span></div>
+                  <div class="agree-h"
+                    >Run-to-run agreement
+                    <span class="faint">· {{ a.articles }} articles</span></div
+                  >
                   @for (row of agreementRows(a); track row.k) {
                     <div class="agree-r">
                       <span>{{ row.k }}</span>
-                      <app-ni-meter [value]="row.v" [label]="p(row.v)" [tone]="row.v !== null && row.v < 0.8 ? 'warn' : 'ok'" />
+                      <app-ni-meter
+                        [value]="row.v"
+                        [label]="p(row.v)"
+                        [tone]="row.v !== null && row.v < 0.8 ? 'warn' : 'ok'"
+                      />
                     </div>
                   }
                 </div>
@@ -289,8 +414,11 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
             </div>
             @if (m.triage; as t) {
               <p class="xsmall muted">
-                Triage <b>{{ t.mode }}</b>: precision {{ f(t.precision, 2) }} · recall {{ f(t.recall, 2) }} · {{ t.screenedOut }} screened out
-                <app-ni-info text="Leave triage Off until recall ≥ ~0.97 — a triage that drops a relevant article loses it for good." />
+                Triage <b>{{ t.mode }}</b>: precision {{ f(t.precision, 2) }} · recall
+                {{ f(t.recall, 2) }} · {{ t.screenedOut }} screened out
+                <app-ni-info
+                  text="Leave triage Off until recall ≥ ~0.97 — a triage that drops a relevant article loses it for good."
+                />
               </p>
             }
           } @else if (d.status === 'Running') {
@@ -309,15 +437,30 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
       >
         <span meta>{{ gold()?.total ?? 0 }} in view</span>
         <div actions class="ni-toolbar">
-          <select class="sel" aria-label="Provenance" (change)="setProvenance($any($event.target).value)">
+          <select
+            class="sel"
+            aria-label="Provenance"
+            (change)="setProvenance($any($event.target).value)"
+          >
             <option value="AgentDraft" selected>Awaiting review</option>
             <option value="OperatorConfirmed">Confirmed</option>
             <option value="OperatorEdited">Edited</option>
             <option value="">All</option>
           </select>
-          <input class="inp mono key-in" placeholder="Exposure key" aria-label="Exposure key" (change)="setExposure($any($event.target).value)" />
+          <input
+            class="inp mono key-in"
+            placeholder="Exposure key"
+            aria-label="Exposure key"
+            (change)="setExposure($any($event.target).value)"
+          />
           @if (canManage()) {
-            <button type="button" class="btn" [disabled]="busy()" (click)="pending.set({ kind: 'seed' })">Seed from fixture</button>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy()"
+              (click)="pending.set({ kind: 'seed' })"
+              >Seed from fixture</button
+            >
           }
         </div>
         @if (provParts().length) {
@@ -361,51 +504,92 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                       </td>
                       <td><app-ni-key [key]="l.exposureKey" /></td>
                       <td>
-                        <select class="sel" (change)="patch({ relevant: $any($event.target).value === 'true' })">
+                        <select
+                          class="sel"
+                          (change)="patch({ relevant: $any($event.target).value === 'true' })"
+                        >
                           <option value="true" [selected]="l.relevant">yes</option>
                           <option value="false" [selected]="!l.relevant">no</option>
                         </select>
                       </td>
                       <td>
-                        <select class="sel" (change)="patch({ category: $any($event.target).value })">
+                        <select
+                          class="sel"
+                          (change)="patch({ category: $any($event.target).value })"
+                        >
                           @for (c of categories; track c) {
                             <option [value]="c" [selected]="c === l.category">{{ c }}</option>
                           }
                         </select>
                       </td>
                       <td>
-                        <select class="sel" (change)="patch({ direction: $any($event.target).value })">
+                        <select
+                          class="sel"
+                          (change)="patch({ direction: $any($event.target).value })"
+                        >
                           @for (c of directions; track c) {
                             <option [value]="c" [selected]="c === l.direction">{{ c }}</option>
                           }
                         </select>
                       </td>
                       <td>
-                        <select class="sel" (change)="patch({ certainty: $any($event.target).value })">
+                        <select
+                          class="sel"
+                          (change)="patch({ certainty: $any($event.target).value })"
+                        >
                           @for (c of certainties; track c) {
                             <option [value]="c" [selected]="c === l.certainty">{{ c }}</option>
                           }
                         </select>
                       </td>
                       <td class="num">
-                        <input class="inp num-in" type="number" min="0" max="1" step="0.05" [value]="l.relevance" (change)="patch({ relevance: +$any($event.target).value })" />
+                        <input
+                          class="inp num-in"
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          [value]="l.relevance"
+                          (change)="patch({ relevance: +$any($event.target).value })"
+                        />
                       </td>
                       <td>
                         <div class="stack">
-                          <select class="sel" (change)="patch({ stance: $any($event.target).value })">
+                          <select
+                            class="sel"
+                            (change)="patch({ stance: $any($event.target).value })"
+                          >
                             @for (c of stances; track c) {
                               <option [value]="c" [selected]="c === l.stance">{{ c }}</option>
                             }
                           </select>
-                          <input class="inp mono" placeholder="event key" [value]="l.eventKey ?? ''" (change)="patch({ eventKey: $any($event.target).value })" />
+                          <input
+                            class="inp mono"
+                            placeholder="event key"
+                            [value]="l.eventKey ?? ''"
+                            (change)="patch({ eventKey: $any($event.target).value })"
+                          />
                         </div>
                       </td>
                       <td colspan="2">
                         <div class="stack">
-                          <input class="inp" placeholder="note (optional)" [value]="l.note ?? ''" (change)="patch({ note: $any($event.target).value })" />
+                          <input
+                            class="inp"
+                            placeholder="note (optional)"
+                            [value]="l.note ?? ''"
+                            (change)="patch({ note: $any($event.target).value })"
+                          />
                           <div class="ni-toolbar">
-                            <button type="button" class="btn primary" [disabled]="busy()" (click)="saveEdit(l)">Save</button>
-                            <button type="button" class="btn subtle" (click)="editing.set(null)">Cancel</button>
+                            <button
+                              type="button"
+                              class="btn primary"
+                              [disabled]="busy()"
+                              (click)="saveEdit(l)"
+                              >Save</button
+                            >
+                            <button type="button" class="btn subtle" (click)="editing.set(null)"
+                              >Cancel</button
+                            >
                           </div>
                         </div>
                       </td>
@@ -414,17 +598,29 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                     <tr>
                       <td class="art">
                         <span class="ttl" [title]="l.title">{{ l.title }}</span>
-                        <span class="faint xs">#{{ l.articleId }} · {{ l.sourceName }} · {{ l.firstSeenUtc | date: 'MMM d HH:mm' : 'UTC' }}</span>
+                        <span class="faint xs"
+                          >#{{ l.articleId }} · {{ l.sourceName }} ·
+                          {{ l.firstSeenUtc | date: 'MMM d HH:mm' : 'UTC' }}</span
+                        >
                       </td>
                       <td><app-ni-key [key]="l.exposureKey" /></td>
                       <td [class.faint]="!l.relevant">{{ l.relevant ? 'yes' : 'no' }}</td>
                       <td>{{ l.category }}</td>
                       <td>
-                        <span class="dir" [class.pos]="l.direction === 'Bullish'" [class.neg]="l.direction === 'Bearish'">{{ l.direction === 'Bullish' ? '▲' : l.direction === 'Bearish' ? '▼' : '●' }}</span>
+                        <span
+                          class="dir"
+                          [class.pos]="l.direction === 'Bullish'"
+                          [class.neg]="l.direction === 'Bearish'"
+                          >{{
+                            l.direction === 'Bullish' ? '▲' : l.direction === 'Bearish' ? '▼' : '●'
+                          }}</span
+                        >
                         {{ l.direction }}
                       </td>
                       <td [class.rumor]="l.certainty === 'Rumor'">{{ l.certainty }}</td>
-                      <td class="num" style="min-width: 90px"><app-ni-meter [value]="l.relevance" [label]="f(l.relevance, 2)" /></td>
+                      <td class="num" style="min-width: 90px"
+                        ><app-ni-meter [value]="l.relevance" [label]="f(l.relevance, 2)"
+                      /></td>
                       <td class="xs">
                         {{ l.stance }}
                         @if (l.eventKey) {
@@ -432,15 +628,31 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                         }
                       </td>
                       <td>
-                        <span class="pill" [class.warn]="l.provenance === 'AgentDraft'" [class.ok]="l.provenance !== 'AgentDraft'" [title]="l.labeller + ' · ' + (l.labelledAtUtc | date: 'MMM d HH:mm' : 'UTC')">{{ provLabel(l.provenance) }}</span>
+                        <span
+                          class="pill"
+                          [class.warn]="l.provenance === 'AgentDraft'"
+                          [class.ok]="l.provenance !== 'AgentDraft'"
+                          [title]="
+                            l.labeller + ' · ' + (l.labelledAtUtc | date: 'MMM d HH:mm' : 'UTC')
+                          "
+                          >{{ provLabel(l.provenance) }}</span
+                        >
                       </td>
                       <td class="num">
                         @if (canManage()) {
                           <div class="ni-toolbar acts">
                             @if (l.provenance === 'AgentDraft') {
-                              <button type="button" class="btn" [disabled]="busy()" (click)="confirm(l)">Confirm</button>
+                              <button
+                                type="button"
+                                class="btn"
+                                [disabled]="busy()"
+                                (click)="confirm(l)"
+                                >Confirm</button
+                              >
                             }
-                            <button type="button" class="btn subtle" (click)="startEdit(l)">Edit</button>
+                            <button type="button" class="btn subtle" (click)="startEdit(l)"
+                              >Edit</button
+                            >
                           </div>
                         }
                       </td>
@@ -448,7 +660,11 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
                   }
                 } @empty {
                   <tr>
-                    <td colspan="10" class="empty pad">{{ provenance() === 'AgentDraft' ? 'Every draft has been reviewed.' : 'No gold label matches.' }}</td>
+                    <td colspan="10" class="empty pad">{{
+                      provenance() === 'AgentDraft'
+                        ? 'Every draft has been reviewed.'
+                        : 'No gold label matches.'
+                    }}</td>
                   </tr>
                 }
               </tbody>
@@ -456,9 +672,19 @@ type Pending = { kind: 'seed' } | { kind: 'run' };
           </div>
           @if (g.total > pageSize) {
             <div class="pager">
-              <button type="button" class="btn subtle" [disabled]="skip() === 0" (click)="page(-1)">‹ Prev</button>
-              <span class="xsmall muted">{{ skip() + 1 }}–{{ min(skip() + pageSize, g.total) }} of {{ g.total }}</span>
-              <button type="button" class="btn subtle" [disabled]="skip() + pageSize >= g.total" (click)="page(1)">Next ›</button>
+              <button type="button" class="btn subtle" [disabled]="skip() === 0" (click)="page(-1)"
+                >‹ Prev</button
+              >
+              <span class="xsmall muted"
+                >{{ skip() + 1 }}–{{ min(skip() + pageSize, g.total) }} of {{ g.total }}</span
+              >
+              <button
+                type="button"
+                class="btn subtle"
+                [disabled]="skip() + pageSize >= g.total"
+                (click)="page(1)"
+                >Next ›</button
+              >
             </div>
           }
         } @else {
@@ -861,7 +1087,9 @@ export class NewsEvalsPageComponent {
   private readonly fetching = new Set<number>();
 
   readonly completedRuns = computed(() =>
-    [...(this.runs.value() ?? [])].filter((r) => r.status === 'Completed').sort((a, b) => a.id - b.id),
+    [...(this.runs.value() ?? [])]
+      .filter((r) => r.status === 'Completed')
+      .sort((a, b) => a.id - b.id),
   );
 
   private metricsOf(id: number): EvalMetrics | null {
@@ -917,7 +1145,10 @@ export class NewsEvalsPageComponent {
     const cur = this.fields[k](r);
     if (prev === null || cur === null) return `run #${r.id}`;
     const d = cur - prev;
-    const t = k === 'agr' ? `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}pt` : `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`;
+    const t =
+      k === 'agr'
+        ? `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}pt`
+        : `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`;
     return `#${r.id} · ${t} vs #${done[i - 1].id}`;
   }
   series(k: string): (number | null)[] | null {
@@ -948,7 +1179,9 @@ export class NewsEvalsPageComponent {
   readonly reviewedPct = computed(() => pct(this.reviewedShare()));
   readonly reviewedSub = computed(() => {
     const c = this.provTotals();
-    return this.gold() ? `${c['OperatorConfirmed'] ?? 0} conf · ${c['OperatorEdited'] ?? 0} edit` : null;
+    return this.gold()
+      ? `${c['OperatorConfirmed'] ?? 0} conf · ${c['OperatorEdited'] ?? 0} edit`
+      : null;
   });
   readonly reviewedTone = computed<'ok' | 'warn' | null>(() => {
     const s = this.reviewedShare();
@@ -1000,7 +1233,8 @@ export class NewsEvalsPageComponent {
     untracked(() => {
       for (const r of done.slice(-12)) this.fetchDetail(r.id);
       // Open the latest completed run by default so the page reads as a report, not an index.
-      if (!this.detail() && done.length) this.detail.set(this.runDetails().get(done[done.length - 1].id) ?? done[done.length - 1]);
+      if (!this.detail() && done.length)
+        this.detail.set(this.runDetails().get(done[done.length - 1].id) ?? done[done.length - 1]);
     });
   });
 }

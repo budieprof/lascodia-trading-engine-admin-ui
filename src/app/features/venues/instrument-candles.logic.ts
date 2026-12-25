@@ -81,8 +81,11 @@ export function workerRequirement(
   nowMs: number,
 ): FeatureRequirement {
   const snapshot = parseOrNull(r.workerLastSuccessUtc);
-  const cursorTimes = state.cursors.map((c) => parseOrNull(c.updatedAtUtc)).filter((t): t is number => t !== null);
-  const cycle = parseOrNull(r.builderLastCycleUtc) ?? (cursorTimes.length ? Math.max(...cursorTimes) : null);
+  const cursorTimes = state.cursors
+    .map((c) => parseOrNull(c.updatedAtUtc))
+    .filter((t): t is number => t !== null);
+  const cycle =
+    parseOrNull(r.builderLastCycleUtc) ?? (cursorTimes.length ? Math.max(...cursorTimes) : null);
   const last = snapshot === null ? cycle : cycle === null ? snapshot : Math.max(snapshot, cycle);
   const failing = (r.workerConsecutiveFailures ?? 0) > 0;
   const base = { label: 'Builder worker cycling', route: '/worker-health' };

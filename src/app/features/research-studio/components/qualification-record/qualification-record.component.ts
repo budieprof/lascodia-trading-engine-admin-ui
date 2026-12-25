@@ -88,9 +88,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           }
         } @else {
           <table class="tbl" data-testid="rs-qualification-gates">
-            <caption>
-              Gates
-            </caption>
+            <caption> Gates </caption>
             <thead>
               <tr>
                 <th scope="col">Gate</th>
@@ -284,9 +282,7 @@ import { StudioUtcPipe } from '../studio-pipes';
 
           @if (rec.strategies?.length) {
             <table class="tbl mt">
-              <caption>
-                Strategies the switch affects (their own lifecycle is unchanged)
-              </caption>
+              <caption> Strategies the switch affects (their own lifecycle is unchanged) </caption>
               <thead>
                 <tr>
                   <th scope="col">Strategy</th>

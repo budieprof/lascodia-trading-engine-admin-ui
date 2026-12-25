@@ -350,9 +350,7 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
               aria-label="Tasks of this session table"
             >
               <table class="rk-table">
-                <caption>
-                  Tasks
-                </caption>
+                <caption> Tasks </caption>
                 <thead>
                   <tr>
                     <th scope="col">Task</th>
@@ -469,9 +467,7 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
             aria-label="Usability sessions table"
           >
             <table class="rk-table">
-              <caption class="sr-only">
-                Usability sessions, newest first
-              </caption>
+              <caption class="sr-only"> Usability sessions, newest first </caption>
               <thead>
                 <tr>
                   <th scope="col">Session</th>

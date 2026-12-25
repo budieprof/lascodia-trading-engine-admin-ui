@@ -50,7 +50,13 @@ const tick = (bars: Bar[], k: number): Bar[] => {
   const close = last.close + (k % 2 ? 0.00001 : -0.00001);
   return [
     ...bars.slice(0, -1),
-    { ...last, close, high: Math.max(last.high, close), low: Math.min(last.low, close), volume: last.volume + 1 },
+    {
+      ...last,
+      close,
+      high: Math.max(last.high, close),
+      low: Math.min(last.low, close),
+      volume: last.volume + 1,
+    },
   ];
 };
 
@@ -98,7 +104,9 @@ describe('US01 benchmark (20k bars × 10 studies, one tick)', () => {
       mirror.update(bars, bars, from);
       engine.barsChanged(from);
       for (const [n, s] of defs.entries()) {
-        const r = engine.compute(`${n}`, s.id, s.params, mirror.ohlc, { utcTimes: mirror.utcTimes })!;
+        const r = engine.compute(`${n}`, s.id, s.params, mirror.ohlc, {
+          utcTimes: mirror.utcTimes,
+        })!;
         for (const plot of s.def.plots) {
           const values = r.values[plot.key];
           if (plot.colorBy)

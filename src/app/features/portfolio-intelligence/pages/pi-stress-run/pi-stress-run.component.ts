@@ -228,7 +228,9 @@ export const STRESS_POLL_MS = 10_000;
           title="Hidden from you or does not exist"
           [message]="'“' + raw + '” is not a stress run id.'"
         >
-          <a class="btn btn-sm" routerLink="/portfolio-intelligence/stress-runs">Stress laboratory</a>
+          <a class="btn btn-sm" routerLink="/portfolio-intelligence/stress-runs"
+            >Stress laboratory</a
+          >
         </rk-state>
       </div>
     } @else {
@@ -252,7 +254,9 @@ export const STRESS_POLL_MS = 10_000;
           }
         </ng-container>
         <ng-container rkActions>
-          <a class="btn btn-sm" routerLink="/portfolio-intelligence/stress-runs">Stress laboratory</a>
+          <a class="btn btn-sm" routerLink="/portfolio-intelligence/stress-runs"
+            >Stress laboratory</a
+          >
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         </ng-container>
 
@@ -261,7 +265,9 @@ export const STRESS_POLL_MS = 10_000;
             @if (r.failureReason) {
               <p class="notice notice--bad small" role="alert" data-testid="pi-sr-refusal">
                 <span
-                  ><strong>{{ r.status === 'Refused' ? 'Refused by the engine:' : 'Failed:' }}</strong>
+                  ><strong>{{
+                    r.status === 'Refused' ? 'Refused by the engine:' : 'Failed:'
+                  }}</strong>
                   {{ r.failureReason }}</span
                 >
               </p>
@@ -269,8 +275,8 @@ export const STRESS_POLL_MS = 10_000;
             @if (!terminal()) {
               <p class="notice notice--info small" role="status" data-testid="pi-sr-running">
                 <span
-                  >The run is {{ r.status.toLowerCase() }} on the research role; this page updates when it
-                  ends.</span
+                  >The run is {{ r.status.toLowerCase() }} on the research role; this page updates
+                  when it ends.</span
                 >
               </p>
             }
@@ -309,16 +315,25 @@ export const STRESS_POLL_MS = 10_000;
                 testId="pi-sr-answer"
               >
                 @if (matrix().length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Scenario by alternative results table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Scenario by alternative results table"
+                  >
                     <table class="rk-table matrix" data-testid="pi-sr-matrix">
                       <caption class="sr-only">
-                        Stressed net versus Keep per scenario and alternative{{ currency() ? ', ' + currency() : '' }}
+                        Stressed net versus Keep per scenario and alternative{{
+                          currency() ? ', ' + currency() : ''
+                        }}
                       </caption>
                       <thead>
                         <tr>
                           <th scope="col">Scenario</th>
                           @for (a of matrixColumns(); track a.ordinal) {
-                            <th scope="col" class="num">{{ a.label }}{{ currency() ? ' (' + currency() + ')' : '' }}</th>
+                            <th scope="col" class="num"
+                              >{{ a.label }}{{ currency() ? ' (' + currency() + ')' : '' }}</th
+                            >
                           }
                           <th scope="col">Answer</th>
                         </tr>
@@ -346,11 +361,22 @@ export const STRESS_POLL_MS = 10_000;
                                             ? 'glyph-no'
                                             : 'glyph-unk'
                                       "
-                                      >{{ c.beatsKeepStressed === true ? '✓' : c.beatsKeepStressed === false ? '✗' : '?' }}</span
+                                      >{{
+                                        c.beatsKeepStressed === true
+                                          ? '✓'
+                                          : c.beatsKeepStressed === false
+                                            ? '✗'
+                                            : '?'
+                                      }}</span
                                     >
-                                    <span class="v" [class.pos]="(c.versusKeep ?? 0) > 0" [class.neg]="(c.versusKeep ?? 0) < 0">{{
-                                      c.versusKeep === null ? 'not recorded' : sgn(c.versusKeep)
-                                    }}</span>
+                                    <span
+                                      class="v"
+                                      [class.pos]="(c.versusKeep ?? 0) > 0"
+                                      [class.neg]="(c.versusKeep ?? 0) < 0"
+                                      >{{
+                                        c.versusKeep === null ? 'not recorded' : sgn(c.versusKeep)
+                                      }}</span
+                                    >
                                   </button>
                                 } @else {
                                   <span class="muted">—</span>
@@ -361,7 +387,11 @@ export const STRESS_POLL_MS = 10_000;
                               @if (row.anyBeatsKeep === null) {
                                 <rk-chip tone="neutral" label="Not recorded" size="sm" />
                               } @else if (row.anyBeatsKeep) {
-                                <rk-chip tone="ok" label="An alternative still beats Keep" size="sm" />
+                                <rk-chip
+                                  tone="ok"
+                                  label="An alternative still beats Keep"
+                                  size="sm"
+                                />
                               } @else {
                                 <rk-chip tone="info" label="Keep holds" size="sm" />
                               }
@@ -382,7 +412,8 @@ export const STRESS_POLL_MS = 10_000;
 
               @if (reExec(); as note) {
                 <p class="reexec small" role="note" data-testid="pi-sr-reexec">
-                  <strong>Re-executed members are stressed on their stored stream.</strong> {{ note }}
+                  <strong>Re-executed members are stressed on their stored stream.</strong>
+                  {{ note }}
                 </p>
               }
 
@@ -406,14 +437,24 @@ export const STRESS_POLL_MS = 10_000;
                       <summary>
                         <h3 [id]="'pi-sr-s-' + si">{{ s.scenario }}</h3>
                         @if (sim) {
-                          <rk-chip [tone]="kitModeTone(modeLabel(sim))" [label]="modeLabel(sim)" size="sm" />
+                          <rk-chip
+                            [tone]="kitModeTone(modeLabel(sim))"
+                            [label]="modeLabel(sim)"
+                            size="sm"
+                          />
                         }
                         @if (sb?.binds) {
-                          <span class="sum-aside">binds: <code>{{ sb!.constraintKey ?? sb!.constraint }}</code></span>
+                          <span class="sum-aside"
+                            >binds: <code>{{ sb!.constraintKey ?? sb!.constraint }}</code></span
+                          >
                         }
                         <span class="sum-aside">{{ beatsText(s.kind) }}</span>
                         @if (s.rankFlips?.length) {
-                          <rk-chip tone="warn" [label]="countOf(s.rankFlips!.length, 'rank flip')" size="sm" />
+                          <rk-chip
+                            tone="warn"
+                            [label]="countOf(s.rankFlips!.length, 'rank flip')"
+                            size="sm"
+                          />
                         }
                       </summary>
                       <div class="scenario__body">
@@ -427,11 +468,16 @@ export const STRESS_POLL_MS = 10_000;
                             >
                             {{ sim.reason ? sim.reason : simText(sim.mode) }}
                             @if (sim.engineChanges?.length) {
-                              <span class="muted"> · on the engine: {{ sim.engineChanges!.join('; ') }}</span>
+                              <span class="muted">
+                                · on the engine: {{ sim.engineChanges!.join('; ') }}</span
+                              >
                             }
                           </p>
                         } @else {
-                          <p class="small muted" [attr.data-testid]="'pi-sr-scenario-sim-' + s.kind">
+                          <p
+                            class="small muted"
+                            [attr.data-testid]="'pi-sr-scenario-sim-' + s.kind"
+                          >
                             Simulation mode not recorded for this scenario.
                           </p>
                         }
@@ -440,13 +486,20 @@ export const STRESS_POLL_MS = 10_000;
                             <li>{{ n }}</li>
                           }
                           <li>
-                            @if (s.affectedOpportunities === undefined || s.affectedOpportunities === null) {
+                            @if (
+                              s.affectedOpportunities === undefined ||
+                              s.affectedOpportunities === null
+                            ) {
                               Opportunities affected: not recorded{{
-                                (s.dropped?.length ?? 0) > 0 ? '; ' + s.dropped!.length + ' dropped' : ''
+                                (s.dropped?.length ?? 0) > 0
+                                  ? '; ' + s.dropped!.length + ' dropped'
+                                  : ''
                               }}.
                             } @else {
                               {{ s.affectedOpportunities }} opportunity(ies) affected{{
-                                (s.dropped?.length ?? 0) > 0 ? '; ' + s.dropped!.length + ' dropped' : ''
+                                (s.dropped?.length ?? 0) > 0
+                                  ? '; ' + s.dropped!.length + ' dropped'
+                                  : ''
                               }}.
                             }
                           </li>
@@ -465,16 +518,19 @@ export const STRESS_POLL_MS = 10_000;
                             <p>
                               <strong>Binding constraint:</strong>
                               @if (sb.binds) {
-                                <code>{{ sb.constraintKey ?? sb.constraint }}</code> ({{ sb.family }})
+                                <code>{{ sb.constraintKey ?? sb.constraint }}</code> ({{
+                                  sb.family
+                                }})
                                 @if (bound(sb.constraintKey); as cb) {
-                                  <span class="pill tone-info" [attr.data-testid]="'pi-sr-scenario-capacity-' + s.kind"
+                                  <span
+                                    class="pill tone-info"
+                                    [attr.data-testid]="'pi-sr-scenario-capacity-' + s.kind"
                                     >capacity bound: {{ cb }}</span
                                   >
                                 }
                                 —
-                                {{ of(sb.refusals, sb.offered, sb.share) }} offered entries refused ({{
-                                  sb.unstressedRefusals
-                                }}
+                                {{ of(sb.refusals, sb.offered, sb.share) }} offered entries refused
+                                ({{ sb.unstressedRefusals }}
                                 without the stress)
                               } @else {
                                 none — nothing was refused
@@ -484,7 +540,9 @@ export const STRESS_POLL_MS = 10_000;
                             @if (event(sb.firstEvent); as fe) {
                               <p>
                                 First event{{
-                                  sb.firstEventAlternative ? ' (alternative ' + sb.firstEventAlternative + ')' : ''
+                                  sb.firstEventAlternative
+                                    ? ' (alternative ' + sb.firstEventAlternative + ')'
+                                    : ''
                                 }}: {{ utc(sb.firstEvent!.atUtc) }} · {{ fe }}
                               </p>
                             }
@@ -492,10 +550,19 @@ export const STRESS_POLL_MS = 10_000;
                               <p class="muted">Tie broken by {{ sb.tieBreak }}.</p>
                             }
                             @if (sb.counts.length) {
-                              <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="s.scenario + ' refusal counts table'">
-                                <table class="rk-table" [attr.data-testid]="'pi-sr-counts-' + s.kind">
+                              <div
+                                class="rk-table-wrap"
+                                tabindex="0"
+                                role="region"
+                                [attr.aria-label]="s.scenario + ' refusal counts table'"
+                              >
+                                <table
+                                  class="rk-table"
+                                  [attr.data-testid]="'pi-sr-counts-' + s.kind"
+                                >
                                   <caption class="sr-only">
-                                    Refusals by constraint, stressed and unstressed, with their denominators
+                                    Refusals by constraint, stressed and unstressed, with their
+                                    denominators
                                   </caption>
                                   <thead>
                                     <tr>
@@ -512,9 +579,15 @@ export const STRESS_POLL_MS = 10_000;
                                           <code>{{ c.constraintKey }}</code>
                                           <span class="muted">{{ c.family }}</span>
                                         </td>
-                                        <td class="num">{{ of(c.stressed, c.offered, c.share) }}</td>
-                                        <td class="num">{{ of(c.unstressed, c.unstressedOffered, c.unstressedShare) }}</td>
-                                        <td class="num">{{ c.change > 0 ? '+' : '' }}{{ c.change }}</td>
+                                        <td class="num">{{
+                                          of(c.stressed, c.offered, c.share)
+                                        }}</td>
+                                        <td class="num">{{
+                                          of(c.unstressed, c.unstressedOffered, c.unstressedShare)
+                                        }}</td>
+                                        <td class="num"
+                                          >{{ c.change > 0 ? '+' : '' }}{{ c.change }}</td
+                                        >
                                       </tr>
                                     }
                                   </tbody>
@@ -534,15 +607,24 @@ export const STRESS_POLL_MS = 10_000;
                         } @else {
                           <p class="small muted">No rank flip against Keep.</p>
                         }
-                        <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="s.scenario + ' results table'">
+                        <div
+                          class="rk-table-wrap"
+                          tabindex="0"
+                          role="region"
+                          [attr.aria-label]="s.scenario + ' results table'"
+                        >
                           <table class="rk-table">
                             <caption class="sr-only">
-                              {{ s.scenario }}: every alternative, baseline and stressed{{ currency() ? ', amounts in ' + currency() : '' }}
+                              {{ s.scenario }}: every alternative, baseline and stressed{{
+                                currency() ? ', amounts in ' + currency() : ''
+                              }}
                             </caption>
                             <thead>
                               <tr>
                                 <th scope="col">Alternative</th>
-                                <th scope="col" class="num">Net{{ ccySuffix() }} base → stressed</th>
+                                <th scope="col" class="num"
+                                  >Net{{ ccySuffix() }} base → stressed</th
+                                >
                                 <th scope="col" class="num">Change{{ ccySuffix() }}</th>
                                 <th scope="col" class="num">Max drawdown (%)</th>
                                 <th scope="col" class="num">Taken / refused</th>
@@ -566,7 +648,10 @@ export const STRESS_POLL_MS = 10_000;
                                         · {{ a.unknownOutcomes }} unknown outcome(s)
                                       }
                                     </span>
-                                    <details class="small prov" [attr.data-testid]="'pi-sr-prov-' + s.kind + '-' + a.ordinal">
+                                    <details
+                                      class="small prov"
+                                      [attr.data-testid]="'pi-sr-prov-' + s.kind + '-' + a.ordinal"
+                                    >
                                       <summary>Provenance</summary>
                                       @if (prov(s, a); as p) {
                                         <dl>
@@ -583,35 +668,64 @@ export const STRESS_POLL_MS = 10_000;
                                           <dt>Missing data</dt>
                                           <dd>{{ p.missingTreatment }}</dd>
                                           <dt>Window (UTC)</dt>
-                                          <dd>{{ utc(p.windowFromUtc) }} → {{ utc(p.windowToUtc) }}</dd>
+                                          <dd
+                                            >{{ utc(p.windowFromUtc) }} →
+                                            {{ utc(p.windowToUtc) }}</dd
+                                          >
                                         </dl>
-                                        <p class="muted">Applies to every number in this row (net, change, drawdown).</p>
+                                        <p class="muted"
+                                          >Applies to every number in this row (net, change,
+                                          drawdown).</p
+                                        >
                                       } @else {
-                                        <p class="muted">The engine sent no provenance for this row: its numbers are unattributed.</p>
+                                        <p class="muted"
+                                          >The engine sent no provenance for this row: its numbers
+                                          are unattributed.</p
+                                        >
                                       }
                                     </details>
                                   </th>
-                                  <td class="num">{{ money(a.baselineNet, currency()) }} → {{ money(a.stressedNet, currency()) }}</td>
+                                  <td class="num"
+                                    >{{ money(a.baselineNet, currency()) }} →
+                                    {{ money(a.stressedNet, currency()) }}</td
+                                  >
                                   <td class="num">{{ signed(a.netChange, currency()) }}</td>
-                                  <td class="num">{{ pct(a.baselineDrawdownPct) }} → {{ pct(a.stressedDrawdownPct) }}</td>
+                                  <td class="num"
+                                    >{{ pct(a.baselineDrawdownPct) }} →
+                                    {{ pct(a.stressedDrawdownPct) }}</td
+                                  >
                                   <td class="num">{{ a.taken ?? '—' }} / {{ a.refused ?? '—' }}</td>
-                                  <td class="small" [attr.data-testid]="'pi-sr-fills-' + s.kind + '-' + a.ordinal">
-                                    {{ fillsText(a) ?? 'not labelled' }}{{ a.simulator ? ' · ' + a.simulator : '' }}
+                                  <td
+                                    class="small"
+                                    [attr.data-testid]="'pi-sr-fills-' + s.kind + '-' + a.ordinal"
+                                  >
+                                    {{ fillsText(a) ?? 'not labelled'
+                                    }}{{ a.simulator ? ' · ' + a.simulator : '' }}
                                   </td>
-                                  <td [attr.data-testid]="'pi-sr-binding-' + s.kind + '-' + a.ordinal">
+                                  <td
+                                    [attr.data-testid]="'pi-sr-binding-' + s.kind + '-' + a.ordinal"
+                                  >
                                     @if (ab) {
                                       @if (ab.binds) {
                                         <code>{{ ab.constraintKey ?? ab.constraint }}</code>
                                         @if (bound(ab.constraintKey); as cb) {
-                                          <span class="pill tone-info" [attr.data-testid]="'pi-sr-capacity-' + s.kind + '-' + a.ordinal"
+                                          <span
+                                            class="pill tone-info"
+                                            [attr.data-testid]="
+                                              'pi-sr-capacity-' + s.kind + '-' + a.ordinal
+                                            "
                                             >capacity bound: {{ cb }}</span
                                           >
                                         }
                                         @if (ab.introducedByStress) {
-                                          <span class="pill tone-warn">introduced by the stress</span>
+                                          <span class="pill tone-warn"
+                                            >introduced by the stress</span
+                                          >
                                         }
                                         <div class="small">
-                                          {{ of(ab.refusals, ab.offered, ab.share) }} refused ({{ ab.unstressedRefusals }}
+                                          {{ of(ab.refusals, ab.offered, ab.share) }} refused ({{
+                                            ab.unstressedRefusals
+                                          }}
                                           of {{ ab.unstressedOffered }} without the stress)
                                         </div>
                                       } @else {
@@ -619,11 +733,18 @@ export const STRESS_POLL_MS = 10_000;
                                       }
                                       <div class="small">{{ ab.why }}</div>
                                       @if (event(ab.firstEvent); as fe) {
-                                        <div class="small muted">First: {{ utc(ab.firstEvent!.atUtc) }} · {{ fe }}</div>
+                                        <div class="small muted"
+                                          >First: {{ utc(ab.firstEvent!.atUtc) }} · {{ fe }}</div
+                                        >
                                       }
                                       @if (ab.runnerUp) {
                                         <div class="small muted">
-                                          Runner-up: {{ ab.runnerUp }}{{ ab.tieBreak ? ' (tie broken by ' + ab.tieBreak + ')' : '' }}
+                                          Runner-up: {{ ab.runnerUp
+                                          }}{{
+                                            ab.tieBreak
+                                              ? ' (tie broken by ' + ab.tieBreak + ')'
+                                              : ''
+                                          }}
                                         </div>
                                       }
                                     } @else {
@@ -634,7 +755,9 @@ export const STRESS_POLL_MS = 10_000;
                                     @if (a.versusKeep !== undefined && a.versusKeep !== null) {
                                       {{ signed(a.versusKeep, currency()) }}
                                       <div class="small muted">
-                                        unstressed {{ a.beatsKeepUnstressed ? 'beats' : 'does not beat' }} Keep; stressed
+                                        unstressed
+                                        {{ a.beatsKeepUnstressed ? 'beats' : 'does not beat' }}
+                                        Keep; stressed
                                         {{ a.beatsKeepStressed ? 'beats' : 'does not beat' }} it
                                       </div>
                                     } @else {
@@ -653,7 +776,8 @@ export const STRESS_POLL_MS = 10_000;
               </rk-section>
             } @else if (r.status === 'Completed') {
               <p class="notice notice--bad small" role="alert" data-testid="pi-sr-unreadable">
-                The run completed but its result cannot be read by this console: unavailable (never guessed).
+                The run completed but its result cannot be read by this console: unavailable (never
+                guessed).
               </p>
             }
 
@@ -669,26 +793,38 @@ export const STRESS_POLL_MS = 10_000;
                     <span class="pill" [class]="'pill tone-' + (f.allowed ? 'ok' : 'bad')">{{
                       f.allowed ? 'allowed' : 'refused'
                     }}</span>
-                    <span class="pill" [class]="'pill tone-' + vtone(f.verdict)">worst verdict: {{ f.verdict ?? '—' }}</span>
+                    <span class="pill" [class]="'pill tone-' + vtone(f.verdict)"
+                      >worst verdict: {{ f.verdict ?? '—' }}</span
+                    >
                   </p>
                   <p class="audit-p">
-                    policy mode <strong>{{ f.policyMode }}</strong>{{ f.enforced ? ' (enforced)' : ' (report only)' }}
-                    · purpose {{ f.purpose }} · {{ f.plannedTrials }} planned trial(s) · judged {{ utc(f.judgedAtUtc) }} ·
+                    policy mode <strong>{{ f.policyMode }}</strong>{{
+                      f.enforced ? ' (enforced)' : ' (report only)'
+                    }}
+                    · purpose {{ f.purpose }} · {{ f.plannedTrials }} planned trial(s) · judged
+                    {{ utc(f.judgedAtUtc) }} ·
                     {{ f.version }}
                     @if (f.refusedBy) {
                       · refused by <strong data-testid="pi-sr-refused-by">{{ f.refusedBy }}</strong>
                     }
                   </p>
                   @for (l of f.looks; track $index) {
-                    <details class="small" [attr.data-testid]="'pi-sr-look-' + l.symbol + '-' + l.timeframe" [open]="!l.allowed">
+                    <details
+                      class="small"
+                      [attr.data-testid]="'pi-sr-look-' + l.symbol + '-' + l.timeframe"
+                      [open]="!l.allowed"
+                    >
                       <summary>
-                        {{ l.symbol }} {{ l.timeframe }} ({{ l.outcomeFamily }}) — {{ l.allowed ? 'allowed' : 'refused' }},
-                        verdict {{ l.verdict ?? '—' }}, {{ l.policyMode
+                        {{ l.symbol }} {{ l.timeframe }} ({{ l.outcomeFamily }}) —
+                        {{ l.allowed ? 'allowed' : 'refused' }}, verdict {{ l.verdict ?? '—' }},
+                        {{ l.policyMode
                         }}{{ l.wouldRefuse && l.allowed ? ', would refuse under Enforce' : '' }}
                       </summary>
                       <p>
-                        {{ utc(l.fromUtc) }} → {{ utc(l.toUtc) }} · purpose {{ l.purpose }} · {{ l.plannedTrials }} planned
-                        trial(s) · {{ l.inheritedTrialCount }} inherited · {{ l.newlyTouchedBuckets }} newly touched bucket(s)
+                        {{ utc(l.fromUtc) }} → {{ utc(l.toUtc) }} · purpose {{ l.purpose }} ·
+                        {{ l.plannedTrials }} planned trial(s) ·
+                        {{ l.inheritedTrialCount }} inherited · {{ l.newlyTouchedBuckets }} newly
+                        touched bucket(s)
                         @if (l.refusalCode) {
                           · <code>{{ l.refusalCode }}</code>
                         }
@@ -696,9 +832,16 @@ export const STRESS_POLL_MS = 10_000;
                           — {{ l.reason }}
                         }
                       </p>
-                      <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="'Buckets of ' + l.symbol + ' ' + l.timeframe + ' table'">
+                      <div
+                        class="rk-table-wrap"
+                        tabindex="0"
+                        role="region"
+                        [attr.aria-label]="'Buckets of ' + l.symbol + ' ' + l.timeframe + ' table'"
+                      >
                         <table class="rk-table">
-                          <caption class="sr-only">Freshness buckets of {{ l.symbol }} {{ l.timeframe }}</caption>
+                          <caption class="sr-only"
+                            >Freshness buckets of {{ l.symbol }} {{ l.timeframe }}</caption
+                          >
                           <thead>
                             <tr>
                               <th scope="col">Period start (UTC)</th>
@@ -713,7 +856,9 @@ export const STRESS_POLL_MS = 10_000;
                                 <td>{{ utc(b.periodStartUtc) }}</td>
                                 <td>{{ b.outcomeFamily }}</td>
                                 <td>
-                                  <span class="pill" [class]="'pill tone-' + vtone(b.state)">{{ b.state }}</span>
+                                  <span class="pill" [class]="'pill tone-' + vtone(b.state)">{{
+                                    b.state
+                                  }}</span>
                                 </td>
                                 <td class="num">{{ b.trialCount }}</td>
                               </tr>
@@ -732,7 +877,11 @@ export const STRESS_POLL_MS = 10_000;
                   }
                 } @else {
                   <p class="small muted" data-testid="pi-sr-freshness-none">
-                    {{ terminal() ? 'Freshness verdicts: ' + notRecorded + '.' : 'Judged when the worker runs it.' }}
+                    {{
+                      terminal()
+                        ? 'Freshness verdicts: ' + notRecorded + '.'
+                        : 'Judged when the worker runs it.'
+                    }}
                   </p>
                 }
               </rk-section>
@@ -745,8 +894,9 @@ export const STRESS_POLL_MS = 10_000;
               >
                 @if (r.exposure; as x) {
                   <p class="audit-p">
-                    {{ x.trialCount }} trial(s) — {{ x.trialRule }} ({{ x.scenarios }} scenario(s) × {{ x.alternatives }}
-                    alternative(s)) · {{ x.producerKind }} · {{ x.staged ? x.stagedCount + ' staged' : 'not staged' }} ·
+                    {{ x.trialCount }} trial(s) — {{ x.trialRule }} ({{ x.scenarios }} scenario(s) ×
+                    {{ x.alternatives }} alternative(s)) · {{ x.producerKind }} ·
+                    {{ x.staged ? x.stagedCount + ' staged' : 'not staged' }} ·
                     {{ x.version }}
                     @if (x.outboxIds.length) {
                       · outbox {{ x.outboxIds.join(', ') }}
@@ -755,7 +905,12 @@ export const STRESS_POLL_MS = 10_000;
                   @if (x.note) {
                     <p class="small notice notice--warn">{{ x.note }}</p>
                   }
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Ledger entries table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Ledger entries table"
+                  >
                     <table class="rk-table" data-testid="pi-sr-ledger">
                       <caption class="sr-only">Exposure-ledger entries charged by this run</caption>
                       <thead>
@@ -769,16 +924,26 @@ export const STRESS_POLL_MS = 10_000;
                       <tbody>
                         @for (e of x.entries; track e.producerKey) {
                           <tr [attr.data-testid]="'pi-sr-entry-' + e.producerKey">
-                            <td><code>{{ e.producerKey }}</code></td>
+                            <td
+                              ><code>{{ e.producerKey }}</code></td
+                            >
                             <td>
-                              {{ e.symbol }} {{ e.timeframe }} · {{ e.outcomeFamily }} · {{ utc(e.fromUtc) }} →
+                              {{ e.symbol }} {{ e.timeframe }} · {{ e.outcomeFamily }} ·
+                              {{ utc(e.fromUtc) }} →
                               {{ utc(e.toUtc) }}
                             </td>
-                            <td>{{ e.trialCount }} · {{ e.purpose }}{{ e.outcomesVisible ? ' · outcomes visible' : '' }}</td>
+                            <td
+                              >{{ e.trialCount }} · {{ e.purpose
+                              }}{{ e.outcomesVisible ? ' · outcomes visible' : '' }}</td
+                            >
                             <td>
-                              <span class="pill" [class]="'pill tone-' + ltone(e.ledgerState)">{{ e.ledgerState }}</span>
+                              <span class="pill" [class]="'pill tone-' + ltone(e.ledgerState)">{{
+                                e.ledgerState
+                              }}</span>
                               @if (e.ledgerExposureId) {
-                                <span class="small"> #{{ e.ledgerExposureId }} {{ utc(e.ledgerRecordedAtUtc) }}</span>
+                                <span class="small">
+                                  #{{ e.ledgerExposureId }} {{ utc(e.ledgerRecordedAtUtc) }}</span
+                                >
                               }
                             </td>
                           </tr>
@@ -793,14 +958,18 @@ export const STRESS_POLL_MS = 10_000;
                   @if (x.dropped.length) {
                     <ul class="small" data-testid="pi-sr-dropped-keys">
                       @for (d of x.dropped; track d.producerKey) {
-                        <li><code>{{ d.producerKey }}</code> dropped — {{ d.problem }}</li>
+                        <li
+                          ><code>{{ d.producerKey }}</code> dropped — {{ d.problem }}</li
+                        >
                       }
                     </ul>
                   }
                 } @else if (r.exposureKeys) {
                   <ul class="small">
                     @for (k of r.exposureKeys; track k) {
-                      <li><code>{{ k }}</code></li>
+                      <li
+                        ><code>{{ k }}</code></li
+                      >
                     }
                   </ul>
                   <p class="small muted">Ledger entries: {{ notRecorded }}.</p>
@@ -809,7 +978,9 @@ export const STRESS_POLL_MS = 10_000;
                 } @else if (!terminal()) {
                   <p class="small muted">Charged when it completes.</p>
                 } @else {
-                  <p class="small muted" data-testid="pi-sr-exposure-none">Exposure entries: {{ notRecorded }}.</p>
+                  <p class="small muted" data-testid="pi-sr-exposure-none"
+                    >Exposure entries: {{ notRecorded }}.</p
+                  >
                 }
               </rk-section>
             </div>
@@ -840,13 +1011,19 @@ export const STRESS_POLL_MS = 10_000;
                 </li>
                 @if (r.policyId) {
                   <li>
-                    <a [routerLink]="policyRoute(r.policyId)" [queryParams]="{ version: r.policyVersion }"
+                    <a
+                      [routerLink]="policyRoute(r.policyId)"
+                      [queryParams]="{ version: r.policyVersion }"
                       >Policy #{{ r.policyId }} v{{ r.policyVersion }}</a
                     >
                   </li>
                 }
                 @if (r.tradingAccountId) {
-                  <li><a [routerLink]="accountRoute(r.tradingAccountId)">Account #{{ r.tradingAccountId }}</a></li>
+                  <li
+                    ><a [routerLink]="accountRoute(r.tradingAccountId)"
+                      >Account #{{ r.tradingAccountId }}</a
+                    ></li
+                  >
                 }
                 @if (r.portfolioBacktestRunId) {
                   <li>
@@ -880,7 +1057,12 @@ export const STRESS_POLL_MS = 10_000;
                 <code>{{ r.startStateDigest ?? 'not reached' }}</code>
                 @if (comparison(); as c) {
                   @if (r.startStateDigest && c.startStateDigest) {
-                    <span class="pill" [class]="'pill tone-' + (r.startStateDigest === c.startStateDigest ? 'ok' : 'bad')">
+                    <span
+                      class="pill"
+                      [class]="
+                        'pill tone-' + (r.startStateDigest === c.startStateDigest ? 'ok' : 'bad')
+                      "
+                    >
                       {{
                         r.startStateDigest === c.startStateDigest
                           ? 'same as the comparison'
@@ -892,15 +1074,22 @@ export const STRESS_POLL_MS = 10_000;
               </p>
               <p class="rail-k">How the stressed paths were simulated</p>
               <p class="small">
-                <span class="pill" [class]="'pill tone-' + (simTone[r.simulationMode ?? ''] ?? 'muted')" data-testid="pi-sr-sim-mode">{{
-                  r.simulationMode ?? 'not recorded'
-                }}</span>
+                <span
+                  class="pill"
+                  [class]="'pill tone-' + (simTone[r.simulationMode ?? ''] ?? 'muted')"
+                  data-testid="pi-sr-sim-mode"
+                  >{{ r.simulationMode ?? 'not recorded' }}</span
+                >
                 {{ simText(r.simulationMode) }}
               </p>
               @if (r.simulationReason) {
-                <p class="small" data-testid="pi-sr-sim-reason">Fallback: {{ r.simulationReason }}</p>
+                <p class="small" data-testid="pi-sr-sim-reason"
+                  >Fallback: {{ r.simulationReason }}</p
+                >
               }
-              <p class="small muted">Every stressed fill is hypothetical: a stress changes what the record shows.</p>
+              <p class="small muted"
+                >Every stressed fill is hypothetical: a stress changes what the record shows.</p
+              >
               <p class="small muted">Engine {{ r.engineVersion ?? 'version not recorded' }}</p>
             </rk-section>
           }
@@ -1002,8 +1191,11 @@ export class PiStressRunPageComponent implements OnInit {
   readonly matrix = computed(() => stressMatrix(this.report()));
   readonly matrixColumns = computed(() => {
     const seen = new Map<number, string>();
-    for (const r of this.matrix()) for (const c of r.cells) if (!seen.has(c.ordinal)) seen.set(c.ordinal, c.label);
-    return [...seen.entries()].sort((a, b) => a[0] - b[0]).map(([ordinal, label]) => ({ ordinal, label }));
+    for (const r of this.matrix())
+      for (const c of r.cells) if (!seen.has(c.ordinal)) seen.set(c.ordinal, c.label);
+    return [...seen.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([ordinal, label]) => ({ ordinal, label }));
   });
   readonly summary = computed(() => stressSummary(this.matrix()));
 
@@ -1014,7 +1206,11 @@ export class PiStressRunPageComponent implements OnInit {
     // Label-in-name: the visible figure first (the ✓ / ✗ glyph is aria-hidden; its meaning follows in words).
     const v = c.versusKeep === null ? 'not recorded' : this.sgn(c.versusKeep);
     const b =
-      c.beatsKeepStressed === null ? 'verdict not recorded' : c.beatsKeepStressed ? 'still beats Keep' : 'does not beat Keep';
+      c.beatsKeepStressed === null
+        ? 'verdict not recorded'
+        : c.beatsKeepStressed
+          ? 'still beats Keep'
+          : 'does not beat Keep';
     return `${v} versus Keep — ${this.scenarioName(kind)}, ${c.label}: ${b}. Open the scenario`;
   }
   scenarioName(kind: string): string {
@@ -1032,7 +1228,9 @@ export class PiStressRunPageComponent implements OnInit {
   openScenario(kind: string): void {
     this.opened.set(kind);
     if (typeof document !== 'undefined')
-      setTimeout(() => document.getElementById('pi-sr-scen-' + kind)?.scrollIntoView?.({ block: 'start' }));
+      setTimeout(() =>
+        document.getElementById('pi-sr-scen-' + kind)?.scrollIntoView?.({ block: 'start' }),
+      );
   }
   onToggle(kind: string, e: Event): void {
     const open = (e.target as HTMLDetailsElement | null)?.open ?? false;
@@ -1046,11 +1244,21 @@ export class PiStressRunPageComponent implements OnInit {
   });
   readonly trail = computed<RkCrumb[]>(() => {
     const r = this.run();
-    const t: RkCrumb[] = [{ label: 'Stress laboratory', route: '/portfolio-intelligence/stress-runs' }];
+    const t: RkCrumb[] = [
+      { label: 'Stress laboratory', route: '/portfolio-intelligence/stress-runs' },
+    ];
     if (!r) return t;
     if (r.tradingAccountId)
-      t.push({ kind: 'Account', label: `#${r.tradingAccountId}`, route: piAccountRoute(r.tradingAccountId)! });
-    t.push({ kind: 'Comparison', label: `#${r.comparisonId}`, route: piRoute.comparison(r.comparisonId)! });
+      t.push({
+        kind: 'Account',
+        label: `#${r.tradingAccountId}`,
+        route: piAccountRoute(r.tradingAccountId)!,
+      });
+    t.push({
+      kind: 'Comparison',
+      label: `#${r.comparisonId}`,
+      route: piRoute.comparison(r.comparisonId)!,
+    });
     t.push({ kind: 'Stress run', label: `#${r.id}` });
     return t;
   });
@@ -1060,13 +1268,21 @@ export class PiStressRunPageComponent implements OnInit {
     return [
       { label: 'Scenarios queued', value: this.scenarioLabels(), wide: true },
       { label: 'Queued', value: utcStamp(r.queuedAtUtc), aside: `by ${r.requestedByKind}` },
-      { label: 'Started', value: r.startedAtUtc ? utcStamp(r.startedAtUtc) : null, empty: 'not started' },
+      {
+        label: 'Started',
+        value: r.startedAtUtc ? utcStamp(r.startedAtUtc) : null,
+        empty: 'not started',
+      },
       {
         label: 'Finished',
         value: r.completedAtUtc ? utcStamp(r.completedAtUtc) : null,
         empty: this.terminal() ? 'not recorded' : 'not yet',
       },
-      { label: 'Elapsed', value: r.elapsedMs === null ? null : duration(r.elapsedMs / 1000), empty: 'not recorded' },
+      {
+        label: 'Elapsed',
+        value: r.elapsedMs === null ? null : duration(r.elapsedMs / 1000),
+        empty: 'not recorded',
+      },
       { label: 'Attempts', value: num(r.attempts) },
       { label: 'Trials charged', value: num(r.trialCount), unit: 'trials' },
       {
@@ -1084,26 +1300,40 @@ export class PiStressRunPageComponent implements OnInit {
     const s = this.summary();
     const ccy = this.currency() ?? undefined;
     return [
-      { label: 'Scenarios run', value: num(s.scenarios), caption: `of ${queuedScenarios(r).length} queued` },
+      {
+        label: 'Scenarios run',
+        value: num(s.scenarios),
+        caption: `of ${queuedScenarios(r).length} queued`,
+      },
       {
         label: 'An alternative still beats Keep',
         value: s.assessed ? `${s.beating} of ${s.assessed}` : null,
         unit: 'scenarios',
-        caption: s.assessed ? 'the engine\'s stressed verdicts' : 'no verdict recorded',
-        tone: s.assessed ? (s.beating === s.assessed ? 'ok' : s.beating === 0 ? 'info' : 'warn') : undefined,
+        caption: s.assessed ? "the engine's stressed verdicts" : 'no verdict recorded',
+        tone: s.assessed
+          ? s.beating === s.assessed
+            ? 'ok'
+            : s.beating === 0
+              ? 'info'
+              : 'warn'
+          : undefined,
         testId: 'pi-sr-kpi-beats',
       },
       {
         label: 'Worst vs Keep',
         value: s.worstVersusKeep === null ? null : rkSigned(s.worstVersusKeep, '', 2),
         unit: ccy,
-        caption: s.worstVersusKeep === null ? 'not recorded' : 'stressed net minus Keep, worst cell',
+        caption:
+          s.worstVersusKeep === null ? 'not recorded' : 'stressed net minus Keep, worst cell',
         tone: s.worstVersusKeep !== null && s.worstVersusKeep < 0 ? 'warn' : undefined,
       },
       {
         label: 'Worst stressed drawdown',
         value: s.worstDrawdownPct === null ? null : pct(s.worstDrawdownPct),
-        caption: s.worstDrawdownPct === null ? 'not recorded' : 'deepest across scenarios and alternatives',
+        caption:
+          s.worstDrawdownPct === null
+            ? 'not recorded'
+            : 'deepest across scenarios and alternatives',
       },
       {
         label: 'Rank flips',
@@ -1125,11 +1355,22 @@ export class PiStressRunPageComponent implements OnInit {
     const h: string[] = [];
     if (!this.report() || !s.assessed) return h;
     if (s.beating === s.assessed)
-      h.push('Under every recorded stress at least one alternative still beats Keep: the comparison\'s answer survives these stresses.');
-    else if (s.beating === 0) h.push('Under every recorded stress Keep holds: no alternative still beats it once stressed.');
-    else h.push(`An alternative beats Keep in ${s.beating} of ${s.assessed} stresses: the answer depends on conditions.`);
-    if (s.rankFlips) h.push(`${count(s.rankFlips, 'alternative')} changed its verdict against Keep under a stress — read its scenario before acting on the comparison.`);
-    h.push('Nothing here is applied: a stress run is research on the comparison\'s frozen start.');
+      h.push(
+        "Under every recorded stress at least one alternative still beats Keep: the comparison's answer survives these stresses.",
+      );
+    else if (s.beating === 0)
+      h.push(
+        'Under every recorded stress Keep holds: no alternative still beats it once stressed.',
+      );
+    else
+      h.push(
+        `An alternative beats Keep in ${s.beating} of ${s.assessed} stresses: the answer depends on conditions.`,
+      );
+    if (s.rankFlips)
+      h.push(
+        `${count(s.rankFlips, 'alternative')} changed its verdict against Keep under a stress — read its scenario before acting on the comparison.`,
+      );
+    h.push("Nothing here is applied: a stress run is research on the comparison's frozen start.");
     return h.slice(0, 3);
   });
 

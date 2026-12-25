@@ -156,7 +156,11 @@ export class AuditLogPageComponent {
     if (field === 'actor') this.draft = { ...this.draft, actor: e.actorId };
     if (field === 'action') this.draft = { ...this.draft, action: e.action };
     if (field === 'resource') {
-      this.draft = { ...this.draft, resourceType: e.resourceType ?? '', resourceId: e.resourceId ?? '' };
+      this.draft = {
+        ...this.draft,
+        resourceType: e.resourceType ?? '',
+        resourceId: e.resourceId ?? '',
+      };
     }
     this.close();
     this.apply();
@@ -233,7 +237,9 @@ export class AuditLogPageComponent {
     if (this.exporting()) return;
     this.exporting.set(true);
     try {
-      const file = await firstValueFrom(this.audit.export(auditQueryParams(this.applied(), new Date())));
+      const file = await firstValueFrom(
+        this.audit.export(auditQueryParams(this.applied(), new Date())),
+      );
       saveFile(file.blob, file.fileName);
       const lines = await countLines(file.blob);
       if (file.limit !== null && lines >= file.limit) {
@@ -260,7 +266,9 @@ export class AuditLogPageComponent {
       const newest = await firstValueFrom(this.audit.list({}, null, 1));
       const newestId = newest.items[0]?.id ?? null;
       const fromId = newestId === null ? null : Math.max(1, newestId - RECENT_VERIFY_ROWS + 1);
-      this.verification.set(await firstValueFrom(this.audit.verify(fromId, null, RECENT_VERIFY_ROWS)));
+      this.verification.set(
+        await firstValueFrom(this.audit.verify(fromId, null, RECENT_VERIFY_ROWS)),
+      );
     } catch {
       // The badge stays "Not verified"; the operator can run the full check.
       this.verification.set(null);
@@ -299,7 +307,12 @@ export class AuditLogPageComponent {
 }
 
 function messageOf(err: unknown, fallback: string): string {
-  if (err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
+  if (
+    err &&
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as { message: unknown }).message === 'string'
+  ) {
     const message = (err as { message: string }).message;
     return message.startsWith('Http failure') ? fallback : message;
   }

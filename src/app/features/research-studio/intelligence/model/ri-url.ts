@@ -6,7 +6,9 @@
 import type { ActivatedRoute, Params, Router } from '@angular/router';
 
 /** The non-empty values as query params (null / '' / undefined dropped — they CLEAR the param when merged). */
-export function queryOf(state: Record<string, string | number | boolean | null | undefined>): Params {
+export function queryOf(
+  state: Record<string, string | number | boolean | null | undefined>,
+): Params {
   const out: Params = {};
   for (const [k, v] of Object.entries(state)) {
     out[k] = v === '' || v === undefined || v === false ? null : v;
@@ -15,7 +17,11 @@ export function queryOf(state: Record<string, string | number | boolean | null |
 }
 
 /** A positive integer query param (page, ids) or the fallback. */
-export function readInt(params: Params, key: string, fallback: number | null = null): number | null {
+export function readInt(
+  params: Params,
+  key: string,
+  fallback: number | null = null,
+): number | null {
   const raw = params[key];
   const n = Number(Array.isArray(raw) ? raw[0] : raw);
   return Number.isInteger(n) && n > 0 ? n : fallback;
@@ -43,8 +49,14 @@ export function writeQuery(
 }
 
 /** "Showing 21–40 of 132" / "Showing 3" / "None" — every paged list says how much it shows of what. */
-export function showingText(page: number, size: number, shown: number, total: number | null | undefined): string {
-  if (!shown) return total ? `None on page ${page} of ${Math.max(1, Math.ceil(total / size))}` : 'None';
+export function showingText(
+  page: number,
+  size: number,
+  shown: number,
+  total: number | null | undefined,
+): string {
+  if (!shown)
+    return total ? `None on page ${page} of ${Math.max(1, Math.ceil(total / size))}` : 'None';
   const from = (page - 1) * size + 1;
   const to = from + shown - 1;
   return total != null ? `Showing ${from}–${to} of ${total}` : `Showing ${from}–${to}`;
@@ -52,5 +64,7 @@ export function showingText(page: number, size: number, shown: number, total: nu
 
 /** A static list the engine capped: "20 shown — the engine sends at most 20" when the cap is reached. */
 export function capText(shown: number, cap: number, noun = 'rows'): string | null {
-  return shown >= cap ? `${shown} ${noun} shown — the engine sends at most ${cap}; older ones are not listed here.` : null;
+  return shown >= cap
+    ? `${shown} ${noun} shown — the engine sends at most ${cap}; older ones are not listed here.`
+    : null;
 }

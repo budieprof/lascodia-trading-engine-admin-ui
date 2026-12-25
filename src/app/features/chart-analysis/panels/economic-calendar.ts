@@ -59,7 +59,9 @@ export function groupByDay(
 }
 
 /** A calendar figure as a number with its unit: `0.3%` → 0.3 `%`, `215K` → 215 `K`, `-1.2B` → −1.2 `B`. */
-export function parseEventNumber(s: string | null | undefined): { value: number; unit: string } | null {
+export function parseEventNumber(
+  s: string | null | undefined,
+): { value: number; unit: string } | null {
   // A comma is refused rather than guessed: "1,234" may be a thousands separator or a decimal one.
   const m = /^\s*([+-]?\d+(?:\.\d+)?)\s*([%KMBT]?)\s*$/i.exec(s ?? '');
   if (!m) return null;
@@ -98,8 +100,13 @@ export function releaseStatus(
     return `in ${Math.round(hours / 24)} days`;
   }
   const ago = Math.round(-left / 60_000);
-  const agoText = ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : `${Math.round(ago / 60)} h ago`;
-  return e.actual ? `released ${agoText}` : ago < 60 ? 'due now — no actual yet' : `no actual recorded (${agoText})`;
+  const agoText =
+    ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : `${Math.round(ago / 60)} h ago`;
+  return e.actual
+    ? `released ${agoText}`
+    : ago < 60
+      ? 'due now — no actual yet'
+      : `no actual recorded (${agoText})`;
 }
 
 /**
@@ -173,7 +180,9 @@ export function upsertEvent(
     next[i] = { ...events[i], ...pushed };
     return next;
   }
-  const ccyOk = !filter.currencies.length || filter.currencies.some((c) => c.toUpperCase() === pushed.currency?.toUpperCase());
+  const ccyOk =
+    !filter.currencies.length ||
+    filter.currencies.some((c) => c.toUpperCase() === pushed.currency?.toUpperCase());
   const impactOk = impactDots(pushed.impact) >= impactDots(filter.minImpact);
   return ccyOk && impactOk ? [...events, pushed] : events;
 }

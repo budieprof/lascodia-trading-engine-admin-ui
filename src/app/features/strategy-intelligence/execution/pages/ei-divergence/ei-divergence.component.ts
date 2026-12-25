@@ -235,9 +235,7 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
                 aria-label="Chain revisions table"
               >
                 <table class="rk-table rk-table--compact">
-                  <caption>
-                    Chain revisions as the analysis read them
-                  </caption>
+                  <caption> Chain revisions as the analysis read them </caption>
                   <thead>
                     <tr>
                       <th scope="col">Chain revision</th>

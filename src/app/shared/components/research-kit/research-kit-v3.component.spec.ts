@@ -155,7 +155,13 @@ describe('Research kit v3', () => {
 
     const facts = TestBed.createComponent(RkFactGridComponent);
     facts.componentRef.setInput('facts', [
-      { label: 'Stage', value: 'x', state: switchState(false), route: ['/s'], queryParams: { v: 2 } },
+      {
+        label: 'Stage',
+        value: 'x',
+        state: switchState(false),
+        route: ['/s'],
+        queryParams: { v: 2 },
+      },
     ]);
     facts.detectChanges();
     await settle();
@@ -165,7 +171,13 @@ describe('Research kit v3', () => {
 
     const kpi = TestBed.createComponent(RkKpiStripComponent);
     kpi.componentRef.setInput('kpis', [
-      { label: 'Open', value: 3, route: ['/list'], queryParams: { state: 'open' }, testId: 'k-open' },
+      {
+        label: 'Open',
+        value: 3,
+        route: ['/list'],
+        queryParams: { state: 'open' },
+        testId: 'k-open',
+      },
     ]);
     kpi.componentRef.setInput('source', 'engine status');
     kpi.componentRef.setInput('testId', 'strip');
@@ -200,7 +212,13 @@ describe('Research kit v3', () => {
 
   it('tab list: ARIA tabs with arrows, groups and counts; segmented, switch, pager and notice', async () => {
     TestBed.configureTestingModule({
-      imports: [RkTabListComponent, RkSegmentedComponent, RkSwitchComponent, RkPagerComponent, RkNoticeComponent],
+      imports: [
+        RkTabListComponent,
+        RkSegmentedComponent,
+        RkSwitchComponent,
+        RkPagerComponent,
+        RkNoticeComponent,
+      ],
     });
     const tabs = TestBed.createComponent(RkTabListComponent);
     tabs.componentRef.setInput('label', 'Views');
@@ -216,7 +234,9 @@ describe('Research kit v3', () => {
     expect(tEl.querySelector('[role="tablist"]')!.getAttribute('aria-label')).toBe('Views');
     expect(tEl.querySelectorAll('.divider')).toHaveLength(1);
     expect(tEl.querySelector('#v-a')!.getAttribute('aria-selected')).toBe('true');
-    tEl.querySelector('[role="tablist"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    tEl
+      .querySelector('[role="tablist"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     tabs.detectChanges();
     expect(tabs.componentInstance.value()).toBe('d');
     expect(tEl.querySelector('#v-d')!.textContent).toContain('2');
@@ -241,7 +261,9 @@ describe('Research kit v3', () => {
     let asked: boolean | null = null;
     sw.componentInstance.toggled.subscribe((v) => (asked = v));
     sw.detectChanges();
-    const swb = (sw.nativeElement as HTMLElement).querySelector('[role="switch"]') as HTMLButtonElement;
+    const swb = (sw.nativeElement as HTMLElement).querySelector(
+      '[role="switch"]',
+    ) as HTMLButtonElement;
     expect(swb.textContent).toContain('Live updates');
     swb.click();
     sw.detectChanges();

@@ -51,11 +51,21 @@ describe('script fields', () => {
 });
 
 describe('portfolioMembersOf (b11-portfolio-hardening)', () => {
-  const src = (header: string) => ({ ...base, scriptSource: `//@version=6\n${header}\nstrategy("P")\n` });
+  const src = (header: string) => ({
+    ...base,
+    scriptSource: `//@version=6\n${header}\nstrategy("P")\n`,
+  });
 
-  it('reads the directive\'s symbols in order, with or without symbols=', () => {
-    expect(portfolioMembersOf(src('//@lascodia-portfolio EURUSD, us500'))).toEqual(['EURUSD', 'US500']);
-    expect(portfolioMembersOf(src('//@lascodia-portfolio symbols=EURUSD,GBPUSD, USDJPY'))).toEqual(['EURUSD', 'GBPUSD', 'USDJPY']);
+  it("reads the directive's symbols in order, with or without symbols=", () => {
+    expect(portfolioMembersOf(src('//@lascodia-portfolio EURUSD, us500'))).toEqual([
+      'EURUSD',
+      'US500',
+    ]);
+    expect(portfolioMembersOf(src('//@lascodia-portfolio symbols=EURUSD,GBPUSD, USDJPY'))).toEqual([
+      'EURUSD',
+      'GBPUSD',
+      'USDJPY',
+    ]);
     expect(isPortfolioStrategy(src('//@lascodia-portfolio EURUSD, US500'))).toBe(true);
   });
 

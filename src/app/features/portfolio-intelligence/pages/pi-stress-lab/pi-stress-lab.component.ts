@@ -222,7 +222,12 @@ const PAGE = 50;
 
       <div class="pi-stack">
         @if (startNotice(); as n) {
-          <div class="notice" [class]="'notice notice--' + n.tone" role="status" data-testid="pi-stress-notice">
+          <div
+            class="notice"
+            [class]="'notice notice--' + n.tone"
+            role="status"
+            data-testid="pi-stress-notice"
+          >
             <span>{{ n.text }}</span>
             @if (n.runId) {
               <a [routerLink]="runRoute(n.runId)" data-testid="pi-stress-notice-link"
@@ -259,7 +264,9 @@ const PAGE = 50;
                     <option [value]="'' + c.id">{{ eligibleLabel(c) }}</option>
                   }
                 </datalist>
-                <span class="small muted" data-testid="pi-stress-eligible-note">{{ eligibleNote() }}</span>
+                <span class="small muted" data-testid="pi-stress-eligible-note">{{
+                  eligibleNote()
+                }}</span>
                 @if (pickedComparison(); as c) {
                   <span class="small" data-testid="pi-stress-picked">
                     <a [routerLink]="comparisonRoute(c.id)">Comparison #{{ c.id }}</a> ·
@@ -324,8 +331,8 @@ const PAGE = 50;
                 }
               </ul>
               <p class="charge" data-testid="pi-stress-charge">
-                {{ count(selected().length, 'scenario') }} × every alternative besides Keep, charged to the
-                research exposure ledger. Nothing changes on the account.
+                {{ count(selected().length, 'scenario') }} × every alternative besides Keep, charged
+                to the research exposure ledger. Nothing changes on the account.
               </p>
               @for (p of shownProblems(); track p) {
                 <p class="small bad" role="alert">{{ p }}</p>
@@ -339,7 +346,9 @@ const PAGE = 50;
                 >
                   Start stress run ({{ selected().length }} scenario(s))
                 </button>
-                <button type="button" class="btn btn-sm" (click)="reset()">All seven, defaults</button>
+                <button type="button" class="btn btn-sm" (click)="reset()"
+                  >All seven, defaults</button
+                >
               </div>
             </form>
           </rk-section>
@@ -352,7 +361,12 @@ const PAGE = 50;
           hint="Newest first. Open a run for its answer: does any alternative still beat Keep under each stress?"
           [flush]="runs().length > 0"
         >
-          <form rkToolbar class="pi-toolbar" (ngSubmit)="applyFilter()" aria-label="Filter stress runs">
+          <form
+            rkToolbar
+            class="pi-toolbar"
+            (ngSubmit)="applyFilter()"
+            aria-label="Filter stress runs"
+          >
             <label>
               Comparison id
               <input
@@ -385,9 +399,7 @@ const PAGE = 50;
           @if (runs().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Stress runs table">
               <table class="rk-table" data-testid="pi-stress-table">
-                <caption class="sr-only">
-                  Stress runs, newest first · times in UTC
-                </caption>
+                <caption class="sr-only"> Stress runs, newest first · times in UTC </caption>
                 <thead>
                   <tr>
                     <th scope="col">Run</th>
@@ -418,7 +430,9 @@ const PAGE = 50;
                         <a [routerLink]="comparisonRoute(r.comparisonId)">#{{ r.comparisonId }}</a>
                         @if (r.policyId) {
                           <span class="muted-line">
-                            <a [routerLink]="policyRoute(r.policyId)" [queryParams]="{ version: r.policyVersion }"
+                            <a
+                              [routerLink]="policyRoute(r.policyId)"
+                              [queryParams]="{ version: r.policyVersion }"
                               >policy #{{ r.policyId }} v{{ r.policyVersion }}</a
                             ></span
                           >
@@ -426,7 +440,9 @@ const PAGE = 50;
                       </td>
                       <td>
                         @if (r.tradingAccountId) {
-                          <a [routerLink]="accountRoute(r.tradingAccountId)">Account #{{ r.tradingAccountId }}</a>
+                          <a [routerLink]="accountRoute(r.tradingAccountId)"
+                            >Account #{{ r.tradingAccountId }}</a
+                          >
                         } @else if (r.portfolioBacktestRunId) {
                           <a [routerLink]="backtestRoute(r.portfolioBacktestRunId)"
                             >Backtest #{{ r.portfolioBacktestRunId }}</a
@@ -476,7 +492,9 @@ const PAGE = 50;
                       </td>
                       <td>{{ utc(r.queuedAtUtc) }}</td>
                       <td class="num">{{ r.elapsedMs === null ? '—' : elapsed(r.elapsedMs) }}</td>
-                      <td class="small reason" [attr.title]="r.failureReason ?? null">{{ r.failureReason ?? '—' }}</td>
+                      <td class="small reason" [attr.title]="r.failureReason ?? null">{{
+                        r.failureReason ?? '—'
+                      }}</td>
                     </tr>
                   }
                 </tbody>
@@ -484,14 +502,24 @@ const PAGE = 50;
             </div>
           }
           <div rkFooter class="pager" data-testid="pi-stress-pager" [hidden]="!runs().length">
-            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() <= 1"
+              (click)="go(page() - 1)"
+            >
               Previous
             </button>
             <span class="small"
-              >Showing {{ firstShown() }}–{{ lastShown() }} of {{ total() }} runs · page {{ page() }} of
-              {{ pages() }}</span
+              >Showing {{ firstShown() }}–{{ lastShown() }} of {{ total() }} runs · page
+              {{ page() }} of {{ pages() }}</span
             >
-            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+            >
               Next
             </button>
           </div>
@@ -605,7 +633,12 @@ export class PiStressLabPageComponent implements OnInit {
         caption: `of ${rows.length} shown`,
         tone: by('Refused') + by('Failed') ? 'warn' : undefined,
       },
-      { label: 'Trials charged', value: num(trials), unit: 'trials', caption: `over the ${rows.length} shown` },
+      {
+        label: 'Trials charged',
+        value: num(trials),
+        unit: 'trials',
+        caption: `over the ${rows.length} shown`,
+      },
     ];
   });
 

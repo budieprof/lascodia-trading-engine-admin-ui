@@ -176,7 +176,12 @@ const KIND_LABEL: Record<string, string> = {
               n.tone === 'ok' ? '●' : n.tone === 'bad' ? '■' : '▲'
             }}</span>
             <span>{{ n.text }}</span>
-            <button type="button" class="btn btn-sm" (click)="notice.set(null)" aria-label="Dismiss message">
+            <button
+              type="button"
+              class="btn btn-sm"
+              (click)="notice.set(null)"
+              aria-label="Dismiss message"
+            >
               ×
             </button>
           </p>
@@ -184,8 +189,15 @@ const KIND_LABEL: Record<string, string> = {
         <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load()" />
       </ng-container>
 
-      <rk-section title="Seal a record" hint="Name the record; the confirmation says what is sealed with it.">
-        <form class="form" (submit)="$event.preventDefault(); openSeal()" aria-label="Seal a record">
+      <rk-section
+        title="Seal a record"
+        hint="Name the record; the confirmation says what is sealed with it."
+      >
+        <form
+          class="form"
+          (submit)="$event.preventDefault(); openSeal()"
+          aria-label="Seal a record"
+        >
           <label>
             Kind
             <select
@@ -213,7 +225,12 @@ const KIND_LABEL: Record<string, string> = {
               data-testid="ri-sealing-new-id"
             />
           </label>
-          <button type="submit" class="btn btn-sm btn-primary" [disabled]="!validNewId()" data-testid="ri-sealing-new-open">
+          <button
+            type="submit"
+            class="btn btn-sm btn-primary"
+            [disabled]="!validNewId()"
+            data-testid="ri-sealing-new-open"
+          >
             Seal…
           </button>
           @if (validNewId() && newRoute(); as r) {
@@ -223,8 +240,8 @@ const KIND_LABEL: Record<string, string> = {
           }
         </form>
         <p class="note">
-          The title is not looked up here: open the record to check it before sealing. Unsealing restores
-          its visibility.
+          The title is not looked up here: open the record to check it before sealing. Unsealing
+          restores its visibility.
         </p>
       </rk-section>
 
@@ -268,9 +285,7 @@ const KIND_LABEL: Record<string, string> = {
         @if (rows().length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Sealed records table">
             <table class="rk-table" data-testid="ri-sealing-table">
-              <caption class="sr-only">
-                Records sealed for evaluation
-              </caption>
+              <caption class="sr-only"> Records sealed for evaluation </caption>
               <thead>
                 <tr>
                   <th scope="col">Record</th>
@@ -293,7 +308,9 @@ const KIND_LABEL: Record<string, string> = {
                       }
                     </th>
                     <td class="title">{{ s.title }}</td>
-                    <td class="nowrap">{{ s.sealedAtUtc ? stamp(s.sealedAtUtc) : 'not recorded' }}</td>
+                    <td class="nowrap">{{
+                      s.sealedAtUtc ? stamp(s.sealedAtUtc) : 'not recorded'
+                    }}</td>
                     <td>{{ s.sealedBy ?? 'not recorded' }}</td>
                     <td class="reason">{{ s.sealReason ?? 'no reason recorded' }}</td>
                     <td>
@@ -304,7 +321,8 @@ const KIND_LABEL: Record<string, string> = {
                           [attr.data-testid]="'ri-sealing-unseal-' + s.kind + '-' + s.id"
                           (click)="openUnseal(s)"
                         >
-                          Unseal<span class="sr-only"> {{ s.kind }} #{{ s.id }}</span>…
+                          Unseal<span class="sr-only"> {{ s.kind }} #{{ s.id }}</span
+                          >…
                         </button>
                       } @else {
                         <rk-chip tone="neutral" label="always sealed" size="sm" />
@@ -376,7 +394,9 @@ export class RiSealingPageComponent implements OnInit {
       : `Unseal ${what}: it becomes visible to agents and to everyone who can read it again. Its content does not change; sealing it again is possible.`;
   });
   /** The confirm stays disabled until the word is typed — without an error on opening. */
-  readonly typedBlocked = computed(() => !!this.pending() && !typedMatches(this.typed(), this.typedWord()));
+  readonly typedBlocked = computed(
+    () => !!this.pending() && !typedMatches(this.typed(), this.typedWord()),
+  );
   readonly dialogProblems = computed(() => {
     const p = this.pending();
     if (!p) return [];
@@ -392,9 +412,16 @@ export class RiSealingPageComponent implements OnInit {
   readonly kpis = computed<RkKpi[]>(() => {
     const rs = this.state().data;
     const of = (k: string) => (rs ? rs.filter((r) => r.kind === k).length : null);
-    const scope = this.kind() ? `listing ${this.kindLabel(this.kind()).toLowerCase()} only` : 'every kind';
+    const scope = this.kind()
+      ? `listing ${this.kindLabel(this.kind()).toLowerCase()} only`
+      : 'every kind';
     return [
-      { label: 'Sealed records', value: rs ? rs.length : null, caption: scope, testId: 'ri-sealing-kpi-total' },
+      {
+        label: 'Sealed records',
+        value: rs ? rs.length : null,
+        caption: scope,
+        testId: 'ri-sealing-kpi-total',
+      },
       ...SEALED_LIST_KINDS.map((k) => ({
         label: this.kindLabel(k),
         value: of(k),
@@ -503,7 +530,10 @@ export class RiSealingPageComponent implements OnInit {
           const msg = r.message ?? 'The change was refused.';
           if (isVersionConflict(r.responseCode, msg)) {
             this.pending.set(null);
-            this.notice.set({ tone: 'warn', text: `It changed meanwhile (${msg}). Re-read — check and try again.` });
+            this.notice.set({
+              tone: 'warn',
+              text: `It changed meanwhile (${msg}). Re-read — check and try again.`,
+            });
             this.load();
             return;
           }
@@ -517,7 +547,8 @@ export class RiSealingPageComponent implements OnInit {
         this.pending.set(null);
         this.notice.set({
           tone: 'ok',
-          text: r.message ?? `${r.data} record(s) ${p.seal ? 'sealed for evaluation' : 'unsealed'}.`,
+          text:
+            r.message ?? `${r.data} record(s) ${p.seal ? 'sealed for evaluation' : 'unsealed'}.`,
         });
         this.newId.set(null);
         this.load(true);

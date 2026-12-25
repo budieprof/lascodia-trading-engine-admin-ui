@@ -27,9 +27,9 @@ describe('discovery view — one resource renderer', () => {
     expect(resourceCell('trials', 4)).toBe('4 trials');
     expect(resourceCell('exposureBuckets', 1)).toBe('1 bucket');
     expect(resourceCell('trials', null)).toBe('—');
-    expect(resourceSentence({ computeSeconds: 38, llmTokens: 0, trials: 1, exposureBuckets: 3 })).toBe(
-      '38 s · 0 tokens · 1 trial · 3 buckets',
-    );
+    expect(
+      resourceSentence({ computeSeconds: 38, llmTokens: 0, trials: 1, exposureBuckets: 3 }),
+    ).toBe('38 s · 0 tokens · 1 trial · 3 buckets');
   });
 
   it('names WHICH resource is exhausted; used % has a denominator, "—" when nothing is allotted', () => {
@@ -38,14 +38,23 @@ describe('discovery view — one resource renderer', () => {
     expect(exhaustedResources(q[0].headroom)).toEqual([]);
     expect(usedPct(q[0].charged, q[0].allotted, 'computeSeconds')).toBe('25 %');
     expect(
-      usedPct(q[0].charged, { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 }, 'trials'),
+      usedPct(
+        q[0].charged,
+        { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 },
+        'trials',
+      ),
     ).toBe('—');
     expect(sumResources(q.map((x) => x.charged)).trials).toBe(450);
   });
 
   it('one budget chart per resource: stacked charged | open reserved | headroom, with a table and an empty sentence', () => {
     const charts = budgetCharts(dqStatus().queues);
-    expect(charts.map((c) => c.key)).toEqual(['computeSeconds', 'llmTokens', 'trials', 'exposureBuckets']);
+    expect(charts.map((c) => c.key)).toEqual([
+      'computeSeconds',
+      'llmTokens',
+      'trials',
+      'exposureBuckets',
+    ]);
     const compute = charts[0];
     expect(compute.unit).toBe('hours');
     const series = compute.option['series'] as { stack: string; name: string }[];
@@ -55,8 +64,9 @@ describe('discovery view — one resource renderer', () => {
     expect(compute.empty).toBeNull();
     const zero = { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 };
     expect(
-      budgetCharts([{ queue: 'Explore', allotted: zero, charged: zero, openReserved: zero, headroom: zero }])[2]
-        .empty,
+      budgetCharts([
+        { queue: 'Explore', allotted: zero, charged: zero, openReserved: zero, headroom: zero },
+      ])[2].empty,
     ).toContain('for trials');
   });
 });
@@ -66,7 +76,10 @@ describe('discovery view — kit tones only', () => {
     expect(admissionState('Refused').tone).toBe('info');
     expect(admissionState('Admitted').tone).toBe('ok');
     expect(outcomeState('RuledOut')).toMatchObject({ tone: 'info', label: 'Ruled out' });
-    expect(outcomeState('NoDecisionChange')).toMatchObject({ tone: 'neutral', label: 'No decision change' });
+    expect(outcomeState('NoDecisionChange')).toMatchObject({
+      tone: 'neutral',
+      label: 'No decision change',
+    });
     expect(outcomeState('Inconclusive').tone).toBe('warn');
     expect(outcomeState('Stopped').tone).toBe('neutral');
     expect(outcomeState('Refused').tone).toBe('neutral');
@@ -74,8 +87,15 @@ describe('discovery view — kit tones only', () => {
     expect(reopenState('AlreadyRevisited').tone).toBe('neutral');
     expect(reservationState('Reserved').tone).toBe('info');
     expect(reservationState('Settled').tone).toBe('ok');
-    const tones = ['Supported', 'RuledOut', 'Inconclusive', 'NoDecisionChange', 'Unanswerable', 'Stopped', 'Refused']
-      .map((k) => outcomeState(k).tone);
+    const tones = [
+      'Supported',
+      'RuledOut',
+      'Inconclusive',
+      'NoDecisionChange',
+      'Unanswerable',
+      'Stopped',
+      'Refused',
+    ].map((k) => outcomeState(k).tone);
     expect(tones).not.toContain('bad');
   });
 });
@@ -89,24 +109,48 @@ describe('discovery view — months, regeneration answers, the query string', ()
   });
 
   it('tells done, approval pending, conflict, step-up and refusal apart', () => {
-    expect(generateAnswer({ status: true, data: dqReportSummary({ version: 3 }), message: 'Report generated.', responseCode: '00' } as never, '2026-11'))
-      .toMatchObject({ kind: 'done', text: 'Report generated. 2026-11 is at version 3.' });
-    expect(generateAnswer({ status: false, data: null, message: '', responseCode: '-202-approval' } as never, '2026-11').kind).toBe(
-      'pending',
-    );
-    expect(generateAnswer({ status: false, data: null, message: 'busy', responseCode: '-409' } as never, '2026-11').kind).toBe(
-      'conflict',
-    );
-    expect(generateAnswer({ status: false, data: null, message: 'not ended', responseCode: '-11' } as never, '2026-11')).toEqual({
+    expect(
+      generateAnswer(
+        {
+          status: true,
+          data: dqReportSummary({ version: 3 }),
+          message: 'Report generated.',
+          responseCode: '00',
+        } as never,
+        '2026-11',
+      ),
+    ).toMatchObject({ kind: 'done', text: 'Report generated. 2026-11 is at version 3.' });
+    expect(
+      generateAnswer(
+        { status: false, data: null, message: '', responseCode: '-202-approval' } as never,
+        '2026-11',
+      ).kind,
+    ).toBe('pending');
+    expect(
+      generateAnswer(
+        { status: false, data: null, message: 'busy', responseCode: '-409' } as never,
+        '2026-11',
+      ).kind,
+    ).toBe('conflict');
+    expect(
+      generateAnswer(
+        { status: false, data: null, message: 'not ended', responseCode: '-11' } as never,
+        '2026-11',
+      ),
+    ).toEqual({
       kind: 'refused',
       text: 'not ended',
     });
-    expect(generateFailure({ status: 401, error: { responseCode: '-401-stepup' } }).kind).toBe('stepUp');
+    expect(generateFailure({ status: 401, error: { responseCode: '-401-stepup' } }).kind).toBe(
+      'stepUp',
+    );
     expect(generateFailure({ status: 409, error: { message: 'raced' } }).kind).toBe('conflict');
   });
 
   it('writes the filters without their defaults and reads an ISO as-of back into the UTC input', () => {
-    expect(cleanQuery({ queue: 'Explore', decision: '', wouldRefuse: false, page: 1, asOf: null })).toEqual({
+    expect(
+      cleanQuery({ queue: 'Explore', decision: '', wouldRefuse: false, page: 1, asOf: null }),
+    ).toEqual({
       queue: 'Explore',
       decision: null,
       wouldRefuse: null,

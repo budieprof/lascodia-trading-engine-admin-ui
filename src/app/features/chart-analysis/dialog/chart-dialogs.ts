@@ -12,7 +12,14 @@ import type { ScriptDialogService } from '@features/scripting/shared/script-dial
  */
 export async function askName(
   dialogs: Pick<ScriptDialogService, 'ask'>,
-  options: { title: string; message?: string; label: string; value: string; confirmLabel: string; maxLength?: number },
+  options: {
+    title: string;
+    message?: string;
+    label: string;
+    value: string;
+    confirmLabel: string;
+    maxLength?: number;
+  },
 ): Promise<string | null> {
   const r = await dialogs.ask({
     title: options.title,

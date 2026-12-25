@@ -337,7 +337,13 @@ export function renderExpression(json: string): string | null {
                         </button>
                         <app-rs-entry-link
                           variant="link"
-                          [entry]="{ source: 'symbolic-features', symbol: f.symbol, timeframe: f.timeframe, featureId: f.id, formula: formula(f) ?? f.name }"
+                          [entry]="{
+                            source: 'symbolic-features',
+                            symbol: f.symbol,
+                            timeframe: f.timeframe,
+                            featureId: f.id,
+                            formula: formula(f) ?? f.name,
+                          }"
                         />
                         @if (f.status === 'Candidate') {
                           <button type="button" class="action ok" (click)="ask('promote', f)">
@@ -965,15 +971,13 @@ export class SymbolicFeaturesPageComponent {
       const symbol = this.symbolQuery();
       return this.countsApi.counts(symbol).pipe(
         map(unwrapResponse),
-        map(
-          (c): StatusCensus => ({
-            counts: Object.fromEntries(
-              CENSUS_STATUSES.map((s) => [s, c.byStatus?.[s] ?? 0]),
-            ) as Record<SymbolicFeatureStatus, number>,
-            symbol,
-            capped: false,
-          }),
-        ),
+        map((c): StatusCensus => ({
+          counts: Object.fromEntries(
+            CENSUS_STATUSES.map((s) => [s, c.byStatus?.[s] ?? 0]),
+          ) as Record<SymbolicFeatureStatus, number>,
+          symbol,
+          capped: false,
+        })),
         catchError(() => this.cappedCensus(symbol)),
       );
     },
@@ -994,16 +998,14 @@ export class SymbolicFeaturesPageComponent {
           .pipe(map((res) => unwrapResponse(res).length)),
       ),
     ).pipe(
-      map(
-        (counts): StatusCensus => ({
-          counts: Object.fromEntries(CENSUS_STATUSES.map((s, i) => [s, counts[i]])) as Record<
-            SymbolicFeatureStatus,
-            number
-          >,
-          symbol,
-          capped: true,
-        }),
-      ),
+      map((counts): StatusCensus => ({
+        counts: Object.fromEntries(CENSUS_STATUSES.map((s, i) => [s, counts[i]])) as Record<
+          SymbolicFeatureStatus,
+          number
+        >,
+        symbol,
+        capped: true,
+      })),
     );
   }
 

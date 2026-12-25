@@ -19,7 +19,15 @@ export interface AssetClassDefault {
 
 export type AssetClassDefaults = Partial<Record<InstrumentAssetClass, AssetClassDefault>>;
 
-const CLASSES: readonly InstrumentAssetClass[] = ['Fx', 'Future', 'Crypto', 'Equity', 'Index', 'Commodity', 'Etf'];
+const CLASSES: readonly InstrumentAssetClass[] = [
+  'Fx',
+  'Future',
+  'Crypto',
+  'Equity',
+  'Index',
+  'Commodity',
+  'Etf',
+];
 
 /** Stored defaults with anything malformed dropped. */
 export function parseAssetClassDefaults(raw: string | null): AssetClassDefaults {
@@ -73,7 +81,9 @@ export const ASSET_CLASS_NAME: Record<InstrumentAssetClass, string> = {
 @Injectable({ providedIn: 'root' })
 export class AssetClassDefaultsService {
   private readonly prefs = inject(ChartPrefsService);
-  readonly defaults = signal<AssetClassDefaults>(parseAssetClassDefaults(this.prefs.getItem(ASSET_CLASS_DEFAULTS_KEY)));
+  readonly defaults = signal<AssetClassDefaults>(
+    parseAssetClassDefaults(this.prefs.getItem(ASSET_CLASS_DEFAULTS_KEY)),
+  );
 
   /** Re-read after the engine's preferences were hydrated into the cache. */
   reload(): void {
@@ -81,7 +91,11 @@ export class AssetClassDefaultsService {
   }
 
   /** Set (or with `undefined`, clear) one field of a class's default. */
-  set<K extends keyof AssetClassDefault>(cls: InstrumentAssetClass, key: K, value: AssetClassDefault[K] | undefined): void {
+  set<K extends keyof AssetClassDefault>(
+    cls: InstrumentAssetClass,
+    key: K,
+    value: AssetClassDefault[K] | undefined,
+  ): void {
     const next: AssetClassDefaults = { ...this.defaults() };
     const entry: AssetClassDefault = { ...(next[cls] ?? {}) };
     if (value === undefined) delete entry[key];
@@ -89,7 +103,8 @@ export class AssetClassDefaultsService {
     if (Object.keys(entry).length) next[cls] = entry;
     else delete next[cls];
     this.defaults.set(next);
-    if (Object.keys(next).length) this.prefs.setItem(ASSET_CLASS_DEFAULTS_KEY, JSON.stringify(next));
+    if (Object.keys(next).length)
+      this.prefs.setItem(ASSET_CLASS_DEFAULTS_KEY, JSON.stringify(next));
     else this.prefs.removeItem(ASSET_CLASS_DEFAULTS_KEY);
   }
 }

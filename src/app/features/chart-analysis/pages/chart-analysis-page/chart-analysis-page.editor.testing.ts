@@ -20,7 +20,12 @@ export function editorPageState<I extends EditorScriptItem, R extends EditorScri
   dock: ChartEditorStateDeps<I, R>['dock'],
   fetchStrategySource: ChartEditorStateDeps<I, R>['fetchStrategySource'] = () => undefined,
 ) {
-  const editor = new ChartEditorState<I, R>({ scriptRuns, pendingScripts, dock, fetchStrategySource });
+  const editor = new ChartEditorState<I, R>({
+    scriptRuns,
+    pendingScripts,
+    dock,
+    fetchStrategySource,
+  });
   return {
     editor,
     editorKey: editor.editorKey,

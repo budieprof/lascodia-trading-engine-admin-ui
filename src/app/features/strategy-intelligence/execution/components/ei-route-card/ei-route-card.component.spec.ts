@@ -70,7 +70,9 @@ describe('EiRouteCardComponent', () => {
   it('a pending route says the question is not created yet', async () => {
     s = setupPi(EiRouteCardComponent, {
       permissions: ['smx.read'],
-      inputs: { route: eiRoute({ state: 'Pending', researchQuestionId: null, investigationId: null }) },
+      inputs: {
+        route: eiRoute({ state: 'Pending', researchQuestionId: null, investigationId: null }),
+      },
     });
     await s.render();
     expect(s.q('ei-route-question')!.textContent).toContain('not created yet');

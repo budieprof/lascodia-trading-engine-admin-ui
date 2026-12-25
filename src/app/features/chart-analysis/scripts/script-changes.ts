@@ -37,12 +37,20 @@ export interface LatestChartScript {
  * changed (the same source — the chart's own save, already run by "Update on chart", or a rename's echo with the
  * same text is not run twice).
  */
-export function refreshedItem(item: ChartScriptItem, latest: LatestChartScript): ChartScriptItem | null {
+export function refreshedItem(
+  item: ChartScriptItem,
+  latest: LatestChartScript,
+): ChartScriptItem | null {
   if (item.pineSource === latest.pineSource) return null;
   return {
     ...item,
     name: latest.name || item.name,
     pineSource: latest.pineSource,
-    kind: latest.kind === 'strategy' ? 'strategy' : latest.kind === 'indicator' ? 'indicator' : item.kind,
+    kind:
+      latest.kind === 'strategy'
+        ? 'strategy'
+        : latest.kind === 'indicator'
+          ? 'indicator'
+          : item.kind,
   };
 }

@@ -23,7 +23,10 @@ export function totalsOf(
   query: (k: string) => Record<string, string | number | boolean | null>,
 ): DqTotal[] {
   if (!map) return [];
-  const keys = [...order.filter((k) => k in map), ...Object.keys(map).filter((k) => !order.includes(k))];
+  const keys = [
+    ...order.filter((k) => k in map),
+    ...Object.keys(map).filter((k) => !order.includes(k)),
+  ];
   return keys.map((k) => ({ key: k, label: label(k), n: map[k] ?? 0, queryParams: query(k) }));
 }
 
@@ -40,7 +43,9 @@ export function totalsOf(
   template: `
     @if (groups().length) {
       <div class="dq-totals" [attr.data-testid]="testId()">
-        <p class="muted small">Across every {{ noun() }} this filter selects (counted by the engine, not this page):</p>
+        <p class="muted small"
+          >Across every {{ noun() }} this filter selects (counted by the engine, not this page):</p
+        >
         @for (g of groups(); track g.title) {
           @if (g.items.length) {
             <div class="row" role="group" [attr.aria-label]="g.title">

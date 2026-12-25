@@ -6,9 +6,17 @@ import { firstValueFrom, of } from 'rxjs';
 import { ApiService } from '@core/api/api.service';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 
-import { AUDIT_PAGE_SIZE, AuditLogService, exportFileName, toExportFile } from './audit-log.service';
+import {
+  AUDIT_PAGE_SIZE,
+  AuditLogService,
+  exportFileName,
+  toExportFile,
+} from './audit-log.service';
 
-function make(api: Partial<Record<keyof ApiService, unknown>>, http: Partial<HttpClient> = {}): AuditLogService {
+function make(
+  api: Partial<Record<keyof ApiService, unknown>>,
+  http: Partial<HttpClient> = {},
+): AuditLogService {
   const injector = Injector.create({
     providers: [
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://engine' } },
@@ -22,7 +30,9 @@ function make(api: Partial<Record<keyof ApiService, unknown>>, http: Partial<Htt
 
 describe('AuditLogService.list', () => {
   it('asks for the first page with the filters and the default page size', async () => {
-    const getEnvelope = vi.fn().mockReturnValue(of({ items: [], nextBeforeId: null, hasMore: false }));
+    const getEnvelope = vi
+      .fn()
+      .mockReturnValue(of({ items: [], nextBeforeId: null, hasMore: false }));
     const svc = make({ getEnvelope });
 
     await firstValueFrom(svc.list({ action: 'auth.', outcome: 'Denied' }));
@@ -33,12 +43,16 @@ describe('AuditLogService.list', () => {
   });
 
   it('pages older with the cursor of the previous page', async () => {
-    const getEnvelope = vi.fn().mockReturnValue(of({ items: [], nextBeforeId: null, hasMore: false }));
+    const getEnvelope = vi
+      .fn()
+      .mockReturnValue(of({ items: [], nextBeforeId: null, hasMore: false }));
     const svc = make({ getEnvelope });
 
     await firstValueFrom(svc.list({ category: 'Access' }, 120, 10));
 
-    expect(getEnvelope).toHaveBeenCalledWith('/admin/audit-events?category=Access&beforeId=120&limit=10');
+    expect(getEnvelope).toHaveBeenCalledWith(
+      '/admin/audit-events?category=Access&beforeId=120&limit=10',
+    );
   });
 });
 
@@ -58,9 +72,12 @@ describe('AuditLogService.verify', () => {
 
     await firstValueFrom(svc.verify(5, 900, 5000));
 
-    expect(getEnvelope).toHaveBeenCalledWith('/admin/audit-events/verify?fromId=5&toId=900&maxRows=5000', {
-      silent: true,
-    });
+    expect(getEnvelope).toHaveBeenCalledWith(
+      '/admin/audit-events/verify?fromId=5&toId=900&maxRows=5000',
+      {
+        silent: true,
+      },
+    );
   });
 });
 
@@ -83,7 +100,9 @@ describe('AuditLogService.export', () => {
     const file = await firstValueFrom(svc.export({ action: 'iam.' }));
 
     const [url, options] = get.mock.calls[0];
-    expect(url).toBe('http://engine/api/v1/lascodia-trading-engine/admin/audit-events/export?action=iam.');
+    expect(url).toBe(
+      'http://engine/api/v1/lascodia-trading-engine/admin/audit-events/export?action=iam.',
+    );
     expect(options).toEqual({ responseType: 'blob', observe: 'response', withCredentials: true });
     expect(file.blob).toBe(blob);
     expect(file.limit).toBe(100000);
@@ -96,7 +115,9 @@ describe('AuditLogService.export', () => {
 
     await firstValueFrom(svc.export({}, 500));
 
-    expect(get.mock.calls[0][0]).toBe('http://engine/api/v1/lascodia-trading-engine/admin/audit-events/export?afterId=500');
+    expect(get.mock.calls[0][0]).toBe(
+      'http://engine/api/v1/lascodia-trading-engine/admin/audit-events/export?afterId=500',
+    );
   });
 });
 
@@ -105,11 +126,19 @@ describe('export file helpers', () => {
 
   it('falls back to a timestamped name when the header is missing or unsafe', () => {
     expect(exportFileName(null, NOW)).toBe('audit-events-20261020-123456.jsonl');
-    expect(exportFileName('attachment; filename="../../etc/passwd"', NOW)).toBe('audit-events-20261020-123456.jsonl');
+    expect(exportFileName('attachment; filename="../../etc/passwd"', NOW)).toBe(
+      'audit-events-20261020-123456.jsonl',
+    );
   });
 
   it('treats a missing or malformed limit header as unknown, and a missing body as empty', () => {
-    const file = toExportFile(new HttpResponse<Blob>({ body: null, headers: new HttpHeaders({ 'X-Audit-Export-Limit': 'many' }) }), NOW);
+    const file = toExportFile(
+      new HttpResponse<Blob>({
+        body: null,
+        headers: new HttpHeaders({ 'X-Audit-Export-Limit': 'many' }),
+      }),
+      NOW,
+    );
     expect(file.limit).toBeNull();
     expect(file.blob.size).toBe(0);
   });

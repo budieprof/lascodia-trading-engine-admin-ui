@@ -115,15 +115,25 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
       <form rkToolbar class="pi-toolbar" (ngSubmit)="load(true)" aria-label="Analyse capacity now">
         <label>
           From (UTC date)
-          <input class="input" type="date" name="from" [(ngModel)]="from" data-testid="pi-cap-from" />
+          <input
+            class="input"
+            type="date"
+            name="from"
+            [(ngModel)]="from"
+            data-testid="pi-cap-from"
+          />
         </label>
         <label>
           To (UTC date)
           <input class="input" type="date" name="to" [(ngModel)]="to" data-testid="pi-cap-to" />
         </label>
-        <button type="submit" class="btn btn-sm" data-testid="pi-cap-analyse">Analyse now (read-only)</button>
+        <button type="submit" class="btn btn-sm" data-testid="pi-cap-analyse"
+          >Analyse now (read-only)</button
+        >
         @if (fresh()) {
-          <button type="button" class="btn btn-sm" (click)="load(false)">Show stored reserves</button>
+          <button type="button" class="btn btn-sm" (click)="load(false)"
+            >Show stored reserves</button
+          >
         }
         <app-refresh-button [refreshing]="loading()" (refresh)="load(fresh())" />
       </form>
@@ -141,7 +151,9 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
           <rk-kpi-strip
             [kpis]="kpis()"
             label="Reserves by reason"
-            [asOf]="d.report ? readAt() : (d.analysis?.computedAtUtc ?? d.computedAtUtc ?? readAt())"
+            [asOf]="
+              d.report ? readAt() : (d.analysis?.computedAtUtc ?? d.computedAtUtc ?? readAt())
+            "
             [source]="d.report ? 'computed now, not stored' : 'stored by the capacity worker'"
           />
           <p class="origin" data-testid="pi-cap-origin">
@@ -150,14 +162,16 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
               {{ rep.opportunities }} resolved opportunity(ies) of risk demand (each = 1),
               {{ rep.unresolvedOpportunities }} unresolved.
             } @else if (d.stored || d.analysis) {
-              Stored by the capacity worker, computed {{ utc(d.analysis?.computedAtUtc ?? d.computedAtUtc) }}
+              Stored by the capacity worker, computed
+              {{ utc(d.analysis?.computedAtUtc ?? d.computedAtUtc) }}
               @if (d.analysis; as an) {
-                — {{ utc(an.windowFromUtc) }} → {{ utc(an.windowToUtc) }}: {{ an.opportunities }} resolved
-                opportunity(ies) of risk demand (each = 1), {{ an.unresolvedOpportunities }} unresolved.
+                — {{ utc(an.windowFromUtc) }} → {{ utc(an.windowToUtc) }}:
+                {{ an.opportunities }} resolved opportunity(ies) of risk demand (each = 1),
+                {{ an.unresolvedOpportunities }} unresolved.
               }
             } @else {
-              No reserves are stored for this account yet — the worker computes them on its own; “Analyse now”
-              shows a read-only result.
+              No reserves are stored for this account yet — the worker computes them on its own;
+              “Analyse now” shows a read-only result.
             }
           </p>
           @if (view(); as v) {
@@ -220,12 +234,18 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
                           <td class="small">
                             {{ r.source === 'Policy' ? 'declared by' : 'from the analysis' }}
                             @if (r.policyId) {
-                              <a [routerLink]="policyRoute(r.policyId)" [queryParams]="{ version: r.policyVersion }"
+                              <a
+                                [routerLink]="policyRoute(r.policyId)"
+                                [queryParams]="{ version: r.policyVersion }"
                                 >policy #{{ r.policyId }} v{{ r.policyVersion }}</a
                               >
                             }
                             @if (r.strategyId) {
-                              <div><a [routerLink]="strategyRoute(r.strategyId)">Strategy #{{ r.strategyId }}</a></div>
+                              <div
+                                ><a [routerLink]="strategyRoute(r.strategyId)"
+                                  >Strategy #{{ r.strategyId }}</a
+                                ></div
+                              >
                             }
                           </td>
                           <td class="small ev-cell" [attr.data-testid]="'pi-cap-evidence-' + r.id">
@@ -244,15 +264,21 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
                             @if (r.sample.length) {
                               <details>
                                 <summary>Sample opportunities ({{ r.sample.length }})</summary>
-                                <p><code>{{ r.sample.join(', ') }}</code></p>
+                                <p
+                                  ><code>{{ r.sample.join(', ') }}</code></p
+                                >
                               </details>
                             }
                           </td>
-                          <td class="small" [attr.data-testid]="'pi-cap-revisit-' + r.id">{{ r.revisitEvidence }}</td>
+                          <td class="small" [attr.data-testid]="'pi-cap-revisit-' + r.id">{{
+                            r.revisitEvidence
+                          }}</td>
                           <td class="small" [attr.data-testid]="'pi-cap-expiry-' + r.id">
                             {{ utc(r.expiresAtUtc) }}
                             @if (r.expired) {
-                              <span class="pill tone-warn">expired — its assumptions lapsed; revisit</span>
+                              <span class="pill tone-warn"
+                                >expired — its assumptions lapsed; revisit</span
+                              >
                             }
                           </td>
                         </tr>
@@ -263,10 +289,16 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
               </rk-section>
             }
             @if (v.otherReasons.length) {
-              <rk-section title="Reasons this console does not know" [level]="4" testId="pi-cap-other">
+              <rk-section
+                title="Reasons this console does not know"
+                [level]="4"
+                testId="pi-cap-other"
+              >
                 <ul class="small">
                   @for (r of v.otherReasons; track r.id) {
-                    <li><code>{{ r.reason }}</code> — {{ amount(r) }} · {{ r.detail }}</li>
+                    <li
+                      ><code>{{ r.reason }}</code> — {{ amount(r) }} · {{ r.detail }}</li
+                    >
                   }
                 </ul>
               </rk-section>
@@ -279,28 +311,39 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
             >
               @if (!v.unclassifiedRecorded) {
                 <p class="small muted" data-testid="pi-cap-unclassified-none">
-                  Unclassified refusals: not recorded for this set (stored before the engine kept them). The next
-                  computation stores them; “Analyse now” lists them read-only.
+                  Unclassified refusals: not recorded for this set (stored before the engine kept
+                  them). The next computation stores them; “Analyse now” lists them read-only.
                 </p>
               } @else if (v.unclassifiedTotal === 0) {
-                <p class="small">None: every refusal in the window had a classifiable reason key.</p>
+                <p class="small"
+                  >None: every refusal in the window had a classifiable reason key.</p
+                >
               } @else {
                 <p class="small">
-                  {{ v.unclassifiedTotal }} refusal(s) without a classifiable reason — listed, never assigned a
-                  reason{{ v.classificationVersion ? ' (' + v.classificationVersion + ')' : '' }}:
+                  {{ v.unclassifiedTotal }} refusal(s) without a classifiable reason — listed, never
+                  assigned a reason{{
+                    v.classificationVersion ? ' (' + v.classificationVersion + ')' : ''
+                  }}:
                   @for (k of v.unclassifiedByKey; track k.key) {
                     <code>{{ k.key }}</code> × {{ k.count }}{{ $last ? '' : ', ' }}
                   }
                 </p>
                 @if (v.unclassifiedTruncated) {
                   <p class="small notice notice--warn" data-testid="pi-cap-unclassified-truncated">
-                    The engine lists the first {{ v.unclassified.length }} of {{ v.unclassifiedTotal }}; the counts
-                    are complete.
+                    The engine lists the first {{ v.unclassified.length }} of
+                    {{ v.unclassifiedTotal }}; the counts are complete.
                   </p>
                 }
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Unclassified refusals table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Unclassified refusals table"
+                >
                   <table class="rk-table" data-testid="pi-cap-unclassified-table">
-                    <caption class="sr-only">Refusals the engine could not classify, with why</caption>
+                    <caption class="sr-only"
+                      >Refusals the engine could not classify, with why</caption
+                    >
                     <thead>
                       <tr>
                         <th scope="col">Opportunity</th>
@@ -313,10 +356,14 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
                     <tbody>
                       @for (u of v.unclassified; track u.opportunityId) {
                         <tr [attr.data-testid]="'pi-cap-unclassified-' + u.opportunityId">
-                          <td><code>{{ u.opportunityId }}</code></td>
+                          <td
+                            ><code>{{ u.opportunityId }}</code></td
+                          >
                           <td>
                             @if (u.strategyId) {
-                              <a [routerLink]="strategyRoute(u.strategyId)">Strategy #{{ u.strategyId }}</a>
+                              <a [routerLink]="strategyRoute(u.strategyId)"
+                                >Strategy #{{ u.strategyId }}</a
+                              >
                             } @else {
                               —
                             }
@@ -325,7 +372,9 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
                           <td>
                             <code>{{ u.reasonKey ?? 'none' }}</code>
                             @if (u.normalisedKey && u.normalisedKey !== u.reasonKey) {
-                              <span class="muted"> → <code>{{ u.normalisedKey }}</code></span>
+                              <span class="muted">
+                                → <code>{{ u.normalisedKey }}</code></span
+                              >
                             }
                           </td>
                           <td>{{ utc(u.decisionAtUtc) }}</td>

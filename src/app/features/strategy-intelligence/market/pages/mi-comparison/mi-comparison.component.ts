@@ -109,17 +109,35 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
         @if (state().status === 'notFound') {
           <rk-state
             status="hidden"
-            [message]="asOf() ? 'Hidden from you, does not exist, or requested after the as-of you chose.' : 'Hidden from you or does not exist.'"
+            [message]="
+              asOf()
+                ? 'Hidden from you, does not exist, or requested after the as-of you chose.'
+                : 'Hidden from you or does not exist.'
+            "
             data-testid="mi-cmp-hidden"
           />
         } @else {
-          <rk-state [panel]="state()" permission="smx.read" why="reading a comparison needs it" (retry)="load()" />
+          <rk-state
+            [panel]="state()"
+            permission="smx.read"
+            why="reading a comparison needs it"
+            (retry)="load()"
+          />
         }
       </div>
     } @else {
       @let c = state().data!;
       <rk-page-shell
-        [eyebrow]="'Regime comparison #' + c.id + ' · ' + mode(policyMode()) + ' · ' + day(c.windowFromUtc) + ' – ' + day(c.windowToUtc)"
+        [eyebrow]="
+          'Regime comparison #' +
+          c.id +
+          ' · ' +
+          mode(policyMode()) +
+          ' · ' +
+          day(c.windowFromUtc) +
+          ' – ' +
+          day(c.windowToUtc)
+        "
         [title]="title()"
         [lede]="res()?.verdictReason ?? null"
         [trail]="trail()"
@@ -136,7 +154,13 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
           <span data-testid="mi-comparison-status"><rk-chip [state]="status(c.status)" /></span>
           @if (res(); as r) {
             <rk-chip [state]="reconciled()" />
-            <rk-chip kind="fact" key="terms" [label]="sha(r.frozenTermsDigest)" [mono]="true" [hint]="r.frozenTermsDigest" />
+            <rk-chip
+              kind="fact"
+              key="terms"
+              [label]="sha(r.frozenTermsDigest)"
+              [mono]="true"
+              [hint]="r.frozenTermsDigest"
+            />
           }
         </ng-container>
         <ng-container rkActions>
@@ -147,12 +171,17 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
           <mi-asof [asOf]="asOf()" (asOfChange)="setAsOf($event)" />
           @if (active()) {
             <p class="notice" role="status" data-testid="mi-comparison-polling">
-              ◆ {{ c.status }} — refreshing every 10 s while the tab is visible. The comparison worker runs up to 2 per minute
-              while the module is on.
+              ◆ {{ c.status }} — refreshing every 10 s while the tab is visible. The comparison
+              worker runs up to 2 per minute while the module is on.
             </p>
           }
           @if (c.status === 'Failed') {
-            <rk-state status="error" title="The comparison failed" [message]="c.error ?? 'The engine sent no reason.'" data-testid="mi-comparison-failed" />
+            <rk-state
+              status="error"
+              title="The comparison failed"
+              [message]="c.error ?? 'The engine sent no reason.'"
+              data-testid="mi-comparison-failed"
+            />
           }
         </div>
 
@@ -168,21 +197,33 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
                 height="130px"
               />
             } @else {
-              <p class="muted" data-testid="mi-comparison-no-interval">No interval: {{ r.verdictReason }}</p>
+              <p class="muted" data-testid="mi-comparison-no-interval"
+                >No interval: {{ r.verdictReason }}</p
+              >
             }
             <p class="clock">
-              Leave one episode out: {{ m(r.leaveOneOut.min) }} to {{ m(r.leaveOneOut.max) }} · sign flips {{ num(r.leaveOneOut.signFlips) }}
+              Leave one episode out: {{ m(r.leaveOneOut.min) }} to {{ m(r.leaveOneOut.max) }} · sign
+              flips {{ num(r.leaveOneOut.signFlips) }}
               @if (r.leaveOneOut.flippingEpisode) {
-                · flips when <span class="mono">{{ r.leaveOneOut.flippingEpisode }}</span> is left out
+                · flips when <span class="mono">{{ r.leaveOneOut.flippingEpisode }}</span> is left
+                out
               }
             </p>
           </rk-section>
 
-          <rk-section title="Episodes" [count]="r.episodes.length" countNoun="episodes" testId="mi-comparison-episodes">
+          <rk-section
+            title="Episodes"
+            [count]="r.episodes.length"
+            countNoun="episodes"
+            testId="mi-comparison-episodes"
+          >
             <rk-mini-chart
               title="Difference per episode"
               [unit]="cur()"
-              [note]="'time order · blue = aware better, red = blind better · outlined = largest or sign-flipping · top share ' + pct(r.topEpisodeShare)"
+              [note]="
+                'time order · blue = aware better, red = blind better · outlined = largest or sign-flipping · top share ' +
+                pct(r.topEpisodeShare)
+              "
               [options]="episodes().options"
               [table]="episodes().table"
               emptyMessage="No regime episodes in the window."
@@ -204,12 +245,16 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
                   @for (e of r.episodes; track e.key) {
                     <tr>
                       <th scope="row">
-                        <mi-regime-chip [regime]="e.regime" size="sm" /> {{ e.symbol }} {{ e.timeframe }}
+                        <mi-regime-chip [regime]="e.regime" size="sm" /> {{ e.symbol }}
+                        {{ e.timeframe }}
                         @if (e.key === r.leaveOneOut.flippingEpisode) {
                           <rk-chip tone="warn" size="sm" label="flips the sign" />
                         }
                       </th>
-                      <td>{{ stamp(e.fromUtc).replace(' UTC', '') }} – {{ e.toUtc ? stamp(e.toUtc).replace(' UTC', '') : 'open' }}</td>
+                      <td
+                        >{{ stamp(e.fromUtc).replace(' UTC', '') }} –
+                        {{ e.toUtc ? stamp(e.toUtc).replace(' UTC', '') : 'open' }}</td
+                      >
                       <td class="num">{{ num(e.opportunities) }}</td>
                       <td class="num">{{ sgn(e.pnlDifference) }}</td>
                       <td class="num">{{ n2(e.switchingCost) }}</td>
@@ -222,7 +267,11 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
           </rk-section>
 
           <div class="pair">
-            <rk-section title="Delayed recognition" hint="The same aware policy acting 0 to 3 bars late." testId="mi-comparison-delay">
+            <rk-section
+              title="Delayed recognition"
+              hint="The same aware policy acting 0 to 3 bars late."
+              testId="mi-comparison-delay"
+            >
               <rk-mini-chart
                 title="Difference by recognition delay"
                 [unit]="cur()"
@@ -231,7 +280,12 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
                 [table]="delay().table"
                 emptyMessage="No delay sensitivity was run."
               />
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Delayed recognition table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Delayed recognition table"
+              >
                 <table class="rk-table">
                   <thead>
                     <tr>
@@ -260,7 +314,11 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
                 </table>
               </div>
             </rk-section>
-            <rk-section title="Rapid reversals" hint="Labels that reverted within 3 bars." testId="mi-comparison-reversals">
+            <rk-section
+              title="Rapid reversals"
+              hint="Labels that reverted within 3 bars."
+              testId="mi-comparison-reversals"
+            >
               <rk-fact-grid [facts]="reversalFacts()" [columns]="2" />
             </rk-section>
           </div>
@@ -271,7 +329,9 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
             <ul class="links" data-testid="mi-comparison-sources">
               @for (s of sources(); track s.key) {
                 <li>
-                  <span>{{ s.text }}: <strong>{{ num(s.n) }}</strong> ({{ s.share }})</span>
+                  <span
+                    >{{ s.text }}: <strong>{{ num(s.n) }}</strong> ({{ s.share }})</span
+                  >
                   @if (s.reclass) {
                     <rk-chip tone="warn" size="sm" label="not what the strategy saw" />
                   }
@@ -283,32 +343,47 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
 
           <rk-section title="Frozen policy and terms" testId="mi-comparison-policy">
             @if (allowed().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Allowed regimes table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Allowed regimes table"
+              >
                 <table class="rk-table">
-                  <thead><tr><th scope="col">Member</th><th scope="col">May trade in</th></tr></thead>
+                  <thead
+                    ><tr><th scope="col">Member</th><th scope="col">May trade in</th></tr></thead
+                  >
                   <tbody>
                     @for (a of allowed(); track a.member) {
                       <tr>
                         <th scope="row">
                           @if (a.strategyId) {
-                            <a [routerLink]="['/strategies', a.strategyId]" [attr.data-testid]="'mi-comparison-member-' + a.member">{{ memberName(a.member, a.strategyId) }}</a>
+                            <a
+                              [routerLink]="['/strategies', a.strategyId]"
+                              [attr.data-testid]="'mi-comparison-member-' + a.member"
+                              >{{ memberName(a.member, a.strategyId) }}</a
+                            >
                           }
                           <span class="mono muted"> {{ a.member }}</span>
                         </th>
-                        <td><span class="chips">
-                          @for (g of a.regimes; track g) {
-                            <mi-regime-chip [regime]="g" size="sm" />
-                          } @empty {
-                            <span class="muted">no regime (always gated)</span>
-                          }
-                        </span></td>
+                        <td
+                          ><span class="chips">
+                            @for (g of a.regimes; track g) {
+                              <mi-regime-chip [regime]="g" size="sm" />
+                            } @empty {
+                              <span class="muted">no regime (always gated)</span>
+                            }
+                          </span></td
+                        >
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
             } @else {
-              <p class="small" data-testid="mi-comparison-archetype">The engine’s archetype gate (no explicit regimes named).</p>
+              <p class="small" data-testid="mi-comparison-archetype"
+                >The engine’s archetype gate (no explicit regimes named).</p
+              >
             }
             <rk-fact-grid [facts]="policyFacts()" [columns]="4" />
           </rk-section>
@@ -316,17 +391,24 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
           <rk-section title="Disclosures" testId="mi-comparison-disclosures">
             <ul class="hints">
               @for (d of r.disclosures; track $index) {
-                <li><span aria-hidden="true">◆</span><span>{{ d }}</span></li>
+                <li
+                  ><span aria-hidden="true">◆</span><span>{{ d }}</span></li
+                >
               } @empty {
                 <li class="muted">The engine disclosed nothing further.</li>
               }
             </ul>
             @if (r.frozenTerms.problems?.length) {
-              <p class="notice warn">Frozen-terms problems: {{ r.frozenTerms.problems!.join('; ') }}</p>
+              <p class="notice warn"
+                >Frozen-terms problems: {{ r.frozenTerms.problems!.join('; ') }}</p
+              >
             }
           </rk-section>
         } @else if (c.status === 'Completed') {
-          <rk-state status="error" message="The engine marked this comparison Completed but sent no result." />
+          <rk-state
+            status="error"
+            message="The engine marked this comparison Completed but sent no result."
+          />
         }
 
         <mi-limits [text]="store?.status()?.dataLimits" />
@@ -335,42 +417,104 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
           <rk-section title="Related records">
             <ul class="links" data-testid="mi-comparison-links">
               @if (subject().route; as rt) {
-                <li><span class="k">{{ subject().kind === 'account' ? 'Account' : 'Portfolio backtest' }}</span><a [routerLink]="rt">{{ subject().label }}</a></li>
+                <li
+                  ><span class="k">{{
+                    subject().kind === 'account' ? 'Account' : 'Portfolio backtest'
+                  }}</span
+                  ><a [routerLink]="rt">{{ subject().label }}</a></li
+                >
               }
               @if (c.tradingAccountId) {
                 <li>
                   <span class="k">PI account</span
-                  ><a [routerLink]="['/portfolio-intelligence/accounts', c.tradingAccountId, 'opportunities']">Opportunity stream</a>
-                  · <a [routerLink]="['/portfolio-intelligence/accounts', c.tradingAccountId]">timeline</a>
+                  ><a
+                    [routerLink]="[
+                      '/portfolio-intelligence/accounts',
+                      c.tradingAccountId,
+                      'opportunities',
+                    ]"
+                    >Opportunity stream</a
+                  >
+                  ·
+                  <a [routerLink]="['/portfolio-intelligence/accounts', c.tradingAccountId]"
+                    >timeline</a
+                  >
                   <span class="hint">needs portfolio.read</span>
                 </li>
               }
               @if (c.strategyId) {
-                <li><span class="k">Strategy</span><a [routerLink]="['/strategies', c.strategyId]">{{ sname() }}</a></li>
-                <li><span class="k">SX-4 dossier</span><a [routerLink]="['/strategy-intelligence/dossier/strategies', c.strategyId]">Strategy dossier</a></li>
-                <li><span class="k">SX-6 timeline</span><a [routerLink]="['/strategy-intelligence/investigations/strategies', c.strategyId]">Investigation timeline</a></li>
+                <li
+                  ><span class="k">Strategy</span
+                  ><a [routerLink]="['/strategies', c.strategyId]">{{ sname() }}</a></li
+                >
+                <li
+                  ><span class="k">SX-4 dossier</span
+                  ><a [routerLink]="['/strategy-intelligence/dossier/strategies', c.strategyId]"
+                    >Strategy dossier</a
+                  ></li
+                >
+                <li
+                  ><span class="k">SX-6 timeline</span
+                  ><a
+                    [routerLink]="[
+                      '/strategy-intelligence/investigations/strategies',
+                      c.strategyId,
+                    ]"
+                    >Investigation timeline</a
+                  ></li
+                >
                 <li>
                   <span class="k">Regime labels</span
-                  ><a [routerLink]="[area, 'records']" [queryParams]="{ strategyId: c.strategyId, from: c.windowFromUtc, to: c.windowToUtc }">Labels in this window</a>
+                  ><a
+                    [routerLink]="[area, 'records']"
+                    [queryParams]="{
+                      strategyId: c.strategyId,
+                      from: c.windowFromUtc,
+                      to: c.windowToUtc,
+                    }"
+                    >Labels in this window</a
+                  >
                 </li>
               }
-              <li><span class="k">Research Intelligence</span><a [routerLink]="[ri]">Market Intelligence programme (RI)</a><span class="hint">needs intel.read</span></li>
+              <li
+                ><span class="k">Research Intelligence</span
+                ><a [routerLink]="[ri]">Market Intelligence programme (RI)</a
+                ><span class="hint">needs intel.read</span></li
+              >
             </ul>
           </rk-section>
           <rk-section title="What this means" hint="Read from this comparison only.">
             <ul class="hints" data-testid="mi-comparison-hints">
               @for (h of hints(); track $index) {
-                <li><span aria-hidden="true">{{ glyph(h.tone) }}</span><span>{{ h.text }}</span></li>
+                <li
+                  ><span aria-hidden="true">{{ glyph(h.tone) }}</span
+                  ><span>{{ h.text }}</span></li
+                >
               }
             </ul>
           </rk-section>
           <rk-section title="Provenance">
             <div class="prov">
-              <rk-chip kind="fact" key="engine" [label]="c.result?.engine ?? 'not sent'" [mono]="true" />
+              <rk-chip
+                kind="fact"
+                key="engine"
+                [label]="c.result?.engine ?? 'not sent'"
+                [mono]="true"
+              />
               <rk-chip kind="fact" key="by" [label]="c.requestedBy" [mono]="true" />
               <rk-chip kind="fact" key="requested" [label]="stamp(c.requestedAtUtc)" />
-              <rk-chip kind="fact" key="completed" [label]="c.completedAtUtc ? stamp(c.completedAtUtc) : 'not yet'" />
-              <rk-chip kind="fact" key="policy" [label]="sha(c.policyHash)" [mono]="true" [hint]="c.policyHash" />
+              <rk-chip
+                kind="fact"
+                key="completed"
+                [label]="c.completedAtUtc ? stamp(c.completedAtUtc) : 'not yet'"
+              />
+              <rk-chip
+                kind="fact"
+                key="policy"
+                [label]="sha(c.policyHash)"
+                [mono]="true"
+                [hint]="c.policyHash"
+              />
             </div>
           </rk-section>
         </ng-container>
@@ -423,16 +567,26 @@ export class MiComparisonPageComponent implements OnInit {
       });
   }
 
-  readonly res = computed<RegimeComparisonResult | null>(() => this.state().data?.result?.result ?? null);
+  readonly res = computed<RegimeComparisonResult | null>(
+    () => this.state().data?.result?.result ?? null,
+  );
   readonly reconciled = computed<RkState>(() =>
     this.res()?.reconciled
       ? { tone: 'ok', label: 'Reconciled' }
-      : { tone: 'warn', label: 'Not reconciled', hint: 'The engine did not reconcile the two paths.' },
+      : {
+          tone: 'warn',
+          label: 'Not reconciled',
+          hint: 'The engine did not reconcile the two paths.',
+        },
   );
-  readonly cur = computed(() => this.state().data?.currency ?? this.res()?.frozenTerms?.currency ?? 'account currency');
+  readonly cur = computed(
+    () => this.state().data?.currency ?? this.res()?.frozenTerms?.currency ?? 'account currency',
+  );
   readonly active = computed(() => !this.asOf() && isActive(this.state().data?.status));
   readonly subject = computed(() =>
-    comparisonSubject(this.state().data ?? { tradingAccountId: null, portfolioBacktestRunId: null }),
+    comparisonSubject(
+      this.state().data ?? { tradingAccountId: null, portfolioBacktestRunId: null },
+    ),
   );
   private readonly dark = computed(() => this.theme?.theme() === 'dark');
   readonly policyMode = computed(
@@ -463,8 +617,14 @@ export class MiComparisonPageComponent implements OnInit {
     if (!c) return [];
     const s = this.subject();
     const out: RkCrumb[] = [{ label: 'Comparisons', route: [MARKET_AREA, 'comparisons'] }];
-    if (s.route) out.push({ kind: s.kind === 'account' ? 'Account' : 'Portfolio backtest', label: `#${s.id}`, route: s.route });
-    if (c.strategyId) out.push({ kind: 'Strategy', label: this.sname(), route: ['/strategies', c.strategyId] });
+    if (s.route)
+      out.push({
+        kind: s.kind === 'account' ? 'Account' : 'Portfolio backtest',
+        label: `#${s.id}`,
+        route: s.route,
+      });
+    if (c.strategyId)
+      out.push({ kind: 'Strategy', label: this.sname(), route: ['/strategies', c.strategyId] });
     out.push({ kind: 'Comparison', label: `#${c.id}` });
     return out;
   });
@@ -475,8 +635,18 @@ export class MiComparisonPageComponent implements OnInit {
     const cur = r.frozenTerms?.currency;
     return [
       { label: 'Blind net', value: money(r.blindNet, null), unit: cur },
-      { label: 'Aware net', value: money(r.awareNet, null), unit: cur, caption: 'before switching' },
-      { label: 'Switching cost', value: money(r.switchingCost, null), unit: cur, caption: `${num(r.switches)} switches` },
+      {
+        label: 'Aware net',
+        value: money(r.awareNet, null),
+        unit: cur,
+        caption: 'before switching',
+      },
+      {
+        label: 'Switching cost',
+        value: money(r.switchingCost, null),
+        unit: cur,
+        caption: `${num(r.switches)} switches`,
+      },
       {
         label: 'Difference',
         value: signed(r.difference, '', 2),
@@ -485,8 +655,16 @@ export class MiComparisonPageComponent implements OnInit {
         caption: 'aware after switching − blind',
         testId: 'mi-comparison-kpi-diff',
       },
-      { label: 'Comparable', value: num(r.comparable), caption: `of ${num(r.opportunities)} opportunities` },
-      { label: 'Top episode share', value: pct(r.topEpisodeShare), caption: 'of the absolute difference' },
+      {
+        label: 'Comparable',
+        value: num(r.comparable),
+        caption: `of ${num(r.opportunities)} opportunities`,
+      },
+      {
+        label: 'Top episode share',
+        value: pct(r.topEpisodeShare),
+        caption: 'of the absolute difference',
+      },
     ];
   });
 
@@ -500,18 +678,33 @@ export class MiComparisonPageComponent implements OnInit {
     return `${i.method ?? 'method not sent'} · ${i.level != null ? pct(i.level) : '—'} · n = ${num(i.n ?? null)} · covers only episodes where the policies differ${i.note ? ' · ' + i.note : ''}`;
   });
   readonly episodes = computed(() =>
-    episodeBars(this.res()?.episodes ?? [], this.res()?.leaveOneOut?.flippingEpisode, this.cur(), this.dark()),
+    episodeBars(
+      this.res()?.episodes ?? [],
+      this.res()?.leaveOneOut?.flippingEpisode,
+      this.cur(),
+      this.dark(),
+    ),
   );
-  readonly delay = computed(() => delayLine(this.res()?.delaySensitivity ?? [], this.cur(), this.dark()));
+  readonly delay = computed(() =>
+    delayLine(this.res()?.delaySensitivity ?? [], this.cur(), this.dark()),
+  );
 
   readonly reversalFacts = computed<RkFact[]>(() => {
     const v = this.res()?.reversals;
     if (!v) return [];
     return [
       { label: 'Switches', value: num(v.switches) },
-      { label: 'Rapid reversals', value: num(v.rapidReversals), aside: `${pct(v.shareOfSwitches)} of switches` },
+      {
+        label: 'Rapid reversals',
+        value: num(v.rapidReversals),
+        aside: `${pct(v.shareOfSwitches)} of switches`,
+      },
       { label: 'Opportunities in reversal windows', value: num(v.opportunitiesInReversalWindows) },
-      { label: 'Difference in reversal windows', value: signed(v.differenceInReversalWindows, '', 2), unit: this.cur() },
+      {
+        label: 'Difference in reversal windows',
+        value: signed(v.differenceInReversalWindows, '', 2),
+        unit: this.cur(),
+      },
     ];
   });
 
@@ -523,7 +716,11 @@ export class MiComparisonPageComponent implements OnInit {
       { label: 'Comparable', value: num(r.comparable) },
       { label: 'Blind took', value: num(r.blindTaken) },
       { label: 'Aware took', value: num(r.awareTaken), aside: `${num(r.gatedOut)} gated out` },
-      { label: 'Forced exits', value: num(r.forcedExits), aside: `${num(r.forcedExitsUnmodelled)} unmodelled` },
+      {
+        label: 'Forced exits',
+        value: num(r.forcedExits),
+        aside: `${num(r.forcedExitsUnmodelled)} unmodelled`,
+      },
       {
         label: 'Blind fills',
         value: `${num(r.blindFills.recorded)} recorded · ${num(r.blindFills.hypothetical)} hypothetical`,
@@ -533,7 +730,11 @@ export class MiComparisonPageComponent implements OnInit {
         value: `${num(r.awareFills.recorded)} recorded · ${num(r.awareFills.hypothetical)} hypothetical`,
         testId: 'mi-comparison-aware-fills',
       },
-      { label: 'Frozen start', value: utcStamp(r.frozenTerms.atUtc), aside: `${money(r.frozenTerms.balance, r.frozenTerms.currency)} balance` },
+      {
+        label: 'Frozen start',
+        value: utcStamp(r.frozenTerms.atUtc),
+        aside: `${money(r.frozenTerms.balance, r.frozenTerms.currency)} balance`,
+      },
     ];
   });
 
@@ -550,7 +751,11 @@ export class MiComparisonPageComponent implements OnInit {
   });
 
   readonly allowed = computed(() =>
-    allowedRows(this.state().data?.result?.frozenPolicy?.allowed ?? this.state().data?.policy?.allowed ?? null),
+    allowedRows(
+      this.state().data?.result?.frozenPolicy?.allowed ??
+        this.state().data?.policy?.allowed ??
+        null,
+    ),
   );
 
   readonly policyFacts = computed<RkFact[]>(() => {
@@ -565,13 +770,30 @@ export class MiComparisonPageComponent implements OnInit {
     return [
       { label: 'Mode', value: awareModeText(this.policyMode()) },
       { label: 'Recognition delay', value: delay ?? null, unit: 'bars' },
-      { label: 'Switch cost', value: cost == null ? 'each member’s round trip' : money(cost, r?.frozenTerms?.currency ?? null) },
-      { label: 'Unknown label', value: unk === undefined ? null : unk ? 'allows entry' : 'refuses entry (fail closed)' },
+      {
+        label: 'Switch cost',
+        value:
+          cost == null ? 'each member’s round trip' : money(cost, r?.frozenTerms?.currency ?? null),
+      },
+      {
+        label: 'Unknown label',
+        value: unk === undefined ? null : unk ? 'allows entry' : 'refuses entry (fail closed)',
+      },
       { label: 'Minimum confidence', value: conf == null ? 'none' : pct(conf) },
-      { label: 'Blind policy', value: shortSha(r?.blindPolicyHash), mono: true, hint: r?.blindPolicyHash },
+      {
+        label: 'Blind policy',
+        value: shortSha(r?.blindPolicyHash),
+        mono: true,
+        hint: r?.blindPolicyHash,
+      },
       { label: 'Aware policy', value: shortSha(r?.awarePolicyHash ?? c?.policyHash), mono: true },
       { label: 'Inputs', value: shortSha(r?.inputsDigest ?? c?.inputsDigest), mono: true },
-      { label: 'Frozen terms', value: shortSha(r?.frozenTermsDigest), mono: true, aside: r?.frozenTerms?.costModelKey },
+      {
+        label: 'Frozen terms',
+        value: shortSha(r?.frozenTermsDigest),
+        mono: true,
+        aside: r?.frozenTerms?.costModelKey,
+      },
     ];
   });
 
@@ -579,14 +801,32 @@ export class MiComparisonPageComponent implements OnInit {
     const r = this.res();
     const c = this.state().data;
     if (!c) return [];
-    if (!r) return [{ tone: 'info', text: c.status === 'Failed' ? 'No result: the run failed.' : 'No result yet.' }];
+    if (!r)
+      return [
+        {
+          tone: 'info',
+          text: c.status === 'Failed' ? 'No result: the run failed.' : 'No result yet.',
+        },
+      ];
     const out: { tone: RkTone; text: string }[] = [];
     out.push({ tone: verdictText(r.verdict).tone, text: r.verdictReason });
     if (r.leaveOneOut.signFlips > 0)
-      out.push({ tone: 'warn', text: `Leaving one episode out flips the sign ${num(r.leaveOneOut.signFlips)} time(s).` });
-    const reclass = this.sources().filter((s) => s.reclass).reduce((n, s) => n + s.n, 0);
-    if (reclass) out.push({ tone: 'warn', text: `${num(reclass)} opportunities were labelled by reclassification, not by what the strategy saw.` });
-    out.push({ tone: 'neutral', text: 'SMX proposes and never applies: no strategy, gate or order changed.' });
+      out.push({
+        tone: 'warn',
+        text: `Leaving one episode out flips the sign ${num(r.leaveOneOut.signFlips)} time(s).`,
+      });
+    const reclass = this.sources()
+      .filter((s) => s.reclass)
+      .reduce((n, s) => n + s.n, 0);
+    if (reclass)
+      out.push({
+        tone: 'warn',
+        text: `${num(reclass)} opportunities were labelled by reclassification, not by what the strategy saw.`,
+      });
+    out.push({
+      tone: 'neutral',
+      text: 'SMX proposes and never applies: no strategy, gate or order changed.',
+    });
     return out.slice(0, 3);
   });
 
@@ -600,7 +840,11 @@ export class MiComparisonPageComponent implements OnInit {
   setAsOf(a: string | null): void {
     this.asOf.set(a);
     this.state.set(LOADING);
-    void this.router?.navigate([], { relativeTo: this.route ?? undefined, replaceUrl: true, queryParams: { asOf: a } });
+    void this.router?.navigate([], {
+      relativeTo: this.route ?? undefined,
+      replaceUrl: true,
+      queryParams: { asOf: a },
+    });
     this.load();
   }
 
@@ -621,7 +865,8 @@ export class MiComparisonPageComponent implements OnInit {
       },
       error: (e) => {
         this.loading.set(false);
-        if (!(quiet && this.state().data)) this.state.set(failureState(e, 'Could not load the comparison.'));
+        if (!(quiet && this.state().data))
+          this.state.set(failureState(e, 'Could not load the comparison.'));
       },
     });
   }

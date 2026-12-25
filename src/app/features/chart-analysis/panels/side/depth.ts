@@ -73,8 +73,14 @@ export function parseDepth(snapshot: OrderBookSnapshot | null, maxLevels = 10): 
   const hasLevels = bidsRaw.length > 0 || asksRaw.length > 0;
   // Top of book only: show the best bid / ask the snapshot carries.
   if (!hasLevels) {
-    bidsRaw = snapshot.bidPrice > 0 && plausibleUnits(snapshot.bidVolume) ? [{ price: snapshot.bidPrice, volume: snapshot.bidVolume }] : [];
-    asksRaw = snapshot.askPrice > 0 && plausibleUnits(snapshot.askVolume) ? [{ price: snapshot.askPrice, volume: snapshot.askVolume }] : [];
+    bidsRaw =
+      snapshot.bidPrice > 0 && plausibleUnits(snapshot.bidVolume)
+        ? [{ price: snapshot.bidPrice, volume: snapshot.bidVolume }]
+        : [];
+    asksRaw =
+      snapshot.askPrice > 0 && plausibleUnits(snapshot.askVolume)
+        ? [{ price: snapshot.askPrice, volume: snapshot.askVolume }]
+        : [];
   }
   const bids = cumulate(bidsRaw.slice(0, maxLevels));
   const asks = cumulate(asksRaw.slice(0, maxLevels));

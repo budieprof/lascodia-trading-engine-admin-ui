@@ -28,11 +28,7 @@ import type { ScriptAction, ScriptStatusRow } from './script-status';
         <span class="inputs">{{ r.inputs }}</span>
       }
       @if (r.failure; as f) {
-        <span
-          class="bad"
-          [class.stale]="f.kind === 'stale'"
-          role="alert"
-          [title]="hover(r)"
+        <span class="bad" [class.stale]="f.kind === 'stale'" role="alert" [title]="hover(r)"
           >!</span
         >
         @if (f.where && !f.unit) {

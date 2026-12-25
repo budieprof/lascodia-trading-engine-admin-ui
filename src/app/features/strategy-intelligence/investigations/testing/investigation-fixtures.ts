@@ -387,9 +387,19 @@ export function ciTotals(rows: readonly StrategyInvestigation[]): StrategyInvest
   };
   return {
     total: rows.length,
-    byState: by(['Diagnosed', 'ActionsApplied', 'ActionsWithheld', 'EvidenceIncomplete', 'ReportOnly'], (x) => String(x.state)),
+    byState: by(
+      ['Diagnosed', 'ActionsApplied', 'ActionsWithheld', 'EvidenceIncomplete', 'ReportOnly'],
+      (x) => String(x.state),
+    ),
     byCause: by(
-      ['NormalVariation', 'SignalWeakened', 'ExecutionCostOnly', 'InputCorrected', 'BetterOpportunitiesDisplaced', 'InsufficientEvidence'],
+      [
+        'NormalVariation',
+        'SignalWeakened',
+        'ExecutionCostOnly',
+        'InputCorrected',
+        'BetterOpportunitiesDisplaced',
+        'InsufficientEvidence',
+      ],
       (x) => String(x.cause),
     ),
   };

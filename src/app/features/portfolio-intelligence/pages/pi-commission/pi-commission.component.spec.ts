@@ -208,7 +208,10 @@ describe('PiCommissionPageComponent', () => {
   });
 
   it('an id that is not a number is hidden-or-missing with no engine call', async () => {
-    s = setupPi(PiCommissionPageComponent, { permissions: ['portfolio.read'], params: { id: 'abc' } });
+    s = setupPi(PiCommissionPageComponent, {
+      permissions: ['portfolio.read'],
+      params: { id: 'abc' },
+    });
     await s.render();
     expect(s.q('pi-cm-invalid')!.textContent).toContain('Hidden from you or does not exist');
     expect(s.q('pi-cm-invalid')!.textContent).toContain('“abc” is not a commission id.');

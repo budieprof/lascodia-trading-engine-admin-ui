@@ -113,9 +113,11 @@ export class FundApiService {
    */
   activeAccountIds(): Observable<number[] | null> {
     return this.api
-      .post<
-        ResponseData<{ data?: { id: number; isActive: boolean; isPaper: boolean }[] }>
-      >('/trading-account/list', { currentPage: 1, itemCountPerPage: 500 }, SILENT)
+      .post<ResponseData<{ data?: { id: number; isActive: boolean; isPaper: boolean }[] }>>(
+        '/trading-account/list',
+        { currentPage: 1, itemCountPerPage: 500 },
+        SILENT,
+      )
       .pipe(
         map((res) =>
           res?.status

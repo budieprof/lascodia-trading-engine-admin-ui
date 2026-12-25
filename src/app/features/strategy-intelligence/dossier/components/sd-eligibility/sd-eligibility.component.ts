@@ -58,7 +58,9 @@ import { eligibilityOf, eligibilityState } from '../../model/dossier-logic';
           <tbody>
             @for (c of rows(); track c.id) {
               <tr [attr.data-testid]="'sd-elig-' + c.id">
-                <th scope="row">{{ c.question }} <span class="cid">({{ c.id }})</span></th>
+                <th scope="row"
+                  >{{ c.question }} <span class="cid">({{ c.id }})</span></th
+                >
                 <td><rk-chip [state]="result(c.passed)" size="sm" /></td>
                 <td>{{ c.detail || '—' }}</td>
               </tr>

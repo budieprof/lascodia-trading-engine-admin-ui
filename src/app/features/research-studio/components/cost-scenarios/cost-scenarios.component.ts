@@ -160,12 +160,14 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
               title="Replay cost scenarios"
               [summary]="replayConfirmSummary()"
               [changes]="[
-                'A replay of run #' + runId() + ' is stored for each scenario and added to the audit log.',
-                'Each replay counts as a recorded trial: choosing a cost after looking at its result is visible to reviewers.'
+                'A replay of run #' +
+                  runId() +
+                  ' is stored for each scenario and added to the audit log.',
+                'Each replay counts as a recorded trial: choosing a cost after looking at its result is visible to reviewers.',
               ]"
               [unchanged]="[
                 'The run, its stored scores and its trials are not refitted or changed.',
-                'The study draft and its cost model are not changed.'
+                'The study draft and its cost model are not changed.',
               ]"
               undo="Cannot be undone: the replays stay in the run's record."
               confirmLabel="Replay and record"
@@ -221,9 +223,7 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
           >
             <table class="tbl" data-testid="rs-cs-results">
               <caption class="sr-only">
-                Replays of run #{{
-                  runId()
-                }}
+                Replays of run #{{ runId() }}
                 (stored scores, same bars, no refit)
               </caption>
               <thead>

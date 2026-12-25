@@ -289,7 +289,9 @@ const LLM_OUTCOMES: Record<string, string> = {
         testId="ri-agent-run-facts"
       >
         <ng-container rkStatus>
-          <span data-testid="ri-agent-run-status"><rk-chip [state]="state('run', r.status)" /></span>
+          <span data-testid="ri-agent-run-status"
+            ><rk-chip [state]="state('run', r.status)"
+          /></span>
           <rk-chip tone="neutral" [label]="label('level', r.level)" />
           @if (r.stoppedBy) {
             <rk-chip tone="neutral" [label]="'Stopped by ' + r.stoppedBy" />
@@ -315,9 +317,7 @@ const LLM_OUTCOMES: Record<string, string> = {
             >
               Stop run…
             </button>
-            <span class="why" id="ri-agent-run-stop-why"
-              >needs <code>intel.mandate</code></span
-            >
+            <span class="why" id="ri-agent-run-stop-why">needs <code>intel.mandate</code></span>
           } @else {
             <button
               type="button"
@@ -394,7 +394,11 @@ const LLM_OUTCOMES: Record<string, string> = {
             }
             <ol class="steps">
               @for (v of steps(); track v.step.id) {
-                <li class="step" [attr.data-testid]="'ri-agent-run-step-' + v.step.sequence" [id]="'step-' + v.step.id">
+                <li
+                  class="step"
+                  [attr.data-testid]="'ri-agent-run-step-' + v.step.sequence"
+                  [id]="'step-' + v.step.id"
+                >
                   <button
                     type="button"
                     class="step__toggle"
@@ -409,8 +413,8 @@ const LLM_OUTCOMES: Record<string, string> = {
                     <rk-chip [state]="state('stepOutcome', v.step.outcome)" size="sm" />
                     <span class="meta"
                       >{{ v.step.toolCallsDone }} of {{ v.step.toolCallCount }} tool calls ·
-                      {{ compactNumber(v.step.tokensIn) }} / {{ compactNumber(v.step.tokensOut) }}
-                      tokens</span
+                      {{ compactNumber(v.step.tokensIn) }} /
+                      {{ compactNumber(v.step.tokensOut) }} tokens</span
                     >
                     @if (v.transcript?.flags?.length) {
                       <rk-chip tone="bad" label="injection flagged" size="sm" />
@@ -427,21 +431,33 @@ const LLM_OUTCOMES: Record<string, string> = {
                           @if (invocationOf(v.step.llmInvocationId); as inv) {
                             @switch (inv.status) {
                               @case ('loading') {
-                                <rk-skeleton shape="facts" [count]="2" label="Reading the LLM call…" />
+                                <rk-skeleton
+                                  shape="facts"
+                                  [count]="2"
+                                  label="Reading the LLM call…"
+                                />
                               }
                               @case ('ready') {
                                 <h4>LLM call #{{ v.step.llmInvocationId }}</h4>
                                 <rk-fact-grid [facts]="invocationFacts(inv.data!)" [columns]="4" />
                               }
                               @case ('notFound') {
-                                <p class="muted" [attr.data-testid]="'ri-agent-run-llm-missing-' + v.step.sequence">
-                                  LLM call #{{ v.step.llmInvocationId }}: hidden from you or does not exist.
+                                <p
+                                  class="muted"
+                                  [attr.data-testid]="'ri-agent-run-llm-missing-' + v.step.sequence"
+                                >
+                                  LLM call #{{ v.step.llmInvocationId }}: hidden from you or does
+                                  not exist.
                                 </p>
                               }
                               @default {
                                 <p class="muted" role="status">
                                   The LLM call could not be read: {{ inv.message }}
-                                  <button type="button" class="btn btn--ghost btn--sm" (click)="readInvocation(v.step.llmInvocationId, true)">
+                                  <button
+                                    type="button"
+                                    class="btn btn--ghost btn--sm"
+                                    (click)="readInvocation(v.step.llmInvocationId, true)"
+                                  >
                                     Retry
                                   </button>
                                 </p>
@@ -539,9 +555,7 @@ const LLM_OUTCOMES: Record<string, string> = {
                           <table class="rk-table">
                             <caption class="sr-only">
                               Tool calls of step
-                              {{
-                                v.step.sequence
-                              }}
+                              {{ v.step.sequence }}
                             </caption>
                             <thead>
                               <tr>
@@ -565,7 +579,9 @@ const LLM_OUTCOMES: Record<string, string> = {
                                     <span class="sub"> v{{ a.toolVersion }}</span>
                                     <details>
                                       <summary>Arguments</summary>
-                                      <pre class="pre" tabindex="0">{{ pretty(a.argumentsJson) }}</pre>
+                                      <pre class="pre" tabindex="0">{{
+                                        pretty(a.argumentsJson)
+                                      }}</pre>
                                       <div class="sub">digest {{ sha(a.argumentsDigest) }}</div>
                                     </details>
                                   </th>
@@ -573,12 +589,18 @@ const LLM_OUTCOMES: Record<string, string> = {
                                     <rk-chip [state]="state('riskClass', a.riskClass)" size="sm" />
                                   </td>
                                   <td>
-                                    <rk-chip [state]="state('toolDecision', a.decision)" size="sm" />
+                                    <rk-chip
+                                      [state]="state('toolDecision', a.decision)"
+                                      size="sm"
+                                    />
                                     @if (a.reason) {
                                       <div class="sub">{{ a.reason }}</div>
                                     }
                                   </td>
-                                  <td class="wide-cell" [attr.data-testid]="'ri-agent-run-result-' + a.id">
+                                  <td
+                                    class="wide-cell"
+                                    [attr.data-testid]="'ri-agent-run-result-' + a.id"
+                                  >
                                     @if (a.resultRef) {
                                       <app-ri-ref [ref]="a.resultRef" />
                                     }
@@ -707,7 +729,11 @@ export class RiAgentRunPageComponent implements OnInit {
     const r = this.run();
     if (!r) return [];
     return riTrail(
-      [crumb('programme', r.programmeId), crumb('question', r.questionId), crumb('mandate', r.mandateId)],
+      [
+        crumb('programme', r.programmeId),
+        crumb('question', r.questionId),
+        crumb('mandate', r.mandateId),
+      ],
       { kind: 'run', label: `#${r.id}` },
     );
   });
@@ -736,8 +762,17 @@ export class RiAgentRunPageComponent implements OnInit {
       },
       { label: 'Identity', value: r.identityClientId, mono: true },
       { label: 'Started', value: utcStamp(r.startedAtUtc) },
-      { label: 'Ended', value: r.endedAtUtc ? utcStamp(r.endedAtUtc) : null, empty: 'still running' },
-      { label: 'Stop reason', value: r.stopReason, empty: 'not stopped', wide: !!r.stopReason && r.stopReason.length > 40 },
+      {
+        label: 'Ended',
+        value: r.endedAtUtc ? utcStamp(r.endedAtUtc) : null,
+        empty: 'still running',
+      },
+      {
+        label: 'Stop reason',
+        value: r.stopReason,
+        empty: 'not stopped',
+        wide: !!r.stopReason && r.stopReason.length > 40,
+      },
       { label: 'Stopped by', value: r.stoppedBy, empty: '—' },
     ];
   });
@@ -773,7 +808,11 @@ export class RiAgentRunPageComponent implements OnInit {
         value: `${compactNumber(r.tokensIn)} / ${compactNumber(r.tokensOut)}`,
         caption: 'the whole run',
       },
-      { label: 'Compute', value: formatSeconds(r.computeSeconds), caption: 'charged to the mandate' },
+      {
+        label: 'Compute',
+        value: formatSeconds(r.computeSeconds),
+        caption: 'charged to the mandate',
+      },
       {
         label: r.endedAtUtc ? 'Ran for' : 'Running for',
         value: Number.isFinite(secs) && secs >= 0 ? duration(secs) : null,
@@ -911,7 +950,8 @@ export class RiAgentRunPageComponent implements OnInit {
   readInvocation(id: number, again = false): void {
     const had = this.invocations().get(id);
     if (had && !again && had.status !== 'error') return;
-    const put = (st: PanelState<ResearchLlmInvocation>) => this.invocations.set(new Map(this.invocations()).set(id, st));
+    const put = (st: PanelState<ResearchLlmInvocation>) =>
+      this.invocations.set(new Map(this.invocations()).set(id, st));
     put(LOADING);
     this.api.llmInvocation(id).subscribe({
       next: (r) => put(envelopeState(r, 'The LLM call could not be read.', () => false)),
@@ -930,11 +970,20 @@ export class RiAgentRunPageComponent implements OnInit {
         hint: i.resolvedModel ? undefined : 'the provider reported no resolved model',
       },
       { label: 'Purpose', value: i.purpose, mono: true },
-      { label: 'Prompt version', value: i.promptVersion, mono: true, empty: 'not recorded', hint: `prompt hash ${i.promptHash}` },
+      {
+        label: 'Prompt version',
+        value: i.promptVersion,
+        mono: true,
+        empty: 'not recorded',
+        hint: `prompt hash ${i.promptHash}`,
+      },
       {
         label: 'Tokens in / out',
         value: `${compactNumber(i.tokensInput)} / ${compactNumber(i.tokensOutput)}`,
-        aside: i.tokensCacheRead || i.tokensCacheWrite ? `cache ${compactNumber(i.tokensCacheRead)} read · ${compactNumber(i.tokensCacheWrite)} written` : undefined,
+        aside:
+          i.tokensCacheRead || i.tokensCacheWrite
+            ? `cache ${compactNumber(i.tokensCacheRead)} read · ${compactNumber(i.tokensCacheWrite)} written`
+            : undefined,
       },
       {
         label: 'Cost',
@@ -970,7 +1019,11 @@ export class RiAgentRunPageComponent implements OnInit {
         value: `${compactNumber(s.tokensIn)} / ${compactNumber(s.tokensOut)}`,
       },
       { label: 'Started', value: utcStamp(s.startedAtUtc ?? s.createdAtUtc) },
-      { label: 'Completed', value: s.completedAtUtc ? utcStamp(s.completedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Completed',
+        value: s.completedAtUtc ? utcStamp(s.completedAtUtc) : null,
+        empty: 'not yet',
+      },
       {
         label: 'Digests',
         value: `context ${shortSha(s.contextDigest)} · transcript ${shortSha(s.transcriptDigest)}`,

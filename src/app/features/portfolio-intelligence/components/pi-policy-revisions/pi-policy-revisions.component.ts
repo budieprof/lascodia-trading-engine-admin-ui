@@ -42,11 +42,7 @@ import { PiPolicyDiffComponent } from '../pi-policy-diff/pi-policy-diff.componen
     @if (rows().length) {
       <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Revisions table">
         <table class="rk-table" data-testid="pi-rev-table">
-          <caption class="sr-only">
-            Revisions of policy #{{
-              policyId()
-            }}, newest first
-          </caption>
+          <caption class="sr-only"> Revisions of policy #{{ policyId() }}, newest first </caption>
           <thead>
             <tr>
               <th scope="col">Version</th>

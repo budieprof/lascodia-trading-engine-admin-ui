@@ -31,7 +31,12 @@ import type { ExecutionAccountReconciliation } from '../venues.types';
         subtitle="Engine positions and working orders against what each venue adapter reports — read-only."
       >
         <a class="btn btn-secondary" routerLink="/connections">Connections</a>
-        <button type="button" class="btn btn-secondary" (click)="rows.reload()" [disabled]="rows.loading()">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="rows.reload()"
+          [disabled]="rows.loading()"
+        >
           {{ rows.loading() ? 'Loading…' : 'Refresh' }}
         </button>
       </app-page-header>
@@ -44,7 +49,11 @@ import type { ExecutionAccountReconciliation } from '../venues.types';
         <div class="card-body">
           <p>
             <span class="chip">{{ summary().accounts }} account(s)</span>
-            <span class="chip" [class.bad]="summary().withDrift > 0" [class.ok]="summary().withDrift === 0">
+            <span
+              class="chip"
+              [class.bad]="summary().withDrift > 0"
+              [class.ok]="summary().withDrift === 0"
+            >
               {{ summary().withDrift }} with drift
             </span>
             <span class="chip">{{ summary().drifts }} difference(s)</span>
@@ -53,14 +62,18 @@ import type { ExecutionAccountReconciliation } from '../venues.types';
             }
           </p>
           <p class="note">
-            Nothing appears until the platform switch <code>Execution:Reconciliation:Enabled</code> is on. In
-            <code>report</code> mode (the default) differences are only reported; MT5 accounts are always report-only.
+            Nothing appears until the platform switch
+            <code>Execution:Reconciliation:Enabled</code> is on. In <code>report</code> mode (the
+            default) differences are only reported; MT5 accounts are always report-only.
           </p>
         </div>
       </section>
 
       @for (r of rows.value(); track $index) {
-        <section class="card" [attr.aria-label]="'Account ' + (r.executionAccountId ?? r.tradingAccountId)">
+        <section
+          class="card"
+          [attr.aria-label]="'Account ' + (r.executionAccountId ?? r.tradingAccountId)"
+        >
           <header class="card-head">
             <h3>
               <code>{{ r.adapterKind }}</code>
@@ -72,8 +85,8 @@ import type { ExecutionAccountReconciliation } from '../venues.types';
           </header>
           <div class="card-body">
             <p class="small">
-              Positions: engine {{ r.enginePositions }} · venue {{ r.venuePositions }} — orders: engine
-              {{ r.engineOrders }} · venue {{ r.venueOrders }}
+              Positions: engine {{ r.enginePositions }} · venue {{ r.venuePositions }} — orders:
+              engine {{ r.engineOrders }} · venue {{ r.venueOrders }}
               @if (r.skipped) {
                 <span class="chip warn">skipped: {{ r.skipped }}</span>
               }
@@ -96,7 +109,9 @@ import type { ExecutionAccountReconciliation } from '../venues.types';
                       <tr>
                         <td>{{ label(d.kind) }}</td>
                         <td>{{ d.symbol }}</td>
-                        <td><code>{{ d.venueId ?? '—' }}</code></td>
+                        <td
+                          ><code>{{ d.venueId ?? '—' }}</code></td
+                        >
                         <td>{{ d.engineId ?? '—' }}</td>
                         <td>{{ d.engineQuantity ?? '—' }}</td>
                         <td>{{ d.venueQuantity ?? '—' }}</td>

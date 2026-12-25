@@ -74,7 +74,9 @@ describe('RiFindingDetailPageComponent', () => {
     p.http.expectOne(LINKS).flush(ok([riLink()]));
     await p.render();
     const trail = p.el().querySelector('nav[aria-label="Related records"]')!;
-    expect(trail.querySelector('a[href="/research-studio/intelligence/questions/41"]')).not.toBeNull();
+    expect(
+      trail.querySelector('a[href="/research-studio/intelligence/questions/41"]'),
+    ).not.toBeNull();
     const main = p.q('ri-finding-main')!;
     expect(main.textContent).toContain('Import candidate');
     expect(main.querySelector('a[href="/research-studio/intelligence/imports"]')).not.toBeNull();
@@ -86,7 +88,9 @@ describe('RiFindingDetailPageComponent', () => {
     expect(deps.getAttribute('href')).toBe(
       '/research-studio/intelligence/dependencies?kind=Finding&id=101',
     );
-    expect(rail.querySelector('a[href="/research-studio/intelligence/imports?candidate=31"]')).not.toBeNull();
+    expect(
+      rail.querySelector('a[href="/research-studio/intelligence/imports?candidate=31"]'),
+    ).not.toBeNull();
     // Times are UTC and say so.
     expect(main.textContent).toContain('UTC');
   });

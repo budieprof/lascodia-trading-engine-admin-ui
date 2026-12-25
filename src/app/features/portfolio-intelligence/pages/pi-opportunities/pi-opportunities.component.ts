@@ -242,7 +242,11 @@ const SITES = [
             [kpis]="kpis()"
             label="Stages in the window"
             [asOf]="readAt()"
-            [source]="'engine opportunity stream · ' + d.records.length + ' records · counts after the filters below'"
+            [source]="
+              'engine opportunity stream · ' +
+              d.records.length +
+              ' records · counts after the filters below'
+            "
           />
           <p class="funnel" data-testid="pi-op-counts" aria-label="Stage counts">
             @for (s of funnel; track s; let last = $last) {
@@ -276,9 +280,15 @@ const SITES = [
             @if (d.coverage.gaps.length) {
               <details class="gaps" [open]="d.coverage.gaps.length <= 3">
                 <summary class="small">
-                  ▲ {{ d.coverage.gaps.length }} period(s) without evidence — unavailable, never zero
+                  ▲ {{ d.coverage.gaps.length }} period(s) without evidence — unavailable, never
+                  zero
                 </summary>
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Coverage gaps table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Coverage gaps table"
+                >
                   <table class="rk-table" data-testid="pi-op-gaps">
                     <caption class="sr-only">Periods without evidence · UTC</caption>
                     <thead>
@@ -292,7 +302,9 @@ const SITES = [
                     <tbody>
                       @for (g of d.coverage.gaps; track $index) {
                         <tr>
-                          <td><strong>{{ availability(g.kind) }}</strong></td>
+                          <td
+                            ><strong>{{ availability(g.kind) }}</strong></td
+                          >
                           <td>{{ utc(g.fromUtc) }}</td>
                           <td>{{ utc(g.toUtc) }}</td>
                           <td>{{ g.reason }}</td>
@@ -460,7 +472,9 @@ const SITES = [
                       <td class="small">{{ siteLabel(r.site) }}</td>
                       <td class="small">{{ r.origin }}</td>
                       <td class="small">{{ r.mode }}</td>
-                      <td><code>{{ r.opportunityId }}</code></td>
+                      <td
+                        ><code>{{ r.opportunityId }}</code></td
+                      >
                     </tr>
                   }
                 </tbody>
@@ -542,9 +556,11 @@ export class PiOpportunitiesPageComponent implements OnInit {
   readonly counts = computed(() => stageCounts(this.filtered()));
   /** The strategies present in the returned window (the strategy filter's choices). */
   readonly strategyIds = computed(() =>
-    [...new Set((this.data()?.records ?? []).map((r) => r.strategyId).filter((x): x is number => !!x))].sort(
-      (a, b) => a - b,
-    ),
+    [
+      ...new Set(
+        (this.data()?.records ?? []).map((r) => r.strategyId).filter((x): x is number => !!x),
+      ),
+    ].sort((a, b) => a - b),
   );
   /** The stage funnel over the FILTERED records (each figure says its denominator). */
   readonly kpis = computed<RkKpi[]>(() => {
@@ -559,21 +575,23 @@ export class PiOpportunitiesPageComponent implements OnInit {
         label: 'Filled',
         value: num(c.Filled),
         unit: 'records',
-        caption: c.Submitted ? `fill rate ${ratioPct(c.Filled, c.Submitted)} of submitted` : 'nothing submitted',
+        caption: c.Submitted
+          ? `fill rate ${ratioPct(c.Filled, c.Submitted)} of submitted`
+          : 'nothing submitted',
       },
       {
         label: 'Rejected / blocked',
         value: `${num(c.Rejected)} / ${num(c.Blocked)}`,
         unit: 'records',
-        caption: total ? `${ratioPct(c.Rejected + c.Blocked, total)} of ${num(total)} records` : 'no record',
+        caption: total
+          ? `${ratioPct(c.Rejected + c.Blocked, total)} of ${num(total)} records`
+          : 'no record',
         tone: c.Rejected + c.Blocked > 0 ? 'warn' : undefined,
       },
       {
         label: 'Coverage',
         value: cov ? (cov.complete ? 'Complete' : 'Incomplete') : null,
-        caption: cov
-          ? `${cov.gaps.length} period(s) without evidence`
-          : 'not sent',
+        caption: cov ? `${cov.gaps.length} period(s) without evidence` : 'not sent',
         tone: cov && !cov.complete ? 'warn' : undefined,
       },
     ];

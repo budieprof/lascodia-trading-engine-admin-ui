@@ -22,14 +22,21 @@ import { Permission } from '@core/auth/permissions.generated';
           No new signals or orders will be generated until disengaged.
           @if (failure) {
             <span class="stale">
-              Last known state: it could not be read since {{ sinceLabel(failure.since) }} ({{ failure.message }}).
+              Last known state: it could not be read since {{ sinceLabel(failure.since) }} ({{
+                failure.message
+              }}).
             </span>
           }
         </span>
         <a routerLink="/kill-switches" class="action">Manage</a>
       </div>
     } @else if (failure) {
-      <div class="banner unknown" role="status" aria-live="polite" data-testid="kill-switch-unknown">
+      <div
+        class="banner unknown"
+        role="status"
+        aria-live="polite"
+        data-testid="kill-switch-unknown"
+      >
         <svg lucidePower [size]="16" [strokeWidth]="2"></svg>
         <span>
           <strong>Global Kill Switch state is unknown.</strong>

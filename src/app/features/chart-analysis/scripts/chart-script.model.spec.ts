@@ -263,7 +263,8 @@ describe('scriptBasisOf (PC-09, PC-I8)', () => {
   });
 
   it('cannot place a run on bricks built from price movement', () => {
-    for (const s of ['renko', 'kagi', 'pnf', 'line-break', 'range']) expect(scriptBasisOf(s)).toBeNull();
+    for (const s of ['renko', 'kagi', 'pnf', 'line-break', 'range'])
+      expect(scriptBasisOf(s)).toBeNull();
   });
 });
 

@@ -39,13 +39,7 @@ export interface PineOutputBars {
 
 /** `display.*` locations: `["all"]`, `["none"]` or a list such as `["pane", "data_window"]`. */
 export type PineDisplayName =
-  | 'all'
-  | 'none'
-  | 'pane'
-  | 'data_window'
-  | 'price_scale'
-  | 'status_line'
-  | 'pine_screener';
+  'all' | 'none' | 'pane' | 'data_window' | 'price_scale' | 'status_line' | 'pine_screener';
 
 export type PinePlotStyle =
   | 'line'
@@ -64,12 +58,7 @@ export type PineLineStyle = 'solid' | 'dashed' | 'dotted';
 
 /** line.style_* (lines, boxes, polylines). */
 export type PineDrawingLineStyle =
-  | 'solid'
-  | 'dotted'
-  | 'dashed'
-  | 'arrow_left'
-  | 'arrow_right'
-  | 'arrow_both';
+  'solid' | 'dotted' | 'dashed' | 'arrow_left' | 'arrow_right' | 'arrow_both';
 
 export type PineShape =
   | 'xcross'
@@ -593,12 +582,7 @@ export interface PineRunResult {
 // ── §3 request ───────────────────────────────────────────────────────────────────────────────────
 
 export type PineChartType =
-  | 'standard'
-  | 'heikinashi'
-  | 'renko'
-  | 'linebreak'
-  | 'kagi'
-  | 'pointfigure';
+  'standard' | 'heikinashi' | 'renko' | 'linebreak' | 'kagi' | 'pointfigure';
 
 export type PineInputValue = number | boolean | string;
 

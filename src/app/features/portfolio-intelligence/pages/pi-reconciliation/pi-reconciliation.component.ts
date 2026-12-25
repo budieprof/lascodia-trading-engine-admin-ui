@@ -261,9 +261,7 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 <table class="rk-table" data-testid="pi-rec-months-table">
                   <caption class="sr-only">
                     Calendar months (UTC) · amounts in
-                    {{
-                      r.currency
-                    }}
+                    {{ r.currency }}
                   </caption>
                   <thead>
                     <tr>
@@ -331,9 +329,7 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                     <table class="rk-table" data-testid="pi-rec-differences">
                       <caption class="sr-only">
                         Unexplained differences · UTC ·
-                        {{
-                          r.currency
-                        }}
+                        {{ r.currency }}
                       </caption>
                       <thead>
                         <tr>
@@ -386,9 +382,7 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                     aria-label="Missing opportunity data table"
                   >
                     <table class="rk-table" data-testid="pi-rec-missing-list">
-                      <caption class="sr-only">
-                        Periods without opportunity data · UTC
-                      </caption>
+                      <caption class="sr-only"> Periods without opportunity data · UTC </caption>
                       <thead>
                         <tr>
                           <th scope="col">Kind</th>
@@ -442,9 +436,7 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                   <table class="rk-table" data-testid="pi-rec-trades-table">
                     <caption class="sr-only">
                       Closed trades · closed times in UTC · net in
-                      {{
-                        r.currency
-                      }}
+                      {{ r.currency }}
                     </caption>
                     <thead>
                       <tr>

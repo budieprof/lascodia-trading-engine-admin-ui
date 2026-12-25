@@ -46,14 +46,7 @@ import type { Observable } from 'rxjs';
  *  limit/stop proposals + the longer-horizon macro brief + the two agents: an algo-engineer
  *  work order and a Wire market-intelligence briefing). */
 type AnalysisMode =
-  | 'spot'
-  | 'limitBuy'
-  | 'limitSell'
-  | 'stopBuy'
-  | 'stopSell'
-  | 'macro'
-  | 'engineer'
-  | 'wire';
+  'spot' | 'limitBuy' | 'limitSell' | 'stopBuy' | 'stopSell' | 'macro' | 'engineer' | 'wire';
 
 /** The agent modes — they take a free-text instruction instead of a symbol/timeframe, and launch a
  *  background run on a host service rather than returning an analysis inline. */
@@ -463,20 +456,24 @@ const AGENT_MODES: ReadonlySet<AnalysisMode> = new Set<AnalysisMode>(['engineer'
                   </p>
                   <div class="ov-tiles">
                     <div class="ov-tile">
-                      <span class="ov-num">{{ totalItems() | number }}</span
-                      ><span class="ov-lbl">conversations</span>
+                      <span class="ov-num">{{ totalItems() | number }}</span><span class="ov-lbl"
+                        >conversations</span
+                      >
                     </div>
                     <div class="ov-tile">
-                      <span class="ov-num">{{ ov.followUps | number }}</span
-                      ><span class="ov-lbl">follow-up turns</span>
+                      <span class="ov-num">{{ ov.followUps | number }}</span><span class="ov-lbl"
+                        >follow-up turns</span
+                      >
                     </div>
                     <div class="ov-tile">
-                      <span class="ov-num">{{ ov.activeMonitors }}</span
-                      ><span class="ov-lbl">live monitors on {{ ov.withMonitors }} thread(s)</span>
+                      <span class="ov-num">{{ ov.activeMonitors }}</span><span class="ov-lbl"
+                        >live monitors on {{ ov.withMonitors }} thread(s)</span
+                      >
                     </div>
                     <div class="ov-tile">
-                      <span class="ov-num">{{ ov.symbols }}</span
-                      ><span class="ov-lbl">symbols</span>
+                      <span class="ov-num">{{ ov.symbols }}</span><span class="ov-lbl"
+                        >symbols</span
+                      >
                     </div>
                   </div>
                   <div class="ov-kinds" aria-label="Conversations by kind">

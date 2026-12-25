@@ -335,9 +335,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                 aria-label="Dataset rules table"
               >
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    Dataset rules, most specific first
-                  </caption>
+                  <caption class="sr-only"> Dataset rules, most specific first </caption>
                   <thead>
                     <tr>
                       <th scope="col" class="num" title="1 = the most specific rule">Order</th>
@@ -572,9 +570,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
               aria-label="Studies of the organisation table"
             >
               <table class="rk-table">
-                <caption class="sr-only">
-                  Studies of the organisation
-                </caption>
+                <caption class="sr-only"> Studies of the organisation </caption>
                 <thead>
                   <tr>
                     <th scope="col">Study</th>

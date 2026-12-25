@@ -45,7 +45,11 @@ const MISSING_MEANING: Record<string, string> = {
 };
 
 /** The availability segments, in reading order, each with its own tone (observed first; the four kinds of missing). */
-const SEGMENTS: { key: 'observed' | 'feedUnavailable' | 'strategyDisabled' | 'notYetExisting' | 'beforeCapture'; label: string; tone: string }[] = [
+const SEGMENTS: {
+  key: 'observed' | 'feedUnavailable' | 'strategyDisabled' | 'notYetExisting' | 'beforeCapture';
+  label: string;
+  tone: string;
+}[] = [
   { key: 'observed', label: 'Observed', tone: 'var(--rk-tone-ok)' },
   { key: 'feedUnavailable', label: 'Feed unavailable', tone: 'var(--rk-tone-bad)' },
   { key: 'strategyDisabled', label: 'Strategy disabled', tone: 'var(--rk-tone-warn)' },
@@ -140,7 +144,11 @@ export const STAT_PICK_COUNT = 50;
         [kpis]="kpis()"
         kpiLabel="The statistic"
         [asOf]="s.computedAtUtc"
-        [source]="'engine statistic #' + s.id + (s.computationId ? ' · computation #' + s.computationId : '')"
+        [source]="
+          'engine statistic #' +
+          s.id +
+          (s.computationId ? ' · computation #' + s.computationId : '')
+        "
         lede="A number with its provenance: what it counts, over which periods and on which clock — so it is only ever compared with a statistic made the same way."
         testId="pi-stat-page"
         titleTestId="pi-stat-name"
@@ -212,7 +220,9 @@ export const STAT_PICK_COUNT = 50;
                 </table>
               </div>
             } @else {
-              <p class="muted small">The engine stored no period availability for this statistic.</p>
+              <p class="muted small"
+                >The engine stored no period availability for this statistic.</p
+              >
             }
           </rk-section>
 
@@ -224,7 +234,11 @@ export const STAT_PICK_COUNT = 50;
             <form class="cmp-row pi-toolbar" (submit)="$event.preventDefault(); compare()">
               @if (recent().length) {
                 <label>
-                  {{ s.comparisonId ? 'A statistic of comparison #' + s.comparisonId : 'A statistic of account #' + s.tradingAccountId }}
+                  {{
+                    s.comparisonId
+                      ? 'A statistic of comparison #' + s.comparisonId
+                      : 'A statistic of account #' + s.tradingAccountId
+                  }}
                   <select
                     class="input"
                     name="recent"
@@ -234,7 +248,9 @@ export const STAT_PICK_COUNT = 50;
                   >
                     <option value="">Choose…</option>
                     @for (r of recent(); track r.id) {
-                      <option [value]="'' + r.id">#{{ r.id }} {{ r.name }} · computed {{ utc(r.computedAtUtc) }}</option>
+                      <option [value]="'' + r.id"
+                        >#{{ r.id }} {{ r.name }} · computed {{ utc(r.computedAtUtc) }}</option
+                      >
                     }
                   </select>
                 </label>
@@ -341,9 +357,17 @@ export class PiStatisticPageComponent implements OnInit {
     const s = this.stat();
     const t: RkCrumb[] = [{ label: 'Portfolio Intelligence', route: '/portfolio-intelligence' }];
     if (s?.tradingAccountId)
-      t.push({ kind: 'Account', label: `#${s.tradingAccountId}`, route: piAccountRoute(s.tradingAccountId) ?? undefined });
+      t.push({
+        kind: 'Account',
+        label: `#${s.tradingAccountId}`,
+        route: piAccountRoute(s.tradingAccountId) ?? undefined,
+      });
     if (s?.comparisonId)
-      t.push({ kind: 'Comparison', label: `#${s.comparisonId}`, route: piRoute.comparison(s.comparisonId) ?? undefined });
+      t.push({
+        kind: 'Comparison',
+        label: `#${s.comparisonId}`,
+        route: piRoute.comparison(s.comparisonId) ?? undefined,
+      });
     t.push({ kind: 'Statistic', label: `#${this.id}` });
     return t;
   });
@@ -382,7 +406,9 @@ export class PiStatisticPageComponent implements OnInit {
       {
         label: 'Window',
         value: s.windowFromUtc ? utcStamp(s.windowFromUtc, false) : null,
-        caption: s.windowFromUtc ? `→ ${utcStamp(s.windowToUtc, false)} (UTC)` : 'no window declared',
+        caption: s.windowFromUtc
+          ? `→ ${utcStamp(s.windowToUtc, false)} (UTC)`
+          : 'no window declared',
       },
     ];
   });

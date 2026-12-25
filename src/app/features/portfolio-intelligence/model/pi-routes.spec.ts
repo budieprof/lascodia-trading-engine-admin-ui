@@ -5,7 +5,12 @@ import { piAccountRoute, piRoute, riRoute, strategyIdOfKey, tradingRoute } from 
 describe('pi-routes — one link per related record', () => {
   it('PI records and account views are absolute routes', () => {
     expect(piAccountRoute(7)).toEqual(['/portfolio-intelligence', 'accounts', 7, 'timeline']);
-    expect(piAccountRoute(7, 'allocation')).toEqual(['/portfolio-intelligence', 'accounts', 7, 'allocation']);
+    expect(piAccountRoute(7, 'allocation')).toEqual([
+      '/portfolio-intelligence',
+      'accounts',
+      7,
+      'allocation',
+    ]);
     expect(piRoute.comparison(91)).toEqual(['/portfolio-intelligence', 'comparisons', 91]);
     expect(piRoute.benchmarkRun(31)).toEqual(['/portfolio-intelligence', 'benchmark', 'runs', 31]);
     expect(piRoute.statistic(301)).toEqual(['/portfolio-intelligence', 'statistics', 301]);
@@ -18,7 +23,11 @@ describe('pi-routes — one link per related record', () => {
     expect(tradingRoute.position(8)).toEqual(['/positions', 8]);
     expect(tradingRoute.portfolioBacktest(3)).toEqual(['/portfolio-backtests', 3]);
     expect(tradingRoute.riskProfile(2)).toEqual(['/risk-profiles']);
-    expect(riRoute.investigation(21)).toEqual(['/research-studio/intelligence', 'investigations', 21]);
+    expect(riRoute.investigation(21)).toEqual([
+      '/research-studio/intelligence',
+      'investigations',
+      21,
+    ]);
   });
 
   it('a missing or non-positive id is no link (shown as text, never a broken link)', () => {

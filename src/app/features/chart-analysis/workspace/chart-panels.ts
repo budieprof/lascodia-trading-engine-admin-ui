@@ -23,7 +23,11 @@ export interface PanelScript {
 }
 
 /** A chart's studies with `def` added at its defaults. */
-export function withStudy(studies: readonly ActiveIndicator[], def: IndicatorDef, uid: string): ActiveIndicator[] {
+export function withStudy(
+  studies: readonly ActiveIndicator[],
+  def: IndicatorDef,
+  uid: string,
+): ActiveIndicator[] {
   return [...studies, { uid, defId: def.id, params: defaultParams(def), visible: true }];
 }
 

@@ -72,7 +72,12 @@ export const MAX_METRIC_ABS_VALUE = 9_999_999_999;
 export const DEFAULT_METRIC_WINDOW_MINUTES = 60;
 
 export function isMetricKind(kind: ChartAlertKind | null | undefined): kind is MetricAlertKind {
-  return kind === 'Funding' || kind === 'OpenInterestChange' || kind === 'Basis' || kind === 'Liquidations';
+  return (
+    kind === 'Funding' ||
+    kind === 'OpenInterestChange' ||
+    kind === 'Basis' ||
+    kind === 'Liquidations'
+  );
 }
 
 export function metricInfo(kind: MetricAlertKind): MetricKindInfo {
@@ -115,9 +120,15 @@ export function availableMetrics(
   samples: readonly DerivativesSample[],
   cmeBasis: { sourceId: string; label: string; percent: number | null } | null = null,
 ): MetricAvailability[] {
-  const sorted = [...samples].sort((a, b) => (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0));
+  const sorted = [...samples].sort((a, b) =>
+    a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0,
+  );
   const out: MetricAvailability[] = [];
-  const add = (kind: MetricAlertKind, pick: (s: DerivativesSample) => boolean, value: (s: DerivativesSample) => number | null) => {
+  const add = (
+    kind: MetricAlertKind,
+    pick: (s: DerivativesSample) => boolean,
+    value: (s: DerivativesSample) => number | null,
+  ) => {
     const with_ = sorted.filter(pick);
     if (!with_.length) return;
     out.push({
@@ -127,8 +138,16 @@ export function availableMetrics(
       currentSource: with_[0].sourceId,
     });
   };
-  add('Funding', (s) => s.funding !== null, (s) => (s.funding !== null ? round8(s.funding * 100) : null));
-  add('OpenInterestChange', (s) => s.openInterest !== null && s.oiMinutes > 0, () => null);
+  add(
+    'Funding',
+    (s) => s.funding !== null,
+    (s) => (s.funding !== null ? round8(s.funding * 100) : null),
+  );
+  add(
+    'OpenInterestChange',
+    (s) => s.openInterest !== null && s.oiMinutes > 0,
+    () => null,
+  );
   if (cmeBasis)
     out.push({
       kind: 'Basis',
@@ -142,7 +161,11 @@ export function availableMetrics(
       (s) => s.mark !== null && s.index !== null && s.index > 0,
       (s) => round8(((s.mark! - s.index!) / s.index!) * 100),
     );
-  add('Liquidations', (s) => s.minutes > 0, () => null);
+  add(
+    'Liquidations',
+    (s) => s.minutes > 0,
+    () => null,
+  );
   return out;
 }
 
@@ -164,9 +187,11 @@ export interface MetricDraft {
 /** What the engine would refuse, in its words, or null. */
 export function metricProblem(d: MetricDraft, frequency: ChartAlertFrequency): string | null {
   const info = metricInfo(d.kind);
-  if (d.value === null || !Number.isFinite(d.value)) return `Enter the ${info.label.toLowerCase()} value.`;
+  if (d.value === null || !Number.isFinite(d.value))
+    return `Enter the ${info.label.toLowerCase()} value.`;
   if (Math.abs(d.value) > MAX_METRIC_ABS_VALUE) return 'The value is out of range.';
-  if (d.kind === 'Liquidations' && d.value < 0) return 'A liquidations value is a notional and cannot be negative.';
+  if (d.kind === 'Liquidations' && d.value < 0)
+    return 'A liquidations value is a notional and cannot be negative.';
   if (info.needsWindow) {
     const w = d.windowMinutes;
     if (w === null || !Number.isInteger(w) || w < 1 || w > MAX_METRIC_WINDOW_MINUTES)
@@ -204,7 +229,10 @@ export function formatMetric(kind: MetricAlertKind, value: number | null | undef
 }
 
 /** "Funding rate crosses above 0.0100 % per interval" / "Liquidations is above 1,000,000 notional over 60 min". */
-export function describeMetric(kind: MetricAlertKind, m: Pick<ChartAlertMetricInput, 'comparator' | 'value' | 'windowMinutes' | 'sourceId'>): string {
+export function describeMetric(
+  kind: MetricAlertKind,
+  m: Pick<ChartAlertMetricInput, 'comparator' | 'value' | 'windowMinutes' | 'sourceId'>,
+): string {
   const info = metricInfo(kind);
   const verb = COMPARATORS.find((c) => c.id === m.comparator)?.label.toLowerCase() ?? m.comparator;
   const window = info.needsWindow && m.windowMinutes ? ` over ${m.windowMinutes} min` : '';

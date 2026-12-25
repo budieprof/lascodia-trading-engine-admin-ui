@@ -401,8 +401,7 @@ const EMPTY_FIRM: RegulatoryFirm = {
               <ul class="problems">
                 @for (p of r.problems; track p.field) {
                   <li>
-                    <span class="mono">{{ p.field }}</span
-                    >: {{ p.problem }}
+                    <span class="mono">{{ p.field }}</span>: {{ p.problem }}
                   </li>
                 }
               </ul>

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
 import {
@@ -49,8 +56,8 @@ const TABS = [
       @if (switchedOff(); as off) {
         <p rkNotice class="notice notice--warn" role="status" data-testid="sd-switched-off">
           <span
-            ><strong>Switched off by an operator</strong> — {{ off }}: no new admission records, reviews or
-            rehabilitations are written. What was recorded stays readable.</span
+            ><strong>Switched off by an operator</strong> — {{ off }}: no new admission records,
+            reviews or rehabilitations are written. What was recorded stays readable.</span
           >
         </p>
       }
@@ -63,7 +70,12 @@ export class SdShellComponent implements OnInit {
   private readonly api = inject(DossierApiService);
   /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
   readonly navTabs = computed<RkTab[]>(() =>
-    this.tabs.map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'sd-tab-' + t.id })),
+    this.tabs.map((t) => ({
+      path: t.path,
+      label: t.label,
+      exact: !!t.exact,
+      testId: 'sd-tab-' + t.id,
+    })),
   );
   readonly activity = inject(DossierActivityService);
   readonly tabs = TABS;
@@ -74,7 +86,11 @@ export class SdShellComponent implements OnInit {
     return m === 'live'
       ? { tone: 'ok', label: 'Live updates' }
       : m === 'polling'
-        ? { tone: 'info', label: 'Refreshing every 10 s', hint: 'Live updates are reconnecting; the pages poll meanwhile.' }
+        ? {
+            tone: 'info',
+            label: 'Refreshing every 10 s',
+            hint: 'Live updates are reconnecting; the pages poll meanwhile.',
+          }
         : { tone: 'warn', label: 'Offline — retrying' };
   });
 

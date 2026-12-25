@@ -136,9 +136,10 @@ function extractedText(p: ImportExtraction): string {
         <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="load()" />
       </ng-container>
       <p rkLede class="lede">
-        Records from TRIALS.md, CHARTER programmes and findings files. A record is accepted on its own
-        when the source anchor, two independent extractions and the verifier agree; disagreements
-        stay Ambiguous and out of evidence. An override is optional — the queue never waits for it.
+        Records from TRIALS.md, CHARTER programmes and findings files. A record is accepted on its
+        own when the source anchor, two independent extractions and the verifier agree;
+        disagreements stay Ambiguous and out of evidence. An override is optional — the queue never
+        waits for it.
         @if (!canReview()) {
           Overriding needs <code>intel.review</code>.
         }
@@ -298,10 +299,11 @@ function extractedText(p: ImportExtraction): string {
                               role="region"
                               [attr.aria-label]="'Failed checks of candidate ' + c.id + ' table'"
                             >
-                              <table class="rk-table" [attr.data-testid]="'ri-imports-checks-' + c.id">
-                                <caption class="sr-only">
-                                  Failed checks
-                                </caption>
+                              <table
+                                class="rk-table"
+                                [attr.data-testid]="'ri-imports-checks-' + c.id"
+                              >
+                                <caption class="sr-only"> Failed checks </caption>
                                 <thead>
                                   <tr>
                                     <th scope="col">Check</th>
@@ -313,7 +315,9 @@ function extractedText(p: ImportExtraction): string {
                                   @for (r of rows; track $index) {
                                     <tr>
                                       <th scope="row">{{ r.kind }}</th>
-                                      <td><code>{{ r.field }}</code></td>
+                                      <td
+                                        ><code>{{ r.field }}</code></td
+                                      >
                                       <td>{{ r.detail }}</td>
                                     </tr>
                                   }
@@ -370,184 +374,184 @@ function extractedText(p: ImportExtraction): string {
                         Optional override (accept, edit, reject) needs <code>intel.review</code>.
                       </p>
                     }
-              @if (editing()?.id === c.id && draft(); as d) {
-                <form
-                  class="panel edit"
-                  (submit)="$event.preventDefault()"
-                  [attr.data-testid]="'ri-imports-form-' + c.id"
-                  aria-label="Corrected record"
-                >
-                  <h4>Corrected record</h4>
-                  <div class="grid2">
-                    <label class="col"
-                      >Title
-                      <input
-                        class="input"
-                        name="title"
-                        [ngModel]="d.title"
-                        (ngModelChange)="patch({ title: $event })"
-                        data-testid="ri-imports-f-title"
-                    /></label>
-                    <label class="col"
-                      >Hypothesis
-                      <input
-                        class="input"
-                        name="hypothesis"
-                        [ngModel]="d.hypothesis ?? ''"
-                        (ngModelChange)="patch({ hypothesis: $event })"
-                    /></label>
-                    <label class="col"
-                      >Outcome
-                      <input
-                        class="input"
-                        name="outcome"
-                        [ngModel]="d.outcome"
-                        (ngModelChange)="patch({ outcome: $event })"
-                        data-testid="ri-imports-f-outcome"
-                    /></label>
-                    <label class="col"
-                      >Outcome quote
-                      <input
-                        class="input"
-                        name="outcomeQuote"
-                        [ngModel]="d.outcomeQuote"
-                        (ngModelChange)="patch({ outcomeQuote: $event })"
-                    /></label>
-                  </div>
-                  <label class="col">
-                    Statement (required, ≤ {{ statementMax }})
-                    <textarea
-                      rows="3"
-                      name="statement"
-                      [attr.maxlength]="statementMax"
-                      [ngModel]="d.statement"
-                      (ngModelChange)="patch({ statement: $event })"
-                      data-testid="ri-imports-f-statement"
-                    ></textarea>
-                  </label>
-                  <label class="col">
-                    Statement quote
-                    <textarea
-                      rows="2"
-                      name="statementQuote"
-                      [ngModel]="d.statementQuote"
-                      (ngModelChange)="patch({ statementQuote: $event })"
-                    ></textarea>
-                  </label>
-                  <label class="row small">
-                    <input
-                      type="checkbox"
-                      name="rule"
-                      [ngModel]="d.ruleDeclaredBeforeResults"
-                      (ngModelChange)="patch({ ruleDeclaredBeforeResults: $event })"
-                    />
-                    The decision rule was declared before results
-                  </label>
-                  <fieldset class="nums">
-                    <legend>Numbers ({{ d.numbers.length }} / {{ numbersMax }})</legend>
-                    @for (n of d.numbers; track $index; let i = $index) {
-                      <div class="row" [attr.data-testid]="'ri-imports-f-number-' + i">
-                        <label class="col"
-                          >Label
+                    @if (editing()?.id === c.id && draft(); as d) {
+                      <form
+                        class="panel edit"
+                        (submit)="$event.preventDefault()"
+                        [attr.data-testid]="'ri-imports-form-' + c.id"
+                        aria-label="Corrected record"
+                      >
+                        <h4>Corrected record</h4>
+                        <div class="grid2">
+                          <label class="col"
+                            >Title
+                            <input
+                              class="input"
+                              name="title"
+                              [ngModel]="d.title"
+                              (ngModelChange)="patch({ title: $event })"
+                              data-testid="ri-imports-f-title"
+                          /></label>
+                          <label class="col"
+                            >Hypothesis
+                            <input
+                              class="input"
+                              name="hypothesis"
+                              [ngModel]="d.hypothesis ?? ''"
+                              (ngModelChange)="patch({ hypothesis: $event })"
+                          /></label>
+                          <label class="col"
+                            >Outcome
+                            <input
+                              class="input"
+                              name="outcome"
+                              [ngModel]="d.outcome"
+                              (ngModelChange)="patch({ outcome: $event })"
+                              data-testid="ri-imports-f-outcome"
+                          /></label>
+                          <label class="col"
+                            >Outcome quote
+                            <input
+                              class="input"
+                              name="outcomeQuote"
+                              [ngModel]="d.outcomeQuote"
+                              (ngModelChange)="patch({ outcomeQuote: $event })"
+                          /></label>
+                        </div>
+                        <label class="col">
+                          Statement (required, ≤ {{ statementMax }})
+                          <textarea
+                            rows="3"
+                            name="statement"
+                            [attr.maxlength]="statementMax"
+                            [ngModel]="d.statement"
+                            (ngModelChange)="patch({ statement: $event })"
+                            data-testid="ri-imports-f-statement"
+                          ></textarea>
+                        </label>
+                        <label class="col">
+                          Statement quote
+                          <textarea
+                            rows="2"
+                            name="statementQuote"
+                            [ngModel]="d.statementQuote"
+                            (ngModelChange)="patch({ statementQuote: $event })"
+                          ></textarea>
+                        </label>
+                        <label class="row small">
+                          <input
+                            type="checkbox"
+                            name="rule"
+                            [ngModel]="d.ruleDeclaredBeforeResults"
+                            (ngModelChange)="patch({ ruleDeclaredBeforeResults: $event })"
+                          />
+                          The decision rule was declared before results
+                        </label>
+                        <fieldset class="nums">
+                          <legend>Numbers ({{ d.numbers.length }} / {{ numbersMax }})</legend>
+                          @for (n of d.numbers; track $index; let i = $index) {
+                            <div class="row" [attr.data-testid]="'ri-imports-f-number-' + i">
+                              <label class="col"
+                                >Label
+                                <input
+                                  class="input"
+                                  [name]="'nl' + i"
+                                  [ngModel]="n.label"
+                                  (ngModelChange)="patchNumber(i, { label: $event })"
+                              /></label>
+                              <label class="col"
+                                >Value
+                                <input
+                                  class="input"
+                                  type="number"
+                                  step="any"
+                                  [name]="'nv' + i"
+                                  [ngModel]="n.value"
+                                  (ngModelChange)="
+                                    patchNumber(i, {
+                                      value: $event === null || $event === '' ? NaN : +$event,
+                                    })
+                                  "
+                              /></label>
+                              <label class="col"
+                                >Unit
+                                <input
+                                  class="input"
+                                  [name]="'nu' + i"
+                                  [ngModel]="n.unit ?? ''"
+                                  (ngModelChange)="patchNumber(i, { unit: $event })"
+                              /></label>
+                              <label class="col"
+                                >Population
+                                <input
+                                  class="input"
+                                  [name]="'np' + i"
+                                  [ngModel]="n.population ?? ''"
+                                  (ngModelChange)="patchNumber(i, { population: $event })"
+                              /></label>
+                              <label class="col"
+                                >Quote
+                                <input
+                                  class="input"
+                                  [name]="'nq' + i"
+                                  [ngModel]="n.quote"
+                                  (ngModelChange)="patchNumber(i, { quote: $event })"
+                              /></label>
+                              <button
+                                type="button"
+                                class="btn btn-sm"
+                                [attr.aria-label]="'Remove number ' + (i + 1)"
+                                (click)="removeNumber(i)"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          }
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            [disabled]="d.numbers.length >= numbersMax"
+                            data-testid="ri-imports-f-add-number"
+                            (click)="addNumber()"
+                          >
+                            Add a number
+                          </button>
+                        </fieldset>
+                        <label class="col">
+                          References (comma-separated)
                           <input
                             class="input"
-                            [name]="'nl' + i"
-                            [ngModel]="n.label"
-                            (ngModelChange)="patchNumber(i, { label: $event })"
-                        /></label>
-                        <label class="col"
-                          >Value
-                          <input
-                            class="input"
-                            type="number"
-                            step="any"
-                            [name]="'nv' + i"
-                            [ngModel]="n.value"
-                            (ngModelChange)="
-                              patchNumber(i, {
-                                value: $event === null || $event === '' ? NaN : +$event,
-                              })
-                            "
-                        /></label>
-                        <label class="col"
-                          >Unit
-                          <input
-                            class="input"
-                            [name]="'nu' + i"
-                            [ngModel]="n.unit ?? ''"
-                            (ngModelChange)="patchNumber(i, { unit: $event })"
-                        /></label>
-                        <label class="col"
-                          >Population
-                          <input
-                            class="input"
-                            [name]="'np' + i"
-                            [ngModel]="n.population ?? ''"
-                            (ngModelChange)="patchNumber(i, { population: $event })"
-                        /></label>
-                        <label class="col"
-                          >Quote
-                          <input
-                            class="input"
-                            [name]="'nq' + i"
-                            [ngModel]="n.quote"
-                            (ngModelChange)="patchNumber(i, { quote: $event })"
-                        /></label>
-                        <button
-                          type="button"
-                          class="btn btn-sm"
-                          [attr.aria-label]="'Remove number ' + (i + 1)"
-                          (click)="removeNumber(i)"
-                        >
-                          Remove
-                        </button>
-                      </div>
+                            name="references"
+                            [ngModel]="d.references.join(', ')"
+                            (ngModelChange)="patch({ references: splitRefs($event) })"
+                          />
+                        </label>
+                        <label class="col">
+                          Limits
+                          <textarea
+                            rows="2"
+                            name="limits"
+                            [ngModel]="d.limits ?? ''"
+                            (ngModelChange)="patch({ limits: $event })"
+                          ></textarea>
+                        </label>
+                        @for (p of draftProblems(); track p) {
+                          <p class="small tone-bad">{{ p }}</p>
+                        }
+                        <div class="row">
+                          <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
+                          <button
+                            type="button"
+                            class="btn btn-primary"
+                            [disabled]="draftProblems().length > 0"
+                            data-testid="ri-imports-f-save"
+                            (click)="ask(c, 'edit')"
+                          >
+                            Save the correction…
+                          </button>
+                        </div>
+                      </form>
                     }
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      [disabled]="d.numbers.length >= numbersMax"
-                      data-testid="ri-imports-f-add-number"
-                      (click)="addNumber()"
-                    >
-                      Add a number
-                    </button>
-                  </fieldset>
-                  <label class="col">
-                    References (comma-separated)
-                    <input
-                      class="input"
-                      name="references"
-                      [ngModel]="d.references.join(', ')"
-                      (ngModelChange)="patch({ references: splitRefs($event) })"
-                    />
-                  </label>
-                  <label class="col">
-                    Limits
-                    <textarea
-                      rows="2"
-                      name="limits"
-                      [ngModel]="d.limits ?? ''"
-                      (ngModelChange)="patch({ limits: $event })"
-                    ></textarea>
-                  </label>
-                  @for (p of draftProblems(); track p) {
-                    <p class="small tone-bad">{{ p }}</p>
-                  }
-                  <div class="row">
-                    <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
-                    <button
-                      type="button"
-                      class="btn btn-primary"
-                      [disabled]="draftProblems().length > 0"
-                      data-testid="ri-imports-f-save"
-                      (click)="ask(c, 'edit')"
-                    >
-                      Save the correction…
-                    </button>
-                  </div>
-                </form>
-              }
                   </div>
                 }
               </li>
@@ -749,7 +753,9 @@ export class RiImportsPageComponent implements OnInit {
   rowsOf(rows: ResearchImportCandidate[]): ResearchImportCandidate[] {
     const shown = this.visible(rows);
     const extra = this.pinned().data;
-    return extra && !shown.some((c) => c.id === extra.id) ? [...this.visible([extra]), ...shown] : shown;
+    return extra && !shown.some((c) => c.id === extra.id)
+      ? [...this.visible([extra]), ...shown]
+      : shown;
   }
   readonly canReview = computed(() => this.auth.hasPermission(Permission.IntelReview));
   readonly isAdmin = computed(() => this.auth.hasPermission(Permission.IntelAdmin));
@@ -766,7 +772,12 @@ export class RiImportsPageComponent implements OnInit {
     const of = t ? 'matching the filter, all pages' : 'not counted by the engine';
     return [
       { label: 'Proposed', value: n('Proposed'), caption: of },
-      { label: 'Ambiguous', value: n('Ambiguous'), caption: `out of evidence, ${of}`, tone: n('Ambiguous') ? 'warn' : undefined },
+      {
+        label: 'Ambiguous',
+        value: n('Ambiguous'),
+        caption: `out of evidence, ${of}`,
+        tone: n('Ambiguous') ? 'warn' : undefined,
+      },
       { label: 'Accepted', value: n('Accepted'), caption: of },
       { label: 'Edited', value: n('Edited'), caption: `accepted with edits, ${of}` },
       { label: 'Rejected', value: n('Rejected'), caption: of },
@@ -884,9 +895,13 @@ export class RiImportsPageComponent implements OnInit {
       {
         label: 'Reviewed',
         value: c.reviewedBy,
-        aside: [c.reviewedAtUtc ? utcStamp(c.reviewedAtUtc) : '', c.reviewNote ? `“${c.reviewNote}”` : '']
-          .filter(Boolean)
-          .join(' · ') || undefined,
+        aside:
+          [
+            c.reviewedAtUtc ? utcStamp(c.reviewedAtUtc) : '',
+            c.reviewNote ? `“${c.reviewNote}”` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined,
         empty: 'not reviewed by a person',
       },
       { label: 'Created', value: utcStamp(c.createdAtUtc) },
@@ -930,7 +945,13 @@ export class RiImportsPageComponent implements OnInit {
   private readPinned(): void {
     const id = this.candidateId();
     const page = this.state().data?.data ?? [];
-    if (!id || page.some((c) => c.id === id) || this.pinned().data?.id === id || this.pinned().status === 'loading') return;
+    if (
+      !id ||
+      page.some((c) => c.id === id) ||
+      this.pinned().data?.id === id ||
+      this.pinned().status === 'loading'
+    )
+      return;
     this.pinned.set(LOADING);
     this.api.importCandidate(id).subscribe({
       next: (r) => {
@@ -946,7 +967,8 @@ export class RiImportsPageComponent implements OnInit {
     const id = this.candidateId();
     if (!id) return;
     setTimeout(() => {
-      const el = typeof document !== 'undefined' ? document.getElementById(`ri-import-${id}`) : null;
+      const el =
+        typeof document !== 'undefined' ? document.getElementById(`ri-import-${id}`) : null;
       el?.scrollIntoView?.({ block: 'start' });
     });
   }

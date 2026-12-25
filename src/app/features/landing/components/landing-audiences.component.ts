@@ -113,8 +113,7 @@ import { LandingIconComponent } from './landing-icon.component';
                       </header>
                       @for (r of statement; track r.label) {
                         <div class="au__row au__row--flat">
-                          <span>{{ r.label }}</span
-                          ><b>{{ r.value }}</b>
+                          <span>{{ r.label }}</span><b>{{ r.value }}</b>
                         </div>
                       }
                       <div class="au__sig">

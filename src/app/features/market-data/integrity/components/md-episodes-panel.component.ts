@@ -106,9 +106,7 @@ const PAGE_SIZE = 25;
       } @else {
         <div class="table-wrap">
           <table class="grid" data-testid="mdi-episode-rows">
-            <caption class="sr-only">
-              Fallback episodes
-            </caption>
+            <caption class="sr-only"> Fallback episodes </caption>
             <thead>
               <tr>
                 <th scope="col">Symbol</th>

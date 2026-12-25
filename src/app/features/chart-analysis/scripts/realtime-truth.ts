@@ -24,14 +24,21 @@ import type {
 export const UNCONFIRMED_ALPHA = 0.45;
 
 /** The tooltip a provisional drawing gets (after its own, if any). */
-export const PROVISIONAL_NOTE = 'Provisional — drawn on the bar still forming: it can change or disappear before the bar closes.';
+export const PROVISIONAL_NOTE =
+  'Provisional — drawn on the bar still forming: it can change or disappear before the bar closes.';
 
 /** A Pine `#RRGGBBAA` color with its alpha multiplied by `factor`; na stays na, an unreadable color is kept as is. */
-export function fadePineColor(color: string | null | undefined, factor = UNCONFIRMED_ALPHA): string | null | undefined {
+export function fadePineColor(
+  color: string | null | undefined,
+  factor = UNCONFIRMED_ALPHA,
+): string | null | undefined {
   if (!color) return color;
   const c = parsePineColor(color);
   if (!c) return color;
-  const hex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  const hex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, '0');
   return `#${hex(c.r)}${hex(c.g)}${hex(c.b)}${hex(c.a * factor * 255)}`.toUpperCase();
 }
 
@@ -40,7 +47,10 @@ export function fadePineColor(color: string | null | undefined, factor = UNCONFI
  * the bar_index of the forming bar (the run's last); null returns `outputs` unchanged. Pure: per-bar arrays and drawings
  * that change are copied, the rest is shared.
  */
-export function markUnconfirmed(outputs: PineScriptOutputs, formingIndex: number | null): PineScriptOutputs {
+export function markUnconfirmed(
+  outputs: PineScriptOutputs,
+  formingIndex: number | null,
+): PineScriptOutputs {
   if (formingIndex === null) return outputs;
   const slot = formingIndex - outputs.bars.firstIndex;
   if (slot < 0 || slot >= outputs.bars.times.length) return outputs;
@@ -56,20 +66,30 @@ export function markUnconfirmed(outputs: PineScriptOutputs, formingIndex: number
     if (slot < track.length) track[slot] = (fadePineColor(track[slot]) as string | null) ?? null;
     return { color: null, colors: track };
   };
-  const fadeOnly = (colors: readonly (string | null)[] | null | undefined): (string | null)[] | null => {
+  const fadeOnly = (
+    colors: readonly (string | null)[] | null | undefined,
+  ): (string | null)[] | null => {
     if (!colors) return null;
     const out = [...colors];
     if (slot < out.length) out[slot] = (fadePineColor(out[slot]) as string | null) ?? null;
     return out;
   };
 
-  const provisional = (xs: readonly (PineOutputX | null | undefined)[], createdBar: number): boolean =>
-    createdBar >= formingIndex || xs.some((x) => (x?.barIndex ?? -1) >= formingIndex);
-  const note = (tooltip: string | null | undefined) => (tooltip ? `${tooltip}\n${PROVISIONAL_NOTE}` : PROVISIONAL_NOTE);
+  const provisional = (
+    xs: readonly (PineOutputX | null | undefined)[],
+    createdBar: number,
+  ): boolean => createdBar >= formingIndex || xs.some((x) => (x?.barIndex ?? -1) >= formingIndex);
+  const note = (tooltip: string | null | undefined) =>
+    tooltip ? `${tooltip}\n${PROVISIONAL_NOTE}` : PROVISIONAL_NOTE;
 
   const labels = outputs.labels.map((l): PineLabelOutput =>
     provisional([l.x], l.createdBar)
-      ? { ...l, color: fadePineColor(l.color), textColor: fadePineColor(l.textColor), tooltip: note(l.tooltip) }
+      ? {
+          ...l,
+          color: fadePineColor(l.color),
+          textColor: fadePineColor(l.textColor),
+          tooltip: note(l.tooltip),
+        }
       : l,
   );
   const lines = outputs.lines.map((l): PineLineOutput =>
@@ -77,7 +97,12 @@ export function markUnconfirmed(outputs: PineScriptOutputs, formingIndex: number
   );
   const boxes = outputs.boxes.map((b): PineBoxOutput =>
     provisional([b.left, b.right], b.createdBar)
-      ? { ...b, borderColor: fadePineColor(b.borderColor), bgColor: fadePineColor(b.bgColor), textColor: fadePineColor(b.textColor) }
+      ? {
+          ...b,
+          borderColor: fadePineColor(b.borderColor),
+          bgColor: fadePineColor(b.bgColor),
+          textColor: fadePineColor(b.textColor),
+        }
       : b,
   );
   const polylines = outputs.polylines.map((p): PinePolylineOutput =>
@@ -153,7 +178,10 @@ export function detectRepaint(
   // The same window start: same first bar (index and time) — a delta-merged run keeps it; a full re-run on a new bar
   // moves it.
   if (before.bars.firstIndex !== after.bars.firstIndex || bt[0] !== at[0]) return null;
-  const closedEnd = beforeForming === null ? bt.length : Math.min(bt.length, beforeForming - before.bars.firstIndex);
+  const closedEnd =
+    beforeForming === null
+      ? bt.length
+      : Math.min(bt.length, beforeForming - before.bars.firstIndex);
   const start = Math.max(0, closedEnd - maxBars);
   const afterSlotOf = new Map<number, number>();
   for (let i = 0; i < at.length; i++) afterSlotOf.set(at[i], i);

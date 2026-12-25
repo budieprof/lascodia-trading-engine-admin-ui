@@ -17,10 +17,16 @@ export function newsChange(s: CurrencySentiment | null | undefined): number | nu
 }
 
 /** The pair's news tilt in words: which currency the news favours, or neither. */
-export function tiltWords(tilt: number | null | undefined, base: string | null, quote: string | null): string {
+export function tiltWords(
+  tilt: number | null | undefined,
+  base: string | null,
+  quote: string | null,
+): string {
   if (tilt === null || tilt === undefined || !base || !quote) return 'not comparable';
   if (Math.abs(tilt) < 0.15) return `no clear side between ${base} and ${quote}`;
-  return tilt > 0 ? `the news favours ${base} over ${quote}` : `the news favours ${quote} over ${base}`;
+  return tilt > 0
+    ? `the news favours ${base} over ${quote}`
+    : `the news favours ${quote} over ${base}`;
 }
 
 /** `44% long` for a 0–100 share; '—' without one. */

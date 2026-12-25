@@ -65,7 +65,12 @@ export function recordBands(rows: readonly RegimeRecord[], dark: boolean): MiCha
       name: `#${r.id}`,
       itemStyle: color
         ? { color, borderColor: r.isStale ? '#8f5300' : color, borderWidth: r.isStale ? 2 : 0 }
-        : { color: 'transparent', borderColor: c.ink, borderWidth: 1, borderType: 'dashed' as const },
+        : {
+            color: 'transparent',
+            borderColor: c.ink,
+            borderWidth: 1,
+            borderType: 'dashed' as const,
+          },
       regime: regimeLabel(r.regime),
       stale: r.isStale,
     };
@@ -105,7 +110,10 @@ export function recordBands(rows: readonly RegimeRecord[], dark: boolean): MiCha
 }
 
 /** "Detector said" vs "Realised" lanes: each judgement a segment over its error window; errors flagged under. */
-export function predictedRealisedBands(rows: readonly RegimeDetectorError[], dark: boolean): MiChart {
+export function predictedRealisedBands(
+  rows: readonly RegimeDetectorError[],
+  dark: boolean,
+): MiChart {
   const c = rkChrome(dark);
   const lanes = ['Detector said', 'Realised'];
   const seg = (e: RegimeDetectorError, lane: number, regime: string | null) => {
@@ -158,18 +166,27 @@ export function predictedRealisedBands(rows: readonly RegimeDetectorError[], dar
 
 /** Error rate by version (first-seen order), direct labels "6 of 50"; 0 scorable is "not scorable", not 0. */
 export function errorRateBars(versions: readonly RegimeVersionSummary[], dark: boolean): MiChart {
-  const ordered = [...versions].sort((a, b) => (t(a.firstSeenUtc) || Infinity) - (t(b.firstSeenUtc) || Infinity));
+  const ordered = [...versions].sort(
+    (a, b) => (t(a.firstSeenUtc) || Infinity) - (t(b.firstSeenUtc) || Infinity),
+  );
   const options = rkStyleChart(
     {
       tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: ordered.map((v) => v.classifierVersion), axisLabel: { width: 120, overflow: 'truncate' } },
+      xAxis: {
+        type: 'category',
+        data: ordered.map((v) => v.classifierVersion),
+        axisLabel: { width: 120, overflow: 'truncate' },
+      },
       yAxis: { type: 'value', min: 0, max: 100 },
       series: [
         {
           type: 'bar',
           data: ordered.map((v) =>
             v.errorRate === null || v.scorable === 0
-              ? { value: null, label: { show: true, position: 'insideBottom', formatter: 'not scorable' } }
+              ? {
+                  value: null,
+                  label: { show: true, position: 'insideBottom', formatter: 'not scorable' },
+                }
               : {
                   value: Math.round(v.errorRate * 1000) / 10,
                   label: { show: true, position: 'top', formatter: `${v.errors} of ${v.scorable}` },
@@ -214,7 +231,11 @@ export function pairedBars(
           type: 'bar',
           data: values.map((v, i) => ({
             value: v,
-            label: { show: true, position: 'top', formatter: v === null ? 'not sent' : `${num(v, 2)} ${unit} · ${captions[i]}` },
+            label: {
+              show: true,
+              position: 'top',
+              formatter: v === null ? 'not sent' : `${num(v, 2)} ${unit} · ${captions[i]}`,
+            },
           })),
           ...(threshold
             ? {
@@ -236,7 +257,11 @@ export function pairedBars(
     empty: values.every((v) => v === null),
     table: {
       columns: ['Window', `Value (${unit})`, 'Rests on'],
-      rows: labels.map((l, i) => [l, values[i] === null ? NOT_SENT : num(values[i], 2), captions[i]]),
+      rows: labels.map((l, i) => [
+        l,
+        values[i] === null ? NOT_SENT : num(values[i], 2),
+        captions[i],
+      ]),
     },
   };
 }
@@ -248,11 +273,19 @@ export function intervalForest(
   currency: string,
   dark: boolean,
 ): MiChart | null {
-  if (!interval || interval.low == null || interval.high == null || interval.low === interval.high) return null;
+  if (!interval || interval.low == null || interval.high == null || interval.low === interval.high)
+    return null;
   const c = rkChrome(dark);
   const rows = [
-    { y: 'Difference over episodes', lo: interval.low, hi: interval.high, est: interval.estimate ?? null },
-    ...(loo ? [{ y: 'Leave one episode out', lo: loo.min, hi: loo.max, est: null as number | null }] : []),
+    {
+      y: 'Difference over episodes',
+      lo: interval.low,
+      hi: interval.high,
+      est: interval.estimate ?? null,
+    },
+    ...(loo
+      ? [{ y: 'Leave one episode out', lo: loo.min, hi: loo.max, est: null as number | null }]
+      : []),
   ];
   const options = rkStyleChart(
     {
@@ -295,7 +328,12 @@ export function intervalForest(
     empty: false,
     table: {
       columns: ['Range', `Low (${currency})`, `Estimate (${currency})`, `High (${currency})`],
-      rows: rows.map((r) => [r.y, num(r.lo, 2), r.est === null ? NOT_SENT : num(r.est, 2), num(r.hi, 2)]),
+      rows: rows.map((r) => [
+        r.y,
+        num(r.lo, 2),
+        r.est === null ? NOT_SENT : num(r.est, 2),
+        num(r.hi, 2),
+      ]),
     },
   };
 }
@@ -355,14 +393,28 @@ export function episodeBars(
 }
 
 /** Difference at 0..3 bars of recognition delay. */
-export function delayLine(rows: readonly RegimeDelayResult[], currency: string, dark: boolean): MiChart {
+export function delayLine(
+  rows: readonly RegimeDelayResult[],
+  currency: string,
+  dark: boolean,
+): MiChart {
   const ordered = [...rows].sort((a, b) => a.delayBars - b.delayBars);
   const options = rkStyleChart(
     {
       tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: ordered.map((r) => `${r.delayBars} bar${r.delayBars === 1 ? '' : 's'}`) },
+      xAxis: {
+        type: 'category',
+        data: ordered.map((r) => `${r.delayBars} bar${r.delayBars === 1 ? '' : 's'}`),
+      },
       yAxis: { type: 'value' },
-      series: [{ type: 'line', name: 'Difference', data: ordered.map((r) => r.difference), showSymbol: true }],
+      series: [
+        {
+          type: 'line',
+          name: 'Difference',
+          data: ordered.map((r) => r.difference),
+          showSymbol: true,
+        },
+      ],
     } as unknown as EChartsOption,
     dark,
   );

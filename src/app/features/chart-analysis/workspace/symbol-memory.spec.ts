@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SYMBOL_MEMORY_LIMIT, recalled, rememberSymbol, restoredSymbolMemory } from './symbol-memory';
+import {
+  SYMBOL_MEMORY_LIMIT,
+  recalled,
+  rememberSymbol,
+  restoredSymbolMemory,
+} from './symbol-memory';
 
 const view = { barSpacing: 8, rightOffset: -40, paneHeights: [400, 120] };
 
@@ -15,7 +20,8 @@ describe('layout memory per symbol (CC-I11)', () => {
 
   it('keeps at most the limit', () => {
     let m = {};
-    for (let i = 0; i < SYMBOL_MEMORY_LIMIT + 5; i++) m = rememberSymbol(m, `S${i}`, { resolution: '60' });
+    for (let i = 0; i < SYMBOL_MEMORY_LIMIT + 5; i++)
+      m = rememberSymbol(m, `S${i}`, { resolution: '60' });
     expect(Object.keys(m)).toHaveLength(SYMBOL_MEMORY_LIMIT);
     expect(recalled(m, 'S0')).toBeNull();
   });
@@ -43,6 +49,10 @@ describe('layout memory per symbol (CC-I11)', () => {
         'RATIO(EURUSD,GBPUSD)': { resolution: '1D' },
         EURUSD: { resolution: '5' },
       }),
-    ).toEqual({ 'ES1!': { resolution: '60' }, 'RATIO(EURUSD,GBPUSD)': { resolution: '1D' }, EURUSD: { resolution: '5' } });
+    ).toEqual({
+      'ES1!': { resolution: '60' },
+      'RATIO(EURUSD,GBPUSD)': { resolution: '1D' },
+      EURUSD: { resolution: '5' },
+    });
   });
 });

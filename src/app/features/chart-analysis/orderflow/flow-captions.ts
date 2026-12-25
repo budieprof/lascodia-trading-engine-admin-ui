@@ -61,7 +61,7 @@ export function measureMeaning(m: FlowMeasure): string {
     case 'exchangeTrades':
       return 'each print as the venue reported it';
     case 'bookDepth':
-      return "resting orders the venue published in its book";
+      return 'resting orders the venue published in its book';
     case 'brokerDom':
       return "one broker's MT5 book as its EA reports it, not the market's book";
     case 'consolidatedDepth':
@@ -221,7 +221,8 @@ export function limitationsOf(m: FlowMeasure, source: FlowSourceKind): string[] 
       break;
     case 'bookDepth':
       if (source === 'cme') out.push('MBP-10: top 10 levels by price; hidden size not provable');
-      else if (source === 'crypto') out.push('aggregated L2: no order ids, a refill may be a new order');
+      else if (source === 'crypto')
+        out.push('aggregated L2: no order ids, a refill may be a new order');
       break;
     case 'exchangeTrades':
     case 'aggressorDelta':
@@ -459,11 +460,16 @@ export interface CaptionRow {
  * The rows to draw for caption lines. A blank line is never drawn as a blank: it says that the layer gave no words.
  * `title` (an order-flow pane): the first line is the pane's name and gets no badge.
  */
-export function captionRows(lines: readonly string[], opts: { title?: boolean } = {}): CaptionRow[] {
+export function captionRows(
+  lines: readonly string[],
+  opts: { title?: boolean } = {},
+): CaptionRow[] {
   return lines.map((raw, i) => {
     const text = raw.trim() ? raw : 'no caption from this layer (state unknown)';
     if (opts.title && i === 0 && raw.trim()) return { text, badge: null, tone: null };
     const kind = raw.trim() ? captionState(text) : 'unknown';
-    return kind ? { text, badge: stateBadge(kind), tone: stateTone(kind) } : { text, badge: null, tone: null };
+    return kind
+      ? { text, badge: stateBadge(kind), tone: stateTone(kind) }
+      : { text, badge: null, tone: null };
   });
 }

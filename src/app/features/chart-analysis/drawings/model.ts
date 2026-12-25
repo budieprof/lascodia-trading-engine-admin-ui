@@ -610,7 +610,10 @@ export const RAIL_LAYOUT: readonly RailGroup[] = [
           'cross-line',
         ],
       },
-      { title: 'Channels', kinds: ['parallel-channel', 'regression-channel', 'flat-channel', 'disjoint-angle'] },
+      {
+        title: 'Channels',
+        kinds: ['parallel-channel', 'regression-channel', 'flat-channel', 'disjoint-angle'],
+      },
       {
         title: 'Pitchforks',
         kinds: ['pitchfork', 'schiff-pitchfork', 'modified-schiff-pitchfork', 'inside-pitchfork'],
@@ -640,7 +643,14 @@ export const RAIL_LAYOUT: readonly RailGroup[] = [
       },
       {
         title: 'Gann',
-        kinds: ['gann-box', 'gann-square-fixed', 'gann-square', 'gann-fan', 'gann-fan-fixed', 'gann-grid'],
+        kinds: [
+          'gann-box',
+          'gann-square-fixed',
+          'gann-square',
+          'gann-fan',
+          'gann-fan-fixed',
+          'gann-grid',
+        ],
       },
     ],
   },
@@ -682,7 +692,14 @@ export const RAIL_LAYOUT: readonly RailGroup[] = [
     sections: [
       {
         title: 'Forecasting',
-        kinds: ['long-position', 'short-position', 'forecast', 'bars-pattern', 'ghost-feed', 'projection'],
+        kinds: [
+          'long-position',
+          'short-position',
+          'forecast',
+          'bars-pattern',
+          'ghost-feed',
+          'projection',
+        ],
       },
       {
         title: 'Volume-based',

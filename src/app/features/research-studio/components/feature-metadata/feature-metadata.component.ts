@@ -251,7 +251,8 @@ import type { ResearchStudyRun } from '../../research-studio.types';
           >
             @for (r of completed(); track r.id) {
               <option [ngValue]="r.id">
-                #{{ r.id }} · rev {{ r.revisionNumber }} · {{ r.completedAtUtc ?? r.queuedAtUtc | rsUtc: 'd MMM y, HH:mm' : true }}
+                #{{ r.id }} · rev {{ r.revisionNumber }} ·
+                {{ r.completedAtUtc ?? r.queuedAtUtc | rsUtc: 'd MMM y, HH:mm' : true }}
               </option>
             }
           </select>
@@ -277,11 +278,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
           [attr.aria-label]="'Ablation results of run ' + run.id + ' table'"
         >
           <table class="tbl" data-testid="rs-fm-ablation-results">
-            <caption class="sr-only">
-              Ablation results of run #{{
-                run.id
-              }}
-            </caption>
+            <caption class="sr-only"> Ablation results of run #{{ run.id }} </caption>
             <thead>
               <tr>
                 <th scope="col">Dropped</th>

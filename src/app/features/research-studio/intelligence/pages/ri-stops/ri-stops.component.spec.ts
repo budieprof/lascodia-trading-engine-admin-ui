@@ -132,9 +132,11 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
 
   /** The confirm button of the open confirmation dialog. */
   const confirmButton = () =>
-    p.el().ownerDocument.querySelector(
-      '[role="dialog"] .dialog-actions .btn-primary',
-    ) as HTMLButtonElement;
+    p
+      .el()
+      .ownerDocument.querySelector(
+        '[role="dialog"] .dialog-actions .btn-primary',
+      ) as HTMLButtonElement;
 
   async function openForm(): Promise<void> {
     (p.q('ri-stops-event-open') as HTMLButtonElement).click();
@@ -167,7 +169,9 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     typeInto(doc.querySelector('[data-testid="ri-ev-reason"]'), 'abc');
     await p.render();
     // a reason under 5 characters is named and keeps the confirm disabled
-    expect(doc.querySelector('[data-testid="ri-ev-reason-problem"]')!.textContent).toContain('at least 5');
+    expect(doc.querySelector('[data-testid="ri-ev-reason-problem"]')!.textContent).toContain(
+      'at least 5',
+    );
     expect(confirmButton().disabled).toBe(true);
     typeInto(doc.querySelector('[data-testid="ri-ev-reason"]'), 'the cost assumption was revised');
     await p.render();

@@ -178,9 +178,7 @@ import { stopNotebookConfirm } from '../../model/editor-followups';
           @if (visibleSessions().length) {
             <div class="tbl-wrap" tabindex="0" role="region" aria-label="Notebook sessions table">
               <table class="tbl">
-                <caption class="sr-only">
-                  Notebook sessions
-                </caption>
+                <caption class="sr-only"> Notebook sessions </caption>
                 <thead>
                   <tr>
                     <th scope="col">Session</th>
@@ -324,9 +322,7 @@ import { stopNotebookConfirm } from '../../model/editor-followups';
       @if (imports().data?.length) {
         <div class="tbl-wrap" tabindex="0" role="region" aria-label="Model imports table">
           <table class="tbl">
-            <caption class="sr-only">
-              Model imports
-            </caption>
+            <caption class="sr-only"> Model imports </caption>
             <thead>
               <tr>
                 <th scope="col">Import</th>

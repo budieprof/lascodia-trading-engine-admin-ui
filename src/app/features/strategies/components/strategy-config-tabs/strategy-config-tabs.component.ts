@@ -45,8 +45,8 @@ export const SUB_CONFIG_PLACEHOLDERS = {
         [placeholder]="placeholders.riskOverrides"
       />
       <span class="form-hint">
-        Optional. SL/TP/trailing-stop overrides for signals from this strategy. Leave a
-        field blank to inherit from the assigned risk profile.
+        Optional. SL/TP/trailing-stop overrides for signals from this strategy. Leave a field blank
+        to inherit from the assigned risk profile.
       </span>
     }
 
@@ -58,10 +58,12 @@ export const SUB_CONFIG_PLACEHOLDERS = {
           <span class="form-hint">
             A Pine script sizes its own orders: <code>default_qty_type</code> /
             <code>default_qty_value</code> in its <code>strategy()</code> call, or
-            <code>qty</code> on an order — in units of the underlying, as on TradingView
-            (<code>qty = 100000</code> is one EURUSD lot). Every bound account trades that
-            size, clamped by its risk profile. To trade more or less on one account, set
-            that binding's lot multiplier on the strategy's Execution tab.
+            <code>qty</code> on an order — in units of the underlying, as on TradingView (<code
+              >qty = 100000</code
+            >
+            is one EURUSD lot). Every bound account trades that size, clamped by its risk profile.
+            To trade more or less on one account, set that binding's lot multiplier on the
+            strategy's Execution tab.
           </span>
         </div>
       } @else {
@@ -71,8 +73,8 @@ export const SUB_CONFIG_PLACEHOLDERS = {
           [placeholder]="placeholders.sizing"
         />
         <span class="form-hint">
-          Optional. Position-sizing model, clamped by the account's risk profile. Leave the
-          mode blank to size at the risk profile's risk per trade.
+          Optional. Position-sizing model, clamped by the account's risk profile. Leave the mode
+          blank to size at the risk profile's risk per trade.
         </span>
       }
     }
@@ -85,8 +87,8 @@ export const SUB_CONFIG_PLACEHOLDERS = {
         [placeholder]="placeholders.sessionFilter"
       />
       <span class="form-hint">
-        Optional. Time-of-day window (UTC) plus optional news embargo. Leave blank to trade
-        around the clock.
+        Optional. Time-of-day window (UTC) plus optional news embargo. Leave blank to trade around
+        the clock.
       </span>
     }
 
@@ -104,8 +106,7 @@ export const SUB_CONFIG_PLACEHOLDERS = {
         [placeholder]="placeholders.multiTimeframeGate"
       />
       <span class="form-hint">
-        Optional. A regime allowlist and a higher-timeframe confirmation; both blank = no
-        gate.
+        Optional. A regime allowlist and a higher-timeframe confirmation; both blank = no gate.
       </span>
     }
   `,

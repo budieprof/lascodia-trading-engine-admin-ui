@@ -46,7 +46,8 @@ export function sampleOf(dto: CryptoDerivativesDto, label: string): DerivativesS
     }
     return null;
   };
-  const markIndex = fresh?.mark != null && fresh?.index != null ? { mark: fresh.mark, index: fresh.index } : null;
+  const markIndex =
+    fresh?.mark != null && fresh?.index != null ? { mark: fresh.mark, index: fresh.index } : null;
   const rowMarkIndex = rows.find((m) => m.mark != null && m.index != null) ?? null;
   return {
     sourceId: dto.sourceId,
@@ -106,7 +107,12 @@ export class MetricAvailabilityService {
     return availableMetrics(samples, cmeBasis);
   }
 
-  private async derivatives(symbol: string, sourceId: string, from: number, to: number): Promise<CryptoDerivativesDto | null> {
+  private async derivatives(
+    symbol: string,
+    sourceId: string,
+    from: number,
+    to: number,
+  ): Promise<CryptoDerivativesDto | null> {
     const q = new URLSearchParams({
       symbol,
       sourceId,
@@ -114,7 +120,9 @@ export class MetricAvailabilityService {
       to: String(Math.floor(to)),
     });
     const data = await firstValueFrom(
-      this.api.getEnvelope<CryptoDerivativesDto>(`/md/crypto/derivatives?${q.toString()}`, { silent: true }),
+      this.api.getEnvelope<CryptoDerivativesDto>(`/md/crypto/derivatives?${q.toString()}`, {
+        silent: true,
+      }),
     );
     return data ?? null;
   }

@@ -6,7 +6,12 @@
  */
 import type { EChartsOption } from 'echarts';
 
-import { NOT_SENT, num as fmtNum, ofTotal, signed } from '@shared/components/research-kit/rk-format';
+import {
+  NOT_SENT,
+  num as fmtNum,
+  ofTotal,
+  signed,
+} from '@shared/components/research-kit/rk-format';
 import { progressState, spaced, type RkState } from '@shared/components/research-kit/rk-states';
 
 import type {
@@ -43,8 +48,7 @@ export const TIMING_TEXT: Record<string, string> = {
 
 /** The timing class as a kit state chip: a predictor is ok, a diagnostic needs a look (never a predictor). */
 export function timingState(t: string | null | undefined): RkState {
-  if (t === 'Predictor')
-    return { tone: 'ok', label: 'Predictor', hint: TIMING_TEXT['Predictor'] };
+  if (t === 'Predictor') return { tone: 'ok', label: 'Predictor', hint: TIMING_TEXT['Predictor'] };
   if (t === 'Diagnostic')
     return { tone: 'warn', label: 'Diagnostic', hint: TIMING_TEXT['Diagnostic'] };
   return { tone: 'neutral', label: t ? spaced(t) : 'Timing unknown' };
@@ -93,7 +97,11 @@ export function predictorState(p: string | null | undefined): RkState {
     case 'Untested':
       return { tone: 'neutral', label: 'Untested', hint: PREDICTOR_STATUS_TEXT['Untested'] };
     case 'NotApplicable':
-      return { tone: 'neutral', label: 'Not applicable', hint: PREDICTOR_STATUS_TEXT['NotApplicable'] };
+      return {
+        tone: 'neutral',
+        label: 'Not applicable',
+        hint: PREDICTOR_STATUS_TEXT['NotApplicable'],
+      };
     default:
       return { tone: 'neutral', label: p ? spaced(p) : 'Not assessed' };
   }
@@ -355,7 +363,8 @@ export function coverageTotalsOf(
   return {
     enumerated,
     catalogued,
-    complete: typeof c['complete'] === 'boolean' ? (c['complete'] as boolean) : enumerated === catalogued,
+    complete:
+      typeof c['complete'] === 'boolean' ? (c['complete'] as boolean) : enumerated === catalogued,
   };
 }
 
@@ -483,7 +492,8 @@ export function valueText(v: unknown): string {
 /** An engine document (usage, parity, evidence source, equivalence detail) as labelled facts, key words spaced. */
 export function labelledFacts(v: unknown): { label: string; value: string }[] {
   if (Array.isArray(v)) return v.map((x, i) => ({ label: `Item ${i + 1}`, value: valueText(x) }));
-  if (isObj(v)) return Object.entries(v).map(([k, x]) => ({ label: spaced(k), value: valueText(x) }));
+  if (isObj(v))
+    return Object.entries(v).map(([k, x]) => ({ label: spaced(k), value: valueText(x) }));
   return [];
 }
 
@@ -531,7 +541,12 @@ export function evaluationVerdictState(v: string | null | undefined): RkState {
  * (a Diagnostic candidate is never scored as a predictor), so it reads info, never red (owner: no red for refusals).
  */
 export function evaluationStatusState(s: string | null | undefined): RkState {
-  if (s === 'Refused') return { tone: 'info', label: 'Refused', hint: 'The engine refused to score it; the refusal is stored.' };
+  if (s === 'Refused')
+    return {
+      tone: 'info',
+      label: 'Refused',
+      hint: 'The engine refused to score it; the refusal is stored.',
+    };
   return progressState(s);
 }
 

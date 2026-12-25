@@ -233,10 +233,7 @@ const EXAMPLES = [
       testId="ri-related-summary"
     >
       <ng-container rkActions>
-        <app-refresh-button
-          [refreshing]="state().status === 'loading'"
-          (refresh)="run()"
-        />
+        <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="run()" />
       </ng-container>
       <p rkLede class="lede">
         Has this — or something that bears on it — been tested before, and what can be reused from
@@ -342,8 +339,16 @@ const EXAMPLES = [
       @if (state().data; as r) {
         <div data-testid="ri-related-answer">
           <p class="meta" data-testid="ri-related-meta">
-            <rk-chip kind="fact" key="retrieval" [label]="r.retrievalVersion" [mono]="true" size="sm" />
-            <span>Retrieval <code>{{ r.retrievalVersion }}</code></span>
+            <rk-chip
+              kind="fact"
+              key="retrieval"
+              [label]="r.retrievalVersion"
+              [mono]="true"
+              size="sm"
+            />
+            <span
+              >Retrieval <code>{{ r.retrievalVersion }}</code></span
+            >
             <span aria-hidden="true">·</span>
             <span>embeddings {{ r.embeddingsUsed ? 'used' : 'not used (no provider)' }}</span>
             @if (r.modelUsed) {
@@ -376,7 +381,12 @@ const EXAMPLES = [
               [flush]="true"
             >
               <p class="sr-only" data-testid="ri-related-note">{{ r.note }}</p>
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Related work results table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Related work results table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">
                     Earlier work, ranked; each result with what matches, differs and can be reused
@@ -406,7 +416,9 @@ const EXAMPLES = [
                         </td>
                         <td class="nowrap">
                           @if (itemRoute(it); as link) {
-                            <a [routerLink]="link.route" [queryParams]="link.query">{{ it.kind }} #{{ it.id }}</a>
+                            <a [routerLink]="link.route" [queryParams]="link.query"
+                              >{{ it.kind }} #{{ it.id }}</a
+                            >
                           } @else {
                             <span>{{ it.kind }} #{{ it.id }}</span>
                           }
@@ -417,7 +429,11 @@ const EXAMPLES = [
                           <span class="chips">
                             @if (it.sealed) {
                               <span data-testid="ri-sealed-badge"
-                                ><rk-chip tone="hidden" label="Sealed" size="sm" [hint]="sealedBadge"
+                                ><rk-chip
+                                  tone="hidden"
+                                  label="Sealed"
+                                  size="sm"
+                                  [hint]="sealedBadge"
                               /></span>
                             }
                             @if (it.descriptorStatus === 'Ambiguous') {
@@ -512,13 +528,18 @@ const EXAMPLES = [
                               <div class="cols">
                                 <div>
                                   <h4>Plan</h4>
-                                  <rk-timeline [items]="planItems(it)" emptyText="No plan stages recorded." />
+                                  <rk-timeline
+                                    [items]="planItems(it)"
+                                    emptyText="No plan stages recorded."
+                                  />
                                 </div>
                                 <div>
                                   <h4>Recorded figures</h4>
                                   @if (it.results.length) {
                                     <table class="rk-table rk-table--compact">
-                                      <caption class="sr-only">Recorded figures of {{ it.key }}</caption>
+                                      <caption class="sr-only"
+                                        >Recorded figures of {{ it.key }}</caption
+                                      >
                                       <thead>
                                         <tr>
                                           <th scope="col">Population</th>
@@ -530,10 +551,15 @@ const EXAMPLES = [
                                       <tbody>
                                         @for (f of it.results; track $index) {
                                           <tr>
-                                            <th scope="row">{{ f.population }}{{ f.variant ? ' · ' + f.variant : '' }}</th>
+                                            <th scope="row"
+                                              >{{ f.population
+                                              }}{{ f.variant ? ' · ' + f.variant : '' }}</th
+                                            >
                                             <td>{{ label(f.metric) }}</td>
                                             <td class="num">{{ n(f.value, 4) }}</td>
-                                            <td class="num">{{ f.count === null ? '—' : n(f.count) }}</td>
+                                            <td class="num">{{
+                                              f.count === null ? '—' : n(f.count)
+                                            }}</td>
                                           </tr>
                                         }
                                       </tbody>
@@ -564,7 +590,12 @@ const EXAMPLES = [
               testId="ri-related-contradictions"
               [flush]="true"
             >
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Contradictions table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Contradictions table"
+              >
                 <table class="rk-table">
                   <caption class="sr-only">Contradictions between results</caption>
                   <thead>
@@ -579,9 +610,14 @@ const EXAMPLES = [
                     @for (c of contradictions(); track c.keyA + c.keyB) {
                       <tr>
                         <th scope="row">
-                          <ng-container *ngTemplateOutlet="keyCell; context: { $implicit: c.keyA }" />
+                          <ng-container
+                            *ngTemplateOutlet="keyCell; context: { $implicit: c.keyA }"
+                          />
                         </th>
-                        <td><ng-container *ngTemplateOutlet="keyCell; context: { $implicit: c.keyB }" /></td>
+                        <td
+                          ><ng-container
+                            *ngTemplateOutlet="keyCell; context: { $implicit: c.keyB }"
+                        /></td>
                         <td>{{ c.why }}</td>
                         <td>{{ c.scopeOverlap }}</td>
                       </tr>
@@ -657,9 +693,7 @@ const EXAMPLES = [
             <div data-testid="ri-related-probe">
               <rk-fact-grid [facts]="probeFacts(r)" [columns]="1" />
               @if (r.probe.subjectKey) {
-                <p class="line">
-                  Subject <app-ri-ref [ref]="r.probe.subjectKey" />
-                </p>
+                <p class="line"> Subject <app-ri-ref [ref]="r.probe.subjectKey" /> </p>
               }
             </div>
           </rk-section>
@@ -754,7 +788,12 @@ export class RiRelatedPageComponent implements OnInit {
         value: items.filter((i) => i.classification === 'likely-duplicate').length,
         caption: 'advice only — nothing is merged',
       },
-      { label: 'Contradictions', value: this.contradictions().length, caption: 'both records kept', tone: this.contradictions().length ? 'bad' : undefined },
+      {
+        label: 'Contradictions',
+        value: this.contradictions().length,
+        caption: 'both records kept',
+        tone: this.contradictions().length ? 'bad' : undefined,
+      },
       {
         label: 'Below the relevance floor',
         value: r.belowRelevanceFloor ?? null,

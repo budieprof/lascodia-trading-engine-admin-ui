@@ -218,29 +218,36 @@ describe('declaring a known data problem (POST ops/quarantines)', () => {
 describe('console redesign: dialogs follow direction, hints, elapsed without target', () => {
   it('a dialog title is the action, never a state string; stopping is danger with a typed word', () => {
     const now = ops().state;
-    const pause = opsDialog({ kind: 'admissions', admissionsPaused: true, batchPaused: false }, now);
+    const pause = opsDialog(
+      { kind: 'admissions', admissionsPaused: true, batchPaused: false },
+      now,
+    );
     expect(pause).toMatchObject({
       title: 'Pause run admissions for every organisation?',
       confirm: 'Pause admissions',
       tone: 'danger',
       word: OPS_PAUSE_WORD,
     });
-    expect(opsDialog({ kind: 'admissions', admissionsPaused: true, batchPaused: true }, now)).toMatchObject({
+    expect(
+      opsDialog({ kind: 'admissions', admissionsPaused: true, batchPaused: true }, now),
+    ).toMatchObject({
       confirm: 'Pause both',
       word: 'PAUSE',
     });
-    expect(opsDialog({ kind: 'admissions', admissionsPaused: false, batchPaused: true }, now).title).toBe(
-      'Pause batch work for every organisation?',
-    );
+    expect(
+      opsDialog({ kind: 'admissions', admissionsPaused: false, batchPaused: true }, now).title,
+    ).toBe('Pause batch work for every organisation?');
     const paused = ops({ admissionsPaused: true, batchPaused: true }).state;
-    expect(opsDialog({ kind: 'admissions', admissionsPaused: false, batchPaused: true }, paused)).toMatchObject({
+    expect(
+      opsDialog({ kind: 'admissions', admissionsPaused: false, batchPaused: true }, paused),
+    ).toMatchObject({
       title: 'Reopen run admissions for every organisation?',
       tone: 'primary',
       word: null,
     });
-    expect(opsDialog({ kind: 'admissions', admissionsPaused: true, batchPaused: false }, paused).confirm).toBe(
-      'Resume batch work',
-    );
+    expect(
+      opsDialog({ kind: 'admissions', admissionsPaused: true, batchPaused: false }, paused).confirm,
+    ).toBe('Resume batch work');
     for (const d of [
       opsDialog({ kind: 'capability', capability: 'runs', disabled: true }, now),
       opsDialog({ kind: 'notebooks', admissionDisabled: true, revokeActive: false }, now),
@@ -249,11 +256,15 @@ describe('console redesign: dialogs follow direction, hints, elapsed without tar
       expect(d.tone).toBe('danger');
       expect(d.confirm).not.toBe('Apply');
     }
-    expect(opsDialog({ kind: 'capability', capability: 'runs', disabled: false }, now).tone).toBe('primary');
-    expect(opsDialog({ kind: 'notebooks', admissionDisabled: false, revokeActive: false }, now).tone).toBe(
+    expect(opsDialog({ kind: 'capability', capability: 'runs', disabled: false }, now).tone).toBe(
       'primary',
     );
-    expect(opsDialog({ kind: 'notebooks', admissionDisabled: true, revokeActive: true }, now)).toMatchObject({
+    expect(
+      opsDialog({ kind: 'notebooks', admissionDisabled: false, revokeActive: false }, now).tone,
+    ).toBe('primary');
+    expect(
+      opsDialog({ kind: 'notebooks', admissionDisabled: true, revokeActive: true }, now),
+    ).toMatchObject({
       confirm: 'Revoke now',
       word: OPS_REVOKE_WORD,
     });
@@ -264,7 +275,11 @@ describe('console redesign: dialogs follow direction, hints, elapsed without tar
     expect(opsHeadlineLabel(ops({ batchPaused: true }))).toBe('Batch work paused');
     expect(opsHeadlineLabel(ops({ disabledCapabilities: ['runs'] }))).toBe('Partly disabled');
     expect(opsHints(ops())).toHaveLength(1);
-    const busy = { ...ops({ admissionsPaused: true, batchPaused: true }), queuedRuns: 3, activeQuarantines: 2 };
+    const busy = {
+      ...ops({ admissionsPaused: true, batchPaused: true }),
+      queuedRuns: 3,
+      activeQuarantines: 2,
+    };
     const h = opsHints(busy);
     expect(h).toHaveLength(3);
     expect(h[1]).toContain('3 queued run(s)');
@@ -282,10 +297,16 @@ describe('console redesign: dialogs follow direction, hints, elapsed without tar
       }),
     ).toBe('5:12 until abandoned at 12:25:17 UTC');
     expect(elapsedOnlyText({ elapsedSeconds: null, status: 'open' })).toBe('in progress');
-    expect(elapsedOnlyText({ elapsedSeconds: null, status: 'abandoned', startedAtUtc: '2026-12-16T12:20:05' })).toContain(
-      'not timed — abandoned (started 12:20:05 UTC)',
+    expect(
+      elapsedOnlyText({
+        elapsedSeconds: null,
+        status: 'abandoned',
+        startedAtUtc: '2026-12-16T12:20:05',
+      }),
+    ).toContain('not timed — abandoned (started 12:20:05 UTC)');
+    expect(sessionDurationText('2026-12-14T10:00:00Z', '2026-12-14T11:00:00Z')).toBe(
+      '60:00 (60.0 min)',
     );
-    expect(sessionDurationText('2026-12-14T10:00:00Z', '2026-12-14T11:00:00Z')).toBe('60:00 (60.0 min)');
     expect(sessionDurationText('2026-12-14T10:00:00', null)).toBe('still open');
   });
 });

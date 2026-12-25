@@ -118,9 +118,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           <table class="tbl" data-testid="rs-candidate-bounds">
             <caption>
               Observed feature bounds,
-              {{
-                bounds().length
-              }}
+              {{ bounds().length }}
               feature(s) (calibration window; live inputs outside them are flagged). Each unit is
               the one the engine records: the study definition's, else the feature catalogue's;
               “unknown” where neither states one.

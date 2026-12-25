@@ -133,9 +133,7 @@ const GROUPS = [
           <div class="table-wrap">
             <table class="grid" [attr.data-testid]="'mdi-set-' + g.group">
               <caption class="sr-only">
-                {{
-                  g.title
-                }}
+                {{ g.title }}
                 settings
               </caption>
               <thead>
@@ -231,9 +229,7 @@ const GROUPS = [
         </p>
         <div class="table-wrap">
           <table class="grid" data-testid="mdi-set-symbols">
-            <caption class="sr-only">
-              Per-symbol overrides
-            </caption>
+            <caption class="sr-only"> Per-symbol overrides </caption>
             <thead>
               <tr>
                 <th scope="col">Symbol</th>
@@ -457,14 +453,13 @@ const GROUPS = [
       <ul class="small" data-testid="mdi-set-review">
         @for (c of plan().changes; track c.key) {
           <li>
-            <code>{{ short(c.key) }}</code
-            >: {{ effectiveOf(c.key) }} → <strong>{{ c.value }}</strong>
+            <code>{{ short(c.key) }}</code>: {{ effectiveOf(c.key) }} →
+            <strong>{{ c.value }}</strong>
           </li>
         }
         @for (o of ovPlan().changes; track o.symbol) {
           <li>
-            <code>{{ o.symbol }}</code
-            >:
+            <code>{{ o.symbol }}</code>:
             @if (o.clear) {
               clear both overrides (back to the global settings)
             } @else {

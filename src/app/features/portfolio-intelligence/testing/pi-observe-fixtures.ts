@@ -26,7 +26,12 @@ import type {
 } from '../types/pi-govern.types';
 
 const T0 = '2026-12-22T08:00:00Z';
-const m = (value: number | null, n: number, units = 'R'): Measured => ({ value, n, units, currency: null });
+const m = (value: number | null, n: number, units = 'R'): Measured => ({
+  value,
+  n,
+  units,
+  currency: null,
+});
 /** A money measure (contract §4: `currency` set ONLY on money measures). */
 const money = (value: number | null, n: number, units = 'account currency'): Measured => ({
   value,
@@ -643,7 +648,15 @@ export function piAccountAuthority(
           ...bar('incrementalNet', 140, 0, '>', 'accountCurrency', true),
           currency: 'USD',
           parts: [
-            { name: 'incrementalNet', current: 140, required: 0, comparator: '>', unit: 'accountCurrency', met: true, currency: 'USD' },
+            {
+              name: 'incrementalNet',
+              current: 140,
+              required: 0,
+              comparator: '>',
+              unit: 'accountCurrency',
+              met: true,
+              currency: 'USD',
+            },
           ],
         },
         {

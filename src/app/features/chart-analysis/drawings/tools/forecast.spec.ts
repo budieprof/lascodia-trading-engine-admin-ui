@@ -64,9 +64,24 @@ describe('position maths', () => {
   });
 
   it('leverage caps the size; money risk unit', () => {
-    const s = positionStats({ ...base, leverage: 1, side: 'long', entry: 100, target: 106, stop: 96 });
+    const s = positionStats({
+      ...base,
+      leverage: 1,
+      side: 'long',
+      entry: 100,
+      target: 106,
+      stop: 96,
+    });
     expect(s.qty).toBe(10); // 1000*1/100 < 62.5
-    const m = positionStats({ ...base, riskUnit: 'money', risk: 40, side: 'long', entry: 100, target: 106, stop: 96 });
+    const m = positionStats({
+      ...base,
+      riskUnit: 'money',
+      risk: 40,
+      side: 'long',
+      entry: 100,
+      target: 106,
+      stop: 96,
+    });
     expect(m.qty).toBe(10);
   });
 
@@ -76,10 +91,22 @@ describe('position maths', () => {
   });
 
   it('outcome walks bars: target, stop, open', () => {
-    const bars = [bar(0, 100, 101, 99, 100), bar(1, 100, 104, 99.5, 103), bar(2, 103, 107, 102, 106)];
-    expect(positionOutcome(bars, 'long', 100, 106, 96, 0, 10 * H)).toEqual({ state: 'target', time: 2 * H, price: 106 });
+    const bars = [
+      bar(0, 100, 101, 99, 100),
+      bar(1, 100, 104, 99.5, 103),
+      bar(2, 103, 107, 102, 106),
+    ];
+    expect(positionOutcome(bars, 'long', 100, 106, 96, 0, 10 * H)).toEqual({
+      state: 'target',
+      time: 2 * H,
+      price: 106,
+    });
     expect(positionOutcome(bars, 'short', 100, 94, 104, 0, 10 * H).state).toBe('stop');
-    expect(positionOutcome(bars, 'long', 100, 110, 90, 0, 10 * H)).toEqual({ state: 'open', time: 2 * H, price: 106 });
+    expect(positionOutcome(bars, 'long', 100, 110, 90, 0, 10 * H)).toEqual({
+      state: 'open',
+      time: 2 * H,
+      price: 106,
+    });
   });
 
   it('handles change only their own value', () => {
@@ -100,11 +127,18 @@ describe('position maths', () => {
     // A target dragged below the entry is refused.
     expect(movePositionHandle(d, 'long', 1, { time: 5 * H, price: 90 })[1].price).toBe(106);
     expect(movePositionHandle(d, 'long', 2, { time: 5 * H, price: 95 })[2].price).toBe(95);
-    expect(movePositionHandle(d, 'long', 3, { time: 30 * H, price: 1 })[1]).toEqual({ time: 30 * H, price: 106 });
+    expect(movePositionHandle(d, 'long', 3, { time: 30 * H, price: 1 })[1]).toEqual({
+      time: 30 * H,
+      price: 106,
+    });
   });
 
   it('one-click position derives a 1.5R default', () => {
-    const d = { kind: 'short-position', resolution: '60', points: [{ time: 0, price: 1.1 }] } as Drawing;
+    const d = {
+      kind: 'short-position',
+      resolution: '60',
+      points: [{ time: 0, price: 1.1 }],
+    } as Drawing;
     const l = positionLevels(d, 'short');
     expect(l.target).toBeLessThan(1.1);
     expect(l.stop).toBeGreaterThan(1.1);
@@ -154,7 +188,12 @@ describe('range text', () => {
 
 describe('anchored VWAP', () => {
   it('cumulative from the anchor with stdev', () => {
-    const bars = [bar(0, 9, 9, 9, 9, 50), bar(1, 10, 10, 10, 10, 100), bar(2, 13, 13, 13, 13, 100), bar(3, 16, 16, 16, 16, 200)];
+    const bars = [
+      bar(0, 9, 9, 9, 9, 50),
+      bar(1, 10, 10, 10, 10, 100),
+      bar(2, 13, 13, 13, 13, 100),
+      bar(3, 16, 16, 16, 16, 200),
+    ];
     const v = anchoredVwap(bars, H);
     expect(v.map((x) => x.time)).toEqual([H, 2 * H, 3 * H]);
     expect(v[0].vwap).toBe(10);
@@ -181,19 +220,34 @@ describe('volume profile rows', () => {
   });
 
   it('respects the row count and is empty without volume', () => {
-    const bars = Array.from({ length: 30 }, (_, i) => bar(i, 1 + i * 0.01, 1.02 + i * 0.01, 0.99 + i * 0.01, 1.01 + i * 0.01));
+    const bars = Array.from({ length: 30 }, (_, i) =>
+      bar(i, 1 + i * 0.01, 1.02 + i * 0.01, 0.99 + i * 0.01, 1.01 + i * 0.01),
+    );
     expect(volumeProfileRows(bars, 24)!.rows).toHaveLength(24);
     expect(volumeProfileRows([bar(0, 1, 2, 0, 1, 0)], 24)).toBeNull();
   });
 });
 
 describe('forecast / bars pattern / ghost feed', () => {
-  const bars = [bar(0, 10, 11, 9, 10), bar(1, 10, 12, 10, 11), bar(2, 11, 15, 11, 14), bar(3, 14, 14, 13, 13)];
+  const bars = [
+    bar(0, 10, 11, 9, 10),
+    bar(1, 10, 12, 10, 11),
+    bar(2, 11, 15, 11, 14),
+    bar(3, 14, 14, 13, 13),
+  ];
   it('forecast success / failure / pending', () => {
-    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 3 * H, price: 15 })).toBe('success');
-    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 2 * H, price: 20 })).toBe('failure');
-    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 9 * H, price: 20 })).toBe('pending');
-    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 3 * H, price: 9.5 })).toBe('failure');
+    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 3 * H, price: 15 })).toBe(
+      'success',
+    );
+    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 2 * H, price: 20 })).toBe(
+      'failure',
+    );
+    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 9 * H, price: 20 })).toBe(
+      'pending',
+    );
+    expect(forecastOutcome(bars, { time: 0, price: 10 }, { time: 3 * H, price: 9.5 })).toBe(
+      'failure',
+    );
   });
 
   it('bars pattern copies the shape re-based, mirrored and flipped', () => {
@@ -247,7 +301,11 @@ describe('registry', () => {
 // DR-21: moved from the deleted advanced-painters spec onto the live tool.
 describe('volume-profile drawing span', () => {
   it('anchored runs from its anchor to the newest bar, whatever that is', () => {
-    expect(profileSpan('anchored', [{ time: 200 }])).toEqual({ t0: 200, t1: Infinity, fixed: false });
+    expect(profileSpan('anchored', [{ time: 200 }])).toEqual({
+      t0: 200,
+      t1: Infinity,
+      fixed: false,
+    });
   });
 
   it('fixed spans its two anchors in either drag order', () => {

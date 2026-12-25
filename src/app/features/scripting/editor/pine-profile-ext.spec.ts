@@ -4,7 +4,8 @@ import type { GutterMarker } from '@codemirror/view';
 
 import { heatTitle, profileHeat, profileHeatField, setProfileHeat } from './pine-profile-ext';
 
-const SOURCE = '//@version=6\nindicator("x")\nfast = ta.ema(close, 9)\nslow = ta.ema(close, 21)\nplot(fast - slow)\n';
+const SOURCE =
+  '//@version=6\nindicator("x")\nfast = ta.ema(close, 9)\nslow = ta.ema(close, 21)\nplot(fast - slow)\n';
 const PROFILE = [
   { line: 3, executions: 600, totalMicros: 1200 },
   { line: 4, executions: 600, totalMicros: 300 },
@@ -25,7 +26,8 @@ function markedLines(state: EditorState): number[] {
 
 function withHeat(doc = SOURCE, source: string | null = SOURCE): EditorState {
   const state = EditorState.create({ doc, extensions: [profileHeatField] });
-  return state.update({ effects: setProfileHeat.of(profileHeat(state.doc, PROFILE, source)) }).state;
+  return state.update({ effects: setProfileHeat.of(profileHeat(state.doc, PROFILE, source)) })
+    .state;
 }
 
 describe('profiler heat in the editor gutter (PE-I5)', () => {
@@ -56,7 +58,9 @@ describe('profiler heat in the editor gutter (PE-I5)', () => {
   });
 
   it('clears the marks when the whole text is replaced or an empty profile arrives', () => {
-    const replaced = withHeat().update({ changes: { from: 0, to: SOURCE.length, insert: 'other\nscript\n' } }).state;
+    const replaced = withHeat().update({
+      changes: { from: 0, to: SOURCE.length, insert: 'other\nscript\n' },
+    }).state;
     expect(markedLines(replaced)).toEqual([]);
     const cleared = withHeat().update({ effects: setProfileHeat.of([]) }).state;
     expect(markedLines(cleared)).toEqual([]);
@@ -64,7 +68,14 @@ describe('profiler heat in the editor gutter (PE-I5)', () => {
 
   it('describes a line in plain words', () => {
     expect(
-      heatTitle({ line: 3, heat: 1, percent: 80, executions: 600, avgMicros: 2, totalMicros: 1200 }),
+      heatTitle({
+        line: 3,
+        heat: 1,
+        percent: 80,
+        executions: 600,
+        avgMicros: 2,
+        totalMicros: 1200,
+      }),
     ).toBe("Line 3: 80% of the script's run time, 1.20 ms in all — 600 execution(s), 2.0 µs each");
   });
 });

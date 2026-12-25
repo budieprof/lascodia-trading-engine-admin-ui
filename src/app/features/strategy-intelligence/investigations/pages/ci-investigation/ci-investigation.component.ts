@@ -389,11 +389,14 @@ interface RelatedLink {
           testId="ci-d-evidence"
         >
           @if (evidence().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Required evidence table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Required evidence table"
+            >
               <table class="rk-table">
-                <caption class="sr-only">
-                  Each requirement, present or missing
-                </caption>
+                <caption class="sr-only"> Each requirement, present or missing </caption>
                 <thead>
                   <tr>
                     <th scope="col">Requirement</th>
@@ -409,7 +412,9 @@ interface RelatedLink {
                         <span class="ev-anchor" [id]="'ci-ev-' + e.id" tabindex="-1">{{
                           e.requirement
                         }}</span>
-                        <div class="sub"><code>{{ e.id }}</code></div>
+                        <div class="sub"
+                          ><code>{{ e.id }}</code></div
+                        >
                       </th>
                       <td><rk-chip [state]="evState(e.present)" size="sm" /></td>
                       <td class="wrap">{{ e.detail }}</td>
@@ -450,11 +455,14 @@ interface RelatedLink {
           testId="ci-d-diagnosis"
         >
           @if (checks().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Diagnosis checks table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Diagnosis checks table"
+            >
               <table class="rk-table" data-testid="ci-d-checks">
-                <caption class="sr-only">
-                  The checks the cause rests on
-                </caption>
+                <caption class="sr-only"> The checks the cause rests on </caption>
                 <thead>
                   <tr>
                     <th scope="col">Check</th>
@@ -468,7 +476,9 @@ interface RelatedLink {
                     <tr [attr.data-testid]="'ci-d-check-' + c.id">
                       <th scope="row" class="wrap">
                         {{ c.question }}
-                        <div class="sub"><code>{{ c.id }}</code></div>
+                        <div class="sub"
+                          ><code>{{ c.id }}</code></div
+                        >
                       </th>
                       <td><rk-chip [state]="checkState(c.outcome)" size="sm" /></td>
                       <td>
@@ -503,7 +513,9 @@ interface RelatedLink {
                   <rk-chip [state]="claimOf(c.status)" size="sm" />
                   {{ c.claim }}
                   @if (c.evidence) {
-                    <span class="muted small">— evidence <code>{{ c.evidence }}</code></span>
+                    <span class="muted small"
+                      >— evidence <code>{{ c.evidence }}</code></span
+                    >
                   }
                 </li>
               }
@@ -612,7 +624,12 @@ interface RelatedLink {
           <div rkFooter class="ci-pad">
             <h4 class="h4">Effects written</h4>
             @if (x.effects?.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Effects written table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Effects written table"
+              >
                 <table class="rk-table" data-testid="ci-d-effects">
                   <caption class="sr-only">
                     Each keyed effect, applied once per organisation, joined to its action by key
@@ -646,9 +663,11 @@ interface RelatedLink {
                         <td>{{ actionOfEffect(f.effectKey) }}</td>
                         <td class="num">{{ stamp(f.atUtc) }}</td>
                         <td>
-                          <code [attr.data-testid]="'ci-d-effect-key-' + f.id" [attr.title]="f.effectKey">{{
-                            f.effectKey
-                          }}</code>
+                          <code
+                            [attr.data-testid]="'ci-d-effect-key-' + f.id"
+                            [attr.title]="f.effectKey"
+                            >{{ f.effectKey }}</code
+                          >
                         </td>
                       </tr>
                     }
@@ -734,13 +753,19 @@ interface RelatedLink {
                           <span class="fill" [style.width.%]="share(c, b.ranked)"></span>
                         </div>
                         <div class="figs">
-                          <span>score <b>{{ score(c.score) }}</b></span>
+                          <span
+                            >score <b>{{ score(c.score) }}</b></span
+                          >
                           <span
                             >worth <b>{{ score(c.worth) }}</b> = {{ score(c.decisionValue) }} ×
                             {{ score(c.changeProbability) }}</span
                           >
-                          <span>cost <b>{{ score(c.cost) }}</b></span>
-                          <span>compute <b>{{ dur(c.computeSeconds) }}</b></span>
+                          <span
+                            >cost <b>{{ score(c.cost) }}</b></span
+                          >
+                          <span
+                            >compute <b>{{ dur(c.computeSeconds) }}</b></span
+                          >
                         </div>
                         @if (c.explanation) {
                           <div class="sub">{{ c.explanation }}</div>
@@ -750,7 +775,13 @@ interface RelatedLink {
                   }
                 </ol>
               } @else {
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Ranked candidates table" style="margin-top: 10px">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Ranked candidates table"
+                  style="margin-top: 10px"
+                >
                   <table class="rk-table">
                     <caption class="sr-only">
                       Every candidate as the Director's ranking scored it
@@ -771,10 +802,14 @@ interface RelatedLink {
                     <tbody>
                       @for (c of b.ranked; track c.key) {
                         <tr [attr.data-testid]="'ci-d-budget-row-' + c.key">
-                          <td class="num">{{ c.rank ?? '—' }}{{ c.selected ? ' (selected)' : '' }}</td>
+                          <td class="num"
+                            >{{ c.rank ?? '—' }}{{ c.selected ? ' (selected)' : '' }}</td
+                          >
                           <th scope="row" class="wrap">
                             {{ c.title || c.key }}
-                            <div class="sub"><code>{{ c.key }}</code></div>
+                            <div class="sub"
+                              ><code>{{ c.key }}</code></div
+                            >
                           </th>
                           <td>
                             @if (c.addresses) {
@@ -812,7 +847,10 @@ interface RelatedLink {
                   >Investigation #{{ j.priorInvestigationId }}</a
                 >
               } @else {
-                <rk-chip tone="hidden" label="A prior investigation hidden from you or that does not exist" />
+                <rk-chip
+                  tone="hidden"
+                  label="A prior investigation hidden from you or that does not exist"
+                />
               }
               <rk-chip [state]="causeOf(j.priorCause)" size="sm" />
               <span class="arrow" aria-hidden="true">→</span>
@@ -831,11 +869,15 @@ interface RelatedLink {
             </p>
             <p class="muted m0">{{ j.reason }}</p>
             @if (j.changedChecks.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Changed checks table" style="margin-top: 8px">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Changed checks table"
+                style="margin-top: 8px"
+              >
                 <table class="rk-table">
-                  <caption class="sr-only">
-                    The checks that moved
-                  </caption>
+                  <caption class="sr-only"> The checks that moved </caption>
                   <thead>
                     <tr>
                       <th scope="col">Check</th>
@@ -846,7 +888,9 @@ interface RelatedLink {
                   <tbody>
                     @for (c of j.changedChecks; track c.id) {
                       <tr>
-                        <th scope="row"><code>{{ c.id }}</code></th>
+                        <th scope="row"
+                          ><code>{{ c.id }}</code></th
+                        >
                         <td><rk-chip [state]="checkState(c.before)" size="sm" /></td>
                         <td><rk-chip [state]="checkState(c.after)" size="sm" /></td>
                       </tr>
@@ -908,7 +952,9 @@ interface RelatedLink {
             >
               @if (critique(); as c) {
                 <p class="lead">
-                  <span data-testid="ci-d-verdict"><rk-chip [state]="criticChip(c.verdict)" /></span>
+                  <span data-testid="ci-d-verdict"
+                    ><rk-chip [state]="criticChip(c.verdict)"
+                  /></span>
                   <rk-chip kind="fact" key="v" [label]="c.version" [mono]="true" size="sm" />
                 </p>
                 <p class="m0">{{ c.summary }}</p>
@@ -950,7 +996,9 @@ interface RelatedLink {
                   <dd>
                     @if (r.nextBudgetKey) {
                       {{ budgetTitleOf(r.nextBudgetKey) }}
-                      <div class="sub"><code>{{ r.nextBudgetKey }}</code></div>
+                      <div class="sub"
+                        ><code>{{ r.nextBudgetKey }}</code></div
+                      >
                     } @else {
                       <span class="muted">none</span>
                     }
@@ -1005,12 +1053,23 @@ interface RelatedLink {
             <rk-section title="Provenance" testId="ci-d-provenance">
               <span class="h4" style="margin: 0">Input digest</span>
               <code class="digest" data-testid="ci-d-digest">{{ x.inputDigest }}</code>
-              <button type="button" class="btn btn-sm" (click)="copyDigest(x.inputDigest)" data-testid="ci-d-copy-digest">
+              <button
+                type="button"
+                class="btn btn-sm"
+                (click)="copyDigest(x.inputDigest)"
+                data-testid="ci-d-copy-digest"
+              >
                 {{ copied() ? 'Copied' : 'Copy digest' }}
               </button>
               <span class="sr-only" role="status">{{ copied() ? 'Digest copied' : '' }}</span>
               <div class="prov" style="margin-top: 8px">
-                <rk-chip kind="fact" key="investigator" [label]="x.investigatorVersion" [mono]="true" size="sm" />
+                <rk-chip
+                  kind="fact"
+                  key="investigator"
+                  [label]="x.investigatorVersion"
+                  [mono]="true"
+                  size="sm"
+                />
                 @if (critique()?.version; as v) {
                   <rk-chip kind="fact" key="critic" [label]="v" [mono]="true" size="sm" />
                 }
@@ -1095,9 +1154,11 @@ export class CiInvestigationPageComponent implements OnInit {
   });
   readonly selectedTitle = computed(() => {
     const b = this.budget();
-    return b?.selectedKey ? (b.ranked.find((r) => r.key === b.selectedKey)?.title || null) : null;
+    return b?.selectedKey ? b.ranked.find((r) => r.key === b.selectedKey)?.title || null : null;
   });
-  readonly blocking = computed(() => this.critique()?.objections.filter((o) => o.blocking).length ?? 0);
+  readonly blocking = computed(
+    () => this.critique()?.objections.filter((o) => o.blocking).length ?? 0,
+  );
   readonly evidenceCountText = computed(() => {
     const e = this.evidence();
     return e.length ? ofTotal(e.filter((r) => r.present).length, e.length) : null;
@@ -1188,7 +1249,11 @@ export class CiInvestigationPageComponent implements OnInit {
         label: 'Evidence',
         value: e.length ? ofTotal(present, e.length) : null,
         unit: e.length ? 'present' : undefined,
-        caption: e.length ? (x.evidenceComplete ? 'complete' : 'incomplete — no action') : 'none recorded',
+        caption: e.length
+          ? x.evidenceComplete
+            ? 'complete'
+            : 'incomplete — no action'
+          : 'none recorded',
         tone: x.evidenceComplete ? undefined : 'warn',
         testId: 'ci-d-kpi-evidence',
       },
@@ -1250,7 +1315,12 @@ export class CiInvestigationPageComponent implements OnInit {
     const asOf = this.asOf();
     const withAsOf = (q: Record<string, string | number>) => (asOf ? { ...q, asOf } : q);
     const links: RelatedLink[] = [
-      { kind: 'Strategy', text: name.charAt(0).toUpperCase() + name.slice(1), route: ['/strategies', sid], testId: 'ci-d-strategy' },
+      {
+        kind: 'Strategy',
+        text: name.charAt(0).toUpperCase() + name.slice(1),
+        route: ['/strategies', sid],
+        testId: 'ci-d-strategy',
+      },
       ...(x.researchInvestigationId
         ? [
             {
@@ -1272,7 +1342,9 @@ export class CiInvestigationPageComponent implements OnInit {
         kind: 'SX-4 retirement review',
         text: x.situation ? `${spaced(x.situation)} reviews` : 'Retirement reviews',
         route: ['/strategy-intelligence/dossier/retirements'],
-        query: withAsOf(x.situation ? { strategyId: sid, situation: x.situation } : { strategyId: sid }),
+        query: withAsOf(
+          x.situation ? { strategyId: sid, situation: x.situation } : { strategyId: sid },
+        ),
         testId: 'ci-d-retirements',
       },
       {

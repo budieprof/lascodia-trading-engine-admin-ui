@@ -102,9 +102,7 @@ import type { PortfolioListPage, PortfolioStatisticDto } from '../../types/pi.ty
     @if (rows().length) {
       <div class="wrap" tabindex="0" role="region" [attr.aria-label]="label() + ' table'">
         <table [attr.data-testid]="testId()">
-          <caption>
-            {{ label() }} · newest computed first · times in UTC
-          </caption>
+          <caption> {{ label() }} · newest computed first · times in UTC </caption>
           <thead>
             <tr>
               <th scope="col">Statistic</th>
@@ -121,7 +119,9 @@ import type { PortfolioListPage, PortfolioStatisticDto } from '../../types/pi.ty
             @for (r of rows(); track r.id) {
               <tr>
                 <td>
-                  <a [routerLink]="statRoute(r.id)" [attr.data-testid]="linkPrefix() + r.id">{{ r.name }}</a>
+                  <a [routerLink]="statRoute(r.id)" [attr.data-testid]="linkPrefix() + r.id">{{
+                    r.name
+                  }}</a>
                   <span class="muted"> #{{ r.id }}</span>
                 </td>
                 <td class="num">{{ r.value === null ? 'no value' : value(r.value) }}</td>
@@ -130,11 +130,15 @@ import type { PortfolioListPage, PortfolioStatisticDto } from '../../types/pi.ty
                 @if (showScope()) {
                   <td>
                     @if (r.tradingAccountId) {
-                      <a [routerLink]="accountRoute(r.tradingAccountId)">Account #{{ r.tradingAccountId }}</a>
+                      <a [routerLink]="accountRoute(r.tradingAccountId)"
+                        >Account #{{ r.tradingAccountId }}</a
+                      >
                     }
                     @if (r.comparisonId) {
                       {{ r.tradingAccountId ? ' · ' : '' }}
-                      <a [routerLink]="comparisonRoute(r.comparisonId)">Comparison #{{ r.comparisonId }}</a>
+                      <a [routerLink]="comparisonRoute(r.comparisonId)"
+                        >Comparison #{{ r.comparisonId }}</a
+                      >
                     }
                     @if (!r.tradingAccountId && !r.comparisonId) {
                       <span class="muted">none</span>

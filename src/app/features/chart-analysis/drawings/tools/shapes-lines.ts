@@ -99,7 +99,9 @@ const brush: ToolBehavior = {
 const highlighter: ToolBehavior = {
   creation: 'freehand',
   defaultStyle: { color: 'rgba(242,54,69,0.2)', width: 20, fill: null },
-  options: [{ key: 'smooth', label: 'Smooth', type: 'number', default: 5, min: 0, max: 20, step: 1 }],
+  options: [
+    { key: 'smooth', label: 'Smooth', type: 'number', default: 5, min: 0, max: 20, step: 1 },
+  ],
   paint({ ctx, pts, options }) {
     const s = brushPts(pts, options);
     if (s.length < 1) return;
@@ -117,7 +119,8 @@ const highlighter: ToolBehavior = {
     pts[i === 0 ? 0 : pts.length - 1] = to;
     return pts;
   },
-  hitTest: (p, at, tol) => hitStroke(brushPts(p.pts, p.options), at, Math.max(tol, p.drawing.style.width / 2)),
+  hitTest: (p, at, tol) =>
+    hitStroke(brushPts(p.pts, p.options), at, Math.max(tol, p.drawing.style.width / 2)),
 };
 
 // ── Arrow (a trend line with an arrow head on its right end) ───────────────
@@ -177,7 +180,8 @@ const arrow: ToolBehavior = {
 /** Polyline closes when its last click lands back on the first point (TradingView). */
 export function polylineClosed(pts: Pt[], tol = 7): { pts: Pt[]; closed: boolean } {
   const s = dedupe(pts);
-  if (s.length >= 4 && dist(s[0], s[s.length - 1]) <= tol) return { pts: s.slice(0, -1), closed: true };
+  if (s.length >= 4 && dist(s[0], s[s.length - 1]) <= tol)
+    return { pts: s.slice(0, -1), closed: true };
   return { pts: s, closed: false };
 }
 
@@ -210,7 +214,13 @@ const polyline: ToolBehavior = {
   },
   hitTest(p, at, tol) {
     const { pts: s, closed } = polylineClosed(p.pts);
-    return hitPolygonOutline(at, s, closed, s.length >= 3 && fillOf(p.drawing, p.options) !== null, tol);
+    return hitPolygonOutline(
+      at,
+      s,
+      closed,
+      s.length >= 3 && fillOf(p.drawing, p.options) !== null,
+      tol,
+    );
   },
 };
 
@@ -275,7 +285,12 @@ function arcCurvePts(pts: Pt[]): Pt[] {
   return pts;
 }
 
-function curveBehavior(color: string, fill: string, outline: (pts: Pt[]) => Pt[], points: number): ToolBehavior {
+function curveBehavior(
+  color: string,
+  fill: string,
+  outline: (pts: Pt[]) => Pt[],
+  points: number,
+): ToolBehavior {
   return {
     points,
     defaultStyle: { color, width: 2, fill },

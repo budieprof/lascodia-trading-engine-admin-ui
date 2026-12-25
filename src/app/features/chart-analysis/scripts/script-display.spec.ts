@@ -94,7 +94,13 @@ describe('styleRenderModel (PC-01, PC-I4)', () => {
   it('hides the tables, and barcolor() on request', () => {
     const withBars = run((raw) => {
       raw.outputs.barColors = [
-        { id: 9, offset: 0, display: ['all'], forceOverlay: false, colors: raw.bars.map(() => '#FF0000FF') },
+        {
+          id: 9,
+          offset: 0,
+          display: ['all'],
+          forceOverlay: false,
+          colors: raw.bars.map(() => '#FF0000FF'),
+        },
       ];
     });
     const m0 = scriptRenderModel(withBars, 5)!;
@@ -175,8 +181,8 @@ describe('styleRenderModel (PC-01, PC-I4)', () => {
     expect(m.format.precision).toBe(2);
     // The operator's precision wins over the automatic one.
     expect(
-      styleRenderModel(m0, display({ precision: 4 }), osc.run?.outputs).panes.script!.series[0].format
-        .precision,
+      styleRenderModel(m0, display({ precision: 4 }), osc.run?.outputs).panes.script!.series[0]
+        .format.precision,
     ).toBe(4);
   });
 
@@ -229,7 +235,11 @@ describe('saving and listing', () => {
   it('a layout saves only what differs from the defaults, and reads it back whole', () => {
     const d = display({ visible: false, precision: 3, outputs: { 'plot:0': { lineWidth: 2 } } });
     const saved = displayOverrides(d);
-    expect(saved).toEqual({ visible: false, precision: 3, outputs: { 'plot:0': { lineWidth: 2 } } });
+    expect(saved).toEqual({
+      visible: false,
+      precision: 3,
+      outputs: { 'plot:0': { lineWidth: 2 } },
+    });
     expect(resolveDisplay(saved)).toEqual(d);
     expect(displayOverrides(DEFAULT_DISPLAY)).toEqual({});
   });
@@ -255,12 +265,22 @@ it('applies age alpha only on opted-in drawing copies and retains the original m
   const drawings = model.panes.main.drawings;
   const head = model.bars.time.length - 1;
   // A plot-only run with drawing anchors injected into its render model.
-  drawings.boxes = [{left:head - 600, right:head - 500, top:1.2, bottom:1, text:'Level'} as typeof drawings.boxes[number]];
-  drawings.labels = [{x:head - 275,y:1.12,text:'Signal'} as typeof drawings.labels[number]];
+  drawings.boxes = [
+    {
+      left: head - 600,
+      right: head - 500,
+      top: 1.2,
+      bottom: 1,
+      text: 'Level',
+    } as (typeof drawings.boxes)[number],
+  ];
+  drawings.labels = [
+    { x: head - 275, y: 1.12, text: 'Signal' } as (typeof drawings.labels)[number],
+  ];
   const original = structuredClone(model);
   const faded = styleRenderModel(model, DEFAULT_DISPLAY, outputs, null, true);
-  expect(faded.panes.main.drawings.boxes).toEqual([{ ...drawings.boxes[0],renderOpacity:0.35 }]);
-  expect(faded.panes.main.drawings.labels[0].renderOpacity).toBeCloseTo(.675);
+  expect(faded.panes.main.drawings.boxes).toEqual([{ ...drawings.boxes[0], renderOpacity: 0.35 }]);
+  expect(faded.panes.main.drawings.labels[0].renderOpacity).toBeCloseTo(0.675);
   expect(faded.panes.main.drawings.labels[0]).toMatchObject(drawings.labels[0]);
   expect(faded.panes.main.series).toEqual(model.panes.main.series);
   expect(styleRenderModel(model, DEFAULT_DISPLAY, outputs, null, true)).toBe(faded);

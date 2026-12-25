@@ -41,7 +41,10 @@ export class ChartPanelsService {
   }
 
   sentiment(symbol: string): Observable<PairSentiment> {
-    return this.api.getEnvelope<PairSentiment>(`/chart-panels/sentiment/${encodeURIComponent(symbol)}`, SILENT);
+    return this.api.getEnvelope<PairSentiment>(
+      `/chart-panels/sentiment/${encodeURIComponent(symbol)}`,
+      SILENT,
+    );
   }
 
   /** `accountIds` empty = every account. */

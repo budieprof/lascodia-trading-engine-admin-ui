@@ -53,8 +53,13 @@ import { RiMethodApiService } from '../../services/ri-method-api.service';
 import type { BoundaryCheck } from '../../types/ri-method.types';
 
 /** The engine's link state (gaps/ri) for one of the check's links: `withheld` reads "hidden from you", never a missing row. */
-function linkedOrWithheld(kind: string, id: number | null, state: string | undefined): RiRelated | null {
-  if (state === 'withheld') return { kind: kindLabel(kind), label: 'hidden from you', withheld: true };
+function linkedOrWithheld(
+  kind: string,
+  id: number | null,
+  state: string | undefined,
+): RiRelated | null {
+  if (state === 'withheld')
+    return { kind: kindLabel(kind), label: 'hidden from you', withheld: true };
   return related(kind, id);
 }
 
@@ -67,7 +72,17 @@ function kindLabel(kind: string): string {
  * from you", `none` = "none". An older engine without the fields sends nothing here (the rail keeps its wording).
  */
 export function boundaryLinkFacts(
-  b: Pick<BoundaryCheck, 'questionId' | 'confirmationId' | 'handoffId' | 'strategyId' | 'questionLink' | 'confirmationLink' | 'handoffLink' | 'strategyLink'>,
+  b: Pick<
+    BoundaryCheck,
+    | 'questionId'
+    | 'confirmationId'
+    | 'handoffId'
+    | 'strategyId'
+    | 'questionLink'
+    | 'confirmationLink'
+    | 'handoffLink'
+    | 'strategyLink'
+  >,
 ): RkFact[] {
   const out: RkFact[] = [];
   const add = (label: string, kind: string, id: number | null, state: string | undefined) => {
@@ -262,7 +277,9 @@ export function boundaryLinkFacts(
                     [class.tone-bad]="c.state === 'failed'"
                     [class.tone-muted]="c.state === 'not reached'"
                     ><rk-chip
-                      [tone]="c.state === 'passed' ? 'ok' : c.state === 'failed' ? 'bad' : 'neutral'"
+                      [tone]="
+                        c.state === 'passed' ? 'ok' : c.state === 'failed' ? 'bad' : 'neutral'
+                      "
                       [label]="c.state"
                       size="sm"
                   /></span>
@@ -290,7 +307,12 @@ export function boundaryLinkFacts(
         </rk-section>
 
         <ng-container rkRail>
-          <app-ri-rail [related]="links()" [hints]="hints()" [provenance]="provenance()" testIdPrefix="ri-bcd">
+          <app-ri-rail
+            [related]="links()"
+            [hints]="hints()"
+            [provenance]="provenance()"
+            testIdPrefix="ri-bcd"
+          >
             @if (b.strategyId) {
               <rk-section title="Strategy">
                 <p class="m0">
@@ -418,7 +440,8 @@ export class RiBoundaryCheckPageComponent implements OnInit {
         route: [INTEL, 'boundary-checks'],
         query: { confirmationId: b.confirmationId },
       });
-    if (b.strategyId || b.strategyLink === 'withheld') rows.push(linkedOrWithheld('strategy', b.strategyId, b.strategyLink));
+    if (b.strategyId || b.strategyLink === 'withheld')
+      rows.push(linkedOrWithheld('strategy', b.strategyId, b.strategyLink));
     return relatedRows(rows);
   });
 
@@ -434,7 +457,10 @@ export class RiBoundaryCheckPageComponent implements OnInit {
     else if (b.outcome === 'Crossed')
       out.push({ tone: 'ok', text: 'Every premise held; the irreversible step ran exactly once.' });
     else if (b.outcome === 'Replayed')
-      out.push({ tone: 'info', text: 'A repeated request answered from the record; nothing new ran.' });
+      out.push({
+        tone: 'info',
+        text: 'A repeated request answered from the record; nothing new ran.',
+      });
     if (b.changedPremises.length)
       out.push({
         tone: 'warn',

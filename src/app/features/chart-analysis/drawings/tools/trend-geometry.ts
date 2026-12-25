@@ -100,7 +100,8 @@ export function linearRegression(values: readonly number[]): Regression | null {
   };
 }
 
-export type PitchforkVariant = 'pitchfork' | 'schiff-pitchfork' | 'modified-schiff-pitchfork' | 'inside-pitchfork';
+export type PitchforkVariant =
+  'pitchfork' | 'schiff-pitchfork' | 'modified-schiff-pitchfork' | 'inside-pitchfork';
 
 /**
  * Origin ("handle") of the median line.
@@ -130,7 +131,12 @@ export interface PitchforkGeometry {
   dir: Pt;
 }
 
-export function pitchforkGeometry(variant: PitchforkVariant, p1: Pt, p2: Pt, p3: Pt): PitchforkGeometry {
+export function pitchforkGeometry(
+  variant: PitchforkVariant,
+  p1: Pt,
+  p2: Pt,
+  p3: Pt,
+): PitchforkGeometry {
   const origin = pitchforkOrigin(variant, p1, p2);
   const center = mid(p2, p3);
   return { origin, center, dir: sub(center, origin) };

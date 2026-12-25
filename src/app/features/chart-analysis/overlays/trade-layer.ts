@@ -42,7 +42,6 @@ export interface TradeUnits {
   quantityDecimals: number;
 }
 
-
 /** A position's open P&L at the live quote. */
 export interface PositionPnl {
   /** In the instrument's display unit (pips on FX). */
@@ -241,7 +240,9 @@ export function paperTradeMarkers(
     if (!Number.isFinite(closed)) continue;
     const pip = units.distanceUnit > 0 ? units.distanceUnit : t.pipSize;
     const pips =
-      t.exitPrice != null && pip > 0 ? ((t.exitPrice - t.entryPrice) * (long ? 1 : -1)) / pip : null;
+      t.exitPrice != null && pip > 0
+        ? ((t.exitPrice - t.entryPrice) * (long ? 1 : -1)) / pip
+        : null;
     const why = paperExitWord(t.exitReason);
     out.push({
       time: closed,
@@ -260,7 +261,11 @@ export function paperTradeMarkers(
 }
 
 /** Closed paper trades' entry → exit segments: green when the trade gained, red when it lost. */
-export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string, withId = false): TradeLink[] {
+export function paperTradeLinks(
+  rows: readonly PaperChartTradeDto[],
+  symbol: string,
+  withId = false,
+): TradeLink[] {
   const out: TradeLink[] = [];
   for (const t of rows) {
     if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
@@ -302,7 +307,8 @@ export function paperTradeLines(
       label: `PAPER #${t.strategyId} ${long ? 'LONG' : 'SHORT'} ${Number(t.lotSize).toFixed(qtyDp)}`,
       color: PAPER,
     });
-    if (t.stopLoss) out.push({ kind: 'stop', price: t.stopLoss, label: `#${t.strategyId} SL`, color: RED });
+    if (t.stopLoss)
+      out.push({ kind: 'stop', price: t.stopLoss, label: `#${t.strategyId} SL`, color: RED });
     if (t.takeProfit)
       out.push({ kind: 'target', price: t.takeProfit, label: `#${t.strategyId} TP`, color: GREEN });
   }
@@ -411,7 +417,8 @@ export function readableTradeLines(input: {
   for (const p of input.positions)
     add(
       positionLines([p], symbol, inScope, quote, units, currencyOf),
-      'position', p.id,
+      'position',
+      p.id,
       p.isPaper,
       p.openedAt,
       !(p.stopLoss != null && p.stopLoss > 0),
@@ -421,7 +428,8 @@ export function readableTradeLines(input: {
   for (const trade of input.paper)
     add(
       paperTradeLines([trade], symbol, units.quantityDecimals),
-      'paper', trade.id,
+      'paper',
+      trade.id,
       true,
       trade.entryAt,
     );

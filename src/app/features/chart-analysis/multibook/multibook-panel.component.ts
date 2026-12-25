@@ -85,48 +85,93 @@ interface HourStats {
         <div class="mb-cross" role="status" data-testid="multibook-crossed">
           {{ view().crossed ? 'Crossed' : 'Locked' }} across sources:
           @for (c of view().crosses.slice(0, 3); track c.bidSource + c.askSource) {
-            <span>{{ nameOf(c.bidSource) }} bid {{ c.locked ? '=' : '>' }} {{ nameOf(c.askSource) }} ask</span>
+            <span
+              >{{ nameOf(c.bidSource) }} bid {{ c.locked ? '=' : '>' }}
+              {{ nameOf(c.askSource) }} ask</span
+            >
           }
         </div>
       }
 
       <div class="mb-ladder" role="table" aria-label="Consolidated ladder">
         @for (r of view().rows; track r.side + r.price) {
-          <div class="mb-row" role="row" [class.ask]="r.side === 'ask'" [class.bid]="r.side === 'bid'" [class.best]="r.best">
+          <div
+            class="mb-row"
+            role="row"
+            [class.ask]="r.side === 'ask'"
+            [class.bid]="r.side === 'bid'"
+            [class.best]="r.best"
+          >
             <span class="mb-px" role="cell">{{ r.price | number: priceFormat() }}</span>
-            <span class="mb-tot" role="cell" [title]="r.partial ? 'A source with no size unit conversion also quotes here' : ''">
+            <span
+              class="mb-tot"
+              role="cell"
+              [title]="r.partial ? 'A source with no size unit conversion also quotes here' : ''"
+            >
               {{ units(r.total) }}{{ r.partial ? '+' : '' }}
             </span>
             <span class="mb-bar" role="cell">
               @for (g of r.segments; track g.sourceId) {
                 @if (g.size === null) {
-                  <span class="mb-unk" [style.border-color]="g.colour" [title]="nameOf(g.sourceId) + ': size unknown'"></span>
+                  <span
+                    class="mb-unk"
+                    [style.border-color]="g.colour"
+                    [title]="nameOf(g.sourceId) + ': size unknown'"
+                  ></span>
                 } @else {
-                  <span class="mb-seg" [style.width.%]="g.width * 100" [style.background]="g.colour"
-                        [title]="nameOf(g.sourceId) + ': ' + units(g.size)"></span>
+                  <span
+                    class="mb-seg"
+                    [style.width.%]="g.width * 100"
+                    [style.background]="g.colour"
+                    [title]="nameOf(g.sourceId) + ': ' + units(g.size)"
+                  ></span>
                 }
               }
               @for (q of r.quotes; track q.sourceId) {
-                <span class="mb-qm" [style.color]="q.colour" [title]="nameOf(q.sourceId) + ' quotes here (no size)'">◆</span>
+                <span
+                  class="mb-qm"
+                  [style.color]="q.colour"
+                  [title]="nameOf(q.sourceId) + ' quotes here (no size)'"
+                  >◆</span
+                >
               }
             </span>
           </div>
           @if (r.side === 'ask' && isLastAsk(r.price)) {
             <div class="mb-spread" role="row">
               <span role="cell">
-                {{ view().bestBid !== null && view().bestAsk !== null ? 'spread ' + spreadPoints() + ' ' + u().point : '' }}
-                @if (view().midRangePoints !== null) { · mids spread {{ view().midRangePoints!.toFixed(1) }} {{ u().point }} }
+                {{
+                  view().bestBid !== null && view().bestAsk !== null
+                    ? 'spread ' + spreadPoints() + ' ' + u().point
+                    : ''
+                }}
+                @if (view().midRangePoints !== null) {
+                  · mids spread {{ view().midRangePoints!.toFixed(1) }} {{ u().point }}
+                }
               </span>
             </div>
           }
         }
         @if (!view().rows.length && view().sources.length) {
-          <div class="mb-muted">No sized levels from the enabled sources (quote-only sources show in the health list).</div>
+          <div class="mb-muted"
+            >No sized levels from the enabled sources (quote-only sources show in the health
+            list).</div
+          >
         }
       </div>
 
-      <div class="mb-h">Dispersion — each source's mid vs the median of the live sources ({{ u().point === 'pts' ? 'points' : u().point }}, last 5 min)</div>
-      <canvas #strip class="mb-strip" width="320" height="70" aria-label="Mid deviation by source over time"></canvas>
+      <div class="mb-h"
+        >Dispersion — each source's mid vs the median of the live sources ({{
+          u().point === 'pts' ? 'points' : u().point
+        }}, last 5 min)</div
+      >
+      <canvas
+        #strip
+        class="mb-strip"
+        width="320"
+        height="70"
+        aria-label="Mid deviation by source over time"
+      ></canvas>
 
       <div class="mb-h">Source health</div>
       <table class="mb-health" aria-label="Source health">
@@ -135,18 +180,32 @@ interface HourStats {
             <th scope="col">Source</th>
             <th scope="col">State</th>
             <th scope="col" title="Server now minus the source's newest stamp">Age</th>
-            <th scope="col" title="Server receive time minus the source's own stamp of its newest row (includes clock offset)">Lag</th>
+            <th
+              scope="col"
+              title="Server receive time minus the source's own stamp of its newest row (includes clock offset)"
+              >Lag</th
+            >
             <th scope="col" title="Mid minus the median mid of the live sources">Dev</th>
             <th scope="col">Spread</th>
-            <th scope="col" title="Mean |deviation| over the last hour (per-minute rows)">1 h |dev|</th>
-            <th scope="col" title="Share of the last hour's samples the source was stale">1 h stale</th>
+            <th scope="col" title="Mean |deviation| over the last hour (per-minute rows)"
+              >1 h |dev|</th
+            >
+            <th scope="col" title="Share of the last hour's samples the source was stale"
+              >1 h stale</th
+            >
           </tr>
         </thead>
         <tbody>
           @for (s of view().sources; track s.sourceId) {
             <tr [class.off]="!s.enabled">
-              <td><span class="mb-swatch" [style.background]="s.colour"></span>{{ s.name }}
-                <span class="mb-muted">{{ s.mode === 'quote' ? 'quotes' : s.levels + ' lvls' }}{{ s.sizeKnown ? '' : ', size n/a (' + s.sizeUnit + ')' }}{{ s.basis !== null ? ', basis ' + s.basis : '' }}</span></td>
+              <td
+                ><span class="mb-swatch" [style.background]="s.colour"></span>{{ s.name }}
+                <span class="mb-muted"
+                  >{{ s.mode === 'quote' ? 'quotes' : s.levels + ' lvls'
+                  }}{{ s.sizeKnown ? '' : ', size n/a (' + s.sizeUnit + ')'
+                  }}{{ s.basis !== null ? ', basis ' + s.basis : '' }}</span
+                ></td
+              >
               <td [class.bad]="s.state !== 'live'">{{ stateLabel(s.state) }}</td>
               <td>{{ formatAge(s.ageMs) }}</td>
               <td>{{ formatAge(s.lagMs) }}</td>
@@ -324,15 +383,20 @@ export class MultibookPanelComponent {
     const md = this.md();
     md?.version();
     const c = md?.stream(CONSOLIDATED_SOURCE)?.consolidated ?? null;
-    if (c) for (const s of c.sources) if (!this.order.includes(s.sourceId)) this.order.push(s.sourceId);
+    if (c)
+      for (const s of c.sources) if (!this.order.includes(s.sourceId)) this.order.push(s.sourceId);
     return buildMultibook(c, this.disabled(), this.order, 20);
   });
 
-  readonly liveCount = computed(() => this.view().sources.filter((s) => s.enabled && s.state === 'live').length);
+  readonly liveCount = computed(
+    () => this.view().sources.filter((s) => s.enabled && s.state === 'live').length,
+  );
   readonly priceFormat = computed(() => `1.${this.digits()}-${this.digits()}`);
   readonly spreadPoints = computed(() => {
     const v = this.view();
-    return v.bestBid !== null && v.bestAsk !== null && v.point ? ((v.bestAsk - v.bestBid) / v.point).toFixed(1) : '—';
+    return v.bestBid !== null && v.bestAsk !== null && v.point
+      ? ((v.bestAsk - v.bestBid) / v.point).toFixed(1)
+      : '—';
   });
 
   readonly notEntitled = computed(() => this.md()?.status().notEntitled ?? null);
@@ -340,11 +404,14 @@ export class MultibookPanelComponent {
     const md = this.md();
     if (!md) return null;
     const st = md.status();
-    if (st.state === 'connecting' || st.state === 'reconnecting') return 'Connecting to the market-data hub…';
+    if (st.state === 'connecting' || st.state === 'reconnecting')
+      return 'Connecting to the market-data hub…';
     if (st.state === 'unavailable') return 'The market-data hub is unavailable; retrying.';
-    if (st.unknown.includes(CONSOLIDATED_SOURCE)) return 'This engine does not serve a consolidated book (or it is switched off).';
+    if (st.unknown.includes(CONSOLIDATED_SOURCE))
+      return 'This engine does not serve a consolidated book (or it is switched off).';
     if (st.error && !this.view().sources.length) return st.error;
-    if (!this.view().sources.length && st.state === 'connected') return 'Waiting for the consolidated book…';
+    if (!this.view().sources.length && st.state === 'connected')
+      return 'Waiting for the consolidated book…';
     return null;
   });
 
@@ -369,7 +436,8 @@ export class MultibookPanelComponent {
         off();
         clearInterval(timer);
         md.release();
-        if (this.raf !== null && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(this.raf);
+        if (this.raf !== null && typeof cancelAnimationFrame !== 'undefined')
+          cancelAnimationFrame(this.raf);
         this.raf = null;
       });
     });
@@ -492,7 +560,10 @@ export class MultibookPanelComponent {
 
 /** Per-source summary of minute rows: mean |deviation| (points) and the share of samples it was stale. */
 export function hourStats(d: MdDispersionWire): Record<string, HourStats> {
-  const acc: Record<string, { dev: number; devN: number; stale: number; samples: number; lag: number; lagN: number }> = {};
+  const acc: Record<
+    string,
+    { dev: number; devN: number; stale: number; samples: number; lag: number; lagN: number }
+  > = {};
   for (const m of d.minutes) {
     const point = m.point > 0 ? m.point : 0;
     for (const s of m.sources) {

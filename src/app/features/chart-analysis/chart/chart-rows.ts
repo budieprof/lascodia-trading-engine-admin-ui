@@ -178,14 +178,31 @@ export function priceRowsFrom(
       // X / O columns (custom series): the box grid and the column's direction ride along.
       built = tail.map((b) => {
         const p = (b as Partial<PnfColumn>).pnf;
-        return { time: asTime(b.time), open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, box: p?.box ?? 0, up: p?.up ?? b.close >= b.open };
+        return {
+          time: asTime(b.time),
+          open: b.open,
+          high: b.high,
+          low: b.low,
+          close: b.close,
+          volume: b.volume,
+          box: p?.box ?? 0,
+          up: p?.up ?? b.close >= b.open,
+        };
       });
       break;
     case 'kagi':
       // The line's segments (custom series), thick or thin, and where they change.
       built = tail.map((b) => {
         const k = (b as Partial<KagiSegment>).kagi;
-        return { time: asTime(b.time), open: b.open, high: b.high, low: b.low, close: b.close, thickStart: k?.thickStart ?? b.close >= b.open, switchAt: k?.switchAt ?? null };
+        return {
+          time: asTime(b.time),
+          open: b.open,
+          high: b.high,
+          low: b.low,
+          close: b.close,
+          thickStart: k?.thickStart ?? b.close >= b.open,
+          switchAt: k?.switchAt ?? null,
+        };
       });
       break;
     default:

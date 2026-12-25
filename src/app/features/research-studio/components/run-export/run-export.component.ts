@@ -147,9 +147,7 @@ const PART_RIGHT: Record<ExportPart, string> = {
                 </p>
                 @if (o.withheld.length) {
                   <table class="tbl" data-testid="rs-export-withheld">
-                    <caption>
-                      Withheld parts
-                    </caption>
+                    <caption> Withheld parts </caption>
                     <thead>
                       <tr>
                         <th scope="col">Part</th>

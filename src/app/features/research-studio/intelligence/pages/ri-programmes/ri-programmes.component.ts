@@ -370,9 +370,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         @if (programmesState().data?.data?.length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Programmes table">
             <table class="rk-table" data-testid="ri-programmes-list">
-              <caption class="sr-only">
-                Research programmes
-              </caption>
+              <caption class="sr-only"> Research programmes </caption>
               <thead>
                 <tr>
                   <th scope="col">Programme</th>
@@ -553,9 +551,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         @if (mandatesState().data?.data?.length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Mandates table">
             <table class="rk-table" data-testid="ri-programmes-mandates">
-              <caption class="sr-only">
-                Research mandates
-              </caption>
+              <caption class="sr-only"> Research mandates </caption>
               <thead>
                 <tr>
                   <th scope="col">Mandate</th>
@@ -705,9 +701,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 aria-label="Agent identities table"
               >
                 <table class="rk-table" data-testid="ri-programmes-identities">
-                  <caption class="sr-only">
-                    Agent identities and their earned level
-                  </caption>
+                  <caption class="sr-only"> Agent identities and their earned level </caption>
                   <thead>
                     <tr>
                       <th scope="col">Role</th>

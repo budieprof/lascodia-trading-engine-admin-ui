@@ -111,52 +111,163 @@ const result = {
   curve: [],
   members: [
     {
-      index: 0, name: 'Trend EU', strategyId: 7, symbol: 'EURUSD', timeframe: 'H1', equitySharePct: 100,
-      netProfit: -200.5, grossProfit: 900, grossLoss: -1100.5, commission: 0, swap: 0, executionCost: 0, trades: 70,
-      winningTrades: 30, losingTrades: 40, winRate: 0.4286, profitFactor: 0.82, sumR: -3.1, rTrades: 70,
-      expectancyR: -0.04, drawdownContribution: 318, drawdownSharePct: 72.27, refusedEntries: {}, marginCalls: 0,
-      timeInMarketPct: 31.5, costModel: 'Snapshot', notes: [], inputs: null,
+      index: 0,
+      name: 'Trend EU',
+      strategyId: 7,
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      equitySharePct: 100,
+      netProfit: -200.5,
+      grossProfit: 900,
+      grossLoss: -1100.5,
+      commission: 0,
+      swap: 0,
+      executionCost: 0,
+      trades: 70,
+      winningTrades: 30,
+      losingTrades: 40,
+      winRate: 0.4286,
+      profitFactor: 0.82,
+      sumR: -3.1,
+      rTrades: 70,
+      expectancyR: -0.04,
+      drawdownContribution: 318,
+      drawdownSharePct: 72.27,
+      refusedEntries: {},
+      marginCalls: 0,
+      timeInMarketPct: 31.5,
+      costModel: 'Snapshot',
+      notes: [],
+      inputs: null,
       tradeList: [
         {
-          direction: 'Sell', entryPrice: 1.1032, exitPrice: 1.1052, lotSize: 0.5, pnL: -100, commission: 3, swap: -0.5,
-          slippage: 1, entryTime: '2026-01-05T10:00:00Z', exitTime: '2026-01-05T14:00:00Z', exitReason: 'StopLoss',
+          direction: 'Sell',
+          entryPrice: 1.1032,
+          exitPrice: 1.1052,
+          lotSize: 0.5,
+          pnL: -100,
+          commission: 3,
+          swap: -0.5,
+          slippage: 1,
+          entryTime: '2026-01-05T10:00:00Z',
+          exitTime: '2026-01-05T14:00:00Z',
+          exitReason: 'StopLoss',
           rMultiple: -1,
         },
         {
-          direction: 'Buy', entryPrice: 1.1, exitPrice: 1.104, lotSize: 0.5, pnL: 200, commission: 3, swap: 0, slippage: 0,
-          entryTime: '2026-01-02T10:00:00Z', exitTime: '2026-01-02T18:00:00Z', exitReason: 'TakeProfit', rMultiple: 2,
+          direction: 'Buy',
+          entryPrice: 1.1,
+          exitPrice: 1.104,
+          lotSize: 0.5,
+          pnL: 200,
+          commission: 3,
+          swap: 0,
+          slippage: 0,
+          entryTime: '2026-01-02T10:00:00Z',
+          exitTime: '2026-01-02T18:00:00Z',
+          exitReason: 'TakeProfit',
+          rMultiple: 2,
         },
       ],
     },
     {
-      index: 1, name: 'Mine', strategyId: null, symbol: 'GBPUSD', timeframe: 'H1', equitySharePct: 100,
-      netProfit: -77.82, grossProfit: 700, grossLoss: -777.82, commission: 0, swap: 0, executionCost: 0, trades: 51,
-      winningTrades: 22, losingTrades: 29, winRate: 0.4314, profitFactor: 0.9, sumR: -1.2, rTrades: 51,
-      expectancyR: -0.02, drawdownContribution: 122, drawdownSharePct: 27.73, refusedEntries: { ExposureCap: 2 },
-      marginCalls: 0, timeInMarketPct: 22, costModel: 'Snapshot', notes: [], inputs: null, tradeList: [],
+      index: 1,
+      name: 'Mine',
+      strategyId: null,
+      symbol: 'GBPUSD',
+      timeframe: 'H1',
+      equitySharePct: 100,
+      netProfit: -77.82,
+      grossProfit: 700,
+      grossLoss: -777.82,
+      commission: 0,
+      swap: 0,
+      executionCost: 0,
+      trades: 51,
+      winningTrades: 22,
+      losingTrades: 29,
+      winRate: 0.4314,
+      profitFactor: 0.9,
+      sumR: -1.2,
+      rTrades: 51,
+      expectancyR: -0.02,
+      drawdownContribution: 122,
+      drawdownSharePct: 27.73,
+      refusedEntries: { ExposureCap: 2 },
+      marginCalls: 0,
+      timeInMarketPct: 22,
+      costModel: 'Snapshot',
+      notes: [],
+      inputs: null,
+      tradeList: [],
     },
   ],
   maxDrawdown: { amount: 440, pct: 2.17, peakUtc: null, troughUtc: null },
-  correlation: { members: [0, 1], matrix: [[1, -0.03], [-0.03, 1]], days: 120 },
+  correlation: {
+    members: [0, 1],
+    matrix: [
+      [1, -0.03],
+      [-0.03, 1],
+    ],
+    days: 120,
+  },
   exposure: [],
   margin: [],
   refusals: [
     {
-      memberIndex: 1, member: 'Mine', symbol: 'GBPUSD', kind: 'ExposureCap', direction: 'Buy', lots: 1.2, price: 1.27,
+      memberIndex: 1,
+      member: 'Mine',
+      symbol: 'GBPUSD',
+      kind: 'ExposureCap',
+      direction: 'Buy',
+      lots: 1.2,
+      price: 1.27,
       timeUtc: '2026-02-03T10:00:00Z',
-      reason: 'Currency-leg cap: short USD already has 1 same-direction open position(s) on this account (cap 1).',
+      reason:
+        'Currency-leg cap: short USD already has 1 same-direction open position(s) on this account (cap 1).',
     },
     {
-      memberIndex: 1, member: 'Mine', symbol: 'GBPUSD', kind: 'ExposureCap', direction: 'Buy', lots: 1.1, price: 1.26,
-      timeUtc: '2026-03-03T10:00:00Z', reason: 'Currency-leg cap: …',
+      memberIndex: 1,
+      member: 'Mine',
+      symbol: 'GBPUSD',
+      kind: 'ExposureCap',
+      direction: 'Buy',
+      lots: 1.1,
+      price: 1.26,
+      timeUtc: '2026-03-03T10:00:00Z',
+      reason: 'Currency-leg cap: …',
     },
   ],
   marginCalls: [],
   comparison: {
     currency: 'USD',
     members: [
-      { index: 0, name: 'Trend EU', initialBalance: 10_000, netProfit: -250, totalReturnPct: -2.5, maxDrawdownPct: 3, trades: 70, winRate: 0.4, expectancyR: -0.05, sharpeRatio: -0.5, failure: null },
-      { index: 1, name: 'Mine', initialBalance: null, netProfit: null, totalReturnPct: null, maxDrawdownPct: null, trades: null, winRate: null, expectancyR: null, sharpeRatio: null, failure: 'No bars in the window.' },
+      {
+        index: 0,
+        name: 'Trend EU',
+        initialBalance: 10_000,
+        netProfit: -250,
+        totalReturnPct: -2.5,
+        maxDrawdownPct: 3,
+        trades: 70,
+        winRate: 0.4,
+        expectancyR: -0.05,
+        sharpeRatio: -0.5,
+        failure: null,
+      },
+      {
+        index: 1,
+        name: 'Mine',
+        initialBalance: null,
+        netProfit: null,
+        totalReturnPct: null,
+        maxDrawdownPct: null,
+        trades: null,
+        winRate: null,
+        expectancyR: null,
+        sharpeRatio: null,
+        failure: 'No bars in the window.',
+      },
     ],
     sumInitialBalance: 10_000,
     sumNetProfit: -250,
@@ -166,8 +277,12 @@ const result = {
     curve: [],
   },
   exposureRule: {
-    source: 'RiskProfile #4 (Tight)', maxSameDirectionCurrencyLegs: 1, maxCorrelatedPositions: 0, correlationThreshold: 0.7,
-    correlationGroups: [], symbolLegs: {},
+    source: 'RiskProfile #4 (Tight)',
+    maxSameDirectionCurrencyLegs: 1,
+    maxCorrelatedPositions: 0,
+    correlationThreshold: 0.7,
+    correlationGroups: [],
+    symbolLegs: {},
   },
   notes: ['Member 2 ran with the engine cost overlay.'],
   elapsedMs: 511,
@@ -189,7 +304,10 @@ describe('PortfolioBacktestDetailPageComponent (BT-I12)', () => {
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         { provide: AuthService, useValue: { hasPermission: () => true } },
         { provide: ScriptDialogService, useValue: { confirm: vi.fn(async () => true) } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '5' }) } } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '5' }) } },
+        },
       ],
     });
     TestBed.overrideComponent(PortfolioBacktestDetailPageComponent, {
@@ -214,8 +332,12 @@ describe('PortfolioBacktestDetailPageComponent (BT-I12)', () => {
     await settle();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="pf-status"]')?.textContent).toContain('Completed');
-    expect(el.querySelector('[data-testid="pf-rule"]')?.textContent).toContain('1 same-direction position(s) per currency');
-    expect(el.querySelector('[data-testid="pf-rule"]')?.textContent).toContain('no limit on per correlation group');
+    expect(el.querySelector('[data-testid="pf-rule"]')?.textContent).toContain(
+      '1 same-direction position(s) per currency',
+    );
+    expect(el.querySelector('[data-testid="pf-rule"]')?.textContent).toContain(
+      'no limit on per correlation group',
+    );
     const figures = el.querySelector('[data-testid="pf-figures"]')?.textContent ?? '';
     expect(figures).toContain('−278.32 USD');
     expect(figures).toContain('42.00%');
@@ -224,7 +346,9 @@ describe('PortfolioBacktestDetailPageComponent (BT-I12)', () => {
     expect(members[0].textContent).toContain('72.27%');
     expect(members[1].textContent).toContain('Currency-exposure limit: 2');
     expect(el.querySelector('[data-testid="pf-correlation"]')?.textContent).toContain('−0.03');
-    expect(el.querySelector('[data-testid="pf-refusal-counts"]')?.textContent).toContain('Currency-exposure limit: 2');
+    expect(el.querySelector('[data-testid="pf-refusal-counts"]')?.textContent).toContain(
+      'Currency-exposure limit: 2',
+    );
     expect(el.querySelectorAll('[data-testid="pf-refusals"] tbody tr').length).toBe(2);
     const standalone = el.querySelector('[data-testid="pf-standalone"]')?.textContent ?? '';
     expect(standalone).toContain('Did not run alone: No bars in the window.');
@@ -265,12 +389,20 @@ describe('PortfolioBacktestDetailPageComponent (BT-I12)', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="pf-trades"]')).toBeNull();
-    expect(el.querySelector('[data-testid="pf-trades-empty"]')?.textContent).toContain('Mine held no trade on the account.');
+    expect(el.querySelector('[data-testid="pf-trades-empty"]')?.textContent).toContain(
+      'Mine held no trade on the account.',
+    );
   });
 
   it('shows why a run failed and which member failed it', async () => {
     get().flush(
-      ok(run({ status: 'Failed', errorMessage: 'Member 2 (Mine): Script does not compile.', failedMemberIndex: 1 })),
+      ok(
+        run({
+          status: 'Failed',
+          errorMessage: 'Member 2 (Mine): Script does not compile.',
+          failedMemberIndex: 1,
+        }),
+      ),
     );
     await settle();
     fixture.detectChanges();

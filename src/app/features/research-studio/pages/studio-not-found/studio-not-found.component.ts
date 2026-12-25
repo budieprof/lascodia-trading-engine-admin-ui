@@ -94,12 +94,17 @@ export function suggestPage(path: string): (typeof STUDIO_PAGES)[number] | null 
 
       @if (suggestion(); as s) {
         <p class="suggest" data-testid="rs-not-found-suggestion">
-          Did you mean <a [routerLink]="s.path">{{ s.label }}</a
-          >? <span class="what">{{ s.what }}</span>
+          Did you mean <a [routerLink]="s.path">{{ s.label }}</a>?
+          <span class="what">{{ s.what }}</span>
         </p>
       }
 
-      <rk-section title="Research Studio pages" [count]="pages.length" countNoun="pages" [flush]="true">
+      <rk-section
+        title="Research Studio pages"
+        [count]="pages.length"
+        countNoun="pages"
+        [flush]="true"
+      >
         <ul class="pages">
           @for (p of pages; track p.path) {
             <li>

@@ -154,7 +154,10 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
     @if (state().data; as r) {
       <rk-page-shell
         [eyebrow]="'Critique resolution #' + r.id + ' · iteration ' + r.iteration"
-        [title]="r.finalRecommendation || (r.recommendationWithheld ? 'Recommendation withheld' : 'No recommendation recorded')"
+        [title]="
+          r.finalRecommendation ||
+          (r.recommendationWithheld ? 'Recommendation withheld' : 'No recommendation recorded')
+        "
         [trail]="trail()"
         [kpis]="kpis()"
         kpiLabel="Resolution at a glance"
@@ -195,11 +198,15 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
                 <p class="v">
                   {{
                     r.finalRecommendation ??
-                      (r.recommendationWithheld ? 'Withheld — no recommendation stands' : 'none recorded')
+                      (r.recommendationWithheld
+                        ? 'Withheld — no recommendation stands'
+                        : 'none recorded')
                   }}
                 </p>
                 @if (r.narrowedClaim) {
-                  <p class="sub">Narrowed to: <strong>{{ r.narrowedClaim }}</strong></p>
+                  <p class="sub"
+                    >Narrowed to: <strong>{{ r.narrowedClaim }}</strong></p
+                  >
                 }
               </div>
             </div>
@@ -214,11 +221,14 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
             [flush]="checks().length > 0"
           >
             @if (checks().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Deterministic checks table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Deterministic checks table"
+              >
                 <table class="rk-table" data-testid="ri-cr-checks">
-                  <caption class="sr-only">
-                    Deterministic checks, in the order they ran
-                  </caption>
+                  <caption class="sr-only"> Deterministic checks, in the order they ran </caption>
                   <thead>
                     <tr>
                       <th scope="col">Check</th>
@@ -231,7 +241,9 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
                   <tbody>
                     @for (c of checks(); track c.key) {
                       <tr>
-                        <th scope="row"><code>{{ c.key }}</code></th>
+                        <th scope="row"
+                          ><code>{{ c.key }}</code></th
+                        >
                         <td>{{ c.kind }}</td>
                         <td>
                           @if (c.critical) {
@@ -268,9 +280,7 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
             @if (objections().length) {
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Objections table">
                 <table class="rk-table" data-testid="ri-cr-objections">
-                  <caption class="sr-only">
-                    Objections and their disposition
-                  </caption>
+                  <caption class="sr-only"> Objections and their disposition </caption>
                   <thead>
                     <tr>
                       <th scope="col">Kind</th>
@@ -305,7 +315,9 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
                         <td class="rk-wrap">
                           {{ o.detail ?? '—' }}
                           @if (o.checkKey) {
-                            <div class="sub"><code>{{ o.checkKey }}</code></div>
+                            <div class="sub"
+                              ><code>{{ o.checkKey }}</code></div
+                            >
                           }
                           @if (o.settlingEvidence) {
                             <div class="sub">Settled by: {{ o.settlingEvidence }}</div>
@@ -339,8 +351,15 @@ import type { ResearchCriticResolution } from '../../types/ri-design.types';
           </rk-section>
 
           @if (r.independenceJson) {
-            <rk-section title="Independence" [hint]="'The Critic’s independence: ' + independence(r.independence) + '.'">
-              <app-ri-doc-facts [doc]="r.independenceJson" [columns]="3" rawLabel="Independence as recorded" />
+            <rk-section
+              title="Independence"
+              [hint]="'The Critic’s independence: ' + independence(r.independence) + '.'"
+            >
+              <app-ri-doc-facts
+                [doc]="r.independenceJson"
+                [columns]="3"
+                rawLabel="Independence as recorded"
+              />
             </rk-section>
           }
         </div>
@@ -377,7 +396,9 @@ export class RiCriticResolutionPageComponent implements OnInit {
   });
   readonly objections = computed(() => objectionsOf(this.state().data?.objections));
   readonly invalidated = computed(() => entriesOf(this.state().data?.invalidated));
-  readonly invalidating = computed(() => this.checks().filter((c) => c.ran && c.invalidates).length);
+  readonly invalidating = computed(
+    () => this.checks().filter((c) => c.ran && c.invalidates).length,
+  );
   readonly disposition = computed(() => dispositionState(this.state().data?.disposition ?? ''));
   readonly blocks = computed(() => blocksRecommendation(this.state().data?.disposition ?? ''));
 
@@ -449,12 +470,21 @@ export class RiCriticResolutionPageComponent implements OnInit {
         text: `${this.disposition().label}: this disposition blocks the recommendation. The investigation's objection register is the authority on what holds the action.`,
       });
     else if (r.disposition === 'Narrowed')
-      out.push({ tone: 'info', text: `The claim was narrowed${r.narrowedClaim ? ` to “${r.narrowedClaim}”` : ''}.` });
+      out.push({
+        tone: 'info',
+        text: `The claim was narrowed${r.narrowedClaim ? ` to “${r.narrowedClaim}”` : ''}.`,
+      });
     else out.push({ tone: 'ok', text: 'The recommendation was cleared by the critique.' });
     if (this.invalidating() > 0)
-      out.push({ tone: 'bad', text: `${this.invalidating()} deterministic check(s) invalidate the claim.` });
+      out.push({
+        tone: 'bad',
+        text: `${this.invalidating()} deterministic check(s) invalidate the claim.`,
+      });
     if (r.unresolvedReversing > 0)
-      out.push({ tone: 'warn', text: `${r.unresolvedReversing} reversing objection(s) remain unresolved.` });
+      out.push({
+        tone: 'warn',
+        text: `${r.unresolvedReversing} reversing objection(s) remain unresolved.`,
+      });
     return out.slice(0, 3);
   });
 

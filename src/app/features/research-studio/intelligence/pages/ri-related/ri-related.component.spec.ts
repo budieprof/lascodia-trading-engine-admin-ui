@@ -90,9 +90,7 @@ describe('RiRelatedPageComponent (GET related)', () => {
     )!;
     example.click();
     await p.render();
-    p.http
-      .expectOne((r) => r.url.startsWith(`${RI_URL}/related?q=`))
-      .flush(ok(riRelatedNone()));
+    p.http.expectOne((r) => r.url.startsWith(`${RI_URL}/related?q=`)).flush(ok(riRelatedNone()));
     await p.render();
     expect(p.q('ri-related-none')).not.toBeNull();
   });

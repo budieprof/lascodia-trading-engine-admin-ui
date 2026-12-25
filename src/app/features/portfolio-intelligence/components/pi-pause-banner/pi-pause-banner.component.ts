@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -61,7 +69,11 @@ import type { PortfolioIntelligencePauseStatusDto } from '../../types/pi.types';
     @if (view(); as v) {
       <rk-notice tone="warn" testId="pi-pause-banner">
         <span class="row">
-          <rk-chip tone="off" [label]="v.scope === 'global' ? 'Paused platform-wide' : 'Paused'" testId="pi-pause-chip" />
+          <rk-chip
+            tone="off"
+            [label]="v.scope === 'global' ? 'Paused platform-wide' : 'Paused'"
+            testId="pi-pause-chip"
+          />
           <strong data-testid="pi-pause-since">{{ v.headline }}</strong>
           <span class="asof" data-testid="pi-pause-asof">{{ asOf(v.readAtUtc) }}</span>
         </span>
@@ -71,7 +83,9 @@ import type { PortfolioIntelligencePauseStatusDto } from '../../types/pi.types';
         <span class="note" data-testid="pi-pause-note">{{ v.note }}</span>
         @if (isAdmin()) {
           <span rkNoticeActions>
-            <a routerLink="/portfolio-intelligence/admin" data-testid="pi-pause-admin-link">Open Admin</a>
+            <a routerLink="/portfolio-intelligence/admin" data-testid="pi-pause-admin-link"
+              >Open Admin</a
+            >
           </span>
         }
       </rk-notice>

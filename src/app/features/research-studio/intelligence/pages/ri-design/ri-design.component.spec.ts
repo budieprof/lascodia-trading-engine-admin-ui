@@ -38,34 +38,47 @@ describe('RiDesignPageComponent (RI-9 designs, Critic passes, resolutions, suite
   }
 
   function flushAll(): void {
-    p.http
-      .expectOne(list('designs'))
-      .flush(
-        ok({
-          ...paged([
-            riDesignSummary(),
-            riDesignSummary({
-              id: 4,
-              status: 'Waiting',
-              waitingFor: 'fresh data',
-              precedentKey: null,
-              precedentLink: 'withheld',
-            }),
-            riDesignSummary({ id: 5, precedentKey: null, precedentLink: 'none' }),
-          ]),
-          totals: { total: 31, byStatus: { Waiting: 7, Frozen: 11 }, computedAtUtc: '2026-12-23T10:00:00Z' },
-        }),
-      );
+    p.http.expectOne(list('designs')).flush(
+      ok({
+        ...paged([
+          riDesignSummary(),
+          riDesignSummary({
+            id: 4,
+            status: 'Waiting',
+            waitingFor: 'fresh data',
+            precedentKey: null,
+            precedentLink: 'withheld',
+          }),
+          riDesignSummary({ id: 5, precedentKey: null, precedentLink: 'none' }),
+        ]),
+        totals: {
+          total: 31,
+          byStatus: { Waiting: 7, Frozen: 11 },
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
     p.http.expectOne(list('critic-passes')).flush(
       ok({
         ...paged([riBlindPass(), riChallengePass()]),
-        totals: { total: 20, byStatus: { Recorded: 18, Failed: 2 }, byPass: { Blind: 10, Challenge: 10 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+        totals: {
+          total: 20,
+          byStatus: { Recorded: 18, Failed: 2 },
+          byPass: { Blind: 10, Challenge: 10 },
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
       }),
     );
     p.http.expectOne(list('critic-resolutions')).flush(
       ok({
         ...paged([riResolution()]),
-        totals: { total: 9, byDisposition: { Withheld: 3 }, blocking: 4, unresolvedReversing: 6, computedAtUtc: '2026-12-23T10:00:00Z' },
+        totals: {
+          total: 9,
+          byDisposition: { Withheld: 3 },
+          blocking: 4,
+          unresolvedReversing: 6,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
       }),
     );
     p.http.expectOne(SUITES).flush(ok([riDesignSuite()]));

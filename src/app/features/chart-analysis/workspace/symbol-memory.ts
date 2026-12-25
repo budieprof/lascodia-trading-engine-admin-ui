@@ -20,7 +20,11 @@ export type SymbolMemory = Record<string, SymbolMemoryEntry>;
 export const SYMBOL_MEMORY_LIMIT = 50;
 
 /** `memory` with `symbol` as it is left now, first; the oldest past the limit dropped. */
-export function rememberSymbol(memory: SymbolMemory, symbol: string, entry: SymbolMemoryEntry): SymbolMemory {
+export function rememberSymbol(
+  memory: SymbolMemory,
+  symbol: string,
+  entry: SymbolMemoryEntry,
+): SymbolMemory {
   const key = instrumentKey(symbol);
   const out: SymbolMemory = { [key]: entry };
   for (const [k, v] of Object.entries(memory)) {

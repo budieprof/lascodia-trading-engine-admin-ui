@@ -31,9 +31,7 @@ interface RowVm {
           <h4 class="group-title">{{ g.title }}</h4>
           <table>
             <caption class="sr-only">
-              {{
-                g.title
-              }}
+              {{ g.title }}
             </caption>
             <tbody>
               @for (row of g.rows; track row.label) {

@@ -269,17 +269,15 @@ describe('MdLiveFallbackPanelComponent', () => {
     cmp.openPin(cmp.rows()[0]);
     cmp.patch({ sourceId: 'mt5-unknown' });
     cmp.submit('prefer this one');
-    http
-      .expectOne(`${BASE}/pin`)
-      .flush(
-        {
-          data: null,
-          status: false,
-          message: "Unknown market-data source 'mt5-unknown'.",
-          responseCode: '-14',
-        },
-        { status: 404, statusText: 'Not Found' },
-      );
+    http.expectOne(`${BASE}/pin`).flush(
+      {
+        data: null,
+        status: false,
+        message: "Unknown market-data source 'mt5-unknown'.",
+        responseCode: '-14',
+      },
+      { status: 404, statusText: 'Not Found' },
+    );
     await settle();
     expect(cmp.action()?.kind).toBe('pin');
     expect(cmp.actionError()).toContain('Unknown market-data source');

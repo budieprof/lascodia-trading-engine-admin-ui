@@ -64,6 +64,8 @@ describe('evidence', () => {
     expect(invalidatedBadgeHtml(undefined)).toBe('');
     const html = invalidatedBadgeHtml({ evidenceInvalidatedReason: 'rate 1 on <USDJPY> & "co"' });
     expect(html).toContain('>Excluded</span>');
-    expect(html).toContain('title="Excluded from evidence: rate 1 on &lt;USDJPY&gt; &amp; &quot;co&quot;"');
+    expect(html).toContain(
+      'title="Excluded from evidence: rate 1 on &lt;USDJPY&gt; &amp; &quot;co&quot;"',
+    );
   });
 });

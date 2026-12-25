@@ -9,7 +9,13 @@ import type { TradeLine } from './trade-lines';
 
 export const OCO_COLOR = '#9C27B0';
 
-const WORKING = new Set(['SignalWorking', 'OrderUnplaced', 'OrderWorking', 'Cancelling', 'Unknown']);
+const WORKING = new Set([
+  'SignalWorking',
+  'OrderUnplaced',
+  'OrderWorking',
+  'Cancelling',
+  'Unknown',
+]);
 const OPEN = new Set(['Active', 'Triggered', 'Cancelling', 'NeedsAttention']);
 
 export function ocoLines(
@@ -20,10 +26,16 @@ export function ocoLines(
   const s = symbol.toUpperCase();
   const lines: TradeLine[] = [];
   for (const g of groups) {
-    if ((g.symbol ?? '').toUpperCase() !== s || !inScope(g.tradingAccountId) || !OPEN.has(String(g.status))) continue;
+    if (
+      (g.symbol ?? '').toUpperCase() !== s ||
+      !inScope(g.tradingAccountId) ||
+      !OPEN.has(String(g.status))
+    )
+      continue;
     for (const leg of g.legs) {
       if (!WORKING.has(String(leg.phase)) || !(leg.entryPrice > 0)) continue;
-      const cancelling = leg.phase === 'Cancelling' || g.cancelRequested || g.status === 'Triggered';
+      const cancelling =
+        leg.phase === 'Cancelling' || g.cancelRequested || g.status === 'Triggered';
       lines.push({
         key: `oco:${g.id}:${leg.leg}`,
         kind: 'ocoLeg',

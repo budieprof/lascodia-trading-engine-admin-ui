@@ -65,8 +65,7 @@ const CURRENCY_NAMES: Readonly<Record<string, string>> = {
     <div class="sv-inner">
       <header class="sv-head">
         <h2 class="sv-title">
-          <span class="sv-name">{{ pairName() }}</span
-          ><span class="sv-sub">· Seasonals</span>
+          <span class="sv-name">{{ pairName() }}</span><span class="sv-sub">· Seasonals</span>
           @if (seriesSymbol() && seriesSymbol() !== symbol()) {
             <span
               class="sv-sub"

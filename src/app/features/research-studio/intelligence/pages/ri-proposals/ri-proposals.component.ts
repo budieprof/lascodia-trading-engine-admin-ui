@@ -231,11 +231,14 @@ const DAY_MS = 86_400_000;
             />
           }
           @if (rows().length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent proposals table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Agent proposals table"
+            >
               <table class="rk-table" data-testid="ri-proposals-table">
-                <caption class="sr-only">
-                  Studio proposals made by research agents
-                </caption>
+                <caption class="sr-only"> Studio proposals made by research agents </caption>
                 <thead>
                   <tr>
                     <th scope="col">#</th>
@@ -315,7 +318,11 @@ const DAY_MS = 86_400_000;
                       </td>
                       <td class="num">{{ p.plannedTrials }} of {{ p.trialBudget }}</td>
                       <td class="num">
-                        {{ p.estimatedSeconds !== null ? fmtSeconds(p.estimatedSeconds) : 'not estimated' }}
+                        {{
+                          p.estimatedSeconds !== null
+                            ? fmtSeconds(p.estimatedSeconds)
+                            : 'not estimated'
+                        }}
                         <div class="sub">of {{ fmtSeconds(p.computeBudgetSeconds) }}</div>
                       </td>
                       <td>
@@ -370,8 +377,8 @@ const DAY_MS = 86_400_000;
                 <rk-skeleton shape="facts" [count]="3" label="Reading the proposal…" />
               } @else {
                 <p class="sub" data-testid="ri-proposals-not-here">
-                  Proposal #{{ selectedId() }} is hidden from you or does not exist (the engine serves
-                  only agent proposals in studies you may read).
+                  Proposal #{{ selectedId() }} is hidden from you or does not exist (the engine
+                  serves only agent proposals in studies you may read).
                 </p>
               }
             }
@@ -424,7 +431,12 @@ export class RiProposalsPageComponent implements OnInit {
     const n = (st: string) => (t ? countOf(t.byStatus, st) : null);
     const of = t ? 'matching the filters, all pages' : 'not counted by the engine';
     return [
-      { label: 'Open', value: n('Proposed'), caption: `proposed, ${of}`, tone: n('Proposed') ? 'warn' : undefined },
+      {
+        label: 'Open',
+        value: n('Proposed'),
+        caption: `proposed, ${of}`,
+        tone: n('Proposed') ? 'warn' : undefined,
+      },
       { label: 'Accepted', value: n('Accepted'), caption: of },
       { label: 'Completed', value: n('Completed'), caption: of },
       { label: 'Rejected', value: n('Rejected'), caption: of },
@@ -481,7 +493,11 @@ export class RiProposalsPageComponent implements OnInit {
     const diff = t - this.now();
     if (diff < 0) return `expired ${age(p.expiresAtUtc, this.now())}`;
     const h = Math.round(diff / 3_600_000);
-    return h < 1 ? 'expires within the hour' : h < 48 ? `expires in ${h} h` : `expires in ${Math.round(h / 24)} d`;
+    return h < 1
+      ? 'expires within the hour'
+      : h < 48
+        ? `expires in ${h} h`
+        : `expires in ${Math.round(h / 24)} d`;
   }
 
   detailFacts(p: ResearchAgentProposal): RkFact[] {
@@ -570,7 +586,13 @@ export class RiProposalsPageComponent implements OnInit {
   /** The selected proposal when it is not on this page of the list: `GET proposals/{id}` (-14 = hidden or missing). */
   private readSelected(): void {
     const id = this.selectedId();
-    if (id == null || this.rows().some((p) => p.id === id) || this.byId().data?.id === id || this.byId().status === 'loading') return;
+    if (
+      id == null ||
+      this.rows().some((p) => p.id === id) ||
+      this.byId().data?.id === id ||
+      this.byId().status === 'loading'
+    )
+      return;
     this.byId.set(LOADING);
     this.api.agentProposal(id).subscribe({
       next: (r) => this.byId.set(envelopeState(r, 'The proposal could not be read.')),

@@ -86,8 +86,7 @@ import type { StrategyHoldoutDto } from './research-cockpit.types';
           <p class="muted small">{{ v.modeLine }}</p>
           @if (h.spentConfigHash) {
             <p class="muted small">
-              Spent on configuration <span class="mono">{{ short(h.spentConfigHash) }}</span
-              >.
+              Spent on configuration <span class="mono">{{ short(h.spentConfigHash) }}</span>.
             </p>
           }
           @if (v.result.length > 0) {

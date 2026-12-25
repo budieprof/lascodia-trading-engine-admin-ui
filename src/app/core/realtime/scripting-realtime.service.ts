@@ -90,7 +90,12 @@ export class ScriptingRealtimeService {
     if (!c || c.state !== HubConnectionState.Connected) return null;
     if (this.patches) {
       try {
-        return ((await c.invoke('SubscribeScriptSessionPatches', sessionId)) as ScriptSessionSubscription | null) ?? null;
+        return (
+          ((await c.invoke(
+            'SubscribeScriptSessionPatches',
+            sessionId,
+          )) as ScriptSessionSubscription | null) ?? null
+        );
       } catch (err) {
         // An engine from before SS-I5 answers "Method does not exist": full frames from then on. Anything else (a
         // dropped connection) is a failed join, as for the plain one.
@@ -161,7 +166,8 @@ export class ScriptingRealtimeService {
 
   /** Only while someone is subscribed: a page without warm sessions holds no connection. */
   private scheduleRestart(): void {
-    if (this.restartTimer !== null || this.standing.size === 0 || !this.auth.isAuthenticated()) return;
+    if (this.restartTimer !== null || this.standing.size === 0 || !this.auth.isAuthenticated())
+      return;
     this.state.set(HubConnectionState.Reconnecting);
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
@@ -202,7 +208,6 @@ export class ScriptingRealtimeService {
       return null;
     }
   }
-
 }
 
 function isFrame(p: unknown): p is ScriptSessionFrame {

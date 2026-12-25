@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { PaperBook, levelsProblem, pnlOf, unitOf, type PaperTrade, type PaperUnit } from './paper-broker';
+import {
+  PaperBook,
+  levelsProblem,
+  pnlOf,
+  unitOf,
+  type PaperTrade,
+  type PaperUnit,
+} from './paper-broker';
 
 const sym = { pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 };
-const u = (time: number, o: number, h: number, l: number, c: number, spread = 0.0001): PaperUnit => ({
+const u = (
+  time: number,
+  o: number,
+  h: number,
+  l: number,
+  c: number,
+  spread = 0.0001,
+): PaperUnit => ({
   time,
   open: o,
   high: h,
@@ -48,7 +62,10 @@ describe('PaperBook', () => {
     // Bid high 1.2045 + spread 0.0001 = ask 1.2046: not yet.
     expect(book.advance([u(11, 1.2, 1.2045, 1.199, 1.2)])).toEqual([]);
     // Bid low 1.1899 + spread = ask 1.19: target.
-    expect(book.advance([u(12, 1.195, 1.196, 1.1899, 1.19)])[0]).toMatchObject({ exit: 1.19, reason: 'target' });
+    expect(book.advance([u(12, 1.195, 1.196, 1.1899, 1.19)])[0]).toMatchObject({
+      exit: 1.19,
+      reason: 'target',
+    });
 
     const gap = new PaperBook();
     gap.place('sell', 1, u(10, 1.2, 1.2, 1.2, 1.2), 1.205, null);
@@ -88,7 +105,7 @@ describe('levelsProblem', () => {
   });
 });
 
-describe('paper money in the instrument\'s own terms (UI03)', () => {
+describe("paper money in the instrument's own terms (UI03)", () => {
   const trade = (over: Partial<PaperTrade>): PaperTrade => ({
     id: 1,
     side: 'buy',
@@ -121,7 +138,13 @@ describe('paper money in the instrument\'s own terms (UI03)', () => {
   });
 
   it('inverse perpetual: contracts × value × (1/entry − 1/exit), in the coin', () => {
-    const inv = { pipSize: 0.5, unitLabel: 'points', valuePerPrice: null, inverse: true, contractValue: 100 };
+    const inv = {
+      pipSize: 0.5,
+      unitLabel: 'points',
+      valuePerPrice: null,
+      inverse: true,
+      contractValue: 100,
+    };
     const long = pnlOf(trade({ entry: 50_000, lots: 10 }), 60_000, inv);
     expect(long.money).toBeCloseTo(10 * 100 * (1 / 50_000 - 1 / 60_000), 12);
     const short = pnlOf(trade({ entry: 50_000, lots: 10, side: 'sell' }), 60_000, inv);

@@ -30,7 +30,10 @@ describe('StudioNotFoundComponent', () => {
   it('names the address asked for inside the kit shell, with every Studio page linked', async () => {
     TestBed.configureTestingModule({
       imports: [StudioNotFoundComponent],
-      providers: [provideRouter([{ path: '**', component: StudioNotFoundComponent }]), provideAuthWithPermissions('studio.read')],
+      providers: [
+        provideRouter([{ path: '**', component: StudioNotFoundComponent }]),
+        provideAuthWithPermissions('studio.read'),
+      ],
     });
     await TestBed.inject(Router).navigateByUrl('/research-studio/operations');
     const f = TestBed.createComponent(StudioNotFoundComponent);
@@ -46,6 +49,8 @@ describe('StudioNotFoundComponent', () => {
     );
     expect(el.querySelectorAll('.pages a').length).toBe(STUDIO_PAGES.length);
     // Nothing to retry: nothing was read.
-    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Retry'))).toBe(false);
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Retry'))).toBe(
+      false,
+    );
   });
 });

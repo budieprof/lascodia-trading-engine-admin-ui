@@ -165,14 +165,12 @@ describe('MdReconciliationPanelComponent', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="mdi-job-status"]')!.textContent).toContain('Running');
     await settle(3_050);
-    http
-      .expectOne(`${BASE}/runs/77`)
-      .flush(
-        ok({
-          run: run({ id: 77, status: 'Completed', manual: true, symbol: 'EURUSD' }),
-          symbols: OVERVIEW.symbols,
-        }),
-      );
+    http.expectOne(`${BASE}/runs/77`).flush(
+      ok({
+        run: run({ id: 77, status: 'Completed', manual: true, symbol: 'EURUSD' }),
+        symbols: OVERVIEW.symbols,
+      }),
+    );
     await settle();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="mdi-job-status"]')!.textContent).toContain('Completed');

@@ -432,7 +432,15 @@ describe('buildRenderModel — explicit_plot_zorder (PC-I10)', () => {
       lineWidth: 1,
       display: ['all'],
     });
-    out.fills.push({ id: 0, kind: 'plots', from: 0, to: 2, fillGaps: false, display: ['all'], color: PINE.red });
+    out.fills.push({
+      id: 0,
+      kind: 'plots',
+      from: 0,
+      to: 2,
+      fillGaps: false,
+      display: ['all'],
+      color: PINE.red,
+    });
     return out;
   }
   const callSites = ['plot', 'hline', 'plotshape', 'fill', 'plot', 'alertcondition'].map(

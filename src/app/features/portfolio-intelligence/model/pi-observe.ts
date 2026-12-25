@@ -423,7 +423,8 @@ export function docFacts(
   labels: Readonly<Record<string, string>> = {},
   omit: readonly string[] = [],
 ): DocFacts {
-  if (!isObj(v)) return { facts: [], nested: [], raw: v == null ? null : JSON.stringify(v, null, 2) };
+  if (!isObj(v))
+    return { facts: [], nested: [], raw: v == null ? null : JSON.stringify(v, null, 2) };
   const facts: DocFact[] = [];
   const nested: string[] = [];
   for (const [key, x] of Object.entries(v)) {
@@ -431,7 +432,8 @@ export function docFacts(
     const label = labels[key] ?? humanKey(key);
     if (x === null || x === undefined) facts.push({ key, label, value: 'not sent' });
     else if (typeof x === 'boolean') facts.push({ key, label, value: x ? 'yes' : 'no' });
-    else if (typeof x === 'number' || typeof x === 'string') facts.push({ key, label, value: String(x) });
+    else if (typeof x === 'number' || typeof x === 'string')
+      facts.push({ key, label, value: String(x) });
     else nested.push(label);
   }
   return { facts, nested, raw: JSON.stringify(v, null, 2) };
@@ -537,14 +539,19 @@ export function measureFact(
   } else {
     text = value.toFixed(digits);
     const ccy = m.currency ?? currency;
-    if (mixed && /account currency/i.test(units)) units = units.replace(/account currency/i, 'mixed currencies');
+    if (mixed && /account currency/i.test(units))
+      units = units.replace(/account currency/i, 'mixed currencies');
     else if (ccy) units = units.replace(/account currency/i, ccy);
   }
   return { key, label, value: text, unit: units, n, sign: Math.sign(value) };
 }
 
 /** A ratio fact ("2 of 12 (17 %)" / "none of 0"). */
-export function ratioFact(key: string, label: string, r: ScoreRatio | null | undefined): MeasureFact {
+export function ratioFact(
+  key: string,
+  label: string,
+  r: ScoreRatio | null | undefined,
+): MeasureFact {
   return { key, label, value: ratioText(r), unit: '', n: '', sign: null };
 }
 
@@ -599,9 +606,30 @@ export function measureGroups(
           n: `(${g.changes} / ${g.noChange})`,
           sign: null,
         },
-        measureFact('netTotal', 'Incremental net vs the incumbent (total)', g.incrementalNetTotal, currency, 2, mixed),
-        measureFact('netMean', 'Incremental net (mean per decision)', g.incrementalNetMean, currency, 2, mixed),
-        measureFact('noChange', 'No-change value vs the best sampled alternative', g.noChangeValueMean, currency, 2, mixed),
+        measureFact(
+          'netTotal',
+          'Incremental net vs the incumbent (total)',
+          g.incrementalNetTotal,
+          currency,
+          2,
+          mixed,
+        ),
+        measureFact(
+          'netMean',
+          'Incremental net (mean per decision)',
+          g.incrementalNetMean,
+          currency,
+          2,
+          mixed,
+        ),
+        measureFact(
+          'noChange',
+          'No-change value vs the best sampled alternative',
+          g.noChangeValueMean,
+          currency,
+          2,
+          mixed,
+        ),
         ratioFact('nothing', 'Doing nothing would have been better', g.doingNothingBetter),
         measureFact('costs', 'Actual costs', g.actualCosts, currency, 2, mixed),
       ],
@@ -611,9 +639,30 @@ export function measureGroups(
       title: 'Risk',
       hint: 'Changes against the previous policy (proposal − previous): negative is less risk.',
       facts: [
-        measureFact('ddDepth', 'Drawdown depth change', g.drawdownDepthChangePct, currency, 2, mixed),
-        measureFact('ddDuration', 'Drawdown duration change', g.drawdownDurationChangeDays, currency, 2, mixed),
-        measureFact('jointLoss', 'Joint-loss days change', g.jointLossDaysChange, currency, 2, mixed),
+        measureFact(
+          'ddDepth',
+          'Drawdown depth change',
+          g.drawdownDepthChangePct,
+          currency,
+          2,
+          mixed,
+        ),
+        measureFact(
+          'ddDuration',
+          'Drawdown duration change',
+          g.drawdownDurationChangeDays,
+          currency,
+          2,
+          mixed,
+        ),
+        measureFact(
+          'jointLoss',
+          'Joint-loss days change',
+          g.jointLossDaysChange,
+          currency,
+          2,
+          mixed,
+        ),
         measureFact('turnover', 'Turnover', g.turnover, currency, 2, mixed),
         measureFact('unused', 'Unused capacity share', g.unusedCapacityShare, currency, 2, mixed),
       ],
@@ -625,7 +674,14 @@ export function measureGroups(
       facts: [
         measureFact('retrieval', 'Retrieval score', g.retrievalScore, currency, 2, mixed),
         measureFact('numbers', 'Numbers score', g.numbersScore, currency, 2, mixed),
-        measureFact('interpretation', 'Interpretation score', g.interpretationScore, currency, 2, mixed),
+        measureFact(
+          'interpretation',
+          'Interpretation score',
+          g.interpretationScore,
+          currency,
+          2,
+          mixed,
+        ),
         measureFact('action', 'Action score', g.actionScore, currency, 2, mixed),
       ],
     },

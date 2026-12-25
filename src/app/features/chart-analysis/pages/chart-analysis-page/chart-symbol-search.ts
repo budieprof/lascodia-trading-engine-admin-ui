@@ -4,7 +4,12 @@ import type { CurrencyPairDto } from '@core/api/api.types';
 import { resolveInstrument } from '@core/instruments/instrument-math';
 import type { InstrumentAssetClass, InstrumentDto } from '@core/instruments/instrument.types';
 import type { InstrumentsService } from '@core/instruments/instruments.service';
-import { RemoteSymbolSearch, groupSearch, mergeSearch, searchRowOf } from '../../datafeed/symbol-search';
+import {
+  RemoteSymbolSearch,
+  groupSearch,
+  mergeSearch,
+  searchRowOf,
+} from '../../datafeed/symbol-search';
 import { ASSET_CLASS_LABEL } from '../../watchlist/instrument-icon.component';
 
 /** What the symbol search reads on the chart page (accessors, so it can be built before the page's fields). */

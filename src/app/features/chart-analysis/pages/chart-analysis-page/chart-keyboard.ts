@@ -176,8 +176,7 @@ export class ChartKeyboard {
         ev.preventDefault();
         if (action === 'reset') p.resetScales();
         else if (action === 'invert') p.invertScale.set(!p.invertScale());
-        else if (action === 'log')
-          p.scaleMode.set(p.scaleMode() === 'log' ? 'normal' : 'log');
+        else if (action === 'log') p.scaleMode.set(p.scaleMode() === 'log' ? 'normal' : 'log');
         else if (action === 'percent')
           p.scaleMode.set(p.scaleMode() === 'percent' ? 'normal' : 'percent');
         else p.layoutActions.takeSnapshot();

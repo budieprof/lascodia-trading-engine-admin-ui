@@ -178,8 +178,9 @@ const HOVER_OPEN_MS = 250;
                       ? ''
                       : 'Forecast not captured before the release (' + e.forecastProvenance + ')'
                   "
-                  >Fcst <b>{{ e.forecast ?? '—' }}</b
-                  >{{ e.forecast && e.forecastProvenance !== 'PreRelease' ? '*' : '' }}</span
+                  >Fcst <b>{{ e.forecast ?? '—' }}</b>{{
+                    e.forecast && e.forecastProvenance !== 'PreRelease' ? '*' : ''
+                  }}</span
                 >
                 <span
                   >Act

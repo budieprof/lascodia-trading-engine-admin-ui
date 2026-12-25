@@ -225,7 +225,9 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
           title="Evaluations"
           [count]="evaluations().data?.pager?.totalItemCount ?? null"
           countNoun="evaluations"
-          [hint]="'Rates are ' + rateUnit + '; the improvement carries its 95 % family-level interval.'"
+          [hint]="
+            'Rates are ' + rateUnit + '; the improvement carries its 95 % family-level interval.'
+          "
           [flush]="!!evaluations().data?.data?.length"
         >
           <label rkToolbar class="small">
@@ -255,9 +257,7 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
           @if (evaluations().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Evaluations table">
               <table class="rk-table" data-testid="ri-mc-evaluations">
-                <caption class="sr-only">
-                  Evaluations; rates are {{ rateUnit }}
-                </caption>
+                <caption class="sr-only"> Evaluations; rates are {{ rateUnit }} </caption>
                 <thead>
                   <tr>
                     <th scope="col">Evaluation</th>
@@ -275,7 +275,9 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
                       <th scope="row">{{ words(e.kind) }}</th>
                       <td class="num">{{ stamp(e.evaluatedAtUtc) }}</td>
                       <td class="num">{{ e.incumbentFamilies }} · {{ e.challengerFamilies }}</td>
-                      <td class="num">{{ num(e.incumbentRate, 3) }} · {{ num(e.challengerRate, 3) }}</td>
+                      <td class="num"
+                        >{{ num(e.incumbentRate, 3) }} · {{ num(e.challengerRate, 3) }}</td
+                      >
                       <td class="num">
                         {{ pct(e.improvement) }}
                         <span class="cell-sub">{{ pct(e.ciLower) }} … {{ pct(e.ciUpper) }}</span>
@@ -291,7 +293,10 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
                         <rk-chip [state]="verdict(e.verdict)" size="sm" />
                         <span class="cell-sub">{{ e.reason }}</span>
                         <details class="doc">
-                          <summary>Document · inputs {{ sha(e.inputsDigest) }} · {{ e.ruleVersion }}</summary>
+                          <summary
+                            >Document · inputs {{ sha(e.inputsDigest) }} ·
+                            {{ e.ruleVersion }}</summary
+                          >
                           <app-ri-doc-facts
                             [doc]="e.document"
                             [columns]="2"
@@ -315,11 +320,14 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
           [flush]="c.assignments.length > 0"
         >
           @if (c.assignments.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Families per arm table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Families per arm table"
+            >
               <table class="rk-table" data-testid="ri-mc-arms">
-                <caption class="sr-only">
-                  Families per arm and cohort
-                </caption>
+                <caption class="sr-only"> Families per arm and cohort </caption>
                 <thead>
                   <tr>
                     <th scope="col">Arm</th>
@@ -379,9 +387,7 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
           @if (assignments().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Assignments table">
               <table class="rk-table" data-testid="ri-mc-assignments">
-                <caption class="sr-only">
-                  Assignments by partition
-                </caption>
+                <caption class="sr-only"> Assignments by partition </caption>
                 <thead>
                   <tr>
                     <th scope="col">Partition</th>
@@ -463,9 +469,7 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
           @if (cycles().data?.data?.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Shadow cycles table">
               <table class="rk-table" data-testid="ri-mc-cycles">
-                <caption class="sr-only">
-                  Shadow cycles
-                </caption>
+                <caption class="sr-only"> Shadow cycles </caption>
                 <thead>
                   <tr>
                     <th scope="col">Cycle</th>
@@ -482,7 +486,9 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
                     <tr [attr.data-testid]="'ri-mc-cycle-' + y.id">
                       <th scope="row">
                         {{ y.cycleKey }}
-                        <span class="cell-sub"><code>{{ sha(y.queueDigest) }}</code></span>
+                        <span class="cell-sub"
+                          ><code>{{ sha(y.queueDigest) }}</code></span
+                        >
                       </th>
                       <td class="num">{{ y.candidates }}</td>
                       <td>
@@ -521,7 +527,12 @@ const RATE_UNIT = 'durable resolutions per 100 research budget units';
         </rk-section>
 
         <ng-container rkRail>
-          <app-ri-rail [related]="links()" [hints]="hints()" [provenance]="provenance()" testIdPrefix="ri-mc">
+          <app-ri-rail
+            [related]="links()"
+            [hints]="hints()"
+            [provenance]="provenance()"
+            testIdPrefix="ri-mc"
+          >
             <rk-section title="Registration">
               <p class="m0">
                 Digest
@@ -616,7 +627,9 @@ export class RiMethodComparisonPageComponent implements OnInit {
     return riTrail(
       [
         { kind: 'Method learning', label: 'Method learning', route: [INTEL, 'method'] },
-        crumb('comparison', s.retryOfComparisonId, { label: `#${s.retryOfComparisonId} (retried)` }),
+        crumb('comparison', s.retryOfComparisonId, {
+          label: `#${s.retryOfComparisonId} (retried)`,
+        }),
       ],
       { kind: 'comparison', label: `#${s.id}` },
     );
@@ -644,7 +657,9 @@ export class RiMethodComparisonPageComponent implements OnInit {
       {
         label: 'Improvement',
         value: e ? pct(e.improvement) : null,
-        caption: e ? `95 % CI ${pct(e.ciLower)} … ${pct(e.ciUpper)} · ${words(e.kind)}` : 'no evaluation yet',
+        caption: e
+          ? `95 % CI ${pct(e.ciLower)} … ${pct(e.ciUpper)} · ${words(e.kind)}`
+          : 'no evaluation yet',
       },
       {
         label: 'Incumbent rate',
@@ -680,7 +695,9 @@ export class RiMethodComparisonPageComponent implements OnInit {
 
   readonly kpiSource = computed(() => {
     const e = this.latest();
-    return e ? `latest evaluation ${utcStamp(e.evaluatedAtUtc)} · rule ${e.ruleVersion}` : 'engine comparison record';
+    return e
+      ? `latest evaluation ${utcStamp(e.evaluatedAtUtc)} · rule ${e.ruleVersion}`
+      : 'engine comparison record';
   });
 
   readonly lifecycle = computed<RkTimelineItem[]>(() => {
@@ -747,12 +764,18 @@ export class RiMethodComparisonPageComponent implements OnInit {
     if (!c) return [];
     const out: RiHint[] = [];
     if (!c.registrationVerified)
-      out.push({ tone: 'bad', text: 'The registration does not reproduce its digest: the comparison makes no claim.' });
+      out.push({
+        tone: 'bad',
+        text: 'The registration does not reproduce its digest: the comparison makes no claim.',
+      });
     const e = this.latest();
     if (e && !e.guardrailsHeld)
       out.push({ tone: 'bad', text: `Guardrails breached at the ${words(e.kind)} evaluation.` });
     if (e && e.ciLower !== null && e.ciUpper !== null && e.ciLower < 0 && e.ciUpper > 0)
-      out.push({ tone: 'warn', text: 'The 95 % interval spans zero: no improvement is established yet.' });
+      out.push({
+        tone: 'warn',
+        text: 'The 95 % interval spans zero: no improvement is established yet.',
+      });
     if (c.summary.retryOfComparisonId && c.summary.freshEvidenceAfterUtc)
       out.push({
         tone: 'neutral',

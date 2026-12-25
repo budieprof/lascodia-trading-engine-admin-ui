@@ -179,11 +179,10 @@ export class EaCommandHistoryComponent {
       const page = this.page();
       if (!id) return of(null);
       return this.admin.listCommands(id, page, PAGE_SIZE).pipe(
-        map(
-          (r): Page =>
-            r.status
-              ? { ok: true, rows: r.data ?? [] }
-              : { ok: false, message: r.message ?? 'Could not load commands.' },
+        map((r): Page =>
+          r.status
+            ? { ok: true, rows: r.data ?? [] }
+            : { ok: false, message: r.message ?? 'Could not load commands.' },
         ),
         catchError(() => of<Page>({ ok: false, message: 'The engine did not answer.' })),
       );

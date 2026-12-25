@@ -88,480 +88,494 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   imports: [ChartIconComponent, StrategyReportComponent, RouterLink],
   template: `
     @if (!detailOnly()) {
-    <section class="tester" aria-label="Strategy tester">
-      <header class="tester__bar">
-        <strong class="tester__title">{{ result()?.title ?? 'Strategy tester' }}</strong>
-        <nav class="tester__tabs" role="tablist">
-          @for (t of tabs; track t.id) {
+      <section class="tester" aria-label="Strategy tester">
+        <header class="tester__bar">
+          <strong class="tester__title">{{ result()?.title ?? 'Strategy tester' }}</strong>
+          <nav class="tester__tabs" role="tablist">
+            @for (t of tabs; track t.id) {
+              <button
+                type="button"
+                role="tab"
+                [class.active]="tab() === t.id"
+                [attr.aria-selected]="tab() === t.id"
+                (click)="tab.set(t.id)"
+              >
+                {{ t.label }}
+                @if (t.id === 'trades') {
+                  <span class="tester__count">{{ trades().length }}</span>
+                }
+              </button>
+            }
+          </nav>
+          @if (warnings().length && !suspended()) {
             <button
               type="button"
-              role="tab"
-              [class.active]="tab() === t.id"
-              [attr.aria-selected]="tab() === t.id"
-              (click)="tab.set(t.id)"
+              class="tester__warn"
+              data-testid="tester-warnings"
+              [title]="warnings().join('\\n')"
+              (click)="tab.set('report')"
             >
-              {{ t.label }}
-              @if (t.id === 'trades') {
-                <span class="tester__count">{{ trades().length }}</span>
-              }
+              <app-chart-icon name="warning" [size]="14" />
+              {{ warnings().length }} warning{{ warnings().length === 1 ? '' : 's' }}
             </button>
           }
-        </nav>
-        @if (warnings().length && !suspended()) {
+          <span class="tester__spacer"></span>
+          @if (running()) {
+            <span class="tester__muted" role="status">Running…</span>
+          }
+          @if (deep()) {
+            <button
+              type="button"
+              class="tester__btn"
+              data-testid="tester-deep"
+              title="Queue a deep backtest of this strategy as the chart runs it"
+              (click)="openDeep()"
+            >
+              Deep backtest…
+            </button>
+          }
           <button
             type="button"
-            class="tester__warn"
-            data-testid="tester-warnings"
-            [title]="warnings().join('\\n')"
-            (click)="tab.set('report')"
+            class="tester__icon"
+            aria-label="Close strategy tester"
+            (click)="closed.emit()"
           >
-            <app-chart-icon name="warning" [size]="14" />
-            {{ warnings().length }} warning{{ warnings().length === 1 ? '' : 's' }}
+            <app-chart-icon name="close" [size]="18" />
           </button>
-        }
-        <span class="tester__spacer"></span>
-        @if (running()) {
-          <span class="tester__muted" role="status">Running…</span>
-        }
-        @if (deep()) {
-          <button
-            type="button"
-            class="tester__btn"
-            data-testid="tester-deep"
-            title="Queue a deep backtest of this strategy as the chart runs it"
-            (click)="openDeep()"
-          >
-            Deep backtest…
-          </button>
-        }
-        <button
-          type="button"
-          class="tester__icon"
-          aria-label="Close strategy tester"
-          (click)="closed.emit()"
-        >
-          <app-chart-icon name="close" [size]="18" />
-        </button>
-      </header>
+        </header>
 
-      @if (result()?.error; as err) {
-        <div class="tester__error" role="alert">{{ err }}</div>
-      }
+        @if (result()?.error; as err) {
+          <div class="tester__error" role="alert">{{ err }}</div>
+        }
 
-      <div class="tester__body" [class.tester__body--list]="tab() === 'trades' && !suspended()">
-        @if (suspended() && tab() !== 'inputs') {
-          <!-- Bar Replay (PC-08): the run's trades reach past the head — not shown until the run to the head lands. -->
-          <p class="tester__muted" role="status" data-testid="tester-suspended">
-            {{ suspended() }}
-          </p>
-        } @else {
-          @switch (tab()) {
-            @case ('report') {
-              @if (result()?.strategy?.report; as report) {
-                <app-strategy-report
-                  [report]="report"
-                  heading="Strategy report"
-                  [hideTabs]="hiddenReportTabs"
-                />
-              } @else {
-                <p class="tester__muted">
-                  No strategy report — run a strategy() script to see results.
-                </p>
+        <div class="tester__body" [class.tester__body--list]="tab() === 'trades' && !suspended()">
+          @if (suspended() && tab() !== 'inputs') {
+            <!-- Bar Replay (PC-08): the run's trades reach past the head — not shown until the run to the head lands. -->
+            <p class="tester__muted" role="status" data-testid="tester-suspended">
+              {{ suspended() }}
+            </p>
+          } @else {
+            @switch (tab()) {
+              @case ('report') {
+                @if (result()?.strategy?.report; as report) {
+                  <app-strategy-report
+                    [report]="report"
+                    heading="Strategy report"
+                    [hideTabs]="hiddenReportTabs"
+                  />
+                } @else {
+                  <p class="tester__muted">
+                    No strategy report — run a strategy() script to see results.
+                  </p>
+                }
               }
-            }
-            @case ('trades') {
-              <!-- One scroller: the header row sticks, the rows are rendered in a window. -->
-              <div #viewport class="tl__viewport" (scroll)="onScroll()">
-                <div
-                  class="tl"
-                  role="table"
-                  aria-label="List of trades"
-                  [attr.aria-rowcount]="ordered().length + 1"
-                >
-                  <div class="tl__row tl__head" role="row">
-                    <button
-                      type="button"
-                      role="columnheader"
-                      class="tl__sort"
-                      [attr.aria-sort]="newestFirst() ? 'descending' : 'ascending'"
-                      title="Order by trade number"
-                      (click)="newestFirst.set(!newestFirst())"
-                    >
-                      # {{ newestFirst() ? '↓' : '↑' }}
-                    </button>
-                    <span role="columnheader">Type</span>
-                    <span role="columnheader">Signal</span>
-                    <span role="columnheader">Entry</span>
-                    <span role="columnheader" class="num">Price</span>
-                    <span role="columnheader">Exit</span>
-                    <span role="columnheader" class="num">Price</span>
-                    <span role="columnheader" class="num">Qty</span>
-                    <span role="columnheader" class="num">Profit</span>
-                    <span role="columnheader" class="num">Cum. profit</span>
-                  </div>
-                  @if (ordered().length === 0) {
-                    <p class="tester__muted tl__empty">No trades.</p>
-                  }
-                  <div class="tl__spacer" [style.height.px]="rows().total">
-                    <div class="tl__rows" [style.transform]="'translateY(' + rows().offset + 'px)'">
-                      @for (t of visible(); track t.number) {
-                        <div
-                          class="tl__row tl__trade"
-                          role="row"
-                          tabindex="0"
-                          [attr.data-trade]="t.number"
-                          [class.selected]="selected().has(t.number)"
-                          [attr.aria-selected]="selected().has(t.number)"
-                          [attr.aria-label]="
-                            'Trade ' + t.number + ': click to show on chart, long-press for details'
-                          "
-                          title="Click: show on chart · Long-press or right-click: trade details"
-                          (pointerdown)="pressStart(t, $event)"
-                          (pointerup)="pressEnd(t, $event)"
-                          (pointerleave)="pressCancel()"
-                          (pointercancel)="pressCancel()"
-                          (contextmenu)="$event.preventDefault(); openDetail(t)"
-                          (keydown.enter)="focusTrade(t)"
-                          (keydown.shift.enter)="$event.preventDefault(); openDetail(t)"
-                        >
-                          <span role="cell">{{ t.number }}</span>
-                          <span role="cell" [class]="t.side === 'long' ? 'pos' : 'neg'">
-                            {{ t.side === 'long' ? 'Long' : 'Short'
-                            }}{{ t.isOpen ? ' (open)' : '' }}
-                          </span>
-                          <span role="cell" class="tl__signal" [title]="signalOf(t)">{{
-                            signalOf(t)
-                          }}</span>
-                          <span role="cell">{{ tradeTime(t.entryTime) }}</span>
-                          <span role="cell" class="num">{{ price(t.entryPrice) }}</span>
-                          <span role="cell">{{ t.isOpen ? 'Open' : tradeTime(t.exitTime) }}</span>
-                          <span role="cell" class="num">{{ price(t.exitPrice) }}</span>
-                          <span role="cell" class="num">{{ num(t.qty, 0) }}</span>
-                          <span role="cell" class="num" [class]="tone(t.profit)">
-                            {{ money(t.profit, true) }}
-                            <small>{{ pct(t.profitPercent, true) }}</small>
-                          </span>
-                          <span role="cell" class="num" [class]="tone(t.cumulativeProfit)">
-                            {{ money(t.cumulativeProfit, true) }}
-                          </span>
-                        </div>
-                      }
+              @case ('trades') {
+                <!-- One scroller: the header row sticks, the rows are rendered in a window. -->
+                <div #viewport class="tl__viewport" (scroll)="onScroll()">
+                  <div
+                    class="tl"
+                    role="table"
+                    aria-label="List of trades"
+                    [attr.aria-rowcount]="ordered().length + 1"
+                  >
+                    <div class="tl__row tl__head" role="row">
+                      <button
+                        type="button"
+                        role="columnheader"
+                        class="tl__sort"
+                        [attr.aria-sort]="newestFirst() ? 'descending' : 'ascending'"
+                        title="Order by trade number"
+                        (click)="newestFirst.set(!newestFirst())"
+                      >
+                        # {{ newestFirst() ? '↓' : '↑' }}
+                      </button>
+                      <span role="columnheader">Type</span>
+                      <span role="columnheader">Signal</span>
+                      <span role="columnheader">Entry</span>
+                      <span role="columnheader" class="num">Price</span>
+                      <span role="columnheader">Exit</span>
+                      <span role="columnheader" class="num">Price</span>
+                      <span role="columnheader" class="num">Qty</span>
+                      <span role="columnheader" class="num">Profit</span>
+                      <span role="columnheader" class="num">Cum. profit</span>
+                    </div>
+                    @if (ordered().length === 0) {
+                      <p class="tester__muted tl__empty">No trades.</p>
+                    }
+                    <div class="tl__spacer" [style.height.px]="rows().total">
+                      <div
+                        class="tl__rows"
+                        [style.transform]="'translateY(' + rows().offset + 'px)'"
+                      >
+                        @for (t of visible(); track t.number) {
+                          <div
+                            class="tl__row tl__trade"
+                            role="row"
+                            tabindex="0"
+                            [attr.data-trade]="t.number"
+                            [class.selected]="selected().has(t.number)"
+                            [attr.aria-selected]="selected().has(t.number)"
+                            [attr.aria-label]="
+                              'Trade ' +
+                              t.number +
+                              ': click to show on chart, long-press for details'
+                            "
+                            title="Click: show on chart · Long-press or right-click: trade details"
+                            (pointerdown)="pressStart(t, $event)"
+                            (pointerup)="pressEnd(t, $event)"
+                            (pointerleave)="pressCancel()"
+                            (pointercancel)="pressCancel()"
+                            (contextmenu)="$event.preventDefault(); openDetail(t)"
+                            (keydown.enter)="focusTrade(t)"
+                            (keydown.shift.enter)="$event.preventDefault(); openDetail(t)"
+                          >
+                            <span role="cell">{{ t.number }}</span>
+                            <span role="cell" [class]="t.side === 'long' ? 'pos' : 'neg'">
+                              {{ t.side === 'long' ? 'Long' : 'Short'
+                              }}{{ t.isOpen ? ' (open)' : '' }}
+                            </span>
+                            <span role="cell" class="tl__signal" [title]="signalOf(t)">{{
+                              signalOf(t)
+                            }}</span>
+                            <span role="cell">{{ tradeTime(t.entryTime) }}</span>
+                            <span role="cell" class="num">{{ price(t.entryPrice) }}</span>
+                            <span role="cell">{{ t.isOpen ? 'Open' : tradeTime(t.exitTime) }}</span>
+                            <span role="cell" class="num">{{ price(t.exitPrice) }}</span>
+                            <span role="cell" class="num">{{ num(t.qty, 0) }}</span>
+                            <span role="cell" class="num" [class]="tone(t.profit)">
+                              {{ money(t.profit, true) }}
+                              <small>{{ pct(t.profitPercent, true) }}</small>
+                            </span>
+                            <span role="cell" class="num" [class]="tone(t.cumulativeProfit)">
+                              {{ money(t.cumulativeProfit, true) }}
+                            </span>
+                          </div>
+                        }
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            }
-            @case ('inputs') {
-              @if (inputs() === null) {
-                <p class="tester__muted" role="status">Loading the strategy's saved inputs…</p>
-              } @else {
-                <!-- novalidate: Pine's step is a spinner increment, not a constraint — the browser
+              }
+              @case ('inputs') {
+                @if (inputs() === null) {
+                  <p class="tester__muted" role="status">Loading the strategy's saved inputs…</p>
+                } @else {
+                  <!-- novalidate: Pine's step is a spinner increment, not a constraint — the browser
                      read input.float(1.0, minval = 0.05)'s step 1 as one and silently refused every
                      Re-run. Values are coerced on the way out (emitRerun). -->
-                <form
-                  class="tester__inputs"
-                  novalidate
-                  (submit)="$event.preventDefault(); emitRerun()"
-                >
-                  @for (i of editableInputs(); track i.id) {
-                    <label class="field">
-                      <span>{{ i.title }}</span>
-                      @switch (i.kind) {
-                        @case ('bool') {
-                          <input
-                            type="checkbox"
-                            [checked]="value(i) === true"
-                            (change)="set(i, $any($event.target).checked)"
-                          />
-                        }
-                        @case ('int') {
-                          <input
-                            type="number"
-                            step="1"
-                            [min]="i.minValue ?? null"
-                            [max]="i.maxValue ?? null"
-                            [value]="value(i)"
-                            (change)="set(i, toNumber($any($event.target).value, true))"
-                          />
-                        }
-                        @case ('float') {
-                          <input
-                            type="number"
-                            [step]="i.step ?? 'any'"
-                            [min]="i.minValue ?? null"
-                            [max]="i.maxValue ?? null"
-                            [value]="value(i)"
-                            (change)="set(i, toNumber($any($event.target).value, false))"
-                          />
-                        }
-                        @default {
-                          @if (i.options?.length) {
-                            <select
-                              (change)="set(i, i.options![$any($event.target).selectedIndex])"
-                            >
-                              @for (o of i.options; track $index) {
-                                <option [selected]="o === value(i)">
-                                  {{ i.optionTexts?.[$index] ?? o }}
-                                </option>
-                              }
-                            </select>
-                          } @else {
+                  <form
+                    class="tester__inputs"
+                    novalidate
+                    (submit)="$event.preventDefault(); emitRerun()"
+                  >
+                    @for (i of editableInputs(); track i.id) {
+                      <label class="field">
+                        <span>{{ i.title }}</span>
+                        @switch (i.kind) {
+                          @case ('bool') {
                             <input
-                              type="text"
-                              [value]="value(i)"
-                              (change)="set(i, $any($event.target).value)"
+                              type="checkbox"
+                              [checked]="value(i) === true"
+                              (change)="set(i, $any($event.target).checked)"
                             />
                           }
+                          @case ('int') {
+                            <input
+                              type="number"
+                              step="1"
+                              [min]="i.minValue ?? null"
+                              [max]="i.maxValue ?? null"
+                              [value]="value(i)"
+                              (change)="set(i, toNumber($any($event.target).value, true))"
+                            />
+                          }
+                          @case ('float') {
+                            <input
+                              type="number"
+                              [step]="i.step ?? 'any'"
+                              [min]="i.minValue ?? null"
+                              [max]="i.maxValue ?? null"
+                              [value]="value(i)"
+                              (change)="set(i, toNumber($any($event.target).value, false))"
+                            />
+                          }
+                          @default {
+                            @if (i.options?.length) {
+                              <select
+                                (change)="set(i, i.options![$any($event.target).selectedIndex])"
+                              >
+                                @for (o of i.options; track $index) {
+                                  <option [selected]="o === value(i)">
+                                    {{ i.optionTexts?.[$index] ?? o }}
+                                  </option>
+                                }
+                              </select>
+                            } @else {
+                              <input
+                                type="text"
+                                [value]="value(i)"
+                                (change)="set(i, $any($event.target).value)"
+                              />
+                            }
+                          }
                         }
-                      }
-                    </label>
-                  } @empty {
-                    <p class="tester__muted">This script has no inputs.</p>
-                  }
-                  <div class="tester__actions">
-                    <button type="button" (click)="reset()">Defaults</button>
-                    <button type="submit" class="primary" [disabled]="running()">Re-run</button>
-                  </div>
-                </form>
-              }
-            }
-            @case ('properties') {
-              @if (propertyDraft(); as p) {
-                <!-- PC-I5: TradingView's Properties dialog. novalidate: values are checked by
-                     draftProblems (the engine's own limits) and named in plain words. -->
-                <form
-                  class="tester__inputs tester__props"
-                  novalidate
-                  data-testid="tester-properties"
-                  (submit)="$event.preventDefault(); emitProperties()"
-                >
-                  <label class="field">
-                    <span>Initial capital</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      [value]="p.initialCapital"
-                      (change)="
-                        setProp('initialCapital', toNumber($any($event.target).value, false))
-                      "
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Base currency</span>
-                    <input
-                      type="text"
-                      maxlength="4"
-                      [value]="p.currency"
-                      (change)="setProp('currency', $any($event.target).value)"
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Order size</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      [value]="p.defaultQtyValue"
-                      (change)="
-                        setProp('defaultQtyValue', toNumber($any($event.target).value, false))
-                      "
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Order size type</span>
-                    <select
-                      (change)="
-                        setProp('defaultQtyType', qtyTypes[$any($event.target).selectedIndex].value)
-                      "
-                    >
-                      @for (o of qtyTypes; track o.value) {
-                        <option [selected]="o.value === p.defaultQtyType">{{ o.label }}</option>
-                      }
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>Pyramiding (orders)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="1"
-                      [value]="p.pyramiding"
-                      (change)="setProp('pyramiding', toNumber($any($event.target).value, true))"
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Commission</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      [value]="p.commissionValue"
-                      (change)="
-                        setProp('commissionValue', toNumber($any($event.target).value, false))
-                      "
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Commission type</span>
-                    <select
-                      (change)="
-                        setProp(
-                          'commissionType',
-                          commissionTypes[$any($event.target).selectedIndex].value
-                        )
-                      "
-                    >
-                      @for (o of commissionTypes; track o.value) {
-                        <option [selected]="o.value === p.commissionType">{{ o.label }}</option>
-                      }
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>Verify price for limit orders (ticks)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      [value]="p.backtestFillLimitsAssumption"
-                      (change)="
-                        setProp(
-                          'backtestFillLimitsAssumption',
-                          toNumber($any($event.target).value, true)
-                        )
-                      "
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Slippage (ticks)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      [value]="p.slippage"
-                      (change)="setProp('slippage', toNumber($any($event.target).value, true))"
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Margin for long positions (%)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      [value]="p.marginLong"
-                      (change)="setProp('marginLong', toNumber($any($event.target).value, false))"
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Margin for short positions (%)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      [value]="p.marginShort"
-                      (change)="setProp('marginShort', toNumber($any($event.target).value, false))"
-                    />
-                  </label>
-                  <label class="field">
-                    <span>Close entries rule</span>
-                    <select (change)="setProp('closeEntriesRule', $any($event.target).value)">
-                      <option value="FIFO" [selected]="p.closeEntriesRule === 'FIFO'">FIFO</option>
-                      <option value="ANY" [selected]="p.closeEntriesRule === 'ANY'">Any</option>
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>Risk-free rate (%)</span>
-                    <input
-                      type="number"
-                      step="any"
-                      [value]="p.riskFreeRate"
-                      (change)="setProp('riskFreeRate', toNumber($any($event.target).value, false))"
-                    />
-                  </label>
-                  <label class="field check">
-                    <input
-                      type="checkbox"
-                      [checked]="p.calcOnOrderFills"
-                      (change)="setProp('calcOnOrderFills', $any($event.target).checked)"
-                    />
-                    <span>Recalculate after an order fills</span>
-                  </label>
-                  <label class="field check">
-                    <input
-                      type="checkbox"
-                      [checked]="p.calcOnEveryTick"
-                      (change)="setProp('calcOnEveryTick', $any($event.target).checked)"
-                    />
-                    <span>Recalculate on every tick (live only differs)</span>
-                  </label>
-                  <label class="field check">
-                    <input
-                      type="checkbox"
-                      [checked]="p.processOrdersOnClose"
-                      (change)="setProp('processOrdersOnClose', $any($event.target).checked)"
-                    />
-                    <span>Fill orders on bar close</span>
-                  </label>
-                  <label class="field check">
-                    <input
-                      type="checkbox"
-                      [checked]="p.useBarMagnifier"
-                      (change)="setProp('useBarMagnifier', $any($event.target).checked)"
-                    />
-                    <span>Use bar magnifier</span>
-                  </label>
-                  <label class="field check">
-                    <input
-                      type="checkbox"
-                      [checked]="p.fillOrdersOnStandardOhlc"
-                      (change)="setProp('fillOrdersOnStandardOhlc', $any($event.target).checked)"
-                    />
-                    <span>Fill orders on standard OHLC</span>
-                  </label>
-                  @if (propertyProblems().length) {
-                    <ul class="tester__problems" role="alert">
-                      @for (m of propertyProblems(); track m) {
-                        <li>{{ m }}</li>
-                      }
-                    </ul>
-                  }
-                  <p class="tester__muted tester__props-note">
-                    @if (overridden()) {
-                      Overridden for this chart: {{ overridden() }}. Deep backtests queued from here
-                      use them too; such a backtest never counts as evidence for the strategy.
-                    } @else {
-                      The run uses the script's own strategy() properties.
+                      </label>
+                    } @empty {
+                      <p class="tester__muted">This script has no inputs.</p>
                     }
-                  </p>
-                  <div class="tester__actions">
-                    <button
-                      type="button"
-                      (click)="resetProperties()"
-                      [disabled]="!overridden() || running()"
-                    >
-                      Script's own
-                    </button>
-                    <button
-                      type="submit"
-                      class="primary"
-                      [disabled]="running() || propertyProblems().length > 0"
-                    >
-                      Re-run
-                    </button>
-                  </div>
-                </form>
-              } @else {
-                <p class="tester__muted">Run a strategy() script to edit its properties.</p>
+                    <div class="tester__actions">
+                      <button type="button" (click)="reset()">Defaults</button>
+                      <button type="submit" class="primary" [disabled]="running()">Re-run</button>
+                    </div>
+                  </form>
+                }
+              }
+              @case ('properties') {
+                @if (propertyDraft(); as p) {
+                  <!-- PC-I5: TradingView's Properties dialog. novalidate: values are checked by
+                     draftProblems (the engine's own limits) and named in plain words. -->
+                  <form
+                    class="tester__inputs tester__props"
+                    novalidate
+                    data-testid="tester-properties"
+                    (submit)="$event.preventDefault(); emitProperties()"
+                  >
+                    <label class="field">
+                      <span>Initial capital</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        [value]="p.initialCapital"
+                        (change)="
+                          setProp('initialCapital', toNumber($any($event.target).value, false))
+                        "
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Base currency</span>
+                      <input
+                        type="text"
+                        maxlength="4"
+                        [value]="p.currency"
+                        (change)="setProp('currency', $any($event.target).value)"
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Order size</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        [value]="p.defaultQtyValue"
+                        (change)="
+                          setProp('defaultQtyValue', toNumber($any($event.target).value, false))
+                        "
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Order size type</span>
+                      <select
+                        (change)="
+                          setProp(
+                            'defaultQtyType',
+                            qtyTypes[$any($event.target).selectedIndex].value
+                          )
+                        "
+                      >
+                        @for (o of qtyTypes; track o.value) {
+                          <option [selected]="o.value === p.defaultQtyType">{{ o.label }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Pyramiding (orders)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        [value]="p.pyramiding"
+                        (change)="setProp('pyramiding', toNumber($any($event.target).value, true))"
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Commission</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        [value]="p.commissionValue"
+                        (change)="
+                          setProp('commissionValue', toNumber($any($event.target).value, false))
+                        "
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Commission type</span>
+                      <select
+                        (change)="
+                          setProp(
+                            'commissionType',
+                            commissionTypes[$any($event.target).selectedIndex].value
+                          )
+                        "
+                      >
+                        @for (o of commissionTypes; track o.value) {
+                          <option [selected]="o.value === p.commissionType">{{ o.label }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Verify price for limit orders (ticks)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        [value]="p.backtestFillLimitsAssumption"
+                        (change)="
+                          setProp(
+                            'backtestFillLimitsAssumption',
+                            toNumber($any($event.target).value, true)
+                          )
+                        "
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Slippage (ticks)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        [value]="p.slippage"
+                        (change)="setProp('slippage', toNumber($any($event.target).value, true))"
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Margin for long positions (%)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="any"
+                        [value]="p.marginLong"
+                        (change)="setProp('marginLong', toNumber($any($event.target).value, false))"
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Margin for short positions (%)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="any"
+                        [value]="p.marginShort"
+                        (change)="
+                          setProp('marginShort', toNumber($any($event.target).value, false))
+                        "
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Close entries rule</span>
+                      <select (change)="setProp('closeEntriesRule', $any($event.target).value)">
+                        <option value="FIFO" [selected]="p.closeEntriesRule === 'FIFO'"
+                          >FIFO</option
+                        >
+                        <option value="ANY" [selected]="p.closeEntriesRule === 'ANY'">Any</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Risk-free rate (%)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        [value]="p.riskFreeRate"
+                        (change)="
+                          setProp('riskFreeRate', toNumber($any($event.target).value, false))
+                        "
+                      />
+                    </label>
+                    <label class="field check">
+                      <input
+                        type="checkbox"
+                        [checked]="p.calcOnOrderFills"
+                        (change)="setProp('calcOnOrderFills', $any($event.target).checked)"
+                      />
+                      <span>Recalculate after an order fills</span>
+                    </label>
+                    <label class="field check">
+                      <input
+                        type="checkbox"
+                        [checked]="p.calcOnEveryTick"
+                        (change)="setProp('calcOnEveryTick', $any($event.target).checked)"
+                      />
+                      <span>Recalculate on every tick (live only differs)</span>
+                    </label>
+                    <label class="field check">
+                      <input
+                        type="checkbox"
+                        [checked]="p.processOrdersOnClose"
+                        (change)="setProp('processOrdersOnClose', $any($event.target).checked)"
+                      />
+                      <span>Fill orders on bar close</span>
+                    </label>
+                    <label class="field check">
+                      <input
+                        type="checkbox"
+                        [checked]="p.useBarMagnifier"
+                        (change)="setProp('useBarMagnifier', $any($event.target).checked)"
+                      />
+                      <span>Use bar magnifier</span>
+                    </label>
+                    <label class="field check">
+                      <input
+                        type="checkbox"
+                        [checked]="p.fillOrdersOnStandardOhlc"
+                        (change)="setProp('fillOrdersOnStandardOhlc', $any($event.target).checked)"
+                      />
+                      <span>Fill orders on standard OHLC</span>
+                    </label>
+                    @if (propertyProblems().length) {
+                      <ul class="tester__problems" role="alert">
+                        @for (m of propertyProblems(); track m) {
+                          <li>{{ m }}</li>
+                        }
+                      </ul>
+                    }
+                    <p class="tester__muted tester__props-note">
+                      @if (overridden()) {
+                        Overridden for this chart: {{ overridden() }}. Deep backtests queued from
+                        here use them too; such a backtest never counts as evidence for the
+                        strategy.
+                      } @else {
+                        The run uses the script's own strategy() properties.
+                      }
+                    </p>
+                    <div class="tester__actions">
+                      <button
+                        type="button"
+                        (click)="resetProperties()"
+                        [disabled]="!overridden() || running()"
+                      >
+                        Script's own
+                      </button>
+                      <button
+                        type="submit"
+                        class="primary"
+                        [disabled]="running() || propertyProblems().length > 0"
+                      >
+                        Re-run
+                      </button>
+                    </div>
+                  </form>
+                } @else {
+                  <p class="tester__muted">Run a strategy() script to edit its properties.</p>
+                }
               }
             }
           }
-        }
-      </div>
-    </section>
-
+        </div>
+      </section>
     }
     <!-- A trade's detail: a native modal (the top layer — no ancestor transform can misplace it). -->
     <dialog
@@ -577,7 +591,12 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
             d.side === 'long' ? 'Long' : 'Short'
           }}</span>
           <span class="td__spacer"></span>
-          <button [hidden]="detailOnly() !== null" type="button" class="td__btn" (click)="focusTrade(detailTrade()!); closeDetail()">
+          <button
+            [hidden]="detailOnly() !== null"
+            type="button"
+            class="td__btn"
+            (click)="focusTrade(detailTrade()!); closeDetail()"
+          >
             Show on chart
           </button>
           <button type="button" class="td__x" aria-label="Close" (click)="closeDetail()">×</button>

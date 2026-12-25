@@ -28,7 +28,9 @@ describe('PiAccountComparisonsPageComponent (account entry point)', () => {
     );
     expect(s.q('pi-what-added-list')).not.toBeNull();
     // The account's statistics come from the engine's list (no browser memory).
-    expect(s.q('pi-account-statistic-301')!.getAttribute('href')).toBe('/portfolio-intelligence/statistics/301');
+    expect(s.q('pi-account-statistic-301')!.getAttribute('href')).toBe(
+      '/portfolio-intelligence/statistics/301',
+    );
   });
 
   it('renders nothing without an account', async () => {

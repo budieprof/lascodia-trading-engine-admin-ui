@@ -74,10 +74,30 @@ export const CHART_PATTERNS: readonly ChartPatternMeta[] = [
   { id: 'double-top', name: 'Double Top', direction: 'bearish', group: 'reversal' },
   { id: 'double-bottom', name: 'Double Bottom', direction: 'bullish', group: 'reversal' },
   { id: 'head-and-shoulders', name: 'Head and Shoulders', direction: 'bearish', group: 'reversal' },
-  { id: 'inverse-head-and-shoulders', name: 'Inverse Head and Shoulders', direction: 'bullish', group: 'reversal' },
-  { id: 'ascending-triangle', name: 'Ascending Triangle', direction: 'bullish', group: 'continuation' },
-  { id: 'descending-triangle', name: 'Descending Triangle', direction: 'bearish', group: 'continuation' },
-  { id: 'symmetric-triangle', name: 'Symmetric Triangle', direction: 'neutral', group: 'bilateral' },
+  {
+    id: 'inverse-head-and-shoulders',
+    name: 'Inverse Head and Shoulders',
+    direction: 'bullish',
+    group: 'reversal',
+  },
+  {
+    id: 'ascending-triangle',
+    name: 'Ascending Triangle',
+    direction: 'bullish',
+    group: 'continuation',
+  },
+  {
+    id: 'descending-triangle',
+    name: 'Descending Triangle',
+    direction: 'bearish',
+    group: 'continuation',
+  },
+  {
+    id: 'symmetric-triangle',
+    name: 'Symmetric Triangle',
+    direction: 'neutral',
+    group: 'bilateral',
+  },
   { id: 'rectangle', name: 'Rectangle', direction: 'neutral', group: 'bilateral' },
   { id: 'bull-flag', name: 'Bull Flag', direction: 'bullish', group: 'continuation' },
   { id: 'bear-flag', name: 'Bear Flag', direction: 'bearish', group: 'continuation' },
@@ -86,7 +106,12 @@ export const CHART_PATTERNS: readonly ChartPatternMeta[] = [
   { id: 'rising-wedge', name: 'Rising Wedge', direction: 'bearish', group: 'reversal' },
   { id: 'falling-wedge', name: 'Falling Wedge', direction: 'bullish', group: 'reversal' },
   { id: 'cup-and-handle', name: 'Cup and Handle', direction: 'bullish', group: 'continuation' },
-  { id: 'inverted-cup-and-handle', name: 'Inverted Cup and Handle', direction: 'bearish', group: 'continuation' },
+  {
+    id: 'inverted-cup-and-handle',
+    name: 'Inverted Cup and Handle',
+    direction: 'bearish',
+    group: 'continuation',
+  },
   { id: 'elliott-impulse', name: 'Elliott Impulse Wave', direction: 'neutral', group: 'wave' },
   { id: 'abcd', name: 'ABCD', direction: 'neutral', group: 'harmonic' },
   { id: 'gartley', name: 'Gartley', direction: 'neutral', group: 'harmonic' },
@@ -157,12 +182,21 @@ interface Raw {
   confirmedIndex?: number;
 }
 
-function orient(bars: readonly Ohlc[], piv: Pivot[], s: 1 | -1, o: Required<Omit<ChartPatternOptions, 'ids'>>): Space {
+function orient(
+  bars: readonly Ohlc[],
+  piv: Pivot[],
+  s: 1 | -1,
+  o: Required<Omit<ChartPatternOptions, 'ids'>>,
+): Space {
   return {
     h: bars.map((b) => (s === 1 ? b.high : -b.low)),
     l: bars.map((b) => (s === 1 ? b.low : -b.high)),
     c: bars.map((b) => s * b.close),
-    piv: piv.map((p) => ({ index: p.index, price: s * p.price, kind: s === 1 ? p.kind : p.kind === 'high' ? 'low' : 'high' })),
+    piv: piv.map((p) => ({
+      index: p.index,
+      price: s * p.price,
+      kind: s === 1 ? p.kind : p.kind === 'high' ? 'low' : 'high',
+    })),
     n: bars.length,
     tol: o.tolerance,
     ft: o.fibTolerance,
@@ -177,10 +211,12 @@ const lineThrough = (a: PatternPoint, b: PatternPoint): Line => {
   const slope = b.index === a.index ? 0 : (b.price - a.price) / (b.index - a.index);
   return { at: (x) => a.price + slope * (x - a.index) };
 };
-const pt = (p: Pivot, label?: string): PatternPoint => (label ? { index: p.index, price: p.price, label } : { index: p.index, price: p.price });
+const pt = (p: Pivot, label?: string): PatternPoint =>
+  label ? { index: p.index, price: p.price, label } : { index: p.index, price: p.price };
 const kinds = (piv: Pivot[], k: number, seq: string): boolean => {
   if (k + seq.length > piv.length) return false;
-  for (let j = 0; j < seq.length; j++) if (piv[k + j].kind !== (seq[j] === 'H' ? 'high' : 'low')) return false;
+  for (let j = 0; j < seq.length; j++)
+    if (piv[k + j].kind !== (seq[j] === 'H' ? 'high' : 'low')) return false;
   return true;
 };
 const maxIn = (a: number[], from: number, to: number) => {
@@ -255,7 +291,10 @@ const headShoulders: Scanner = (S, s) => {
       points: [pt(ls, 'LS'), pt(n1), pt(hd, 'H'), pt(n2), pt(rs, 'RS')],
       lines: [
         [pt(ls), pt(n1), pt(hd), pt(n2), pt(rs)],
-        [{ index: n1.index, price: neck.at(n1.index) }, { index: end, price: neck.at(end) }],
+        [
+          { index: n1.index, price: neck.at(n1.index) },
+          { index: end, price: neck.at(end) },
+        ],
       ],
       breakout: brk,
       target: brk - h,
@@ -288,7 +327,8 @@ const ranges: Scanner = (S, s) => {
     if (lows.some((q) => Math.abs(q.price - lo.at(q.index)) > T)) continue;
     if (up.at(x1) <= lo.at(x1)) continue;
     let contained = true;
-    for (let i = x0; i <= x1 && contained; i++) if (S.h[i] > up.at(i) + T || S.l[i] < lo.at(i) - T) contained = false;
+    for (let i = x0; i <= x1 && contained; i++)
+      if (S.h[i] > up.at(i) + T || S.l[i] < lo.at(i) - T) contained = false;
     if (!contained) continue;
     const du = up.at(x1) - up.at(x0);
     const dl = lo.at(x1) - lo.at(x0);
@@ -304,19 +344,38 @@ const ranges: Scanner = (S, s) => {
     const upBreak = firstWhere(S.n, x1, x1 + span, (i) => S.c[i] > up.at(i));
     const dnBreak = firstWhere(S.n, x1, x1 + span, (i) => S.c[i] < lo.at(i));
     let raw: Raw;
-    const lines = [w.map((q) => pt(q)), [pt({ ...highs[0] }), { index: x1, price: up.at(x1) }], [pt({ ...lows[0] }), { index: x1, price: lo.at(x1) }]];
+    const lines = [
+      w.map((q) => pt(q)),
+      [pt({ ...highs[0] }), { index: x1, price: up.at(x1) }],
+      [pt({ ...lows[0] }), { index: x1, price: lo.at(x1) }],
+    ];
     if (kind === 'asc') {
       const id = s === 1 ? 'ascending-triangle' : 'descending-triangle';
       const b = up.at(upBreak >= 0 ? upBreak : x1);
-      raw = { id, points: w.map((q) => pt(q)), lines, breakout: b, target: b + h, confirmedIndex: upBreak >= 0 ? upBreak : undefined };
+      raw = {
+        id,
+        points: w.map((q) => pt(q)),
+        lines,
+        breakout: b,
+        target: b + h,
+        confirmedIndex: upBreak >= 0 ? upBreak : undefined,
+      };
     } else if (kind === 'rwedge') {
       const id = s === 1 ? 'rising-wedge' : 'falling-wedge';
       const b = lo.at(dnBreak >= 0 ? dnBreak : x1);
-      raw = { id, points: w.map((q) => pt(q)), lines, breakout: b, target: b - h, confirmedIndex: dnBreak >= 0 ? dnBreak : undefined };
+      raw = {
+        id,
+        points: w.map((q) => pt(q)),
+        lines,
+        breakout: b,
+        target: b - h,
+        confirmedIndex: dnBreak >= 0 ? dnBreak : undefined,
+      };
     } else {
       const id = kind === 'sym' ? 'symmetric-triangle' : 'rectangle';
       raw = { id, points: w.map((q) => pt(q)), lines };
-      const first = upBreak >= 0 && (dnBreak < 0 || upBreak < dnBreak) ? 'up' : dnBreak >= 0 ? 'down' : null;
+      const first =
+        upBreak >= 0 && (dnBreak < 0 || upBreak < dnBreak) ? 'up' : dnBreak >= 0 ? 'down' : null;
       if (first === 'up') {
         raw.breakout = up.at(upBreak);
         raw.target = raw.breakout + h;
@@ -356,12 +415,19 @@ const flags: Scanner = (S, s) => {
     const flag = !pennant && du <= T && dl <= T && Math.abs(du - dl) <= 0.5 * h;
     if (!pennant && !flag) continue;
     let contained = true;
-    for (let i = p1.index; i <= p4.index && contained; i++) if (S.h[i] > up.at(i) + T || S.l[i] < lo.at(i) - T) contained = false;
+    for (let i = p1.index; i <= p4.index && contained; i++)
+      if (S.h[i] > up.at(i) + T || S.l[i] < lo.at(i) - T) contained = false;
     if (!contained) continue;
     const span = p4.index - p1.index;
     const conf = firstWhere(S.n, p4.index, p4.index + span, (i) => S.c[i] > up.at(i));
     const b = up.at(conf >= 0 ? conf : p4.index);
-    const id = pennant ? (s === 1 ? 'bull-pennant' : 'bear-pennant') : s === 1 ? 'bull-flag' : 'bear-flag';
+    const id = pennant
+      ? s === 1
+        ? 'bull-pennant'
+        : 'bear-pennant'
+      : s === 1
+        ? 'bull-flag'
+        : 'bear-flag';
     out.push({
       id,
       points: [pt(p0), pt(p1), pt(p2), pt(p3), pt(p4)],
@@ -423,13 +489,25 @@ const elliott: Scanner = (S, s) => {
     if (!kinds(p, k, 'LHLHLH')) continue;
     const w = p.slice(k, k + 6);
     const [p0, p1, p2, p3, p4, p5] = w;
-    if (p2.price <= p0.price || p3.price <= p1.price || p4.price <= p1.price || p5.price <= p3.price) continue;
+    if (
+      p2.price <= p0.price ||
+      p3.price <= p1.price ||
+      p4.price <= p1.price ||
+      p5.price <= p3.price
+    )
+      continue;
     const w1 = p1.price - p0.price;
     const w3 = p3.price - p2.price;
     const w5 = p5.price - p4.price;
     if (w3 < w1 && w3 < w5) continue;
     const pts = w.map((q, j) => pt(q, String(j)));
-    out.push({ id: 'elliott-impulse', direction: s === 1 ? 'bullish' : 'bearish', points: pts, lines: [pts], confirmedIndex: p5.index });
+    out.push({
+      id: 'elliott-impulse',
+      direction: s === 1 ? 'bullish' : 'bearish',
+      points: pts,
+      lines: [pts],
+      confirmedIndex: p5.index,
+    });
   }
   return out;
 };
@@ -453,10 +531,29 @@ const harmonics: Scanner = (S, s) => {
   const out: Raw[] = [];
   const p = S.piv;
   const direction: PatternDirection = s === 1 ? 'bullish' : 'bearish';
-  const finish = (id: string, w: Pivot[], labels: string[], c: Pivot, d: Pivot, target: number): Raw => {
+  const finish = (
+    id: string,
+    w: Pivot[],
+    labels: string[],
+    c: Pivot,
+    d: Pivot,
+    target: number,
+  ): Raw => {
     const pts = w.map((q, j) => pt(q, labels[j]));
-    const conf = firstWhere(S.n, d.index, S.n, (i) => S.c[i] >= d.price + 0.382 * (c.price - d.price));
-    return { id, direction, points: pts, lines: [pts], target, confirmedIndex: conf >= 0 ? conf : undefined };
+    const conf = firstWhere(
+      S.n,
+      d.index,
+      S.n,
+      (i) => S.c[i] >= d.price + 0.382 * (c.price - d.price),
+    );
+    return {
+      id,
+      direction,
+      points: pts,
+      lines: [pts],
+      target,
+      confirmedIndex: conf >= 0 ? conf : undefined,
+    };
   };
   for (let k = 0; k < p.length; k++) {
     // ABCD: A high, B low, C high, D low.
@@ -465,7 +562,13 @@ const harmonics: Scanner = (S, s) => {
       const ab = a.price - b.price;
       const bc = c.price - b.price;
       const cd = c.price - d.price;
-      if (ab > 0 && bc > 0 && cd > 0 && within(bc / ab, 0.382, 0.886, S.ft) && within(cd / bc, 1.13, 2.618, S.ft)) {
+      if (
+        ab > 0 &&
+        bc > 0 &&
+        cd > 0 &&
+        within(bc / ab, 0.382, 0.886, S.ft) &&
+        within(cd / bc, 1.13, 2.618, S.ft)
+      ) {
         out.push(finish('abcd', [a, b, c, d], ['A', 'B', 'C', 'D'], c, d, d.price + 0.618 * cd));
       }
     }
@@ -484,13 +587,22 @@ const harmonics: Scanner = (S, s) => {
     const rAD = (a.price - d.price) / xa;
     const tgt = d.price + 0.618 * (a.price - d.price);
     for (const r of HARMONICS) {
-      if (within(rAB, ...r.ab, S.ft) && within(rBC, ...r.bc, S.ft) && within(rCD, ...r.cd, S.ft) && within(rAD, ...r.ad, S.ft)) {
+      if (
+        within(rAB, ...r.ab, S.ft) &&
+        within(rBC, ...r.bc, S.ft) &&
+        within(rCD, ...r.cd, S.ft) &&
+        within(rAD, ...r.ad, S.ft)
+      ) {
         out.push(finish(r.id, w, labels, c, d, tgt));
       }
     }
     // Cypher: C extends 1.272–1.414 of XA beyond X; D retraces 0.786 of XC.
     const xc = c.price - x.price;
-    if (within(rAB, 0.382, 0.618, S.ft) && within(xc / xa, 1.272, 1.414, S.ft) && within((c.price - d.price) / xc, 0.786, 0.786, S.ft)) {
+    if (
+      within(rAB, 0.382, 0.618, S.ft) &&
+      within(xc / xa, 1.272, 1.414, S.ft) &&
+      within((c.price - d.price) / xc, 0.786, 0.786, S.ft)
+    ) {
       out.push(finish('cypher', w, labels, c, d, d.price + 0.618 * (c.price - d.price)));
     }
   }
@@ -501,7 +613,14 @@ const SCANNERS: { ids: string[]; scan: Scanner }[] = [
   { ids: ['double-top', 'double-bottom'], scan: doubleTop },
   { ids: ['head-and-shoulders', 'inverse-head-and-shoulders'], scan: headShoulders },
   {
-    ids: ['ascending-triangle', 'descending-triangle', 'symmetric-triangle', 'rectangle', 'rising-wedge', 'falling-wedge'],
+    ids: [
+      'ascending-triangle',
+      'descending-triangle',
+      'symmetric-triangle',
+      'rectangle',
+      'rising-wedge',
+      'falling-wedge',
+    ],
     scan: ranges,
   },
   { ids: ['bull-flag', 'bear-flag', 'bull-pennant', 'bear-pennant'], scan: flags },
@@ -514,7 +633,10 @@ const SCANNERS: { ids: string[]; scan: Scanner }[] = [
  * Detect chart patterns. Per type, hits are de-duplicated so no two overlap in time (the
  * most recent wins) and capped to `maxPerType`; the result is ordered by end bar.
  */
-export function detectChartPatterns(bars: readonly Ohlc[], options: ChartPatternOptions = {}): ChartPatternHit[] {
+export function detectChartPatterns(
+  bars: readonly Ohlc[],
+  options: ChartPatternOptions = {},
+): ChartPatternHit[] {
   const o = {
     pivotDepth: options.pivotDepth ?? 5,
     tolerance: options.tolerance ?? 0.1,
@@ -557,7 +679,9 @@ export function detectChartPatterns(bars: readonly Ohlc[], options: ChartPattern
   for (const h of hits) byType.set(h.id, [...(byType.get(h.id) ?? []), h]);
   const out: ChartPatternHit[] = [];
   for (const list of byType.values()) {
-    list.sort((a, b) => b.endIndex - a.endIndex || b.endIndex - b.startIndex - (a.endIndex - a.startIndex));
+    list.sort(
+      (a, b) => b.endIndex - a.endIndex || b.endIndex - b.startIndex - (a.endIndex - a.startIndex),
+    );
     const kept: ChartPatternHit[] = [];
     for (const h of list) {
       if (kept.length >= o.maxPerType) break;

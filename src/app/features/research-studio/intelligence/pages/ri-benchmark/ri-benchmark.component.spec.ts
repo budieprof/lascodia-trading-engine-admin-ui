@@ -139,7 +139,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     expect(p.q('ri-bench-rate-4')!.textContent).toContain('90.3 %');
   });
 
-  it('the latest completed run is the engine\'s, not the page\'s; the suite filter is sent and kept in the URL', async () => {
+  it("the latest completed run is the engine's, not the page's; the suite filter is sent and kept in the URL", async () => {
     await open();
     // The page holds only a running run; the KPI still reads the newest completed run the engine sends.
     flushAll(ok(paged([riBenchRun({ id: 5, status: 'Running', metrics: {} })], 1)));
@@ -149,11 +149,15 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     typeInto(p.q('ri-bench-suite'), 'decision-memory');
     await p.render();
     p.http
-      .expectOne(`${RI_URL}/benchmark/runs/list?suite=decision-memory&currentPage=1&itemCountPerPage=20`)
+      .expectOne(
+        `${RI_URL}/benchmark/runs/list?suite=decision-memory&currentPage=1&itemCountPerPage=20`,
+      )
       .flush(ok(paged([riBenchRun()])));
     p.http.expectOne(LATEST('decision-memory')).flush(ok(paged([])));
     await p.render();
-    expect(p.q('ri-bench-kpi-topfive')!.closest('li')!.textContent).toContain('no completed run · suite decision-memory');
+    expect(p.q('ri-bench-kpi-topfive')!.closest('li')!.textContent).toContain(
+      'no completed run · suite decision-memory',
+    );
   });
 
   it('a suite below its sealed minimum says it needs replenishing; paging', async () => {

@@ -1670,7 +1670,11 @@ export class DashboardPageComponent implements OnInit {
         openPositions: this.openPositionCount(),
         activeStrategies: this.activeStrategyCount(),
         engineRunning:
-          this.healthStatus() === null ? 'unknown' : this.healthStatus() ? 'running' : 'not running',
+          this.healthStatus() === null
+            ? 'unknown'
+            : this.healthStatus()
+              ? 'running'
+              : 'not running',
       },
     }));
 

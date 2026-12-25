@@ -1,4 +1,8 @@
-import { ChartScriptEngine, type ScriptEngineHost, type ScriptEngineState } from './chart-script-engine';
+import {
+  ChartScriptEngine,
+  type ScriptEngineHost,
+  type ScriptEngineState,
+} from './chart-script-engine';
 
 /**
  * The script-run engine (U13 fu-ui: `ChartScriptEngine`) for the page specs that build the page from its prototype

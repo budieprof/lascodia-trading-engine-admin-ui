@@ -129,8 +129,7 @@ import {
               {{ r.breakEven.count }} trade{{ r.breakEven.count === 1 ? ' was' : 's were' }} closed
               at break-even after the stop was moved. On average they had reached
               <b>{{ r_(r.breakEven.meanMfeR) }}</b> in their favour first. Together they made
-              <b>{{ r_(r.breakEven.realSumR) }}</b
-              >.
+              <b>{{ r_(r.breakEven.realSumR) }}</b>.
             </p>
             <p class="small">
               Held to their original levels ({{ r.breakEven.replayed }} of
@@ -202,8 +201,7 @@ import {
             <p class="small">
               {{ r.refused.scored }} refused card{{ r.refused.scored === 1 ? '' : 's' }} replayed:
               {{ r.refused.hitTp }} would have hit target, {{ r.refused.hitSl }} would have hit
-              stop, {{ r.refused.other }} neither — net <b>{{ r_(r.refused.sumR) }}</b
-              >.
+              stop, {{ r.refused.other }} neither — net <b>{{ r_(r.refused.sumR) }}</b>.
               {{ sampleNote(r.refused.scored) }}
             </p>
             @if (r.refused.byCode.length > 0) {

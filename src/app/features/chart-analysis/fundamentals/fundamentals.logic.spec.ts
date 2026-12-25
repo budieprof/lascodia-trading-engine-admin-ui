@@ -19,11 +19,29 @@ describe('fundamentals panel logic', () => {
   it('session text', () => {
     const now = Date.parse('2026-10-27T12:00:00Z');
     expect(sessionText(null, now)).toBe('Session state unknown.');
-    expect(sessionText({ open: true, sessionKind: 'Regular', nextOpen: null, nextClose: '2026-10-27T14:05:00Z', tradingDay: null }, now)).toBe(
-      'Open (Regular) · closes in 2 h 5 min.',
-    );
-    expect(sessionText({ open: false, sessionKind: null, nextOpen: '2026-10-27T12:30:00Z', nextClose: null, tradingDay: null }, now)).toBe(
-      'Closed · opens in 30 min.',
-    );
+    expect(
+      sessionText(
+        {
+          open: true,
+          sessionKind: 'Regular',
+          nextOpen: null,
+          nextClose: '2026-10-27T14:05:00Z',
+          tradingDay: null,
+        },
+        now,
+      ),
+    ).toBe('Open (Regular) · closes in 2 h 5 min.');
+    expect(
+      sessionText(
+        {
+          open: false,
+          sessionKind: null,
+          nextOpen: '2026-10-27T12:30:00Z',
+          nextClose: null,
+          tradingDay: null,
+        },
+        now,
+      ),
+    ).toBe('Closed · opens in 30 min.');
   });
 });

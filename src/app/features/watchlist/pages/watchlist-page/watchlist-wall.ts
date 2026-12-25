@@ -51,7 +51,13 @@ export function applyTick(
   const symbol = canonicalSymbol(tick?.symbol);
   const bid = tick?.bid;
   const ask = tick?.ask ?? bid;
-  if (!symbol || typeof bid !== 'number' || !Number.isFinite(bid) || typeof ask !== 'number' || !Number.isFinite(ask))
+  if (
+    !symbol ||
+    typeof bid !== 'number' ||
+    !Number.isFinite(bid) ||
+    typeof ask !== 'number' ||
+    !Number.isFinite(ask)
+  )
     return quotes;
   const prev = quotes[symbol];
   if (prev && prev.bid === bid && prev.ask === ask) return quotes;
@@ -74,7 +80,13 @@ export function seedFromSnapshot(
     const symbol = canonicalSymbol(q.symbol);
     if (!symbol || quotes[symbol] || q.bid == null || q.ask == null) continue;
     next ??= { ...quotes };
-    next[symbol] = { symbol, bid: q.bid, ask: q.ask, spread: q.ask - q.bid, timestamp: q.asOfUtc ?? '' };
+    next[symbol] = {
+      symbol,
+      bid: q.bid,
+      ask: q.ask,
+      spread: q.ask - q.bid,
+      timestamp: q.asOfUtc ?? '',
+    };
   }
   return next ?? quotes;
 }

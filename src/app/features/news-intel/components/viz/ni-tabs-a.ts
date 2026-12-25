@@ -31,7 +31,11 @@ const TICKS = [1, 5, 15, 60, 240, 720, 1440, 4320, 10080];
         <span class="n">n 24h</span>
       </div>
       @for (r of rows(); track r.label + (r.sub ?? ''); let i = $index) {
-        <div class="row" (mouseenter)="hover.set(i)" [class.dim]="hover() !== null && hover() !== i">
+        <div
+          class="row"
+          (mouseenter)="hover.set(i)"
+          [class.dim]="hover() !== null && hover() !== i"
+        >
           <span class="lbl" [title]="r.label + (r.sub ? ' · ' + r.sub : '')">
             {{ r.label }}
             @if (r.sub) {
@@ -43,18 +47,36 @@ const TICKS = [1, 5, 15, 60, 240, 720, 1440, 4320, 10080];
               <i class="grid" [style.left.%]="t.x"></i>
             }
             @if (r.week; as w) {
-              <i class="rw" [style.left.%]="x(w.p50)" [style.width.%]="Math.max(0.6, x(w.p90) - x(w.p50))"></i>
+              <i
+                class="rw"
+                [style.left.%]="x(w.p50)"
+                [style.width.%]="Math.max(0.6, x(w.p90) - x(w.p50))"
+              ></i>
               <i class="dw" [style.left.%]="x(w.p50)"></i>
             }
             @if (r.day; as d) {
-              <i class="rd" [style.left.%]="x(d.p50)" [style.width.%]="Math.max(0.6, x(d.p90) - x(d.p50))"></i>
+              <i
+                class="rd"
+                [style.left.%]="x(d.p50)"
+                [style.width.%]="Math.max(0.6, x(d.p90) - x(d.p50))"
+              ></i>
               <i class="dd" [style.left.%]="x(d.p50)"></i>
             }
             @if (hover() === i) {
-              <span class="tip" [class.flip]="x(r.day?.p50 ?? r.week?.p50 ?? 1) > 55" [style.left.%]="x(r.day?.p50 ?? r.week?.p50 ?? 1)">
+              <span
+                class="tip"
+                [class.flip]="x(r.day?.p50 ?? r.week?.p50 ?? 1) > 55"
+                [style.left.%]="x(r.day?.p50 ?? r.week?.p50 ?? 1)"
+              >
                 <b>{{ r.label }}</b>
-                <span>24h p50 {{ m(r.day?.p50) }} · p90 {{ m(r.day?.p90) }} · n {{ r.day?.count ?? 0 }}</span>
-                <span>7d p50 {{ m(r.week?.p50) }} · p90 {{ m(r.week?.p90) }} · n {{ r.week?.count ?? 0 }}</span>
+                <span
+                  >24h p50 {{ m(r.day?.p50) }} · p90 {{ m(r.day?.p90) }} · n
+                  {{ r.day?.count ?? 0 }}</span
+                >
+                <span
+                  >7d p50 {{ m(r.week?.p50) }} · p90 {{ m(r.week?.p90) }} · n
+                  {{ r.week?.count ?? 0 }}</span
+                >
               </span>
             }
           </span>

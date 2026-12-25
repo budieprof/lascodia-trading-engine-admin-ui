@@ -4,7 +4,13 @@ import { provideRouter } from '@angular/router';
 import { NEVER, Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ApiError, type DeadLetterDto, type EngineStatusDto, type PagedData, type ResponseData } from '@core/api/api.types';
+import {
+  ApiError,
+  type DeadLetterDto,
+  type EngineStatusDto,
+  type PagedData,
+  type ResponseData,
+} from '@core/api/api.types';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { ConfigService } from '@core/services/config.service';
 import { DeadLetterService } from '@core/services/dead-letter.service';
@@ -23,14 +29,26 @@ describe('HealthPageComponent — failure is not "all clear"', () => {
     paperMode: 'false',
     checkedAt: '2026-12-14T10:00:00Z',
   };
-  const okStatus: ResponseData<EngineStatusDto> = { status: true, data: running, message: null, responseCode: '00' };
+  const okStatus: ResponseData<EngineStatusDto> = {
+    status: true,
+    data: running,
+    message: null,
+    responseCode: '00',
+  };
   const emptyDlq: ResponseData<PagedData<DeadLetterDto>> = {
     status: true,
     responseCode: '00',
     message: null,
     data: {
       data: [],
-      pager: { totalItemCount: 0, filter: null, currentPage: 1, itemCountPerPage: 25, pageNo: 0, pageSize: 25 },
+      pager: {
+        totalItemCount: 0,
+        filter: null,
+        currentPage: 1,
+        itemCountPerPage: 25,
+        pageNo: 0,
+        pageSize: 25,
+      },
     },
   };
 
@@ -62,7 +80,8 @@ describe('HealthPageComponent — failure is not "all clear"', () => {
 
   it("shows the engine's refusal of the status read with a retry", async () => {
     const { fixture, text } = await render({
-      status: () => of({ status: false, data: null, message: 'Engine is starting up', responseCode: '-11' }),
+      status: () =>
+        of({ status: false, data: null, message: 'Engine is starting up', responseCode: '-11' }),
       dlq: () => of(emptyDlq),
     });
     const err = (fixture.nativeElement as HTMLElement).querySelector('app-error-state');
@@ -87,7 +106,10 @@ describe('HealthPageComponent — failure is not "all clear"', () => {
       message: 'Dead-letter store unavailable',
       responseCode: '-11',
     });
-    const { text } = await render({ status: () => of(okStatus), dlq: () => throwError(() => refused) });
+    const { text } = await render({
+      status: () => of(okStatus),
+      dlq: () => throwError(() => refused),
+    });
     expect(text()).toContain('The dead-letter queue could not be read.');
     expect(text()).toContain('Dead-letter store unavailable');
     expect(text()).not.toContain('No unresolved dead-letter events');

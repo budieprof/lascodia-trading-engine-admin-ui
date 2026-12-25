@@ -73,9 +73,7 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
            (contain: inline-size keeps its width out of the grid column's min-content — 135 px of page overflow before). -->
       <div class="scroll rk-table-wrap" tabindex="0" role="region" aria-label="Preview bars table">
         <table class="tbl">
-          <caption class="sr-only">
-            Preview bars: prices, target outcome and features
-          </caption>
+          <caption class="sr-only"> Preview bars: prices, target outcome and features </caption>
           <thead>
             <tr>
               <th scope="col">Bar (UTC open)</th>
@@ -253,9 +251,7 @@ export class TargetChartComponent {
         top: 0,
         itemGap: 10,
       },
-      ...(grids
-        ? { grid: grids.map((g, i) => (i === 0 ? { ...g, top: 58 } : g)) }
-        : {}),
+      ...(grids ? { grid: grids.map((g, i) => (i === 0 ? { ...g, top: 58 } : g)) } : {}),
     } as unknown as ReturnType<typeof targetChartOptions>;
   });
   readonly rows = computed(() =>

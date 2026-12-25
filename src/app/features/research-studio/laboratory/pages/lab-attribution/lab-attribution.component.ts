@@ -192,9 +192,7 @@ export function sdCompareRoute(
                 />
                 <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Shares table">
                   <table class="rk-table" data-testid="lab-attr-shares-rows">
-                    <caption class="sr-only">
-                      Shares, largest loss first
-                    </caption>
+                    <caption class="sr-only"> Shares, largest loss first </caption>
                     <thead>
                       <tr>
                         <th scope="col">Step</th>

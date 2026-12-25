@@ -137,7 +137,8 @@ function fillColor(p: Ctx): string | null {
 }
 
 export function hitSegments(pts: readonly Pt[], at: Pt, tol: number): boolean {
-  for (let i = 1; i < pts.length; i++) if (distanceToSegment(at, pts[i - 1], pts[i]) <= tol) return true;
+  for (let i = 1; i < pts.length; i++)
+    if (distanceToSegment(at, pts[i - 1], pts[i]) <= tol) return true;
   return false;
 }
 
@@ -145,12 +146,22 @@ function prices(p: Ctx): number[] {
   return p.drawing.points.slice(0, p.pts.length).map((pt) => pt.price);
 }
 
-const FILL_OPTION: ToolOption = { key: 'fillBackground', label: 'Background', type: 'bool', default: true };
+const FILL_OPTION: ToolOption = {
+  key: 'fillBackground',
+  label: 'Background',
+  type: 'bool',
+  default: true,
+};
 
 // ── Harmonic patterns ───────────────────────────────────────────────────────
 
 /** XABCD ratios in TV's placement: XB = AB/XA, AC = BC/AB, BD = CD/BC, XD = AD/XA. */
-export function xabcdRatios(pr: readonly number[]): { xb?: number; ac?: number; bd?: number; xd?: number } {
+export function xabcdRatios(pr: readonly number[]): {
+  xb?: number;
+  ac?: number;
+  bd?: number;
+  xd?: number;
+} {
   const [x, a, b, c, d] = pr;
   return {
     xb: b !== undefined ? legRatio(x, a, b) : undefined,
@@ -401,7 +412,10 @@ export const WAVE_SYMBOLS: Partial<Record<DrawingKind, readonly string[]>> = {
 };
 
 /** A wave symbol as written at a degree, e.g. '1' at Intermediate → '(1)'. */
-export function elliottLabel(symbol: string, degree: ElliottDegree): { text: string; circled: boolean } {
+export function elliottLabel(
+  symbol: string,
+  degree: ElliottDegree,
+): { text: string; circled: boolean } {
   if (!symbol) return { text: '', circled: false };
   const s = DEGREE_STYLE[degree];
   let core: string;
@@ -433,7 +447,10 @@ const ELLIOTT_DEFAULT_DEGREE: Partial<Record<DrawingKind, ElliottDegree>> = {
 function paintElliott(p: Ctx): void {
   const { ctx, pts, drawing, options } = p;
   if (pts.length < 2) return;
-  const degree = asDegree(options['degree'], ELLIOTT_DEFAULT_DEGREE[drawing.kind] ?? 'Intermediate');
+  const degree = asDegree(
+    options['degree'],
+    ELLIOTT_DEFAULT_DEGREE[drawing.kind] ?? 'Intermediate',
+  );
   if (options['showWave'] !== false) polyline(ctx, pts);
   if (!drawing.style.showLabels) return;
   const symbols = WAVE_SYMBOLS[drawing.kind] ?? [];
@@ -549,7 +566,13 @@ function harmonic(
 ): ToolBehavior {
   return {
     points,
-    defaultStyle: { color, width: 2, dash: 'solid', fill: fill ? withAlpha(color, 0.2) : null, showLabels: true },
+    defaultStyle: {
+      color,
+      width: 2,
+      dash: 'solid',
+      fill: fill ? withAlpha(color, 0.2) : null,
+      showLabels: true,
+    },
     options: fill ? [FILL_OPTION] : [],
     paint: painter,
     hitTest: (p, at, tol) => {
@@ -568,7 +591,12 @@ function elliott(kind: DrawingKind, points: number): ToolBehavior {
     options: [
       { key: 'degree', label: 'Degree', type: 'select', default: degree, choices: ELLIOTT_DEGREES },
       { key: 'showWave', label: 'Show wave', type: 'bool', default: true },
-      { key: 'labelColor', label: 'Label colour', type: 'color', default: DEGREE_STYLE[degree].color },
+      {
+        key: 'labelColor',
+        label: 'Label colour',
+        type: 'color',
+        default: DEGREE_STYLE[degree].color,
+      },
     ],
     paint: paintElliott,
     hitTest: (p, at, tol) => hitSegments(p.pts, at, tol),
@@ -600,11 +628,18 @@ export const BEHAVIORS: ToolBehaviorMap = {
     defaultStyle: { color: CYCLE_COLOR, width: 1, dash: 'solid', fill: null, showLabels: false },
     paint: paintCyclicLines,
     hitTest: (p, at, tol) =>
-      p.pts.length >= 2 && cycleXs(p.pts[0].x, p.pts[1].x, p.width).some((x) => Math.abs(at.x - x) <= tol),
+      p.pts.length >= 2 &&
+      cycleXs(p.pts[0].x, p.pts[1].x, p.width).some((x) => Math.abs(at.x - x) <= tol),
   },
   'time-cycles': {
     points: 2,
-    defaultStyle: { color: CYCLE_COLOR, width: 1, dash: 'solid', fill: 'rgba(106, 168, 79, 0.5)', showLabels: false },
+    defaultStyle: {
+      color: CYCLE_COLOR,
+      width: 1,
+      dash: 'solid',
+      fill: 'rgba(106, 168, 79, 0.5)',
+      showLabels: false,
+    },
     options: [FILL_OPTION],
     paint: paintTimeCycles,
     hitTest: (p, at, tol) => {
@@ -621,6 +656,7 @@ export const BEHAVIORS: ToolBehaviorMap = {
     points: 2,
     defaultStyle: { color: CYCLE_COLOR, width: 1, dash: 'solid', fill: null, showLabels: false },
     paint: paintSine,
-    hitTest: (p, at, tol) => p.pts.length >= 2 && Math.abs(sineY(p.pts[0], p.pts[1], at.x) - at.y) <= tol + 1,
+    hitTest: (p, at, tol) =>
+      p.pts.length >= 2 && Math.abs(sineY(p.pts[0], p.pts[1], at.x) - at.y) <= tol + 1,
   },
 };

@@ -249,7 +249,12 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           n.tone === 'ok' ? '●' : n.tone === 'bad' ? '■' : '▲'
         }}</span>
         <span>{{ n.text }}</span>
-        <button type="button" class="btn btn-sm" (click)="notice.set(null)" aria-label="Dismiss message">
+        <button
+          type="button"
+          class="btn btn-sm"
+          (click)="notice.set(null)"
+          aria-label="Dismiss message"
+        >
           ×
         </button>
       </p>
@@ -274,11 +279,18 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
             data-testid="ri-deploy-account"
           />
         </label>
-        <button type="button" class="btn btn-sm" (click)="applyAccount()" data-testid="ri-deploy-account-apply">
+        <button
+          type="button"
+          class="btn btn-sm"
+          (click)="applyAccount()"
+          data-testid="ri-deploy-account-apply"
+        >
           Show its caps
         </button>
         @if (accountProblem()) {
-          <span class="problem" role="alert" id="ri-deploy-account-hint">{{ accountProblem() }}</span>
+          <span class="problem" role="alert" id="ri-deploy-account-hint">{{
+            accountProblem()
+          }}</span>
         }
         @if (canOverride() && statusData(); as s) {
           @if (s.deploymentHalted) {
@@ -320,9 +332,7 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
         </div>
         <div class="rk-table-wrap block" tabindex="0" role="region" aria-label="Risk caps table">
           <table class="rk-table" data-testid="ri-deploy-caps">
-            <caption>
-              Research-origin risk caps in effect
-            </caption>
+            <caption> Research-origin risk caps in effect </caption>
             <thead>
               <tr>
                 <th scope="col">Layer</th>
@@ -340,7 +350,9 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
                 <td class="num">{{ n(s.policyCaps.initialLotCap) }} lot</td>
                 <td class="num">{{ n(s.policyCaps.initialLotCapDays) }}</td>
                 <td><rk-chip [state]="onOff(s.policyCaps.drawdownAutoPause)" size="sm" /></td>
-                <td><rk-chip kind="fact" key="source" [label]="sourceLabel(s.policyCaps)" size="sm" /></td>
+                <td
+                  ><rk-chip kind="fact" key="source" [label]="sourceLabel(s.policyCaps)" size="sm"
+                /></td>
               </tr>
               @if (s.accountCaps; as a) {
                 <tr data-testid="ri-deploy-account-caps">
@@ -363,11 +375,14 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           </table>
         </div>
         @if (s.activeHandoffs.length) {
-          <div class="rk-table-wrap block" tabindex="0" role="region" aria-label="Active research strategies table">
+          <div
+            class="rk-table-wrap block"
+            tabindex="0"
+            role="region"
+            aria-label="Active research strategies table"
+          >
             <table class="rk-table" data-testid="ri-deploy-active">
-              <caption>
-                Active research strategies and their initial lot cap
-              </caption>
+              <caption> Active research strategies and their initial lot cap </caption>
               <thead>
                 <tr>
                   <th scope="col">Handoff</th>
@@ -417,7 +432,11 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
 
     <rk-split-view
       [open]="!!openHand()"
-      [title]="openHand() ? 'Handoff #' + openHand()!.id + ' → strategy #' + openHand()!.strategyId : 'Handoff'"
+      [title]="
+        openHand()
+          ? 'Handoff #' + openHand()!.id + ' → strategy #' + openHand()!.strategyId
+          : 'Handoff'
+      "
       [eyebrow]="openHand() ? 'Research strategy · ' + handoffLabel(openHand()!.status) : null"
       testId="ri-deploy-handoff-detail"
       (closed)="closeHandoff()"
@@ -444,7 +463,9 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
               }
             </select>
           </label>
-          <a routerLink="/strategies" data-testid="ri-deployment-strategies-link">All strategies →</a>
+          <a routerLink="/strategies" data-testid="ri-deployment-strategies-link"
+            >All strategies →</a
+          >
         </div>
         @if (handoffs().status === 'loading') {
           <div data-testid="rs-panel-loading">
@@ -459,10 +480,16 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           />
         }
         @if (handRows().length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Research strategies table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Research strategies table"
+          >
             <table class="rk-table" data-testid="ri-deploy-handoffs">
               <caption class="sr-only">
-                Research-origin strategies; open one for its provenance, prediction and accountability
+                Research-origin strategies; open one for its provenance, prediction and
+                accountability
               </caption>
               <thead>
                 <tr>
@@ -500,7 +527,9 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
                     </td>
                     <td>
                       @if (h.bindingId) {
-                        <a [routerLink]="['/research-studio/bindings']" [queryParams]="{ binding: h.bindingId }"
+                        <a
+                          [routerLink]="['/research-studio/bindings']"
+                          [queryParams]="{ binding: h.bindingId }"
                           >{{ h.bindingAlias || 'binding #' + h.bindingId }}</a
                         >
                       } @else {
@@ -508,8 +537,12 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
                       }
                     </td>
                     <td>{{ lotCapOf(h.id) }}</td>
-                    <td class="nowrap">{{ h.firstPaperAtUtc ? stamp(h.firstPaperAtUtc) : 'not yet' }}</td>
-                    <td class="nowrap">{{ h.firstLiveAtUtc ? stamp(h.firstLiveAtUtc) : 'not yet' }}</td>
+                    <td class="nowrap">{{
+                      h.firstPaperAtUtc ? stamp(h.firstPaperAtUtc) : 'not yet'
+                    }}</td>
+                    <td class="nowrap">{{
+                      h.firstLiveAtUtc ? stamp(h.firstLiveAtUtc) : 'not yet'
+                    }}</td>
                     <td class="nowrap">{{ stamp(h.updatedAtUtc) }}</td>
                     <td>
                       <span class="acts">
@@ -573,7 +606,10 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
             <app-ri-ref kind="confirmation" [id]="h.confirmationId" />
             <app-ri-ref kind="registration" [id]="h.registrationId" />
             @if (h.bindingId) {
-              <a class="sub" [routerLink]="['/research-studio/bindings']" [queryParams]="{ binding: h.bindingId }"
+              <a
+                class="sub"
+                [routerLink]="['/research-studio/bindings']"
+                [queryParams]="{ binding: h.bindingId }"
                 >Binding #{{ h.bindingId }} in Studio bindings</a
               >
             }
@@ -585,11 +621,20 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           </div>
           <div class="block">
             <h4>Registered prediction</h4>
-            <app-ri-doc-facts [doc]="h.prediction" [fields]="predictionFields" [columns]="2" emptyText="No prediction recorded." />
+            <app-ri-doc-facts
+              [doc]="h.prediction"
+              [fields]="predictionFields"
+              [columns]="2"
+              emptyText="No prediction recorded."
+            />
           </div>
           <div class="block">
             <h4>Progression</h4>
-            <app-ri-doc-facts [doc]="h.progression" [columns]="2" emptyText="No progression recorded yet." />
+            <app-ri-doc-facts
+              [doc]="h.progression"
+              [columns]="2"
+              emptyText="No progression recorded yet."
+            />
           </div>
           <div class="block">
             <h4>Prediction vs observed (FR-23)</h4>
@@ -604,11 +649,14 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
               />
             }
             @if (accRows().length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Accountability records table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Accountability records table"
+              >
                 <table class="rk-table" [attr.data-testid]="'ri-deploy-acc-' + h.id">
-                  <caption class="sr-only">
-                    Accountability records of handoff {{ h.id }}
-                  </caption>
+                  <caption class="sr-only"> Accountability records of handoff {{ h.id }} </caption>
                   <thead>
                     <tr>
                       <th scope="col">At (UTC)</th>
@@ -630,11 +678,21 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
                           <span class="sub">min {{ n(a.minTrades) }}</span>
                         </td>
                         <td class="num">{{ n(a.liveTrades) }}</td>
-                        <td class="num">{{ a.observedNetRPerTrade === null ? 'not enough trades' : n(a.observedNetRPerTrade) + ' R' }}</td>
-                        <td class="nowrap">{{ n(a.predictionLow) }} to {{ n(a.predictionHigh) }} R</td>
+                        <td class="num">{{
+                          a.observedNetRPerTrade === null
+                            ? 'not enough trades'
+                            : n(a.observedNetRPerTrade) + ' R'
+                        }}</td>
+                        <td class="nowrap"
+                          >{{ n(a.predictionLow) }} to {{ n(a.predictionHigh) }} R</td
+                        >
                         <td class="num">
                           {{ n(a.observedMaxDrawdownR) }} /
-                          {{ a.predictionMaxDrawdownR === null ? 'not predicted' : n(a.predictionMaxDrawdownR) }}
+                          {{
+                            a.predictionMaxDrawdownR === null
+                              ? 'not predicted'
+                              : n(a.predictionMaxDrawdownR)
+                          }}
                         </td>
                         <td>
                           <rk-chip [state]="verdictState(a.verdict)" size="sm" />
@@ -700,7 +758,12 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           />
         }
         @if (confRows().length) {
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Holdout confirmations table">
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Holdout confirmations table"
+          >
             <table class="rk-table" data-testid="ri-deploy-confirmations">
               <caption class="sr-only">
                 Holdout-protocol confirmations; open one for its preconditions, rule and result
@@ -753,11 +816,19 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
                       }
                     </td>
                     <td class="nowrap">{{ stamp(c.reservedAtUtc) }}</td>
-                    <td class="nowrap">{{ c.disposedAtUtc ? stamp(c.disposedAtUtc) : 'not disposed yet' }}</td>
+                    <td class="nowrap">{{
+                      c.disposedAtUtc ? stamp(c.disposedAtUtc) : 'not disposed yet'
+                    }}</td>
                     <td>
                       <span class="refs">
-                        <app-ri-ref kind="registration" [id]="c.registrationId" [title]="short(c.registrationDesignHash)" />
-                        <a [routerLink]="['/research-studio', c.researchStudyId]" [queryParams]="c.finalRunId ? { run: c.finalRunId } : null"
+                        <app-ri-ref
+                          kind="registration"
+                          [id]="c.registrationId"
+                          [title]="short(c.registrationDesignHash)"
+                        />
+                        <a
+                          [routerLink]="['/research-studio', c.researchStudyId]"
+                          [queryParams]="c.finalRunId ? { run: c.finalRunId } : null"
                           >study #{{ c.researchStudyId }}</a
                         >
                         <app-ri-ref kind="run" [id]="c.agentRunId" [title]="c.agentRole" />
@@ -794,7 +865,9 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           <rk-state
             [panel]="confDetail()"
             [compact]="true"
-            [title]="confDetail().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+            [title]="
+              confDetail().status === 'notFound' ? 'Hidden from you or does not exist' : null
+            "
             (retry)="openConf() !== null && toggleConf(openConf()!, true)"
           />
         }
@@ -802,7 +875,9 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           <p class="refs">
             <app-ri-ref kind="registration" [id]="d.registrationId" />
             @if (d.finalRunId) {
-              <a [routerLink]="['/research-studio', d.researchStudyId]" [queryParams]="{ run: d.finalRunId }"
+              <a
+                [routerLink]="['/research-studio', d.researchStudyId]"
+                [queryParams]="{ run: d.finalRunId }"
                 >Final run #{{ d.finalRunId }} in study #{{ d.researchStudyId }}</a
               >
             }
@@ -816,11 +891,20 @@ const RULE_FIELDS = [{ key: 'criteria', label: 'Criteria', wide: true }];
           <rk-fact-grid [facts]="confirmationFacts(d)" [columns]="2" />
           <div class="block">
             <h4>Preconditions (checked by code)</h4>
-            <app-ri-doc-facts [doc]="d.preconditions" [columns]="2" emptyText="No preconditions recorded." />
+            <app-ri-doc-facts
+              [doc]="d.preconditions"
+              [columns]="2"
+              emptyText="No preconditions recorded."
+            />
           </div>
           <div class="block">
             <h4>Decision rule (pre-registered)</h4>
-            <app-ri-doc-facts [doc]="d.decisionRule" [fields]="ruleFields" [columns]="1" emptyText="No decision rule recorded." />
+            <app-ri-doc-facts
+              [doc]="d.decisionRule"
+              [fields]="ruleFields"
+              [columns]="1"
+              emptyText="No decision rule recorded."
+            />
           </div>
           <div class="block">
             <h4>Result</h4>
@@ -896,7 +980,8 @@ export class RiDeployWaveCComponent implements OnInit {
   readonly accCap = computed(() => {
     const total = this.accountability().data?.pager?.totalItemCount ?? null;
     const shown = this.accRows().length;
-    if (total !== null && total > shown) return `${shown} of ${total} records shown — the latest ${ACC_PAGE}.`;
+    if (total !== null && total > shown)
+      return `${shown} of ${total} records shown — the latest ${ACC_PAGE}.`;
     return capText(shown, ACC_PAGE, 'records');
   });
 
@@ -959,7 +1044,13 @@ export class RiDeployWaveCComponent implements OnInit {
   });
   readonly dialogConfirm = computed(() => {
     const p = this.pending();
-    return !p ? 'Apply' : p.kind === 'resumeAll' ? 'Resume' : p.kind === 'retire' ? 'Retire' : 'Halt';
+    return !p
+      ? 'Apply'
+      : p.kind === 'resumeAll'
+        ? 'Resume'
+        : p.kind === 'retire'
+          ? 'Retire'
+          : 'Halt';
   });
 
   readonly statusFacts = computed<RkFact[]>(() => {
@@ -1067,7 +1158,11 @@ export class RiDeployWaveCComponent implements OnInit {
     return on ? { tone: 'ok', label: 'On' } : { tone: 'neutral', label: 'Off' };
   }
   sourceLabel(c: ResearchRiskCaps): string {
-    return c.source === 'policy+config' ? 'Policy and configuration' : c.source === 'policy' ? 'Policy' : c.source;
+    return c.source === 'policy+config'
+      ? 'Policy and configuration'
+      : c.source === 'policy'
+        ? 'Policy'
+        : c.source;
   }
   lotCapText(a: ResearchHandoffCapStatus): string {
     return a.initialLotCapActive ? `${a.initialLotCapDaysLeft} day(s) left` : 'lifted';
@@ -1088,13 +1183,20 @@ export class RiDeployWaveCComponent implements OnInit {
     const e = Object.entries(m ?? {});
     const total = e.reduce((a, [, v]) => a + v, 0);
     return e.length
-      ? e.map(([k, v]) => `${num(v)} of ${num(total)} ${riLabel(kind, k).toLowerCase()}`).join(' · ')
+      ? e
+          .map(([k, v]) => `${num(v)} of ${num(total)} ${riLabel(kind, k).toLowerCase()}`)
+          .join(' · ')
       : 'none';
   }
 
   handoffFacts(h: ResearchHandoff): RkFact[] {
     return [
-      { label: 'Strategy', value: `#${h.strategyId}`, route: ['/strategies', h.strategyId], aside: `${h.strategyLifecycleStage ?? '—'} / ${h.strategyStatus ?? '—'}` },
+      {
+        label: 'Strategy',
+        value: `#${h.strategyId}`,
+        route: ['/strategies', h.strategyId],
+        aside: `${h.strategyLifecycleStage ?? '—'} / ${h.strategyStatus ?? '—'}`,
+      },
       {
         label: 'Confirmation',
         value: `#${h.confirmationId}`,
@@ -1132,7 +1234,10 @@ export class RiDeployWaveCComponent implements OnInit {
       {
         label: 'Model',
         value: h.bindingId ? `binding #${h.bindingId}` : null,
-        aside: [h.bindingAlias ? `(${h.bindingAlias})` : '', h.releaseId ? `release #${h.releaseId}` : '']
+        aside: [
+          h.bindingAlias ? `(${h.bindingAlias})` : '',
+          h.releaseId ? `release #${h.releaseId}` : '',
+        ]
           .filter(Boolean)
           .join(' '),
         empty: 'none',
@@ -1149,10 +1254,30 @@ export class RiDeployWaveCComponent implements OnInit {
 
   handoffTimeline(h: ResearchHandoff): RkTimelineItem[] {
     const out: RkTimelineItem[] = [
-      { id: 'created', at: h.createdAtUtc, kind: 'Created', title: 'Handed to the strategy pipeline as a Draft', tone: 'info' },
+      {
+        id: 'created',
+        at: h.createdAtUtc,
+        kind: 'Created',
+        title: 'Handed to the strategy pipeline as a Draft',
+        tone: 'info',
+      },
     ];
-    if (h.firstPaperAtUtc) out.push({ id: 'paper', at: h.firstPaperAtUtc, kind: 'Paper', title: 'First paper trade', tone: 'info' });
-    if (h.firstLiveAtUtc) out.push({ id: 'live', at: h.firstLiveAtUtc, kind: 'Live', title: 'First live trade', tone: 'ok' });
+    if (h.firstPaperAtUtc)
+      out.push({
+        id: 'paper',
+        at: h.firstPaperAtUtc,
+        kind: 'Paper',
+        title: 'First paper trade',
+        tone: 'info',
+      });
+    if (h.firstLiveAtUtc)
+      out.push({
+        id: 'live',
+        at: h.firstLiveAtUtc,
+        kind: 'Live',
+        title: 'First live trade',
+        tone: 'ok',
+      });
     if (h.haltRequestedAtUtc)
       out.push({
         id: 'halt',
@@ -1161,8 +1286,21 @@ export class RiDeployWaveCComponent implements OnInit {
         title: h.haltReason ? `“${h.haltReason}”` : 'No reason recorded',
         tone: 'bad',
       });
-    if (h.retiredAtUtc) out.push({ id: 'retired', at: h.retiredAtUtc, kind: 'Retired', title: 'Retired', tone: 'neutral' });
-    out.push({ id: 'updated', at: h.updatedAtUtc, kind: 'Updated', title: 'Last change to this handoff', tone: 'neutral' });
+    if (h.retiredAtUtc)
+      out.push({
+        id: 'retired',
+        at: h.retiredAtUtc,
+        kind: 'Retired',
+        title: 'Retired',
+        tone: 'neutral',
+      });
+    out.push({
+      id: 'updated',
+      at: h.updatedAtUtc,
+      kind: 'Updated',
+      title: 'Last change to this handoff',
+      tone: 'neutral',
+    });
     return out;
   }
 
@@ -1172,8 +1310,15 @@ export class RiDeployWaveCComponent implements OnInit {
       { label: 'Disposition', value: d.dispositionReason, empty: 'not disposed yet', wide: true },
       { label: 'Candidate', value: d.candidateKey, mono: true },
       { label: 'Market', value: `${d.symbol} ${d.timeframe}`, aside: d.familyKey },
-      { label: 'Window (UTC)', value: `${utcStamp(d.windowFromUtc, false)} – ${utcStamp(d.windowToUtc, false)}` },
-      { label: 'Deflated significance', value: num(d.deflatedSignificance), aside: `${num(d.familyTrialCount)} family trials` },
+      {
+        label: 'Window (UTC)',
+        value: `${utcStamp(d.windowFromUtc, false)} – ${utcStamp(d.windowToUtc, false)}`,
+      },
+      {
+        label: 'Deflated significance',
+        value: num(d.deflatedSignificance),
+        aside: `${num(d.familyTrialCount)} family trials`,
+      },
       {
         label: 'Significance computation',
         value: d.significanceComputationId ? `#${d.significanceComputationId}` : null,
@@ -1193,17 +1338,30 @@ export class RiDeployWaveCComponent implements OnInit {
         aside: shortSha(d.registrationDesignHash),
         hint: d.registrationDesignHash,
       },
-      { label: 'Run by', value: `${d.agentRole} run #${d.agentRunId}`, route: [INTEL, 'agents', d.agentRunId] },
+      {
+        label: 'Run by',
+        value: `${d.agentRole} run #${d.agentRunId}`,
+        route: [INTEL, 'agents', d.agentRunId],
+      },
       { label: 'Mandate', value: `#${d.mandateId}`, route: [INTEL, 'mandates', d.mandateId] },
       { label: 'Reserved', value: utcStamp(d.reservedAtUtc) },
-      { label: 'Disposed', value: d.disposedAtUtc ? utcStamp(d.disposedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Disposed',
+        value: d.disposedAtUtc ? utcStamp(d.disposedAtUtc) : null,
+        empty: 'not yet',
+      },
     ];
   }
 
   applyAccount(): void {
     const raw = this.accountId();
     const id = Number(raw);
-    if (raw !== null && raw !== undefined && String(raw) !== '' && !(Number.isInteger(id) && id > 0)) {
+    if (
+      raw !== null &&
+      raw !== undefined &&
+      String(raw) !== '' &&
+      !(Number.isInteger(id) && id > 0)
+    ) {
       this.accountProblem.set('An account id is a whole number above 0.');
       return;
     }

@@ -46,7 +46,11 @@ import { SkeletonComponent } from '../ui/skeleton/skeleton.component';
           <div class="rows" aria-hidden="true">
             <ui-skeleton width="100%" height="26px" borderRadius="6px" />
             @for (i of slots(); track i) {
-              <ui-skeleton [width]="i % 3 === 2 ? '82%' : '100%'" height="18px" borderRadius="4px" />
+              <ui-skeleton
+                [width]="i % 3 === 2 ? '82%' : '100%'"
+                height="18px"
+                borderRadius="4px"
+              />
             }
           </div>
         }

@@ -41,7 +41,9 @@ describe('DiscoveryStatusPageComponent', () => {
     expect(s.q('dq-mode')!.textContent).toContain('Enforce');
     expect(s.q('dq-shares')!.textContent).toContain('Explore 20.0 %');
     // which resource is exhausted is named; "computed now" is a neutral chip
-    expect(s.q('dq-queue-Revisit')!.textContent).toContain('Headroom exhausted: compute, tokens, trials, buckets');
+    expect(s.q('dq-queue-Revisit')!.textContent).toContain(
+      'Headroom exhausted: compute, tokens, trials, buckets',
+    );
     expect(s.q('dq-queue-Revisit')!.textContent).toContain('computed now');
     // separate resource rows, whole counts without decimals, compute with its unit
     const explore = s.q('dq-queue-Explore')!.textContent!;
@@ -106,7 +108,10 @@ describe('DiscoveryStatusPageComponent', () => {
         permissions: ['smx.read'],
         stubCharts: true,
         providers: [
-          { provide: DiscoveryActivityService, useValue: { changes: () => tickles.asObservable() } },
+          {
+            provide: DiscoveryActivityService,
+            useValue: { changes: () => tickles.asObservable() },
+          },
         ],
       },
       KIT_CHARTS,

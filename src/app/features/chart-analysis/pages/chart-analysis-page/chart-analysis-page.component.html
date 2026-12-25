@@ -959,7 +959,9 @@
       (show)="revealExposure()"
     >
       @if (hiddenMarks()) {
-        <button type="button" class="btn btn-sm" (click)="inspectHidden()">{{ hiddenMarks() }} hidden marks</button>
+        <button type="button" class="btn btn-sm" (click)="inspectHidden()"
+          >{{ hiddenMarks() }} hidden marks</button
+        >
       }
       @if (requiredOverflow()) {
         <span role="status">{{ requiredOverflow() }} labels need more space</span>
@@ -967,18 +969,31 @@
       @if (hiddenEvents().length) {
         <details>
           <summary>{{ hiddenEvents().length }} hidden events</summary>
-          @for (event of hiddenEvents(); track $index) { <div>{{ event }}</div> }
+          @for (event of hiddenEvents(); track $index) {
+            <div>{{ event }}</div>
+          }
         </details>
       }
-      @if (historyNotice()) { <span role="status">{{ historyNotice() }}</span> }
+      @if (historyNotice()) {
+        <span role="status">{{ historyNotice() }}</span>
+      }
       @if (pickerData()?.chip; as chip) {
         <span data-testid="strategy-chip">{{ chip }}</span>
         @if (overlaySettings.strategyMode() === 'selected') {
-          <button type="button" class="btn btn-sm" (click)="overlaySettings.setStrategyFilter({ ids: [], scope: overlaySettings.strategyScope() })">Show all</button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            (click)="
+              overlaySettings.setStrategyFilter({ ids: [], scope: overlaySettings.strategyScope() })
+            "
+            >Show all</button
+          >
         }
       }
       @if (overlaySettings.previousStrategyFilter()) {
-        <button type="button" class="btn btn-sm" (click)="overlaySettings.restoreStrategyFilter()">Restore previous filter</button>
+        <button type="button" class="btn btn-sm" (click)="overlaySettings.restoreStrategyFilter()"
+          >Restore previous filter</button
+        >
       }
     </app-exposure-strip>
   }
@@ -1060,7 +1075,9 @@
           [displayData]="chartDisplay()"
           (includeOrders)="temporaryOrdersFit()"
           (isolateStrategy)="overlaySettings.isolateStrategy($event)"
-          (clearFilter)="overlaySettings.setStrategyFilter({ids: [], scope: overlaySettings.strategyScope()})"
+          (clearFilter)="
+            overlaySettings.setStrategyFilter({ ids: [], scope: overlaySettings.strategyScope() })
+          "
           (viewChanged)="onViewChanged()"
           [showCountdown]="showCountdown()"
           [appearance]="appearance()"
@@ -1846,8 +1863,8 @@
       <p>
         Move the alert “{{ mv.label }}” from
         {{ mv.from | number: '1.' + precision() + '-' + precision() }} to
-        <strong>{{ mv.to | number: '1.' + precision() + '-' + precision() }}</strong
-        >? It is re-armed at the new level.
+        <strong>{{ mv.to | number: '1.' + precision() + '-' + precision() }}</strong>? It is
+        re-armed at the new level.
       </p>
       <div class="alert-move-actions">
         <button value="cancel">Cancel</button>

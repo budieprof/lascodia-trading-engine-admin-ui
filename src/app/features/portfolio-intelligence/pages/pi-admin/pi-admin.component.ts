@@ -279,14 +279,16 @@ interface PendingSwitch {
                     <dt>By</dt>
                     <dd>{{ s.pause?.globalChangedBy ?? '—' }}</dd>
                     <dt>At</dt>
-                    <dd>{{ s.pause?.globalChangedAtUtc ? utc(s.pause?.globalChangedAtUtc) : '—' }}</dd>
+                    <dd>{{
+                      s.pause?.globalChangedAtUtc ? utc(s.pause?.globalChangedAtUtc) : '—'
+                    }}</dd>
                   </dl>
                 </section>
               </div>
               @if (switchState().globalPaused && !switchState().tenantPaused) {
                 <p class="muted small" data-testid="pi-admin-global-note">
-                  Work stays stopped while the platform-wide pause is on, whatever this organisation’s
-                  own switch says.
+                  Work stays stopped while the platform-wide pause is on, whatever this
+                  organisation’s own switch says.
                 </p>
               }
               <div class="row">
@@ -452,7 +454,9 @@ export class PiAdminPageComponent implements OnInit {
       {
         label: 'Oldest pending',
         value: s.oldestPendingStagedUtc ? age(s.oldestPendingStagedUtc) : 'none pending',
-        caption: s.oldestPendingStagedUtc ? `staged ${utc(s.oldestPendingStagedUtc)}` : 'the outbox is empty',
+        caption: s.oldestPendingStagedUtc
+          ? `staged ${utc(s.oldestPendingStagedUtc)}`
+          : 'the outbox is empty',
       },
       {
         label: 'Records',

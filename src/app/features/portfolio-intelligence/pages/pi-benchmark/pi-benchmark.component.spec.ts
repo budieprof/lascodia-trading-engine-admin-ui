@@ -60,7 +60,9 @@ describe('PiBenchmarkPageComponent', () => {
     post.flush({ data: null, status: false, message: 'in progress', responseCode: '-409' });
     expect(c.dialogError()).toBe('Changed since you read it — reload. (in progress)');
     c.start();
-    const again = t.http.expectOne((r) => r.method === 'POST' && r.url === `${PI_URL}/benchmark/runs`);
+    const again = t.http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${PI_URL}/benchmark/runs`,
+    );
     expect(again.request.body.idempotencyKey).toBe(key);
     again.flush(ok(32, 'Benchmark run queued.'));
     t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs?`)).flush(ok(paged([])));
@@ -70,13 +72,18 @@ describe('PiBenchmarkPageComponent', () => {
 
   it('KPIs carry denominators; a run without a pass rate is "not scored", never "below"; the mandate is a link', async () => {
     s = setupPi(PiBenchmarkPageComponent, { permissions: ['portfolio.read'] });
-    s.http.expectOne(`${PI_URL}/benchmark/suite`).flush(ok(piBenchmarkSuite({ needsReplenishing: true })));
+    s.http
+      .expectOne(`${PI_URL}/benchmark/suite`)
+      .flush(ok(piBenchmarkSuite({ needsReplenishing: true })));
     s.http
       .expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs`))
       .flush(
         ok(
           paged(
-            [piBenchmarkRun(), piBenchmarkRun({ id: 32, status: 'Running', metrics: null, completedAtUtc: null })],
+            [
+              piBenchmarkRun(),
+              piBenchmarkRun({ id: 32, status: 'Running', metrics: null, completedAtUtc: null }),
+            ],
             41,
           ),
         ),

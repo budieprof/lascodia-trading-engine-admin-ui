@@ -70,8 +70,9 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
           </dd>
           <dt>Cost model</dt>
           <dd>
-            <code>{{ t.costModelKey }}</code
-            >{{ t.costModelIsAccounts ? " (the account's own)" : '' }}
+            <code>{{ t.costModelKey }}</code>{{
+              t.costModelIsAccounts ? " (the account's own)" : ''
+            }}
           </dd>
           <dt>Start digest</dt>
           <dd>

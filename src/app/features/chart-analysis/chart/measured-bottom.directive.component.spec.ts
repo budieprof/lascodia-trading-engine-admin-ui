@@ -25,7 +25,9 @@ describe('MeasuredBottomDirective (legend size for the chart)', () => {
     const el = document.createElement('div');
     Object.defineProperty(el, 'offsetTop', { value: 8, configurable: true });
     Object.defineProperty(el, 'offsetHeight', { value: 54, configurable: true, writable: true });
-    TestBed.configureTestingModule({ providers: [{ provide: ElementRef, useValue: new ElementRef(el) }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: ElementRef, useValue: new ElementRef(el) }],
+    });
     const d = TestBed.runInInjectionContext(() => new MeasuredBottomDirective());
     const seen: number[] = [];
     d.bottomChange.subscribe((b) => seen.push(b));

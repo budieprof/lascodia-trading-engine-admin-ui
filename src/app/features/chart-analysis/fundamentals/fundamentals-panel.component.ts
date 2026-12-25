@@ -1,12 +1,25 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { InstrumentsService } from '@core/instruments/instruments.service';
 import type { SessionStateDto } from '@core/instruments/instrument.types';
 import { errorText } from '@features/iam/iam.logic';
 import { VenuesApiService } from '@features/venues/venues-api.service';
 import { venueInstrumentFor } from '@features/venues/venues.logic';
-import type { CryptoFundamentals, EquityFundamentals, FuturesTermStructure } from '@features/venues/venues.types';
+import type {
+  CryptoFundamentals,
+  EquityFundamentals,
+  FuturesTermStructure,
+} from '@features/venues/venues.types';
 
 import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
 
@@ -26,7 +39,10 @@ import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
   template: `
     <div class="fp" data-testid="fundamentals-panel">
       @if (!instrument()) {
-        <p class="fp-note">Fundamentals are shown for futures, crypto and equities. This symbol is traded through MT5.</p>
+        <p class="fp-note"
+          >Fundamentals are shown for futures, crypto and equities. This symbol is traded through
+          MT5.</p
+        >
       } @else {
         <p class="fp-note" data-testid="fundamentals-session">{{ session() }}</p>
         @if (error(); as e) {
@@ -53,10 +69,18 @@ import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
                 <tr [class.front]="c.isFront" [class.me]="c.contract === instrument()!.symbol">
                   <td>{{ c.contract }}</td>
                   <td>{{ c.daysToLastTrade ?? '—' }}</td>
-                  <td>{{ c.settlement === null ? '—' : (c.settlement | number: '1.0-6') }}{{ c.settlementFinal === false ? '*' : '' }}</td>
+                  <td
+                    >{{ c.settlement === null ? '—' : (c.settlement | number: '1.0-6')
+                    }}{{ c.settlementFinal === false ? '*' : '' }}</td
+                  >
                   <td>{{ c.openInterest === null ? '—' : (c.openInterest | number: '1.0-0') }}</td>
-                  <td [class.up]="(c.openInterestChange ?? 0) > 0" [class.down]="(c.openInterestChange ?? 0) < 0">
-                    {{ c.openInterestChange === null ? '—' : (c.openInterestChange | number: '1.0-0') }}
+                  <td
+                    [class.up]="(c.openInterestChange ?? 0) > 0"
+                    [class.down]="(c.openInterestChange ?? 0) < 0"
+                  >
+                    {{
+                      c.openInterestChange === null ? '—' : (c.openInterestChange | number: '1.0-0')
+                    }}
                   </td>
                 </tr>
               }
@@ -64,9 +88,15 @@ import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
           </table>
           <dl class="fp-facts">
             <dt>Slope</dt>
-            <dd>{{ f.slopeAnnualPct === null ? '—' : (f.slopeAnnualPct | number: '1.2-2') + ' % / yr (' + slope(f.slopeAnnualPct) + ')' }}</dd>
+            <dd>{{
+              f.slopeAnnualPct === null
+                ? '—'
+                : (f.slopeAnnualPct | number: '1.2-2') + ' % / yr (' + slope(f.slopeAnnualPct) + ')'
+            }}</dd>
             <dt>Total OI</dt>
-            <dd>{{ f.totalOpenInterest === null ? '—' : (f.totalOpenInterest | number: '1.0-0') }}</dd>
+            <dd>{{
+              f.totalOpenInterest === null ? '—' : (f.totalOpenInterest | number: '1.0-0')
+            }}</dd>
             <dt>Listing</dt>
             <dd>{{ f.contractSource === 'master' ? 'instrument master' : 'catalog cycle' }}</dd>
           </dl>
@@ -87,9 +117,13 @@ import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
               }
             </dd>
             <dt>Annualised</dt>
-            <dd>{{ c.fundingAnnualPct === null ? '—' : (c.fundingAnnualPct | number: '1.1-1') + ' %' }}</dd>
+            <dd>{{
+              c.fundingAnnualPct === null ? '—' : (c.fundingAnnualPct | number: '1.1-1') + ' %'
+            }}</dd>
             <dt>24 h mean</dt>
-            <dd>{{ c.fundingMean24h === null ? '—' : (c.fundingMean24h * 100 | number: '1.4-4') + ' %' }}</dd>
+            <dd>{{
+              c.fundingMean24h === null ? '—' : (c.fundingMean24h * 100 | number: '1.4-4') + ' %'
+            }}</dd>
             <dt>Next funding</dt>
             <dd>{{ c.nextFundingT ? (c.nextFundingT | date: 'HH:mm') : '—' }}</dd>
             <dt>Mark / index</dt>
@@ -99,11 +133,16 @@ import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
             <dt>Open interest</dt>
             <dd>
               {{ c.openInterest === null ? '—' : (c.openInterest | number: '1.0-2') }}
-              {{ c.openInterestChange24hPct === null ? '' : '(' + (c.openInterestChange24hPct | number: '1.1-1') + ' % 24 h)' }}
+              {{
+                c.openInterestChange24hPct === null
+                  ? ''
+                  : '(' + (c.openInterestChange24hPct | number: '1.1-1') + ' % 24 h)'
+              }}
             </dd>
             <dt>Liquidations 24 h</dt>
             <dd>
-              {{ c.liquidationCount24h }} · longs {{ c.liquidationSellNotional24h | number: '1.0-0' }} · shorts
+              {{ c.liquidationCount24h }} · longs
+              {{ c.liquidationSellNotional24h | number: '1.0-0' }} · shorts
               {{ c.liquidationBuyNotional24h | number: '1.0-0' }}
             </dd>
           </dl>
@@ -118,11 +157,21 @@ import { fundingTone, sessionText, slopeWord } from './fundamentals.logic';
             <dt>Dividends (12 m)</dt>
             <dd>{{ q.trailingDividendsPerShare | number: '1.2-4' }} {{ q.currency }} / share</dd>
             <dt>Yield</dt>
-            <dd>{{ q.trailingYieldPct === null ? '—' : (q.trailingYieldPct | number: '1.2-2') + ' %' }}</dd>
+            <dd>{{
+              q.trailingYieldPct === null ? '—' : (q.trailingYieldPct | number: '1.2-2') + ' %'
+            }}</dd>
             <dt>Next ex-date</dt>
-            <dd>{{ q.nextExDate ? (q.nextExDate.exDate | date: 'yyyy-MM-dd') + ' · ' + q.nextExDate.cashAmount : '—' }}</dd>
+            <dd>{{
+              q.nextExDate
+                ? (q.nextExDate.exDate | date: 'yyyy-MM-dd') + ' · ' + q.nextExDate.cashAmount
+                : '—'
+            }}</dd>
             <dt>Last split</dt>
-            <dd>{{ q.lastSplit ? (q.lastSplit.exDate | date: 'yyyy-MM-dd') + ' · ' + q.lastSplit.ratio + ' : 1' : '—' }}</dd>
+            <dd>{{
+              q.lastSplit
+                ? (q.lastSplit.exDate | date: 'yyyy-MM-dd') + ' · ' + q.lastSplit.ratio + ' : 1'
+                : '—'
+            }}</dd>
             <dt>Shortable</dt>
             <dd>{{ q.shortable === null ? '—' : q.shortable ? 'yes' : 'no' }}</dd>
             <dt>Earnings</dt>

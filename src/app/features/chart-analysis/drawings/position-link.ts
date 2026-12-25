@@ -55,7 +55,10 @@ export interface PositionAccountFacts {
 }
 
 /** What a position tool needs of the instrument (`datafeed/instrument-facts.ts`, the ONE source of units and money). */
-export type PositionInstrumentFacts = Pick<InstrumentFacts, 'valuePerPrice' | 'distanceUnit' | 'inverse' | 'pnlCurrency'> & {
+export type PositionInstrumentFacts = Pick<
+  InstrumentFacts,
+  'valuePerPrice' | 'distanceUnit' | 'inverse' | 'pnlCurrency'
+> & {
   instrument: Pick<InstrumentDto, 'baseCurrency'>;
 };
 

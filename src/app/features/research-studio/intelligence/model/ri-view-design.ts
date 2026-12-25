@@ -29,7 +29,8 @@ export function independenceWords(v: string | null | undefined): string {
 
 /** A challenge's verdict on the recommendation as a chip. */
 export function agreementState(agrees: boolean | null | undefined): RkState {
-  if (agrees === null || agrees === undefined) return { tone: 'neutral', label: 'No verdict recorded' };
+  if (agrees === null || agrees === undefined)
+    return { tone: 'neutral', label: 'No verdict recorded' };
   return agrees
     ? { tone: 'ok', label: 'agrees with the recommendation' }
     : { tone: 'warn', label: 'disagrees with the recommendation' };

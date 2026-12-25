@@ -331,9 +331,7 @@ export class NormalisedCompareComponent {
               sortDirection: 'desc',
             }),
           );
-          const run =
-            (res?.data?.data ?? []).find((r) => isEvidenceRun(r)) ??
-            null;
+          const run = (res?.data?.data ?? []).find((r) => isEvidenceRun(r)) ?? null;
           return [id, { run, error: null }];
         } catch {
           return [id, { run: null, error: 'The backtests could not be read.' }];

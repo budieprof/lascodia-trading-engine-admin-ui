@@ -123,7 +123,9 @@ function counted(v: number | undefined): string {
         [eyebrow]="'Benchmark run #' + r.id + ' · suite v' + r.suiteVersion + ' · ' + r.mode"
         [title]="r.label || 'Benchmark run #' + r.id"
         [trail]="trail()"
-        [lede]="'Pass rate against the bar ' + passRateLabel + '. Blocked RI-10 cases are never scored.'"
+        [lede]="
+          'Pass rate against the bar ' + passRateLabel + '. Blocked RI-10 cases are never scored.'
+        "
         [facts]="facts()"
         [factColumns]="4"
         [kpis]="kpis()"
@@ -165,7 +167,12 @@ function counted(v: number | undefined): string {
                           class="bar"
                           (click)="showFamily(f.family)"
                           [attr.data-testid]="'pi-bmr-family-' + f.family"
-                          [attr.aria-label]="familyLabel(f.family) + ' ' + (f.passed === null ? f.raw : ratio(f.passed, f.scored)) + ' — show its cases'"
+                          [attr.aria-label]="
+                            familyLabel(f.family) +
+                            ' ' +
+                            (f.passed === null ? f.raw : ratio(f.passed, f.scored)) +
+                            ' — show its cases'
+                          "
                         >
                           <span>{{ familyLabel(f.family) }}</span>&ngsp;<span class="bar__n">{{
                             f.passed === null ? f.raw : ratio(f.passed, f.scored)
@@ -191,7 +198,11 @@ function counted(v: number | undefined): string {
                 }
               } @else {
                 <p class="small muted">
-                  {{ r.status === 'Running' ? 'Scores appear when the run ends.' : 'No scores recorded.' }}
+                  {{
+                    r.status === 'Running'
+                      ? 'Scores appear when the run ends.'
+                      : 'No scores recorded.'
+                  }}
                 </p>
               }
             </rk-section>
@@ -206,7 +217,9 @@ function counted(v: number | undefined): string {
               @if (m()?.blockedCases?.length) {
                 <ul class="small" data-testid="pi-bmr-blocked">
                   @for (b of m()!.blockedCases!; track b) {
-                    <li><code>{{ b }}</code></li>
+                    <li
+                      ><code>{{ b }}</code></li
+                    >
                   }
                 </ul>
               } @else {
@@ -269,8 +282,15 @@ export class PiBenchmarkRunPageComponent implements OnInit {
       {
         label: 'Pass rate',
         value: passRateText(m),
-        caption: m ? `${ratioText(m.passed, m.scored)} passed · bar 90 % (plan default)` : 'no scores recorded',
-        tone: passRateState(m).tone === 'bad' ? 'bad' : passRateState(m).tone === 'ok' ? 'ok' : undefined,
+        caption: m
+          ? `${ratioText(m.passed, m.scored)} passed · bar 90 % (plan default)`
+          : 'no scores recorded',
+        tone:
+          passRateState(m).tone === 'bad'
+            ? 'bad'
+            : passRateState(m).tone === 'ok'
+              ? 'ok'
+              : undefined,
         testId: 'pi-bmr-passrate',
       },
       { label: 'Action correct', value: m ? ratioText(m.actionCorrect, m.scored) : 'not recorded' },
@@ -285,8 +305,18 @@ export class PiBenchmarkRunPageComponent implements OnInit {
         caption: 'the bar needs zero',
         tone: (m?.outOfVocabulary ?? 0) > 0 ? 'bad' : undefined,
       },
-      { label: 'Blocked on RI-10', value: counted(m?.blockedOnRi10), unit: 'cases', caption: 'never scored' },
-      { label: 'Tokens', value: num(r.tokensUsed), unit: 'tokens', caption: r.mandateId ? `charged to mandate #${r.mandateId}` : 'no mandate charged' },
+      {
+        label: 'Blocked on RI-10',
+        value: counted(m?.blockedOnRi10),
+        unit: 'cases',
+        caption: 'never scored',
+      },
+      {
+        label: 'Tokens',
+        value: num(r.tokensUsed),
+        unit: 'tokens',
+        caption: r.mandateId ? `charged to mandate #${r.mandateId}` : 'no mandate charged',
+      },
     ];
   });
 
@@ -300,7 +330,11 @@ export class PiBenchmarkRunPageComponent implements OnInit {
         aside: 'cases',
         testId: 'pi-bmr-scored',
       },
-      { label: 'Model', value: [r.provider, r.modelId].filter(Boolean).join(' · ') || null, empty: 'none (offline)' },
+      {
+        label: 'Model',
+        value: [r.provider, r.modelId].filter(Boolean).join(' · ') || null,
+        empty: 'none (offline)',
+      },
       { label: 'Prompt', value: r.promptVersion, mono: true },
       { label: 'Suite', value: `v${r.suiteVersion}`, aside: r.suiteDigest },
       {
@@ -311,7 +345,11 @@ export class PiBenchmarkRunPageComponent implements OnInit {
       },
       { label: 'Exit criteria', value: r.exitCriteriaMet ? 'met' : 'not met' },
       { label: 'Started', value: utcStamp(r.startedAtUtc) },
-      { label: 'Completed', value: r.completedAtUtc ? utcStamp(r.completedAtUtc) : null, empty: 'not finished' },
+      {
+        label: 'Completed',
+        value: r.completedAtUtc ? utcStamp(r.completedAtUtc) : null,
+        empty: 'not finished',
+      },
     ];
   });
 

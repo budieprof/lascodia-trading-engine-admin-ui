@@ -21,7 +21,10 @@ import { count, num } from '@shared/components/research-kit';
       >
         Previous
       </button>
-      <span class="where" aria-live="polite" [attr.data-testid]="testId() ? testId() + '-text' : null"
+      <span
+        class="where"
+        aria-live="polite"
+        [attr.data-testid]="testId() ? testId() + '-text' : null"
         >Page {{ n(page()) }} of {{ n(pages()) }} · {{ totalText() }}</span
       >
       <button

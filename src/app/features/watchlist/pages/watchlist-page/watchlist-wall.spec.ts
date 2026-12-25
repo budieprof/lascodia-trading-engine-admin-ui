@@ -20,7 +20,11 @@ describe('watchlist wall (SP-I6)', () => {
 
   it('folds pushed ticks into the quotes, ignoring empty or unchanged ones', () => {
     const now = '2026-10-09T10:00:00Z';
-    const a = applyTick({}, { symbol: 'eurusd', bid: 1.1, ask: 1.1002, timeUtc: '2026-10-09T09:59:59Z' }, now);
+    const a = applyTick(
+      {},
+      { symbol: 'eurusd', bid: 1.1, ask: 1.1002, timeUtc: '2026-10-09T09:59:59Z' },
+      now,
+    );
     expect(a['EURUSD']).toEqual({
       symbol: 'EURUSD',
       bid: 1.1,

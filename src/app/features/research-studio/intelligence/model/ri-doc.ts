@@ -20,7 +20,10 @@ export interface DocFieldSpec {
 function scalarText(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
-  if (typeof v === 'number') return Number.isFinite(v) ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 6 }).format(v) : null;
+  if (typeof v === 'number')
+    return Number.isFinite(v)
+      ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 6 }).format(v)
+      : null;
   if (typeof v === 'string') return v;
   if (Array.isArray(v)) {
     if (v.every((x) => x === null || ['string', 'number', 'boolean'].includes(typeof x)))

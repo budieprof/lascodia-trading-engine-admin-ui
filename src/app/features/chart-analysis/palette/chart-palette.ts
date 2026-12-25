@@ -39,7 +39,12 @@ export interface PaletteChoices {
 }
 
 /** Commands that only read: nothing to do from a palette. */
-const READS = new Set(['chart.describe', 'chart.listIndicators', 'chart.listDrawings', 'chart.readLevels']);
+const READS = new Set([
+  'chart.describe',
+  'chart.listIndicators',
+  'chart.listDrawings',
+  'chart.readLevels',
+]);
 
 /** What each command is called in the palette (its subject); the value follows after a colon. */
 const SUBJECT: Record<string, string> = {
@@ -77,8 +82,17 @@ const SUBJECT: Record<string, string> = {
 
 /** How an enum value reads, per command and parameter. */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
-  'chart.fit.mode': { candles: 'Fit visible candles', orders: 'Include active orders', all: 'Fit all visible layers' },
-  'chart.setScaleMode.mode': { normal: 'Regular', log: 'Logarithmic', percent: 'Percent', indexed: 'Indexed to 100' },
+  'chart.fit.mode': {
+    candles: 'Fit visible candles',
+    orders: 'Include active orders',
+    all: 'Fit all visible layers',
+  },
+  'chart.setScaleMode.mode': {
+    normal: 'Regular',
+    log: 'Logarithmic',
+    percent: 'Percent',
+    indexed: 'Indexed to 100',
+  },
   'chart.setSplit.layout': {
     '1': 'One chart',
     '2h': 'Two side by side',
@@ -130,7 +144,10 @@ const BOOL_WORDS: Record<string, [string, string]> = {
 };
 
 /** Every palette entry the chart's commands make, given the page's choices. */
-export function buildPaletteActions(commands: readonly UiCommand[], choices: PaletteChoices): PaletteAction[] {
+export function buildPaletteActions(
+  commands: readonly UiCommand[],
+  choices: PaletteChoices,
+): PaletteAction[] {
   const out: PaletteAction[] = [];
   for (const cmd of commands) {
     if (READS.has(cmd.id) || NEEDS_INPUT.has(cmd.id)) continue;
@@ -163,32 +180,52 @@ function expand(cmd: UiCommand, c: PaletteChoices): Combo[] {
   const required = (cmd.params ?? []).filter((p) => p.required);
   if (required.length === 0) return [{ label: null, args: {}, keywords: '' }];
   // The free-text parameters the page has choices for.
-  const single = (name: string, values: readonly { value: string; label: string; keywords?: string }[]): Combo[] =>
+  const single = (
+    name: string,
+    values: readonly { value: string; label: string; keywords?: string }[],
+  ): Combo[] =>
     values.map((v) => ({ label: v.label, args: { [name]: v.value }, keywords: v.keywords ?? '' }));
   switch (cmd.id) {
     case 'chart.isolate':
       return (c.strategies ?? []).map((s) => ({
-        label: '#' + s.id + (s.name ? ' ' + s.name : ''), args: { id: s.id }, keywords: 'strategy filter',
+        label: '#' + s.id + (s.name ? ' ' + s.name : ''),
+        args: { id: s.id },
+        keywords: 'strategy filter',
       }));
     case 'chart.setSymbol':
-      return single('symbol', c.symbols.map((s) => ({ value: s, label: s })));
+      return single(
+        'symbol',
+        c.symbols.map((s) => ({ value: s, label: s })),
+      );
     case 'chart.addIndicator':
-      return single('indicator', c.indicators.map((d) => ({ value: d.id, label: d.name, keywords: d.id })));
+      return single(
+        'indicator',
+        c.indicators.map((d) => ({ value: d.id, label: d.name, keywords: d.id })),
+      );
     case 'chart.removeIndicator':
-      return single('indicator', c.active.map((a) => ({ value: a.uid, label: a.label })));
+      return single(
+        'indicator',
+        c.active.map((a) => ({ value: a.uid, label: a.label })),
+      );
     case 'chart.setIndicatorVisible':
       return c.active.flatMap((a) => [
         { label: `show ${a.label}`, args: { indicator: a.uid, visible: true }, keywords: 'show' },
         { label: `hide ${a.label}`, args: { indicator: a.uid, visible: false }, keywords: 'hide' },
       ]);
     case 'chart.selectTool':
-      return single('tool', [{ label: 'none' }, ...c.tools].map((t) => ({
-        value: t.label,
-        label: t.label === 'none' ? 'Cursor' : t.label,
-        keywords: 'draw',
-      })));
+      return single(
+        'tool',
+        [{ label: 'none' }, ...c.tools].map((t) => ({
+          value: t.label,
+          label: t.label === 'none' ? 'Cursor' : t.label,
+          keywords: 'draw',
+        })),
+      );
     case 'chart.setTimezone':
-      return single('timezone', c.timezones.map((z) => ({ value: z.id, label: z.label, keywords: z.id })));
+      return single(
+        'timezone',
+        c.timezones.map((z) => ({ value: z.id, label: z.label, keywords: z.id })),
+      );
   }
   // Enums and booleans only: every combination.
   if (!required.every((p) => p.type === 'enum' || p.type === 'boolean')) return [];
@@ -201,7 +238,10 @@ function expand(cmd: UiCommand, c: PaletteChoices): Combo[] {
             { value: true, label: BOOL_WORDS[cmd.id]?.[0] ?? 'on' },
             { value: false, label: BOOL_WORDS[cmd.id]?.[1] ?? 'off' },
           ]
-        : (OFFERED[key] ?? p.values ?? []).map((v) => ({ value: v, label: enumLabel(cmd.id, p.name, v, c) }));
+        : (OFFERED[key] ?? p.values ?? []).map((v) => ({
+            value: v,
+            label: enumLabel(cmd.id, p.name, v, c),
+          }));
     combos = combos.flatMap((combo) =>
       values.map((v) => ({
         label: combo.label ? `${combo.label} ${v.label}` : v.label,
@@ -211,7 +251,10 @@ function expand(cmd: UiCommand, c: PaletteChoices): Combo[] {
     );
   }
   if (cmd.id === 'chart.density')
-    return combos.filter(({ args }) => args['level'] !== 'off' || !['account', 'external'].includes(String(args['source'])));
+    return combos.filter(
+      ({ args }) =>
+        args['level'] !== 'off' || !['account', 'external'].includes(String(args['source'])),
+    );
   return combos;
 }
 

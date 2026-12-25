@@ -216,7 +216,8 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
         }
         @if (c.resultDigest) {
           <span class="muted"
-            >result digest <code [attr.title]="c.resultDigest">{{ short(c.resultDigest) }}</code></span
+            >result digest
+            <code [attr.title]="c.resultDigest">{{ short(c.resultDigest) }}</code></span
           >
         }
       </div>

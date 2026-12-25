@@ -13,7 +13,12 @@ import {
   RemountOnParamChangeStrategy,
 } from '@core/routing/remount-on-param-change.strategy';
 import { resolveJitResources } from '@shared/testing/jit-resources';
-import { ok, refused, settle, typeInto } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import {
+  ok,
+  refused,
+  settle,
+  typeInto,
+} from '@features/portfolio-intelligence/testing/pi-fixtures';
 
 import { CiStrategyTimelinePageComponent } from './ci-strategy-timeline.component';
 import { CI_URL, ciInvestigation, ciPaged, ciTimeline } from '../../testing/investigation-fixtures';
@@ -60,9 +65,7 @@ describe('CiStrategyTimelinePageComponent (SX-6 stitched timeline per strategy)'
   function answer(h: HttpTestingController, strategyId: number): string | null {
     const t = h.expectOne((r) => r.url.startsWith(`${CI_URL}/strategies/${strategyId}/timeline`));
     const asOf = new URL(t.request.url).searchParams.get('asOf');
-    t.flush(
-      strategyId === 1209 ? ok(ciTimeline()) : refused('Strategy not found', '-14'),
-    );
+    t.flush(strategyId === 1209 ? ok(ciTimeline()) : refused('Strategy not found', '-14'));
     h.match((r) => r.url.startsWith(`${CI_URL}/investigations/list`)).forEach((r) =>
       r.flush(ok(ciPaged(strategyId === 1209 ? [ciInvestigation()] : []))),
     );

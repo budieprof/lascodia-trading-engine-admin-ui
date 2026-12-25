@@ -65,29 +65,33 @@ export function walkForwardText(id: number | null | undefined): string {
       <header class="panel-head">
         <h3 id="portfolio-readiness-title">Portfolio readiness</h3>
         @if (readiness(); as r) {
-          <span class="pill" [class.ok]="r.ready" [class.bad]="!r.ready" data-testid="portfolio-ready">
+          <span
+            class="pill"
+            [class.ok]="r.ready"
+            [class.bad]="!r.ready"
+            data-testid="portfolio-ready"
+          >
             {{ r.ready ? 'Ready (drills aside)' : 'Not ready' }}
           </span>
         }
-        <app-refresh-button
-          variant="outline"
-          [refreshing]="loading()"
-          (refresh)="load()"
-        />
+        <app-refresh-button variant="outline" [refreshing]="loading()" (refresh)="load()" />
       </header>
 
       @if (error(); as e) {
         <p class="muted error" role="alert">{{ e }}</p>
       } @else if (readiness(); as r) {
         <p class="muted small">
-          {{ r.members.length }} members · accounts <strong>{{ r.accountModel }}</strong> (ScriptLive:Portfolio:MemberAccount) ·
-          live mode <strong>{{ r.mode }}</strong> · stage {{ r.lifecycleStage }}
+          {{ r.members.length }} members · accounts
+          <strong>{{ r.accountModel }}</strong> (ScriptLive:Portfolio:MemberAccount) · live mode
+          <strong>{{ r.mode }}</strong> · stage {{ r.lifecycleStage }}
         </p>
 
         <ul class="checklist" data-testid="portfolio-checklist">
           @for (item of r.checklist; track item.key) {
             <li [attr.data-key]="item.key">
-              <span class="status" [attr.data-tone]="label(item.status).tone">{{ label(item.status).text }}</span>
+              <span class="status" [attr.data-tone]="label(item.status).tone">{{
+                label(item.status).text
+              }}</span>
               <div>
                 <strong>{{ item.title }}</strong>
                 <p class="muted small">{{ item.detail }}</p>
@@ -125,7 +129,8 @@ export function walkForwardText(id: number | null | undefined): string {
         </div>
         @if (r.estimatedCapacityLots !== null) {
           <p class="muted small">
-            Strategy capacity (the smallest member's): {{ r.estimatedCapacityLots | number: '1.0-2' }} lots.
+            Strategy capacity (the smallest member's):
+            {{ r.estimatedCapacityLots | number: '1.0-2' }} lots.
           </p>
         }
 

@@ -56,7 +56,10 @@ export class AuditLogService {
    * The filtered events as a JSON Lines file (oldest first). The request carries the session cookie like every
    * other call; the engine records the export in the audit log itself.
    */
-  export(params: Record<string, string>, afterId: number | null = null): Observable<AuditExportFile> {
+  export(
+    params: Record<string, string>,
+    afterId: number | null = null,
+  ): Observable<AuditExportFile> {
     return this.http
       .get(`${this.baseUrl}/admin/audit-events/export${toQueryString({ ...params, afterId })}`, {
         responseType: 'blob',

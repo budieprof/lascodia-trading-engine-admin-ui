@@ -366,7 +366,16 @@ export function sdDossier(p: Partial<StrategyDossier> = {}): StrategyDossier {
         strategySymbol: 'EURUSD',
         strategyNameState: 'named',
       },
-      { atUtc: T0, kind: 'trigger', id: 501, title: 'EdgeDecay', strategyId: 42, strategyName: 'EURUSD H1 compression', strategySymbol: 'EURUSD', strategyNameState: 'named' },
+      {
+        atUtc: T0,
+        kind: 'trigger',
+        id: 501,
+        title: 'EdgeDecay',
+        strategyId: 42,
+        strategyName: 'EURUSD H1 compression',
+        strategySymbol: 'EURUSD',
+        strategyNameState: 'named',
+      },
       {
         atUtc: T1,
         kind: 'diagnosis',

@@ -69,7 +69,14 @@ describe('PI-6 Govern view helpers', () => {
   });
 
   it('bars: progress only for ≥ / > requirements; units in words, account currency named when known', () => {
-    const b = { name: 'd', current: 42, required: 60, comparator: '>=', unit: 'tradingDays', met: false };
+    const b = {
+      name: 'd',
+      current: 42,
+      required: 60,
+      comparator: '>=',
+      unit: 'tradingDays',
+      met: false,
+    };
     expect(barProgress(b)).toBeCloseTo(0.7);
     expect(barProgress({ ...b, comparator: '<=' })).toBeNull();
     expect(barProgress({ ...b, current: null })).toBeNull();
@@ -87,7 +94,13 @@ describe('PI-6 Govern view helpers', () => {
   });
 
   it('a stored document: scalars become labelled facts, nested parts stay raw — never a JSON cell', () => {
-    const d = docFacts({ openPositions: 1, note: 'keeps its exits', closed: true, missing: null, legs: [{ a: 1 }] });
+    const d = docFacts({
+      openPositions: 1,
+      note: 'keeps its exits',
+      closed: true,
+      missing: null,
+      legs: [{ a: 1 }],
+    });
     expect(d.facts).toEqual([
       { key: 'openPositions', label: 'Open positions', value: '1' },
       { key: 'note', label: 'Note', value: 'keeps its exits' },

@@ -2,7 +2,13 @@ import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { IChartApi, ISeriesPrimitive, MouseEventParams, Time } from 'lightweight-charts';
 
 import { drawHoverCard } from './canvas-text';
-import { cmeMarkerAt, cmeMarkerText, placeCmeMarkers, type CmeFlowFeed, type PlacedCmeMarker } from './cme-flow';
+import {
+  cmeMarkerAt,
+  cmeMarkerText,
+  placeCmeMarkers,
+  type CmeFlowFeed,
+  type PlacedCmeMarker,
+} from './cme-flow';
 import type { OrderFlowPrimitiveDeps } from './heatmap-primitive';
 
 /** What the CME layer draws: the feed (pulled per frame), its legend label, which marker kinds, and the clip. */
@@ -98,8 +104,15 @@ export class CmeFlowPrimitive implements ISeriesPrimitive<Time> {
     const data = m?.feed.data;
     if (!m || !series || !data) return;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      this.placed = placeCmeMarkers(data, m.show, this.deps.xAt, (p) => series.priceToCoordinate(p),
-        mediaSize.width, mediaSize.height, m.clipUtc);
+      this.placed = placeCmeMarkers(
+        data,
+        m.show,
+        this.deps.xAt,
+        (p) => series.priceToCoordinate(p),
+        mediaSize.width,
+        mediaSize.height,
+        m.clipUtc,
+      );
       ctx.save();
       ctx.globalAlpha = this.alpha;
       ctx.lineWidth = 1.5;
@@ -157,7 +170,14 @@ export class CmeFlowPrimitive implements ISeriesPrimitive<Time> {
       const hover = this.hover;
       const hit = hover ? cmeMarkerAt(this.placed, hover.x, hover.y) : null;
       if (hit && hover)
-        drawHoverCard(ctx, cmeMarkerText(hit, m.label, this.deps.precision(), m.sizeUnit, m.book), hover.x, hover.y, mediaSize, this.deps.dark());
+        drawHoverCard(
+          ctx,
+          cmeMarkerText(hit, m.label, this.deps.precision(), m.sizeUnit, m.book),
+          hover.x,
+          hover.y,
+          mediaSize,
+          this.deps.dark(),
+        );
     });
   }
 }

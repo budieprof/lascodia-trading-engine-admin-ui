@@ -324,8 +324,8 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
             </form>
           } @else {
             <p class="pad muted">
-              Adding a computer needs the "connect accounts" permission. Ask an administrator of your
-              organisation to do it, or to give you that permission.
+              Adding a computer needs the "connect accounts" permission. Ask an administrator of
+              your organisation to do it, or to give you that permission.
             </p>
           }
         </section>
@@ -335,7 +335,12 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
           <section class="card">
             <header class="card-head">
               <h3>
-                <span class="num">2</span>{{ pkgOffered() ? 'Install it on the ' + osName() : 'Paste this line on the ' + osName() }}
+                <span class="num">2</span
+                >{{
+                  pkgOffered()
+                    ? 'Install it on the ' + osName()
+                    : 'Paste this line on the ' + osName()
+                }}
               </h3>
             </header>
             <div class="card-body">
@@ -344,7 +349,12 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
                   This line has expired, so it will not work any more.
                 </p>
                 <div class="actions">
-                  <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="remake()">
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [disabled]="busy()"
+                    (click)="remake()"
+                  >
                     {{ busy() ? 'Preparing…' : 'Make a new line' }}
                   </button>
                 </div>
@@ -376,9 +386,10 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
                   </button>
                 </div>
                 <p class="small muted">
-                  Works once, for this computer only. It expires {{ expiry().text }}
-                  ({{ when(c.expiresAtUtc) }}). It is shown only on this page — keep the page open
-                  until the computer is connected.
+                  Works once, for this computer only. It expires {{ expiry().text }} ({{
+                    when(c.expiresAtUtc)
+                  }}). It is shown only on this page — keep the page open until the computer is
+                  connected.
                 </p>
                 <ol class="how">
                   @for (s of shellSteps(); track $index) {
@@ -402,7 +413,10 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
         @if (tokenId() !== null) {
           <section class="card" aria-live="polite">
             <header class="card-head">
-              <h3><span class="num">{{ created() ? 3 : 2 }}</span>Connecting</h3>
+              <h3
+                ><span class="num">{{ created() ? 3 : 2 }}</span
+                >Connecting</h3
+              >
               <span class="spacer"></span>
               <button type="button" class="btn btn-sm btn-secondary" (click)="pollNow()">
                 Check now
@@ -410,13 +424,17 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
             </header>
             <div class="card-body">
               @if (progressError(); as err) {
-                <p role="alert"><span class="chip bad">Could not read the progress</span> {{ err }}</p>
+                <p role="alert"
+                  ><span class="chip bad">Could not read the progress</span> {{ err }}</p
+                >
               }
               @if (progress(); as p) {
                 @if (p.kind && p.kind !== 'Daemon') {
                   <p class="note warn">
                     This is a code for one EA terminal, not for a computer.
-                    <a [routerLink]="['/organisation/terminals/connect']" [queryParams]="{ token: p.tokenId }"
+                    <a
+                      [routerLink]="['/organisation/terminals/connect']"
+                      [queryParams]="{ token: p.tokenId }"
                       >Follow it on the terminal page</a
                     >.
                   </p>
@@ -426,11 +444,13 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
                   </p>
                   @if (allDone()) {
                     <div class="green">
-                      <strong>All set.</strong> {{ p.daemon?.name ?? 'The computer' }} is connected and
-                      every terminal's EA is reaching the engine. The supervisor keeps the terminals
-                      running from now on.
+                      <strong>All set.</strong> {{ p.daemon?.name ?? 'The computer' }} is connected
+                      and every terminal's EA is reaching the engine. The supervisor keeps the
+                      terminals running from now on.
                       <div class="actions">
-                        <a class="btn btn-primary" routerLink="/organisation/terminals">See my terminals</a>
+                        <a class="btn btn-primary" routerLink="/organisation/terminals"
+                          >See my terminals</a
+                        >
                         <button type="button" class="btn btn-secondary" (click)="startOver()">
                           Add another computer
                         </button>
@@ -468,15 +488,22 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
                               <span class="chip warn">No EA yet</span>
                               <span>
                                 The Lascodia EA is not on a chart in this terminal.
-                                <a routerLink="/organisation/terminals/connect">Put the EA on this terminal</a>
+                                <a routerLink="/organisation/terminals/connect"
+                                  >Put the EA on this terminal</a
+                                >
                                 — it gives you the EA file and a code to paste into it.
                               </span>
                             </div>
                           }
                           @for (e of i.eaInstances; track e.instanceId) {
                             <div class="ea-line">
-                              <span class="chip" [class]="status(e).tone">{{ e.status === 'ok' ? 'OK' : 'Action needed' }}</span>
-                              <span>{{ status(e).text }} <span class="sub">{{ e.instanceId }}</span></span>
+                              <span class="chip" [class]="status(e).tone">{{
+                                e.status === 'ok' ? 'OK' : 'Action needed'
+                              }}</span>
+                              <span
+                                >{{ status(e).text }}
+                                <span class="sub">{{ e.instanceId }}</span></span
+                              >
                             </div>
                           }
                         </div>
@@ -486,21 +513,29 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
 
                   @if (showAllowList()) {
                     <div class="allow-box">
-                      <strong>The one thing to do by hand: let MetaTrader 5 reach the engine</strong>
+                      <strong
+                        >The one thing to do by hand: let MetaTrader 5 reach the engine</strong
+                      >
                       <span>In each terminal marked above:</span>
                       <div class="menu-path" aria-label="Menu path">
-                        <span>Tools</span><span class="sep">›</span><span>Options</span><span class="sep">›</span
-                        ><span>Expert Advisors</span><span class="sep">›</span
-                        ><span>☑ Allow WebRequest for listed URL</span>
+                        <span>Tools</span><span class="sep">›</span><span>Options</span
+                        ><span class="sep">›</span><span>Expert Advisors</span
+                        ><span class="sep">›</span><span>☑ Allow WebRequest for listed URL</span>
                       </div>
-                      <span>Then click the empty line under it (or "Add new URL"), paste this address and press OK:</span>
+                      <span
+                        >Then click the empty line under it (or "Add new URL"), paste this address
+                        and press OK:</span
+                      >
                       <div class="command">
                         <pre aria-label="Address to allow">{{ allowUrl() }}</pre>
-                        <button type="button" class="btn btn-secondary" (click)="copy(allowUrl())">Copy</button>
+                        <button type="button" class="btn btn-secondary" (click)="copy(allowUrl())"
+                          >Copy</button
+                        >
                       </div>
                       <span class="small muted"
-                        >MetaTrader 5 only lets an EA call addresses on this list, and only you can change it — the
-                        supervisor cannot do it for you. This page turns green within a minute of the change.</span
+                        >MetaTrader 5 only lets an EA call addresses on this list, and only you can
+                        change it — the supervisor cannot do it for you. This page turns green
+                        within a minute of the change.</span
                       >
                     </div>
                   }
@@ -517,9 +552,16 @@ import type { EnrollmentProgress } from './terminal-wizard.types';
                     }
                   }
 
-                  @if ((p.stage === 'token-expired' || p.stage === 'token-revoked') && canCreate()) {
+                  @if (
+                    (p.stage === 'token-expired' || p.stage === 'token-revoked') && canCreate()
+                  ) {
                     <div class="actions">
-                      <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="remake()">
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        [disabled]="busy()"
+                        (click)="remake()"
+                      >
                         {{ busy() ? 'Preparing…' : 'Make a new line' }}
                       </button>
                     </div>
@@ -652,12 +694,18 @@ export class AddComputerPageComponent {
     };
     const clip = globalThis.navigator?.clipboard;
     if (!clip?.writeText) {
-      this.notify.error('This browser does not allow copying from the page: select the line and copy it by hand.');
+      this.notify.error(
+        'This browser does not allow copying from the page: select the line and copy it by hand.',
+      );
       return;
     }
-    clip.writeText(text).then(done, () =>
-      this.notify.error('Copying was blocked by the browser: select the line and copy it by hand.'),
-    );
+    clip
+      .writeText(text)
+      .then(done, () =>
+        this.notify.error(
+          'Copying was blocked by the browser: select the line and copy it by hand.',
+        ),
+      );
   }
 
   /**
@@ -673,7 +721,9 @@ export class AddComputerPageComponent {
         try {
           const verdict = await sha256Matches(await file.blob.arrayBuffer(), file.sha256);
           if (verdict === false) {
-            this.notify.error('The downloaded installer does not match the published file, so it was not saved. Try again.');
+            this.notify.error(
+              'The downloaded installer does not match the published file, so it was not saved. Try again.',
+            );
             return;
           }
           saveBlob(file.blob, installerFileName(this.setup.value(), os, token));
@@ -730,7 +780,9 @@ export class AddComputerPageComponent {
       },
       error: (e) => {
         if (mine !== this.generation) return;
-        this.progressError.set(failureMessage(e, 'The engine did not answer.') ?? 'The engine did not answer.');
+        this.progressError.set(
+          failureMessage(e, 'The engine did not answer.') ?? 'The engine did not answer.',
+        );
         this.schedule(this.progress(), 10_000);
       },
     });

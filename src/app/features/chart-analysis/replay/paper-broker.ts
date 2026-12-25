@@ -126,12 +126,21 @@ export function markOf(t: PaperTrade, unit: PaperUnit): number {
  * Why a stop / target is refused for a market order at `head`: a buy's stop must be below its ask and its target
  * above; a sell's the other way. Null when they are fine.
  */
-export function levelsProblem(side: PaperSide, head: PaperUnit, stop: number | null, target: number | null): string | null {
+export function levelsProblem(
+  side: PaperSide,
+  head: PaperUnit,
+  stop: number | null,
+  target: number | null,
+): string | null {
   const entry = side === 'buy' ? head.close + head.spread : head.close;
   if (stop !== null && (side === 'buy' ? stop >= entry : stop <= entry))
-    return side === 'buy' ? 'A buy’s stop must be below the ask.' : 'A sell’s stop must be above the bid.';
+    return side === 'buy'
+      ? 'A buy’s stop must be below the ask.'
+      : 'A sell’s stop must be above the bid.';
   if (target !== null && (side === 'buy' ? target <= entry : target >= entry))
-    return side === 'buy' ? 'A buy’s target must be above the ask.' : 'A sell’s target must be below the bid.';
+    return side === 'buy'
+      ? 'A buy’s target must be above the ask.'
+      : 'A sell’s target must be below the bid.';
   return null;
 }
 
@@ -157,7 +166,13 @@ export class PaperBook {
   }
 
   /** A market order at the head: a buy at its ask, a sell at its bid. */
-  place(side: PaperSide, lots: number, head: PaperUnit, stop: number | null, target: number | null): PaperTrade {
+  place(
+    side: PaperSide,
+    lots: number,
+    head: PaperUnit,
+    stop: number | null,
+    target: number | null,
+  ): PaperTrade {
     const trade: PaperTrade = {
       id: ++this.seq,
       side,
@@ -176,7 +191,12 @@ export class PaperBook {
   close(id: number, head: PaperUnit): PaperTrade | null {
     const t = this.list.find((x) => x.id === id && x.exit === undefined);
     if (!t) return null;
-    const closed: PaperTrade = { ...t, exit: markOf(t, head), closedAt: head.time, reason: 'manual' };
+    const closed: PaperTrade = {
+      ...t,
+      exit: markOf(t, head),
+      closedAt: head.time,
+      reason: 'manual',
+    };
     this.list = this.list.map((x) => (x.id === id ? closed : x));
     return closed;
   }
@@ -220,7 +240,16 @@ export class PaperBook {
 
   /** Closed trades' totals, and the open ones at `head`. */
   tally(sym: PaperSymbol, head: PaperUnit | null): PaperTally {
-    const out: PaperTally = { trades: 0, wins: 0, losses: 0, pips: 0, money: 0, r: 0, openPips: 0, openMoney: 0 };
+    const out: PaperTally = {
+      trades: 0,
+      wins: 0,
+      losses: 0,
+      pips: 0,
+      money: 0,
+      r: 0,
+      openPips: 0,
+      openMoney: 0,
+    };
     for (const t of this.list) {
       if (t.exit !== undefined) {
         const p = pnlOf(t, t.exit, sym);
@@ -246,13 +275,17 @@ export class PaperBook {
 function exitIn(t: PaperTrade, u: PaperUnit): { price: number; reason: 'stop' | 'target' } | null {
   if (t.side === 'buy') {
     // A long exits by selling at the bid.
-    if (t.stop !== null && u.low <= t.stop) return { price: Math.min(t.stop, u.open), reason: 'stop' };
-    if (t.target !== null && u.high >= t.target) return { price: Math.max(t.target, u.open), reason: 'target' };
+    if (t.stop !== null && u.low <= t.stop)
+      return { price: Math.min(t.stop, u.open), reason: 'stop' };
+    if (t.target !== null && u.high >= t.target)
+      return { price: Math.max(t.target, u.open), reason: 'target' };
     return null;
   }
   // A short exits by buying at the ask = bid + spread.
   const s = u.spread;
-  if (t.stop !== null && u.high + s >= t.stop) return { price: Math.max(t.stop, u.open + s), reason: 'stop' };
-  if (t.target !== null && u.low + s <= t.target) return { price: Math.min(t.target, u.open + s), reason: 'target' };
+  if (t.stop !== null && u.high + s >= t.stop)
+    return { price: Math.max(t.stop, u.open + s), reason: 'stop' };
+  if (t.target !== null && u.low + s <= t.target)
+    return { price: Math.min(t.target, u.open + s), reason: 'target' };
   return null;
 }

@@ -1982,7 +1982,8 @@ export class DrawdownPageComponent {
             data: [] as DrawdownSnapshotDto[],
           };
           // A refusal is not an empty history: it throws into the table's error state.
-          const page = assertEnvelopeOk(res, 'The engine refused the history request.').data ?? empty;
+          const page =
+            assertEnvelopeOk(res, 'The engine refused the history request.').data ?? empty;
           // Chart wants oldest-first; engine returns newest-first.
           this.historySeries.set([...(page.data as SnapshotRow[])].reverse());
           this.historyLoading.set(false);

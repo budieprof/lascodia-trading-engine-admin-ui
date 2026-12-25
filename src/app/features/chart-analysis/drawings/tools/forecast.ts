@@ -93,7 +93,15 @@ const POSITION_OPTIONS: readonly ToolOption[] = [
   { key: 'risk', label: 'Risk', type: 'number', default: 25, min: 0 },
   { key: 'riskUnit', label: 'Risk unit', type: 'select', default: '%', choices: ['%', 'money'] },
   { key: 'leverage', label: 'Leverage', type: 'number', default: 1, min: 0 },
-  { key: 'qtyPrecision', label: 'Qty precision', type: 'number', default: 2, min: 0, max: 8, step: 1 },
+  {
+    key: 'qtyPrecision',
+    label: 'Qty precision',
+    type: 'number',
+    default: 2,
+    min: 0,
+    max: 8,
+    step: 1,
+  },
   // DR-I9: filled from the account and the symbol when the tool is placed (position-link.ts); 0 / '' = not linked.
   { key: 'pipSize', label: 'Pip size', type: 'number', default: 0, min: 0, step: 0.00001 },
   { key: 'quoteRate', label: 'Account units per quote unit', type: 'number', default: 1, min: 0 },
@@ -275,9 +283,24 @@ function positionBehavior(side: 'long' | 'short'): ToolBehavior {
             ];
         const tEdge = dir > 0 ? Math.min(yTarget, yEntry) - 4 : Math.max(yTarget, yEntry) + 4;
         const sEdge = dir > 0 ? Math.max(yStop, yEntry) + 4 : Math.min(yStop, yEntry) - 4;
-        labelBox(ctx, [tLine], { x: cx, y: tEdge }, { bg: targetColor, fg, align: dir > 0 ? 'above' : 'below' });
-        labelBox(ctx, [sLine], { x: cx, y: sEdge }, { bg: stopColor, fg, align: dir > 0 ? 'below' : 'above' });
-        labelBox(ctx, centre, { x: cx, y: yEntry }, { bg: pnl > 0 ? targetColor : pnl < 0 ? stopColor : TV_GREY, fg });
+        labelBox(
+          ctx,
+          [tLine],
+          { x: cx, y: tEdge },
+          { bg: targetColor, fg, align: dir > 0 ? 'above' : 'below' },
+        );
+        labelBox(
+          ctx,
+          [sLine],
+          { x: cx, y: sEdge },
+          { bg: stopColor, fg, align: dir > 0 ? 'below' : 'above' },
+        );
+        labelBox(
+          ctx,
+          centre,
+          { x: cx, y: yEntry },
+          { bg: pnl > 0 ? targetColor : pnl < 0 ? stopColor : TV_GREY, fg },
+        );
       }
       ctx.restore();
     },
@@ -301,7 +324,14 @@ function positionBehavior(side: 'long' | 'short'): ToolBehavior {
     hitTest(p: Ctx, at: Pt, tol: number) {
       const g = positionGeo(p, side);
       if (!g) return false;
-      return inRect(at, g.x0, Math.min(g.yTarget, g.yStop), g.x1, Math.max(g.yTarget, g.yStop), tol);
+      return inRect(
+        at,
+        g.x0,
+        Math.min(g.yTarget, g.yStop),
+        g.x1,
+        Math.max(g.yTarget, g.yStop),
+        tol,
+      );
     },
   };
 }
@@ -411,7 +441,10 @@ function paintDateRange(p: PaintArgs): void {
     const n = barsBetween(bars, m[0].time, m[1].time, axis.interval);
     labelBox(
       ctx,
-      [dateRangeText(n, m[1].time - m[0].time), `Vol ${formatVolume(volumeBetween(bars, m[0].time, m[1].time))}`],
+      [
+        dateRangeText(n, m[1].time - m[0].time),
+        `Vol ${formatVolume(volumeBetween(bars, m[0].time, m[1].time))}`,
+      ],
       { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 6 },
       { bg: color, fg: drawing.style.textColor ?? '#FFFFFF', align: 'below' },
     );
@@ -453,9 +486,21 @@ const FORECAST_OPTIONS: readonly ToolOption[] = [
   { key: 'sourceBackColor', label: 'Source background', type: 'color', default: '#1E53E5' },
   { key: 'targetTextColor', label: 'Target text', type: 'color', default: '#FFFFFF', tab: 'text' },
   { key: 'targetBackColor', label: 'Target background', type: 'color', default: '#1E53E5' },
-  { key: 'successTextColor', label: 'Success text', type: 'color', default: '#FFFFFF', tab: 'text' },
+  {
+    key: 'successTextColor',
+    label: 'Success text',
+    type: 'color',
+    default: '#FFFFFF',
+    tab: 'text',
+  },
   { key: 'successBackColor', label: 'Success background', type: 'color', default: TV_GREEN },
-  { key: 'failureTextColor', label: 'Failure text', type: 'color', default: '#FFFFFF', tab: 'text' },
+  {
+    key: 'failureTextColor',
+    label: 'Failure text',
+    type: 'color',
+    default: '#FFFFFF',
+    tab: 'text',
+  },
   { key: 'failureBackColor', label: 'Failure background', type: 'color', default: TV_RED },
 ];
 
@@ -477,26 +522,40 @@ function paintForecast(p: PaintArgs): void {
     ctx.fill();
   }
   const up = m[1].price >= m[0].price;
-  labelBox(ctx, [m[0].price.toFixed(precision)], { x: a.x, y: up ? a.y + 8 : a.y - 8 }, {
-    bg: str(o, 'sourceBackColor', '#1E53E5'),
-    fg: str(o, 'sourceTextColor', '#FFFFFF'),
-    align: up ? 'below' : 'above',
-  });
+  labelBox(
+    ctx,
+    [m[0].price.toFixed(precision)],
+    { x: a.x, y: up ? a.y + 8 : a.y - 8 },
+    {
+      bg: str(o, 'sourceBackColor', '#1E53E5'),
+      fg: str(o, 'sourceTextColor', '#FFFFFF'),
+      align: up ? 'below' : 'above',
+    },
+  );
   const n = barsBetween(barsOf(p), m[0].time, m[1].time, axis.interval);
   const tgt = labelBox(
     ctx,
     [priceRangeText(m[0].price, m[1].price, precision), dateRangeText(n, m[1].time - m[0].time)],
     { x: b.x, y: up ? b.y - 8 : b.y + 8 },
-    { bg: str(o, 'targetBackColor', '#1E53E5'), fg: str(o, 'targetTextColor', '#FFFFFF'), align: up ? 'above' : 'below' },
+    {
+      bg: str(o, 'targetBackColor', '#1E53E5'),
+      fg: str(o, 'targetTextColor', '#FFFFFF'),
+      align: up ? 'above' : 'below',
+    },
   );
   const result = forecastOutcome(barsOf(p), m[0], m[1]);
   if (result !== 'pending') {
     const ok = result === 'success';
-    labelBox(ctx, [ok ? 'SUCCESS' : 'FAILURE'], { x: b.x, y: up ? tgt.y - 4 : tgt.y + tgt.h + 4 }, {
-      bg: str(o, ok ? 'successBackColor' : 'failureBackColor', ok ? TV_GREEN : TV_RED),
-      fg: str(o, ok ? 'successTextColor' : 'failureTextColor', '#FFFFFF'),
-      align: up ? 'above' : 'below',
-    });
+    labelBox(
+      ctx,
+      [ok ? 'SUCCESS' : 'FAILURE'],
+      { x: b.x, y: up ? tgt.y - 4 : tgt.y + tgt.h + 4 },
+      {
+        bg: str(o, ok ? 'successBackColor' : 'failureBackColor', ok ? TV_GREEN : TV_RED),
+        fg: str(o, ok ? 'successTextColor' : 'failureTextColor', '#FFFFFF'),
+        align: up ? 'above' : 'below',
+      },
+    );
   }
   ctx.restore();
 }
@@ -566,7 +625,12 @@ function patternGeo(p: Ctx) {
   const source = snap?.length ? snap : barsOf(p).filter((b) => b.time >= t0 && b.time <= t1);
   if (source.length === 0) return null;
   const base = snap?.length ? m[0].price : source[source.length - 1].close;
-  const copy = barsPatternCopy(source, base, bool(p.options, 'mirrored', false), bool(p.options, 'flipped', false));
+  const copy = barsPatternCopy(
+    source,
+    base,
+    bool(p.options, 'mirrored', false),
+    bool(p.options, 'flipped', false),
+  );
   const x0 = snap?.length ? axis.xOf(t0) : axis.xOf(t1) + axis.spacing;
   return { copy, x0, axis };
 }
@@ -651,7 +715,8 @@ function ghostGeo(p: Ctx) {
   for (const pt of m) {
     const index = Math.round(barIndexAt(bars, pt.time, axis.interval) - i0);
     // A double-click lands two clicks on one bar; keep the last price.
-    if (path.length && path[path.length - 1].index === index) path[path.length - 1].price = pt.price;
+    if (path.length && path[path.length - 1].index === index)
+      path[path.length - 1].price = pt.price;
     else path.push({ index, price: pt.price });
   }
   const candles = ghostCandles(
@@ -703,7 +768,8 @@ function paintGhostFeed(p: PaintArgs): void {
 }
 
 function hitGhostFeed(p: Ctx, at: Pt, tol: number): boolean {
-  for (let i = 1; i < p.pts.length; i++) if (distanceToSegment(at, p.pts[i - 1], p.pts[i]) <= tol) return true;
+  for (let i = 1; i < p.pts.length; i++)
+    if (distanceToSegment(at, p.pts[i - 1], p.pts[i]) <= tol) return true;
   const g = ghostGeo(p);
   if (!g) return false;
   const half = g.axis.spacing / 2;
@@ -741,16 +807,23 @@ function paintProjection(p: PaintArgs): void {
     ctx.moveTo(a.x, a.y);
     ctx.arc(a.x, a.y, r, angB, angC, angC < angB);
     ctx.closePath();
-    ctx.fillStyle = rising ? str(o, 'color1', 'rgba(8,153,129,0.2)') : str(o, 'color2', 'rgba(242,54,69,0.2)');
+    ctx.fillStyle = rising
+      ? str(o, 'color1', 'rgba(8,153,129,0.2)')
+      : str(o, 'color2', 'rgba(242,54,69,0.2)');
     if (bool(o, 'fillBackground', true)) ctx.fill();
     ctx.stroke();
     if (drawing.style.showLabels) {
       const m = anchorsOf(p, axisOf(p));
       if (m.length >= 3) {
-        labelBox(ctx, [priceRangeText(m[0].price, m[2].price, p.precision)], { x: end.x, y: rising ? end.y - 6 : end.y + 6 }, {
-          bg: rising ? TV_GREEN : TV_RED,
-          align: rising ? 'above' : 'below',
-        });
+        labelBox(
+          ctx,
+          [priceRangeText(m[0].price, m[2].price, p.precision)],
+          { x: end.x, y: rising ? end.y - 6 : end.y + 6 },
+          {
+            bg: rising ? TV_GREEN : TV_RED,
+            align: rising ? 'above' : 'below',
+          },
+        );
       }
     }
   }
@@ -794,7 +867,10 @@ function vwapGeo(p: Ctx) {
   const axis = axisOf(p);
   const m = anchorsOf(p, axis);
   if (!axis || m.length === 0) return null;
-  return { axis, series: anchoredVwap(barsOf(p), m[0].time, str(p.options, 'source', 'hlc3') as VwapSource) };
+  return {
+    axis,
+    series: anchoredVwap(barsOf(p), m[0].time, str(p.options, 'source', 'hlc3') as VwapSource),
+  };
 }
 
 function polyline(ctx: CanvasRenderingContext2D, pts: readonly Pt[]): void {
@@ -825,7 +901,9 @@ function paintVwap(p: PaintArgs): void {
     const lower = path(-k);
     ctx.fillStyle = str(o, 'bandFill', 'rgba(76,175,80,0.1)');
     ctx.beginPath();
-    [...upper, ...[...lower].reverse()].forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+    [...upper, ...[...lower].reverse()].forEach((q, i) =>
+      i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y),
+    );
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = str(o, 'bandColor', '#4CAF50');
@@ -857,10 +935,22 @@ function hitVwap(p: Ctx, at: Pt, tol: number): boolean {
 
 const PROFILE_OPTIONS: readonly ToolOption[] = [
   { key: 'rows', label: 'Row size', type: 'number', default: 24, min: 1, max: 1000, step: 1 },
-  { key: 'volume', label: 'Volume', type: 'select', default: 'Up/Down', choices: ['Up/Down', 'Total', 'Delta'] },
+  {
+    key: 'volume',
+    label: 'Volume',
+    type: 'select',
+    default: 'Up/Down',
+    choices: ['Up/Down', 'Total', 'Delta'],
+  },
   { key: 'valueArea', label: 'Value area volume', type: 'number', default: 70, min: 0, max: 100 },
   { key: 'widthPct', label: 'Width (% of the box)', type: 'number', default: 30, min: 1, max: 100 },
-  { key: 'placement', label: 'Placement', type: 'select', default: 'Left', choices: ['Left', 'Right'] },
+  {
+    key: 'placement',
+    label: 'Placement',
+    type: 'select',
+    default: 'Left',
+    choices: ['Left', 'Right'],
+  },
   { key: 'upColor', label: 'Up volume', type: 'color', default: 'rgba(8,153,129,0.3)' },
   { key: 'downColor', label: 'Down volume', type: 'color', default: 'rgba(242,54,69,0.3)' },
   { key: 'vaUpColor', label: 'Value area up', type: 'color', default: 'rgba(8,153,129,0.7)' },
@@ -884,7 +974,11 @@ export function profileSpan(
   if (anchors.length === 0) return null;
   const fixed = mode === 'fixed' && anchors.length >= 2;
   return fixed
-    ? { t0: Math.min(anchors[0].time, anchors[1].time), t1: Math.max(anchors[0].time, anchors[1].time), fixed }
+    ? {
+        t0: Math.min(anchors[0].time, anchors[1].time),
+        t1: Math.max(anchors[0].time, anchors[1].time),
+        fixed,
+      }
     : { t0: anchors[0].time, t1: Infinity, fixed };
 }
 
@@ -925,7 +1019,9 @@ function paintProfile(p: PaintArgs, mode: 'fixed' | 'anchored'): void {
     ctx.strokeRect(x0, g.yTop, x1 - x0, g.yBot - g.yTop);
   }
   const scale =
-    vol === 'Delta' ? Math.max(...prof.rows.map((r) => Math.abs(r.up - r.down)), 1e-12) : prof.peak || 1;
+    vol === 'Delta'
+      ? Math.max(...prof.rows.map((r) => Math.abs(r.up - r.down)), 1e-12)
+      : prof.peak || 1;
   prof.rows.forEach((row, i) => {
     const ya = g.axis.yOf(row.high);
     const yb = g.axis.yOf(row.low);
@@ -933,8 +1029,16 @@ function paintProfile(p: PaintArgs, mode: 'fixed' | 'anchored'): void {
     const y = Math.min(ya, yb) + 0.5;
     const h = Math.max(1, Math.abs(yb - ya) - 1);
     const va = showVA && i >= prof.vaLow && i <= prof.vaHigh;
-    const upC = str(o, va ? 'vaUpColor' : 'upColor', va ? 'rgba(8,153,129,0.7)' : 'rgba(8,153,129,0.3)');
-    const dnC = str(o, va ? 'vaDownColor' : 'downColor', va ? 'rgba(242,54,69,0.7)' : 'rgba(242,54,69,0.3)');
+    const upC = str(
+      o,
+      va ? 'vaUpColor' : 'upColor',
+      va ? 'rgba(8,153,129,0.7)' : 'rgba(8,153,129,0.3)',
+    );
+    const dnC = str(
+      o,
+      va ? 'vaDownColor' : 'downColor',
+      va ? 'rgba(242,54,69,0.7)' : 'rgba(242,54,69,0.3)',
+    );
     const segs: [number, string][] =
       vol === 'Total'
         ? [[row.total, upC]]
@@ -971,7 +1075,12 @@ function hitProfile(p: Ctx, at: Pt, tol: number, mode: 'fixed' | 'anchored'): bo
 
 // ── Registry ──────────────────────────────────────────────────────────────
 
-const MEASURE_STYLE = { color: TV_BLUE, width: 1, fill: RANGE_BLUE_FILL, showLabels: true } as const;
+const MEASURE_STYLE = {
+  color: TV_BLUE,
+  width: 1,
+  fill: RANGE_BLUE_FILL,
+  showLabels: true,
+} as const;
 
 export const BEHAVIORS: ToolBehaviorMap = {
   'long-position': {
@@ -996,7 +1105,13 @@ export const BEHAVIORS: ToolBehaviorMap = {
     points: 2,
     defaultStyle: { color: TV_BLUE, width: 1 },
     options: [
-      { key: 'mode', label: 'Mode', type: 'select', default: 'HL Bars', choices: BARS_PATTERN_MODES },
+      {
+        key: 'mode',
+        label: 'Mode',
+        type: 'select',
+        default: 'HL Bars',
+        choices: BARS_PATTERN_MODES,
+      },
       { key: 'mirrored', label: 'Mirrored', type: 'bool', default: false },
       { key: 'flipped', label: 'Flipped', type: 'bool', default: false },
       { key: 'transparency', label: 'Transparency', type: 'number', default: 0, min: 0, max: 100 },
@@ -1011,7 +1126,14 @@ export const BEHAVIORS: ToolBehaviorMap = {
       const t1 = Math.max(a.time, b.time);
       const sourceBars = bars
         .filter((x) => x.time >= t0 && x.time <= t1)
-        .map((x) => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: x.volume }));
+        .map((x) => ({
+          time: x.time,
+          open: x.open,
+          high: x.high,
+          low: x.low,
+          close: x.close,
+          volume: x.volume,
+        }));
       return sourceBars.length ? { options: { ...(d.options ?? {}), sourceBars } } : undefined;
     },
   },
@@ -1072,15 +1194,31 @@ export const BEHAVIORS: ToolBehaviorMap = {
     hitTest: (p, at, tol) => hitProfile(p, at, tol, 'anchored'),
   },
 
-  'price-range': { points: 2, defaultStyle: MEASURE_STYLE, paint: paintPriceRange, hitTest: rangeHit },
-  'date-range': { points: 2, defaultStyle: MEASURE_STYLE, paint: paintDateRange, hitTest: rangeHit },
+  'price-range': {
+    points: 2,
+    defaultStyle: MEASURE_STYLE,
+    paint: paintPriceRange,
+    hitTest: rangeHit,
+  },
+  'date-range': {
+    points: 2,
+    defaultStyle: MEASURE_STYLE,
+    paint: paintDateRange,
+    hitTest: rangeHit,
+  },
   measure: { points: 2, defaultStyle: MEASURE_STYLE, paint: paintMeasure, hitTest: rangeHit },
   /**
    * TradingView's rail ruler: a click-drag Date and Price Range that vanishes
    * on the next click. Transient removal needs controller support (see
    * TRANSIENT_KINDS); painting and hit-testing are `measure`'s.
    */
-  ruler: { points: 2, transient: true, defaultStyle: MEASURE_STYLE, paint: paintMeasure, hitTest: rangeHit },
+  ruler: {
+    points: 2,
+    transient: true,
+    defaultStyle: MEASURE_STYLE,
+    paint: paintMeasure,
+    hitTest: rangeHit,
+  },
 };
 
 /** For the controller: kinds TradingView removes on the next chart click (the rail ruler). */

@@ -59,8 +59,7 @@ import type { StrategyVersionFields } from '../../util/version-diff';
         </div>
         @if (versions().length === 0 && !loadingVersions()) {
           <p class="muted small" style="padding:6px 4px;">
-            No prior versions captured. The first edit will create a snapshot of the
-            current state.
+            No prior versions captured. The first edit will create a snapshot of the current state.
           </p>
         }
         @if (versions().length > 0) {

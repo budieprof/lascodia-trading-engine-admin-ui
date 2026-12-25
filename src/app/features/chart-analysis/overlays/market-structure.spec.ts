@@ -140,6 +140,8 @@ describe('marketStructure', () => {
 
   it('speaks ticks for a future', () => {
     const s = marketStructure(REAL, { pipSize: 0.0001, unitLabel: 'ticks' });
-    expect(s.zones.find((z) => z.kind === 'balance')!.label).toMatch(/^Balance — \d+ ticks, \d+ bars$/);
+    expect(s.zones.find((z) => z.kind === 'balance')!.label).toMatch(
+      /^Balance — \d+ ticks, \d+ bars$/,
+    );
   });
 });

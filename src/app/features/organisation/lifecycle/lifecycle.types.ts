@@ -66,12 +66,7 @@ export interface CloseTenantBody {
 }
 
 export type TenantClosureStatus =
-  | 'Closed'
-  | 'Reopened'
-  | 'PurgeScheduled'
-  | 'Purging'
-  | 'Purged'
-  | 'PurgeFailed';
+  'Closed' | 'Reopened' | 'PurgeScheduled' | 'Purging' | 'Purged' | 'PurgeFailed';
 
 export interface PurgeStep {
   table: string;

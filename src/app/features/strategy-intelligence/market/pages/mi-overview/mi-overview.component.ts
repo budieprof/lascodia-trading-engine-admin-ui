@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -94,10 +101,17 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
           label="Market intelligence at a glance"
         />
         <ul class="goto" aria-label="Open">
-          <li><a [routerLink]="[area, 'records']" data-testid="mi-ov-go-records">Regime history</a></li>
+          <li
+            ><a [routerLink]="[area, 'records']" data-testid="mi-ov-go-records"
+              >Regime history</a
+            ></li
+          >
           <li><a [routerLink]="[area, 'classifiers']">Detector judgements by version</a></li>
           <li>
-            <a [routerLink]="[area, 'comparisons']" [queryParams]="{ status: 'Queued' }" data-testid="mi-ov-go-queued"
+            <a
+              [routerLink]="[area, 'comparisons']"
+              [queryParams]="{ status: 'Queued' }"
+              data-testid="mi-ov-go-queued"
               >Queued comparisons</a
             >
           </li>
@@ -118,8 +132,7 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
                 [routerLink]="['/engine-config']"
                 [queryParams]="{ search: key }"
                 data-testid="mi-ov-config"
-                >{{ key }}</a
-              >. Buffered in this process: {{ num(s.bufferedInThisProcess) }} uses.
+                >{{ key }}</a>. Buffered in this process: {{ num(s.bufferedInThisProcess) }} uses.
             </p>
           </rk-section>
 
@@ -186,7 +199,9 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
                 @for (c of consumerRows(); track c.key) {
                   <tr [attr.data-testid]="'mi-ov-consumer-' + c.key">
                     <th scope="row">
-                      <a [routerLink]="[area, 'records']" [queryParams]="{ consumer: c.key }">{{ label(c.key) }}</a>
+                      <a [routerLink]="[area, 'records']" [queryParams]="{ consumer: c.key }">{{
+                        label(c.key)
+                      }}</a>
                       <span class="mono muted"> {{ c.key }}</span>
                     </th>
                     <td><rk-chip [label]="c.kind" size="sm" /></td>
@@ -194,7 +209,8 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
                     <td class="num">{{ share(c.records, consumerTotal()) }}</td>
                     <td>
                       @if (c.lastAtUtc) {
-                        {{ stamp(c.lastAtUtc).replace(' UTC', '') }} <span class="muted">· {{ ago(c.lastAtUtc) }}</span>
+                        {{ stamp(c.lastAtUtc).replace(' UTC', '') }}
+                        <span class="muted">· {{ ago(c.lastAtUtc) }}</span>
                       } @else {
                         <span class="muted">no use in the window</span>
                       }
@@ -205,8 +221,9 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
             </table>
           </div>
           <p class="clock" style="padding: 6px 14px">
-            Last {{ days() }} day{{ days() === 1 ? '' : 's' }} by decision time · {{ num(consumerTotal()) }} records in all
-            · shares derived from the {{ consumerRows().length }} rows shown
+            Last {{ days() }} day{{ days() === 1 ? '' : 's' }} by decision time ·
+            {{ num(consumerTotal()) }} records in all · shares derived from the
+            {{ consumerRows().length }} rows shown
           </p>
           @if (store?.status() && consumerTotal() === 0) {
             <div style="padding: 0 14px 10px">
@@ -258,7 +275,9 @@ export class MiOverviewPageComponent implements OnInit {
   );
 
   readonly consumerRows = computed(() =>
-    [...(this.consumers().data ?? [])].sort((a, b) => b.records - a.records || a.key.localeCompare(b.key)),
+    [...(this.consumers().data ?? [])].sort(
+      (a, b) => b.records - a.records || a.key.localeCompare(b.key),
+    ),
   );
   readonly consumerTotal = computed(() => this.consumerRows().reduce((n, c) => n + c.records, 0));
   readonly noneWords = computed(() =>
@@ -286,7 +305,11 @@ export class MiOverviewPageComponent implements OnInit {
         caption: 'classifications judged',
         testId: 'mi-kpi-judgements',
       },
-      { label: 'Queued comparisons', value: num(s.queuedComparisons), caption: 'waiting for the worker' },
+      {
+        label: 'Queued comparisons',
+        value: num(s.queuedComparisons),
+        caption: 'waiting for the worker',
+      },
       {
         label: 'Outbox pending',
         value: num(s.outboxPending),
@@ -315,8 +338,18 @@ export class MiOverviewPageComponent implements OnInit {
         hint: `${MI_ENABLED_KEY} — default off`,
         testId: 'mi-ov-sw-org',
       },
-      { label: 'Platform (this API process)', value: null, state: onOff(s?.platformEnabled), testId: 'mi-ov-sw-platform' },
-      { label: 'Capture (this API process)', value: null, state: onOff(s?.captureEnabled), testId: 'mi-ov-sw-capture' },
+      {
+        label: 'Platform (this API process)',
+        value: null,
+        state: onOff(s?.platformEnabled),
+        testId: 'mi-ov-sw-platform',
+      },
+      {
+        label: 'Capture (this API process)',
+        value: null,
+        state: onOff(s?.captureEnabled),
+        testId: 'mi-ov-sw-capture',
+      },
       {
         label: 'Capture breaker',
         value: null,
@@ -333,8 +366,19 @@ export class MiOverviewPageComponent implements OnInit {
     const s = this.store?.status();
     const v = this.currentVersion();
     return [
-      { label: 'Current version', value: s?.currentClassifierVersion ?? null, mono: true, wide: true, testId: 'mi-ov-current' },
-      { label: 'Previous version', value: v?.previousVersion ?? null, mono: true, empty: v ? 'none (first version)' : 'not sent' },
+      {
+        label: 'Current version',
+        value: s?.currentClassifierVersion ?? null,
+        mono: true,
+        wide: true,
+        testId: 'mi-ov-current',
+      },
+      {
+        label: 'Previous version',
+        value: v?.previousVersion ?? null,
+        mono: true,
+        empty: v ? 'none (first version)' : 'not sent',
+      },
       { label: 'First seen', value: v?.firstSeenUtc ? utcStamp(v.firstSeenUtc) : null },
       {
         label: 'Error rate',

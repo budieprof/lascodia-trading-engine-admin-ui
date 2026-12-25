@@ -10,7 +10,13 @@ import type { RunOutcome, ScriptEngineHost } from './chart-script-engine';
 /** What Bar Replay's script runs read on the chart page (a part of the engine's host, by the page's names). */
 export type ReplayRunsHost = Pick<
   ScriptEngineHost,
-  'scriptRuns' | 'bars' | 'replay' | 'replayClosedHead' | 'replayHead' | 'serverClock' | 'replayScripts'
+  | 'scriptRuns'
+  | 'bars'
+  | 'replay'
+  | 'replayClosedHead'
+  | 'replayHead'
+  | 'serverClock'
+  | 'replayScripts'
 >;
 
 /** What it needs of the script engine: its scheduler (tickets) and a full run when a step cannot be taken. */
@@ -72,7 +78,11 @@ export class ChartReplayRuns {
       run.symbol,
       run.resolution,
     ]);
-    if (untilIdx < 0 || lastBars > MAX_SCRIPT_BARS || !this.host.replayScripts.usable(signature, steps))
+    if (
+      untilIdx < 0 ||
+      lastBars > MAX_SCRIPT_BARS ||
+      !this.host.replayScripts.usable(signature, steps)
+    )
       return false;
     const request: PineRunRequest = {
       symbol: run.symbol,

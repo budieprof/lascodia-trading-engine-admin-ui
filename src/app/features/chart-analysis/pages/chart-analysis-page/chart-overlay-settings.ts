@@ -17,7 +17,13 @@ import {
   type OrderFlowSettings,
 } from '../../orderflow/orderflow.types';
 import type { MarkSource } from '../../display/mark-model';
-import type { DensityChoice, DisplayState, FitMode, StrategyFilter, StrategyScope } from '../../display/display-state';
+import type {
+  DensityChoice,
+  DisplayState,
+  FitMode,
+  StrategyFilter,
+  StrategyScope,
+} from '../../display/display-state';
 import type { ChartWorkspaceState } from '../../workspace/workspace-state';
 
 /** A layout's `overlays` block, as the page saves it. */

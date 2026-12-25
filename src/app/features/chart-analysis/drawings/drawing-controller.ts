@@ -139,7 +139,12 @@ export class DrawingController {
   /** Double-click on a drawing: open its Settings dialog. */
   onEditRequest?: (id: string) => void;
   /** Double-click on a text-bearing drawing: edit inline at `rect` (container coordinates). */
-  onInlineEdit?: (e: { id: string; rect: TextRect; value: string; commit: (v: string) => Partial<Drawing> }) => void;
+  onInlineEdit?: (e: {
+    id: string;
+    rect: TextRect;
+    value: string;
+    commit: (v: string) => Partial<Drawing>;
+  }) => void;
   /** Right-click on a drawing: open the drawing menu at these client coordinates. */
   onDrawingContextMenu?: (e: { id: string; clientX: number; clientY: number }) => void;
 
@@ -304,7 +309,11 @@ export class DrawingController {
    * Visibility tab excludes the current resolution are dropped here, so they
    * are neither painted nor hit-tested; the rest paint in visual order.
    */
-  sync(drawings: Drawing[], selectedId: string | null, selectedIds: ReadonlySet<string> = new Set()): void {
+  sync(
+    drawings: Drawing[],
+    selectedId: string | null,
+    selectedIds: ReadonlySet<string> = new Set(),
+  ): void {
     const { resolution } = this.scope();
     this.shown = byZ(drawings.filter((d) => isVisibleOn(d, resolution)));
     // Each pane's renderer paints its own drawings, on its own scale (DR-07).
@@ -317,7 +326,8 @@ export class DrawingController {
       byPane.set(key, list);
     }
     for (const key of this.panes.keys()) if (!byPane.has(key)) byPane.set(key, []);
-    for (const [key, list] of byPane) this.rendererFor(key).setDrawings(list, selectedId, selectedIds);
+    for (const [key, list] of byPane)
+      this.rendererFor(key).setDrawings(list, selectedId, selectedIds);
   }
 
   /** Whether a drawing is being placed right now. */
@@ -406,7 +416,9 @@ export class DrawingController {
     const el = chart.panes()[index]?.getHTMLElement();
     if (!el) {
       // No pane element (a chart without the panes API): the container is the price pane.
-      return index === 0 ? { origin: { x: 0, y: 0 }, width: c.clientWidth, height: c.clientHeight } : null;
+      return index === 0
+        ? { origin: { x: 0, y: 0 }, width: c.clientWidth, height: c.clientHeight }
+        : null;
     }
     const cr = c.getBoundingClientRect();
     const r = el.getBoundingClientRect();
@@ -476,13 +488,18 @@ export class DrawingController {
     const bar = nearestBar(this.bars, ms);
     if (magnet === 'strong') {
       // Strong: always the nearest of the bar's OHLC, however far away.
-      return { time: bar ? bar.time : ms, price: magnetPrice(price, bar, Number.POSITIVE_INFINITY) };
+      return {
+        time: bar ? bar.time : ms,
+        price: magnetPrice(price, bar, Number.POSITIVE_INFINITY),
+      };
     }
     // Weak: snap only within a tenth of the visible price range — far enough
     // to feel helpful, near enough not to yank the point somewhere the
     // operator did not click.
     const top = series.coordinateToPrice(0);
-    const bottom = series.coordinateToPrice(this.paneBox('')?.height ?? this.container?.clientHeight ?? 0);
+    const bottom = series.coordinateToPrice(
+      this.paneBox('')?.height ?? this.container?.clientHeight ?? 0,
+    );
     const span = top !== null && bottom !== null ? Math.abs(top - bottom) : 0;
     const snapped = magnetPrice(price, bar, span * 0.1);
     return { time: bar ? bar.time : ms, price: snapped };
@@ -494,7 +511,12 @@ export class DrawingController {
    * which would otherwise pull it off the constrained line); otherwise the
    * magnet in force applies, Ctrl/Cmd inverting it.
    */
-  private anchorFor(p: Pt, ev: MouseEvent, origin: DrawingPoint | null, pane = ''): DrawingPoint | null {
+  private anchorFor(
+    p: Pt,
+    ev: MouseEvent,
+    origin: DrawingPoint | null,
+    pane = '',
+  ): DrawingPoint | null {
     if (ev.shiftKey && origin) {
       const o = this.rendererFor(pane).project(origin);
       if (o) return this.toModel(snapAngle(o, p), 'off', pane);
@@ -506,7 +528,9 @@ export class DrawingController {
     this.chart?.applyOptions({ handleScroll: enabled, handleScale: enabled });
   }
 
-  private setCursor(cursor: 'default' | 'pointer' | 'grabbing' | 'crosshair' | 'move' | null): void {
+  private setCursor(
+    cursor: 'default' | 'pointer' | 'grabbing' | 'crosshair' | 'move' | null,
+  ): void {
     const c = this.container;
     if (!c) return;
     if (cursor) c.setAttribute('data-draw-cursor', cursor);
@@ -528,7 +552,10 @@ export class DrawingController {
     const behavior = behaviorFor(kind);
     if (behavior?.creation === 'freehand') return 'freehand';
     if (behavior?.points !== undefined) return behavior.points;
-    if (behavior?.creation === 'click' && (spec?.points === 'multi' || spec?.points === 'freehand')) {
+    if (
+      behavior?.creation === 'click' &&
+      (spec?.points === 'multi' || spec?.points === 'freehand')
+    ) {
       return Number.POSITIVE_INFINITY;
     }
     if (spec?.points === 'multi') return Number.POSITIVE_INFINITY;
@@ -608,7 +635,10 @@ export class DrawingController {
         this.press = { at: p, dragged: false };
         this.container?.setPointerCapture(ev.pointerId);
       }
-      this.rendererFor(pane).setPreview({ drawing: this.previewDrawing(kind, this.pending), cursor: null });
+      this.rendererFor(pane).setPreview({
+        drawing: this.previewDrawing(kind, this.pending),
+        cursor: null,
+      });
       return;
     }
 
@@ -616,7 +646,12 @@ export class DrawingController {
     // Ctrl/Cmd-DRAG on a body still clones, decided once the pointer moves.
     const hit = this.pick(p, pane);
     const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
-    if (hit && additive && this.store.selectedIds().size > 0 && !this.store.selectedIds().has(hit.id)) {
+    if (
+      hit &&
+      additive &&
+      this.store.selectedIds().size > 0 &&
+      !this.store.selectedIds().has(hit.id)
+    ) {
       this.store.toggleSelected(hit.id);
       this.onSelectionChange?.(this.store.selectedId());
       ev.preventDefault();
@@ -641,7 +676,8 @@ export class DrawingController {
         handleIndex: screen ? -1 : hit.handleIndex,
         start: p,
         originalPoints: hit.drawing.points.map((pt) => ({ ...pt })),
-        cloneOnMove: hit.handleIndex < 0 && (ev.ctrlKey || ev.metaKey) && this.store.selectedIds().size < 2,
+        cloneOnMove:
+          hit.handleIndex < 0 && (ev.ctrlKey || ev.metaKey) && this.store.selectedIds().size < 2,
         moved: false,
         group:
           hit.handleIndex < 0 && this.store.selectedIds().size > 1
@@ -673,10 +709,14 @@ export class DrawingController {
           const model = this.toModel(p, 'off', pane);
           if (model) this.pending.push(model);
         }
-        renderer.setPreview({ drawing: this.previewDrawing(this.pendingKind, this.pending), cursor: null });
+        renderer.setPreview({
+          drawing: this.previewDrawing(this.pendingKind, this.pending),
+          cursor: null,
+        });
         return;
       }
-      if (this.press && (ev.buttons & 1) === 1 && isDrag(this.press.at, p)) this.press.dragged = true;
+      if (this.press && (ev.buttons & 1) === 1 && isDrag(this.press.at, p))
+        this.press.dragged = true;
       // Preview through the same snapping the next click will apply, so what
       // is shown is exactly what will be placed.
       const next = this.anchorFor(p, ev, this.pending.at(-1) ?? null, pane);
@@ -694,7 +734,9 @@ export class DrawingController {
       const under = this.paneAt(ev);
       const hit = under ? this.pick(under.p, under.key) : null;
       for (const r of this.renderers()) r.setHover(hit?.id ?? null);
-      this.setCursor(hit ? (hit.handleIndex >= 0 && !hit.drawing.locked ? 'crosshair' : 'pointer') : null);
+      this.setCursor(
+        hit ? (hit.handleIndex >= 0 && !hit.drawing.locked ? 'crosshair' : 'pointer') : null,
+      );
       return;
     }
 
@@ -886,12 +928,18 @@ export class DrawingController {
       options: optionsOf(behavior, d),
     };
     const toContainer = <T extends { rect: TextRect }>(e: T): T =>
-      box ? { ...e, rect: { ...e.rect, x: e.rect.x + box.origin.x, y: e.rect.y + box.origin.y } } : e;
+      box
+        ? { ...e, rect: { ...e.rect, x: e.rect.x + box.origin.x, y: e.rect.y + box.origin.y } }
+        : e;
     const cell = behavior.editAt?.(ctx, p);
     if (cell) return toContainer(cell);
     const rect = behavior.textRect?.(ctx);
     if (!rect) return null;
-    return toContainer({ rect, value: d.style.text ?? '', commit: (text) => ({ style: { ...d.style, text } }) });
+    return toContainer({
+      rect,
+      value: d.style.text ?? '',
+      commit: (text) => ({ style: { ...d.style, text } }),
+    });
   }
 
   /** Apply an inline edit's result as one undo step. */
@@ -1002,7 +1050,13 @@ export class DrawingController {
       const behavior = behaviorFor(d.kind);
       const ctxBase = behavior
         ? {
-            ...renderer.paintCtx(null as unknown as CanvasRenderingContext2D, d, pts, bounds.width, bounds.height),
+            ...renderer.paintCtx(
+              null as unknown as CanvasRenderingContext2D,
+              d,
+              pts,
+              bounds.width,
+              bounds.height,
+            ),
             options: optionsOf(behavior, d),
           }
         : null;
@@ -1044,7 +1098,9 @@ function ensureCursorStyles(): void {
   const style = document.createElement('style');
   style.id = 'draw-cursor-styles';
   style.textContent = ['pointer', 'grabbing', 'crosshair', 'move', 'default']
-    .map((c) => `[data-draw-cursor="${c}"], [data-draw-cursor="${c}"] * { cursor: ${c} !important; }`)
+    .map(
+      (c) => `[data-draw-cursor="${c}"], [data-draw-cursor="${c}"] * { cursor: ${c} !important; }`,
+    )
     .join('\n');
   document.head.appendChild(style);
 }
@@ -1080,7 +1136,10 @@ function screenAnchorOf(d: Drawing): { ax: number; ay: number } | null {
   if (!behaviorFor(d.kind)?.screenAnchored) return null;
   const ax = d.options?.['ax'];
   const ay = d.options?.['ay'];
-  return typeof ax === 'number' && typeof ay === 'number' && Number.isFinite(ax) && Number.isFinite(ay)
+  return typeof ax === 'number' &&
+    typeof ay === 'number' &&
+    Number.isFinite(ax) &&
+    Number.isFinite(ay)
     ? { ax, ay }
     : null;
 }

@@ -11,15 +11,7 @@ export interface DraftSnapshot {
 }
 
 export type EditOrigin =
-  | 'visual'
-  | 'source'
-  | 'pine'
-  | 'name'
-  | 'load'
-  | 'restore'
-  | 'merge'
-  | 'template'
-  | 'revision';
+  'visual' | 'source' | 'pine' | 'name' | 'load' | 'restore' | 'merge' | 'template' | 'revision';
 
 export interface HistoryEntry {
   snapshot: DraftSnapshot;

@@ -881,9 +881,7 @@ export function pauseBanner(
   const since = at ? `since ${utcStamp(at)}` : '(since: not recorded)';
   return {
     scope,
-    headline: global
-      ? `Paused platform-wide ${since}`
-      : `Paused for this organisation ${since}`,
+    headline: global ? `Paused platform-wide ${since}` : `Paused for this organisation ${since}`,
     alsoTenant:
       global && s.tenantPaused
         ? `This organisation's own pause is on too${

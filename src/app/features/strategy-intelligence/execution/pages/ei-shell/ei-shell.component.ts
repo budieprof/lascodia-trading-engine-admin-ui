@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
 import {
@@ -37,7 +45,13 @@ const TABS = [
   selector: 'app-ei-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RkTabNavComponent, RkPageShellComponent, RkChipComponent, EiUnitsControlComponent],
+  imports: [
+    RouterOutlet,
+    RkTabNavComponent,
+    RkPageShellComponent,
+    RkChipComponent,
+    EiUnitsControlComponent,
+  ],
   providers: [ExecutionActivityService],
   styles: [
     `
@@ -57,9 +71,7 @@ const TABS = [
       lede="Where realised execution departs from the research cost assumptions, decomposed exactly and routed to research. Nothing here places, changes or sizes an order; costs are in pips, R or price units — never money."
     >
       <ng-container rkStatus>
-        <span class="feed" role="status" data-testid="ei-feed"
-          ><rk-chip [state]="feed()"
-        /></span>
+        <span class="feed" role="status" data-testid="ei-feed"><rk-chip [state]="feed()" /></span>
         @if (effective(); as e) {
           <span data-testid="ei-effective"><rk-chip [state]="e" /></span>
         }
@@ -75,7 +87,12 @@ const TABS = [
 export class EiShellComponent implements OnInit {
   /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
   readonly navTabs = computed<RkTab[]>(() =>
-    this.tabs.map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'ei-tab-' + t.id })),
+    this.tabs.map((t) => ({
+      path: t.path,
+      label: t.label,
+      exact: !!t.exact,
+      testId: 'ei-tab-' + t.id,
+    })),
   );
   readonly activity = inject(ExecutionActivityService);
   private readonly api = inject(ExecutionApiService);

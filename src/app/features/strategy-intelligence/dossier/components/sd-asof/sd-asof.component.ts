@@ -18,7 +18,10 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
     <div class="sd-asof" role="group" aria-label="As of">
       @if (value(); as v) {
         <span [attr.data-testid]="shownTestId()">
-          <rk-chip tone="warn" [label]="'Viewing as known at ' + stamp(v) + ' — only what was known then'" />
+          <rk-chip
+            tone="warn"
+            [label]="'Viewing as known at ' + stamp(v) + ' — only what was known then'"
+          />
         </span>
         <button type="button" class="btn btn-sm" (click)="now()" [attr.data-testid]="nowTestId()">
           Back to now

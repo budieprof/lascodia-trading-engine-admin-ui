@@ -174,17 +174,31 @@ const onOff = (on: boolean): RkState =>
           </p>
         }
 
-        <rk-section title="Switches" hint="Capture is observe-only: it never alters an order." testId="ei-st-switches">
+        <rk-section
+          title="Switches"
+          hint="Capture is observe-only: it never alters an order."
+          testId="ei-st-switches"
+        >
           <rk-fact-grid [facts]="switchFacts()" [columns]="4" />
         </rk-section>
 
-        <rk-section title="Records" hint="Open routes count only routes visible to you." testId="ei-st-counts">
+        <rk-section
+          title="Records"
+          hint="Open routes count only routes visible to you."
+          testId="ei-st-counts"
+        >
           <rk-fact-grid [facts]="recordFacts()" [columns]="3" />
         </rk-section>
 
         <rk-section
           title="Materiality bars in effect"
-          [hint]="'An organisation can never go below ' + floor.fills + ' fills or ' + floor.sessions + ' sessions (the engine floor). Each divergence keeps the bars it was judged against.'"
+          [hint]="
+            'An organisation can never go below ' +
+            floor.fills +
+            ' fills or ' +
+            floor.sessions +
+            ' sessions (the engine floor). Each divergence keeps the bars it was judged against.'
+          "
           testId="ei-st-thresholds"
         >
           @if (bars(); as b) {
@@ -194,9 +208,12 @@ const onOff = (on: boolean): RkState =>
                 <dd data-testid="ei-st-bar-excess">
                   <span class="v">&gt; {{ pct(b.excess.value) }}</span> ·
                   <rk-chip kind="fact" [label]="source(b.excess.source)" />
-                  <a class="link mono" [routerLink]="'/engine-config'" [queryParams]="{ search: b.excess.key }">{{
-                    b.excess.key
-                  }}</a>
+                  <a
+                    class="link mono"
+                    [routerLink]="'/engine-config'"
+                    [queryParams]="{ search: b.excess.key }"
+                    >{{ b.excess.key }}</a
+                  >
                 </dd>
               </div>
               <div>
@@ -204,9 +221,12 @@ const onOff = (on: boolean): RkState =>
                 <dd data-testid="ei-st-bar-fills">
                   <span class="v">≥ {{ b.fills.value }}</span> ·
                   <rk-chip kind="fact" [label]="source(b.fills.source)" />
-                  <a class="link mono" [routerLink]="'/engine-config'" [queryParams]="{ search: b.fills.key }">{{
-                    b.fills.key
-                  }}</a>
+                  <a
+                    class="link mono"
+                    [routerLink]="'/engine-config'"
+                    [queryParams]="{ search: b.fills.key }"
+                    >{{ b.fills.key }}</a
+                  >
                   <span class="muted">floor {{ floor.fills }}</span>
                 </dd>
               </div>
@@ -215,20 +235,30 @@ const onOff = (on: boolean): RkState =>
                 <dd data-testid="ei-st-bar-sessions">
                   <span class="v">≥ {{ b.sessions.value }}</span> ·
                   <rk-chip kind="fact" [label]="source(b.sessions.source)" />
-                  <a class="link mono" [routerLink]="'/engine-config'" [queryParams]="{ search: b.sessions.key }">{{
-                    b.sessions.key
-                  }}</a>
+                  <a
+                    class="link mono"
+                    [routerLink]="'/engine-config'"
+                    [queryParams]="{ search: b.sessions.key }"
+                    >{{ b.sessions.key }}</a
+                  >
                   <span class="muted">floor {{ floor.sessions }}</span>
                 </dd>
               </div>
             </dl>
           } @else {
-            <p class="hint">This engine did not report the bars (not recorded) — none is assumed.</p>
+            <p class="hint"
+              >This engine did not report the bars (not recorded) — none is assumed.</p
+            >
           }
         </rk-section>
 
         @if (s.dataLimitations.length) {
-          <rk-section title="What the data cannot say" [count]="s.dataLimitations.length" countNoun="limitations" testId="ei-st-limitations">
+          <rk-section
+            title="What the data cannot say"
+            [count]="s.dataLimitations.length"
+            countNoun="limitations"
+            testId="ei-st-limitations"
+          >
             <ul class="lim">
               @for (l of s.dataLimitations; track $index) {
                 <li>{{ l }}</li>
@@ -255,7 +285,9 @@ const onOff = (on: boolean): RkState =>
               busyLabel="Running the pass…"
               [busy]="busy()"
               [disabled]="!!blocked()"
-              [describedBy]="offReason() ? 'ei-st-analyse-off' : blocked() ? 'ei-st-analyse-why' : null"
+              [describedBy]="
+                offReason() ? 'ei-st-analyse-off' : blocked() ? 'ei-st-analyse-why' : null
+              "
               testId="ei-st-analyse-start"
               (confirmed)="analyse()"
             />
@@ -350,7 +382,8 @@ export class EiStatusPageComponent implements OnInit {
     if (!this.canAdmin)
       return 'Needs the permission smx.admin to run the pass — ask an organisation administrator.';
     const off = this.off();
-    if (off) return `Switched off by an operator (${off.join(' and ')} switch): the engine refuses a pass while it is off.`;
+    if (off)
+      return `Switched off by an operator (${off.join(' and ')} switch): the engine refuses a pass while it is off.`;
     return null;
   });
 
@@ -375,7 +408,9 @@ export class EiStatusPageComponent implements OnInit {
       {
         label: 'Capture (observe-only)',
         value: 'on',
-        state: s.captureBreakerOpen ? { tone: 'bad', label: 'Breaker open — capture paused' } : onOff(s.captureEnabled),
+        state: s.captureBreakerOpen
+          ? { tone: 'bad', label: 'Breaker open — capture paused' }
+          : onOff(s.captureEnabled),
         testId: 'ei-st-capture',
       },
     ];
@@ -386,7 +421,12 @@ export class EiStatusPageComponent implements OnInit {
     if (!s) return [];
     return [
       { label: 'Execution chains (orders)', value: num(s.chains), route: 'chains', unit: 'chains' },
-      { label: 'Divergence analyses', value: num(s.divergences), route: 'divergences', unit: 'analyses' },
+      {
+        label: 'Divergence analyses',
+        value: num(s.divergences),
+        route: 'divergences',
+        unit: 'analyses',
+      },
       {
         label: 'Open routes to research',
         value: num(s.openRoutes),
@@ -443,7 +483,9 @@ export class EiStatusPageComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     if (this.activity) {
-      const sub = this.activity.changes('status').subscribe(() => !this.loading() && this.load(true));
+      const sub = this.activity
+        .changes('status')
+        .subscribe(() => !this.loading() && this.load(true));
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }

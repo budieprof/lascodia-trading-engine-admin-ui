@@ -210,7 +210,8 @@ export function instrumentFacts(
     : null;
   const stepDp = step ? exactStepDecimals(step) : 0;
 
-  const resolving = ctx.lookup === 'resolving' && origin !== 'pair' && !(row && isExchangeTraded(row));
+  const resolving =
+    ctx.lookup === 'resolving' && origin !== 'pair' && !(row && isExchangeTraded(row));
   const route: TicketRoute = resolving
     ? { kind: 'resolving' }
     : row && isExchangeTraded(row)
@@ -304,7 +305,10 @@ export function snapQuantityDown(
 ): number | null {
   const step = f.quantityStep;
   if (!step || !Number.isFinite(qty) || qty <= 0) return null;
-  const q = roundQty(Math.floor(qty / step + 1e-9) * step, Math.max(f.quantityDecimals, exactStepDecimals(step)));
+  const q = roundQty(
+    Math.floor(qty / step + 1e-9) * step,
+    Math.max(f.quantityDecimals, exactStepDecimals(step)),
+  );
   return q > 0 ? q : null;
 }
 
@@ -327,10 +331,16 @@ export function formatFactsQuantity(
 }
 
 /** The price scale's format: decimals and the tick as its min move (0.25 for ES, a point for FX). */
-export function priceFormatOf(
-  f: Pick<InstrumentFacts, 'precision' | 'tickSize'>,
-): { type: 'price'; precision: number; minMove: number } {
-  return { type: 'price', precision: f.precision, minMove: f.tickSize > 0 ? f.tickSize : 10 ** -f.precision };
+export function priceFormatOf(f: Pick<InstrumentFacts, 'precision' | 'tickSize'>): {
+  type: 'price';
+  precision: number;
+  minMove: number;
+} {
+  return {
+    type: 'price',
+    precision: f.precision,
+    minMove: f.tickSize > 0 ? f.tickSize : 10 ** -f.precision,
+  };
 }
 
 /**

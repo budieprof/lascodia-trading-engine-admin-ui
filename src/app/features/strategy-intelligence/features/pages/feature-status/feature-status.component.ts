@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -260,7 +268,12 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
 
       <ng-container rkNotice>
         @if (notice(); as n) {
-          <p class="note" [class]="'note note--' + n.tone" role="status" data-testid="fc-rebuild-notice">
+          <p
+            class="note"
+            [class]="'note note--' + n.tone"
+            role="status"
+            data-testid="fc-rebuild-notice"
+          >
             {{ n.text }}
           </p>
         }
@@ -327,7 +340,8 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                           >
                             <table class="rk-table rk-table--compact">
                               <caption class="sr-only">
-                                {{ c.kind }} features the source enumerates but the catalogue does not hold
+                                {{ c.kind }} features the source enumerates but the catalogue does
+                                not hold
                               </caption>
                               <thead>
                                 <tr>
@@ -338,7 +352,9 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                               <tbody>
                                 @for (k of c.missing; track k) {
                                   <tr>
-                                    <td><code>{{ k }}</code></td>
+                                    <td
+                                      ><code>{{ k }}</code></td
+                                    >
                                     <td>
                                       @if (sourceOf(k); as src) {
                                         <a [routerLink]="src.route">{{ src.label }}</a>
@@ -357,7 +373,9 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                       <div class="track unknown" aria-hidden="true"></div>
                       <div class="bar-line">
                         <rk-chip tone="neutral" label="unknown" size="sm" />
-                        <span class="muted">the last build did not report this kind: coverage unknown</span>
+                        <span class="muted"
+                          >the last build did not report this kind: coverage unknown</span
+                        >
                       </div>
                     }
                   </div>
@@ -369,7 +387,9 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                   <rk-chip tone="neutral" label="not enumerated" size="sm" />
                   <span class="muted"
                     >declared by people —
-                    {{ declared() === null ? 'count not sent' : num(declared()) + ' current' }}</span
+                    {{
+                      declared() === null ? 'count not sent' : num(declared()) + ' current'
+                    }}</span
                   >
                 </div>
               </li>
@@ -387,7 +407,8 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
               The catalogue is off
               {{ !s.platformEnabled ? 'for the platform' : 'for this organisation' }} ({{
                 s.source
-              }}): nothing is built or evaluated, and a declaration or evaluation request is refused.
+              }}): nothing is built or evaluated, and a declaration or evaluation request is
+              refused.
             </p>
           }
           <rk-fact-grid [facts]="switchFacts()" [columns]="3" />
@@ -416,7 +437,9 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                 @for (t of byTiming(); track t.key) {
                   <dt>{{ t.key }}</dt>
                   <dd>
-                    <a [routerLink]="['entries']" [queryParams]="{ timing: t.key }">{{ t.value }}</a>
+                    <a [routerLink]="['entries']" [queryParams]="{ timing: t.key }">{{
+                      t.value
+                    }}</a>
                   </dd>
                 }
               </dl>
@@ -425,7 +448,9 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
               <h4>Equivalences and evaluations</h4>
               <dl>
                 <dt>Equivalences — reported, never merged</dt>
-                <dd><a routerLink="equivalences">{{ s.equivalences }}</a></dd>
+                <dd
+                  ><a routerLink="equivalences">{{ s.equivalences }}</a></dd
+                >
                 <dt>Of which renamed copies</dt>
                 <dd>
                   <a routerLink="equivalences" [queryParams]="{ renamed: true }">{{
@@ -444,7 +469,8 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                 <dt>Oldest waiting</dt>
                 <dd data-testid="fc-backlog-age">
                   @if (backlog(); as b) {
-                    {{ b.age }} <span class="muted">(requested {{ b.since }}; engine time {{ b.at }})</span>
+                    {{ b.age }}
+                    <span class="muted">(requested {{ b.since }}; engine time {{ b.at }})</span>
                   } @else {
                     <span class="muted">nothing waiting</span>
                   }
@@ -457,7 +483,11 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
 
       <ng-container rkRail>
         @if (s(); as s) {
-          <rk-section title="Data limits" hint="What qualifies every number on this page." [level]="3">
+          <rk-section
+            title="Data limits"
+            hint="What qualifies every number on this page."
+            [level]="3"
+          >
             <ul class="rail-list" data-testid="fc-limits">
               @for (l of s.dataLimits; track $index) {
                 <li>{{ l }}</li>
@@ -469,12 +499,12 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
           <rk-section title="What this means" [level]="3">
             <ul class="rail-list">
               <li>
-                Complete means every feature a source enumerates has a catalogue entry; with no build, or a
-                kind the build did not report, coverage is unknown.
+                Complete means every feature a source enumerates has a catalogue entry; with no
+                build, or a kind the build did not report, coverage is unknown.
               </li>
               <li>
-                Counts exclude a private study's features for anyone who cannot open the study — nothing
-                withheld is counted.
+                Counts exclude a private study's features for anyone who cannot open the study —
+                nothing withheld is counted.
               </li>
               <li>Equivalent features are reported side by side; neither is merged or removed.</li>
             </ul>
@@ -588,7 +618,11 @@ export class FeatureStatusPageComponent implements OnInit {
     const s = this.s();
     const age = backlogAgeText(s?.evaluationsBacklogAgeSeconds);
     if (!s || !age || !s.evaluationsOldestQueuedAtUtc) return null;
-    return { age, since: utcStamp(s.evaluationsOldestQueuedAtUtc), at: s.atUtc ? utcStamp(s.atUtc) : 'not sent' };
+    return {
+      age,
+      since: utcStamp(s.evaluationsOldestQueuedAtUtc),
+      at: s.atUtc ? utcStamp(s.atUtc) : 'not sent',
+    };
   });
 
   readonly switchFacts = computed<RkFact[]>(() => {
@@ -597,7 +631,11 @@ export class FeatureStatusPageComponent implements OnInit {
     const facts: RkFact[] = [
       { label: 'Platform', value: s.platformEnabled ? 'on' : 'off' },
       { label: 'Organisation', value: s.enabled ? 'on' : 'off', aside: `source ${s.source}` },
-      { label: 'Last build', value: s.lastBuildAtUtc ? utcStamp(s.lastBuildAtUtc) : null, empty: 'never built' },
+      {
+        label: 'Last build',
+        value: s.lastBuildAtUtc ? utcStamp(s.lastBuildAtUtc) : null,
+        empty: 'never built',
+      },
       {
         label: 'Last equivalence scan',
         value: s.lastScanAtUtc ? utcStamp(s.lastScanAtUtc) : null,
@@ -646,8 +684,10 @@ export class FeatureStatusPageComponent implements OnInit {
   /** Where a missing key comes from: a symbolic feature or a Studio study (vector slots have no page). */
   sourceOf(key: string): { label: string; route: string | (string | number)[] } | null {
     const study = studyIdOfKey(key);
-    if (study !== null) return { label: `Studio study #${study}`, route: ['/research-studio', study] };
-    if (key.startsWith('symbolic:')) return { label: 'Symbolic features', route: '/ml-models/symbolic-features' };
+    if (study !== null)
+      return { label: `Studio study #${study}`, route: ['/research-studio', study] };
+    if (key.startsWith('symbolic:'))
+      return { label: 'Symbolic features', route: '/ml-models/symbolic-features' };
     return null;
   }
 

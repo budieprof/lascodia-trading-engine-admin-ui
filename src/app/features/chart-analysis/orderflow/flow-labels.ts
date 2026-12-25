@@ -28,7 +28,10 @@ export function isVenueFlow(d: Pick<TickBarsDto, 'source'>): boolean {
 }
 
 /** The word for the answer's volumes: `ticks`, the base coin (`BTC`) / `base units`, `contracts`, `shares`. */
-export function flowUnitWord(d: Pick<TickBarsDto, 'volumeUnit'>, baseCurrency?: string | null): string {
+export function flowUnitWord(
+  d: Pick<TickBarsDto, 'volumeUnit'>,
+  baseCurrency?: string | null,
+): string {
   switch (d.volumeUnit) {
     case 'base':
       return baseCurrency?.trim() ? baseCurrency.trim().toUpperCase() : 'base units';
@@ -46,7 +49,10 @@ function venueName(d: Pick<TickBarsDto, 'source'>): string {
 }
 
 /** The CVD pane's title for the answer. */
-export function cvdTitle(d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>, baseCurrency?: string | null): string {
+export function cvdTitle(
+  d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>,
+  baseCurrency?: string | null,
+): string {
   const unit = flowUnitWord(d, baseCurrency);
   switch (flowOrigin(d)) {
     case 'trades':
@@ -93,7 +99,9 @@ export function coverageNote(
 ): string | null {
   const venue = isVenueFlow(d);
   if (coverage === null)
-    return venue ? `no ${venueName(d)} trades or quotes stored for this window` : 'no ticks retained for this symbol';
+    return venue
+      ? `no ${venueName(d)} trades or quotes stored for this window`
+      : 'no ticks retained for this symbol';
   if (fromUtc >= coverage) return null;
   if (venue)
     return kind === 'cvd'
@@ -134,12 +142,17 @@ export const RIBBON_TITLE_MT5 = 'Spread (points: avg, min–max band) · ticks p
  */
 export function ribbonTitle(d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>): string {
   if (!isVenueFlow(d)) return RIBBON_TITLE_MT5;
-  const rate = flowOrigin(d) === 'tickRuleQuotes' ? 'quote updates per minute (tick volume)' : 'prints per minute';
+  const rate =
+    flowOrigin(d) === 'tickRuleQuotes'
+      ? 'quote updates per minute (tick volume)'
+      : 'prints per minute';
   return `Spread (points: avg, min–max band) — ${venueName(d)} quotes · ${rate}`;
 }
 
 /** C27: the limitation a CVD pane states under its title; null for real aggressor trades. */
-export function cvdLimitNote(d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>): string | null {
+export function cvdLimitNote(
+  d: Pick<TickBarsDto, 'deltaSource' | 'volumeUnit' | 'source'>,
+): string | null {
   switch (flowOrigin(d)) {
     case 'trades':
       return null;

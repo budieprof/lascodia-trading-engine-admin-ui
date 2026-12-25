@@ -83,8 +83,9 @@ const SPACE_MARKER = '__ScriptInputs';
           </header>
           <div class="figures" data-testid="wfa-figures">
             <div class="figure">
-              <span class="value">{{ money(d.stitched.netProfit) }}</span
-              ><span class="muted small">net, {{ d.stitched.totalTrades }} trades</span>
+              <span class="value">{{ money(d.stitched.netProfit) }}</span><span class="muted small"
+                >net, {{ d.stitched.totalTrades }} trades</span
+              >
             </div>
             <div class="figure">
               <span class="value">{{ r3(d.stitched.expectancyR) }} R</span
@@ -95,22 +96,25 @@ const SPACE_MARKER = '__ScriptInputs';
               ><span class="muted small">total</span>
             </div>
             <div class="figure">
-              <span class="value">{{ pct(d.stitched.maxDrawdownPct) }}</span
-              ><span class="muted small">max drawdown</span>
+              <span class="value">{{ pct(d.stitched.maxDrawdownPct) }}</span><span
+                class="muted small"
+                >max drawdown</span
+              >
             </div>
             <div class="figure">
-              <span class="value">{{ pct(d.stitched.winRate * 100) }}</span
-              ><span class="muted small">win rate</span>
+              <span class="value">{{ pct(d.stitched.winRate * 100) }}</span><span
+                class="muted small"
+                >win rate</span
+              >
             </div>
             <div class="figure">
               <span class="value" [title]="pfTitle(d.stitched.profitFactor)">{{
                 pf(d.stitched.profitFactor)
-              }}</span
-              ><span class="muted small">profit factor</span>
+              }}</span><span class="muted small">profit factor</span>
             </div>
             <div class="figure">
-              <span class="value">{{ pct(d.stitched.annualisedReturnPct) }}</span
-              ><span class="muted small"
+              <span class="value">{{ pct(d.stitched.annualisedReturnPct) }}</span><span
+                class="muted small"
                 >a year, over {{ num0(d.stitched.outOfSampleDays) }} OOS days</span
               >
             </div>

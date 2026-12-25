@@ -79,14 +79,12 @@ describe('RiDiscoverySharesComponent', () => {
     c.setShare('challenge', 0.4);
     c.typed.set('CHANGE POLICY');
     c.send('Try a different split');
-    s.http
-      .expectOne(`${RI_URL}/policy`)
-      .flush({
-        status: false,
-        data: null,
-        message: 'changed since it was read',
-        responseCode: '-409',
-      });
+    s.http.expectOne(`${RI_URL}/policy`).flush({
+      status: false,
+      data: null,
+      message: 'changed since it was read',
+      responseCode: '-409',
+    });
     expect(conflicts).toBe(1);
   });
 });

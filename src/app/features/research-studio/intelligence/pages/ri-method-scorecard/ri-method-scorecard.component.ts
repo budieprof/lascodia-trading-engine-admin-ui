@@ -103,7 +103,14 @@ import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-metho
         [kpis]="kpis()"
         kpiLabel="The published period"
         [asOf]="readAt()"
-        [source]="'computed ' + stamp(s.summary.computedAtUtc) + ' · window ' + stamp(s.summary.fromUtc) + ' → ' + stamp(s.summary.toUtc)"
+        [source]="
+          'computed ' +
+          stamp(s.summary.computedAtUtc) +
+          ' · window ' +
+          stamp(s.summary.fromUtc) +
+          ' → ' +
+          stamp(s.summary.toUtc)
+        "
         testId="ri-msc-page"
       >
         <ng-container rkStatus>
@@ -133,7 +140,9 @@ import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-metho
               >← {{ prev.period }}</a
             >
           } @else if (s.previous === null) {
-            <span class="muted small" data-testid="ri-msc-first">The first published scorecard</span>
+            <span class="muted small" data-testid="ri-msc-first"
+              >The first published scorecard</span
+            >
           }
           @if (s.next; as nxt) {
             <a
@@ -143,12 +152,17 @@ import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-metho
               >{{ nxt.period }} →</a
             >
           } @else if (s.next === null) {
-            <span class="muted small" data-testid="ri-msc-latest">The latest published scorecard</span>
+            <span class="muted small" data-testid="ri-msc-latest"
+              >The latest published scorecard</span
+            >
           }
         </nav>
         <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load(true)" />
 
-        <rk-section title="Scorecard as published" hint="The document the worker sealed with this digest.">
+        <rk-section
+          title="Scorecard as published"
+          hint="The document the worker sealed with this digest."
+        >
           @if (doc(); as d) {
             <app-ri-scorecard [doc]="d" />
           } @else {
@@ -182,10 +196,10 @@ export class RiMethodScorecardPageComponent implements OnInit {
   });
 
   readonly trail = computed<RkCrumb[]>(() =>
-    riTrail(
-      [{ kind: 'Method learning', label: 'Method learning', route: [INTEL, 'method'] }],
-      { kind: 'scorecard', label: this.state().data?.summary.period ?? `#${this.id()}` },
-    ),
+    riTrail([{ kind: 'Method learning', label: 'Method learning', route: [INTEL, 'method'] }], {
+      kind: 'scorecard',
+      label: this.state().data?.summary.period ?? `#${this.id()}`,
+    }),
   );
 
   readonly kpis = computed<RkKpi[]>(() => {

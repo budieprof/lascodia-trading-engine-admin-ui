@@ -154,8 +154,16 @@ describe('AccountScopeService', () => {
     vi.useFakeTimers();
     let fail = false;
     const s2 = makeService({
-      ea: () => (fail ? throwError(() => new Error('down')) : of({ status: true, data: [eaInstance(17)] })),
-      accounts: () => of({ status: true, data: { data: [account(17), account(22)], pager: { totalItemCount: 2, itemCountPerPage: 100 } } }),
+      ea: () =>
+        fail ? throwError(() => new Error('down')) : of({ status: true, data: [eaInstance(17)] }),
+      accounts: () =>
+        of({
+          status: true,
+          data: {
+            data: [account(17), account(22)],
+            pager: { totalItemCount: 2, itemCountPerPage: 100 },
+          },
+        }),
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(Array.from(s2.accountIds())).toEqual([17]);
@@ -171,7 +179,11 @@ describe('AccountScopeService', () => {
     let rows = [account(17)];
     const s2 = makeService({
       ea: () => of({ status: true, data: [eaInstance(17)] }),
-      accounts: () => of({ status: true, data: { data: rows, pager: { totalItemCount: rows.length, itemCountPerPage: 100 } } }),
+      accounts: () =>
+        of({
+          status: true,
+          data: { data: rows, pager: { totalItemCount: rows.length, itemCountPerPage: 100 } },
+        }),
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(s2.accounts().length).toBe(1);

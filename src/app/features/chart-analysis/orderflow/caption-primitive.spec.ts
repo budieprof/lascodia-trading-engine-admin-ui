@@ -27,7 +27,11 @@ class FakeCtx {
   readonly strokes: { x: number; y: number; w: number; h: number; colour: string }[] = [];
   private readonly stack: { fillStyle: string; strokeStyle: string; textBaseline: string }[] = [];
   save(): void {
-    this.stack.push({ fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, textBaseline: this.textBaseline });
+    this.stack.push({
+      fillStyle: this.fillStyle,
+      strokeStyle: this.strokeStyle,
+      textBaseline: this.textBaseline,
+    });
   }
   restore(): void {
     const s = this.stack.pop();
@@ -49,7 +53,12 @@ class FakeCtx {
 
 function fakeCtx() {
   const fake = new FakeCtx();
-  return { ctx: fake as unknown as CanvasRenderingContext2D, texts: fake.texts, rects: fake.rects, strokes: fake.strokes };
+  return {
+    ctx: fake as unknown as CanvasRenderingContext2D,
+    texts: fake.texts,
+    rects: fake.rects,
+    strokes: fake.strokes,
+  };
 }
 
 /** Draws a primitive into a fake target of the given size. */
@@ -57,8 +66,12 @@ function drawPrimitive(p: CaptionPrimitive, width = 1200, height = 400) {
   const f = fakeCtx();
   const view = p.paneViews()[0];
   const target = {
-    useMediaCoordinateSpace: (fn: (s: { context: CanvasRenderingContext2D; mediaSize: { width: number; height: number } }) => void) =>
-      fn({ context: f.ctx, mediaSize: { width, height } }),
+    useMediaCoordinateSpace: (
+      fn: (s: {
+        context: CanvasRenderingContext2D;
+        mediaSize: { width: number; height: number };
+      }) => void,
+    ) => fn({ context: f.ctx, mediaSize: { width, height } }),
   };
   (view.renderer().draw as (t: unknown) => void)(target);
   return f;
@@ -95,7 +108,12 @@ describe('canvas-text: plain captions unchanged (C27)', () => {
 describe('canvas-text: state badges', () => {
   it('a state row starts with its badge word in an outlined box, the text after it', () => {
     const f = fakeCtx();
-    drawCaptionRows(f.ctx, [{ text: 'Trades: not entitled', badge: 'NOT ENTITLED', tone: 'stop' }], 100, true);
+    drawCaptionRows(
+      f.ctx,
+      [{ text: 'Trades: not entitled', badge: 'NOT ENTITLED', tone: 'stop' }],
+      100,
+      true,
+    );
     const w = badgeWidth(f.ctx, 'NOT ENTITLED');
     expect(w).toBe(12 * 6 + 8);
     expect(f.texts.map((t) => t.text)).toEqual(['NOT ENTITLED', 'Trades: not entitled']);
@@ -108,11 +126,19 @@ describe('canvas-text: state badges', () => {
 
   it('colour is never the only signal: every tone has a word, and quiet text keeps the plain colour', () => {
     const f = fakeCtx();
-    drawCaptionRows(f.ctx, [{ text: 'Depth: loading…', badge: 'LOADING', tone: 'quiet' }], 100, false);
+    drawCaptionRows(
+      f.ctx,
+      [{ text: 'Depth: loading…', badge: 'LOADING', tone: 'quiet' }],
+      100,
+      false,
+    );
     expect(f.texts[0].text).toBe('LOADING');
     expect(f.texts[1].fill).toBe('#50535e');
     expect(badgeWidth(f.ctx, null)).toBe(0);
-    expect(new Set([badgeColour('stop', false), badgeColour('warn', false), badgeColour(null, false)]).size).toBe(3);
+    expect(
+      new Set([badgeColour('stop', false), badgeColour('warn', false), badgeColour(null, false)])
+        .size,
+    ).toBe(3);
   });
 });
 
@@ -137,7 +163,11 @@ describe('CaptionPrimitive (C27)', () => {
 
   it('order-flow pane: the title has no badge, a note that is a state does', () => {
     const p = new CaptionPrimitive('pane', () => true);
-    p.setLines(['Tick delta (CVD) — estimated (tick rule)', 'unavailable — HTTP 502', 'from the first bar of the window']);
+    p.setLines([
+      'Tick delta (CVD) — estimated (tick rule)',
+      'unavailable — HTTP 502',
+      'from the first bar of the window',
+    ]);
     const f = drawPrimitive(p);
     expect(f.texts.map((t) => t.text)).toEqual([
       'Tick delta (CVD) — estimated (tick rule)',
@@ -175,7 +205,8 @@ describe('CaptionPrimitive (C27)', () => {
 
 describe('canvas-text: captions wrap to the pane instead of being cut off', () => {
   const measure = (t: string) => t.length * 6;
-  const LONG = 'CME basis not estimated yet for this window: futures prices sit at their premium to spot';
+  const LONG =
+    'CME basis not estimated yet for this window: futures prices sit at their premium to spot';
 
   it('wrapCaptionText keeps every word, in order, each line within the width', () => {
     const lines = wrapCaptionText(measure, LONG, 120);
@@ -245,7 +276,12 @@ describe('canvas-text: captions wrap to the pane instead of being cut off', () =
     expect(f.texts[0].text).toBe('first row fits');
     expect(ys).toEqual([...ys].sort((a, b) => a - b));
     expect(ys.at(-1)).toBe(192);
-    expect(f.texts.slice(1).map((t) => t.text).join(' ')).toBe(LONG);
+    expect(
+      f.texts
+        .slice(1)
+        .map((t) => t.text)
+        .join(' '),
+    ).toBe(LONG);
   });
 
   it('a row that fits is drawn exactly as without a width', () => {
@@ -278,7 +314,11 @@ describe('canvas-text: captions wrap to the pane instead of being cut off', () =
     const f = drawPrimitive(p, 320);
     expect(f.texts[0].text).toBe('NOT BASIS-ADJUSTED');
     expect(f.texts.length).toBeGreaterThan(2);
-    expect(f.texts.slice(1).map((t) => t.text).join(' ')).toBe(LONG);
+    expect(
+      f.texts
+        .slice(1)
+        .map((t) => t.text)
+        .join(' '),
+    ).toBe(LONG);
   });
 });
-

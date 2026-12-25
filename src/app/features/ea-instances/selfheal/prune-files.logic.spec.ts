@@ -21,9 +21,21 @@ const dryRun = {
   freedBytes: 0,
   failures: [],
   files: [
-    { path: 'C:\\MT5\\logs\\20261001.log', bytes: 500_000, reason: 'terminal journal older than 14 days' },
-    { path: 'C:\\MT5\\MQL5\\Files\\Lascodia\\ledger\\LASC-OLD-1_events.jsonl', bytes: 2_000_000, reason: 'instance LASC-OLD-1 silent for 30+ days' },
-    { path: 'C:\\MT5\\logs\\20261002.log', bytes: 1_000_000, reason: 'terminal journal older than 14 days' },
+    {
+      path: 'C:\\MT5\\logs\\20261001.log',
+      bytes: 500_000,
+      reason: 'terminal journal older than 14 days',
+    },
+    {
+      path: 'C:\\MT5\\MQL5\\Files\\Lascodia\\ledger\\LASC-OLD-1_events.jsonl',
+      bytes: 2_000_000,
+      reason: 'instance LASC-OLD-1 silent for 30+ days',
+    },
+    {
+      path: 'C:\\MT5\\logs\\20261002.log',
+      bytes: 1_000_000,
+      reason: 'terminal journal older than 14 days',
+    },
   ],
   truncated: false,
 };
@@ -43,7 +55,13 @@ describe('clean up old files (PruneFiles)', () => {
     expect(parsePruneResult({ path: 'x', text: 'log' })).toBeNull();
     // Missing optional fields default instead of crashing the dialog.
     const thin = parsePruneResult({ fileCount: 0 })!;
-    expect(thin).toMatchObject({ dryRun: true, fileCount: 0, files: [], failures: [], truncated: false });
+    expect(thin).toMatchObject({
+      dryRun: true,
+      fileCount: 0,
+      files: [],
+      failures: [],
+      truncated: false,
+    });
     expect(parsePruneResult({ fileCount: 1, dryRun: false })!.dryRun).toBe(false);
   });
 
@@ -57,7 +75,10 @@ describe('clean up old files (PruneFiles)', () => {
   });
 
   it('shows a long Windows path as name + its folder', () => {
-    expect(pruneFileLabel('C:\\MT5\\MQL5\\Files\\Lascodia\\ledger\\a.jsonl')).toEqual({ name: 'a.jsonl', folder: 'Lascodia/ledger' });
+    expect(pruneFileLabel('C:\\MT5\\MQL5\\Files\\Lascodia\\ledger\\a.jsonl')).toEqual({
+      name: 'a.jsonl',
+      folder: 'Lascodia/ledger',
+    });
     expect(pruneFileLabel('/x/y.log')).toEqual({ name: 'y.log', folder: 'x' });
   });
 
@@ -67,15 +88,34 @@ describe('clean up old files (PruneFiles)', () => {
     expect(pruneConfirmLabel(r)).toBe('Delete 3 files (3.3 MB)');
     expect(pruneDryRunText({ ...r, fileCount: 0, files: [] })).toMatch(/^Nothing to clean up/);
     expect(pruneConfirmLabel(null)).toBe('Delete files');
-    expect(pruneDryRunText({ ...r, fileCount: 900, truncated: true })).toContain('Only the first 3 are listed');
+    expect(pruneDryRunText({ ...r, fileCount: 900, truncated: true })).toContain(
+      'Only the first 3 are listed',
+    );
 
-    const done = parsePruneResult({ ...dryRun, dryRun: false, deletedCount: 1, freedBytes: 1_000_000, failures: ['a.log: PermissionError'] })!;
-    expect(pruneOutcomeText(done)).toBe('Deleted 1 file, freed 977 KB. 1 file could not be deleted (in use or no permission).');
-    expect(pruneOutcomeText({ ...done, deletedCount: 0, failures: [] })).toBe('No file was deleted.');
+    const done = parsePruneResult({
+      ...dryRun,
+      dryRun: false,
+      deletedCount: 1,
+      freedBytes: 1_000_000,
+      failures: ['a.log: PermissionError'],
+    })!;
+    expect(pruneOutcomeText(done)).toBe(
+      'Deleted 1 file, freed 977 KB. 1 file could not be deleted (in use or no permission).',
+    );
+    expect(pruneOutcomeText({ ...done, deletedCount: 0, failures: [] })).toBe(
+      'No file was deleted.',
+    );
   });
 
   it('promises only what the supervisor keeps', () => {
-    for (const kept of ['credentials', 'templates', 'outbox', 'retry queue', 'dead letters', 'newest file']) {
+    for (const kept of [
+      'credentials',
+      'templates',
+      'outbox',
+      'retry queue',
+      'dead letters',
+      'newest file',
+    ]) {
       expect(PRUNE_COPY.safe).toContain(kept);
     }
     expect(PRUNE_COPY.intro).toContain('Nothing is deleted until you confirm');

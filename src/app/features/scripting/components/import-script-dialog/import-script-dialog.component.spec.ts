@@ -152,7 +152,9 @@ describe('Import dialog keyboard (UI5 / A09 K2–K5, K7)', () => {
     const el = fixture.nativeElement as HTMLElement;
     const symbol = el.querySelector('input[list="import-pine-symbols"]') as HTMLInputElement;
     expect(symbol.getAttribute('aria-required')).toBe('true');
-    const importBtn = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Import')!;
+    const importBtn = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Import',
+    )!;
     const describedBy = importBtn.getAttribute('aria-describedby');
     expect(describedBy).toBe('import-pine-blocked');
     expect(el.querySelector('#import-pine-blocked')?.textContent?.trim()).toBeTruthy();

@@ -60,7 +60,13 @@ function route(p: Partial<VenueRoute> = {}): VenueRoute {
   };
 }
 
-const base: RouteInput = { exchangeTraded: true, hasAccount: true, permitted: true, answer: null, error: null };
+const base: RouteInput = {
+  exchangeTraded: true,
+  hasAccount: true,
+  permitted: true,
+  answer: null,
+  error: null,
+};
 
 describe('venue route (FR01)', () => {
   it('resolving: asked, not yet answered — no venue is named', () => {
@@ -73,10 +79,12 @@ describe('venue route (FR01)', () => {
   it('MT5: an FX / CFD symbol keeps "MT5 broker" and is never asked', () => {
     const s = routeStateOf({ ...base, exchangeTraded: false });
     expect(routeBadgeText(s)).toBe('MT5 broker');
-    expect(routeStateOf({ ...base, answer: route({ kind: 'mt5', routable: true }) }).kind).toBe('mt5');
+    expect(routeStateOf({ ...base, answer: route({ kind: 'mt5', routable: true }) }).kind).toBe(
+      'mt5',
+    );
   });
 
-  it('routed venue: the engine\'s venue and venue symbol, never the catalogue exchange', () => {
+  it("routed venue: the engine's venue and venue symbol, never the catalogue exchange", () => {
     const s = routeStateOf({ ...base, answer: route() });
     expect(s.kind).toBe('venue');
     expect(routeBadgeText(s)).toBe('Routes to Coinbase · BTC-USD');
@@ -88,7 +96,7 @@ describe('venue route (FR01)', () => {
     );
   });
 
-  it('no route: says so with the engine\'s reason, and blocks the send', () => {
+  it("no route: says so with the engine's reason, and blocks the send", () => {
     const reason = 'Execution account 7 is Disabled: activate and verify it first.';
     const s = routeStateOf({ ...base, answer: route({ kind: 'none', routable: false, reason }) });
     expect(s.kind).toBe('none');
@@ -100,35 +108,56 @@ describe('venue route (FR01)', () => {
   it('a named account that would route while venue routing is switched off is still "no route"', () => {
     const s = routeStateOf({
       ...base,
-      answer: route({ routable: false, reason: 'Venue routing is switched off (Execution:Router:Enabled = false).' }),
+      answer: route({
+        routable: false,
+        reason: 'Venue routing is switched off (Execution:Router:Enabled = false).',
+      }),
     });
     expect(s.kind).toBe('none');
     expect(routeLine(s)).toContain('switched off');
   });
 
   it('no account / no permission / no answer: plain words, never a guessed venue', () => {
-    expect(routeLine(routeStateOf({ ...base, hasAccount: false }))).toMatch(/^No route for this account \(choose an account/);
-    expect(routeLine(routeStateOf({ ...base, permitted: false }))).toMatch(/^Route unknown \(.*accounts\.read/);
+    expect(routeLine(routeStateOf({ ...base, hasAccount: false }))).toMatch(
+      /^No route for this account \(choose an account/,
+    );
+    expect(routeLine(routeStateOf({ ...base, permitted: false }))).toMatch(
+      /^Route unknown \(.*accounts\.read/,
+    );
     expect(routeLine(routeStateOf({ ...base, error: 'HTTP 500' }))).toBe(
       'Route unknown (the engine did not answer: HTTP 500)',
     );
   });
 
-  it('FR02-FR04: the ticket checks the ROUTED venue\'s minimum, TIF set and minimum quantity', () => {
-    const t = withRouteTerms(BTC, routeStateOf({ ...base, answer: route({ venueMinQuantity: 0.0001 }) }));
-    expect(t.minNotional).toBe(1);                  // Coinbase's, not the catalogue row's Binance 5
-    expect(t.timeInForce).toEqual(['Gtc', 'Ioc']);  // the routed adapter's set
-    expect(t.minQuantity).toBe(0.0001);             // the larger minimum (refuse more)
-    const noMin = withRouteTerms(BTC, routeStateOf({ ...base, answer: route({ minNotional: null, timeInForce: [] }) }));
-    expect(noMin.minNotional).toBeNull();           // the venue publishes none → no check
+  it("FR02-FR04: the ticket checks the ROUTED venue's minimum, TIF set and minimum quantity", () => {
+    const t = withRouteTerms(
+      BTC,
+      routeStateOf({ ...base, answer: route({ venueMinQuantity: 0.0001 }) }),
+    );
+    expect(t.minNotional).toBe(1); // Coinbase's, not the catalogue row's Binance 5
+    expect(t.timeInForce).toEqual(['Gtc', 'Ioc']); // the routed adapter's set
+    expect(t.minQuantity).toBe(0.0001); // the larger minimum (refuse more)
+    const noMin = withRouteTerms(
+      BTC,
+      routeStateOf({ ...base, answer: route({ minNotional: null, timeInForce: [] }) }),
+    );
+    expect(noMin.minNotional).toBeNull(); // the venue publishes none → no check
     expect(noMin.timeInForce).toEqual(['Gtc', 'Ioc', 'Fok']);
     // No route: the catalogue row stays as it is.
     expect(withRouteTerms(BTC, routeStateOf({ ...base, hasAccount: false }))).toBe(BTC);
   });
 
   it('FR03: a broker that cannot send fractions wins over an unknown listing', () => {
-    const aapl = { ...BTC, symbol: 'AAPL', assetClass: 'Equity', fractionable: null } as InstrumentDto;
-    expect(withRouteTerms(aapl, routeStateOf({ ...base, answer: route({ fractionable: false }) })).fractionable).toBe(false);
+    const aapl = {
+      ...BTC,
+      symbol: 'AAPL',
+      assetClass: 'Equity',
+      fractionable: null,
+    } as InstrumentDto;
+    expect(
+      withRouteTerms(aapl, routeStateOf({ ...base, answer: route({ fractionable: false }) }))
+        .fractionable,
+    ).toBe(false);
   });
 
   it('the question key changes with the symbol and either account', () => {

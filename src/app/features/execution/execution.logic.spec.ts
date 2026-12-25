@@ -19,8 +19,19 @@ import {
 } from './execution.logic';
 import type { BlockOrder, ExecutionKey } from './execution.types';
 
-const key = (k: string, dataType: ExecutionKey['dataType'], value: string | null, def: string): ExecutionKey => ({
-  key: k, dataType, value, default: def, description: '', lastChangedAtUtc: null, lastChangedBy: null,
+const key = (
+  k: string,
+  dataType: ExecutionKey['dataType'],
+  value: string | null,
+  def: string,
+): ExecutionKey => ({
+  key: k,
+  dataType,
+  value,
+  default: def,
+  description: '',
+  lastChangedAtUtc: null,
+  lastChangedBy: null,
 });
 
 describe('execution logic (gaps program, execution)', () => {
@@ -53,8 +64,28 @@ describe('execution logic (gaps program, execution)', () => {
   });
 
   it('reads the router decision and relative times', () => {
-    expect(routerSuggested({ id: 1, kind: 'RouterSuggestion', message: '', orderId: null, tradeSignalId: 5, data: { suggested: 'TWAP' }, occurredAtUtc: '' })).toBe('TWAP');
-    expect(routerSuggested({ id: 1, kind: 'RouterSuggestion', message: '', orderId: null, tradeSignalId: 5, data: null, occurredAtUtc: '' })).toBeNull();
+    expect(
+      routerSuggested({
+        id: 1,
+        kind: 'RouterSuggestion',
+        message: '',
+        orderId: null,
+        tradeSignalId: 5,
+        data: { suggested: 'TWAP' },
+        occurredAtUtc: '',
+      }),
+    ).toBe('TWAP');
+    expect(
+      routerSuggested({
+        id: 1,
+        kind: 'RouterSuggestion',
+        message: '',
+        orderId: null,
+        tradeSignalId: 5,
+        data: null,
+        occurredAtUtc: '',
+      }),
+    ).toBeNull();
     const now = new Date('2026-11-02T10:00:00Z');
     expect(relative('2026-11-02T09:57:00Z', now)).toBe('3 min ago');
     expect(relative('2026-11-02T10:00:30Z', now)).toBe('in 30 s');
@@ -71,7 +102,9 @@ describe('execution logic (gaps program, execution)', () => {
   });
 
   it('sums the fairness of a block (zero-sum when allocated)', () => {
-    const b = { allocations: [{ fairnessAmount: -30 }, { fairnessAmount: 30 }, { fairnessAmount: null }] } as unknown as BlockOrder;
+    const b = {
+      allocations: [{ fairnessAmount: -30 }, { fairnessAmount: 30 }, { fairnessAmount: null }],
+    } as unknown as BlockOrder;
     expect(fairnessSum(b)).toBe(0);
   });
 
@@ -79,10 +112,16 @@ describe('execution logic (gaps program, execution)', () => {
     expect(ticketAlgoFields('Paper', 'TWAP', 15, 5, null)).toEqual({});
     expect(ticketAlgoFields('Live', 'Direct', 15, 5, null)).toEqual({});
     expect(ticketAlgoFields('Live', 'TWAP', 15, 5, null)).toEqual({
-      executionAlgorithm: 'TWAP', algoDurationSeconds: 900, algoSlices: 5, algoDisplayQuantity: null,
+      executionAlgorithm: 'TWAP',
+      algoDurationSeconds: 900,
+      algoSlices: 5,
+      algoDisplayQuantity: null,
     });
     expect(ticketAlgoFields('Live', 'Iceberg', 30, 5, 0.5)).toEqual({
-      executionAlgorithm: 'Iceberg', algoDurationSeconds: 1800, algoSlices: null, algoDisplayQuantity: 0.5,
+      executionAlgorithm: 'Iceberg',
+      algoDurationSeconds: 1800,
+      algoSlices: null,
+      algoDisplayQuantity: 0.5,
     });
   });
 });

@@ -576,7 +576,13 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
 
 describe('script lifetime across layouts', () => {
   const session = (id: string) => ({
-    id, warm: true, seq: 3, barIndex: 30, fromBar: 0, lastBarForming: true, delta: false,
+    id,
+    warm: true,
+    seq: 3,
+    barIndex: 30,
+    fromBar: 0,
+    lastBarForming: true,
+    delta: false,
   });
 
   it('releases every layout key, session, resync and busy retry over 60 switches', () => {
@@ -639,7 +645,12 @@ describe('script lifetime across layouts', () => {
     p.engine.resyncWarm('mine:1');
     p.formingByKey.set('mine:1', 1);
     p.formingByKey.set('mine:2', 2);
-    p.scriptRepaints.set(new Map([['mine:1', 'a'], ['mine:2', 'b']]));
+    p.scriptRepaints.set(
+      new Map([
+        ['mine:1', 'a'],
+        ['mine:2', 'b'],
+      ]),
+    );
     p.editorKey.set('mine:1');
     p.onEditorAdd({ source: '// changed', kind: 'indicator', name: 'changed' });
     expect(frame.observed).toBe(false);

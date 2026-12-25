@@ -23,7 +23,10 @@ export interface HubConnectPlan {
  * - Legacy: unchanged — the bearer token (or a legacy cookie session's short-lived ticket) per
  *   attempt through `accessTokenFactory`.
  */
-export async function hubConnectPlan(auth: AuthService, hubUrl: string): Promise<HubConnectPlan | null> {
+export async function hubConnectPlan(
+  auth: AuthService,
+  hubUrl: string,
+): Promise<HubConnectPlan | null> {
   if (auth.mode === 'bff') {
     const ticket = await auth.realtimeTicket();
     if (!ticket) return null;

@@ -421,7 +421,11 @@ describe('LiveRerunScheduler — a busy engine (contract C5)', () => {
   function make() {
     let t = 0;
     const runs: { key: string; ticket: number }[] = [];
-    const s = new LiveRerunScheduler((key, ticket) => runs.push({ key, ticket }), 2_000, () => t);
+    const s = new LiveRerunScheduler(
+      (key, ticket) => runs.push({ key, ticket }),
+      2_000,
+      () => t,
+    );
     const advance = (ms: number) => {
       t += ms;
       vi.advanceTimersByTime(ms);

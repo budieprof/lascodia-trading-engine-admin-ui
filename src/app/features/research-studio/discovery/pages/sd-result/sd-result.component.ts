@@ -268,9 +268,7 @@ import type {
         >
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Portfolio paths table">
             <table class="rk-table">
-              <caption class="sr-only">
-                Portfolio paths from one frozen start
-              </caption>
+              <caption class="sr-only"> Portfolio paths from one frozen start </caption>
               <thead>
                 <tr>
                   <th scope="col">Path</th>
@@ -449,9 +447,7 @@ import type {
         @if (r.failedChecks.length) {
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Failed checks table">
             <table class="rk-table">
-              <caption class="sr-only">
-                Failed checks
-              </caption>
+              <caption class="sr-only"> Failed checks </caption>
               <thead>
                 <tr>
                   <th scope="col">Check</th>
@@ -499,9 +495,7 @@ import type {
           @if (sl.entries.length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Shortlist table">
               <table class="rk-table">
-                <caption class="sr-only">
-                  Shortlist
-                </caption>
+                <caption class="sr-only"> Shortlist </caption>
                 <thead>
                   <tr>
                     <th scope="col">Attempt</th>

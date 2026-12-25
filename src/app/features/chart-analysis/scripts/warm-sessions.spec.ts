@@ -4,7 +4,13 @@ import type { ScriptSessionFrame } from '@core/api/scripting.types';
 import type { PineScriptOutputs } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ChartScriptResult } from './chart-script.model';
 import { markUnconfirmed } from './realtime-truth';
-import { WarmSessionBook, applyFrame, drawingsOf, formingIndexOf, mergeBars } from './warm-sessions';
+import {
+  WarmSessionBook,
+  applyFrame,
+  drawingsOf,
+  formingIndexOf,
+  mergeBars,
+} from './warm-sessions';
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 9, 9, 0);
@@ -15,7 +21,18 @@ function rawOutputs(first: number, values: number[], extra: Record<string, unkno
     schemaVersion: 1,
     bars: { firstIndex: first, times: values.map((_, i) => T0 + (first + i) * H), timeframe: '60' },
     plots: [
-      { id: 0, title: 'SMA', plotNumber: 0, style: 'line', lineStyle: 'solid', lineWidth: 1, offset: 0, display: ['all'], color: '#2962FFFF', values },
+      {
+        id: 0,
+        title: 'SMA',
+        plotNumber: 0,
+        style: 'line',
+        lineStyle: 'solid',
+        lineWidth: 1,
+        offset: 0,
+        display: ['all'],
+        color: '#2962FFFF',
+        values,
+      },
     ],
     ...extra,
   };
@@ -91,11 +108,24 @@ function result(values: number[]): ChartScriptResult {
       runtimeError: null,
       elapsedMs: 5,
     },
-    session: { id: 's1', warm: true, delta: false, fromBar: 0, barIndex: values.length - 1, lastBarForming: true, seq: 0 },
+    session: {
+      id: 's1',
+      warm: true,
+      delta: false,
+      fromBar: 0,
+      barIndex: values.length - 1,
+      lastBarForming: true,
+      seq: 0,
+    },
   };
 }
 
-function frame(seq: number, fromBar: number, values: number[], over: Partial<ScriptSessionFrame> = {}): ScriptSessionFrame {
+function frame(
+  seq: number,
+  fromBar: number,
+  values: number[],
+  over: Partial<ScriptSessionFrame> = {},
+): ScriptSessionFrame {
   return {
     sessionId: 's1',
     seq,
@@ -117,20 +147,54 @@ describe('WarmSessionBook', () => {
     expect(book.decide(frame(1, 2, [3.5]))).toEqual({ kind: 'apply', key: 'mine:7' });
     book.applied('mine:7', frame(1, 2, [3.5]), 2000);
     expect(book.decide(frame(1, 2, [3.5]))).toEqual({ kind: 'ignore' });
-    expect(book.decide(frame(4, 2, [3.6]))).toEqual({ kind: 'resync', key: 'mine:7', sessionId: 's1', sinceSeq: 1 });
+    expect(book.decide(frame(4, 2, [3.6]))).toEqual({
+      kind: 'resync',
+      key: 'mine:7',
+      sessionId: 's1',
+      sinceSeq: 1,
+    });
     expect(book.decide({ ...frame(2, 0, []), sessionId: 'other' })).toEqual({ kind: 'ignore' });
-    expect(book.decide(frame(2, 0, [], { reset: true, note: 'idle' }))).toEqual({ kind: 'ended', key: 'mine:7', note: 'idle' });
+    expect(book.decide(frame(2, 0, [], { reset: true, note: 'idle' }))).toEqual({
+      kind: 'ended',
+      key: 'mine:7',
+      note: 'idle',
+    });
   });
 
   it('a run without a warm session detaches the script; a new session replaces the old one', () => {
     const book = new WarmSessionBook();
     book.attach('k', result([1]).session, 0);
-    const replaced = book.attach('k', { id: 's2', warm: true, delta: false, fromBar: 0, barIndex: 0, lastBarForming: false, seq: 3 }, 10);
+    const replaced = book.attach(
+      'k',
+      {
+        id: 's2',
+        warm: true,
+        delta: false,
+        fromBar: 0,
+        barIndex: 0,
+        lastBarForming: false,
+        seq: 3,
+      },
+      10,
+    );
     expect(replaced?.sessionId).toBe('s1');
     expect(book.keyOf('s1')).toBeNull();
     expect(book.get('k')?.seq).toBe(3);
 
-    const gone = book.attach('k', { id: null, warm: false, delta: false, fromBar: 0, barIndex: 0, lastBarForming: false, seq: 0, note: 'off' }, 20);
+    const gone = book.attach(
+      'k',
+      {
+        id: null,
+        warm: false,
+        delta: false,
+        fromBar: 0,
+        barIndex: 0,
+        lastBarForming: false,
+        seq: 0,
+        note: 'off',
+      },
+      20,
+    );
     expect(gone?.sessionId).toBe('s2');
     expect(book.get('k')).toBeNull();
   });
@@ -183,7 +247,13 @@ describe('applyFrame — SS-I5 patch frames', () => {
     textColor: '#FFFFFFFF',
     createdBar: bar,
   });
-  const alert = (bar: number) => ({ source: 'alertcondition', message: `a${bar}`, barIndex: bar, isRealtime: true, isConfirmed: false });
+  const alert = (bar: number) => ({
+    source: 'alertcondition',
+    message: `a${bar}`,
+    barIndex: bar,
+    isRealtime: true,
+    isConfirmed: false,
+  });
 
   /** A run of 3 bars holding labels 1-3 and two alerts, as the engine sent them. */
   function labelled() {
@@ -199,7 +269,10 @@ describe('applyFrame — SS-I5 patch frames', () => {
     const first = labelled();
     const patch = frame(2, 2, [3.2], {
       patch: true,
-      outputsDelta: rawOutputs(2, [3.2], { labels: [label(3, 'moved', 2), label(4, 'new', 2)], alerts: [alert(2)] }) as never,
+      outputsDelta: rawOutputs(2, [3.2], {
+        labels: [label(3, 'moved', 2), label(4, 'new', 2)],
+        alerts: [alert(2)],
+      }) as never,
       removed: { labels: [2] },
       alertsRetained: 3,
     });
@@ -222,10 +295,11 @@ describe('applyFrame — SS-I5 patch frames', () => {
       outputsDelta: rawOutputs(2, [3], { alerts: [alert(2)] }) as never,
       alertsRetained: 2,
     });
-    expect(applyFrame(first.result, patch, first.drawings)!.result.run!.outputs!.alerts.map((a) => a.message)).toEqual([
-      'a1',
-      'a2',
-    ]);
+    expect(
+      applyFrame(first.result, patch, first.drawings)!.result.run!.outputs!.alerts.map(
+        (a) => a.message,
+      ),
+    ).toEqual(['a1', 'a2']);
   });
 
   it('folds into the drawings as sent, not the faded copies on the chart', () => {
@@ -237,7 +311,11 @@ describe('applyFrame — SS-I5 patch frames', () => {
     };
     expect(shown.run.outputs.labels[2].color).not.toBe('#FF0000FF');
     // The bar closes; the label is unchanged, so the patch does not resend it.
-    const patch = frame(2, 2, [3, 4], { patch: true, outputsDelta: rawOutputs(2, [3, 4]) as never, lastBarForming: true });
+    const patch = frame(2, 2, [3, 4], {
+      patch: true,
+      outputsDelta: rawOutputs(2, [3, 4]) as never,
+      lastBarForming: true,
+    });
     const next = applyFrame(shown, patch, first.drawings)!;
     expect(next.result.run!.outputs!.labels[2].color).toBe('#FF0000FF');
   });
@@ -249,7 +327,9 @@ describe('applyFrame — SS-I5 patch frames', () => {
 
   it('a full frame replaces the drawings whole', () => {
     const first = labelled();
-    const full = frame(2, 2, [3], { outputsDelta: rawOutputs(2, [3], { labels: [label(9, 'only')] }) as never });
+    const full = frame(2, 2, [3], {
+      outputsDelta: rawOutputs(2, [3], { labels: [label(9, 'only')] }) as never,
+    });
     const next = applyFrame(first.result, full, first.drawings)!;
     expect(next.result.run!.outputs!.labels.map((l) => l.id)).toEqual([9]);
     expect(next.drawings).toEqual(drawingsOf(next.result.run!.outputs));
@@ -258,7 +338,9 @@ describe('applyFrame — SS-I5 patch frames', () => {
 
 describe('mergeBars / formingIndexOf', () => {
   it('a re-sent bar replaces the old copy', () => {
-    expect(mergeBars([bar(0, 1), bar(1, 2)], [bar(1, 2.5), bar(2, 3)]).map((b) => b.c)).toEqual([1, 2.5, 3]);
+    expect(mergeBars([bar(0, 1), bar(1, 2)], [bar(1, 2.5), bar(2, 3)]).map((b) => b.c)).toEqual([
+      1, 2.5, 3,
+    ]);
     expect(mergeBars([bar(0, 1)], []).map((b) => b.c)).toEqual([1]);
   });
 

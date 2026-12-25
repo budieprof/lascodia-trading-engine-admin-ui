@@ -63,7 +63,12 @@ describe('text-diff — diffLines', () => {
   it('finds the shortest edit script, not a positional one', () => {
     // Inserting a block shifts everything after it: only the block is added.
     const before = lines(50);
-    const after = [...splitLines(before).slice(0, 20), 'new 1', 'new 2', ...splitLines(before).slice(20)].join('\n');
+    const after = [
+      ...splitLines(before).slice(0, 20),
+      'new 1',
+      'new 2',
+      ...splitLines(before).slice(20),
+    ].join('\n');
     const d = diffLines(before, after);
     expect([d.added, d.removed]).toEqual([2, 0]);
     expect(apply(d)).toEqual(splitLines(after));
@@ -81,7 +86,7 @@ describe('text-diff — diffLines', () => {
 
   it('stays exact on random edits of a long script', () => {
     let seed = 7;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     const base = splitLines(lines(1500, 'x'));
     const edited: string[] = [];
     for (const l of base) {
@@ -97,7 +102,11 @@ describe('text-diff — diffLines', () => {
   });
 
   it('beyond the edit budget the differing middle is replaced wholesale — and says so', () => {
-    const d = diffLines('head\n' + lines(30, 'a') + '\ntail', 'head\n' + lines(30, 'b') + '\ntail', 10);
+    const d = diffLines(
+      'head\n' + lines(30, 'a') + '\ntail',
+      'head\n' + lines(30, 'b') + '\ntail',
+      10,
+    );
     expect(d.approximate).toBe(true);
     expect([d.removed, d.added]).toEqual([30, 30]);
     expect(d.edits[0]).toEqual({ kind: 'equal', a: 0, b: 0 });
@@ -178,10 +187,10 @@ describe('text-diff — inputs', () => {
   it('labels and values read plainly', () => {
     expect(inputLabel('Moving averages::Fast length')).toBe('Fast length');
     expect(inputLabel('len')).toBe('len');
-    expect([formatInputValue(undefined), formatInputValue(true), formatInputValue('close')]).toEqual([
-      '(default)',
-      'true',
-      'close',
-    ]);
+    expect([
+      formatInputValue(undefined),
+      formatInputValue(true),
+      formatInputValue('close'),
+    ]).toEqual(['(default)', 'true', 'close']);
   });
 });

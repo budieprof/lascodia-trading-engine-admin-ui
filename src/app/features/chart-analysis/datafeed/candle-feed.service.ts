@@ -5,7 +5,12 @@ import { ScriptingService } from '@core/services/scripting.service';
 import type { CandleDto } from '@core/api/api.types';
 import type { ChartBarDto, ChartBarsResult } from '@core/api/scripting.types';
 import { aggregateCandles, EPOCH_GRID, type BarGrid } from './aggregate';
-import { parseSynthetic, syntheticBars, type SyntheticBuild, type SyntheticSpec } from '../compare/synthetic';
+import {
+  parseSynthetic,
+  syntheticBars,
+  type SyntheticBuild,
+  type SyntheticSpec,
+} from '../compare/synthetic';
 import {
   isSessionResolution,
   resolutionSource,
@@ -376,7 +381,8 @@ export class CandleFeedService {
   ): Promise<BarsResult> {
     // US04: a spread / ratio symbol is built from its legs' bars (compare/synthetic.ts).
     const synthetic = parseSynthetic(symbol);
-    if (synthetic) return this.getSyntheticBars(symbol, synthetic, resolution, fromMs, toMs, countBack);
+    if (synthetic)
+      return this.getSyntheticBars(symbol, synthetic, resolution, fromMs, toMs, countBack);
     if (isSessionResolution(resolution)) {
       return this.getSessionBars(symbol, resolution, fromMs, toMs, countBack);
     }

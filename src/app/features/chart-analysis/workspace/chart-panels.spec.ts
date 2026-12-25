@@ -12,7 +12,13 @@ import {
 } from './chart-panels';
 
 const result = (tag: string) => ({ title: tag }) as unknown as ChartScriptResult;
-const item = { key: 'mine:7', source: 'mine', name: 'Trend', description: '', kind: 'indicator' } as const;
+const item = {
+  key: 'mine:7',
+  source: 'mine',
+  name: 'Trend',
+  description: '',
+  kind: 'indicator',
+} as const;
 const script = (over: Partial<PanelScript> = {}): PanelScript => ({
   item: { ...item },
   values: { len: 5 },
@@ -21,13 +27,21 @@ const script = (over: Partial<PanelScript> = {}): PanelScript => ({
   ranTo: null,
   ...over,
 });
-const mainRun = { item: { key: 'mine:7' }, values: { len: 5 }, symbol: 'EURUSD', resolution: '60', result: result('main') };
+const mainRun = {
+  item: { key: 'mine:7' },
+  values: { len: 5 },
+  symbol: 'EURUSD',
+  resolution: '60',
+  result: result('main'),
+};
 
 describe('multi-chart: the other charts’ studies and scripts (CC-I5)', () => {
   it('adds a study at its defaults and removes it', () => {
     const rsi = indicatorById('rsi')!;
     const studies = withStudy([], rsi, 'u1');
-    expect(studies).toEqual([{ uid: 'u1', defId: 'rsi', params: expect.objectContaining({}), visible: true }]);
+    expect(studies).toEqual([
+      { uid: 'u1', defId: 'rsi', params: expect.objectContaining({}), visible: true },
+    ]);
     expect(withoutStudy(studies, 'u1')).toEqual([]);
   });
 
@@ -42,8 +56,12 @@ describe('multi-chart: the other charts’ studies and scripts (CC-I5)', () => {
     expect(sharedRun([mainRun], script({ values: { len: 6 } }), 'EURUSD', '60')).toBeNull();
     expect(sharedRun([mainRun], script(), 'EURUSD', '240')).toBeNull();
     expect(sharedRun([{ ...mainRun, until: 5 }], script(), 'EURUSD', '60')).toBeNull();
-    expect(panelLayers([script({ result: result('own') })], [mainRun], 'EURUSD', '60')[0].result).toBe(mainRun.result);
-    expect(panelLayers([script({ result: result('own') })], [mainRun], 'GBPUSD', '60')[0].result).toEqual(result('own'));
+    expect(
+      panelLayers([script({ result: result('own') })], [mainRun], 'EURUSD', '60')[0].result,
+    ).toBe(mainRun.result);
+    expect(
+      panelLayers([script({ result: result('own') })], [mainRun], 'GBPUSD', '60')[0].result,
+    ).toEqual(result('own'));
     expect(panelLayers([script()], [], 'GBPUSD', '60')).toEqual([]);
   });
 

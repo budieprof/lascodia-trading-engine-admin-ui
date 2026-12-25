@@ -151,14 +151,18 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
                   {{ blocking().length }} blocking
                   {{ blocking().length === 1 ? 'entry' : 'entries' }} in
                   <code>{{ c.register ?? 'the objection register' }}</code>
-                  ({{ c.portfolio ?? 'unknown' }} portfolio, {{ c.unresolved ?? 'unknown' }} unresolved)
-                  hold it at {{ p.effectiveDisposition }}.
+                  ({{ c.portfolio ?? 'unknown' }} portfolio,
+                  {{ c.unresolved ?? 'unknown' }} unresolved) hold it at
+                  {{ p.effectiveDisposition }}.
                 </p>
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Blocking objections table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Blocking objections table"
+                >
                   <table class="rk-table">
-                    <caption class="sr-only">
-                      Blocking objection-register entries
-                    </caption>
+                    <caption class="sr-only"> Blocking objection-register entries </caption>
                     <thead>
                       <tr>
                         <th scope="col">Kind</th>
@@ -216,7 +220,9 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
             <ul class="rel">
               <li>
                 <span class="kind">Comparison</span>
-                <a [routerLink]="piRoute.comparison(p.comparisonId)" [queryParams]="{ view: 'alternatives' }"
+                <a
+                  [routerLink]="piRoute.comparison(p.comparisonId)"
+                  [queryParams]="{ view: 'alternatives' }"
                   >#{{ p.comparisonId }} · alternative #{{ p.alternativeId }}</a
                 >
               </li>
@@ -225,15 +231,21 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
                 @if (link(p.commissionId, p.commissionLink) === 'linked') {
                   <a [routerLink]="piRoute.commission(p.commissionId)">#{{ p.commissionId }}</a>
                 } @else {
-                  <span class="muted">{{ absentText(p.commissionId, p.commissionLink, hidden) }}</span>
+                  <span class="muted">{{
+                    absentText(p.commissionId, p.commissionLink, hidden)
+                  }}</span>
                 }
               </li>
               <li>
                 <span class="kind">Investigation</span>
                 @if (link(p.investigationId, p.investigationLink) === 'linked') {
-                  <a [routerLink]="riRoute.investigation(p.investigationId)">#{{ p.investigationId }}</a>
+                  <a [routerLink]="riRoute.investigation(p.investigationId)"
+                    >#{{ p.investigationId }}</a
+                  >
                 } @else {
-                  <span class="muted">{{ absentText(p.investigationId, p.investigationLink, 'none') }}</span>
+                  <span class="muted">{{
+                    absentText(p.investigationId, p.investigationLink, 'none')
+                  }}</span>
                 }
               </li>
               <li>
@@ -287,10 +299,22 @@ export class PiProposalPageComponent implements OnInit {
     if (!p) return [];
     const t: RkCrumb[] = [];
     if (p.tradingAccountId)
-      t.push({ kind: 'Account', label: `#${p.tradingAccountId}`, route: piAccountRoute(p.tradingAccountId)! });
-    t.push({ kind: 'Comparison', label: `#${p.comparisonId}`, route: piRoute.comparison(p.comparisonId)! });
+      t.push({
+        kind: 'Account',
+        label: `#${p.tradingAccountId}`,
+        route: piAccountRoute(p.tradingAccountId)!,
+      });
+    t.push({
+      kind: 'Comparison',
+      label: `#${p.comparisonId}`,
+      route: piRoute.comparison(p.comparisonId)!,
+    });
     if (p.commissionId && linkStateOf(p.commissionId, p.commissionLink) === 'linked')
-      t.push({ kind: 'Commission', label: `#${p.commissionId}`, route: piRoute.commission(p.commissionId)! });
+      t.push({
+        kind: 'Commission',
+        label: `#${p.commissionId}`,
+        route: piRoute.commission(p.commissionId)!,
+      });
     t.push({ kind: 'Proposal', label: `#${p.id}` });
     return t;
   });
@@ -300,7 +324,11 @@ export class PiProposalPageComponent implements OnInit {
     const p = this.p();
     if (!p) return [];
     return [
-      { label: 'Computed verdict', value: p.computedVerdict, state: verdictState(p.computedVerdict) },
+      {
+        label: 'Computed verdict',
+        value: p.computedVerdict,
+        state: verdictState(p.computedVerdict),
+      },
       { label: 'Computed disposition', value: p.computedDisposition },
       {
         label: 'Effective disposition',

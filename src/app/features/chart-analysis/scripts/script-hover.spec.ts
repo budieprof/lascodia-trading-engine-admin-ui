@@ -17,8 +17,9 @@ const renderer = (key: string, pane: number, hits: HitRegion[]) => ({
   hitAt: (p: number, x: number, y: number) =>
     p !== pane
       ? null
-      : ([...hits].reverse().find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) ??
-        null),
+      : ([...hits]
+          .reverse()
+          .find((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) ?? null),
 });
 
 describe('topHit (PC-10)', () => {

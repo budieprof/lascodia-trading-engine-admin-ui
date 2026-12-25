@@ -36,8 +36,11 @@ describe('failureOfResult', () => {
     });
     expect(lineLabel(f)).toBe('Line 3');
     expect(
-      failureOfResult(result({ error: 'Stopped (line 12)', errorAt: { line: 12, column: 1 } }), 'stale', 2)
-        .message,
+      failureOfResult(
+        result({ error: 'Stopped (line 12)', errorAt: { line: 12, column: 1 } }),
+        'stale',
+        2,
+      ).message,
     ).toBe('Stopped');
   });
 
@@ -61,11 +64,13 @@ describe('failureOfResult', () => {
 
 describe('failureOfError / failureTitle', () => {
   it('a refusal or a network failure has no place in the source', () => {
-    expect(failureOfError(new Error('The engine could not be reached.'), 'stale', 5)).toMatchObject({
-      kind: 'stale',
-      message: 'The engine could not be reached.',
-      where: null,
-    });
+    expect(failureOfError(new Error('The engine could not be reached.'), 'stale', 5)).toMatchObject(
+      {
+        kind: 'stale',
+        message: 'The engine could not be reached.',
+        where: null,
+      },
+    );
   });
 
   it('a stale chip says the chart shows the last run that worked, and from when', () => {

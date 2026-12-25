@@ -708,9 +708,7 @@ export class StrategyAnalyticsPageComponent {
   readonly fetchBacktests = (params: PagerRequest) =>
     this.backtestsService
       .list({ ...params, filter: { strategyId: this.strategyId } as unknown as string })
-      .pipe(
-        map((res) => pagedOrThrow(res)),
-      );
+      .pipe(map((res) => pagedOrThrow(res)));
 
   // ── Optimizations tab ───────────────────────────────────────────────────
   readonly optimizationColumns: ColDef<OptimizationRunDto>[] = [
@@ -758,9 +756,7 @@ export class StrategyAnalyticsPageComponent {
         ...params,
         filter: { strategyId: this.strategyId } as unknown as string,
       })
-      .pipe(
-        map((res) => pagedOrThrow(res)),
-      );
+      .pipe(map((res) => pagedOrThrow(res)));
 
   constructor() {
     // Deep links (e.g. the activity context's "Pipeline rejections" tile) open a tab with ?tab=.
