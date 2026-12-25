@@ -2363,10 +2363,10 @@ export class ChartTradingComponent {
       error: () => {
         this.sending.set(false);
         if (live) {
-          // The request may or may not have reached the engine: never claim either, re-read what the broker holds,
+          // The request may or may not have reached the engine: never claim either, re-read the engine's record,
           // and require a new check before anything else is sent from this dialog.
           this.actionError.set(
-            'The engine did not answer: the change may or may not have been applied. The chart re-reads what the broker holds; check again before sending.',
+            "The engine did not answer: the change may or may not have been applied. The chart re-reads the engine's record; check the position, then check again before sending.",
           );
           this.editInvalidated.set('The outcome of the last send is unknown.');
           this.recordEdit(change.correlationId, 'unknown');
@@ -2444,7 +2444,9 @@ export class ChartTradingComponent {
       );
     else
       this.notify.error(
-        `The broker refused it${result ? `: ${result}` : ''}. The chart shows what the broker still holds.`,
+        this.liveEditing()
+          ? `The broker refused it${result ? `: ${result}` : ''}. The chart shows the engine's record, which may differ from the broker; check the position.`
+          : `The broker refused it${result ? `: ${result}` : ''}. The chart shows what the broker still holds.`,
       );
     this.changed.emit();
   }

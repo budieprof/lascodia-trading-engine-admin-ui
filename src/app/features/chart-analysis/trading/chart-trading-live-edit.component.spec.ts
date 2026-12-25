@@ -682,6 +682,25 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       pv.flush(ok(entryPreview({ isBuy: false })));
     });
 
+    it("M3: a broker refusal is worded as the engine's record, never as what the broker holds", () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      const mod = t.http.expectOne(`${BASE}/position/501/modify-sl-tp`);
+      const cid = (mod.request.body as { correlationId: string }).correlationId;
+      mod.flush(ok('Queued'));
+      vi.advanceTimersByTime(1600);
+      t.http
+        .expectOne(`${BASE}/position/command-status?correlationId=${cid}`)
+        .flush(ok({ acknowledged: true, succeeded: false, result: 'Invalid stops' }));
+      t.fixture.detectChanges();
+      const records = t.byId('live-edit-records')!.textContent!;
+      expect(records).toContain("the engine's record");
+      expect(records).not.toContain('what the broker holds');
+      expect(t.notify.error).toHaveBeenCalledWith(expect.stringContaining("the engine's record"));
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');

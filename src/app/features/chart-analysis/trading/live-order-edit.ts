@@ -402,11 +402,11 @@ export function editStateText(state: EditState): string {
     case 'unverified':
       return 'Accepted by the broker · it did not report the remaining volume; check the position';
     case 'partial':
-      return 'Partly done · the rest stays open; the chart shows what the broker holds';
+      return "Partly done · the rest stays open; the chart shows the engine's record, which may differ from the broker";
     case 'refused':
-      return 'Refused · the chart shows what the broker holds';
+      return "Refused · the chart shows the engine's record, which may differ from the broker; check the position";
     case 'unknown':
-      return 'Outcome unknown · the chart re-read what the broker holds; check before trying again';
+      return "Outcome unknown · the chart re-read the engine's record; check the position before trying again";
     case 'timedOut':
       return 'No answer from the EA in two minutes · still queued; check before changing it again';
   }
