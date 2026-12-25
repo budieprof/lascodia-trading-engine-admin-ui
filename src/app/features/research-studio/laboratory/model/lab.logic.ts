@@ -188,7 +188,8 @@ export function settingsDiff(s: LabSettings, d: SettingsDraft): string[] {
 
 export const CHANGE_WORD = 'CHANGE';
 export const CANCEL_WORD = 'CANCEL';
-export const LAB_REASON = { min: 5, max: 1000 } as const;
+/** The engine's limit (AlphaLab UpdateSettings / Cancel validators: at most 500), aligned 2026-12-25. */
+export const LAB_REASON = { min: 5, max: 500 } as const;
 
 export function labReasonProblem(reason: string | null | undefined): string | null {
   return reasonProblem(reason, LAB_REASON.min, LAB_REASON.max);

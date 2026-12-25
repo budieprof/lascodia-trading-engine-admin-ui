@@ -183,6 +183,36 @@ export function confirmationWordOf(toolArgsJson: string | null | undefined): Con
   return word ? { word, why: str(c?.['why']) } : null;
 }
 
+/**
+ * D13 (2026-12-25): a reviewed research card the engine only runs with the operator's own reason —
+ * `args.confirmation.reasonRequired` (+ `reasonMin`, default 5). Null when the card asks none. The engine refuses the
+ * confirm (-28) without it.
+ */
+export function confirmationReasonOf(toolArgsJson: string | null | undefined): { min: number } | null {
+  const c = obj(parse(toolArgsJson)?.['confirmation']);
+  if (c?.['reasonRequired'] !== true) return null;
+  const min = typeof c['reasonMin'] === 'number' && c['reasonMin'] > 0 ? c['reasonMin'] : 5;
+  return { min };
+}
+
+/** Approve is allowed unless the card wants the operator's reason and it is shorter than the minimum. */
+export function approveBlockedByReason(toolArgsJson: string | null | undefined, reason: string | null | undefined): boolean {
+  const cr = confirmationReasonOf(toolArgsJson);
+  return cr !== null && (reason ?? '').trim().length < cr.min;
+}
+
+/** A card's status as the operator reads it: an access decision is not a failure (engine `AccessOutcome`). */
+export function actionStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case 'SentForApproval':
+      return 'Sent for approval';
+    case 'NeedsStepUp':
+      return 'Needs step-up — finish on the page';
+    default:
+      return status ?? '';
+  }
+}
+
 /** Approve is allowed unless the card needs a typed word and what was typed is not exactly it. */
 export function approveBlockedByWord(toolArgsJson: string | null | undefined, typed: string | null | undefined): boolean {
   const cw = confirmationWordOf(toolArgsJson);
@@ -298,7 +328,8 @@ export function batchableCards(
         t.toolName !== 'ui_action' &&
         // A card that needs its own typed word (PAUSE, REVOKE …) is approved on its own card: a batch carries no word,
         // so the engine would refuse it there (-28).
-        confirmationWordOf(t.toolArgsJson) === null,
+        confirmationWordOf(t.toolArgsJson) === null &&
+        confirmationReasonOf(t.toolArgsJson) === null,
     )
     .sort((a, b) => a.id - b.id)
     .slice(0, BATCH_MAX);
@@ -395,6 +426,22 @@ export function batchResultRows(
               ? 'Refused: tick the outside-text check first.'
               : 'Refused by the engine; the card is still waiting.'),
           tone: 'bad',
+        };
+      case 'SentForApproval':
+        return {
+          turnId: c.id,
+          title,
+          status: 'Sent for approval',
+          text: msg || 'Sent for approval: a second person must approve it before it happens.',
+          tone: 'warn',
+        };
+      case 'NeedsStepUp':
+        return {
+          turnId: c.id,
+          title,
+          status: 'Needs step-up',
+          text: msg || 'Needs step-up — finish on the page after signing in again with your second factor.',
+          tone: 'warn',
         };
       case 'Skipped':
         return {

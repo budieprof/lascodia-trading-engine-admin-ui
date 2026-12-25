@@ -75,7 +75,10 @@ import {
   ACK_LABEL,
   ACK_REQUIRED_CODE,
   approveBlockedByAck,
+  actionStatusLabel,
+  approveBlockedByReason,
   approveBlockedByWord,
+  confirmationReasonOf,
   confirmationWordOf,
   errorEnvelope,
   WORD_REQUIRED_CODE,
@@ -821,7 +824,7 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                       <span class="action-badge">{{
                         m.toolName === 'ui_action' ? '🖥 Page command' : '⚡ Proposed action'
                       }}</span>
-                      <span class="action-status">{{ m.actionStatus }}</span>
+                      <span class="action-status">{{ actionStatusLabel(m.actionStatus) }}</span>
                     </div>
                     <!-- The engine's dry run of this write (display only — approve / dismiss
                          below are unchanged). Absent on page commands and literal http calls. -->
@@ -849,6 +852,18 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                           (typedChange)="setTyped(m.id, $event)"
                         />
                       </div>
+                    }
+                    <!-- D13: a reviewed research card runs only with the operator's own reason (-28 without it). -->
+                    @if (isPendingStatus(m.actionStatus) && confirmationReasonOf(m.toolArgsJson); as cr) {
+                      <label class="card-reason" data-testid="card-reason">
+                        <span>Your reason (at least {{ cr.min }} characters, recorded with the change)</span>
+                        <textarea
+                          rows="2"
+                          maxlength="1000"
+                          [value]="reasonFor(m.id)"
+                          (input)="setReason(m.id, $any($event.target).value)"
+                        ></textarea>
+                      </label>
                     }
                     <!--
                       A page command is not an engine call, so the http_action rendering below
@@ -915,8 +930,8 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                         <button
                           type="button"
                           class="confirm"
-                          [disabled]="resolvingId() !== null || ackBlocked(m) || wordBlocked(m)"
-                          [title]="ackBlocked(m) ? ackHint : wordBlocked(m) ? wordHint(m) : ''"
+                          [disabled]="resolvingId() !== null || ackBlocked(m) || wordBlocked(m) || reasonBlocked(m)"
+                          [title]="ackBlocked(m) ? ackHint : wordBlocked(m) ? wordHint(m) : reasonBlocked(m) ? 'Give your reason first' : ''"
                           (click)="resolve(m, true)"
                         >
                           {{ resolvingId() === m.id ? 'Running…' : 'Confirm & run' }}
@@ -1114,6 +1129,21 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
       .card-word-why {
         margin: 0 0 4px;
         font-size: 0.82rem;
+      }
+      .card-reason {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin: 6px 0;
+        font-size: 0.85rem;
+      }
+      .card-reason textarea {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 5px 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
       }
 
       /* The bubble, its screenshot and its chips stack; the timestamp stays beside the whole
@@ -2292,6 +2322,23 @@ export class AnalysisChatComponent {
     return approveBlockedByWord(m.toolArgsJson, this.typedFor(m.id));
   }
 
+  /** The operator's reason typed into a D13 card, by card id. */
+  protected readonly cardReasons = signal<ReadonlyMap<number, string>>(new Map());
+  protected readonly confirmationReasonOf = confirmationReasonOf;
+  protected readonly actionStatusLabel = actionStatusLabel;
+
+  protected reasonFor(turnId: number): string {
+    return this.cardReasons().get(turnId) ?? '';
+  }
+
+  protected setReason(turnId: number, reason: string): void {
+    this.cardReasons.update((m) => new Map(m).set(turnId, reason));
+  }
+
+  protected reasonBlocked(m: SpotAnalysisFollowUpTurnDto): boolean {
+    return approveBlockedByReason(m.toolArgsJson, this.reasonFor(m.id));
+  }
+
   protected wordHint(m: SpotAnalysisFollowUpTurnDto): string {
     const cw = confirmationWordOf(m.toolArgsJson);
     return cw ? `Type ${cw.word} first` : '';
@@ -2851,6 +2898,7 @@ export class AnalysisChatComponent {
       confirm && this.acked().has(m.id) ? { ...opts, acknowledgeUntrusted: true } : opts;
     if (confirm && confirmationWordOf(m.toolArgsJson))
       options = { ...options, typedConfirmation: this.typedFor(m.id) };
+    if (confirm && confirmationReasonOf(m.toolArgsJson)) options = { ...options, reason: this.reasonFor(m.id) };
     this.postResolve(m, confirm, options);
   }
 

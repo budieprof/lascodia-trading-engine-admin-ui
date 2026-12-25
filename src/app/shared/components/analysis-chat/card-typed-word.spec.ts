@@ -5,6 +5,9 @@ import { resolveApprovalBody } from '@shared/components/engineer-chat/approval-r
 
 import {
   WORD_REQUIRED_CODE,
+  actionStatusLabel,
+  approveBlockedByReason,
+  confirmationReasonOf,
   approveBlockedByWord,
   batchWordCount,
   batchableCards,
@@ -68,5 +71,32 @@ describe('resolveApprovalBody', () => {
     expect(resolveApprovalBody({ typedConfirmation: ' PAUSE ' })['typedConfirmation']).toBe('PAUSE');
     expect('typedConfirmation' in resolveApprovalBody({ typedConfirmation: '  ' })).toBe(false);
     expect('typedConfirmation' in resolveApprovalBody({})).toBe(false);
+  });
+});
+
+describe('D13 research cards (the operator\'s reason)', () => {
+  const open = JSON.stringify({
+    operationId: 'AlphaLab_Open',
+    confirmation: { why: 'It opens a laboratory investigation.', reasonRequired: true, reasonMin: 5 },
+  });
+
+  it('reads the reason rule and blocks until it is long enough', () => {
+    expect(confirmationReasonOf(open)).toEqual({ min: 5 });
+    expect(approveBlockedByReason(open, 'why')).toBe(true);
+    expect(approveBlockedByReason(open, '  campaign 12 returned nothing  ')).toBe(false);
+    expect(approveBlockedByReason(JSON.stringify({ operationId: 'X' }), '')).toBe(false);
+    expect(confirmationWordOf(open)).toBeNull();
+  });
+
+  it('keeps a reason card out of batch approve', () => {
+    expect(batchableCards([turn(1, { operationId: 'A' }), turn(2, JSON.parse(open))]).map((c) => c.id)).toEqual([1]);
+  });
+});
+
+describe('actionStatusLabel (engine AccessOutcome)', () => {
+  it('reads an access decision as what happened, never as Failed', () => {
+    expect(actionStatusLabel('SentForApproval')).toBe('Sent for approval');
+    expect(actionStatusLabel('NeedsStepUp')).toBe('Needs step-up — finish on the page');
+    expect(actionStatusLabel('Failed')).toBe('Failed');
   });
 });

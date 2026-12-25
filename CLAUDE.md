@@ -1245,6 +1245,11 @@ so a new built-in needs no console change.
   rule); the resolve sends `typedConfirmation`, and the engine refuses without it (`-28`, card stays Pending — the
   field is cleared and the refusal shown on the card). Such a card is left out of batch approve (`batchableCards`):
   a batch carries no word. Helpers and spec: `analysis-chat/card-safety.ts`, `card-typed-word.spec.ts`.
+  **D13 (2026-12-25):** a reviewed research card (`confirmation.reasonRequired`, e.g. an SD campaign commission or
+  cancel, a laboratory investigation, a PI comparison) also asks the operator's reason on the card (at least
+  `reasonMin`, default 5; sent as the resolve's `reason`; `-28` without it) and stays out of batch approve. A card whose
+  execution the access layer answered reads `actionStatusLabel`: `SentForApproval` → "Sent for approval",
+  `NeedsStepUp` → "Needs step-up — finish on the page" — never Failed.
 - **Component styles stay scoped.** Two ea-instances components leaked `.btn`, `.actions` and `code`
   rules to every page after a visit. No `ViewEncapsulation.None` / global selectors from a feature.
 - **Refresh buttons give feedback:** `app-refresh-button` bound to the resource's in-flight flag;
