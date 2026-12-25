@@ -702,6 +702,7 @@ No decision is required; the plan runs on these until they are changed. The owne
 | Date | Decision | By |
 |---|---|---|
 | 2026-12-23 | Plan defaults D-CH1–D-CH20 adopted under the owner's delegation | Claude (delegated) |
+| 2026-12-25 | C27 wording: CVD built by the tick rule over venue trade prices reads "Estimated delta (CVD) — tick rule over X trade prices" (was "Delta (CVD) — estimated (…)"), so the estimate is named first; the pinned spec was changed on purpose | Claude (operator, delegated) |
 | 2026-12-25 | Revision 2: parallel P1 tracks with exclusive folders (§7); P1-WL (C12) started before the P0 gate because it touches no P0 file | Claude (operator, owner asked for speed) |
 | 2026-12-24 | Revision 1: engine answers to E1–E6 recorded (§5.2). The console adopts them behind fallbacks, and nothing that depends on them ships before the engine release is live | Claude (operator) |
 
