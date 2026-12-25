@@ -1987,6 +1987,12 @@ export class ChartTradingComponent {
   }
 
   dismissRecord(correlationId: string): void {
+    // M4: dismissing a timed-out change stops waiting for it (and unblocks its line).
+    if (this.pending().some((p) => p.correlationId === correlationId)) {
+      this.pending.update((list) => list.filter((p) => p.correlationId !== correlationId));
+      this.closeExpectations.delete(correlationId);
+      this.changed.emit();
+    }
     this.editRecords.update((list) => list.filter((r) => r.correlationId !== correlationId));
   }
 
@@ -2352,7 +2358,7 @@ export class ChartTradingComponent {
         if (res.responseCode === '01') {
           // Engine-side only (no broker ticket yet): nothing to wait for.
           this.notify.warning(res.message || 'Changed in the engine only.');
-          if (live) this.recordEdit(change.correlationId, 'confirmed', res.message || null);
+          if (live) this.recordEdit(change.correlationId, 'savedEngine', res.message || null);
           this.changed.emit();
           return;
         }
@@ -2391,6 +2397,21 @@ export class ChartTradingComponent {
     const now = Date.now();
     const all = this.pending();
     if (all.length === 0 || this.polling) return;
+    if (this.liveEditing()) {
+      // M4: a change past the wait stays pending — its line stays blocked — until command-status reports an outcome or
+      // the operator dismisses it.
+      const expired = all.filter((p) => !p.timedOut && now - p.startedAt >= PENDING_TIMEOUT_MS);
+      if (expired.length > 0) {
+        const ids = new Set(expired.map((p) => p.correlationId));
+        this.pending.set(all.map((p) => (ids.has(p.correlationId) ? { ...p, timedOut: true } : p)));
+        expired.forEach((p) => this.recordEdit(p.correlationId, 'timedOut'));
+        this.notify.warning(
+          'No answer from the EA within two minutes: the change is still queued for it, and its line stays blocked until it answers or you dismiss it.',
+        );
+      }
+      this.pollEach(this.pending());
+      return;
+    }
     const live = livePending(all, now);
     if (live.length !== all.length) {
       for (const p of all) if (!live.includes(p)) this.recordEdit(p.correlationId, 'timedOut');
@@ -2400,6 +2421,10 @@ export class ChartTradingComponent {
       );
       this.changed.emit();
     }
+    this.pollEach(live);
+  }
+
+  private pollEach(live: readonly PendingChange[]): void {
     this.polling = live.length > 0;
     let remaining = live.length;
     for (const p of live) {
@@ -2417,7 +2442,7 @@ export class ChartTradingComponent {
               Date.now() - p.startedAt > NO_COMMAND_GRACE_MS
             ) {
               // No EA command carries it: the change was engine-side only (no broker ticket).
-              this.settle(p, true, null);
+              this.settle(p, true, null, true);
             }
             if (--remaining === 0) this.polling = false;
           },
@@ -2428,10 +2453,22 @@ export class ChartTradingComponent {
     }
   }
 
-  private settle(p: PendingChange, applied: boolean, result: string | null): void {
+  private settle(
+    p: PendingChange,
+    applied: boolean,
+    result: string | null,
+    engineOnly = false,
+  ): void {
     this.pending.update((list) => list.filter((x) => x.correlationId !== p.correlationId));
     const expectation = this.closeExpectations.get(p.correlationId);
     this.closeExpectations.delete(p.correlationId);
+    if (engineOnly && this.liveEditing()) {
+      // M5: no EA command and no broker order: saved in the engine only, never "confirmed by the EA".
+      this.recordEdit(p.correlationId, 'savedEngine');
+      this.notify.warning(`${p.label}: saved in the engine (no broker order).`);
+      this.changed.emit();
+      return;
+    }
     if (applied && expectation && this.liveEditing()) {
       // C21: the EA's "done" is not declared until the engine's position agrees with it.
       this.reconcileClose(p, expectation, result);

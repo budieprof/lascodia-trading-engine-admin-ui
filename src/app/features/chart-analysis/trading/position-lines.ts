@@ -30,6 +30,8 @@ export interface PendingChange {
   price: number;
   label: string;
   startedAt: number;
+  /** P1-E / M4 (switch on): past the two-minute wait and still unanswered — kept, and still blocking its line. */
+  timedOut?: boolean;
 }
 
 /**

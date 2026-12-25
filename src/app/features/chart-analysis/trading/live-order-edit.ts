@@ -370,6 +370,7 @@ export type EditState =
   | 'waiting'
   | 'unverified'
   | 'skipped'
+  | 'savedEngine'
   | 'confirmed'
   | 'partial'
   | 'refused'
@@ -397,6 +398,8 @@ export function editStateText(state: EditState): string {
       return 'Accepted by the engine · waiting for the EA';
     case 'confirmed':
       return 'Confirmed by the EA';
+    case 'savedEngine':
+      return 'Saved in the engine (no broker order)';
     case 'skipped':
       return 'Skipped: a close is already pending';
     case 'unverified':

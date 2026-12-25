@@ -701,6 +701,67 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.notify.error).toHaveBeenCalledWith(expect.stringContaining("the engine's record"));
     });
 
+    const drainStatus = (
+      answer: unknown = ok({ acknowledged: false, succeeded: null, result: null }),
+    ) =>
+      t.http
+        .match((r) => r.url.includes('/position/command-status'))
+        .forEach((r) => r.flush(answer as object));
+
+    const sendStop = () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      t.http.expectOne(`${BASE}/position/501/modify-sl-tp`).flush(ok('Queued'));
+      t.fixture.detectChanges();
+    };
+
+    it('M4: a timed-out change keeps blocking its line until it is answered or dismissed', () => {
+      sendStop();
+      for (let i = 0; i < 82; i++) {
+        vi.advanceTimersByTime(1_500);
+        drainStatus();
+      }
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-records')!.textContent).toContain(
+        'No answer from the EA in two minutes',
+      );
+      expect(t.fixture.componentInstance.pending()).toHaveLength(1);
+      expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
+      // Still asked about after the timeout.
+      vi.advanceTimersByTime(1_500);
+      expect(t.http.match((r) => r.url.includes('/position/command-status')).length).toBe(1);
+
+      const dismiss = t.el.querySelector<HTMLButtonElement>('.le-rec-x')!;
+      dismiss.click();
+      t.fixture.detectChanges();
+      expect(t.fixture.componentInstance.pending()).toHaveLength(0);
+      expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(true);
+    });
+
+    it('M5: a change with no EA command is "saved in the engine", never confirmed by the EA', () => {
+      sendStop();
+      vi.advanceTimersByTime(1_500);
+      drainStatus({ status: false, responseCode: '-14', message: 'No command', data: null });
+      vi.advanceTimersByTime(6_000);
+      drainStatus({ status: false, responseCode: '-14', message: 'No command', data: null });
+      t.fixture.detectChanges();
+      const text = t.byId('live-edit-records')!.textContent!;
+      expect(text).toContain('Saved in the engine (no broker order)');
+      expect(text).not.toContain('Confirmed by the EA');
+    });
+
+    it('M5: an engine-only answer (01) is labelled saved in the engine', () => {
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      t.applyButton().click();
+      t.http.expectOne(`${BASE}/order/601/modify`).flush(ok('Saved', '01'));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-records')!.textContent).toContain(
+        'Saved in the engine (no broker order)',
+      );
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
