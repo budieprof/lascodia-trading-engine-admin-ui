@@ -18,7 +18,7 @@ describe('LabDecisionTabComponent', () => {
   });
 
   async function show(body: unknown, id = 21) {
-    s = setupLab(LabDecisionTabComponent, { investigationId: id });
+    s = setupLab(LabDecisionTabComponent, { investigationId: id, stubCharts: true });
     TestBed.inject(LabInvestigationContext).load();
     s.http.expectOne(`${LAB_URL}/investigations/${id}`).flush(ok(body));
     await s.render();

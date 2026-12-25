@@ -45,7 +45,7 @@ describe('LabHomePageComponent', () => {
     expect(s.el.querySelectorAll('[data-testid="lab-investigation-table"] thead th')).toHaveLength(
       6,
     );
-    expect(s.q('lab-row-21')!.textContent).toContain('opened 2026-12-23');
+    expect(s.q('lab-row-21')!.textContent).toContain('opened 23 Dec 2026');
     expect(s.el.textContent).toContain('at most 1 active investigation at a time');
     expect(s.q('lab-sw-effective-paused')!.textContent).toContain('Not paused');
     expect(s.q('lab-filter-active')).toBeNull();
