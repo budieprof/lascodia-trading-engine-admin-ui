@@ -262,6 +262,8 @@ for (const mode of [
           await until((i + 1) * period);
           expect(await subscriptions()).toEqual(baseline);
           if ((i + 1) % (cycles / 3) === 0) {
+            // Wall time only, to align optional V8 trace output. Log-only.
+            const gcAt = new Date().toISOString();
             const { heap, usage, pending } = await collect();
             samples.push(heap);
             console.log(
@@ -269,6 +271,7 @@ for (const mode of [
                 elapsedMs: Math.round(performance.now() - started),
                 enabled,
                 cycles: i + 1,
+                gcAt,
                 ...(rotating ? { lastKey: nextKey - 1, requests: traffic.length } : {}),
                 ticks,
                 heap,
@@ -358,12 +361,14 @@ for (const sustained of [false, true]) {
           await switchLayout(false);
           await until((i + 1) * period);
           if ((i + 1) % (cycles / 3) === 0) {
+            const gcAt = new Date().toISOString();
             const usage = await collect();
             samples.push(usage.usedSize);
             console.log(
               JSON.stringify({
                 elapsedMs: Math.round(performance.now() - started),
                 cycles: i + 1,
+                gcAt,
                 ticks,
                 heap: usage.usedSize,
                 usage,

@@ -4,6 +4,7 @@
 // accounting. This report is diagnostic and never decides CH-0.sustained.
 import { createReadStream } from 'node:fs';
 import { createGunzip } from 'node:zlib';
+import { orderedHashMapCapacity } from './chart-heap-math.mjs';
 
 const files = process.argv.slice(2);
 if (files.length !== 3) throw new Error('Expected the 10, 20 and 30 minute snapshot paths');
@@ -337,6 +338,8 @@ const rows = (field) => {
           counts: values.map((v) => v?.count ?? v?.edges ?? 0),
           selfBytes,
           deltaBytes: selfBytes[2] - selfBytes[0],
+          // Backing capacity when the bytes match one V8 Map table exactly.
+          ...(field === 'tables' ? { mapCapacity: selfBytes.map(orderedHashMapCapacity) } : {}),
         },
       ];
     }),
