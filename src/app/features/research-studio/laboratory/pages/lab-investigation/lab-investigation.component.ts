@@ -30,17 +30,19 @@ import {
   asPanel,
   cancelBlock,
   concerns,
-  computeText,
   isLive,
   kindLabel,
   labFailure,
   outcomeState,
+  rText,
   statusState,
+  subjectLink,
   writeOutcome,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
 import { LabActivityService, LabContextService } from '../../services/lab-context.service';
 import { LabInvestigationContext } from '../../services/lab-investigation-context';
+import type { LabInterval } from '../../types/lab.types';
 
 /**
  * One investigation (plan §5.12 "Investigation"): the header leads with the decision state and cost, then the tabs
@@ -76,7 +78,7 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
         [title]="inv.questionTitle || 'Investigation #' + inv.investigationId"
         [trail]="trail()"
         [kpis]="kpis()"
-        kpiLabel="Cost of this investigation"
+        kpiLabel="The decision figures"
         [asOf]="c.readAt()"
         [source]="'alpha-lab/investigations/' + inv.investigationId"
         testId="lab-investigation"
@@ -91,6 +93,8 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
           @if (cancellable()) {
             <rk-confirm-action
               label="Cancel investigation…"
+              confirmLabel="Cancel investigation"
+              cancelLabel="Keep it running"
               title="Cancel this investigation"
               summary="It starts no new evaluation. Trials already recorded stay recorded and counted; the outcome is still classified from what was measured (an interrupted investigation is not a scientific result)."
               [changes]="[
@@ -115,9 +119,7 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
           }
         </ng-container>
         <p rkLede class="lede">
-          {{ kind() }} · {{ trigger() }}. The decision is classified from the facts by the
-          four-outcome rule; no person or agent records it.
-          <strong>It runs on its own inside its mandate — this view is for an observer.</strong>
+          {{ kind() }} · {{ trigger() }} — the outcome rule decides from the facts.
         </p>
         <ng-container rkNotice>
           @if (notice(); as n) {
@@ -151,7 +153,9 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
         <router-outlet />
       </rk-page-shell>
     } @else if (s.status === 'unavailable') {
-      <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
+      <p class="muted small m0" data-testid="lab-unavailable">
+        Shown here once the engine serves the laboratory.
+      </p>
     } @else if (s.status === 'loading') {
       <rk-skeleton shape="facts" [count]="6" label="Loading the investigation…" />
     } @else {
@@ -177,7 +181,7 @@ export class LabInvestigationPageComponent implements OnInit {
   readonly status = computed(() => statusState(this.c.investigation()?.status));
   readonly outcome = computed(() => {
     const i = this.c.investigation();
-    return outcomeState(i?.outcome ?? null, i?.outcomeRaw ?? null);
+    return outcomeState(i?.outcome ?? null, i?.outcomeRaw ?? null, i?.status ?? null);
   });
   readonly kind = computed(() => kindLabel(this.c.investigation()?.kind));
   readonly trigger = computed(() => {
@@ -187,10 +191,8 @@ export class LabInvestigationPageComponent implements OnInit {
   readonly eyebrow = computed(() => {
     const i = this.c.investigation();
     if (!i) return '';
-    const subject = i.subjectKind
-      ? ` · ${i.subjectKind}${i.subjectId ? ' #' + i.subjectId : ''}`
-      : '';
-    return `Investigation #${i.investigationId} · ${kindLabel(i.kind)}${subject}`;
+    const sub = subjectLink(i.subjectKind, i.subjectId);
+    return `Investigation #${i.investigationId} · ${kindLabel(i.kind)}${sub ? ' · ' + sub.label : ''}`;
   });
   readonly live = computed(() => isLive(this.c.investigation()?.status));
   readonly block = computed(() => {
@@ -221,37 +223,61 @@ export class LabInvestigationPageComponent implements OnInit {
         label: `#${i.designRecordId}`,
         route: ['/research-studio/intelligence/designs', i.designRecordId],
       });
+    const sub = subjectLink(i.subjectKind, i.subjectId);
+    if (sub?.route) {
+      const [kind, ...rest] = sub.label.split(' #');
+      t.push({ kind: 'Subject', label: `${kind} #${rest.join(' #')}`, route: sub.route });
+    }
     t.push({ kind: 'Investigation', label: `#${i.investigationId}` });
     return t;
   });
 
+  /** The answer first (kit §1): the decision figures — idealised vs realistic against the minimum gain, and the episodes. Cost lives in the Decision tab's "Cost and records". */
   readonly kpis = computed<RkKpi[]>(() => {
     const i = this.c.investigation();
     if (!i) return [];
+    const f = i.outcomeFacts;
+    const pending = this.live() ? 'not yet' : 'not recorded';
+    const gain = f?.minimumUsefulGain ?? null;
+    const iv = (x: LabInterval | null | undefined) =>
+      x ? `95 %: ${rText(x.low)} to ${rText(x.high)}` : 'interval not recorded';
+    const tone = (x: LabInterval | null | undefined): RkKpi['tone'] =>
+      x && gain !== null && x.low !== null ? (x.low > gain ? 'ok' : 'warn') : undefined;
     return [
       {
-        label: 'Trials',
-        value: i.trialCount ?? 'not recorded',
-        unit: i.trialCount === null ? undefined : 'trials',
-        caption: 'every evaluation is a recorded trial',
-        testId: 'lab-kpi-trials',
+        label: 'Idealised (no costs)',
+        value: f?.idealised ? rText(f.idealised.estimate) : pending,
+        caption: f?.idealised ? iv(f.idealised) : undefined,
+        tone: tone(f?.idealised),
+        testId: 'lab-kpi-idealised',
       },
       {
-        label: 'Compute',
-        value: computeText(i.computeSeconds),
-        caption: 'charged to the mandate and the discovery allowance',
-        testId: 'lab-kpi-compute',
+        label: 'Realistic (every cost)',
+        value: f?.realistic ? rText(f.realistic.estimate) : pending,
+        caption: f?.realistic ? iv(f.realistic) : undefined,
+        tone: tone(f?.realistic),
+        testId: 'lab-kpi-realistic',
       },
       {
-        label: 'LLM tokens',
-        value: i.llmTokens ?? 'not recorded',
-        unit: i.llmTokens === null ? undefined : 'tokens',
-        testId: 'lab-kpi-tokens',
+        label: 'Minimum useful gain',
+        value: gain === null ? pending : rText(gain),
+        caption: 'the bar both are held against',
+        testId: 'lab-kpi-gain',
       },
       {
-        label: 'Elapsed',
-        value: computeText(i.elapsedSeconds),
-        caption: 'from opening to the decision',
+        label: 'Independent episodes',
+        value: f?.independentEpisodes ?? pending,
+        caption:
+          f?.minimumEpisodes === null || f?.minimumEpisodes === undefined
+            ? undefined
+            : `at least ${f.minimumEpisodes} needed`,
+        tone:
+          f?.independentEpisodes != null &&
+          f?.minimumEpisodes != null &&
+          f.independentEpisodes < f.minimumEpisodes
+            ? 'warn'
+            : undefined,
+        testId: 'lab-kpi-episodes',
       },
     ];
   });

@@ -106,12 +106,36 @@ export function labRunningSummary(): LabInvestigationSummaryWire {
     outcome: null,
     outcomeReason: null,
     trialCount: 410,
+    // A running investigation has budget left and passed the freshness check (a duplicate is refused, never run).
+    budgetState: 'Available',
+    remainingTrials: 90,
+    remainingComputeSeconds: 3600,
+    closestPriorFindingId: 77,
+    closestPriorSummary: 'sd-eval/1 recovered 8-pip effects at 250 episodes',
+    closestPriorState: 'Fresh',
+  });
+}
+
+/** #23: a completed calibration whose mandate spent its whole budget (the exhausted-budget chip). */
+export function labExhaustedSummary(): LabInvestigationSummaryWire {
+  return labSummary({
+    id: 23,
+    questionId: 43,
+    questionTitle: 'Does sd-eval/2 keep false admissions under the bar at 40 episodes?',
+    kind: 'Calibration',
+    subjectKind: 'CalibrationRun',
+    subjectId: 4,
+    trigger: 'Schedule',
+    status: 'Completed',
+    outcome: 'PreciseNegative',
+    outcomeReason: 'The realistic interval sits below the minimum gain.',
+    trialCount: 500,
     budgetState: 'Exhausted',
     remainingTrials: 0,
     remainingComputeSeconds: 0,
-    closestPriorFindingId: 77,
-    closestPriorSummary: 'sd-eval/1 recovered 8-pip effects at 250 episodes',
-    closestPriorState: 'Duplicate',
+    closestPriorFindingId: null,
+    closestPriorSummary: 'No visible precedent covers the whole question.',
+    closestPriorState: 'Fresh',
   });
 }
 
@@ -208,62 +232,65 @@ export function labRunningInvestigation(): LabInvestigationWire {
   });
 }
 
+/**
+ * #21's 64 coalition trials (ids 5001–5064, one per coalition mask; the engine pages them at 50). Trial #5003 (mask 2)
+ * FAILED — it is still a trial; its coalition therefore has no value.
+ */
 export function labTrials(): LabTrialWire[] {
-  return [
-    {
-      id: 5001,
-      investigationId: 21,
-      kind: 'AttributionCoalition',
-      subjectKey: 'design:31',
-      familyKey: 'usdjpy-h1-tokyo-close',
-      symbol: 'USDJPY',
-      timeframe: 'H1',
-      fromUtc: '2024-01-01T00:00:00Z',
-      toUtc: '2025-06-30T23:00:00Z',
-      outcomeFamily: 'mean-r',
-      purpose: 'Development',
-      variantJson: JSON.stringify({ schema: 'lab-variant/1', mask: 0, present: [] }),
-      resultDigest: 'ab12cd34ef56ab12cd34',
-      computeSeconds: 28,
-      exposureProducerKey: 'lab:21:coalition:0',
-      strategyTrialId: 9101,
-      recordedAtUtc: '2026-12-23T08:02:00Z',
-      ledgerState: 'AwaitingBackfill',
-    },
-    {
-      id: 5002,
-      investigationId: 21,
-      kind: 'AttributionCoalition',
-      subjectKey: 'design:31',
-      familyKey: 'usdjpy-h1-tokyo-close',
-      symbol: 'USDJPY',
-      timeframe: 'H1',
-      fromUtc: '2024-01-01T00:00:00Z',
-      toUtc: '2025-06-30T23:00:00Z',
-      variantJson: { mask: 63 },
-      resultDigest: 'ff00ee11dd22cc33bb44',
-      computeSeconds: 31,
-      exposureProducerKey: 'lab:21:coalition:63',
-      strategyTrialId: 9102,
-      recordedAtUtc: '2026-12-23T08:03:00Z',
+  const base = {
+    investigationId: 21,
+    kind: 'AttributionCoalition',
+    subjectKey: 'design:31',
+    familyKey: 'usdjpy-h1-tokyo-close',
+    symbol: 'USDJPY',
+    timeframe: 'H1',
+    fromUtc: '2024-01-01T00:00:00Z',
+    toUtc: '2025-06-30T23:00:00Z',
+    outcomeFamily: 'mean-r',
+    purpose: 'Development',
+  };
+  const stamp = (mask: number) =>
+    new Date(Date.UTC(2026, 11, 23, 8, 2) + mask * 30_000).toISOString().replace('.000', '');
+  return Array.from({ length: 64 }, (_, mask): LabTrialWire => {
+    if (mask === 0)
+      return {
+        ...base,
+        id: 5001,
+        variantJson: JSON.stringify({ schema: 'lab-variant/1', mask: 0, present: [] }),
+        resultDigest: 'ab12cd34ef56ab12cd34',
+        computeSeconds: 28,
+        exposureProducerKey: 'lab:21:coalition:0',
+        strategyTrialId: 9101,
+        recordedAtUtc: stamp(0),
+        ledgerState: 'AwaitingBackfill',
+      };
+    if (mask === 2)
+      return {
+        id: 5003,
+        investigationId: 21,
+        kind: 'AttributionCoalition',
+        market: 'Real',
+        symbol: 'USDJPY',
+        timeframe: 'H1',
+        variant: { mask: 2 },
+        failure: 'The replay timed out after 600 s.',
+        computeSeconds: 600,
+        exposureProducerKey: 'lab:21:coalition:2',
+        recordedAtUtc: stamp(2),
+        ledgerState: 'Captured',
+      };
+    return {
+      ...base,
+      id: 5001 + mask,
+      variantJson: { mask },
+      resultDigest: `ff00ee11dd22cc33bb${String(mask).padStart(2, '0')}`,
+      computeSeconds: 30 + (mask % 5),
+      exposureProducerKey: `lab:21:coalition:${mask}`,
+      strategyTrialId: 9101 + mask,
+      recordedAtUtc: stamp(mask),
       ledgerState: 'Captured',
-    },
-    {
-      id: 5003,
-      investigationId: 21,
-      kind: 'AttributionCoalition',
-      market: 'Real',
-      symbol: 'USDJPY',
-      timeframe: 'H1',
-      variant: { mask: 5 },
-      resultDigest: 'aa00bb11cc22dd33ee44',
-      failure: 'The replay timed out after 600 s.',
-      computeSeconds: 600,
-      exposureProducerKey: 'lab:21:coalition:5',
-      recordedAtUtc: '2026-12-23T08:04:00Z',
-      ledgerState: 'Captured',
-    },
-  ];
+    };
+  });
 }
 
 const PLAYERS = ['commission', 'entry', 'exit', 'slippage', 'spread', 'stop'];
@@ -395,8 +422,9 @@ export function labCoalitions(): LabCoalitionWire[] {
     mask,
     present: PLAYERS.filter((_, i) => (mask & (1 << i)) !== 0),
     designId: 31,
-    value: Number((0.21 - mask * 0.0039).toFixed(6)),
-    trades: 400 - (mask % 7),
+    // Mask 2's replay (trial #5003) failed: the coalition has no value.
+    value: mask === 2 ? null : Number((0.21 - mask * 0.0039).toFixed(6)),
+    trades: mask === 2 ? null : 400 - (mask % 7),
     trialId: 5001 + mask,
     replayed: false,
   }));

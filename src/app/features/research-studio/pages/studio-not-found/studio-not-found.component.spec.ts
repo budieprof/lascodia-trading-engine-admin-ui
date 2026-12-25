@@ -22,6 +22,7 @@ describe('suggestPage', () => {
       '/research-studio/ops',
       '/research-studio/usability',
       '/research-studio/intelligence',
+      '/research-studio/lab',
     ]);
   });
 });

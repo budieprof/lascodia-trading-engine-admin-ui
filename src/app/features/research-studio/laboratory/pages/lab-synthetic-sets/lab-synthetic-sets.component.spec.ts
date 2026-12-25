@@ -36,6 +36,13 @@ describe('LabSyntheticSetsPageComponent', () => {
     expect(spec).toContain('ZAAUSD');
     expect(spec).toContain('d1d1d1');
     expect(spec).not.toContain('strengthPips');
+    // Known keys by label, the engine key kept in the tooltip.
+    expect(spec).toContain('Symbol');
+    expect(doc.querySelector('[data-testid="lab-set-spec-0"] dt')!.getAttribute('title')).toContain(
+      'Engine key',
+    );
+    // While the detail is open the list narrows: generator and answer key step aside.
+    expect(s.q('lab-set-row-3')!.textContent).not.toContain('sealed');
     expect(doc.querySelector('[data-testid="lab-set-sealed"]')!.textContent).toContain(
       'calibration scorer alone',
     );
@@ -57,11 +64,20 @@ describe('LabSyntheticSetsPageComponent', () => {
       .expectOne(`${LAB_URL}/synthetic-sets?currentPage=1&itemCountPerPage=20`)
       .flush(ok(paged(labSyntheticSetSummaries(), 41, 1, 20)));
     await s.render();
-    expect(s.q('lab-set-pager')!.textContent).toContain('Page 1 of 3');
-    s.q('lab-set-next')!.click();
+    expect(s.q('lab-set-pager')!.textContent).toContain('1–20 of 41 sets');
+    s.q('lab-set-pager-next')!.click();
     await s.render();
     s.http
       .expectOne(`${LAB_URL}/synthetic-sets?currentPage=2&itemCountPerPage=20`)
       .flush(ok(paged(labSyntheticSetSummaries(), 41, 2, 20)));
+  });
+
+  it('?page= is read on arrival (Back, reload and a shared link keep the page)', async () => {
+    s = setupLab(LabSyntheticSetsPageComponent, { query: { page: '3' } });
+    s.http
+      .expectOne(`${LAB_URL}/synthetic-sets?currentPage=3&itemCountPerPage=20`)
+      .flush(ok(paged(labSyntheticSetSummaries(), 41, 3, 20)));
+    await s.render();
+    expect(s.q('lab-set-pager')!.textContent).toContain('41–41 of 41 sets');
   });
 });

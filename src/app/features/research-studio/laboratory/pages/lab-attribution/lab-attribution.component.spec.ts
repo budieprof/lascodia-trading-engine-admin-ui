@@ -36,14 +36,16 @@ describe('LabAttributionTabComponent', () => {
     t.http.expectOne(`${LAB_URL}/attributions/7`).flush(ok(labAttribution()));
     t.http.expectOne(`${LAB_URL}/attributions/7/coalitions`).flush(ok(labCoalitionsDto()));
     await t.render();
-    const rows = t.q('lab-attr-shares-rows')!.querySelectorAll('tbody tr');
-    expect(rows[0].textContent).toContain('spread');
-    expect(t.q('lab-share-spread')!.textContent).toContain('−0.20 R to −0.15 R');
+    // ONE table (the mini-chart's own, open on the table), largest loss first, one precision.
+    expect(t.q('lab-attr-shares-rows')).toBeNull();
+    expect(t.q('lab-attr-share-0')!.textContent).toContain('spread');
+    expect(t.q('lab-attr-share-0')!.textContent).toContain('−0.200 R to −0.150 R');
+    expect(t.q('lab-attr-share-5')!.textContent).toContain('stop');
     expect(t.q('lab-attr-efficiency')!.textContent).toContain('Shares sum to the total');
     expect(t.q('lab-attr-residual')!.textContent).toContain('+0.019 R');
     expect(t.q('lab-attr-stage')!.textContent).toContain('Cost survival');
     expect(t.q('lab-attr-responsible')!.textContent).toContain('spread');
-    expect(t.q('lab-attr-known-rule')!.textContent).toContain('Matches the K1 diagnosis');
+    expect(t.q('lab-attr-known-rule')!.textContent).toContain('Matches the known-rule diagnosis');
     expect(t.q('lab-attr-tl-first')!.textContent).toContain('Fill price differs');
     expect(t.q('lab-attr-tl-chain-0')!.textContent).toContain('Next entry blocked');
     expect(t.q('lab-link-divergence')!.textContent).toContain('Hidden from you or does not exist');
@@ -51,6 +53,12 @@ describe('LabAttributionTabComponent', () => {
     expect(t.q('lab-link-sd-compare')).not.toBeNull();
     expect(t.q('lab-attr-coalition-table')).not.toBeNull();
     expect(t.q('lab-attr-coalitions')!.textContent).toContain('64');
+    expect(t.q('lab-attr-coalitions')!.textContent).toContain('64 coalitions — scroll the table');
+    // Steps first, a "#" instead of a raw mask, one precision.
+    expect(t.q('lab-attr-coalition-0')!.textContent).toContain('idealised');
+    expect(t.q('lab-attr-coalition-0')!.textContent).toContain('0.210 R');
+    expect(t.q('lab-attr-coalition-63')!.textContent).toContain('realistic');
+    expect(t.el.textContent).toContain('1 R');
   });
 
   it('no attribution on the investigation is its own empty state (no read)', async () => {

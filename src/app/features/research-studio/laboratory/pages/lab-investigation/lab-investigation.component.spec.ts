@@ -26,15 +26,23 @@ describe('LabInvestigationPageComponent', () => {
     return s;
   }
 
-  it('leads with the state and cost; tabs Decision · Attribution · Trials; nothing to cancel once completed', async () => {
+  it('leads with the decision figures; tabs Decision · Attribution · Trials; nothing to cancel once completed', async () => {
     const t = open(['lab.read', 'lab.investigate']);
     t.http.expectOne(`${LAB_URL}/investigations/21`).flush(ok(labInvestigation()));
     await t.render();
     expect(t.q('lab-inv-title')!.textContent).toContain('Tokyo-close drift');
     expect(t.q('lab-inv-status')!.textContent).toContain('Completed');
     expect(t.q('lab-inv-outcome')!.textContent).toContain('Predictive but uneconomic');
-    expect(t.q('lab-kpi-trials')!.textContent).toContain('64');
-    expect(t.q('lab-kpi-compute')!.textContent).toContain('30 min 10 s');
+    // The answer first: idealised vs realistic against the minimum gain, over the episodes (cost is in the Decision tab).
+    expect(t.q('lab-kpi-idealised')!.textContent).toContain('0.21 R');
+    expect(t.q('lab-kpi-realistic')!.textContent).toContain('−0.04 R');
+    expect(t.q('lab-kpi-gain')!.textContent).toContain('0.05 R');
+    expect(t.q('lab-kpi-episodes')!.textContent).toContain('46');
+    expect(t.q('lab-kpi-compute')).toBeNull();
+    expect(t.el.textContent).toContain('95 %: 0.09 R to 0.33 R');
+    expect(t.el.textContent).toContain('at least 30 needed');
+    // The subject in words, never the raw kind.
+    expect(t.el.textContent).toContain('Discovery attempt #905');
     for (const tab of ['decision', 'attribution', 'trials'])
       expect(t.q('lab-itab-' + tab)).not.toBeNull();
     expect(t.q('lab-cancel')).toBeNull();
@@ -44,9 +52,18 @@ describe('LabInvestigationPageComponent', () => {
     const t = open(['lab.read', 'lab.investigate'], '22');
     t.http.expectOne(`${LAB_URL}/investigations/22`).flush(ok(labRunningInvestigation()));
     await t.render();
+    // A calibration's subject is the calibration run, labelled and linked.
+    expect(t.el.textContent).toContain('Calibration run #3');
+    expect(t.el.textContent).not.toContain('CalibrationRun');
+    expect(t.q('lab-kpi-idealised')!.textContent).toContain('not yet');
     t.q('lab-cancel')!.click();
     await t.render();
     const doc = t.el.ownerDocument;
+    // The safe button never says "Cancel" in a dialog about cancelling; the final step has no ellipsis.
+    expect(doc.body.textContent).toContain('Keep it running');
+    expect(
+      (doc.querySelector('[data-testid="lab-cancel-confirm"]') as HTMLElement).textContent!.trim(),
+    ).toBe('Cancel investigation');
     const confirm = doc.querySelector('[data-testid="lab-cancel-confirm"]') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     typeInto(doc.querySelector('[data-testid="lab-cancel-reason"]'), 'budget needed elsewhere');
@@ -105,7 +122,7 @@ describe('LabInvestigationPageComponent', () => {
       .expectOne(`${LAB_URL}/investigations/21`)
       .flush(null, { status: 404, statusText: 'Not Found' });
     await u.render();
-    expect(u.q('lab-unavailable')!.textContent).toContain('Not available yet');
+    expect(u.q('lab-unavailable')!.textContent).toContain('once the engine serves the laboratory');
   });
 
   it('a running investigation is re-read quietly on the refresh clock', async () => {

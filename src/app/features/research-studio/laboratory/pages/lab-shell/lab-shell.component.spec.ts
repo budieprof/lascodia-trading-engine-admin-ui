@@ -41,6 +41,8 @@ describe('LabShellComponent — the module state every page leads with', () => {
     await s.render();
     expect(s.q('lab-shell-unavailable')!.textContent).toContain('Not available yet');
     expect(s.q('lab-shell-off')).toBeNull();
+    // One cadence, one wording: the minute re-probe.
+    expect(s.q('lab-feed')!.textContent).toContain('Checking every minute');
     teardownLab(s);
     s = open();
     s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOn({ organisationPaused: true })));
@@ -57,6 +59,31 @@ describe('LabShellComponent — the module state every page leads with', () => {
     );
     await s.render();
     expect(s.q('lab-shell-capabilities')!.textContent).toContain('Calibration runs');
+  });
+
+  it('switches that cannot be read are an UNKNOWN state with Retry — never silence', async () => {
+    s = open();
+    s.http
+      .expectOne(`${LAB_URL}/settings`)
+      .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await s.render();
+    expect(s.q('lab-shell-unknown')!.textContent).toContain(
+      'Could not read the laboratory switches',
+    );
+    expect(s.q('lab-shell-unknown')!.textContent).toContain('whether it is on is unknown');
+    s.q('lab-shell-retry')!.click();
+    s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOff()));
+    await s.render();
+    expect(s.q('lab-shell-unknown')).toBeNull();
+    expect(s.q('lab-shell-off')).not.toBeNull();
+  });
+
+  it('one compact header band: a single h1, the feed and a one-line lede', async () => {
+    s = open();
+    s.http.expectOne(`${LAB_URL}/settings`).flush(ok(labSettingsOff()));
+    await s.render();
+    expect(s.el.querySelectorAll('h1')).toHaveLength(1);
+    expect(s.el.querySelector('app-page-header')).toBeNull();
   });
 
   it('the context it provides is its own instance', () => {

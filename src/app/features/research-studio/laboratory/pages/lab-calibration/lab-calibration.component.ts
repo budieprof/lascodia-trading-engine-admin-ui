@@ -36,6 +36,7 @@ import {
   concerns,
   labEnvelope,
   labFailure,
+  minimumRecovered,
   nullPointState,
   pct,
   type LabState,
@@ -99,11 +100,8 @@ const MIN_NULLS = 20;
           <app-refresh-button [refreshing]="s.status === 'loading'" (refresh)="load()" />
         </ng-container>
         <p rkLede class="lede">
-          How often each evaluation protocol recovers a known effect as signal strength, independent
-          episodes and correlated variants change — with the null false-admission rate held against
-          the
-          {{ bar() }} bar at every point. The rule is given; the search is not run. Protocols are
-          never edited here.
+          How often each protocol recovers a known effect, and how often it admits a null — against
+          {{ barPhrase() }}.
         </p>
 
         @for (p of r.protocols; track p.protocol) {
@@ -114,6 +112,34 @@ const MIN_NULLS = 20;
           >
             <div class="body-pad">
               <rk-fact-grid [facts]="protocolFacts(p)" [columns]="4" />
+              <h4 class="small">Smallest effect recovered at least 80 % of the time</h4>
+              <div
+                class="rk-table-wrap mde"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Smallest recovered effect, ' + p.protocol"
+              >
+                <table class="rk-table" [attr.data-testid]="'lab-cal-mde-' + p.protocol">
+                  <thead>
+                    <tr>
+                      <th scope="col">Episodes</th>
+                      @for (k of r.variants; track k) {
+                        <th scope="col" class="num">k = {{ k }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (e of r.episodes; track e) {
+                      <tr>
+                        <th scope="row">{{ e }}</th>
+                        @for (k of r.variants; track k) {
+                          <td class="num">{{ mde()[p.protocol + '|' + e + '|' + k] }}</td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
               <h4 class="small">Recovery per cell</h4>
               @if (p.cells.length) {
                 <div class="charts">
@@ -121,7 +147,7 @@ const MIN_NULLS = 20;
                     <rk-mini-chart
                       [title]="'k = ' + k + ' correlated variant' + (k === 1 ? '' : 's')"
                       unit="% recovered"
-                      note="Strength in pips per active bar · whiskers: Wilson 95% interval"
+                      note="Strength in pips per active bar · whiskers: Wilson 95 % interval, in their line's colour"
                       [options]="charts()[p.protocol + '|' + k] ?? {}"
                       [table]="tables()[p.protocol + '|' + k] ?? null"
                       [emptyMessage]="hasK(p, k) ? null : 'No cell at this k.'"
@@ -133,12 +159,16 @@ const MIN_NULLS = 20;
               } @else {
                 <p class="muted">No recoverable cell was produced for this protocol.</p>
               }
-              <h4 class="small">Null false admissions per point (bar {{ bar() }})</h4>
+              <h4 class="small">Null false admissions per point ({{ barPhrase() }})</h4>
+              <p class="side m0">
+                Each chip gives the admissions seen and the Wilson 95 % upper bound. Green only when
+                even the bound is under the bar; the engine's own check uses the observed rate.
+              </p>
               @if (p.nulls.length) {
                 <div class="chips-grid" [attr.data-testid]="'lab-cal-nulls-' + p.protocol">
                   @for (n of p.nulls; track n.point) {
                     <span class="small">
-                      {{ n.episodes ?? '?' }} episodes · k {{ n.variants ?? '?' }}
+                      {{ n.episodes ?? 'unknown' }} episodes · k {{ n.variants ?? 'unknown' }}
                       <rk-chip
                         [state]="nullChip(n)"
                         size="sm"
@@ -192,7 +222,9 @@ const MIN_NULLS = 20;
         </rk-section>
       </rk-page-shell>
     } @else if (s.status === 'unavailable') {
-      <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
+      <p class="muted small m0" data-testid="lab-unavailable">
+        Shown here once the engine serves the laboratory.
+      </p>
     } @else if (s.status === 'loading') {
       <rk-skeleton shape="chart" label="Loading the calibration…" />
     } @else {
@@ -213,7 +245,16 @@ export class LabCalibrationPageComponent implements OnInit {
   readonly run = computed(() => this.state().data);
   readonly readAt = signal<string | null>(null);
   private readonly dark = computed(() => this.theme.theme() === 'dark');
-  readonly bar = computed(() => pct(this.run()?.nullAdmissionBar ?? 0.05));
+  /** The bar the engine sent; null = not sent (never a guessed 5 %). */
+  readonly barValue = computed(() => this.run()?.nullAdmissionBar ?? null);
+  readonly bar = computed(() => {
+    const b = this.barValue();
+    return b === null ? 'bar not sent' : pct(b);
+  });
+  readonly barPhrase = computed(() => {
+    const b = this.barValue();
+    return b === null ? 'a bar the engine did not send' : `the ${pct(b)} bar`;
+  });
 
   readonly statusChip = computed<RkState>(() => {
     const s = this.run()?.status;
@@ -295,7 +336,7 @@ export class LabCalibrationPageComponent implements OnInit {
       ...r.protocols.map<RkKpi>((p) => {
         const within = p.nullPointsWithinBar ?? p.nulls.filter((n) => n.withinBar === true).length;
         return {
-          label: `${p.protocol} nulls within the bar`,
+          label: `${p.protocol} nulls under the bar (observed rate)`,
           value: within,
           caption: nullPoints ? `of ${nullPoints} null points` : 'grid not sent',
           tone: nullPoints && within < nullPoints ? 'bad' : 'ok',
@@ -338,7 +379,7 @@ export class LabCalibrationPageComponent implements OnInit {
       {
         label: 'Worst null admission',
         value: pct(p.worstNullAdmission, 1),
-        aside: `bar ${this.bar()}`,
+        aside: this.barValue() === null ? 'bar not sent' : `bar ${this.bar()}`,
       },
       {
         label: 'Fewest nulls at a point',
@@ -349,7 +390,7 @@ export class LabCalibrationPageComponent implements OnInit {
         empty: 'not recorded',
       },
       {
-        label: 'Null points within the bar',
+        label: 'Null points under the bar (observed rate)',
         value: p.nullPointsWithinBar,
         aside: `of ${p.nulls.length}`,
         empty: 'not recorded',
@@ -358,9 +399,11 @@ export class LabCalibrationPageComponent implements OnInit {
   }
 
   protocolTone(p: LabProtocolCurve): 'bad' | null {
-    const bar = this.run()?.nullAdmissionBar ?? 0.05;
+    const bar = this.barValue();
     return p.nulls.some(
-      (n) => n.withinBar === false || (n.admitted.rate !== null && n.admitted.rate > bar),
+      (n) =>
+        n.withinBar === false ||
+        (bar !== null && n.admitted.rate !== null && n.admitted.rate > bar),
     )
       ? 'bad'
       : null;
@@ -384,11 +427,22 @@ export class LabCalibrationPageComponent implements OnInit {
       for (const k of r.variants) out[`${p.protocol}|${k}`] = recoveryTable(p, k);
     return out;
   });
+  /** Per protocol × episodes × k: the smallest strength recovered ≥ 80 % of the time ("not reached" otherwise). */
+  readonly mde = computed<Record<string, string>>(() => {
+    const r = this.run();
+    const out: Record<string, string> = {};
+    if (!r) return out;
+    for (const p of r.protocols)
+      for (const m of minimumRecovered(p.cells, r.episodes, r.variants, 0.8))
+        out[`${p.protocol}|${m.episodes}|${m.variants}`] =
+          m.strength === null ? 'not reached' : `${m.strength} pips`;
+    return out;
+  });
   hasK(p: LabProtocolCurve, k: number): boolean {
     return p.cells.some((c) => c.variants === k);
   }
   nullChip(n: LabCurveNull): RkState {
-    return nullPointState(n, this.run()?.nullAdmissionBar ?? 0.05, MIN_NULLS);
+    return nullPointState(n, this.barValue(), MIN_NULLS);
   }
   sha(h: string): string {
     return shortSha(h);
