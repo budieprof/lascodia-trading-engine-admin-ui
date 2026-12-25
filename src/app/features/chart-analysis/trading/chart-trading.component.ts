@@ -17,6 +17,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import type { OrderDto } from '@core/api/api.types';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { NotificationService } from '@core/notifications/notification.service';
 
 import type { ChartHostComponent } from '../chart/chart-host.component';
@@ -61,6 +62,27 @@ import {
   type InstrumentFacts,
 } from '../datafeed/instrument-facts';
 import { TradeLinesPrimitive, type TradeLineMove } from './trade-lines-primitive';
+import {
+  LIVE_ORDER_EDITING_FLAG,
+  basisPrice,
+  editProblems,
+  editSpec,
+  editStateText,
+  entryMoveRisk,
+  orderKey,
+  orderLevelRisk,
+  positionKey,
+  positionRisk,
+  scopeKey,
+  snapToTick,
+  staleReason,
+  visibleRecords,
+  type EditBasis,
+  type EditKind,
+  type EditRecord,
+  type EditState,
+  type RiskRow,
+} from './live-order-edit';
 
 /** How often a pending change asks whether the EA has answered. */
 const PENDING_POLL_MS = 1_500;
@@ -318,6 +340,67 @@ type ChartAction =
             }
           }
 
+          @if (liveEdit(); as le) {
+            <!-- P1-E (switch chart-live-order-editing): old and new values, original and proposed risk, the chart's
+                 own checks and whether the check still holds. Nothing is sent until Apply. -->
+            <section class="le" data-testid="live-edit" aria-label="Change to confirm">
+              <table class="le-table">
+                <thead>
+                  <tr>
+                    <th scope="col"></th>
+                    <th scope="col">Now</th>
+                    <th scope="col">Proposed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-testid="live-edit-values">
+                    <th scope="row">{{ le.label }}</th>
+                    <td data-testid="live-edit-old">{{ le.from | number: digits() }}</td>
+                    <td data-testid="live-edit-new">
+                      <strong>{{ le.to | number: digits() }}</strong>
+                    </td>
+                  </tr>
+                  @for (r of le.risk; track r.label) {
+                    <tr data-testid="live-edit-risk">
+                      <th scope="row">{{ r.label }}{{ r.estimate ? ' (estimate)' : '' }}</th>
+                      <td>
+                        {{ r.before === null ? '—' : (r.before | number: '1.2-2') }}
+                        {{ r.currency }}
+                      </td>
+                      <td>
+                        {{ r.after === null ? '—' : (r.after | number: '1.2-2') }} {{ r.currency }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              @if (le.problems.length > 0) {
+                <ul class="le-problems" data-testid="live-edit-problems" role="alert">
+                  @for (pr of le.problems; track pr) {
+                    <li>{{ pr }}</li>
+                  }
+                </ul>
+              } @else if (le.stale; as why) {
+                <p class="le-stale" data-testid="live-edit-stale" role="alert">
+                  {{ why }} Check it again before sending.
+                  <button
+                    type="button"
+                    class="le-recheck"
+                    (click)="recheck()"
+                    data-testid="live-edit-recheck"
+                  >
+                    Check again
+                  </button>
+                </p>
+              } @else if (le.checked) {
+                <p class="le-ok" data-testid="live-edit-checked">
+                  Checked against the {{ symbol() }} specification and the live price. Nothing is
+                  sent until you press “{{ applyLabel() }}”.
+                </p>
+              }
+            </section>
+          }
+
           @if (changePreview(); as p) {
             <div class="ta-account" [class.is-real]="p.accountType === 'Real'">
               <span class="acct-name">{{ p.accountName || p.accountId }}</span>
@@ -483,6 +566,37 @@ type ChartAction =
         </form>
       }
     </dialog>
+
+    @if (shownRecords().length > 0) {
+      <!-- P1-E: where each change sent from the chart stands, until it is dismissed (a confirmed one fades). -->
+      <ul
+        class="le-records"
+        role="status"
+        aria-live="polite"
+        aria-label="Changes sent from the chart"
+        data-testid="live-edit-records"
+      >
+        @for (r of shownRecords(); track r.correlationId) {
+          <li [class]="'le-rec le-' + r.state" [attr.data-state]="r.state">
+            <span class="le-rec-text">{{ r.text }}</span>
+            <span class="le-rec-state">{{ editStateText(r.state) }}</span>
+            @if (r.detail) {
+              <span class="le-rec-detail">{{ r.detail }}</span>
+            }
+            @if (r.state !== 'sending' && r.state !== 'waiting') {
+              <button
+                type="button"
+                class="le-rec-x"
+                (click)="dismissRecord(r.correlationId)"
+                aria-label="Dismiss"
+              >
+                ×
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
   `,
   styles: [
     `
@@ -930,6 +1044,116 @@ type ChartAction =
         opacity: 0.45;
         cursor: not-allowed;
       }
+      /* ── P1-E live order editing ───────────────────────────────── */
+      .le {
+        display: grid;
+        gap: var(--space-2);
+      }
+      .le-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      .le-table th,
+      .le-table td {
+        padding: 4px 6px;
+        text-align: right;
+        border-bottom: 1px solid var(--border);
+      }
+      .le-table th[scope='row'] {
+        text-align: left;
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+      .le-table thead th {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+      .le-problems,
+      .le-stale {
+        margin: 0;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--tone-red) 10%, transparent);
+        color: var(--tone-red);
+      }
+      .le-problems {
+        padding-left: 22px;
+      }
+      .le-stale {
+        background: color-mix(in srgb, var(--tone-amber) 12%, transparent);
+        color: var(--tone-amber);
+      }
+      .le-recheck {
+        margin-left: var(--space-2);
+        padding: 2px 8px;
+        border: 1px solid currentColor;
+        border-radius: var(--radius-sm);
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      .le-ok {
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: 12.5px;
+      }
+      .le-records {
+        position: absolute;
+        left: 8px;
+        bottom: 40px;
+        z-index: 20;
+        display: grid;
+        gap: 4px;
+        max-width: 360px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 12px;
+      }
+      .le-rec {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 8px;
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--tone-grey);
+        border-radius: var(--radius-sm);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        box-shadow: var(--shadow-sm, none);
+      }
+      .le-rec-text {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .le-rec-state,
+      .le-rec-detail {
+        grid-column: 1;
+        color: var(--text-secondary);
+      }
+      .le-rec-x {
+        grid-row: 1;
+        grid-column: 2;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+      }
+      .le-waiting,
+      .le-sending {
+        border-left-color: var(--tone-amber);
+      }
+      .le-confirmed {
+        border-left-color: var(--tone-green);
+      }
+      .le-refused,
+      .le-unknown,
+      .le-timedOut {
+        border-left-color: var(--tone-red);
+      }
       @media (prefers-reduced-motion: reduce) {
         .trade-action[open],
         .spinner {
@@ -997,6 +1221,95 @@ export class ChartTradingComponent {
 
   readonly digits = computed(() => `1.${this.precision()}-${this.precision()}`);
 
+  // ── P1-E live order editing (switch `chart-live-order-editing`, off by default) ──
+
+  /** The switch. Off: every path below is skipped and the chart behaves as before. */
+  readonly liveEditing = inject(FeatureFlagsService).watch(LIVE_ORDER_EDITING_FLAG);
+  /** The symbol's specification edits are checked against, or why editing is off for it. */
+  readonly editSpecOrProblem = computed(() => editSpec(this.facts()));
+  /** What the current check (the engine's preview, or the chart's own for an order's stop / target) was made against. */
+  readonly editBasis = signal<EditBasis | null>(null);
+  /** Set when the outcome of a send is unknown: the dialog needs a new check before anything else is sent. */
+  readonly editInvalidated = signal<string | null>(null);
+  /** Sent changes and where they stand (kept until dismissed, a confirmed one fades). */
+  readonly editRecords = signal<EditRecord[]>([]);
+  /** A clock for the preview's age and the records' fading; ticks only while the switch is on. */
+  readonly editClock = signal(Date.now());
+  readonly shownRecords = computed(() =>
+    this.liveEditing() ? visibleRecords(this.editRecords(), this.editClock()) : [],
+  );
+  readonly editStateText = editStateText;
+
+  /** The edit the dialog is about, checked: old and new values, problems, risk, staleness. Null with the switch off. */
+  readonly liveEdit = computed(() => {
+    if (!this.liveEditing()) return null;
+    const a = this.action();
+    if (!a || (a.type !== 'move' && a.type !== 'orderMove' && a.type !== 'orderEntry')) return null;
+    const spec = this.editSpecOrProblem();
+    const quote = this.quote();
+    const now = this.editClock();
+    let kind: EditKind;
+    let long: boolean;
+    let target: string | null;
+    let problems: string[];
+    let risk: RiskRow[] = [];
+    let label: string;
+    const what: 'position' | 'order' = a.type === 'move' ? 'position' : 'order';
+    if (a.type === 'move') {
+      const p = this.positions().find((x) => x.id === a.positionId);
+      kind = a.kind === 'stop' ? 'positionStop' : 'positionTarget';
+      long = p ? isLong(p.direction) : true;
+      target = positionKey(p);
+      label = a.kind === 'stop' ? 'Stop loss' : 'Take profit';
+      problems = editProblems({ kind, long, from: a.from, to: a.to, quote }, spec);
+      const pv = this.changePreview();
+      if (pv) risk = [positionRisk(pv, a.kind, a.from, a.to)];
+    } else if (a.type === 'orderMove') {
+      const o = this.orders().find((x) => x.id === a.order.id);
+      kind = a.kind;
+      long = String(a.order.orderType) === 'Buy';
+      target = orderKey(o);
+      label = a.kind === 'orderStop' ? "Order's stop loss" : "Order's take profit";
+      problems = editProblems(
+        { kind, long, from: a.from, to: a.to, quote, orderEntry: (o ?? a.order).price },
+        spec,
+      );
+      const r = orderLevelRisk(o ?? a.order, a.kind, a.from, a.to, this.facts());
+      if (r) risk = [r];
+    } else {
+      const o = this.orders().find((x) => x.id === a.order.id);
+      kind = 'orderPrice';
+      long = String(a.order.orderType) === 'Buy';
+      target = orderKey(o);
+      label = "Order's entry";
+      const levels = this.entryLevels();
+      problems = editProblems(
+        {
+          kind,
+          long,
+          from: a.from,
+          to: a.to,
+          quote,
+          executionType: String(a.order.executionType),
+          levels: levels ?? undefined,
+        },
+        spec,
+      );
+      const e = this.entryPreview();
+      if (e) risk = entryMoveRisk(e);
+    }
+    const basis = this.editBasis();
+    const current: EditBasis = {
+      target,
+      scope: scopeKey(this.accountIds()),
+      price: basisPrice(kind, long, quote),
+      at: now,
+    };
+    const stale =
+      this.editInvalidated() ?? (basis ? staleReason(basis, current, spec, what) : null);
+    return { kind, long, label, from: a.from, to: a.to, problems, risk, stale, checked: !!basis };
+  });
+
   private readonly lines = new TradeLinesPrimitive(
     () => this.precision(),
     (move) => this.onLineMoved(move),
@@ -1052,11 +1365,47 @@ export class ChartTradingComponent {
       this.pending(),
     ),
     ...pendingLines(this.pending(), this.precision()),
+    ...this.proposalLines(),
   ]);
+
+  /** P1-E: while the dialog is open, the proposed level as a faint line marked "not sent" (switch on only). */
+  private readonly proposalLines = computed<TradeLine[]>(() => {
+    if (!this.liveEditing()) return [];
+    const a = this.action();
+    if (!a || (a.type !== 'move' && a.type !== 'orderMove' && a.type !== 'orderEntry')) return [];
+    if (!Number.isFinite(a.to)) return [];
+    const ref = a.type === 'move' ? a.positionId : a.order.id;
+    const what =
+      a.type === 'move'
+        ? a.kind === 'stop'
+          ? 'stop loss'
+          : 'take profit'
+        : a.type === 'orderMove'
+          ? a.kind === 'orderStop'
+            ? 'order stop loss'
+            : 'order take profit'
+          : 'order entry';
+    return [
+      {
+        key: `proposal:${a.type}:${ref}`,
+        kind: 'pending',
+        price: a.to,
+        label: `proposed ${what} ${a.to.toFixed(this.precision())} · not sent`,
+        color: '#7E57C2',
+        draggable: false,
+        drawn: true,
+        faded: true,
+        refId: ref ?? undefined,
+      },
+    ];
+  });
 
   readonly canApply = computed(() => {
     const a = this.action();
     if (!a || this.sending()) return false;
+    // P1-E: with the switch on an edit also needs the chart's checks to pass and a check that still holds.
+    const le = this.liveEdit();
+    if (le && (le.problems.length > 0 || le.stale !== null || !le.checked)) return false;
     if (a.type === 'move') return !!this.changePreview()?.canApply;
     if (a.type === 'close') {
       // Only a preview of THIS quantity counts: an edit (valid or not) voids the previous answer.
@@ -1108,6 +1457,23 @@ export class ChartTradingComponent {
       onCleanup(host.attachPricePrimitive(this.lines));
     });
     effect(() => this.lines.setLines(this.allLines()));
+
+    // P1-E: with the switch on, drags of position and order lines snap to the tick and say old → new.
+    effect(() => {
+      if (!this.liveEditing()) {
+        this.lines.setEditing(null);
+        return;
+      }
+      const spec = this.editSpecOrProblem();
+      this.lines.setEditing({
+        snap: typeof spec === 'string' ? null : (price) => snapToTick(price, spec),
+        dragText: (line, price) => this.dragText(line, price),
+      });
+    });
+    const editTick = setInterval(() => {
+      if (this.liveEditing()) this.editClock.set(Date.now());
+    }, 1_000);
+    this.destroyRef.onDestroy(() => clearInterval(editTick));
 
     // The parent owns the preview. A removed ticket can no longer emit through its output.
     effect(() => {
@@ -1174,6 +1540,10 @@ export class ChartTradingComponent {
       this.ticket.update((s) => moveTicketLine(s, line.kind, price));
       return;
     }
+    if (this.liveEditing()) {
+      this.onLiveLineMoved(line, price);
+      return;
+    }
     if ((line.kind === 'positionStop' || line.kind === 'positionTarget') && line.refId != null) {
       const p = this.positions().find((x) => x.id === line.refId);
       if (!p) return;
@@ -1228,6 +1598,125 @@ export class ChartTradingComponent {
     }
   }
 
+  /** The dragged line's chip with the switch on: "SL 1.09700 → 1.09750 · 5.0 pips". */
+  private dragText(line: TradeLine, price: number): string {
+    const d = this.precision();
+    const f = this.facts();
+    const dist = f ? ` · ${formatFactsDistance(f, Math.abs(price - line.price))}` : '';
+    return `${line.label} ${line.price.toFixed(d)} → ${price.toFixed(d)}${dist}`;
+  }
+
+  /**
+   * P1-E: a drop with the switch on. The dialog always opens and shows the old and new values; the chart's own checks
+   * (tick, side of the market, side of the entry) are listed there and, while one fails, nothing is asked of the engine
+   * and Apply stays off.
+   */
+  private onLiveLineMoved(line: TradeLine, price: number): void {
+    if (line.refId == null) return;
+    this.editInvalidated.set(null);
+    this.editBasis.set(null);
+    if (line.kind === 'positionStop' || line.kind === 'positionTarget') {
+      const p = this.positions().find((x) => x.id === line.refId);
+      if (!p) return;
+      const kind = line.kind === 'positionStop' ? 'stop' : 'target';
+      this.openAction({
+        type: 'move',
+        kind,
+        positionId: p.id,
+        from: line.price,
+        to: price,
+        preview: null,
+      });
+      this.recheck();
+      return;
+    }
+    if (line.kind === 'orderPrice') {
+      const o = this.orders().find((x) => x.id === line.refId);
+      if (!o) return;
+      this.openAction({
+        type: 'orderEntry',
+        order: o,
+        from: line.price,
+        to: price,
+        withBrackets: true,
+      });
+      this.recheck();
+      return;
+    }
+    if (line.kind === 'orderStop' || line.kind === 'orderTarget') {
+      const o = this.orders().find((x) => x.id === line.refId);
+      if (!o) return;
+      this.openAction({
+        type: 'orderMove',
+        kind: line.kind,
+        order: o,
+        from: line.price,
+        to: price,
+      });
+      this.recheck();
+    }
+  }
+
+  /**
+   * P1-E: (re)runs the check of the edit in the dialog — the engine's preview for a position's stop / target and an
+   * order's entry, the chart's own for an order's stop / target — and records what it was made against. Asks the engine
+   * nothing while one of the chart's checks fails.
+   */
+  recheck(): void {
+    const a = this.action();
+    const le = this.liveEdit();
+    if (!a || !le) return;
+    ++this.previewSeq;
+    this.previewLoading.set(false);
+    this.editBasis.set(null);
+    this.editInvalidated.set(null);
+    this.actionError.set(null);
+    this.changePreview.set(null);
+    this.entryPreview.set(null);
+    if (le.problems.length > 0) return;
+    const basis = (): EditBasis => {
+      const cur = this.liveEdit();
+      return {
+        target:
+          a.type === 'move'
+            ? positionKey(this.positions().find((x) => x.id === a.positionId))
+            : 'order' in a
+              ? orderKey(this.orders().find((x) => x.id === a.order.id))
+              : null,
+        scope: scopeKey(this.accountIds()),
+        price: cur ? basisPrice(cur.kind, cur.long, this.quote()) : null,
+        at: Date.now(),
+      };
+    };
+    if (a.type === 'move') {
+      const b = basis();
+      this.loadChangePreview(
+        a.positionId,
+        a.kind === 'stop' ? { stopLoss: a.to } : { takeProfit: a.to },
+        () => this.editBasis.set(b),
+      );
+    } else if (a.type === 'orderEntry') {
+      const b = basis();
+      this.loadEntryPreview(() => this.editBasis.set(b));
+    } else if (a.type === 'orderMove') {
+      // No engine preview exists for a working order's stop / target: the chart's checks are the check.
+      this.editBasis.set(basis());
+    }
+  }
+
+  dismissRecord(correlationId: string): void {
+    this.editRecords.update((list) => list.filter((r) => r.correlationId !== correlationId));
+  }
+
+  private recordEdit(correlationId: string, state: EditState, detail: string | null = null): void {
+    if (!this.liveEditing()) return;
+    this.editRecords.update((list) =>
+      list.map((r) =>
+        r.correlationId === correlationId ? { ...r, state, detail, at: Date.now() } : r,
+      ),
+    );
+  }
+
   private onLineClicked(line: TradeLine): void {
     if (line.kind === 'positionEntry' && line.refId != null) {
       const p = this.positions().find((x) => x.id === line.refId);
@@ -1279,6 +1768,8 @@ export class ChartTradingComponent {
   }
 
   closeAction(): void {
+    this.editBasis.set(null);
+    this.editInvalidated.set(null);
     this.action.set(null);
     this.changePreview.set(null);
     this.entryPreview.set(null);
@@ -1290,6 +1781,7 @@ export class ChartTradingComponent {
   private loadChangePreview(
     positionId: number,
     change: { stopLoss?: number; takeProfit?: number; closeLots?: number },
+    onPreview?: () => void,
   ): void {
     const seq = ++this.previewSeq;
     this.previewLoading.set(true);
@@ -1300,8 +1792,10 @@ export class ChartTradingComponent {
         next: (res) => {
           if (seq !== this.previewSeq) return;
           this.previewLoading.set(false);
-          if (res?.status && res.data) this.changePreview.set(res.data);
-          else this.actionError.set(res?.message || 'The engine could not check the change.');
+          if (res?.status && res.data) {
+            this.changePreview.set(res.data);
+            onPreview?.();
+          } else this.actionError.set(res?.message || 'The engine could not check the change.');
         },
         error: () => {
           if (seq !== this.previewSeq) return;
@@ -1312,7 +1806,7 @@ export class ChartTradingComponent {
   }
 
   /** Asks the engine about the entry move in the dialog (its levels as they stand now). */
-  private loadEntryPreview(): void {
+  private loadEntryPreview(onPreview?: () => void): void {
     const a = this.action();
     const levels = this.entryLevels();
     if (a?.type !== 'orderEntry' || !levels) return;
@@ -1327,8 +1821,10 @@ export class ChartTradingComponent {
         next: (res) => {
           if (seq !== this.previewSeq) return;
           this.previewLoading.set(false);
-          if (res?.status && res.data) this.entryPreview.set(res.data);
-          else this.actionError.set(res?.message || 'The engine could not check the move.');
+          if (res?.status && res.data) {
+            this.entryPreview.set(res.data);
+            onPreview?.();
+          } else this.actionError.set(res?.message || 'The engine could not check the move.');
         },
         error: () => {
           if (seq !== this.previewSeq) return;
@@ -1342,7 +1838,8 @@ export class ChartTradingComponent {
     const a = this.action();
     if (a?.type !== 'orderEntry' || a.withBrackets === withBrackets) return;
     this.action.set({ ...a, withBrackets });
-    this.loadEntryPreview();
+    if (this.liveEditing()) this.recheck();
+    else this.loadEntryPreview();
   }
 
   setCloseLots(raw: string): void {
@@ -1397,6 +1894,15 @@ export class ChartTradingComponent {
   apply(): void {
     const a = this.action();
     if (!a || !this.canApply()) return;
+    // P1-E: the checks run once more at the moment of sending, on the state as it is now.
+    if (this.liveEditing()) {
+      this.editClock.set(Date.now());
+      const le = this.liveEdit();
+      if (le && (le.problems.length > 0 || le.stale !== null)) {
+        this.actionError.set(le.problems[0] ?? `${le.stale} Check it again before sending.`);
+        return;
+      }
+    }
     const cid = newCorrelationId();
     this.sending.set(true);
     switch (a.type) {
@@ -1506,12 +2012,29 @@ export class ChartTradingComponent {
       label: string;
     },
   ): void {
+    const live = this.liveEditing() && this.liveEdit();
+    if (live)
+      this.editRecords.update((list) => [
+        {
+          correlationId: change.correlationId,
+          text: `${live.label} ${live.from.toFixed(this.precision())} → ${change.price.toFixed(this.precision())}`,
+          state: 'sending',
+          detail: null,
+          at: Date.now(),
+        },
+        ...list.slice(0, 4),
+      ]);
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.sending.set(false);
         if (!res?.status) {
           // Refused before anything was sent (the stop guard, no EA, a closed market): the line stays where it was.
           this.actionError.set(res?.message || 'The engine refused the change.');
+          if (live) {
+            this.recordEdit(change.correlationId, 'refused', res?.message || null);
+            // Nothing optimistic is kept: the check is dropped and must be made again.
+            this.editBasis.set(null);
+          }
           this.changed.emit();
           return;
         }
@@ -1519,14 +2042,27 @@ export class ChartTradingComponent {
         if (res.responseCode === '01') {
           // Engine-side only (no broker ticket yet): nothing to wait for.
           this.notify.warning(res.message || 'Changed in the engine only.');
+          if (live) this.recordEdit(change.correlationId, 'confirmed', res.message || null);
           this.changed.emit();
           return;
         }
         this.pending.update((list) => [...list, { ...change, startedAt: Date.now() }]);
+        if (live) this.recordEdit(change.correlationId, 'waiting');
         this.changed.emit();
       },
       error: () => {
         this.sending.set(false);
+        if (live) {
+          // The request may or may not have reached the engine: never claim either, re-read what the broker holds,
+          // and require a new check before anything else is sent from this dialog.
+          this.actionError.set(
+            'The engine did not answer: the change may or may not have been applied. The chart re-reads what the broker holds; check again before sending.',
+          );
+          this.editInvalidated.set('The outcome of the last send is unknown.');
+          this.recordEdit(change.correlationId, 'unknown');
+          this.changed.emit();
+          return;
+        }
         this.actionError.set('The change was not sent — the engine did not answer.');
       },
     });
@@ -1541,6 +2077,7 @@ export class ChartTradingComponent {
     if (all.length === 0 || this.polling) return;
     const live = livePending(all, now);
     if (live.length !== all.length) {
+      for (const p of all) if (!live.includes(p)) this.recordEdit(p.correlationId, 'timedOut');
       this.pending.set(live);
       this.notify.warning(
         'No answer from the EA within two minutes: the change is still queued for it. Check the position before changing it again.',
@@ -1577,6 +2114,7 @@ export class ChartTradingComponent {
 
   private settle(p: PendingChange, applied: boolean, result: string | null): void {
     this.pending.update((list) => list.filter((x) => x.correlationId !== p.correlationId));
+    this.recordEdit(p.correlationId, applied ? 'confirmed' : 'refused', applied ? null : result);
     if (applied)
       this.notify.success(
         `${p.label} ${p.kind === 'close' || p.kind === 'cancel' ? 'done' : `at ${p.price}`}: confirmed by the EA.`,

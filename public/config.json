@@ -5,6 +5,9 @@
     "chart-readability": {
       "enabled": false
     },
+    "chart-live-order-editing": {
+      "enabled": false
+    },
     "chart-annotations": {
       "enabled": true,
       "permissions": ["access.trader"]

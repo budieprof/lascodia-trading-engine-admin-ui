@@ -1,0 +1,437 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+
+import type { OrderDto } from '@core/api/api.types';
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { NotificationService } from '@core/notifications/notification.service';
+import { declareSignalIo } from '@shared/testing/jit-signal-io';
+
+import type { ChartPosition } from '../overlays/trade-layer';
+import { instrumentFacts } from '../datafeed/instrument-facts';
+import { ChartTradingComponent } from './chart-trading.component';
+import { LIVE_ORDER_EDITING_FLAG, PREVIEW_MAX_AGE_MS } from './live-order-edit';
+import type { OrderEntryMovePreview, PositionChangePreview } from './manual-trading.types';
+import type { TradeLine } from './trade-lines';
+
+/**
+ * P1-E live order editing (switch `chart-live-order-editing`). Every write here is answered by HttpTestingController:
+ * nothing leaves the test.
+ */
+
+const EURUSD_PAIR = {
+  id: 1,
+  symbol: 'EURUSD',
+  baseCurrency: 'EUR',
+  quoteCurrency: 'USD',
+  decimalPlaces: 5,
+  contractSize: 100_000,
+  minLotSize: 0.01,
+  maxLotSize: 100,
+  lotStep: 0.01,
+  isActive: true,
+  assetClass: 'FxMajor',
+};
+const EURUSD_FACTS = instrumentFacts('EURUSD', { pair: EURUSD_PAIR });
+
+declareSignalIo(ChartTradingComponent, {
+  inputs: [
+    'host',
+    'symbol',
+    'precision',
+    'facts',
+    'quote',
+    'positions',
+    'orders',
+    'accountIds',
+    'open',
+    'prefill',
+  ],
+  outputs: ['submitted', 'changed', 'openChange'],
+});
+
+const BASE = 'http://test/api/v1/lascodia-trading-engine';
+const ok = <T>(data: T, code = '00') => ({
+  data,
+  status: true,
+  message: 'Successful',
+  responseCode: code,
+});
+
+const POSITION = {
+  id: 501,
+  tradingAccountId: 17,
+  symbol: 'EURUSD',
+  direction: 'Long',
+  openLots: 0.5,
+  averageEntryPrice: 1.1,
+  stopLoss: 1.097,
+  takeProfit: 1.106,
+} as ChartPosition;
+
+const ORDER = {
+  id: 601,
+  tradingAccountId: 17,
+  symbol: 'EURUSD',
+  orderType: 'Buy',
+  executionType: 'Limit',
+  quantity: 0.2,
+  price: 1.095,
+  stopLoss: 1.092,
+  takeProfit: 1.101,
+  status: 'Submitted',
+  brokerOrderId: '77',
+} as OrderDto;
+
+function preview(over: Partial<PositionChangePreview> = {}): PositionChangePreview {
+  return {
+    positionId: 501,
+    tradingAccountId: 17,
+    accountId: '107699364',
+    accountName: 'Demo 17',
+    accountType: 'Demo',
+    currency: 'USD',
+    symbol: 'EURUSD',
+    isLong: true,
+    openLots: 0.5,
+    entry: 1.1,
+    initialStop: 1.097,
+    currentStop: 1.097,
+    currentTarget: 1.106,
+    triggerPrice: 1.1,
+    pipSize: 0.0001,
+    pipValuePerLot: 10,
+    atr: null,
+    newStop: 1.0975,
+    stopDistancePips: 25,
+    stopDistanceAtr: 1.25,
+    pnlAtNewStop: -125,
+    rAtNewStop: -0.83,
+    newTarget: null,
+    pnlAtNewTarget: null,
+    rAtNewTarget: null,
+    closeLots: null,
+    closePnl: null,
+    gates: [],
+    canApply: true,
+    refusedReason: null,
+    ...over,
+  };
+}
+
+function entryPreview(over: Partial<OrderEntryMovePreview> = {}): OrderEntryMovePreview {
+  return {
+    orderId: 601,
+    tradingAccountId: 17,
+    accountId: '107699364',
+    accountName: 'Demo 17',
+    accountType: 'Demo',
+    currency: 'USD',
+    symbol: 'EURUSD',
+    isBuy: true,
+    orderKind: 'Limit',
+    lots: 0.2,
+    currentPrice: 1.095,
+    currentStop: 1.092,
+    currentTarget: 1.101,
+    newPrice: 1.096,
+    newStop: 1.093,
+    newTarget: 1.102,
+    bid: 1.1,
+    ask: 1.1001,
+    pipSize: 0.0001,
+    pipValuePerLot: 10,
+    atr: null,
+    distanceFromMarketPips: 41,
+    stopDistancePips: 30,
+    stopDistanceAtr: 1.5,
+    riskAtStop: 60,
+    rewardAtTarget: 120,
+    targetR: 2,
+    gates: [],
+    canApply: true,
+    refusedReason: null,
+    refusedGate: null,
+    ...over,
+  };
+}
+
+function setup(flag: boolean) {
+  const notify = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+  TestBed.configureTestingModule({
+    imports: [ChartTradingComponent],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      {
+        provide: RUNTIME_CONFIG,
+        useValue: { apiBaseUrl: 'http://test', featureFlags: { [LIVE_ORDER_EDITING_FLAG]: flag } },
+      },
+      { provide: NotificationService, useValue: notify },
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const fixture: ComponentFixture<ChartTradingComponent> =
+    TestBed.createComponent(ChartTradingComponent);
+  const ref = fixture.componentRef;
+  ref.setInput('symbol', 'EURUSD');
+  ref.setInput('precision', 5);
+  ref.setInput('facts', EURUSD_FACTS);
+  ref.setInput('quote', { bid: 1.1, ask: 1.1001 });
+  ref.setInput('positions', [POSITION]);
+  ref.setInput('orders', [ORDER]);
+  ref.setInput('accountIds', [17]);
+  const state = { changed: 0 };
+  fixture.componentInstance.changed.subscribe(() => state.changed++);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const c = fixture.componentInstance as unknown as {
+    onLineMoved(m: { line: TradeLine; price: number }): void;
+    allLines(): TradeLine[];
+  };
+  const drag = (line: Partial<TradeLine>, price: number) => {
+    c.onLineMoved({ line: line as TradeLine, price });
+    fixture.detectChanges();
+  };
+  const byId = <T extends Element>(id: string) =>
+    el.querySelector(`[data-testid="${id}"]`) as T | null;
+  const applyButton = () => byId<HTMLButtonElement>('trade-action-apply')!;
+  const flushOco = () =>
+    http
+      .match((r) => r.method === 'GET' && r.url.startsWith(`${BASE}/order/oco`))
+      .forEach((r) => r.flush(ok([])));
+  return {
+    fixture,
+    http,
+    el,
+    drag,
+    byId,
+    applyButton,
+    notify,
+    state,
+    flushOco,
+    lines: () => c.allLines(),
+  };
+}
+
+describe('ChartTradingComponent live order editing (P1-E)', () => {
+  let t: ReturnType<typeof setup>;
+
+  beforeAll(() => {
+    const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+    proto['showModal'] ??= function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto['close'] ??= function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+  });
+
+  beforeEach(() => vi.useFakeTimers());
+
+  afterEach(() => {
+    t.flushOco();
+    t.fixture.destroy();
+    t.http.verify();
+    vi.useRealTimers();
+  });
+
+  describe('switch off', () => {
+    beforeEach(() => (t = setup(false)));
+
+    it('keeps the drag exactly as before: no checks section, no proposed line, the old side warning', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit')).toBeNull();
+      expect(t.lines().some((l) => l.key.startsWith('proposal:'))).toBe(false);
+      expect(t.applyButton().disabled).toBe(false);
+      t.fixture.componentInstance.closeAction();
+
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.1002);
+      expect(t.notify.warning).toHaveBeenCalledWith(expect.stringContaining('below'));
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+      expect(t.byId('live-edit-records')).toBeNull();
+    });
+  });
+
+  describe('switch on', () => {
+    beforeEach(() => (t = setup(true)));
+
+    it('shows old and new values and risk, sends through modify-sl-tp only after Apply, and follows the EA', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097, label: 'SL' }, 1.0975);
+      // A proposed line is drawn while the dialog is open; nothing is sent yet.
+      expect(t.lines().find((l) => l.key.startsWith('proposal:'))?.label).toContain('not sent');
+      expect(t.applyButton().disabled).toBe(true);
+      const pv = t.http.expectOne(`${BASE}/position/501/change-preview`);
+      expect(pv.request.body).toEqual({ stopLoss: 1.0975 });
+      pv.flush(ok(preview()));
+      t.fixture.detectChanges();
+
+      expect(t.byId('live-edit-old')!.textContent).toContain('1.09700');
+      expect(t.byId('live-edit-new')!.textContent).toContain('1.09750');
+      const risk = t.byId('live-edit-risk')!.textContent!;
+      expect(risk).toContain('-150.00 USD');
+      expect(risk).toContain('-125.00 USD');
+      expect(t.byId('live-edit-checked')).not.toBeNull();
+      expect(t.applyButton().disabled).toBe(false);
+
+      t.applyButton().click();
+      t.fixture.detectChanges();
+      const mod = t.http.expectOne(`${BASE}/position/501/modify-sl-tp`);
+      expect(mod.request.method).toBe('POST');
+      expect(mod.request.body).toMatchObject({
+        stopLoss: 1.0975,
+        takeProfit: null,
+        brokerRouteOnly: true,
+      });
+      const cid = (mod.request.body as { correlationId: string }).correlationId;
+      mod.flush(ok('Queued'));
+      t.fixture.detectChanges();
+      const records = () => t.byId('live-edit-records')!;
+      expect(records().textContent).toContain('Stop loss 1.09700 → 1.09750');
+      expect(records().textContent).toContain('waiting for the EA');
+
+      vi.advanceTimersByTime(1600);
+      t.http
+        .expectOne(`${BASE}/position/command-status?correlationId=${cid}`)
+        .flush(ok({ acknowledged: true, succeeded: true, result: null }));
+      t.fixture.detectChanges();
+      expect(records().textContent).toContain('Confirmed by the EA');
+    });
+
+    it('lists the failed checks and asks the engine nothing while one fails', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.1002);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('below the bid 1.10000');
+      expect(t.applyButton().disabled).toBe(true);
+      expect(t.notify.warning).not.toHaveBeenCalled();
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+      t.fixture.componentInstance.closeAction();
+
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.097505);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('not on EURUSD');
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+    });
+
+    it('refuses to edit a symbol whose specification is only guessed', () => {
+      t.fixture.componentRef.setInput('facts', { ...EURUSD_FACTS, origin: 'guess' });
+      t.fixture.detectChanges();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('only guessed');
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+    });
+
+    it('goes stale when the price moves, the position changes or the check ages, and a new check clears it', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(false);
+
+      t.fixture.componentRef.setInput('quote', { bid: 1.1003, ask: 1.1004 });
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-stale')!.textContent).toContain('moved 30 ticks');
+      expect(t.applyButton().disabled).toBe(true);
+
+      t.byId<HTMLButtonElement>('live-edit-recheck')!.click();
+      t.fixture.detectChanges();
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-stale')).toBeNull();
+      expect(t.applyButton().disabled).toBe(false);
+
+      t.fixture.componentRef.setInput('positions', [{ ...POSITION, openLots: 0.3 }]);
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-stale')!.textContent).toContain('position changed');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentRef.setInput('positions', [POSITION]);
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(false);
+
+      vi.advanceTimersByTime(PREVIEW_MAX_AGE_MS + 1_000);
+      t.http
+        .match((r) => r.url.includes('/position/command-status'))
+        .forEach((r) => r.flush(ok(null)));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-stale')!.textContent).toContain('30 s old');
+      expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it('keeps a refusal visible, keeps no optimistic state and needs a new check', () => {
+      t.drag({ kind: 'positionTarget', refId: 501, price: 1.106 }, 1.108);
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, newTarget: 1.108, pnlAtNewTarget: 400 })));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      t.http.expectOne(`${BASE}/position/501/modify-sl-tp`).flush({
+        status: false,
+        responseCode: '-11',
+        message: 'No EA carries this account',
+        data: null,
+      });
+      t.fixture.detectChanges();
+      expect(t.byId('trade-action-error')!.textContent).toContain('No EA carries this account');
+      expect(t.byId('live-edit-records')!.textContent).toContain('Refused');
+      expect(t.fixture.componentInstance.pending()).toHaveLength(0);
+      expect(t.applyButton().disabled).toBe(true);
+      expect(t.state.changed).toBeGreaterThan(0);
+    });
+
+    it('calls an unanswered send unknown, re-reads the broker and needs a new check', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      t.http
+        .expectOne(`${BASE}/position/501/modify-sl-tp`)
+        .flush('gone', { status: 502, statusText: 'Bad Gateway' });
+      t.fixture.detectChanges();
+      expect(t.byId('trade-action-error')!.textContent).toContain(
+        'may or may not have been applied',
+      );
+      expect(t.byId('live-edit-stale')!.textContent).toContain(
+        'outcome of the last send is unknown',
+      );
+      expect(t.byId('live-edit-records')!.textContent).toContain('Outcome unknown');
+      expect(t.applyButton().disabled).toBe(true);
+      expect(t.fixture.componentInstance.pending()).toHaveLength(0);
+      expect(t.state.changed).toBeGreaterThan(0);
+    });
+
+    it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
+      expect(t.applyButton().disabled).toBe(false);
+      t.applyButton().click();
+      const mod = t.http.expectOne(`${BASE}/order/601/modify`);
+      expect(mod.request.method).toBe('PUT');
+      expect(mod.request.body).toMatchObject({ stopLoss: 1.093, takeProfit: null });
+      mod.flush(ok('Queued'));
+
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.0955);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('below its entry');
+      expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it("moves a working order's entry through move-preview and move-entry, kept on its side", () => {
+      t.drag({ kind: 'orderPrice', refId: 601, price: 1.095 }, 1.1002);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('buy limit must stay below');
+      t.http.expectNone(`${BASE}/order/601/move-preview`);
+      t.fixture.componentInstance.closeAction();
+
+      t.drag({ kind: 'orderPrice', refId: 601, price: 1.095 }, 1.096);
+      const pv = t.http.expectOne(`${BASE}/order/601/move-preview`);
+      expect(pv.request.body).toEqual({ price: 1.096, stopLoss: 1.093, takeProfit: 1.102 });
+      pv.flush(ok(entryPreview()));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-old')!.textContent).toContain('1.09500');
+      expect(t.byId('live-edit-new')!.textContent).toContain('1.09600');
+      expect(t.applyButton().disabled).toBe(false);
+      t.applyButton().click();
+      const mv = t.http.expectOne(`${BASE}/order/601/move-entry`);
+      expect(mv.request.body).toMatchObject({ price: 1.096, stopLoss: 1.093, takeProfit: 1.102 });
+      mv.flush(ok('Queued'));
+    });
+  });
+});
