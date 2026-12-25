@@ -86,7 +86,7 @@
     "@angular/compiler-cli": "^22.3.3",
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.0",
-    "@storybook/addon-docs": "^10.6.2",
+    "@storybook/addon-docs": "^11.0.7",
     "@storybook/angular": "^10.6.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
