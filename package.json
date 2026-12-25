@@ -37,7 +37,7 @@
     "*.{ts,html}": [
       "eslint --fix"
     ],
-    "*.{ts,html,scss,json,md}": [
+    "src/**/*.{ts,html,scss,json}": [
       "prettier --write"
     ]
   },

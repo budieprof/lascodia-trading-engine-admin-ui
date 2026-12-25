@@ -126,7 +126,17 @@ npm start        # ng serve on :4200 — yours to break, reaches nothing live
 npm run build    # production build → dist/lascodia-admin/browser/
 npm test         # vitest, one-shot
 npm run lint     # eslint
+npm run format   # prettier --write src/**/*.{ts,html,scss,json}  (format:check = the CI gate)
 ```
+
+**Formatting has ONE scope: `src/**/*.{ts,html,scss,json}`** — `npm run format`, `format:check` (a blocking CI step) and
+the pre-commit hook (lint-staged: `eslint --fix` on staged `*.{ts,html}`, `prettier --write` on staged files in that
+scope) all use it with `.prettierrc`. The tree was formatted once on 2026-12-25 (U30; the commit is listed in
+`.git-blame-ignore-revs` — `git config blame.ignoreRevsFile .git-blame-ignore-revs`). Before that, 897 `src` files had
+never been formatted and the hook also ran Prettier on Markdown, so it rewrote unrelated lines of whatever shared file
+was staged and agents committed with `--no-verify`. Don't: the hook now only changes what you wrote. A branch cut before
+the format commit merges main with `scripts/merge-format-baseline.sh` (skips the format commit's hunks by re-running
+`npm run format` on the merged tree) instead of resolving formatting conflicts by hand.
 
 **Visual baselines are Linux renders — check and refresh them in Docker, not on macOS.**
 `e2e/__screenshots__/v2-pages.visual.spec.ts/` (14 pages) diff against macOS font antialiasing, so
