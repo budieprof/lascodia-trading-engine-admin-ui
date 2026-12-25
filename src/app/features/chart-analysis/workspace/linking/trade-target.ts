@@ -123,7 +123,10 @@ export function resolveTradeTarget(input: TradeTargetInput): TradeTarget {
       `${what} cannot come through a linked chart. Linked charts share the view, never the trade.`,
     );
   if (selection.activePaneId === null)
-    return refuse('no-active-pane', `${what} needs a selected chart. Click the chart to trade from.`);
+    return refuse(
+      'no-active-pane',
+      `${what} needs a selected chart. Click the chart to trade from.`,
+    );
   if (selection.activePaneId !== source.id)
     return refuse(
       'not-active-pane',
@@ -136,7 +139,10 @@ export function resolveTradeTarget(input: TradeTargetInput): TradeTarget {
     );
   const shown = (source.symbol ?? '').trim();
   if (!shown)
-    return refuse('no-instrument', `${what} needs an instrument, and ${paneName(source.id)} shows none.`);
+    return refuse(
+      'no-instrument',
+      `${what} needs an instrument, and ${paneName(source.id)} shows none.`,
+    );
   if (source.synthetic)
     return refuse(
       'synthetic',
@@ -185,7 +191,8 @@ export function requestMatchesTarget(
   target: TradeTarget,
 ): string | null {
   if (!target.ok) return target.reason;
-  if (request === null) return 'There is no order to check against the selected instrument and account.';
+  if (request === null)
+    return 'There is no order to check against the selected instrument and account.';
   if (request.tradingAccountId !== target.accountId)
     return `The order is for account ${request.tradingAccountId}, but account ${target.accountId} is selected. Nothing was sent.`;
   if (!sameInstrument(request.symbol, target.symbol))

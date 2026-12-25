@@ -64,7 +64,11 @@ describe('resolveTradeTarget — the allowed case', () => {
     const r = resolveTradeTarget(
       input({
         source: { id: 'p2', symbol: 'GBPUSD' },
-        selection: { activePaneId: 'p2', instrument: 'GBPUSD', account: { id: 27, chosenBy: 'ticket' } },
+        selection: {
+          activePaneId: 'p2',
+          instrument: 'GBPUSD',
+          account: { id: 27, chosenBy: 'ticket' },
+        },
         tradablePanes: ['main', 'p2'],
       }),
     );
@@ -101,7 +105,11 @@ describe('resolveTradeTarget — every refusal, with words', () => {
     const r = refused(
       input({
         source: { id: 'p1', symbol: 'GBPUSD' },
-        selection: { activePaneId: 'p1', instrument: 'GBPUSD', account: { id: 27, chosenBy: 'ticket' } },
+        selection: {
+          activePaneId: 'p1',
+          instrument: 'GBPUSD',
+          account: { id: 27, chosenBy: 'ticket' },
+        },
       }),
     );
     expect(r.code).toBe('pane-not-tradable');
