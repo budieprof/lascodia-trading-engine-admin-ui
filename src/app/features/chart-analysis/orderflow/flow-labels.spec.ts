@@ -122,7 +122,7 @@ describe('flow-labels: C27 measures and titles', () => {
 
   it('no tick-rule title calls its delta real or aggressor', () => {
     for (const d of [mt5, legacy, unsided, quotes]) {
-      expect(cvdTitle(d)).toContain('estimated');
+      expect(cvdTitle(d)).toMatch(/\bestimated\b/i);
       expect(cvdTitle(d)).not.toMatch(/aggressor|real/i);
     }
   });
