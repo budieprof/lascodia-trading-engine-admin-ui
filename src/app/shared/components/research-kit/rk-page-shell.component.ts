@@ -148,6 +148,7 @@ export interface RkCrumb {
           [label]="kpiLabel()"
         />
       } @else if (asOf() !== undefined || source()) {
+        <!-- prettier-ignore -->
         <p class="prov">{{ asOfLine() }}@if (source()) {
             · {{ source() }}
           }</p>

@@ -53,6 +53,7 @@ const MORE_WIDTH = 84;
             <li class="divider" aria-hidden="true"></li>
           }
           <li [attr.data-path]="key(t)">
+            <!-- prettier-ignore -->
             <a
               [routerLink]="t.path"
               [queryParams]="t.queryParams ?? null"
@@ -93,6 +94,7 @@ const MORE_WIDTH = 84;
                 <li class="group" role="presentation">{{ t.group }}</li>
               }
               <li>
+                <!-- prettier-ignore -->
                 <a
                   [routerLink]="t.path"
                   [queryParams]="t.queryParams ?? null"

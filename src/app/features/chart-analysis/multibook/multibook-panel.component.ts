@@ -71,6 +71,7 @@ interface HourStats {
       @if (view().sources.length) {
         <div class="mb-legend" role="group" aria-label="Sources in the consolidated book">
           @for (s of view().sources; track s.sourceId) {
+            <!-- prettier-ignore -->
             <label class="mb-src" [class.off]="!s.enabled" [title]="s.sourceId + ' · ' + stateLabel(s.state)">
               <input type="checkbox" [checked]="s.enabled" (change)="toggle(s.sourceId)" [attr.aria-label]="'Show ' + s.name" />
               <span class="mb-swatch" [style.background]="s.colour"></span>
