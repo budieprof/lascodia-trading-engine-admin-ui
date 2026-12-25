@@ -39,7 +39,7 @@ git merge --no-edit "$FMT^"
 
 echo "2/3 merging the format baseline ${FMT:0:8} by reformatting the merged tree"
 git merge -s ours --no-commit "$FMT"
-npx --no-install prettier --write --log-level warn "src/**/*.{ts,html,scss,json}"
+npm run --silent format   # two passes: one Prettier pass is not idempotent on some inline templates
 git add -u src
 git commit --no-verify -q -m "Merge format baseline ${FMT:0:8} (scripts/merge-format-baseline.sh: -s ours + npm run format)"
 

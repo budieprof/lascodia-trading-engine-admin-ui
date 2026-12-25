@@ -20,7 +20,7 @@
     "e2e:install": "playwright install --with-deps chromium",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write \"src/**/*.{ts,html,scss,json}\"",
+    "format": "prettier --write --log-level warn \"src/**/*.{ts,html,scss,json}\" && prettier --write --log-level warn \"src/**/*.{ts,html,scss,json}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,scss,json}\"",
     "icons": "node scripts/generate-icons.mjs",
     "permissions:generate": "node scripts/generate-permissions.mjs",
@@ -38,6 +38,7 @@
       "eslint --fix"
     ],
     "src/**/*.{ts,html,scss,json}": [
+      "prettier --write",
       "prettier --write"
     ]
   },
