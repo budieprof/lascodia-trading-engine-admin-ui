@@ -2,6 +2,22 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-25 · CH-0.sustained timebox, then the rest of P0 (binding)
+
+Turn 5 spent about 19 hours on the remaining ~0.5 MB per 20 min. The owner's coordinator has timeboxed it. **The bar does not move.**
+
+1. **One more focused turn on the heap, and only one.** Its single goal is to prove or rule out an application-owned retainer: an app collection, subscription, listener, cache or Angular view the app keeps that grows with the run.
+   - Use the evidence you already have (snapshot diffs at 10/20/30 min, the rotating-key variant, the control run). Name the growing constructors and their retaining paths.
+   - If you find one, fix it at the source in both flag states, add its regression, and write `READY-heap-fix-2.md`.
+2. **If the remaining growth is not app-owned,** for example V8 code space, compiled code, inline caches, CDP or inspector bookkeeping, or engine-internal tables with no app retainer, then:
+   - record that in PROGRESS with the snapshot evidence: the categories, the bytes, the retaining paths, and the control run showing the same growth without app objects;
+   - leave **CH-0.sustained Open**, worded honestly, for example "Open: +x bytes/20 min, attributed to V8 code space per snapshots; no app-owned retainer found".
+   - **Do not** change the measurement, the bar, the run length, GC timing or what is counted to make it pass.
+3. **Then move to the rest of P0,** with the heap item left Open alongside:
+   1. the typed-name strategy search via `POST strategy/list` (§3.8; engine E4 is live, so the search is case-insensitive and matches ids);
+   2. the full **P0 acceptance measurement of every CH-0 exit in §6.6**: each one Met, or Open with its number, recorded in PROGRESS with evidence.
+4. The long-run diagnostics rule stands: one at a time, only when no release job waits (`/tmp/lascodia-heavy.prio`), with variants combined into one run.
+
 ## 2026-12-25 · a parallel track now owns `watchlist/**`
 
 - Plan revision 2 (§7, "Parallel P1 tracks") starts **P1-WL** (C12 watchlist density and details sections), run by a separate agent on `feat/chart-p1-watchlist`. **Do not edit `src/app/features/chart-analysis/watchlist/**`.** Track **P1-OF** (C27 captions) now also owns `orderflow/caption-primitive.ts`, `orderflow/flow-labels.ts`, `orderflow/canvas-text.ts` and `sourceRefusal` in `orderflow/orderflow-feed.ts`. Do not edit those either. If P0 needs something there, write it here as a request and the operator will route it.
