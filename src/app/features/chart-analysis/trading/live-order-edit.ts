@@ -86,7 +86,12 @@ export interface EditCheck {
   executionType?: string;
   /** The stop and target an entry move sends with it. */
   levels?: { stopLoss: number | null; takeProfit: number | null };
+  /** M1: the time now (ms). Given, a quote older than {@link QUOTE_MAX_AGE_MS} (or with no time) does not count. */
+  now?: number;
 }
+
+/** M1: a quote older than this cannot decide the side of the market. */
+export const QUOTE_MAX_AGE_MS = 5_000;
 
 /**
  * Every reason the edit cannot be offered, in the operator's words; empty when it passes. The engine checks again
@@ -106,7 +111,17 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
     out.push('The new price is the same as the old one.');
 
   const tick = spec.tickSize;
-  const q = check.quote;
+  const raw = check.quote;
+  const quoteStale =
+    !!raw &&
+    check.now !== undefined &&
+    (raw.at == null || !Number.isFinite(raw.at) || check.now - raw.at > QUOTE_MAX_AGE_MS);
+  const q = quoteStale ? null : raw;
+  const noQuote = quoteStale
+    ? raw!.at == null
+      ? 'The live quote carries no time, so the side of the market cannot be checked.'
+      : `The live quote is ${Math.round((check.now! - raw!.at) / 1000)} s old (over ${QUOTE_MAX_AGE_MS / 1000} s), so the side of the market cannot be checked.`
+    : 'There is no live quote, so the side of the market cannot be checked.';
   const bid = q && Number.isFinite(q.bid) && q.bid > 0 ? q.bid : null;
   const ask = q && q.ask != null && Number.isFinite(q.ask) && q.ask > 0 ? q.ask : bid;
   const side = long ? 'long' : 'short';
@@ -115,7 +130,7 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
     // The price that would close the position now: the bid for a long, the ask for a short.
     const trigger = long ? bid : ask;
     if (trigger === null) {
-      out.push('There is no live quote, so the side of the market cannot be checked.');
+      out.push(noQuote);
       return out;
     }
     const stop = kind === 'positionStop';
@@ -147,7 +162,7 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
   const type = String(check.executionType ?? '');
   const market = long ? ask : bid;
   if (market === null) {
-    out.push('There is no live quote, so the side of the market cannot be checked.');
+    out.push(noQuote);
   } else if (type === 'Limit') {
     if (long ? to >= market : to <= market) out.push(limitSideText(long, fmt(market, spec)));
   } else if (type === 'Stop' || type === 'StopLimit') {

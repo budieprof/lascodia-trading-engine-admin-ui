@@ -179,7 +179,7 @@ function setup(flag: boolean) {
   ref.setInput('symbol', 'EURUSD');
   ref.setInput('precision', 5);
   ref.setInput('facts', EURUSD_FACTS);
-  ref.setInput('quote', { bid: 1.1, ask: 1.1001 });
+  ref.setInput('quote', { bid: 1.1, ask: 1.1001, at: Date.now() });
   ref.setInput('positions', [POSITION]);
   ref.setInput('orders', [ORDER]);
   ref.setInput('accountIds', [17]);
@@ -345,7 +345,7 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.fixture.detectChanges();
       expect(t.applyButton().disabled).toBe(false);
 
-      t.fixture.componentRef.setInput('quote', { bid: 1.1003, ask: 1.1004 });
+      t.fixture.componentRef.setInput('quote', { bid: 1.1003, ask: 1.1004, at: Date.now() });
       t.fixture.detectChanges();
       expect(t.byId('live-edit-stale')!.textContent).toContain('moved 30 ticks');
       expect(t.applyButton().disabled).toBe(true);
@@ -369,6 +369,8 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.http
         .match((r) => r.url.includes('/position/command-status'))
         .forEach((r) => r.flush(ok(null)));
+      // A fresh quote at the same price: only the check's age is at issue.
+      t.fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at: Date.now() });
       t.fixture.detectChanges();
       expect(t.byId('live-edit-stale')!.textContent).toContain('30 s old');
       expect(t.applyButton().disabled).toBe(true);
@@ -617,6 +619,25 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-account-problem')!.textContent).toContain('not known');
       expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it('M1: a stalled quote (over 5 s old, or with no time) cannot decide the side of the market', () => {
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http.expectOne(`${BASE}/position/501/change-preview`).flush(ok(preview()));
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(false);
+      // The feed stalls: no new quote for 6 s.
+      vi.advanceTimersByTime(6_000);
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-problems')!.textContent).toMatch(/live quote is \d+ s old/);
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.closeAction();
+
+      t.fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001 });
+      t.fixture.detectChanges();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('carries no time');
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {

@@ -154,6 +154,17 @@ describe('live order editing: checks (P1-E)', () => {
     expect(entry('Limit', true, 1.09, { stopLoss: 1.087, takeProfit: 1.096 })).toEqual([]);
   });
 
+  it('M1: refuses a stale or timeless quote when the time is given', () => {
+    const now = 100_000;
+    expect(stop(1.0975, { quote: { ...QUOTE, at: now - 4_000 }, now })).toEqual([]);
+    expect(stop(1.0975, { quote: { ...QUOTE, at: now - 6_000 }, now })).toEqual([
+      expect.stringContaining('6 s old'),
+    ]);
+    expect(stop(1.0975, { quote: QUOTE, now })).toEqual([
+      expect.stringContaining('carries no time'),
+    ]);
+  });
+
   it('passes the spec problem through as the only problem', () => {
     expect(
       editProblems({ kind: 'positionStop', long: true, from: 1, to: 2, quote: QUOTE }, 'off'),

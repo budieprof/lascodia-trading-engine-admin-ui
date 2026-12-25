@@ -1420,7 +1420,7 @@ export class ChartTradingComponent {
       long = p ? isLong(p.direction) : true;
       target = positionKey(p);
       label = a.kind === 'stop' ? 'Stop loss' : 'Take profit';
-      problems = editProblems({ kind, long, from: a.from, to: a.to, quote }, spec);
+      problems = editProblems({ kind, long, from: a.from, to: a.to, quote, now }, spec);
       const pv = this.changePreview();
       if (pv) risk = [positionRisk(pv, a.kind, a.from, a.to)];
     } else if (a.type === 'orderMove') {
@@ -1430,7 +1430,7 @@ export class ChartTradingComponent {
       target = orderKey(o);
       label = a.kind === 'orderStop' ? "Order's stop loss" : "Order's take profit";
       problems = editProblems(
-        { kind, long, from: a.from, to: a.to, quote, orderEntry: (o ?? a.order).price },
+        { kind, long, from: a.from, to: a.to, quote, now, orderEntry: (o ?? a.order).price },
         spec,
       );
       const r = orderLevelRisk(o ?? a.order, a.kind, a.from, a.to, this.facts());
@@ -1449,6 +1449,7 @@ export class ChartTradingComponent {
           from: a.from,
           to: a.to,
           quote,
+          now,
           executionType: String(a.order.executionType),
           levels: levels ?? undefined,
         },

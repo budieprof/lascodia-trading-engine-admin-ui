@@ -3367,7 +3367,7 @@ export class ChartAnalysisPageComponent {
     // The open positions' P&L reads both sides: a long exits at the bid, a short at the ask.
     const ask = typeof tick.ask === 'number' && Number.isFinite(tick.ask) ? tick.ask : null;
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;
-    this.liveQuote.set({ bid, ask });
+    this.liveQuote.set({ bid, ask, at: Date.now() });
 
     // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.
     this.session.applyPrice(price, at, tickRange(tick, price));
