@@ -1628,9 +1628,17 @@ export class ChartTradingComponent {
   /** The levels an entry move sends (stop and target shifted with it, or kept). */
   readonly entryLevels = computed(() => {
     const a = this.action();
-    return a?.type === 'orderEntry'
-      ? movedOrderLevels(a.order, a.to, a.withBrackets, this.precision())
-      : null;
+    if (a?.type !== 'orderEntry') return null;
+    const levels = movedOrderLevels(a.order, a.to, a.withBrackets, this.precision());
+    // L1 (switch on): on the symbol's tick, so the price sent is exactly the price checked.
+    const spec = this.liveEditing() ? this.editSpecOrProblem() : null;
+    if (!spec || typeof spec === 'string') return levels;
+    const snap = (v: number | null) => (v == null ? null : snapToTick(v, spec));
+    return {
+      price: snapToTick(levels.price, spec),
+      stopLoss: snap(levels.stopLoss),
+      takeProfit: snap(levels.takeProfit),
+    };
   });
 
   /** Closing a position or cancelling an order is the destructive kind: red accent and confirm button. */
@@ -2237,7 +2245,8 @@ export class ChartTradingComponent {
         );
         return;
       case 'orderEntry': {
-        const levels = movedOrderLevels(a.order, a.to, a.withBrackets, this.precision());
+        const levels =
+          this.entryLevels() ?? movedOrderLevels(a.order, a.to, a.withBrackets, this.precision());
         this.send(this.trading.moveOrderEntry(a.order.id, levels, cid), {
           correlationId: cid,
           kind: 'orderEntry',

@@ -762,6 +762,27 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       );
     });
 
+    it('L1: an entry move on a coarse tick sends exactly the levels it checked', () => {
+      const quarter = { ...EURUSD_FACTS, tickSize: 0.25, precision: 2 };
+      t.fixture.componentRef.setInput('facts', quarter);
+      t.fixture.componentRef.setInput('precision', 2);
+      t.fixture.componentRef.setInput('quote', { bid: 5010, ask: 5010.25, at: Date.now() });
+      t.fixture.componentRef.setInput('orders', [
+        { ...ORDER, price: 5000, stopLoss: 4990.1, takeProfit: 5020 },
+      ]);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderPrice', refId: 601, price: 5000 }, 5001);
+      const pv = t.http.expectOne(`${BASE}/order/601/move-preview`);
+      // The stop 4990.10 + 1 = 4991.10 is snapped to the quarter tick before it is checked and sent.
+      expect(pv.request.body).toEqual({ price: 5001, stopLoss: 4991, takeProfit: 5021 });
+      pv.flush(ok(entryPreview()));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      const mv = t.http.expectOne(`${BASE}/order/601/move-entry`);
+      expect(mv.request.body).toMatchObject({ price: 5001, stopLoss: 4991, takeProfit: 5021 });
+      mv.flush(ok('Queued'));
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
