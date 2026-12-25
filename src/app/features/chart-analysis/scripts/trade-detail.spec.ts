@@ -4,7 +4,7 @@ import type { PlotLayer } from '@shared/pine-chart/render/render-model';
 import { toChartScriptResult } from './chart-script.model';
 import { BOLLINGER_RUN } from './__fixtures__/bollinger-run';
 import { scriptRenderModel } from './script-model-cache';
-import { tradeDetail, tradeTimeLabel, tradeWindow } from './trade-detail';
+import { testerTradeFacts, tradeDetail, tradeTimeLabel, tradeWindow } from './trade-detail';
 
 describe('trade detail', () => {
   const result = toChartScriptResult(BOLLINGER_RUN as never);
@@ -83,5 +83,60 @@ describe('trade times', () => {
       tradeDetail(result, t, {}, 5, r).trade.find((row) => row.label === 'Entry')!.value;
     expect(entry('1D')).toMatch(/· Tue 6 Oct 2026$/);
     expect(entry('60')).toMatch(/· 2026-10-05 21:00 UTC$/);
+  });
+});
+
+describe('tester trade facts for the full inspector (C16)', () => {
+  const result = toChartScriptResult(BOLLINGER_RUN as never);
+  const t = result.strategy!.trades[0];
+  const raw = result.strategy!.report.trades.find((x) => x.number === t.number)!;
+
+  it('reads the fills, the outcome and the bar indexes straight from the report', () => {
+    const f = testerTradeFacts(result, t);
+    expect(f.source).toBe('simulation');
+    expect(f.number).toBe(t.number);
+    expect(f.entry).toEqual({ timeMs: raw.entryTime ?? t.entryTime * 1000, price: t.entryPrice });
+    expect(f.exit!.price).toBe(t.exitPrice);
+    expect(f.profit).toBe(t.profit);
+    expect(f.currency).toBe(result.strategy!.metrics.currency || null);
+    expect(f.entryBarIndex).toBe(32);
+    expect(f.exitBarIndex).toBe(53);
+    expect(f.barsHeld).toBe(21);
+    expect(f.entrySignal).toBe('BBandLE');
+  });
+
+  it('leaves the initial risk null when the report has none, and keeps a recorded one', () => {
+    const f = testerTradeFacts(result, t);
+    expect(raw.initialStopPrice ?? null).toBeNull();
+    expect(f.initialStop).toBeNull();
+    expect(f.rMultiple).toBeNull();
+    const withStop = {
+      ...result,
+      strategy: {
+        ...result.strategy!,
+        report: {
+          ...result.strategy!.report,
+          trades: result.strategy!.report.trades.map((x) =>
+            x.number === t.number ? { ...x, initialStopPrice: 1.1, rMultiple: 1.5 } : x,
+          ),
+        },
+      },
+    };
+    expect(testerTradeFacts(withStop, t)).toMatchObject({ initialStop: 1.1, rMultiple: 1.5 });
+  });
+
+  it('carries the plotted series at the fills only when asked', () => {
+    expect(testerTradeFacts(result, t).series).toBeUndefined();
+    const f = testerTradeFacts(result, t, { series: true, precision: 5 });
+    expect(f.series!.map((s) => s.title)).toEqual(['Basis', 'Upper', 'Lower']);
+    expect(f.series).toEqual(tradeDetail(result, t, {}, 5).series);
+  });
+
+  it('an open trade has no exit and no exit signal', () => {
+    const open = { ...t, isOpen: true, exitTime: null, exitPrice: null };
+    const f = testerTradeFacts(result, open);
+    expect(f.exit).toBeNull();
+    expect(f.exitSignal).toBeNull();
+    expect(f.exitBarIndex).toBeNull();
   });
 });

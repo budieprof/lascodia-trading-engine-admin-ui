@@ -121,3 +121,170 @@ export function timelineSummary(timeline: ScriptParityTimeline): string {
   if (timeline.truncated) parts.push('oldest fills only (5,000 cap)');
   return parts.join(' · ');
 }
+
+// ── C18: one trade's fills across sources, and the first divergence ──────────────────────────────────────────────
+
+/** Which fills of the timeline belong to one trade: any of these ids picks the seed fills. */
+export interface TimelineTradeScope {
+  readonly fillId?: string | null;
+  readonly orderId?: number | null;
+  readonly positionId?: number | null;
+  readonly signalId?: number | null;
+  readonly paperExecutionId?: number | null;
+}
+
+/** One trade's fills in every source (oldest first) and the pairs that compare them. */
+export interface TimelineTrade {
+  readonly fills: readonly ParityTimelineFill[];
+  readonly pairs: readonly ParityTimelinePair[];
+}
+
+const fillMs = (f: ParityTimelineFill): number => Date.parse(f.timeUtc);
+
+/**
+ * The fills of one trade: the seed fills (matched by fill, order, position, signal or paper-execution id — never by
+ * price or time), then every fill a pair connects to them, transitively (the backtest fill a session fill was compared
+ * with, the account fill compared with that session fill, …). A scope that matches nothing gives no fills: nothing is
+ * guessed from the time or the price. Fills of another symbol (a stale reply) give nothing either.
+ */
+export function timelineTrade(
+  timeline: ScriptParityTimeline,
+  chartSymbol: string,
+  scope: TimelineTradeScope,
+): TimelineTrade {
+  if (timeline.symbol.toUpperCase() !== chartSymbol.toUpperCase()) return { fills: [], pairs: [] };
+  const is = (a: number | null | undefined, b: number | null | undefined) =>
+    a !== null && a !== undefined && b !== null && b !== undefined && a === b;
+  const picked = new Set<string>();
+  for (const f of timeline.fills) {
+    if (
+      (scope.fillId && f.id === scope.fillId) ||
+      is(f.orderId, scope.orderId) ||
+      is(f.positionId, scope.positionId) ||
+      is(f.signalId, scope.signalId) ||
+      is(f.paperExecutionId, scope.paperExecutionId)
+    )
+      picked.add(f.id);
+  }
+  let grew = picked.size > 0;
+  while (grew) {
+    grew = false;
+    for (const p of timeline.pairs) {
+      const a = picked.has(p.fromFillId);
+      const b = picked.has(p.toFillId);
+      if (a !== b) {
+        picked.add(a ? p.toFillId : p.fromFillId);
+        grew = true;
+      }
+    }
+  }
+  const fills = timeline.fills
+    .filter((f) => picked.has(f.id))
+    .sort((a, b) => fillMs(a) - fillMs(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const pairs = timeline.pairs.filter((p) => picked.has(p.fromFillId) && picked.has(p.toFillId));
+  return { fills, pairs };
+}
+
+/** One place where what was intended (the earlier source of a pair) and what happened (the later one) differ. */
+export interface TimelineDivergence {
+  /** `price`: a compared fill moved by at least the tolerance; `unmatched`: a fill of a compared source has no counterpart. */
+  readonly kind: 'price' | 'unmatched';
+  /** The fill that diverged (the pair's second fill, or the unmatched fill). */
+  readonly fill: ParityTimelineFill;
+  readonly pair: ParityTimelinePair | null;
+  /** The fill's own instant (UTC ms). */
+  readonly timeMs: number;
+  /** The candle to navigate to: the bar the fill was recorded on when the engine says, else the fill's instant. */
+  readonly candleMs: number;
+  readonly text: string;
+}
+
+/** The result of looking for the first divergence: the first one, and how many follow it. */
+export interface TimelineDivergences {
+  readonly first: TimelineDivergence | null;
+  /** Every divergence found, oldest first. */
+  readonly all: readonly TimelineDivergence[];
+  /** How many come after the first — the effect on later entries and exits in the same window. */
+  readonly later: number;
+  /** The sources that were compared at all (a source in no pair cannot diverge, and says so). */
+  readonly comparedSources: readonly string[];
+}
+
+function pairPips(p: ParityTimelinePair, pipSize: number): number | null {
+  if (p.slippagePips !== null && Number.isFinite(p.slippagePips)) return p.slippagePips;
+  if (Number.isFinite(p.slippage) && pipSize > 0) return p.slippage / pipSize;
+  return null;
+}
+
+/**
+ * Every divergence among `fills` / `pairs`, oldest first, and the first of them. A pair diverges when its second fill is
+ * at least `tolerancePips` away from the first (either direction: a better fill is still not what was intended); a pair
+ * whose slippage is unknown is NOT a divergence and NOT a match — it is left out, never read as zero. A fill of a source
+ * that takes part in some pair, but in no pair itself, is `unmatched` (one side traded, the other did not). With
+ * `cutMs` (Bar Replay) only fills before the head are read.
+ */
+export function timelineDivergences(
+  trade: TimelineTrade,
+  pipSize: number,
+  tolerancePips = 0.5,
+  cutMs?: number,
+): TimelineDivergences {
+  const visible = (f: ParityTimelineFill) =>
+    Number.isFinite(fillMs(f)) && (cutMs === undefined || fillMs(f) < cutMs);
+  const fills = trade.fills.filter(visible);
+  const byId = new Map(fills.map((f) => [f.id, f] as const));
+  const pairs = trade.pairs.filter((p) => byId.has(p.fromFillId) && byId.has(p.toFillId));
+  const inPair = new Set<string>();
+  const compared = new Set<string>();
+  for (const p of pairs) {
+    inPair.add(p.fromFillId);
+    inPair.add(p.toFillId);
+    compared.add(byId.get(p.fromFillId)!.source);
+    compared.add(byId.get(p.toFillId)!.source);
+  }
+  const candle = (f: ParityTimelineFill) => {
+    const bar = f.barTimeUtc ? Date.parse(f.barTimeUtc) : NaN;
+    return Number.isFinite(bar) ? bar : fillMs(f);
+  };
+  const tag = (f: ParityTimelineFill) => SOURCE_TAG[f.source] ?? f.source;
+  const out: TimelineDivergence[] = [];
+  for (const p of pairs) {
+    const pips = pairPips(p, pipSize);
+    if (pips === null || Math.abs(pips) < tolerancePips) continue;
+    const from = byId.get(p.fromFillId)!;
+    const to = byId.get(p.toFillId)!;
+    out.push({
+      kind: 'price',
+      fill: to,
+      pair: p,
+      timeMs: fillMs(to),
+      candleMs: candle(to),
+      text: `${tag(to)} ${to.kind} ${slippageText({ slippage: p.slippage, slippagePips: pips })} against ${tag(from)}`,
+    });
+  }
+  for (const f of fills) {
+    if (inPair.has(f.id) || !compared.has(f.source)) continue;
+    out.push({
+      kind: 'unmatched',
+      fill: f,
+      pair: null,
+      timeMs: fillMs(f),
+      candleMs: candle(f),
+      text: `${tag(f)} ${f.kind} has no compared fill in this window`,
+    });
+  }
+  out.sort(
+    (a, b) => a.timeMs - b.timeMs || (a.fill.id < b.fill.id ? -1 : a.fill.id > b.fill.id ? 1 : 0),
+  );
+  return {
+    first: out[0] ?? null,
+    all: out,
+    later: Math.max(0, out.length - 1),
+    comparedSources: [...compared].sort(),
+  };
+}
+
+/** A source tag for display ("BT", "Live", "Paper", "Acct"); an unknown source keeps its own name. */
+export function timelineSourceTag(source: string): string {
+  return SOURCE_TAG[source] ?? source;
+}

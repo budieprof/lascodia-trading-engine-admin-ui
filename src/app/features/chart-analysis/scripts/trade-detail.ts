@@ -56,6 +56,11 @@ interface ReportTradeLike {
   swap?: number;
   executionCost?: number;
   cumulativeProfitPercent?: number;
+  entryTime?: number | null;
+  exitTime?: number | null;
+  exitSignal?: string;
+  initialStopPrice?: number | null;
+  rMultiple?: number | null;
 }
 
 const fmt = (v: number | null | undefined, d: number): string =>
@@ -283,4 +288,90 @@ export function tradeWindow(
   const span = Math.max(0, end - t.entryTime);
   const pad = Math.max(10 * barSeconds, span * 0.3);
   return { fromMs: (t.entryTime - pad) * 1000, toMs: (end + pad) * 1000 };
+}
+
+/**
+ * C16: what the full trade inspector needs of one Strategy Tester trade, read from the engine report — never re-derived.
+ * Every value is the simulation's own (`source: 'simulation'`). Times are UTC ms: the report's own when it has them (the
+ * plotted ChartTrade time is rounded to seconds), else the ChartTrade's. A missing value stays null — the inspector
+ * words it; in particular `initialStop` / `rMultiple` are null when the trade opened without a stop (or the engine is
+ * older than C6), and the inspector then says "risk multiple unavailable" instead of inventing one.
+ */
+export interface TesterTradeFacts {
+  readonly source: 'simulation';
+  readonly number: number;
+  readonly side: 'long' | 'short';
+  readonly isOpen: boolean;
+  readonly qty: number | null;
+  readonly entry: { readonly timeMs: number; readonly price: number };
+  readonly exit: { readonly timeMs: number | null; readonly price: number | null } | null;
+  readonly entrySignal: string | null;
+  readonly exitSignal: string | null;
+  /** `take profit` | `stop loss` | `trailing stop`, or null when the exit was not a strategy.exit leg. */
+  readonly exitLeg: string | null;
+  /** Net profit in `currency` (simulated). Open trades: the open P&L at the run's last bar. */
+  readonly profit: number | null;
+  readonly currency: string | null;
+  readonly initialStop: number | null;
+  readonly rMultiple: number | null;
+  readonly commission: number | null;
+  readonly barsHeld: number | null;
+  /** The bar indexes the report recorded for the fills, for `seriesAtFills`. */
+  readonly entryBarIndex: number | null;
+  readonly exitBarIndex: number | null;
+  /**
+   * The plotted series at the entry and exit bars (`seriesAtFills`) — the strategy's own observed values at the
+   * decision — when asked for (`{ series: true }`); else undefined.
+   */
+  readonly series?: readonly SeriesAtBars[];
+}
+
+const finite = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+export function testerTradeFacts(
+  result: ChartScriptResult,
+  t: ChartTrade,
+  opts: { series?: boolean; precision?: number | null } = {},
+): TesterTradeFacts {
+  const raw = (
+    (result.strategy?.report as { trades?: ReportTradeLike[] } | undefined)?.trades ?? []
+  ).find((x) => Number(x.number) === t.number);
+  const legs: Record<string, string> = {
+    TakeProfit: 'take profit',
+    StopLoss: 'stop loss',
+    Trailing: 'trailing stop',
+  };
+  const entryMs = finite(raw?.entryTime) ?? t.entryTime * 1000;
+  const exitMs = finite(raw?.exitTime) ?? (t.exitTime !== null ? t.exitTime * 1000 : null);
+  return {
+    source: 'simulation',
+    number: t.number,
+    side: t.side,
+    isOpen: t.isOpen,
+    qty: finite(t.qty),
+    entry: { timeMs: entryMs, price: t.entryPrice },
+    exit: t.isOpen ? null : { timeMs: exitMs, price: finite(t.exitPrice) },
+    entrySignal: t.entrySignal || null,
+    exitSignal: t.isOpen ? null : t.exitSignal || null,
+    exitLeg: raw?.exitLeg && legs[raw.exitLeg] ? legs[raw.exitLeg] : null,
+    profit: finite(t.profit),
+    currency: result.strategy?.metrics.currency || null,
+    initialStop: finite(raw?.initialStopPrice),
+    rMultiple: finite(raw?.rMultiple),
+    commission: finite(raw?.commission),
+    barsHeld: finite(raw?.barsHeld),
+    entryBarIndex: finite(raw?.entryBarIndex),
+    exitBarIndex: t.isOpen ? null : finite(raw?.exitBarIndex),
+    ...(opts.series
+      ? {
+          series: seriesAtFills(
+            result,
+            { barIndex: raw?.entryBarIndex, sec: t.entryTime },
+            { barIndex: t.isOpen ? null : raw?.exitBarIndex, sec: t.exitTime },
+            opts.precision,
+          ),
+        }
+      : {}),
+  };
 }
