@@ -1747,6 +1747,23 @@ export class ChartTradingComponent {
         dragText: (line, price) => this.dragText(line, price),
       });
     });
+    // The switch flipped while a dialog was open: what the dialog checked (or did not) no longer applies — close it, so
+    // nothing opened under one set of rules is sent under the other.
+    let editingWas = this.liveEditing();
+    effect(() => {
+      const on = this.liveEditing();
+      untracked(() => {
+        if (on !== editingWas && this.action()) {
+          this.closeAction();
+          this.notify.info(
+            'Chart order editing was switched ' +
+              (on ? 'on' : 'off') +
+              ': the open change was dropped.',
+          );
+        }
+        editingWas = on;
+      });
+    });
     // H2: when the page has read the positions again, a blocked close is released — and its old check is dropped, so
     // a new preview is made after the re-read.
     effect(() => {

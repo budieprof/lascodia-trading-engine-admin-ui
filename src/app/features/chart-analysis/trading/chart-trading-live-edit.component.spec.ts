@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import type { OrderDto } from '@core/api/api.types';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { declareSignalIo } from '@shared/testing/jit-signal-io';
 
@@ -826,6 +827,19 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.applyButton().disabled).toBe(true);
       t.applyButton().click();
       t.http.expectNone(`${BASE}/position/501/close`);
+    });
+
+    it('the switch flipped mid-flight drops the open dialog, so nothing checked under one rule set is sent under the other', () => {
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.applyButton().disabled).toBe(false);
+      TestBed.inject(FeatureFlagsService).set(LIVE_ORDER_EDITING_FLAG, false);
+      t.fixture.detectChanges();
+      expect(t.fixture.componentInstance.action()).toBeNull();
+      expect(t.byId('trade-action-apply')).toBeNull();
+      t.http.expectNone(`${BASE}/order/601/modify`);
+      expect(t.notify.info).toHaveBeenCalledWith(expect.stringContaining('switched off'));
+      // A change already sent keeps being followed with the switch off (the old path settles it).
+      expect(t.byId('live-edit-records')).toBeNull();
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
