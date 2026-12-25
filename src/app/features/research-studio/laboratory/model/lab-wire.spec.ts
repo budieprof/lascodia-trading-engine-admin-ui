@@ -5,6 +5,7 @@ import {
   labCalibration,
   labCoalitionsDto,
   labInvestigation,
+  labExhaustedSummary,
   labRunningSummary,
   labSettingsOff,
   labSettingsOn,
@@ -67,12 +68,17 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     const r = investigationSummaryOf(labRunningSummary());
     expect(r.outcome).toBeNull();
     expect(r.outcomeRaw).toBeNull();
-    expect(r.budgetState).toBe('Exhausted');
+    expect(r.budgetState).toBe('Available');
     expect(r.closestPrior).toEqual({
       findingId: 77,
       summary: 'sd-eval/1 recovered 8-pip effects at 250 episodes',
-      state: 'Duplicate',
+      state: 'Fresh',
     });
+    expect(investigationSummaryOf(labExhaustedSummary()).budgetState).toBe('Exhausted');
+    expect(
+      investigationSummaryOf({ ...labSummary(), closestPriorState: 'Duplicate' }).closestPrior
+        .state,
+    ).toBe('Duplicate');
     expect(investigationSummaryOf(labSummary()).budgetState).toBe('Available');
     expect(investigationSummaryOf(labSummary()).closestPrior.state).toBe('Fresh');
     expect(
@@ -146,13 +152,17 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
   });
 
   it('trials: keyed by id; variants read as text; a failed evaluation is still a trial (a refusal is never listed)', () => {
-    const [a, b, failed] = labTrials().map(trialOf);
+    const all = labTrials().map(trialOf);
+    expect(all).toHaveLength(64);
+    const [a, b, failed] = all;
     expect(a.trialId).toBe(5001);
     expect(a.variant).toContain('mask 0');
     expect(a.variant).not.toContain('schema');
-    expect(b.variant).toBe('mask 63');
+    expect(b.variant).toBe('mask 1');
+    expect(all[63].variant).toBe('mask 63');
+    expect(failed.trialId).toBe(5003);
     expect(failed.failure).toBe('The replay timed out after 600 s.');
-    expect(failed.variant).toBe('mask 5');
+    expect(failed.variant).toBe('mask 2');
     expect(failed.market).toBe('Real');
   });
 
@@ -237,7 +247,7 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(pending.strengths).toEqual([2, 4]);
     expect(pending.variants).toEqual([1, 10]);
     expect(calibrationOf({ id: 9 }).protocols).toEqual([]);
-    expect(calibrationOf({ id: 9 }).nullAdmissionBar).toBe(0.05);
+    expect(calibrationOf({ id: 9 }).nullAdmissionBar).toBeNull();
   });
 
   it('LW-F shapes: id keys, the reopen document, sections with hidden flags, the coalitions envelope, evidence', () => {

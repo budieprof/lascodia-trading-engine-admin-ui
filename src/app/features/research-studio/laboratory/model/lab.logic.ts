@@ -96,7 +96,7 @@ export const SWITCH_HINTS: Record<LabSwitch, string> = {
   calibrationEnabled: 'Running calibrations of the evaluation protocols.',
   investigationsEnabled: 'Commissioning investigations and classifying their outcomes.',
   autoAttributeOnNoSurvivor:
-    'When a campaign ends with no survivor, attribute its best rejected finalist inside the mandate (FR-AL16).',
+    'When a campaign ends with no survivor, attribute its best rejected finalist inside the mandate.',
 };
 
 export function moduleState(settings: LabState<LabSettings>): ModuleState {
@@ -108,8 +108,12 @@ export function moduleState(settings: LabState<LabSettings>): ModuleState {
   if (s.status !== 'ready' || !s.data)
     return { kind: 'unknown', capabilitiesOff: [], message: s.message };
   const d = s.data;
-  if (d.platformEnabled === false || d.effective.enabled !== true)
-    return { kind: 'off', capabilitiesOff: [], message: null };
+  if (d.platformEnabled === false) return { kind: 'off', capabilitiesOff: [], message: null };
+  // Effective = platform AND organisation AND not paused: a pause also turns the effective master off, so it is read
+  // first — otherwise a paused laboratory would read "switched off".
+  if (d.paused && d.organisation.enabled === true)
+    return { kind: 'paused', capabilitiesOff: [], message: null };
+  if (d.effective.enabled !== true) return { kind: 'off', capabilitiesOff: [], message: null };
   if (d.paused) return { kind: 'paused', capabilitiesOff: [], message: null };
   return {
     kind: 'on',
@@ -170,6 +174,22 @@ export function settingsChange(
   return body;
 }
 
+/** What a switch would EFFECTIVELY be after the draft is saved (the platform and the master still decide). */
+export function projectedEffective(
+  s: LabSettings,
+  d: SettingsDraft,
+  k: LabSwitch,
+): { on: boolean; why: string } {
+  if (s.platformEnabled === false)
+    return { on: false, why: 'stays off: off on the platform (master)' };
+  if (s.platform[k] === false) return { on: false, why: 'stays off: off on the platform' };
+  if (!d.switches[k]) return { on: false, why: 'off' };
+  if (k !== 'enabled' && !d.switches.enabled)
+    return { on: false, why: 'stays off: the laboratory is off' };
+  if (d.paused) return { on: false, why: 'held by the organisation pause' };
+  return { on: true, why: 'on' };
+}
+
 /** Lines saying what the change does ("Failure attribution: on → off"). */
 export function settingsDiff(s: LabSettings, d: SettingsDraft): string[] {
   const out: string[] = [];
@@ -188,6 +208,8 @@ export function settingsDiff(s: LabSettings, d: SettingsDraft): string[] {
 
 export const CHANGE_WORD = 'CHANGE';
 export const CANCEL_WORD = 'CANCEL';
+export const PAUSE_WORD = 'PAUSE';
+export const RESUME_WORD = 'RESUME';
 /** The engine's limit (AlphaLab UpdateSettings / Cancel validators: at most 500), aligned 2026-12-25. */
 export const LAB_REASON = { min: 5, max: 500 } as const;
 
@@ -289,11 +311,15 @@ export const OUTCOME_RULES: Record<LabOutcome, { rule: string; stop: string }> =
   },
   WorthStrategyExperiment: {
     rule: 'The realistic interval’s lower bound is above the minimum gain on development folds.',
-    stop: 'No stop: it recommends a bounded strategy discovery campaign under the same mandate. Any discovery claim still needs SD-3 / SD-5.',
+    stop: 'No stop: it recommends a bounded strategy discovery campaign under the same mandate. Any discovery claim still has to pass discovery’s own admission gates.',
   },
 };
 
-export function outcomeState(o: LabOutcome | null, raw: string | null = null): RkState {
+export function outcomeState(
+  o: LabOutcome | null,
+  raw: string | null = null,
+  status: string | null = null,
+): RkState {
   switch (o) {
     case 'WorthStrategyExperiment':
       return {
@@ -308,14 +334,102 @@ export function outcomeState(o: LabOutcome | null, raw: string | null = null): R
     case 'Unresolved':
       return { tone: 'warn', label: OUTCOME_LABELS[o], hint: 'Not enough evidence to decide.' };
     default:
-      return raw
-        ? { tone: 'neutral', label: raw }
-        : {
-            tone: 'neutral',
-            label: 'No outcome yet',
-            hint: 'Decided when the investigation ends.',
-          };
+      if (raw) return { tone: 'neutral', label: spaced(raw) };
+      // Terminal without an outcome: never "yet" — a refused / cancelled / interrupted investigation will never have one.
+      if (status === 'Refused')
+        return {
+          tone: 'neutral',
+          label: 'No outcome (refused)',
+          hint: 'Refused before any trial: nothing was recorded and no outcome will follow.',
+        };
+      if (status === 'Cancelled')
+        return {
+          tone: 'neutral',
+          label: 'No outcome (cancelled)',
+          hint: 'Stopped before a decision.',
+        };
+      if (status === 'Interrupted')
+        return {
+          tone: 'neutral',
+          label: 'No outcome (interrupted)',
+          hint: 'Stopped for an operational reason — not a scientific result.',
+        };
+      return {
+        tone: 'neutral',
+        label: 'No outcome yet',
+        hint: 'Decided when the investigation ends.',
+      };
   }
+}
+
+/** Why a terminal investigation without a decision has no counter-evidence or reopening condition (null while it can still decide). */
+export function noDecisionReason(status: string | null | undefined): string | null {
+  if (status === 'Refused') return 'None — refused before any trial.';
+  if (status === 'Cancelled') return 'None — cancelled before a decision.';
+  if (status === 'Interrupted') return 'None — interrupted before a decision.';
+  return null;
+}
+
+/** "PreciseNegative" → "Precise negative"; "CostSurvival" → "Cost survival" (a raw enum is never shown as such). */
+export function spaced(name: string): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_]/g, ' ')
+    .trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1).toLowerCase() : name;
+}
+
+/** The console route of an engine reference key (`question:41`, `finding:77`, `stop:3`, …); null when it has no page. */
+export function refRoute(ref: string): (string | number)[] | null {
+  const m = /^([a-z-]+):(\d+)$/.exec(ref.trim());
+  if (!m) return null;
+  const id = Number(m[2]);
+  switch (m[1]) {
+    case 'question':
+      return ['/research-studio/intelligence/questions', id];
+    case 'finding':
+      return ['/research-studio/intelligence/findings', id];
+    case 'stop':
+      return ['/research-studio/intelligence/stops', id];
+    case 'design':
+      return ['/research-studio/builder', id];
+    case 'campaign':
+      return ['/research-studio/campaigns', id];
+    case 'strategy':
+      return ['/strategies', id];
+    default:
+      return null;
+  }
+}
+
+/** A reference key in words ("question:41" → "Question #41"). */
+export function refText(ref: string): string {
+  const m = /^([a-z-]+):(\d+)$/.exec(ref.trim());
+  return m ? `${spaced(m[1])} #${m[2]}` : ref;
+}
+
+/** An investigation's subject in words and, where it has a page, its route (plan §4 SubjectKind). */
+export function subjectLink(
+  kind: string | null,
+  id: number | null,
+): { label: string; route: (string | number)[] | null } | null {
+  if (!kind) return null;
+  const labels: Record<string, string> = {
+    CalibrationRun: 'Calibration run',
+    Attempt: 'Discovery attempt',
+    Campaign: 'Campaign',
+    Design: 'Rule design',
+    Strategy: 'Strategy',
+  };
+  const label = `${labels[kind] ?? spaced(kind)}${id ? ' #' + id : ''}`;
+  if (!id) return { label, route: null };
+  const route: Record<string, (string | number)[]> = {
+    CalibrationRun: ['/research-studio/lab/calibrations', id],
+    Campaign: ['/research-studio/campaigns', id],
+    Design: ['/research-studio/builder', id],
+    Strategy: ['/strategies', id],
+  };
+  return { label, route: route[kind] ?? null };
 }
 
 /** Cancel is offered only for work that can still start evaluations, and only to lab.investigate holders. */
@@ -535,6 +649,20 @@ export function rText(v: number | null | undefined, sign = false): string {
   return `${neg ? '−' : sign && v > 0 ? '+' : ''}${s} R`;
 }
 
+/** An R value at a fixed 3 decimal places (one precision in a table), a true minus, an explicit sign on changes. */
+export function r3(v: number | null | undefined, sign = false): string {
+  if (v === null || v === undefined) return 'not recorded';
+  const s = Math.abs(v).toFixed(3);
+  const neg = v < 0 && Number(s) !== 0;
+  return `${neg ? '−' : sign && v > 0 ? '+' : ''}${s} R`;
+}
+
+/** "1 active investigation" / "3 active investigations". */
+export function plural(n: number | null | undefined, one: string, many = `${one}s`): string {
+  if (n === null || n === undefined) return `not sent`;
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
+}
+
 /** Shares, most negative (largest loss) first — the order a person investigates a loss. */
 export function sharesByLoss<T extends { value: number | null; player: string }>(
   shares: readonly T[],
@@ -552,22 +680,109 @@ export function maskPlayers(mask: number, players: readonly string[]): string[] 
 
 // ── calibration ──
 
-/** A null point against the 5% bar: within, above, or measured on too few null cases (< 20, AL-1.calibration-null). */
-export function nullPointState(p: LabCurveNull, bar: number, minNulls = 20): RkState {
+/** The Wilson score interval's upper end at 95 % (z = 1.96) for `positive` of `n`; null without a denominator. */
+export function wilsonUpper(positive: number | null, n: number | null): number | null {
+  if (positive === null || n === null || n <= 0) return null;
+  const z = 1.96;
+  const p = positive / n;
+  const z2 = z * z;
+  const centre = p + z2 / (2 * n);
+  const margin = z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n));
+  return Math.min(1, (centre + margin) / (1 + z2 / n));
+}
+
+/**
+ * A null point against the false-admission bar, worded so it never claims more than its null cases can show. The chip
+ * names the observed count AND the Wilson 95 % upper bound ("0 of 20 · ≤ 16 % at 95 %"). Its tone follows the UPPER bound:
+ * ok only when even the bound is under the bar; warn "too few nulls to tell" when the point rate is under the bar but the
+ * bound is not (20 nulls cannot place a rate under 5 %); bad when the point rate itself is above the bar. The engine's exit
+ * (AL-1.calibration-null) judges the POINT rate on at least 20 nulls — the hint says so. Without a bar (not sent) the chip
+ * states the numbers in a neutral tone, never a guessed bar.
+ */
+export function nullPointState(p: LabCurveNull, bar: number | null, minNulls = 20): RkState {
   const r = p.admitted;
   if (r.n === null || r.n === 0) return { tone: 'neutral', label: 'not measured' };
-  const within = p.withinBar ?? (r.rate === null ? null : r.rate <= bar);
-  const words = `${r.positive ?? '?'} of ${r.n} admitted`;
-  if (r.n < minNulls)
+  const upper = r.high ?? wilsonUpper(r.positive, r.n);
+  const words = `${r.positive ?? 'unknown'} of ${r.n} admitted`;
+  const bound = upper === null ? '' : ` · ≤ ${pct(upper)} at 95 %`;
+  const engine =
+    p.withinBar === null
+      ? ''
+      : p.withinBar
+        ? ' The engine’s point-rate check: within the bar.'
+        : ' The engine’s point-rate check: above the bar.';
+  if (bar === null)
     return {
-      tone: 'warn',
-      label: `${words} — too few nulls`,
-      hint: `At least ${minNulls} null cases per point.`,
+      tone: 'neutral',
+      label: `${words}${bound}`,
+      hint: `The false-admission bar was not sent.${engine}`,
     };
-  if (within === null) return { tone: 'neutral', label: words };
-  return within
-    ? { tone: 'ok', label: `${words} · within ${pct(bar)}` }
-    : { tone: 'bad', label: `${words} · above ${pct(bar)}` };
+  const point = r.rate ?? (r.positive !== null ? r.positive / r.n : null);
+  if (point !== null && point > bar)
+    return {
+      tone: 'bad',
+      label: `${words}${bound} · above ${pct(bar)}`,
+      hint: `The observed rate is above the ${pct(bar)} bar.${engine}`,
+    };
+  if (upper !== null && upper <= bar)
+    return {
+      tone: 'ok',
+      label: `${words}${bound} · under ${pct(bar)}`,
+      hint: `Even the 95 % upper bound is under the ${pct(bar)} bar.${engine}`,
+    };
+  const needed = nullsToBound(bar);
+  return {
+    tone: 'warn',
+    label: `${words}${bound} · too few nulls to tell`,
+    hint:
+      `${r.n} null cases bound the rate only to ${upper === null ? 'an unknown level' : pct(upper)} at 95 %, so they cannot show it is under ${pct(bar)}` +
+      (needed ? ` (about ${needed} nulls with no admission would).` : '.') +
+      (r.n < minNulls ? ` Fewer than the ${minNulls} null cases the exit asks for.` : '') +
+      engine,
+  };
+}
+
+/** The fewest null cases with zero admissions whose Wilson 95 % upper bound falls under `bar` (null when out of range). */
+export function nullsToBound(bar: number): number | null {
+  if (!(bar > 0 && bar < 1)) return null;
+  for (let n = 1; n <= 100000; n++) {
+    const u = wilsonUpper(0, n);
+    if (u !== null && u <= bar) return n;
+  }
+  return null;
+}
+
+/**
+ * The smallest signal strength each protocol recovers in at least `target` of cases, per (episodes × k) — the comparison a
+ * researcher reads a calibration for. Strengths not measured are skipped; "not reached" when no strength gets there.
+ */
+export function minimumRecovered(
+  cells: readonly {
+    strengthPips: number | null;
+    episodes: number | null;
+    variants: number | null;
+    recovered: { rate: number | null };
+  }[],
+  episodes: readonly number[],
+  variants: readonly number[],
+  target = 0.8,
+): { episodes: number; variants: number; strength: number | null }[] {
+  const out: { episodes: number; variants: number; strength: number | null }[] = [];
+  for (const e of episodes)
+    for (const k of variants) {
+      const hits = cells
+        .filter(
+          (c) =>
+            c.episodes === e &&
+            c.variants === k &&
+            c.strengthPips !== null &&
+            c.recovered.rate !== null &&
+            c.recovered.rate >= target,
+        )
+        .map((c) => c.strengthPips as number);
+      out.push({ episodes: e, variants: k, strength: hits.length ? Math.min(...hits) : null });
+    }
+  return out;
 }
 
 /** A rate as a percentage; null = "—" (a zero denominator is never 0 %). */

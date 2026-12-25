@@ -1253,7 +1253,7 @@
   {
     "key": "lab.read",
     "category": "Alpha Research Laboratory",
-    "description": "Read the organisation's alpha research laboratory: investigations, every laboratory trial (refused ones included), failure attributions with their coalition values, shares, order ranges, interaction residual and first loss point, calibration curves and synthetic set specifications (never their answer keys). Linked SX-5, PI, SX-6 and SD sections still need their own read permission.",
+    "description": "Read the organisation's alpha research laboratory: investigations, every laboratory trial (a refused evaluation records nothing, so it is never a trial), failure attributions with their coalition values, shares, order ranges, interaction residual and first loss point, calibration curves and synthetic set specifications (never their answer keys). Linked SX-5, PI, SX-6 and SD sections still need their own read permission.",
     "scopeable": false,
     "stepUp": false,
     "twoPerson": false,

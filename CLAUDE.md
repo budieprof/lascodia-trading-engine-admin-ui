@@ -601,7 +601,11 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   status in the URL, last filter via `appStorage`; the switches), `/research-studio/lab/investigations/:id` (tabs Decision ·
   Attribution · Trials), `/research-studio/lab/calibrations/:id`, `/research-studio/lab/synthetic-sets` (`?set=`). Route
   `lab.read` ONLY (standalone rule); cancel = `lab.investigate` (reason + typed CANCEL, sends `expectedVersion`), switches =
-  `lab.admin` (reason + typed CHANGE, only changed switches). ZERO-TOUCH: no route opens an investigation or records an outcome
+  `lab.admin` (reason + typed CHANGE, only changed switches, each with its projected EFFECTIVE value); pause / resume is its own
+  action (typed PAUSE / RESUME, only `paused` sent). Settings that cannot be read are an UNKNOWN module state (warn + Retry,
+  `lab-shell-unknown`), never silence. Null false-admission chips show the Wilson 95 % upper bound and are green only when
+  the bound is under the bar (a missing bar reads "bar not sent"); a trial's value comes from its coalition (`trialId`) —
+  the trial DTO carries none. ZERO-TOUCH: no route opens an investigation or records an outcome
   by hand. THREE distinct states: a plain 404 with no envelope = NOT AVAILABLE YET (re-probed every 60 s), effective master off =
   MODULE OFF (records stay readable), `-14` = "hidden from you or does not exist"; an attribution section served
   `{ hidden: true }` (`hiddenSections`) is labelled hidden, never empty. A REFUSED evaluation records nothing, so it is never a

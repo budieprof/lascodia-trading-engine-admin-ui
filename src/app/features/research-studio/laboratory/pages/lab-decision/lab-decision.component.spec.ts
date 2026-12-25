@@ -18,7 +18,7 @@ describe('LabDecisionTabComponent', () => {
   });
 
   async function show(body: unknown, id = 21) {
-    s = setupLab(LabDecisionTabComponent, { investigationId: id });
+    s = setupLab(LabDecisionTabComponent, { investigationId: id, stubCharts: true });
     TestBed.inject(LabInvestigationContext).load();
     s.http.expectOne(`${LAB_URL}/investigations/${id}`).flush(ok(body));
     await s.render();
@@ -33,16 +33,28 @@ describe('LabDecisionTabComponent', () => {
     expect(t.q('lab-rule-NoUsefulEffect')!.className).not.toContain('applied');
     expect(t.q('lab-fact-idealised')!.textContent).toContain('0.21 R');
     expect(t.q('lab-fact-realistic')!.textContent).toContain('−0.04 R');
-    expect(t.q('lab-reopen')!.textContent).toContain('FailedAdoption');
+    // The reopen document in words: no raw enum, the reference key a link.
+    expect(t.q('lab-reopen')!.textContent).toContain('Failed adoption');
+    expect(t.q('lab-reopen')!.textContent).not.toContain('FailedAdoption');
+    expect(t.q('lab-reopen-fact-1')!.textContent).toContain('Question #41');
+    expect(t.q('lab-reopen-fact-1')!.querySelector('a')).not.toBeNull();
+    expect(t.q('lab-reopen-fact-2')!.textContent).toContain('Execution');
+    expect(t.q('lab-reopen-fact-4')!.textContent).toContain('Yes');
     expect(t.q('lab-reopen')!.textContent).toContain('Assumption that could change the bound');
     expect(t.q('lab-reopen')!.textContent).toContain('ri-reopen/1');
     expect(t.q('lab-counter-against')!.textContent).toContain('half the model');
     expect(t.q('lab-counter-claim')!.textContent).toContain('costs eat the effect');
-    expect(t.q('lab-freshness-considered')!.textContent).toContain('finding:77');
-    expect(t.q('lab-rule-applied')!.textContent).toContain('lab-outcome-rules/1');
+    expect(t.q('lab-freshness-link-finding:77')!.textContent).toContain('Finding #77');
+    // The rule-set key only as provenance.
+    expect(t.q('lab-rule-applied')!.textContent).toContain('rule set lab-outcome-rules/1');
+    expect(t.q('lab-rules')!.textContent).not.toContain('LabOutcomeRules');
+    expect(t.q('lab-rules')!.textContent).toContain('Cost survival');
+    expect(t.q('lab-rules')!.textContent).not.toContain('CostSurvival');
+    // Lead with the answer: both intervals against the minimum gain, drawn.
+    expect(t.q('lab-decision-chart')).not.toBeNull();
     expect(t.q('lab-fact-episodes')!.textContent).toContain('at least 30 needed');
     expect(t.q('lab-work')!.textContent).not.toContain('Tools used');
-    expect(t.q('lab-stop-link')!.textContent).toContain('RI-10 stop #301');
+    expect(t.q('lab-stop-link')!.textContent).toContain('Stop #301');
     expect(t.q('lab-fact-finding')!.textContent).toContain('Finding #88');
     expect(t.q('lab-freshness-state')!.textContent).toContain('Fresh question');
     expect(t.q('lab-attr-link-7')).not.toBeNull();
@@ -55,6 +67,24 @@ describe('LabDecisionTabComponent', () => {
     );
     expect(t.q('lab-stop-link')!.textContent).toContain('none');
     expect(t.q('lab-cal-link-3')).not.toBeNull();
+    expect(t.q('lab-decision-chart')).toBeNull();
+    expect(t.q('lab-cost')!.textContent).toContain('so far');
+  });
+
+  it('a refused investigation: no outcome (refused), and no counter-evidence or reopening will follow', async () => {
+    const t = await show(
+      labInvestigation({
+        status: 'Refused',
+        outcome: null,
+        outcomeFacts: null,
+        counterEvidence: null,
+        reopenCondition: null,
+      }),
+    );
+    expect(t.q('lab-decision-headline')!.textContent).toContain('No outcome (refused)');
+    expect(t.q('lab-decision-headline')!.textContent).not.toContain('yet');
+    expect(t.q('lab-counter')!.textContent).toContain('None — refused before any trial.');
+    expect(t.q('lab-reopen')!.textContent).toContain('None — refused before any trial.');
   });
 
   it('a withheld finding reads "hidden from you"; worth an experiment is not a discovery claim', async () => {

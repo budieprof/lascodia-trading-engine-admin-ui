@@ -4,14 +4,20 @@ import {
   DestroyRef,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 
 import type { PagedData } from '@core/api/api.types';
 import { LOADING } from '@features/research-studio/model/panel-state';
 import {
   RkChipComponent,
+  RkPagerComponent,
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
@@ -28,12 +34,14 @@ import {
   labEnvelope,
   labFailure,
   ledgerState,
+  r3,
+  spaced,
   type LabState,
 } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
 import { LabActivityService } from '../../services/lab-context.service';
 import { LabInvestigationContext } from '../../services/lab-investigation-context';
-import type { LabTrial } from '../../types/lab.types';
+import type { LabCoalition, LabTrial } from '../../types/lab.types';
 
 const PAGE_SIZE = 50;
 
@@ -48,7 +56,13 @@ const PAGE_SIZE = 50;
   selector: 'app-lab-trials',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RkChipComponent, RkSectionComponent, RkSkeletonComponent, RkStateComponent],
+  imports: [
+    RkChipComponent,
+    RkPagerComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+  ],
   styleUrls: [
     '../../../styles/rs-ops.scss',
     '../../../intelligence/styles/ri.scss',
@@ -74,7 +88,9 @@ const PAGE_SIZE = 50;
         </p>
       }
       @if (s.status === 'unavailable') {
-        <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
+        <p class="muted small m0" data-testid="lab-unavailable">
+          Shown here once the engine serves the laboratory.
+        </p>
       } @else if (s.status === 'loading' && !rows().length) {
         <rk-skeleton shape="table" [count]="8" label="Loading trials…" />
       } @else if (rows().length) {
@@ -84,20 +100,18 @@ const PAGE_SIZE = 50;
             <thead>
               <tr>
                 <th scope="col">Trial</th>
-                <th scope="col">Kind</th>
+                <th scope="col">Kind and variant</th>
                 <th scope="col">Market and window (UTC)</th>
-                <th scope="col">Variant</th>
+                <th scope="col">Outcome</th>
+                <th scope="col" class="num">Value (R) · trades</th>
                 <th scope="col">Ledger</th>
-                <th scope="col">Producer key</th>
-                <th scope="col">Result</th>
-                <th scope="col" class="num">Compute</th>
                 <th scope="col">Recorded (UTC)</th>
               </tr>
             </thead>
             <tbody>
               @for (t of rows(); track $index) {
                 <tr [attr.data-testid]="'lab-trial-' + (t.trialId ?? 'row-' + $index)">
-                  <th scope="row" class="wrap">
+                  <th scope="row" class="nowrap">
                     @if (t.trialId !== null) {
                       #{{ t.trialId }}
                     } @else {
@@ -107,67 +121,90 @@ const PAGE_SIZE = 50;
                       <div class="cell-sub">ledger trial #{{ t.strategyTrialId }}</div>
                     }
                   </th>
-                  <td class="wrap">
+                  <td class="wrap-s">
                     {{ kindLabel(t.kind) }}
                     @if (t.purpose) {
-                      <div class="cell-sub">{{ t.purpose }}</div>
+                      <div class="cell-sub">{{ words(t.purpose) }}</div>
+                    }
+                    @if (t.variant) {
+                      <div class="cell-sub mono">{{ t.variant }}</div>
                     }
                   </td>
-                  <td class="wrap">
+                  <td class="wrap-s">
                     {{ t.symbol ?? 'not sent' }} {{ t.timeframe ?? '' }}
-                    <div class="cell-sub">{{ window(t) }}</div>
+                    <div class="cell-sub nowrap">{{ window(t) }}</div>
                     @if (t.familyKey) {
                       <div class="cell-sub mono">{{ t.familyKey }}</div>
                     }
                   </td>
-                  <td class="wrap mono">{{ t.variant ?? 'not sent' }}</td>
-                  <td class="wrap">
+                  <td class="wrap-s">
+                    <rk-chip
+                      [state]="outcomeOf(t)"
+                      size="sm"
+                      [testId]="'lab-trial-outcome-' + $index"
+                    />
+                    @if (t.failure) {
+                      <div class="cell-sub" [attr.data-testid]="'lab-trial-failure-' + $index">
+                        {{ t.failure }}
+                      </div>
+                    }
+                  </td>
+                  <td class="num">
+                    @if (valueOf(t); as v) {
+                      <span [attr.data-testid]="'lab-trial-value-' + $index">{{
+                        r3(v.value)
+                      }}</span>
+                      <div class="cell-sub">
+                        {{ v.trades === null ? 'trades not recorded' : v.trades + ' trades' }}
+                      </div>
+                    } @else {
+                      <span class="muted" [attr.data-testid]="'lab-trial-value-' + $index"
+                        >value not in this record</span
+                      >
+                    }
+                    @if (t.resultDigest) {
+                      <div class="cell-sub nowrap">
+                        digest
+                        <code class="mono-keep" [title]="t.resultDigest">{{
+                          sha(t.resultDigest)
+                        }}</code>
+                      </div>
+                    }
+                  </td>
+                  <td class="wrap-s">
                     <rk-chip
                       [state]="ledger(t)"
                       size="sm"
                       [testId]="'lab-trial-ledger-' + $index"
                     />
-                    @if (t.failure) {
-                      <div class="cell-sub" [attr.data-testid]="'lab-trial-failure-' + $index">
-                        Evaluation failed (still a trial): {{ t.failure }}
+                    @if (t.exposureProducerKey) {
+                      <div class="cell-sub mono" [title]="'Producer key ' + t.exposureProducerKey">
+                        {{ t.exposureProducerKey }}
                       </div>
                     }
                   </td>
-                  <td class="wrap mono">{{ t.exposureProducerKey ?? 'not sent' }}</td>
-                  <td>
-                    @if (t.resultDigest) {
-                      <code [title]="t.resultDigest">{{ sha(t.resultDigest) }}</code>
-                    } @else {
-                      <span class="muted">not recorded</span>
-                    }
+                  <td class="nowrap">
+                    {{ stamp(t.recordedAtUtc) }}
+                    <div class="cell-sub">compute {{ compute(t.computeSeconds) }}</div>
                   </td>
-                  <td class="num">{{ compute(t.computeSeconds) }}</td>
-                  <td>{{ stamp(t.recordedAtUtc) }}</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
-        @if (pages() > 1) {
-          <nav class="pager" aria-label="Trial pages" style="padding: 0 14px 10px">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page() <= 1"
-              (click)="go(page() - 1)"
-            >
-              Previous
-            </button>
-            <span>Page {{ page() }} of {{ pages() }}</span>
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page() >= pages()"
-              (click)="go(page() + 1)"
-            >
-              Next
-            </button>
-          </nav>
+        @if (pager(); as pg) {
+          @if (pg.totalItemCount > pg.itemCountPerPage) {
+            <rk-pager
+              style="padding: 0 14px"
+              [page]="page()"
+              [size]="pg.itemCountPerPage"
+              [total]="pg.totalItemCount"
+              noun="trials"
+              label="Trial pages"
+              testId="lab-trials-pager"
+              (pageChange)="go($event)"
+            />
+          }
         }
       } @else {
         <rk-state
@@ -189,19 +226,26 @@ export class LabTrialsTabComponent implements OnInit {
   private readonly activity = inject(LabActivityService);
   private readonly destroyRef = inject(DestroyRef);
 
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  /** The page is in the URL (`?tpage=`): Back, reload and a shared link keep it. */
   readonly page = signal(1);
+  /**
+   * Each attribution-coalition trial's value and trades, joined client-side from the coalition records by `trialId` — the
+   * trial DTO itself carries no value (engine gap). Other trials read "value not in this record".
+   */
+  readonly values = signal<ReadonlyMap<number, { value: number | null; trades: number | null }>>(
+    new Map(),
+  );
   readonly state = signal<LabState<PagedData<LabTrial>>>(LOADING);
   readonly panel = computed(() => asPanel(this.state()));
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly pager = computed(() => this.state().data?.pager ?? null);
-  readonly pages = computed(() => {
-    const p = this.pager();
-    return p && p.itemCountPerPage > 0
-      ? Math.max(1, Math.ceil(p.totalItemCount / p.itemCountPerPage))
-      : 1;
-  });
 
   ngOnInit(): void {
+    const p = Number(this.route.snapshot.queryParamMap.get('tpage'));
+    if (Number.isInteger(p) && p > 1) this.page.set(p);
     this.load();
     const sub = this.activity.changes('trials').subscribe((t) => {
       if (!concerns(t, 'lab-investigation', this.c.id())) return;
@@ -213,7 +257,63 @@ export class LabTrialsTabComponent implements OnInit {
 
   go(p: number): void {
     this.page.set(p);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tpage: p > 1 ? p : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
     this.load();
+  }
+
+  constructor() {
+    // The join follows the investigation's attributions (read once per distinct set of ids).
+    let read = '';
+    effect(() => {
+      const ids = this.c.investigation()?.attributionIds ?? [];
+      const key = ids.join(',');
+      if (!key || key === read) return;
+      read = key;
+      untracked(() => this.loadValues(ids));
+    });
+  }
+
+  /** The coalition records of every attribution of this investigation (a failed read only loses the join). */
+  loadValues(ids: readonly number[]): void {
+    if (!ids.length) return;
+    forkJoin(
+      ids.map((id) =>
+        this.api.coalitions(id).pipe(
+          map((r) => (r.status && Array.isArray(r.data) ? (r.data as LabCoalition[]) : [])),
+          catchError(() => of([] as LabCoalition[])),
+        ),
+      ),
+    ).subscribe((lists) => {
+      const m = new Map<number, { value: number | null; trades: number | null }>();
+      for (const c of lists.flat())
+        if (c.trialId !== null) m.set(c.trialId, { value: c.value, trades: c.trades });
+      this.values.set(m);
+    });
+  }
+
+  valueOf(t: LabTrial): { value: number | null; trades: number | null } | null {
+    if (t.failure || t.trialId === null) return null;
+    return this.values().get(t.trialId) ?? null;
+  }
+
+  /** The evaluation's own outcome, apart from the ledger: a failed one is still a trial. */
+  outcomeOf(t: LabTrial) {
+    return t.failure
+      ? { tone: 'bad' as const, label: 'Failed (still a trial)', hint: t.failure }
+      : t.resultDigest
+        ? { tone: 'ok' as const, label: 'Measured', hint: 'A result was recorded (digest below).' }
+        : { tone: 'neutral' as const, label: 'No result recorded' };
+  }
+  r3(v: number | null): string {
+    return r3(v);
+  }
+  words(x: string): string {
+    return /^[A-Za-z][A-Za-z0-9]*$/.test(x) ? spaced(x) : x;
   }
 
   load(): void {

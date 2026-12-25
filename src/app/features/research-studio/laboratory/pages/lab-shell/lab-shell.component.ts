@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
 
 import { SWITCH_LABELS } from '../../model/lab.logic';
@@ -27,18 +26,51 @@ const TABS: RkTab[] = [
   selector: 'app-lab-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RkTabNavComponent, PageHeaderComponent],
+  imports: [RouterOutlet, RouterLink, RkTabNavComponent],
   providers: [LabActivityService, LabContextService],
   styleUrls: ['../../../styles/rs-ops.scss', '../../../intelligence/styles/ri.scss'],
+  // A compact area band (kit: one title, the feed state, one line) instead of the tall page header.
+  styles: [
+    `
+      .lab-band {
+        margin: 0 0 8px;
+      }
+      .lab-band-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+      }
+      .lab-band-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 650;
+        line-height: 1.25;
+      }
+      .lab-band-lede {
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+    `,
+  ],
   template: `
-    <app-page-header
-      title="Alpha Research Laboratory"
-      subtitle="Where a planted or expected effect was lost, how well the evaluator recovers a known effect, and the decision each investigation reached — every evaluation a recorded trial. Investigations run on their own inside a mandate; nothing here waits for you."
-    >
-      <span class="pill" [class]="'pill tone-' + feedTone()" role="status" data-testid="lab-feed">{{
-        feedText()
-      }}</span>
-    </app-page-header>
+    <header class="lab-band">
+      <div class="lab-band-row">
+        <h1 class="lab-band-title">Alpha Research Laboratory</h1>
+        <span
+          class="pill"
+          [class]="'pill tone-' + feedTone()"
+          role="status"
+          data-testid="lab-feed"
+          >{{ feedText() }}</span
+        >
+      </div>
+      <p class="lab-band-lede">
+        Where an effect was lost and how well the evaluator finds one — it runs on its own inside a
+        mandate; nothing here waits for you.
+      </p>
+    </header>
 
     @switch (ctx.module().kind) {
       @case ('unavailable') {
@@ -56,6 +88,22 @@ const TABS: RkTab[] = [
             readable. The switches are on
             <a routerLink="/research-studio/lab" fragment="lab-switches">Investigations</a>.</span
           >
+        </p>
+      }
+      @case ('unknown') {
+        <p class="notice notice--warn" role="alert" data-testid="lab-shell-unknown">
+          <span
+            ><strong>Could not read the laboratory switches</strong> — whether it is on is unknown.
+            {{ ctx.module().message ?? '' }}</span
+          >
+          <button
+            type="button"
+            class="btn btn-sm"
+            (click)="ctx.load()"
+            data-testid="lab-shell-retry"
+          >
+            Retry
+          </button>
         </p>
       }
       @case ('paused') {
@@ -83,6 +131,8 @@ export class LabShellComponent {
   readonly ctx = inject(LabContextService);
   readonly activity = inject(LabActivityService);
   readonly feedText = computed(() => {
+    // While the engine does not serve the laboratory, the one cadence that matters is the minute re-probe.
+    if (this.ctx.module().kind === 'unavailable') return 'Checking every minute';
     const m = this.activity.mode();
     return m === 'live'
       ? 'Live updates'
@@ -91,6 +141,7 @@ export class LabShellComponent {
         : 'Offline — refreshing every 15 s';
   });
   readonly feedTone = computed(() => {
+    if (this.ctx.module().kind === 'unavailable') return 'neutral';
     const m = this.activity.mode();
     return m === 'live' ? 'ok' : m === 'polling' ? 'warn' : 'bad';
   });

@@ -18,6 +18,7 @@ import {
   RkChipComponent,
   RkConfirmActionComponent,
   RkPageShellComponent,
+  RkPagerComponent,
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
@@ -31,6 +32,8 @@ import {
 import {
   CHANGE_WORD,
   KIND_LABELS,
+  PAUSE_WORD,
+  RESUME_WORD,
   LAB_REASON,
   OUTCOME_LABELS,
   SWITCH_HINTS,
@@ -50,6 +53,8 @@ import {
   priorText,
   budgetState,
   outcomeState,
+  plural,
+  projectedEffective,
   settingsChange,
   settingsDiff,
   statusState,
@@ -90,6 +95,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
     RkChipComponent,
     RkConfirmActionComponent,
     RkPageShellComponent,
+    RkPagerComponent,
     RkSectionComponent,
     RkSkeletonComponent,
     RkStateComponent,
@@ -114,10 +120,8 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
         <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="load()" />
       </ng-container>
       <p rkLede class="lede">
-        One investigation per question: where a planted or expected effect was lost, or how well the
-        evaluator recovers a known effect. Each ends in one of four decisions, classified from its
-        facts, with its cost and the condition that would reopen it.
-        <strong>It runs on its own inside a mandate — nothing here waits for you.</strong>
+        One investigation per question, each ending in one of four decisions classified from its
+        facts.
       </p>
 
       <rk-section
@@ -170,10 +174,25 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
               }
             </select>
           </label>
+          @if (filterWords(); as fw) {
+            <span class="filter-chip small" data-testid="lab-filter-active">
+              <rk-chip kind="fact" [label]="'Filtered: ' + fw" size="sm" />
+              <button
+                type="button"
+                class="btn btn-sm btn-link"
+                (click)="clearFilter()"
+                data-testid="lab-filter-clear"
+              >
+                Clear
+              </button>
+            </span>
+          }
         </div>
         @let s = state();
         @if (s.status === 'unavailable') {
-          <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
+          <p class="muted small body-pad m0" data-testid="lab-unavailable">
+            Shown here once the engine serves the laboratory.
+          </p>
         } @else if (s.status === 'loading' && !rows().length) {
           <rk-skeleton shape="table" [count]="6" label="Loading investigations…" />
         } @else if (rows().length) {
@@ -183,27 +202,24 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
               <thead>
                 <tr>
                   <th scope="col">Investigation</th>
-                  <th scope="col">Question</th>
-                  <th scope="col">Closest prior result</th>
-                  <th scope="col">Outcome</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Question and closest prior result</th>
+                  <th scope="col">Outcome and status</th>
                   <th scope="col" class="num">Trials</th>
                   <th scope="col">Cost</th>
                   <th scope="col">Remaining budget</th>
-                  <th scope="col">Opened (UTC)</th>
                 </tr>
               </thead>
               <tbody>
                 @for (r of rows(); track r.investigationId) {
                   <tr [attr.data-testid]="'lab-row-' + r.investigationId">
-                    <th scope="row" class="wrap">
+                    <th scope="row" class="wrap-s">
                       <a [routerLink]="['/research-studio/lab/investigations', r.investigationId]"
                         >Investigation #{{ r.investigationId }}</a
                       >
-                      <div class="cell-sub">{{ kind(r.kind) }}</div>
-                      @if (r.trigger) {
-                        <div class="cell-sub">{{ trigger(r.trigger) }}</div>
-                      }
+                      <div class="cell-sub">
+                        {{ kind(r.kind) }}{{ r.trigger ? ' · ' + trigger(r.trigger) : '' }}
+                      </div>
+                      <div class="cell-sub nowrap">opened {{ stamp(r.createdAtUtc) }}</div>
                     </th>
                     <td class="wrap">
                       @if (r.questionId) {
@@ -212,54 +228,50 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                           >{{ r.questionTitle || 'Question #' + r.questionId }}</a
                         >
                       } @else {
-                        <span class="muted">not sent</span>
+                        <span class="muted">question not sent</span>
                       }
+                      <div class="cell-sub" [attr.data-testid]="'lab-prior-' + r.investigationId">
+                        Closest prior:
+                        @if (r.closestPrior.findingId) {
+                          <a
+                            [routerLink]="[
+                              '/research-studio/intelligence/findings',
+                              r.closestPrior.findingId,
+                            ]"
+                            >{{ prior(r) }}</a
+                          >
+                        } @else {
+                          {{ prior(r) }}
+                        }
+                      </div>
                       @if (r.mandateId) {
                         <div class="cell-sub">mandate #{{ r.mandateId }}</div>
                       }
                     </td>
-                    <td class="wrap" [attr.data-testid]="'lab-prior-' + r.investigationId">
-                      @if (r.closestPrior.findingId) {
-                        <a
-                          [routerLink]="[
-                            '/research-studio/intelligence/findings',
-                            r.closestPrior.findingId,
-                          ]"
-                          >{{ prior(r) }}</a
-                        >
-                      } @else if (
-                        r.closestPrior.state === 'Fresh' || r.closestPrior.state === 'Duplicate'
-                      ) {
-                        {{ prior(r) }}
-                      } @else {
-                        <span class="muted">{{ prior(r) }}</span>
-                      }
-                    </td>
-                    <td class="wrap">
-                      <rk-chip
-                        [state]="outcome(r)"
-                        size="sm"
-                        [testId]="'lab-outcome-' + r.investigationId"
-                      />
+                    <td class="wrap-s">
+                      <div class="chips-grid">
+                        <rk-chip
+                          [state]="outcome(r)"
+                          size="sm"
+                          [testId]="'lab-outcome-' + r.investigationId"
+                        />
+                        <rk-chip
+                          [state]="status(r.status)"
+                          size="sm"
+                          [testId]="'lab-status-' + r.investigationId"
+                        />
+                      </div>
                       @if (r.outcomeReason) {
                         <div class="cell-sub">{{ r.outcomeReason }}</div>
                       }
                     </td>
-                    <td>
-                      <rk-chip
-                        [state]="status(r.status)"
-                        size="sm"
-                        [testId]="'lab-status-' + r.investigationId"
-                      />
-                    </td>
                     <td class="num">{{ r.trialCount ?? 'not recorded' }}</td>
-                    <td class="wrap">
+                    <td class="nowrap">
                       {{ compute(r.computeSeconds) }} compute
-                      <div class="cell-sub">
-                        {{ tokens(r.llmTokens) }} · {{ compute(r.elapsedSeconds) }} elapsed
-                      </div>
+                      <div class="cell-sub">{{ tokens(r.llmTokens) }}</div>
+                      <div class="cell-sub">{{ compute(r.elapsedSeconds) }} elapsed</div>
                     </td>
-                    <td class="wrap" [attr.data-testid]="'lab-budget-' + r.investigationId">
+                    <td class="wrap-s" [attr.data-testid]="'lab-budget-' + r.investigationId">
                       @if (r.budgetState === 'Exhausted' || r.budgetState === 'MandateInactive') {
                         <rk-chip [state]="budgetChip(r)" size="sm" />
                         <div class="cell-sub">{{ budget(r) }}</div>
@@ -267,32 +279,24 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                         {{ budget(r) }}
                       }
                     </td>
-                    <td>{{ stamp(r.createdAtUtc) }}</td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
-          @if (pages() > 1) {
-            <nav class="pager" aria-label="Investigation pages" style="padding: 0 14px 10px">
-              <button
-                type="button"
-                class="btn btn-sm"
-                [disabled]="filter().page <= 1"
-                (click)="setFilter({ page: filter().page - 1 }, false)"
-              >
-                Previous
-              </button>
-              <span>Page {{ filter().page }} of {{ pages() }}</span>
-              <button
-                type="button"
-                class="btn btn-sm"
-                [disabled]="filter().page >= pages()"
-                (click)="setFilter({ page: filter().page + 1 }, false)"
-              >
-                Next
-              </button>
-            </nav>
+          @if (pager(); as pg) {
+            @if (pg.totalItemCount > pg.itemCountPerPage) {
+              <rk-pager
+                style="padding: 0 14px"
+                [page]="filter().page"
+                [size]="pg.itemCountPerPage"
+                [total]="pg.totalItemCount"
+                noun="investigations"
+                label="Investigation pages"
+                testId="lab-home-pager"
+                (pageChange)="setFilter({ page: $event }, false)"
+              />
+            }
           }
         } @else {
           <rk-state
@@ -311,9 +315,11 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
         [flush]="!!ctx.settings()"
       >
         <div rkToolbar class="toolbar">
-          @if (ctx.settings() && ctx.canAdmin()) {
+          @if (ctx.canAdmin() && ctx.settings(); as cs) {
             <rk-confirm-action
               label="Change switches…"
+              confirmLabel="Change switches"
+              cancelLabel="Keep as is"
               title="Change the laboratory switches"
               summary="Only the switches you change are sent, with your reason. The platform's switches are not changed here."
               [changes]="diff()"
@@ -341,20 +347,54 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                       (change)="toggle(k, $any($event.target).checked)"
                       [attr.data-testid]="'lab-sw-input-' + k"
                     />
-                    <span>{{ switchLabels[k] }}</span>
+                    <span
+                      >{{ switchLabels[k] }}
+                      <span
+                        class="hint"
+                        [class.warn-text]="projected(k).on !== draft().switches[k]"
+                        [attr.data-testid]="'lab-sw-projected-' + k"
+                        >Effective: {{ projected(k).why }}</span
+                      ></span
+                    >
                   </label>
                 }
-                <label>
-                  <input
-                    type="checkbox"
-                    [checked]="draft().paused"
-                    (change)="togglePause($any($event.target).checked)"
-                    data-testid="lab-sw-input-paused"
-                  />
-                  <span>Pause the laboratory for this organisation</span>
-                </label>
               </fieldset>
             </rk-confirm-action>
+            <rk-confirm-action
+              [label]="cs.paused ? 'Resume…' : 'Pause…'"
+              [confirmLabel]="cs.paused ? 'Resume the laboratory' : 'Pause the laboratory'"
+              cancelLabel="Keep as is"
+              [title]="
+                cs.paused
+                  ? 'Resume the laboratory for this organisation'
+                  : 'Pause the laboratory for this organisation'
+              "
+              [summary]="
+                cs.paused
+                  ? 'Investigations and evaluations may start again wherever their switches are on.'
+                  : 'Nothing new starts while it is paused. Records already made stay readable.'
+              "
+              [changes]="
+                cs.paused
+                  ? ['The organisation pause is lifted']
+                  : [
+                      'No investigation starts',
+                      'No new evaluation (trial) begins, including calibrations and attributions',
+                      'Running investigations stop at their next evaluation',
+                    ]
+              "
+              [unchanged]="['The switches themselves', 'Every record and trial already made']"
+              undo="Resume (or pause) the same way."
+              [variant]="cs.paused ? 'secondary' : 'destructive'"
+              [word]="cs.paused ? resumeWord : pauseWord"
+              [reason]="reasonSpec"
+              [keepOpen]="true"
+              [busy]="saving()"
+              [error]="saveError()"
+              [beforeOpen]="resetError"
+              testId="lab-pause"
+              (confirmedWith)="savePause($event)"
+            />
           } @else if (ctx.settings()) {
             <span class="small muted" data-testid="lab-switches-readonly"
               >Read only — changing them needs <code>lab.admin</code>.</span
@@ -373,7 +413,9 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
         }
         @let st = ctx.settingsState();
         @if (st.status === 'unavailable') {
-          <rk-state status="unavailable" [message]="st.message" testId="lab-switches-unavailable" />
+          <p class="muted small body-pad m0" data-testid="lab-switches-unavailable">
+            Shown here once the engine serves the laboratory.
+          </p>
         } @else if (ctx.settings(); as set) {
           <div
             class="rk-table-wrap"
@@ -407,12 +449,17 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                   </tr>
                 }
                 <tr data-testid="lab-sw-paused">
-                  <th scope="row">Organisation pause</th>
-                  <td><span class="muted">—</span></td>
+                  <th scope="row" class="wrap">
+                    Organisation pause
+                    <div class="cell-sub">Holds every switch while on (Pause… / Resume…).</div>
+                  </th>
+                  <td><span class="muted">no platform pause here</span></td>
                   <td>
                     <rk-chip [state]="pauseState(set.paused)" size="sm" />
                   </td>
-                  <td><span class="muted">—</span></td>
+                  <td data-testid="lab-sw-effective-paused">
+                    <rk-chip [state]="pauseEffect(set.paused)" size="sm" />
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -420,7 +467,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
           <p class="side body-pad">
             Worker
             {{ set.workerEnabled === null ? 'not sent' : set.workerEnabled ? 'on' : 'off' }} · at
-            most {{ set.maxActiveInvestigations ?? 'not sent' }} active investigation(s) at a time
+            most {{ activeCap(set.maxActiveInvestigations) }} at a time
           </p>
         } @else {
           <rk-state [panel]="settingsPanel()" (retry)="ctx.load()" />
@@ -446,6 +493,8 @@ export class LabHomePageComponent implements OnInit {
   readonly switchLabels = SWITCH_LABELS;
   readonly switchHints = SWITCH_HINTS;
   readonly changeWord = CHANGE_WORD;
+  readonly pauseWord = PAUSE_WORD;
+  readonly resumeWord = RESUME_WORD;
   readonly reasonSpec = { min: LAB_REASON.min, max: LAB_REASON.max };
 
   readonly filter = signal<LabListFilter>({ kind: '', outcome: '', status: '', page: 1 });
@@ -455,12 +504,6 @@ export class LabHomePageComponent implements OnInit {
   readonly readAt = signal<string | null>(null);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly pager = computed(() => this.state().data?.pager ?? null);
-  readonly pages = computed(() => {
-    const p = this.pager();
-    return p && p.itemCountPerPage > 0
-      ? Math.max(1, Math.ceil(p.totalItemCount / p.itemCountPerPage))
-      : 1;
-  });
 
   readonly kpis = computed<RkKpi[]>(() => {
     const r = this.rows();
@@ -519,12 +562,38 @@ export class LabHomePageComponent implements OnInit {
     return null;
   };
 
+  readonly resetError = (): string | null => {
+    if (!this.ctx.settings()) return 'The switches have not been read.';
+    this.saveError.set(null);
+    return null;
+  };
+
+  /** "Calibration · Unresolved" while a filter is on (a remembered one included), else null. */
+  readonly filterWords = computed(() => {
+    const f = this.filter();
+    const parts = [
+      f.kind ? (KIND_LABELS[f.kind as keyof typeof KIND_LABELS] ?? f.kind) : null,
+      f.outcome ? (OUTCOME_LABELS[f.outcome as keyof typeof OUTCOME_LABELS] ?? f.outcome) : null,
+      f.status || null,
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : null;
+  });
+
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
     let f = filterOf(q);
     if (!q.keys.length) {
       const saved = readSaved();
-      if (saved) f = { ...saved, page: 1 };
+      if (saved) {
+        f = { ...saved, page: 1 };
+        // A remembered filter goes into the URL too, so the address says what the list shows.
+        if (saved.kind || saved.outcome || saved.status)
+          void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: filterQuery(f),
+            replaceUrl: true,
+          });
+      }
     }
     this.filter.set(f);
     this.load();
@@ -584,14 +653,29 @@ export class LabHomePageComponent implements OnInit {
   toggle(k: LabSwitch, on: boolean): void {
     this.draft.update((d) => ({ ...d, switches: { ...d.switches, [k]: on } }));
   }
-  togglePause(on: boolean): void {
-    this.draft.update((d) => ({ ...d, paused: on }));
+  clearFilter(): void {
+    this.setFilter({ kind: '', outcome: '', status: '' });
+  }
+  projected(k: LabSwitch): { on: boolean; why: string } {
+    const s = this.ctx.settings();
+    return s ? projectedEffective(s, this.draft(), k) : { on: false, why: 'not read' };
+  }
+
+  /** Pause / resume is its own action (typed PAUSE / RESUME): only `paused` is sent. */
+  savePause(c: RkConfirmation): void {
+    const s = this.ctx.settings();
+    if (!s) return;
+    this.send(settingsChange(s, { ...draftOf(s), paused: !s.paused }, c.reason ?? ''), !s.paused);
   }
 
   save(c: RkConfirmation): void {
     const s = this.ctx.settings();
     if (!s) return;
-    const body = settingsChange(s, this.draft(), c.reason ?? '');
+    // The switches dialog never changes the pause.
+    this.send(settingsChange(s, { ...this.draft(), paused: s.paused }, c.reason ?? ''), null);
+  }
+
+  private send(body: ReturnType<typeof settingsChange>, pausing: boolean | null): void {
     if (!body) return;
     this.saveError.set(null);
     this.saveNotice.set(null);
@@ -602,7 +686,15 @@ export class LabHomePageComponent implements OnInit {
         if (o.kind === 'done') {
           if (r.data) this.ctx.adopt(r.data);
           else this.ctx.load();
-          this.saveNotice.set({ tone: 'ok', text: 'Switches changed.' });
+          this.saveNotice.set({
+            tone: 'ok',
+            text:
+              pausing === null
+                ? 'Switches changed.'
+                : pausing
+                  ? 'Paused: nothing new starts.'
+                  : 'Resumed.',
+          });
         } else if (o.kind === 'pending') this.saveNotice.set({ tone: 'info', text: o.text });
         else if (o.kind === 'conflict') {
           this.saveNotice.set({ tone: 'warn', text: o.text });
@@ -625,7 +717,7 @@ export class LabHomePageComponent implements OnInit {
     return TRIGGER_LABELS[t] ?? t;
   }
   outcome(r: LabInvestigationSummary) {
-    return outcomeState(r.outcome, r.outcomeRaw);
+    return outcomeState(r.outcome, r.outcomeRaw, r.status);
   }
   status(s: string) {
     return statusState(s);
@@ -650,6 +742,16 @@ export class LabHomePageComponent implements OnInit {
   }
   pauseState(paused: boolean): RkState {
     return paused ? { tone: 'bad', label: 'Paused' } : { tone: 'neutral', label: 'Not paused' };
+  }
+  pauseEffect(paused: boolean): RkState {
+    return paused
+      ? { tone: 'bad', label: 'Paused — nothing starts' }
+      : { tone: 'neutral', label: 'Not paused' };
+  }
+  activeCap(n: number | null): string {
+    return n === null
+      ? 'a number of active investigations not sent'
+      : plural(n, 'active investigation');
   }
   source(k: LabSwitch): string {
     const s = this.ctx.settings();

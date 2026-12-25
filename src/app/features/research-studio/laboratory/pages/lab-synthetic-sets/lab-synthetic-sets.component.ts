@@ -15,6 +15,7 @@ import {
   RkChipComponent,
   RkFactGridComponent,
   RkPageShellComponent,
+  RkPagerComponent,
   RkSectionComponent,
   RkSkeletonComponent,
   RkSplitViewComponent,
@@ -24,12 +25,30 @@ import {
   type RkFact,
 } from '@shared/components/research-kit';
 
-import { asPanel, labEnvelope, labFailure, type LabState } from '../../model/lab.logic';
+import { asPanel, labEnvelope, labFailure, spaced, type LabState } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
 import type { LabSyntheticSet } from '../../types/lab.types';
 
 /** The engine's page size for synthetic sets. */
 const PAGE_SIZE = 20;
+
+/** Readable labels for a market spec's known keys (the engine key stays in the tooltip). */
+const SPEC_LABELS: Record<string, string> = {
+  caseId: 'Case',
+  symbol: 'Symbol',
+  timeframe: 'Timeframe',
+  startUtc: 'Starts (UTC)',
+  fromUtc: 'From (UTC)',
+  toUtc: 'To (UTC)',
+  bars: 'Bars',
+  candles: 'Candles',
+  seed: 'Seed',
+  generatorVersion: 'Generator',
+  volatility: 'Volatility',
+  drift: 'Drift',
+  spreadPips: 'Spread (pips)',
+  regime: 'Regime',
+};
 
 /**
  * Synthetic calibration sets (plan §5.12, §5.5): each set's public part — the specs without their mechanism, the
@@ -46,6 +65,7 @@ const PAGE_SIZE = 20;
     RkChipComponent,
     RkFactGridComponent,
     RkPageShellComponent,
+    RkPagerComponent,
     RkSectionComponent,
     RkSkeletonComponent,
     RkSplitViewComponent,
@@ -70,9 +90,8 @@ const PAGE_SIZE = 20;
         <app-refresh-button [refreshing]="s.status === 'loading'" (refresh)="load()" />
       </ng-container>
       <p rkLede class="lede">
-        Markets with known effects planted in them, used to measure whether the evaluator can find
-        what is there and refuse what is not. Only the public part is shown:
-        <strong>the answers are sealed — no page, tool or search can read them.</strong>
+        Markets with known effects planted in them — the answers are sealed; only the public part is
+        shown.
       </p>
       <rk-split-view
         [open]="!!selectedId()"
@@ -89,7 +108,9 @@ const PAGE_SIZE = 20;
           [flush]="rows().length > 0"
         >
           @if (s.status === 'unavailable') {
-            <rk-state status="unavailable" [message]="s.message" testId="lab-unavailable" />
+            <p class="muted small body-pad m0" data-testid="lab-unavailable">
+              Shown here once the engine serves the laboratory.
+            </p>
           } @else if (s.status === 'loading' && !rows().length) {
             <rk-skeleton shape="table" [count]="4" label="Loading synthetic sets…" />
           } @else if (rows().length) {
@@ -99,10 +120,14 @@ const PAGE_SIZE = 20;
                 <thead>
                   <tr>
                     <th scope="col">Set</th>
-                    <th scope="col">Generator</th>
+                    @if (!narrow()) {
+                      <th scope="col">Generator</th>
+                    }
                     <th scope="col">Owner</th>
                     <th scope="col" class="num">Markets</th>
-                    <th scope="col">Answer key</th>
+                    @if (!narrow()) {
+                      <th scope="col">Answer key</th>
+                    }
                     <th scope="col">Frozen (UTC)</th>
                   </tr>
                 </thead>
@@ -116,61 +141,52 @@ const PAGE_SIZE = 20;
                       (click)="select(r.syntheticSetId)"
                       (keydown.enter)="select(r.syntheticSetId)"
                     >
-                      <th scope="row" class="wrap">
-                        {{ r.name }}
+                      <th scope="row" class="wrap-s">
+                        <span class="mono-keep name">{{ r.name }}</span>
                         <div class="cell-sub">
                           #{{ r.syntheticSetId }} · {{ r.purpose ?? 'purpose not sent' }}
                         </div>
                       </th>
-                      <td>
-                        <code>{{ r.generatorVersion ?? 'not sent' }}</code>
-                      </td>
+                      @if (!narrow()) {
+                        <td>
+                          <code class="mono-keep">{{ r.generatorVersion ?? 'not sent' }}</code>
+                        </td>
+                      }
                       <td>{{ r.platform ? 'Platform (House)' : 'This organisation' }}</td>
                       <td class="num">{{ r.caseCount ?? 'not sent' }}</td>
-                      <td>
-                        @if (r.answerKeyDigest) {
-                          <rk-chip
-                            kind="fact"
-                            [label]="'sealed · ' + sha(r.answerKeyDigest)"
-                            [mono]="true"
-                            size="sm"
-                          />
-                        } @else {
-                          <span class="muted">not sent</span>
-                        }
-                      </td>
-                      <td>{{ stamp(r.frozenAtUtc) }}</td>
+                      @if (!narrow()) {
+                        <td>
+                          @if (r.answerKeyDigest) {
+                            <rk-chip
+                              kind="fact"
+                              [label]="'sealed · ' + sha(r.answerKeyDigest)"
+                              [mono]="true"
+                              size="sm"
+                            />
+                          } @else {
+                            <span class="muted">not sent</span>
+                          }
+                        </td>
+                      }
+                      <td class="nowrap">{{ stamp(r.frozenAtUtc) }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
-            @if (pages() > 1) {
-              <nav
-                class="pager"
-                aria-label="Synthetic set pages"
-                style="padding: 0 14px 10px"
-                data-testid="lab-set-pager"
-              >
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="page() <= 1"
-                  (click)="go(page() - 1)"
-                >
-                  Previous
-                </button>
-                <span>Page {{ page() }} of {{ pages() }}</span>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="page() >= pages()"
-                  (click)="go(page() + 1)"
-                  data-testid="lab-set-next"
-                >
-                  Next
-                </button>
-              </nav>
+            @if (pager(); as pg) {
+              @if (pg.totalItemCount > pg.itemCountPerPage) {
+                <rk-pager
+                  style="padding: 0 14px"
+                  [page]="page()"
+                  [size]="pg.itemCountPerPage"
+                  [total]="pg.totalItemCount"
+                  noun="sets"
+                  label="Synthetic set pages"
+                  testId="lab-set-pager"
+                  (pageChange)="go($event)"
+                />
+              }
             }
           } @else {
             <rk-state
@@ -199,12 +215,14 @@ const PAGE_SIZE = 20;
                     · series <code [title]="dg">{{ sha(dg) }}</code>
                   }
                 </summary>
-                <dl class="mono">
+                <dl class="spec-fields">
                   @for (f of sp.fields; track f[0]) {
                     <div>
-                      <dt style="display: inline">{{ f[0] }}</dt>
+                      <dt style="display: inline" [title]="'Engine key: ' + f[0]">
+                        {{ fieldLabel(f[0]) }}
+                      </dt>
                       :
-                      <dd style="display: inline; margin: 0">{{ f[1] }}</dd>
+                      <dd style="display: inline; margin: 0" class="mono">{{ f[1] }}</dd>
                     </div>
                   }
                 </dl>
@@ -234,12 +252,8 @@ export class LabSyntheticSetsPageComponent implements OnInit {
   readonly panel = computed(() => asPanel(this.state()));
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly pager = computed(() => this.state().data?.pager ?? null);
-  readonly pages = computed(() => {
-    const p = this.pager();
-    return p && p.itemCountPerPage > 0
-      ? Math.max(1, Math.ceil(p.totalItemCount / p.itemCountPerPage))
-      : 1;
-  });
+  /** While the detail is open the list narrows: the generator and answer-key columns step aside. */
+  readonly narrow = computed(() => !!this.selectedId());
   readonly readAt = signal<string | null>(null);
   readonly selectedId = signal<number | null>(null);
   readonly detail = signal<LabState<LabSyntheticSet>>(LOADING);
@@ -273,6 +287,8 @@ export class LabSyntheticSetsPageComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const p = Number(this.route.snapshot.queryParamMap.get('page'));
+    if (Number.isInteger(p) && p > 1) this.page.set(p);
     this.load();
     const want = Number(this.route.snapshot.queryParamMap.get('set'));
     if (Number.isSafeInteger(want) && want > 0) {
@@ -302,8 +318,15 @@ export class LabSyntheticSetsPageComponent implements OnInit {
     });
   }
 
+  /** The page is in the URL (`?page=`): Back, reload and a shared link keep it. */
   go(p: number): void {
     this.page.set(p);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { page: p > 1 ? p : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
     this.load();
   }
 
@@ -312,6 +335,7 @@ export class LabSyntheticSetsPageComponent implements OnInit {
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { set: id },
+      queryParamsHandling: 'merge',
       replaceUrl: true,
     });
     if (id) this.loadDetail();
@@ -328,6 +352,9 @@ export class LabSyntheticSetsPageComponent implements OnInit {
     });
   }
 
+  fieldLabel(key: string): string {
+    return SPEC_LABELS[key] ?? spaced(key);
+  }
   sha(h: string): string {
     return shortSha(h);
   }

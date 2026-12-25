@@ -656,9 +656,6 @@ function protocolOf(p: unknown): LabProtocolCurve {
   };
 }
 
-/** The 5% bar of `AL-1.calibration-null` (LW-D `CalibrationLimits.NullAdmissionBar`); the document's own value wins. */
-export const NULL_ADMISSION_BAR = 0.05;
-
 export function calibrationOf(w: LabCalibrationRunWire): LabCalibrationRun {
   const doc = jsonOf(w.curve ?? w.curveJson);
   // The curve carries its grid; before completion the run's `grid` is `{ schema: lab-calibration-grid/1, grid }`.
@@ -680,7 +677,7 @@ export function calibrationOf(w: LabCalibrationRunWire): LabCalibrationRun {
     schema: strOf(pick(doc, 'schema')),
     setName: strOf(pick(doc, 'setName')) ?? strOf(w.syntheticSetName),
     source: strOf(pick(doc, 'source')),
-    nullAdmissionBar: numOf(pick(doc, 'nullAdmissionBar')) ?? NULL_ADMISSION_BAR,
+    nullAdmissionBar: numOf(pick(doc, 'nullAdmissionBar')),
     significanceBar: numOf(pick(doc, 'significanceBar')),
     strengths: nums(pick(grid, 'strengthsPips')),
     episodes: nums(pick(grid, 'episodes')),

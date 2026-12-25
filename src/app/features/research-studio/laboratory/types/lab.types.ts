@@ -616,7 +616,8 @@ export interface LabCalibrationRun {
   schema: string | null;
   setName: string | null;
   source: string | null;
-  nullAdmissionBar: number;
+  /** The false-admission bar the engine judged against; null = not sent (never guessed). */
+  nullAdmissionBar: number | null;
   significanceBar: number | null;
   strengths: number[];
   episodes: number[];

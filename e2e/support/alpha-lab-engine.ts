@@ -5,6 +5,7 @@ import {
   labAttribution,
   labCalibration,
   labCoalitionsDto,
+  labExhaustedSummary,
   labInvestigation,
   labRunningInvestigation,
   labRunningSummary,
@@ -113,6 +114,7 @@ function answer(
       const rows = [
         labSummary(),
         { ...labRunningSummary(), status: isCancelled() ? 'Cancelled' : 'Running' },
+        labExhaustedSummary(),
       ];
       const k = c.query.get('kind');
       const o = c.query.get('outcome');
@@ -132,7 +134,15 @@ function answer(
       return {
         json: ok({ ...labRunningInvestigation(), status: isCancelled() ? 'Cancelled' : 'Running' }),
       };
-    if (path === '/investigations/21/trials') return { json: ok(paged(labTrials(), 3, 1, 50)) };
+    if (path === '/investigations/21/trials') {
+      // 64 trials paged at 50, as the engine pages them.
+      const pg = Math.max(
+        1,
+        Number(c.query.get('currentPage') ?? c.query.get('filter.currentPage')) || 1,
+      );
+      const all = labTrials();
+      return { json: ok(paged(all.slice((pg - 1) * 50, pg * 50), all.length, pg, 50)) };
+    }
     if (path === '/investigations/22/trials') return { json: ok(paged([], 0, 1, 50)) };
     if (path === '/attributions/7') return { json: ok(labAttribution()) };
     if (path === '/attributions/7/coalitions') return { json: ok(labCoalitionsDto()) };
@@ -148,14 +158,45 @@ function answer(
   }
   if (method === 'PUT' && path === '/settings') {
     const body = (c.body ?? {}) as Record<string, unknown>;
-    const next = { ...e.settings, ...body, version: (e.settings.version ?? 0) + 1 };
-    delete (next as Record<string, unknown>)['reason'];
-    delete (next as Record<string, unknown>)['expectedVersion'];
-    e.settings = next as LabSettingsWire;
+    e.settings = layered(e.settings, body);
     return { json: ok(e.settings) };
   }
   if (method !== 'GET') return { status: 405, json: refused('Not allowed in the mock', '-405') };
   return undefined;
+}
+
+const SWITCHES = [
+  'enabled',
+  'attributionEnabled',
+  'syntheticLabEnabled',
+  'calibrationEnabled',
+  'investigationsEnabled',
+  'autoAttributeOnNoSurvivor',
+] as const;
+
+/**
+ * `PUT settings` answered as the engine does: the organisation's changed switches and `paused` (stored as
+ * `organisationPaused`) applied, then the layered view recomputed — effective = platform master AND platform switch AND
+ * organisation switch AND (for a capability) the organisation's master, all held while the organisation is paused.
+ */
+function layered(cur: LabSettingsWire, body: Record<string, unknown>): LabSettingsWire {
+  const org: Record<string, unknown> = { ...cur };
+  for (const k of SWITCHES) if (typeof body[k] === 'boolean') org[k] = body[k];
+  const paused = typeof body['paused'] === 'boolean' ? body['paused'] : cur.organisationPaused;
+  const platform = (cur.platform ?? {}) as Record<string, boolean>;
+  const on = (k: (typeof SWITCHES)[number]) =>
+    cur.platformEnabled === true &&
+    platform[k] === true &&
+    org[k] === true &&
+    (k === 'enabled' || org['enabled'] === true) &&
+    !paused;
+  const effective = Object.fromEntries(SWITCHES.map((k) => [k, on(k)]));
+  return {
+    ...(org as unknown as LabSettingsWire),
+    organisationPaused: paused as boolean,
+    effective: effective as LabSettingsWire['effective'],
+    version: (cur.version ?? 0) + 1,
+  };
 }
 
 export { labSettingsOn };
