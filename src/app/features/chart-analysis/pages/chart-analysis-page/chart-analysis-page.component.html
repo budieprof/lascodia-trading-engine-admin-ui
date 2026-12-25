@@ -1255,7 +1255,7 @@
             [accountIds]="accountIdsInScope()"
             [activePaneId]="linked.activePaneChosen() ? linked.activePane() : null"
             [replay]="replayActive()"
-            [synthetic]="synthetic()"
+            [synthetic]="!!synthetic()"
             (submitted)="onTicketSubmitted()"
             (changed)="onChartTradeChanged()"
           />
