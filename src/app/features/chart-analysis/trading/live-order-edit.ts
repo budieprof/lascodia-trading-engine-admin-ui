@@ -123,14 +123,16 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
       : `The live quote is ${Math.round((check.now! - raw!.at) / 1000)} s old (over ${QUOTE_MAX_AGE_MS / 1000} s), so the side of the market cannot be checked.`
     : 'There is no live quote, so the side of the market cannot be checked.';
   const bid = q && Number.isFinite(q.bid) && q.bid > 0 ? q.bid : null;
-  const ask = q && q.ask != null && Number.isFinite(q.ask) && q.ask > 0 ? q.ask : bid;
+  // M2: never the bid in place of an unknown ask.
+  const ask = q && q.ask != null && Number.isFinite(q.ask) && q.ask > 0 ? q.ask : null;
+  const noAsk = 'The ask is not known, so the side of the market cannot be checked.';
   const side = long ? 'long' : 'short';
 
   if (kind === 'positionStop' || kind === 'positionTarget') {
     // The price that would close the position now: the bid for a long, the ask for a short.
     const trigger = long ? bid : ask;
     if (trigger === null) {
-      out.push(noQuote);
+      out.push(!long && bid !== null ? noAsk : noQuote);
       return out;
     }
     const stop = kind === 'positionStop';
@@ -162,7 +164,7 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
   const type = String(check.executionType ?? '');
   const market = long ? ask : bid;
   if (market === null) {
-    out.push(noQuote);
+    out.push(long && bid !== null ? noAsk : noQuote);
   } else if (type === 'Limit') {
     if (long ? to >= market : to <= market) out.push(limitSideText(long, fmt(market, spec)));
   } else if (type === 'Stop' || type === 'StopLimit') {
@@ -243,7 +245,7 @@ export function scopeKey(ids: ReadonlyArray<number>): string {
 /** The price an edit's preview depends on: the trigger for a position, the fill side for an order. */
 export function basisPrice(kind: EditKind, long: boolean, quote: LiveQuote | null): number | null {
   if (!quote || !(quote.bid > 0)) return null;
-  const ask = quote.ask != null && quote.ask > 0 ? quote.ask : quote.bid;
+  const ask = quote.ask != null && quote.ask > 0 ? quote.ask : null;
   const position = kind === 'positionStop' || kind === 'positionTarget';
   return position ? (long ? quote.bid : ask) : long ? ask : quote.bid;
 }

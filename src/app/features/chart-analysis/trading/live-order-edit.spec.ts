@@ -165,6 +165,32 @@ describe('live order editing: checks (P1-E)', () => {
     ]);
   });
 
+  it('M2: never uses the bid for an unknown ask', () => {
+    const noAsk = { bid: 1.1, ask: null };
+    // A long's stop only needs the bid.
+    expect(stop(1.0975, { quote: noAsk })).toEqual([]);
+    // A short's stop and a buy entry need the ask.
+    expect(
+      editProblems(
+        { kind: 'positionStop', long: false, from: 1.103, to: 1.1025, quote: noAsk },
+        SPEC,
+      ),
+    ).toEqual([expect.stringContaining('ask is not known')]);
+    expect(
+      editProblems(
+        {
+          kind: 'orderPrice',
+          long: true,
+          from: 1.095,
+          to: 1.096,
+          quote: noAsk,
+          executionType: 'Limit',
+        },
+        SPEC,
+      ),
+    ).toEqual([expect.stringContaining('ask is not known')]);
+  });
+
   it('passes the spec problem through as the only problem', () => {
     expect(
       editProblems({ kind: 'positionStop', long: true, from: 1, to: 2, quote: QUOTE }, 'off'),

@@ -640,6 +640,48 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.http.expectNone(`${BASE}/position/501/change-preview`);
     });
 
+    it("M2 / short: a short position's stop needs the ask and refuses when it is missing", () => {
+      t.fixture.componentRef.setInput('positions', [
+        { ...POSITION, direction: 'Short', stopLoss: 1.104, takeProfit: 1.094 },
+      ]);
+      t.fixture.componentRef.setInput('quote', { bid: 1.1, ask: null, at: Date.now() });
+      t.fixture.detectChanges();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.104 }, 1.1035);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('ask is not known');
+      t.http.expectNone(`${BASE}/position/501/change-preview`);
+      t.fixture.componentInstance.closeAction();
+
+      t.fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at: Date.now() });
+      t.fixture.detectChanges();
+      // Below the ask: there a short's stop would close at once.
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.104 }, 1.1001);
+      expect(t.byId('live-edit-problems')!.textContent).toContain('above the ask 1.10010');
+      t.fixture.componentInstance.closeAction();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.104 }, 1.1035);
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ isLong: false, newStop: 1.1035, currentStop: 1.104 })));
+      t.fixture.detectChanges();
+      expect(t.applyButton().disabled).toBe(false);
+    });
+
+    it('sell: a sell limit entry stays above the bid', () => {
+      t.fixture.componentRef.setInput('orders', [
+        { ...ORDER, orderType: 'Sell', price: 1.105, stopLoss: 1.108, takeProfit: 1.099 },
+      ]);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderPrice', refId: 601, price: 1.105 }, 1.0999);
+      expect(t.byId('live-edit-problems')!.textContent).toContain(
+        'sell limit must stay above the bid',
+      );
+      t.http.expectNone(`${BASE}/order/601/move-preview`);
+      t.fixture.componentInstance.closeAction();
+      t.drag({ kind: 'orderPrice', refId: 601, price: 1.105 }, 1.106);
+      const pv = t.http.expectOne(`${BASE}/order/601/move-preview`);
+      expect(pv.request.body).toEqual({ price: 1.106, stopLoss: 1.109, takeProfit: 1.1 });
+      pv.flush(ok(entryPreview({ isBuy: false })));
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
