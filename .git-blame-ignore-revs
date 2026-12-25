@@ -1,0 +1,3 @@
+# Formatting-only commits: git blame skips them with `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+# The FIRST sha is the 2026-12-25 Prettier baseline (U30); scripts/merge-format-baseline.sh reads it.
+f6a18a6ca96501acbc24dc478269b242dcfda003
