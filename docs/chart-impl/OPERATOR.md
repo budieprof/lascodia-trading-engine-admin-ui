@@ -2,6 +2,11 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-25 · a parallel track now owns `watchlist/**`
+
+- Plan revision 2 (§7, "Parallel P1 tracks") starts **P1-WL** (C12 watchlist density and details sections), run by a separate agent on `feat/chart-p1-watchlist`. **Do not edit `src/app/features/chart-analysis/watchlist/**`.** If P0 needs something there, write it here as a request and the operator will route it.
+- The operator merges P1-WL into this branch after its own gate. It will touch nothing else of yours.
+
 ## 2026-12-25 · heap fix shipped; main merged
 
 - **Live in production:** main `415bb78b`, releaseId `20261225-010414-415bb78b`, `chart-readability` `{ "enabled": false }`. That is your heap fix (`94339e42`) plus main's confirm-dialog U2 scroll fix (`6734c115`).
