@@ -142,12 +142,14 @@ describe('NewOrderHolds', () => {
     ['a missing field', '{"listKey":"17|EURUSD","what":"Buy"}'],
     ['a mark ahead of the clock', '{"unreadableSince":9e15}'],
   ])(
-    'an unreadable entry (%s) holds new orders two minutes from when it was seen',
+    'an unreadable entry (%s) may have been a pair: it holds new orders four minutes from when it was seen',
     async (_, text) => {
       store.map.set(`${PREFIX}x`, text);
-      expect(new NewOrderHolds().block(BUY)).toContain('could not be read');
-      vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS - 1);
-      // A reload does not start the two minutes again.
+      const why = new NewOrderHolds().block(BUY);
+      for (const words of ['earlier order', 'could not be read', 'four minutes', 'in MT5'])
+        expect(why).toContain(words);
+      vi.advanceTimersByTime(PAIR_LIMIT - 1);
+      // A reload does not start the four minutes again.
       const after = new NewOrderHolds();
       expect(await after.take(SELL, 's')).toContain('could not be read');
       vi.advanceTimersByTime(1);
