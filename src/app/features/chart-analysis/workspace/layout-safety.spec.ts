@@ -283,8 +283,10 @@ interface Answers {
   name?: () => Promise<string>;
   /** Which of several choices to take. */
   pick?: RegExp;
-  /** Agree to the action itself, then cancel whatever else is asked. */
-  cancelFurther?: boolean;
+  /** Which of the listed copies to give up, by its description. */
+  replace?: RegExp;
+  /** Agree to the first questions, then cancel from this one on (1 = the first). */
+  cancelFrom?: number;
   /** The text each name question starts with. */
   offered?: string[];
 }
@@ -292,7 +294,7 @@ interface Answers {
 /** The layout menu over a tab. A choice between copies takes the one a pattern names. */
 function menu(tab: Tab, answers: Answers = {}) {
   let asked = 0;
-  const cancels = () => ++asked > 1 && !!answers.cancelFurther;
+  const cancels = () => ++asked >= (answers.cancelFrom ?? Infinity);
   const deps = {
     layoutMenuOpen: signal(true),
     active: signal([]),
@@ -301,11 +303,17 @@ function menu(tab: Tab, answers: Answers = {}) {
       confirm: async () => !cancels(),
       ask: async (question: {
         choices: { id: string; label: string }[];
+        details?: readonly string[];
         field?: { value?: string };
       }) => {
         if (question.field) answers.offered?.push(question.field.value ?? '');
         if (cancels()) return { choice: null, text: '' };
-        const picked = question.choices.find((c) => answers.pick?.test(JSON.stringify(c)));
+        const row = answers.replace
+          ? (question.details ?? []).findIndex((line) => answers.replace!.test(line))
+          : -1;
+        const picked =
+          question.choices[row] ??
+          question.choices.find((c) => answers.pick?.test(JSON.stringify(c)));
         return {
           choice: (picked ?? question.choices[0]).id,
           text: (await answers.name?.()) ?? '',
@@ -341,7 +349,7 @@ function fillWithConflictCopies(id: number, padding = 0, count = MAX_COPIES): st
   const symbols = Array.from({ length: count }, (_, i) => 'KEPT' + i);
   symbols.forEach((symbol, i) => {
     const state = chart(symbol, padding ? { dock: { editorText: 'x'.repeat(padding) } } : {});
-    expect(rememberVersion(id, 1, state, 'conflict-theirs', Date.now() - 1_000 + i)).toBe(true);
+    expect(rememberVersion(id, i + 1, state, 'conflict-theirs', Date.now() - 1_000 + i)).toBe(true);
   });
   return symbols;
 }
@@ -570,7 +578,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     if (padding) tab.edit({ dock: { editorText: 'y'.repeat(padding) } });
     await tab.wait(5_000);
     const kept = fillWithConflictCopies(A, padding, count);
-    await menu(tab, { cancelFurther: true }).resetLayout();
+    await menu(tab, { cancelFrom: 2 }).resetLayout();
     await tab.wait(5_000);
     expect(keptConflicts(A)).toEqual(kept);
   });
@@ -579,7 +587,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     const engine = two();
     const tab = await new Tab(engine).load();
     const kept = fillWithConflictCopies(A);
-    await menu(tab, { cancelFurther: true }).restorePreviousVersion();
+    await menu(tab, { cancelFrom: 2 }).restorePreviousVersion();
     await tab.wait(5_000);
     expect(keptConflicts(A)).toEqual(kept);
   });
@@ -617,6 +625,70 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     expect(keptConflicts(A)).toContain('AUDUSD');
   });
 
+  it.each([
+    ['cancelled', 1, true],
+    ['confirmed', undefined, false],
+  ] as const)(
+    'B: deleting a kept copy is asked about first; %s',
+    async (_what, cancelFrom, stays) => {
+      const engine = two();
+      const tab = await new Tab(engine).load();
+      const kept = fillWithConflictCopies(A);
+      await deleteCopy(tab, kept[2], { cancelFrom });
+      expect(keptConflicts(A)).toEqual(stays ? kept : kept.filter((symbol) => symbol !== kept[2]));
+      expect(engine.symbolOf(A)).toBe('EURUSD');
+    },
+  );
+
+  // A full list: the operator names the copy to give up, confirms it, and only that one goes.
+  const giveUp = {
+    reset: (tab: Tab, answers: Answers) => menu(tab, answers).resetLayout(),
+    restore: (tab: Tab, answers: Answers) => menu(tab, answers).restorePreviousVersion(),
+    mine: (tab: Tab, answers: Answers) =>
+      tab.sync.resolveConflict('mine', menu(tab, answers).chooseReplacement),
+    theirs: (tab: Tab, answers: Answers) =>
+      tab.sync.resolveConflict('theirs', menu(tab, answers).chooseReplacement),
+  };
+  it.each([
+    // What is displaced, and how many questions come before the one about the copies.
+    ['reset', 'GBPUSD', 1],
+    ['restore', 'GBPUSD', 1],
+    ['mine', 'AUDUSD', 0],
+    ['theirs', 'GBPUSD', 0],
+  ] as const)(
+    'B: with a full list, %s gives up only the copy that was chosen and confirmed',
+    async (action, displaced, before) => {
+      const engine = two();
+      const tab = await new Tab(engine).load();
+      tab.edit({ symbol: 'GBPUSD' });
+      const conflicting = action === 'mine' || action === 'theirs';
+      if (conflicting) engine.savedElsewhere(A, chart('AUDUSD'));
+      await tab.wait(5_000);
+      const kept = fillWithConflictCopies(A);
+      const listed = JSON.stringify(listVersions(A));
+      const inEngine = JSON.stringify(engine.row(A));
+      const replace = /engine version 3\)/;
+
+      for (const cancelFrom of [before + 1, before + 2]) {
+        expect(await giveUp[action](tab, { replace, cancelFrom })).toBe(false);
+        await tab.wait(5_000);
+        expect(JSON.stringify(listVersions(A))).toBe(listed);
+        expect(JSON.stringify(engine.row(A))).toBe(inEngine);
+        expect(tab.state.symbol).toBe('GBPUSD');
+        expect(tab.sync.conflict() !== null).toBe(conflicting);
+      }
+
+      expect(await giveUp[action](tab, { replace })).toBe(true);
+      await tab.wait(5_000);
+      expect(
+        listVersions(A)
+          .map((c) => c.state.symbol)
+          .sort(),
+      ).toEqual([displaced, ...kept.filter((symbol) => symbol !== kept[2])].sort());
+      expect(tab.sync.conflict()).toBeNull();
+    },
+  );
+
   // Edits around a rename, a switch, or another device that changed nothing.
 
   it.each([
@@ -642,10 +714,8 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     const tab = await new Tab(engine).load();
     const offered: string[] = [];
     let type!: (name: string) => void;
-    const asking = menu(tab, {
-      offered,
-      name: () => new Promise((r) => (type = r)),
-    }).renameLayout();
+    const actions = menu(tab, { offered, name: () => new Promise((r) => (type = r)) });
+    const asking = actions.renameLayout();
     await tab.wait();
     engine.savedElsewhere(A, chart('AUDUSD'));
     type('London');
@@ -653,7 +723,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     await tab.wait(5_000);
     expect(engine.row(A)).toMatchObject({ name: 'L7', state: { symbol: 'AUDUSD' } });
     if (offered.length < 2) {
-      void menu(tab, { offered, name: () => new Promise(() => undefined) }).renameLayout();
+      void actions.renameLayout();
       await tab.wait();
     }
     expect(offered.slice(1)).toContain('London');
@@ -714,6 +784,36 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     await tab.wait(5_000);
     expect(tab.sync.conflict()).toBeNull();
     expect(engine.symbolOf(A)).toBe('GBPUSD');
+  });
+
+  it('F: another device that only opened layouts does not stop a rename', async () => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    engine.openLayout(B);
+    engine.openLayout(A);
+    await tab.sync.rename('London');
+    await tab.wait(5_000);
+    expect(tab.sync.conflict()).toBeNull();
+    expect(engine.row(A).name).toBe('London');
+  });
+
+  it('D: a real change elsewhere just after a rename still causes a question about the edit', async () => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    const answerRename = engine.hold('update');
+    const renaming = tab.sync.rename('London');
+    await tab.wait();
+    engine.savedElsewhere(A, chart('AUDUSD'));
+    tab.edit({ symbol: 'GBPUSD' });
+    await tab.wait(2_000);
+    answerRename();
+    await renaming;
+    await tab.wait(60_000);
+    expect(tab.sync.conflict()).toMatchObject({
+      mine: { symbol: 'GBPUSD' },
+      theirs: { symbol: 'AUDUSD' },
+    });
+    expect(engine.symbolOf(A)).toBe('AUDUSD');
   });
 
   it.each([
