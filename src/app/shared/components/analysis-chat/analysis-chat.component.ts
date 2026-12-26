@@ -83,6 +83,7 @@ import {
   errorEnvelope,
   WORD_REQUIRED_CODE,
 } from './card-safety';
+import { flattenCardOutcome, type FlattenOutcome } from '@shared/utils/flatten-outcome';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   ACCEPT_ATTR,
@@ -968,6 +969,17 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                         </button>
                       </div>
                     } @else if (m.toolResultJson) {
+                      <!-- A flatten only queues closes; an incomplete one must not hide in the result. -->
+                      @if (flattenOf(m); as fo) {
+                        <p
+                          class="flatten-outcome"
+                          data-testid="card-flatten-outcome"
+                          [attr.data-kind]="fo.kind"
+                          [attr.role]="fo.kind === 'queued' ? 'status' : 'alert'"
+                        >
+                          {{ fo.message }}
+                        </p>
+                      }
                       <details class="tool">
                         <summary>result ({{ m.actionStatus }})</summary>
                         <pre class="tool-pre">{{ m.toolResultJson }}</pre>
@@ -1147,6 +1159,17 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
         padding: 6px 8px;
         border: 1px solid var(--border);
         border-radius: 6px;
+      }
+      .flatten-outcome {
+        margin: 6px 0;
+        padding: 6px 8px;
+        border: 1px solid var(--loss);
+        border-radius: 6px;
+        font-size: 0.85rem;
+        overflow-wrap: anywhere;
+      }
+      .flatten-outcome[data-kind='queued'] {
+        border-color: var(--border);
       }
       .card-word-why {
         margin: 0 0 4px;
@@ -2860,6 +2883,11 @@ export class AnalysisChatComponent {
     } catch {
       return [];
     }
+  }
+
+  /** What to say about a card that ran a flatten; null for every other card. */
+  protected flattenOf(m: SpotAnalysisFollowUpTurnDto): FlattenOutcome | null {
+    return flattenCardOutcome(this.parseAction(m)?.path, m.actionStatus, m.toolResultJson);
   }
 
   protected parseAction(

@@ -19,7 +19,8 @@ import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { errorText } from '@features/iam/iam.logic';
+import { flattenFailure, flattenQueued } from '@shared/utils/flatten-outcome';
+import { errorText, reportable } from '@features/iam/iam.logic';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
 import { ConfigChangeDialogComponent } from '../components/config-change-dialog.component';
@@ -666,6 +667,7 @@ export class RiskPageComponent {
     this.flattenSubmitted.set(true);
     if (!f || this.busy() || !this.flattenReady()) return;
     const reason = this.flattenReason().trim();
+    const target = f.scope === 'organisation' ? 'the organisation' : accountLabel(f.account);
     const call$ =
       f.scope === 'organisation'
         ? this.api.flattenOrganisation(reason)
@@ -675,18 +677,16 @@ export class RiskPageComponent {
       next: () => {
         this.busy.set(false);
         this.flattening.set(null);
-        this.notify.success(
-          f.scope === 'organisation'
-            ? 'Flattening the organisation: its kill switch is engaged, orders are being cancelled and positions closed.'
-            : `Flattening ${accountLabel(f.account)}: its kill switch is engaged, orders are being cancelled and positions closed.`,
-        );
+        this.notify.success(flattenQueued(target).message);
         this.reload();
       },
       error: (e) => {
         this.busy.set(false);
         this.flattening.set(null);
-        const msg = failureMessage(e, 'The flatten was not started.');
-        if (msg) this.notify.error(msg);
+        // A sign-in (401) or a request sent for approval is not this page's to report.
+        if (reportable(e) && !isApprovalPending(e)) {
+          this.notify.stickyError(flattenFailure(target, e).message);
+        }
         this.reload();
       },
     });

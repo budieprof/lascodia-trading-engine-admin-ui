@@ -312,13 +312,15 @@ export class OrganisationApiService {
 
   /**
    * `positions.flatten` organisation-wide: engages the organisation's kill switch, cancels its
-   * accounts' pending orders, closes their open positions and pauses its own strategies.
+   * accounts' pending orders, QUEUES the close of their open positions and pauses its own strategies.
+   * A refusal is an {@link ApiError}; `-206` = it ran but something was not queued (say it with
+   * `shared/utils/flatten-outcome`, which never claims a position is closed).
    */
   flattenOrganisation(reason: string): Observable<boolean> {
     return this.post('/admin/emergency-flatten/tenant', { reason });
   }
 
-  /** `positions.flatten` on the account: engages its switch, cancels its orders, closes its positions. */
+  /** `positions.flatten` on the account: engages its switch, cancels its orders, queues the close of its positions. */
   flattenAccount(tradingAccountId: number, reason: string): Observable<boolean> {
     return this.post(`/admin/emergency-flatten/account/${tradingAccountId}`, { reason });
   }

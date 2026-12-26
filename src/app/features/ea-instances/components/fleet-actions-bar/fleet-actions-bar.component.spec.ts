@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { of, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { NotificationService } from '@core/notifications/notification.service';
 import { EAAdminService } from '@core/services/ea-admin.service';
 import { EA_OPERATOR, EA_READ_ONLY, readOnlyNote, renderEa } from '../../testing/ea-access.testing';
 import { FleetActionsBarComponent } from './fleet-actions-bar.component';
@@ -31,5 +33,71 @@ describe('FleetActionsBarComponent — ea.read vs access.operator', () => {
     expect(host.querySelectorAll('button.action').length).toBeGreaterThan(0);
     expect(host.querySelector('ui-dropdown-menu')).not.toBeNull();
     expect(readOnlyNote(host, 'fleet-actions')).toBeNull();
+  });
+});
+
+/** A fleet flatten only queues commands: nothing the bar says may read as "closed". */
+describe('FleetActionsBarComponent — what a fleet flatten says', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  interface Drive {
+    currentKey: { set(k: string): void };
+    reason: string;
+    confirmWord: string;
+    killClosePositions: boolean;
+    confirm(): void;
+  }
+
+  async function run(key: 'flatten' | 'killSwitch', answer: unknown, closePositions = true) {
+    const notify = { success: vi.fn(), error: vi.fn(), stickyError: vi.fn() };
+    const call = vi.fn(() => answer);
+    const { fixture } = await renderEa(FleetActionsBarComponent, {
+      permissions: EA_OPERATOR,
+      providers: [
+        { provide: EAAdminService, useValue: { fleetFlatten: call, fleetKillSwitch: call } },
+        { provide: NotificationService, useValue: notify },
+      ],
+    });
+    const c = fixture.componentInstance as unknown as Drive;
+    c.currentKey.set(key);
+    c.reason = 'news';
+    c.confirmWord = 'FLEET';
+    c.killClosePositions = closePositions;
+    c.confirm();
+    expect(call).toHaveBeenCalledTimes(1);
+    return notify;
+  }
+  const answered = (queued: number, targeted: number) =>
+    of({ status: true, data: { queued, targeted }, message: 'ok', responseCode: '00' });
+
+  it('says queued is not closed when every instance took it', async () => {
+    const notify = await run('flatten', answered(3, 3));
+    expect(notify.success).toHaveBeenCalledWith(expect.stringContaining('Queued is not closed'));
+    expect(notify.stickyError).not.toHaveBeenCalled();
+  });
+
+  it('keeps an error on screen when some instances were not reached', async () => {
+    const notify = await run('flatten', answered(2, 3));
+    expect(notify.stickyError).toHaveBeenCalledWith(
+      expect.stringContaining('queued for 2 of 3 live instance(s). The others were NOT asked'),
+    );
+    expect(notify.success).not.toHaveBeenCalled();
+  });
+
+  it('a lost answer is unknown', async () => {
+    const notify = await run(
+      'killSwitch',
+      throwError(() => ({ status: 0 })),
+    );
+    expect(notify.stickyError).toHaveBeenCalledWith(
+      expect.stringContaining('did not confirm the flatten of the fleet'),
+    );
+  });
+
+  it('a halt-only kill switch says what it said before', async () => {
+    const notify = await run('killSwitch', answered(3, 3), false);
+    expect(notify.success).toHaveBeenCalledWith(
+      'Fleet killSwitch: queued for 3 of 3 live instance(s).',
+    );
   });
 });

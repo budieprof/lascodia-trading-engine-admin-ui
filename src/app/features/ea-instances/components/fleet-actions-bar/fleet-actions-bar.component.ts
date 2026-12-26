@@ -20,6 +20,7 @@ import {
   DropdownMenuComponent,
   type DropdownMenuItem,
 } from '@shared/components/ui/dropdown-menu/dropdown-menu.component';
+import { FLATTEN_CHECK, flattenFailure } from '@shared/utils/flatten-outcome';
 import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
 import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 
@@ -610,6 +611,8 @@ export class FleetActionsBarComponent {
     const key = this.currentKey();
     if (!key || !this.canConfirm()) return;
     const reason = this.reason.trim() || null;
+    // These ask every EA to close positions: queued is not closed.
+    const closes = key === 'flatten' || (key === 'killSwitch' && this.killClosePositions);
     this.submitting.set(true);
     this.dispatch(key, reason)
       .pipe(
@@ -623,9 +626,14 @@ export class FleetActionsBarComponent {
           if (res.status) {
             const queued = res.data?.queued ?? 0;
             const targeted = res.data?.targeted ?? 0;
-            this.notify.success(
-              `Fleet ${key}: queued for ${queued} of ${targeted} live instance(s).`,
-            );
+            const text = `Fleet ${key}: queued for ${queued} of ${targeted} live instance(s).`;
+            if (closes && queued < targeted) {
+              this.notify.stickyError(
+                `${text} The others were NOT asked to close: close their positions by hand in MT5. ${FLATTEN_CHECK}`,
+              );
+            } else {
+              this.notify.success(closes ? `${text} ${FLATTEN_CHECK}` : text);
+            }
             this.commandQueued.emit(key);
             const el = this.dialogRef?.nativeElement;
             if (el?.open) el.close();
@@ -636,10 +644,14 @@ export class FleetActionsBarComponent {
             if (el?.open) el.close();
             else this.onDialogClose();
           } else {
-            this.notify.error(res.message ?? 'Fleet command failed.');
+            if (closes) this.notify.stickyError(flattenFailure('the fleet', res).message);
+            else this.notify.error(res.message ?? 'Fleet command failed.');
           }
         },
-        error: () => this.notify.error('Fleet command failed.'),
+        error: (e) => {
+          if (closes) this.notify.stickyError(flattenFailure('the fleet', e).message);
+          else this.notify.error('Fleet command failed.');
+        },
       });
   }
 

@@ -79,6 +79,7 @@ describe('emergency flatten', () => {
   it('says what a flatten does, and how trading resumes', () => {
     const org = flattenEffects('organisation');
     expect(org.join(' ')).toContain("Pauses the organisation's own strategies");
+    expect(org.join(' ')).toContain('check in MT5 that the positions are gone');
     expect(org.at(-1)).toContain('releases the kill switch');
     expect(flattenEffects('account').join(' ')).not.toContain('strategies');
   });

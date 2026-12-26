@@ -415,6 +415,11 @@ localhost rather than a blank page.
   quote: it lowers risk. `dom/ladder-live-edit.service.ts` follows both until the EA answers and holds a move of unknown
   outcome until two completed re-reads. New orders and one-click entry are untouched. Off = the old ladder.
 
+- **A flatten queues, it does not close.** Every flatten caller (organisation risk page, EA control panel, fleet bar,
+  assistant cards) words its answer through `shared/utils/flatten-outcome.ts`: success = "close requests sent, check MT5",
+  never "closed"; emergency-flatten `-206` (it ran, something was not queued) and any lost answer stay on screen
+  (`NotificationService.stickyError`), with the engine's `message` shown as sent, never parsed.
+
 - **Venue trading console (multi-asset WS7 7.5–7.10; engine `ma/console-api`, CLAUDE.md "Multi-asset console APIs").**
   `features/venues/` + chart pieces. ONE rule decides everything: `venueInstrumentFor(symbol)` (`venues.logic.ts`) is
   non-null only for a catalogue instrument with `future` / `crypto` / `equity` detail — every MT5 symbol (FX, index /

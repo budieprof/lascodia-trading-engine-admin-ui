@@ -65,11 +65,11 @@ function apiStub() {
 }
 
 let api: ReturnType<typeof apiStub>;
-let notify: { error: ReturnType<typeof vi.fn>; success: ReturnType<typeof vi.fn> };
+let notify: Record<'error' | 'stickyError' | 'success', ReturnType<typeof vi.fn>>;
 
 function setup(permissions: string[], tenantName: string | null = 'Acme') {
   api = apiStub();
-  notify = { error: vi.fn(), success: vi.fn() };
+  notify = { error: vi.fn(), stickyError: vi.fn(), success: vi.fn() };
   const held = new Set(permissions);
   TestBed.configureTestingModule({
     providers: [
@@ -185,6 +185,10 @@ describe('RiskPageComponent', () => {
     p.confirmFlatten();
     expect(api.flattenOrganisation).toHaveBeenCalledWith('Runaway strategy');
     expect(p.flattening()).toBeNull();
+    const said = notify.success.mock.calls[0][0] as string;
+    expect(said).toContain('Flatten of the organisation: close requests sent');
+    expect(said).toContain('check in MT5 that the account is flat');
+    expect(said).not.toMatch(/positions? (are |were )?closed/i);
   });
 
   it('flattens one account after typing its login; a refusal is reported', () => {
@@ -208,7 +212,47 @@ describe('RiskPageComponent', () => {
     p.typed.set('1008');
     p.confirmFlatten();
     expect(api.flattenAccount).toHaveBeenCalledWith(8, 'r');
-    expect(notify.error).toHaveBeenCalledWith('You may not flatten this account.');
+    expect(notify.stickyError).toHaveBeenCalledWith(
+      expect.stringContaining('was refused: You may not flatten this account.'),
+    );
+    expect(notify.success).not.toHaveBeenCalled();
+  });
+
+  const flattenEight = (err: unknown) => {
+    const p = page();
+    api.flattenAccount.mockReturnValueOnce(throwError(() => err));
+    p.startFlatten('account', p.accounts()[1]);
+    p.flattenReason.set('r');
+    p.typed.set('1008');
+    p.confirmFlatten();
+    return p;
+  };
+  const refusal = (code: string, message: string) =>
+    new ApiError(code, message, { data: false, status: false, message, responseCode: code });
+
+  it('an incomplete flatten (-206) stays on screen with the engine’s list, never as a success', () => {
+    const list = 'NOT QUEUED (1): account 8 (login 1008) EURUSD position 6724: no usable ticket';
+    const p = flattenEight(refusal('-206', list));
+    const said = notify.stickyError.mock.calls[0][0] as string;
+    expect(said).toContain('INCOMPLETE');
+    expect(said).toContain('Close by hand in MT5');
+    expect(said).toContain(list);
+    expect(notify.success).not.toHaveBeenCalled();
+    expect(p.flattening()).toBeNull();
+    expect(p.busy()).toBe(false);
+  });
+
+  it('a flatten with no answer is unknown, never "not started"', () => {
+    flattenEight(new HttpErrorResponse({ status: 0 }));
+    const said = notify.stickyError.mock.calls[0][0] as string;
+    expect(said).toContain('did not confirm');
+    expect(said).not.toContain('not started');
+  });
+
+  it('a flatten sent for approval is not a failure', () => {
+    flattenEight(refusal('-202-approval', 'Waiting'));
+    expect(notify.stickyError).not.toHaveBeenCalled();
+    expect(notify.success).not.toHaveBeenCalled();
   });
 });
 

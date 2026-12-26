@@ -79,7 +79,7 @@ export function flattenEffects(scope: 'organisation' | 'account'): string[] {
   const out = [
     `Engages the ${scope === 'organisation' ? "organisation's" : "account's"} kill switch: no new orders on ${who}.`,
     `Cancels the pending orders of ${who}, at the broker too.`,
-    `Closes every open position of ${who} at market.`,
+    `Asks MT5 to close every open position of ${who} at market. The requests are queued: check in MT5 that the positions are gone.`,
   ];
   if (scope === 'organisation') out.push("Pauses the organisation's own strategies.");
   out.push(

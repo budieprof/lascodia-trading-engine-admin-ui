@@ -13,6 +13,8 @@ export interface Toast {
   type: NotificationType;
   message: string;
   link?: ToastLink;
+  /** Stays until the person closes it with the × (never timed out, never closed by a stray click). */
+  sticky?: true;
 }
 
 const AUTO_DISMISS_MS = 4000;
@@ -32,6 +34,13 @@ export class NotificationService {
 
   error(message: string, link?: ToastLink): void {
     this.addToast('error', message, link);
+  }
+
+  /** An error a person must act on: it stays on screen, across pages, until they close it. */
+  stickyError(message: string): void {
+    if (this._toasts().some((t) => t.sticky && t.message === message)) return;
+    const toast: Toast = { id: this.nextId++, type: 'error', message, sticky: true };
+    this._toasts.update((toasts) => [...toasts, toast]);
   }
 
   warning(message: string, link?: ToastLink): void {
