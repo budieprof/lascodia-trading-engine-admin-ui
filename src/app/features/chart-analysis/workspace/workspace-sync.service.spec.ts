@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Injector } from '@angular/core';
-import { Subject, of, throwError } from 'rxjs';
+import { Subject, of, throwError, type Observable } from 'rxjs';
+import type { ResponseData } from '@core/api/api.types';
 
 import {
   ChartLayoutsService,
@@ -38,6 +39,7 @@ function layoutEngine(first: ChartLayoutDto, ...others: ChartLayoutDto[]) {
   const rows = new Map<number, ChartLayoutDto>([[first.id, first]]);
   for (const row of others) rows.set(row.id, { ...row, isActive: false });
   let activeId = first.id;
+  let openedAt = Date.now();
   const read = (id: number) => rows.get(id)!;
   const change = (id: number, changes: Partial<ChartLayoutDto>) => {
     const row = { ...read(id), ...changes, version: read(id).version + 1 };
@@ -45,13 +47,16 @@ function layoutEngine(first: ChartLayoutDto, ...others: ChartLayoutDto[]) {
     return row;
   };
   const missing = () => of({ status: false, responseCode: '-14', message: 'Deleted', data: null });
-  const activate = (id: number) => {
+  const activate = (id: number): Observable<ResponseData<ChartLayoutDto>> => {
     if (!rows.has(id)) return missing();
     if (id !== activeId && rows.has(activeId)) change(activeId, { isActive: false });
     activeId = id;
-    return ok(change(id, { isActive: true }));
+    return ok(change(id, { isActive: true, lastOpenedAt: new Date(++openedAt).toISOString() }));
   };
-  const update = (id: number, { expectedVersion, ...body }: UpdateChartLayoutBody) => {
+  const update = (
+    id: number,
+    { expectedVersion, ...body }: UpdateChartLayoutBody,
+  ): Observable<ResponseData<ChartLayoutDto>> => {
     if (!rows.has(id)) return missing();
     if (expectedVersion !== undefined && expectedVersion !== read(id).version)
       return of({ status: false, responseCode: '-409', message: 'Changed', data: read(id) });
@@ -462,6 +467,73 @@ describe('ChartWorkspaceSync', () => {
     await saving;
     expect(engine.create).not.toHaveBeenCalled();
     expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
+  });
+
+  it('retains display and links through activation revisions and saves against the current version', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const { sync, api } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    const mine = { ...linkEdit, display: { fit: 'all' as const } };
+    sync.markDirty(mine);
+    await sync.switchTo(8);
+    await sync.switchTo(7);
+    const version = engine.read(7).version;
+    expect(version).toBeGreaterThan(3);
+    expect(sync.conflict()).toBeNull();
+    expect(sync.active().version).toBe(version);
+    expect(sync.incoming()?.state).toMatchObject(mine);
+    await vi.advanceTimersByTimeAsync(2500);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    expect(engine.update).not.toHaveBeenCalled();
+    await sync.saveLayoutWithLinks();
+    expect(engine.update).toHaveBeenCalledExactlyOnceWith(7, {
+      expectedVersion: version,
+      state: {
+        ...mine,
+        overlays: {},
+        sync: { ...mine.sync, interval: false, symbol: false, time: true },
+      },
+    });
+    expect(sync.linksPending()).toBe(false);
+  });
+
+  it('rebases staged links on the confirmed display without reviving a stale editor', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    engine.activate(8);
+    engine.change(7, { state: { ...linkedLayout, dock: { editorText: 'remote only' } } });
+    engine.activate(7);
+    await sync.refreshIfNewer();
+    expect(sync.conflict()).toBeNull();
+    expect(sync.incoming()?.state).toMatchObject({
+      ...linkEdit,
+      dock: { editorText: 'remote only' },
+    });
+    expect(sync.linksPending()).toBe(true);
+    expect(sync.active().version).toBe(engine.read(7).version);
+    expect(engine.update).not.toHaveBeenCalled();
+  });
+
+  it('still asks about changed remote links after activation and another reload', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    await sync.switchTo(8);
+    engine.change(7, { state: { ...linkedLayout, link: 3 } });
+    await sync.switchTo(7);
+    expect(sync.conflict()?.theirs.link).toBe(3);
+    const next = make(engine, true).sync;
+    await next.load();
+    expect(next.conflict()?.mine.link).toBe(2);
+    expect(next.conflict()?.theirs.link).toBe(3);
+    expect(engine.update).not.toHaveBeenCalled();
   });
 
   it.each(['mine', 'theirs', 'both'] as const)(
