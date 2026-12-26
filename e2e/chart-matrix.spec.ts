@@ -2342,6 +2342,64 @@ test('readability LINK saves groups and sync with the explicit layout command on
   expect(mock.errors).toEqual([]);
 });
 
+test('readability LINK a late script list respects the conflict choice made during reload', async ({ page, baseURL }) => {
+  const state = {
+    ...DENSE_LAYOUT, v: 3, scripts: [], link: 1, split: { layout: '2h' as const },
+    charts: [{ symbol: 'EURUSD', resolution: '60', link: 1 }],
+  };
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true, state,
+  });
+  const menu = page.getByRole('button', { name: 'Select layout', exact: true });
+  const group = page.getByRole('combobox', { name: 'Main chart link' });
+  const status = page.getByTestId('layout-status');
+  await page.goto('/chart-analysis');
+  await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+  const guard = await watchDisplayRequests(page);
+  await menu.click();
+  await group.selectOption('2');
+  await page.keyboard.press('Escape');
+  await expect(status).toHaveText('Links unsaved');
+  await guard();
+
+  const revision = mock.reviseLayout({ link: 3 });
+  const start = mock.requests.length;
+  const release: (() => void)[] = [];
+  await page.route('**/scripting/indicators', async route => {
+    await new Promise<void>(done => release.push(done));
+    return route.fallback();
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const conflict = page.getByTestId('layout-conflict');
+  await expect(conflict).toBeVisible({ timeout: 20000 });
+  await expect.poll(() => release.length).toBe(1);
+  await expect(conflict).toContainText('Chart 1 · Link 2');
+  await expect(conflict).toContainText('Chart 1 · Link 3');
+  await expect(page.getByTestId('layout-conflict-both')).toBeFocused();
+  await page.getByTestId('layout-conflict-theirs').click();
+  await expect(conflict).toHaveCount(0);
+  await expect(status).toHaveText('Saved');
+  const reply = page.waitForResponse(r => r.url().endsWith('/scripting/indicators'));
+  release[0]();
+  expect((await reply).ok()).toBe(true);
+  await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+  const reopened = await watchDisplayRequests(page);
+  await menu.click();
+  await expect(group).toHaveValue('3');
+  await page.keyboard.press('Escape');
+  await expect(status).toHaveText('Saved');
+  await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+  await reopened();
+  const probe = await instrumentChart(page);
+  expect(await probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return [chart.workspace.active().version, chart.mainLink(), chart.workspace.linksPending()];
+  })).toEqual([revision, 3, false]);
+  expect(mock.requests.slice(start).filter(r => /^(PUT|POST|PATCH|DELETE) chart\/layouts/.test(r))).toEqual([]);
+  await probe.dispose();
+  expect(mock.errors).toEqual([]);
+});
+
 test('readability LINK mixed intervals leave the missing quarter empty at phone width', async ({
   page, baseURL,
 }, info) => {

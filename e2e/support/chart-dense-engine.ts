@@ -504,6 +504,11 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       );
       return true;
     },
+    // Another device saved the same layout while this tab was away.
+    reviseLayout: (changes: Partial<ChartWorkspaceState>) => {
+      layout = { ...layout, state: { ...layout.state, ...changes }, version: layout.version + 1 };
+      return layout.version;
+    },
     nextLayout: (alternate: boolean, firstScriptId?: number, resolution?: '15' | '60') => {
       layout = {
         ...layout,
