@@ -73,4 +73,15 @@ describe('LayoutConflictComponent (C15)', () => {
     const { q } = render({ ...CONFLICT, differences: [] });
     expect(q('layout-conflict-same')!.textContent).toContain('same settings');
   });
+
+  it('announces a failed recovery copy inside the dialog and still offers Keep both', () => {
+    const { fixture, el, q, chosen } = render();
+    const message = 'This browser could not keep a recovery copy.';
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    fixture.componentRef.setInput('problem', message);
+    fixture.detectChanges();
+    expect(q('layout-conflict')!.querySelector('[role="alert"]')?.textContent).toContain(message);
+    q('layout-conflict-both')!.click();
+    expect(chosen).toEqual(['both']);
+  });
 });

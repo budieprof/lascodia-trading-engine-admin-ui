@@ -179,6 +179,11 @@ export class ChartWorkspaceSync {
   readonly copyingConflict = computed(
     () => !!this.conflict() && this.copyRequest() === this.conflict(),
   );
+  readonly conflictProblem = computed(() => {
+    if (!this.conflict() || this.copyingConflict()) return null;
+    const message = this.lastError();
+    return message === CONFLICT_ERROR ? null : message;
+  });
 
   /** The state to open with, settled by {@link load}. */
   initialState: ChartWorkspaceState | null = null;
@@ -787,9 +792,26 @@ export class ChartWorkspaceSync {
     if (this.inFlight) await this.inFlight;
     if (this.conflict() !== c || this.copyingConflict()) return false;
     const plan = planResolution(c, choice);
+    if (plan.kind !== 'fork') {
+      // Either replacement needs a recoverable copy of the side it displaces.
+      // Take the newest local edit, including changes since this dialog opened.
+      const local = plan.kind === 'adopt';
+      const kept = rememberVersion(
+        plan.layoutId,
+        local ? this.active().version : c.theirsVersion,
+        local ? (this.current ?? plan.keepCopy.state) : plan.keepCopy.state,
+        plan.keepCopy.reason,
+      );
+      if (!kept) {
+        this.lastError.set(
+          'This browser could not keep a recovery copy. Neither version was replaced. Choose Keep both to save your edit as a new layout.',
+        );
+        this.status.set('error');
+        return false;
+      }
+    }
     switch (plan.kind) {
       case 'overwrite': {
-        rememberVersion(plan.layoutId, c.theirsVersion, plan.keepCopy.state, plan.keepCopy.reason);
         this.clearConflict();
         if (this.active().id !== plan.layoutId) return false;
         // Edits made after the conflict was raised are this tab's too: send the newest.
@@ -804,12 +826,6 @@ export class ChartWorkspaceSync {
         return this.status() === 'saved' || this.status() === 'pending';
       }
       case 'adopt': {
-        rememberVersion(
-          plan.layoutId,
-          this.active().version,
-          this.current ?? plan.keepCopy.state,
-          plan.keepCopy.reason,
-        );
         this.clearConflict();
         this.lastError.set(null);
         if (this.stagedDisplay) forgetDisplay(plan.layoutId);

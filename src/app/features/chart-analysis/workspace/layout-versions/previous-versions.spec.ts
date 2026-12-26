@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { appStorage } from '@core/storage/app-storage';
 import { rememberDeviceSizes } from '../device-sizes';
 import type { ChartWorkspaceState } from '../workspace-state';
 import {
@@ -73,6 +74,27 @@ describe('previous versions (C15)', () => {
     const huge: ChartWorkspaceState = { v: 2, dock: { editorText: 'x'.repeat(MAX_BYTES + 1) } };
     expect(rememberVersion(1, 2, huge, 'reset', 2)).toBe(false);
     expect(listVersions(1)).toHaveLength(1);
+  });
+
+  it('retains older versions when the state fits but its recovery metadata does not', () => {
+    expect(rememberVersion(1, 1, A, 'reset', 1)).toBe(true);
+    const before = listVersions(1);
+    const state = { v: 3, dock: { editorText: '' } };
+    state.dock.editorText = 'a'.repeat(MAX_BYTES - JSON.stringify(state).length);
+    expect(JSON.stringify(state)).toHaveLength(MAX_BYTES);
+    expect(rememberVersion(1, 2, state, 'conflict-mine', 2)).toBe(false);
+    expect(listVersions(1)).toEqual(before);
+  });
+
+  it('reports a dropped storage write even when a different copy is already present', () => {
+    expect(rememberVersion(1, 1, A, 'reset', 1)).toBe(true);
+    const write = vi.spyOn(appStorage, 'setItem').mockReturnValueOnce(undefined);
+    try {
+      expect(rememberVersion(1, 2, B, 'conflict-theirs', 2)).toBe(false);
+      expect(previousVersion(1)?.version).toBe(1);
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it('keeps nothing for an unsaved layout, and ignores corrupt storage', () => {
