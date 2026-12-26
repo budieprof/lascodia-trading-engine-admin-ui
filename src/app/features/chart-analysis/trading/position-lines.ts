@@ -33,10 +33,10 @@ export interface PendingChange {
   /** P1-E / M4 (switch on): past the two-minute wait and still unanswered — kept, and still blocking its line. */
   timedOut?: boolean;
   /**
-   * Review 2 H2 (switch on): the outcome is unknown; the line stays blocked (and is no longer polled) until the page has
-   * read its list again twice — once may be a read already in flight when the failure came.
+   * Review 2 H2 (switch on): the outcome is unknown; the line stays blocked (and is no longer polled) until two more
+   * reads of its list have completed (`atRead` = the read count at the failure) — one may have been in flight.
    */
-  held?: { list: 'positions' | 'orders'; ref: unknown; seen: number };
+  held?: { list: 'positions' | 'orders'; atRead: number };
 }
 
 /**

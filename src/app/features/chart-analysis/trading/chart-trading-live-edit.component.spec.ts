@@ -47,6 +47,8 @@ declareSignalIo(ChartTradingComponent, {
     'orders',
     'accountIds',
     'accounts',
+    'positionsRead',
+    'ordersRead',
     'open',
     'prefill',
   ],
@@ -592,12 +594,15 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.fixture.componentInstance.apply();
       t.http.expectNone(`${BASE}/position/501/close`);
 
-      // A list that was already in flight lands: still blocked. The next re-read releases it, and its old check is
-      // dropped, so a new preview is needed before Apply.
+      // A fresh list that is not a read releases nothing; a read that was already in flight lands: still blocked. The
+      // next completed read releases it, and its old check is dropped, so a new preview is needed before Apply.
       t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
       t.fixture.detectChanges();
       expect(t.byId('live-close-blocked')).not.toBeNull();
-      t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
+      t.fixture.componentRef.setInput('positionsRead', 1);
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-blocked')).not.toBeNull();
+      t.fixture.componentRef.setInput('positionsRead', 2);
       t.fixture.detectChanges();
       expect(t.byId('live-close-blocked')).toBeNull();
       expect(t.applyButton().disabled).toBe(true);
@@ -626,8 +631,10 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       expect(t.fixture.componentInstance.action()).toBeNull();
       // The close did reach the engine: its record now shows 0.25 open; two re-reads land.
       t.fixture.componentRef.setInput('positions', [{ ...POSITION, openLots: 0.25 }]);
+      t.fixture.componentRef.setInput('positionsRead', 1);
       t.fixture.detectChanges();
       t.fixture.componentRef.setInput('positions', [{ ...POSITION, openLots: 0.25 }]);
+      t.fixture.componentRef.setInput('positionsRead', 2);
       t.fixture.detectChanges();
       t.http.expectNone(`${BASE}/position/501/close`);
       // A new close needs a new dialog; a preview made for the old quantity does not pass.
@@ -981,11 +988,16 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
         expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
         vi.advanceTimersByTime(3_000);
         t.http.expectNone((r) => r.url.includes('/position/command-status'));
-        // The first new list may have been in flight: still blocked. The second releases it.
+        // A fresh list that is not a read (a layer hidden and shown) releases nothing.
+        t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
         t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
         t.fixture.detectChanges();
         expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
-        t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
+        // The first completed read may have been in flight: still blocked. The second releases it.
+        t.fixture.componentRef.setInput('positionsRead', 1);
+        t.fixture.detectChanges();
+        expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
+        t.fixture.componentRef.setInput('positionsRead', 2);
         t.fixture.detectChanges();
         expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(true);
       });

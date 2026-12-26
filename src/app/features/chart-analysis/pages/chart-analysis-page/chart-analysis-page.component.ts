@@ -2040,6 +2040,9 @@ export class ChartAnalysisPageComponent {
   readonly accountIdsInScope = computed(() => this.accountScope.accountIds());
   /** P1-E / H3: the scope's accounts with their type, for the chart's live-edit Demo-only gate. */
   protected readonly scopeAccounts = computed(() => this.accountScope.accounts());
+  /** P1-E: completed reads of the open positions / working orders (unknown-outcome holds wait for two). */
+  protected readonly positionsReadSeq = computed(() => this.tradeLayers.positionsReadSeq());
+  protected readonly ordersReadSeq = computed(() => this.tradeLayers.ordersReadSeq());
   readonly ticketPrefill = signal<TicketPrefill | null>(null);
 
   /** A ticket went through: the trade layers show the new position / order once the engine reports it. */

@@ -1163,6 +1163,8 @@
             [orders]="workingOrders()"
             [accountIds]="accountIdsInScope()"
             [accounts]="scopeAccounts()"
+            [positionsRead]="positionsReadSeq()"
+            [ordersRead]="ordersReadSeq()"
             (submitted)="onTicketSubmitted()"
             (changed)="onChartTradeChanged()"
           />

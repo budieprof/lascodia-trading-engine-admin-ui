@@ -1331,6 +1331,13 @@ export class ChartTradingComponent {
    * H3: the accounts in scope with their type, so an edit names its account and is limited to Demo accounts (the page's
    * account list). Unknown = the engine's preview decides; neither = refused.
    */
+  /**
+   * Review 2 / verification item 3: how many reads of the positions and the working orders have COMPLETED (the page's
+   * trade-layer loader counts them). An unknown outcome is held until two more have landed; a list reference is not a
+   * read (hiding a layer yields a fresh []). 0 and never moving = never released (fail closed).
+   */
+  readonly positionsRead = input(0);
+  readonly ordersRead = input(0);
   readonly accounts = input<
     ReadonlyArray<{ id: number; accountName?: string | null; accountType?: string | null }>
   >([]);
@@ -1408,9 +1415,8 @@ export class ChartTradingComponent {
    */
   /** L2: when the close in the dialog was last checked by the engine. */
   readonly closeCheck = signal<{ at: number; target: string | null; scope: string } | null>(null);
-  readonly closeBlocks = signal<Map<number, { ref: readonly ChartPosition[]; seen: number }>>(
-    new Map(),
-  );
+  /** Position id → the positions read count when its close's outcome became unknown. */
+  readonly closeBlocks = signal<Map<number, number>>(new Map());
   /** C21: what a sent close expects the engine to hold afterwards, by correlation id. */
   private readonly closeExpectations = new Map<
     string,
@@ -1830,52 +1836,32 @@ export class ChartTradingComponent {
         editingWas = on;
       });
     });
-    // Review 2 H2: a held change is released on the SECOND new list after it — the first may have been in flight.
+    // Review 2 H2: a held change is released after TWO completed reads of its list (the first may have been in flight
+    // at the failure). Counted from the page's read sequence, not list references: hiding a layer yields a fresh [].
     effect(() => {
-      const positions = this.positions();
-      const orders = this.orders();
+      const positionsRead = this.positionsRead();
+      const ordersRead = this.ordersRead();
       untracked(() => {
         const list = this.pending();
         if (!list.some((p) => p.held)) return;
-        let changed = false;
-        const next: PendingChange[] = [];
-        for (const p of list) {
-          if (!p.held) {
-            next.push(p);
-            continue;
-          }
-          const now = p.held.list === 'orders' ? orders : positions;
-          if (now === p.held.ref) {
-            next.push(p);
-            continue;
-          }
-          changed = true;
-          const seen = p.held.seen + 1;
-          if (seen < 2) next.push({ ...p, held: { ...p.held, ref: now, seen } });
-        }
-        if (changed) this.pending.set(next);
+        const next = list.filter(
+          (p) =>
+            !p.held || (p.held.list === 'orders' ? ordersRead : positionsRead) < p.held.atRead + 2,
+        );
+        if (next.length !== list.length) this.pending.set(next);
       });
     });
-    // H2: when the page has read the positions again, a blocked close is released — and its old check is dropped, so
-    // a new preview is made after the re-read.
+    // H2: after two completed positions reads (review 2 M1: the first may be a read already in flight at the failure), a
+    // blocked close is released — and its old check is dropped, so a new preview is made after the re-read.
     effect(() => {
-      const list = this.positions();
+      const read = this.positionsRead();
       const blocks = this.closeBlocks();
       if (blocks.size === 0) return;
       untracked(() => {
-        // Review 2 M1: released on the SECOND new list — the first may be a read already in flight at the failure.
+        const released = [...blocks].filter(([, at]) => read >= at + 2).map(([id]) => id);
+        if (released.length === 0) return;
         const next = new Map(blocks);
-        const released: number[] = [];
-        let changed = false;
-        for (const [id, b] of blocks) {
-          if (b.ref === list) continue;
-          changed = true;
-          if (b.seen + 1 >= 2) {
-            next.delete(id);
-            released.push(id);
-          } else next.set(id, { ref: list, seen: b.seen + 1 });
-        }
-        if (!changed) return;
+        released.forEach((id) => next.delete(id));
         this.closeBlocks.set(next);
         const a = this.action();
         if (a?.type === 'close' && released.includes(a.positionId)) {
@@ -2591,9 +2577,7 @@ export class ChartTradingComponent {
           if (change.kind === 'close') {
             // H2: no close of this position until the positions are read again AND a new preview is made.
             this.changePreview.set(null);
-            this.closeBlocks.update((m) =>
-              new Map(m).set(change.refId, { ref: this.positions(), seen: 0 }),
-            );
+            this.closeBlocks.update((m) => new Map(m).set(change.refId, this.positionsRead()));
             // Review 2 M1: the dialog closes — a partial close must not become a full one after the re-read.
             this.closeAction();
           }
@@ -2717,8 +2701,7 @@ export class ChartTradingComponent {
           ...p,
           held: {
             list: orderKind ? 'orders' : 'positions',
-            ref: orderKind ? this.orders() : this.positions(),
-            seen: 0,
+            atRead: orderKind ? this.ordersRead() : this.positionsRead(),
           },
         },
       ]);
