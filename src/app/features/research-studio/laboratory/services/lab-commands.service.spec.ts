@@ -125,6 +125,25 @@ describe('LabCommandsService — open and attribute (P2-B, shared with the Studi
     expect(id).toBe(7);
   });
 
+  it('E11: `existing` is mapped (false when an older engine does not send it)', () => {
+    const got: boolean[] = [];
+    svc
+      .attribute({
+        subjectKind: 'Strategy',
+        subjectId: 9,
+        fromUtc: 'a',
+        toUtc: 'b',
+        requestKey: 'k',
+      })
+      .subscribe((r) => got.push(r.data!.existing));
+    http.expectOne(`${LAB_URL}/attributions`).flush(ok({ ...labAttribution(), existing: true }));
+    svc
+      .attribute({ subjectKind: 'Strategy', subjectId: 9, fromUtc: 'a', toUtc: 'b' })
+      .subscribe((r) => got.push(r.data!.existing));
+    http.expectOne(`${LAB_URL}/attributions`).flush(ok(labAttribution()));
+    expect(got).toEqual([true, false]);
+  });
+
   it('a refused attribution passes through with no data and the engine message', () => {
     let got: { msg: string | null; data: unknown } | undefined;
     svc

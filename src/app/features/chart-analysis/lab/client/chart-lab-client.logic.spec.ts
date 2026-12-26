@@ -8,6 +8,9 @@ import {
   AL2_TEXT,
   UNKNOWN_OUTCOME_TEXT,
   attributeBody,
+  attributeRequestKey,
+  attributionTerminal,
+  isAttributionBusy,
   capabilityOf,
   capabilityText,
   chartRequestKey,
@@ -47,7 +50,7 @@ describe('chart-lab: P2-B client logic', () => {
       fromUtc: '2026-11-02T00:00:00.000Z',
       toUtc: '2026-11-09T00:00:00.000Z',
       investigationId: 21,
-      requestKey: 'chart:0123456789abcdef:Strategy:1208',
+      requestKey: 'chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i21',
     });
     expect(attributeBody(SEL, 1208, null)).not.toHaveProperty('investigationId');
   });
@@ -66,6 +69,55 @@ describe('chart-lab: P2-B client logic', () => {
       windowToUtc: '2026-11-09T00:00:00.000Z',
       requestKey: 'chart:0123456789abcdef:Strategy:1208',
     });
+  });
+
+  it('E11: the attribution key is built from the body — same body, same key; any change, a new key', () => {
+    const k = attributeRequestKey(SEL, 1208, 21);
+    expect(k).toBe('chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i21');
+    expect(attributeRequestKey(SEL, 1208, 21)).toBe(k);
+    expect(attributeRequestKey(SEL, 1208, null)).toBe(
+      'chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i0',
+    );
+    expect(attributeRequestKey(SEL, 7, 21)).not.toBe(k);
+    expect(attributeRequestKey({ ...SEL, toMs: SEL.toMs + 3_600_000 }, 1208, 21)).not.toBe(k);
+    expect(attributeRequestKey({ ...SEL, digest: 'ffffffffffffffff' }, 1208, 21)).not.toBe(k);
+    const longest = attributeRequestKey(
+      { digest: 'ffffffffffffffff', fromMs: 99_999_999_999_999, toMs: 99_999_999_999_999 },
+      999_999_999_999,
+      999_999_999_999,
+    );
+    expect(longest).toMatch(/^[A-Za-z0-9._:-]+$/);
+    expect(longest.length).toBeLessThanOrEqual(120);
+  });
+
+  it('E11: terminal statuses and the attribution-busy refusal', () => {
+    expect(['Completed', 'Refused', 'Failed'].every(attributionTerminal)).toBe(true);
+    expect(attributionTerminal('Running')).toBe(false);
+    expect(attributionTerminal(null)).toBe(false);
+    expect(
+      isAttributionBusy({
+        data: null,
+        status: false,
+        responseCode: '-11',
+        message: 'attribution-busy: another request holds the key',
+      }),
+    ).toBe(true);
+    expect(
+      isAttributionBusy({
+        data: null,
+        status: false,
+        responseCode: '-11',
+        message: 'request-key-conflict: the key was used for another body',
+      }),
+    ).toBe(false);
+    expect(
+      isAttributionBusy({
+        data: null,
+        status: true,
+        responseCode: '00',
+        message: 'attribution-busy',
+      }),
+    ).toBe(false);
   });
 
   it('the request key fits the engine rule [A-Za-z0-9._:-]{1,120}', () => {

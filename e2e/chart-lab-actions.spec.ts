@@ -67,7 +67,20 @@ const attribution = {
   hiddenSections: [],
 };
 
-async function labRoutes(page: Page) {
+interface MockOptions {
+  /** `mandates/list` answers no active mandate (production today). */
+  noMandate?: boolean;
+  /** `POST attributions` answers the stored attribution re-found by its request key (E11 `existing: true`). */
+  existing?: boolean;
+}
+
+function labRoutesWith(o: MockOptions = {}) {
+  return (page: Page) => labRoutesOf(page, o);
+}
+
+const labRoutes = labRoutesWith();
+
+async function labRoutesOf(page: Page, o: MockOptions) {
   const lab = async (route: Route) => {
     const req = route.request();
     const path = req.url().replace(ENGINE, '');
@@ -82,7 +95,7 @@ async function labRoutes(page: Page) {
       case 'POST alpha-lab/investigations':
         return envelope(route, { investigationId: 88, status: 'Queued', reason: null, existing: false }, { message: 'Opened' });
       case 'POST alpha-lab/attributions':
-        return envelope(route, attribution);
+        return envelope(route, { ...attribution, existing: o.existing === true });
       case 'GET alpha-lab/attributions/70':
         return envelope(route, attribution);
       default:
@@ -99,7 +112,7 @@ async function labRoutes(page: Page) {
       case 'research-intelligence/mandates/list':
         return envelope(
           route,
-          paged([
+          paged(o.noMandate ? [] : [
             {
               id: 5,
               title: 'Tokyo close',
@@ -180,6 +193,11 @@ test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
       "Not available yet: waits for the laboratory's scanner (AL-2)",
     );
 
+    await expect(page.getByTestId('chart-lab-open-design-create')).toBeDisabled();
+    await expect(page.getByTestId('chart-lab-open-design-create-state')).toHaveText(
+      "Not available yet: waits for the engine's design-record route",
+    );
+
     // Open an investigation: mandate, design, confirm.
     await page.getByTestId('chart-lab-open-mandate').selectOption('5');
     await page.getByTestId('chart-lab-open-design').selectOption('12');
@@ -215,10 +233,33 @@ test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
       fromUtc: FROM,
       toUtc: TO,
       investigationId: 88,
-      requestKey: 'chart:0123456789abcdef:Strategy:1208',
+      requestKey: 'chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i88',
     });
 
     expect(writesOf(nonGets)).toEqual(['POST alpha-lab/investigations', 'POST alpha-lab/attributions']);
+  });
+
+  test('chart-lab: no active mandate is worded and linked; a re-found attribution reads "Already recorded"', async ({ page, baseURL }) => {
+    const { nonGets } = await openLabChart(page, baseURL!, { labRoutes: labRoutesWith({ noMandate: true, existing: true }) });
+    await seedSelection(page);
+    await page.getByTestId('chart-lab-toggle').click();
+    await page.getByTestId('chart-lab-tab-lab').click();
+    await expect(page.getByTestId('chart-lab-open-mandate-state')).toHaveText(
+      'No active mandate: a mandate is issued in Research Intelligence (intel.mandate).',
+    );
+    await expect(page.getByTestId('chart-lab-open-mandate-link')).toHaveAttribute(
+      'href',
+      '/research-studio/intelligence/programmes',
+    );
+    await expect(page.getByTestId('chart-lab-open-run')).toBeDisabled();
+
+    await page.getByTestId('chart-lab-explain-run').click();
+    await expect(page.getByTestId('confirm-dialog-body')).toContainText('This window can never be a confirmation window');
+    await page.getByTestId('chart-lab-explain-confirm').click();
+    await expect(page.getByTestId('chart-lab-tab-results')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('chart-lab-tab-lab').click();
+    await expect(page.getByTestId('chart-lab-explain-outcome')).toContainText('Already recorded: attribution #70');
+    expect(writesOf(nonGets)).toEqual(['POST alpha-lab/attributions']);
   });
 
   test('chart-lab: with the flag off there is no toggle and no laboratory or RI request', async ({ page, baseURL }) => {

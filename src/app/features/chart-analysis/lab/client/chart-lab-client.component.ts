@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -22,6 +23,8 @@ import {
 } from '@features/research-studio/laboratory/model/lab.logic';
 import {
   LabCommandsService,
+  type AttributeLabCommand,
+  type LabAttributionAnswer,
   type LabOpenResult,
 } from '@features/research-studio/laboratory/services/lab-commands.service';
 import { LabActivityService } from '@features/research-studio/laboratory/services/lab-context.service';
@@ -37,6 +40,9 @@ import { ChartLabClient } from './chart-lab-client';
 import {
   AL2_TEXT,
   DEVELOPMENT_DATA,
+  WITHHELD_PRIOR,
+  attributionTerminal,
+  isAttributionBusy,
   UNKNOWN_OUTCOME_TEXT,
   attributeBody,
   cancelReasonProblem,
@@ -59,6 +65,10 @@ type ExplainPhase =
   | { kind: 'busy' }
   | { kind: 'done'; text: string }
   | { kind: 'failed'; text: string }
+  /** E11: another request holds the key and runs it; polled every 3 s and on `lab.attribution.completed`. */
+  | { kind: 'running'; id: number; text: string }
+  /** E11 `attribution-busy`: nothing ran; a MANUAL "Try again" re-sends the same body and key. */
+  | { kind: 'try-again'; text: string }
   | { kind: 'unknown'; text: string; note: string | null; found: number[]; rereading: boolean };
 
 type OpenPhase =
@@ -71,7 +81,12 @@ interface ExplainAttempt {
   strategyId: number;
   investigationId: number | null;
   before: number[];
+  /** The exact body sent (with its request key): a resume or a manual try again re-sends it unchanged. */
+  body: AttributeLabCommand;
 }
+
+/** How often a Running attribution (E11 `existing` while another request runs it) is re-read. */
+export const ATTRIBUTION_POLL_MS = 3000;
 
 /**
  * P2-B · the Laboratory tab on the chart (behind `chart-lab`, mounted only by `ChartLabPanelComponent`). Shows the
@@ -289,7 +304,11 @@ interface ExplainAttempt {
           <button
             type="button"
             data-testid="chart-lab-explain-run"
-            [disabled]="explain().kind === 'busy' || (explain().kind === 'unknown' && rereadBusy())"
+            [disabled]="
+              explain().kind === 'busy' ||
+              explain().kind === 'running' ||
+              (explain().kind === 'unknown' && rereadBusy())
+            "
             (click)="explainConfirm.set(true)"
           >
             Explain this window…
@@ -304,6 +323,19 @@ interface ExplainAttempt {
           }
           @case ('done') {
             <p class="ok" data-testid="chart-lab-explain-outcome">{{ explainText() }}</p>
+          }
+          @case ('running') {
+            <p class="state" data-testid="chart-lab-explain-outcome" aria-live="polite">{{
+              explainText()
+            }}</p>
+          }
+          @case ('try-again') {
+            <div class="warn" data-testid="chart-lab-explain-outcome">
+              <p>{{ explainText() }}</p>
+              <button type="button" data-testid="chart-lab-explain-try-again" (click)="resend()"
+                >Try again</button
+              >
+            </div>
           }
           @case ('failed') {
             <p class="bad" data-testid="chart-lab-explain-outcome">{{ explainText() }}</p>
@@ -334,6 +366,14 @@ interface ExplainAttempt {
                   (click)="reread()"
                 >
                   Re-read
+                </button>
+                <button
+                  type="button"
+                  data-testid="chart-lab-explain-resume"
+                  [disabled]="u.rereading"
+                  (click)="resend()"
+                >
+                  Resume with the same key
                 </button>
               }
             </div>
@@ -395,7 +435,12 @@ interface ExplainAttempt {
             }}</p>
           } @else if (ms.status === 'empty') {
             <p class="state" data-testid="chart-lab-open-mandate-state"
-              >No active mandate: the chart never issues one.</p
+              >No active mandate: a mandate is issued in Research Intelligence (intel.mandate).</p
+            >
+            <a
+              data-testid="chart-lab-open-mandate-link"
+              routerLink="/research-studio/intelligence/programmes"
+              >Programmes &amp; mandates</a
             >
           } @else {
             <select
@@ -443,9 +488,11 @@ interface ExplainAttempt {
                   }
                 </select>
               } @else if (ds.status !== 'loading') {
-                <p class="state" data-testid="chart-lab-open-design-state"
-                  >No frozen design record of this question in the records read.</p
-                >
+                <p class="state" data-testid="chart-lab-open-design-state">{{
+                  moreDesigns()
+                    ? 'None of this question in the ' + dq.read + ' read: show more.'
+                    : 'No frozen design record for this question yet.'
+                }}</p>
               }
               @if (dq.filteredInBrowser) {
                 <p class="muted" data-testid="chart-lab-open-design-note"
@@ -462,6 +509,21 @@ interface ExplainAttempt {
               }
             }
           }
+
+          <!-- PLACEHOLDER (P2 lead): the audited create-and-freeze route's DTOs are pending; never fake it. -->
+          <button
+            type="button"
+            data-testid="chart-lab-open-design-create"
+            disabled
+            aria-describedby="chart-lab-open-design-create-why"
+            >Create and freeze a design record…</button
+          >
+          <p
+            class="state"
+            id="chart-lab-open-design-create-why"
+            data-testid="chart-lab-open-design-create-state"
+            >Not available yet: waits for the engine's design-record route</p
+          >
 
           @if (!subjects().length) {
             <p class="state" data-testid="chart-lab-open-subject-state"
@@ -748,9 +810,12 @@ export class ChartLabActionsComponent {
       const id = pushes[pushes.length - 1];
       if (id === undefined) return;
       untracked(() => {
-        if (this.explain().kind === 'unknown') this.checkPushed(id);
+        const e = this.explain();
+        if (e.kind === 'unknown') this.checkPushed(id);
+        else if (e.kind === 'running' && e.id === id) this.pollOnce(id);
       });
     });
+    inject(DestroyRef).onDestroy(() => this.stopPoll());
   }
 
   // ── view helpers ──
@@ -767,8 +832,9 @@ export class ChartLabActionsComponent {
     return outcomeState(r.outcome, r.outcomeRaw, r.status).label;
   }
   budget = budgetText;
-  prior(r: LabInvestigationSummary): string {
-    return priorText(r.closestPrior);
+  /** U42: a withheld prior is worded, never linked (the engine sends a null id and a neutral summary). */
+  prior(r: LabInvestigationSummary & { priorWithheld?: boolean }): string {
+    return r.priorWithheld ? WITHHELD_PRIOR : priorText(r.closestPrior);
   }
   budgetOf(m: ResearchMandate): string {
     return budgetRows(m)
@@ -831,54 +897,137 @@ export class ChartLabActionsComponent {
       (inv !== null
         ? `, charged to investigation #${inv}'s mandate. `
         : ', under no investigation. ') +
-      `The window is ${DEVELOPMENT_DATA}: you have seen it, so it can never serve as a confirmation or holdout window. ` +
-      `It runs inside the request and may take a while; it is never retried automatically.`
+      `The window is ${DEVELOPMENT_DATA}: you have seen it on the chart. This window can never be a confirmation window, nor a holdout. ` +
+      `It runs inside the request and may take a while; it is never retried automatically. ` +
+      `Its request key is built from this request, so sending the same request again re-finds it instead of running it twice.`
     );
   });
 
   readonly explainText = computed(() => {
     const e = this.explain();
-    return e.kind === 'done' || e.kind === 'failed' ? e.text : '';
+    return e.kind === 'done' ||
+      e.kind === 'failed' ||
+      e.kind === 'running' ||
+      e.kind === 'try-again'
+      ? e.text
+      : '';
   });
 
   runExplain(): void {
     this.explainConfirm.set(false);
     const s = this.selection();
     const id = this.subject();
-    if (!s || id === null || this.explain().kind === 'busy') return;
+    if (!s || id === null || this.explain().kind === 'busy' || this.explain().kind === 'running')
+      return;
     const investigationId = this.state.investigationId();
     this.attempt = {
       sel: s,
       strategyId: id,
       investigationId,
       before: [...(this.client.investigation().data?.attributionIds ?? [])],
+      body: attributeBody(s, id, investigationId),
     };
+    this.send(this.attempt.body);
+  }
+
+  /** A MANUAL re-send of the identical body and request key ("Try again" after `attribution-busy`, "Resume" after a timeout). */
+  resend(): void {
+    const at = this.attempt;
+    const k = this.explain().kind;
+    if (!at || k === 'busy' || k === 'running') return;
+    this.send(at.body);
+  }
+
+  private send(body: AttributeLabCommand): void {
+    this.stopPoll();
     this.explain.set({ kind: 'busy' });
-    this.commands.attribute(attributeBody(s, id, investigationId)).subscribe({
+    this.commands.attribute(body).subscribe({
       next: (r) => this.explained(r),
       error: (e) => this.explainFailed(thrownFailure(e, 'The attribution failed.', true)),
     });
   }
 
-  private explained(r: ResponseData<LabAttribution>): void {
+  private explained(r: ResponseData<LabAttributionAnswer>): void {
+    if (isAttributionBusy(r)) {
+      this.explain.set({
+        kind: 'try-again',
+        text: `${(r.message ?? '').trim()} — nothing ran. Try again when the other request has stored it (same request key).`,
+      });
+      return;
+    }
     if (!r || r.status === false || !r.data) {
       this.explainFailed(envelopeFailure(r, 'The engine refused the attribution.'));
       return;
     }
-    const a = r.data;
+    this.settle(r.data, r.data.existing);
+  }
+
+  /** The attribution as recorded: Running (another request runs it: poll), Completed, Refused or Failed. */
+  private settle(a: LabAttribution, existing: boolean): void {
+    const already = existing ? 'Already recorded: ' : '';
+    if (!attributionTerminal(a.status)) {
+      this.explain.set({
+        kind: 'running',
+        id: a.attributionId,
+        text: `${already}attribution #${a.attributionId} is still running under another request with the same key; read again every ${ATTRIBUTION_POLL_MS / 1000} s.`,
+      });
+      this.startPoll(a.attributionId);
+      return;
+    }
+    this.stopPoll();
     this.state.attributionId.set(a.attributionId);
-    if (a.refusal) {
+    if (a.status === 'Refused' || (a.refusal && a.status !== 'Failed')) {
+      const why = a.refusal
+        ? `${a.refusal.code ? a.refusal.code + ': ' : ''}${a.refusal.reason}`
+        : 'no reason sent';
       this.explain.set({
         kind: 'failed',
-        text: `Attribution #${a.attributionId} was refused: ${a.refusal.code ? a.refusal.code + ': ' : ''}${a.refusal.reason}`,
+        text: `${already}attribution #${a.attributionId} was refused: ${why}`,
+      });
+      return;
+    }
+    if (a.status === 'Failed') {
+      const why = a.refusal
+        ? `: ${a.refusal.code ? a.refusal.code + ': ' : ''}${a.refusal.reason}`
+        : '';
+      this.explain.set({
+        kind: 'failed',
+        text: `${already}attribution #${a.attributionId} failed after recording trials${why}`,
       });
       return;
     }
     this.explain.set({
       kind: 'done',
-      text: `Attribution #${a.attributionId} recorded (${DEVELOPMENT_DATA}). Showing it in Results.`,
+      text: existing
+        ? `Already recorded: attribution #${a.attributionId} (this same request was made before; nothing new ran). Showing it in Results.`
+        : `Attribution #${a.attributionId} recorded (${DEVELOPMENT_DATA}). Showing it in Results.`,
     });
     this.state.tab.set('results');
+  }
+
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  private startPoll(id: number): void {
+    this.stopPoll();
+    this.pollTimer = setInterval(() => this.pollOnce(id), ATTRIBUTION_POLL_MS);
+  }
+
+  private stopPoll(): void {
+    if (this.pollTimer !== null) clearInterval(this.pollTimer);
+    this.pollTimer = null;
+  }
+
+  /** `GET alpha-lab/attributions/{id}` while it runs elsewhere; a terminal status settles it. */
+  private pollOnce(id: number): void {
+    this.client.attribution(id).subscribe({
+      next: (r) => {
+        const e = this.explain();
+        const a = r?.status !== false ? r?.data : null;
+        if (!a || e.kind !== 'running' || e.id !== id || !attributionTerminal(a.status)) return;
+        this.settle(a, true);
+      },
+      error: () => undefined,
+    });
   }
 
   private explainFailed(f: Failure): void {

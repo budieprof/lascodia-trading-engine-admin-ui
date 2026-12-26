@@ -36,8 +36,10 @@ export interface LabOpenResult {
 
 /**
  * `AttributeAlphaLabCommand`. Synchronous on the engine: it runs the 2ⁿ recorded coalition replays inside the request.
- * `requestKey` is engine gap E11 (idempotency): an engine without it ignores the member (System.Text.Json skips
- * unmapped members; no global `Disallow` is configured at 808961136).
+ * `requestKey` (E11, 1–120, `[A-Za-z0-9._:-]`): the same key and body answer the stored attribution with
+ * `existing: true` (a `Running` row while another request still runs it); the same key with another body is `-11`
+ * `request-key-conflict…`; a key whose row does not exist yet is `-11` `attribution-busy…` (nothing ran). After a
+ * timeout the same key resumes the earlier request. An engine without E11 ignores the member.
  */
 export interface AttributeLabCommand {
   subjectKind: 'Design' | 'Attempt' | 'Strategy';
@@ -48,6 +50,9 @@ export interface AttributeLabCommand {
   toUtc: string;
   requestKey?: string;
 }
+
+/** An attribution as answered by `POST attributions`: the record, and whether the request key re-found it (E11). */
+export type LabAttributionAnswer = LabAttribution & { existing: boolean };
 
 const SILENT = { silent: true } as const;
 
@@ -90,14 +95,24 @@ export class LabCommandsService {
       .pipe(map((r) => ({ ...r, data: openResultOf(r?.data) })));
   }
 
-  /** `POST alpha-lab/attributions`, mapped through `attributionOf` (a refusal passes through with no data). */
-  attribute(cmd: AttributeLabCommand): Observable<ResponseData<LabAttribution>> {
+  /**
+   * `POST alpha-lab/attributions`, mapped through `attributionOf` plus E11's `existing` (false when not sent). A refusal
+   * passes through with no data and the engine's message.
+   */
+  attribute(cmd: AttributeLabCommand): Observable<ResponseData<LabAttributionAnswer>> {
     return this.api
-      .post<ResponseData<LabAttributionWire>>(`${LAB_BASE}/attributions`, defined(cmd), SILENT)
+      .post<ResponseData<LabAttributionWire & { existing?: boolean }>>(
+        `${LAB_BASE}/attributions`,
+        defined(cmd),
+        SILENT,
+      )
       .pipe(
         map((r) => ({
           ...r,
-          data: r && r.status !== false && r.data ? attributionOf(r.data) : null,
+          data:
+            r && r.status !== false && r.data
+              ? { ...attributionOf(r.data), existing: r.data.existing === true }
+              : null,
         })),
       );
   }

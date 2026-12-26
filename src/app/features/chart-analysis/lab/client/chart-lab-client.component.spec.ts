@@ -319,6 +319,7 @@ describe('chart-lab: Laboratory tab (P2-B)', () => {
     const body = text('confirm-dialog-body');
     expect(body).toContain('2ⁿ recorded coalitions');
     expect(body).toContain('development data');
+    expect(body).toContain('This window can never be a confirmation window');
     expect(body).toContain("investigation #21's mandate");
     await click('chart-lab-explain-confirm');
     expect(post).toHaveBeenCalledTimes(1);
@@ -329,7 +330,7 @@ describe('chart-lab: Laboratory tab (P2-B)', () => {
       fromUtc: '2026-11-02T00:00:00.000Z',
       toUtc: '2026-11-09T00:00:00.000Z',
       investigationId: 21,
-      requestKey: 'chart:0123456789abcdef:Strategy:1208',
+      requestKey: 'chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i21',
     });
     expect(state.attributionId()).toBe(70);
     expect(state.tab()).toBe('results');
@@ -380,7 +381,7 @@ describe('chart-lab: Laboratory tab (P2-B)', () => {
     await click('chart-lab-explain-confirm');
     expect(text('chart-lab-explain-outcome')).toContain(UNKNOWN_OUTCOME_TEXT);
     expect(gets()).toContain(
-      '/alpha-lab/attributions?investigationId=21&subjectKind=Strategy&subjectId=1208&currentPage=1&itemCountPerPage=10',
+      '/alpha-lab/attributions?investigationId=21&subjectKind=Strategy&subjectId=1208&currentPage=1&itemCountPerPage=20',
     );
     expect(q('chart-lab-explain-found-70')).not.toBeNull();
     expect(q('chart-lab-explain-found-7')).toBeNull();
@@ -581,6 +582,226 @@ describe('chart-lab: Laboratory tab (P2-B)', () => {
     });
     await render();
     expect(get).not.toHaveBeenCalled();
+  });
+
+  const KEY = 'chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i0';
+  const BODY = {
+    subjectKind: 'Strategy',
+    subjectId: 1208,
+    fromUtc: '2026-11-02T00:00:00.000Z',
+    toUtc: '2026-11-09T00:00:00.000Z',
+    requestKey: KEY,
+  };
+  const row = (status: string, existing: boolean) =>
+    ok({
+      ...labAttribution({
+        attributionId: 70,
+        strategyId: 1208,
+        windowFromUtc: '2026-11-02T00:00:00Z',
+        windowToUtc: '2026-11-09T00:00:00Z',
+      }),
+      status,
+      existing,
+    });
+  const explainOnce = async () => {
+    await click('chart-lab-explain-run');
+    await click('chart-lab-explain-confirm');
+  };
+
+  it('E11: the same request re-found reads "Already recorded" and shows it in Results', async () => {
+    const state = await setup({ posts: { '/alpha-lab/attributions': row('Completed', true) } });
+    await explainOnce();
+    expect(text('chart-lab-explain-outcome')).toContain('Already recorded: attribution #70');
+    expect(state.attributionId()).toBe(70);
+    expect(state.tab()).toBe('results');
+  });
+
+  it('E11: a stored Failed attribution re-found is "Already recorded … failed", never re-run', async () => {
+    await setup({ posts: { '/alpha-lab/attributions': row('Failed', true) } });
+    await explainOnce();
+    expect(text('chart-lab-explain-outcome')).toContain(
+      'Already recorded: attribution #70 failed after recording trials',
+    );
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('E11: Running under another request is polled every 3 s until terminal, then polling stops', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      let reads = 0;
+      const state = await setup({
+        posts: { '/alpha-lab/attributions': row('Running', true) },
+        gets: [
+          [
+            '/alpha-lab/attributions/70',
+            () => of(++reads < 2 ? row('Running', true) : row('Completed', false)),
+          ],
+        ],
+      });
+      await explainOnce();
+      expect(text('chart-lab-explain-outcome')).toContain('still running under another request');
+      expect(reads).toBe(0);
+      vi.advanceTimersByTime(3000);
+      await render();
+      expect(reads).toBe(1);
+      expect(text('chart-lab-explain-outcome')).toContain('still running');
+      vi.advanceTimersByTime(3000);
+      await render();
+      expect(reads).toBe(2);
+      expect(text('chart-lab-explain-outcome')).toContain('Already recorded: attribution #70');
+      expect(state.tab()).toBe('results');
+      vi.advanceTimersByTime(9000);
+      await render();
+      expect(reads).toBe(2);
+      expect(post).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('E11: lab.attribution.completed for the running attribution re-reads it at once', async () => {
+    let reads = 0;
+    const state = await setup({
+      posts: { '/alpha-lab/attributions': row('Running', true) },
+      gets: [['/alpha-lab/attributions/70', () => (++reads, of(row('Completed', false)))]],
+    });
+    await explainOnce();
+    hub.next({
+      dedupeKey: 'a70',
+      kind: 'lab.attribution.completed',
+      subjectType: 'lab-attribution',
+      subjectId: 70,
+    });
+    await render();
+    expect(reads).toBe(1);
+    expect(state.attributionId()).toBe(70);
+  });
+
+  it('E11: attribution-busy offers a MANUAL "Try again" that re-sends the identical body and key', async () => {
+    await setup({
+      posts: {
+        '/alpha-lab/attributions': {
+          status: false,
+          responseCode: '-11',
+          message: 'attribution-busy: another request holds this key',
+          data: null,
+        },
+      },
+    });
+    await explainOnce();
+    expect(text('chart-lab-explain-outcome')).toContain(
+      'attribution-busy: another request holds this key — nothing ran',
+    );
+    await settle();
+    expect(post).toHaveBeenCalledTimes(1);
+    await click('chart-lab-explain-try-again');
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[0][1]).toEqual(BODY);
+    expect(post.mock.calls[1][1]).toEqual(BODY);
+  });
+
+  it('E11: request-key-conflict is shown verbatim', async () => {
+    await setup({
+      posts: {
+        '/alpha-lab/attributions': {
+          status: false,
+          responseCode: '-11',
+          message: 'request-key-conflict: the key was used for a different request',
+          data: null,
+        },
+      },
+    });
+    await explainOnce();
+    expect(text('chart-lab-explain-outcome')).toBe(
+      'request-key-conflict: the key was used for a different request',
+    );
+  });
+
+  it('rule 12 + E11: after a timeout, "Resume with the same key" re-sends the identical body', async () => {
+    let n = 0;
+    await setup({
+      posts: {
+        '/alpha-lab/attributions': () =>
+          ++n === 1
+            ? throwError(() => new HttpErrorResponse({ status: 504 }))
+            : of(row('Completed', true)),
+      },
+      gets: [['/alpha-lab/attributions?', ok(paged([]))]],
+    });
+    await explainOnce();
+    expect(text('chart-lab-explain-outcome')).toContain(UNKNOWN_OUTCOME_TEXT);
+    expect(post).toHaveBeenCalledTimes(1);
+    await click('chart-lab-explain-resume');
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1][1]).toEqual(post.mock.calls[0][1]);
+    expect(post.mock.calls[1][1]).toEqual(BODY);
+    expect(text('chart-lab-explain-outcome')).toContain('Already recorded: attribution #70');
+  });
+
+  it('Open: no active mandate and no frozen design record are worded; creating a design record waits for its route', async () => {
+    await setup({
+      gets: [
+        ['/research-intelligence/mandates/list', ok(paged([]))],
+        ['/research-intelligence/designs/list', ok(paged([], 0, 1, 100))],
+      ],
+    });
+    expect(text('chart-lab-open-mandate-state')).toBe(
+      'No active mandate: a mandate is issued in Research Intelligence (intel.mandate).',
+    );
+    expect(q('chart-lab-open-mandate-link')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/programmes',
+    );
+    expect(text('chart-lab-open-design-state')).toBe(
+      'No frozen design record for this question yet.',
+    );
+    expect(q('chart-lab-open-design-note')).toBeNull();
+    expect((q('chart-lab-open-design-create') as HTMLButtonElement).disabled).toBe(true);
+    expect(text('chart-lab-open-design-create-state')).toBe(
+      "Not available yet: waits for the engine's design-record route",
+    );
+    expect((q('chart-lab-open-run') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('E10: a server-filtered answer (every row of the question) carries no "filtered in the browser" note', async () => {
+    await setup({
+      gets: [
+        [
+          '/research-intelligence/designs/list',
+          ok(paged([{ id: 12, questionId: 41, title: 'Tokyo design' }], 1, 1, 100)),
+        ],
+      ],
+    });
+    expect(q('chart-lab-open-design')).not.toBeNull();
+    expect(q('chart-lab-open-design-note')).toBeNull();
+    expect(q('chart-lab-open-design-more')).toBeNull();
+  });
+
+  it('U42: a withheld closest prior reads "Withheld (hidden from you)"; a hidden investigation reads -14', async () => {
+    const state = await setup({
+      gets: [
+        [
+          '/alpha-lab/investigations?questionId=41',
+          ok(
+            paged([
+              labSummary({
+                closestPriorState: 'Withheld',
+                closestPriorFindingId: null,
+                closestPriorSummary: 'A prior result exists.',
+              }),
+            ]),
+          ),
+        ],
+        [
+          '/alpha-lab/investigations/21',
+          { status: false, responseCode: '-14', message: 'Investigation', data: null },
+        ],
+      ],
+    });
+    expect(text('chart-lab-investigation-21')).toContain('prior: Withheld (hidden from you)');
+    state.investigationId.set(21);
+    await render();
+    expect(text('chart-lab-investigation-detail')).toContain('Hidden from you or does not exist');
+    expect(q('chart-lab-open-in-lab')).toBeNull();
   });
 
   it('never calls an admin route, nor any write but the three laboratory commands', async () => {

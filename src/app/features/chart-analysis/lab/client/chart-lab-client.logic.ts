@@ -19,13 +19,6 @@ import {
   type LabCapabilityState,
 } from '../chart-lab.contracts';
 
-/**
- * Engine gap E11: `requestKey` on `POST alpha-lab/attributions`. Sent now — at 808961136 `AttributeAlphaLabCommand` has no
- * such member and ASP.NET's System.Text.Json binding skips unmapped members (no `UnmappedMemberHandling.Disallow` in
- * the API's or the shared library's JSON options), so an older engine ignores it. Flip to false if that ever changes.
- */
-export const SEND_ATTRIBUTE_REQUEST_KEY = true;
-
 export const AL2_TEXT = "Not available yet: waits for the laboratory's scanner (AL-2)";
 export const UNKNOWN_OUTCOME_TEXT = 'Outcome unknown until re-read: trials may already be recorded';
 export const DEVELOPMENT_DATA = 'development data';
@@ -231,10 +224,36 @@ export function attributeBody(
     toUtc: utcIso(sel.toMs),
   };
   if (investigationId !== null) body.investigationId = investigationId;
-  if (SEND_ATTRIBUTE_REQUEST_KEY)
-    body.requestKey = chartRequestKey(sel.digest, 'Strategy', strategyId);
+  body.requestKey = attributeRequestKey(sel, strategyId, investigationId);
   return body;
 }
+
+/**
+ * E11 idempotency key of an attribution, built FROM THE BODY: selection digest, subject kind and id, the window (epoch ms)
+ * and the investigation (`i0` = none). The same body always gets the same key (a resume after a timeout re-finds the
+ * earlier request); any change to the body is a new key, so the engine never answers `request-key-conflict` for a
+ * new request. Official on feat/chart-lab-routes; an older engine ignores the member (System.Text.Json skips unmapped
+ * members; no `UnmappedMemberHandling.Disallow` is configured). ≤ 120, `[A-Za-z0-9._:-]`.
+ */
+export function attributeRequestKey(
+  sel: Pick<ChartSelection, 'digest' | 'fromMs' | 'toMs'>,
+  strategyId: number,
+  investigationId: number | null,
+): string {
+  return `${chartRequestKey(sel.digest, 'Strategy', strategyId)}:${sel.fromMs}-${sel.toMs}:i${investigationId ?? 0}`;
+}
+
+/** Attribution statuses after which nothing changes (`LabAttributionStatus`: Running | Completed | Refused | Failed). */
+export function attributionTerminal(status: string | null | undefined): boolean {
+  return status === 'Completed' || status === 'Refused' || status === 'Failed';
+}
+
+/** E11: the row does not exist yet because another request holds the key — nothing ran; a MANUAL retry may reuse it. */
+export function isAttributionBusy(r: ResponseData<unknown> | null | undefined): boolean {
+  return r?.status === false && (r.message ?? '').trim().startsWith('attribution-busy');
+}
+
+export const WITHHELD_PRIOR = 'Withheld (hidden from you)';
 
 /** The `POST alpha-lab/investigations` body (kind FailureAttribution, window = the selection). */
 export function openBody(

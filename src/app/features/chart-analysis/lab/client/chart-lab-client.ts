@@ -6,7 +6,7 @@ import {
   signal,
   type WritableSignal,
 } from '@angular/core';
-import type { Observable, Subscription } from 'rxjs';
+import { map, type Observable, type Subscription } from 'rxjs';
 
 import { ApiService } from '@core/api/api.service';
 import type { PagedData, ResponseData } from '@core/api/api.types';
@@ -19,6 +19,7 @@ import type {
 import type { ResearchDesignSummary } from '@features/research-studio/intelligence/types/ri-design.types';
 import {
   attributionOf,
+  investigationOf,
   investigationSummaryOf,
 } from '@features/research-studio/laboratory/model/lab-wire';
 import type { LabTickle } from '@features/research-studio/laboratory/model/lab.logic';
@@ -33,6 +34,7 @@ import type {
   LabInvestigation,
   LabInvestigationSummary,
   LabInvestigationSummaryWire,
+  LabInvestigationWire,
   LabTrial,
 } from '@features/research-studio/laboratory/types/lab.types';
 
@@ -45,6 +47,16 @@ import {
   type Failure,
   type LabProbe,
 } from './chart-lab-client.logic';
+
+/**
+ * An investigation row / record with U42's `closestPriorState: "Withheld"` kept (the shared mapping knows only
+ * None | Fresh | Duplicate): a withheld prior reads "Withheld (hidden from you)" and is never linked.
+ */
+export type ChartLabInvestigationRow = LabInvestigationSummary & { priorWithheld: boolean };
+export type ChartLabInvestigation = LabInvestigation & { priorWithheld: boolean };
+
+const withheld = (w: { closestPriorState?: string | null }) =>
+  (w.closestPriorState ?? '').toLowerCase() === 'withheld';
 
 /** A read as the tab shows it. `empty` only after a successful empty read; a failed refresh keeps the rows. */
 export interface ReadState<T> {
@@ -87,8 +99,8 @@ export class ChartLabClient {
   readonly designs = signal<ReadState<ResearchDesignSummary[]>>(idle());
   /** Total design records the engine counted for the request (for "Show more"). */
   readonly designsTotal = signal<number | null>(null);
-  readonly investigations = signal<ReadState<LabInvestigationSummary[]>>(idle());
-  readonly investigation = signal<ReadState<LabInvestigation>>(idle());
+  readonly investigations = signal<ReadState<ChartLabInvestigationRow[]>>(idle());
+  readonly investigation = signal<ReadState<ChartLabInvestigation>>(idle());
   readonly trials = signal<ReadState<PagedData<LabTrial>>>(idle());
   readonly freshness = signal<ReadState<FreshnessReport>>(idle());
 
@@ -257,7 +269,8 @@ export class ChartLabClient {
         `${LAB}/investigations${labQuery({ questionId: qid, sortBy: 'createdAtUtc', sortDirection: 'desc', currentPage: 1, itemCountPerPage: 25 })}`,
         SILENT,
       ),
-      (p) => (p.data ?? []).map(investigationSummaryOf),
+      (p) =>
+        (p.data ?? []).map((w) => ({ ...investigationSummaryOf(w), priorWithheld: withheld(w) })),
       'The investigations could not be read.',
       undefined,
       () => this.questionId === qid,
@@ -277,7 +290,7 @@ export class ChartLabClient {
   loadInvestigation(id: number, withTrials: boolean): void {
     this.read(
       this.investigation,
-      this.lab.investigation(id),
+      this.getInvestigation(id),
       (d) => d,
       'The investigation could not be read.',
       () => false,
@@ -295,8 +308,23 @@ export class ChartLabClient {
   }
 
   /** `GET investigations/{id}` once, for the re-read after an attribution of unknown outcome. */
-  readInvestigationOnce(id: number): Observable<ResponseData<LabInvestigation>> {
-    return this.lab.investigation(id);
+  readInvestigationOnce(id: number): Observable<ResponseData<ChartLabInvestigation>> {
+    return this.getInvestigation(id);
+  }
+
+  /** `GET alpha-lab/investigations/{id}` (U42: a sealed question or a private study answers `-14`). */
+  getInvestigation(id: number): Observable<ResponseData<ChartLabInvestigation>> {
+    return this.api
+      .get<ResponseData<LabInvestigationWire>>(`${LAB}/investigations/${id}`, SILENT)
+      .pipe(
+        map((r) => ({
+          ...r,
+          data:
+            r && r.status !== false && r.data
+              ? { ...investigationOf(r.data), priorWithheld: withheld(r.data) }
+              : null,
+        })),
+      );
   }
 
   /**
@@ -309,7 +337,7 @@ export class ChartLabClient {
     subjectId: number;
   }): Observable<ResponseData<PagedData<LabAttributionWire>>> {
     return this.api.get<ResponseData<PagedData<LabAttributionWire>>>(
-      `${LAB}/attributions${labQuery({ investigationId: q.investigationId, subjectKind: q.subjectKind, subjectId: q.subjectId, currentPage: 1, itemCountPerPage: 10 })}`,
+      `${LAB}/attributions${labQuery({ investigationId: q.investigationId, subjectKind: q.subjectKind, subjectId: q.subjectId, currentPage: 1, itemCountPerPage: 20 })}`,
       SILENT,
     );
   }
@@ -364,7 +392,7 @@ export class ChartLabClient {
 
   /** Re-read one investigation and put it in the list (added when it is this question's and not listed yet). */
   private refreshRow(id: number): void {
-    this.lab.investigation(id).subscribe({
+    this.getInvestigation(id).subscribe({
       next: (r) => {
         const row = r?.status !== false ? r?.data : null;
         if (!row) return;
