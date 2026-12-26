@@ -229,6 +229,34 @@ describe('a linked chart asks this one for a time range', () => {
     expect(c.visibleRangeMs()).toEqual({ fromMs: all[305].time, toMs: all[405].time });
   });
 
+  it('keeps the restored live view when older bars requested in replay arrive late', async () => {
+    const all = hourly(900);
+    const { c, chart, set, older, moved } = await host(all.slice(600));
+    chart.timeScale().setVisibleLogicalRange({ from: 150.25, to: 250.75 });
+    await frames();
+    const live = c.viewState()!;
+    const dates = c.visibleRangeMs();
+    expect(dates).toEqual({ fromMs: all[750].time, toMs: all[851].time });
+    moved.mockClear();
+    const requested = new Promise<void>((resolve) => {
+      older.mockImplementationOnce(() => resolve());
+    });
+    c.syncRange(all[500].time, all[650].time);
+    await requested;
+    // Restore during the linked move, before an ordinary range event could clear it.
+    c.holdDisplayRange();
+    expect(c.applyViewState(live)).toBe(true);
+    const reposition = vi.spyOn(c, 'setVisibleRange');
+    c.historyLoaded();
+    set({ bars: all.slice(300) });
+    await frames(6);
+    expect(reposition).not.toHaveBeenCalled();
+    expect(c.visibleRangeMs()).toEqual(dates);
+    expect(c.viewState()?.barSpacing).toBeCloseTo(live.barSpacing, 6);
+    expect(moved).not.toHaveBeenCalled();
+    expect(older).toHaveBeenCalledOnce();
+  });
+
   it('saves the view, also one the operator set just before', async () => {
     const all = hourly(400);
     const { c, chart, saved } = await host(all);

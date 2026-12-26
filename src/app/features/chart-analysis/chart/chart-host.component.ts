@@ -2373,6 +2373,9 @@ export class ChartHostComponent implements OnDestroy {
   /** Re-apply a saved {@link viewState}; panes not created yet keep their default height. */
   applyViewState(v: ChartViewState | null | undefined): boolean {
     if (!this.chart || !v) return false;
+    // Replay exit restores a live view even if the previous linked span is still
+    // paging. Its eventual response can extend history but must not move this view.
+    if (this.linkFeedback()) this.syncedRange = null;
     const scale = this.chart.timeScale();
     if (Number.isFinite(v.barSpacing) && v.barSpacing > 0)
       scale.applyOptions({ barSpacing: v.barSpacing });
