@@ -224,6 +224,52 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.linksPending()).toBe(false);
   });
 
+  it('cannot advance a pending link edit past another device’s save by renaming the layout', async () => {
+    const other = layout(7, 4, { ...linkedLayout, link: 3, dock: { editorText: 'remote' } });
+    const update = vi.fn((_id: number, body: { expectedVersion?: number }) =>
+      body.expectedVersion === 3
+        ? of({ status: false, responseCode: '-409', data: other })
+        : ok({ ...other, version: 5, name: 'London' }),
+    );
+    const { sync, api } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    expect(await sync.rename('London')).toBe(false);
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, { name: 'London', expectedVersion: 3 });
+    expect(sync.active()).toEqual({ id: 7, version: 3, name: 'Unnamed' });
+    expect(sync.conflict()).toMatchObject({
+      mine: linkEdit,
+      theirs: other.state,
+      theirsVersion: 4,
+    });
+    await sync.saveLayoutWithLinks();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    expect(await sync.resolveConflict('theirs')).toBe(true);
+    expect(sync.incoming()?.state).toEqual(other.state);
+    expect(listVersions(7)[0]).toMatchObject({ reason: 'conflict-mine', state: linkEdit });
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the link draft through a successful rename until the explicit save', async () => {
+    const update = vi
+      .fn()
+      .mockReturnValueOnce(ok(layout(7, 4, linkedLayout, 'London')))
+      .mockReturnValueOnce(ok(layout(7, 5, linkEdit, 'London')));
+    const { sync } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    expect(await sync.rename(' London ')).toBe(true);
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, { name: 'London', expectedVersion: 3 });
+    expect(sync.statusText()).toBe('Links unsaved');
+    expect(cached()).toMatchObject({ name: 'London', version: 4, state: linkEdit });
+    await sync.saveLayoutWithLinks();
+    expect(update).toHaveBeenLastCalledWith(7, { expectedVersion: 4, state: linkEdit });
+    expect(sync.statusText()).toBe('Saved');
+  });
+
   it.each(['refresh', 'save'])(
     'preserves the newer schema when keeping local links after a conflict on %s',
     async (source) => {
@@ -665,6 +711,8 @@ describe('ChartWorkspaceSync', () => {
       await sync.load();
       sync.rebase(capture);
       expect(await sync[action]('London')).toBe(true);
+      if (action === 'rename')
+        expect(update).toHaveBeenCalledExactlyOnceWith(7, { name: 'London' });
       expect(cached()).toMatchObject({ layoutId: id, version: 4, state: future });
       sync.markDirty({ ...capture, symbol: 'USDJPY' });
       await sync.flush();
