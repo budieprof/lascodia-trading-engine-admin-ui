@@ -13,6 +13,8 @@ import {
   unknownFailure,
   demoOnlyProblem,
   allowedEditAccounts,
+  allowedRealAccounts,
+  isRealAccount,
   snapToTick,
   staleReason,
   visibleRecords,
@@ -375,5 +377,36 @@ describe('live order editing: unknown EA failures (review 2 H2, verification ite
     expect(unknownFailure('order modify:')).toBe(true);
     expect(unknownFailure('order modify: broker rejected')).toBe(false);
     expect(unknownFailure('Invalid stops')).toBe(false);
+  });
+});
+
+describe('live order editing: real accounts (owner decision 2026-12-26)', () => {
+  it('parses realAccounts as strictly as accounts; missing or malformed means none', () => {
+    expect([
+      ...allowedRealAccounts({ enabled: true, realAccounts: [27, '27', -1, 2.5, null] }),
+    ]).toEqual([27]);
+    expect(allowedRealAccounts({ enabled: true, accounts: [27] }).size).toBe(0);
+    expect(allowedRealAccounts({ enabled: true, realAccounts: '27' }).size).toBe(0);
+    expect(allowedRealAccounts({ enabled: true, realAccounts: { 0: 27 } }).size).toBe(0);
+    expect(allowedRealAccounts([27]).size).toBe(0);
+    expect(allowedRealAccounts(true).size).toBe(0);
+    expect(allowedRealAccounts(null).size).toBe(0);
+  });
+
+  it('admits a real-listed account only when the list says Real; demo-listed only when Demo', () => {
+    const real = new Set([27]);
+    const demo = new Set([17]);
+    const acct = (id: number, type: string | null) => ({ id, name: null, type });
+    expect(demoOnlyProblem(acct(27, 'Real'), demo, real)).toBeNull();
+    expect(demoOnlyProblem(acct(27, 'Demo'), demo, real)).toContain('mismatch');
+    expect(demoOnlyProblem(acct(27, null), demo, real)).toContain('account list');
+    expect(demoOnlyProblem(acct(17, 'Real'), demo, real)).toContain('limited to Demo');
+    expect(demoOnlyProblem(acct(18, 'Real'), demo, real)).toContain('not enabled');
+    expect(demoOnlyProblem(acct(27, 'Real'), demo)).toContain('not enabled');
+    expect(demoOnlyProblem(acct(27, 'Real'), new Set(), new Set())).toContain('lists no accounts');
+    expect(isRealAccount(acct(27, 'Real'))).toBe(true);
+    expect(isRealAccount(acct(27, 'real'))).toBe(true);
+    expect(isRealAccount(acct(17, 'Demo'))).toBe(false);
+    expect(isRealAccount(null)).toBe(false);
   });
 });

@@ -507,24 +507,53 @@ export interface EditAccount {
 export function demoOnlyProblem(
   account: EditAccount | null,
   allowed: ReadonlySet<number> = new Set(),
+  realAllowed: ReadonlySet<number> = new Set(),
 ): string | null {
   if (!account)
     return 'The account of this position or order is not known, so it cannot be changed from the chart.';
-  // Review 2 M2: the switch's own allow-list; empty = no account may be edited.
-  if (!allowed.has(account.id))
-    return allowed.size === 0
+  // Review 2 M2: the switch's own allow-lists; both empty = no account may be edited. Owner decision 2026-12-26:
+  // `realAccounts` admits a listed REAL account (account 27); `accounts` stays Demo-only.
+  const inDemo = allowed.has(account.id);
+  const inReal = realAllowed.has(account.id);
+  if (!inDemo && !inReal)
+    return allowed.size === 0 && realAllowed.size === 0
       ? 'No account is enabled for changes from the chart yet (the switch lists no accounts).'
       : `Account #${account.id} is not enabled for changes from the chart.`;
   if (!account.type)
     return `The type of account #${account.id} is not known from the account list, so it cannot be changed from the chart.`;
-  if (account.type.toLowerCase() !== 'demo')
-    return `Changes from the chart are limited to Demo accounts for now; account #${account.id} is ${account.type}.`;
-  return null;
+  const type = account.type.toLowerCase();
+  if (inDemo && type === 'demo') return null;
+  if (inReal && type === 'real') return null;
+  if (inReal && type === 'demo')
+    return `Account #${account.id} is enabled as a real account, but the account list says Demo: the mismatch means something is wrong, so it cannot be changed from the chart.`;
+  if (inReal)
+    return `Account #${account.id} is enabled as a real account, but the account list says ${account.type}, so it cannot be changed from the chart.`;
+  return `Changes from the chart are limited to Demo accounts for now; account #${account.id} is ${account.type}.`;
+}
+
+/** The account is a broker Real account by the account list (the dialog marks it and words its confirm button). */
+export function isRealAccount(account: EditAccount | null | undefined): boolean {
+  return !!account?.type && account.type.toLowerCase() === 'real';
 }
 
 /** Review 2 M2: the account ids the switch rule lists (`"chart-live-order-editing": { …, "accounts": [27] }`). */
 export function allowedEditAccounts(rule: unknown): Set<number> {
-  const list = rule && typeof rule === 'object' ? (rule as { accounts?: unknown }).accounts : null;
+  return idList(rule, 'accounts');
+}
+
+/**
+ * Owner decision 2026-12-26: the REAL accounts the switch rule lists (`"realAccounts": [27]`), parsed with the same
+ * strictness as `accounts` — a malformed value or a missing key means none.
+ */
+export function allowedRealAccounts(rule: unknown): Set<number> {
+  return idList(rule, 'realAccounts');
+}
+
+function idList(rule: unknown, key: 'accounts' | 'realAccounts'): Set<number> {
+  const list =
+    rule && typeof rule === 'object' && !Array.isArray(rule)
+      ? (rule as Record<string, unknown>)[key]
+      : null;
   return new Set(
     Array.isArray(list) ? list.filter((x): x is number => Number.isSafeInteger(x) && x > 0) : [],
   );

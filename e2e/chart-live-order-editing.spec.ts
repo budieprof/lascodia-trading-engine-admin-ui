@@ -3,6 +3,7 @@ import { observeChartLabels } from '../tools/visual-review/chart-dense-measure';
 import { paintedLabels, type PaintedLabel } from './support/chart-readability';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import {
+  DENSE_EXTERNAL,
   DENSE_NOW,
   DENSE_POSITION,
   DENSE_SYMBOL,
@@ -29,7 +30,12 @@ const MOCKED_WRITES = new Set([
  */
 const READ_POSTS = /^POST ((position|order|strategy|trading-account)\/list|scripting\/run)$/;
 
-async function openTradingChart(page: Page, baseURL: string, liveEditing: boolean) {
+async function openTradingChart(
+  page: Page,
+  baseURL: string,
+  liveEditing: boolean,
+  real = false,
+) {
   const mock = await chartDenseEngine(page, baseURL, { enabled: true });
   const nonGets: string[] = [];
   const writes: { key: string; body: unknown }[] = [];
@@ -44,7 +50,9 @@ async function openTradingChart(page: Page, baseURL: string, liveEditing: boolea
         featureFlags: {
           bffAuth: true,
           'chart-readability': { enabled: true },
-          'chart-live-order-editing': { enabled: liveEditing, accounts: [71] },
+          'chart-live-order-editing': real
+            ? { enabled: liveEditing, accounts: [], realAccounts: [71] }
+            : { enabled: liveEditing, accounts: [71] },
         },
       },
     }),
@@ -54,6 +62,31 @@ async function openTradingChart(page: Page, baseURL: string, liveEditing: boolea
     const path = new URL(req.url()).pathname.replace(/^\/api\/v1\/lascodia-trading-engine\//, '');
     const key = req.method() + ' ' + path;
     const ok = (data: unknown) => route.fulfill({ json: { status: true, responseCode: '00', data } });
+    // A mocked REAL account (owner decision 2026-12-26): the account list says Real for the fixture account 71.
+    if (real && key === 'POST trading-account/list')
+      return ok({
+        data: [
+          {
+            id: 71,
+            accountName: 'Fixture account',
+            accountId: '71',
+            currency: 'USD',
+            accountType: 'Real',
+            brokerServer: 'Mock',
+            balance: 10000,
+            equity: 10003.3,
+            isActive: true,
+            isPaper: false,
+            lastSyncedAt: new Date(DENSE_NOW).toISOString(),
+            externalExposure: DENSE_EXTERNAL,
+          },
+        ],
+        pager: { totalItemCount: 1, itemCountPerPage: 500, currentPage: 1 },
+        totalRecords: 1,
+        currentPage: 1,
+        totalPages: 1,
+        itemCountPerPage: 500,
+      });
     if (key === 'POST currency-pair/list')
       return ok({
         data: [
@@ -82,7 +115,7 @@ async function openTradingChart(page: Page, baseURL: string, liveEditing: boolea
           tradingAccountId: 71,
           accountId: '71',
           accountName: 'Fixture account',
-          accountType: 'Demo',
+          accountType: real ? 'Real' : 'Demo',
           currency: 'USD',
           symbol: DENSE_SYMBOL,
           isLong: true,
@@ -249,6 +282,31 @@ test.describe('readability live order editing', () => {
     await expect(page.getByTestId('trade-action-apply')).toBeDisabled();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     expect(writes).toHaveLength(2);
+    await assertNoOtherWrites();
+    expect(mock.errors).toEqual([]);
+  });
+
+  test('switch on, listed REAL account: the dialog marks it and the button reads Apply to real account', async ({
+    page,
+    baseURL,
+  }) => {
+    const { writes, mock, assertNoOtherWrites } = await openTradingChart(page, baseURL!, true, true);
+    await dragStop(page, 12);
+    const dialog = page.getByTestId('trade-action-dialog');
+    await expect(dialog).toHaveAttribute('open', '');
+    await expect(page.getByTestId('live-edit-account')).toContainText('Real');
+    await expect(page.getByTestId('real-account-marker')).toHaveText('REAL ACCOUNT');
+    await expect(page.getByTestId('live-edit-checked')).toBeVisible();
+    const apply = page.getByTestId('trade-action-apply');
+    await expect(apply).toHaveText('Apply to real account');
+    await apply.click();
+    // The mocked broker refuses: shown, nothing optimistic kept.
+    await expect(page.getByTestId('trade-action-error')).toContainText('Mock refusal: no EA');
+    expect(writes.map((w) => w.key)).toEqual([
+      `POST position/${DENSE_POSITION.id}/change-preview`,
+      `POST position/${DENSE_POSITION.id}/modify-sl-tp`,
+    ]);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
     await assertNoOtherWrites();
     expect(mock.errors).toEqual([]);
   });

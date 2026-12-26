@@ -1145,6 +1145,82 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.http.expectNone(`${BASE}/position/501/close`);
     });
 
+    const realAccount17 = () => {
+      TestBed.inject(FeatureFlagsService).set(LIVE_ORDER_EDITING_FLAG, {
+        enabled: true,
+        accounts: [],
+        realAccounts: [17],
+      } as never);
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Real 17', accountType: 'Real' },
+      ]);
+      t.fixture.detectChanges();
+    };
+
+    it('owner 2026-12-26: a stop move on a listed REAL account shows the marker and "Apply to real account"', () => {
+      realAccount17();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Real' })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-account')!.textContent).toContain('Real 17 (#17) · Real');
+      expect(t.byId('real-account-marker')!.textContent).toContain('REAL ACCOUNT');
+      expect(t.byId('live-edit-account-problem')).toBeNull();
+      expect(t.applyButton().textContent).toContain('Apply to real account');
+      expect(t.applyButton().disabled).toBe(false);
+      t.applyButton().click();
+      const mod = t.http.expectOne(`${BASE}/position/501/modify-sl-tp`);
+      expect(mod.request.body).toMatchObject({ stopLoss: 1.0975, brokerRouteOnly: true });
+      mod.flush(ok('Queued'));
+    });
+
+    it('owner 2026-12-26: close and cancel dialogs on a REAL account carry the marker and the real-account label', () => {
+      realAccount17();
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Real', newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('real-account-marker')).not.toBeNull();
+      expect(t.applyButton().textContent).toContain('Apply to real account');
+      t.fixture.componentInstance.closeAction();
+      t.click({ kind: 'orderPrice', refId: 601, price: 1.095 });
+      t.fixture.detectChanges();
+      expect(t.byId('live-cancel-account')!.textContent).toContain('Real 17');
+      expect(t.byId('real-account-marker')).not.toBeNull();
+      expect(t.applyButton().textContent).toContain('Apply to real account');
+    });
+
+    it('owner 2026-12-26: a real-listed account whose list type reads Demo is refused; a Demo dialog has no marker', () => {
+      TestBed.inject(FeatureFlagsService).set(LIVE_ORDER_EDITING_FLAG, {
+        enabled: true,
+        accounts: [],
+        realAccounts: [17],
+      } as never);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain(
+        'mismatch means something is wrong',
+      );
+      expect(t.byId('real-account-marker')).toBeNull();
+      expect(t.applyButton().disabled).toBe(true);
+      expect(t.applyButton().textContent).not.toContain('real account');
+    });
+
+    it('owner 2026-12-26: an unlisted REAL account is refused but still marked', () => {
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Real 17', accountType: 'Real' },
+      ]);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('real-account-marker')).not.toBeNull();
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain('limited to Demo');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.apply();
+      t.http.expectNone(`${BASE}/order/601/modify`);
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');

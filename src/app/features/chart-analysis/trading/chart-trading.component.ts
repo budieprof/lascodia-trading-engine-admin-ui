@@ -79,6 +79,8 @@ import {
   unknownFailure,
   demoOnlyProblem,
   allowedEditAccounts,
+  allowedRealAccounts,
+  isRealAccount,
   accountText,
   type EditAccount,
   MULTIPLE_TARGETS_UNAVAILABLE,
@@ -342,6 +344,9 @@ type ChartAction =
               @if (liveClose(); as lc) {
                 <p class="le-account" data-testid="live-close-account">
                   Account: {{ accountText(lc.account) }}
+                  @if (isRealAccount(lc.account)) {
+                    <strong class="le-real" data-testid="real-account-marker">REAL ACCOUNT</strong>
+                  }
                 </p>
                 @if (lc.accountProblem; as ap) {
                   <p class="le-problems" role="alert" data-testid="live-close-account-problem">
@@ -457,6 +462,9 @@ type ChartAction =
           @if (cancelGate(); as cg) {
             <p class="le-account" data-testid="live-cancel-account">
               Account: {{ accountText(cg.account) }}
+              @if (isRealAccount(cg.account)) {
+                <strong class="le-real" data-testid="real-account-marker">REAL ACCOUNT</strong>
+              }
             </p>
             @if (cg.problem; as cp) {
               <p class="le-problems" role="alert" data-testid="live-cancel-account-problem">
@@ -471,6 +479,9 @@ type ChartAction =
             <section class="le" data-testid="live-edit" aria-label="Change to confirm">
               <p class="le-account" data-testid="live-edit-account">
                 Account: {{ accountText(le.account) }}
+                @if (isRealAccount(le.account)) {
+                  <strong class="le-real" data-testid="real-account-marker">REAL ACCOUNT</strong>
+                }
               </p>
               @if (le.accountProblem; as ap) {
                 <p class="le-problems" role="alert" data-testid="live-edit-account-problem">
@@ -1243,6 +1254,15 @@ type ChartAction =
         margin: 0;
         font-weight: 600;
       }
+      .le-real {
+        margin-left: 6px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--tone-red, #ef5350);
+        color: #fff;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+      }
       .le-ok {
         margin: 0;
         color: var(--text-secondary);
@@ -1393,6 +1413,10 @@ export class ChartTradingComponent {
   private readonly flags = inject(FeatureFlagsService);
   readonly liveEditing = this.flags.watch(LIVE_ORDER_EDITING_FLAG);
   /** Review 2 M2: the accounts the switch allows (its `accounts` list); empty = none. */
+  /** Owner decision 2026-12-26: the REAL accounts the switch allows (`realAccounts`); empty = none. */
+  readonly liveEditRealAccounts = computed(() =>
+    allowedRealAccounts(this.flags.all()[LIVE_ORDER_EDITING_FLAG]),
+  );
   readonly liveEditAccounts = computed(() =>
     allowedEditAccounts(this.flags.all()[LIVE_ORDER_EDITING_FLAG]),
   );
@@ -1455,7 +1479,11 @@ export class ChartTradingComponent {
     const account = this.editAccount(p.tradingAccountId, this.changePreview()?.accountType ?? null);
     return {
       account,
-      accountProblem: demoOnlyProblem(account, this.liveEditAccounts()),
+      accountProblem: demoOnlyProblem(
+        account,
+        this.liveEditAccounts(),
+        this.liveEditRealAccounts(),
+      ),
       positionId: p.id,
       open: p.openLots,
       lots: a.lots,
@@ -1584,7 +1612,11 @@ export class ChartTradingComponent {
           ? (this.entryPreview()?.accountType ?? null)
           : null;
     const account = this.editAccount(accountId, previewType);
-    const accountProblem = demoOnlyProblem(account, this.liveEditAccounts());
+    const accountProblem = demoOnlyProblem(
+      account,
+      this.liveEditAccounts(),
+      this.liveEditRealAccounts(),
+    );
     const basis = this.editBasis();
     const current: EditBasis = {
       target,
@@ -1627,6 +1659,12 @@ export class ChartTradingComponent {
   }
 
   readonly accountText = accountText;
+  readonly isRealAccount = isRealAccount;
+  /** The account the open dialog acts on (switch on): a live edit, a close or a cancel. */
+  readonly dialogAccount = computed(
+    () =>
+      this.liveEdit()?.account ?? this.liveClose()?.account ?? this.cancelGate()?.account ?? null,
+  );
   readonly noClosePriceText = NO_CLOSE_PRICE_TEXT;
 
   /** Review 2 M3 (switch on): a cancel or an OCO cancel names its account and passes the same Demo + allow-list gate. */
@@ -1636,7 +1674,10 @@ export class ChartTradingComponent {
     if (a?.type !== 'cancel' && a?.type !== 'ocoCancel') return null;
     const id = a.type === 'cancel' ? a.order.tradingAccountId : a.group.tradingAccountId;
     const account = this.editAccount(id ?? null, null);
-    return { account, problem: demoOnlyProblem(account, this.liveEditAccounts()) };
+    return {
+      account,
+      problem: demoOnlyProblem(account, this.liveEditAccounts(), this.liveEditRealAccounts()),
+    };
   });
 
   private readonly lines = new TradeLinesPrimitive(
@@ -1789,6 +1830,8 @@ export class ChartTradingComponent {
   readonly applyLabel = computed(() => {
     const a = this.action();
     if (!a) return '';
+    // Owner decision 2026-12-26 (switch on): every change to a Real account says so on its confirm button.
+    if (this.liveEditing() && isRealAccount(this.dialogAccount())) return 'Apply to real account';
     switch (a.type) {
       case 'move':
       case 'orderMove':
