@@ -167,7 +167,7 @@ describe('a linked chart asks this one for a time range', () => {
     };
     const before = chart.timeScale().getVisibleLogicalRange();
     Object.defineProperty(target, 'clientWidth', { configurable: true, value: 510 });
-    resizeObserver.callback([{ target } as ResizeObserverEntry], resizeObserver);
+    resizeObserver.callback([{ target } as unknown as ResizeObserverEntry], resizeObserver);
     await frames(6);
     expect(chart.timeScale().getVisibleLogicalRange()).not.toEqual(before);
     expect(older).toHaveBeenCalledTimes(3);
