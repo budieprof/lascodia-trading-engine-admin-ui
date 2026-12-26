@@ -1245,7 +1245,8 @@ $strip-width: 46px;
   --tv-muted: color-mix(in srgb, var(--tv-ink) 75%, var(--tv-bg));
   --text-muted: var(--tv-muted);
   --accent: color-mix(in srgb, var(--tv-blue) 50%, var(--tv-ink));
-  --chart-legend-reserve: min(38%, 320px);
+  // Price-tag label column at the axis edge (plan §3.3); the legend rows truncate rather than wrap.
+  --chart-legend-reserve: clamp(120px, 20%, 200px);
 
   .sync-warn,
   .layout-status--warn {
