@@ -590,7 +590,7 @@ export { normaliseView };
     },
   ],
   templateUrl: './chart-analysis-page.component.html',
-  styleUrl: './chart-analysis-page.component.scss',
+  styleUrls: ['./chart-analysis-page.component.scss', './chart-layout-menu.scss'],
   host: {
     '(keydown)': 'keyboard.onKeydown($event)',
     '(document:click)': 'closeRailFlyout()',
