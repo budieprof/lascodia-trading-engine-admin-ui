@@ -92,6 +92,8 @@ export interface EditCheck {
 
 /** M1: a quote older than this cannot decide the side of the market. */
 export const QUOTE_MAX_AGE_MS = 5_000;
+/** A quote time further ahead of now than this counts as no time. */
+export const QUOTE_FUTURE_MS = 2_000;
 
 /**
  * Every reason the edit cannot be offered, in the operator's words; empty when it passes. The engine checks again
@@ -115,11 +117,15 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
   const quoteStale =
     !!raw &&
     check.now !== undefined &&
-    (raw.at == null || !Number.isFinite(raw.at) || check.now - raw.at > QUOTE_MAX_AGE_MS);
+    (raw.at == null ||
+      !Number.isFinite(raw.at) ||
+      check.now - raw.at > QUOTE_MAX_AGE_MS ||
+      // A time more than 2 s ahead counts as no time: it would never go stale.
+      raw.at - check.now > QUOTE_FUTURE_MS);
   const q = quoteStale ? null : raw;
   const noQuote = quoteStale
-    ? raw!.at == null
-      ? 'The live quote carries no time, so the side of the market cannot be checked.'
+    ? raw!.at == null || raw!.at - check.now! > QUOTE_FUTURE_MS
+      ? 'The live quote carries no usable time, so the side of the market cannot be checked.'
       : `The live quote is ${Math.round((check.now! - raw!.at) / 1000)} s old (over ${QUOTE_MAX_AGE_MS / 1000} s), so the side of the market cannot be checked.`
     : 'There is no live quote, so the side of the market cannot be checked.';
   const bid = q && Number.isFinite(q.bid) && q.bid > 0 ? q.bid : null;

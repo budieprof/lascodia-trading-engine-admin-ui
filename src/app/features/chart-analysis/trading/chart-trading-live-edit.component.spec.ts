@@ -723,7 +723,7 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001 });
       t.fixture.detectChanges();
       t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
-      expect(t.byId('live-edit-problems')!.textContent).toContain('carries no time');
+      expect(t.byId('live-edit-problems')!.textContent).toContain('carries no usable time');
       t.http.expectNone(`${BASE}/position/501/change-preview`);
     });
 

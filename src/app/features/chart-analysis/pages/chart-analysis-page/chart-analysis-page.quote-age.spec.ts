@@ -48,4 +48,15 @@ describe('live quote age (P1-E review 2 M5)', () => {
     ).toBe(Date.parse('2026-12-25T00:00:00Z'));
     expect(quoteClientMs({ symbol: 'X', bid: 1 } as never, 0)).toBeUndefined();
   });
+
+  it('reads a zoneless time as UTC and refuses a time more than 2 s ahead', () => {
+    const now = Date.parse('2026-12-25T10:00:10Z');
+    expect(quoteClientMs({ timeUtc: '2026-12-25T10:00:00' } as never, 0, now)).toBe(
+      Date.parse('2026-12-25T10:00:00Z'),
+    );
+    expect(quoteClientMs({ timeUtc: now + 1_500 } as never, 0, now)).toBe(now + 1_500);
+    expect(quoteClientMs({ timeUtc: now + 2_500 } as never, 0, now)).toBeUndefined();
+    // The skew is applied before the check: the server is 5 s ahead, so its "now + 4 s" is 1 s behind us.
+    expect(quoteClientMs({ timeUtc: now + 4_000 } as never, 5_000, now)).toBe(now - 1_000);
+  });
 });

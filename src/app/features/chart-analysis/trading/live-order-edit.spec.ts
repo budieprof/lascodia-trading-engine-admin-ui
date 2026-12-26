@@ -176,7 +176,12 @@ describe('live order editing: checks (P1-E)', () => {
       expect.stringContaining('6 s old'),
     ]);
     expect(stop(1.0975, { quote: QUOTE, now })).toEqual([
-      expect.stringContaining('carries no time'),
+      expect.stringContaining('carries no usable time'),
+    ]);
+    // A future-dated quote never ages: more than 2 s ahead it counts as having no time.
+    expect(stop(1.0975, { quote: { ...QUOTE, at: now + 1_500 }, now })).toEqual([]);
+    expect(stop(1.0975, { quote: { ...QUOTE, at: now + 2_500 }, now })).toEqual([
+      expect.stringContaining('carries no usable time'),
     ]);
   });
 
