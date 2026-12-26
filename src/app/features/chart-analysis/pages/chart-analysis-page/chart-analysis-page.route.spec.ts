@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { convertToParamMap } from '@angular/router';
 
+import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
+import { ScriptingApiError } from '@core/services/scripting.service';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 
@@ -213,5 +215,94 @@ describe('chart page — one load per symbol switch', () => {
     follow({ symbol: 'USDJPY' });
     expect(p.resolution()).toBe('7');
     expect(feed.getBars).toHaveBeenLastCalledWith('USDJPY', '7', 0, expect.any(Number), 1500);
+  });
+});
+
+describe('C26 main candle selection', () => {
+  function controlled() {
+    const { p, feed } = setup();
+    const account = signal('7');
+    const identity = signal('org1');
+    const requests = new RequestSequencer();
+    const refusal = signal<string | null>(null);
+    const historyLoaded = vi.fn();
+    const pending: { resolve: (bars: unknown) => void; reject: (reason: unknown) => void }[] = [];
+    // Simulate a transport that resolves even after cancellation.
+    feed.getBars.mockImplementation(
+      () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    );
+    p.resolution.set('240');
+    Object.assign(p, {
+      readability: true,
+      candleRequests: requests,
+      candleScope: () => JSON.stringify([identity(), account(), p.symbol(), p.resolution()]),
+      candleRefusal: refusal,
+      host: () => ({ historyLoaded }),
+      syntheticTicks: { reset: vi.fn() },
+      syntheticNote: signal(null),
+      loadEvents: vi.fn(),
+    });
+    return { p, feed, pending, account, identity, refusal, historyLoaded, requests };
+  }
+  const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
+
+  it('rejects a late A success and B error after switching A → B → A, including loading cleanup', async () => {
+    const { p, pending, historyLoaded, feed } = controlled();
+    const a = p.reload();
+    p.symbol.set('GBPUSD');
+    const b = p.reload();
+    p.symbol.set('EURUSD');
+    const latest = p.reload();
+    expect(
+      feed.getBars.mock.calls.map((args: unknown[]) => (args[5] as AbortSignal).aborted),
+    ).toEqual([true, true, false]);
+    pending[0].resolve({ bars });
+    pending[1].reject(new Error('old selection'));
+    await Promise.all([a, b]);
+    expect(p['session'].bars()).toEqual([]);
+    expect(p.error()).toBeNull();
+    expect(p.loading()).toBe(true);
+    expect(historyLoaded).not.toHaveBeenCalled();
+    pending[2].resolve({ bars });
+    await latest;
+    expect(p['session'].bars()).toEqual(bars);
+    expect(p.loading()).toBe(false);
+    expect(historyLoaded).toHaveBeenCalledOnce();
+    expect(p['loadEvents']).toHaveBeenCalledOnce();
+  });
+
+  it('only reports an entitlement refusal for the newest refresh, and clears it on retry', async () => {
+    const { p, pending, refusal, historyLoaded } = controlled();
+    const first = p.reload();
+    const latest = p.reload();
+    pending[1].reject(new ScriptingApiError('No venue licence', '-403-entitlement'));
+    await latest;
+    pending[0].resolve({ bars });
+    await first;
+    expect(refusal()).toBe('No venue licence');
+    expect(p.error()).toBe('No venue licence');
+    expect(historyLoaded).toHaveBeenCalledOnce();
+    const retry = p.reload();
+    expect(refusal()).toBeNull();
+    pending[2].reject(new Error('network'));
+    await retry;
+    expect(p.error()).toContain('network');
+    expect(refusal()).toBeNull();
+  });
+
+  it('drops answers between scope mutation and the next effect and after teardown', async () => {
+    const { p, pending, account, identity, requests, historyLoaded } = controlled();
+    for (const change of [
+      () => account.set('8'),
+      () => identity.set('org2'),
+      () => requests.dispose(),
+    ]) {
+      const read = p.reload();
+      change();
+      pending.at(-1)!.resolve({ bars });
+      await read;
+      expect(p['session'].bars()).toEqual([]);
+      expect(historyLoaded).not.toHaveBeenCalled();
+    }
   });
 });

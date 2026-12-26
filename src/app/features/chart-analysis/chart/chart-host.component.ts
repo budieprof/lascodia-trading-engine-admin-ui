@@ -32,6 +32,7 @@ import {
 import { appearanceKey, applyAppearance, gridVisibility, type ChartAppearance } from './appearance';
 import { ServerClock } from '@core/time/server-clock';
 import { BarCountdownPrimitive, axisLabelHeight } from './bar-countdown-primitive';
+import { qualityAgeLabel, type QuoteState } from '../datafeed/quality/data-quality';
 import { FeedAgePrimitive } from './feed-age-primitive';
 import {
   FEED_AGE_REFRESH_MS,
@@ -940,6 +941,7 @@ export class ChartHostComponent implements OnDestroy {
   readonly feedAge = input<FeedAgeClock | null>(null);
   /** The market of the chart's symbol is closed: the feed-age label says so instead of turning red. */
   readonly marketClosed = input<boolean>(false);
+  readonly quoteState = input<QuoteState | null>(null);
 
   /** Raised when the visible range reaches the oldest bar we hold. */
   /** Arrow-key nudge of the selected drawing (bars sideways, pixels vertically). */
@@ -1285,9 +1287,13 @@ export class ChartHostComponent implements OnDestroy {
     if (typeof document !== 'undefined' && document.hidden) return;
     const clock = this.feedAge();
     const shown = this.plotted[this.plotted.length - 1];
+    const state = this.quoteState();
+    const age = clock && shown ? clock.ageMs(Date.now(), this.serverClock.skewMs()) : null;
     const label =
       clock && shown
-        ? feedAgeLabel(clock.ageMs(Date.now(), this.serverClock.skewMs()), this.marketClosed())
+        ? state
+          ? qualityAgeLabel(age, state)
+          : feedAgeLabel(age, this.marketClosed())
         : null;
     const colors = feedAgeColors(label?.tone ?? 'fresh', this.theme.theme() === 'dark');
     const height = axisLabelHeight(12);

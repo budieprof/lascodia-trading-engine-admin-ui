@@ -1,5 +1,6 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
+import { isEntitlementRefusal } from '@core/market-data/entitlement-refusal';
 import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingService } from '@core/services/scripting.service';
 import type { CandleDto } from '@core/api/api.types';
@@ -177,7 +178,10 @@ export class CandleFeedService {
   private readonly firstBars = signal<ReadonlyMap<string, number | null>>(new Map());
 
   /** {@link learnSession} requests in flight, by symbol. */
-  private readonly learning = new Map<string, Promise<SessionSpec | null>>();
+  private readonly learning = new Map<
+    string,
+    { result: Promise<SessionSpec | null>; signal?: AbortSignal }
+  >();
 
   /** `symbol`'s session, once the engine has reported it; null until then (or if it has none). */
   sessionOf(symbol: string): SessionSpec | null {
@@ -230,21 +234,23 @@ export class CandleFeedService {
    * request, one daily bar, nothing forming — and remembers the answer for the page's life. A failure
    * is not remembered: the next switch to the symbol asks again.
    */
-  learnSession(symbol: string): Promise<SessionSpec | null> {
+  learnSession(symbol: string, signal?: AbortSignal): Promise<SessionSpec | null> {
     const key = symbol.toUpperCase();
     const known = this.sessionOf(key);
     if (known) return Promise.resolve(known);
-    let pending = this.learning.get(key);
-    if (!pending) {
-      pending = firstValueFrom(
-        this.scripting.chartBars({ symbol: key, timeframe: '1D', count: 1, includeForming: false }),
-      )
-        .then((res) => this.recordSession(key, res, '1D'))
-        .catch(() => null)
-        .finally(() => this.learning.delete(key));
-      this.learning.set(key, pending);
-    }
-    return pending;
+    const pending = this.learning.get(key);
+    if (pending && !pending.signal?.aborted) return pending.result;
+    const result = firstCandleAnswer(
+      this.scripting.chartBars({ symbol: key, timeframe: '1D', count: 1, includeForming: false }),
+      signal,
+    )
+      .then((res) => (signal?.aborted ? null : this.recordSession(key, res, '1D')))
+      .catch(() => null)
+      .finally(() => {
+        if (this.learning.get(key)?.result === result) this.learning.delete(key);
+      });
+    this.learning.set(key, { result, signal });
+    return result;
   }
 
   /** Keep what a `scripting/chart-bars` answer reports for `symbol`: its session + closures, and its C1 facts. */
@@ -352,11 +358,13 @@ export class CandleFeedService {
     fromMs: number,
     toMs: number,
     countBack: number,
+    signal?: AbortSignal,
   ): Promise<BarsResult> {
     const [a, b] = await Promise.all([
-      this.getBars(spec.a, resolution, fromMs, toMs, countBack),
-      this.getBars(spec.b, resolution, fromMs, toMs, countBack),
+      this.getBars(spec.a, resolution, fromMs, toMs, countBack, signal),
+      this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal),
     ]);
+    signal?.throwIfAborted();
     const build = syntheticBars(spec, a.bars, b.bars);
     this.syntheticBuilds.set(`${symbol.toUpperCase()}|${resolution}`, build);
     return { bars: build.bars, noData: a.noData || b.noData };
@@ -378,13 +386,15 @@ export class CandleFeedService {
     fromMs: number,
     toMs: number,
     countBack: number,
+    signal?: AbortSignal,
   ): Promise<BarsResult> {
+    signal?.throwIfAborted();
     // US04: a spread / ratio symbol is built from its legs' bars (compare/synthetic.ts).
     const synthetic = parseSynthetic(symbol);
     if (synthetic)
-      return this.getSyntheticBars(symbol, synthetic, resolution, fromMs, toMs, countBack);
+      return this.getSyntheticBars(symbol, synthetic, resolution, fromMs, toMs, countBack, signal);
     if (isSessionResolution(resolution)) {
-      return this.getSessionBars(symbol, resolution, fromMs, toMs, countBack);
+      return this.getSessionBars(symbol, resolution, fromMs, toMs, countBack, signal);
     }
     const src = resolutionSource(resolution);
     if (!src || src.kind !== 'stored') return { bars: [], noData: true };
@@ -399,7 +409,7 @@ export class CandleFeedService {
 
     // A refusal or an unreachable engine REJECTS, as the session grid does (CC-14): read as "no
     // data", a network failure on 1m … 1h told the operator "No 1h candles stored for EURUSD".
-    const res = await firstValueFrom(
+    const res = await firstCandleAnswer(
       this.marketData.listCandles({
         currentPage: 1,
         itemCountPerPage: rows,
@@ -409,10 +419,13 @@ export class CandleFeedService {
           to: new Date(toMs).toISOString(),
         },
       }),
+      signal,
     ).catch((e: unknown) => {
+      if (signal && isEntitlementRefusal(e)) throw e;
       throw e instanceof Error && e.message ? e : new Error('the engine could not be reached');
     });
-
+    signal?.throwIfAborted();
+    if (signal && isEntitlementRefusal(res)) throw res;
     if (!res?.status || !res.data)
       throw new Error(res?.message || 'the engine refused the candle request');
 
@@ -451,6 +464,7 @@ export class CandleFeedService {
     fromMs: number,
     toMs: number,
     countBack: number,
+    signal?: AbortSignal,
   ): Promise<BarsResult> {
     const live = toMs >= Date.now() - LIVE_EDGE_MS;
     if (!live) {
@@ -459,7 +473,14 @@ export class CandleFeedService {
     }
 
     const count = Math.min(MAX_CHART_BARS, Math.max(1, Math.round(countBack)));
-    const fetched = await this.fetchSession(symbol, resolution, live ? null : toMs + 1, count);
+    const fetched = await this.fetchSession(
+      symbol,
+      resolution,
+      live ? null : toMs + 1,
+      count,
+      signal,
+    );
+    signal?.throwIfAborted();
     const bars = fetched.map(asBar);
     if (bars.length === 0) return { bars: [], noData: true };
 
@@ -509,8 +530,9 @@ export class CandleFeedService {
     resolution: TvResolution,
     to: number | null,
     count: number,
+    signal?: AbortSignal,
   ): Promise<SessionBar[]> {
-    const res = await firstValueFrom(
+    const res = await firstCandleAnswer(
       this.scripting.chartBars({
         symbol,
         timeframe: resolution,
@@ -519,7 +541,9 @@ export class CandleFeedService {
         includeForming: to === null,
         ...(this.adjustmentOf(symbol) ? { adjustment: this.adjustmentOf(symbol) } : {}),
       }),
+      signal,
     );
+    signal?.throwIfAborted();
     this.recordSession(symbol, res, resolution);
     return res.bars.map(toSessionBar);
   }
@@ -635,4 +659,11 @@ export function toSessionBar(b: ChartBarDto): SessionBar {
   };
   if (Number.isFinite(b.tc) && b.tc > b.t) bar.closeTime = b.tc;
   return bar;
+}
+
+/** A switched-away main chart releases its HTTP read. Check again before
+ * merging a resolved response into the shared cache (a microtask later). */
+function firstCandleAnswer<T>(read: Observable<T>, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
+  return firstValueFrom(signal ? read.pipe(takeUntil(fromEvent(signal, 'abort'))) : read);
 }

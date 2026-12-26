@@ -51,6 +51,8 @@ export interface PriceTick {
   last?: number | null;
   price?: number | null;
   sourceId?: string | null;
+  /** Only when the publisher explicitly reports a licence delay. */
+  delayedMinutes?: number | null;
   timeUtc?: string | number | null;
   high?: number | null;
   low?: number | null;

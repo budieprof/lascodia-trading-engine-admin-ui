@@ -96,6 +96,7 @@ describe('readability data independent of chart visibility', () => {
     const { deps, symbol } = setup();
     const account = signal(7);
     const identity = signal('u1');
+    const resolution = signal('60');
     const allowed = signal(true);
     const orderRequests: Subject<unknown>[] = [],
       open: Subject<unknown>[] = [],
@@ -132,7 +133,7 @@ describe('readability data independent of chart visibility', () => {
       accountScope: { accountIdsKey: () => String(account()), accountIds: () => [account()] },
       showPositions: () => false,
       showOrders: () => false,
-      readability: { identity, orders: allowed, paper: allowed },
+      readability: { identity, resolution, orders: allowed, paper: allowed },
       positions: { list: positions },
       orders: { list: orders },
       paper: { getChartTrades },
@@ -141,6 +142,7 @@ describe('readability data independent of chart visibility', () => {
     return {
       loader,
       account,
+      resolution,
       symbol,
       identity,
       open,
@@ -238,6 +240,62 @@ describe('readability data independent of chart visibility', () => {
     expect(loader.positionFeed().kind).toBe('hidden');
     expect(loader.openPositions()).toEqual([]);
     expect(loader.paperNotice()).toContain('strategies.read');
+  });
+
+  it('retires pending interval reads without dropping the last confirmed exposure', () => {
+    const { loader, open, paper, resolution, orderRequests } = readable(true);
+    loader.load();
+    open[0].next(response);
+    resolution.set('15');
+    open[0].error({ status: 403 });
+    expect(loader.positionFeed().kind).toBe('ready');
+    loader.load();
+    expect(paper[0].observed).toBe(false);
+    expect(orderRequests.slice(0, 3).every((r) => !r.observed)).toBe(true);
+    expect(loader.openPositions().map((row) => row.id)).toEqual([1]);
+    resolution.set('60');
+    loader.load();
+    expect(open[1].observed).toBe(false);
+    expect(paper[1].observed).toBe(false);
+    open[2].next({ ...response, data: { ...response.data, data: [] } });
+    expect(loader.openPositions()).toEqual([]);
+  });
+
+  it('aborts rung and signal channels on scope changes and releases them on destroy', () => {
+    const { deps, symbol } = setup();
+    const signals: Subject<unknown>[] = [];
+    const rungs: Subject<unknown>[] = [];
+    let destroy!: () => void;
+    const next = (list: Subject<unknown>[]) => {
+      const s = new Subject<unknown>();
+      list.push(s);
+      return s;
+    };
+    const loader = new TradeLayersLoader({
+      ...deps,
+      readability: { identity: () => 'user', orders: () => false, paper: () => false },
+      showOverlays: () => true,
+      signals: { list: () => next(signals) },
+      martingale: { getOverview: () => next(rungs) },
+      destroyRef: { onDestroy: (fn: () => void) => (destroy = fn) },
+    } as unknown as TradeLayersDeps);
+    loader.load();
+    expect(signals[0].observed && rungs[0].observed).toBe(true);
+    symbol.set('GBPUSD');
+    loader.load();
+    expect(signals[0].observed || rungs[0].observed).toBe(false);
+    symbol.set('EURUSD');
+    loader.load();
+    loader.loadSignals();
+    const reply = (id: number) => ({
+      status: true,
+      data: { data: [{ id, symbol: 'EURUSD', generatedAt: '2026-10-02T12:00:00Z' }] },
+    });
+    signals[3].next(reply(42));
+    signals[2].next(reply(11));
+    expect(loader.signalMarkers().map((m) => m.recordId)).toEqual([42]);
+    destroy();
+    expect([...signals, ...rungs].every((s) => !s.observed)).toBe(true);
   });
 
   it('coalesces book events while a read is pending and drops the queue on a scope switch', () => {

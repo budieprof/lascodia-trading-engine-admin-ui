@@ -1017,3 +1017,165 @@ test('readability INSP flag off keeps the original plot, shortcut handling and r
   expect(mock.errors).toEqual([]);
   await probe.dispose();
 });
+
+for (const enabled of [true, false]) {
+  test(`readability DATA quote status, live source and replay isolation, flag ${enabled ? 'on' : 'off'}`, async ({
+    page, baseURL,
+  }, info) => {
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled, syntheticFeed: true, acknowledgeLayout: true, state: { ...DENSE_LAYOUT, scripts: [] },
+    });
+    await page.goto('/chart-analysis');
+    await expect(page.locator('app-chart-host')).toHaveCount(1, { timeout: 20000 });
+    const probe = await instrumentChart(page);
+    await expect.poll(() => probe.evaluate(({ chartPage }) =>
+      (chartPage as unknown as ChartAnalysisPageComponent).bars().length,
+    )).toBe(400);
+    await expect.poll(() => mock.pushQuote(1.14858)).toBe(true);
+    const guard = await watchDisplayRequests(page);
+    const chip = page.getByTestId('data-quality-chip');
+    const details = page.getByTestId('data-quality-details');
+    const quote = details.locator('[data-row=quote]');
+    const feed = details.locator('[data-row=feed]');
+    const axis = () => probe.evaluate(({ host }) => {
+      const primitive = (host as unknown as {
+        feedAgeLabelView: { priceAxisViews(): { text(): string; backColor(): string }[] };
+      }).feedAgeLabelView;
+      const view = primitive.priceAxisViews()[0];
+      return { text: view.text(), color: view.backColor() };
+    });
+    const push = async (symbol: string, sourceId: string, age: number, delayedMinutes?: number) => {
+      const now = await page.evaluate(() => Date.now());
+      mock.pushEvent('priceUpdated', {
+        symbol, sourceId, delayedMinutes, serverUtc: now, timeUtc: now - age,
+        bid: 1.14858, ask: 1.1487, last: 1.14858,
+      });
+    };
+    await push('EURUSD', 'fixture-venue', 16500, 15);
+    await expect.poll(axis).toMatchObject({ color: '#ef4444', text: expect.stringContaining('s ago') });
+    if (enabled) {
+      await chip.focus();
+      await page.keyboard.press('Enter');
+      await expect(details.getByRole('button', { name: 'Close data quality' })).toBeFocused();
+      await expect(feed).toContainText('Delayed 15 min');
+      await expect(feed).toContainText('Live prices from fixture-venue');
+      await expect(quote).toHaveAttribute('data-tone', 'bad');
+      await push('GBPUSD', 'unrelated', 0, 60);
+      await probe.evaluate(({ settle }) => settle());
+      await expect(feed).toContainText('fixture-venue');
+      await expect(feed).not.toContainText('unrelated');
+      await expect(page.getByTestId('exposure-strip')).toContainText('ACCT 1 position');
+      await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+      const report = await new AxeBuilder({ page }).analyze();
+      const failures = report.violations
+        .filter(v => v.impact === 'critical' || v.impact === 'serious')
+        .map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }));
+      expect(failures).toEqual([]);
+      await page.screenshot({ path: info.outputPath('data-quality.png'), scale: 'css' });
+      await push('EURUSD', 'current-venue', 4000);
+      await expect(quote).toHaveAttribute('data-tone', 'warn');
+      await expect.poll(axis).toMatchObject({ color: '#f59e0b' });
+      await expect(feed).not.toContainText('Delayed');
+      await expect(feed).toContainText('current-venue');
+      await push('EURUSD', 'current-venue', 50);
+      await expect(quote).toHaveAttribute('data-tone', 'ok');
+      await page.keyboard.press('Escape');
+      await expect(chip).toBeFocused();
+    } else {
+      await expect(chip).toHaveCount(0);
+      expect(await probe.evaluate(({chartPage}) =>
+        (chartPage as unknown as ChartAnalysisPageComponent).dataQuality(),
+      )).toBeNull();
+    }
+    await probe.evaluate(async ({ chartPage, settle }) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      chart.replay.intrabar.set(false);
+      chart.replay.start(347);
+      await settle();
+    });
+    if (enabled) {
+      await expect.poll(axis).toMatchObject({ text: '' });
+      await chip.focus();
+      await page.keyboard.press('Enter');
+      await expect(quote).toContainText('Bar Replay');
+      await expect(feed).not.toContainText('current-venue');
+      await page.keyboard.press('Escape');
+    } else {
+      expect((await axis()).text).toContain('ago');
+      await expect(details).toHaveCount(0);
+    }
+    await guard();
+    expect(mock.errors).toEqual([]);
+    await probe.dispose();
+  });
+}
+
+test('readability DATA replaces an in-flight candle read on account change and ignores the old refusal', async ({
+  page, baseURL,
+}) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true, state: { ...DENSE_LAYOUT, scripts: [] },
+  });
+  await page.goto('/chart-analysis');
+  const strip = page.getByTestId('exposure-strip');
+  await expect(strip).toContainText('EXT 1 on EURUSD', { timeout: 20000 });
+  const probe = await instrumentChart(page);
+  const state = () => probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return { loading: chart.loading(), error: chart.error(), length: chart.bars().length };
+  });
+  const ready = { loading: false, error: null, length: 400 };
+  await expect.poll(state).toEqual(ready);
+  // Defer just the two H1 replies. M1 tail reads still use the dense mock.
+  const release: (() => void)[] = [];
+  await page.route('**/market-data/candle/list', async route => {
+    if (route.request().postDataJSON()?.filter?.timeframe !== 'H1') return route.fallback();
+    const first = !release.length;
+    await new Promise<void>(done => release.push(done));
+    if (first) return route.fulfill({
+      json: {status: false, responseCode: '-403-entitlement', message: 'Previous account denied'},
+    });
+    return route.fallback();
+  });
+  const scope = await probe.evaluateHandle(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    const { accounts } = (chartPage as unknown as {
+      accountScope: { accounts: { (): unknown[]; set(value: unknown[]): void } };
+    }).accountScope;
+    const initial = accounts();
+    void chart.reload();
+    return (restore: boolean) => accounts.set(restore ? initial : []);
+  });
+  await expect.poll(() => release.length).toBe(1);
+  await scope.evaluate(switchScope => switchScope(false));
+  await expect.poll(() => release.length).toBe(2);
+  release[0]();
+  await probe.evaluate(({ settle }) => settle());
+  expect(await state()).toEqual({...ready, loading: true});
+  release[1]();
+  await expect.poll(state).toEqual(ready);
+  await scope.evaluate(switchScope => switchScope(true));
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  const guard = await watchDisplayRequests(page);
+  await page.getByTestId('data-quality-chip').click();
+  await expect(page.getByTestId('data-quality-details')).not.toContainText('Previous account denied');
+  await page.keyboard.press('Escape');
+  await guard();
+  expect(release).toHaveLength(2);
+  // Interval selection has its own reload. It must not also look like an
+  // account change and issue another open/closed and working-order group.
+  const start = mock.requests.length;
+  await probe.evaluate(async ({ chartPage, settle }) => {
+    (chartPage as unknown as ChartAnalysisPageComponent).selectResolution('15');
+    await settle();
+  });
+  await expect.poll(() => probe.evaluate(({chartPage}) => chartPage.barsFor()?.resolution)).toBe('15');
+  await probe.evaluate(({settle}) => settle());
+  const batch = mock.requests.slice(start);
+  expect(batch.filter(r => r === 'POST position/list')).toHaveLength(2);
+  expect(batch.filter(r => r === 'POST order/list')).toHaveLength(3);
+  expect(mock.errors).toEqual([]);
+  await scope.dispose();
+  await probe.dispose();
+});

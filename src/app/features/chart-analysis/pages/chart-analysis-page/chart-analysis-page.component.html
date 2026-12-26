@@ -1144,6 +1144,7 @@
           (rangeSync)="linked.onChartRange('main', $event)"
           [liveAt]="liveAt()"
           [feedAge]="feedAge"
+          [quoteState]="dataQuality()?.quoteState ?? null"
           [marketClosed]="marketStatus() === 'closed'"
           [bars]="displayBars()"
           [dataKey]="dataKey()"

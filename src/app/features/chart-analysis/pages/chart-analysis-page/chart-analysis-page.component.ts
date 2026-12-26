@@ -27,6 +27,8 @@ import { LayoutConflictComponent } from '../../workspace/layout-versions/layout-
 import { SourceIdentityPanelComponent } from '../../scripts/diagnostics/source-identity-panel.component';
 import { errorJump, outputSources, sourceDigest, sourceIdentity } from '../../scripts/diagnostics';
 import { askName, confirmDelete } from '../../dialog/chart-dialogs';
+import { entitlementRefusalMessage } from '@core/market-data/entitlement-refusal';
+import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { dataQuality, type DataQuality } from '../../datafeed/quality/data-quality';
 import { knownDailyBreakFor, MissingIntervalsMemo } from '../../datafeed/quality/missing-intervals';
 import { AuthService } from '@core/auth/auth.service';
@@ -144,7 +146,7 @@ import {
   savedIdOfKey,
   type ChartScriptChanged,
 } from '../../scripts/script-changes';
-import { ScriptingService } from '@core/services/scripting.service';
+import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import type { ScriptSessionFrame } from '@core/api/scripting.types';
 import {
   ChartScriptAlertFormComponent,
@@ -1401,10 +1403,28 @@ export class ChartAnalysisPageComponent {
   private readonly liveSymbol = computed(() =>
     this.replayActive() || this.synthetic() ? '' : this.symbol(),
   );
-  private readonly displayIdentity = computed(() => {
+  private readonly readerIdentity = computed(() => {
     const id = this.displayAuth.storageIdentity();
-    return id && this.liveSymbol() ? JSON.stringify([id.tenantId, id.userKey]) : '';
+    return id ? JSON.stringify([id.tenantId, id.userKey]) : '';
   });
+  private readonly displayIdentity = computed(() =>
+    this.liveSymbol() ? this.readerIdentity() : '',
+  );
+  // Candle reads remain valid when replay opens. Unlike live exposure, their
+  // scope does not depend on the visibility of live layers.
+  private readonly candleScope = computed(() =>
+    JSON.stringify([
+      this.readerIdentity(),
+      this.accountScope.accountIdsKey(),
+      this.symbol(),
+      this.resolution(),
+    ]),
+  );
+  private readonly candleRequests = this.readability ? new RequestSequencer() : null;
+  private candleAbort?: AbortController;
+  private readonly candleRefusal = signal<string | null>(null);
+  private readonly liveSourceId = signal<string | null>(null);
+  private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
   private readonly externalAccounts = this.readability
     ? externalExposureFor(this.liveSymbol)
@@ -1413,6 +1433,7 @@ export class ChartAnalysisPageComponent {
     readability: this.readability
       ? {
           identity: this.displayIdentity,
+          resolution: this.resolution,
           orders: () => this.displayAuth.hasPermission(Permission.OrdersRead),
           paper: () => this.displayAuth.hasPermission(Permission.StrategiesRead),
         }
@@ -2433,16 +2454,24 @@ export class ChartAnalysisPageComponent {
     const resolution = this.resolution();
     const bars = this.observedBars();
     const facts = this.feed.factsOf(symbol);
-    const nowMs = this.qualityClock();
+    const nowMs = Math.max(this.qualityClock(), this.liveAt() ?? 0);
     const stored = this.session.lastStoredBarTime;
     const forming = stored === null ? 0 : bars.filter((b) => b.time > stored).length;
     const zone = this.timezone();
     const replaying = this.replayActive();
+    const liveSourceId = replaying ? null : this.liveSourceId();
+    const sourceId = liveSourceId ?? facts?.source?.id;
     return dataQuality({
       symbol,
       resolution,
       intervalLabel: this.resolutionLabel(resolution),
       source: facts?.source,
+      liveSourceId,
+      delayedMinutes: replaying
+        ? null
+        : (this.quoteDelay() ?? this.orderFlowFeed.tickDelay(sourceId)),
+      notEntitled: this.candleRefusal(),
+      cmeLabel: replaying ? null : this.orderFlowFeed.cmeQualityLabel(),
       volumeKind: facts?.volumeKind ?? null,
       market: this.marketView(),
       feedAgeMs: this.feedAge.ageMs(nowMs, this.serverClock.skewMs()),
@@ -2803,10 +2832,29 @@ export class ChartAnalysisPageComponent {
         this.displayIdentity();
         this.displayAuth.hasPermission(Permission.OrdersRead);
         this.displayAuth.hasPermission(Permission.StrategiesRead);
+        // Symbol and interval already reload the book in reload(). Subscribe
+        // here only to identity/scope, including while replay hides live data.
+        this.readerIdentity();
+        const scope = untracked(this.candleScope);
+        // The account can change before the first candles arrive. Replace
+        // only that pending load. An already loaded chart needs no new POST.
+        if (this.candleRequests?.current && this.candleRequests.current !== scope) {
+          if (untracked(this.loading)) {
+            untracked(() => void this.reload());
+            return;
+          }
+          this.candleRequests.select(scope);
+          this.candleAbort?.abort();
+          this.candleRefusal.set(null);
+        }
       }
       untracked(() => this.loadTradingOverlays());
     });
     if (this.readability) {
+      this.destroyRef.onDestroy(() => {
+        this.candleRequests?.dispose();
+        this.candleAbort?.abort();
+      });
       effect(() => {
         const ids =
           this.overlaySettings.strategyScope()?.paper === false
@@ -2852,6 +2900,14 @@ export class ChartAnalysisPageComponent {
       const now = this.chartUndo.undoableState();
       untracked(() => this.chartUndo.noteUndoable(now));
     });
+    if (this.readability)
+      effect(() => {
+        this.readerIdentity();
+        this.accountScope.accountIdsKey();
+        this.symbol();
+        this.liveSourceId.set(null);
+        this.quoteDelay.set(null);
+      });
     // A live price belongs to one symbol: a switch waits for the new symbol's first tick.
     effect(() => {
       this.symbol();
@@ -3613,8 +3669,21 @@ export class ChartAnalysisPageComponent {
     const resolution = this.resolution();
     // Bar Replay stays at its instant across a symbol or timeframe switch (CC-I4).
     const replayAnchor = this.replayHead();
-    /** Still the chart's series? A switch made while this loads has a reload of its own. */
-    const current = () => this.session.isCurrent(symbol, resolution);
+    // A series comparison alone admits a late A after A → B → A, or
+    // an older refresh of A. Guard successes, refusals and loading cleanup.
+    const requests = this.candleRequests;
+    requests?.select(this.candleScope());
+    const ticket = requests?.begin('bars');
+    if (ticket) {
+      this.candleAbort?.abort();
+      this.candleAbort = new AbortController();
+      this.candleRefusal.set(null);
+    }
+    // Preserve even the argument list for the legacy feed.
+    const cancellation: [AbortSignal] | [] = this.candleAbort ? [this.candleAbort.signal] : [];
+    const current = () =>
+      this.session.isCurrent(symbol, resolution) &&
+      (!ticket || (requests!.isCurrent(ticket) && ticket.key === this.candleScope()));
     this.session.beginLoad(symbol, resolution);
     // Drawings belong to a symbol AND timeframe, so the scope has to move with
     // the chart before any drawing is read or written.
@@ -3623,10 +3692,17 @@ export class ChartAnalysisPageComponent {
     // The symbol's session, which the day-based studies count trading days by, comes with every
     // session-grid load; the stored grid's candles carry none, so it is asked for once beside them.
     if (!isSessionResolution(resolution) && !parseSynthetic(symbol))
-      void this.feed.learnSession(symbol);
+      void this.feed.learnSession(symbol, ...cancellation);
     const now = Date.now();
     try {
-      const { bars } = await this.feed.getBars(symbol, resolution, 0, now, PAGE_BARS);
+      const { bars } = await this.feed.getBars(
+        symbol,
+        resolution,
+        0,
+        now,
+        PAGE_BARS,
+        ...cancellation,
+      );
       // Landing after a switch, these would go on screen under the next symbol's name.
       if (!current()) return;
       this.session.acceptBars(symbol, resolution, bars);
@@ -3648,10 +3724,17 @@ export class ChartAnalysisPageComponent {
       }
     } catch (e) {
       if (current()) {
+        const refusal = ticket
+          ? entitlementRefusalMessage(
+              e instanceof ScriptingApiError ? { responseCode: e.code, message: e.message } : e,
+            )
+          : null;
+        if (ticket) this.candleRefusal.set(refusal);
         this.error.set(
-          e instanceof Error && e.message
-            ? `Could not load candles: ${e.message}`
-            : 'Could not load candles.',
+          refusal ??
+            (e instanceof Error && e.message
+              ? `Could not load candles: ${e.message}`
+              : 'Could not load candles.'),
         );
       }
     } finally {
@@ -3682,6 +3765,10 @@ export class ChartAnalysisPageComponent {
     const at = tickTimeMs(tick, this.serverClock.now());
     this.liveAt.set(Date.now());
     this.feedAge.record(tick, Date.now(), this.serverClock.skewMs());
+    if (this.readability) {
+      this.liveSourceId.set(tick.sourceId?.trim() || null);
+      this.quoteDelay.set(tick.delayedMinutes ?? null);
+    }
     // The open positions' P&L reads both sides: a long exits at the bid, a short at the ask.
     const ask = typeof tick.ask === 'number' && Number.isFinite(tick.ask) ? tick.ask : null;
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;

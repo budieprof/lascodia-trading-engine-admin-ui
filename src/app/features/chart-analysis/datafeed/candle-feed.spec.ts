@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import type { CandleDto } from '@core/api/api.types';
 import type { ChartBarDto, ChartBarsRequest } from '@core/api/scripting.types';
 import { MarketDataService } from '@core/services/market-data.service';
@@ -297,6 +297,31 @@ describe('CandleFeedService — the symbol’s session', () => {
     expect(feed.sessionOf('GBPUSD')).toBeNull();
   });
 
+  it('a cancelled metadata read cannot replace a new session or its in-flight lookup', async () => {
+    const { feed, chartBars } = makeFeed(() => sessions(0, false));
+    const first = new Subject<never>();
+    chartBars.mockReturnValueOnce(first as never);
+    const abort = new AbortController();
+    const old = feed.learnSession('EURUSD', abort.signal);
+    expect(first.observed).toBe(true);
+    abort.abort();
+    expect(first.observed).toBe(false);
+    const current = feed.learnSession('EURUSD', new AbortController().signal);
+    expect(await old).toBeNull();
+    expect(await current).toEqual(FX);
+    expect(feed.sessionOf('EURUSD')).toEqual(FX);
+    expect(chartBars).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache a resolved session-grid answer cancelled before the continuation', async () => {
+    const { feed } = makeFeed(() => sessions(2));
+    const abort = new AbortController();
+    const old = feed.getBars('EURUSD', '240', 0, NOW, 100, abort.signal);
+    abort.abort();
+    await expect(old).rejects.toThrow();
+    expect(feed.sessionOf('EURUSD')).toBeNull();
+  });
+
   it('a stored-grid chart learns it with one small request, once per symbol', async () => {
     const { feed, chartBars } = makeFeed(() => sessions(0, false));
     const [a, b] = await Promise.all([feed.learnSession('EURUSD'), feed.learnSession('EURUSD')]);
@@ -372,6 +397,23 @@ describe('CandleFeedService — the stored grid reports failures (CC-14) and for
     });
     return runInInjectionContext(injector, () => injector.get(CandleFeedService));
   }
+
+  it('releases a pending stored read and preserves the entitlement envelope on an enabled refusal', async () => {
+    const rows = new Subject<unknown>();
+    const feed = storedFeed(() => rows);
+    const abort = new AbortController();
+    const old = feed.getBars('EURUSD', '60', 0, Date.now(), 100, abort.signal);
+    expect(rows.observed).toBe(true);
+    abort.abort();
+    await expect(old).rejects.toThrow();
+    expect(rows.observed).toBe(false);
+    const denied = { status: false, responseCode: '-403-entitlement', message: 'No licence' };
+    const refused = storedFeed(() => of(denied));
+    await expect(
+      refused.getBars('EURUSD', '60', 0, Date.now(), 100, new AbortController().signal),
+    ).rejects.toEqual(denied);
+    await expect(refused.getBars('EURUSD', '60', 0, Date.now(), 100)).rejects.toThrow('No licence');
+  });
 
   it('rejects when the engine cannot be reached — not "no candles stored"', async () => {
     const feed = storedFeed(() =>

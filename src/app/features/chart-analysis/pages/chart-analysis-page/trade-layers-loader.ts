@@ -1,6 +1,7 @@
 import { signal, type DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, Subscription, throwError } from 'rxjs';
+import { onlyCurrent, RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import type { ReadState } from '../../display/exposure/exposure-model';
 import type { OrderDto } from '@core/api/api.types';
 import type { PositionsService } from '@core/services/positions.service';
@@ -22,6 +23,7 @@ export interface TradeLayersDeps {
   /** Available only on the readability chart. No live reads in replay. */
   readability?: {
     identity(): string;
+    resolution?(): string;
     orders(): boolean;
     paper(): boolean;
   };
@@ -67,13 +69,17 @@ export class TradeLayersLoader {
   private bookDue = false;
   private paperRequest?: Subscription;
   private context = '';
+  private readonly reads?: RequestSequencer;
 
   constructor(private readonly deps: TradeLayersDeps) {
-    if (deps.readability)
+    if (deps.readability) {
+      this.reads = new RequestSequencer();
       deps.destroyRef.onDestroy(() => {
         this.book.unsubscribe();
         this.paperRequest?.unsubscribe();
+        this.reads!.dispose();
       });
+    }
   }
 
   private key(): string {
@@ -90,10 +96,20 @@ export class TradeLayersLoader {
       : '';
   }
 
+  // Changing interval invalidates outstanding requests without erasing the
+  // last known exposure for the same symbol and account while it refreshes.
+  private selection(key: string): string {
+    return JSON.stringify([key, this.deps.readability?.resolution?.()]);
+  }
+
+  private current(key: string): boolean {
+    return this.key() === key && this.reads?.current === this.selection(key);
+  }
+
   /** One trailing refresh if the engine changed the book while it was
    * loading. A stream of price events cannot keep cancelling the same read. */
   refreshBook(): void {
-    if (!this.deps.readability || !this.context || this.context !== this.key()) return;
+    if (!this.reads || !this.context || this.reads.current !== this.selection(this.key())) return;
     if (this.pendingReads) this.bookDue = true;
     else this.readBook();
   }
@@ -108,6 +124,8 @@ export class TradeLayersLoader {
     const symbol = d.symbol();
     const ids = [...d.accountScope.accountIds()];
     this.book.unsubscribe();
+    const reads = this.reads!;
+    reads.select(this.selection(key));
     this.book = new Subscription();
     this.bookDue = false;
     this.pendingReads = 0;
@@ -134,12 +152,15 @@ export class TradeLayersLoader {
       this.orderFeed.set(state);
       return;
     }
+    const positions = reads.begin('positions');
+    const orders = reads.begin('orders');
+    const closed = reads.begin('closed');
     const valid = (row: { tradingAccountId?: number; symbol: string | null }) =>
       row.symbol?.toUpperCase() === symbol.toUpperCase() &&
       row.tradingAccountId != null &&
       ids.includes(row.tradingAccountId);
     const failedPositions = (denied: boolean) => {
-      if (key !== this.key()) return;
+      if (!this.current(key)) return;
       if (denied) this.openPositions.set([]);
       this.positionFeed.set(
         denied
@@ -148,7 +169,7 @@ export class TradeLayersLoader {
       );
     };
     const failedOrders = (denied: boolean) => {
-      if (key !== this.key()) return;
+      if (!this.current(key)) return;
       if (denied) this.workingOrders.set([]);
       this.orderFeed.set(
         denied
@@ -180,9 +201,10 @@ export class TradeLayersLoader {
           sortBy: 'id',
           sortDirection: 'desc',
         })
+        .pipe(onlyCurrent(reads, positions))
         .subscribe({
           next: (res) => {
-            if (key !== this.key()) return;
+            if (!this.current(key)) return;
             if (!res?.status || !Array.isArray(res.data?.data))
               return failedPositions(res?.responseCode === '-403');
             const rows = res.data.data.filter(valid);
@@ -207,27 +229,29 @@ export class TradeLayersLoader {
             sortDirection: 'desc',
           }),
         ),
-      ).subscribe({
-        next: (responses) => {
-          if (key !== this.key()) return;
-          if (responses.some((r) => !r?.status || !Array.isArray(r.data?.data)))
-            return failedOrders(responses.some((r) => r?.responseCode === '-403'));
-          const all = new Map<number, OrderDto>();
-          let capped = false;
-          for (const res of responses) {
-            const page = res.data!;
-            if (page.pager?.totalItemCount > page.data.length) capped = true;
-            for (const order of page.data) if (valid(order)) all.set(order.id, order);
-          }
-          const rows = [...all.values()];
-          this.workingOrders.set(rows);
-          this.orderFeed.set({ kind: 'ready', rows, capped });
-        },
-        error: (err) => failedOrders(err?.status === 403),
-      }),
+      )
+        .pipe(onlyCurrent(reads, orders))
+        .subscribe({
+          next: (responses) => {
+            if (!this.current(key)) return;
+            if (responses.some((r) => !r?.status || !Array.isArray(r.data?.data)))
+              return failedOrders(responses.some((r) => r?.responseCode === '-403'));
+            const all = new Map<number, OrderDto>();
+            let capped = false;
+            for (const res of responses) {
+              const page = res.data!;
+              if (page.pager?.totalItemCount > page.data.length) capped = true;
+              for (const order of page.data) if (valid(order)) all.set(order.id, order);
+            }
+            const rows = [...all.values()];
+            this.workingOrders.set(rows);
+            this.orderFeed.set({ kind: 'ready', rows, capped });
+          },
+          error: (err) => failedOrders(err?.status === 403),
+        }),
     );
     const closedFailed = (denied: boolean) => {
-      if (key !== this.key()) return;
+      if (!this.current(key)) return;
       if (denied) this.closedPositions.set([]);
       this.closedNotice.set(
         denied ? 'Closed trades hidden · needs orders.read' : 'Closed trades unavailable',
@@ -242,9 +266,10 @@ export class TradeLayersLoader {
           sortBy: 'openedAt',
           sortDirection: 'desc',
         })
+        .pipe(onlyCurrent(reads, closed))
         .subscribe({
           next: (res) => {
-            if (key !== this.key()) return;
+            if (!this.current(key)) return;
             if (!res?.status || !Array.isArray(res.data?.data))
               return closedFailed(res?.responseCode === '-403');
             this.closedPositions.set(res.data.data.filter(valid));
@@ -395,10 +420,17 @@ export class TradeLayersLoader {
     const symbol = d.symbol();
     const accountKey = d.accountScope.accountIdsKey();
     const key = this.key();
+    const reads = this.reads;
     const current = () =>
-      symbol === d.symbol() && accountKey === d.accountScope.accountIdsKey() && key === this.key();
+      symbol === d.symbol() &&
+      accountKey === d.accountScope.accountIdsKey() &&
+      key === this.key() &&
+      (!reads || reads.current === this.selection(key));
     const loads = this.loads;
-    if (!d.showOverlays() || (d.readability && !key)) {
+    // Start both channels even when switching off, invalidating pending replies.
+    const rungs = reads?.begin('rungs');
+    const signals = reads?.begin('signals');
+    if (!d.showOverlays() || (reads && (!key || !current()))) {
       loads.rungs++;
       loads.signals++;
       this.signalMarkers.set([]);
@@ -415,7 +447,7 @@ export class TradeLayersLoader {
     const rungSeq = ++loads.rungs;
     d.martingale
       .getOverview({ maxChains: 40 })
-      .pipe(takeUntilDestroyed(d.destroyRef))
+      .pipe(reads && rungs ? onlyCurrent(reads, rungs) : takeUntilDestroyed(d.destroyRef))
       .subscribe({
         next: (overview) => {
           if (rungSeq !== loads.rungs || !current()) return;
@@ -445,7 +477,7 @@ export class TradeLayersLoader {
         // The ladder module can be off entirely; that is not an error worth a
         // toast, it just means there are no rungs to draw.
         error: () => {
-          if (rungSeq === loads.rungs) this.rungMarkers.set([]);
+          if (rungSeq === loads.rungs && (!reads || current())) this.rungMarkers.set([]);
         },
       });
 
@@ -460,7 +492,7 @@ export class TradeLayersLoader {
         sortBy: 'id',
         sortDirection: 'desc',
       })
-      .pipe(takeUntilDestroyed(d.destroyRef))
+      .pipe(reads && signals ? onlyCurrent(reads, signals) : takeUntilDestroyed(d.destroyRef))
       .subscribe((res) => {
         if (signalSeq !== loads.signals || !current() || !res?.status || !res.data) return;
         const rows = (res.data.data ?? []).filter(
@@ -508,7 +540,9 @@ export class TradeLayersLoader {
     if (d.readability) {
       const key = this.key();
       this.paperRequest?.unsubscribe();
-      if (!key || this.context !== key || !d.paper || !d.readability.paper()) {
+      const reads = this.reads!;
+      const ticket = reads.begin('paper');
+      if (!key || reads.current !== this.selection(key) || !d.paper || !d.readability.paper()) {
         this.paperTrades.set([]);
         this.isolatedPaper.set(null);
         this.paperNotice.set(
@@ -517,7 +551,7 @@ export class TradeLayersLoader {
         return;
       }
       const failed = (hidden: boolean, missing = false) => {
-        if (this.key() !== key) return;
+        if (!this.current(key)) return;
         if (hidden) {
           this.paperTrades.set([]);
           this.isolatedPaper.set(null);
@@ -541,9 +575,9 @@ export class TradeLayersLoader {
               ),
             )
         : api.getChartTrades(symbol, 30);
-      this.paperRequest = read.subscribe({
+      this.paperRequest = read.pipe(onlyCurrent(reads, ticket)).subscribe({
         next: (res) => {
-          if (key !== this.key() || ids !== this.paperIds) return;
+          if (!this.current(key) || ids !== this.paperIds) return;
           if (!res?.status || !Array.isArray(res.data)) return failed(res?.responseCode === '-403');
           const rows = res.data.filter((row) => row.symbol?.toUpperCase() === symbol.toUpperCase());
           // A rolled-back engine can ignore strategyIds. Always apply the
