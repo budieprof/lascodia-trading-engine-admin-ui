@@ -27,8 +27,8 @@ const bar = (t: number, c = 1.1): Bar => ({
 const hours = (from: number, n: number) =>
   Array.from({ length: n }, (_, k) => bar(Date.parse('2026-10-07T13:00:00Z') - (from - k) * H));
 
-type Host = { syncCrosshair: ReturnType<typeof vi.fn>; syncRange: ReturnType<typeof vi.fn> };
-const fakeHost = (): Host => ({ syncCrosshair: vi.fn(), syncRange: vi.fn() });
+const fakeHost = () => ({ syncCrosshair: vi.fn(), syncRange: vi.fn(), clearLinkedRange: vi.fn() });
+type Host = ReturnType<typeof fakeHost>;
 
 function setup(
   sync: Partial<Required<ChartSync>> = {},
@@ -420,12 +420,27 @@ describe('chart page — C14 linked-chart refinements', () => {
     expect(linked.rangeGaps().size).toBe(0);
   });
 
+  it('releases a pending range only on the follower when time sync is disabled', () => {
+    const { linked, main, hosts } = c14({ mainBars: () => hours(2, 3) });
+    linked.onChartRange('a', { fromMs: at('10:00'), toMs: at('12:00') });
+    linked.setSync('crosshair', false);
+    expect(main.clearLinkedRange).not.toHaveBeenCalled();
+    linked.setSync('time', false);
+    expect(main.clearLinkedRange).toHaveBeenCalledOnce();
+    expect(hosts[0].clearLinkedRange).not.toHaveBeenCalled();
+    expect(hosts[1].clearLinkedRange).not.toHaveBeenCalled();
+    linked.resetFeedback();
+    expect(main.clearLinkedRange).toHaveBeenCalledOnce();
+  });
+
   it('removes the follower crosshair and stale range when the pane context changes', () => {
     const { linked, hosts } = c14({ mainBars: () => hours(2, 3) });
     linked.onChartCrosshair('main', at('15:00'));
     linked.onChartRange('main', { fromMs: at('10:00'), toMs: at('12:00') });
     linked.resetFeedback();
     expect(hosts[0].syncCrosshair).toHaveBeenLastCalledWith(null);
+    expect(hosts[0].clearLinkedRange).toHaveBeenCalledOnce();
+    expect(hosts[1].clearLinkedRange).not.toHaveBeenCalled();
     expect(hosts[1].syncCrosshair).not.toHaveBeenCalled();
     expect(linked.crosshairGaps().size + linked.rangeGaps().size).toBe(0);
   });
