@@ -2008,6 +2008,7 @@
   @if (paletteOpen()) {
     <app-chart-palette
       (click)="readability && $event.stopPropagation()"
+      [readability]="readability"
       [actions]="paletteActions()"
       [recent]="paletteRecent()"
       (run)="runPaletteAction($event)"

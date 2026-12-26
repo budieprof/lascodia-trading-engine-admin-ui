@@ -1190,6 +1190,64 @@ test('readability DATA replaces an in-flight candle read on account change and i
   await probe.dispose();
 });
 
+test('readability C11 keyboard shortcuts stay inside the chart palette at 390 px', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { plot, requests, errors } = await openReadableChart(page, baseURL!);
+  const guard = await watchDisplayRequests(page);
+  const scan = async () => {
+    const report = await new AxeBuilder({ page }).analyze();
+    expect(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+      .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])])).toEqual([]);
+  };
+  await plot.focus();
+  await page.keyboard.press('Control+Shift+K');
+  const commands = page.getByRole('combobox', { name: 'Search chart commands' });
+  await expect(commands).toBeFocused();
+  await commands.fill('Volume');
+  await commands.press('ArrowDown');
+  await expect(commands).toHaveAttribute('aria-activedescendant', 'cp-1');
+  const selected = await page.locator('#cp-1').innerText();
+  await scan();
+  await commands.press('Tab');
+  const open = page.locator('app-chart-palette').getByRole('button', { name: 'Keyboard shortcuts', exact: true });
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  const help = page.getByRole('dialog', { name: 'Chart keyboard shortcuts' });
+  const search = help.getByRole('searchbox', { name: 'Search chart shortcuts' });
+  await expect(search).toBeFocused();
+  await expect(help).toBeInViewport({ ratio: 1 });
+  await expect(help).toContainText('Digits, M, / and Alt shortcuts control the main chart.');
+  await expect(help.getByRole('heading', { name: 'Bar Replay' })).toHaveCount(1);
+  expect(await help.locator('#cp-shortcuts').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await scan();
+  await search.fill('Alt+T');
+  await search.press('Enter');
+  await expect(help.locator('dt')).toHaveText(['Trend Line']);
+  await expect(help.locator('kbd')).toHaveText(['Alt+T']);
+  await search.fill('missing command');
+  await expect(help.getByRole('status')).toHaveText('No matching chart shortcuts.');
+  await search.press('Tab');
+  await expect(help.getByRole('region')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(help.getByRole('button', { name: 'Back to commands' })).toBeFocused();
+  await page.keyboard.press('Control+Shift+K');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(commands).toBeFocused();
+  await expect(commands).toHaveValue('Volume');
+  await expect(commands).toHaveAttribute('aria-activedescendant', 'cp-1');
+  await expect(page.locator('#cp-1')).toHaveText(selected);
+  await open.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('app-chart-palette')).toHaveCount(0);
+  await expect(plot).toBeFocused();
+  await guard();
+  expect(requests.filter(r => r.includes('trade-signal/list'))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 for (const enabled of [true, false]) {
   test(`readability C13 tool search, history, snap preview and Pine values, flag ${enabled ? 'on' : 'off'}`, async ({
     page, baseURL,
@@ -1225,6 +1283,8 @@ for (const enabled of [true, false]) {
       await page.keyboard.press('Control+Shift+K');
       const input = page.getByRole('combobox', { name: 'Search chart commands' });
       await expect(input).toBeFocused();
+      await expect(page.locator('app-chart-palette').getByRole('button', { name: 'Keyboard shortcuts' }))
+        .toHaveCount(enabled ? 1 : 0);
       await expect(page.getByRole('dialog', {name:'Command palette'})).toHaveCount(0);
       await input.fill(name);
       const command = page.getByRole('option', { name, exact: true });
