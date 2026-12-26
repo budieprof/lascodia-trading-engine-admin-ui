@@ -544,6 +544,8 @@ export function unknownFailure(result: string | null | undefined): boolean {
     t.includes('no broker confirmation within') ||
     t.includes('ea restarted before the broker confirmed') ||
     t === 'execution failed' ||
-    /:\s*execution failed$/.test(t)
+    /:\s*execution failed$/.test(t) ||
+    // An operation prefix with no reason ("order modify: " — the TRADE_SUBMIT_UNCONFIRMED path) says nothing either.
+    /^[a-z][a-z/ -]*:\s*$/.test(t)
   );
 }

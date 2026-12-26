@@ -10,6 +10,7 @@ import {
   orderLevelRisk,
   positionRisk,
   closeOutcomeFromAck,
+  unknownFailure,
   demoOnlyProblem,
   allowedEditAccounts,
   snapToTick,
@@ -352,5 +353,22 @@ describe('live order editing: account gate (review 2 M2)', () => {
     expect([...allowedEditAccounts({ enabled: true, accounts: [17, 'x', -1, 2.5] })]).toEqual([17]);
     expect(allowedEditAccounts({ enabled: true }).size).toBe(0);
     expect(allowedEditAccounts(true).size).toBe(0);
+  });
+});
+
+describe('live order editing: unknown EA failures (review 2 H2, verification item 1)', () => {
+  it('treats timeouts, restarts, a bare Execution failed and an empty reason as unknown', () => {
+    expect(unknownFailure('SL/TP modify: no broker confirmation within 30000 ms')).toBe(true);
+    expect(
+      unknownFailure(
+        'EA restarted before the broker confirmed the trade request - check positions/orders for the actual outcome',
+      ),
+    ).toBe(true);
+    expect(unknownFailure('Execution failed')).toBe(true);
+    expect(unknownFailure('close: Execution failed')).toBe(true);
+    expect(unknownFailure('order modify: ')).toBe(true);
+    expect(unknownFailure('order modify:')).toBe(true);
+    expect(unknownFailure('order modify: broker rejected')).toBe(false);
+    expect(unknownFailure('Invalid stops')).toBe(false);
   });
 });

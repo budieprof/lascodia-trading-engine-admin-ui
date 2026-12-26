@@ -971,6 +971,7 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       'SL/TP modify: no broker confirmation within 30000 ms',
       'EA restarted before the broker confirmed the trade request - check positions/orders for the actual outcome',
       'Execution failed',
+      'order modify: ',
     ])
       it(`Review 2 H2: "${result.slice(0, 40)}…" is an unknown outcome that holds the line until two re-reads`, () => {
         const text = failWith(result);
