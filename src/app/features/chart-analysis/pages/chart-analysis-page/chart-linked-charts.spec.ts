@@ -336,7 +336,7 @@ describe('chart page — C14 linked-chart refinements', () => {
     });
     linked.onChartRange('main', { fromMs: at('10:00'), toMs: at('12:00') });
     expect([...linked.rangeGaps()]).toEqual([
-      ['a', 'EURUSD covers part of this span: its history starts at chart time.'],
+      ['a', 'EURUSD covers part of this span: its loaded history starts at chart time.'],
     ]);
     linked.onChartRange('main', { fromMs: at('12:00'), toMs: at('13:00') });
     expect(linked.rangeGaps().size).toBe(0);
@@ -380,6 +380,19 @@ describe('chart page — C14 linked-chart refinements', () => {
     expect(hosts[0].syncRange).toHaveBeenCalledWith(1, 2);
     expect(linked.syncKeys.some((k) => /scale|price/i.test(`${k.key} ${k.label}`))).toBe(false);
     expect(linked.chromeOf('a')?.description).toContain('Own price scale.');
+  });
+
+  it('a panel shows copies only with drawing sync on, in the main chart’s group, on its instrument', () => {
+    const on = signal(false);
+    const { linked, split, mainLink } = c14({ drawingSync: () => on() });
+    split.panels.set([panel('a', 1), panel('b', 2), { ...panel('c', 1), symbol: 'GBPUSD' }]);
+    const copies = () => ['main', 'a', 'b', 'c'].filter((id) => linked.showsCopies(id));
+    expect(copies()).toEqual([]);
+    on.set(true);
+    expect(copies()).toEqual(['a']);
+    split.panels.set([panel('a', 0)]);
+    mainLink.set(0);
+    expect(copies()).toEqual([]);
   });
 
   it('a linked panel shows the main chart’s compatible drawings only with drawing sync on', () => {

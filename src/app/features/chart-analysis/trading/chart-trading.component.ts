@@ -22,7 +22,7 @@ import { NotificationService } from '@core/notifications/notification.service';
 
 import type { ChartHostComponent } from '../chart/chart-host.component';
 import type { ChartPosition, LiveQuote } from '../overlays/trade-layer';
-import { ManualTradingService } from './manual-trading.service';
+import { ManualTradingService, ocoNotSettled } from './manual-trading.service';
 import type {
   ManualTradePreview,
   ManualTradeResult,
@@ -2512,12 +2512,15 @@ export class ChartTradingComponent {
           .subscribe({
             next: (res) => {
               this.sending.set(false);
-              if (!res?.status) {
+              const open = res ? ocoNotSettled(res) : null;
+              if (!res?.status && !open) {
                 this.actionError.set(res?.message || 'The engine refused to cancel the pair.');
                 return;
               }
               this.closeAction();
-              this.notify.success(res.message || `OCO pair #${a.group.id}: cancelling.`);
+              // Recorded, but a leg still works: the engine keeps trying, and it is not done.
+              if (open) this.notify.warning(open);
+              else this.notify.success(res.message || `OCO pair #${a.group.id}: cancelling.`);
               this.changed.emit();
               this.loadOcoGroups(this.symbol());
             },

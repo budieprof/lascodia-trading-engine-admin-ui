@@ -18,9 +18,9 @@ import {
   type EditRecord,
   type EditState,
 } from '../trading/live-order-edit';
-import { ManualTradingService } from '../trading/manual-trading.service';
+import { ManualTradingService, ocoNotSettled } from '../trading/manual-trading.service';
 import type { PendingChange } from '../trading/position-lines';
-import { NewOrderHolds, type NewOrderHold, type NewOrderScope } from './new-order-holds';
+import { limitText, NewOrderHolds, type NewOrderHold, type NewOrderScope } from './new-order-holds';
 
 /** The switch: the ladder under the chart's live-edit rules (moves, cancels) and the ticket's trade guard (new orders). */
 export const LADDER_LIVE_EDIT_SAFETY_FLAG = 'ladder-live-edit-safety';
@@ -97,7 +97,7 @@ const OCO_OPEN: ReadonlySet<string> = new Set(['Active', 'Triggered', 'Cancellin
  *   has been read twice more; a CANCEL is not, because a person must always be able to cancel their own order (the
  *   engine refuses a second cancel of an order it is already cancelling).
  * - A new order without a clear answer blocks a repeat (another pair, or an order on the same side, of the same account
- *   and symbol) for two minutes, and then until the orders were read twice more. Only the engine's own answer, in time
+ *   and symbol) for two minutes (a pair: four), and then until the orders were read twice more. Only the engine's own answer, in time
  *   or late, ends it sooner. These holds, and only these, survive a reload and reach other tabs (`NewOrderHolds`).
  */
 @Injectable({ providedIn: 'root' })
@@ -194,7 +194,7 @@ export class LadderLiveEditService {
         null,
         h.pairListFailed
           ? 'No answer, and the list of pairs could not be read · check the working orders and positions in MT5 before sending it again'
-          : 'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
+          : `No clear answer within ${limitText(h.what)} · check the working orders and positions in MT5 before sending it again`,
       );
     }
     this.followHolds();
@@ -255,13 +255,18 @@ export class LadderLiveEditService {
     else this.record(cid, 'refused', res.message);
   }
 
-  /** A clear answer that the pair failed, while an order of it may still be working: the record says so and lists them. */
+  /**
+   * The pair failed or is not settled, and an order of it may still be working: the record says so and lists them.
+   * `keepHold`: the first attempt may still be running, so a repeat stays blocked as after no answer.
+   */
   pairFailed(
     cid: string,
     what: { text: string; account: string; real: boolean; listKey: string },
     note: string,
+    keepHold = false,
   ): void {
-    this.newOrderNotSent(cid);
+    if (!keepHold) this.newOrders.release(cid);
+    this.records.update((l) => l.filter((r) => r.correlationId !== cid));
     this.addRecord({
       ...what,
       correlationId: cid,
@@ -283,7 +288,7 @@ export class LadderLiveEditService {
     });
   }
 
-  /** Cleared by a person who looked in MT5, after the two-minute limit only. The record says so. */
+  /** Cleared by a person who looked in MT5, after its limit only. The record says so. */
   clearByHand(cid: string): void {
     const h = this.newOrders.clearable().find((x) => x.cid === cid);
     if (h) {
@@ -461,6 +466,13 @@ export class LadderLiveEditService {
   /** What a clear answer of the engine means for a sent change. */
   private settle(sent: SentChange, res: ResponseData<unknown>): LadderSendOutcome {
     const cid = sent.correlationId;
+    // The pair's cancel is recorded and the engine keeps trying, but a leg still works: no refusal, and not done.
+    const open = sent.target.startsWith('oco:') ? ocoNotSettled(res) : null;
+    if (open) {
+      this.hold(cid); // a held cancel never blocks another one
+      this.record(cid, 'unknown', null, open);
+      return { kind: 'accepted', message: `${sent.label}: ${open}`, check: true };
+    }
     if (!res.status) {
       this.drop(cid);
       if (res.responseCode === '-202-approval') {

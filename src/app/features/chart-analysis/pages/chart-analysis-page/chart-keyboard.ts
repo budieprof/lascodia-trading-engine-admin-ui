@@ -109,11 +109,10 @@ export class ChartKeyboard {
       ev.stopPropagation();
       return;
     }
-    // The page shortcut handlers edit the main drawing selection. A comparison
-    // pane has no authority over it, even if a selected copy is visible.
+    // These keys edit the selected drawings. A pane that shows read-only copies has no authority over them.
     if (
       d.stepPane &&
-      target?.closest('.chart-area.compare') &&
+      target?.closest('.chart-area[data-drawing-copies]') &&
       (['Delete', 'Backspace', 'Enter'].includes(ev.key) ||
         (ev.key.startsWith('Arrow') &&
           !(

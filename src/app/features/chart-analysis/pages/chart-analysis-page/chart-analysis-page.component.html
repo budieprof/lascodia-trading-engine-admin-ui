@@ -1524,6 +1524,7 @@
         @let look = panelLook(panel);
         <div
           class="chart-area compare"
+          [attr.data-drawing-copies]="linked.showsCopies(panel.id) ? '' : null"
           [class.pane-active]="readability && linked.activePane() === panel.id"
           (pointerdown)="(readability || linkTradeGuard) && linked.activate(panel.id)"
           (focusin)="(readability || linkTradeGuard) && linked.activate(panel.id)"
@@ -1731,7 +1732,7 @@
           <app-chart-host
             #panelHost
             [linkFeedback]="readability"
-            [linkedDrawings]="linkedCopies(panel.id, panel.symbol)"
+            [linkedDrawings]="linkedCopies(panel.id)"
             [paneStatus]="replayLimited() ? replay.status() : null"
             [replayFormatTime]="readability ? replayFormatTime : null"
             [linkedResolution]="replayLimited() ? resolutionLabel(panel.resolution) : null"

@@ -143,6 +143,7 @@ import {
   PlottedBars,
   barContaining,
   indexAtTime,
+  isPrepend,
   lastIndexAtTime,
   type PlotTransform,
   type PlotUpdate,
@@ -477,7 +478,11 @@ interface ExternalLineSeries {
           ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.' +
             (tradeInspector() ? ' Shift plus Enter opens the trade inspector.' : '')
           : linkFeedback()
-            ? 'Comparison chart. F6 moves to the next chart. Shift plus F6 moves back.'
+            ? 'Comparison chart, ' +
+              symbol() +
+              ' ' +
+              intervalWords(resolution()) +
+              '. F6 moves to the next chart. Shift plus F6 moves back.'
             : null
       "
       [attr.role]="displayData() || linkFeedback() ? 'group' : null"
@@ -874,6 +879,7 @@ export class ChartHostComponent implements OnDestroy {
   readonly overlays = input<PriceOverlay[]>([]);
   readonly displayData = input<ChartDisplayData | null>(null);
   readonly linkFeedback = input(false);
+  protected readonly intervalWords = formatResolution;
   /** Null uses the independent, editable symbol store. An empty projection still suppresses shared-store copies. */
   readonly linkedDrawings = input<readonly Drawing[] | null>(null);
   protected readonly chartShortcuts = computed(
@@ -1821,6 +1827,7 @@ export class ChartHostComponent implements OnDestroy {
     if (this.passiveRangeFrame !== null) cancelAnimationFrame(this.passiveRangeFrame);
     this.readable()?.destroy();
     cancelAnimationFrame(this.rangeSyncFrame);
+    cancelAnimationFrame(this.rangeSyncHold);
     clearInterval(this.countdownTimer);
     clearInterval(this.feedAgeTimer);
     clearTimeout(this.marginTimer);
@@ -2094,6 +2101,9 @@ export class ChartHostComponent implements OnDestroy {
 
   /** Set from another chart: the next range changes are that, not the operator's. */
   private rangeFromSync = false;
+  private rangeSyncHold = 0;
+  /** The span a linked chart last asked for, until the operator moves this chart. */
+  private syncedRange: { fromMs: number; toMs: number } | null = null;
   private rangeSyncFrame = 0;
 
   /** Report the range on screen to linked charts, once per frame of a pan — not one set from another chart. */
@@ -2263,11 +2273,24 @@ export class ChartHostComponent implements OnDestroy {
 
   /** Show [fromMs, toMs] (UTC) because a linked chart moved there; not reported back. */
   syncRange(fromMs: number, toMs: number): void {
-    this.rangeFromSync = true;
-    if (this.linkFeedback()) this.holdDisplayRange();
+    this.holdRangeSync();
+    this.syncedRange = { fromMs, toMs };
     this.setVisibleRange(fromMs, toMs);
+  }
+
+  /**
+   * The range changes of the next two frames are a linked chart's: not reported back. Unlike
+   * {@link holdDisplayRange} they still load older bars and save the view. Each one renews the hold, or a
+   * drag's second move would be reported back when the first one's hold ran out.
+   */
+  private holdRangeSync(): void {
+    this.rangeFromSync = true;
+    cancelAnimationFrame(this.rangeSyncFrame);
+    cancelAnimationFrame(this.rangeSyncHold);
     // The library reports the change on its next frame: the flag holds until the one after.
-    requestAnimationFrame(() => requestAnimationFrame(() => (this.rangeFromSync = false)));
+    this.rangeSyncHold = requestAnimationFrame(() => {
+      this.rangeSyncHold = requestAnimationFrame(() => (this.rangeFromSync = false));
+    });
   }
 
   /** The slice of `bars` currently on screen. */
@@ -2923,6 +2946,7 @@ export class ChartHostComponent implements OnDestroy {
     // frame of a drag, and without it one flick queues dozens of fetches.
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;
+      if (!this.rangeFromSync) this.syncedRange = null;
       if (
         this.passiveRangeFrame === null &&
         range.from < 10 &&
@@ -3247,6 +3271,11 @@ export class ChartHostComponent implements OnDestroy {
     if (raw === this.plotter.raw && key === this.plotKey) return;
 
     if (this.highlight && key !== this.plotKey) this.clearHighlight();
+    if (key !== this.plotKey) this.syncedRange = null;
+    // Older bars for a span a linked chart asked for: that span was placed by counting bars, and moves once they are
+    // here. Put it back, and do not send the move to the chart the operator set.
+    const synced = isPrepend(this.plotter.raw, raw) ? this.syncedRange : null;
+    if (synced) this.holdRangeSync();
     const update = this.plotter.update(
       raw,
       key,
@@ -3301,6 +3330,7 @@ export class ChartHostComponent implements OnDestroy {
     this.syncLastValueLabel();
     this.emitLegend();
     this.orderFlowLayers.barsChanged();
+    if (synced) this.syncRange(synced.fromMs, synced.toMs);
   }
 
   /** The bar count the session breaks were last found for: a tick changes no day. */

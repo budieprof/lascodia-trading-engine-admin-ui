@@ -14,6 +14,13 @@ import { appStorage } from '@core/storage/app-storage';
 
 /** A new order without a clear answer may still be carried out for this long after it was sent (status 0 and 5xx too). */
 export const NEW_ORDER_LIMIT_MS = 120_000;
+/** A pair longer: the engine may send for 60 s, and gives up a leg that was never stored only after three minutes. */
+const PAIR_LIMIT_MS = 240_000;
+const limitMs = (what: NewOrderScope['what']) =>
+  what === 'oco' ? PAIR_LIMIT_MS : NEW_ORDER_LIMIT_MS;
+/** The same limit in words. */
+export const limitText = (what: NewOrderScope['what']) =>
+  what === 'oco' ? 'four minutes' : 'two minutes';
 /**
  * While the pair list cannot be read, a pair without an answer is held this long, and then only until two reads in a row
  * of the orders showed nothing that could be one of its legs.
@@ -69,8 +76,9 @@ export const CANNOT_HOLD = {
   storage: `The order was not sent: this browser's storage is unavailable or full, so a repeat could not be prevented. Allow or free site storage and reload. ${STILL}`,
   identity: 'The order was not sent: the signed-in person or organisation changed.',
 } as const;
+/** It may have been a pair, so it holds as long as one. */
 const UNREADABLE_TEXT =
-  'A record of an earlier order from the ladder could not be read, so new orders wait two minutes. Check the working orders and positions in MT5 before sending again.';
+  'A record of an earlier order from the ladder could not be read, so new orders wait four minutes. Check the working orders and positions in MT5 before sending again.';
 
 export class NewOrderHolds {
   /** This tab's own, with the identity they were sent under: they outlive storage being cleared under them. */
@@ -87,8 +95,8 @@ export class NewOrderHolds {
     const h = holds.find((x) => conflicts(x, order) && Date.now() - x.sentAt < HOLD_END_MS);
     if (!h) return unreadable ? UNREADABLE_TEXT : null;
     const last = h.what === 'oco' ? 'OCO pair' : `${h.what} order`;
-    return Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS
-      ? `The last ${last} has not been answered yet and may still go through: wait for its answer before sending another. Without one, this is held for two minutes and then until the orders have been read twice more.`
+    return Date.now() - h.sentAt < limitMs(h.what)
+      ? `The last ${last} has not been answered yet and may still go through: wait for its answer before sending another. Without one, this is held for ${limitText(h.what)} and then until the orders have been read twice more.`
       : this.seen.get(h.cid)?.pairListFailed
         ? 'The last OCO pair was never answered, and the list of pairs could not be read: check the working orders and positions in MT5. Another order can be sent once the list has been read twice, or ten minutes after the pair was sent if no newer order shows. If you have checked MT5, clear it below the ladder.'
         : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more, or once you clear it below the ladder.`;
@@ -174,7 +182,7 @@ export class NewOrderHolds {
       const was = this.seen.get(h.cid) ?? { reads: 0, withoutLeg: 0 };
       const now: Seen = { ...was, pairListFailed: pair && !pairsRead };
       this.seen.set(h.cid, now);
-      if (startedAt - h.sentAt < NEW_ORDER_LIMIT_MS) continue;
+      if (startedAt - h.sentAt < limitMs(h.what)) continue;
       if (!now.pairListFailed) now.reads++;
       now.withoutLeg = created.some((t) => madeSince(t, h.sentAt)) ? 0 : now.withoutLeg + 1;
       const overdue = Date.now() - h.sentAt >= PAIR_LIST_LIMIT_MS;
@@ -193,9 +201,9 @@ export class NewOrderHolds {
     return done;
   }
 
-  /** The holds past the two-minute limit: a person who has looked in MT5 may clear these. */
+  /** The holds past their limit: a person who has looked in MT5 may clear these. */
   clearable(): NewOrderHold[] {
-    return this.read().holds.filter((h) => Date.now() - h.sentAt >= NEW_ORDER_LIMIT_MS);
+    return this.read().holds.filter((h) => Date.now() - h.sentAt >= limitMs(h.what));
   }
 
   /** The holds this tab did not take: another tab's, or from before a reload. */
@@ -228,7 +236,7 @@ export class NewOrderHolds {
       if (text === null || holds.has(cid)) continue;
       const entry = parse(cid, text);
       if ('sentAt' in entry) holds.set(cid, this.clamp(entry));
-      else if (Date.now() - entry.unreadableSince >= NEW_ORDER_LIMIT_MS) appStorage.removeItem(key);
+      else if (Date.now() - entry.unreadableSince >= PAIR_LIMIT_MS) appStorage.removeItem(key);
       else {
         unreadable = true;
         // Remember when it was first seen, or it would block for ever.

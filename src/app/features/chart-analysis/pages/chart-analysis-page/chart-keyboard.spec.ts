@@ -9,6 +9,7 @@ import { ChartKeyboard, type ChartKeyboardDeps } from './chart-keyboard';
 function keyed(
   over: Record<string, unknown> = {},
   host: ChartKeyboardDeps['host'] = () => undefined,
+  deps: Partial<ChartKeyboardDeps> = {},
 ) {
   const page = {
     dockTab: signal<string | null>(null),
@@ -45,7 +46,7 @@ function keyed(
     ...over,
   };
   const openIntervalBox = vi.fn();
-  const kb = new ChartKeyboard({ page: page as never, host, openIntervalBox });
+  const kb = new ChartKeyboard({ page: page as never, host, openIntervalBox, ...deps });
   return { kb, p: page, openIntervalBox };
 }
 const key = (k: string, target: Partial<HTMLElement>, init: KeyboardEventInit = {}) => {
@@ -190,5 +191,81 @@ describe('chart page — keyboard shortcuts on the chart', () => {
     expect(p.magnet()).toBe(false);
     kb.onKeydown(key('Escape', chart));
     expect(p.technicalsOpen()).toBe(false);
+  });
+});
+
+describe('chart page — keys inside the chart grid', () => {
+  const grid = () => {
+    const el = document.createElement('div');
+    el.innerHTML =
+      '<div class="chart-grid"><div class="chart-area primary"><i tabindex="0"></i></div>' +
+      '<div class="chart-area compare own"><i tabindex="0"></i></div>' +
+      '<div class="chart-area compare" data-drawing-copies=""><i tabindex="0"></i></div>' +
+      '<div role="dialog"><i></i></div><input /></div><b></b>';
+    return (selector: string) => el.querySelector<HTMLElement>(selector)!;
+  };
+  // As the page answers: only inside the grid, and not in a dialog.
+  const stepper = () =>
+    vi.fn(
+      (_: 1 | -1, target: HTMLElement | null) =>
+        !!target?.closest('.chart-grid') && !target.closest('[role="dialog"]'),
+    );
+
+  it('F6 and Shift+F6 step through the charts from inside the grid', () => {
+    const at = grid();
+    const stepPane = stepper();
+    const { kb } = keyed({}, undefined, { stepPane });
+    for (const [shiftKey, dir] of [
+      [false, 1],
+      [true, -1],
+    ] as const) {
+      const ev = key('F6', at('.primary i'), { shiftKey });
+      kb.onKeydown(ev);
+      expect(stepPane).toHaveBeenLastCalledWith(dir, at('.primary i'));
+      expect(ev.defaultPrevented).toBe(true);
+    }
+  });
+
+  it.each([
+    ['outside the grid', 'b', 1],
+    ['in a dialog', '[role=dialog] i', 1],
+    ['in a text field', 'input', 0],
+  ])('F6 %s stays the browser’s', (_, selector, asked) => {
+    const stepPane = stepper();
+    const { kb } = keyed({}, undefined, { stepPane });
+    const ev = key('F6', grid()(selector));
+    kb.onKeydown(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(stepPane).toHaveBeenCalledTimes(asked);
+  });
+
+  const keys: [string, KeyboardEventInit][] = [
+    ['Delete', {}],
+    ['Backspace', {}],
+    ['c', { ctrlKey: true }],
+    ['v', { ctrlKey: true }],
+    ['z', { ctrlKey: true }],
+    ['z', { ctrlKey: true, shiftKey: true }],
+    ['y', { ctrlKey: true }],
+  ];
+  const press = (selector: string, [k, init]: (typeof keys)[number]) => {
+    const pasteDrawing = vi.fn();
+    const { kb, p } = keyed({}, () => ({ pasteDrawing }) as never, { stepPane: stepper() });
+    p.drawings.hasClipboard = true;
+    kb.onKeydown(key(k, grid()(selector), init));
+    const { drawings: d, chartUndo: u } = p;
+    return [d.removeSelectedUnlocked, d.copy, pasteDrawing, u.undo, u.redo].map(
+      (f) => f.mock.calls.length,
+    );
+  };
+
+  it.each(keys)('%s %o works in a pane with its own drawings as on the main chart', (...k) => {
+    const main = press('.primary i', k);
+    expect(main.reduce((a, b) => a + b)).toBe(1);
+    expect(press('.own i', k)).toEqual(main);
+  });
+
+  it.each(keys)('%s %o does nothing in a pane that shows read-only copies', (...k) => {
+    expect(press('[data-drawing-copies] i', k)).toEqual([0, 0, 0, 0, 0]);
   });
 });

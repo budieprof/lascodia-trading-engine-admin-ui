@@ -48,7 +48,8 @@ export async function openReadableChart(
 }
 
 /** Record all origins and methods, including an attempted request stopped by a route. */
-export async function watchDisplayRequests(page: Page) {
+/** `history`: a linked range may load a chart's older bars (reads only). */
+export async function watchDisplayRequests(page: Page, { history = false } = {}) {
   // Allow layout restoration, startup script runs and the initial view save to settle.
   await page.waitForTimeout(2300);
   // The trading component keeps an empty, closed <dialog> mounted. Fail on
@@ -92,6 +93,12 @@ export async function watchDisplayRequests(page: Page) {
         (request) =>
           !/^POST http:\/\/localhost:5081\/api\/v1\/lascodia-trading-engine\/(?:position|order|strategy|trading-account)\/list$/.test(
             request,
+          ) &&
+          !(
+            history &&
+            /\/lascodia-trading-engine\/(?:market-data\/candle\/list|scripting\/chart-bars)$/.test(
+              request,
+            )
           ),
       ),
     ).toEqual([]);

@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { IChartApi } from 'lightweight-charts';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+
+import type { Bar } from '../datafeed/candle-feed.service';
+import { ChartHostComponent } from './chart-host.component';
+
+// A linked chart's time range on a real chart host and the real chart library (jsdom has no canvas: its drawing calls
+// are swallowed).
+
+const H = 3_600_000;
+const LAST = Date.parse('2026-10-07T13:00:00Z');
+const bar = (time: number): Bar => ({
+  time,
+  open: 1.1,
+  high: 1.2,
+  low: 1,
+  close: 1.1,
+  volume: 1,
+});
+/** `n` hourly bars up to LAST, none at a weekend. */
+const hourly = (n: number): Bar[] => {
+  const out: Bar[] = [];
+  for (let t = LAST; out.length < n; t -= H)
+    if (![0, 6].includes(new Date(t).getUTCDay())) out.unshift(bar(t));
+  return out;
+};
+const frames = async (n = 4) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
+};
+
+describe('a linked chart asks this one for a time range', () => {
+  beforeEach(() => {
+    const measure = { width: 40, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 };
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (own, name) =>
+        name in own
+          ? own[name]
+          : name === 'measureText'
+            ? () => measure
+            : () => ({ addColorStop: () => undefined }),
+      set: (own, name, value) => ((own[name] = value), true),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function host(bars: Bar[]) {
+    TestBed.configureTestingModule({
+      imports: [ChartHostComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ChartHostComponent);
+    const set = (values: Record<string, unknown>) => {
+      for (const [name, value] of Object.entries(values))
+        fixture.componentRef.setInput(name, value);
+      fixture.detectChanges();
+    };
+    set({ bars, symbol: 'EURUSD', resolution: '60', dataKey: 'EURUSD|60', linkFeedback: true });
+    await frames();
+    const c = fixture.componentInstance;
+    const chart = (c as unknown as { chart: IChartApi }).chart;
+    const older = vi.fn();
+    const moved = vi.fn();
+    const saved = vi.fn();
+    c.loadMore.subscribe(older);
+    c.rangeSync.subscribe(moved);
+    c.viewChanged.subscribe(saved);
+    return { c, set, chart, older, moved, saved, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('loads the older bars it lacks, and lands on that range once they are here', async () => {
+    const all = hourly(900);
+    const { c, set, older, moved } = await host(all.slice(600));
+    const [from, to] = [all[500].time, all[650].time];
+    c.syncRange(from, to);
+    await frames();
+    expect(older).toHaveBeenCalledOnce();
+
+    c.historyLoaded();
+    set({ bars: all.slice(300) });
+    await frames();
+    // A weekend lies in between: placed by counting bars, the range was somewhere else before.
+    expect(c.visibleRangeMs()).toEqual({ fromMs: from, toMs: to });
+    // The chart the operator moved is not moved back.
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it('does not report any step of a linked drag back', async () => {
+    const all = hourly(400);
+    const { c, moved } = await host(all);
+    let step = 0;
+    // A step per frame or two: each must be covered until the chart has drawn it, not only the first.
+    for (const gap of [1, 1, 2, 1, 2, 2, 1, 1]) {
+      step += 3;
+      c.syncRange(all[200 - step].time, all[300 - step].time);
+      await frames(gap);
+    }
+    await frames();
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it('reports the operator’s own move, which older bars then leave alone', async () => {
+    const all = hourly(900);
+    const { c, set, chart, moved } = await host(all.slice(300));
+    c.syncRange(all[500].time, all[650].time);
+    await frames();
+    chart.timeScale().setVisibleLogicalRange({ from: 5, to: 105 });
+    await frames();
+    expect(moved).toHaveBeenLastCalledWith({ fromMs: all[305].time, toMs: all[405].time });
+    set({ bars: all });
+    await frames();
+    expect(c.visibleRangeMs()).toEqual({ fromMs: all[305].time, toMs: all[405].time });
+  });
+
+  it('saves the view, also one the operator set just before', async () => {
+    const all = hourly(400);
+    const { c, chart, saved } = await host(all);
+    await new Promise((r) => setTimeout(r, 450));
+    saved.mockClear();
+    chart.timeScale().setVisibleLogicalRange({ from: 100, to: 200 });
+    await frames();
+    c.syncRange(all[150].time, all[250].time);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it('names its instrument and interval', async () => {
+    const { el } = await host(hourly(50));
+    expect(el.querySelector('.chart-host')?.getAttribute('aria-label')).toMatch(
+      /^Comparison chart, EURUSD 1h\. F6/i,
+    );
+  });
+});
