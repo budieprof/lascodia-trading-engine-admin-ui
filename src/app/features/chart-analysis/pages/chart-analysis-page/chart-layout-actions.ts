@@ -123,6 +123,14 @@ export class ChartLayoutActions {
     return copy ? describeVersion(copy) : 'No previous version is kept on this device.';
   }
 
+  /** Regaining focus while the confirmation is open can bring in another layout or revision. */
+  private stillOpen(id: number | null, version: number): boolean {
+    const current = this.deps.workspace.active();
+    if (current.id === id && current.version === version) return true;
+    this.deps.notify.error('The open layout changed. Review it before trying again.');
+    return false;
+  }
+
   /**
    * C15 · reset the OPEN layout to the default chart, after a confirmation that lists what is kept and what goes. The
    * current state is kept first as the layout's previous version; nothing of any other layout is touched.
@@ -147,20 +155,24 @@ export class ChartLayoutActions {
       cancelLabel: 'Keep it',
       tone: 'danger',
     });
-    if (!yes) return false;
-    if (id !== null && !rememberVersion(id, version, current, 'reset')) {
+    if (!yes || !this.stillOpen(id, version)) return false;
+    const kept = rememberVersion(id, version, current, 'reset');
+    if (!kept) {
       const go = await d.dialogs.confirm({
         title: 'No copy could be kept',
-        message:
-          'This browser could not keep a copy of the layout (storage full or blocked), so the reset could not be undone.',
+        message: 'This browser could not keep a recovery copy. You cannot undo this reset.',
         confirmLabel: 'Reset anyway',
         cancelLabel: 'Keep it',
         tone: 'danger',
       });
-      if (!go) return false;
+      if (!go || !this.stillOpen(id, version)) return false;
     }
     d.layoutState.apply(plan.state);
-    d.notify.success(`Layout “${name}” reset. Restore previous version brings it back.`);
+    d.notify.success(
+      kept
+        ? `Layout “${name}” reset. Restore previous version brings it back.`
+        : `Layout “${name}” reset without a recovery copy.`,
+    );
     return true;
   }
 
@@ -188,9 +200,12 @@ export class ChartLayoutActions {
       confirmLabel: 'Restore',
       cancelLabel: 'Cancel',
     });
-    if (!yes) return false;
+    if (!yes || !this.stillOpen(id, version)) return false;
     const now = d.layoutState.capture();
-    rememberVersion(id, version, now, 'restore', Math.max(Date.now(), copy.keptAt + 1));
+    if (!rememberVersion(id, version, now, 'restore', Math.max(Date.now(), copy.keptAt + 1))) {
+      d.notify.error('This browser could not keep the current layout. Nothing was restored.');
+      return false;
+    }
     d.layoutState.apply(restorableState(id, copy));
     d.notify.success(`Previous version of “${name}” restored.`);
     return true;
