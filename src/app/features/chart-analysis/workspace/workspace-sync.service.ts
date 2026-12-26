@@ -225,6 +225,11 @@ export class ChartWorkspaceSync {
   } | null = null;
   private stagedDisplay = false;
   private confirmedDisplay?: string;
+  /** The last engine snapshot, before the page rebases or stages local
+   * edits. Activation can advance a revision without changing this data. */
+  private confirmedLayout?: Pick<ChartLayoutDto, 'id' | 'version' | 'name'> & {
+    state: ChartWorkspaceState | null;
+  };
   private lastOpenedAt?: string | null;
   private inFlight: Promise<void> | null = null;
   private renaming: {
@@ -375,6 +380,19 @@ export class ChartWorkspaceSync {
           !rememberVersion(source.id, source.version, this.current, 'unconfirmed'))
       ) {
         void this.refreshList();
+        // The request succeeded on the engine, so the open chart can
+        // already have a new revision from being deactivated.
+        if (source.id !== null && !this.inFlight) {
+          const check = await this.call(this.remote.get(source.id).pipe(timeout(LOAD_TIMEOUT_MS)));
+          if (
+            this.active() === source &&
+            !this.inFlight &&
+            !this.conflict() &&
+            check?.status &&
+            check.data
+          )
+            this.advanceUnchanged(check.data);
+        }
         return false;
       }
     }
@@ -473,6 +491,7 @@ export class ChartWorkspaceSync {
       }
     }
     if (!res?.status || !res.data) return this.fail(res);
+    if (protectDraft) this.rememberDisplayBasis(this.confirmedLayout?.state ?? null, res.data);
     this.active.set({ id, name: res.data.name, version: res.data.version });
     this.keepServerExtensions(res.data);
     this.writeCache();
@@ -542,6 +561,7 @@ export class ChartWorkspaceSync {
 
   private startLoad(): WorkspaceCache | null {
     this.leaveSave = null;
+    this.confirmedLayout = undefined;
     this.confirmedDisplay = undefined;
     this.baseline = null;
     this.lastCapture = null;
@@ -689,9 +709,42 @@ export class ChartWorkspaceSync {
 
   private rememberDisplayBasis(server: ChartWorkspaceState | null, layout: ChartLayoutDto): void {
     this.lastOpenedAt = layout.lastOpenedAt;
+    if (this.readability()) {
+      const { id, version, name } = layout;
+      this.confirmedLayout = {
+        id,
+        version,
+        name,
+        state: isWorkspaceState(layout.state) ? layout.state : server,
+      };
+    }
     this.confirmedDisplay = this.readability()
       ? displayBasis(server ?? { v: WORKSPACE_VERSION })
       : undefined;
+  }
+
+  /** Advance only the revision. The local editor, links, extensions and
+   * unsaved status all belong to the draft already on this tab. */
+  private advanceUnchanged(layout: ChartLayoutDto): boolean {
+    const base = this.confirmedLayout;
+    const active = this.active();
+    if (
+      !base ||
+      active.id !== base.id ||
+      active.version !== base.version ||
+      layout.id !== base.id ||
+      layout.name !== base.name ||
+      !Number.isSafeInteger(layout.version) ||
+      layout.version <= base.version ||
+      !base.state ||
+      !isWorkspaceState(layout.state) ||
+      recoveryJson(layout.state) !== recoveryJson(base.state)
+    )
+      return false;
+    this.rememberDisplayBasis(layout.state, layout);
+    this.active.set({ ...active, version: layout.version });
+    this.writeCache();
+    return true;
   }
 
   /** Used on first load and after a layout switch. A newer revision cannot silently
@@ -946,6 +999,7 @@ export class ChartWorkspaceSync {
 
   private showConflict(mine: ChartWorkspaceState, l: ChartLayoutDto): void {
     // Never treat the competing changes as the base for a still-unresolved draft.
+    this.confirmedLayout = undefined;
     this.confirmedDisplay = undefined;
     this.conflictLayout = l;
     this.conflict.set(
