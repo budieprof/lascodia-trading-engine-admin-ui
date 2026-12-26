@@ -415,11 +415,19 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **In progress** · The integrator owns the single combined build and test gate, including Linux comparisons with the merged harness and order safety with main. Local 15/15 Linux and 21,492-byte production CSS evidence above precedes these merges.
 - **Blocked** · No outstanding failure in the assigned checks. Overall completion still requires the combined evidence and operator authorisation. CH-0.sustained belongs to HEAP. Last local record at handoff was +617,716 bytes over 20 minutes, above the unchanged no-monotonic-growth bar.
 
+## Turn 24 · LINK review · 26 December 2026
+
+- **Done in code** · Pushed `1f17861e95a5e79f98dd5516d4aa1c1c1e42de91` only to `origin/wip/feat/chart-readability`. [REPORT.md](REPORT.md) lists the exact filters, risks and source comparisons for the combined run. Per the operator's 22:45 update, `989a2f8f` integrates reviewed `c49afe11` over the initial `685a69c0` merge. The candidate retains the three-page limit and the integrator's “loaded history” wording. The interim revision was never handed off separately.
+- **One commit per review item** · `06621a01` refreshes gap captions and OHLC on changed bars under a stationary cursor. `e1139e57` uses the same plotted UTC bars in the host and captions, including empty Renko output. `d7fcef75` labels the main chart as the shortcut target after F6. `0d9e9d1c` adds the explicit **Save layout with links** command and protects pending choices during competing saves, reloads and layout switches. `db32266e` prevents a resized follower from moving the leader. `1f17861e` discards a stale linked range on view restore so a late history response cannot jump back to replay dates.
+- **Coverage authored** · 15 new cases relative to `c49afe11`. Default Vitest has 2 in `chart-linked-charts.spec.ts`, 7 in `workspace-sync.service.spec.ts` and 1 in `layout-conflict.spec.ts`. Angular has 3 in `chart-host.component.spec.ts`. Mocked Chromium has 2 in `e2e/chart-matrix.spec.ts`. Extended existing flag, shortcut, paging and Focus checks. Display requests and ticket openings remain guarded through debounce before an intentional layout save. The older-history exception is limited to the explicit scroll window and exact mock read POSTs.
+- **Measurements** · Scoped `npm run format` completed for changed source files. Git whitespace checks passed. Configuration matches main `8bf0fcf6` and `c49afe11`. No changes from `c49afe11` in trading, DOM, alerts or trade-target. No new SCSS or global styles. The visual harness and baselines match the previous WIP `24227edb`.
+- **In progress and blocked** · Zero local builds and zero runtime cases executed this turn under the owner’s combined-run rule. The earlier 23/23 components, 9/9 mocked matrix, 15/15 visual comparisons and 21,492-byte CSS measurement predate this candidate. Runtime acceptance, the 28 kB budget and order safety await integrated evidence. CH-0.sustained remains with HEAP. The last local record was +617,716 bytes over 20 minutes against the unchanged no-monotonic-growth bar.
+
 ## Next
 
-1. The console integrator runs the combined gate against `cba05d46` using [REPORT.md](REPORT.md). The operator reviews and ships.
-2. Take any routed failure or new assignment in [OPERATOR.md](OPERATOR.md), fix it here, deliver the updated WIP SHA and refresh REPORT. No new local heavy jobs under the standing rule.
-3. Keep DONE.md absent until all P0 and P1 exits have verified evidence and the operator authorises it.
+1. The console integrator merges `1f17861e` and runs the combined gate with [REPORT.md](REPORT.md). The run already in progress on `c49afe11` predates this candidate. No additional local gate.
+2. Check [OPERATOR.md](OPERATOR.md) for routed findings, address any assigned failure here and hand over the revised WIP SHA and filters. Record READY for the follow-ups once the targeted results pass.
+3. Keep DONE.md absent pending all P0 and P1 acceptance evidence and operator authorisation. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

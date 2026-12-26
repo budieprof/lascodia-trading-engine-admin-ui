@@ -1,5 +1,34 @@
 # Chart integration handoff · 26 December 2026
 
+## LINK follow-ups · candidate `1f17861e`
+
+Pushed code SHA `1f17861e95a5e79f98dd5516d4aa1c1c1e42de91` to `origin/wip/feat/chart-readability`. Merge `989a2f8f` includes the operator's reviewed `c49afe11` over the earlier `685a69c0`, including the three-page bound and “loaded history” wording. Keep the reviewed version when integrating. Git confirms the configuration matches `8bf0fcf6` and `c49afe11`. The trading, DOM, alert and trade-target paths match `c49afe11`. The chart visual harness and PNGs match the earlier WIP `24227edb`.
+
+**Awaiting the integrator's combined gate.** No separate run queued. The following counts describe authored coverage. There are 15 new cases plus extensions to existing checks. Scoped `npm run format` and Git whitespace checks passed. No new runtime results or release sign-off.
+
+### Filters for this revision
+
+- Default Vitest under `src/app/features/chart-analysis/` with `pages/chart-analysis-page/chart-linked-charts.spec.ts workspace/workspace-sync.service.spec.ts workspace/layout-versions/layout-conflict.spec.ts` (2, 7 and 1 new cases). Include `workspace/linking/bar-match.spec.ts workspace/linking/pane-chrome.spec.ts workspace/linking/linked-drawings.spec.ts pages/chart-analysis-page/chart-keyboard.spec.ts workspace/workspace-state.spec.ts` for their dependencies.
+- Angular `vitest.components.config.mts` with `src/app/features/chart-analysis/chart/chart-host.component.spec.ts` (3 new cases and stronger name checks, 9 cases in the file).
+- Guarded mocked Chromium with `playwright.chart.config.ts` and `e2e/chart-matrix.spec.ts -g 'readability LINK|readability MODES|readability watchlist grid|readability C23 replay a selected trade via list'` (11 cases including 2 new LINK cases). Keep the existing isolated server, tunnel block, order safety, axe and visual checks below. Explicit history scrolling has its own paging window. The display guard checks requests and ticket creation through the debounce before the explicit layout save is allowed to start.
+
+### Why the new assertions fail on the previous code
+
+Source inspection against `c49afe11` supports these failure predictions. No red or green run is claimed.
+
+| Commit | Required observation and previous behaviour |
+| --- | --- |
+| `06621a01` | With a stationary 10:15 cursor, adding the 10:00 bar must clear the gap and restore OHLC. The previous map was written only on pointer movement and the host discarded the unmatched instant. |
+| `e1139e57` | A raw 12:00 candle at an unchanged price makes no Renko brick. The previous caption matched that candle while the host cleared the legend. The new unit case checks both directions and an empty plot. The browser checks the first raw candle and first actual brick. |
+| `d7fcef75` | The previous comparison name ended with the F6 instructions and the active chip had no shortcut target. The component and browser require the main chart target for digits, M, / and Alt, including reverse focus and flag off. |
+| `0d9e9d1c` | The prior service reported Saved, provided no explicit link save and discarded a staged draft on a newer version. Tests require zero writes from link controls, unload or flush, one versioned layout PUT on “Save layout with links”, and conflict choices on competing saves. Cases cover switching, reopening, undo, in-flight changes, identical remote choices, mismatched panels and flag off. |
+| `db32266e` | After three pages fall short, changing width from 800 to 510 must change the visible range without a fourth page or a range echo. The old resize callback let the resulting range event clear the follower's pending span. A subsequent operator pan must still be reported once. |
+| `1f17861e` | A pending history response must not call `setVisibleRange` for replay dates after restoring the live view. The previous `applyViewState` left the linked request in place until a later range event. The case delivers history before that event and checks live dates and spacing. |
+
+**Review points.** `chart-readability` controls these behaviours. Shortcut routing stays on the main chart. The new save is explicit layout management. Link changes also accompany ordinary workspace edits. On reopening an older draft only compatible link settings are offered for review against the newer layout. No stale scripts or display preferences are restored from that draft. Check the real chart library's frame ordering in the two new range tests.
+
+## Earlier handoff · historical results only
+
 **WIP** · `origin/wip/feat/chart-readability` at `cba05d46bf9ff990d9a27f7e618937c30ed2772e`. Includes LINK `97a9d102`, the requested merge of `9abe564e` in `e02da8d5` and the populated watchlist fix in `d0c87307`. The sort toolbar is unchanged from `9abe564e`. The operator’s main `8bf0fcf6` and chart harness `5ef6350f` are both ancestors. The entire configuration matches main `8bf0fcf6`, including its live-edit, ladder and trade-target flags. The operator owns those settings.
 
 ## Filters for the combined run
