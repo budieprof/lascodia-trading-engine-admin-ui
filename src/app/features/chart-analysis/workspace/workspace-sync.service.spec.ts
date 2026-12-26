@@ -457,6 +457,60 @@ describe('ChartWorkspaceSync', () => {
     },
   );
 
+  it.each(['conflict', 'network error', 'conflict first', 'second edit'])(
+    'reschedules the in-flight edit after rename wins a %s',
+    async (failure) => {
+      const engine = layoutEngine(layout(7, 3, linkedLayout));
+      const rename = new Subject<unknown>();
+      const save = new Subject<unknown>();
+      const update = vi
+        .fn()
+        .mockReturnValueOnce(rename)
+        .mockReturnValueOnce(save)
+        .mockImplementation(engine.update);
+      const { sync } = make({ ...engine, update }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      const pending = sync.rename('London');
+      await vi.advanceTimersByTimeAsync(0);
+      let draft = { ...linkedLayout, dock: { editorText: 'typed during rename' } };
+      sync.markDirty(draft);
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(update.mock.calls).toEqual([
+        [7, { name: 'London', expectedVersion: 3 }],
+        [7, { state: draft, expectedVersion: 3 }],
+      ]);
+      const renamed = engine.update(7, update.mock.calls[0][1]);
+      if (failure === 'conflict first') {
+        engine.update(7, update.mock.calls[1][1]).subscribe((reply) => save.next(reply));
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      renamed.subscribe((reply) => rename.next(reply));
+      expect(await pending).toBe(true);
+      if (failure === 'second edit') {
+        draft = { ...draft, dock: { editorText: 'typed while waiting' } };
+        sync.markDirty(draft);
+        await vi.advanceTimersByTimeAsync(1600);
+      }
+      if (failure === 'network error') save.error(new Error('lost'));
+      else if (failure !== 'conflict first')
+        engine.update(7, update.mock.calls[1][1]).subscribe((reply) => save.next(reply));
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(update).toHaveBeenCalledTimes(3);
+      expect(update).toHaveBeenLastCalledWith(7, { state: draft, expectedVersion: 4 });
+      expect(sync.conflict()).toBeNull();
+      expect(sync.status()).toBe('saved');
+      expect(engine.read(7)).toMatchObject({ version: 5, name: 'London', state: draft });
+      expect(cached()).toMatchObject({
+        layoutId: 7,
+        version: 5,
+        name: 'London',
+        state: draft,
+        dirty: false,
+      });
+    },
+  );
+
   it('sends a rename against the revision just saved by the same tab', async () => {
     const engine = layoutEngine(layout(7, 3, linkedLayout));
     const { sync } = make(engine, true);
