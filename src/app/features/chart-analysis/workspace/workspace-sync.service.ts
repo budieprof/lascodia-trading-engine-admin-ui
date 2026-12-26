@@ -227,6 +227,10 @@ export class ChartWorkspaceSync {
   private confirmedDisplay?: string;
   private lastOpenedAt?: string | null;
   private inFlight: Promise<void> | null = null;
+  private renaming: {
+    source: ReturnType<ChartWorkspaceSync['active']>;
+    reply: Promise<ResponseData<ChartLayoutDto> | null>;
+  } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private retry = 0;
   private seq = 0;
@@ -452,12 +456,15 @@ export class ChartWorkspaceSync {
     const active = this.active();
     const protectDraft = this.readability();
     if (protectDraft && active.id !== id) return false;
-    const res = await this.call(
+    const reply = this.call(
       this.remote.update(id, {
         name: trimmed,
         ...(protectDraft ? { expectedVersion: active.version } : {}),
       }),
     );
+    if (protectDraft) this.renaming = { source: active, reply };
+    const res = await reply;
+    if (this.renaming?.reply === reply) this.renaming = null;
     if (protectDraft) {
       if (this.active() !== active || this.conflict()) return false;
       if (res?.responseCode === '-409' && res.data && this.current) {
@@ -774,8 +781,23 @@ export class ChartWorkspaceSync {
     if (this.inFlight) return this.inFlight;
     // A route flush, retry or layout switch cannot settle a visible conflict.
     if (!this.dirty || !this.current || this.conflict()) return Promise.resolve();
+    const source = this.active();
     const request = this.doSave().finally(() => {
-      if (this.inFlight === request) this.inFlight = null;
+      if (this.inFlight !== request) return;
+      this.inFlight = null;
+      // A successful rename advanced this layout while its edit was on
+      // the wire. Retry the latest draft once the old request releases it.
+      if (
+        this.readability() &&
+        this.active().id === source.id &&
+        this.active().version !== source.version &&
+        this.dirty &&
+        !this.conflict() &&
+        (this.status() === 'saving' || (this.status() === 'pending' && !this.timer))
+      ) {
+        this.status.set('pending');
+        this.schedule(SAVE_DEBOUNCE_MS);
+      }
     });
     this.inFlight = request;
     return request;
@@ -787,6 +809,10 @@ export class ChartWorkspaceSync {
     let sentJson = this.lastJson;
     const source = this.active();
     const { id, version } = source;
+    const superseded = () => {
+      const current = this.active();
+      return id === null ? current !== source : current.id !== id || current.version !== version;
+    };
     this.status.set('saving');
     let res: ResponseData<ChartLayoutDto> | null = null;
     try {
@@ -794,7 +820,7 @@ export class ChartWorkspaceSync {
         // Visibility returned, or the route is being left. Check the actual
         // layout, even if another tab has since activated a different one.
         const check = await firstValueFrom(this.remote.get(id).pipe(timeout(LOAD_TIMEOUT_MS)));
-        if (this.active() !== source) return;
+        if (superseded()) return;
         if (check?.status && check.data && check.data.id === id && check.data.version > version) {
           res = check;
         }
@@ -815,7 +841,7 @@ export class ChartWorkspaceSync {
               }),
             );
     } catch (err) {
-      if (this.readability() && this.active() !== source) return;
+      if (this.readability() && superseded()) return;
       if (
         err instanceof HttpErrorResponse &&
         err.status >= 400 &&
@@ -834,7 +860,9 @@ export class ChartWorkspaceSync {
     // A switch may have completed while this request was in flight. Even
     // a conflict belongs to the original chart and must never use the new
     // chart's current state as the local side of the choice.
-    if (this.readability() && this.active() !== source) return;
+    // A stale save may reach us before the rename that won the race.
+    if (res?.responseCode === '-409' && this.renaming?.source === source) await this.renaming.reply;
+    if (this.readability() && superseded()) return;
     const leave = this.leaveSave;
     let acknowledged = false;
     if (
