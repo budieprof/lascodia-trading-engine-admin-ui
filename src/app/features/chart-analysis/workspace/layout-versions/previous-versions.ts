@@ -68,7 +68,7 @@ function write(layoutId: number, list: LayoutVersionCopy[]): boolean {
   try {
     if (!list.length) {
       appStorage.removeItem(key);
-      return false;
+      return appStorage.getItem(key) === null;
     }
     appStorage.setItem(key, json);
     // With storage unavailable a write can return normally without saving.
@@ -97,25 +97,53 @@ export function rememberVersion(
   state: ChartWorkspaceState | null,
   reason: VersionReason,
   now = Date.now(),
+  replace?: LayoutVersionCopy,
 ): boolean {
   if (layoutId === null || !state) return false;
+  const copies = listVersions(layoutId);
+  if (replace && !removeSelected(copies, replace)) return false;
+  const next = planCopies(copies, version, state, reason, now);
+  return !!next && write(layoutId, next);
+}
+
+function planCopies(
+  copies: LayoutVersionCopy[],
+  version: number,
+  state: ChartWorkspaceState,
+  reason: VersionReason,
+  now: number,
+): LayoutVersionCopy[] | null {
   const shared = withoutDeviceSizes(state);
   const json = JSON.stringify(shared);
   // Too large to keep on its own: keep the older copies rather than trimming them all away for it.
-  if (json.length > MAX_BYTES) return false;
-  const copies = listVersions(layoutId);
-  if (reason === 'session' && copies[0] && now - copies[0].keptAt < SESSION_GAP_MS) return false;
+  if (json.length > MAX_BYTES) return null;
+  if (reason === 'session' && copies[0] && now - copies[0].keptAt < SESSION_GAP_MS) return null;
   const rest = copies.filter((c) => JSON.stringify(c.state) !== json);
-  if (reason === 'session' && rest.length !== copies.length) return false;
+  if (reason === 'session' && rest.length !== copies.length) return null;
   const next = [{ version, keptAt: now, reason, state: shared }, ...rest];
   // Only an older session snapshot may make way automatically, even
   // when the user has confirmed a reset or restore.
   while (next.length > MAX_COPIES || JSON.stringify(next).length > MAX_BYTES) {
     const session = next.map((c) => c.reason).lastIndexOf('session');
-    if (session <= 0) return false;
+    if (session <= 0) return null;
     next.splice(session, 1);
   }
-  return write(layoutId, next);
+  return next;
+}
+
+/** Offer only choices that would make enough room. A quota failure on a
+ * write that already fits is never a reason to sacrifice a copy. */
+export function replacementOptions(
+  layoutId: number | null,
+  version: number,
+  state: ChartWorkspaceState,
+  reason: VersionReason,
+  now = Date.now(),
+): LayoutVersionCopy[] {
+  const copies = listVersions(layoutId);
+  const fits = (list: LayoutVersionCopy[]) => planCopies(list, version, state, reason, now);
+  if (fits(copies)) return [];
+  return copies.filter((copy) => fits(copies.filter((other) => other !== copy)));
 }
 
 /** The copy as the page applies it: this device's sizes for the layout put back. */
@@ -123,12 +151,25 @@ export function restorableState(layoutId: number, copy: LayoutVersionCopy): Char
   return withDeviceSizes(copy.state, readDeviceSizes(layoutId));
 }
 
-/** Drop one copy (after it was restored, the current state is kept in its place by the caller). */
-export function dropVersion(layoutId: number, keptAt: number): void {
-  write(
-    layoutId,
-    listVersions(layoutId).filter((c) => c.keptAt !== keptAt),
+/** Recheck the actual selection. Another tab may have changed the list
+ * while the confirmation was open. Two copies can share a millisecond. */
+function removeSelected(
+  copies: LayoutVersionCopy[],
+  selected: LayoutVersionCopy | number,
+): boolean {
+  const index = copies.findIndex((c) =>
+    typeof selected === 'number'
+      ? c.keptAt === selected
+      : JSON.stringify(c) === JSON.stringify(selected),
   );
+  if (index < 0) return false;
+  copies.splice(index, 1);
+  return true;
+}
+
+export function dropVersion(layoutId: number, selected: LayoutVersionCopy | number): boolean {
+  const copies = listVersions(layoutId);
+  return removeSelected(copies, selected) && write(layoutId, copies);
 }
 
 /** A layout was deleted: its copies go, and only its. */

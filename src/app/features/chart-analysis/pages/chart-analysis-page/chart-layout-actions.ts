@@ -11,11 +11,13 @@ import type { ChartWorkspaceState } from '../../workspace/workspace-state';
 import { resetPlan } from '../../workspace/layout-versions/layout-reset';
 import {
   describeVersion,
+  dropVersion,
   forgetVersions,
   listVersions,
   type LayoutVersionCopy,
   previousVersion,
   rememberVersion,
+  replacementOptions,
   restorableState,
 } from '../../workspace/layout-versions/previous-versions';
 
@@ -149,17 +151,65 @@ export class ChartLayoutActions {
   /** The first copy has its own shortcut. Older recovery copies remain
    * selectable even after another session has started. */
   olderVersions(): RestoreEntry[] {
+    return this.versionEntries().slice(1);
+  }
+
+  versionEntries(): RestoreEntry[] {
     const layoutId = this.deps.workspace.active().id;
     if (layoutId === null) return [];
-    return listVersions(layoutId)
-      .slice(1)
-      .map((copy) => ({
-        layoutId,
-        copy,
-        label: COPY_LABELS[copy.reason] ?? 'Saved copy',
-        description: describeVersion(copy),
-      }));
+    return listVersions(layoutId).map((copy) => ({
+      layoutId,
+      copy,
+      label: COPY_LABELS[copy.reason] ?? 'Saved copy',
+      description: describeVersion(copy),
+    }));
   }
+
+  async deleteVersion(entry: RestoreEntry): Promise<boolean> {
+    const d = this.deps;
+    d.layoutMenuOpen.set(false);
+    const { layoutId, copy } = entry;
+    if (d.workspace.active().id !== layoutId) return false;
+    if (
+      !(await confirmDelete(
+        d.dialogs,
+        'this recovery copy',
+        entry.description + '. This cannot be undone.',
+      ))
+    )
+      return false;
+    if (d.workspace.active().id !== layoutId || !dropVersion(layoutId, copy)) {
+      d.notify.error('Could not delete that copy. Check the open layout and its recovery copies.');
+      return false;
+    }
+    d.notify.success('Recovery copy deleted.');
+    return true;
+  }
+
+  readonly chooseReplacement = async (
+    copies: LayoutVersionCopy[],
+  ): Promise<LayoutVersionCopy | null> => {
+    const d = this.deps;
+    const { choice } = await d.dialogs.ask({
+      title: 'Which recovery copy should be replaced?',
+      message:
+        'There is no room for another copy. Choose one to replace or cancel to keep them all.',
+      details: copies.map((c, i) => `${i + 1}. ${describeVersion(c)}`),
+      choices: copies.map((_, i) => ({ id: String(i + 1), label: `Copy ${i + 1}` })),
+      tone: 'danger',
+    });
+    const copy = copies[Number(choice) - 1];
+    if (!copy) return null;
+    const yes = await d.dialogs.confirm({
+      title: 'Replace this recovery copy?',
+      message: 'The new recovery copy will take its place. This cannot be undone.',
+      details: [describeVersion(copy)],
+      confirmLabel: 'Replace copy',
+      cancelLabel: 'Keep it',
+      tone: 'danger',
+    });
+    return yes ? copy : null;
+  };
 
   /** Regaining focus while the confirmation is open can bring in another layout or revision. */
   private stillOpen(id: number | null, version: number): boolean {
@@ -194,7 +244,19 @@ export class ChartLayoutActions {
       tone: 'danger',
     });
     if (!yes || !this.stillOpen(id, version)) return false;
-    const kept = rememberVersion(id, version, current, 'reset');
+    let kept = rememberVersion(id, version, current, 'reset');
+    if (!kept) {
+      const options = replacementOptions(id, version, current, 'reset');
+      if (options.length) {
+        const choice = await this.chooseReplacement(options);
+        if (!choice || !this.stillOpen(id, version)) return false;
+        kept = rememberVersion(id, version, current, 'reset', Date.now(), choice);
+        if (!kept) {
+          d.notify.error('Could not replace that copy. Nothing was reset.');
+          return false;
+        }
+      }
+    }
     if (!kept) {
       const go = await d.dialogs.confirm({
         title: 'No copy could be kept',
@@ -246,7 +308,17 @@ export class ChartLayoutActions {
     });
     if (!yes || !this.stillOpen(id, version)) return false;
     const now = d.layoutState.capture();
-    if (!rememberVersion(id, version, now, 'restore', Math.max(Date.now(), copy.keptAt + 1))) {
+    const at = Math.max(Date.now(), copy.keptAt + 1);
+    let kept = rememberVersion(id, version, now, 'restore', at);
+    if (!kept) {
+      const options = replacementOptions(id, version, now, 'restore', at);
+      if (options.length) {
+        const choice = await this.chooseReplacement(options);
+        if (!choice || !this.stillOpen(id, version)) return false;
+        kept = rememberVersion(id, version, now, 'restore', at, choice);
+      }
+    }
+    if (!kept) {
       d.notify.error('This browser could not keep the current layout. Nothing was restored.');
       return false;
     }
