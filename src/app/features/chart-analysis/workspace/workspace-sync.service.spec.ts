@@ -273,6 +273,60 @@ describe('ChartWorkspaceSync', () => {
     },
   );
 
+  it.each(['editor', 'links'] as const)(
+    'saves B’s %s while A is still waiting for a save reply',
+    async (field) => {
+      const engine = layoutEngine(layout(7, 3, S('USDJPY')), layout(8, 1, linkedLayout));
+      const switched = new Subject<unknown>();
+      const savedA = new Subject<unknown>();
+      const savedB = new Subject<unknown>();
+      const update = vi.fn().mockReturnValueOnce(savedA).mockReturnValueOnce(savedB);
+      const { sync, api } = make({ ...engine, activate: () => switched, update }, true);
+      await sync.load();
+      const switching = sync.switchTo(8);
+      await Promise.resolve();
+      const draft = S('EURJPY');
+      sync.markDirty(draft);
+      const savingA = sync.flush();
+      engine.activate(8).subscribe((reply) => switched.next(reply));
+      expect(await switching).toBe(true);
+      expect(listVersions(7)[0]).toMatchObject({ reason: 'unconfirmed', state: draft });
+
+      sync.rebase(linkedLayout);
+      const mine =
+        field === 'links' ? linkEdit : { ...linkedLayout, dock: { editorText: 'B only' } };
+      sync.markDirty(mine);
+      await vi.advanceTimersByTimeAsync(2000);
+      if (field === 'links') {
+        expect(update).toHaveBeenCalledOnce();
+        expect(sync.linksPending()).toBe(true);
+        expect(api.sendOnUnload).not.toHaveBeenCalled();
+      }
+      const savingB = field === 'links' ? sync.saveLayoutWithLinks() : undefined;
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(update).toHaveBeenLastCalledWith(8, { state: mine, expectedVersion: 2 });
+
+      engine
+        .update(7, { expectedVersion: 3, state: draft })
+        .subscribe((reply) => savedA.next(reply));
+      await savingA;
+      expect(sync.conflict()).toBeNull();
+      expect(sync.status()).toBe('saving');
+      expect(cached()).toMatchObject({ layoutId: 8, version: 2, dirty: true, state: mine });
+      // Finishing A must not release B's lock and allow a duplicate save.
+      const flushing = sync.flush();
+      expect(update).toHaveBeenCalledTimes(2);
+      engine
+        .update(8, { expectedVersion: 2, state: mine })
+        .subscribe((reply) => savedB.next(reply));
+      await Promise.all([flushing, savingB]);
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(cached()).toMatchObject({ layoutId: 8, version: 3, dirty: false, state: mine });
+      expect(engine.read(7).state).toEqual(S('USDJPY'));
+      expect(engine.read(8).state).toEqual(mine);
+    },
+  );
+
   it.each(['switchTo', 'newLayout', 'duplicate'] as const)(
     'protects an editor change during the %s request',
     async (command) => {
