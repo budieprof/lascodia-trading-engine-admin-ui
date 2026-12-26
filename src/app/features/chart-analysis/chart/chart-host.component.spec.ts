@@ -229,6 +229,24 @@ describe('a linked chart asks this one for a time range', () => {
     expect(c.visibleRangeMs()).toEqual({ fromMs: all[305].time, toMs: all[405].time });
   });
 
+  it('accepts history after unlinking without restoring the old request or blocking a new one', async () => {
+    const all = hourly(900);
+    const { c, set, older } = await host(all.slice(600));
+    c.syncRange(all[500].time, all[650].time);
+    await frames();
+    expect(older).toHaveBeenCalledOnce();
+    c.clearLinkedRange();
+    const reposition = vi.spyOn(c, 'setVisibleRange');
+    c.historyLoaded();
+    set({ bars: all.slice(300) });
+    await frames(6);
+    expect(reposition).not.toHaveBeenCalled();
+    c.syncRange(all[450].time, all[550].time);
+    await frames();
+    expect(c.visibleRangeMs()).toEqual({ fromMs: all[450].time, toMs: all[550].time });
+    expect(older).toHaveBeenCalledOnce();
+  });
+
   it('keeps the restored live view when older bars requested in replay arrive late', async () => {
     const all = hourly(900);
     const { c, chart, set, older, moved } = await host(all.slice(600));

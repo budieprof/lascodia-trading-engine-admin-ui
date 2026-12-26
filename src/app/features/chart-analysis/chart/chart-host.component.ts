@@ -2293,6 +2293,11 @@ export class ChartHostComponent implements OnDestroy {
     this.setVisibleRange(fromMs, toMs);
   }
 
+  /** A late page still belongs to this series, but the former link no longer owns its view. */
+  clearLinkedRange(): void {
+    this.syncedRange = null;
+  }
+
   /**
    * The range changes of the next two frames are a linked chart's: not reported back. Unlike
    * {@link holdDisplayRange} they still load older bars and save the view. Each one renews the hold, or a
@@ -2375,7 +2380,7 @@ export class ChartHostComponent implements OnDestroy {
     if (!this.chart || !v) return false;
     // Replay exit restores a live view even if the previous linked span is still
     // paging. Its eventual response can extend history but must not move this view.
-    if (this.linkFeedback()) this.syncedRange = null;
+    if (this.linkFeedback()) this.clearLinkedRange();
     const scale = this.chart.timeScale();
     if (Number.isFinite(v.barSpacing) && v.barSpacing > 0)
       scale.applyOptions({ barSpacing: v.barSpacing });

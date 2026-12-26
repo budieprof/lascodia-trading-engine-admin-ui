@@ -39,7 +39,7 @@ import {
 } from '../../workspace/workspace-state';
 import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 
-type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> & {
+type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange' | 'clearLinkedRange'> & {
   linkedBars?: () => ReadonlyArray<{ time: number }>;
 };
 
@@ -176,8 +176,13 @@ export class ChartLinkedCharts {
 
   /** Discard stale feedback on a change of series, group or replay head. */
   resetFeedback(): void {
-    this.ranges.set(new Map());
+    this.clearRanges();
     this.clearFollowers();
+  }
+
+  private clearRanges(): void {
+    for (const id of this.ranges().keys()) this.hostOf(id)?.clearLinkedRange();
+    this.ranges.set(new Map());
   }
 
   private clearFollowers(): void {
@@ -376,7 +381,7 @@ export class ChartLinkedCharts {
     this.deps.chartSync.update((s) => ({ ...s, [key]: on }));
     if (!on && this.deps.mainBars) {
       if (key === 'crosshair') this.clearFollowers();
-      if (key === 'time') this.ranges.set(new Map());
+      if (key === 'time') this.clearRanges();
     }
   }
 
