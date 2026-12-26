@@ -87,6 +87,25 @@ describe('ChartLayoutActions · C15 reset and restore', () => {
     expect(previousVersion(1)).toBeNull();
   });
 
+  it.each(['renameLayout', 'duplicateLayout'] as const)(
+    '%s checks the source again when the name dialog closes',
+    async (action) => {
+      for (const next of [
+        { id: 2, version: 4 },
+        { id: 1, version: 5 },
+      ]) {
+        const { actions, deps } = make();
+        vi.mocked(deps.dialogs.ask).mockResolvedValue({ choice: 'ok', text: 'London' });
+        const pending = actions[action]();
+        deps.workspace.active.set({ ...next, name: 'Changed' });
+        await pending;
+        expect(deps.workspace.rename).not.toHaveBeenCalled();
+        expect(deps.workspace.duplicate).not.toHaveBeenCalled();
+        expect(deps.notify.error).toHaveBeenCalledWith(expect.stringContaining('layout changed'));
+      }
+    },
+  );
+
   it.each(['reset', 'conflict-mine', 'conflict-theirs'] as const)(
     'can select the %s copy after a later session and undo the restore',
     async (reason) => {

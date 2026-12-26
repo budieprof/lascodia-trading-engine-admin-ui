@@ -94,27 +94,31 @@ export class ChartLayoutActions {
 
   async renameLayout(): Promise<void> {
     const d = this.deps;
+    const source = d.workspace.active();
     d.layoutMenuOpen.set(false);
     const name = await askName(d.dialogs, {
       title: 'Rename layout',
       label: 'Layout name',
-      value: d.workspace.active().name,
+      value: source.name,
       confirmLabel: 'Rename',
     });
-    if (name !== null) void d.workspace.rename(name);
+    if (name !== null && (!d.layoutState || this.stillOpen(source.id, source.version)))
+      void d.workspace.rename(name);
   }
 
   async duplicateLayout(): Promise<void> {
     const d = this.deps;
+    const source = d.workspace.active();
     d.layoutMenuOpen.set(false);
     const name = await askName(d.dialogs, {
       title: 'Copy layout',
       message: 'The copy keeps this layout’s symbol, studies, scripts and drawings settings.',
       label: 'Name of the copy',
-      value: `${d.workspace.active().name} copy`,
+      value: `${source.name} copy`,
       confirmLabel: 'Copy',
     });
-    if (name !== null) void d.workspace.duplicate(name);
+    if (name !== null && (!d.layoutState || this.stillOpen(source.id, source.version)))
+      void d.workspace.duplicate(name);
   }
 
   switchLayout(id: number): void {
