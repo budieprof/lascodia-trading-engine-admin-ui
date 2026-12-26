@@ -7,7 +7,7 @@ import {
   provideHttpClientTesting,
   type TestRequest,
 } from '@angular/common/http/testing';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { Permission } from '@core/auth/permissions.generated';
@@ -36,7 +36,9 @@ import { LadderPanelComponent } from './ladder-panel.component';
  * HttpTestingController: nothing leaves the test.
  */
 
-declareSignalIo(LadderPanelComponent, { inputs: ['symbol', 'digits', 'facts', 'quote'] });
+declareSignalIo(LadderPanelComponent, {
+  inputs: ['symbol', 'digits', 'facts', 'quote', 'activePaneId', 'replay', 'synthetic'],
+});
 
 const FACTS = instrumentFacts('EURUSD', {
   pair: {
@@ -107,6 +109,8 @@ interface Options {
   permissions?: string[];
   order?: Partial<StripOrder>;
   groups?: OcoGroup[];
+  /** Replaces the ladder's own rule in the config (`null` = the key is missing). */
+  rule?: unknown;
 }
 
 function setup(o: Options = {}) {
@@ -118,8 +122,15 @@ function setup(o: Options = {}) {
   };
   const accounts = signal([
     { id: account, accountId: '1', accountName: `Desk ${account}`, accountType: o.type ?? 'Demo' },
+    { id: 24, accountId: '2', accountName: 'Desk 24', accountType: 'Demo' },
   ]);
-  const notify = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+  const notify = {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    sticky: vi.fn(),
+  };
   const stream = new MdSourceStream('EURUSD', 'mock');
   stream.book.apply({ t: 1, k: 'S', b: [[1.1, 1e6]], a: [[1.10002, 1e6]] });
   stream.lastFrameAt = Date.now();
@@ -134,7 +145,8 @@ function setup(o: Options = {}) {
         useValue: {
           apiBaseUrl: 'http://test',
           featureFlags: {
-            'ladder-live-edit-safety': o.on ?? true,
+            ...(o.rule === null ? {} : { 'ladder-live-edit-safety': o.rule ?? o.on ?? true }),
+            'chart-link-trade-guard': true,
             'chart-live-order-editing': o.chart ?? LISTS,
           },
         },
@@ -183,7 +195,12 @@ function setup(o: Options = {}) {
       },
       {
         provide: AccountScopeService,
-        useValue: { accounts, liveAccounts: accounts, effectiveSelectedId: signal(account) },
+        useValue: {
+          accounts,
+          liveAccounts: accounts,
+          accountIds: () => accounts().map((a) => a.id),
+          effectiveSelectedId: signal(account),
+        },
       },
       { provide: NotificationService, useValue: notify },
       { provide: VenuesApiService, useValue: {} },
@@ -196,6 +213,7 @@ function setup(o: Options = {}) {
   set('symbol', 'EURUSD');
   set('digits', 5);
   set('facts', FACTS);
+  set('activePaneId', 'main');
   const quoteNow = (bid = 1.1, ask = 1.10002, at = Date.now()) => set('quote', { bid, ask, at });
   quoteNow();
   const el = fixture.nativeElement as HTMLElement;
@@ -786,81 +804,465 @@ describe('LadderPanelComponent moves and cancels', () => {
     });
   });
 
-  describe.each([true, false])('new orders are the same with the switch %s', (on) => {
-    const place = (url: string) => t.writes().filter((r) => r.request.url.endsWith(url));
-    const atr = { atr: { value: 0.001 }, canSubmit: true, gates: [], account: {} };
+  describe('new orders', () => {
+    const ATR = { atr: { value: 0.001 }, canSubmit: true, gates: [], account: {} };
+    const previews = () => t.http.match((r) => r.url.endsWith('/trade-signal/preview'));
     const answerPreviews = async () => {
       for (let i = 0; i < 4; i++) {
-        t.http
-          .match((r) => r.url.endsWith('/trade-signal/preview'))
-          .forEach((r) => r.flush(ok(atr)));
+        previews().forEach((r) => r.flush(ok(ATR)));
         await t.settle();
       }
     };
-    const submits = () =>
-      vi.spyOn((t.c as unknown as { trading: { submit(r: unknown): unknown } }).trading, 'submit');
-
-    // Account 28 is on no list: the live-edit gate must not reach new orders.
-    beforeEach(async () => {
-      await start({ on, account: 28, type: 'Real' });
-      t.set('quote', null);
-      t.c.setMode('Live');
-      await t.settle();
-    });
+    const ocoPosts = () => t.writes().filter((r) => r.request.url.endsWith('/order/oco'));
     const cell = async (price: number, column: 'bid' | 'ask', shiftKey = false) => {
       t.byId(`${column}-${Math.round(price * 1e5)}`)!.dispatchEvent(
         new MouseEvent('click', { shiftKey }),
       );
       await t.settle();
     };
-    /** Clicks a cell and lets the engine's previews answer. */
-    const previewed = async (go: () => Promise<void>) => {
-      const n = t.http.match((r) => r.url.endsWith('/trade-signal/preview'));
-      expect(n).toEqual([]);
-      await go();
-      t.http.match((r) => r.url.endsWith('/trade-signal/preview')).forEach((r) => r.flush(ok(atr)));
+    const buyMarket = async () => {
+      t.byId('ladder-buy-mkt')!.click();
       await t.settle();
-      await answerPreviews();
     };
+    const ocoClicks = async () => {
+      t.byId('ladder-oco')!.click();
+      await t.settle();
+      await cell(1.09985, 'bid');
+      await cell(1.1001, 'ask');
+    };
+    /** `submit` reserves an id in storage under a lock: replaced, so only the ladder is under test. */
+    let submit: ReturnType<typeof vi.fn>;
+    const live = async (o: Options = {}) => {
+      await start(o);
+      submit = vi.fn(() => of(ok({ tradeSignalId: 5 })));
+      (t.c as unknown as { trading: { submit: unknown } }).trading.submit = submit;
+      t.c.setMode('Live');
+      await t.settle();
+    };
+    /** The two changes an operator can make while something is under way. */
+    const change = {
+      account: () => t.c.setAccount('24'),
+      symbol: () => t.set('symbol', 'GBPUSD'),
+    };
+    const said = () =>
+      [...t.notify.warning.mock.calls.map((c) => c[0]), t.byId('ladder-hint')?.textContent]
+        .filter(Boolean)
+        .join(' ');
 
-    it('limit and market orders: the dialog, or one click when armed', async () => {
-      const submit = submits().mockReturnValue(of(ok({ tradeSignalId: 5 })));
-      await previewed(() => cell(1.09985, 'bid'));
-      expect(submit).not.toHaveBeenCalled();
-      expect(t.confirmButton()!.textContent).toContain('Send live order');
-      await t.confirm();
-      expect(submit).toHaveBeenCalledTimes(1);
-      await arm();
-      await previewed(() => cell(1.09983, 'bid'));
-      expect(submit).toHaveBeenCalledTimes(2);
-      await previewed(async () => {
-        t.byId('ladder-buy-mkt')!.click();
-        await t.settle();
+    describe.each([true, false])('with the switch %s', (on) => {
+      it('limit and market orders: the dialog, or one click when armed on a listed account', async () => {
+        await live({ on });
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        expect(submit).not.toHaveBeenCalled();
+        expect(t.confirmButton()!.textContent).toContain('Send live order');
+        await t.confirm();
+        expect(submit).toHaveBeenCalledTimes(1);
+        await arm();
+        await cell(1.09983, 'bid');
+        await answerPreviews();
+        expect(submit).toHaveBeenCalledTimes(2);
+        await buyMarket();
+        await answerPreviews();
+        expect(submit).toHaveBeenCalledTimes(3);
+        expect(t.byId('ladder-dialog')).toBeNull();
       });
-      expect(submit).toHaveBeenCalledTimes(3);
-      expect(t.byId('ladder-dialog')).toBeNull();
-      expect(t.byId('ladder-records')).toBeNull();
+
+      it('an OCO pair: the dialog, or the second click when armed', async () => {
+        await live({ on });
+        await ocoClicks();
+        await answerPreviews();
+        expect(ocoPosts()).toEqual([]);
+        await t.confirm();
+        ocoPosts()[0].flush(ok({ message: 'made' }));
+        await t.settle();
+        await arm();
+        await ocoClicks();
+        await answerPreviews();
+        expect(ocoPosts()).toHaveLength(1);
+      });
     });
 
-    it('an OCO pair: the dialog, or the second click when armed', async () => {
-      await previewed(async () => {
+    describe('the account', () => {
+      it.each([
+        ['an unlisted Demo', 28, 'Demo'],
+        ['an unlisted Real', 28, 'Real'],
+        ['a listed id of the wrong type', 17, 'Real'],
+      ])('%s: a confirmed order goes, one-click never does', async (_, account, type) => {
+        await live({ account, type });
+        t.byId('ladder-arm')!.click();
+        await t.settle();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.byId('ladder-hint')!.textContent).toContain('One-click is not available');
+
+        // Even if it were armed some other way, the click gets the dialog.
+        await arm();
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        expect(submit).not.toHaveBeenCalled();
+        expect(TestBed.inject(LadderArmingService).armed()).toBe(false);
+        expect(t.byId('ladder-order-account')!.textContent).toContain(
+          `Desk ${account} (#${account}) · ${type}`,
+        );
+        expect(!!t.byId('ladder-real-marker')).toBe(type === 'Real');
+        await t.confirm();
+        expect(submit).toHaveBeenCalledTimes(1);
+
+        await arm();
+        await ocoClicks();
+        await answerPreviews();
+        expect(ocoPosts()).toEqual([]);
+        expect(t.byId('ladder-order-account')!.textContent).toContain(`(#${account})`);
+      });
+
+      it('the listed real account 27 can be armed, by name', async () => {
+        await live({ account: 27, type: 'Real' });
+        t.byId('ladder-arm')!.click();
+        await t.settle();
+        expect(t.byId('ladder-order-account')!.textContent).toContain('Desk 27 (#27) · Real');
+        expect(t.byId('ladder-order-account')!.textContent).toContain('EURUSD');
+        await t.confirm();
+        expect(TestBed.inject(LadderArmingService).isArmedFor(27, 'EURUSD')).toBe(true);
+      });
+
+      it('with live order editing switched off nothing is one-click', async () => {
+        await live({ chart: { ...LISTS, enabled: false } });
+        t.byId('ladder-arm')!.click();
+        await t.settle();
+        expect(t.byId('ladder-hint')!.textContent).toContain('One-click is not available');
+      });
+    });
+
+    describe('the trade-target guard of the order ticket', () => {
+      it.each([
+        ['Bar Replay', 'replay', true, 'Bar Replay'],
+        ['a spread', 'synthetic', true, 'spread or ratio'],
+        ['another chart selected', 'activePaneId', 'p2', 'is selected'],
+      ])('%s: nothing starts', async (_, input, value, words) => {
+        await live();
+        await arm();
+        t.set(input, value);
+        await t.settle();
+        await cell(1.09985, 'bid');
+        expect(t.byId('ladder-hint')!.textContent).toContain(words);
+        await buyMarket();
+        t.byId('ladder-oco')!.click();
+        await t.settle();
+        expect(t.c.ocoMode()).toBe(false);
+        t.c.disarm();
+        t.byId('ladder-arm')?.click();
+        await t.settle();
+        expect(previews()).toEqual([]);
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(submit).not.toHaveBeenCalled();
+      });
+
+      it('is judged again when the dialog is confirmed', async () => {
+        await live();
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        t.set('replay', true);
+        await t.confirm();
+        expect(submit).not.toHaveBeenCalled();
+        expect(t.byId('ladder-dialog-error')!.textContent).toContain('Bar Replay');
+      });
+    });
+
+    describe.each(['account', 'symbol'] as const)('the %s changes', (what) => {
+      it.each(['single', 'oco'] as const)(
+        'with the %s dialog open: it closes, nothing is sent',
+        async (kind) => {
+          await live();
+          if (kind === 'single') await cell(1.09985, 'bid');
+          else await ocoClicks();
+          await answerPreviews();
+          expect(t.byId('ladder-dialog')).not.toBeNull();
+          change[what]();
+          await t.settle();
+          expect(t.byId('ladder-dialog')).toBeNull();
+          expect(said()).toContain('Nothing was sent');
+          expect(submit).not.toHaveBeenCalled();
+          expect(ocoPosts()).toEqual([]);
+        },
+      );
+
+      it.each(['single', 'oco'] as const)(
+        'at the very moment of Confirm (%s): nothing is sent',
+        async (kind) => {
+          await live();
+          if (kind === 'single') await cell(1.09985, 'bid');
+          else await ocoClicks();
+          await answerPreviews();
+          // No render in between: the effect that closes the dialog has not run.
+          change[what]();
+          void t.c.confirm();
+          await t.settle();
+          expect(submit).not.toHaveBeenCalled();
+          expect(ocoPosts()).toEqual([]);
+          expect(said()).toContain('Nothing was sent');
+        },
+      );
+
+      it.each([
+        ['single', false],
+        ['single', true],
+        ['oco', false],
+        ['oco', true],
+      ] as const)(
+        'during the ATR lookup (%s, armed %s): nothing opens or goes',
+        async (kind, armed) => {
+          await live();
+          if (armed) await arm();
+          if (kind === 'single') await cell(1.09985, 'bid');
+          else await ocoClicks();
+          change[what]();
+          await t.settle();
+          await answerPreviews();
+          expect(t.byId('ladder-dialog')).toBeNull();
+          expect(submit).not.toHaveBeenCalled();
+          expect(ocoPosts()).toEqual([]);
+          expect(said()).toContain('Nothing was sent');
+        },
+      );
+
+      it('between the two OCO legs: leg 1 is dropped', async () => {
+        await live();
         t.byId('ladder-oco')!.click();
         await t.settle();
         await cell(1.09985, 'bid');
-        await cell(1.1001, 'ask');
+        change[what]();
+        await t.settle();
+        expect(t.c.ocoFirst()).toBeNull();
       });
-      expect(place('/order/oco')).toEqual([]);
-      await t.confirm();
-      place('/order/oco')[0].flush(ok({ message: 'made' }));
+
+      it('mid-drag: the drop does nothing', async () => {
+        await start();
+        const order = t.chip();
+        const target = t.el.querySelector('[data-index="109985"]');
+        (document as unknown as { elementFromPoint: unknown }).elementFromPoint = () => target;
+        t.c.startDrag({ preventDefault: () => undefined } as PointerEvent, order);
+        change[what]();
+        void t.c.onDrop({ clientX: 0, clientY: 0 } as PointerEvent);
+        await t.settle();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.http.match((r) => r.url.endsWith('move-preview'))).toEqual([]);
+        expect(said()).toContain('Nothing was sent');
+      });
+
+      it.each(['move', 'cancel'] as const)('with a %s dialog open: it closes', async (kind) => {
+        await start();
+        if (kind === 'move') await readyMove();
+        else await t.clickX();
+        change[what]();
+        void t.c.confirm();
+        await t.settle();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.writes()).toEqual([]);
+      });
+    });
+
+    it('changed and changed back during the lookup is a change too', async () => {
+      await live();
+      await cell(1.09985, 'bid');
+      t.c.setAccount('24');
       await t.settle();
-      await arm();
-      await previewed(async () => {
-        t.byId('ladder-oco')!.click();
+      t.c.setAccount('17');
+      await t.settle();
+      await answerPreviews();
+      expect(t.byId('ladder-dialog')).toBeNull();
+      expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('a slow order never replaces a cancel dialog opened meanwhile', async () => {
+      await live();
+      await cell(1.09985, 'bid');
+      await t.clickX();
+      await answerPreviews();
+      expect(t.confirmButton()!.textContent).toContain('Cancel the order');
+      expect(said()).toContain('another dialog');
+    });
+
+    describe('no answer', () => {
+      it.each([
+        ['a lost connection', () => ocoPosts()[0].error(new ProgressEvent('error'))],
+        ['a gateway timeout', () => ocoPosts()[0].flush('', { status: 504, statusText: 'x' })],
+        ['20 s of silence', () => t.advance(21)],
+      ])('OCO, %s: unknown, one-click off, a repeat held until re-reads', async (_, lose) => {
+        await live();
+        await arm();
+        t.state.readFails = true;
+        await ocoClicks();
+        await answerPreviews();
+        await lose();
         await t.settle();
-        await cell(1.09985, 'bid');
-        await cell(1.1001, 'ask');
+        const message = t.notify.sticky.mock.calls[0][1] as string;
+        expect(message).toContain('may or may not have been created');
+        expect(message).toContain('Desk 17 (#17) · Demo');
+        expect(JSON.stringify(Object.values(t.notify).map((f) => f.mock.calls))).not.toMatch(
+          /not sent/i,
+        );
+        expect(TestBed.inject(LadderArmingService).armed()).toBe(false);
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.records()).toContain('Outcome unknown');
+
+        // The orders cannot be read: a repeat stays held.
+        t.byId('ladder-oco')!.click();
+        await t.advance(10);
+        expect(t.c.ocoMode()).toBe(false);
+        expect(t.byId('ladder-hint')!.textContent).toContain('outcome of the last OCO pair');
+        t.state.readFails = false;
+        await t.advance(7);
+        expect(t.records()).toContain('have been read again');
+        t.writes();
+        await ocoClicks();
+        await answerPreviews();
+        await t.confirm();
+        expect(ocoPosts()).toHaveLength(1);
       });
-      expect(place('/order/oco')).toHaveLength(1);
+
+      it('a late OCO answer replaces the guess', async () => {
+        await live();
+        await ocoClicks();
+        await answerPreviews();
+        await t.confirm();
+        const [w] = ocoPosts();
+        await t.advance(21);
+        w.flush(ok({ message: 'OCO 12 created' }));
+        await t.settle();
+        expect(t.records()).toContain('the pair was created');
+        expect(t.notify.sticky).toHaveBeenCalledWith(
+          'success',
+          expect.stringContaining('OCO 12 created'),
+        );
+      });
+
+      it('a single order: said as unknown, and a stuck one frees the ladder after 20 s', async () => {
+        await live();
+        submit.mockReturnValue(NEVER);
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        await t.confirm();
+        t.c.closeAction();
+        await t.settle();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+        await t.advance(21);
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.notify.sticky).toHaveBeenCalledWith(
+          'warning',
+          expect.stringContaining('outcome unknown'),
+        );
+        expect(t.c.inFlight()).toBe(false);
+      });
+
+      it('a hung check does not trap the operator in the dialog', async () => {
+        await live();
+        await buyMarket();
+        previews().forEach((r) => r.flush(ok(ATR)));
+        await t.settle();
+        expect(t.c.busy()).toBe(true);
+        t.c.closeAction();
+        await t.settle();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        await t.clickX();
+        expect(t.confirmButton()!.disabled).toBe(false);
+        // The hung check's answer comes at last: the open cancel dialog is not replaced by it.
+        await answerPreviews();
+        expect(t.confirmButton()!.textContent).toContain('Cancel the order');
+        expect(submit).not.toHaveBeenCalled();
+      });
+    });
+
+    it('a definite 4xx is a refusal, not "no answer"', async () => {
+      await live();
+      await ocoClicks();
+      await answerPreviews();
+      await t.confirm();
+      ocoPosts()[0].flush(no('Not allowed here.', '-403'), { status: 403, statusText: 'x' });
+      await t.settle();
+      expect(t.byId('ladder-dialog-error')!.textContent).toContain('Not allowed here.');
+      expect(t.notify.sticky).not.toHaveBeenCalled();
+      t.c.closeAction();
+      submit.mockReturnValue(throwError(() => ({ status: 403, error: no('No order for you.') })));
+      await cell(1.09985, 'bid');
+      await answerPreviews();
+      await t.confirm();
+      expect(t.byId('ladder-dialog-error')!.textContent).toContain('No order for you.');
+    });
+
+    it('a held Enter is one click', async () => {
+      await live();
+      await arm();
+      const key = (repeat: boolean) =>
+        new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+      const bid = t.byId('bid-109985')!;
+      bid.dispatchEvent(key(true));
+      await t.settle();
+      expect(previews()).toEqual([]);
+      const held = key(true);
+      t.byId('ladder-buy-mkt')!.dispatchEvent(held);
+      expect(held.defaultPrevented).toBe(true);
+      const first = key(false);
+      t.byId('ladder-buy-mkt')!.dispatchEvent(first);
+      expect(first.defaultPrevented).toBe(false);
+    });
+  });
+
+  describe('a hung or refused change', () => {
+    it('a cancel stuck for 20 s becomes unknown and can be sent again; its late answer is taken', async () => {
+      await start();
+      await t.clickX();
+      await t.confirm();
+      const [hung] = t.writes();
+      await t.clickX();
+      expect(t.byId('ladder-hint')!.textContent).toContain('already been sent');
+      await t.advance(21);
+      expect(t.records()).toContain('Outcome unknown');
+      expect(t.byId('ladder-dialog')).toBeNull();
+      await t.clickX();
+      expect(t.confirmButton()!.disabled).toBe(false);
+      await t.confirm();
+      expect(t.writes()).toHaveLength(1);
+      hung.flush(no('Order 601 is already cancelled.'));
+      await t.settle();
+      expect(t.records()).toContain('already cancelled');
+    });
+
+    it('a cancel is possible while a move hangs', async () => {
+      await start();
+      await readyMove();
+      await t.confirm();
+      expect(t.writes()).toHaveLength(1);
+      t.c.closeAction();
+      await t.settle();
+      await t.clickX();
+      await t.confirm();
+      expect(t.writes().map((w) => w.request.url)).toEqual([
+        expect.stringContaining('/order/601/cancel'),
+      ]);
+    });
+
+    it('a 4xx on a move or a cancel is a refusal and holds nothing', async () => {
+      await start();
+      await t.clickX();
+      await t.confirm();
+      t.writes()[0].flush(no('Already filled.', '-409'), { status: 409, statusText: 'x' });
+      await t.settle();
+      expect(t.byId('ladder-dialog-error')!.textContent).toContain('Already filled.');
+      expect(t.records()).toContain('Refused');
+    });
+  });
+
+  describe('the switch itself', () => {
+    it.each([null, 'yes', {}, { enabled: 'false' }, [], { enabled: true }])(
+      'rule %j: the safe rules',
+      async (rule) => {
+        await start({ rule });
+        expect(t.c.safety()).toBe(true);
+      },
+    );
+    it.each([false, { enabled: false }])('rule %j: the old ladder', async (rule) => {
+      await start({ rule });
+      expect(t.c.safety()).toBe(false);
     });
   });
 });

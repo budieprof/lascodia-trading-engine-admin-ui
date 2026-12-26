@@ -1256,4 +1256,33 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       mv.flush(ok('Queued'));
     });
   });
+
+  describe('cancelling an OCO pair', () => {
+    beforeEach(() => (t = setup(true)));
+
+    it.each([
+      [0, null, 'may or may not have been cancelled'],
+      [504, null, 'may or may not have been cancelled'],
+      [409, { message: 'One leg already filled.' }, 'One leg already filled.'],
+    ])('HTTP %s is worded for what is known', (status, body, words) => {
+      const c = t.fixture.componentInstance as unknown as {
+        openAction(a: unknown): void;
+        send(...a: unknown[]): void;
+      };
+      c.openAction({
+        type: 'ocoCancel',
+        group: { id: 9, symbol: 'EURUSD', tradingAccountId: 17, state: 'Active', orders: [] },
+      });
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      const r = t.http.expectOne((q) => q.method === 'DELETE' && q.url.endsWith('/order/oco/9'));
+      if (status) r.flush(body, { status, statusText: 'x' });
+      else r.error(new ProgressEvent('error'));
+      t.fixture.detectChanges();
+      const said = t.byId('trade-action-error')!.textContent!;
+      expect(said).toContain(words);
+      expect(said).not.toContain('not sent');
+      expect(t.state.changed).toBe(1);
+    });
+  });
 });

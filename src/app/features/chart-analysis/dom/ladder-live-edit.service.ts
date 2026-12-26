@@ -9,6 +9,7 @@ import { ChartPendingService } from '../trading/chart-pending.service';
 import {
   PENDING_POLL_MS,
   commandVerdict,
+  definiteRefusal,
   editStateText,
   holdReleased,
   newlyTimedOut,
@@ -19,8 +20,28 @@ import {
 import { ManualTradingService } from '../trading/manual-trading.service';
 import type { PendingChange } from '../trading/position-lines';
 
-/** The switch: moving and cancelling from the ladder under the chart's live-edit rules. New orders are not affected. */
+/** The switch: the ladder under the chart's live-edit rules (moves, cancels) and the ticket's trade guard (new orders). */
 export const LADDER_LIVE_EDIT_SAFETY_FLAG = 'ladder-live-edit-safety';
+
+/**
+ * The old ladder needs an explicit `false` (or `{ "enabled": false }`). A missing, misspelt or malformed rule means the
+ * SAFE rules, so a broken `config.json` can never switch them off.
+ */
+export function ladderSafetyOn(rule: unknown): boolean {
+  if (rule === false) return false;
+  return !(rule && typeof rule === 'object' && (rule as { enabled?: unknown }).enabled === false);
+}
+
+/** A request unanswered for this long is treated as of unknown outcome (it is not aborted: it may still arrive). */
+export const ANSWER_TIMEOUT_MS = 20_000;
+export class NoAnswer extends Error {}
+export function withinAnswerTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new NoAnswer('no answer in time')), ANSWER_TIMEOUT_MS);
+  });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
 
 /** A change sent from the ladder and not settled yet. */
 export interface LadderPending extends PendingChange {
@@ -38,6 +59,11 @@ export interface LadderRecord extends EditRecord {
   /** Replaces the state's standard words. */
   note?: string;
 }
+
+type SentChange = Pick<
+  LadderPending,
+  'correlationId' | 'kind' | 'refId' | 'price' | 'label' | 'target' | 'listKey'
+>;
 
 export type LadderSendOutcome =
   /** `check`: accepted, but the engine did not do what was asked (a pair that had already filled). */
@@ -64,6 +90,8 @@ const OCO_OPEN: ReadonlySet<string> = new Set(['Active', 'Triggered', 'Cancellin
  * - An unknown outcome is never reported as sent, refused or not sent. A MOVE is then blocked until the order's list
  *   has been read twice more; a CANCEL is not, because a person must always be able to cancel their own order (the
  *   engine refuses a second cancel of an order it is already cancelling).
+ * - An OCO pair whose creation got no answer blocks another one until the open pairs have been read twice more (the
+ *   engine takes no submission id for a pair, so a repeat could create it twice).
  */
 @Injectable({ providedIn: 'root' })
 export class LadderLiveEditService {
@@ -76,6 +104,11 @@ export class LadderLiveEditService {
   readonly records = signal<readonly LadderRecord[]>([]);
   /** Counts settled changes: the panel re-reads its orders when it moves. */
   readonly settledCount = signal(0);
+
+  /** OCO creations of unknown outcome: list key → the record, and the reads of the open pairs still to complete. */
+  private readonly ocoCreates = signal<ReadonlyMap<string, { cid: string; reads: number }>>(
+    new Map(),
+  );
 
   private readonly reads = new Map<string, number>();
   private identity: string | null = null;
@@ -105,6 +138,7 @@ export class LadderLiveEditService {
       this.pending.set([]);
       this.records.set([]);
       this.reads.clear();
+      this.ocoCreates.set(new Map());
     }
     this.identity = id;
   }
@@ -120,6 +154,7 @@ export class LadderLiveEditService {
     const kept = list.filter((p) => p.listKey !== listKey || !holdReleased(p, n));
     if (kept.length !== list.length) this.pending.set(kept);
     if (!openOco) return;
+    this.countOcoCreateRead(listKey);
     for (const p of kept)
       if (
         p.listKey === listKey &&
@@ -137,6 +172,64 @@ export class LadderLiveEditService {
           'The engine no longer lists the pair as open · check that no leg filled',
         );
       }
+  }
+
+  /** Why another OCO pair may not be sent for this account and symbol yet, or null. */
+  ocoCreateBlock(listKey: string): string | null {
+    return this.ocoCreates().has(listKey)
+      ? 'The outcome of the last OCO pair is unknown: wait until the working orders have been read again, then check them before sending another.'
+      : null;
+  }
+
+  /** A pair was sent and got no answer: remembered here, so closing the panel does not forget it. */
+  ocoCreateUnknown(
+    listKey: string,
+    cid: string,
+    what: { text: string; account: string; real: boolean },
+  ): void {
+    this.ocoCreates.update((m) => new Map(m).set(listKey, { cid, reads: 2 }));
+    this.addRecord({
+      ...what,
+      correlationId: cid,
+      state: 'unknown',
+      detail: null,
+      note: 'Outcome unknown · the pair may or may not have been created: check the working orders before sending it again',
+      at: Date.now(),
+    });
+  }
+
+  /** The late answer to an unknown creation. */
+  ocoCreateAnswered(listKey: string, cid: string, created: boolean, message: string): void {
+    if (this.ocoCreates().get(listKey)?.cid === cid)
+      this.ocoCreates.update((m) => {
+        const next = new Map(m);
+        next.delete(listKey);
+        return next;
+      });
+    this.record(
+      cid,
+      created ? 'confirmed' : 'refused',
+      message,
+      created ? 'The engine answered late: the pair was created' : undefined,
+    );
+  }
+
+  private countOcoCreateRead(listKey: string): void {
+    const hold = this.ocoCreates().get(listKey);
+    if (!hold) return;
+    this.ocoCreates.update((m) => {
+      const next = new Map(m);
+      if (hold.reads > 1) next.set(listKey, { ...hold, reads: hold.reads - 1 });
+      else next.delete(listKey);
+      return next;
+    });
+    if (hold.reads <= 1)
+      this.record(
+        hold.cid,
+        'unknown',
+        null,
+        'Outcome unknown · the working orders have been read again: check that the pair is not among them before sending it again',
+      );
   }
 
   /** Why this order cannot be moved now, or null. */
@@ -172,10 +265,7 @@ export class LadderLiveEditService {
 
   /** Sends one change, unless it would be a double send. The block is taken before the request is made. */
   async send(
-    change: Pick<
-      LadderPending,
-      'correlationId' | 'kind' | 'refId' | 'price' | 'label' | 'target' | 'listKey'
-    > & { ocoGroupId?: number | null },
+    change: SentChange & { ocoGroupId?: number | null },
     what: { text: string; account: string; real: boolean },
     request: () => Observable<ResponseData<unknown>>,
   ): Promise<LadderSendOutcome> {
@@ -188,18 +278,30 @@ export class LadderLiveEditService {
 
     const cid = sent.correlationId;
     this.pending.update((l) => [...l, { ...sent, sending: true, startedAt: Date.now() }]);
-    this.records.update((l) =>
-      [
-        { ...what, correlationId: cid, state: 'sending' as const, detail: null, at: Date.now() },
-        ...l,
-      ].filter((r, i) => i < 5 || UNRESOLVED.has(r.state)),
-    );
+    this.addRecord({
+      ...what,
+      correlationId: cid,
+      state: 'sending',
+      detail: null,
+      at: Date.now(),
+    });
 
-    let res: ResponseData<unknown> | null;
+    let res: ResponseData<unknown> | null = null;
     try {
-      res = await firstValueFrom(request());
-    } catch {
-      res = null;
+      const answer = firstValueFrom(request());
+      try {
+        res = await withinAnswerTime(answer);
+      } catch (e) {
+        if (e instanceof NoAnswer) this.followLate(sent, answer);
+        throw e;
+      }
+    } catch (e) {
+      const why = definiteRefusal(e);
+      if (why) {
+        this.drop(cid);
+        this.record(cid, 'refused', why);
+        return { kind: 'refused', message: why };
+      }
     }
     // No answer, or an answer that says neither yes nor no.
     if (typeof res?.status !== 'boolean') {
@@ -209,6 +311,35 @@ export class LadderLiveEditService {
       this.notify.warning(`${what.text} · ${what.account}. ${message}`);
       return { kind: 'unknown', message };
     }
+    return this.settle(sent, res);
+  }
+
+  /** The answer came after the change was given up as unknown: it is the truth now, whatever the ladder guessed. */
+  private followLate(sent: SentChange, answer: Promise<ResponseData<unknown>>): void {
+    const who = this.identity;
+    const refused = (why: string) => {
+      this.drop(sent.correlationId);
+      this.record(sent.correlationId, 'refused', why);
+      this.notify.warning(`${sent.label}: the engine answered late and refused it: ${why}`);
+    };
+    answer
+      .then(
+        (res) => {
+          if (who !== this.identity || typeof res?.status !== 'boolean') return;
+          const out = this.settle(sent, res);
+          this.notify.warning(`The engine answered late. ${out.message}`);
+        },
+        (e: unknown) => {
+          const why = definiteRefusal(e);
+          if (why && who === this.identity) refused(why);
+        },
+      )
+      .finally(() => this.settledCount.update((n) => n + 1));
+  }
+
+  /** What a clear answer of the engine means for a sent change. */
+  private settle(sent: SentChange, res: ResponseData<unknown>): LadderSendOutcome {
+    const cid = sent.correlationId;
     if (!res.status) {
       this.drop(cid);
       if (res.responseCode === '-202-approval') {
@@ -235,7 +366,7 @@ export class LadderLiveEditService {
             : `The engine reports the pair as ${status} · check its orders and positions`,
         );
       } else {
-        this.accepted(cid);
+        this.accepted(sent);
         this.record(
           cid,
           'waiting',
@@ -247,7 +378,7 @@ export class LadderLiveEditService {
       this.drop(cid);
       this.record(cid, 'savedEngine', message);
     } else {
-      this.accepted(cid);
+      this.accepted(sent);
       this.record(cid, 'waiting');
     }
     const now = this.records().find((r) => r.correlationId === cid);
@@ -358,8 +489,17 @@ export class LadderLiveEditService {
     this.pending.update((l) => l.map((p) => (p.correlationId === cid ? { ...p, ...over } : p)));
   }
 
-  private accepted(cid: string): void {
-    this.patch(cid, { sending: false, startedAt: Date.now() });
+  private accepted(sent: SentChange): void {
+    // A late answer may find its hold already released: it is followed again.
+    this.pending.update((l) => [
+      ...l.filter((p) => p.correlationId !== sent.correlationId),
+      { ...sent, startedAt: Date.now() },
+    ]);
+  }
+
+  /** Newest first; a record that still needs the operator's eye is never pushed out by newer ones. */
+  private addRecord(r: LadderRecord): void {
+    this.records.update((l) => [r, ...l].filter((x, i) => i < 5 || UNRESOLVED.has(x.state)));
   }
 
   private hold(cid: string): void {

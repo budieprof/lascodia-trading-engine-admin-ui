@@ -34,6 +34,12 @@ import type { VenueRoute } from '@features/venues/venues.types';
 
 declareSignalIo(LadderPanelComponent, { inputs: ['symbol', 'digits', 'facts'] });
 
+/** These specs are the ladder as it was: a missing switch would mean the safe rules (ladder-live-edit.component.spec). */
+const OLD_LADDER = {
+  apiBaseUrl: 'http://test',
+  featureFlags: { 'ladder-live-edit-safety': false },
+};
+
 const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', responseCode: '00' });
 
 function preview(over: Partial<ManualTradePreview> = {}): ManualTradePreview {
@@ -194,7 +200,7 @@ describe('LadderPanelComponent (price ladder + trading)', () => {
       imports: [LadderPanelComponent],
       providers: [
         provideAuthWithPermissions(...permissions),
-        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        { provide: RUNTIME_CONFIG, useValue: OLD_LADDER },
         { provide: MarketDataStreamService, useValue: mdStream },
         { provide: LiveDepthService, useValue: liveDepth },
         {

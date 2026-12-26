@@ -83,6 +83,7 @@ import {
   positionRisk,
   closeOutcomeFromAck,
   unknownFailure,
+  definiteRefusal,
   demoOnlyProblem,
   allowedEditAccounts,
   allowedRealAccounts,
@@ -2520,9 +2521,14 @@ export class ChartTradingComponent {
               this.changed.emit();
               this.loadOcoGroups(this.symbol());
             },
-            error: () => {
+            error: (e: unknown) => {
               this.sending.set(false);
-              this.actionError.set('The cancel was not sent — the engine did not answer.');
+              this.actionError.set(
+                definiteRefusal(e) ??
+                  'The engine did not answer: the pair may or may not have been cancelled. Check both legs before trying again.',
+              );
+              this.changed.emit();
+              this.loadOcoGroups(this.symbol());
             },
           });
         return;

@@ -1,3 +1,4 @@
+import { loadErrorMessage } from '@core/api/load-error';
 import type { OrderDto, ResponseData } from '@core/api/api.types';
 
 import { exactStepDecimals, type InstrumentFacts } from '../datafeed/instrument-facts';
@@ -629,6 +630,21 @@ export function unknownFailure(result: string | null | undefined): boolean {
     // An operation prefix with no reason ("order modify: " — the TRADE_SUBMIT_UNCONFIRMED path) says nothing either.
     /^[a-z][a-z/ -]*:\s*$/.test(t)
   );
+}
+
+/**
+ * The engine's words when an HTTP failure is a definite refusal (a 4xx: the request was judged and not carried out), or
+ * null when the outcome is unknown: no connection, a timeout (408, 499), a 5xx. Null is never "not sent".
+ */
+export function definiteRefusal(error: unknown): string | null {
+  const e = error as { status?: unknown; error?: { message?: unknown } | null } | null;
+  const status = typeof e?.status === 'number' ? e.status : 0;
+  if (status < 400 || status >= 500 || status === 408 || status === 499) return null;
+  const said = e?.error?.message;
+  if (typeof said === 'string' && said.trim()) return said.trim();
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  if (status === 403) return 'You do not have permission to do this.';
+  return loadErrorMessage(error, 'The engine refused it.');
 }
 
 // ── Following a sent change (the chart and the ladder) ───────────────────────

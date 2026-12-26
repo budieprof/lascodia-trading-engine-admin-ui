@@ -81,6 +81,10 @@ export class ChartSidePaneComponent {
   readonly facts = input.required<InstrumentFacts>();
   /** The chart symbol's live quote, for the ladder's order moves. */
   readonly quote = input<LiveQuote | null>(null);
+  /** The trade-target guard's facts, for the ladder's new orders. */
+  readonly activePaneId = input<string | null>(null);
+  readonly replay = input(false);
+  readonly synthetic = input(false);
   readonly orderFlowReplayClip =
     input.required<ReturnType<ChartAnalysisPageComponent['orderFlowReplayClip']>>();
   readonly orderFlowSourceId = input.required<string | null>();

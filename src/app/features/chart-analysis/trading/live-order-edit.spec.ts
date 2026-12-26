@@ -11,6 +11,7 @@ import {
   positionRisk,
   closeOutcomeFromAck,
   unknownFailure,
+  definiteRefusal,
   demoOnlyProblem,
   allowedEditAccounts,
   allowedRealAccounts,
@@ -457,5 +458,18 @@ describe('shared by the chart and the ladder', () => {
     expect(holdReleased(p, 99)).toBe(false);
     expect(newlyTimedOut([p, held, { ...p, timedOut: true }], 120_000)).toEqual([p]);
     expect(newlyTimedOut([p], 119_999)).toEqual([]);
+  });
+});
+
+describe('definiteRefusal', () => {
+  it("is the engine's words for a 4xx, and null whenever the request may have been carried out", () => {
+    expect(definiteRefusal({ status: 409, error: { message: ' Already filled. ' } })).toBe(
+      'Already filled.',
+    );
+    expect(definiteRefusal({ status: 403, error: null })).toContain('permission');
+    expect(definiteRefusal({ status: 400, error: {} })).toBeTruthy();
+    for (const status of [0, 200, 408, 499, 500, 502, 504, 524])
+      expect(definiteRefusal({ status, error: { message: 'x' } })).toBeNull();
+    for (const e of [null, undefined, new Error('x')]) expect(definiteRefusal(e)).toBeNull();
   });
 });
