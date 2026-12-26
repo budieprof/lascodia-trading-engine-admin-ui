@@ -1012,7 +1012,10 @@
         >
       }
       @if (requiredOverflow()) {
-        <span role="status">{{ requiredOverflow() }} labels need more space</span>
+        <span role="status"
+          >{{ requiredOverflow() }}
+          {{ requiredOverflow() === 1 ? 'label needs' : 'labels need' }} more space</span
+        >
       }
       @if (hiddenEvents().length) {
         <details>
