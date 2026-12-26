@@ -1,0 +1,2420 @@
+{
+ "note": "Sampled retained allocations (interval 4 KiB, after forced GC); bytes are sample estimates",
+ "totalBytes": 1995744,
+ "byOwner": [
+  [
+   "app",
+   1056920
+  ],
+  [
+   "angular/zone/rxjs",
+   423932
+  ],
+  [
+   "lightweight-charts",
+   358160
+  ],
+  [
+   "(native)",
+   89924
+  ],
+  [
+   "(chunk header)",
+   61792
+  ],
+  [
+   "other library",
+   5016
+  ]
+ ],
+ "bySite": [
+  [
+   "app | src/app/features/chart-analysis/display/inspector/chart-records.ts | add3",
+   636260
+  ],
+  [
+   "angular/zone/rxjs | node_modules/@angular/common/fesm2022/_module-chunk.mjs | (anonymous)",
+   140076
+  ],
+  [
+   "angular/zone/rxjs | node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs | registerLView",
+   114708
+  ],
+  [
+   "app | src/app/features/chart-analysis/datafeed/candle-feed.service.ts | toBar",
+   103144
+  ],
+  [
+   "(chunk header) | (chunk header) | __spreadValues",
+   61792
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | rs",
+   57792
+  ],
+  [
+   "(native) | (native) | (anonymous)",
+   53340
+  ],
+  [
+   "angular/zone/rxjs | node_modules/zone.js/fesm2015/zone.js | scheduleTask",
+   49956
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | Rb",
+   41284
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | is",
+   41284
+  ],
+  [
+   "app | src/app/features/chart-analysis/chart/study-tail.ts | update",
+   41280
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | us",
+   36944
+  ],
+  [
+   "angular/zone/rxjs | node_modules/zone.js/fesm2015/zone.js | target.<computed>",
+   35172
+  ],
+  [
+   "app | src/app/features/chart-analysis/chart/chart-rows.ts | (anonymous)",
+   30312
+  ],
+  [
+   "app | src/app/features/chart-analysis/display/display-frame.ts | solve",
+   29800
+  ],
+  [
+   "app | src/app/features/chart-analysis/chart/chart-rows.ts | toOhlcData",
+   28980
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | on",
+   28812
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | (anonymous)",
+   25176
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | Au",
+   20800
+  ],
+  [
+   "app | src/app/features/chart-analysis/overlays/trade-layer.ts | paperTradeMarkers",
+   20512
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | options",
+   17464
+  ],
+  [
+   "(native) | (native) | channel.port1.onmessage",
+   15792
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | _g",
+   14356
+  ],
+  [
+   "app | src/app/features/chart-analysis/chart/measured-bottom.directive.ts | report",
+   13416
+  ],
+  [
+   "angular/zone/rxjs | node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs | createLView",
+   12712
+  ],
+  [
+   "angular/zone/rxjs | node_modules/@angular/animations/fesm2022/browser.mjs | createRenderer",
+   9540
+  ],
+  [
+   "lightweight-charts | node_modules/fancy-canvas/canvas-rendering-target.mjs | CanvasRenderingTarget2D2.useBitmapCoordinateSpace",
+   8388
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | gS",
+   8272
+  ],
+  [
+   "app | src/app/shared/pine-chart/render/build-render-model.ts | buildRenderModel",
+   8268
+  ],
+  [
+   "(native) | (native) | (IDLE_EXTERNAL)",
+   8260
+  ],
+  [
+   "(native) | (native) | (V8 API)",
+   8212
+  ],
+  [
+   "angular/zone/rxjs | node_modules/@angular/platform-browser/fesm2022/_dom_renderer-chunk.mjs | addEventListener",
+   8208
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | Hn",
+   8208
+  ],
+  [
+   "app | src/app/features/chart-analysis/display/inspector/chart-records.ts | pair",
+   8204
+  ],
+  [
+   "app | src/app/features/chart-analysis/overlays/trade-layer.ts | add3",
+   8200
+  ],
+  [
+   "app | src/app/features/chart-analysis/display/placement/text-metrics.ts | label",
+   7188
+  ],
+  [
+   "app | src/app/features/chart-analysis/chart/chart-host.component.ts | applyPatterns",
+   5832
+  ],
+  [
+   "app | src/app/features/chart-analysis/overlays/trade-layer.ts | paperTradeLinks",
+   5832
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | ku",
+   5832
+  ],
+  [
+   "lightweight-charts | node_modules/lightweight-charts/dist/lightweight-charts.production.mjs | priceToCoordinate",
+   5184
+  ]
+ ],
+ "topStacks": [
+  {
+   "bytes": 242136,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 127768,
+   "owner": "angular/zone/rxjs",
+   "site": {
+    "fn": "(anonymous)",
+    "module": "node_modules/@angular/common/fesm2022/_module-chunk.mjs",
+    "owner": "angular/zone/rxjs",
+    "line": 1987
+   },
+   "frames": [
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/@angular/common/fesm2022/_module-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 1987
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 379
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5342
+    },
+    {
+     "fn": "onInvokeTask",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5339
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 379
+    },
+    {
+     "fn": "onInvokeTask",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5471
+    },
+    {
+     "fn": "runTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 142
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 450
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 975
+    },
+    {
+     "fn": "globalCallback",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 997
+    },
+    {
+     "fn": "globalZoneAwareCallback",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 1031
+    }
+   ]
+  },
+  {
+   "bytes": 114708,
+   "owner": "angular/zone/rxjs",
+   "site": {
+    "fn": "registerLView",
+    "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+    "owner": "angular/zone/rxjs",
+    "line": 7606
+   },
+   "frames": [
+    {
+     "fn": "set",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "registerLView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 7606
+    },
+    {
+     "fn": "attachPatchData",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 7726
+    },
+    {
+     "fn": "elementLikeStartShared",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11450
+    },
+    {
+     "fn": "ɵɵdomElementStart",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 20197
+    },
+    {
+     "fn": "ɵɵdomElement",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 20223
+    },
+    {
+     "fn": "ChartIconComponent_Template",
+     "module": "src/app/features/chart-analysis/icons/chart-icon.component.ts",
+     "owner": "app",
+     "line": 4277
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "renderView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11596
+    },
+    {
+     "fn": "renderComponent",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11575
+    },
+    {
+     "fn": "renderChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11634
+    },
+    {
+     "fn": "renderView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11596
+    },
+    {
+     "fn": "renderComponent",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11575
+    },
+    {
+     "fn": "renderChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11634
+    }
+   ]
+  },
+  {
+   "bytes": 103144,
+   "owner": "app",
+   "site": {
+    "fn": "toBar",
+    "module": "src/app/features/chart-analysis/datafeed/candle-feed.service.ts",
+    "owner": "app",
+    "line": 2983
+   },
+   "frames": [
+    {
+     "fn": "toBar",
+     "module": "src/app/features/chart-analysis/datafeed/candle-feed.service.ts",
+     "owner": "app",
+     "line": 2983
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "normaliseRows",
+     "module": "src/app/features/chart-analysis/datafeed/candle-feed.service.ts",
+     "owner": "app",
+     "line": 2977
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/datafeed/candle-feed.service.ts",
+     "owner": "app",
+     "line": 2818
+    },
+    {
+     "fn": "fulfilled",
+     "module": "(chunk header)",
+     "owner": "(chunk header)",
+     "line": 76
+    },
+    {
+     "fn": "run",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 120
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 2053
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 379
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5342
+    },
+    {
+     "fn": "onInvokeTask",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5339
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 379
+    },
+    {
+     "fn": "onInvokeTask",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5471
+    },
+    {
+     "fn": "runTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 142
+    },
+    {
+     "fn": "drainMicroTaskQueueSynchronously",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 536
+    }
+   ]
+  },
+  {
+   "bytes": 77976,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 53664,
+   "owner": "lightweight-charts",
+   "site": {
+    "fn": "rs",
+    "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+    "owner": "lightweight-charts",
+    "line": 5693
+   },
+   "frames": [
+    {
+     "fn": "rs",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5693
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5708
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5742
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "og",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5734
+    },
+    {
+     "fn": "Jg",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6416
+    },
+    {
+     "fn": "setData",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6198
+    },
+    {
+     "fn": "apply",
+     "module": "src/app/features/chart-analysis/chart/series-sync.ts",
+     "owner": "app",
+     "line": 43707
+    },
+    {
+     "fn": "writePriceRows",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53859
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    }
+   ]
+  },
+  {
+   "bytes": 53340,
+   "owner": "(native)",
+   "site": {
+    "fn": "(anonymous)",
+    "module": "(native)",
+    "owner": "(native)",
+    "line": 166
+   },
+   "frames": [
+    {
+     "fn": "(anonymous)",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 166
+    }
+   ]
+  },
+  {
+   "bytes": 49248,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 41284,
+   "owner": "lightweight-charts",
+   "site": {
+    "fn": "Rb",
+    "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+    "owner": "lightweight-charts",
+    "line": 7138
+   },
+   "frames": [
+    {
+     "fn": "Rb",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 7138
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6715
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "Lg",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6713
+    },
+    {
+     "fn": "Tt",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5929
+    },
+    {
+     "fn": "Dw",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5025
+    },
+    {
+     "fn": "Sw",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5016
+    },
+    {
+     "fn": "Rm",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 4968
+    },
+    {
+     "fn": "Rm",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5393
+    },
+    {
+     "fn": "yM",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5565
+    },
+    {
+     "fn": "timer",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 1489
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 379
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5342
+    }
+   ]
+  },
+  {
+   "bytes": 41284,
+   "owner": "lightweight-charts",
+   "site": {
+    "fn": "is",
+    "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+    "owner": "lightweight-charts",
+    "line": 5677
+   },
+   "frames": [
+    {
+     "fn": "is",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5677
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5708
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5742
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "og",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5734
+    },
+    {
+     "fn": "Jg",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6416
+    },
+    {
+     "fn": "setData",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6198
+    },
+    {
+     "fn": "apply",
+     "module": "src/app/features/chart-analysis/chart/series-sync.ts",
+     "owner": "app",
+     "line": 43707
+    },
+    {
+     "fn": "writeVolumeRows",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53881
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    }
+   ]
+  },
+  {
+   "bytes": 41280,
+   "owner": "app",
+   "site": {
+    "fn": "update",
+    "module": "src/app/features/chart-analysis/chart/study-tail.ts",
+    "owner": "app",
+    "line": 43639
+   },
+   "frames": [
+    {
+     "fn": "update",
+     "module": "src/app/features/chart-analysis/chart/study-tail.ts",
+     "owner": "app",
+     "line": 43639
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 41040,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 35172,
+   "owner": "angular/zone/rxjs",
+   "site": {
+    "fn": "target.<computed>",
+    "module": "node_modules/zone.js/fesm2015/zone.js",
+    "owner": "angular/zone/rxjs",
+    "line": 1749
+   },
+   "frames": [
+    {
+     "fn": "target.<computed>",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 1749
+    }
+   ]
+  },
+  {
+   "bytes": 32960,
+   "owner": "(chunk header)",
+   "site": {
+    "fn": "__spreadValues",
+    "module": "(chunk header)",
+    "owner": "(chunk header)",
+    "line": 16
+   },
+   "frames": [
+    {
+     "fn": "__spreadValues",
+     "module": "(chunk header)",
+     "owner": "(chunk header)",
+     "line": 16
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6968
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "Lg",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6966
+    },
+    {
+     "fn": "Tt",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5929
+    },
+    {
+     "fn": "Dw",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5025
+    },
+    {
+     "fn": "Sw",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5016
+    },
+    {
+     "fn": "Rm",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 4968
+    },
+    {
+     "fn": "Rm",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5393
+    },
+    {
+     "fn": "yM",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5565
+    },
+    {
+     "fn": "timer",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 1489
+    },
+    {
+     "fn": "invokeTask",
+     "module": "node_modules/zone.js/fesm2015/zone.js",
+     "owner": "angular/zone/rxjs",
+     "line": 379
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/@angular/core/fesm2022/_pending_tasks-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 5342
+    }
+   ]
+  },
+  {
+   "bytes": 32832,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.chartDisplay.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107236
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 28980,
+   "owner": "app",
+   "site": {
+    "fn": "toOhlcData",
+    "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+    "owner": "app",
+    "line": 43041
+   },
+   "frames": [
+    {
+     "fn": "toOhlcData",
+     "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+     "owner": "app",
+     "line": 43041
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+     "owner": "app",
+     "line": 43049
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "ohlcRows",
+     "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+     "owner": "app",
+     "line": 43048
+    },
+    {
+     "fn": "priceRowsFrom",
+     "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+     "owner": "app",
+     "line": 43092
+    },
+    {
+     "fn": "writePriceRows",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53859
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    }
+   ]
+  },
+  {
+   "bytes": 28728,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.chartDisplay.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107236
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 25220,
+   "owner": "app",
+   "site": {
+    "fn": "solve",
+    "module": "src/app/features/chart-analysis/display/display-frame.ts",
+    "owner": "app",
+    "line": 40249
+   },
+   "frames": [
+    {
+     "fn": "solve",
+     "module": "src/app/features/chart-analysis/display/display-frame.ts",
+     "owner": "app",
+     "line": 40249
+    },
+    {
+     "fn": "placed",
+     "module": "src/app/features/chart-analysis/display/display-frame.ts",
+     "owner": "app",
+     "line": 40206
+    },
+    {
+     "fn": "placed",
+     "module": "src/app/features/chart-analysis/display/chart-display-layer.ts",
+     "owner": "app",
+     "line": 40895
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/overlays/overlay-renderer.ts",
+     "owner": "app",
+     "line": 45173
+    },
+    {
+     "fn": "CanvasRenderingTarget2D2.useMediaCoordinateSpace",
+     "module": "node_modules/fancy-canvas/canvas-rendering-target.mjs",
+     "owner": "lightweight-charts",
+     "line": 342
+    },
+    {
+     "fn": "draw",
+     "module": "src/app/features/chart-analysis/overlays/overlay-renderer.ts",
+     "owner": "app",
+     "line": 45167
+    },
+    {
+     "fn": "draw",
+     "module": "src/app/features/chart-analysis/overlays/overlay-renderer.ts",
+     "owner": "app",
+     "line": 45162
+    },
+    {
+     "fn": "st",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 1809
+    },
+    {
+     "fn": "Bn",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 4541
+    },
+    {
+     "fn": "Dw",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5025
+    },
+    {
+     "fn": "Sw",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5016
+    },
+    {
+     "fn": "Rm",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 4968
+    },
+    {
+     "fn": "Rm",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5393
+    },
+    {
+     "fn": "yM",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5529
+    }
+   ]
+  },
+  {
+   "bytes": 24632,
+   "owner": "lightweight-charts",
+   "site": {
+    "fn": "us",
+    "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+    "owner": "lightweight-charts",
+    "line": 5715
+   },
+   "frames": [
+    {
+     "fn": "Map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "us",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5715
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5742
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "og",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5734
+    },
+    {
+     "fn": "Jg",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6416
+    },
+    {
+     "fn": "setData",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6198
+    },
+    {
+     "fn": "apply",
+     "module": "src/app/features/chart-analysis/chart/series-sync.ts",
+     "owner": "app",
+     "line": 43707
+    },
+    {
+     "fn": "writePriceRows",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53859
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    }
+   ]
+  },
+  {
+   "bytes": 20580,
+   "owner": "lightweight-charts",
+   "site": {
+    "fn": "on",
+    "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+    "owner": "lightweight-charts",
+    "line": 4034
+   },
+   "frames": [
+    {
+     "fn": "on",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 4034
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5742
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "og",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 5734
+    },
+    {
+     "fn": "Jg",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6416
+    },
+    {
+     "fn": "setData",
+     "module": "node_modules/lightweight-charts/dist/lightweight-charts.production.mjs",
+     "owner": "lightweight-charts",
+     "line": 6198
+    },
+    {
+     "fn": "apply",
+     "module": "src/app/features/chart-analysis/chart/series-sync.ts",
+     "owner": "app",
+     "line": 43707
+    },
+    {
+     "fn": "writeVolumeRows",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53881
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    }
+   ]
+  },
+  {
+   "bytes": 20520,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 20520,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "join",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  },
+  {
+   "bytes": 20512,
+   "owner": "app",
+   "site": {
+    "fn": "paperTradeMarkers",
+    "module": "src/app/features/chart-analysis/overlays/trade-layer.ts",
+    "owner": "app",
+    "line": 879
+   },
+   "frames": [
+    {
+     "fn": "paperTradeMarkers",
+     "module": "src/app/features/chart-analysis/overlays/trade-layer.ts",
+     "owner": "app",
+     "line": 879
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    }
+   ]
+  },
+  {
+   "bytes": 16560,
+   "owner": "app",
+   "site": {
+    "fn": "add3",
+    "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+    "owner": "app",
+    "line": 1109
+   },
+   "frames": [
+    {
+     "fn": "add3",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1109
+    },
+    {
+     "fn": "pair",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1125
+    },
+    {
+     "fn": "chartRecords",
+     "module": "src/app/features/chart-analysis/display/inspector/chart-records.ts",
+     "owner": "app",
+     "line": 1106
+    },
+    {
+     "fn": "ChartAnalysisPageComponent.displayRecords.ngDevMode.debugName",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 107171
+    },
+    {
+     "fn": "producerRecomputeValue",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2632
+    },
+    {
+     "fn": "computed2",
+     "module": "node_modules/@angular/core/fesm2022/_effect-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 2604
+    },
+    {
+     "fn": "ChartAnalysisPageComponent_Template",
+     "module": "src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component.ts",
+     "owner": "app",
+     "line": 110810
+    },
+    {
+     "fn": "executeTemplate",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11205
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    }
+   ]
+  },
+  {
+   "bytes": 16416,
+   "owner": "app",
+   "site": {
+    "fn": "(anonymous)",
+    "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+    "owner": "app",
+    "line": 43149
+   },
+   "frames": [
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+     "owner": "app",
+     "line": 43149
+    },
+    {
+     "fn": "map",
+     "module": "(native)",
+     "owner": "(native)",
+     "line": 0
+    },
+    {
+     "fn": "volumeRowsFrom",
+     "module": "src/app/features/chart-analysis/chart/chart-rows.ts",
+     "owner": "app",
+     "line": 43146
+    },
+    {
+     "fn": "writeVolumeRows",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53881
+    },
+    {
+     "fn": "syncData",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 53529
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52362
+    },
+    {
+     "fn": "untracked2",
+     "module": "node_modules/@angular/core/fesm2022/_resource-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 24384
+    },
+    {
+     "fn": "(anonymous)",
+     "module": "src/app/features/chart-analysis/chart/chart-host.component.ts",
+     "owner": "app",
+     "line": 52348
+    },
+    {
+     "fn": "runEffectsInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11793
+    },
+    {
+     "fn": "refreshView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 11861
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    },
+    {
+     "fn": "detectChangesInChildComponents",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12094
+    },
+    {
+     "fn": "detectChangesInEmbeddedViews",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12020
+    },
+    {
+     "fn": "detectChangesInView",
+     "module": "node_modules/@angular/core/fesm2022/_debug_node-chunk.mjs",
+     "owner": "angular/zone/rxjs",
+     "line": 12055
+    }
+   ]
+  }
+ ]
+}

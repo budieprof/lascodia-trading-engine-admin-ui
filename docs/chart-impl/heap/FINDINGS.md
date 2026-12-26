@@ -208,3 +208,27 @@ The HEAP empty-route case was not run: the 25 December script yielded to a waiti
 - **Nothing in our code grows.** Every page-owned collection kept its size: one pane, two scripts, two forming keys, one observer and 8,071 DOM nodes.
 - **Unexplained:** zero inside the snapshots, since every node falls in one category. Against `usedSize` the gap is +1,081,520 bytes from switch 20 to 120 (`usedSize` −78,056, snapshots −1,159,576). That comes from the different accounting and from the earlier snapshots' effect on the later readings.
 - The raw snapshots after switch 20 and after the idle minutes are kept outside Git, in `tmp/heap-fast/snap/`, until the coordinator has read this. The middle two were deleted after analysis.
+
+## Time and quote control · 26 December
+
+[heap-still-attrib.json](../evidence/heap-still-attrib.json) and [allocation sampling](../evidence/heap-fast-sampling.json). The control used the same slots, samples and snapshots as the accelerated run (switch counts 20, 70, 120, then 2 idle minutes). It made no layout switches; only the 2 warm-up switches ran. Quotes were sent at 10 Hz. Exit code 0, 1 passed (8.4 min, 15:56–16:04Z). Node pushed 4,879 quotes in 497 s (9.8 per second) and the final quote reached the page. Documents (4), DOM nodes (8,071), panes, scripts, forming keys and observers were unchanged at every sample. Delivery of each quote inside the page was not counted.
+
+| Segment | Run | Quotes | Switches | Old space change | Per minute | Per quote |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 20→70 (no flush) | switching, 1 Hz | 154 | 50 | +173,056 | 67.6 KB | 1,124 B |
+| 20→70 (no flush) | still, 10 Hz | 1,517 | 0 | +145,408 | 56.5 KB | 96 B |
+| idle 2 min | switching, 1 Hz | 126 | 0 | +19,456 | 9.2 KB | 154 B |
+| idle 2 min | still, 10 Hz | 1,204 | 0 | +35,840 | 17.5 KB | 30 B |
+| 10→60 min (slow quiet run) | 1 Hz | ≈3,000 | 100 | +689,152 | 13.8 KB | ≈230 B |
+
+- **Both runs repeat the same shape.** Between counts 70 and 120 V8 flushed bytecode in both: old space −1,330,176 bytes in the still run, against −1,280,000 with switches.
+- **Quotes are ruled out as the main driver.** Ten times the quotes did not raise the old-space rate in the first segment (56.5 against 67.6 KB a minute). In the idle segment it rose by less than a factor of two: about 8 KB a minute extra for 9 extra quotes a second, roughly 15 bytes a quote.
+- **Switches are also ruled out as the old-space driver,** since the rate is similar with none. They do drive compiled code: code kinds grew +1,647,200 bytes with 100 switches and +492,116 without. The `TRACKED_LVIEWS` doubling appears only with switches.
+- **The growth follows elapsed time and GC cycles in V8's own bookkeeping.** In the still run's first segment the growth was V8 `(object elements)` +45,356, feedback vectors +7,148, maps +840, and one 49,152-byte array held directly by a global handle whose owner the snapshot does not name.
+- **None of our structures grew in either control.** Our objects moved by ±600 bytes. The +99.8 KB of our `(object elements)` sits in the bytecode-flush interval in both runs, with or without switches. That fits the copy-on-write relabelling rather than new arrays.
+- **Allocation sampling** (the switching case without snapshots, switches 20→120): 2.0 MB of allocations made in the window were still alive at its end. Of that, 1.06 MB was ours (`chart-records.ts` `add3` 636 KB, `candle-feed.service.ts` `toBar` 103 KB), 424 KB Angular, zone.js and rxjs, and 358 KB Lightweight Charts. These are the current layout's replacements: the snapshots show no net growth for these owners. Angular's `registerLView` allocated exactly 114,708 bytes, the 8,192-entry `TRACKED_LVIEWS` table, which names the code that creates that one-time step.
+- **Unproven:**
+  - which V8 structures make up the time-driven old-space growth beyond the labels above, including the global-handle array;
+  - whether it plateaus over hours, since the bytecode flush swings old space by more than 1 MB either way;
+  - per-frame quote delivery at 10 Hz inside the page;
+  - each figure comes from one run, with readings after a snapshot disturbed by that snapshot.
