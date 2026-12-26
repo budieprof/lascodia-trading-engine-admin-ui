@@ -35,6 +35,7 @@ import type {
   LabInvestigationSummary,
 } from '@features/research-studio/laboratory/types/lab.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 
 import type { ChartLabPort, ChartSelection } from '../chart-lab.contracts';
 import { ChartLabState } from '../chart-lab-state';
@@ -99,7 +100,12 @@ export const ATTRIBUTION_POLL_MS = 3000;
 @Component({
   selector: 'app-chart-lab-client',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ConfirmDialogComponent, ChartLabDesignRecordComponent],
+  imports: [
+    RouterLink,
+    ConfirmDialogComponent,
+    ChartLabDesignRecordComponent,
+    SelectValueDirective,
+  ],
   providers: [LabActivityService, ChartLabClient],
   styles: `
     :host {
@@ -289,7 +295,7 @@ export const ATTRIBUTION_POLL_MS = 3000;
           <select
             id="chart-lab-explain-subject"
             data-testid="chart-lab-explain-subject"
-            [value]="String(subject() ?? '')"
+            [appSelectValue]="subject()"
             (change)="pickSubject($event)"
           >
             @for (id of subjects(); track id) {
@@ -416,7 +422,7 @@ export const ATTRIBUTION_POLL_MS = 3000;
             } @else {
               <select
                 data-testid="chart-lab-open-question"
-                [value]="String(pickedQuestion() ?? '')"
+                [appSelectValue]="pickedQuestion()"
                 (change)="pickQuestion($event)"
               >
                 <option value="">Choose a question</option>
@@ -448,7 +454,7 @@ export const ATTRIBUTION_POLL_MS = 3000;
             <select
               id="chart-lab-open-mandate"
               data-testid="chart-lab-open-mandate"
-              [value]="String(mandateId() ?? '')"
+              [appSelectValue]="mandateId()"
               (change)="pickMandate($event)"
             >
               <option value="">Choose a mandate</option>
@@ -481,7 +487,7 @@ export const ATTRIBUTION_POLL_MS = 3000;
                 <select
                   id="chart-lab-open-design"
                   data-testid="chart-lab-open-design"
-                  [value]="String(designId() ?? '')"
+                  [appSelectValue]="designId()"
                   (change)="pickDesign($event)"
                 >
                   <option value="">Choose a design record</option>
