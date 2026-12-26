@@ -76,8 +76,9 @@ export const CANNOT_HOLD = {
   storage: `The order was not sent: this browser's storage is unavailable or full, so a repeat could not be prevented. Allow or free site storage and reload. ${STILL}`,
   identity: 'The order was not sent: the signed-in person or organisation changed.',
 } as const;
+/** It may have been a pair, so it holds as long as one. */
 const UNREADABLE_TEXT =
-  'A record of an earlier order from the ladder could not be read, so new orders wait two minutes. Check the working orders and positions in MT5 before sending again.';
+  'A record of an earlier order from the ladder could not be read, so new orders wait four minutes. Check the working orders and positions in MT5 before sending again.';
 
 export class NewOrderHolds {
   /** This tab's own, with the identity they were sent under: they outlive storage being cleared under them. */
@@ -235,7 +236,7 @@ export class NewOrderHolds {
       if (text === null || holds.has(cid)) continue;
       const entry = parse(cid, text);
       if ('sentAt' in entry) holds.set(cid, this.clamp(entry));
-      else if (Date.now() - entry.unreadableSince >= NEW_ORDER_LIMIT_MS) appStorage.removeItem(key);
+      else if (Date.now() - entry.unreadableSince >= PAIR_LIMIT_MS) appStorage.removeItem(key);
       else {
         unreadable = true;
         // Remember when it was first seen, or it would block for ever.
