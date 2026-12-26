@@ -218,6 +218,7 @@ export class ChartWorkspaceSync {
   private retry = 0;
   private seq = 0;
   private loading: Promise<void> | null = null;
+  private readonly removing = new Set<number>();
   /** The engine's layout behind {@link conflict} (the `-409` data), adopted as-is for "Take the other change". */
   private conflictLayout: ChartLayoutDto | null = null;
 
@@ -438,15 +439,29 @@ export class ChartWorkspaceSync {
   }
 
   async remove(id: number): Promise<boolean> {
+    if (this.readability()) this.removing.add(id);
     const res = await this.call(this.remote.remove(id));
+    this.removing.delete(id);
     if (!res?.status) return this.fail(res);
     forgetDisplay(id);
     if (id === this.active().id) {
       this.clearConflict();
       this.dirty = false;
+      // The deleted layout no longer owns the tab, even while we are
+      // awaiting the replacement. Retire its pending save immediately.
+      if (this.readability()) {
+        this.active.set({ id: null, version: 0, name: DEFAULT_LAYOUT_NAME });
+        this.leaveSave = null;
+        this.inFlight = null;
+        this.status.set('loading');
+      }
+      const source = this.active();
       const next = await this.call(this.remote.active());
-      if (next?.status && next.data) this.adopt(next);
-      else await this.newLayout(DEFAULT_LAYOUT_NAME);
+      if (!this.readability() || this.active() === source) {
+        if (next?.status && next.data) this.adopt(next);
+        else if (next?.status || !this.readability()) await this.newLayout(DEFAULT_LAYOUT_NAME);
+        else this.fail(next);
+      }
     }
     void this.refreshList();
     return true;
@@ -653,8 +668,11 @@ export class ChartWorkspaceSync {
     if (this.inFlight) return this.inFlight;
     // A route flush, retry or layout switch cannot settle a visible conflict.
     if (!this.dirty || !this.current || this.conflict()) return Promise.resolve();
-    this.inFlight = this.doSave().finally(() => (this.inFlight = null));
-    return this.inFlight;
+    const request = this.doSave().finally(() => {
+      if (this.inFlight === request) this.inFlight = null;
+    });
+    this.inFlight = request;
+    return request;
   }
 
   private async doSave(conflicts = 0, recreated = false): Promise<void> {
@@ -780,6 +798,7 @@ export class ChartWorkspaceSync {
       // Deleted elsewhere: keep the work as a new layout rather than losing it.
       if (this.readability()) {
         if (id === null) return void this.fail(res);
+        if (this.removing.has(id)) return; // the delete can succeed before its reply arrives
         rememberVersion(id, version, this.current, 'deleted');
         this.modes?.layoutDeletedElsewhere(id);
       }

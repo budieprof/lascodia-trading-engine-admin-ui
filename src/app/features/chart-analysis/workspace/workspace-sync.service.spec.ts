@@ -425,6 +425,45 @@ describe('ChartWorkspaceSync', () => {
     expect(engine.update).not.toHaveBeenCalled();
   });
 
+  it('does not recreate a deleted layout while its replacement is loading', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const replacement = new Subject<unknown>();
+    const saved = new Subject<unknown>();
+    const active = vi.fn().mockReturnValueOnce(engine.active()).mockReturnValue(replacement);
+    const { sync } = make({ ...engine, active, update: () => saved }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty({ ...linkedLayout, symbol: 'GBPUSD' });
+    const saving = sync.flush();
+    const removing = sync.remove(7);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(active).toHaveBeenCalledTimes(2);
+    engine.update(7, { expectedVersion: 3 }).subscribe((reply) => saved.next(reply));
+    await saving;
+    engine.active().subscribe((reply) => replacement.next(reply));
+    expect(await removing).toBe(true);
+    expect(engine.create).not.toHaveBeenCalled();
+    expect(sync.active().id).toBe(8);
+    expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
+  });
+
+  it('ignores a deleted save after the replacement has opened', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const saved = new Subject<unknown>();
+    const { sync } = make({ ...engine, update: () => saved }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty({ ...linkedLayout, symbol: 'GBPUSD' });
+    const saving = sync.flush();
+    expect(await sync.remove(7)).toBe(true);
+    expect(sync.active().id).toBe(8);
+    engine.update(7, { expectedVersion: 3 }).subscribe((reply) => saved.next(reply));
+    await saving;
+    expect(engine.create).not.toHaveBeenCalled();
+    expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
+  });
+
   it.each(['mine', 'theirs', 'both'] as const)(
     'recovers a failed save with a Pine buffer and link edits for review on reload, choosing %s',
     async (choice) => {
