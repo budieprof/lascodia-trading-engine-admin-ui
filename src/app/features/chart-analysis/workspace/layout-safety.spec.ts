@@ -14,7 +14,12 @@ import {
   type ChartLayoutActionsDeps,
 } from '../pages/chart-analysis-page/chart-layout-actions';
 import { ChartLayoutStore } from './layout-store.service';
-import { listVersions } from './layout-versions/previous-versions';
+import {
+  MAX_BYTES,
+  MAX_COPIES,
+  listVersions,
+  rememberVersion,
+} from './layout-versions/previous-versions';
 import type { ChartWorkspaceState } from './workspace-state';
 import { ChartWorkspaceSync } from './workspace-sync.service';
 
@@ -274,20 +279,38 @@ class Tab {
   }
 }
 
+interface Answers {
+  name?: () => Promise<string>;
+  /** Which of several choices to take. */
+  pick?: RegExp;
+  /** Agree to the action itself, then cancel whatever else is asked. */
+  cancelFurther?: boolean;
+  /** The text each name question starts with. */
+  offered?: string[];
+}
+
 /** The layout menu over a tab. A choice between copies takes the one a pattern names. */
-function menu(tab: Tab, answers: { name?: () => Promise<string>; pick?: RegExp } = {}) {
+function menu(tab: Tab, answers: Answers = {}) {
+  let asked = 0;
+  const cancels = () => ++asked > 1 && !!answers.cancelFurther;
   const deps = {
     layoutMenuOpen: signal(true),
     active: signal([]),
     workspace: tab.sync,
     dialogs: {
-      confirm: async () => true,
-      ask: async (question: { choices: { id: string; label: string }[] }) => ({
-        choice: (
-          question.choices.find((c) => answers.pick?.test(JSON.stringify(c))) ?? question.choices[0]
-        ).id,
-        text: (await answers.name?.()) ?? '',
-      }),
+      confirm: async () => !cancels(),
+      ask: async (question: {
+        choices: { id: string; label: string }[];
+        field?: { value?: string };
+      }) => {
+        if (question.field) answers.offered?.push(question.field.value ?? '');
+        if (cancels()) return { choice: null, text: '' };
+        const picked = question.choices.find((c) => answers.pick?.test(JSON.stringify(c)));
+        return {
+          choice: (picked ?? question.choices[0]).id,
+          text: (await answers.name?.()) ?? '',
+        };
+      },
     },
     notify: { success: vi.fn(), error: vi.fn() },
     layoutState: {
@@ -311,6 +334,33 @@ function restore(tab: Tab, pick: RegExp): Promise<boolean> {
     ? undefined
     : actions.olderVersions?.().find((e) => pick.test(e.description));
   return actions.restorePreviousVersion(entry);
+}
+
+/** Every place is taken by the other side of an earlier conflict. */
+function fillWithConflictCopies(id: number, padding = 0, count = MAX_COPIES): string[] {
+  const symbols = Array.from({ length: count }, (_, i) => 'KEPT' + i);
+  symbols.forEach((symbol, i) => {
+    const state = chart(symbol, padding ? { dock: { editorText: 'x'.repeat(padding) } } : {});
+    expect(rememberVersion(id, 1, state, 'conflict-theirs', Date.now() - 1_000 + i)).toBe(true);
+  });
+  return symbols;
+}
+const keptConflicts = (id: number) =>
+  listVersions(id)
+    .filter((copy) => copy.reason === 'conflict-theirs')
+    .map((copy) => copy.state.symbol)
+    .sort();
+
+/** What the menu offers for deleting one kept copy, whatever it is called. */
+function deleteCopy(tab: Tab, symbol: string, answers: Answers = {}): Promise<unknown> {
+  const actions = menu(tab, answers);
+  const name = Object.getOwnPropertyNames(Object.getPrototypeOf(actions)).find((n) =>
+    /^(delete|remove|forget|drop|discard)\w*(version|copy)/i.test(n),
+  );
+  expect(name, 'the menu offers no way to delete a kept copy').toBeDefined();
+  const copy = listVersions(A).find((c) => c.state.symbol === symbol)!;
+  const act = (actions as unknown as Record<string, (entry: unknown) => Promise<unknown>>)[name!];
+  return act.call(actions, { layoutId: A, copy, label: '', description: '' });
 }
 
 const two = () => new LayoutEngine({ [A]: chart('EURUSD'), [B]: chart('XAUUSD') }, A);
@@ -506,6 +556,182 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
       await tab.wait();
       expect(tab.sync.conflict()).toBeNull();
       expect(tab.state.link).toBe(1);
+    },
+  );
+
+  // Kept copies: only the operator's choice removes one.
+
+  it.each([
+    ['a full list', 0, MAX_COPIES],
+    ['a list full by size', Math.floor(MAX_BYTES / 3.5), 3],
+  ])('A: a reset never drops a conflict copy unasked, with %s', async (_what, padding, count) => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    if (padding) tab.edit({ dock: { editorText: 'y'.repeat(padding) } });
+    await tab.wait(5_000);
+    const kept = fillWithConflictCopies(A, padding, count);
+    await menu(tab, { cancelFurther: true }).resetLayout();
+    await tab.wait(5_000);
+    expect(keptConflicts(A)).toEqual(kept);
+  });
+
+  it('A: a restore never drops a conflict copy unasked', async () => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    const kept = fillWithConflictCopies(A);
+    await menu(tab, { cancelFurther: true }).restorePreviousVersion();
+    await tab.wait(5_000);
+    expect(keptConflicts(A)).toEqual(kept);
+  });
+
+  it.each(['mine', 'theirs'] as const)(
+    'B: with a full list, choosing "%s" replaces neither side and drops no copy by itself',
+    async (choice) => {
+      const engine = two();
+      const tab = await new Tab(engine).load();
+      const kept = fillWithConflictCopies(A);
+      engine.savedElsewhere(A, chart('AUDUSD'));
+      tab.edit({ symbol: 'GBPUSD' });
+      await tab.wait(5_000);
+      await tab.sync.resolveConflict(choice);
+      await tab.wait(5_000);
+      expect(keptConflicts(A)).toEqual(expect.arrayContaining(kept));
+      const symbols = [engine.symbolOf(A), ...listVersions(A).map((c) => c.state.symbol)];
+      expect(symbols).toContain('AUDUSD');
+      expect(tab.canFind(engine, A, 'GBPUSD')).toBe(true);
+    },
+  );
+
+  it('B: deleting one kept copy from the menu makes "Keep my edit" work again', async () => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    const kept = fillWithConflictCopies(A);
+    engine.savedElsewhere(A, chart('AUDUSD'));
+    tab.edit({ symbol: 'GBPUSD' });
+    await tab.wait(5_000);
+    await deleteCopy(tab, kept[1]);
+    expect(keptConflicts(A)).toEqual(kept.filter((symbol) => symbol !== kept[1]));
+    expect(await tab.sync.resolveConflict('mine')).toBe(true);
+    await tab.wait(5_000);
+    expect(engine.symbolOf(A)).toBe('GBPUSD');
+    expect(keptConflicts(A)).toContain('AUDUSD');
+  });
+
+  // Edits around a rename, a switch, or another device that changed nothing.
+
+  it.each([
+    ['renameLayout', (e: LayoutEngine) => e.row(A).name],
+    ['duplicateLayout', (e: LayoutEngine) => e.rows.get(20)?.name],
+  ] as const)('C: %s works while this tab saves its own last edit', async (action, nameIn) => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    tab.edit({ symbol: 'GBPUSD' });
+    let type!: (name: string) => void;
+    const asking = menu(tab, { name: () => new Promise((r) => (type = r)) })[action]();
+    await tab.wait(3_000);
+    expect(engine.symbolOf(A)).toBe('GBPUSD');
+    type('London');
+    await asking;
+    await tab.wait(5_000);
+    expect(nameIn(engine)).toBe('London');
+    expect(tab.sync.conflict()).toBeNull();
+  });
+
+  it('C: a rename is refused after a real change elsewhere, and the typed name is not lost', async () => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    const offered: string[] = [];
+    let type!: (name: string) => void;
+    const asking = menu(tab, {
+      offered,
+      name: () => new Promise((r) => (type = r)),
+    }).renameLayout();
+    await tab.wait();
+    engine.savedElsewhere(A, chart('AUDUSD'));
+    type('London');
+    await asking;
+    await tab.wait(5_000);
+    expect(engine.row(A)).toMatchObject({ name: 'L7', state: { symbol: 'AUDUSD' } });
+    if (offered.length < 2) {
+      void menu(tab, { offered, name: () => new Promise(() => undefined) }).renameLayout();
+      await tab.wait();
+    }
+    expect(offered.slice(1)).toContain('London');
+  });
+
+  it.each(['rename', 'save'] as const)(
+    'D: an edit made while a rename is out is saved by itself when the %s answers first',
+    async (first) => {
+      const engine = two();
+      const tab = await new Tab(engine).load();
+      const answerRename = engine.hold('update');
+      const renaming = tab.sync.rename('London');
+      await tab.wait();
+      const answerSave = engine.hold('update');
+      tab.edit({ symbol: 'GBPUSD' });
+      await tab.wait(2_000);
+      const answers = [answerRename, answerSave];
+      if (first === 'save') answers.reverse();
+      for (const answer of answers) {
+        answer();
+        await tab.wait();
+      }
+      await tab.wait(60_000);
+      await renaming;
+      expect(tab.sync.conflict()).toBeNull();
+      expect(engine.row(A)).toMatchObject({ name: 'London', state: { symbol: 'GBPUSD' } });
+      expect(tab.sync.status()).toBe('saved');
+    },
+  );
+
+  it.each([
+    ['the engine only counted the switch', false],
+    ['another device changed the layout too', true],
+  ])('E: an edit made while a switch is loading, when %s', async (_what, changed) => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    const answer = engine.hold('activate');
+    const switching = tab.sync.switchTo(B);
+    await tab.wait();
+    tab.edit({ symbol: 'GBPUSD' });
+    if (changed) engine.savedElsewhere(A, chart('AUDUSD'));
+    answer();
+    await switching;
+    await tab.wait(10_000);
+    expect(tab.canFind(engine, A, 'GBPUSD')).toBe(true);
+    if (changed) {
+      expect(engine.symbolOf(A)).toBe('AUDUSD');
+      if (tab.sync.active().id === A) expect(tab.sync.conflict()).not.toBeNull();
+    } else expect(tab.sync.conflict()).toBeNull();
+  });
+
+  it('F: another device that only opened layouts causes no conflict with the next edit', async () => {
+    const engine = two();
+    const tab = await new Tab(engine).load();
+    engine.openLayout(B);
+    engine.openLayout(A);
+    tab.edit({ symbol: 'GBPUSD' });
+    await tab.wait(5_000);
+    expect(tab.sync.conflict()).toBeNull();
+    expect(engine.symbolOf(A)).toBe('GBPUSD');
+  });
+
+  it.each([
+    ['a setting', { timezone: 'Asia/Tokyo' }],
+    ['only a display choice', { display: { fit: 'orders' } }],
+    ['only a setting this console does not know', { fromLater: { on: true } }],
+  ] as [string, Partial<ChartWorkspaceState>][])(
+    'F: another device that opened layouts and changed %s still causes a question',
+    async (_what, change) => {
+      const engine = two();
+      const tab = await new Tab(engine).load();
+      engine.openLayout(B);
+      engine.openLayout(A);
+      engine.savedElsewhere(A, chart('EURUSD', change));
+      tab.edit({ symbol: 'GBPUSD' });
+      await tab.wait(5_000);
+      expect(tab.sync.conflict()).not.toBeNull();
+      expect(engine.row(A).state).toMatchObject({ symbol: 'EURUSD', ...change });
     },
   );
 
