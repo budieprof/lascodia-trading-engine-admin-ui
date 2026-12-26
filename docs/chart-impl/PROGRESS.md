@@ -444,9 +444,16 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **Measurements** · Scoped two-pass `npm run format` and `git diff --check` passed. No changes to configuration, trading, SCSS, order paths or visual thresholds. The last compiled page stylesheet measured 21,492 bytes against 28 kB before these changes. The last local CH-0.sustained record was +617,716 bytes over 20 minutes. HEAP owns the outstanding measurement.
 - **In progress and blocked** · The operator reserves all runtime checks for one combined run. Zero local runtime cases executed this turn. The latest operator note still concerns `c49afe11`. No newer safety, accessibility, visual, migration or compiled budget results are available here. No new READY or DONE evidence.
 
+## Turn 28 · LINK and layout recovery · 26 December 2026
+
+- **Done in code** · Pushed `32c561a952388d84597e71e8d50f567dd7bed9f6` to `origin/wip/feat/chart-readability`. Under `chart-readability`, `e721fe06` preserves “No link” on the main chart and panes when keeping a local edit. `8c6e3bad` verifies recovery copies before a conflict can replace either version. If the copy fails, the dialog explains why and still offers Keep both. `8b07e699` rejects stale confirmations, stops restore without a copy and requires a second confirmation for reset without one. `32c561a9` records confirmed resets and restores as ordinary edits while keeping display-only staging.
+- **Coverage authored** · 12 new cases across `workspace-sync.service.spec.ts` (4), `previous-versions.spec.ts` (2), `chart-layout-actions.spec.ts` (4), `layout-conflict.component.spec.ts` (1) and mocked `chart-matrix.spec.ts` (1). [REPORT.md](REPORT.md) lists all 45 additions since `c49afe11` by spec, the combined filters and the earlier failure paths.
+- **Measurements** · Scoped two-pass `npm run format` and `git diff --check` passed. No changes to flags, trading, order paths, styles or thresholds this turn. The last compiled page stylesheet measured 21,492 bytes against the 28 kB budget on an earlier revision. HEAP owns CH-0.sustained. The last local measurement was +617,716 bytes over 20 minutes against the unchanged no-monotonic-growth bar.
+- **In progress and blocked** · The operator reserves runtime checks for the integrator. Zero local runtime cases executed this turn. The latest operator update covers `c49afe11` and supplies no results for these follow-ups. Migration, order safety, accessibility, visual and compiled budget evidence remain pending. No new READY or DONE.
+
 ## Next
 
-1. The console integrator merges `1a6201b5` and runs the [combined filters](REPORT.md#filters-for-this-revision). The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
+1. The console integrator merges `32c561a9` and runs the [combined filters](REPORT.md#filters-for-this-revision), including the new recovery and reload checks. The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
 2. Check [OPERATOR.md](OPERATOR.md) for results or assignments. Address routed failures, update the WIP SHA and record READY for the follow-ups when targeted results pass.
 3. Keep DONE.md absent pending evidence for all P0 and P1 exits and operator authorisation. The operator reviews and ships.
 
