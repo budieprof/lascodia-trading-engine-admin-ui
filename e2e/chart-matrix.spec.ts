@@ -1631,6 +1631,68 @@ for (const enabled of [false, true]) {
   });
 }
 
+test('readability MODES a confirmed layout reset and restore each survive reload', async ({ page, baseURL }) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: { ...DENSE_LAYOUT, v: 3, style: 'line', link: 2, sync: { time: false }, scripts: [] },
+  });
+  const style = page.getByTestId('style-button');
+  const picker = page.locator('.layout-picker .tb-layout-name');
+  const status = page.getByTestId('layout-status');
+  const dialog = page.getByRole('dialog', { name: /^(Reset layout|Restore the previous version)/ });
+  const readLayout = () => page.locator('app-chart-analysis-page').evaluate(el => {
+    const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+    const chart = ng.getComponent(el) as ChartAnalysisPageComponent;
+    return { version: chart.workspace.active().version, link: chart.mainLink(), time: chart.chartSync().time };
+  });
+  await page.goto('/chart-analysis');
+  await expect(style).toHaveAccessibleName('Line', { timeout: 20000 });
+  const guard = await watchDisplayRequests(page);
+  await picker.click();
+  await page.getByTestId('layout-reset').click();
+  await dialog.getByRole('button', { name: 'Keep it' }).click();
+  await expect(style).toHaveAccessibleName('Line');
+  await guard();
+
+  // Only a confirmed layout command may save. Check the acknowledged revision
+  // and the actual mock state after a fresh page load in both directions.
+  for (const [command, confirm, label, expected] of [
+    ['layout-reset', 'Reset this layout', 'Candles', 'candles'],
+    ['layout-restore-previous', 'Restore', 'Line', 'line'],
+  ] as const) {
+    await expect(status).toHaveText('Saved');
+    const { version: base } = await readLayout();
+    const start = mock.requests.length;
+    await picker.click();
+    await page.getByTestId(command).click();
+    const saved = page.waitForResponse(r =>
+      r.request().method() === 'PUT' && r.url().endsWith('/chart/layouts/81'));
+    await dialog.getByRole('button', { name: confirm, exact: true }).click();
+    await expect(style).toHaveAccessibleName(label);
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    const body = response.request().postDataJSON();
+    expect(body).toMatchObject({ expectedVersion: base, state: { v: 3, symbol: 'EURUSD', style: expected } });
+    if (expected === 'line') expect(body.state).toMatchObject({ link: 2, sync: { time: false } });
+    else expect(body.state).not.toHaveProperty('link');
+    await expect(status).toHaveText('Saved');
+    expect((await readLayout()).version).toBe(base + 1);
+    expect(mock.requests.slice(start).filter(r => /^(PUT|PATCH|DELETE) /.test(r))).toEqual(['PUT chart/layouts/81']);
+    const [loaded] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/chart/layouts/active')),
+      page.reload(),
+    ]);
+    expect((await loaded.json()).data).toMatchObject({ id: 81, version: base + 1, state: body.state });
+    await expect(style).toHaveAccessibleName(label, { timeout: 20000 });
+    await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+    await expect(status).toHaveText('Saved');
+    expect(await readLayout()).toEqual({
+      version: base + 1, link: expected === 'line' ? 2 : 0, time: expected !== 'line',
+    });
+  }
+  expect(mock.errors).toEqual([]);
+});
+
 test('readability MODES Focus holds the layout and returns to the series, drawings, range, panes and scroll', async ({
   page, baseURL,
 }) => {

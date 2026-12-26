@@ -5454,9 +5454,15 @@ export class ChartAnalysisPageComponent {
    * Apply a saved workspace. Missing fields fall back to the chart's defaults, so a new layout
    * (`{ v: 1 }`) opens a clean chart. `keepSymbol` lets a deep link's symbol/timeframe win.
    */
-  applyState(st: ChartWorkspaceState | null, keepSymbol = false): void {
+  applyState(
+    st: ChartWorkspaceState | null,
+    keepSymbol = false,
+    intent: 'load' | 'edit' = 'load',
+  ): void {
     // v1 layouts (one chart and split panels) read as v2 (CC-I5): nothing is lost.
     const s = migrateWorkspaceState(st ?? { v: WORKSPACE_VERSION }, this.readability);
+    const edited = this.readability && intent === 'edit' ? this.workspace.active() : null;
+    let applied = false;
     this.applyingState = true;
     try {
       const symbolBefore = this.symbol();
@@ -5500,11 +5506,14 @@ export class ChartAnalysisPageComponent {
       if (!keepSymbol && (this.symbol() !== symbolBefore || this.resolution() !== resBefore))
         void this.reload();
       else queueMicrotask(() => this.flushPendingView());
+      applied = true;
     } finally {
-      // Applying is over once the signals settled: the state as this chart reads it back is the
-      // new baseline, not an edit — so a load or a switch never writes itself back.
+      // Loads and switches never write themselves back. A confirmed reset or
+      // restore is an edit of the open layout, subject to the usual display-only rules.
       queueMicrotask(() => {
-        this.workspace.rebase(this.captureState());
+        if (!edited) this.workspace.rebase(this.captureState());
+        else if (applied && this.workspace.active() === edited)
+          this.workspace.markDirty(this.captureState());
         this.applyingState = false;
         this.restored = true;
         // Another layout's chart: its steps are not this one's to undo (drawing steps stay, they are per symbol).
@@ -5951,7 +5960,7 @@ export class ChartAnalysisPageComponent {
     notify: this.notify,
     // P1-MODES (C15): reset / restore and the per-layout clean-up, only behind chart-readability.
     layoutState: this.readability
-      ? { capture: () => this.captureState(), apply: (s) => this.applyState(s) }
+      ? { capture: () => this.captureState(), apply: (s) => this.applyState(s, false, 'edit') }
       : undefined,
     layoutRemoved: this.readability
       ? (id) => {
