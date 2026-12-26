@@ -121,8 +121,17 @@ describe('TradeInspectorComponent', () => {
       'Trade',
       'Decision',
       'Execution',
+      'Alternative exit',
       'Go to the first mismatched candle',
     ]);
+  });
+
+  it('C19: the Alternative exit tab is research only and sends nothing by itself', () => {
+    const { root, write, tab } = setup();
+    tab('Alternative exit');
+    // Without lab permissions it explains what is needed; nothing is sent either way.
+    expect(root.querySelector('[data-testid="exit-replay-no-access"]')).not.toBeNull();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('reconstructs the decision with the gaps labelled and permission-checked links', () => {

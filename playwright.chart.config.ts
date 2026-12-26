@@ -15,6 +15,7 @@ export default defineConfig({
     'chart-matrix.spec.ts',
     'chart-sustained.spec.ts',
     'order-safety.spec.ts',
+    'chart-exit-replay.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
   ],

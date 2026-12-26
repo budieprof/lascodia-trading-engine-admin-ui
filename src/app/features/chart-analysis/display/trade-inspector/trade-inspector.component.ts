@@ -1,3 +1,5 @@
+import { ExitReplayPanelComponent } from './exit-replay/exit-replay-panel.component';
+import { replayableTrade } from './exit-replay/exit-replay.logic';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,7 +24,7 @@ import { TradeInspectorLoader } from './trade-inspector-loader';
 import { tradeSections } from './trade-inspector-model';
 import type { TradeEvidence, TradeInspectorSubject } from './trade-inspector.types';
 
-type Tab = 'trade' | 'decision' | 'execution';
+type Tab = 'trade' | 'decision' | 'execution' | 'exit';
 
 const SOURCE_BADGE: Record<TradeInspectorSubject['source'], string> = {
   account: 'Account',
@@ -40,7 +42,7 @@ const SOURCE_BADGE: Record<TradeInspectorSubject['source'], string> = {
 @Component({
   selector: 'app-trade-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModalA11yDirective, RouterLink],
+  imports: [ModalA11yDirective, RouterLink, ExitReplayPanelComponent],
   providers: [TradeInspectorLoader],
   host: {
     '(pointerdown)': '$event.stopPropagation()',
@@ -64,7 +66,7 @@ const SOURCE_BADGE: Record<TradeInspectorSubject['source'], string> = {
         >
       </header>
       <div role="tablist" aria-label="Inspector views">
-        @for (t of tabs; track t.id) {
+        @for (t of tabs(); track t.id) {
           <button
             type="button"
             role="tab"
@@ -111,6 +113,12 @@ const SOURCE_BADGE: Record<TradeInspectorSubject['source'], string> = {
               </dl>
             }
           </section>
+        }
+        @if (tab() === 'exit') {
+          <app-exit-replay-panel
+            [positionId]="subject().positionId ?? null"
+            [paperExecutionId]="subject().paperExecutionId ?? null"
+          />
         }
         @if (tab() === 'decision' && links().length) {
           <section class="block" data-section="links">
@@ -257,11 +265,15 @@ export class TradeInspectorComponent {
   /** The first mismatched candle (UTC ms) — the host scrolls the chart to it. */
   readonly goToCandle = output<number>();
 
-  protected readonly tabs: readonly { id: Tab; label: string }[] = [
+  /** C19: "Alternative exit" only for a trade the engine can replay (a position or a paper execution). */
+  protected readonly tabs = computed<readonly { id: Tab; label: string }[]>(() => [
     { id: 'trade', label: 'Trade' },
     { id: 'decision', label: 'Decision' },
     { id: 'execution', label: 'Execution' },
-  ];
+    ...(replayableTrade(this.subject())
+      ? [{ id: 'exit' as const, label: 'Alternative exit' }]
+      : []),
+  ]);
   protected readonly tab = signal<Tab>('trade');
   protected readonly evidence = this.loader.evidence;
 
@@ -277,6 +289,8 @@ export class TradeInspectorComponent {
         return tradeSections(s, ev);
       case 'decision':
         return decisionSections(s, ev);
+      case 'exit':
+        return [];
       default:
         return this.execution().sections;
     }
