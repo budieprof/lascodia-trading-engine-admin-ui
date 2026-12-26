@@ -22,7 +22,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { firstValueFrom, map } from 'rxjs';
 import type { CurrencyPairDto } from '@core/api/api.types';
 import { EconomicCalendarService } from '@core/services/economic-calendar.service';
@@ -174,6 +174,7 @@ function lastUpdateLabel(utc: string): string | null {
     ClickBoundaryDirective,
     ModalA11yDirective,
     DecimalPipe,
+    NgTemplateOutlet,
     PairIconComponent,
     InstrumentIconComponent,
     ChartIconComponent,
@@ -209,6 +210,7 @@ export class WatchlistPanelComponent {
   private readonly marketSessions = inject(MarketSessionService);
   private readonly injector = inject(Injector);
 
+  readonly readableGrid = input(false);
   readonly pairs = input<CurrencyPairDto[]>([]);
   readonly current = input.required<string>();
   /** Latest bid per symbol from the realtime price stream. */

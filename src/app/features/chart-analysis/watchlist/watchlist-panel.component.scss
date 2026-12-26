@@ -271,6 +271,17 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.wl-flag-cell {
+  display: inline-flex;
+}
+
+// Removal overlays the row edge. The semantic column takes no track.
+.wl-action-cell {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 0;
+}
+
 .wl-rows {
   flex: 1;
   min-height: 0;
@@ -841,6 +852,10 @@ button {
 
   &.open {
     color: var(--wl-up);
+  }
+
+  &.open.readable {
+    color: var(--rk-tone-ok, currentColor);
   }
 }
 

@@ -1763,6 +1763,16 @@ test('readability MODES immersive drawer, keyboard rails, dock and fullscreen pr
       name === 'Watchlist width' ? 'ArrowLeft' : 'ArrowDown');
   const resized = await sizes();
   expect(resized).toEqual({ leftRail: old.leftRail + 8, rightRail: old.rightRail + 8, dock: old.dock - 8 });
+  const headings = page.getByRole('toolbar', { name: 'Sort the watchlist by column' });
+  await expect(headings).toHaveRole('toolbar');
+  expect((await headings.boundingBox())!.height).toBe(26);
+  const sorts = headings.getByRole('button');
+  expect(await sorts.count()).toBeGreaterThanOrEqual(2);
+  await sorts.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(sorts.nth(1)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(sorts.first()).toBeFocused();
   await modesAxe(page, 'immersive rails');
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
@@ -2194,4 +2204,54 @@ test('readability LINK mixed intervals leave the missing quarter empty at phone 
   await guard();
   expect(mock.errors).toEqual([]);
   await probe.dispose();
+});
+
+test('readability watchlist grid with symbols retains the sort buttons and row tab order', async ({
+  page, baseURL,
+}, info) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: { ...DENSE_LAYOUT, scripts: [], panel: { watchlistOpen: true, sidePane: 'none' } },
+  });
+  await page.route('**/chart-watchlist', route => {
+    if (route.request().method() !== 'GET') return route.abort();
+    return route.fulfill({ json: { status: true, responseCode: '00', data: [{
+      id: 1, name: 'FX', isActive: true, sortOrder: 0,
+      settings: { columns: ['last', 'changePct'], sort: { key: 'symbol', dir: 1 } },
+      sections: [{ id: 'fx', name: 'Currencies', collapsed: false,
+        items: ['GBPUSD', 'EURUSD'].map(symbol => ({ symbol, flag: null })) }],
+    }] } });
+  });
+  await page.goto('/chart-analysis');
+  const grid = page.locator('.wl-rows[role=grid]');
+  await expect(grid.locator('.wl-row')).toHaveCount(2, { timeout: 20000 });
+  const guard = await watchDisplayRequests(page);
+  await modesAxe(page, 'Populated watchlist');
+  const header = page.getByRole('toolbar', { name: 'Sort the watchlist by column' });
+  const buttons = header.getByRole('button');
+  await expect(buttons).toHaveCount(3);
+  await expect(buttons.first()).toContainText('Symbol ▲');
+  expect((await header.boundingBox())!.height).toBe(26);
+  const rows = grid.locator('.wl-row');
+  await expect(rows.first()).toHaveAttribute('data-symbol', 'EURUSD');
+  for (const row of await rows.all()) {
+    await expect(row.locator(':scope > [role=gridcell]')).toHaveCount(5);
+    await expect(row.getByRole('gridcell')).toHaveCount(5);
+    expect((await row.boundingBox())!.height).toBe(30);
+  }
+  const section = grid.locator('.wl-section[role=gridcell]');
+  await expect(section).toHaveAttribute('aria-colspan', '5');
+  await buttons.first().focus();
+  for (const next of [
+    buttons.nth(1), buttons.nth(2), section.getByRole('button', { name: 'Toggle Currencies' }),
+    section.getByTitle('Rename section'), section.getByTitle('Remove section (keeps its symbols)'),
+    rows.first(), rows.first().getByTitle('Flag symbol'), rows.first().getByTitle('Remove from watchlist'),
+    rows.last(),
+  ]) {
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+  }
+  await page.screenshot({ path: info.outputPath('watchlist.png'), scale: 'css' });
+  await guard();
+  expect(mock.errors).toEqual([]);
 });
