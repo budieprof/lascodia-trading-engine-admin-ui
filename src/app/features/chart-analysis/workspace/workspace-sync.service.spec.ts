@@ -377,6 +377,56 @@ describe('ChartWorkspaceSync', () => {
     },
   );
 
+  it.each(['no layout', 'a different active layout'] as const)(
+    'resumes the first save on a fast route return with %s',
+    async (initial) => {
+      const engine = layoutEngine(layout(8, 1, S('USDJPY')));
+      if (initial === 'no layout') engine.remove(8);
+      const created = new Subject<unknown>();
+      const active = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('offline')))
+        .mockImplementation(engine.active);
+      const create = vi.fn().mockReturnValueOnce(created).mockImplementation(engine.create);
+      const { sync } = make({ ...engine, active, create }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      const first = { ...linkedLayout, dock: { editorText: 'before leaving' } };
+      sync.markDirty(first);
+      const leaving = sync.flush();
+      await sync.load();
+      expect(create).toHaveBeenCalledExactlyOnceWith({
+        name: 'Unnamed',
+        state: first,
+        activate: true,
+      });
+      expect(sync.initialState).toEqual(first);
+      expect(sync.active().id).toBeNull();
+      expect(sync.statusText()).toBe('Saving…');
+      sync.rebase(first);
+      const second = { ...first, dock: { editorText: 'after returning' } };
+      sync.markDirty(second);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(engine.update).not.toHaveBeenCalled();
+      expect(cached()).toMatchObject({ layoutId: null, dirty: true, state: second });
+
+      engine.create({ name: 'Unnamed', state: first }).subscribe((reply) => created.next(reply));
+      await leaving;
+      await vi.advanceTimersByTimeAsync(2000);
+      const id = initial === 'no layout' ? 1 : 9;
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(engine.update).toHaveBeenCalledExactlyOnceWith(id, {
+        expectedVersion: 1,
+        state: second,
+      });
+      expect(cached()).toMatchObject({ layoutId: id, version: 2, dirty: false, state: second });
+      expect(sync.statusText()).toBe('Saved');
+      if (initial === 'a different active layout')
+        expect(engine.read(8).state).toEqual(S('USDJPY'));
+    },
+  );
+
   it('saves the next edit when the reload sees confirmation before the original save replies', async () => {
     const engine = layoutEngine(layout(7, 3, linkedLayout));
     const saved = new Subject<unknown>();
