@@ -30,6 +30,26 @@ const account = (id: number, accountName: string) => ({
 const FIRST = account(70, 'First desk');
 const SECOND = account(71, 'Second desk');
 
+const preview = (id: number) => ({
+  canSubmit: true,
+  refusedReason: null,
+  mode: 'Live',
+  account: { id, accountId: String(id), accountType: 'Demo', currency: 'USD' },
+  symbol: DENSE_SYMBOL,
+  direction: 'Buy',
+  digits: 5,
+  entry: 1.14862,
+  entryAtMarket: true,
+  rewardRisk: 2,
+  // The ladder needs the ATR for its default stop, before it asks for the order.
+  atr: { value: 0.002 },
+  lots: 0.3,
+  lotsAfterRiskCheck: 0.3,
+  riskMoney: 96,
+  gates: [],
+  notes: [],
+});
+
 /** Every live account the mocked engine has, the account of the last order check, and order writes seen. */
 async function openChart(page: Page, baseURL: string, accounts: (typeof FIRST)[]) {
   const seen = { accounts, checked: null as number | null, writes: [] as string[] };
@@ -71,9 +91,7 @@ async function openChart(page: Page, baseURL: string, accounts: (typeof FIRST)[]
         });
       case 'POST trade-signal/preview':
         seen.checked = Number((req.postDataJSON() as Record<string, unknown>)['tradingAccountId']);
-        return route.fulfill({
-          json: { status: false, responseCode: '-11', message: 'Not in this test', data: null },
-        });
+        return ok(preview(seen.checked));
     }
     return route.fallback();
   });
