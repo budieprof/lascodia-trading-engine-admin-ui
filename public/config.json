@@ -23,6 +23,9 @@
     "pine-chart-lab": {
       "enabled": false,
       "permissions": ["access.admin"]
+    },
+    "discovery-regime-labels-live": {
+      "enabled": false
     }
   }
 }

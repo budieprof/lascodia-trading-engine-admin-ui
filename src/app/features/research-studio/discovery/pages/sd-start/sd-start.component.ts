@@ -10,6 +10,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -33,7 +34,9 @@ import {
 import { RiExposureApiService } from '@features/research-studio/intelligence/services/ri-api.service';
 
 import {
+  CAMPAIGN_LABEL_WARNING,
   HISTORY_MONTHS,
+  REGIME_LABELS_LIVE_FLAG,
   STARTING_POINT_LABELS,
   SWITCHES,
   allowanceView,
@@ -290,6 +293,13 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
             </div>
           }
         </div>
+        @if (labelsWarning(); as w) {
+          <div class="notice notice--warn" role="note" data-testid="sd-label-warning">
+            <span
+              ><strong>Before you start a campaign.</strong> {{ w.labels }} {{ w.question }}</span
+            >
+          </div>
+        }
         @if (commissionBlock(); as why) {
           <p class="side" data-testid="sd-commission-blocked">{{ why }}</p>
         }
@@ -378,8 +388,25 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
               [busy]="sending()"
               busyLabel="Commissioning…"
               testId="sd-c-submit"
+              [confirmDisabled]="!!labelsWarning() && !labelsAccepted()"
               (confirmed)="commission()"
-            />
+              (dismissed)="labelsAccepted.set(false)"
+            >
+              @if (labelsWarning(); as w) {
+                <div class="notice notice--warn" data-testid="sd-c-label-warning">
+                  <span>{{ w.labels }} {{ w.question }}</span>
+                </div>
+                <label class="small" style="display: block; margin: 8px 0 12px">
+                  <input
+                    type="checkbox"
+                    [ngModel]="labelsAccepted()"
+                    (ngModelChange)="labelsAccepted.set($event)"
+                    data-testid="sd-c-label-accept"
+                  />
+                  {{ w.accept }}
+                </label>
+              }
+            </rk-confirm-action>
             <button type="button" class="btn btn-sm" (click)="form.set(null)">Close</button>
           </div>
           @if (result(); as r) {
@@ -809,6 +836,12 @@ export class SdStartPageComponent implements OnInit {
   readonly result = signal<CampaignCommissionResult | null>(null);
   readonly sendError = signal<string | null>(null);
 
+  private readonly labelsLive = inject(FeatureFlagsService).watch(REGIME_LABELS_LIVE_FLAG);
+  /** The warning before a campaign starts; null once the labels are live. */
+  readonly labelsWarning = computed(() => (this.labelsLive() ? null : CAMPAIGN_LABEL_WARNING));
+  /** The tick in the dialog; asked again for every campaign. */
+  readonly labelsAccepted = signal(false);
+
   readonly draft = signal<Partial<Record<DiscoverySwitch, boolean>>>({});
   readonly switchReason = signal('');
   readonly reasonTouched = computed(() => this.switchReason().length > 0);
@@ -1062,6 +1095,8 @@ export class SdStartPageComponent implements OnInit {
     if (!f || this.sending()) return;
     this.touched.set(true);
     if (commissionProblems(f).length) return;
+    if (this.labelsWarning() && !this.labelsAccepted()) return;
+    this.labelsAccepted.set(false);
     this.sending.set(true);
     this.result.set(null);
     this.sendError.set(null);

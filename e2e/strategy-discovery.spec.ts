@@ -81,6 +81,9 @@ test('commission: an ambiguous request stops before it is sent; a refused one sh
   await page.getByTestId('sd-c-submit').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  // Until the market-condition labels cover older history, the person must accept what a campaign can and cannot find.
+  await expect(dialog.getByRole('button', { name: 'Commission' })).toBeDisabled();
+  await dialog.getByTestId('sd-c-label-accept').check();
   await dialog.getByRole('button', { name: 'Commission' }).click();
   await expect(page.getByTestId('sd-c-refused')).toContainText('Already answered by finding #9.');
   const sent = sdSent(engine, 'POST', '/campaigns');

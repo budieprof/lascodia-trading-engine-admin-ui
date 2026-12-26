@@ -598,7 +598,9 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `/research-studio/builder/:designId(/compare/:otherId?from&to)`. Routes `sd.read` ONLY (standalone rules, as RI); writes
   `sd.build` (revisions, isolated evaluations on a chosen development window — each a counted trial —, replay package),
   `sd.campaign` (commission, pause, resume, cancel (typed CANCEL), replay (request key; ended campaigns only), fork (sd-space/1
-  document via `spaceDocument`)), `sd.admin` (switches, typed CHANGE). Module off = HTTP 503 `-503`. No human route for Confirm
+  document via `spaceDocument`)), `sd.admin` (switches, typed CHANGE). Until the `config.json` flag
+  `discovery-regime-labels-live` is on, the start page and the commission dialog warn that market-condition labels cover only
+  about 30 days and that a campaign uses up its question, and Commission waits for a tick; a missing flag = the warning shows. Module off = HTTP 503 `-503`. No human route for Confirm
   or hand off. Stored-JSON DTO fields keep their WRITER's casing (PascalCase + numeric enums for `lockFingerprints`,
   `sourceOnlyNodes`, `refusal`, shortlist `constraints`): pages read only view types — `model/sd-wire.ts` maps the `*Wire` DTOs
   in `SdApiService`. The served design is CANONICAL (locks array, holes `allowed`) and is mapped to the record shape a revision

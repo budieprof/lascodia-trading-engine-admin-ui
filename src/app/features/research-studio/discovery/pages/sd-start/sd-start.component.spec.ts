@@ -1,5 +1,7 @@
+import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 import { ok, paged, refused, typeInto } from '@features/portfolio-intelligence/testing/pi-fixtures';
 
@@ -12,12 +14,53 @@ import {
   sdSettingsOn,
 } from '../../testing/sd-fixtures';
 import { setupSd, teardownSd, type SdSetup } from '../../testing/sd-testbed';
+import { REGIME_LABELS_LIVE_FLAG } from '../../model/sd-logic';
 import { SdStartPageComponent } from './sd-start.component';
 
 const dialogButton = (el: HTMLElement, text: string) =>
   [...el.ownerDocument.querySelectorAll('.dialog button')].find(
     (b) => b.textContent?.trim() === text,
   ) as HTMLButtonElement;
+
+const SPACE = {
+  schema: 'sd-space/1',
+  symbol: 'USDCAD',
+  chartTimeframe: 'H1',
+  side: 'Both',
+  locks: [],
+  allowed: { Exit: ['exit.time@1'] },
+  methods: ['Random'],
+  caps: {
+    maxAttempts: 100,
+    maxPerFamily: 60,
+    maxFamilies: 4,
+    maxChallenges: 4,
+    maxFinalists: 1,
+    maxComputeSeconds: 3600,
+    maxElapsedHours: 12,
+    controlShare: 0.15,
+    unrelatedShare: 0.1,
+  },
+  folds: { scheme: 'time-ordered', count: 5, embargoPct: 10 },
+  seedSchedule: { algorithm: 'splitmix64', root: 'sha256(designSpaceHash)' },
+};
+
+const inDialog = (el: HTMLElement, id: string) =>
+  el.ownerDocument.querySelector<HTMLInputElement>(`.dialog [data-testid="${id}"]`);
+
+/** Fills a valid "Discover" commission and opens its dialog. */
+async function openCommission(s: SdSetup<SdStartPageComponent>) {
+  s.q('sd-start-open-Discover')!.click();
+  await s.render();
+  typeInto(s.q('sd-c-question'), '41');
+  typeInto(s.q('sd-c-design'), '12');
+  typeInto(s.q('sd-c-mandate'), '5');
+  typeInto(s.q('sd-c-space'), JSON.stringify(SPACE));
+  await s.render();
+  expect(s.q('sd-c-problems')).toBeNull();
+  s.q('sd-c-submit')!.click();
+  await s.render();
+}
 
 function flushReads(
   s: SdSetup<SdStartPageComponent>,
@@ -113,6 +156,8 @@ describe('SdStartPageComponent', () => {
     expect(s.q('sd-c-problems')).toBeNull();
     s.q('sd-c-submit')!.click();
     await s.render();
+    inDialog(s.el, 'sd-c-label-accept')!.click();
+    await s.render();
     dialogButton(s.el, 'Commission').click();
     await s.render();
     const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`);
@@ -179,5 +224,52 @@ describe('SdStartPageComponent', () => {
     put.flush(ok(sdSettings({ org: { enabled: true } })));
     await s.render();
     expect(s.q('sd-switch-message')!.textContent).toContain('Saved');
+  });
+
+  it('warns on the page and in the dialog, and holds Commission until the box is ticked', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    const page = s.q('sd-label-warning')!.textContent;
+    expect(page).toContain('only about the last 30 days');
+    expect(page).toContain('cannot find a surviving strategy yet');
+    expect(page).toContain('uses up its question');
+
+    await openCommission(s);
+    expect(inDialog(s.el, 'sd-c-label-warning')!.textContent).toContain('uses up its question');
+    expect(dialogButton(s.el, 'Commission').disabled).toBe(true);
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    s.http.expectNone((r) => r.method === 'POST');
+
+    inDialog(s.el, 'sd-c-label-accept')!.click();
+    await s.render();
+    expect(dialogButton(s.el, 'Commission').disabled).toBe(false);
+
+    // Cancelling forgets the tick: it is asked again.
+    dialogButton(s.el, 'Cancel').click();
+    await s.render();
+    s.q('sd-c-submit')!.click();
+    await s.render();
+    expect(inDialog(s.el, 'sd-c-label-accept')!.checked).toBe(false);
+    expect(dialogButton(s.el, 'Commission').disabled).toBe(true);
+
+    inDialog(s.el, 'sd-c-label-accept')!.click();
+    await s.render();
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`);
+  });
+
+  it('once the labels are live (flag on) there is no warning and no box', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    TestBed.inject(FeatureFlagsService).set(REGIME_LABELS_LIVE_FLAG, true);
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    expect(s.q('sd-label-warning')).toBeNull();
+    await openCommission(s);
+    expect(inDialog(s.el, 'sd-c-label-warning')).toBeNull();
+    expect(inDialog(s.el, 'sd-c-label-accept')).toBeNull();
+    expect(dialogButton(s.el, 'Commission').disabled).toBe(false);
   });
 });
