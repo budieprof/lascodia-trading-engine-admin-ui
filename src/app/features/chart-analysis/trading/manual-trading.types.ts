@@ -249,13 +249,17 @@ export interface OcoGroup {
   legs: OcoLeg[];
 }
 
-/** `POST order/oco`: two manual pending tickets (live) on one account. */
+/** `POST order/oco`: two manual pending tickets (live) on one account. The service adds the `submissionId`. */
 export interface OcoCreateRequest {
   accountId: number;
   legs: [ManualTradeRequest, ManualTradeRequest];
 }
 
 export interface OcoCreateResult {
+  /** The id this answer belongs to. An engine that echoes it only calls a pair refused once no order of it is left. */
+  submissionId?: string | null;
+  /** Code `-206`: the signals of the pair not confirmed gone. */
+  mayStillWorkSignalIds?: number[];
   group: OcoGroup | null;
   /** The refused leg (1 or 2); null when created. */
   refusedLeg: number | null;

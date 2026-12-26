@@ -1260,6 +1260,28 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
   describe('cancelling an OCO pair', () => {
     beforeEach(() => (t = setup(true)));
 
+    it('a cancel that is only recorded (-206) is neither done nor refused', () => {
+      const c = t.fixture.componentInstance as unknown as { openAction(a: unknown): void };
+      c.openAction({
+        type: 'ocoCancel',
+        group: { id: 9, symbol: 'EURUSD', tradingAccountId: 17, state: 'Active', orders: [] },
+      });
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      const said = 'OCO 9: the cancel is recorded, but not carried out yet for leg 2.';
+      t.http
+        .expectOne((q) => q.method === 'DELETE' && q.url.endsWith('/order/oco/9'))
+        .flush({ status: false, responseCode: '-206', message: said, data: null });
+      t.fixture.detectChanges();
+      expect(t.byId('trade-action-error')).toBeNull();
+      expect(t.notify.success).not.toHaveBeenCalled();
+      const [text] = t.notify.warning.mock.calls[0];
+      expect(text).toContain('check MT5 before trying again');
+      expect(text).toContain(said);
+      expect(t.state.changed).toBe(1);
+      t.flushOco();
+    });
+
     it.each([
       [0, null, 'may or may not have been cancelled'],
       [504, null, 'may or may not have been cancelled'],

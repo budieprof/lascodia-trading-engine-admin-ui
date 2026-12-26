@@ -18,7 +18,7 @@ import {
   type EditRecord,
   type EditState,
 } from '../trading/live-order-edit';
-import { ManualTradingService } from '../trading/manual-trading.service';
+import { ManualTradingService, ocoNotSettled } from '../trading/manual-trading.service';
 import type { PendingChange } from '../trading/position-lines';
 import { NewOrderHolds, type NewOrderHold, type NewOrderScope } from './new-order-holds';
 
@@ -255,13 +255,18 @@ export class LadderLiveEditService {
     else this.record(cid, 'refused', res.message);
   }
 
-  /** A clear answer that the pair failed, while an order of it may still be working: the record says so and lists them. */
+  /**
+   * The pair failed or is not settled, and an order of it may still be working: the record says so and lists them.
+   * `keepHold`: the first attempt may still be running, so a repeat stays blocked as after no answer.
+   */
   pairFailed(
     cid: string,
     what: { text: string; account: string; real: boolean; listKey: string },
     note: string,
+    keepHold = false,
   ): void {
-    this.newOrderNotSent(cid);
+    if (!keepHold) this.newOrders.release(cid);
+    this.records.update((l) => l.filter((r) => r.correlationId !== cid));
     this.addRecord({
       ...what,
       correlationId: cid,
@@ -461,6 +466,13 @@ export class LadderLiveEditService {
   /** What a clear answer of the engine means for a sent change. */
   private settle(sent: SentChange, res: ResponseData<unknown>): LadderSendOutcome {
     const cid = sent.correlationId;
+    // The pair's cancel is recorded and the engine keeps trying, but a leg still works: no refusal, and not done.
+    const open = sent.target.startsWith('oco:') ? ocoNotSettled(res) : null;
+    if (open) {
+      this.hold(cid); // a held cancel never blocks another one
+      this.record(cid, 'unknown', null, open);
+      return { kind: 'accepted', message: `${sent.label}: ${open}`, check: true };
+    }
     if (!res.status) {
       this.drop(cid);
       if (res.responseCode === '-202-approval') {

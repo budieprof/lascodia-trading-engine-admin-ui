@@ -42,6 +42,29 @@ describe('ocoMayStillWork', () => {
       ),
     ).toContain('signal 123) could not be withdrawn'));
 
+  it.each(['-206', '-409-submission', '-409-ticket'])(
+    'code %s is not settled, never a refusal, and keeps all the engine said',
+    (code) => {
+      const said = 'Leg 1 (signal 9) was withdrawn. Leg 2 (signal 10) is being cancelled.';
+      for (const data of [null, { refusedLeg: 1, previews: [p({ canSubmit: false })] }]) {
+        const text = ocoMayStillWork(res(said, data, code))!;
+        expect(text).toContain('not settled: check MT5 before trying again');
+        expect(text).toContain(said);
+        expect(text).not.toMatch(/refused|failed/i);
+      }
+    },
+  );
+
+  it.each(['-11', '-500'])(
+    'an engine that echoes the ID and answers %s has nothing left of the pair: an ordinary refusal',
+    (code) => {
+      const r = res('Leg 2 was refused. Leg 1 (signal 9) was withdrawn.', null, code);
+      const data = { group: null, refusedLeg: 2, previews: both, message: r.message };
+      expect(ocoMayStillWork({ ...r, data })).not.toBeNull();
+      expect(ocoMayStillWork({ ...r, data: { ...data, submissionId: 'a' } })).toBeNull();
+    },
+  );
+
   it('an answer without details and an unexpected code is not taken as "nothing was sent"', () =>
     expect(ocoMayStillWork(res('Something went wrong', null, '-99'))).toContain('or both'));
 });

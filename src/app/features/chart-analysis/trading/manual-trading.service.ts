@@ -29,9 +29,43 @@ export function manualSubmissionWarning(error: unknown): string {
   return error instanceof SubmissionBlocked ? error.message : UNKNOWN_OUTCOME;
 }
 
+/** The pair failed (or its cancel was only recorded), and an order of it is not confirmed gone. */
+const NOT_CONFIRMED_GONE = '-206';
+/** The first attempt with this id is still running, was lost, or failed with an order not confirmed gone. */
+export const FIRST_ATTEMPT_OPEN = '-409-submission';
+/** Answers to a pair that are no refusal: something of it may be working, and its ID must be kept. */
+const NOT_SETTLED: ReadonlySet<string> = new Set([
+  NOT_CONFIRMED_GONE,
+  FIRST_ATTEMPT_OPEN,
+  '-409-ticket',
+]);
+
+/** What to say when the engine's answer about a pair settles nothing (never a refusal); null for any other answer. */
+export function ocoNotSettled(
+  res: Pick<ResponseData<unknown>, 'status' | 'message' | 'responseCode'>,
+): string | null {
+  if (res.status || !NOT_SETTLED.has(res.responseCode ?? '')) return null;
+  const said = res.message?.trim();
+  return `The OCO pair is not settled: check MT5 before trying again.${said ? ` ${said}` : ''}`;
+}
+
+/** The pair's ID is done with: the pair exists, waits for approval, or was refused with nothing left of it. */
+function ocoSettled(res: ResponseData<OcoCreateResult>): boolean {
+  if (res?.status === true) return Number(res.data?.group?.id) > 0;
+  if (res?.status !== false || !res.responseCode) return false;
+  if (res.responseCode === '-202-approval') {
+    const hold = res.data as unknown as { approvalId?: number | string } | null;
+    return Number(hold?.approvalId) > 0;
+  }
+  return !NOT_SETTLED.has(res.responseCode);
+}
+
 /** Store only an opaque request fingerprint and UUID, under this operator and organisation. */
-function submissionKey(r: ManualTradeRequest): string {
-  const ticket = [
+const pendingKey = (fields: unknown) =>
+  `lascodia.manual.pending.v1.${sha256Hex(JSON.stringify(fields))}`;
+
+function ticketFields(r: ManualTradeRequest): unknown[] {
+  return [
     r.tradingAccountId,
     r.symbol,
     r.direction,
@@ -44,7 +78,6 @@ function submissionKey(r: ManualTradeRequest): string {
     r.algoSlices,
     r.algoDisplayQuantity,
   ];
-  return `lascodia.manual.pending.v1.${sha256Hex(JSON.stringify(ticket))}`;
 }
 
 function reserveSubmission(key: string, namespace: string | null | undefined): string {
@@ -100,7 +133,21 @@ export class ManualTradingService {
   /** Only an explicit submission sends a POST. A lost response or unsubscribe leaves the ID for the next confirmation. */
   submit(request: ManualTradeRequest): Observable<ResponseData<ManualTradeResult>> {
     const ticket = { ...request };
-    const key = submissionKey(ticket);
+    return this.sendOnce('/trade-signal/manual', ticket, pendingKey(ticketFields(ticket)), (res) =>
+      settled(res, ticket),
+    );
+  }
+
+  /**
+   * Posts with the ID reserved under `key`: a repeat of the same request carries the same ID until an answer settles it,
+   * so the engine returns the first result instead of acting twice.
+   */
+  private sendOnce<T>(
+    path: string,
+    request: object,
+    key: string,
+    isSettled: (res: ResponseData<T>) => boolean,
+  ): Observable<ResponseData<T>> {
     const namespace = appStorage.namespace;
     // Coordinate the read/insert and compare/remove across tabs; never hold a lock on the network.
     const withLock = <T>(action: () => T): Observable<T> =>
@@ -111,20 +158,18 @@ export class ManualTradingService {
           throw new SubmissionNotSent(
             'This attempt was blocked because the signed-in person or organisation changed. Nothing was sent this time.',
           );
-        const body = { ...ticket, submissionId };
-        return this.api
-          .post<ResponseData<ManualTradeResult>>('/trade-signal/manual', body, { silent: true })
-          .pipe(
-            switchMap((res) => {
-              if (!settled(res, ticket)) return of(res);
-              return withLock(() => {
-                // A delayed answer must not clear a newer submission or another operator's key.
-                if (namespace === appStorage.namespace && appStorage.getItem(key) === submissionId)
-                  appStorage.removeItem(key);
-                return res;
-              });
-            }),
-          );
+        const body = { ...request, submissionId };
+        return this.api.post<ResponseData<T>>(path, body, { silent: true }).pipe(
+          switchMap((res) => {
+            if (!isSettled(res)) return of(res);
+            return withLock(() => {
+              // A delayed answer must not clear a newer submission or another operator's key.
+              if (namespace === appStorage.namespace && appStorage.getItem(key) === submissionId)
+                appStorage.removeItem(key);
+              return res;
+            });
+          }),
+        );
       }),
     );
   }
@@ -218,10 +263,13 @@ export class ManualTradingService {
 
   /**
    * `POST order/oco` — two live manual pending tickets linked one-cancels-the-other. The engine previews both and
-   * refuses the pair unless both pass; then each goes through the manual-signal path like any ticket.
+   * refuses the pair unless both pass; then each goes through the manual-signal path like any ticket. Like a ticket it
+   * carries a submission ID, kept until the pair is settled: repeating exactly this pair never makes a second one.
    */
   createOco(request: OcoCreateRequest): Observable<ResponseData<OcoCreateResult>> {
-    return this.api.post('/order/oco', request);
+    const pair = { accountId: request.accountId, legs: request.legs.map((leg) => ({ ...leg })) };
+    const key = pendingKey(['oco', pair.accountId, ...pair.legs.map(ticketFields)]);
+    return this.sendOnce('/order/oco', pair, key, ocoSettled);
   }
 
   /** `GET order/oco` — the account's open pairs on a symbol (the chart links its order lines with them). */

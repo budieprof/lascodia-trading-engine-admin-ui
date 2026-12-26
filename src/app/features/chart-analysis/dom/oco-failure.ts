@@ -1,23 +1,29 @@
 import type { ResponseData } from '@core/api/api.types';
 
+import { ocoNotSettled } from '../trading/manual-trading.service';
 import type { OcoCreateResult } from '../trading/manual-trading.types';
 
 /** Answers given before anything was sent: not valid, not found, not allowed. */
 const NOTHING_SENT = new Set(['-11', '-14', '-401', '-403']);
 
-/** The engine says an order was withdrawn even when the withdrawal failed, so its words for that are not repeated. */
+/** An older engine says an order was withdrawn even when the withdrawal failed, so its words for that are not repeated. */
 const CLAIM = /[;.]?\s*[^.;]*\b(?:was|were|has been|have been) withdrawn\b[^.;]*/gi;
 
 /**
  * The engine answered that an OCO pair failed. Null when it refused the pair before sending either order; otherwise what
  * to tell the person, because an order it did send may still be working.
  *
- * Both orders are only sent once both previews passed, so two passing previews mean at least one was tried.
+ * An engine that knows submission IDs says which it is: "not settled" by its code, and any other refusal (it echoes the
+ * ID) only once nothing is left of the pair. For an older one it is worked out: both orders are only sent once both
+ * previews passed, so two passing previews mean at least one was tried.
  */
 export function ocoMayStillWork(
   res: Pick<ResponseData<OcoCreateResult>, 'data' | 'message' | 'responseCode'>,
 ): string | null {
+  const open = ocoNotSettled({ ...res, status: false });
+  if (open) return open;
   const d = res.data;
+  if (d?.submissionId) return null;
   if (!d) {
     if (NOTHING_SENT.has(res.responseCode ?? '')) return null;
   } else {
