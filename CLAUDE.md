@@ -409,6 +409,12 @@ localhost rather than a blank page.
   anonymous) and `mergePlanOffers` prices only cards the engine sent a PAID offer for — no paid offer, no change.
   Decisions in `plan-offers.logic.ts` / `plan-price.ts` (spec).
 
+- **Ladder moves and cancels (`ladder-live-edit-safety`).** With the switch on, dragging a ladder chip follows the chart's
+  live-edit gate (`trading/live-order-edit.ts`, the `accounts` / `realAccounts` lists of `chart-live-order-editing`, the
+  chart's quote, a confirmation even while one-click is armed). A cancel is NEVER refused for the account lists or the
+  quote: it lowers risk. `dom/ladder-live-edit.service.ts` follows both until the EA answers and holds a move of unknown
+  outcome until two completed re-reads. New orders and one-click entry are untouched. Off = the old ladder.
+
 - **Venue trading console (multi-asset WS7 7.5–7.10; engine `ma/console-api`, CLAUDE.md "Multi-asset console APIs").**
   `features/venues/` + chart pieces. ONE rule decides everything: `venueInstrumentFor(symbol)` (`venues.logic.ts`) is
   non-null only for a catalogue instrument with `future` / `crypto` / `equity` detail — every MT5 symbol (FX, index /

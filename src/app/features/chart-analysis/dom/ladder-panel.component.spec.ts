@@ -4,6 +4,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 
 import { Permission } from '@core/auth/permissions.generated';
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { NotificationService } from '@core/notifications/notification.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
@@ -193,6 +194,7 @@ describe('LadderPanelComponent (price ladder + trading)', () => {
       imports: [LadderPanelComponent],
       providers: [
         provideAuthWithPermissions(...permissions),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         { provide: MarketDataStreamService, useValue: mdStream },
         { provide: LiveDepthService, useValue: liveDepth },
         {

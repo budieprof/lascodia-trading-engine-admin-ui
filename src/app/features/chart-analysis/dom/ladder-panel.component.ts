@@ -18,12 +18,13 @@ import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
 import { ChartPanelsService } from '../panels/side/chart-panels.service';
-import type { AccountStrip } from '../panels/side/chart-panels.types';
+import type { AccountStrip, StripOrder } from '../panels/side/chart-panels.types';
 import { formatUnits } from '../panels/side/depth';
 import { manualSubmissionWarning, ManualTradingService } from '../trading/manual-trading.service';
 import type {
@@ -34,7 +35,37 @@ import type {
   TicketMode,
 } from '../trading/manual-trading.types';
 import { DEFAULT_STOP_ATR, DEFAULT_TARGET_R, firstRefusal } from '../trading/ticket-model';
-import { newCorrelationId } from '../trading/position-lines';
+import { movedOrderLevels, newCorrelationId } from '../trading/position-lines';
+import type { LiveQuote } from '../overlays/trade-layer';
+import {
+  LIVE_ORDER_EDITING_FLAG,
+  accountText,
+  allowedEditAccounts,
+  allowedRealAccounts,
+  basisPrice,
+  demoOnlyProblem,
+  editProblems,
+  editSpec,
+  entryMoveRisk,
+  isRealAccount,
+  orderKey,
+  resolveEditAccount,
+  scopeKey,
+  snapEntryLevels,
+  snapToTick,
+  staleReason,
+  visibleRecords,
+  type EditAccount,
+  type EditBasis,
+} from '../trading/live-order-edit';
+import {
+  LADDER_LIVE_EDIT_SAFETY_FLAG,
+  LadderLiveEditService,
+  ocoTarget,
+  orderTarget,
+  ordersListKey,
+  type LadderSendOutcome,
+} from './ladder-live-edit.service';
 import { ARM_IDLE_CHOICES, LadderArmingService, armingStaleReason } from './ladder-arming.service';
 import { VenueTicketBus } from '../trading/venue-ticket-bus.service';
 import { unitWord, venueInstrumentFor } from '@features/venues/venues.logic';
@@ -110,7 +141,14 @@ type LadderAction =
       legs: [ManualTradeRequest, ManualTradeRequest];
       previews: (ManualTradePreview | null)[];
     }
-  | { type: 'move'; order: LadderOrder; to: number; preview: OrderEntryMovePreview | null }
+  | {
+      type: 'move';
+      order: LadderOrder;
+      to: number;
+      preview: OrderEntryMovePreview | null;
+      /** The order's account when the dialog opened (`ladder-live-edit-safety`). */
+      accountId?: number | null;
+    }
   | { type: 'cancel'; order: LadderOrder }
   | { type: 'arm' };
 
@@ -128,6 +166,11 @@ type LadderAction =
  * A working order is dragged to another price to move it (order/{id}/move-entry) or cancelled with ×. OCO mode takes
  * two clicks — one buy and one sell leg — and sends them as one pair (`POST order/oco`). Every action is gated on the
  * permission its endpoint enforces; the engine checks again.
+ *
+ * With `ladder-live-edit-safety` on, moving and cancelling follow the chart's live-edit rules (`live-order-edit.ts`): a
+ * move is always confirmed (one-click does not skip it) and passes the chart's account lists, quote, tick and staleness
+ * checks; a cancel names its account and is never refused for the account lists or the quote. Both are followed until
+ * the EA answers ({@link LadderLiveEditService}). New orders are the same with the switch on or off.
  */
 @Component({
   selector: 'app-ladder-panel',
@@ -441,6 +484,32 @@ type LadderAction =
       Ticks = {{ tickNote() }}. Bid column: buy limit (Shift: sell stop) · Ask column: sell limit
       (Shift: buy stop) · drag a chip to move it · × cancels.
     </p>
+    @if (shownRecords().length > 0) {
+      <ul
+        class="lp-records"
+        aria-live="polite"
+        aria-label="Changes sent from the ladder"
+        data-testid="ladder-records"
+      >
+        @for (rec of shownRecords(); track rec.correlationId) {
+          <li [attr.data-state]="rec.state">
+            <strong>{{ rec.text }}</strong> · {{ rec.account }}
+            @if (rec.real) {
+              <strong class="lp-real">REAL ACCOUNT</strong>
+            }
+            <br />{{ live.stateText(rec) }}
+            @if (rec.detail) {
+              <br />{{ rec.detail }}
+            }
+            @if (rec.state !== 'sending' && rec.state !== 'waiting') {
+              <button type="button" (click)="live.dismiss(rec.correlationId)" aria-label="Dismiss">
+                ×
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
 
     @if (action(); as a) {
       <div
@@ -509,20 +578,94 @@ type LadderAction =
             }
             @case ('move') {
               <h3>Move the working order</h3>
-              <p>
-                {{ a.order.direction }} {{ a.order.kind }} {{ a.order.lots }}:
-                {{ a.order.price | number: fmt() }} →
-                <strong>{{ a.to | number: fmt() }}</strong> (stop and target move with it)
-              </p>
-              @if (a.preview; as p) {
-                <p class="lp-facts">
-                  Stop {{ p.stopDistancePips | number: '1.1-1' }} pips ({{
-                    p.stopDistanceAtr | number: '1.2-2'
-                  }}
-                  ATR)
+              @if (safeMove(); as m) {
+                <section data-testid="ladder-edit" aria-label="Change to confirm">
+                  <p>{{ a.order.direction }} {{ a.order.kind }} {{ qty(a.order.lots) }}</p>
+                  <p data-testid="ladder-edit-account">
+                    Account: {{ accountText(m.account) }}
+                    @if (isRealAccount(m.account)) {
+                      <strong class="lp-real" data-testid="ladder-real-marker">REAL ACCOUNT</strong>
+                    }
+                  </p>
+                  <table class="lp-edit">
+                    <thead>
+                      <tr>
+                        <th scope="col"><span class="sr">Value</span></th>
+                        <th scope="col">Now</th>
+                        <th scope="col">Proposed</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (v of m.values; track v.label) {
+                        <tr [attr.data-testid]="'ladder-edit-' + v.key">
+                          <th scope="row">{{ v.label }}</th>
+                          <td>{{ v.from === null ? 'none' : (v.from | number: fmt()) }}</td>
+                          <td>
+                            <strong>{{ v.to === null ? 'none' : (v.to | number: fmt()) }}</strong>
+                          </td>
+                        </tr>
+                      }
+                      @for (k of m.risk; track k.label) {
+                        <tr>
+                          <th scope="row">{{ k.label }}</th>
+                          <td>
+                            {{ k.before === null ? '—' : (k.before | number: '1.2-2') }}
+                            {{ k.currency }}
+                          </td>
+                          <td>
+                            {{ k.after === null ? '—' : (k.after | number: '1.2-2') }}
+                            {{ k.currency }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                  @if (m.problems.length > 0) {
+                    <ul
+                      class="lp-gates fail"
+                      aria-live="assertive"
+                      data-testid="ladder-edit-problems"
+                    >
+                      @for (pr of m.problems; track pr) {
+                        <li>{{ pr }}</li>
+                      }
+                    </ul>
+                  } @else if (a.preview && !a.preview.canApply) {
+                    <p class="fail" role="alert">{{ a.preview.refusedReason }}</p>
+                  } @else if (m.stale) {
+                    <p class="fail" role="alert" data-testid="ladder-edit-stale">
+                      {{ m.stale }} Check it again before sending.
+                    </p>
+                  } @else if (m.checked) {
+                    <p class="lp-note" data-testid="ladder-edit-checked">
+                      Checked against the {{ symbol() }} specification and the live price. Nothing
+                      is sent until you press “{{ confirmLabel() }}”.
+                    </p>
+                  } @else if (checking()) {
+                    <p class="lp-note">Checking with the engine…</p>
+                  }
+                  @if (!checking() && (m.problems.length > 0 || m.stale || !m.checked)) {
+                    <button type="button" (click)="recheckMove()" data-testid="ladder-edit-recheck">
+                      Check again
+                    </button>
+                  }
+                </section>
+              } @else {
+                <p>
+                  {{ a.order.direction }} {{ a.order.kind }} {{ a.order.lots }}:
+                  {{ a.order.price | number: fmt() }} →
+                  <strong>{{ a.to | number: fmt() }}</strong> (stop and target move with it)
                 </p>
-                @if (!p.canApply) {
-                  <p class="fail">{{ p.refusedReason }}</p>
+                @if (a.preview; as p) {
+                  <p class="lp-facts">
+                    Stop {{ p.stopDistancePips | number: '1.1-1' }} pips ({{
+                      p.stopDistanceAtr | number: '1.2-2'
+                    }}
+                    ATR)
+                  </p>
+                  @if (!p.canApply) {
+                    <p class="fail">{{ p.refusedReason }}</p>
+                  }
                 }
               }
             }
@@ -538,6 +681,17 @@ type LadderAction =
                   — and the other leg of pair #{{ a.order.ocoGroupId }} (a filled leg stays).
                 }
               </p>
+              @if (safeCancel(); as c) {
+                <p data-testid="ladder-cancel-account">
+                  Account: {{ accountText(c.account) }}
+                  @if (isRealAccount(c.account)) {
+                    <strong class="lp-real" data-testid="ladder-real-marker">REAL ACCOUNT</strong>
+                  }
+                </p>
+                @if (c.block; as why) {
+                  <p class="fail" data-testid="ladder-cancel-block">{{ why }}</p>
+                }
+              }
             }
             @case ('arm') {
               <h3>Arm one-click trading?</h3>
@@ -818,6 +972,51 @@ type LadderAction =
       .apply:disabled {
         opacity: 0.45;
       }
+      .lp-real {
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: #b71c1c;
+        color: #fff;
+      }
+      .lp-edit {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      .lp-edit th,
+      .lp-edit td {
+        padding: 2px 4px;
+        text-align: right;
+      }
+      .lp-edit th[scope='row'] {
+        text-align: left;
+        font-weight: 500;
+      }
+      /* Always in sight, over the bottom rows: the rows themselves never move under the pointer. */
+      .lp-records {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        border-top: 1px solid var(--border-1, #363a45);
+        background: var(--surface-1, #1e222d);
+        color: var(--text-1, #d1d4dc);
+        list-style: none;
+        margin: 0;
+        padding: 0 8px 8px;
+      }
+      .lp-records li {
+        margin-top: 4px;
+        padding: 4px 6px;
+        border-left: 3px solid #787b86;
+      }
+      .lp-records li[data-state='confirmed'] {
+        border-left-color: #089981;
+      }
+      .lp-records li[data-state='refused'],
+      .lp-records li[data-state='unknown'],
+      .lp-records li[data-state='timedOut'] {
+        border-left-color: #ef5350;
+      }
     `,
   ],
 })
@@ -846,6 +1045,8 @@ export class LadderPanelComponent {
    */
   readonly facts = input<InstrumentFacts | null>(null);
   readonly resolving = computed(() => this.facts()?.resolving ?? false);
+  /** The chart's live quote with its own time: what a move is checked against (`ladder-live-edit-safety`). */
+  readonly quote = input<LiveQuote | null>(null);
   /**
    * FR01: an exchange-traded symbol's badge is the ENGINE's route for the ladder's account ("Routes to Coinbase ·
    * BTC-USD", or "No route for this account (why)") — never the catalogue's exchange. MT5 symbols: "MT5 broker" as before.
@@ -1037,8 +1238,144 @@ export class LadderPanelComponent {
     );
   });
 
+  // ── Moves and cancels under the chart's rules (switch `ladder-live-edit-safety`) ──
+
+  private readonly flags = inject(FeatureFlagsService);
+  readonly safety = this.flags.watch(LADDER_LIVE_EDIT_SAFETY_FLAG);
+  private readonly chartEditing = this.flags.watch(LIVE_ORDER_EDITING_FLAG);
+  readonly live = inject(LadderLiveEditService);
+  /** The age of the quote and of the check; ticks only while the switch is on. */
+  private readonly clock = signal(Date.now());
+  private readonly moveBasis = signal<EditBasis | null>(null);
+  readonly checking = signal(false);
+  private checkSeq = 0;
+  readonly accountText = accountText;
+  readonly isRealAccount = isRealAccount;
+  readonly shownRecords = computed(() =>
+    this.safety() ? visibleRecords(this.live.records(), this.clock()) : [],
+  );
+
+  /** The move in the dialog, judged now by the chart's gate. Null with the switch off. */
+  readonly safeMove = computed(() => {
+    const a = this.action();
+    if (!this.safety() || a?.type !== 'move') return null;
+    const now = this.clock();
+    const quote = this.quote();
+    const spec = editSpec(this.facts());
+    const row = this.stripOrder(a.order.id);
+    const long = a.order.direction === 'Buy';
+    const moved = movedOrderLevels(a.order, a.to, true, this.digits());
+    const levels = typeof spec === 'string' ? moved : snapEntryLevels(moved, spec);
+    const account = this.editAccount(
+      row?.tradingAccountId ?? a.accountId ?? null,
+      a.preview?.accountType ?? null,
+    );
+    const problems: string[] = [];
+    const add = (p: string | null) => p && problems.push(p);
+    add(
+      this.chartEditing()
+        ? demoOnlyProblem(
+            account,
+            allowedEditAccounts(this.flags.all()[LIVE_ORDER_EDITING_FLAG]),
+            allowedRealAccounts(this.flags.all()[LIVE_ORDER_EDITING_FLAG]),
+          )
+        : 'Live order editing is switched off, so an order cannot be moved from the ladder.',
+    );
+    add(this.live.moveBlock(a.order.id, a.order.ocoGroupId));
+    if (row && (row.status !== 'Submitted' || row.executionType === 'Market'))
+      add(
+        `Only an order working at the broker, with no fill yet, can be moved; this one is ${row.status}.`,
+      );
+    problems.push(
+      ...editProblems(
+        {
+          kind: 'orderPrice',
+          long,
+          from: a.order.price,
+          to: levels.price,
+          quote,
+          now,
+          executionType: a.order.kind,
+          levels,
+        },
+        spec,
+      ),
+    );
+    const current: EditBasis = {
+      target: orderKey(row && { ...row, quantity: row.lots }),
+      scope: scopeKey(this.accountId() === null ? [] : [this.accountId()!]),
+      price: basisPrice('orderPrice', long, quote),
+      at: now,
+    };
+    const basis = this.moveBasis();
+    return {
+      account,
+      levels,
+      values: [
+        { key: 'entry', label: 'Entry', from: a.order.price, to: levels.price },
+        { key: 'stop', label: 'Stop loss', from: a.order.stopLoss || null, to: levels.stopLoss },
+        {
+          key: 'target',
+          label: 'Take profit',
+          from: a.order.takeProfit || null,
+          to: levels.takeProfit,
+        },
+      ],
+      risk: a.preview ? entryMoveRisk(a.preview) : [],
+      problems,
+      current,
+      checked: basis !== null,
+      stale: basis ? staleReason(basis, current, spec, 'order') : null,
+    };
+  });
+
+  /** The cancel in the dialog: its account, and whether one is already on its way. Null with the switch off. */
+  readonly safeCancel = computed(() => {
+    const a = this.action();
+    if (!this.safety() || a?.type !== 'cancel') return null;
+    return {
+      account: this.cancelAccount(a.order),
+      block: this.live.cancelBlock(cancelTarget(a.order)),
+    };
+  });
+
+  private stripOrder(id: number): StripOrder | undefined {
+    return this.strip()?.ordersOnSymbol.find((o) => o.id === id);
+  }
+
+  private editAccount(id: number | null, previewType: string | null): EditAccount | null {
+    return resolveEditAccount(this.scope.accounts(), id, previewType);
+  }
+
+  private cancelAccount(o: LadderOrder): EditAccount | null {
+    const group =
+      o.ocoGroupId === null ? null : this.ocoGroups().find((g) => g.id === o.ocoGroupId);
+    const row = o.isSignal ? undefined : this.stripOrder(o.id);
+    return this.editAccount(
+      group?.tradingAccountId ?? row?.tradingAccountId ?? this.accountId(),
+      null,
+    );
+  }
+
+  /** Why the move in the dialog cannot be sent now, or null. */
+  private moveRefusal(): string | null {
+    const a = this.action();
+    const m = this.safeMove();
+    if (a?.type !== 'move' || !m) return 'There is no move to send.';
+    if (!this.auth.hasPermission(Permission.OrdersModify))
+      return `Moving an order needs the ${Permission.OrdersModify} permission.`;
+    if (m.problems.length > 0) return m.problems[0];
+    if (!m.checked) return 'The move has not been checked yet.';
+    if (m.stale) return `${m.stale} Check it again before sending.`;
+    if (!a.preview?.canApply) return a.preview?.refusedReason || 'The engine would refuse it.';
+    return null;
+  }
+
   readonly canConfirm = computed(() => {
     const a = this.action();
+    // A cancel or a move never waits for a new order that is still being sent; its own double send is the block.
+    if (this.safety() && a?.type === 'move') return !this.moveRefusal();
+    if (this.safety() && a?.type === 'cancel') return !this.safeCancel()?.block;
     if (!a || this.busy()) return false;
     switch (a.type) {
       case 'place':
@@ -1060,9 +1397,12 @@ export class LadderPanelComponent {
       case 'oco':
         return 'Send OCO pair';
       case 'move':
-        return 'Move the order';
+        return isRealAccount(this.safeMove()?.account) ? 'Apply to real account' : 'Move the order';
       case 'cancel':
-        return a.order.ocoGroupId !== null ? 'Cancel the pair' : 'Cancel the order';
+        return (
+          (a.order.ocoGroupId !== null ? 'Cancel the pair' : 'Cancel the order') +
+          (isRealAccount(this.safeCancel()?.account) ? ' on the real account' : '')
+        );
       case 'arm':
         return 'Arm one-click';
       default:
@@ -1206,6 +1546,31 @@ export class LadderPanelComponent {
       onCleanup(() => clearInterval(timer));
     });
 
+    // Switch `ladder-live-edit-safety`: follow what was sent, and re-read the orders when one settles.
+    effect((onCleanup) => {
+      if (!this.safety()) return;
+      onCleanup(untracked(() => this.live.attach()));
+      const tick = setInterval(() => this.clock.set(Date.now()), 1_000);
+      onCleanup(() => clearInterval(tick));
+    });
+    let settled = this.live.settledCount();
+    effect(() => {
+      const n = this.live.settledCount();
+      if (n === settled) return;
+      settled = n;
+      untracked(() => this.refreshOrders());
+    });
+    // The switch flipped with a move or a cancel in the dialog: nothing opened under one rule is sent under the other.
+    let safetyWas = this.safety();
+    effect(() => {
+      const on = this.safety();
+      untracked(() => {
+        const t = this.action()?.type;
+        if (on !== safetyWas && (t === 'move' || t === 'cancel')) this.closeActionNow();
+        safetyWas = on;
+      });
+    });
+
     this.destroyRef.onDestroy(() => (this.drag = null));
   }
 
@@ -1259,6 +1624,11 @@ export class LadderPanelComponent {
       this.stripOkAt = Date.now();
       this.strip.set(strip);
       this.ocoGroups.set(oco?.status && oco.data ? oco.data : []);
+      if (strip && this.safety())
+        this.live.noteRead(
+          ordersListKey(account, symbol),
+          oco?.status && oco.data ? new Set(oco.data.map((g) => g.id)) : null,
+        );
     } catch {
       /* the next read tries again; the ladder keeps what it showed */
     }
@@ -1665,6 +2035,10 @@ export class LadderPanelComponent {
     if (!Number.isFinite(index)) return;
     const row = this.rows().find((r) => r.index === index);
     if (!row || rowIndex(d.order.price, this.rowSize()) === index) return;
+    if (this.safety()) {
+      this.openSafeMove(d.order, row.price);
+      return;
+    }
     const q = this.view().quote;
     const problem = dropProblem(d.order, row.price, q.bid, q.ask);
     if (problem) {
@@ -1707,11 +2081,156 @@ export class LadderPanelComponent {
       );
       return;
     }
+    if (this.safety()) {
+      const block = this.live.cancelBlock(cancelTarget(o));
+      if (block) this.hint.set(block);
+      // One-click keeps its fast cancel: taking an order out only lowers risk.
+      else if (this.armedNow()) void this.sendSafeCancel(o);
+      else this.openAction({ type: 'cancel', order: o });
+      return;
+    }
     if (this.armedNow()) {
       void this.exclusive(() => this.sendCancel(o));
       return;
     }
     this.openAction({ type: 'cancel', order: o });
+  }
+
+  /** A drop with the switch on: always a dialog, armed or not; what is wrong with the move is listed there. */
+  private openSafeMove(order: LadderOrder, price: number): void {
+    const block = this.live.moveBlock(order.id, order.ocoGroupId);
+    if (block) {
+      this.hint.set(block);
+      return;
+    }
+    this.hint.set(null);
+    const spec = editSpec(this.facts());
+    this.moveBasis.set(null);
+    this.openAction({
+      type: 'move',
+      order,
+      to: typeof spec === 'string' ? price : snapToTick(price, spec),
+      preview: null,
+      accountId: this.stripOrder(order.id)?.tradingAccountId ?? null,
+    });
+    void this.recheckMove();
+  }
+
+  /** (Re)checks the move in the dialog against the order as it is now; asks the engine only once the gate passes. */
+  async recheckMove(): Promise<void> {
+    const a = this.action();
+    if (!this.safety() || a?.type !== 'move') return;
+    const seq = ++this.checkSeq;
+    const order =
+      ladderOrdersFrom(this.strip(), this.ocoGroups()).find(
+        (o) => !o.isSignal && o.id === a.order.id,
+      ) ?? a.order;
+    this.checking.set(false);
+    this.moveBasis.set(null);
+    this.actionError.set(null);
+    this.clock.set(Date.now());
+    const next = { ...a, order, preview: null };
+    this.action.set(next);
+    const m = this.safeMove();
+    if (!m || m.problems.length > 0) return;
+    if (m.current.target === null) {
+      this.actionError.set('The order is no longer open or working.');
+      return;
+    }
+    const basis = m.current;
+    this.checking.set(true);
+    try {
+      const res = await firstValueFrom(this.trading.orderEntryMovePreview(order.id, m.levels));
+      if (seq !== this.checkSeq || this.action() !== next) return;
+      if (res?.status && res.data) {
+        this.action.set({ ...next, preview: res.data });
+        this.moveBasis.set(basis);
+      } else this.actionError.set(res?.message || 'The engine could not check the move.');
+    } catch {
+      if (seq === this.checkSeq && this.action() === next)
+        this.actionError.set('The engine did not answer the check.');
+    } finally {
+      if (seq === this.checkSeq) this.checking.set(false);
+    }
+  }
+
+  private async confirmSafeMove(): Promise<void> {
+    // Everything is judged once more at the moment of sending.
+    this.clock.set(Date.now());
+    const a = this.action();
+    const m = this.safeMove();
+    const refusal = this.moveRefusal();
+    if (refusal || a?.type !== 'move' || !m) {
+      this.actionError.set(refusal);
+      return;
+    }
+    const account = m.account!;
+    const cid = newCorrelationId();
+    const f = (v: number) => v.toFixed(this.digits());
+    const out = await this.live.send(
+      {
+        correlationId: cid,
+        kind: 'orderEntry',
+        refId: a.order.id,
+        price: m.levels.price,
+        label: `Move of order ${a.order.id} to ${f(m.levels.price)}`,
+        target: orderTarget(a.order.id),
+        listKey: ordersListKey(account.id, this.symbol()),
+        ocoGroupId: a.order.ocoGroupId,
+      },
+      {
+        text: `Entry ${f(a.order.price)} → ${f(m.levels.price)}`,
+        account: accountText(account),
+        real: isRealAccount(account),
+      },
+      () => this.trading.moveOrderEntry(a.order.id, m.levels, cid),
+    );
+    if (out.kind === 'refused') this.moveBasis.set(null);
+    this.afterSend(a, out);
+  }
+
+  private async sendSafeCancel(
+    order: LadderOrder,
+    dialog: LadderAction | null = null,
+  ): Promise<void> {
+    const account = this.cancelAccount(order);
+    const cid = newCorrelationId();
+    const oco = order.ocoGroupId;
+    const out = await this.live.send(
+      {
+        correlationId: cid,
+        kind: 'cancel',
+        refId: oco ?? order.id,
+        price: order.price,
+        label: oco !== null ? `Cancel of OCO pair ${oco}` : `Cancel of order ${order.id}`,
+        target: cancelTarget(order),
+        listKey: ordersListKey(account?.id ?? this.accountId() ?? 0, this.symbol()),
+      },
+      {
+        text:
+          oco !== null
+            ? `Cancel OCO pair #${oco}`
+            : `Cancel ${order.direction} ${order.kind} at ${order.price.toFixed(this.digits())}`,
+        account: accountText(account),
+        real: isRealAccount(account),
+      },
+      () => (oco !== null ? this.trading.cancelOco(oco) : this.trading.cancelOrder(order.id, cid)),
+    );
+    this.afterSend(dialog, out);
+  }
+
+  /** Closes or keeps the dialog the change came from (never another one opened since), and re-reads the orders. */
+  private afterSend(from: LadderAction | null, out: LadderSendOutcome): void {
+    const open = from !== null && this.action() === from;
+    if (out.kind === 'accepted') {
+      if (out.check) this.notify.warning(out.message);
+      else this.notify.success(out.message);
+      if (open) this.closeActionNow();
+    } else if (out.kind === 'unknown') {
+      if (open) this.closeActionNow();
+    } else if (open) this.actionError.set(out.message);
+    else this.notify.error(out.message);
+    this.refreshOrders();
   }
 
   // ── The dialog ────────────────────────────────────────────────────────────
@@ -1722,13 +2241,17 @@ export class LadderPanelComponent {
   }
 
   closeAction(): void {
-    if (this.busy() && this.action()?.type !== 'arm') return;
+    const type = this.action()?.type;
+    const ownState = this.safety() && (type === 'move' || type === 'cancel');
+    if (this.busy() && type !== 'arm' && !ownState) return;
     this.action.set(null);
     this.actionError.set(null);
   }
 
   async confirm(): Promise<void> {
     const a = this.action();
+    if (this.safety() && a?.type === 'move') return this.confirmSafeMove();
+    if (this.safety() && a?.type === 'cancel') return this.sendSafeCancel(a.order, a);
     if (!a || !this.canConfirm()) return;
     switch (a.type) {
       case 'arm': {
@@ -1858,4 +2381,9 @@ export class LadderPanelComponent {
   }
 
   readonly units = formatUnits;
+}
+
+/** What cancelling this chip acts on: the pair it belongs to, else the order. */
+function cancelTarget(o: LadderOrder): string {
+  return o.ocoGroupId !== null ? ocoTarget(o.ocoGroupId) : orderTarget(o.id);
 }

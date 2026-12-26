@@ -19,6 +19,10 @@ import {
   staleReason,
   visibleRecords,
   CONFIRMED_VISIBLE_MS,
+  commandVerdict,
+  holdReleased,
+  newlyTimedOut,
+  resolveEditAccount,
   type EditBasis,
   type EditSpec,
 } from './live-order-edit';
@@ -408,5 +412,50 @@ describe('live order editing: real accounts (owner decision 2026-12-26)', () => 
     expect(isRealAccount(acct(27, 'real'))).toBe(true);
     expect(isRealAccount(acct(17, 'Demo'))).toBe(false);
     expect(isRealAccount(null)).toBe(false);
+  });
+});
+
+describe('shared by the chart and the ladder', () => {
+  const at = { id: 1, accountName: 'Desk', accountType: 'Real' };
+  const status = (acknowledged: boolean, succeeded: boolean | null, result: string | null) =>
+    ({
+      status: true,
+      responseCode: '00',
+      message: '',
+      data: { acknowledged, succeeded, result },
+    }) as never;
+  const none = { status: false, responseCode: '-14', message: '', data: null } as never;
+
+  it('resolveEditAccount: the list decides the type; a disagreeing preview takes it away', () => {
+    expect(resolveEditAccount([at], 1, null)?.type).toBe('Real');
+    expect(resolveEditAccount([at], 1, 'real')?.type).toBe('Real');
+    expect(resolveEditAccount([at], 1, 'Demo')?.type).toBeNull();
+    expect(resolveEditAccount([], 1, 'Demo')).toEqual({ id: 1, name: null, type: null });
+    expect(resolveEditAccount([at], null, 'Demo')).toBeNull();
+  });
+
+  it('commandVerdict: only an acknowledgement settles; no command counts after the grace', () => {
+    expect(commandVerdict(status(false, null, null), 0, 1e6).kind).toBe('waiting');
+    expect(commandVerdict(status(true, true, 'x'), 0, 1)).toEqual({ kind: 'applied', result: 'x' });
+    expect(commandVerdict(status(true, null, 'x'), 0, 1).kind).toBe('failed');
+    expect(commandVerdict(none, 0, 5_000).kind).toBe('waiting');
+    expect(commandVerdict(none, 0, 5_001).kind).toBe('engineOnly');
+    expect(commandVerdict(null, 0, 1e6).kind).toBe('waiting');
+  });
+
+  it('holdReleased: after two more reads; newlyTimedOut: once, never a held change', () => {
+    const p = {
+      correlationId: 'c',
+      kind: 'orderEntry' as const,
+      refId: 1,
+      price: 1,
+      label: '',
+      startedAt: 0,
+    };
+    const held = { ...p, held: { list: 'orders' as const, atRead: 3 } };
+    expect([4, 5].map((n) => holdReleased(held, n))).toEqual([false, true]);
+    expect(holdReleased(p, 99)).toBe(false);
+    expect(newlyTimedOut([p, held, { ...p, timedOut: true }], 120_000)).toEqual([p]);
+    expect(newlyTimedOut([p], 119_999)).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ import type {
 } from '@core/services/economic-calendar.service';
 import type { MarketView } from '../../datafeed/market-status';
 import type { InstrumentFacts } from '../../datafeed/instrument-facts';
+import type { LiveQuote } from '../../overlays/trade-layer';
 import { formatResolution } from '../../datafeed/resolution';
 import type { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartSessionStore } from './chart-session-store';
@@ -78,6 +79,8 @@ export class ChartSidePaneComponent {
   readonly calendarMinImpact = model.required<EconomicImpact>();
   readonly precision = input.required<number>();
   readonly facts = input.required<InstrumentFacts>();
+  /** The chart symbol's live quote, for the ladder's order moves. */
+  readonly quote = input<LiveQuote | null>(null);
   readonly orderFlowReplayClip =
     input.required<ReturnType<ChartAnalysisPageComponent['orderFlowReplayClip']>>();
   readonly orderFlowSourceId = input.required<string | null>();

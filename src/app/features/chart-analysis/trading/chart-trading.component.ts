@@ -39,7 +39,6 @@ import {
   actionableLines,
   dragSideProblem,
   livePending,
-  PENDING_TIMEOUT_MS,
   movedOrderLevels,
   newCorrelationId,
   pendingLines,
@@ -62,14 +61,21 @@ import {
   snapQuantityDown,
   type InstrumentFacts,
 } from '../datafeed/instrument-facts';
+import { ChartPendingService } from './chart-pending.service';
 import { TradeLinesPrimitive, type TradeLineMove } from './trade-lines-primitive';
 import {
   LIVE_ORDER_EDITING_FLAG,
+  PENDING_POLL_MS,
   PREVIEW_MAX_AGE_MS,
   basisPrice,
+  commandVerdict,
   editProblems,
   editSpec,
   editStateText,
+  holdReleased,
+  newlyTimedOut,
+  resolveEditAccount,
+  snapEntryLevels,
   entryMoveRisk,
   orderKey,
   orderLevelRisk,
@@ -100,10 +106,6 @@ const NO_CLOSE_PRICE_TEXT =
   "The engine's check has no live price for this close, so it cannot be sent. Check again once the price is live.";
 /** P1-E: how long typing in the proposed level must pause before the check runs again. */
 const LEVEL_RECHECK_DEBOUNCE_MS = 350;
-/** How often a pending change asks whether the EA has answered. */
-const PENDING_POLL_MS = 1_500;
-/** A change with no EA command (no broker ticket: engine-side only) is done once this old. */
-const NO_COMMAND_GRACE_MS = 5_000;
 
 /** What the confirm dialog is about. */
 type ChartAction =
@@ -1646,16 +1648,8 @@ export class ChartTradingComponent {
     id: number | null | undefined,
     previewType: string | null,
   ): EditAccount | null {
-    if (id == null) return null;
-    const row = this.accounts().find((x) => x.id === id);
-    const listType = row?.accountType ?? null;
-    // Review 2 M2: the account list decides (the engine's preview says "Demo" for a missing account row, its
-    // default); the preview can only take it away — a disagreement is treated as not known.
-    const type =
-      listType && previewType && previewType.toLowerCase() !== listType.toLowerCase()
-        ? null
-        : listType;
-    return { id, name: row?.accountName ?? null, type };
+    // Review 2 M2: the account list decides; the preview can only take the type away.
+    return resolveEditAccount(this.accounts(), id, previewType);
   }
 
   readonly accountText = accountText;
@@ -1813,12 +1807,7 @@ export class ChartTradingComponent {
     // L1 (switch on): on the symbol's tick, so the price sent is exactly the price checked.
     const spec = this.liveEditing() ? this.editSpecOrProblem() : null;
     if (!spec || typeof spec === 'string') return levels;
-    const snap = (v: number | null) => (v == null ? null : snapToTick(v, spec));
-    return {
-      price: snapToTick(levels.price, spec),
-      stopLoss: snap(levels.stopLoss),
-      takeProfit: snap(levels.takeProfit),
-    };
+    return snapEntryLevels(levels, spec);
   });
 
   /** Closing a position or cancelling an order is the destructive kind: red accent and confirm button. */
@@ -1856,6 +1845,10 @@ export class ChartTradingComponent {
       onCleanup(host.attachPricePrimitive(this.lines));
     });
     effect(() => this.lines.setLines(this.allLines()));
+    // The ladder refuses to move an order while a change sent from here is unsettled (the chart itself reads nothing).
+    const shared = inject(ChartPendingService);
+    effect(() => shared.pending.set(this.pending()));
+    this.destroyRef.onDestroy(() => shared.pending.set([]));
 
     // P1-E: with the switch on, drags of position and order lines snap to the tick and say old → new.
     effect(() => {
@@ -1895,8 +1888,7 @@ export class ChartTradingComponent {
         const list = this.pending();
         if (!list.some((p) => p.held)) return;
         const next = list.filter(
-          (p) =>
-            !p.held || (p.held.list === 'orders' ? ordersRead : positionsRead) < p.held.atRead + 2,
+          (p) => !p.held || !holdReleased(p, p.held.list === 'orders' ? ordersRead : positionsRead),
         );
         if (next.length !== list.length) this.pending.set(next);
       });
@@ -2650,9 +2642,7 @@ export class ChartTradingComponent {
     if (this.liveEditing()) {
       // M4: a change past the wait stays pending — its line stays blocked — until command-status reports an outcome or
       // the operator dismisses it.
-      const expired = all.filter(
-        (p) => !p.held && !p.timedOut && now - p.startedAt >= PENDING_TIMEOUT_MS,
-      );
+      const expired = newlyTimedOut(all, now);
       if (expired.length > 0) {
         const ids = new Set(expired.map((p) => p.correlationId));
         this.pending.set(all.map((p) => (ids.has(p.correlationId) ? { ...p, timedOut: true } : p)));
@@ -2687,17 +2677,9 @@ export class ChartTradingComponent {
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (res) => {
-            if (res?.status && res.data?.acknowledged) {
-              this.settle(p, res.data.succeeded === true, res.data.result);
-            } else if (
-              res &&
-              !res.status &&
-              res.responseCode === '-14' &&
-              Date.now() - p.startedAt > NO_COMMAND_GRACE_MS
-            ) {
-              // No EA command carries it: the change was engine-side only (no broker ticket).
-              this.settle(p, true, null, true);
-            }
+            const v = commandVerdict(res, p.startedAt, Date.now());
+            if (v.kind === 'engineOnly') this.settle(p, true, null, true);
+            else if (v.kind !== 'waiting') this.settle(p, v.kind === 'applied', v.result);
             if (--remaining === 0) this.polling = false;
           },
           error: () => {

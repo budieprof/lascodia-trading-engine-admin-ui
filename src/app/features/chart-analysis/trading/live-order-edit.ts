@@ -1,8 +1,13 @@
-import type { OrderDto } from '@core/api/api.types';
+import type { OrderDto, ResponseData } from '@core/api/api.types';
 
 import { exactStepDecimals, type InstrumentFacts } from '../datafeed/instrument-facts';
 import type { ChartPosition, LiveQuote } from '../overlays/trade-layer';
-import type { OrderEntryMovePreview, PositionChangePreview } from './manual-trading.types';
+import type {
+  EaCommandStatus,
+  OrderEntryMovePreview,
+  PositionChangePreview,
+} from './manual-trading.types';
+import { PENDING_TIMEOUT_MS, type PendingChange } from './position-lines';
 
 /**
  * P1-E / C20: explicit live order editing on the chart, behind the `chart-live-order-editing` switch (D5, D14; off by
@@ -63,6 +68,19 @@ export function editSpec(facts: InstrumentFacts | null | undefined): EditSpec | 
 export function snapToTick(price: number, spec: EditSpec): number {
   const ticks = Math.round(price / spec.tickSize);
   return Number((ticks * spec.tickSize).toFixed(spec.decimals));
+}
+
+/** An entry move's levels on the symbol's tick, so the prices sent are exactly the prices checked. */
+export function snapEntryLevels(
+  levels: { price: number; stopLoss: number | null; takeProfit: number | null },
+  spec: EditSpec,
+): { price: number; stopLoss: number | null; takeProfit: number | null } {
+  const snap = (v: number | null) => (v == null ? null : snapToTick(v, spec));
+  return {
+    price: snapToTick(levels.price, spec),
+    stopLoss: snap(levels.stopLoss),
+    takeProfit: snap(levels.takeProfit),
+  };
 }
 
 /** `price` is a whole number of ticks (within float noise). */
@@ -231,7 +249,16 @@ export function positionKey(p: ChartPosition | undefined): string | null {
     : null;
 }
 
-export function orderKey(o: OrderDto | undefined): string | null {
+/** What identifies a working order's state: the chart's order row, or the ladder's (which has no broker ticket). */
+export type OrderKeyFields = Pick<OrderDto, 'id' | 'quantity' | 'price'> & {
+  tradingAccountId?: number | null;
+  status: unknown;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+  brokerOrderId?: string | null;
+};
+
+export function orderKey(o: OrderKeyFields | undefined): string | null {
   return o
     ? [
         o.id,
@@ -424,7 +451,7 @@ export function editStateText(state: EditState): string {
 }
 
 /** The records still shown at `now`: a confirmed one fades after a while, the others stay. */
-export function visibleRecords(records: readonly EditRecord[], now: number): EditRecord[] {
+export function visibleRecords<T extends EditRecord>(records: readonly T[], now: number): T[] {
   return records.filter((r) => r.state !== 'confirmed' || now - r.at < CONFIRMED_VISIBLE_MS);
 }
 
@@ -498,6 +525,25 @@ export interface EditAccount {
   name: string | null;
   /** The engine's account type (Demo, Real, …); null = not known yet. */
   type: string | null;
+}
+
+/**
+ * The account by id, as the account list (`rows`) names it. The list decides the type; the engine's preview can only
+ * take it away — it says "Demo" for a missing account row (its default), so a disagreement counts as not known.
+ */
+export function resolveEditAccount(
+  rows: ReadonlyArray<{ id: number; accountName?: string | null; accountType?: string | null }>,
+  id: number | null | undefined,
+  previewType: string | null,
+): EditAccount | null {
+  if (id == null) return null;
+  const row = rows.find((x) => x.id === id);
+  const listType = row?.accountType ?? null;
+  const type =
+    listType && previewType && previewType.toLowerCase() !== listType.toLowerCase()
+      ? null
+      : listType;
+  return { id, name: row?.accountName ?? null, type };
 }
 
 /**
@@ -583,4 +629,43 @@ export function unknownFailure(result: string | null | undefined): boolean {
     // An operation prefix with no reason ("order modify: " — the TRADE_SUBMIT_UNCONFIRMED path) says nothing either.
     /^[a-z][a-z/ -]*:\s*$/.test(t)
   );
+}
+
+// ── Following a sent change (the chart and the ladder) ───────────────────────
+
+/** How often a pending change asks whether the EA has answered. */
+export const PENDING_POLL_MS = 1_500;
+/** A change with no EA command (no broker ticket: engine-side only) is done once this old. */
+export const NO_COMMAND_GRACE_MS = 5_000;
+
+/** What `command-status` says about a sent change. A `failed` one still needs {@link unknownFailure}. */
+export type CommandVerdict =
+  | { kind: 'waiting' }
+  | { kind: 'applied' | 'failed'; result: string | null }
+  /** No EA command carries it: the change was engine-side only (no broker ticket). */
+  | { kind: 'engineOnly' };
+
+export function commandVerdict(
+  res: ResponseData<EaCommandStatus> | null | undefined,
+  startedAt: number,
+  now: number,
+): CommandVerdict {
+  if (res?.status && res.data?.acknowledged)
+    return {
+      kind: res.data.succeeded === true ? 'applied' : 'failed',
+      result: res.data.result,
+    };
+  if (res && !res.status && res.responseCode === '-14' && now - startedAt > NO_COMMAND_GRACE_MS)
+    return { kind: 'engineOnly' };
+  return { kind: 'waiting' };
+}
+
+/** M4: the changes that just passed the two-minute wait (they stay pending, marked `timedOut`). */
+export function newlyTimedOut<T extends PendingChange>(list: readonly T[], now: number): T[] {
+  return list.filter((p) => !p.held && !p.timedOut && now - p.startedAt >= PENDING_TIMEOUT_MS);
+}
+
+/** Review 2 H2: a held change (unknown outcome) is released after TWO completed reads of its list. */
+export function holdReleased(p: PendingChange, reads: number): boolean {
+  return !!p.held && reads >= p.held.atRead + 2;
 }
