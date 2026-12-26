@@ -19,6 +19,7 @@ export default defineConfig({
     'chart-live-order-editing.spec.ts',
     'ladder-live-edit-safety.spec.ts',
     'chart-link-trade-guard.spec.ts',
+    'trading-boxes.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
   ],

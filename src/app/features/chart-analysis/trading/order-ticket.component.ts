@@ -104,16 +104,16 @@ const PREVIEW_REFRESH_MS = 10_000;
 
       <label class="ticket-row">
         <span>Account</span>
-        <select
-          [value]="state().accountId ?? ''"
-          (change)="setAccount($any($event.target).value)"
-          data-testid="ticket-account"
-        >
+        <select (change)="setAccount($any($event.target).value)" data-testid="ticket-account">
           @if (state().accountId === null) {
-            <option value="">Choose an account</option>
+            <!-- [selected] on the options: a [value] on the select is set before they exist, and shows the first. -->
+            <option value="" [selected]="true">Choose an account</option>
+          }
+          @if (unlistedAccount(); as id) {
+            <option [value]="id" [selected]="true">Account #{{ id }} (not in scope now)</option>
           }
           @for (a of accounts(); track a.id) {
-            <option [value]="a.id">
+            <option [value]="a.id" [selected]="a.id === state().accountId">
               {{ a.accountName || a.accountId }} · {{ a.accountId }} · {{ a.accountType }}
             </option>
           }
@@ -235,13 +235,11 @@ const PREVIEW_REFRESH_MS = 10_000;
              algorithm sends child orders, each through the account risk check and the EA's gates. -->
         <div class="ticket-row" role="group" aria-label="Execution">
           <span>Execution</span>
-          <select
-            data-testid="ticket-algo"
-            [value]="state().algorithm ?? 'Direct'"
-            (change)="setAlgorithm($any($event.target).value)"
-          >
+          <select data-testid="ticket-algo" (change)="setAlgorithm($any($event.target).value)">
             @for (a of algorithms; track a) {
-              <option [value]="a">{{ a }}</option>
+              <option [value]="a" [selected]="a === (state().algorithm ?? 'Direct')">{{
+                a
+              }}</option>
             }
           </select>
         </div>
@@ -679,6 +677,12 @@ export class OrderTicketComponent {
   readonly accounts = computed(() => {
     const ids = this.scope.accountIds();
     return this.scope.liveAccounts().filter((account) => ids.includes(account.id));
+  });
+
+  /** The ticket's account when it has left the list: the box must still name it, not show another account. */
+  readonly unlistedAccount = computed(() => {
+    const id = this.state().accountId;
+    return id !== null && !this.accounts().some((a) => a.id === id) ? id : null;
   });
 
   readonly digitsFormat = computed(() => `1.${this.precision()}-${this.precision()}`);

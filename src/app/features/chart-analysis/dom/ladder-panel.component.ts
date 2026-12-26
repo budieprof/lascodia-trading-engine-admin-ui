@@ -244,14 +244,14 @@ type LadderAction = { ctx?: ActionContext } & (
       <div class="lp-controls">
         <label>
           <span class="sr">Account</span>
-          <select
-            [value]="accountId() ?? ''"
-            (change)="setAccount($any($event.target).value)"
-            data-testid="ladder-account"
-          >
-            <option value="">Account…</option>
+          <select (change)="setAccount($any($event.target).value)" data-testid="ladder-account">
+            <!-- [selected] on the options: a [value] on the select is set before they exist, and shows the first. -->
+            <option value="" [selected]="accountId() === null">Account…</option>
+            @if (unlistedAccount(); as id) {
+              <option [value]="id" [selected]="true">Account #{{ id }} (not available now)</option>
+            }
             @for (a of accounts(); track a.id) {
-              <option [value]="a.id">
+              <option [value]="a.id" [selected]="a.id === accountId()">
                 {{ a.accountName || a.accountId }} ({{ a.accountType }})
               </option>
             }
@@ -340,12 +340,11 @@ type LadderAction = { ctx?: ActionContext } & (
         <label title="One-click disarms itself after this long without a ladder click">
           <span class="sr">One-click idle timeout</span>
           <select
-            [value]="arming.idleMinutes()"
             (change)="arming.setIdleMinutes(+$any($event.target).value)"
             data-testid="ladder-arm-idle"
           >
             @for (m of armIdleChoices; track m) {
-              <option [value]="m">idle {{ m }} min</option>
+              <option [value]="m" [selected]="m === arming.idleMinutes()">idle {{ m }} min</option>
             }
           </select>
         </label>
@@ -377,13 +376,9 @@ type LadderAction = { ctx?: ActionContext } & (
           R</label
         >
         <label title="Points per row">
-          ×<select
-            [value]="rowTicks()"
-            (change)="setRowTicks($any($event.target).value)"
-            data-testid="ladder-zoom"
-          >
+          ×<select (change)="setRowTicks($any($event.target).value)" data-testid="ladder-zoom">
             @for (z of zooms; track z) {
-              <option [value]="z">{{ z }}</option>
+              <option [value]="z" [selected]="z === rowTicks()">{{ z }}</option>
             }
           </select>
         </label>
@@ -1214,6 +1209,11 @@ export class LadderPanelComponent {
   readonly accounts = computed(() => {
     const live = this.scope.liveAccounts();
     return live.length > 0 ? live : this.scope.accounts();
+  });
+  /** The ladder's account when it has left the list: the box must still name it, not show another choice. */
+  readonly unlistedAccount = computed(() => {
+    const id = this.accountId();
+    return id !== null && !this.accounts().some((a) => a.id === id) ? id : null;
   });
   readonly accountLabel = computed(() => {
     const a = this.accounts().find((x) => x.id === this.accountId());

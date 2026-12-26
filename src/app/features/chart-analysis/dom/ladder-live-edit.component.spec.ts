@@ -15,7 +15,7 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { MarketDataStreamService } from '@core/realtime/marketdata-stream.service';
 import { MdSourceStream } from '@core/realtime/marketdata-stream';
-import { setStorageIdentity } from '@core/storage/app-storage';
+import { appStorage, setStorageIdentity } from '@core/storage/app-storage';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
@@ -29,7 +29,7 @@ import type { StripOrder } from '../panels/side/chart-panels.types';
 import { ChartPendingService } from '../trading/chart-pending.service';
 import { ManualTradingService, SubmissionNotSent } from '../trading/manual-trading.service';
 import type { OcoGroup } from '../trading/manual-trading.types';
-import { LadderArmingService } from './ladder-arming.service';
+import { ARM_IDLE_STORAGE_KEY, LadderArmingService } from './ladder-arming.service';
 import { LadderLiveEditService, ordersListKey } from './ladder-live-edit.service';
 import type { NewOrderScope } from './new-order-holds';
 import { fakeLocks } from './new-order-holds.testing';
@@ -423,6 +423,93 @@ describe('LadderPanelComponent moves and cancels', () => {
       w.error(new ProgressEvent('error'));
       await t.settle();
       expect(t.byId('ladder-dialog-error')!.textContent).toContain('The cancel was not sent');
+    });
+  });
+
+  describe('the boxes show what the ladder uses', () => {
+    const box = (id: string) => t.byId(id) as HTMLSelectElement;
+    const shown = (id: string) => box(id).selectedOptions[0]?.textContent?.trim();
+    const pick = async (id: string, value: string) => {
+      box(id).value = value;
+      box(id).dispatchEvent(new Event('change'));
+      await t.settle();
+    };
+    const desk = (id: number) => ({
+      id,
+      accountId: String(id),
+      accountName: `Desk ${id}`,
+      accountType: 'Demo',
+    });
+    afterEach(() => appStorage.removeItem(ARM_IDLE_STORAGE_KEY));
+
+    it('account: from the first paint, and after a change', async () => {
+      await start();
+      expect(t.c.accountId()).toBe(17);
+      expect(shown('ladder-account')).toContain('Desk 17');
+      await pick('ladder-account', '24');
+      expect(t.c.accountId()).toBe(24);
+      expect(shown('ladder-account')).toContain('Desk 24');
+      t.c.setAccount('17');
+      await t.settle();
+      expect(shown('ladder-account')).toContain('Desk 17');
+      await pick('ladder-account', '');
+      expect(shown('ladder-account')).toBe('Account…');
+    });
+
+    it('account: when the list arrives late, changes order, or no longer has it', async () => {
+      t = setup();
+      t.accounts.set([]);
+      await t.settle();
+      expect(t.c.accountId()).toBe(17);
+      expect(shown('ladder-account')).toBe('Account #17 (not available now)');
+      t.accounts.set([desk(24), desk(17)]);
+      await t.settle();
+      expect(shown('ladder-account')).toContain('Desk 17');
+      t.accounts.set([desk(17), desk(30), desk(24)]);
+      await t.settle();
+      expect(shown('ladder-account')).toContain('Desk 17');
+      t.accounts.set([desk(24)]);
+      await t.settle();
+      expect(t.c.accountId()).toBe(17);
+      expect(shown('ladder-account')).toBe('Account #17 (not available now)');
+      t.accounts.set([desk(24), desk(17)]);
+      await t.settle();
+      expect(shown('ladder-account')).toContain('Desk 17');
+      expect(box('ladder-account').options).toHaveLength(3);
+    });
+
+    it('idle time: the default, a stored choice, and a stored value that is not a choice', async () => {
+      await start();
+      expect(t.c.arming.idleMinutes()).toBe(5);
+      expect(shown('ladder-arm-idle')).toBe('idle 5 min');
+      await pick('ladder-arm-idle', '1');
+      expect(t.c.arming.idleMinutes()).toBe(1);
+      expect(shown('ladder-arm-idle')).toBe('idle 1 min');
+      for (const [stored, used] of [
+        ['10', 10],
+        ['7', 5],
+        ['', 5],
+      ] as const) {
+        t.fixture.destroy();
+        TestBed.resetTestingModule();
+        appStorage.setItem(ARM_IDLE_STORAGE_KEY, stored);
+        await start();
+        expect(t.c.arming.idleMinutes()).toBe(used);
+        expect(shown('ladder-arm-idle')).toBe(`idle ${used} min`);
+      }
+    });
+
+    it('zoom: from the first paint, and after a change', async () => {
+      t = setup();
+      t.c.rowTicks.set(10);
+      await t.settle();
+      expect(shown('ladder-zoom')).toBe('10');
+      await pick('ladder-zoom', '25');
+      expect(t.c.rowTicks()).toBe(25);
+      expect(shown('ladder-zoom')).toBe('25');
+      t.c.setRowTicks('1');
+      await t.settle();
+      expect(shown('ladder-zoom')).toBe('1');
     });
   });
 
