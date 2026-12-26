@@ -436,6 +436,16 @@ type ChartAction =
               </p>
             }
           }
+          @if (cancelGate(); as cg) {
+            <p class="le-account" data-testid="live-cancel-account">
+              Account: {{ accountText(cg.account) }}
+            </p>
+            @if (cg.problem; as cp) {
+              <p class="le-problems" role="alert" data-testid="live-cancel-account-problem">
+                {{ cp }}
+              </p>
+            }
+          }
 
           @if (liveEdit(); as le) {
             <!-- P1-E (switch chart-live-order-editing): old and new values, original and proposed risk, the chart's
@@ -1590,6 +1600,16 @@ export class ChartTradingComponent {
 
   readonly accountText = accountText;
 
+  /** Review 2 M3 (switch on): a cancel or an OCO cancel names its account and passes the same Demo + allow-list gate. */
+  readonly cancelGate = computed(() => {
+    if (!this.liveEditing()) return null;
+    const a = this.action();
+    if (a?.type !== 'cancel' && a?.type !== 'ocoCancel') return null;
+    const id = a.type === 'cancel' ? a.order.tradingAccountId : a.group.tradingAccountId;
+    const account = this.editAccount(id ?? null, null);
+    return { account, problem: demoOnlyProblem(account, this.liveEditAccounts()) };
+  });
+
   private readonly lines = new TradeLinesPrimitive(
     () => this.precision(),
     (move) => this.onLineMoved(move),
@@ -1694,6 +1714,7 @@ export class ChartTradingComponent {
     if (this.liveClose()?.accountProblem) return false;
     const lcCheck = this.liveClose();
     if (lcCheck && (lcCheck.problems.length > 0 || lcCheck.stale !== null)) return false;
+    if (this.cancelGate()?.problem) return false;
     // C21: never a second close of a position while one is still on its way.
     if (this.liveClose()?.busy) return false;
     // Review 2 H1: with the switch on a close fails closed — a position no longer in the list (scope change, refused
@@ -2342,6 +2363,11 @@ export class ChartTradingComponent {
         this.actionError.set(
           le.problems[0] ?? le.accountProblem ?? `${le.stale} Check it again before sending.`,
         );
+        return;
+      }
+      const cg = this.cancelGate();
+      if (cg?.problem) {
+        this.actionError.set(cg.problem);
         return;
       }
       const lc = this.liveClose();

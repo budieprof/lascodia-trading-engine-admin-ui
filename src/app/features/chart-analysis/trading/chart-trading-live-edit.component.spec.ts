@@ -521,6 +521,11 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
     });
 
     /** Opens the close dialog for the whole position with a passing preview. */
+    const flushOcoNow = () => {
+      t.flushOco();
+      t.fixture.detectChanges();
+    };
+
     const openClose = () => {
       t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
       t.http
@@ -995,6 +1000,70 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-account-problem')!.textContent).toContain('lists no accounts');
       expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it('review 2 M3: cancelling an order passes the same Demo + allow-list gate', () => {
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Real 17', accountType: 'Real' },
+      ]);
+      t.fixture.detectChanges();
+      t.click({ kind: 'orderPrice', refId: 601, price: 1.095 });
+      flushOcoNow();
+      expect(t.byId('live-cancel-account')!.textContent).toContain('Real 17 (#17) · Real');
+      expect(t.byId('live-cancel-account-problem')!.textContent).toContain('limited to Demo');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.apply();
+      t.http.expectNone((r) => r.url.includes('/order/601/cancel'));
+      t.fixture.componentInstance.closeAction();
+
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Demo 17', accountType: 'Demo' },
+      ]);
+      t.fixture.detectChanges();
+      t.click({ kind: 'orderPrice', refId: 601, price: 1.095 });
+      expect(t.byId('live-cancel-account-problem')).toBeNull();
+      expect(t.applyButton().disabled).toBe(false);
+    });
+
+    it('review 2 M3: an OCO cancel on an account outside the allow-list is refused', () => {
+      TestBed.inject(FeatureFlagsService).set(LIVE_ORDER_EDITING_FLAG, {
+        enabled: true,
+        accounts: [99],
+      } as never);
+      t.fixture.detectChanges();
+      t.http
+        .match((r) => r.method === 'GET' && r.url.startsWith(`${BASE}/order/oco`))
+        .forEach((r) =>
+          r.flush(
+            ok([
+              {
+                id: 7,
+                tradingAccountId: 17,
+                symbol: 'EURUSD',
+                status: 'Active',
+                legs: [
+                  {
+                    leg: 1,
+                    tradeSignalId: 1,
+                    orderId: 601,
+                    direction: 'Buy',
+                    entryPrice: 1.095,
+                    stopLoss: null,
+                    takeProfit: null,
+                    phase: 'OrderWorking',
+                    detail: '',
+                  },
+                ],
+              },
+            ]),
+          ),
+        );
+      t.fixture.detectChanges();
+      t.click({ kind: 'ocoLeg', refId: 7, price: 1.095 });
+      expect(t.byId('live-cancel-account-problem')!.textContent).toContain('#17 is not enabled');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.apply();
+      t.http.expectNone((r) => r.method === 'DELETE');
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
