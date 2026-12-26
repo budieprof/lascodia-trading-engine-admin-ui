@@ -2091,8 +2091,13 @@ for (const enabled of [false, true]) {
       await page.keyboard.press('F6');
       await expect(panel).toBeFocused();
       await expect(page.getByTestId('panel-link-chip')).toContainText('Chart 2 · Link 1 · active');
+      const keys = 'Digits, M, / and Alt shortcuts control the main chart.';
+      await expect(panel).toHaveAccessibleName(new RegExp(keys.replaceAll('.', '\\.')));
+      await expect(page.getByTestId('panel-main-keys')).toBeVisible();
+      await expect(page.getByTestId('panel-main-keys')).toHaveText(keys);
       await page.keyboard.press('Shift+F6');
       await expect(main).toBeFocused();
+      await expect(page.getByTestId('panel-main-keys')).toHaveCount(0);
       await expect(page.getByTestId('main-link-chip')).toContainText('active');
       expect(await rendered()).toEqual({ painted: ['link-line'], editable: ['link-line'], selected: null });
       await menu.click();

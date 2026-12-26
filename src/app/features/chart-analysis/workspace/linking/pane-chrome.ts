@@ -5,6 +5,8 @@
  * Every state has words. Colour may mark a link group, but the label and the accessible name always say it too.
  */
 
+export const MAIN_CHART_KEYS = 'Digits, M, / and Alt shortcuts control the main chart.';
+
 /** The panes of a layout: the main chart and the split panels, in order. */
 export interface PaneRef {
   /** 'main' or the split panel's id. */
