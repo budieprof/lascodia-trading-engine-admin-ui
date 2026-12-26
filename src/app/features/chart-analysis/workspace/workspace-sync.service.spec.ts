@@ -318,6 +318,54 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.incoming()?.state).toEqual(remote);
   });
 
+  it.each(['accepted', 'lost', 'competing'])(
+    'reconciles the %s leave-tab save before retrying',
+    async (kind) => {
+      const engine = layoutEngine(layout(7, 3, linkedLayout));
+      const mine = { ...linkEdit, dock: { editorText: 'on leave' } };
+      const other = { ...linkedLayout, dock: { editorText: 'different tab' } };
+      const send = vi.fn(() => true);
+      const { sync } = make({ ...engine, sendOnUnload: send }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty(mine);
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('pagehide'));
+      if (kind !== 'lost') engine.change(7, { state: kind === 'accepted' ? mine : other });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(send).toHaveBeenCalledOnce();
+      expect(engine.update).not.toHaveBeenCalled();
+      await sync.refreshIfNewer();
+      expect(engine.update).toHaveBeenCalledTimes(kind === 'lost' ? 1 : 0);
+      if (kind === 'competing') {
+        expect(sync.conflict()).toMatchObject({ mine, theirs: other });
+        expect(engine.read(7).state).toEqual(other);
+      } else {
+        expect(sync.conflict()).toBeNull();
+        expect(sync.statusText()).toBe('Saved');
+        expect(cached()).toMatchObject({ layoutId: 7, version: 4, state: mine, dirty: false });
+      }
+    },
+  );
+
+  it('recognises its own leave-tab content on a late conflict reply', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const mine = { ...linkEdit, dock: { editorText: 'on leave' } };
+    const stale = engine.read(7);
+    const { sync } = make({ ...engine, get: () => ok(stale) }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(mine);
+    window.dispatchEvent(new Event('pagehide'));
+    engine.change(7, { state: mine });
+    await sync.flush();
+    expect(sync.conflict()).toBeNull();
+    expect(sync.active().version).toBe(4);
+    expect(sync.statusText()).toBe('Saved');
+    expect(engine.read(7).version).toBe(4);
+    expect(engine.update).toHaveBeenCalledOnce();
+  });
+
   it.each(['mine', 'theirs', 'both'] as const)(
     'recovers a failed save with a Pine buffer and link edits for review on reload, choosing %s',
     async (choice) => {

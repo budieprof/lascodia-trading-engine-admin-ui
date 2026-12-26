@@ -204,6 +204,14 @@ export class ChartWorkspaceSync {
   private lastCapture: ChartWorkspaceState | null = null;
   private baseline: ChartWorkspaceState | null = null;
   private dirty = false;
+  /** A keepalive has no result in this tab. Retain its exact payload until
+   * we can check it against a confirmed revision of the same open layout. */
+  private leaveSave: {
+    source: ReturnType<ChartWorkspaceSync['active']>;
+    state: ChartWorkspaceState;
+    captured: ChartWorkspaceState | null;
+    sentJson: string | null;
+  } | null = null;
   private stagedDisplay = false;
   private inFlight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -447,6 +455,7 @@ export class ChartWorkspaceSync {
   // ── internals ──────────────────────────────────────────────────────────────
 
   private async doLoad(): Promise<void> {
+    this.leaveSave = null;
     this.baseline = null;
     this.lastCapture = null;
     this.status.set('loading');
@@ -626,15 +635,24 @@ export class ChartWorkspaceSync {
   }
 
   private async doSave(conflicts = 0, recreated = false): Promise<void> {
-    const state = this.current!;
-    const captured = this.lastCapture;
-    const sentJson = this.lastJson;
+    let state = this.current!;
+    let captured = this.lastCapture;
+    let sentJson = this.lastJson;
     const source = this.active();
     const { id, version } = source;
     this.status.set('saving');
-    let res: ResponseData<ChartLayoutDto> | null;
+    let res: ResponseData<ChartLayoutDto> | null = null;
     try {
-      res =
+      if (id !== null && this.leaveSave?.source === source) {
+        // Visibility returned, or the route is being left. Check the actual
+        // layout, even if another tab has since activated a different one.
+        const check = await firstValueFrom(this.remote.get(id).pipe(timeout(LOAD_TIMEOUT_MS)));
+        if (this.active() !== source) return;
+        if (check?.status && check.data && check.data.id === id && check.data.version > version) {
+          res = check;
+        }
+      }
+      res ??=
         id === null
           ? await firstValueFrom(
               this.remote.create({
@@ -670,7 +688,32 @@ export class ChartWorkspaceSync {
     // a conflict belongs to the original chart and must never use the new
     // chart's current state as the local side of the choice.
     if (this.readability() && this.active() !== source) return;
-    if (res?.status && res.data) {
+    const leave = this.leaveSave;
+    let acknowledged = false;
+    if (
+      leave?.source === source &&
+      res?.data?.id === id &&
+      res.data.version > version &&
+      (res.status || res.responseCode === '-409')
+    ) {
+      this.leaveSave = null;
+      // Either the read found a newer revision or the keepalive won the
+      // race after the read. Only exact shared content acknowledges it.
+      if (
+        isWorkspaceState(res.data.state) &&
+        recoveryJson(res.data.state) === recoveryJson(leave.state)
+      ) {
+        ({ state, captured, sentJson } = leave);
+      } else if (
+        !isWorkspaceState(res.data.state) ||
+        recoveryJson(res.data.state) !== recoveryJson(state)
+      ) {
+        this.showConflict(this.current ?? state, res.data);
+        return;
+      }
+      acknowledged = true;
+    }
+    if (res?.data && (res.status || acknowledged)) {
       this.retry = 0;
       this.baseline = captured;
       if (this.readability()) {
@@ -750,6 +793,10 @@ export class ChartWorkspaceSync {
   /** Tab regained focus with nothing unsaved: adopt a newer save from another tab or machine. */
   async refreshIfNewer(): Promise<void> {
     const { id, version } = this.active();
+    if (this.dirty && this.leaveSave?.source === this.active() && !this.loading) {
+      await this.save();
+      return;
+    }
     if (id === null || this.dirty || this.inFlight || this.loading) return;
     let res: ResponseData<ChartLayoutDto | null> | null;
     try {
@@ -817,6 +864,7 @@ export class ChartWorkspaceSync {
   /** Make a layout the open one and hand its state to the page. */
   private adopt(res: ResponseData<ChartLayoutDto | null> | null, apply = true): boolean {
     if (!res?.status || !res.data) return this.fail(res);
+    this.leaveSave = null;
     const l = res.data;
     const server = isWorkspaceState(l.state)
       ? withDeviceSizes(l.state, readDeviceSizes(l.id))
@@ -955,14 +1003,26 @@ export class ChartWorkspaceSync {
   }
 
   private flushOnUnload(): void {
-    const { id, version } = this.active();
+    const source = this.active();
+    const { id, version } = source;
     if (!this.dirty || id === null || !this.current || this.conflict()) return;
+    if (this.leaveSave?.source === source && this.leaveSave.sentJson === this.lastJson) return;
     // A tab being closed cannot reconcile a conflict. Never blind-write over a newer
     // layout from another client. The cache stays dirty until the next version check.
-    this.remote.sendOnUnload(`/chart/layouts/${id}`, 'PUT', {
+    const sent = this.remote.sendOnUnload(`/chart/layouts/${id}`, 'PUT', {
       state: withoutDeviceSizes(this.current),
       expectedVersion: version,
     });
+    if (sent && this.readability()) {
+      this.leaveSave = {
+        source,
+        state: this.current,
+        captured: this.lastCapture,
+        sentJson: this.lastJson,
+      };
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = null;
+    }
   }
 
   private writeCache(): void {
