@@ -602,6 +602,11 @@ export class ChartDisplayLayer {
     );
   }
 
+  /** P1-INSP: the inspector record behind a mark id — the open Strategy Tester rows first, then the chart's records. */
+  record(id: string): InspectorRecord | undefined {
+    return this.inspection()?.testerRows?.get(id) ?? this.data?.records.get(id);
+  }
+
   close(restore = true): void {
     clearTimeout(this.hoverTimer);
     this.hoverId = '';

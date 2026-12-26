@@ -1,4 +1,4 @@
-import { computed, signal, type WritableSignal } from '@angular/core';
+import { computed, signal, untracked, type WritableSignal } from '@angular/core';
 
 import {
   RAIL_LAYOUT,
@@ -15,6 +15,11 @@ export interface ChartDrawingToolsDeps {
   writePref(key: string, value: unknown): void;
   /** The favourite drawing tools (DR-I12): starred in the flyouts, on the Favourites bar. */
   favorites: { toggle(kind: DrawingKind): void };
+  /**
+   * C13: a drawing tool was armed — the rail's recent tools (`RecentDrawingTools.note`). Called on every arming
+   * path (rail, flyouts, search, favourites bar, shortcuts, commands), since they all set {@link ChartDrawingTools.tool}.
+   */
+  noteRecent?: (kind: DrawingKind) => void;
 }
 
 /**
@@ -30,7 +35,8 @@ export class ChartDrawingTools {
   }
 
   readonly tools = TOOLS;
-  readonly tool = signal<DrawingKind | null>(null);
+  /** The armed tool (null: the cursor). Arming a tool, by any path, notes it as recent (C13). */
+  readonly tool: WritableSignal<DrawingKind | null> = this.recordingTool();
   readonly magnet = signal(false);
   /** Strength used when the magnet is on — TradingView's Weak / Strong. */
   readonly magnetStrength: WritableSignal<'weak' | 'strong'>;
@@ -108,6 +114,19 @@ export class ChartDrawingTools {
     this.tool.set(kind);
   }
 
+  /**
+   * C13: arm a tool picked from the drawing search, as a rail pick would — a family's tool also becomes its rail
+   * button; a standalone tool is armed (never toggled off, unlike {@link selectTool}).
+   */
+  armTool(kind: DrawingKind): void {
+    const group = this.toolGroups().find((g) => g.tools.some((t) => t.kind === kind));
+    if (group) this.pickRailTool(group.name, kind);
+    else {
+      this.railFlyout.set(null);
+      this.tool.set(kind);
+    }
+  }
+
   selectTool(kind: DrawingKind | null): void {
     this.tool.set(this.tool() === kind ? null : kind);
   }
@@ -136,5 +155,17 @@ export class ChartDrawingTools {
   toggleStayInDrawing(): void {
     this.stayInDrawing.set(!this.stayInDrawing());
     this.deps.writePref('stayInDrawing', this.stayInDrawing());
+  }
+
+  /** The armed-tool signal, whose `set` / `update` note a newly armed drawing tool as recent. */
+  private recordingTool(): WritableSignal<DrawingKind | null> {
+    const tool = signal<DrawingKind | null>(null);
+    const set = tool.set.bind(tool);
+    tool.set = (kind: DrawingKind | null) => {
+      set(kind);
+      if (kind !== null) this.deps.noteRecent?.(kind);
+    };
+    tool.update = (fn) => tool.set(fn(untracked(tool)));
+    return tool;
   }
 }

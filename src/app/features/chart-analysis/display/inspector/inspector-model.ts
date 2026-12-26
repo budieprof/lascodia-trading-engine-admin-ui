@@ -40,6 +40,20 @@ export interface InspectorRow {
   readonly tester?: InspectorRecord['tester'];
 }
 
+/** Trade sources the full trade inspector reads (C16); annotations and external positions stay P0-only. */
+const INSPECTABLE_SOURCES: ReadonlySet<string> = new Set([
+  'closed',
+  'account',
+  'paper',
+  'timeline',
+  'replay',
+]);
+
+/** P1-INSP: a record the full trade inspector can explain (not an annotation or an external position). */
+export function isInspectable(record: InspectorRecord | undefined): boolean {
+  return !!record && (!!record.tester || INSPECTABLE_SOURCES.has(record.mark.source));
+}
+
 export const INSPECTOR_PAGE_SIZE = 50;
 export interface InspectorPage {
   readonly total: number;

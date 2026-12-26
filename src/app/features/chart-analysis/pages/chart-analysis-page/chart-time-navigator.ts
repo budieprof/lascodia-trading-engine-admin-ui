@@ -13,8 +13,11 @@ export interface ChartTimeNavigatorDeps {
   resolution: () => string;
   timezone: () => string;
   host: () =>
-    | Pick<ChartHostComponent, 'fitContent' | 'setVisibleRange' | 'pickPoint' | 'cancelPick'>
+    | (Pick<ChartHostComponent, 'fitContent' | 'setVisibleRange' | 'pickPoint' | 'cancelPick'> &
+        Partial<Pick<ChartHostComponent, 'visibleRangeMs'>>)
     | undefined;
+  /** P1-REPLAY (C23): leaving replay returns to the live viewport held when it started (chart-readability only). */
+  restoreLiveViewport?: boolean;
   /** One page of scroll-back history. */
   loadOlder: () => Promise<void>;
   selectResolution: (r: TvResolution) => void;
@@ -106,6 +109,7 @@ export class ChartTimeNavigator {
   startReplay(): void {
     const total = this.deps.bars().length;
     if (total === 0) return;
+    this.rememberLiveViewport();
     this.deps.replay.start(total);
     void this.pickReplayStart();
   }
@@ -134,6 +138,13 @@ export class ChartTimeNavigator {
       midnightOnClock(Number(m[1]), Number(m[2]) - 1, Number(m[3]), d.timezone()) +
       Number(m[4] ?? 0) * 3_600_000 +
       Number(m[5] ?? 0) * 60_000;
+    await this.startReplayAtMs(t);
+  }
+
+  /** P1-REPLAY (C23): start replay at an instant (UTC ms), loading history back to it first, as {@link startReplayAt}. */
+  async startReplayAtMs(t: number): Promise<void> {
+    const d = this.deps;
+    if (!Number.isFinite(t)) return;
     d.host()?.cancelPick();
     await this.loadBackTo(t);
     const oldest = d.bars()[0];
@@ -142,7 +153,10 @@ export class ChartTimeNavigator {
       d.notify.warning(
         `History before ${d.barTimeLabel(oldest)} is not loaded: replay starts at the oldest bar.`,
       );
-    if (!d.replay.active()) d.replay.start(d.bars().length);
+    if (!d.replay.active()) {
+      this.rememberLiveViewport();
+      d.replay.start(d.bars().length);
+    }
     d.replay.startAt(t);
     const span = Math.max((resolutionMs(d.resolution()) ?? DAY) * 120, DAY);
     this.pendingRange = { fromMs: t - span * 0.8, toMs: t + span * 0.2 };
@@ -175,6 +189,15 @@ export class ChartTimeNavigator {
     this.deps.host()?.cancelPick();
     this.deps.replay.exit();
     this.deps.stopReplayRuns();
+    if (!this.deps.restoreLiveViewport) return;
+    const r = this.deps.replay.liveViewport.take();
+    if (r) this.deps.host()?.setVisibleRange(r.fromMs, r.toMs);
+  }
+
+  /** The live viewport, held before replay starts (C23); a restart inside replay keeps the first one. */
+  private rememberLiveViewport(): void {
+    if (!this.deps.restoreLiveViewport || this.deps.replay.active()) return;
+    this.deps.replay.liveViewport.remember(this.deps.host()?.visibleRangeMs?.());
   }
 
   stepReplay(delta: number): void {

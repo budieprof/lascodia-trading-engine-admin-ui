@@ -249,3 +249,11 @@ $rail-width: 52px;
   opacity: 0.35;
   cursor: default;
 }
+
+// C13: the drawing-tool search popover, beside the rail's search button (the search draws its own card).
+.rail-search {
+  position: absolute;
+  top: 6px;
+  left: calc(#{$rail-width} + 4px);
+  z-index: 40;
+}

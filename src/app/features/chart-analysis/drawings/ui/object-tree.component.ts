@@ -1,9 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { DrawingStore } from '../drawing-store.service';
 import { byZ, isShownOn } from '../drawing-ops';
 import { toolFor, type Drawing } from '../model';
 import { formatResolution, type TvResolution } from '../../datafeed/resolution';
+import { treeItems, type TreeItem } from './drawing-groups';
+import { DrawingGroups } from './drawing-groups.service';
 
 /**
  * TradingView's Object tree for the chart's drawings (DR-03, DR-I10).
@@ -12,11 +24,15 @@ import { formatResolution, type TvResolution } from '../../datafeed/resolution';
  * the eye to show them again: hiding used to be one-way) and the ones its Visibility tab keeps off this timeframe
  * (dimmed, with the timeframe it was made on). Each row: select, show / hide, lock / unlock, remove. Ctrl/Cmd-click
  * adds a row to the selection, Shift-click selects a range; with several selected, the header acts on all of them.
+ *
+ * C13 grouping: with several selected, **Group** makes them a named group (kept per browser, {@link DrawingGroups}).
+ * A group's header folds it, selects its drawings, renames it (double-click or the pen), shows / hides and locks /
+ * unlocks every member, and ungroups (the drawings stay). Display metadata only: no drawing is changed by grouping.
  */
 @Component({
   selector: 'app-drawing-object-tree',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartIconComponent],
+  imports: [ChartIconComponent, NgTemplateOutlet],
   template: `
     <div class="ot" role="region" aria-label="Drawings" (pointerdown)="$event.stopPropagation()">
       <div class="ot-head">
@@ -33,62 +49,167 @@ import { formatResolution, type TvResolution } from '../../datafeed/resolution';
           <button type="button" (click)="bulk('show')">Show</button>
           <button type="button" (click)="bulk('lock')">Lock</button>
           <button type="button" (click)="bulk('unlock')">Unlock</button>
+          <button type="button" data-testid="ot-group-selected" (click)="groupSelection()">
+            Group
+          </button>
           <button type="button" class="danger" (click)="bulk('remove')">Delete</button>
         </div>
       }
       <ul role="listbox" aria-multiselectable="true" aria-label="Drawings">
-        @for (d of rows(); track d.id) {
-          <li
-            role="option"
-            [attr.aria-selected]="selectedIds().has(d.id)"
-            [class.selected]="selectedIds().has(d.id)"
-            [class.off]="!shownHere(d)"
-            [class.hidden]="d.hidden"
-          >
-            <button type="button" class="ot-row" (click)="pick($event, d.id)">
-              <span class="ot-swatch" [style.background]="d.style.color"></span>
-              <span class="ot-label">{{ label(d) }}</span>
-              @if (!shownHere(d)) {
-                <span
-                  class="ot-note"
-                  [title]="'Not shown on this timeframe (Visibility); drawn on ' + made(d)"
+        @for (item of items(); track itemKey(item)) {
+          @if (item.type === 'drawing') {
+            <ng-container
+              [ngTemplateOutlet]="rowTpl"
+              [ngTemplateOutletContext]="{ $implicit: item.drawing }"
+            />
+          } @else {
+            @let g = item.group;
+            <li class="ot-group" role="presentation" [attr.data-testid]="'ot-group-' + g.id">
+              <div class="ot-ghead">
+                <button
+                  type="button"
+                  class="ot-icon"
+                  [attr.aria-expanded]="!g.collapsed"
+                  [attr.aria-label]="(g.collapsed ? 'Expand ' : 'Collapse ') + g.name"
+                  [title]="g.collapsed ? 'Expand group' : 'Collapse group'"
+                  (click)="groups.toggleCollapsed(symbol(), g.id)"
                 >
-                  {{ made(d) }}
-                </span>
+                  <span class="ot-caret" aria-hidden="true">{{ g.collapsed ? '▸' : '▾' }}</span>
+                </button>
+                @if (renaming() === g.id) {
+                  <input
+                    class="ot-rename"
+                    [attr.aria-label]="'Rename ' + g.name"
+                    [value]="g.name"
+                    (keydown.enter)="finishRename(g.id, $any($event.target).value)"
+                    (keydown.escape)="$event.stopPropagation(); renaming.set(null)"
+                    (blur)="finishRename(g.id, $any($event.target).value)"
+                  />
+                } @else {
+                  <button
+                    type="button"
+                    class="ot-gname"
+                    [title]="'Select the drawings of ' + g.name + ' (double-click to rename)'"
+                    (click)="selectGroup(item.members)"
+                    (dblclick)="startRename(g.id)"
+                  >
+                    {{ g.name }}
+                  </button>
+                }
+                <span class="ot-gcount">{{ item.members.length }}</span>
+                <button
+                  type="button"
+                  class="ot-icon"
+                  [attr.aria-label]="'Rename ' + g.name"
+                  title="Rename group"
+                  (click)="startRename(g.id)"
+                >
+                  <app-chart-icon name="text" [size]="16" />
+                </button>
+                <button
+                  type="button"
+                  class="ot-icon"
+                  [class.on]="allHidden(item.members)"
+                  [title]="allHidden(item.members) ? 'Show group' : 'Hide group'"
+                  [attr.aria-label]="(allHidden(item.members) ? 'Show ' : 'Hide ') + g.name"
+                  (click)="setGroup(item.members, { hidden: !allHidden(item.members) })"
+                >
+                  <app-chart-icon
+                    [name]="allHidden(item.members) ? 'eye-off' : 'eye'"
+                    [size]="16"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="ot-icon"
+                  [class.on]="allLocked(item.members)"
+                  [title]="allLocked(item.members) ? 'Unlock group' : 'Lock group'"
+                  [attr.aria-label]="(allLocked(item.members) ? 'Unlock ' : 'Lock ') + g.name"
+                  (click)="setGroup(item.members, { locked: !allLocked(item.members) })"
+                >
+                  <app-chart-icon
+                    [name]="allLocked(item.members) ? 'lock' : 'unlock'"
+                    [size]="16"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="ot-icon"
+                  title="Ungroup (the drawings stay)"
+                  [attr.aria-label]="'Ungroup ' + g.name"
+                  (click)="groups.ungroup(symbol(), g.id)"
+                >
+                  <app-chart-icon name="close" [size]="16" />
+                </button>
+              </div>
+              @if (!g.collapsed) {
+                <ul role="group" class="ot-members" [attr.aria-label]="g.name">
+                  @for (d of item.members; track d.id) {
+                    <ng-container
+                      [ngTemplateOutlet]="rowTpl"
+                      [ngTemplateOutletContext]="{ $implicit: d }"
+                    />
+                  }
+                </ul>
               }
-            </button>
-            <button
-              type="button"
-              class="ot-icon"
-              [class.on]="d.hidden"
-              [title]="d.hidden ? 'Show' : 'Hide'"
-              [attr.aria-label]="(d.hidden ? 'Show ' : 'Hide ') + label(d)"
-              (click)="store.setHidden(d.id, !d.hidden)"
-            >
-              <app-chart-icon [name]="d.hidden ? 'eye-off' : 'eye'" [size]="16" />
-            </button>
-            <button
-              type="button"
-              class="ot-icon"
-              [class.on]="d.locked"
-              [title]="d.locked ? 'Unlock' : 'Lock'"
-              [attr.aria-label]="(d.locked ? 'Unlock ' : 'Lock ') + label(d)"
-              (click)="store.toggleLock(d.id)"
-            >
-              <app-chart-icon [name]="d.locked ? 'lock' : 'unlock'" [size]="16" />
-            </button>
-            <button
-              type="button"
-              class="ot-icon danger"
-              title="Remove"
-              [attr.aria-label]="'Remove ' + label(d)"
-              (click)="store.remove(d.id)"
-            >
-              <app-chart-icon name="trash" [size]="16" />
-            </button>
-          </li>
+            </li>
+          }
         }
       </ul>
+      @if (!rows().length) {
+        <p class="ot-empty">No drawings on this symbol.</p>
+      }
+      <ng-template #rowTpl let-d>
+        <li
+          role="option"
+          [attr.aria-selected]="selectedIds().has(d.id)"
+          [class.selected]="selectedIds().has(d.id)"
+          [class.off]="!shownHere(d)"
+          [class.hidden]="d.hidden"
+        >
+          <button type="button" class="ot-row" (click)="pick($event, d.id)">
+            <span class="ot-swatch" [style.background]="d.style.color"></span>
+            <span class="ot-label">{{ label(d) }}</span>
+            @if (!shownHere(d)) {
+              <span
+                class="ot-note"
+                [title]="'Not shown on this timeframe (Visibility); drawn on ' + made(d)"
+              >
+                {{ made(d) }}
+              </span>
+            }
+          </button>
+          <button
+            type="button"
+            class="ot-icon"
+            [class.on]="d.hidden"
+            [title]="d.hidden ? 'Show' : 'Hide'"
+            [attr.aria-label]="(d.hidden ? 'Show ' : 'Hide ') + label(d)"
+            (click)="store.setHidden(d.id, !d.hidden)"
+          >
+            <app-chart-icon [name]="d.hidden ? 'eye-off' : 'eye'" [size]="16" />
+          </button>
+          <button
+            type="button"
+            class="ot-icon"
+            [class.on]="d.locked"
+            [title]="d.locked ? 'Unlock' : 'Lock'"
+            [attr.aria-label]="(d.locked ? 'Unlock ' : 'Lock ') + label(d)"
+            (click)="store.toggleLock(d.id)"
+          >
+            <app-chart-icon [name]="d.locked ? 'lock' : 'unlock'" [size]="16" />
+          </button>
+          <button
+            type="button"
+            class="ot-icon danger"
+            title="Remove"
+            [attr.aria-label]="'Remove ' + label(d)"
+            (click)="store.remove(d.id)"
+          >
+            <app-chart-icon name="trash" [size]="16" />
+          </button>
+        </li>
+      </ng-template>
     </div>
   `,
   styles: `
@@ -212,6 +333,56 @@ import { formatResolution, type TvResolution } from '../../datafeed/resolution';
     .danger {
       color: #ef5350;
     }
+    .ot-group {
+      display: block;
+      list-style: none;
+    }
+    .ot-ghead {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 4px 2px 2px;
+      border-top: 1px solid var(--border, #e6e9ef);
+    }
+    .ot-caret {
+      width: 10px;
+      font-size: 10px;
+    }
+    .ot-gname {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border: 0;
+      background: transparent;
+      color: var(--text, #131722);
+      font: inherit;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      padding: 4px 2px;
+    }
+    .ot-gcount {
+      color: var(--text-muted, #787b86);
+      padding: 0 4px;
+    }
+    .ot-rename {
+      flex: 1 1 auto;
+      min-width: 0;
+      font: inherit;
+      padding: 2px 4px;
+    }
+    .ot-members {
+      margin: 0;
+      padding: 0 0 0 14px;
+      list-style: none;
+      overflow: visible;
+    }
+    .ot-empty {
+      margin: 8px 10px;
+      color: var(--text-muted, #787b86);
+    }
   `,
 })
 export class ObjectTreeComponent {
@@ -228,8 +399,78 @@ export class ObjectTreeComponent {
   readonly selectedIds = this.store.selectedIds;
   readonly selection = computed(() => this.rows().filter((d) => this.selectedIds().has(d.id)));
 
+  readonly groups = inject(DrawingGroups);
+  /** The key the store keeps this symbol's drawings under: groups are kept by it too. */
+  readonly symbol = computed(() => this.store.scope().symbol);
+  private readonly symbolGroups = this.groups.watch(() => this.symbol());
+  /** The tree's lines: drawings outside a group, and each group with its members (C13). */
+  readonly items = computed<TreeItem[]>(() => treeItems(this.rows(), this.symbolGroups()));
+  /** The rows as the tree shows them (folded groups' members left out): what Shift-click ranges over. */
+  private readonly shownIds = computed(() =>
+    this.items().flatMap((i) =>
+      i.type === 'drawing' ? [i.drawing.id] : i.group.collapsed ? [] : i.members.map((d) => d.id),
+    ),
+  );
+  /** The group whose name is being edited. */
+  readonly renaming = signal<string | null>(null);
+
   /** The row Shift-click ranges from. */
   private anchor: string | null = null;
+
+  itemKey(i: TreeItem): string {
+    return i.type === 'drawing' ? `d:${i.drawing.id}` : `g:${i.group.id}`;
+  }
+
+  allHidden(members: readonly Drawing[]): boolean {
+    return members.length > 0 && members.every((d) => d.hidden);
+  }
+
+  allLocked(members: readonly Drawing[]): boolean {
+    return members.length > 0 && members.every((d) => d.locked);
+  }
+
+  selectGroup(members: readonly Drawing[]): void {
+    if (members.length) this.store.selectMany(members.map((d) => d.id));
+  }
+
+  setGroup(members: readonly Drawing[], patch: { hidden?: boolean; locked?: boolean }): void {
+    if (members.length)
+      this.store.setMany(
+        members.map((d) => d.id),
+        patch,
+      );
+  }
+
+  /** The selected drawings become a group; drawings that no longer exist leave their groups first. */
+  groupSelection(): void {
+    // Stored in drawing order (bottom of the tree first), so a group reads the same however it was selected.
+    const ids = this.selection()
+      .map((d) => d.id)
+      .reverse();
+    if (ids.length < 2) return;
+    this.groups.prune(this.symbol(), new Set(this.rows().map((d) => d.id)));
+    this.groups.group(this.symbol(), ids);
+  }
+
+  private readonly host = inject(ElementRef<HTMLElement>);
+
+  /** Edit a group's name in place; the box takes the focus. */
+  startRename(groupId: string): void {
+    this.renaming.set(groupId);
+    setTimeout(() => {
+      const box = (this.host.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '.ot-rename',
+      );
+      box?.focus();
+      box?.select();
+    });
+  }
+
+  finishRename(groupId: string, name: string): void {
+    if (this.renaming() !== groupId) return;
+    this.renaming.set(null);
+    this.groups.rename(this.symbol(), groupId, name);
+  }
 
   label(d: Drawing): string {
     const tool = toolFor(d.kind)?.label ?? d.kind;
@@ -251,7 +492,7 @@ export class ObjectTreeComponent {
 
   pick(ev: MouseEvent, id: string): void {
     if (ev.shiftKey && this.anchor) {
-      const ids = this.rows().map((d) => d.id);
+      const ids = this.shownIds();
       const a = ids.indexOf(this.anchor);
       const b = ids.indexOf(id);
       if (a >= 0 && b >= 0) {

@@ -1,3 +1,5 @@
+import { DataQualityChipComponent } from '../../datafeed/quality/data-quality-chip.component';
+import type { DataQuality } from '../../datafeed/quality/data-quality';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { ScriptStatusLineComponent } from '../../scripts/script-status-line.component';
 import { MeasuredBottomDirective } from '../../chart/measured-bottom.directive';
@@ -26,6 +28,7 @@ import { formatResolution } from '../../datafeed/resolution';
   selector: 'app-chart-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DataQualityChipComponent,
     ScriptStatusLineComponent,
     MeasuredBottomDirective,
     DecimalPipe,
@@ -39,6 +42,8 @@ export class ChartLegendComponent {
   protected readonly session = inject(ChartSessionStore);
 
   readonly marketView = input.required<MarketView>();
+  /** P1-DATA (C26): the chart's data-quality chip; null (chart-readability off) shows nothing. */
+  readonly dataQuality = input<DataQuality | null>(null);
   readonly symbolChips = input.required<readonly SymbolChip[]>();
   readonly seriesOptions = input.required<SeriesOptions | null>();
   /** The bar under the crosshair (or the newest): OHLC, indicator values. */

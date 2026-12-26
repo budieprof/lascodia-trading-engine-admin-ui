@@ -1,9 +1,10 @@
-import { computed, type DestroyRef, type WritableSignal } from '@angular/core';
+import { computed, signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ComparePanel } from '../../compare/split-panels.controller';
-import type { TvResolution } from '../../datafeed/resolution';
+import { resolutionMs, type TvResolution } from '../../datafeed/resolution';
+import type { Drawing } from '../../drawings/model';
 import { INDICATORS, indicatorById } from '../../indicators/registry';
 import type {
   ChartScriptCatalog,
@@ -21,6 +22,15 @@ import {
   type MainRun,
   type PanelScript,
 } from '../../workspace/chart-panels';
+import { gapWords, matchBarOf } from '../../workspace/linking/bar-match';
+import { linkedDrawings, type LinkedDrawings } from '../../workspace/linking/linked-drawings';
+import {
+  paneChrome,
+  resolveActivePane,
+  stepActivePane,
+  type PaneChrome,
+  type PaneRef,
+} from '../../workspace/linking/pane-chrome';
 import { linkGroupOf, type ChartSync } from '../../workspace/workspace-state';
 import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 
@@ -51,6 +61,12 @@ export interface ChartLinkedChartsDeps {
   scriptRuns: () => readonly MainRun[];
   chartScripts: Pick<ChartScriptService, 'runOnChart'>;
   destroyRef: DestroyRef;
+  /** C14: the main chart's bar opens (UTC), for its gap words when another chart moves the crosshair. */
+  mainBars?: () => ReadonlyArray<{ time: number }>;
+  /** C14: whether linked charts show the main chart's compatible drawings (off when absent). */
+  drawingSync?: () => boolean;
+  /** C14: format a time in the chart's timezone for the gap words (UTC when absent). */
+  formatTime?: (utcMs: number) => string;
 }
 
 /**
@@ -83,8 +99,112 @@ export class ChartLinkedCharts {
 
   /** The operator's crosshair on one chart: the linked charts put theirs on the same bar (crosshair sync). */
   onChartCrosshair(id: string, utcMs: number | null): void {
-    if (!this.deps.chartSync().crosshair) return;
-    for (const t of this.linkedTo(id)) this.hostOf(t)?.syncCrosshair(utcMs);
+    if (!this.deps.chartSync().crosshair) {
+      if (this.crosshairGaps().size) this.crosshairGaps.set(new Map());
+      return;
+    }
+    const gaps = new Map<string, string>();
+    for (const t of this.linkedTo(id)) {
+      this.hostOf(t)?.syncCrosshair(utcMs);
+      const words = utcMs === null ? null : this.gapAt(t, utcMs);
+      if (words) gaps.set(t, words);
+    }
+    if (!sameGaps(gaps, this.crosshairGaps())) this.crosshairGaps.set(gaps);
+  }
+
+  // ── C14: active pane, link-group chrome, gaps and synchronised drawings ───
+
+  /**
+   * C14: the linked charts that have no bar at the crosshair another chart points at, with the gap in words, by
+   * chart id ('main' or a panel). Empty when every linked chart has a bar there.
+   */
+  readonly crosshairGaps = signal<ReadonlyMap<string, string>>(new Map());
+
+  /** A linked chart's gap at `utcMs` in words, or null when it has a bar there (or its bars are not known here). */
+  private gapAt(id: string, utcMs: number): string | null {
+    const d = this.deps;
+    let bars: ReadonlyArray<{ time: number }>;
+    let symbol: string;
+    let resolution: string;
+    if (id === 'main') {
+      if (!d.mainBars) return null;
+      bars = d.mainBars();
+      symbol = d.symbol();
+      resolution = d.resolution();
+    } else {
+      const p = d.comparePanels().find((x) => x.id === id);
+      if (!p) return null;
+      bars = p.bars;
+      symbol = p.symbol;
+      resolution = p.resolution;
+    }
+    const match = matchBarOf(bars, utcMs, resolutionMs(resolution));
+    return gapWords(match, symbol, utcMs, d.formatTime);
+  }
+
+  /** Every chart of the layout as the chrome reads it: the main chart first, then the panels in order. */
+  readonly panes = computed<PaneRef[]>(() => {
+    const d = this.deps;
+    return [
+      { id: 'main', symbol: d.symbol(), resolution: d.resolution(), link: d.mainLink() },
+      ...d.comparePanels().map((p) => ({
+        id: p.id,
+        symbol: p.symbol,
+        resolution: p.resolution,
+        link: p.link,
+      })),
+    ];
+  });
+
+  /** The pane the operator selected last (a click or focus on it); null until one is. */
+  private readonly activeRequest = signal<string | null>(null);
+
+  /** C14: the active pane: the one the operator selected, while it exists; else the main chart. */
+  readonly activePane = computed(() => resolveActivePane(this.activeRequest(), this.panes()));
+
+  /** Whether the operator has selected a pane explicitly (a trading action needs it — `trade-target.ts`). */
+  readonly activePaneChosen = computed(() => {
+    const r = this.activeRequest();
+    return r !== null && this.panes().some((p) => p.id === r);
+  });
+
+  /** The operator selected a pane (pointer down or focus inside it). */
+  activate(id: string): void {
+    if (this.panes().some((p) => p.id === id)) this.activeRequest.set(id);
+  }
+
+  /** Move the active pane to the next / previous chart (a keyboard shortcut). */
+  stepActive(dir: 1 | -1): void {
+    this.activeRequest.set(stepActivePane(this.activePane(), this.panes(), dir));
+  }
+
+  /** C14: each pane's active mark, link group, members and what the group shares, in words. */
+  readonly chrome = computed<PaneChrome[]>(() =>
+    paneChrome(this.panes(), this.activePane(), {
+      ...this.deps.chartSync(),
+      drawings: this.deps.drawingSync?.() === true,
+    }),
+  );
+
+  /** One pane's chrome (null for a chart that is gone). */
+  chromeOf(id: string): PaneChrome | null {
+    return this.chrome().find((c) => c.id === id) ?? null;
+  }
+
+  /**
+   * C14: the main chart's drawings a linked panel shows (read only), and the ones it leaves out with why. Nothing for a
+   * panel outside the main chart's link group.
+   */
+  linkedDrawingsFor(id: string, mainDrawings: readonly Drawing[]): LinkedDrawings {
+    const d = this.deps;
+    const p = d.comparePanels().find((x) => x.id === id);
+    if (!p) return { shown: [], skipped: [], summary: null };
+    const sameGroup = d.mainLink() !== 0 && p.link === d.mainLink();
+    return linkedDrawings(
+      mainDrawings,
+      { symbol: p.symbol, resolution: p.resolution },
+      { enabled: d.drawingSync?.() === true, sameGroup },
+    );
   }
 
   /** The operator panned or zoomed one chart: the linked charts show the same span (time sync). */
@@ -300,4 +420,11 @@ export class ChartLinkedCharts {
     return out;
   });
   readonly noLayers: ChartScriptLayer[] = [];
+}
+
+/** Whether two gap maps say the same: the crosshair moves often and the gap words change rarely. */
+function sameGaps(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
 }

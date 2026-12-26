@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
+
+import type { ChartWorkspaceState } from '../../workspace/workspace-state';
+import {
+  listVersions,
+  previousVersion,
+  rememberVersion,
+} from '../../workspace/layout-versions/previous-versions';
+import { ChartLayoutActions, type ChartLayoutActionsDeps } from './chart-layout-actions';
+
+const CURRENT: ChartWorkspaceState = {
+  v: 2,
+  symbol: 'EURUSD',
+  resolution: '60',
+  indicators: [{ defId: 'rsi' } as never],
+  dock: { editorText: 'buffer' },
+};
+
+function make(over: Partial<ChartLayoutActionsDeps> = {}, confirm = true) {
+  const applied: ChartWorkspaceState[] = [];
+  let state = CURRENT;
+  const deps = {
+    layoutMenuOpen: signal(true),
+    active: signal([]),
+    isFullscreen: signal(false),
+    title: () => 'EURUSD',
+    fileStem: () => 'EURUSD-1h',
+    closeContextMenu: vi.fn(),
+    host: () => undefined,
+    workspace: {
+      active: signal({ id: 1 as number | null, name: 'Main', version: 4 }),
+      layouts: signal([{ id: 2, name: 'Other' }]),
+      remove: vi.fn(async () => true),
+      newLayout: vi.fn(),
+      rename: vi.fn(),
+      duplicate: vi.fn(),
+      switchTo: vi.fn(),
+    },
+    layoutStore: { saveTemplate: vi.fn(), instantiate: vi.fn(), removeTemplate: vi.fn() },
+    dialogs: { ask: vi.fn(), confirm: vi.fn(async () => confirm) },
+    notify: { success: vi.fn(), error: vi.fn() },
+    layoutState: {
+      capture: () => state,
+      apply: (s: ChartWorkspaceState) => {
+        applied.push(s);
+        state = s;
+      },
+    },
+    ...over,
+  } as unknown as ChartLayoutActionsDeps;
+  return { actions: new ChartLayoutActions(deps), deps, applied };
+}
+
+describe('ChartLayoutActions · C15 reset and restore', () => {
+  afterEach(() => localStorage.clear());
+
+  it('resets only the open layout, after a confirmation, keeping a previous version first', async () => {
+    rememberVersion(2, 1, { v: 2, symbol: 'OTHER' }, 'reset', 1);
+    const { actions, deps, applied } = make();
+    expect(await actions.resetLayout()).toBe(true);
+    expect(deps.layoutMenuOpen()).toBe(false);
+    const ask = vi.mocked(deps.dialogs.confirm).mock.calls[0][0];
+    expect(ask.title).toBe('Reset layout “Main”?');
+    expect(ask.message).toContain('Your other layouts are not changed');
+    expect(ask.cancelLabel).toBe('Keep it');
+    expect(applied).toEqual([
+      {
+        v: 2,
+        symbol: 'EURUSD',
+        resolution: '60',
+        dock: { editorText: 'buffer', editorKey: null, editorOpen: false },
+      },
+    ]);
+    expect(previousVersion(1)).toMatchObject({ version: 4, reason: 'reset' });
+    expect(previousVersion(1)!.state.indicators).toHaveLength(1);
+    // Another layout's copies are untouched.
+    expect(listVersions(2).map((c) => c.state.symbol)).toEqual(['OTHER']);
+  });
+
+  it('a declined reset changes nothing', async () => {
+    const { actions, applied } = make({}, false);
+    expect(await actions.resetLayout()).toBe(false);
+    expect(applied).toEqual([]);
+    expect(previousVersion(1)).toBeNull();
+  });
+
+  it('restores the previous version, and keeps the replaced state so it can come back', async () => {
+    const { actions, applied, deps } = make();
+    await actions.resetLayout();
+    expect(await actions.restorePreviousVersion()).toBe(true);
+    expect(applied.at(-1)!.indicators).toHaveLength(1);
+    expect(previousVersion(1)).toMatchObject({ reason: 'restore' });
+    expect(previousVersion(1)!.state.indicators).toBeUndefined();
+    expect(deps.notify.success).toHaveBeenLastCalledWith('Previous version of “Main” restored.');
+  });
+
+  it('says why nothing can be restored', async () => {
+    const { actions, deps, applied } = make();
+    expect(actions.previousVersionText()).toBe('No previous version is kept on this device.');
+    expect(await actions.restorePreviousVersion()).toBe(false);
+    expect(deps.notify.error).toHaveBeenCalledWith('No previous version is kept on this device.');
+    expect(applied).toEqual([]);
+  });
+
+  it('without the page hook, reset says it is not available', async () => {
+    const { actions, deps } = make({ layoutState: undefined });
+    expect(await actions.resetLayout()).toBe(false);
+    expect(deps.notify.error).toHaveBeenCalledWith('Reset is not available on this page yet.');
+  });
+
+  it('deleting a layout forgets only its copies and tells the page', async () => {
+    rememberVersion(2, 1, { v: 2, symbol: 'OTHER' }, 'reset', 1);
+    rememberVersion(1, 1, { v: 2, symbol: 'MAIN' }, 'reset', 1);
+    const layoutRemoved = vi.fn();
+    const { actions } = make({ layoutRemoved });
+    actions.removeLayout(2, new Event('click'));
+    await vi.waitFor(() => expect(layoutRemoved).toHaveBeenCalledWith(2));
+    expect(listVersions(2)).toEqual([]);
+    expect(listVersions(1)).toHaveLength(1);
+  });
+
+  it('a refused delete keeps the copies', async () => {
+    rememberVersion(2, 1, { v: 2, symbol: 'OTHER' }, 'reset', 1);
+    const layoutRemoved = vi.fn();
+    const { actions, deps } = make({ layoutRemoved });
+    vi.mocked(deps.workspace.remove).mockResolvedValueOnce(false);
+    actions.removeLayout(2, new Event('click'));
+    await vi.waitFor(() => expect(deps.workspace.remove).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(layoutRemoved).not.toHaveBeenCalled();
+    expect(listVersions(2)).toHaveLength(1);
+  });
+});
+
+describe('ChartLayoutActions · C10 fullscreen keeps the Pine buffer', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('puts the editor buffer back if a fullscreen change lost it', async () => {
+    const page = document.createElement('div');
+    page.className = 'chart-page';
+    page.requestFullscreen = vi.fn(async () => undefined);
+    document.body.appendChild(page);
+    let text: string | null = 'unsaved pine';
+    const restore = vi.fn((t: string | null) => (text = t));
+    const { actions, deps } = make({
+      editorBuffer: {
+        read: () => text,
+        restore,
+      },
+    });
+    vi.mocked(page.requestFullscreen).mockImplementationOnce(async () => {
+      text = null; // the editor was rebuilt empty
+    });
+    await actions.toggleFullscreen();
+    expect(deps.isFullscreen()).toBe(true);
+    expect(restore).toHaveBeenCalledWith('unsaved pine');
+    expect(text).toBe('unsaved pine');
+  });
+
+  it('leaves an intact buffer alone', async () => {
+    const page = document.createElement('div');
+    page.className = 'chart-page';
+    page.requestFullscreen = vi.fn(async () => undefined);
+    document.body.appendChild(page);
+    const restore = vi.fn();
+    const { actions } = make({ editorBuffer: { read: () => 'same', restore } });
+    await actions.toggleFullscreen();
+    expect(restore).not.toHaveBeenCalled();
+  });
+});

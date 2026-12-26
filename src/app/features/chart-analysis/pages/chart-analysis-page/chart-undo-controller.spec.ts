@@ -126,4 +126,82 @@ describe('chart page — one undo history (CC-I11)', () => {
     // The chart step went; the drawing step (per symbol) stays.
     expect(u.undoHistory.peekUndo(u.undoApplies)).toEqual({ kind: 'drawing', symbol: 'EURUSD' });
   });
+
+  describe('the visible undo list (C13)', () => {
+    /** Three chart steps: add RSI, bars, line. */
+    function threeSteps() {
+      const t = setup();
+      t.active.set([rsi]);
+      t.note();
+      t.u.commitUndoStep();
+      t.style.set('bars');
+      t.note();
+      t.u.commitUndoStep();
+      t.style.set('line');
+      t.note();
+      t.u.commitUndoStep();
+      return t;
+    }
+
+    it('lists this chart’s steps, the current one marked, other symbols counted as waiting', () => {
+      const { u } = threeSteps();
+      u.undoHistory.record({ kind: 'drawing', symbol: 'GBPUSD' });
+      u.undoHistory.record({ kind: 'drawing', symbol: 'EURUSD' });
+      const v = u.undoList();
+      expect(v.rows.map((r) => r.label)).toEqual([
+        'Start of history',
+        'Add RSI',
+        'Chart settings',
+        'Chart settings',
+        'Drawing on EURUSD',
+      ]);
+      expect(v.current).toBe(4);
+      expect(v.rows[4].state).toBe('current');
+      expect(v.waiting).toBe(1);
+    });
+
+    it('jumping back takes Undo as many times as the row is away; forward takes Redo', async () => {
+      const { u, style, active } = threeSteps();
+      u.jumpTo(1);
+      expect(style()).toBe('candles');
+      expect(active()).toEqual([rsi]);
+      expect(u.undoList().current).toBe(1);
+      expect(
+        u
+          .undoList()
+          .rows.slice(2)
+          .every((r) => r.state === 'undone'),
+      ).toBe(true);
+      await Promise.resolve();
+      u.jumpTo(3);
+      expect(style()).toBe('line');
+      expect(u.undoList().current).toBe(3);
+      await Promise.resolve();
+      u.jumpTo(0);
+      expect(active()).toEqual([]);
+      expect(style()).toBe('candles');
+    });
+
+    it('a drawing step on the way is handed to the drawing store, as ⌘Z would', () => {
+      const { u, drawings } = threeSteps();
+      u.undoHistory.record({ kind: 'drawing', symbol: 'EURUSD' });
+      u.jumpTo(3);
+      expect(drawings.undo).toHaveBeenCalledTimes(1);
+    });
+
+    it('the current row, a row that is not there, or a redo row a new burst ended does nothing', async () => {
+      const { u, style, note } = threeSteps();
+      u.jumpTo(3);
+      u.jumpTo(9);
+      expect(style()).toBe('line');
+      u.undo();
+      await Promise.resolve();
+      // Undone: row 3 is a redo row. A burst still settling then ends redo when it is recorded.
+      style.set('area');
+      note();
+      u.jumpTo(3);
+      expect(style()).toBe('area');
+      expect(u.undoList().rows.every((r) => r.state !== 'undone')).toBe(true);
+    });
+  });
 });

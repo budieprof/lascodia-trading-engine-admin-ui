@@ -1,5 +1,22 @@
 <!-- Left drawing rail, as on TradingView. -->
 <nav class="draw-rail" aria-label="Drawing tools">
+  @if (toolSearch()) {
+    <!-- C13: search the drawing tools (recents when empty). -->
+    <button
+      #searchButton
+      type="button"
+      class="rail-tool"
+      data-testid="rail-tool-search"
+      [class.active]="searchOpen()"
+      (click)="toggleToolSearch()"
+      title="Search drawing tools"
+      aria-label="Search drawing tools"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="searchOpen()"
+    >
+      <app-chart-icon name="search" [size]="24" />
+    </button>
+  }
   <button
     type="button"
     class="rail-tool"
@@ -198,5 +215,15 @@
         </button>
       }
     }
+  </div>
+}
+
+@if (toolSearch() && searchOpen()) {
+  <div class="rail-search" appClickBoundary>
+    <app-drawing-tool-search
+      [tool]="tools.tool()"
+      (pick)="pickFromSearch($event)"
+      (dismissed)="closeToolSearch()"
+    />
   </div>
 }

@@ -3,7 +3,7 @@
   "featureFlags": {
     "bffAuth": true,
     "chart-readability": {
-      "enabled": false
+      "enabled": true
     },
     "chart-annotations": {
       "enabled": true,

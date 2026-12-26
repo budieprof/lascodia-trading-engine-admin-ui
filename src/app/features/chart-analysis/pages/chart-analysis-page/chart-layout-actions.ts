@@ -7,6 +7,15 @@ import { toCsv } from '../../chart/snapshot';
 import { askName, confirmDelete } from '../../dialog/chart-dialogs';
 import type { ChartLayoutStore, StudyTemplate } from '../../workspace/layout-store.service';
 import type { ChartWorkspaceSync } from '../../workspace/workspace-sync.service';
+import type { ChartWorkspaceState } from '../../workspace/workspace-state';
+import { resetPlan } from '../../workspace/layout-versions/layout-reset';
+import {
+  describeVersion,
+  forgetVersions,
+  previousVersion,
+  rememberVersion,
+  restorableState,
+} from '../../workspace/layout-versions/previous-versions';
 
 /** What the layout / template / export actions use on the chart page. */
 export interface ChartLayoutActionsDeps {
@@ -28,6 +37,19 @@ export interface ChartLayoutActionsDeps {
   layoutStore: Pick<ChartLayoutStore, 'saveTemplate' | 'instantiate' | 'removeTemplate'>;
   dialogs: Pick<ScriptDialogService, 'ask' | 'confirm'>;
   notify: Pick<NotificationService, 'success' | 'error'>;
+  /**
+   * C15: the page's own reading and applying of the open layout (`captureState` / `applyState`). Reset and restore
+   * apply through it, and the page's usual capture → `markDirty` then saves the result as an ordinary edit.
+   * Absent: reset and restore say they are not available.
+   */
+  layoutState?: {
+    capture(): ChartWorkspaceState;
+    apply(state: ChartWorkspaceState): void;
+  };
+  /** C10: the Pine editor's unsaved buffer, kept across a fullscreen change. */
+  editorBuffer?: { read(): string | null; restore(text: string | null): void };
+  /** After a layout was deleted: the page forgets its mode entry and preview (only that layout's). */
+  layoutRemoved?: (id: number) => void;
 }
 
 /**
@@ -83,9 +105,94 @@ export class ChartLayoutActions {
   removeLayout(id: number, ev: Event): void {
     ev.stopPropagation();
     const l = this.deps.workspace.layouts().find((x) => x.id === id);
-    void confirmDelete(this.deps.dialogs, `layout “${l?.name ?? id}”`).then((yes) => {
-      if (yes) void this.deps.workspace.remove(id);
+    void confirmDelete(this.deps.dialogs, `layout “${l?.name ?? id}”`).then(async (yes) => {
+      if (!yes) return;
+      if (!(await this.deps.workspace.remove(id))) return;
+      // Only the deleted layout's copies and mode entry go; every other layout keeps its own.
+      forgetVersions(id);
+      this.deps.layoutRemoved?.(id);
     });
+  }
+
+  /** The layout menu's line under "Restore previous version": what would come back, or why nothing can. */
+  previousVersionText(): string {
+    const id = this.deps.workspace.active().id;
+    if (id === null) return 'This layout is not saved yet, so no previous version is kept.';
+    const copy = previousVersion(id);
+    return copy ? describeVersion(copy) : 'No previous version is kept on this device.';
+  }
+
+  /**
+   * C15 · reset the OPEN layout to the default chart, after a confirmation that lists what is kept and what goes. The
+   * current state is kept first as the layout's previous version; nothing of any other layout is touched.
+   */
+  async resetLayout(): Promise<boolean> {
+    const d = this.deps;
+    d.layoutMenuOpen.set(false);
+    const { id, name, version } = d.workspace.active();
+    if (!d.layoutState) {
+      d.notify.error('Reset is not available on this page yet.');
+      return false;
+    }
+    const current = d.layoutState.capture();
+    const plan = resetPlan(current);
+    const yes = await d.dialogs.confirm({
+      title: `Reset layout “${name}”?`,
+      message:
+        'This layout goes back to the default chart. Your other layouts are not changed. ' +
+        '“Restore previous version” brings this one back.',
+      details: [`Kept: ${plan.kept.join('; ')}`, `Cleared: ${plan.cleared.join('; ')}`],
+      confirmLabel: 'Reset this layout',
+      cancelLabel: 'Keep it',
+      tone: 'danger',
+    });
+    if (!yes) return false;
+    if (id !== null && !rememberVersion(id, version, current, 'reset')) {
+      const go = await d.dialogs.confirm({
+        title: 'No copy could be kept',
+        message:
+          'This browser could not keep a copy of the layout (storage full or blocked), so the reset could not be undone.',
+        confirmLabel: 'Reset anyway',
+        cancelLabel: 'Keep it',
+        tone: 'danger',
+      });
+      if (!go) return false;
+    }
+    d.layoutState.apply(plan.state);
+    d.notify.success(`Layout “${name}” reset. Restore previous version brings it back.`);
+    return true;
+  }
+
+  /**
+   * C15 · put back the newest previous version of the OPEN layout (kept on this device: the engine keeps no history).
+   * The state replaced is kept in turn, so a restore can itself be undone. This device's sizes are kept.
+   */
+  async restorePreviousVersion(): Promise<boolean> {
+    const d = this.deps;
+    d.layoutMenuOpen.set(false);
+    const { id, name, version } = d.workspace.active();
+    const copy = id === null ? null : previousVersion(id);
+    if (id === null || !copy) {
+      d.notify.error(this.previousVersionText());
+      return false;
+    }
+    if (!d.layoutState) {
+      d.notify.error('Restore is not available on this page yet.');
+      return false;
+    }
+    const yes = await d.dialogs.confirm({
+      title: `Restore the previous version of “${name}”?`,
+      message: 'The layout as it is now is kept, so you can come back to it the same way.',
+      details: [describeVersion(copy)],
+      confirmLabel: 'Restore',
+      cancelLabel: 'Cancel',
+    });
+    if (!yes) return false;
+    const now = d.layoutState.capture();
+    rememberVersion(id, version, now, 'restore', Math.max(Date.now(), copy.keptAt + 1));
+    d.layoutState.apply(restorableState(id, copy));
+    d.notify.success(`Previous version of “${name}” restored.`);
+    return true;
   }
 
   async saveTemplate(): Promise<void> {
@@ -194,6 +301,8 @@ export class ChartLayoutActions {
   async toggleFullscreen(): Promise<void> {
     const el = document.querySelector('.chart-page');
     if (!el) return;
+    // C10: the Pine editor's unsaved text must survive entering or leaving fullscreen.
+    const buffer = this.deps.editorBuffer?.read() ?? null;
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
@@ -206,5 +315,7 @@ export class ChartLayoutActions {
       // Fullscreen is refused without a user gesture in some contexts; the
       // chart is perfectly usable without it, so this is not worth surfacing.
     }
+    const editor = this.deps.editorBuffer;
+    if (editor && editor.read() !== buffer) editor.restore(buffer);
   }
 }

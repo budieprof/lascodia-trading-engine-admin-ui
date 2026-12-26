@@ -156,3 +156,11 @@ The engine built E1–E6 on `feat/chart-engine-gaps`. It ships as its own engine
 - **Read-POSTs: the plan's NFR-CH01 is the rule, not a stricter reading.** The four read-POSTs `position/list`, `order/list`, `strategy/list` and `trading-account/list` are allowed from display code. The strategy picker should use `POST strategy/list` as plan §3.8 specifies: nested `filter: { search, symbol }`, explicit `sortBy`/`sortDirection`, upper-case retry (E4), 250 ms debounce, previous request aborted. Any other non-GET from a display control is still forbidden. The order-safety block asserts exactly this allow-list.
 - The unload `expectedVersion` change is accepted. It is recorded as a risk in READY-R0.
 - Heavy-lock waits of hours come from other agents sharing the laptop. They are not a fault on your side. Keep using the wrapper, and keep runs targeted.
+
+## 2026-12-26 01:10 · routing: P1 open items (binding)
+The seven P1 tracks are merged into this branch from `chart/p1-int` (cc8060a3). `chart-readability` is being switched ON for everyone by the operator (owner order 2026-12-26: release and enable completed features). The separate fix release carries the live-review fixes (light-theme tokens, legend row, data-quality popover, metals gaps, pan cost), so do not re-fix those here.
+Your work, in order, one increment each: the eight items under **P1 integration → Open** in PROGRESS.md (C24 information cut; Replay this trade; inspector bar highlight + Shift+Enter; data request sequencer; drawing snapping feedback + groups + palette commands; modes layoutSaved/FocusSession/immersive shell; Pine revision-compare + plot↔source; linked-crosshair gap clear + range words + drawing sync toggle).
+- Behind `chart-readability`; with the flag off, nothing changes (assert it).
+- Targeted wrapped tests per item (`/tmp/lascodia-heavy.sh`, mocks only, network guard); `npm run format` only.
+- Do not touch P1-E (`trading/` live editing, alerts), HEAP files or `workspace/linking/trade-target.ts`.
+- Write `READY-<item>.md` per item. No DONE.md until the operator says so.

@@ -21,9 +21,20 @@ import {
   type ChartWorkspaceState,
 } from './workspace-state';
 import { appStorage } from '@core/storage/app-storage';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import {
+  makeConflict,
+  planResolution,
+  type ConflictChoice,
+  type LayoutConflict,
+} from './layout-versions/layout-conflict';
+import { rememberVersion } from './layout-versions/previous-versions';
 
 export const WORKSPACE_CACHE_KEY = 'lascodia.chart.workspace.v1';
 export const DEFAULT_LAYOUT_NAME = 'Unnamed';
+/** Behind it: C15's visible conflict and previous-version copies. Off, the service behaves as before. */
+export const READABILITY_FLAG = 'chart-readability';
+export const CONFLICT_ERROR = 'Changed elsewhere — choose a version';
 const SAVE_DEBOUNCE_MS = 1_500;
 const LOAD_TIMEOUT_MS = 5_000;
 const RETRY_MS = [5_000, 10_000, 20_000, 30_000];
@@ -97,6 +108,7 @@ interface WorkspaceCache {
 export class ChartWorkspaceSync {
   private readonly remote = inject(ChartLayoutsService);
   private readonly legacy = inject(ChartLayoutStore);
+  private readonly flags = inject(FeatureFlagsService, { optional: true });
 
   readonly status = signal<WorkspaceSaveStatus>('idle');
   readonly statusText = computed(() => {
@@ -126,6 +138,12 @@ export class ChartWorkspaceSync {
   /** A state the page must apply now (switch, delete, a newer save from elsewhere). */
   readonly incoming = signal<{ state: ChartWorkspaceState | null; seq: number } | null>(null);
 
+  /**
+   * C15 (flag `chart-readability`): a `-409` the operator must settle — the page shows `<app-layout-conflict>` for it
+   * and answers with {@link resolveConflict} or {@link dismissConflict}. Always null with the flag off.
+   */
+  readonly conflict = signal<LayoutConflict | null>(null);
+
   /** The state to open with, settled by {@link load}. */
   initialState: ChartWorkspaceState | null = null;
 
@@ -141,6 +159,8 @@ export class ChartWorkspaceSync {
   private retry = 0;
   private seq = 0;
   private loading: Promise<void> | null = null;
+  /** The engine's layout behind {@link conflict} (the `-409` data), adopted as-is for "Take the other change". */
+  private conflictLayout: ChartLayoutDto | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -223,12 +243,14 @@ export class ChartWorkspaceSync {
   async switchTo(id: number): Promise<boolean> {
     if (id === this.active().id) return true;
     await this.flush();
+    if (this.conflict()) return false; // settle the conflict first, or the unsaved edit is lost
     return this.adopt(await this.call(this.remote.activate(id)));
   }
 
   /** A fresh layout with the default chart, opened at once. */
   async newLayout(name: string): Promise<boolean> {
     await this.flush();
+    if (this.conflict()) return false;
     return this.adopt(
       await this.call(
         this.remote.create({
@@ -243,6 +265,7 @@ export class ChartWorkspaceSync {
     const id = this.active().id;
     if (id === null) return false;
     await this.flush();
+    if (this.conflict()) return false;
     return this.adopt(await this.call(this.remote.duplicate(id, name?.trim() || undefined)), false);
   }
 
@@ -251,6 +274,8 @@ export class ChartWorkspaceSync {
     const trimmed = name.trim();
     if (id === null || !trimmed) return false;
     await this.flush();
+    // A rename advances the version: the next save would then replace the other change unchosen.
+    if (this.conflict()) return false;
     const res = await this.call(this.remote.update(id, { name: trimmed }));
     if (!res?.status || !res.data) return this.fail(res);
     this.active.set({ id, name: res.data.name, version: res.data.version });
@@ -265,6 +290,7 @@ export class ChartWorkspaceSync {
     if (!res?.status) return this.fail(res);
     forgetDisplay(id);
     if (id === this.active().id) {
+      this.clearConflict();
       this.dirty = false;
       const next = await this.call(this.remote.active());
       if (next?.status && next.data) this.adopt(next);
@@ -280,6 +306,7 @@ export class ChartWorkspaceSync {
     this.baseline = null;
     this.lastCapture = null;
     this.status.set('loading');
+    this.clearConflict();
     const cache = readCache();
     this.stagedDisplay = false;
     let res: ResponseData<ChartLayoutDto | null> | null = null;
@@ -311,6 +338,8 @@ export class ChartWorkspaceSync {
       const serverState = isWorkspaceState(l.state)
         ? withDeviceSizes(l.state, readDeviceSizes(l.id))
         : null;
+      // C15: the state this session started from (throttled by `rememberVersion` itself).
+      if (this.readability()) rememberVersion(l.id, l.version, serverState, 'session');
       if (
         (cache?.dirty || cache?.stagedDisplay) &&
         cache.layoutId === l.id &&
@@ -459,6 +488,24 @@ export class ChartWorkspaceSync {
       if (id === null) void this.refreshList();
       return;
     }
+    if (res?.responseCode === '-409' && res.data && id !== null && this.readability()) {
+      // C15: saved elsewhere meanwhile. No silent re-send: the operator chooses (`resolveConflict`).
+      const l = res.data;
+      this.conflictLayout = l;
+      this.conflict.set(
+        makeConflict({
+          layoutId: id,
+          name: l.name,
+          mine: state,
+          theirs: isWorkspaceState(l.state) ? l.state : { v: WORKSPACE_VERSION },
+          theirsVersion: l.version,
+          theirsUpdatedAt: l.updatedAt || null,
+        }),
+      );
+      this.lastError.set(CONFLICT_ERROR);
+      this.status.set('error');
+      return;
+    }
     if (res?.responseCode === '-409' && res.data && conflicts < 2) {
       // Saved elsewhere meanwhile. This edit is fresh (the operator just made it): it wins.
       // A newer client may have added or changed fields our page cannot edit.
@@ -469,6 +516,7 @@ export class ChartWorkspaceSync {
     }
     if (res?.responseCode === '-14') {
       // Deleted elsewhere: keep the work as a new layout rather than losing it.
+      if (this.readability()) rememberVersion(id, version, state, 'session');
       this.active.set({ id: null, name: this.active().name, version: 0 });
       return this.doSave(conflicts + 1);
     }
@@ -517,6 +565,7 @@ export class ChartWorkspaceSync {
     const server = isWorkspaceState(l.state)
       ? withDeviceSizes(l.state, readDeviceSizes(l.id))
       : null;
+    if (this.readability()) rememberVersion(l.id, l.version, server, 'session');
     this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
       const local = stagedDisplay(l.id, l.version, server ?? { v: WORKSPACE_VERSION });
@@ -533,6 +582,77 @@ export class ChartWorkspaceSync {
     this.status.set('saved');
     void this.refreshList();
     return true;
+  }
+
+  // ── C15 conflict (flag `chart-readability`) ──────────────────────────────────
+
+  /**
+   * Settle {@link conflict}. Every choice keeps both sides: `mine` sends this tab's edit over the other version (that
+   * one kept as a previous version); `theirs` applies the other change (this edit kept as a previous version); `both`
+   * saves this edit as a new layout and opens it, the original keeping the other change. Resolves whether it held.
+   */
+  async resolveConflict(choice: ConflictChoice): Promise<boolean> {
+    const c = this.conflict();
+    const theirs = this.conflictLayout;
+    if (!c || !theirs || !this.readability()) return false;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (this.inFlight) await this.inFlight;
+    if (this.conflict() !== c) return false; // superseded meanwhile
+    const plan = planResolution(c, choice);
+    switch (plan.kind) {
+      case 'overwrite': {
+        rememberVersion(plan.layoutId, c.theirsVersion, plan.keepCopy.state, plan.keepCopy.reason);
+        this.clearConflict();
+        if (this.active().id !== plan.layoutId) return false;
+        // Edits made after the conflict was raised are this tab's too: send the newest.
+        this.current ??= plan.state;
+        this.active.set({ ...this.active(), version: plan.expectedVersion });
+        this.dirty = true;
+        this.lastError.set(null);
+        await this.save();
+        return this.status() === 'saved' || this.status() === 'pending';
+      }
+      case 'adopt': {
+        rememberVersion(
+          plan.layoutId,
+          this.active().version,
+          plan.keepCopy.state,
+          plan.keepCopy.reason,
+        );
+        this.clearConflict();
+        this.lastError.set(null);
+        return this.adopt({ status: true, data: theirs, message: '', responseCode: '00' });
+      }
+      case 'fork': {
+        // Edits made after the conflict was raised are this tab's too: the copy carries the newest.
+        const mine = this.current ?? plan.state;
+        const res = await this.call(
+          this.remote.create({ name: plan.name, state: withoutDeviceSizes(mine), activate: true }),
+        );
+        if (!res?.status || !res.data) return this.fail(res); // the conflict stays open: try again
+        rememberDeviceSizes(res.data.id, mine); // this screen's sizes follow the edit to its new layout
+        this.clearConflict();
+        this.lastError.set(null);
+        return this.adopt(res);
+      }
+    }
+  }
+
+  /** Closed without a choice: the edit stays unsaved (status "Not saved"); the next save asks again. */
+  dismissConflict(): void {
+    this.clearConflict();
+  }
+
+  private clearConflict(): void {
+    this.conflict.set(null);
+    this.conflictLayout = null;
+  }
+
+  private readability(): boolean {
+    return this.flags?.isOn(READABILITY_FLAG) ?? false;
   }
 
   private fail(res: ResponseData<unknown> | null): false {

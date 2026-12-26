@@ -8,7 +8,10 @@ import type {
 import {
   TIMELINE_COLORS,
   slippageText,
+  timelineDivergences,
   timelineMarkers,
+  timelineSourceTag,
+  timelineTrade,
   timelineSummary,
   timelineWindow,
 } from './trade-timeline';
@@ -173,5 +176,81 @@ describe('trade timeline on the chart (BX-1)', () => {
     expect(timelineSummary(timeline({ truncated: true, pairs: [] }))).toBe(
       '5 fills · 0 compared · oldest fills only (5,000 cap)',
     );
+  });
+});
+
+describe('one trade across sources and its first divergence (C18)', () => {
+  const t = timeline();
+
+  it('picks a trade by its recorded ids and follows the pairs, never by time or price', () => {
+    const trade = timelineTrade(t, 'EURUSD', { fillId: 'emu:8812' });
+    expect(trade.fills.map((f) => f.id)).toEqual(['bt:3:entry', 'emu:8812', 'acct:9001:entry']);
+    expect(trade.pairs).toHaveLength(2);
+    // An order id on the account fill picks the same trade.
+    const withOrder = timeline({
+      fills: t.fills.map((f) => (f.id === 'acct:9001:entry' ? { ...f, orderId: 9001 } : f)),
+    });
+    expect(timelineTrade(withOrder, 'EURUSD', { orderId: 9001 }).fills.map((f) => f.id)).toEqual([
+      'bt:3:entry',
+      'emu:8812',
+      'acct:9001:entry',
+    ]);
+    // Nothing matches: nothing is guessed.
+    expect(timelineTrade(t, 'EURUSD', { orderId: 1 }).fills).toEqual([]);
+    expect(timelineTrade(t, 'EURUSD', {}).fills).toEqual([]);
+    // A null id on a fill never matches a null in the scope.
+    expect(timelineTrade(t, 'EURUSD', { positionId: null }).fills).toEqual([]);
+    // Another symbol: a stale reply.
+    expect(timelineTrade(t, 'GBPUSD', { fillId: 'emu:8812' }).fills).toEqual([]);
+  });
+
+  it('finds the first fill that moved by the tolerance and counts what follows', () => {
+    const all = { fills: t.fills, pairs: t.pairs };
+    const d = timelineDivergences(all, t.pipSize, 0.5);
+    expect(d.first).toMatchObject({ kind: 'price' });
+    expect(d.first!.fill.id).toBe('acct:9001:entry');
+    expect(d.first!.text).toBe('Acct entry +2.0p against Live');
+    expect(d.first!.timeMs).toBe(Date.parse('2026-10-08T10:00:03Z'));
+    // The paper fill takes part in no pair, and paper is not a compared source: no claim either way.
+    expect(d.all.some((x) => x.fill.id === 'pap:4')).toBe(false);
+    // The account exit's partner (emu:8813) is outside the window: the exit is unmatched, after the first.
+    expect(d.all.map((x) => [x.fill.id, x.kind])).toEqual([
+      ['acct:9001:entry', 'price'],
+      ['acct:9001:exit', 'unmatched'],
+    ]);
+    expect(d.later).toBe(1);
+    expect(d.comparedSources).toEqual(['backtest', 'broker', 'emulator']);
+  });
+
+  it('navigates to the recorded bar when the engine gives one, else the fill instant', () => {
+    const fills = t.fills.map((f) =>
+      f.id === 'acct:9001:entry' ? { ...f, barTimeUtc: '2026-10-08T10:00:00Z' } : f,
+    );
+    const d = timelineDivergences({ fills, pairs: t.pairs }, t.pipSize);
+    expect(d.first!.candleMs).toBe(Date.parse('2026-10-08T10:00:00Z'));
+    expect(d.first!.timeMs).toBe(Date.parse('2026-10-08T10:00:03Z'));
+  });
+
+  it('never reads an unknown slippage as a match or as zero cost', () => {
+    const pairs = t.pairs.map((p) => ({ ...p, slippage: NaN, slippagePips: null }));
+    const d = timelineDivergences({ fills: t.fills, pairs }, t.pipSize);
+    expect(d.all.filter((x) => x.kind === 'price')).toEqual([]);
+    // Pips are derived from the price slippage when the engine gave only price units.
+    const priceOnly = t.pairs.map((p) => ({ ...p, slippagePips: null }));
+    expect(timelineDivergences({ fills: t.fills, pairs: priceOnly }, 0.0001).first!.text).toBe(
+      'Acct entry +2.0p against Live',
+    );
+  });
+
+  it('reads nothing at or after the replay head', () => {
+    const cut = Date.parse('2026-10-08T10:00:02Z');
+    const d = timelineDivergences({ fills: t.fills, pairs: t.pairs }, t.pipSize, 0.5, cut);
+    expect(d.first).toBeNull();
+    expect(d.all).toEqual([]);
+  });
+
+  it('names sources the way the chart marks them', () => {
+    expect(timelineSourceTag('broker')).toBe('Acct');
+    expect(timelineSourceTag('venue')).toBe('venue');
   });
 });
