@@ -159,6 +159,7 @@ import { SnapIndicatorComponent } from '../drawings/ui/snap-indicator.component'
 import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
 import { matchBarOf } from '../workspace/linking/bar-match';
+import { MAIN_CHART_KEYS } from '../workspace/linking/pane-chrome';
 import type { Drawing, DrawingKind } from '../drawings/model';
 import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
 import {
@@ -485,7 +486,8 @@ interface ExternalLineSeries {
               symbol() +
               ' ' +
               intervalWords(resolution()) +
-              '. F6 moves to the next chart. Shift plus F6 moves back.'
+              '. F6 moves to the next chart. Shift plus F6 moves back. ' +
+              mainChartKeys
             : null
       "
       [attr.role]="displayData() || linkFeedback() ? 'group' : null"
@@ -883,6 +885,7 @@ export class ChartHostComponent implements OnDestroy {
   readonly displayData = input<ChartDisplayData | null>(null);
   readonly linkFeedback = input(false);
   protected readonly intervalWords = formatResolution;
+  protected readonly mainChartKeys = MAIN_CHART_KEYS;
   /** Null uses the independent, editable symbol store. An empty projection still suppresses shared-store copies. */
   readonly linkedDrawings = input<readonly Drawing[] | null>(null);
   protected readonly chartShortcuts = computed(

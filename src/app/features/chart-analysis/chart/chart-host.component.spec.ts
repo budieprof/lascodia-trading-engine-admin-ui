@@ -270,7 +270,14 @@ describe('a linked chart asks this one for a time range', () => {
   });
 
   it('names its instrument and interval', async () => {
-    const { el } = await host(hourly(50));
+    const { el, set } = await host(hourly(50));
+    const chart = el.querySelector('.chart-host')!;
+    expect(chart.getAttribute('aria-label')).toContain(
+      'Digits, M, / and Alt shortcuts control the main chart.',
+    );
+    set({ linkFeedback: false });
+    expect(chart.hasAttribute('aria-label')).toBe(false);
+    set({ linkFeedback: true });
     expect(el.querySelector('.chart-host')?.getAttribute('aria-label')).toMatch(
       /^Comparison chart, EURUSD 1h\. F6/i,
     );

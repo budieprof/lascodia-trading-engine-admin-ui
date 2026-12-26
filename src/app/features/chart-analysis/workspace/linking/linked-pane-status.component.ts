@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import type { PaneChrome } from './pane-chrome';
+import { MAIN_CHART_KEYS, type PaneChrome } from './pane-chrome';
 import type { LinkedDrawings } from './linked-drawings';
 
 /** A fixed row outside the plot. Pointer feedback must never shift the price scale. */
@@ -35,6 +35,9 @@ import type { LinkedDrawings } from './linked-drawings';
       }
       @if (range()) {
         <span data-testid="panel-range-gap">{{ range() }}</span>
+      }
+      @if (mainKeys()) {
+        <span data-testid="panel-main-keys">{{ mainKeys() }}</span>
       }
       @if (drawings()?.summary) {
         <span data-testid="panel-drawings">{{ drawingWords() }}</span>
@@ -107,6 +110,9 @@ export class LinkedPaneStatusComponent {
   readonly gap = input<string>();
   readonly range = input<string>();
   readonly drawings = input<LinkedDrawings>();
+  protected readonly mainKeys = computed(() =>
+    this.chrome().active && this.chrome().id !== 'main' ? MAIN_CHART_KEYS : '',
+  );
   readonly drawingWords = computed(() => {
     const drawings = this.drawings();
     if (!drawings?.summary) return '';
@@ -114,6 +120,6 @@ export class LinkedPaneStatusComponent {
     return [drawings.summary, ...reasons].join(' ');
   });
   readonly details = computed(() =>
-    [this.gap(), this.range(), this.drawingWords()].filter(Boolean).join(' '),
+    [this.gap(), this.range(), this.mainKeys(), this.drawingWords()].filter(Boolean).join(' '),
   );
 }
