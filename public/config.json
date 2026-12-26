@@ -5,6 +5,9 @@
     "chart-readability": {
       "enabled": true
     },
+    "chart-link-trade-guard": {
+      "enabled": true
+    },
     "chart-annotations": {
       "enabled": true,
       "permissions": ["access.trader"]

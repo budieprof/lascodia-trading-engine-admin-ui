@@ -1239,7 +1239,7 @@
             [positions]="openPositions()"
             [orders]="workingOrders()"
             [accountIds]="accountIdsInScope()"
-            [activePaneId]="linked.activePaneChosen() ? linked.activePane() : null"
+            [activePaneId]="linked.activePane()"
             [replay]="replayActive()"
             [synthetic]="!!synthetic()"
             (submitted)="onTicketSubmitted()"

@@ -229,17 +229,17 @@ describe('OrderTicketComponent — link trade-target guard', () => {
     http.expectNone(`${BASE}/trade-signal/manual`);
   });
 
-  it('flag on: an account filled in as the only live one must be chosen in the ticket', () => {
+  it('flag on: the only live account, filled in, submits with no extra step (owner decision)', () => {
     scopeSelected.set(null);
     setup(true);
     render({ activePaneId: 'main' });
     answerPreview();
-    expect(why()).toContain('only live one');
-    expect(submitButton().disabled).toBe(true);
-    fixture.componentInstance.setAccount('17');
-    fixture.detectChanges();
-    answerPreview();
+    expect(why()).toBe('');
     expect(submitButton().disabled).toBe(false);
+    submitButton().click();
+    const req = http.expectOne(`${BASE}/trade-signal/manual`);
+    expect(req.request.body).toMatchObject({ tradingAccountId: 17, symbol: 'EURUSD' });
+    req.flush(ok({ mode: 'Paper', paperExecutionId: 1, preview: preview(), message: 'ok' }));
   });
 
   it('flag on: the last check before sending refuses a request that no longer matches the target', () => {

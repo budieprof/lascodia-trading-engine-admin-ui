@@ -733,10 +733,9 @@ export class OrderTicketComponent {
         this.scope.effectiveSelectedId() ??
         (this.accounts().length === 1 ? this.accounts()[0].id : null);
       if (id !== null) untracked(() => this.state.set({ ...s, accountId: id }));
-      if (id !== null && this.linkGuard)
-        untracked(() =>
-          this.accountChoice.set(this.scope.effectiveSelectedId() === id ? 'scope' : 'sole'),
-        );
+      // Owner decision 2026-12-26: a legitimate order needs no extra step, so the only live account filled in
+      // here counts as the scope's choice (the guard's 'sole' refusal is not used by the ticket).
+      if (id !== null && this.linkGuard) untracked(() => this.accountChoice.set('scope'));
     });
     if (this.linkGuard)
       // The instrument the ticket opened on, pinned once.
