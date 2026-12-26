@@ -210,3 +210,31 @@ Hand over the SHA and spec names in REPORT. Do not queue a run.
 **Update 22:45.** The final version is c49afe11 on GitHub `wip/next/oco-on-specs` (review accepted; full run in progress). Merge it over the earlier 685a69c0, then start the follow-ups above. `bar-match.ts:90` is done. Two more, both low, one commit each with a test that fails without it:
 - Resizing a linked pane that stopped short of the requested dates can send its own dates to the linked charts and move the chart the user set (resize handler in `chart-host.component.ts`).
 - Leaving replay while older bars are still loading can keep an old linked range, so the pane jumps back to the replay dates: clear it in `applyViewState`.
+
+## 2026-12-26 23:55 · saved layouts can be lost or overwritten: fix these before anything else (binding)
+
+c49afe11 is LIVE. An independent review of your branch (tip `bcfd879c`) reproduced ways to lose or overwrite layout work with a throwaway spec that copies the engine's version rules. Most are live today, so they come before every other item. One commit per finding, each with a test that fails without it. `sync` = `workspace/workspace-sync.service.ts`; line numbers are from your latest code.
+
+First, because users can hit them now:
+1. **sync:325, 654, 670.** Edit A while the switch to B is loading, and A's save answers late: the conflict dialog for A shows B's chart as "your edit", and "Keep my edit" writes B into A. Ignore a save reply that belongs to a layout that is no longer open. Test: hold both replies, answer the switch first, then the save; B open, A unchanged.
+2. **sync:325, 537.** An edit made while a switch (or New layout) request is out is dropped with no save and no copy. Check again for unsaved edits before adopting the new layout.
+3. **sync:386–399.** Rename sends the expected version only when link edits are pending, so it skips past another device's change and the next edit silently overwrites it. Always send the expected version. Test: change remotely, rename, edit; a conflict, or the remote change kept.
+5. **previous-versions.ts:91, 111; chart-layout-actions.ts:122, 187.** Restore offers only the newest copy, so a "session" copy made 30+ minutes after a reset hides the original; the same for conflict copies. Restore must be able to reach the pre-reset and conflict copies.
+8. **sync:927.** Leaving the tab within 1.5 s of an edit sends a save, then the timer sends it again with the old version: a conflict with the user's own save. Remember that the leave-tab save was sent, and compare content before raising a conflict.
+
+Then:
+4. **sync:497 → openDisplay.** An unsaved edit to A is discarded on reload when another device has opened B. Keep it stored for A.
+6. **sync:681–688.** Deleting the open layout while its save is in flight makes the late "not found" reply create an extra copy of the layout you moved to. No create call.
+7. **chart-layout-actions.ts:76–98.** If the open layout changes while the Rename or Copy box is open, the wrong layout is renamed or copied (found by reading). Guard as Reset and Restore already do.
+9. **staged-display.ts:104.** The engine raises a layout's version on every switch, which your tests don't imitate. A→B→A loses unsaved display choices, and unsaved links raise a false conflict, also after Copy. Make the test double raise the version on switch as the engine does, then fix.
+
+Rules:
+- Make the shared test double follow the engine's version rules first; several existing tests pass only because it does not.
+- Never delete or overwrite a stored layout or a kept copy to resolve a conflict without the user's explicit choice.
+- Your spec `chart-host.component.spec.ts:195` has a type error; the fix is `ab94218d` on GitHub `wip/next/console-3`. Merge that branch (tip `1d8d1d1a`) and keep its wording "loaded history starts" in `e2e/chart-matrix.spec.ts`.
+- `5ef6350f`, `3a87bde7` and all re-recorded pictures will NOT ship with this build: the picture noise is fixed another way on console-3. Take console-3's `playwright.chart.config.ts` and pictures.
+- Don't queue a build or browser run. Running a single unit spec file is fine.
+- Hand over in REPORT: the final SHA, one line per finding with its commit and test name, and the reverse proof. The integrator reviews it, and it ships in one build with console-3.
+
+## 2026-12-26 23:58 · how to run one spec file (binding)
+Both heavy slots are busy for hours. Don't queue a single unit spec through /tmp/lascodia-heavy.sh: run it directly, one file at a time, as `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. One at a time only, never the whole suite, never a build or a browser run. If a queued spec was cancelled, that was the operator: rerun it this way.
