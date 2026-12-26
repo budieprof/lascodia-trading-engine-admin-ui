@@ -423,11 +423,19 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **Measurements** · Scoped `npm run format` completed for changed source files. Git whitespace checks passed. Configuration matches main `8bf0fcf6` and `c49afe11`. No changes from `c49afe11` in trading, DOM, alerts or trade-target. No new SCSS or global styles. The visual harness and baselines match the previous WIP `24227edb`.
 - **In progress and blocked** · Zero local builds and zero runtime cases executed this turn under the owner’s combined-run rule. The earlier 23/23 components, 9/9 mocked matrix, 15/15 visual comparisons and 21,492-byte CSS measurement predate this candidate. Runtime acceptance, the 28 kB budget and order safety await integrated evidence. CH-0.sustained remains with HEAP. The last local record was +617,716 bytes over 20 minutes against the unchanged no-monotonic-growth bar.
 
+## Turn 25 · LINK and layout conflict review · 26 December 2026
+
+- **Done in code** · Pushed `0066d05d9d5a1d99471b4b1f813f2a94c0ca9dab` to `origin/wip/feat/chart-readability`, including all changes from `1f17861e`. The latest operator note still names `c49afe11` as the reviewed history fix. It remains an ancestor.
+- **Corrections** · `1df918d6` preserves future layout fields when keeping local links against a newer remote version. `3b32a0f2` protects the latest edit and pauses retries, route flushes and keepalives while a conflict is open. `95fdf8d9` adds focus management to the enabled saved-layout menu. `0066d05d` clears the host's outstanding range when time sync ends or the link context changes. Late bars still extend the series.
+- **Coverage authored** · 5 new cases across `workspace-sync.service.spec.ts` (3), `chart-linked-charts.spec.ts` (1) and `chart-host.component.spec.ts` (1). Strengthened existing `chart-matrix.spec.ts` checks for the save command and disabled flag. [REPORT.md](REPORT.md) has exact filters and source comparisons. 20 new cases in all since `c49afe11`.
+- **Measurements** · Scoped `npm run format` and Git whitespace checks passed. No configuration, trading, alerts, DOM, trade-target, SCSS, harness or PNG changes from `1f17861e`. The last measured page stylesheet was 21,492 bytes against 28 kB before these changes.
+- **In progress and blocked** · No combined results for the follow-ups were supplied. The owner reserved execution for the integrator, so local runtime count is zero. Order safety, accessibility, visuals, migration and the compiled budget await that run. CH-0.sustained belongs to HEAP. The last local measurement was +617,716 bytes over 20 minutes. No fresh READY or DONE sign-off.
+
 ## Next
 
-1. The console integrator merges `1f17861e` and runs the combined gate with [REPORT.md](REPORT.md). The run already in progress on `c49afe11` predates this candidate. No additional local gate.
-2. Check [OPERATOR.md](OPERATOR.md) for routed findings, address any assigned failure here and hand over the revised WIP SHA and filters. Record READY for the follow-ups once the targeted results pass.
-3. Keep DONE.md absent pending all P0 and P1 acceptance evidence and operator authorisation. The operator reviews and ships.
+1. The console integrator merges `0066d05d` and uses the combined filters in [REPORT.md](REPORT.md). The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
+2. Check [OPERATOR.md](OPERATOR.md) for results or assignments. Address routed failures, update the WIP SHA and record READY for the follow-ups when targeted results pass.
+3. Keep DONE.md absent pending evidence for all P0 and P1 exits and operator authorisation. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

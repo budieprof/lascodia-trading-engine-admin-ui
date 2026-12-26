@@ -1,6 +1,21 @@
 # Chart integration handoff · 26 December 2026
 
-## LINK follow-ups · candidate `1f17861e`
+## LINK and layout conflicts · current candidate `0066d05d`
+
+Pushed code SHA `0066d05d9d5a1d99471b4b1f813f2a94c0ca9dab` to `origin/wip/feat/chart-readability`. It includes `c49afe11` and all six fixes through `1f17861e`. The further four changes below came from reviewing those paths while the combined gate was pending. The feature flag remains `chart-readability`. No changes to configuration, order paths, SCSS, screenshot baselines or test thresholds.
+
+**For the combined run** use the filters below for `1f17861e` on this newer SHA. The additional coverage uses the same files. Five new cases bring the total added since `c49afe11` to 20. These are source counts. No local runtime checks were run under the operator's single-gate rule.
+
+| Commit | Spec and regression evidence from inspection of `1f17861e` |
+| --- | --- |
+| `1df918d6` | `workspace/workspace-sync.service.spec.ts` adds 2 cases for a v4 layout arriving on refresh or save. “Keep my edit” previously sent the v3 capture against the new revision. The assertions require the v4 schema, opaque root, sync and panel fields, local group choices, the updated cache and the other device's copy. |
+| `3b32a0f2` | The same spec adds 1 late-response case and strengthens the existing conflict case. The old response retained the outgoing group 2 after a local change to 3. Both flush and pagehide could retry while awaiting a choice. Expect group 3 in the dialog and recovery copy, one attempted update, no keepalive and no activation. |
+| `95fdf8d9` | `e2e/chart-matrix.spec.ts -g 'readability LINK'` extends the enabled save and disabled menu checks. The old layout menu had no focus directive or expanded state. Check Enter, first focus, Tab, Escape and focus return, then reopen and save once. The display request and ticket guard stays on through dismissal and reopening. |
+| `0066d05d` | `pages/chart-analysis-page/chart-linked-charts.spec.ts` and `chart/chart-host.component.spec.ts` add 1 case each. Previously turning time sync off or resetting the link context discarded only the caption map. The host could reapply the former dates on a prepend. Require the follower to release its request, accept the history without repositioning and follow the next linked range. |
+
+Review the two conflict entry paths, the real chart's deferred range callbacks and focus restoration on the mocked browser. Scoped formatting and `git diff --check` passed. Results on the integrator's earlier SHA cannot establish the new assertions.
+
+## LINK follow-ups · included candidate `1f17861e`
 
 Pushed code SHA `1f17861e95a5e79f98dd5516d4aa1c1c1e42de91` to `origin/wip/feat/chart-readability`. Merge `989a2f8f` includes the operator's reviewed `c49afe11` over the earlier `685a69c0`, including the three-page bound and “loaded history” wording. Keep the reviewed version when integrating. Git confirms the configuration matches `8bf0fcf6` and `c49afe11`. The trading, DOM, alert and trade-target paths match `c49afe11`. The chart visual harness and PNGs match the earlier WIP `24227edb`.
 
