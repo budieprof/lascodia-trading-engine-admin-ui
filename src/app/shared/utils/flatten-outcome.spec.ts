@@ -42,6 +42,7 @@ describe('flatten outcome', () => {
     expect(o.message).toContain(said);
     // The same words in an incomplete answer reach the person too.
     expect(flattenOutcome('account 17', env(false, '-206', said)).message).toContain(said);
+    expect(flattenTone(flattenOutcome('x', env(true, '00', 'Done.')))).toBe('warning');
     const fine = said.replace(' Its kill switch could not be engaged, engage it by hand.', '');
     expect(flattenOutcome('account 17', env(true, '00', fine))).toMatchObject({ kind: 'queued' });
     expect(flattenOutcome('account 17', env(true, '00', fine)).message).toContain('2 position');

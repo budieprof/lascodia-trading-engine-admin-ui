@@ -81,7 +81,7 @@ describe('EAControlPanelComponent — what a flatten says', () => {
     const { notify, ops } = await flatten(queued, true);
     expect(ops.trackCommand).toHaveBeenCalledWith('ea-7', 5, 'Flatten positions');
     expect(notify.sticky).toHaveBeenCalledWith(
-      'info',
+      'warning',
       expect.stringContaining('Queued is not closed'),
     );
   });
@@ -89,7 +89,7 @@ describe('EAControlPanelComponent — what a flatten says', () => {
   it('untracked: close requests sent', async () => {
     const { notify } = await flatten(queued, false);
     expect(notify.sticky).toHaveBeenCalledWith(
-      'success',
+      'warning',
       expect.stringContaining('Flatten of EA ea-7: close requests sent'),
     );
   });

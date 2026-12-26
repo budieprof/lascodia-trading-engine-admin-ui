@@ -22,9 +22,12 @@ export const FLATTEN_CHECK =
 /** The engine queued the closes but could not halt new orders (it once answered this as a success). */
 const KILL_SWITCH_FAILED = /kill switch[^.]{0,40}\b(?:could not|not (?:be )?engaged|failed)/i;
 
-/** How each outcome is shown; all of them stay until dismissed. */
-export function flattenTone(o: FlattenOutcome): 'success' | 'error' {
-  return o.kind === 'queued' ? 'success' : 'error';
+/**
+ * How each outcome is shown; all of them stay until dismissed. Never green: the engine may answer success while an
+ * account still holds positions (hedging accounts).
+ */
+export function flattenTone(o: FlattenOutcome): 'warning' | 'error' {
+  return o.kind === 'queued' ? 'warning' : 'error';
 }
 
 export interface FlattenOutcome {

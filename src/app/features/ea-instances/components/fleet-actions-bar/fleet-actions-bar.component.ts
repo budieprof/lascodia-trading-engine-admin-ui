@@ -637,7 +637,7 @@ export class FleetActionsBarComponent {
                 `${text} The others were NOT asked to close: close their positions by hand in MT5. ${FLATTEN_CHECK}`,
               );
             } else {
-              if (closes) this.notify.sticky('success', `${text} ${FLATTEN_CHECK}`);
+              if (closes) this.notify.sticky('warning', `${text} ${FLATTEN_CHECK}`);
               else this.notify.success(text);
             }
             this.commandQueued.emit(key);

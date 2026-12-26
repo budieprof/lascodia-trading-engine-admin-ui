@@ -189,7 +189,7 @@ describe('RiskPageComponent', () => {
     expect(p.flattening()).toBeNull();
     expect(notify.success).not.toHaveBeenCalled();
     const [tone, said] = notify.sticky.mock.calls[0] as [string, string];
-    expect(tone).toBe('success');
+    expect(tone).toBe('warning');
     expect(said).toContain('Flatten of the organisation: close requests sent');
     expect(said).toContain('check in MT5 that the account is flat');
     expect(said).not.toMatch(/positions? (are |were )?closed/i);

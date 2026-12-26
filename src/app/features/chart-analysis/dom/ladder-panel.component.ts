@@ -68,6 +68,7 @@ import {
   ocoTarget,
   orderTarget,
   ordersListKey,
+  newOrderKey,
   withinAnswerTime,
   type LadderSendOutcome,
 } from './ladder-live-edit.service';
@@ -1947,7 +1948,7 @@ export class LadderPanelComponent {
     }
     if (this.safety() && !this.ocoMode()) {
       const ctx = this.context();
-      const why = this.newOrderProblem(ctx) ?? this.ocoBlock(ctx);
+      const why = this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, 'oco');
       if (why) {
         this.hint.set(why);
         return;
@@ -2073,6 +2074,11 @@ export class LadderPanelComponent {
       return;
     }
 
+    const held = this.safety() ? this.newOrderHold(ctx, intent.direction) : null;
+    if (held) {
+      this.hint.set(held);
+      return;
+    }
     await this.exclusive(async () => {
       const request = await this.requestFor(intent.direction, intent.price, ctx);
       if (!request || this.droppedSince(ctx)) return;
@@ -2130,7 +2136,9 @@ export class LadderPanelComponent {
     }
     if (!this.canPlace()) return;
     const ctx = this.context();
-    const blocked = this.safety() ? this.newOrderProblem(ctx) : null;
+    const blocked = this.safety()
+      ? (this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, direction))
+      : null;
     if (blocked) {
       this.hint.set(blocked);
       return;
@@ -2578,12 +2586,13 @@ export class LadderPanelComponent {
 
   // ── Sending a new order with the switch on ────────────────────────────────
 
-  private ocoListKey(ctx: ActionContext): string {
+  private orderListKey(ctx: ActionContext): string {
     return ordersListKey(ctx.accountId ?? 0, ctx.symbol);
   }
 
-  private ocoBlock(ctx: ActionContext): string | null {
-    return this.live.ocoCreateBlock(this.ocoListKey(ctx));
+  /** The last such order got no clear answer yet: a repeat could create it twice. */
+  private newOrderHold(ctx: ActionContext, what: 'Buy' | 'Sell' | 'oco'): string | null {
+    return this.live.newOrderBlock(newOrderKey(this.orderListKey(ctx), what));
   }
 
   /**
@@ -2594,14 +2603,13 @@ export class LadderPanelComponent {
     ctx: ActionContext,
     requests: readonly ManualTradeRequest[],
     o: {
-      block?: () => string | null;
+      what: 'Buy' | 'Sell' | 'oco';
       request: () => Promise<ResponseData<T>>;
       done: (res: ResponseData<T>) => string;
       held: string;
       refused: string;
       refusal: (e: unknown) => string | null;
       unknown: (e: unknown) => string;
-      late: (created: boolean, message: string) => void;
     },
   ): Promise<void> {
     // The dialog this order was confirmed in; another dialog (a cancel) opened meanwhile is not ours to touch.
@@ -2618,7 +2626,7 @@ export class LadderPanelComponent {
       if (from !== null && this.action() === from) this.actionError.set(message);
       else this.notify.error(message);
     };
-    const why = this.newOrderProblem(ctx, requests) ?? o.block?.() ?? null;
+    const why = this.newOrderProblem(ctx, requests) ?? this.newOrderHold(ctx, o.what);
     if (why) {
       refuse(why);
       return;
@@ -2629,11 +2637,16 @@ export class LadderPanelComponent {
       if (from !== null && this.action() === from) this.closeActionNow();
       this.refreshOrders();
     };
+    const listKey = this.orderListKey(ctx);
+    const key = newOrderKey(listKey, o.what);
+    const cid = newCorrelationId();
+    this.live.newOrderSent(key, cid, listKey);
     try {
       const answer = o.request();
       try {
         const res = await withinAnswerTime(answer);
         if (typeof res?.status !== 'boolean') throw new Error('no clear answer');
+        this.live.newOrderAnswered(key, cid, res);
         if (res.status) {
           this.notify.success(o.done(res));
           close();
@@ -2647,29 +2660,51 @@ export class LadderPanelComponent {
         if (e instanceof NoAnswer)
           void answer.then(
             (res) => {
-              if (typeof res?.status !== 'boolean') return;
+              if (typeof res?.status !== 'boolean') {
+                this.live.newOrderSettled(key, cid);
+                return;
+              }
               const message = res.status ? o.done(res) : res.message || o.refused;
-              o.late(res.status, message);
+              this.live.newOrderAnswered(key, cid, { ...res, message });
               this.notify.sticky(
                 res.status ? 'success' : 'warning',
                 `The engine answered late: ${message}`,
               );
               this.refreshOrders();
             },
-            () => undefined,
+            (late: unknown) => {
+              const why = o.refusal(late);
+              if (!why) {
+                this.live.newOrderSettled(key, cid);
+                return;
+              }
+              this.live.newOrderAnswered(key, cid, { status: false, message: why });
+              this.notify.sticky('warning', `The engine answered late: ${why}`);
+            },
           );
         throw e;
       }
     } catch (e) {
       const refused = o.refusal(e);
-      if (refused) refuse(refused);
-      else {
+      if (refused) {
+        this.live.newOrderAnswered(key, cid, { status: false, message: refused });
+        refuse(refused);
+      } else {
+        if (!(e instanceof NoAnswer)) this.live.newOrderSettled(key, cid);
         // Unknown: one-click stops, the dialog closes, and the message stays until it is read.
         this.arming.expire('the outcome of the last order is unknown');
         const said = requests
-          .map((r) => `${r.direction} ${r.symbol} at ${r.entryPrice ?? 'market'}`)
+          .map(
+            (r) => `${r.direction} ${r.symbol} at ${r.entryPrice?.toFixed(ctx.digits) ?? 'market'}`,
+          )
           .join(' / ');
-        const account = accountText(this.editAccount(ctx.accountId, null));
+        const who = this.editAccount(ctx.accountId, null);
+        const account = accountText(who);
+        this.live.newOrderUnknown(cid, {
+          text: `${o.what === 'oco' ? 'OCO pair ' : ''}${said}`,
+          account,
+          real: isRealAccount(who),
+        });
         this.notify.sticky('warning', `${said} · ${account}. ${o.unknown(e)}`);
         close();
       }
@@ -2682,6 +2717,7 @@ export class LadderPanelComponent {
   private async sendPlace(request: ManualTradeRequest, ctx: ActionContext): Promise<void> {
     if (this.safety())
       return this.sendNew(ctx, [request], {
+        what: request.direction,
         request: () => firstValueFrom(this.trading.submit(request)),
         done: (res) => res.data?.message || res.message || 'Sent.',
         held: 'Sent for approval: the order waits for a second authorised person, and the engine judges it again when it is approved.',
@@ -2690,7 +2726,6 @@ export class LadderPanelComponent {
         refusal: (e) =>
           (e as { status?: unknown } | null)?.status === 409 ? null : definiteRefusal(e),
         unknown: (e) => manualSubmissionWarning(e),
-        late: () => undefined,
       });
     this.busy.set(true);
     try {
@@ -2725,27 +2760,16 @@ export class LadderPanelComponent {
     ctx: ActionContext,
   ): Promise<void> {
     if (this.safety()) {
-      const listKey = this.ocoListKey(ctx);
-      const cid = newCorrelationId();
       return this.sendNew(ctx, legs, {
-        block: () => this.ocoBlock(ctx),
+        what: 'oco',
         request: () =>
           firstValueFrom(this.trading.createOco({ accountId: legs[0].tradingAccountId, legs })),
         done: (res) => res.data?.message || res.message || 'OCO pair sent.',
         held: 'Sent for approval: the pair waits for a second authorised person.',
         refused: 'The engine refused the pair.',
         refusal: definiteRefusal,
-        unknown: () => {
-          // The engine takes no submission id for a pair: a repeat waits until the open pairs were read again.
-          const account = this.editAccount(ctx.accountId, null);
-          this.live.ocoCreateUnknown(listKey, cid, {
-            text: `OCO pair ${legs.map((l) => `${l.direction} ${l.entryPrice?.toFixed(ctx.digits)}`).join(' / ')}`,
-            account: accountText(account),
-            real: isRealAccount(account),
-          });
-          return 'The engine did not answer: the OCO pair may or may not have been created. Check the working orders before sending it again.';
-        },
-        late: (created, message) => this.live.ocoCreateAnswered(listKey, cid, created, message),
+        unknown: () =>
+          'The engine did not answer: the OCO pair may or may not have been created. Check the working orders before sending it again.',
       });
     }
     const account = this.accountId();

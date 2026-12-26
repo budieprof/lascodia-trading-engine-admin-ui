@@ -78,7 +78,7 @@ describe('FleetActionsBarComponent — what a fleet flatten says', () => {
   it('says queued is not closed when every instance took it', async () => {
     const notify = await run('flatten', answered(3, 3));
     expect(notify.sticky).toHaveBeenCalledWith(
-      'success',
+      'warning',
       expect.stringContaining('Queued is not closed'),
     );
     expect(notify.stickyError).not.toHaveBeenCalled();

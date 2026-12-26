@@ -34,6 +34,11 @@ export function ladderSafetyOn(rule: unknown): boolean {
 
 /** A request unanswered for this long is treated as of unknown outcome (it is not aborted: it may still arrive). */
 export const ANSWER_TIMEOUT_MS = 20_000;
+/**
+ * A new order whose request is still open may yet be carried out, so re-reads of the orders prove nothing: they count
+ * only once the request has settled, or this long after it was sent.
+ */
+export const NEW_ORDER_LIMIT_MS = 120_000;
 export class NoAnswer extends Error {}
 export function withinAnswerTime<T>(answer: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +77,18 @@ export type LadderSendOutcome =
 
 export const orderTarget = (id: number) => `order:${id}`;
 export const ocoTarget = (id: number) => `oco:${id}`;
+/** One hold per side for single orders, one for pairs. */
+export const newOrderKey = (listKey: string, what: 'Buy' | 'Sell' | 'oco') => `${listKey}|${what}`;
+interface NewOrderHold {
+  cid: string;
+  listKey: string;
+  oco: boolean;
+  sentAt: number;
+  /** The request is no longer open: from now on the orders' re-reads say what became of it. */
+  settled: boolean;
+  /** Completed re-reads still needed. */
+  reads: number;
+}
 export const ordersListKey = (accountId: number, symbol: string) =>
   `${accountId}|${symbol.toUpperCase()}`;
 
@@ -90,8 +107,8 @@ const OCO_OPEN: ReadonlySet<string> = new Set(['Active', 'Triggered', 'Cancellin
  * - An unknown outcome is never reported as sent, refused or not sent. A MOVE is then blocked until the order's list
  *   has been read twice more; a CANCEL is not, because a person must always be able to cancel their own order (the
  *   engine refuses a second cancel of an order it is already cancelling).
- * - An OCO pair whose creation got no answer blocks another one until the open pairs have been read twice more (the
- *   engine takes no submission id for a pair, so a repeat could create it twice).
+ * - A new order without a clear answer blocks a repeat (another pair, or an order on the same side, of the same account
+ *   and symbol) until its request has settled, or two minutes have passed, AND the orders were read twice after that.
  */
 @Injectable({ providedIn: 'root' })
 export class LadderLiveEditService {
@@ -105,10 +122,8 @@ export class LadderLiveEditService {
   /** Counts settled changes: the panel re-reads its orders when it moves. */
   readonly settledCount = signal(0);
 
-  /** OCO creations of unknown outcome: list key → the record, and the reads of the open pairs still to complete. */
-  private readonly ocoCreates = signal<ReadonlyMap<string, { cid: string; reads: number }>>(
-    new Map(),
-  );
+  /** New orders sent and not clearly answered, by `newOrderKey`. */
+  private readonly newOrders = signal<ReadonlyMap<string, NewOrderHold>>(new Map());
 
   private readonly reads = new Map<string, number>();
   private identity: string | null = null;
@@ -138,7 +153,7 @@ export class LadderLiveEditService {
       this.pending.set([]);
       this.records.set([]);
       this.reads.clear();
-      this.ocoCreates.set(new Map());
+      this.newOrders.set(new Map());
     }
     this.identity = id;
   }
@@ -153,8 +168,8 @@ export class LadderLiveEditService {
     const list = this.pending();
     const kept = list.filter((p) => p.listKey !== listKey || !holdReleased(p, n));
     if (kept.length !== list.length) this.pending.set(kept);
+    this.countNewOrderRead(listKey, openOco !== null);
     if (!openOco) return;
-    this.countOcoCreateRead(listKey);
     for (const p of kept)
       if (
         p.listKey === listKey &&
@@ -174,62 +189,89 @@ export class LadderLiveEditService {
       }
   }
 
-  /** Why another OCO pair may not be sent for this account and symbol yet, or null. */
-  ocoCreateBlock(listKey: string): string | null {
-    return this.ocoCreates().has(listKey)
-      ? 'The outcome of the last OCO pair is unknown: wait until the working orders have been read again, then check them before sending another.'
-      : null;
+  /** Why this order or pair may not be sent yet, or null. */
+  newOrderBlock(key: string): string | null {
+    const h = this.newOrders().get(key);
+    if (!h) return null;
+    const last = h.oco ? 'OCO pair' : 'order on this side';
+    if (h.settled)
+      return `The outcome of the last ${last} is unknown: wait until the working orders have been read again, then check them before sending another.`;
+    return Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS
+      ? `The last ${last} has not been answered yet and may still go through: wait for its answer (at most two minutes) before sending another.`
+      : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read again.`;
   }
 
-  /** A pair was sent and got no answer: remembered here, so closing the panel does not forget it. */
-  ocoCreateUnknown(
-    listKey: string,
+  /** Taken BEFORE the request is made, so closing and reopening the ladder does not forget it. */
+  newOrderSent(key: string, cid: string, listKey: string): void {
+    const hold: NewOrderHold = {
+      cid,
+      listKey,
+      oco: key.endsWith('|oco'),
+      sentAt: Date.now(),
+      settled: false,
+      reads: 2,
+    };
+    this.newOrders.update((m) => new Map(m).set(key, hold));
+  }
+
+  /** A clear answer, in time or late: the hold ends, and the record of an unknown outcome is corrected. */
+  newOrderAnswered(
+    key: string,
     cid: string,
-    what: { text: string; account: string; real: boolean },
+    res: Pick<ResponseData<unknown>, 'status' | 'message'> & { responseCode?: string | null },
   ): void {
-    this.ocoCreates.update((m) => new Map(m).set(listKey, { cid, reads: 2 }));
+    if (this.newOrders().get(key)?.cid === cid) this.setHold(key, null);
+    if (res.status)
+      this.record(cid, 'confirmed', res.message, 'The engine answered late: it was created');
+    else if (res.responseCode === '-202-approval')
+      this.record(cid, 'skipped', res.message, 'Held for approval · nothing has been sent yet');
+    else this.record(cid, 'refused', res.message);
+  }
+
+  /** The request ended without a clear answer: only the orders' re-reads can tell now. */
+  newOrderSettled(key: string, cid: string): void {
+    const h = this.newOrders().get(key);
+    if (h?.cid === cid) this.setHold(key, { ...h, settled: true });
+  }
+
+  newOrderUnknown(cid: string, what: { text: string; account: string; real: boolean }): void {
     this.addRecord({
       ...what,
       correlationId: cid,
       state: 'unknown',
       detail: null,
-      note: 'Outcome unknown · the pair may or may not have been created: check the working orders before sending it again',
+      note: 'Outcome unknown · it may or may not have been created: check the working orders and positions before sending it again',
       at: Date.now(),
     });
   }
 
-  /** The late answer to an unknown creation. */
-  ocoCreateAnswered(listKey: string, cid: string, created: boolean, message: string): void {
-    if (this.ocoCreates().get(listKey)?.cid === cid)
-      this.ocoCreates.update((m) => {
-        const next = new Map(m);
-        next.delete(listKey);
-        return next;
-      });
-    this.record(
-      cid,
-      created ? 'confirmed' : 'refused',
-      message,
-      created ? 'The engine answered late: the pair was created' : undefined,
-    );
-  }
-
-  private countOcoCreateRead(listKey: string): void {
-    const hold = this.ocoCreates().get(listKey);
-    if (!hold) return;
-    this.ocoCreates.update((m) => {
+  private setHold(key: string, hold: NewOrderHold | null): void {
+    this.newOrders.update((m) => {
       const next = new Map(m);
-      if (hold.reads > 1) next.set(listKey, { ...hold, reads: hold.reads - 1 });
-      else next.delete(listKey);
+      if (hold) next.set(key, hold);
+      else next.delete(key);
       return next;
     });
-    if (hold.reads <= 1)
+  }
+
+  private countNewOrderRead(listKey: string, pairsRead: boolean): void {
+    for (const [key, h] of this.newOrders()) {
+      if (h.listKey !== listKey || (h.oco && !pairsRead)) continue;
+      if (!h.settled && Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS) continue;
+      if (h.reads > 1) {
+        this.setHold(key, { ...h, reads: h.reads - 1 });
+        continue;
+      }
+      this.setHold(key, null);
       this.record(
-        hold.cid,
+        h.cid,
         'unknown',
         null,
-        'Outcome unknown · the working orders have been read again: check that the pair is not among them before sending it again',
+        h.settled
+          ? 'Outcome unknown · the working orders have been read again: check that it is not among them, nor filled, before sending it again'
+          : 'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
       );
+    }
   }
 
   /** Why this order cannot be moved now, or null. */

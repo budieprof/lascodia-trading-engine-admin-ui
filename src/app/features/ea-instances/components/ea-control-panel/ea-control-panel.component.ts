@@ -735,10 +735,10 @@ export class EAControlPanelComponent {
             if (this.ops && res.data?.commandId != null) {
               this.ops.trackCommand(id, res.data.commandId, label);
               const sent = `${label} sent — waiting for the EA's answer.`;
-              if (closes) this.notify.sticky('info', `${sent} ${FLATTEN_CHECK}`);
+              if (closes) this.notify.sticky('warning', `${sent} ${FLATTEN_CHECK}`);
               else this.notify.info(sent);
             } else {
-              if (closes) this.notify.sticky('success', flattenQueued(`EA ${id}`).message);
+              if (closes) this.notify.sticky('warning', flattenQueued(`EA ${id}`).message);
               else this.notify.success(`${label} queued (id ${this.formatCommandId(res.data)}).`);
             }
             this.commandQueued.emit(key);
