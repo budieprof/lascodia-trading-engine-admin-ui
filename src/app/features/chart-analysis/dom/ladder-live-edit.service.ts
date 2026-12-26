@@ -20,7 +20,7 @@ import {
 } from '../trading/live-order-edit';
 import { ManualTradingService, ocoNotSettled } from '../trading/manual-trading.service';
 import type { PendingChange } from '../trading/position-lines';
-import { NewOrderHolds, type NewOrderHold, type NewOrderScope } from './new-order-holds';
+import { limitText, NewOrderHolds, type NewOrderHold, type NewOrderScope } from './new-order-holds';
 
 /** The switch: the ladder under the chart's live-edit rules (moves, cancels) and the ticket's trade guard (new orders). */
 export const LADDER_LIVE_EDIT_SAFETY_FLAG = 'ladder-live-edit-safety';
@@ -97,7 +97,7 @@ const OCO_OPEN: ReadonlySet<string> = new Set(['Active', 'Triggered', 'Cancellin
  *   has been read twice more; a CANCEL is not, because a person must always be able to cancel their own order (the
  *   engine refuses a second cancel of an order it is already cancelling).
  * - A new order without a clear answer blocks a repeat (another pair, or an order on the same side, of the same account
- *   and symbol) for two minutes, and then until the orders were read twice more. Only the engine's own answer, in time
+ *   and symbol) for two minutes (a pair: four), and then until the orders were read twice more. Only the engine's own answer, in time
  *   or late, ends it sooner. These holds, and only these, survive a reload and reach other tabs (`NewOrderHolds`).
  */
 @Injectable({ providedIn: 'root' })
@@ -194,7 +194,7 @@ export class LadderLiveEditService {
         null,
         h.pairListFailed
           ? 'No answer, and the list of pairs could not be read · check the working orders and positions in MT5 before sending it again'
-          : 'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
+          : `No clear answer within ${limitText(h.what)} · check the working orders and positions in MT5 before sending it again`,
       );
     }
     this.followHolds();
@@ -288,7 +288,7 @@ export class LadderLiveEditService {
     });
   }
 
-  /** Cleared by a person who looked in MT5, after the two-minute limit only. The record says so. */
+  /** Cleared by a person who looked in MT5, after its limit only. The record says so. */
   clearByHand(cid: string): void {
     const h = this.newOrders.clearable().find((x) => x.cid === cid);
     if (h) {

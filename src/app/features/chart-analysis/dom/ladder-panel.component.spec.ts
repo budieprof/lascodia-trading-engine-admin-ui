@@ -560,6 +560,36 @@ describe('LadderPanelComponent (price ladder + trading)', () => {
     expect(trading.submit).not.toHaveBeenCalled();
   });
 
+  it('a pair held for approval (-202-approval) is not a failure, and cannot be confirmed again', async () => {
+    setup();
+    await settle();
+    byId<HTMLInputElement>('ladder-live')!.dispatchEvent(new Event('change'));
+    await settle();
+    byId<HTMLButtonElement>('ladder-oco')!.click();
+    await settle();
+    byId('ask-110010')!.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    await settle();
+    byId('bid-109990')!.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    await settle();
+    trading.createOco.mockClear();
+    notify.error.mockClear();
+    trading.createOco.mockImplementationOnce(
+      () =>
+        of({
+          data: { approvalId: 9, expiresAtUtc: '2026-11-17T10:00:00Z' },
+          status: false,
+          message: 'Awaiting approval',
+          responseCode: '-202-approval',
+        }) as never,
+    );
+    byId<HTMLButtonElement>('ladder-confirm')!.click();
+    await settle();
+    expect(trading.createOco).toHaveBeenCalledTimes(1);
+    expect(byId('ladder-dialog')).toBeNull();
+    expect(byId('ladder-confirm')).toBeNull();
+    expect(notify.error).not.toHaveBeenCalled();
+  });
+
   it('without the trading permission the ladder is read-only', async () => {
     setup([]);
     await settle();
