@@ -35,8 +35,15 @@ import { WorkspaceResizerComponent } from '../../workspace/modes/workspace-resiz
 import { identityChips } from '../../workspace/modes/immersive-workspace';
 import { applyMode, diffMode, type ModeTarget } from '../../workspace/modes/chart-mode';
 import { LayoutConflictComponent } from '../../workspace/layout-versions/layout-conflict.component';
-import { SourceIdentityPanelComponent } from '../../scripts/diagnostics/source-identity-panel.component';
-import { errorJump, outputSources, sourceDigest, sourceIdentity } from '../../scripts/diagnostics';
+import {
+  chartScriptRevisionReader,
+  strategyRevisionReader,
+  repaintJump,
+  errorJump,
+  outputSources,
+  sourceDigest,
+  sourceIdentity,
+} from '../../scripts/diagnostics';
 import { askName, confirmDelete } from '../../dialog/chart-dialogs';
 import { entitlementRefusalMessage } from '@core/market-data/entitlement-refusal';
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
@@ -134,7 +141,7 @@ import { FxFundamentalsService } from '../../panels/fx-fundamentals.service';
 import { DailyBarsService } from '../../panels/daily-bars.service';
 import type { ChartViewState } from '../../chart/chart-host.component';
 import { ChartFundamentalsLoader } from './chart-fundamentals-loader';
-import { auditTime, filter, map, merge } from 'rxjs';
+import { auditTime, filter, map, merge, type Observable } from 'rxjs';
 import {
   ChartScriptService,
   editorRunKey,
@@ -160,7 +167,7 @@ import {
   type ChartScriptChanged,
 } from '../../scripts/script-changes';
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
-import type { ScriptSessionFrame } from '@core/api/scripting.types';
+import type { ScriptSessionFrame, StrategyScriptRevisionField } from '@core/api/scripting.types';
 import {
   ChartScriptAlertFormComponent,
   type ScriptAlertTarget,
@@ -383,6 +390,8 @@ export interface ChartScriptRun {
    * run with new values is in flight they are ahead of `result`; every later run takes them.
    */
   values: ScriptInputValues;
+  /** Inputs that produced the result, even while a settings change is pending. */
+  landedInputs?: ScriptInputValues;
   /** The series the run was computed over. */
   symbol: string;
   resolution: TvResolution;
@@ -399,6 +408,13 @@ export interface ChartScriptRun {
    * before it. Absent: run to now.
    */
   until?: number;
+}
+
+interface StoredVersion {
+  id: string | number;
+  source?: string;
+  revision?: string | null;
+  latestVersion?: number | null;
 }
 
 /** One of a multi-chart layout's other charts (CC-12, CC-I5). */
@@ -497,7 +513,6 @@ export { normaliseView };
     WorkspaceStripComponent,
     WorkspaceResizerComponent,
     LayoutConflictComponent,
-    SourceIdentityPanelComponent,
     FormsModule,
     PanelStateComponent,
     InstrumentIconComponent,
@@ -973,6 +988,9 @@ export class ChartAnalysisPageComponent {
       case 'source':
         this.openScriptSource(a.key);
         break;
+      case 'outputSource':
+        this.showOutput(a);
+        break;
       case 'logs':
         this.openLogs(a.key);
         break;
@@ -1067,7 +1085,13 @@ export class ChartAnalysisPageComponent {
           run && !failure && !unavailable && (visible || kind === 'strategy')
             ? replayLag(run, head)
             : null,
-        repaint: repaints.get(key) ?? null,
+        repaint:
+          this.readability && this.replayLimited() && this.repaintTime(key) === null
+            ? null
+            : (repaints.get(key) ?? null),
+        ...(this.readability && repaints.has(key)
+          ? { repaintJump: this.repaintTime(key) !== null }
+          : {}),
         warm: warm.has(key),
       };
     };
@@ -1196,26 +1220,113 @@ export class ChartAnalysisPageComponent {
   });
   /** P1-PINE (C25): the console's digest of the logged run's source text (undefined while it is computed). */
   private readonly logsDigest = signal<{ text: string; digest: string | null } | null>(null);
-  private readonly logsDigestEffect = effect(() => {
+  private readonly logsDigestEffect = effect((onCleanup) => {
     const text = this.readability ? (this.logsRun()?.item.pineSource ?? null) : null;
     if (text === null || untracked(this.logsDigest)?.text === text) return;
-    void sourceDigest(text).then((digest) => this.logsDigest.set({ text, digest }));
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    void sourceDigest(text).then((digest) => {
+      if (!cancelled) this.logsDigest.set({ text, digest });
+    });
+  });
+
+  // A fresh frame of the same script must not restart a version GET or lose the comparison.
+  private readonly historyKey = computed(() => {
+    const item =
+      this.readability &&
+      !this.replayLimited() &&
+      this.displayAuth.hasPermission(Permission.StrategiesRead)
+        ? this.logsRun()?.item
+        : null;
+    if (!item) return null;
+    if (item.strategyId != null) return item.strategyId;
+    return item.source === 'mine' && /^mine:[1-9]\d*$/.test(item.key) ? item.key.slice(5) : null;
+  });
+  readonly historyReader = computed(() => {
+    const id = this.historyKey();
+    if (id === null) return null;
+    this.candleScope();
+    return typeof id === 'number'
+      ? strategyRevisionReader(this.strategies, id)
+      : chartScriptRevisionReader(this.chartScripts, id);
+  });
+  private readonly logPanel = viewChild(ScriptLogsPanelComponent);
+  // The engine does not echo a run revision. Read the saved record separately,
+  // without refreshing the editor catalogue or attempting its legacy migration.
+  private readonly storedVersion = signal<StoredVersion | null>(null);
+  private readonly readStoredVersion = effect((onCleanup) => {
+    const id = this.historyKey();
+    this.storedVersion.set(null);
+    if (id === null || this.logPanel()?.tab() !== 'diagnostics') return;
+    this.candleScope();
+    const read: Observable<StoredVersion | null> =
+      typeof id === 'number'
+        ? this.strategies.getById(id).pipe(
+            map((res) => {
+              const row = res?.data as StrategyScriptRevisionField | null;
+              return res?.status && res.data?.id === id && row
+                ? { id, revision: row.scriptRevision }
+                : null;
+            }),
+          )
+        : this.scriptingApi.getChartScript(Number(id)).pipe(
+            map((row) =>
+              String(row.id) === id
+                ? {
+                    id,
+                    revision: row.revision,
+                    source: row.pineSource,
+                    latestVersion: row.latestVersion,
+                  }
+                : null,
+            ),
+          );
+    const sub = read.subscribe({
+      next: (row) => this.storedVersion.set(row),
+      error: () => this.storedVersion.set(null),
+    });
+    onCleanup(() => sub.unsubscribe());
+  });
+
+  private readonly highlightOutput = effect((onCleanup) => {
+    if (!this.readability) return;
+    const key = this.logsRun()?.item.key;
+    const series = this.logPanel()?.focusedSeries();
+    const host = this.host();
+    if (!key || !series || !host) return;
+    host.highlightScript(key, series);
+    onCleanup(() => host.highlightScript(key, null));
   });
   /** C25: what exactly the logged script is — source digest, revision, inputs, outputs and its error's bar. */
   readonly logsDiagnostics = computed(() => {
     const lr = this.readability ? this.logsRun() : null;
-    if (!lr) return null;
-    const source =
-      lr.item.strategyId != null && !lr.item.pineSource ? null : (lr.item.pineSource ?? null);
+    if (!lr || !this.canShowRun(lr)) return null;
+    const source = lr.item.strategyId != null ? null : (lr.item.pineSource ?? null);
+    const version = this.storedVersion();
+    const saved = version && version.id === this.historyKey() ? version : null;
+    const values = lr.landedInputs ?? lr.values;
     const d = this.logsDigest();
     const head = this.replayActive() ? this.replayHead() : null;
     return {
+      current: {
+        label: 'On the chart now',
+        name: lr.item.name,
+        source,
+        inputs: values,
+        revision: saved?.source === source ? (saved.revision ?? null) : null,
+        result: lr.result,
+      },
       identity: sourceIdentity(
         {
           name: lr.item.name,
-          origin: lr.item.source,
+          origin: lr.item.key.startsWith('editor:') ? 'editor' : lr.item.source,
+          revision: saved?.revision,
+          versionNumber: saved?.latestVersion,
+          matchesSaved: saved && source !== null ? saved.source === source : null,
           source,
-          values: lr.values,
+          values,
           resolution: lr.resolution,
           chartType: lr.chartType,
           until: head,
@@ -1333,12 +1444,72 @@ export class ChartAnalysisPageComponent {
     this.dock.showDock(id);
   }
 
-  /** A script's Pine Logs, trace and profiler, in the dock's front (its chip or status line). */
+  /** Recheck the run and the replay head at dispatch as well as when rendering the chip. */
+  private repaintTime(key: string): number | null {
+    const run = this.scriptRuns().find((r) => r.item.key === key);
+    const finding = this.engine.repaintFindings.get(key);
+    if (!finding || !run || !this.canShowRun(run)) return null;
+    return repaintJump(finding, this.replayHead()).timeMs;
+  }
+
+  showRepaint(key: string): void {
+    if (!this.readability) return;
+    const time = this.repaintTime(key);
+    if (time !== null) this.focusBar(time);
+  }
+
+  private canShowRun(run: ChartScriptRun): boolean {
+    return (
+      run.symbol === this.symbol() &&
+      run.resolution === this.resolution() &&
+      (run.chartType ?? 'standard') === this.chartBasis() &&
+      this.knownRun(run.result)
+    );
+  }
+
+  private outputTrigger: HTMLElement | null = null;
+  readonly selectedOutput = signal<{ key: string; seriesKey: string } | null>(null);
+  showOutput(pick: { key: string; seriesKey: string }): void {
+    if (!this.readability) return;
+    const run = this.scriptRuns().find((r) => r.item.key === pick.key);
+    if (
+      !run ||
+      !this.canShowRun(run) ||
+      !outputSources(run.result.run).some((o) => o.seriesKey === pick.seriesKey)
+    )
+      return;
+    const trigger = document.activeElement;
+    this.openLogs(pick.key);
+    if (trigger instanceof HTMLElement && trigger.matches('app-script-status-line button.val'))
+      this.outputTrigger = trigger;
+    this.selectedOutput.set(pick);
+  }
+
   openLogs(key: string): void {
+    if (this.readability) {
+      this.outputTrigger = null;
+      this.holdDisplayRanges();
+      this.selectedOutput.set(null);
+    }
     this.dock.openLogs(key);
   }
 
   closeLogs(): void {
+    if (this.readability) {
+      this.holdDisplayRanges();
+      if (this.selectedOutput()) {
+        const trigger = this.outputTrigger;
+        afterNextRender(
+          () => {
+            if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+            else this.host()?.focusChart();
+          },
+          { injector: this.pageInjector },
+        );
+      }
+      this.outputTrigger = null;
+      this.selectedOutput.set(null);
+    }
     this.dock.closeLogs();
   }
 
@@ -1367,6 +1538,14 @@ export class ChartAnalysisPageComponent {
 
   /** A bar the Pine Logs point at (UTC ms): panned into view, the zoom kept. */
   focusBar(timeMs: number): void {
+    if (this.readability) {
+      if (this.replayLimited() && timeMs > (this.replayHead() ?? -Infinity)) return;
+      if (!this.host()?.revealTime(timeMs))
+        this.notify.warning(
+          'No loaded candle covers this bar. Check the chart interval and history.',
+        );
+      return;
+    }
     const step = resolutionMs(this.resolution()) ?? 3_600_000;
     this.host()?.panToRange(timeMs - 20 * step, timeMs + 20 * step);
   }
@@ -4033,6 +4212,7 @@ export class ChartAnalysisPageComponent {
       get replayingTrade() {
         return page.replayingTrade;
       },
+      diagnostics: this.readability,
       get replayActive() {
         return page.replayActive;
       },

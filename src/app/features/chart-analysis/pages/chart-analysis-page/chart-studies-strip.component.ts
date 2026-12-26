@@ -42,6 +42,7 @@ export class ChartStudiesStripComponent {
   readonly scriptSettings = output<string>();
   readonly scriptSource = output<string>();
   readonly scriptLogs = output<string>();
+  readonly scriptRepaint = output<string>();
   readonly scriptAlert = output<string>();
   readonly scriptRemove = output<string>();
   readonly scriptOpenAt = output<{ key: string; where: { line: number; column: number } }>();

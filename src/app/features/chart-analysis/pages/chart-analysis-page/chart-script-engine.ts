@@ -25,7 +25,12 @@ import {
   sameSeries,
   type SeriesId,
 } from '../../scripts/live-bar';
-import { detectRepaint, markUnconfirmed, repaintText } from '../../scripts/realtime-truth';
+import {
+  detectRepaint,
+  markUnconfirmed,
+  repaintText,
+  type RepaintFinding,
+} from '../../scripts/realtime-truth';
 import { placeRun } from '../../scripts/run-on-host';
 import { resolveDisplay } from '../../scripts/script-display';
 import type { ScriptEditorPanelComponent } from '../../scripts/script-editor-panel.component';
@@ -87,6 +92,8 @@ export interface PendingScript {
  * page hands an object of getters over its members, and the specs that build the page from its prototype hand the page.
  */
 export interface ScriptEngineHost {
+  /** C25 captures diagnostic bar and input metadata only with chart-readability enabled. */
+  readonly diagnostics?: boolean;
   /** The Pine runs on the chart — the engine lands, folds and retires runs here. */
   readonly scriptRuns: WritableSignal<ChartScriptRun[]>;
   readonly symbol: () => string;
@@ -188,6 +195,8 @@ export class ChartScriptEngine {
   readonly warmKeys: WritableSignal<ReadonlySet<string>>;
   /** PC-I9: per script, the first repaint seen — its chip says it until the script leaves the chart. */
   readonly scriptRepaints: WritableSignal<ReadonlyMap<string, string>>;
+  /** C25 keeps the original bar alongside the PC-I9 chip text, with the same lifetime. */
+  readonly repaintFindings = new Map<string, RepaintFinding>();
   /** PC-I9: per script, the bar_index of the forming bar of the run on the chart (null: none). */
   readonly formingByKey: Map<string, number | null>;
   /** Resyncs in flight, by script. */
@@ -465,7 +474,8 @@ export class ChartScriptEngine {
       (before.chartType ?? 'standard') === basis &&
       (before.until ?? null) === until &&
       before.item.pineSource === item.pineSource &&
-      JSON.stringify(before.values) === JSON.stringify(values);
+      JSON.stringify(before.landedInputs ?? before.values) === JSON.stringify(values);
+    if (this.host.diagnostics && !comparable) this.forgetTruth(key);
     // SS-I5: the drawings as the engine sent them, before the forming bar's are marked — patch frames fold into these.
     const sent = drawingsOf(result.run?.outputs);
     result = this.truthful(
@@ -489,6 +499,7 @@ export class ChartScriptEngine {
       item,
       result,
       values: fitting,
+      ...(this.host.diagnostics ? { landedInputs: fitting } : {}),
       symbol,
       resolution,
       requestedBars,
@@ -584,7 +595,8 @@ export class ChartScriptEngine {
       const limit =
         closedBefore === null ? null : compareWith === 'run' ? closedBefore - 1 : closedBefore;
       const found = detectRepaint(previous, outputs, limit);
-      if (found)
+      if (found) {
+        if (this.host.diagnostics) this.repaintFindings.set(key, found);
         this.scriptRepaints.update((m) =>
           new Map(m).set(
             key,
@@ -594,6 +606,7 @@ export class ChartScriptEngine {
             ),
           ),
         );
+      }
     }
     this.formingByKey.set(key, forming);
     return forming === null
@@ -603,6 +616,7 @@ export class ChartScriptEngine {
 
   forgetTruth(key: string): void {
     this.formingByKey.delete(key);
+    this.repaintFindings.delete(key);
     if (!this.scriptRepaints().has(key)) return;
     this.scriptRepaints.update((m) => {
       const next = new Map(m);
@@ -837,6 +851,7 @@ export class ChartScriptEngine {
     this.runScheduler.cancelAll();
     this.replayRuns.stopAll();
     this.formingByKey.clear();
+    this.repaintFindings.clear();
     this.scriptRepaints.set(new Map());
     for (const s of this.warmSessions.all()) this.releaseWarm(s.key);
     this.runningKeys.set(new Map());

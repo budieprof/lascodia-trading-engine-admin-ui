@@ -46,7 +46,19 @@ import type { ScriptAction, ScriptStatusRow } from './script-status';
         <span class="note">{{ r.note }}</span>
       } @else if (r.visible) {
         @for (v of shownValues(); track v.key) {
-          <span class="val" [style.color]="v.color" [attr.title]="v.title">{{ v.text }}</span>
+          @if (expandable()) {
+            <button
+              type="button"
+              class="val"
+              [style.color]="v.color"
+              [title]="v.title + ' · Show series and source'"
+              [attr.aria-label]="v.title + ' ' + v.text + ' · Show series and source'"
+              (click)="act({ key: r.key, kind: 'outputSource', seriesKey: v.key })"
+              >{{ v.text }}</button
+            >
+          } @else {
+            <span class="val" [style.color]="v.color" [attr.title]="v.title">{{ v.text }}</span>
+          }
         }
         @if (extra() > 0) {
           <button
@@ -159,6 +171,20 @@ import type { ScriptAction, ScriptStatusRow } from './script-status';
       font-weight: 600;
       text-decoration: underline;
       cursor: pointer;
+    }
+    button.val {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.val:hover {
+      text-decoration: underline;
+    }
+    button.val:focus-visible {
+      outline: 2px solid var(--rk-focus);
     }
     .more {
       background: var(--tv-bg);

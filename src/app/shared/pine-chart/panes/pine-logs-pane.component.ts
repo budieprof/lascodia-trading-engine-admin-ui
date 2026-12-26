@@ -122,7 +122,7 @@ const OVERSCAN = 12;
       (scroll)="onScroll()"
       tabindex="0"
       aria-label="Pine logs"
-      role="list"
+      [attr.role]="emptyRegion() && !window().rows.length ? 'region' : 'list'"
     >
       <div class="spacer" [style.height.px]="window().total">
         <div class="rows" [style.transform]="'translateY(' + window().offset + 'px)'">
@@ -387,6 +387,8 @@ const OVERSCAN = 12;
 export class PineLogsPaneComponent implements OnDestroy {
   readonly logs = input<readonly PineLogOutput[]>([]);
   readonly droppedLogs = input(0);
+  /** Chart diagnostics: a filtered or empty viewport has no list items. */
+  readonly emptyRegion = input(false);
   readonly runtimeError = input<PineRuntimeError | null>(null);
   readonly timezone = input('UTC');
 

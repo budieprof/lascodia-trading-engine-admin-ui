@@ -42,7 +42,15 @@ const KIND_LABEL: Record<OutputSource['kind'], string> = {
             <span class="muted note">{{ id.digestNote }}</span>
           </dd>
           <dt>Revision</dt>
-          <dd>{{ id.revisionText }}</dd>
+          <dd>
+            {{ id.revisionText }}
+            @if (id.revision) {
+              <span class="muted note"
+                >Saved revision at lookup. The engine does not identify the revision used for this
+                run.</span
+              >
+            }
+          </dd>
           <dt>Calculated on</dt>
           <dd>
             {{ id.timeframe }} · {{ id.basis }}
@@ -118,7 +126,13 @@ const KIND_LABEL: Record<OutputSource['kind'], string> = {
                     {{ kind(o) }} · {{ o.pane === 'main' ? 'price pane' : 'own pane' }}
                   </td>
                   <td>
-                    <button type="button" (click)="seriesFocus.emit(o.seriesKey)">
+                    <button
+                      type="button"
+                      [attr.data-selected]="selected() === o.seriesKey ? '' : null"
+                      [attr.aria-pressed]="selected() === o.seriesKey"
+                      [attr.aria-label]="'Show series ' + o.title + ' · ' + o.seriesKey"
+                      (click)="seriesFocus.emit(o.seriesKey)"
+                    >
                       Show series
                     </button>
                   </td>
@@ -226,6 +240,9 @@ const KIND_LABEL: Record<OutputSource['kind'], string> = {
       gap: 8px;
       align-items: center;
     }
+    button[data-selected] {
+      outline: 2px solid var(--rk-focus);
+    }
     button {
       background: none;
       border: 1px solid var(--border);
@@ -267,6 +284,7 @@ export class SourceIdentityPanelComponent {
   readonly barJump = output<number>();
   /** Show this output's series (its render-model key) on the chart. */
   readonly seriesFocus = output<string>();
+  readonly selected = input<string | null>(null);
 
   protected time(ms: number): string {
     return formatBarTime(ms, this.timezone());

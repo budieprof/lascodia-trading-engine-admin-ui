@@ -13,7 +13,17 @@ import { ChartStudiesStripComponent } from './chart-studies-strip.component';
 declareSignalIo(ChartIconComponent, { inputs: ['name', 'size'] });
 declareSignalIo(ScriptChipComponent, {
   inputs: ['chip'],
-  outputs: ['visibility', 'settings', 'source', 'tester', 'logs', 'alert', 'removed', 'openAt'],
+  outputs: [
+    'visibility',
+    'settings',
+    'source',
+    'tester',
+    'logs',
+    'showRepaint',
+    'alert',
+    'removed',
+    'openAt',
+  ],
 });
 declareSignalIo(ChartStudiesStripComponent, {
   inputs: ['active', 'scriptChips', 'scriptError', 'testerOpen', 'canPickOnChart', 'studyNote'],
@@ -24,6 +34,7 @@ declareSignalIo(ChartStudiesStripComponent, {
     'scriptSettings',
     'scriptSource',
     'scriptLogs',
+    'scriptRepaint',
     'scriptAlert',
     'scriptRemove',
     'scriptOpenAt',

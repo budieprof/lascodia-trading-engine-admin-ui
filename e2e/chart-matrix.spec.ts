@@ -1769,3 +1769,186 @@ test('readability MODES immersive drawer, keyboard rails, dock and fullscreen pr
   await probe.dispose();
   expect(mock.errors).toEqual([]);
 });
+
+for (const enabled of [true, false]) {
+  test(`readability PINE plot, source, history and repaint, flag ${enabled ? 'on' : 'off'}`, async ({
+    page, baseURL,
+  }, info) => {
+    test.setTimeout(90000);
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled, syntheticFeed: true, acknowledgeLayout: true,
+      state: { ...DENSE_LAYOUT, scripts: DENSE_LAYOUT.scripts!.slice(0, 1) },
+    });
+    const run = denseRun(false);
+    const source = DENSE_LAYOUT.scripts![0].pineSource!;
+    const history: string[] = [];
+    const version = {
+      id: 73, versionNumber: 1, revision: 'old-revision', name: 'H1 levels',
+      action: 'Created', createdAt: '2026-11-02T08:00:00Z', isCurrent: false,
+    };
+    await page.route('**/scripting/run', route => route.fulfill({ json: {
+      status: true, responseCode: '00', data: {
+        ...run, compile: { ...run.compile, plots: [{ function: 'plot', title: 'High', line: 3, column: 1 }] },
+      },
+    } }));
+    await page.route('**/scripting/indicators/101', route => route.fulfill({ json: {
+      status: true, responseCode: '00', data: {
+        id: 101, latestVersion: 2, revision: 'revision-2', pineSource: source,
+      },
+    } }));
+    await page.route('**/scripting/indicators/101/versions**', route => {
+      const url = new URL(route.request().url());
+      history.push(route.request().method() + ' ' + url.pathname.split('/101/')[1]);
+      return route.fulfill({ json: {status:true, responseCode:'00', data: url.pathname.endsWith('/73')
+        ? {...version, pineSource: source.replace('plot(high)', 'plot(low)')} : [version]} });
+    });
+    await page.goto('/chart-analysis');
+    const row = page.getByTestId('script-status-line').filter({hasText: 'H1 levels'});
+    await expect(row.locator('.val')).toHaveCount(1, {timeout: 20000});
+    await expect(row.locator('button.val')).toHaveCount(enabled ? 1 : 0);
+    const probe = await instrumentChart(page);
+    const verify = await watchDisplayRequests(page);
+    const snapshot = () => probe.evaluate(({host}) =>
+      JSON.stringify([host.price.data(), host.scriptResults().map(s => s.result)]));
+    const before = await snapshot();
+    const diag = page.getByTestId('pine-diagnostics');
+    const scan = async (label: string) => {
+      const report = await new AxeBuilder({ page }).analyze();
+      expect.soft(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+        .map(v => ({ id: v.id, nodes: v.nodes.map(n => [n.target, n.failureSummary]) })), label).toEqual([]);
+    };
+    const at = await probe.evaluate(async ({host, settle}) => {
+      await settle();
+      const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
+      const scale = host.chart.timeScale();
+      const bars = host.scriptResults()[0].result.run!.bars;
+      for (const b of bars) {
+        const x = scale.timeToCoordinate(b.t / 1000 as UTCTimestamp);
+        const y = host.price.priceToCoordinate(b.h);
+        if (x != null && y != null && x > scale.width() * 0.45 && x < scale.width() * 0.65 && y > 125 && y < bounds.height - 80)
+          return {x: bounds.x + host.chart.priceScale('left').width() + x, y: bounds.y + y};
+      }
+      return null;
+    });
+    expect(at).toBeTruthy();
+    await page.mouse.click(at!.x, at!.y);
+    const logs = page.getByRole('button', {name: 'Close Pine Logs'});
+    if (enabled) {
+      await expect(diag.locator('mark')).toHaveText('plot(high)');
+      await expect(diag.getByLabel('Output series')).toHaveValue('plot:0');
+      await expect(diag.locator('pre')).toBeFocused();
+      await expect(diag.locator('pre')).toHaveText(source);
+      await scan('run source');
+      await diag.getByRole('button', {name: 'Show series'}).click();
+      await expect(diag.getByRole('button', {name:/Show series High/})).toBeFocused();
+      await expect(diag.locator('app-pine-source-identity')).toContainText('sha256:' + createHash('sha256').update(source).digest('hex').slice(0,12));
+      await expect(diag.locator('app-pine-source-identity')).toContainText('v2 · rev revision-2');
+      await scan('series');
+      await diag.getByRole('button', {name:'Line 3'}).click();
+      await expect(diag.locator('mark')).toHaveText('plot(high)');
+      await logs.click();
+      await expect(diag).toHaveCount(0);
+      await row.locator('button.val').focus();
+      await page.keyboard.press('Enter');
+      await expect(diag.locator('mark')).toHaveText('plot(high)');
+      expect(history).toEqual([]);
+      await diag.getByRole('button', {name:'Compare revisions'}).click();
+      const compare = diag.getByRole('region', {name:'Compare revisions'});
+      await expect(compare).toContainText('plot(low)');
+      await expect(compare).toContainText('plot(high)');
+      await expect(compare.getByLabel('Before')).toHaveValue('73');
+      await scan('comparison');
+      await page.screenshot({path: info.outputPath('compare.png'), scale:'css'});
+      await compare.getByLabel('After').selectOption('73');
+      await expect(compare).toContainText('Same source');
+      expect(history).toEqual(['GET versions', 'GET versions/73']);
+      await page.getByRole('tab', {name:'Pine Logs',exact:true}).last().click();
+      await expect(page.getByRole('region', {name:'Pine logs', exact:true})).toBeVisible();
+      await scan('empty logs');
+    } else {
+      await expect(logs).toHaveCount(0);
+      await page.getByTestId('script-logs').click();
+      await expect(logs).toBeVisible();
+      await expect(diag).toHaveCount(0);
+      expect(history).toEqual([]);
+    }
+    await logs.click();
+    // Feed the existing detector a closed-bar revision; keep the landed result intact.
+    const ms = await probe.evaluate(({chartPage}) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      const r = chart.scriptRuns()[0];
+      const result = structuredClone(r.result);
+      const o = result.run!.outputs!;
+      const i = o.bars.times.length - 25;
+      o.plots[0].values[i] = 1.23456;
+      chart.engine.truthful(r.item.key, result, false, 'frame');
+      return o.bars.times[i];
+    });
+    const chip = page.getByTestId('script-repaint');
+    await expect(chip).toContainText('Repaints');
+    expect(await chip.evaluate(el => el.tagName)).toBe(enabled ? 'BUTTON' : 'SPAN');
+    if (enabled) {
+      await chip.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('mark-announcement')).toContainText('Highlighted candle · ' + new Date(ms).toISOString());
+      await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+      await expect(page.getByTestId('exposure-strip')).toContainText('ACCT 1 position');
+    }
+    await verify();
+    expect(await snapshot()).toBe(before);
+    expect(mock.errors).toEqual([]);
+    await probe.dispose();
+  });
+}
+
+test('readability PINE own pane inspection keeps a draft, marks the series and reports missing locations', async ({
+  page, baseURL,
+}) => {
+  await page.setViewportSize({width: 1600, height: 1150});
+  const draft = '//@version=6\nindicator("Keep draft")\nplot(low)';
+  const source = '//@version=6\nindicator("H1 levels")\nplot(high)';
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: { ...DENSE_LAYOUT, scripts: [{...DENSE_LAYOUT.scripts![0], pineSource:source, key:'editor:local'}],
+      dock: { editorOpen: true, editorText: draft, preference: 'editor' } },
+  });
+  const run = denseRun(false);
+  run.compile.declaration.overlay = false;
+  await page.route('**/scripting/run', route =>
+    route.fulfill({ json: { status: true, responseCode: '00', data: run } }));
+  await page.goto('/chart-analysis');
+  const row = page.locator('app-chart-host .script-status button.val');
+  await expect(row).toBeVisible({timeout: 20000});
+  const probe = await instrumentChart(page);
+  const editor = () => probe.evaluate(({chartPage}) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).captureState().dock?.editorText);
+  await expect.poll(editor).toBe(draft);
+  const verify = await watchDisplayRequests(page);
+  const paint = await page.evaluateHandle(() => {
+    let count = 0;
+    const ctx = CanvasRenderingContext2D.prototype;
+    const original = ctx.arc;
+    ctx.arc = function (x, y, radius, start, end, reverse) {
+      if (radius === 6 && start === 0 && end === 2 * Math.PI) count++;
+      original.call(this, x, y, radius, start, end, reverse);
+    };
+    return { count: () => count, restore: () => { ctx.arc = original; } };
+  });
+  await row.focus();
+  await page.keyboard.press('Space');
+  const diag = page.getByTestId('pine-diagnostics');
+  await expect(diag).toContainText('compile call sites');
+  await expect(diag.locator('pre')).toHaveText(source);
+  await expect(diag.getByRole('button', {name:'Compare revisions'})).toHaveCount(0);
+  await expect.poll(() => paint.evaluate(r => r.count())).toBeGreaterThan(0);
+  await paint.evaluate(r => r.restore());
+  await paint.dispose();
+  expect(await editor()).toBe(draft);
+  await page.getByRole('button', {name:'Close Pine Logs'}).click();
+  await expect(page.locator('app-script-editor-panel')).toBeVisible();
+  await expect(row).toBeFocused();
+  await expect.poll(editor).toBe(draft);
+  await verify();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});

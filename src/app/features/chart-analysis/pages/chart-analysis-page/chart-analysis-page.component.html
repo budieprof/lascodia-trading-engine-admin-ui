@@ -1265,6 +1265,7 @@
           [replayTrades]="canReplayTrade()"
           (replayTrade)="replayTrade($event)"
           [tradeInspector]="readability"
+          (scriptSeriesPick)="showOutput($event)"
           (inspectRecord)="openTradeInspector($event)"
           [externalPanes]="chartExternalPanes()"
           [orderFlow]="orderFlowFeed.model()"
@@ -1866,6 +1867,7 @@
     (scriptSettings)="settings.open($event)"
     (scriptSource)="openScriptSource($event)"
     (scriptLogs)="openLogs($event)"
+    (scriptRepaint)="showRepaint($event)"
     (scriptAlert)="openScriptAlert($event)"
     (scriptRemove)="removeScriptFromChart($event)"
     (scriptOpenAt)="openScriptAt($event.key, $event.where)"
@@ -2059,24 +2061,15 @@
           [title]="lr.result.title || lr.item.name"
           [result]="lr.result"
           [request]="logsRequest()"
+          [diagnostics]="logsDiagnostics()"
+          [reader]="historyReader()"
+          [pick]="selectedOutput()"
           [source]="lr.item.pineSource ?? null"
           [timezone]="timezone()"
           (barJump)="focusBar($event)"
           (lineJump)="openScriptAt(lr.item.key, { line: $event.line, column: $event.column ?? 1 })"
           (closed)="closeLogs()"
         />
-        @if (logsDiagnostics(); as diag) {
-          <!-- P1-PINE (C25): the logged script's identity and jumps (chart-readability only). -->
-          <app-pine-source-identity
-            data-testid="pine-diagnostics"
-            [identity]="diag.identity"
-            [outputs]="diag.outputs"
-            [error]="diag.error"
-            [timezone]="timezone()"
-            (barJump)="focusBar($event)"
-            (lineJump)="openScriptAt(lr.item.key, { line: $event.line, column: $event.column })"
-          />
-        }
       } @else if (tab === 'editor') {
         <app-script-editor-panel
           [symbol]="symbol()"

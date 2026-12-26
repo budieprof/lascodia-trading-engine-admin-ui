@@ -1049,6 +1049,12 @@ export class ChartHostComponent implements OnDestroy {
   readonly scriptTradeClick = output<{ key: string; trades: readonly number[] }>();
   /** A script's status line asked for something: hide/show, Settings, source, remove, a line. */
   readonly scriptAction = output<ScriptAction>();
+  readonly scriptSeriesPick = output<{ key: string; seriesKey: string }>();
+
+  highlightScript(key: string, seriesKey: string | null): void {
+    if (seriesKey && !this.readable()) return;
+    this.scriptLayers.get(key)?.highlight(seriesKey);
+  }
 
   private chart: IChartApi | null = null;
   private price: PriceSeries | null = null;
@@ -4687,7 +4693,30 @@ export class ChartHostComponent implements OnDestroy {
     // An armed drawing tool owns clicks.
     if (this.tool() !== null) return;
     const found = this.scriptHitAt(param);
-    if (!found?.hit.trades?.length) return;
+    if (!found?.hit.trades?.length) {
+      const { point, paneIndex, logical } = param;
+      if (
+        found ||
+        !this.readable() ||
+        !point ||
+        paneIndex == null ||
+        this.picking() ||
+        this.eventGroupAt(point, paneIndex)?.length ||
+        this.readable()?.inspection()
+      )
+        return;
+      const time = logical == null ? undefined : this.plottedUtc[Math.round(logical)]?.time;
+      if (!isLive(this.informationCut()) && !cutValue(this.informationCut(), time, point).shown)
+        return;
+      for (const script of [...this.scriptLayers.list()].reverse()) {
+        const seriesKey = script.seriesAt(paneIndex, point.x, point.y);
+        if (seriesKey) {
+          this.scriptSeriesPick.emit({ key: script.key, seriesKey });
+          return;
+        }
+      }
+      return;
+    }
     const layer = this.readable();
     if (layer) {
       const time =
