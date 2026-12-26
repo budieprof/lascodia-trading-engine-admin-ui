@@ -848,8 +848,8 @@ export class SdStartPageComponent implements OnInit {
   readonly sendError = signal<string | null>(null);
 
   private readonly labelsLive = inject(FeatureFlagsService).watch(REGIME_LABELS_LIVE_FLAG);
-  /** The warning before a campaign starts; null once the labels are live. */
   readonly exploratory = EXPLORATORY_NOTICE;
+  /** The warning before a campaign starts; null once the labels are live. */
   readonly labelsWarning = computed(() => (this.labelsLive() ? null : CAMPAIGN_LABEL_WARNING));
   /** The tick in the dialog; asked again for every campaign. */
   readonly labelsAccepted = signal(false);
