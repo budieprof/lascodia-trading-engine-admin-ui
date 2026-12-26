@@ -1,6 +1,23 @@
 # Chart integration handoff · 27 December 2026
 
-## Saved layout safety · current candidate `801a9978`
+## Layout saves across navigation · current candidate `787a7bbd`
+
+Pushed code `787a7bbd0d318a385238dd034068b5229ea608e9` to `origin/wip/feat/chart-readability`. This includes the nine fixes at `801a9978` and console-3 at `1d8d1d1a`. The only new source changes are in the workspace sync service and its spec, behind `chart-readability`.
+
+**Reverse proof** · I ran the final workspace spec against a temporary copy of the service from `801a9978`, changing only the service import. Five cases failed and 87 passed. All 92 passed with the fixes. The sixth new case checks that a competing save still requires review and that taking the other change retains the local draft.
+
+| Finding | Commit | Regression test in `workspace-sync.service.spec.ts` | Observed on `801a9978` |
+| --- | --- | --- | --- |
+| A pending save on A blocks B | `4f4c7771` | `saves B’s %s while A is still waiting for a save reply` | Only A issued a write. B missed both its ordinary editor autosave and, in a separate case, its explicit link save. Finishing A cannot release B’s pending request. |
+| Returning to the chart during a save | `787a7bbd` | `resumes the route-leave save on returning to the same layout, %s` and `saves the next edit when the reload sees confirmation before the original save replies` | Read first left revision 3 after confirmation of 4. Save first repeated the same write. When the read already included the save, a subsequent edit never reached the engine double. |
+
+### Filters for this revision
+
+Default Vitest paths are relative to `src/app/features/chart-analysis/`. Local checks ran one file at a time with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 operator note. **150/150 passed** across `workspace/workspace-sync.service.spec.ts` (92), `pages/chart-analysis-page/chart-keyboard.spec.ts` (35) and `pages/chart-analysis-page/chart-linked-charts.spec.ts` (23). The keyboard and linked chart files are unchanged since these checks. This total overlaps the earlier run.
+
+Include the [layout safety filters](#layout-safety-filters) and [LINK and MODES filters](#earlier-combined-filters) in the integrator’s single console-3 run. No local build or browser checks. [READY-layout-navigation.md](READY-layout-navigation.md) covers risks and review.
+
+## Saved layout safety · included candidate `801a9978`
 
 Pushed `801a9978140753133c8215003abc80ade9db3780` to `origin/wip/feat/chart-readability`. Merge `37328f91` includes console-3 at `1d8d1d1a` and the resize test cast from `ab94218d`. The visual config, unmasked dense visual spec and all five PNGs match console-3 byte for byte. Both relevant matrix assertions say “loaded history starts”. The earlier LINK follow-ups are included.
 
@@ -20,7 +37,7 @@ Pushed `801a9978140753133c8215003abc80ade9db3780` to `origin/wip/feat/chart-read
 | 8 | `a5f03579` | W · `reconciles the %s leave-tab save before retrying` and `recognises its own leave-tab content on a late conflict reply` | Duplicate leave events sent twice and the tab reported its own save as a conflict. Coverage includes accepted, lost and competing saves. |
 | 9 | `801a9978` | W · `retains display and links through activation revisions and saves against the current version` and `rebases staged links on the confirmed display without reviving a stale editor` | Activation raised a false conflict. Three existing copy, link and mode tests also failed with realistic revisions. A real competing group still requires a choice after reload. |
 
-### Filters for this revision
+### Layout safety filters
 
 Use the paths below relative to `src/app/features/chart-analysis/`. The first six are the local unit results. The remaining checks belong to the integrator.
 

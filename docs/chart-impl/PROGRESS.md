@@ -1,6 +1,6 @@
 # Chart implementation progress
 
-26 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
+27 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
 
 ## Done
 
@@ -464,9 +464,15 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **Measurements** · 150/150 targeted default Vitest cases passed. `workspace-sync.service.spec.ts` 86, `chart-layout-actions.spec.ts` 20, `previous-versions.spec.ts` 11, `layout-conflict.spec.ts` 6, `layout-reset.spec.ts` 3 and `workspace-state.spec.ts` 24. Final regression specs against pre-fix modules at `4c563b04` failed 20/86 and 6/20 respectively. The 23:58 operator note superseded the cancelled queue attempt. All actual runs used `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Scoped two-pass formatting and `git diff --check` passed.
 - **In progress and blocked** · The operator confirmed `c49afe11` is live. The console-3 combined gate for this WIP is pending. No independent builds, component or browser runs. No changes to flags, order paths or styles. The last local page style result remains 21,492 bytes against 28 kB on an earlier revision. CH-0.sustained was +617,716 bytes over 20 minutes locally against no monotonic growth. HEAP owns the current verdict. P0 and P1 completion evidence is incomplete.
 
+## Turn 31 · Layout saves across navigation · 27 December 2026
+
+- **Done** · Pushed `787a7bbd0d318a385238dd034068b5229ea608e9` to `origin/wip/feat/chart-readability` including the nine fixes at `801a9978`. With `chart-readability` enabled, an old layout’s outstanding request no longer blocks the new layout’s autosave or explicit link save. A quick route return keeps the pending save or its confirmation. A newer competing draft still goes to review. See [READY-layout-navigation.md](READY-layout-navigation.md).
+- **Measurements** · 150/150 targeted unit cases passed in separate runs under the 23:58 operator note. `workspace-sync.service.spec.ts` 92/92, `chart-keyboard.spec.ts` 35/35 and `chart-linked-charts.spec.ts` 23/23. Running the final workspace spec against the service at `801a9978` reproduced five failures with 87 passes. [REPORT.md](REPORT.md) records both reply orders and the missing writes. Scoped two-pass formatting and `git diff --check` passed.
+- **In progress and blocked** · No combined results or newer assignments in the operator notes. No changes to configuration, styles, order paths or visual baselines. Production compilation, mocked browser safety, accessibility and Linux comparisons remain with the integrator. The earlier page style measurement was 21,492 bytes against 28 kB. The last local CH-0.sustained result was +617,716 bytes over 20 minutes against no monotonic growth. HEAP owns the current verdict.
+
 ## Next
 
-1. The integrator reviews `801a9978` and runs the [combined filters](REPORT.md#filters-for-this-revision) with console-3. Include the older-copy menu, delayed script list, display request guard, exposure, accessibility, visual and build checks.
+1. The integrator reviews `787a7bbd` and runs the [combined filters](REPORT.md#filters-for-this-revision) with console-3. Include rapid chart navigation, the older-copy menu, delayed script list, display request guard, exposure, accessibility, visual and build checks.
 2. Check [OPERATOR.md](OPERATOR.md) for results or new assignments. Fix any routed failures and update the handoff. Run only one authorised unit file at a time with the 23:58 command. Leave builds, browser tests and visual runs to the integrator.
 3. Keep DONE.md absent pending evidence for all P0 and P1 exits and operator authorisation. The operator reviews and ships.
 
