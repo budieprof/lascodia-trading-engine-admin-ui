@@ -1238,6 +1238,10 @@ export class ChartHostComponent implements OnDestroy {
   private plotted: Bar[] = [];
   /** {@link plotted} before the display zone's shift: the same bars, one for one, at their UTC times. */
   private plottedUtc: Bar[] = [];
+  // Link captions follow the exact unshifted series, including synthetic bricks.
+  // Publish the plotter's array by reference. A tick never copies history.
+  private readonly linkSeries = signal<readonly Bar[]>([]);
+  readonly linkedBars = this.linkSeries.asReadonly();
 
   /** The session's identity, so an equal spec from a later answer changes nothing downstream. */
   private readonly sessionKey = computed(() => {
@@ -3297,6 +3301,7 @@ export class ChartHostComponent implements OnDestroy {
     this.plotKey = key;
     this.plotted = this.plotter.plotted;
     this.plottedUtc = this.plotter.utc;
+    this.linkSeries.set(this.plottedUtc);
     this.dataVersion++;
     // US01: the studies' bars follow from the first changed bar; their states resume from there.
     this.studyMirror.update(this.plotted, this.plottedUtc, update.rebuild ? 0 : update.from);

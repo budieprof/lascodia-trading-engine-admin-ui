@@ -8,6 +8,7 @@ import { noDataMessage } from '../../datafeed/data-availability';
 import type { ChartSync, ResolvedChartSync } from '../../workspace/workspace-state';
 import { ChartLinkedCharts, type ChartLinkedChartsDeps } from './chart-linked-charts';
 import { DEFAULT_STYLE, type Drawing } from '../../drawings/model';
+import { toRenko } from '../../chart/price-transforms';
 
 // b10-ui: the split view's linked charts and the other charts' studies / scripts (CC-I5), moved out of the page into
 // ChartLinkedCharts with these cases (they were in chart-analysis-page.split.spec, driving page privates). Built as the
@@ -339,6 +340,39 @@ describe('chart page — C14 linked-chart refinements', () => {
     linked.onChartCrosshair('a', null);
     mainBars.set([]);
     expect(linked.crosshairGaps().size).toBe(0);
+  });
+
+  it('matches the plotted Renko bricks, including an empty plot, in both directions', () => {
+    const raw = [bar(at('11:00'), 100), bar(at('12:00'), 100), bar(at('13:00'), 102)];
+    const bricks = toRenko(raw, 1);
+    expect(bricks.map((b) => b.time)).toEqual([at('13:00'), at('13:00') + 1000]);
+    const linkedBars = signal(bricks);
+    const host = { ...fakeHost(), linkedBars };
+    const { linked } = c14({
+      mainBars: () => raw,
+      host: () => host,
+      panelHosts: () => [host],
+    });
+    for (const [source, target] of [
+      ['main', 'a'],
+      ['a', 'main'],
+    ]) {
+      linkedBars.set(bricks);
+      linked.onChartCrosshair(source, at('12:00'));
+      expect(linked.crosshairGaps().get(target)).toContain(
+        'loaded history starts at 2026-10-07 13:00',
+      );
+      linked.onChartRange(source, { fromMs: at('11:00'), toMs: at('12:00') });
+      expect(linked.rangeGaps().get(target)).toContain('has no bars');
+      linked.onChartCrosshair(source, at('13:00') + 1000);
+      expect(linked.crosshairGaps().size).toBe(0);
+      linkedBars.set([]);
+      expect(linked.crosshairGaps().get(target)).toContain('No bars plotted');
+      expect(linked.rangeGaps().get(target)).toContain('No bars plotted');
+      linkedBars.set(raw);
+      expect(linked.crosshairGaps().size + linked.rangeGaps().size).toBe(0);
+      linked.resetFeedback();
+    }
   });
 
   it('with crosshair sync off there are no gaps', () => {

@@ -39,6 +39,10 @@ import {
 } from '../../workspace/workspace-state';
 import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 
+type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> & {
+  linkedBars?: () => ReadonlyArray<{ time: number }>;
+};
+
 /** What the linked charts and the other charts' studies / scripts read and drive on the chart page. */
 export interface ChartLinkedChartsDeps {
   /** The split view's other charts (the split controller's `panels`). */
@@ -51,11 +55,9 @@ export interface ChartLinkedChartsDeps {
   symbol: () => string;
   resolution: () => string;
   /** The main chart's host. */
-  host: () => Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> | undefined;
+  host: () => LinkedHost | undefined;
   /** The split panels' chart hosts, in panel order. */
-  panelHosts: () => ReadonlyArray<
-    Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange'> | undefined
-  >;
+  panelHosts: () => ReadonlyArray<LinkedHost | undefined>;
   /** The main chart's symbol / interval switches; `propagate` false — a linked switch is not passed on again. */
   selectSymbol: (symbol: string, propagate: boolean) => void;
   selectResolution: (r: TvResolution, propagate: boolean) => void;
@@ -152,6 +154,10 @@ export class ChartLinkedCharts {
         for (const [id, range] of this.ranges()) {
           const series = this.seriesOf(id);
           if (!series) continue;
+          if (series.emptyPlot) {
+            gaps.set(id, series.emptyPlot);
+            continue;
+          }
           const coverage = rangeCoverage(
             series.bars,
             range.fromMs,
@@ -197,12 +203,17 @@ export class ChartLinkedCharts {
       symbol = p.symbol;
       resolution = p.resolution;
     }
-    return { bars, symbol, resolution };
+    // A quiet candle need not produce a Renko brick. An empty plot is meaningful.
+    const plotted = this.hostOf(id)?.linkedBars?.() ?? bars;
+    const emptyPlot =
+      !plotted.length && bars.length ? `No bars plotted for ${symbol} in this chart style.` : null;
+    return { bars: plotted, symbol, resolution, emptyPlot };
   }
 
   private gapAt(id: string, utcMs: number): string | null {
     const series = this.seriesOf(id);
     if (!series) return null;
+    if (series.emptyPlot) return series.emptyPlot;
     const { bars, resolution, symbol } = series;
     const d = this.deps;
     const match = matchBarOf(bars, utcMs, resolutionMs(resolution));
