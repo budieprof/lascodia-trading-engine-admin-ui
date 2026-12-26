@@ -5088,9 +5088,9 @@ export class ChartAnalysisPageComponent {
     return projections;
   });
 
-  protected linkedCopies(id: string, symbol: string): readonly Drawing[] | null {
-    if (!this.readability || this.drawings.keyOf(symbol) !== this.drawings.keyOf(this.symbol()))
-      return null;
+  /** Null: the pane shows its symbol's own drawings, editable. */
+  protected linkedCopies(id: string): readonly Drawing[] | null {
+    if (!this.linked.showsCopies(id)) return null;
     return this.panelDrawings().get(id)?.shown ?? [];
   }
 

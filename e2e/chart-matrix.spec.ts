@@ -2025,7 +2025,7 @@ for (const enabled of [false, true]) {
     const panel = page.locator('.compare .chart-host');
     const menu = page.getByRole('button', { name: 'Select layout', exact: true });
     const toggle = page.getByRole('checkbox', { name: 'Sync drawings' });
-    const guard = await watchDisplayRequests(page);
+    const guard = await watchDisplayRequests(page, { history: enabled });
     const before = await snapshot();
     const movement = await probe.evaluate(({ chartPage }) => {
       const chart = chartPage as unknown as ChartAnalysisPageComponent;
@@ -2083,7 +2083,7 @@ for (const enabled of [false, true]) {
       await page.keyboard.press('Shift+F6');
       await expect(main).toBeFocused();
       await expect(page.getByTestId('main-link-chip')).toContainText('active');
-      expect(await rendered()).toEqual({ painted: [], editable: [], selected: null });
+      expect(await rendered()).toEqual({ painted: ['link-line'], editable: ['link-line'], selected: null });
       await menu.click();
       await expect(toggle).not.toBeChecked();
       await toggle.check();
@@ -2099,17 +2099,19 @@ for (const enabled of [false, true]) {
       await page.keyboard.press('Delete');
       await page.keyboard.press('ArrowRight');
       const copies = { painted: ['link-line'], editable: [], selected: null };
+      // Not shared, or not linked: the pane's own drawings, editable, as without the flag.
+      const own = { painted: ['link-line'], editable: ['link-line'], selected: 'link-line' };
       expect(await rendered()).toEqual(copies);
       await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
       await expect(page.getByTestId('exposure-strip')).toBeInViewport();
       const links = page.getByRole('combobox', { name: 'Link group' });
       await links.selectOption({ label: 'Link 2' });
-      await expect.poll(rendered).toEqual({ painted: [], editable: [], selected: null });
+      await expect.poll(rendered).toEqual(own);
       await links.selectOption({ label: 'Link 1' });
       await expect.poll(rendered).toEqual(copies);
       await menu.click();
       await toggle.uncheck();
-      await expect.poll(rendered).toEqual({ painted: [], editable: [], selected: null });
+      await expect.poll(rendered).toEqual(own);
       await toggle.check();
       await page.keyboard.press('Escape');
       await expect.poll(rendered).toEqual(copies);
@@ -2131,7 +2133,9 @@ for (const enabled of [false, true]) {
       await expect.poll(rendered).toEqual(copies);
     }
     expect(await snapshot()).toBe(before);
-    await guard();
+    const requests = await guard();
+    // The linked range began before this pane's first bar: it asked for older ones.
+    if (enabled) expect(requests.filter(r => r.endsWith('/market-data/candle/list'))).not.toEqual([]);
     await probe.dispose();
     if (enabled) {
       await page.reload();

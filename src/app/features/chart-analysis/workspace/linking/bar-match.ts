@@ -141,6 +141,6 @@ export function rangeCoverage(
     kind: 'partial',
     missingBefore,
     missingAfter,
-    words: `${s} covers part of this span: its history ${parts.join(' and ')}.`,
+    words: `${s} covers part of this span: its loaded history ${parts.join(' and ')}.`,
   };
 }

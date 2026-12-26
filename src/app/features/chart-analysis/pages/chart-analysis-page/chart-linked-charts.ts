@@ -22,6 +22,7 @@ import {
   type MainRun,
   type PanelScript,
 } from '../../workspace/chart-panels';
+import { instrumentKey } from '../../workspace/instrument-key';
 import { gapWords, matchBarOf, rangeCoverage } from '../../workspace/linking/bar-match';
 import { linkedDrawings, type LinkedDrawings } from '../../workspace/linking/linked-drawings';
 import {
@@ -267,6 +268,19 @@ export class ChartLinkedCharts {
       mainDrawings,
       { symbol: p.symbol, resolution: p.resolution },
       { enabled: d.drawingSync?.() === true, sameGroup },
+    );
+  }
+
+  /** Whether a panel shows the main chart's drawings as read-only copies. If not, it shows its symbol's own, editable. */
+  showsCopies(id: string): boolean {
+    const d = this.deps;
+    const p = this.panes().find((x) => x.id === id && id !== 'main');
+    return (
+      !!p &&
+      d.drawingSync?.() === true &&
+      d.mainLink() !== 0 &&
+      p.link === d.mainLink() &&
+      instrumentKey(p.symbol) === instrumentKey(d.symbol())
     );
   }
 
