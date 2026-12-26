@@ -24,6 +24,9 @@
       "enabled": false,
       "permissions": ["access.admin"]
     },
+    "chart-lab": {
+      "enabled": false
+    },
     "discovery-regime-labels-live": {
       "enabled": false
     }

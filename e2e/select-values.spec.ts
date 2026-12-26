@@ -40,10 +40,13 @@ test('Apply Template sends the timeframe the box shows', async ({ page }) => {
   await page.goto('/strategies', { waitUntil: 'commit' });
   const open = page.getByRole('button', { name: 'From Template' });
   const dialog = page.getByRole('dialog', { name: 'Apply Template' });
-  const timeframe = dialog.getByLabel('Timeframe');
+  // Required fields carry their "*" in the accessible name.
+  const template = dialog.getByRole('combobox', { name: 'Template *', exact: true });
+  const symbols = dialog.getByRole('textbox', { name: 'Symbols *', exact: true });
+  const timeframe = dialog.getByRole('combobox', { name: 'Timeframe', exact: true });
   const apply = async () => {
-    await dialog.getByLabel('Template', { exact: true }).selectOption('7');
-    await dialog.getByPlaceholder(/EURUSD/i).fill('EURUSD');
+    await template.selectOption('7');
+    await symbols.fill('EURUSD');
     await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(dialog).toBeHidden();
   };
@@ -53,8 +56,9 @@ test('Apply Template sends the timeframe the box shows', async ({ page }) => {
   await apply();
   expect(sent.at(-1)).toMatchObject({ templateId: 7, timeframe: 'H1' });
 
-  // M1 was the value that could not be picked: the box already showed it.
+  // Closing resets the form. M1 was the value nobody could pick: the box already showed it.
   await open.click();
+  await expect(timeframe).toHaveValue('H1');
   await timeframe.selectOption('M1');
   await expect(timeframe).toHaveValue('M1');
   await apply();
