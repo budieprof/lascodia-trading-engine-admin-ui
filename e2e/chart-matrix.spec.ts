@@ -1492,3 +1492,280 @@ test('readability C13 grouping and selecting on the canvas never edits the drawi
   expect(mock.errors).toEqual([]);
   await probe.dispose();
 });
+
+async function modesAxe(page: import('@playwright/test').Page, surface: string) {
+  const report = await new AxeBuilder({ page }).analyze();
+  expect.soft(report.violations.filter(v => ['serious', 'critical'].includes(v.impact ?? ''))
+    .map(v => ({ id: v.id, nodes: v.nodes.map(n => [n.target, n.failureSummary]) })), surface).toEqual([]);
+}
+
+for (const enabled of [false, true]) {
+  test(`readability MODES linked Technical to Trading to Strategy, previews and refresh, flag ${enabled}`, async ({
+    page, baseURL,
+  }) => {
+    const source = '//@version=6\nindicator("Review notes")\nplot(close)';
+    const state = {
+      ...DENSE_LAYOUT, link: 1, split: { layout: '2h' },
+      dock: { editorOpen: true, editorText: source, preference: 'editor' as const },
+      charts: [{ symbol: 'EURUSD', resolution: '60', link: 1 }],
+    };
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled, syntheticFeed: true, acknowledgeLayout: true, state,
+    });
+    await page.route('**/chart-drawings/list', route => route.fulfill({
+      json: { status: true, responseCode: '00', data: [{
+        clientId: 'mode-line', symbol: 'EURUSD', resolution: '60', kind: 'trend-line',
+        pointsJson: JSON.stringify([321, 372].map(j => ({ time: Date.parse(DENSE_CANDLES[j].timestamp), price: 1.15203 }))),
+        styleJson: '{}', locked: false, hidden: false, zIndex: 1,
+        updatedAt: DENSE_CANDLES[372].timestamp, createdAt: DENSE_CANDLES[321].timestamp,
+      }] },
+    }));
+    const reads = () => mock.requests.filter(r => r === 'GET chart/layouts/81').length;
+    await page.goto('/chart-analysis');
+    await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+    await expect.poll(() => mock.requests.filter(r => r === 'POST scripting/run').length).toBeGreaterThanOrEqual(2);
+    const probe = await instrumentChart(page);
+    const unchanged = () => probe.evaluate(async ({ host, chartPage, settle }) => {
+      await settle();
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      return JSON.stringify([chart.bars(), host.scriptResults().map(s => s.result), chart.drawings.symbolDrawings(),
+        chart.mainLink(), chart.chartSync(), chart.comparePanels().map(p => [p.symbol, p.link])]);
+    });
+    const guard = await watchDisplayRequests(page);
+    const before = await unchanged();
+    await page.locator('.tb-layout-name').click();
+    const row = page.getByTestId('layout-list').getByRole('button').first();
+    await row.hover();
+    if (!enabled) {
+      await row.focus();
+      for (const id of ['mode-picker', 'layout-focus', 'layout-immersive', 'layout-preview', 'layout-restore-previous'])
+        await expect(page.getByTestId(id)).toHaveCount(0);
+      await probe.evaluate(({ chartPage }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        chart.enterFocus();
+        chart.selectMode('clean');
+        chart.toggleImmersive();
+      });
+      await expect(page.locator('app-workspace-strip, app-workspace-resizer')).toHaveCount(0);
+      expect(reads()).toBe(0);
+    } else {
+      const card = page.getByTestId('layout-preview');
+      await expect(card).toBeVisible();
+      await expect(card).toContainText('2 charts');
+      await expect(card).toContainText('H1 levels');
+      await page.mouse.move(0, 0);
+      await expect(card).toBeHidden();
+      await row.focus();
+      await expect(card).toBeVisible();
+      expect(reads()).toBe(1);
+      await modesAxe(page, 'layout preview');
+      await page.locator('.tb-layout-name').click();
+      for (const id of ['technical', 'trading', 'strategy']) {
+        await page.getByTestId('mode-picker-trigger').click();
+        if (id === 'trading') await modesAxe(page, 'mode picker');
+        await page.getByTestId('mode-' + id).click();
+        await expect(page.getByTestId('mode-modified')).toHaveCount(0);
+        await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+        expect(await unchanged()).toEqual(before);
+      }
+      await probe.evaluate(({ chartPage }) => chartPage.overlaySettings.setStrategyFilter({ ids: [1208] }));
+      await expect(page.getByTestId('strategy-chip')).toContainText('1208');
+      await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+      await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+      await expect(page.getByTestId('identity-account')).toContainText('Fixture account (Demo)');
+      await expect(page.getByTestId('identity-mode')).toContainText('Strategy');
+      await modesAxe(page, 'linked Strategy fullscreen');
+      const spacing = () => probe.evaluate(async ({ host, settle }) => {
+        await settle();
+        return (host as unknown as ChartHostComponent).viewState()?.barSpacing;
+      });
+      const zoom = await spacing();
+      expect(zoom).toBeGreaterThan(0);
+      await page.getByTestId('dock-side').click();
+      await expect(page.locator('.chart-page.dock-side > .bottom-panel[data-mode=side]')).toBeVisible();
+      expect(await spacing()).toBe(zoom);
+      const identity = await page.locator('app-workspace-strip').boundingBox();
+      const plot = await page.locator('.chart-body').boundingBox();
+      const editor = await page.locator('.bottom-panel[data-mode=side]').boundingBox();
+      expect(plot!.y).toBeGreaterThanOrEqual(identity!.y + identity!.height);
+      expect(editor!.y).toBe(plot!.y);
+      expect(editor!.x).toBeGreaterThanOrEqual(plot!.x + plot!.width);
+      await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+      await expect(page.getByTestId('exposure-strip')).toBeInViewport();
+      await page.getByTestId('dock-side').click();
+      await expect(page.locator('.bottom-panel[data-mode=docked]')).toBeVisible();
+      expect(await spacing()).toBe(zoom);
+    }
+    expect(await unchanged()).toEqual(before);
+    await guard();
+    await probe.dispose();
+    if (enabled) {
+      await page.reload();
+      await expect(page.getByTestId('mode-picker-trigger')).toContainText('Strategy', { timeout: 20000 });
+      await expect(page.getByTestId('strategy-chip')).toContainText('1208');
+      await expect(page.locator('app-chart-host')).toHaveCount(2);
+      const reopened = await instrumentChart(page);
+      await expect.poll(() => reopened.evaluate(({ chartPage }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        return [chart.sidePane(), chart.mainLink(), chart.comparePanels()[0]?.link, chart.modeDifferences().length];
+      })).toEqual(['datawindow', 1, 1, 0]);
+      await expect.poll(() => reopened.evaluate(({ chartPage }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        return [chart.captureState().dock?.editorText, chart.drawings.symbolDrawings().map(d => d.id),
+          chart.overlaySettings.paperStrategyIds(), chart.chartSync().time];
+      })).toEqual([source, ['mode-line'], [1208], true]);
+      await reopened.dispose();
+      expect(mock.requests.filter(r => r.startsWith('PUT chart/preferences/'))).toEqual([]);
+    }
+    expect(mock.errors).toEqual([]);
+  });
+}
+
+test('readability MODES Focus holds the layout and returns to the series, drawings, range, panes and scroll', async ({
+  page, baseURL,
+}) => {
+  // The tools rail fits without scrolling on tall screens.
+  await page.setViewportSize({ width: 1440, height: 650 });
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: { ...DENSE_LAYOUT, link: 2, split: { layout: '2h' },
+      charts: [{ symbol: 'EURUSD', resolution: '60', link: 2 }] },
+  });
+  await page.route('**/chart-drawings/list', route =>
+    route.fulfill({ json: { status: true, responseCode: '00', data: [{
+      clientId: 'focus-line', symbol: 'EURUSD', resolution: '60', kind: 'trend-line',
+      pointsJson: JSON.stringify([330, 380].map(j => ({ time: Date.parse(DENSE_CANDLES[j].timestamp), price: 1.15175 }))),
+      styleJson: '{}', locked: false, hidden: false, zIndex: 1,
+      updatedAt: DENSE_CANDLES[380].timestamp, createdAt: DENSE_CANDLES[330].timestamp,
+    }] } }));
+  await page.route('**/market-data/candle/list', route => {
+    const { filter } = route.request().postDataJSON();
+    if (filter.symbol !== 'GBPUSD' || filter.timeframe !== 'H1') return route.fallback();
+    const data = DENSE_CANDLES.map(bar => ({ ...bar, symbol: 'GBPUSD' })).reverse();
+    return route.fulfill({ json: { status: true, responseCode: '00',
+      data: { data, pager: { totalItemCount: data.length, pageNo: 1, itemCountPerPage: 500 } } } });
+  });
+  await page.goto('/chart-analysis');
+  await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+  const probe = await instrumentChart(page);
+  await expect.poll(() => probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return [chart.drawings.symbolDrawings().length, chart.scriptRuns().length, chart.comparePanels()[0]?.bars.length];
+  })).toEqual([1, 2, 400]);
+  const guard = await watchDisplayRequests(page);
+  const position = () => probe.evaluate(async ({ chartPage, host, settle }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    await settle();
+    const view = (host as unknown as ChartHostComponent).viewState()!;
+    return {
+      symbol: chart.symbol(), resolution: chart.resolution(), bars: chart.bars().length,
+      panes: chart.comparePanels().map(p => [p.id, p.link]), selected: chart.drawings.selectedId(),
+      scroll: document.querySelector('.draw-rail')!.scrollTop,
+      active: chart.linked.activePane(), mode: chart.activeMode()?.id, side: chart.sidePane(),
+      spacing: view.barSpacing, offset: view.rightOffset, scripts: host.scriptResults().map(s => s.result),
+    };
+  });
+  await probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    chart.selectMode('technical');
+    chart.drawings.selectedId.set('focus-line');
+    chart.linked.activate(chart.comparePanels()[0].id);
+    document.querySelector('.draw-rail')!.scrollTop = 120;
+  });
+  const before = await position();
+  expect(before.scroll).toBeGreaterThan(0);
+  const writes = () => mock.requests.filter(r => /^(PUT|PATCH|DELETE|POST) chart\/(layouts|preferences)/.test(r));
+  const previous = writes();
+  await page.getByTestId('mode-picker-trigger').click();
+  await page.getByTestId('mode-focus').click();
+  await expect(page.getByTestId('identity-focus')).toContainText('saving paused');
+  await expect(page.locator('app-chart-host')).toHaveCount(1);
+  await page.getByTestId('mode-picker-trigger').click();
+  await expect(page.getByTestId('mode-save-new')).toHaveCount(0);
+  await page.getByTestId('mode-trading').click();
+  await probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    chart.zoomChart(1.4);
+    chart.drawings.selectedId.set(null);
+    document.querySelector('.draw-rail')!.scrollTop = 0;
+  });
+  await modesAxe(page, 'temporary focus');
+  await guard();
+  // The existing symbol picker fetches bars and runs scripts. Check both new display actions separately.
+  await probe.evaluate(({ chartPage }) => (chartPage as unknown as ChartAnalysisPageComponent).selectSymbol('GBPUSD'));
+  await expect.poll(() => probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return [chart.symbol(), chart.loading(), chart.bars().length];
+  })).toEqual(['GBPUSD', false, 400]);
+  const returning = await watchDisplayRequests(page);
+  expect(writes()).toEqual(previous);
+  await page.getByTestId('focus-return').click();
+  await expect(page.getByTestId('identity-focus')).toHaveCount(0);
+  await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+  await expect.poll(position).toEqual(before);
+  await returning();
+  expect(writes()).toEqual(previous);
+  await probe.dispose();
+  expect(mock.errors).toEqual([]);
+});
+
+test('readability MODES immersive drawer, keyboard rails, dock and fullscreen preserve the Pine draft', async ({
+  page, baseURL,
+}) => {
+  const draft = '//@version=6\nindicator("Unsent")\nplot(hl2)';
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: { ...DENSE_LAYOUT, panel: { watchlistOpen: true, sidePane: 'none' },
+      dock: { editorOpen: true, editorText: draft, preference: 'editor' } },
+  });
+  await page.goto('/chart-analysis');
+  const body = page.locator('.chart-body');
+  await expect(page.locator('.bottom-panel')).toBeVisible({ timeout: 20000 });
+  const probe = await instrumentChart(page);
+  const editor = () => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).captureState().dock?.editorText);
+  await expect.poll(editor).toBe(draft);
+  const guard = await watchDisplayRequests(page);
+  const initial = await body.boundingBox();
+  const sidebar = page.locator('app-layout .layout > app-sidebar .sidebar');
+  await expect(sidebar).toBeVisible();
+  const enter = async () => {
+    await page.locator('.tb-layout-name').click();
+    await page.getByTestId('layout-immersive').click();
+    await expect(page.getByTestId('identity-account')).toContainText('All real');
+    await expect(page.getByTestId('identity-mode')).toContainText('No mode');
+    await expect(sidebar).toBeHidden();
+  };
+  await enter();
+  await expect.poll(async () => (await body.boundingBox())!.width).toBeGreaterThan(initial!.width);
+  const admin = page.getByRole('button', { name: 'Administration', exact: true });
+  await admin.click();
+  const drawer = page.getByRole('dialog', { name: 'Administration' });
+  await expect(drawer.locator('a[href]').first()).toBeVisible();
+  await modesAxe(page, 'administration drawer');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(admin).toBeFocused();
+  const sizes = () => probe.evaluate(({ chartPage }) => (chartPage as unknown as ChartAnalysisPageComponent).shell.sizes());
+  const old = await sizes();
+  for (const name of ['Drawing tools width', 'Watchlist width', 'Bottom dock height'])
+    await page.getByRole('separator', { name }).press(name === 'Drawing tools width' ? 'ArrowRight' :
+      name === 'Watchlist width' ? 'ArrowLeft' : 'ArrowDown');
+  const resized = await sizes();
+  expect(resized).toEqual({ leftRail: old.leftRail + 8, rightRail: old.rightRail + 8, dock: old.dock - 8 });
+  await modesAxe(page, 'immersive rails');
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  expect(await editor()).toBe(draft);
+  await page.getByTestId('immersive-return').click();
+  await expect(sidebar).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect.poll(editor).toBe(draft);
+  await expect.poll(async () => (await body.boundingBox())!.width).toBe(initial!.width);
+  await enter();
+  await expect.poll(sizes).toEqual(resized);
+  await page.getByTestId('immersive-return').click();
+  await guard();
+  await probe.dispose();
+  expect(mock.errors).toEqual([]);
+});

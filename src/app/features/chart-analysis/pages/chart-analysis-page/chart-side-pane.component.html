@@ -1,6 +1,6 @@
 <!-- Details / News side pane. -->
 @if (sidePane() === 'details') {
-  <aside class="side-pane">
+  <aside class="side-pane" [attr.tabindex]="readable() ? 0 : null">
     <div class="tree-title">{{ details().symbol }} details</div>
     <dl class="detail-list">
       @if (details().isFx) {
@@ -77,7 +77,7 @@
 }
 
 @if (sidePane() === 'news') {
-  <aside class="side-pane">
+  <aside class="side-pane" [attr.tabindex]="readable() ? 0 : null">
     <div class="tree-title">News · {{ details().base }} / {{ details().quote }}</div>
 
     <!--
@@ -176,7 +176,7 @@
 }
 
 @if (sidePane() === 'calendar') {
-  <aside class="side-pane">
+  <aside class="side-pane" [attr.tabindex]="readable() ? 0 : null">
     <app-economic-calendar-pane
       [currencies]="calendarCurrencies()"
       [scope]="eventRelevance().summary"
@@ -190,7 +190,7 @@
 }
 @if (chartPanels.open(); as panel) {
   @if (sidePane() === 'none') {
-    <aside class="side-pane">
+    <aside class="side-pane" [attr.tabindex]="readable() ? 0 : null">
       <app-chart-panels-dock
         [panel]="panel"
         [symbol]="session.symbol()"
@@ -208,7 +208,7 @@
 }
 
 @if (sidePane() === 'datawindow') {
-  <aside class="side-pane">
-    <app-data-window [sections]="dataWindowSections()" />
+  <aside class="side-pane" [attr.tabindex]="readable() ? 0 : null">
+    <app-data-window [readable]="readable()" [sections]="dataWindowSections()" />
   </aside>
 }

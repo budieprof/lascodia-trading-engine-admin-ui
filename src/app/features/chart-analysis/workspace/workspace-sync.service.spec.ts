@@ -5,7 +5,8 @@ import { Subject, of, throwError } from 'rxjs';
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import { appStorage } from '@core/storage/app-storage';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
-import { listVersions, versionsKey } from './layout-versions/previous-versions';
+import { ModeStore } from './modes/mode-store.service';
+import { listVersions } from './layout-versions/previous-versions';
 import { ChartLayoutStore, LEGACY_LAST_KEY, LEGACY_LAYOUTS_KEY } from './layout-store.service';
 import { ChartWorkspaceSync, WORKSPACE_CACHE_KEY } from './workspace-sync.service';
 import type { ChartWorkspaceState } from './workspace-state';
@@ -27,7 +28,11 @@ const layout = (
 });
 const ok = <T>(data: T) => of({ status: true, data, message: 'ok', responseCode: '00' });
 
-function make(remote: Partial<Record<keyof ChartLayoutsService, unknown>>, readability?: boolean) {
+function make(
+  remote: Partial<Record<keyof ChartLayoutsService, unknown>>,
+  readability?: boolean,
+  modes?: Partial<ModeStore>,
+) {
   const api = {
     list: () => ok([]),
     active: () => ok(null),
@@ -53,6 +58,7 @@ function make(remote: Partial<Record<keyof ChartLayoutsService, unknown>>, reada
           },
         },
       },
+      ...(modes ? [{ provide: ModeStore, useValue: modes }] : []),
       { provide: ChartWorkspaceSync, useClass: ChartWorkspaceSync },
       ...(readability === undefined
         ? []
@@ -627,6 +633,60 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
     expect(await sync.resolveConflict('mine')).toBe(false);
   });
 
+  it.each([true, false])(
+    'moves the unsaved mode only on an acknowledged first save, enabled %s',
+    async (enabled) => {
+      const modes = { layoutSaved: vi.fn(), syncStaged: vi.fn() };
+      const create = vi.fn(() => ok(layout(19, 1, null)));
+      const { sync } = make({ active: () => of({ status: false }), create }, enabled, modes);
+      await sync.load();
+      sync.markDirty(S('GBPUSD'));
+      expect(modes.layoutSaved).not.toHaveBeenCalled();
+      await sync.flush();
+      expect(sync.active().id).toBe(19);
+      if (enabled) expect(modes.layoutSaved).toHaveBeenCalledExactlyOnceWith(19);
+      else expect(modes.layoutSaved).not.toHaveBeenCalled();
+      expect(modes.syncStaged).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    },
+  );
+
+  it('stages a complete mode and its companion pane until the next ordinary edit', async () => {
+    const base: ChartWorkspaceState = { v: 3, symbol: 'EURUSD', panel: { sidePane: 'none' } };
+    const mode: ChartWorkspaceState = {
+      ...base,
+      display: { fit: 'orders' },
+      panel: { sidePane: 'details' },
+      layerGroups: { v: 1, groups: { structure: { visible: false, opacity: 1 } } },
+    };
+    const update = vi.fn(() => ok(layout(7, 2, mode)));
+    const { sync, api } = make(
+      {
+        active: () => ok(layout(7, 1, base)),
+        update,
+        activate: (id: number) => ok(layout(id, 1, base)),
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(base);
+    sync.markDirty(mode);
+    await vi.advanceTimersByTimeAsync(3000);
+    await sync.flush();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    await sync.switchTo(8);
+    await sync.switchTo(7);
+    expect(sync.incoming()?.state).toMatchObject(mode);
+    expect(update).not.toHaveBeenCalled();
+    sync.rebase(mode);
+    sync.markDirty({ ...mode, symbol: 'GBPUSD' });
+    await sync.flush();
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      7,
+      expect.objectContaining({ state: expect.objectContaining({ ...mode, symbol: 'GBPUSD' }) }),
+    );
+  });
+
   it('deleted elsewhere: the state is kept as a copy before it is re-created', async () => {
     const update = vi.fn(() =>
       of({ status: false, responseCode: '-14', message: 'gone', data: null }),
@@ -634,13 +694,16 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
     const create = vi.fn(() => ok(layout(11, 1, null)));
     const { sync } = make({ active: () => ok(layout(7, 1, S('EURUSD'))), update, create }, true);
     await sync.load();
-    // The load's own session copy would throttle this one ('session' copies are 30 min apart).
-    appStorage.removeItem(versionsKey(7));
+    expect(listVersions(7)[0]).toMatchObject({ reason: 'session', state: S('EURUSD') });
     sync.markDirty(S('MINE'));
     await vi.advanceTimersByTimeAsync(1_600);
     expect(create).toHaveBeenCalledOnce();
     expect(sync.active().id).toBe(11);
-    expect(listVersions(7)[0]).toMatchObject({ reason: 'session', version: 1, state: S('MINE') });
+    expect(listVersions(7)).toMatchObject([
+      { reason: 'deleted', version: 1, state: S('MINE') },
+      { reason: 'session', state: S('EURUSD') },
+    ]);
+    expect(listVersions(11)[0]).toMatchObject({ reason: 'deleted', state: S('MINE') });
   });
 });
 

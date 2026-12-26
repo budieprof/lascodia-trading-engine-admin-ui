@@ -400,6 +400,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
             isActive: true,
           })),
         );
+      case 'GET chart/layouts/81':
       case 'GET chart/layouts/active':
         return ok(layout);
       case 'GET chart/layouts':

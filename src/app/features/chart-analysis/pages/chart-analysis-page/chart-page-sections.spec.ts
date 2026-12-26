@@ -82,6 +82,21 @@ describe('ChartEventsState', () => {
     expect(state.holdsEventsFor('GBPUSD')).toBe(false);
   });
 
+  it('keeps an original calendar read completed in Focus but drops the temporary filter on Return', async () => {
+    const { state, marks, eventsFeed } = events();
+    state.loadEvents();
+    const resume = state.holdForFocus();
+    await Promise.resolve();
+    resume();
+    expect(state.events()).toEqual(marks);
+    const restore = state.holdForFocus();
+    eventsFeed.load.mockResolvedValueOnce([]);
+    state.cycleEventImpact();
+    restore();
+    await Promise.resolve();
+    expect(state.events()).toEqual(marks);
+  });
+
   it('switched off clears the layer and drops a reply in flight', async () => {
     const { state, showEvents, eventsFeed } = events();
     state.loadEvents();
@@ -406,6 +421,19 @@ describe('ChartFundamentalsLoader', () => {
     });
     return { l, fundamentals, scriptError };
   }
+
+  it('keeps an original pane that finished in Focus, then restores it after a temporary switch', () => {
+    const { l } = loader();
+    const resume = l.holdForFocus();
+    const completed = [{ uid: 'x', lines: [] }];
+    l.panes.set(completed);
+    resume();
+    expect(l.panes()).toBe(completed);
+    const restore = l.holdForFocus();
+    l.load([], 'GBPUSD');
+    restore();
+    expect(l.panes()).toBe(completed);
+  });
 
   it('no fundamental study clears the panes', () => {
     const { l } = loader();

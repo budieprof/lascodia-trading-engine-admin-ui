@@ -1772,7 +1772,7 @@ export class ChartHostComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.clearHighlight();
-    if (this.revealFrame !== null) cancelAnimationFrame(this.revealFrame);
+    if (this.passiveRangeFrame !== null) cancelAnimationFrame(this.passiveRangeFrame);
     this.readable()?.destroy();
     cancelAnimationFrame(this.rangeSyncFrame);
     clearInterval(this.countdownTimer);
@@ -2063,7 +2063,7 @@ export class ChartHostComponent implements OnDestroy {
   }
 
   private highlight?: { context: string; release: () => void };
-  private revealFrame: number | null = null;
+  private passiveRangeFrame: number | null = null;
 
   /** C18: jump to the recorded mismatch, at the current zoom. This is a
    * temporary inspection, so it must not page history or save a layout. */
@@ -2127,20 +2127,37 @@ export class ChartHostComponent implements OnDestroy {
     };
     // The chart reports this programmatic range on its next frame. Like a
     // linked move, it must not propagate back through the live workspace.
-    clearTimeout(this.viewTimer);
-    cancelAnimationFrame(this.rangeSyncFrame);
-    if (this.revealFrame !== null) cancelAnimationFrame(this.revealFrame);
-    this.revealFrame = requestAnimationFrame(() => {
-      this.revealFrame = requestAnimationFrame(() => (this.revealFrame = null));
-    });
+    this.holdDisplayRange();
     const half = (range.to - range.from) / 2;
     scale.setVisibleLogicalRange({ from: logical - half, to: logical + half });
     return true;
   }
 
+  /** Library range callbacks caused by a display resize must not request history, save a zoom or
+   * feed pixel rounding back from a linked pane. Each actual resize renews the hold to the next paint. */
+  holdDisplayRange(): void {
+    clearTimeout(this.viewTimer);
+    cancelAnimationFrame(this.rangeSyncFrame);
+    if (this.passiveRangeFrame !== null) cancelAnimationFrame(this.passiveRangeFrame);
+    this.passiveRangeFrame = requestAnimationFrame(() => {
+      this.passiveRangeFrame = requestAnimationFrame(() => (this.passiveRangeFrame = null));
+    });
+  }
+
   private clearHighlight(): void {
     this.highlight?.release();
     this.highlight = undefined;
+  }
+
+  selectedMark(): string | null {
+    const selection = this.readable()?.inspection();
+    return selection?.pinned ? (selection.focus ?? selection.ids[0] ?? null) : null;
+  }
+
+  restoreMark(id: string | null): void {
+    const layer = this.readable();
+    layer?.close(false);
+    if (id && layer?.record(id)) layer.focus(id);
   }
 
   /** Focus back on the chart (its keyboard group), e.g. when a side panel opened from it closes. */
@@ -2771,7 +2788,10 @@ export class ChartHostComponent implements OnDestroy {
     this.sizeToContainer(el);
     this.resizeObserver?.disconnect();
     this.resizeObserver = new ResizeObserver((entries) => {
-      if (entries.some((entry) => entry.target === el)) this.sizeToContainer(el);
+      if (entries.some((entry) => entry.target === el)) {
+        if (this.passiveRangeFrame !== null) this.holdDisplayRange();
+        this.sizeToContainer(el);
+      }
       this.layoutScriptTables();
       this.syncEventLane();
       if (this.displayData() && this.chart && !this.restorePaneSizes()) {
@@ -2842,7 +2862,7 @@ export class ChartHostComponent implements OnDestroy {
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;
       if (
-        this.revealFrame === null &&
+        this.passiveRangeFrame === null &&
         range.from < 10 &&
         !this.loadMorePending() &&
         !this.historyComplete()
@@ -2855,11 +2875,11 @@ export class ChartHostComponent implements OnDestroy {
       // profile per frame would make the pan stutter.
       this.scheduleAnalysis();
       this.scheduleVisibleProfiles();
-      if (this.revealFrame === null) this.scheduleViewChanged();
+      if (this.passiveRangeFrame === null) this.scheduleViewChanged();
       this.scheduleMarginSync();
       // The last-value label moves to the last bar on screen, and takes that bar's colour.
       this.syncLastValueLabel();
-      if (this.revealFrame === null) this.scheduleRangeSync();
+      if (this.passiveRangeFrame === null) this.scheduleRangeSync();
     });
     // Pane separators are dragged with the pointer; heights have no change event of their own.
     if (this.displayData())

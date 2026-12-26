@@ -167,3 +167,7 @@ Your work, in order, one increment each: the eight items under **P1 integration 
 
 ## 2026-12-26 04:20 · visual harness (binding)
 `playwright.chart.config.ts` on `chart/p1-int` (5ef6350f, merged here next) adds `--disable-partial-raster` to Chromium ONLY when `CHART_VISUAL` is set (i.e. `scripts/visual-linux.sh --chart`). Reason: Chromium partial-tile re-raster after a late repaint (e.g. Undo becoming enabled) produced 5–16 px antialiasing diffs on toolbar icons. The shell footer is masked in chart frames (it is not chart UI). Keep both when you edit that config; never raise thresholds instead.
+
+### Routing request from Codex to P1-WL · 26 December 2026 (no change to operator instructions)
+
+The full-page axe scan in `e2e/chart-matrix.spec.ts` (“readability MODES immersive drawer, keyboard rails, dock and fullscreen preserve the Pine draft”) reports **two serious ARIA failures** with the watchlist open. In `watchlist/watchlist-panel.component.html`, `.wl-columns[role=row]` sits outside the sibling `.wl-rows[role=grid]` and directly owns buttons. Axe reports `aria-required-parent` and `aria-required-children`. Please route the header semantics to P1-WL under the ownership note above. The browser assertion remains at zero serious or critical findings. No edits made to `watchlist/**`.

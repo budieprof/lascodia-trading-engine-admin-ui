@@ -174,6 +174,10 @@ export class ChartLinkedCharts {
     if (this.panes().some((p) => p.id === id)) this.activeRequest.set(id);
   }
 
+  restoreActivePane(id: string | null): void {
+    this.activeRequest.set(id && this.panes().some((p) => p.id === id) ? id : null);
+  }
+
   /** Move the active pane to the next / previous chart (a keyboard shortcut). */
   stepActive(dir: 1 | -1): void {
     this.activeRequest.set(stepActivePane(this.activePane(), this.panes(), dir));

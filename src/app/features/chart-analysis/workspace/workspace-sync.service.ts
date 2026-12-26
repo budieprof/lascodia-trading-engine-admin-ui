@@ -28,6 +28,7 @@ import {
   type ConflictChoice,
   type LayoutConflict,
 } from './layout-versions/layout-conflict';
+import { ModeStore } from './modes/mode-store.service';
 import { rememberVersion } from './layout-versions/previous-versions';
 
 export const WORKSPACE_CACHE_KEY = 'lascodia.chart.workspace.v1';
@@ -50,6 +51,7 @@ function sharedJson(state: ChartWorkspaceState): string {
 function displayOnly(
   previous: ChartWorkspaceState | null,
   next: ChartWorkspaceState | null,
+  mode = false,
 ): boolean {
   if (previous?.v !== DISPLAY_WORKSPACE_VERSION || next?.v !== DISPLAY_WORKSPACE_VERSION)
     return false;
@@ -62,6 +64,13 @@ function displayOnly(
       showClosedTrades: _closed,
       ...other
     } = overlays ?? {};
+    // A mode also changes non-trade layer groups and the companion pane.
+    if (mode)
+      return sharedJson({
+        ...state,
+        overlays: other,
+        panel: { ...state.panel, sidePane: undefined },
+      });
     const { trades: _trades, ...groups } = layerGroups?.groups ?? {};
     return sharedJson({ ...state, overlays: other, layerGroups: { v: 1, groups } });
   };
@@ -109,6 +118,7 @@ export class ChartWorkspaceSync {
   private readonly remote = inject(ChartLayoutsService);
   private readonly legacy = inject(ChartLayoutStore);
   private readonly flags = inject(FeatureFlagsService, { optional: true });
+  private readonly modes = this.readability() ? inject(ModeStore, { optional: true }) : null;
 
   readonly status = signal<WorkspaceSaveStatus>('idle');
   readonly statusText = computed(() => {
@@ -195,7 +205,7 @@ export class ChartWorkspaceSync {
     }
     this.lastJson = json;
     this.current = state;
-    if (displayOnly(previous, capture)) {
+    if (displayOnly(previous, capture, this.readability())) {
       this.stagedDisplay = true;
       this.writeCache();
       return;
@@ -361,7 +371,12 @@ export class ChartWorkspaceSync {
         if (this.dirty) this.schedule(0);
         else this.status.set('saved');
       } else {
-        const local = stagedDisplay(l.id, l.version, serverState ?? { v: WORKSPACE_VERSION });
+        const local = stagedDisplay(
+          l.id,
+          l.version,
+          serverState ?? { v: WORKSPACE_VERSION },
+          this.readability(),
+        );
         this.stagedDisplay = !!local;
         this.initialState = local ?? serverState;
         this.active.set({ id: l.id, name: l.name, version: l.version });
@@ -434,7 +449,7 @@ export class ChartWorkspaceSync {
     return this.inFlight;
   }
 
-  private async doSave(conflicts = 0): Promise<void> {
+  private async doSave(conflicts = 0, recreated = false): Promise<void> {
     const state = this.current!;
     const captured = this.lastCapture;
     const sentJson = this.lastJson;
@@ -476,11 +491,21 @@ export class ChartWorkspaceSync {
     if (res?.status && res.data) {
       this.retry = 0;
       this.baseline = captured;
+      if (this.readability()) {
+        if (id === null) this.modes?.layoutSaved(res.data.id);
+        else {
+          const version = res.data.version;
+          this.layouts.update((rows) => rows.map((r) => (r.id === id ? { ...r, version } : r)));
+        }
+        if (recreated) rememberVersion(res.data.id, 0, state, 'deleted');
+        // Mode preferences can travel only with an ordinary workspace edit.
+        this.modes?.syncStaged();
+      }
       this.active.set({ id: res.data.id, name: res.data.name, version: res.data.version });
       // Edits made while this save was in flight are still unsaved.
       const changed = this.lastJson !== sentJson;
       if (this.stagedDisplay && !changed) forgetDisplay(res.data.id);
-      this.stagedDisplay = changed && displayOnly(captured, this.lastCapture);
+      this.stagedDisplay = changed && displayOnly(captured, this.lastCapture, this.readability());
       this.dirty = changed && !this.stagedDisplay;
       this.writeCache();
       this.status.set(this.dirty ? 'pending' : 'saved');
@@ -516,9 +541,13 @@ export class ChartWorkspaceSync {
     }
     if (res?.responseCode === '-14') {
       // Deleted elsewhere: keep the work as a new layout rather than losing it.
-      if (this.readability()) rememberVersion(id, version, state, 'session');
+      if (this.readability()) {
+        if (id === null) return void this.fail(res);
+        rememberVersion(id, version, this.current, 'deleted');
+        this.modes?.layoutDeletedElsewhere(id);
+      }
       this.active.set({ id: null, name: this.active().name, version: 0 });
-      return this.doSave(conflicts + 1);
+      return this.doSave(conflicts + 1, true);
     }
     this.lastError.set(res?.message ?? 'The layout was not saved.');
     this.status.set('error');
@@ -568,7 +597,12 @@ export class ChartWorkspaceSync {
     if (this.readability()) rememberVersion(l.id, l.version, server, 'session');
     this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
-      const local = stagedDisplay(l.id, l.version, server ?? { v: WORKSPACE_VERSION });
+      const local = stagedDisplay(
+        l.id,
+        l.version,
+        server ?? { v: WORKSPACE_VERSION },
+        this.readability(),
+      );
       const state = local ?? server;
       this.stagedDisplay = !!local;
       this.baseline = null;
@@ -693,7 +727,8 @@ export class ChartWorkspaceSync {
       dirty: this.dirty,
       ...(this.stagedDisplay ? { stagedDisplay: true } : {}),
     };
-    if (id !== null && this.stagedDisplay && this.current) stageDisplay(id, version, this.current);
+    if (id !== null && this.stagedDisplay && this.current)
+      stageDisplay(id, version, this.current, this.readability());
     try {
       appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cache));
     } catch {

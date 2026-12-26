@@ -12,7 +12,8 @@ import { isWorkspaceState, type ChartWorkspaceState } from '../workspace-state';
  * Copies hold the shared layout only (device sizes stripped); a restore puts THIS device's sizes back, so device-local
  * sizes stay device-local either way.
  */
-export type VersionReason = 'session' | 'reset' | 'restore' | 'conflict-mine' | 'conflict-theirs';
+export type VersionReason =
+  'session' | 'deleted' | 'reset' | 'restore' | 'conflict-mine' | 'conflict-theirs';
 
 export interface LayoutVersionCopy {
   /** The engine version the copy was of (0 = never confirmed by the engine). */
@@ -32,6 +33,7 @@ export const versionsKey = (layoutId: number) => `lascodia.chart.layoutVersions.
 
 export const REASON_TEXT: Record<VersionReason, string> = {
   session: 'as it was when you opened it',
+  deleted: 'your edit when the layout was deleted elsewhere',
   reset: 'before it was reset',
   restore: 'before an earlier version was restored',
   'conflict-mine': 'your edit, before the other change was taken',

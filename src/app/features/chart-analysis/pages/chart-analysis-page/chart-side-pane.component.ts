@@ -63,6 +63,7 @@ export class ChartSidePaneComponent {
   protected readonly resolutionLabel = formatResolution;
 
   /** The page's side pane on screen. */
+  readonly readable = input(false);
   readonly sidePane = input.required<'none' | 'details' | 'news' | 'calendar' | 'datawindow'>();
   /** Symbol facts for the Details pane (the page's `details`). */
   readonly details = input.required<ReturnType<ChartAnalysisPageComponent['details']>>();

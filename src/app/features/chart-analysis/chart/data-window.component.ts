@@ -16,7 +16,12 @@ import type { DataWindowSection } from './value-providers';
         <div class="dw-title">{{ sec.title }}</div>
         @for (r of sec.rows; track $index) {
           <div class="dw-row">
-            <span>{{ r.label }}</span><b [style.color]="r.color ?? null">{{ r.value }}</b>
+            <span>{{ r.label }}</span><b [style.color]="readable() ? null : (r.color ?? null)">
+              @if (readable() && r.color) {
+                <i aria-hidden="true" [style.background-color]="r.color"></i>
+              }
+              {{ r.value }}</b
+            >
           </div>
         }
       </section>
@@ -68,6 +73,14 @@ import type { DataWindowSection } from './value-providers';
       font-variant-numeric: tabular-nums;
       text-align: right;
     }
+    .dw-row b i {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin-right: 5px;
+      box-shadow: 0 0 0 1px var(--tv-line);
+    }
     .dw-empty {
       padding: 4px 12px 8px;
       color: var(--text-muted, #787b86);
@@ -75,5 +88,6 @@ import type { DataWindowSection } from './value-providers';
   `,
 })
 export class DataWindowComponent {
+  readonly readable = input(false);
   readonly sections = input<readonly DataWindowSection[]>([]);
 }

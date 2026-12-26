@@ -191,7 +191,7 @@ $pane-gap: 4px;
 
 .chart-grid {
   position: absolute;
-  inset: 0 0 0 calc(#{$rail-width} + #{$pane-gap});
+  inset: 0 0 0 calc(var(--immersive-left, #{$rail-width}) + #{$pane-gap});
   display: grid;
   // Split layouts get the same band between charts as between panes.
   gap: $pane-gap;
@@ -413,7 +413,10 @@ $pane-gap: 4px;
 .chart-page.dock-side {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) min(var(--dock-side, 620px), calc(100% - 320px));
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto [panes] minmax(0, 1fr);
+  &.has-identity {
+    grid-template-rows: auto auto [panes] minmax(0, 1fr);
+  }
   grid-auto-rows: auto;
 
   > * {
@@ -426,13 +429,13 @@ $pane-gap: 4px;
 
   > .chart-body {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: panes;
     min-height: 0;
   }
 
   > .bottom-panel {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: panes;
     height: auto;
     border-top: 0;
     border-left: 1px solid var(--border, #e6e9ef);
@@ -566,7 +569,7 @@ $pane-gap: 4px;
 // Docked like TradingView's: it takes width from the chart rather than
 // floating over it, and its left edge drags to resize. Never more than 40% of the chart body
 // ($dock-w): at 820px (tablet) a 380px dock left the chart a 115px strip under its own legend.
-$dock-w: min(var(--dock-width, 380px), 40%);
+$dock-w: var(--immersive-right, min(var(--dock-width, 380px), 40%));
 
 .watch-dock {
   position: absolute;
@@ -1054,7 +1057,7 @@ $strip-width: 46px;
   position: absolute;
   top: 0;
   bottom: 0;
-  left: $rail-width + $pane-gap;
+  left: calc(var(--immersive-left, #{$rail-width}) + #{$pane-gap});
   right: $strip-width + $pane-gap;
   z-index: 21;
 

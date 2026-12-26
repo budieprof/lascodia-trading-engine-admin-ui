@@ -24,7 +24,7 @@
   top: 8px;
   right: 76px;
   z-index: 19;
-  width: 260px;
+  width: var(--immersive-right, 260px);
   max-height: calc(100% - 24px);
   overflow-y: auto;
   padding: 6px 0 10px;
@@ -75,6 +75,14 @@
   }
 }
 
+:host-context(.chart-page.readable) .detail-list {
+  .up {
+    color: color-mix(in srgb, var(--tv-up) 55%, var(--tv-ink));
+  }
+  .down {
+    color: color-mix(in srgb, var(--tv-down) 55%, var(--tv-ink));
+  }
+}
 .pane-empty {
   padding: 10px 12px;
   color: var(--text-muted, #787b86);

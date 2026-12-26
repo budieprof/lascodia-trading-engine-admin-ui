@@ -78,6 +78,19 @@ describe('ModeStore (C09)', () => {
     expect(modes.activeFor(9)?.id).toBe('research');
   });
 
+  it('keeps the deleted layout’s active mode when a replacement id is assigned', () => {
+    const { modes } = make();
+    modes.switchTo(7, 'technical', PLAIN);
+    modes.switchTo(3, 'trading', PLAIN);
+    modes.layoutDeletedElsewhere(7);
+    expect(modes.activeFor(null)?.id).toBe('technical');
+    modes.layoutSaved(21);
+    expect(modes.activeFor(21)?.id).toBe('technical');
+    expect(modes.activeFor(7)).toBeNull();
+    expect(modes.activeFor(null)).toBeNull();
+    expect(modes.activeFor(3)?.id).toBe('trading');
+  });
+
   it('reads the stored library and re-reads it after hydration', () => {
     const { modes, store } = make('{"v":1,"activeByLayout":{"3":"clean"}}');
     expect(modes.activeFor(3)?.id).toBe('clean');

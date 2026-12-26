@@ -170,6 +170,19 @@ export class ChartEventsState {
   /** Bumped by every full load: a reply for an older one (another symbol, importance) is dropped. */
   private eventsLoad = 0;
 
+  holdForFocus(): () => void {
+    const held = this.eventsHeld,
+      events = this.events(),
+      request = this.eventsLoad;
+    return () => {
+      // Keep original reads that completed in Focus, and the latest blackout policy.
+      if (this.eventsLoad === request) return;
+      ++this.eventsLoad;
+      this.eventsHeld = held;
+      this.events.set(events);
+    };
+  }
+
   /** Whether the events held were fetched for `symbol` (any currencies or importance). */
   holdsEventsFor(symbol: string): boolean {
     return !!this.eventsHeld?.key.startsWith(`${symbol.toUpperCase()}|`);

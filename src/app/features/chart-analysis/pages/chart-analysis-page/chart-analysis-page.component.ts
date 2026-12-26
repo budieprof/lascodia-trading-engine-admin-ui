@@ -22,7 +22,18 @@ import { RecentDrawingTools } from '../../drawings/search/recent-tools.service';
 import { UndoListComponent } from '../../workspace/undo-list/undo-list.component';
 import { ModePickerComponent } from '../../workspace/modes/mode-picker.component';
 import { ModeStore } from '../../workspace/modes/mode-store.service';
-import type { ModeTarget } from '../../workspace/modes/chart-mode';
+import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
+import { LayoutPreviewComponent } from '../../workspace/layout-versions/layout-preview.component';
+import {
+  LayoutPreviewLoader,
+  type LayoutPreview,
+} from '../../workspace/layout-versions/layout-preview';
+import { FocusSession } from '../../workspace/modes/focus-session';
+import { ChartShell } from '../../workspace/modes/chart-shell';
+import { WorkspaceStripComponent } from '../../workspace/modes/workspace-strip.component';
+import { WorkspaceResizerComponent } from '../../workspace/modes/workspace-resizer.component';
+import { identityChips } from '../../workspace/modes/immersive-workspace';
+import { applyMode, diffMode, type ModeTarget } from '../../workspace/modes/chart-mode';
 import { LayoutConflictComponent } from '../../workspace/layout-versions/layout-conflict.component';
 import { SourceIdentityPanelComponent } from '../../scripts/diagnostics/source-identity-panel.component';
 import { errorJump, outputSources, sourceDigest, sourceIdentity } from '../../scripts/diagnostics';
@@ -45,6 +56,8 @@ import { ClickBoundaryDirective } from '@shared/directives/click-boundary.direct
 import { consolidatedId, isConsolidatedId, type MdSource } from '@core/realtime/marketdata.types';
 import {
   ChangeDetectionStrategy,
+  afterNextRender,
+  Injector,
   Component,
   DestroyRef,
   ElementRef,
@@ -480,6 +493,9 @@ export { normaliseView };
     TradeInspectorComponent,
     UndoListComponent,
     ModePickerComponent,
+    LayoutPreviewComponent,
+    WorkspaceStripComponent,
+    WorkspaceResizerComponent,
     LayoutConflictComponent,
     SourceIdentityPanelComponent,
     FormsModule,
@@ -703,6 +719,7 @@ export class ChartAnalysisPageComponent {
     ev.stopPropagation();
     const open = !this.layoutMenuOpen();
     this.closeRailFlyout();
+    if (this.readability) this.preview.set(null);
     this.layoutMenuOpen.set(open);
   }
 
@@ -1238,6 +1255,7 @@ export class ChartAnalysisPageComponent {
       strip: this.dockChartStrip(),
       side: this.dockSideWidth(),
     };
+    if (this.readability && (this.shell.on() || this.focusSession.active())) return;
     saveDockLayout(layout);
   });
 
@@ -1263,6 +1281,8 @@ export class ChartAnalysisPageComponent {
    * chart and watchlist do not fit side by side) and brings it back after; the strip still reopens it meanwhile.
    */
   setDockMode(mode: DockMode): void {
+    if (this.readability && (this.shell.on() || this.isFullscreen() || this.focusSession.active()))
+      this.holdDisplayRanges();
     const from = this.dockMode();
     const to = from === mode ? 'docked' : mode;
     if (to === 'side' && from !== 'side') {
@@ -2395,7 +2415,10 @@ export class ChartAnalysisPageComponent {
   readonly isFullscreen = signal(false);
   private readonly followFullscreen = (() => {
     if (typeof document === 'undefined') return;
-    const sync = () => this.isFullscreen.set(!!document.fullscreenElement);
+    const sync = () => {
+      if (this.readability) this.holdDisplayRanges();
+      this.isFullscreen.set(!!document.fullscreenElement);
+    };
     document.addEventListener('fullscreenchange', sync);
     inject(DestroyRef).onDestroy(() => document.removeEventListener('fullscreenchange', sync));
   })();
@@ -2849,7 +2872,7 @@ export class ChartAnalysisPageComponent {
           this.candleRefusal.set(null);
         }
       }
-      untracked(() => this.loadTradingOverlays());
+      if (!this.returningFocus) untracked(() => this.loadTradingOverlays());
     });
     if (this.readability) {
       this.destroyRef.onDestroy(() => {
@@ -2868,7 +2891,7 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       if (this.readability) {
         this.showOverlays();
-        untracked(() => this.tradeLayers.loadSignals());
+        if (!this.returningFocus) untracked(() => this.tradeLayers.loadSignals());
         return;
       }
       this.showPositions();
@@ -2879,12 +2902,26 @@ export class ChartAnalysisPageComponent {
     });
     effect(() => {
       const incoming = this.workspace.incoming();
-      if (incoming && incoming.seq > seenSeq) untracked(() => this.applyState(incoming.state));
+      if (incoming && incoming.seq > seenSeq)
+        untracked(() => {
+          if (this.readability) {
+            // The server's new layout supersedes the return point, including on a conflict choice.
+            this.resumeFocus = null;
+            this.focusSession.keep();
+            if (this.shell.on()) this.toggleImmersive();
+          }
+          this.applyState(incoming.state);
+        });
     });
     effect(() => {
       const state = this.captureState();
       // Nothing saves before the saved state was applied, nor while applying it.
-      if (!this.restored || this.applyingState) return;
+      if (
+        !this.restored ||
+        this.applyingState ||
+        (this.readability && (this.focusSession.holdsSave() || this.returningFocus))
+      )
+        return;
       untracked(() => this.workspace.markDirty(state));
     });
     // CC-I11: one undo history. Drawing steps arrive from the drawing store; studies, scripts and chart settings are
@@ -2899,7 +2936,8 @@ export class ChartAnalysisPageComponent {
     });
     effect(() => {
       const now = this.chartUndo.undoableState();
-      untracked(() => this.chartUndo.noteUndoable(now));
+      if (!this.readability || (!this.focusSession.active() && !this.returningFocus))
+        untracked(() => this.chartUndo.noteUndoable(now));
     });
     if (this.readability)
       effect(() => {
@@ -2927,7 +2965,7 @@ export class ChartAnalysisPageComponent {
       const items = this.active().filter((a) => a.visible && studyKind(a.defId) === 'fundamental');
       const symbol = this.symbol();
       this.paneScope();
-      untracked(() => this.loadFundamentals(items, symbol));
+      if (!this.returningFocus) untracked(() => this.loadFundamentals(items, symbol));
     });
 
     // The other charts' scripts (CC-I5) run when their chart has bars and again at each new bar — not per tick —
@@ -2935,6 +2973,7 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const panels = this.comparePanels();
       const main = this.scriptRuns();
+      if (this.returningFocus) return;
       untracked(() => {
         for (const p of panels) {
           const last = p.bars.at(-1)?.time;
@@ -2950,7 +2989,7 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const symbols = this.compareSymbols();
       const resolution = this.resolution();
-      untracked(() => void this.loadCompareBars(symbols, resolution));
+      if (!this.returningFocus) untracked(() => void this.loadCompareBars(symbols, resolution));
     });
 
     // A Pine run describes ONE symbol+timeframe; re-run on a switch rather than paint
@@ -2959,6 +2998,7 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const symbol = this.symbol();
       const resolution = this.resolution();
+      if (this.returningFocus) return;
       untracked(() => {
         const runs = this.scriptRuns();
         if (runs.some((r) => r.symbol !== symbol || r.resolution !== resolution)) {
@@ -2977,6 +3017,7 @@ export class ChartAnalysisPageComponent {
     // way back from one finds the runs as they were, and re-runs only those on the other basis.
     effect(() => {
       const basis = this.chartBasis();
+      if (this.returningFocus) return;
       untracked(() => {
         if (basis === null) return;
         for (const r of this.scriptRuns())
@@ -3025,6 +3066,7 @@ export class ChartAnalysisPageComponent {
       const loaded = this.bars().length;
       untracked(() => {
         clearTimeout(extendTimer);
+        if (this.returningFocus) return;
         const want = Math.min(loaded, MAX_SCRIPT_BARS);
         if (!this.scriptRuns().some((r) => r.requestedBars < want)) return;
         const extend = (): void => {
@@ -3072,7 +3114,7 @@ export class ChartAnalysisPageComponent {
       const sig = last ? `${last.time}|${last.open}|${last.high}|${last.low}|${last.close}` : '';
       untracked(() => {
         // A hidden tab still requests: the scheduler holds them until it is visible.
-        if (!sig || this.replayActive()) return;
+        if (!sig || this.replayActive() || this.returningFocus) return;
         // PC-I1: a warm session's frames keep its script current: no run per tick for it.
         rerunScripts((r) => r.result.kind !== 'strategy' && !this.warmCovered(r.item.key));
       });
@@ -3369,7 +3411,8 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       this.eventRelevance();
       untracked(() => {
-        if (this.eventsState.holdsEventsFor(this.symbol())) this.loadEvents();
+        if (!this.returningFocus && this.eventsState.holdsEventsFor(this.symbol()))
+          this.loadEvents();
       });
     });
     // Ticking clock, and presets applied once their interval's bars are in.
@@ -3391,6 +3434,7 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const open = this.watchlistOpen();
       try {
+        if (this.readability && (this.shell.on() || this.focusSession.active())) return;
         appStorage.setItem(WATCHLIST_OPEN_KEY, open ? '1' : '0');
       } catch {
         // Per-viewer convenience only.
@@ -3844,10 +3888,11 @@ export class ChartAnalysisPageComponent {
       this.pendingViewFor = { symbol, resolution: this.resolution() };
     }
     this.symbol.set(symbol);
-    void this.router.navigate(['/chart-analysis', symbol], {
-      queryParams: { tf: this.resolution() },
-      replaceUrl: true,
-    });
+    if (!this.readability || !this.focusSession.active())
+      void this.router.navigate(['/chart-analysis', symbol], {
+        queryParams: { tf: this.resolution() },
+        replaceUrl: true,
+      });
     void this.reload();
     if (propagate) this.linked.linkSymbol('main', symbol);
   }
@@ -3857,12 +3902,13 @@ export class ChartAnalysisPageComponent {
     if (r === this.resolution()) return;
     if (propagate) this.linked.linkInterval('main', r);
     this.resolution.set(r);
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { tf: r },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    if (!this.readability || !this.focusSession.active())
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { tf: r },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
     void this.reload();
   }
 
@@ -4818,6 +4864,7 @@ export class ChartAnalysisPageComponent {
 
   /** The whole chart set-up, as the engine saves it (`ChartLayout.state`). */
   captureState(): ChartWorkspaceState {
+    const priorShell = this.readability ? this.shell.state().before : null;
     return {
       v: this.readability ? DISPLAY_WORKSPACE_VERSION : WORKSPACE_VERSION,
       ...(this.readability ? { display: this.overlaySettings.display() } : {}),
@@ -4856,9 +4903,9 @@ export class ChartAnalysisPageComponent {
       ...(this.mainLink() ? { link: this.mainLink() } : {}),
       sync: this.chartSync(),
       panel: {
-        watchlistOpen: this.watchlistOpen(),
+        watchlistOpen: priorShell?.watchlistOpen ?? this.watchlistOpen(),
         width: this.dockWidth(),
-        sidePane: this.sidePane(),
+        sidePane: priorShell?.sidePane ?? this.sidePane(),
         calendarAll: this.calendarAll(),
         calendarMinImpact: this.calendarMinImpact(),
       },
@@ -5274,18 +5321,246 @@ export class ChartAnalysisPageComponent {
   /** b9-maint: {@link ChartLayoutActions}; the template and the assistant's commands call it as `layoutActions`. */
   // ── P1-MODES (C09): chart modes, behind chart-readability ──
   readonly modeStore = inject(ModeStore);
+  private readonly pageElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private holdDisplayRanges(): void {
+    // Cancel any queued echo now and guard the actual DOM change. Angular may commit
+    // the new dock width after both animation frames of the first hold have elapsed.
+    this.holdCurrentRanges();
+    afterNextRender(() => this.holdCurrentRanges(), { injector: this.pageInjector });
+  }
+
+  private holdCurrentRanges(): void {
+    this.host()?.holdDisplayRange();
+    for (const host of this.panelHosts()) host.holdDisplayRange();
+  }
+  readonly shell = new ChartShell(() => this.holdDisplayRanges());
+  readonly focusSession = new FocusSession();
+  private readonly focusMode = signal<string | null>(null);
+  private readonly pageInjector = inject(Injector);
+  private returningFocus = false;
+  private resumeFocus: (() => void) | null = null;
+
+  /** A temporary, single-chart view. Hold the original data in memory. Applying a saved layout here
+   * would re-read candles, compile Pine and replace the editor. None belongs to a display action. */
+  enterFocus(): void {
+    if (!this.readability || this.focusSession.active() || !this.restored || this.returningFocus)
+      return;
+    this.layoutMenuOpen.set(false);
+    const root = this.pageElement.nativeElement;
+    const series = { symbol: this.symbol(), resolution: this.resolution() };
+    if (this.loading() || !sameSeries(this.barsFor(), series)) {
+      this.notify.warning('Wait for the chart to finish loading before entering Focus.');
+      return;
+    }
+    const active = this.linked.activePaneChosen() ? this.linked.activePane() : null;
+    const charts = this.comparePanels(),
+      layout = this.splitLayout(),
+      mainLink = this.mainLink(),
+      sync = this.chartSync();
+    const saved = this.captureState();
+    const remembered = this.symbolMemory(),
+      resolution = this.resolution(),
+      watchlist = this.watchlistOpen(),
+      panel = this.chartPanels.open();
+    const drawings = [...this.drawings.selectedIds()],
+      mark = this.host()?.selectedMark() ?? null;
+    const ids = ['.wl-body', '.side-pane', '.draw-rail', '.chart-body', '.object-tree'];
+    const scroll = Object.fromEntries(
+      ids.map((selector) => [selector, root.querySelector(selector)?.scrollTop ?? 0]),
+    );
+    const view = this.viewSnapshot();
+    const previousFilter = this.overlaySettings.previousStrategyFilter();
+    const modeId = this.activeMode()?.id ?? null;
+    const bars = this.bars(),
+      start = this.session.historyStart(),
+      runs = this.scriptRuns(),
+      note = this.syntheticNote();
+    const resumeEvents = this.eventsState.holdForFocus(),
+      resumeBook = this.tradeLayers.holdForFocus();
+    const resumeCompare = this.compareState.holdForFocus(),
+      resumePanes = this.fundamentalPanes.holdForFocus();
+    this.holdDisplayRanges();
+    this.focusMode.set(modeId);
+    this.focusSession.enter(
+      {
+        ...series,
+        view: this.host()?.viewState() ?? view,
+        paneOrder: ['main', ...charts.map((c) => c.id)],
+        selection: this.drawings.selectedId(),
+        scroll,
+        display: this.modeTarget(),
+        modeId,
+      },
+      'Focus on ' + series.symbol,
+    );
+    this.resumeFocus = () => {
+      const point = this.focusSession.leave();
+      if (!point) return;
+      this.returningFocus = true;
+      const switched = this.symbol() !== point.symbol || this.resolution() !== resolution;
+      const current = this.comparePanels();
+      this.symbol.set(point.symbol);
+      this.resolution.set(resolution);
+      this.applyChartSettings(saved);
+      this.active.set(saved.indicators ?? []);
+      this.overlaySettings.previousStrategyFilter.set(previousFilter);
+      this.applyModeTarget(point.display);
+      this.watchlistOpen.set(watchlist);
+      if (panel !== this.chartPanels.open()) {
+        this.chartPanels.close();
+        if (panel) this.chartPanels.toggle(panel);
+      }
+      this.dockWidth.set(saved.panel?.width ?? this.dockWidth());
+      this.calendarAll.set(saved.panel?.calendarAll ?? false);
+      this.calendarMinImpact.set(saved.panel?.calendarMinImpact ?? 'Low');
+      this.symbolMemory.set(remembered);
+      this.rememberPerSymbol.set(saved.symbolMemory?.on === true);
+      this.splitLayout.set(layout);
+      this.comparePanels.set(
+        charts.map((c) => {
+          const live = current.find((x) => x.id === c.id && sameSeries(x, c));
+          return live ? { ...c, bars: live.bars } : c;
+        }),
+      );
+      this.mainLink.set(mainLink);
+      this.chartSync.set(sync);
+      this.pendingView = null;
+      this.pendingViewFor = null;
+      this.viewSnapshot.set(view);
+      if (switched) {
+        this.candleAbort?.abort();
+        this.candleRequests?.select(this.candleScope());
+        this.candleRefusal.set(null);
+        this.abortAllRuns('Returned from Focus.');
+        this.scriptRuns.set(runs);
+        this.session.resumeHeld(point.symbol, resolution, bars, start);
+        const syn = parseSynthetic(point.symbol);
+        const build = syn ? this.feed.syntheticBuildOf(point.symbol, resolution) : null;
+        this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
+        this.syntheticNote.set(note);
+        this.drawings.setScope(point.symbol, resolution);
+        resumeBook();
+      }
+      resumeEvents();
+      resumeCompare();
+      resumePanes();
+      const present = new Set(this.drawings.symbolDrawings().map((d) => d.id));
+      this.drawings.selectMany(drawings.filter((id) => present.has(id)));
+      if (point.selection) this.drawings.focusInSelection(point.selection);
+      afterNextRender(
+        () => {
+          this.holdCurrentRanges();
+          this.host()?.applyViewState(point.view);
+          this.host()?.restoreMark(mark);
+          const panelIndex = charts.findIndex((c) => c.id === active);
+          (this.panelHosts()[panelIndex] ?? this.host())?.focusChart();
+          // focusin normally chooses a pane. A previously implicit main must remain implicit.
+          this.linked.restoreActivePane(active);
+          for (const [selector, top] of Object.entries(point.scroll)) {
+            const node = root.querySelector(selector);
+            if (node) node.scrollTop = top;
+          }
+          this.returningFocus = false;
+        },
+        { injector: this.pageInjector },
+      );
+    };
+    this.watchlistOpen.set(false);
+    this.sidePane.set('none');
+    this.chartPanels.open.set(null);
+    this.splitLayout.set('1');
+    this.comparePanels.set([]);
+    this.host()?.focusChart();
+  }
+  returnFromFocus(): void {
+    if (!this.readability) return;
+    this.holdDisplayRanges();
+    this.resumeFocus?.();
+    this.resumeFocus = null;
+  }
+  readonly identity = computed(() => {
+    const scope = this.accountScope;
+    const id = scope.effectiveSelectedId();
+    const ids = scope.accountIds();
+    const account = scope
+      .liveAccounts()
+      .find((a) => a.id === (id ?? (ids.length === 1 ? ids[0] : null)));
+    const aggregate = scope.isAggregateReal() ? 'All real' : 'All real and paper';
+    const active = this.activeMode();
+    return identityChips({
+      account: account
+        ? {
+            name:
+              (id === null ? aggregate + ' · ' : '') +
+              (account.accountName || account.accountId || '#' + account.id),
+            type: account.isPaper ? 'Paper' : String(account.accountType || 'Type unavailable'),
+          }
+        : ids.length
+          ? {
+              name: aggregate,
+              type: String(ids.length),
+            }
+          : null,
+      accountMissing: 'scope unavailable or empty',
+      mode: active ? { name: active.name, modified: !!this.modeDifferences().length } : null,
+      replayAt: this.replayActive() ? this.timeNav.replayTime() || 'unknown time' : null,
+      focusLabel: this.focusSession.active() ? 'Focus · layout saving paused' : null,
+    });
+  });
+  private readonly layoutsApi = inject(ChartLayoutsService);
+  private readonly previews = new LayoutPreviewLoader((id) => this.layoutsApi.get(id));
+  readonly preview = signal<{ row: ChartLayoutDto; card: LayoutPreview | null } | null>(null);
+  async previewLayout(row: ChartLayoutDto): Promise<void> {
+    if (!this.readability || this.preview()?.row === row) return;
+    const menu = this.pageElement.nativeElement.querySelector<HTMLElement>('.layout-menu');
+    if (menu) {
+      const box = menu.getBoundingClientRect();
+      menu.style.setProperty('--preview-left', Math.max(4, box.left - 290) + 'px');
+      menu.style.setProperty('--preview-top', box.top + 'px');
+    }
+    const target = { row, card: null };
+    this.preview.set(target);
+    const card = await this.previews.load(row, this.modeStore.activeFor(row.id)?.name ?? null);
+    if (this.preview() === target) this.preview.set({ row, card });
+  }
+  toggleImmersive(): void {
+    if (!this.readability) return;
+    this.layoutMenuOpen.set(false);
+    this.holdDisplayRanges();
+    if (!this.shell.on()) {
+      this.shell.enter(
+        {
+          fullscreen: this.isFullscreen(),
+          watchlistOpen: this.watchlistOpen(),
+          sidePane: this.sidePane(),
+          dockMode: this.dockMode(),
+        },
+        this.pageElement.nativeElement,
+      );
+      return;
+    }
+    if (this.focusSession.active()) this.returnFromFocus();
+    const before = this.shell.exit();
+    if (!before) return;
+    this.watchlistOpen.set(before.watchlistOpen);
+    this.sidePane.set(before.sidePane);
+    this.dockMode.set(before.dockMode);
+    if (before.fullscreen !== this.isFullscreen()) void this.layoutActions.toggleFullscreen();
+  }
   readonly modeTarget = computed<ModeTarget>(() => ({
     display: this.overlaySettings.preferences(),
     layerGroups: this.overlaySettings.layerGroups(),
     sidePane: this.newsPane.sidePane(),
   }));
   readonly activeMode = computed(() =>
-    this.readability ? this.modeStore.activeFor(this.workspace.active().id) : null,
+    !this.readability
+      ? null
+      : this.focusSession.active()
+        ? (this.modeStore.modes().find((m) => m.id === this.focusMode()) ?? null)
+        : this.modeStore.activeFor(this.workspace.active().id),
   );
   readonly modeDifferences = computed(() =>
-    this.readability
-      ? this.modeStore.differences(this.workspace.active().id, this.modeTarget())
-      : [],
+    this.activeMode() ? diffMode(this.modeTarget(), this.activeMode()!) : [],
   );
   readonly customisedModeIds = computed(() =>
     this.modeStore
@@ -5297,12 +5572,28 @@ export class ChartAnalysisPageComponent {
   /** Put the open layout in a mode: the page applies the returned state like any display change. */
   selectMode(modeId: string): void {
     if (!this.readability) return;
+    if (this.focusSession.active()) {
+      const mode = this.modeStore.modes().find((m) => m.id === modeId);
+      if (mode) {
+        this.focusMode.set(mode.id);
+        this.applyModeTarget(applyMode(this.modeTarget(), mode));
+      }
+      return;
+    }
     const sw = this.modeStore.switchTo(this.workspace.active().id, modeId, this.modeTarget());
     if (sw) this.applyModeTarget(sw.after);
   }
 
+  clearMode(): void {
+    if (this.focusSession.active()) this.focusMode.set(null);
+    else if (this.readability) this.modeStore.clear(this.workspace.active().id);
+  }
+
   private applyModeTarget(t: ModeTarget): void {
+    this.holdDisplayRanges();
     this.overlaySettings.preferences.set(t.display);
+    this.overlaySettings.temporaryFit.set(null);
+    this.overlaySettings.fitTradeLines.set(t.display.fit === 'all');
     this.overlaySettings.layerGroups.set(t.layerGroups);
     const pane = this.newsPane.sidePane();
     if (t.sidePane === pane) return;
@@ -5357,7 +5648,24 @@ export class ChartAnalysisPageComponent {
     layoutState: this.readability
       ? { capture: () => this.captureState(), apply: (s) => this.applyState(s) }
       : undefined,
-    layoutRemoved: this.readability ? (id) => this.modeStore.layoutRemoved(id) : undefined,
+    layoutRemoved: this.readability
+      ? (id) => {
+          this.modeStore.layoutRemoved(id);
+          this.previews.forget(id);
+          this.preview.set(null);
+        }
+      : undefined,
+    beforeFullscreen: this.readability ? () => this.holdDisplayRanges() : undefined,
+    editorBuffer: this.readability
+      ? {
+          read: () => this.editorDraft()?.text ?? null,
+          restore: (text) => {
+            if (text === null) return;
+            this.editorDraft.set({ key: this.editorKey(), text });
+            this.editor.pushAssist(text);
+          },
+        }
+      : undefined,
   });
 
   openContextMenu(ev: MouseEvent): void {

@@ -54,6 +54,31 @@ describe('ChartCompareState — other symbols’ bars (CC-13, moved with the sta
   const H = 3_600_000;
   const bar = (i: number) => ({ time: i * H, open: 1, high: 1, low: 1, close: 1, volume: 1 });
 
+  it('keeps new live prices on Return and discards a delayed read from a temporary series', async () => {
+    const getBars = vi.fn(async () => ({ bars: [bar(10)] }));
+    const state = new ChartCompareState({
+      feed: { getBars },
+      resolution: () => '60',
+      oldestBarTime: () => undefined,
+      now: () => 10 * H,
+      calendarOf: () => null,
+      scaleMode: () => signal<ScaleMode>('normal'),
+      notify: vi.fn(),
+    });
+    await state.loadBars(['GBPUSD'], '60');
+    const resume = state.holdForFocus();
+    state.bars.set({ GBPUSD: [{ ...bar(10), high: 2, close: 2 }] });
+    const updated = state.bars();
+    resume();
+    expect(state.bars()).toBe(updated);
+    const restore = state.holdForFocus();
+    const pending = state.loadBars(['USDJPY'], '60');
+    restore();
+    await pending;
+    expect(state.bars()).toBe(updated);
+    expect(getBars).toHaveBeenCalledTimes(2);
+  });
+
   it('loads each symbol, then extends it back to the chart’s oldest bar', async () => {
     const getBars = vi.fn((_s: string, _r: string, _f: number, to: number) =>
       Promise.resolve({

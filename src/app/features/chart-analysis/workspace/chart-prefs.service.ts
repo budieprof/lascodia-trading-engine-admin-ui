@@ -32,6 +32,8 @@ export const SYNCED_PREF_KEYS = [
 ] as const;
 export type SyncedPrefKey = (typeof SYNCED_PREF_KEYS)[number];
 
+const MODES = 'lascodia.chart.modes.v1';
+const STAGED_MODES = MODES + '.staged';
 const PUSH_DEBOUNCE_MS = 800;
 const HYDRATE_TIMEOUT_MS = 4_000;
 
@@ -83,13 +85,34 @@ export class ChartPrefsService {
     }
   }
 
-  setItem(key: string, value: string): void {
+  setItem(key: string, value: string, stage = false): void {
+    if (stage && key === MODES) {
+      // An older debounce or pagehide must never publish a superseded selection.
+      this.pending.delete(MODES);
+      const staged = this.getItem(STAGED_MODES);
+      try {
+        // Mark first so a partial storage write cannot trigger an upload on hydration.
+        if (!staged) appStorage.setItem(STAGED_MODES, '1');
+        appStorage.setItem(key, value);
+      } catch {
+        // ModeStore still holds the choice for this session.
+        if (!staged) appStorage.removeItem(STAGED_MODES);
+      }
+      return;
+    }
     try {
       local()?.setItem(key, value);
     } catch {
       /* cache unavailable — the engine still gets it */
     }
     if ((SYNCED_PREF_KEYS as readonly string[]).includes(key)) this.queue(key, value);
+  }
+
+  /** Release staged modes only after an ordinary layout edit has saved. */
+  syncStagedModes(): void {
+    if (!this.getItem(STAGED_MODES)) return;
+    const value = this.getItem(MODES);
+    if (value !== null) this.queue(MODES, value);
   }
 
   removeItem(key: string): void {
@@ -121,6 +144,7 @@ export class ChartPrefsService {
     }
     const server = new Map((res.data ?? []).map((p) => [p.key, p.value]));
     for (const key of SYNCED_PREF_KEYS) {
+      if (key === MODES && this.getItem(STAGED_MODES)) continue;
       if (server.has(key)) {
         const v = server.get(key);
         try {
@@ -150,6 +174,8 @@ export class ChartPrefsService {
     for (const [key, value] of batch) {
       this.remote.setPreference(key, value).subscribe({
         next: (r) => {
+          if (r?.status && key === MODES && this.getItem(MODES) === value)
+            appStorage.removeItem(STAGED_MODES);
           if (!r?.status && !this.pending.has(key)) this.queueLater(key, value);
         },
         error: () => {
@@ -162,6 +188,7 @@ export class ChartPrefsService {
   /** Retry a failed push after a pause (offline); a newer value queued meanwhile wins. */
   private queueLater(key: string, value: string | null): void {
     setTimeout(() => {
+      if (key === MODES && this.getItem(key) !== value) return;
       if (!this.pending.has(key)) this.queue(key, value);
     }, 15_000);
   }

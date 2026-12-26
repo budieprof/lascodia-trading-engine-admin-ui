@@ -4,7 +4,8 @@
   [class.in-replay]="replayLimited()"
   [class.dock-max]="!foldTester() && !!dockTab() && dockMode() === 'max'"
   [class.dock-side]="!foldTester() && !!dockTab() && dockMode() === 'side'"
-  [style.--dock-h.px]="dockHeight()"
+  [class.has-identity]="readability && (shell.on() || focusSession.active() || isFullscreen())"
+  [style.--dock-h.px]="shell.on() ? shell.sizes().dock : dockHeight()"
   [style.--dock-strip.px]="dockChartStrip()"
   [style.--dock-side.px]="dockSideWidth()"
 >
@@ -765,12 +766,15 @@
         type="button"
         class="tb-btn tb-text tb-layout-name"
         (click)="toggleLayoutMenu($event)"
+        [disabled]="focusSession.active()"
         [title]="currentLayoutName()"
       >
         <span>{{ currentLayoutName() }}</span>
         <app-chart-icon name="caret" [size]="18" />
       </button>
-      @if (workspace.statusText(); as st) {
+      @if (focusSession.active()) {
+        <span class="layout-status">Paused</span>
+      } @else if (workspace.statusText(); as st) {
         <span
           class="layout-status"
           data-testid="layout-status"
@@ -782,7 +786,23 @@
         >
       }
       @if (layoutMenuOpen()) {
-        <div class="menu layout-menu">
+        <div class="menu layout-menu" (mouseleave)="preview.set(null)">
+          @if (readability) {
+            <button
+              class="menu-action"
+              type="button"
+              data-testid="layout-focus"
+              (click)="enterFocus()"
+              >Focus on this chart</button
+            >
+            <button
+              class="menu-action"
+              type="button"
+              data-testid="layout-immersive"
+              (click)="toggleImmersive()"
+              >{{ shell.on() ? 'Exit immersive' : 'Immersive workspace' }}</button
+            >
+          }
           <button type="button" class="menu-action" (click)="layoutActions.newLayout()">
             <app-chart-icon name="plus" [size]="18" /> New layout…
           </button>
@@ -828,6 +848,9 @@
                   <button
                     type="button"
                     [class.active]="l.id === workspace.active().id"
+                    (mouseenter)="previewLayout(l)"
+                    (focus)="previewLayout(l)"
+                    (blur)="preview.set(null)"
                     (click)="layoutActions.switchLayout(l.id)"
                   >
                     <span>{{ l.name }}</span>
@@ -846,6 +869,9 @@
                 </li>
               }
             </ul>
+            @if (readability && preview(); as shown) {
+              <app-layout-preview [preview]="shown.card" />
+            }
           }
           @if (layoutStore.templates().length) {
             <div class="menu-heading">Study templates</div>
@@ -999,6 +1025,17 @@
     </div>
   </header>
 
+  @if (readability && (shell.on() || focusSession.active() || isFullscreen())) {
+    <app-workspace-strip
+      [chips]="identity()"
+      [immersive]="shell.on()"
+      [drawer]="shell.state().adminDrawerOpen"
+      [returnLabel]="focusSession.returnLabel()"
+      (toggleDrawer)="shell.toggleDrawer()"
+      (leaveShell)="toggleImmersive()"
+      (leaveFocus)="returnFromFocus()"
+    />
+  }
   @if (exposure(); as summary) {
     <app-exposure-strip
       [symbol]="symbol()"
@@ -1049,7 +1086,22 @@
       }
     </app-exposure-strip>
   }
-  <div class="chart-body" [style.--dock-width.px]="dockWidth()">
+  <div
+    class="chart-body"
+    [style.--dock-width.px]="shell.on() ? shell.sizes().rightRail : dockWidth()"
+    [style.--immersive-left.px]="shell.on() ? shell.sizes().leftRail : null"
+    [style.--immersive-right.px]="shell.on() ? shell.sizes().rightRail : null"
+  >
+    @if (shell.on()) {
+      <app-workspace-resizer
+        part="leftRail"
+        label="Drawing tools width"
+        [style.left.px]="shell.sizes().leftRail - 1"
+        [value]="shell.sizes().leftRail"
+        [maximum]="shell.limits().leftRail"
+        (delta)="shell.resize('leftRail', $event)"
+      />
+    }
     <app-chart-drawing-rail [toolSearch]="readability" />
 
     <app-chart-panel-strip
@@ -1064,11 +1116,22 @@
     />
     @if (watchlistOpen() && !replayLimited()) {
       <aside class="watch-dock">
-        <div
-          class="dock-resizer"
-          (pointerdown)="startDockResize($event)"
-          title="Drag to resize"
-        ></div>
+        @if (shell.on()) {
+          <app-workspace-resizer
+            part="rightRail"
+            label="Watchlist width"
+            [style.left.px]="-4"
+            [value]="shell.sizes().rightRail"
+            [maximum]="shell.limits().rightRail"
+            (delta)="shell.resize('rightRail', $event)"
+          />
+        } @else {
+          <div
+            class="dock-resizer"
+            (pointerdown)="startDockResize($event)"
+            title="Drag to resize"
+          ></div>
+        }
         <app-watchlist-panel
           [pairs]="symbols()"
           [current]="symbol()"
@@ -1330,7 +1393,22 @@
           (removeAllDrawings)="clearDrawingsFromMenu()"
         />
 
+        @if (
+          shell.on() &&
+          (sidePane() !== 'none' || chartPanels.open()) &&
+          !(replayLimited() && (sidePane() === 'news' || sidePane() === 'calendar'))
+        ) {
+          <app-workspace-resizer
+            part="rightRail"
+            label="Side pane width"
+            [style.right.px]="shell.sizes().rightRail + 74"
+            [value]="shell.sizes().rightRail"
+            [maximum]="shell.limits().rightRail"
+            (delta)="shell.resize('rightRail', $event)"
+          />
+        }
         <app-chart-side-pane
+          [readable]="readability"
           [sidePane]="
             replayLimited() && (sidePane() === 'news' || sidePane() === 'calendar')
               ? 'none'
@@ -1737,6 +1815,11 @@
     @if (readability) {
       <app-mode-picker
         [dropUp]="true"
+        [workspaceActions]="true"
+        [focused]="focusSession.active()"
+        [immersive]="shell.on()"
+        (focusChart)="enterFocus()"
+        (toggleShell)="toggleImmersive()"
         data-testid="mode-picker"
         [modes]="modeStore.modes()"
         [activeId]="activeMode()?.id ?? null"
@@ -1748,7 +1831,7 @@
         (modeDuplicate)="duplicateMode($event)"
         (modeReset)="resetMode($event)"
         (modeRemove)="removeMode($event)"
-        (modeClear)="modeStore.clear(workspace.active().id)"
+        (modeClear)="clearMode()"
       />
     }
   </app-chart-bottom-bar>
@@ -1885,13 +1968,23 @@
   @if (dockTab(); as tab) {
     <section class="bottom-panel" [class.folded]="foldTester()" [attr.data-mode]="dockMode()">
       <!-- Drag to resize: the panel's height (docked), the chart strip above it (maximised) or its width (beside). -->
-      <div
-        class="dock-grip"
-        role="separator"
-        [attr.aria-orientation]="dockMode() === 'side' ? 'vertical' : 'horizontal'"
-        [title]="dockMode() === 'side' ? 'Drag to widen or narrow the panel' : 'Drag to resize'"
-        (pointerdown)="startPanelResize($event)"
-      ></div>
+      @if (shell.on() && dockMode() === 'docked') {
+        <app-workspace-resizer
+          part="dock"
+          label="Bottom dock height"
+          [value]="shell.sizes().dock"
+          [maximum]="shell.limits().dock"
+          (delta)="shell.resize('dock', $event)"
+        />
+      } @else {
+        <div
+          class="dock-grip"
+          role="separator"
+          [attr.aria-orientation]="dockMode() === 'side' ? 'vertical' : 'horizontal'"
+          [title]="dockMode() === 'side' ? 'Drag to widen or narrow the panel' : 'Drag to resize'"
+          (pointerdown)="startPanelResize($event)"
+        ></div>
+      }
       <div class="dock-bar">
         <nav class="dock-tabs" role="tablist">
           @for (d of dockTabs(); track d.id) {

@@ -17,6 +17,7 @@ declareSignalIo(LongPressDirective, { outputs: ['appLongPress'] });
 const MODELS = ['calendarAll', 'calendarMinImpact'];
 declareSignalIo(ChartSidePaneComponent, {
   inputs: [
+    'readable',
     'sidePane',
     'details',
     'marketView',

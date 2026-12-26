@@ -32,6 +32,24 @@ function render(inputs: Record<string, unknown> = {}) {
 }
 
 describe('ModePickerComponent (C09)', () => {
+  it('offers temporary Focus and immersive actions and blocks mode edits in Focus', () => {
+    const { fixture, q, open } = render({ workspaceActions: true });
+    let focus = 0;
+    fixture.componentInstance.focusChart.subscribe(() => focus++);
+    open();
+    expect(q('mode-immersive')).toBeTruthy();
+    q('mode-focus')!.click();
+    fixture.detectChanges();
+    expect(focus).toBe(1);
+    expect(q('mode-picker-menu')).toBeNull();
+    fixture.componentRef.setInput('focused', true);
+    open();
+    expect(q('mode-focus')).toBeNull();
+    expect(q('mode-save-new')).toBeNull();
+    expect(q('mode-duplicate-clean')).toBeNull();
+    expect(q('mode-clean')).toBeTruthy();
+  });
+
   it('names the mode, or says there is none', () => {
     expect(render().q('mode-picker-trigger')!.textContent).toContain('No mode');
     const { q } = render({ activeId: 'trading' });

@@ -415,6 +415,21 @@ export class TradeLayersLoader {
     this.loadSignals();
   }
 
+  /** Returning to a held series refreshes actual exposure. Display actions cannot POST a signal search. */
+  holdForFocus(): () => void {
+    const key = this.key(),
+      signals = this.signalMarkers(),
+      rungs = this.rungMarkers();
+    return () => {
+      this.readBook();
+      this.loadPaper();
+      if (key && this.current(key) && this.deps.showOverlays()) {
+        this.signalMarkers.set(signals);
+        this.rungMarkers.set(rungs);
+      }
+    };
+  }
+
   loadSignals(): void {
     const d = this.deps;
     const symbol = d.symbol();

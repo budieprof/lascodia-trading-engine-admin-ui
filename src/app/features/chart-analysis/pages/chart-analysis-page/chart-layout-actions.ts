@@ -47,6 +47,7 @@ export interface ChartLayoutActionsDeps {
     apply(state: ChartWorkspaceState): void;
   };
   /** C10: the Pine editor's unsaved buffer, kept across a fullscreen change. */
+  beforeFullscreen?: () => void;
   editorBuffer?: { read(): string | null; restore(text: string | null): void };
   /** After a layout was deleted: the page forgets its mode entry and preview (only that layout's). */
   layoutRemoved?: (id: number) => void;
@@ -302,6 +303,7 @@ export class ChartLayoutActions {
     const el = document.querySelector('.chart-page');
     if (!el) return;
     // C10: the Pine editor's unsaved text must survive entering or leaving fullscreen.
+    this.deps.beforeFullscreen?.();
     const buffer = this.deps.editorBuffer?.read() ?? null;
     try {
       if (document.fullscreenElement) {
@@ -316,6 +318,7 @@ export class ChartLayoutActions {
       // chart is perfectly usable without it, so this is not worth surfacing.
     }
     const editor = this.deps.editorBuffer;
-    if (editor && editor.read() !== buffer) editor.restore(buffer);
+    // A draft typed during the browser transition is newer than the snapshot.
+    if (editor && buffer !== null && editor.read() === null) editor.restore(buffer);
   }
 }

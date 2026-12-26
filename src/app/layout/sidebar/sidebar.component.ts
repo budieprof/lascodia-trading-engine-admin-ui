@@ -433,6 +433,11 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
         color: var(--text-primary);
       }
 
+      :host(.drawer) .sidebar {
+        width: min(var(--sidebar-width), 85vw);
+        transform: none;
+        visibility: visible;
+      }
       @media (max-width: 1024px) {
         .sidebar {
           width: var(--sidebar-collapsed);
