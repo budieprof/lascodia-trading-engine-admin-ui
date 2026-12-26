@@ -311,17 +311,24 @@ export class ChartWorkspaceSync {
     }
   }
 
+  /** A flush can finish with a refusal, a network error or a newer unsent edit.
+   * Don't replace its cache or advance its revision. Display-only drafts are
+   * already stored per layout and can still travel across a switch. */
+  private layoutChangeBlocked(): boolean {
+    return !!this.conflict() || (this.readability() && this.dirty);
+  }
+
   async switchTo(id: number): Promise<boolean> {
     if (id === this.active().id) return true;
     await this.flush();
-    if (this.conflict()) return false; // settle the conflict first, or the unsaved edit is lost
+    if (this.layoutChangeBlocked()) return false;
     return this.adopt(await this.call(this.remote.activate(id)));
   }
 
   /** A fresh layout with the default chart, opened at once. */
   async newLayout(name: string): Promise<boolean> {
     await this.flush();
-    if (this.conflict()) return false;
+    if (this.layoutChangeBlocked()) return false;
     return this.adopt(
       await this.call(
         this.remote.create({
@@ -336,12 +343,12 @@ export class ChartWorkspaceSync {
     const id = this.active().id;
     if (id === null) return false;
     await this.flush();
-    if (this.conflict()) return false;
+    if (this.layoutChangeBlocked()) return false;
     if (this.readability() && this.linksPending() && this.current) {
       // The engine's duplicate command can only copy the last saved revision.
       // Create the requested copy from this tab without overwriting the source.
       const source = this.active();
-      if (source.id !== id || this.dirty) return false;
+      if (source.id !== id) return false;
       const state = this.current;
       const captured = this.lastCapture;
       const sentJson = this.lastJson;
@@ -369,7 +376,7 @@ export class ChartWorkspaceSync {
     const trimmed = name.trim();
     if (id === null || !trimmed) return false;
     await this.flush();
-    if (this.conflict()) return false;
+    if (this.layoutChangeBlocked()) return false;
     // Renaming advances the revision without sending the staged links. Never let
     // it give a local draft permission to overwrite a revision we haven't seen.
     const active = this.active();

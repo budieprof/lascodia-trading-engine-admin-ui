@@ -297,6 +297,91 @@ describe('ChartWorkspaceSync', () => {
     },
   );
 
+  it.each(['switchTo', 'newLayout', 'duplicate', 'rename'] as const)(
+    'stops %s when the workspace save is refused and allows a switch after a successful retry',
+    async (action) => {
+      const mine = { ...linkedLayout, dock: { editorText: 'local draft' } };
+      const update = vi
+        .fn()
+        .mockReturnValueOnce(
+          of({ status: false, data: null, responseCode: '-11', message: 'Save refused' }),
+        )
+        .mockReturnValue(ok(layout(7, 4, mine)));
+      const other = layout(8, 1, S('USDJPY'));
+      const activate = vi.fn(() => ok(other));
+      const create = vi.fn(() => ok(other));
+      const duplicate = vi.fn(() => ok(other));
+      const { sync } = make(
+        {
+          active: () => ok(layout(7, 3, linkedLayout)),
+          activate,
+          create,
+          duplicate,
+          update,
+        },
+        true,
+      );
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty(mine);
+      const command = action === 'switchTo' ? sync.switchTo(8) : sync[action]('London');
+      expect(await command).toBe(false);
+      expect(update).toHaveBeenCalledExactlyOnceWith(7, { expectedVersion: 3, state: mine });
+      expect(activate).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+      expect(duplicate).not.toHaveBeenCalled();
+      expect(sync.statusText()).toBe('Not saved');
+      expect(sync.lastError()).toBe('Save refused');
+      expect(sync.active()).toMatchObject({ id: 7, version: 3 });
+      expect(sync.incoming()).toBeNull();
+      expect(cached()).toMatchObject({ layoutId: 7, version: 3, state: mine, dirty: true });
+
+      expect(await sync.switchTo(8)).toBe(true);
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(update).toHaveBeenLastCalledWith(7, { expectedVersion: 3, state: mine });
+      expect(activate).toHaveBeenCalledExactlyOnceWith(8);
+      expect(sync.active().id).toBe(8);
+    },
+  );
+
+  it('holds a switch when the editor changes while its first save is in flight', async () => {
+    const reply = new Subject<unknown>();
+    const first = { ...linkedLayout, dock: { editorText: 'first' } };
+    const latest = { ...linkedLayout, dock: { editorText: 'second' } };
+    const update = vi
+      .fn()
+      .mockReturnValueOnce(reply)
+      .mockReturnValue(ok(layout(7, 5, latest)));
+    const activate = vi.fn(() => ok(layout(8, 1, S('USDJPY'))));
+    const { sync } = make({ active: () => ok(layout(7, 3, linkedLayout)), update, activate }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(first);
+    const switching = sync.switchTo(8);
+    sync.markDirty(latest);
+    reply.next({ status: true, data: layout(7, 4, first) });
+    expect(await switching).toBe(false);
+    expect(activate).not.toHaveBeenCalled();
+    expect(cached()).toMatchObject({ layoutId: 7, version: 4, state: latest, dirty: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith(7, { expectedVersion: 4, state: latest });
+    expect(sync.active()).toMatchObject({ id: 7, version: 5 });
+    expect(sync.statusText()).toBe('Saved');
+  });
+
+  it('keeps the legacy switch behaviour after a refusal when readability is off', async () => {
+    const update = vi.fn(() => of({ status: false, data: null, responseCode: '-11' }));
+    const activate = vi.fn(() => ok(layout(8, 1, S('USDJPY'))));
+    const { sync } = make({ active: () => ok(layout(7, 3, S('EURUSD'))), update, activate }, false);
+    await sync.load();
+    sync.markDirty(S('GBPUSD'));
+    expect(await sync.switchTo(8)).toBe(true);
+    expect(update).toHaveBeenCalledOnce();
+    expect(activate).toHaveBeenCalledExactlyOnceWith(8);
+    expect(sync.active().id).toBe(8);
+  });
+
   it('Save layout persists just a link edit with optimistic concurrency and no display or unload write', async () => {
     const update = vi.fn(() => ok(layout(7, 4, linkEdit)));
     const { sync, api } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
