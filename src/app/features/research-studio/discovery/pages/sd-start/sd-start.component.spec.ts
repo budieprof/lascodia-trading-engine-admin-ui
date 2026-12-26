@@ -294,6 +294,10 @@ describe('SdStartPageComponent', () => {
         confirmationWindow: { exploratory: true, reason: 'research agents are switched off' },
       }),
     );
+    // The page reads its campaign list again.
+    s.http
+      .expectOne((q) => q.method === 'GET' && q.url.startsWith(`${SD_URL}/campaigns`))
+      .flush(ok(paged([sdCampaignSummary()])));
     await s.render();
     const told = s.q('sd-c-exploratory')!.textContent;
     expect(told).toContain('stays so');
@@ -319,6 +323,10 @@ describe('SdStartPageComponent', () => {
         confirmationWindow: { exploratory: false, reason: 'no month is Spent' },
       }),
     );
+    // The page reads its campaign list again.
+    s.http
+      .expectOne((q) => q.method === 'GET' && q.url.startsWith(`${SD_URL}/campaigns`))
+      .flush(ok(paged([sdCampaignSummary()])));
     await s.render();
     expect(s.q('sd-c-created')).not.toBeNull();
     expect(s.q('sd-c-exploratory')).toBeNull();
