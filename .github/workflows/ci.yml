@@ -156,7 +156,7 @@ jobs:
             org.opencontainers.image.description=Angular admin console for the Lascodia trading engine
 
       - name: Build and push to GHCR
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
