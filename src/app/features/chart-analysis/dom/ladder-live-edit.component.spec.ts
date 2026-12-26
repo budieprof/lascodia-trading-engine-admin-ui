@@ -1175,6 +1175,72 @@ describe('LadderPanelComponent moves and cancels', () => {
         );
       });
 
+      describe('the engine answers that the pair failed', () => {
+        const preview = (over: object = {}) => ({ canSubmit: true, entryAtMarket: false, ...over });
+        const failed = (over: object = {}) => {
+          const message = 'Leg 2 was refused: too close to 1.1000. Leg 1 was withdrawn again.';
+          const data = { group: null, refusedLeg: 2, previews: [preview(), preview()], message };
+          return { ...no(message), data: { ...data, ...over } };
+        };
+        const send = async () => {
+          await live();
+          await ocoClicks();
+          await answerPreviews();
+          await t.confirm();
+          return ocoPosts()[0];
+        };
+
+        it.each([0, 21])(
+          'leg 2 refused, answered after %s s: leg 1 may still work, and the orders are listed',
+          async (seconds) => {
+            const w = await send();
+            await t.advance(seconds);
+            t.state.orders = [row({ id: 777, side: 'Buy', price: 1.09985, status: 'Pending' })];
+            await t.advance(1);
+            w.flush(failed());
+            await t.settle();
+            expect(t.byId('ladder-dialog')).toBeNull();
+            const text = t.records();
+            expect(text).toContain('One of its two orders may still be working');
+            expect(text).toContain('too close to 1.1000');
+            const all = text + JSON.stringify(t.notify.sticky.mock.calls);
+            expect(all).not.toContain('withdrawn');
+            await t.advance(8);
+            expect(t.byId('ladder-record-orders')!.textContent).toContain('Buy at 1.09985');
+            expect(t.byId('ladder-record-orders')!.textContent).toContain('777');
+            expect(t.el.querySelectorAll('[data-testid="ladder-records"] li')).toHaveLength(1);
+          },
+        );
+
+        it('orders read before the answer are not shown as the state after it', async () => {
+          const w = await send();
+          t.state.readFails = true;
+          await t.advance(1);
+          w.flush(failed());
+          await t.settle();
+          expect(t.byId('ladder-record-orders')!.textContent).toContain('reading them');
+          t.state.readFails = false;
+          t.state.orders = [];
+          await t.advance(8);
+          expect(t.byId('ladder-record-orders')!.textContent).toContain('none in the last read');
+          t.c.setAccount('24');
+          await t.settle();
+          expect(t.byId('ladder-record-orders')!.textContent).toContain('choose account #17');
+        });
+
+        it('refused by a preview: nothing was sent, so the dialog shows the refusal', async () => {
+          const w = await send();
+          const message = 'Leg 2 (Sell at 1.1001) would be refused: spread';
+          w.flush({
+            ...no(message),
+            data: { refusedLeg: 2, previews: [preview(), preview({ canSubmit: false })], message },
+          });
+          await t.settle();
+          expect(t.byId('ladder-dialog')!.textContent).toContain('would be refused: spread');
+          expect(t.byId('ladder-records')).toBeNull();
+        });
+      });
+
       it('a single order: said as unknown, and a stuck one frees the ladder after 20 s', async () => {
         await live();
         submit.mockReturnValue(NEVER);

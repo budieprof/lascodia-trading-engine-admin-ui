@@ -76,6 +76,7 @@ import {
   type LadderSendOutcome,
 } from './ladder-live-edit.service';
 import type { NewOrderScope } from './new-order-holds';
+import { ocoMayStillWork } from './oco-failure';
 import {
   requestMatchesTarget,
   resolveTradeTarget,
@@ -535,6 +536,11 @@ type LadderAction = { ctx?: ActionContext } & (
             <br />{{ live.stateText(rec) }}
             @if (rec.detail) {
               <br />{{ rec.detail }}
+            }
+            @if (rec.listKey) {
+              <br /><span data-testid="ladder-record-orders">{{
+                workingText(rec.listKey, rec.at)
+              }}</span>
             }
             @if (rec.state !== 'sending' && rec.state !== 'waiting') {
               <button type="button" (click)="live.dismiss(rec.correlationId)" aria-label="Dismiss">
@@ -1326,6 +1332,24 @@ export class LadderPanelComponent {
   readonly shownRecords = computed(() =>
     this.safety() ? visibleRecords(this.live.records(), this.clock()) : [],
   );
+
+  /** The working orders of a record's account and symbol, from a read that started after the record was made. */
+  workingText(listKey: string, since: number): string {
+    this.clock();
+    const [account, symbol] = listKey.split('|');
+    if (ordersListKey(this.accountId() ?? 0, this.symbol()) !== listKey)
+      return `Working orders: choose account #${account} and ${symbol} on the ladder to see them.`;
+    const orders = ladderOrdersFrom(this.strip(), this.ocoGroups());
+    if (this.stripOkAt === null || this.stripOkAt < since) return 'Working orders: reading them…';
+    if (orders.length === 0)
+      return 'Working orders: none in the last read. The engine may still be behind MT5.';
+    return `Working orders: ${orders
+      .map(
+        (o) =>
+          `${o.direction} at ${o.price.toFixed(this.digits())} (${o.isSignal ? 'signal' : 'order'} ${o.id}, ${o.status})`,
+      )
+      .join(' · ')}`;
+  }
 
   /** The move in the dialog, judged now by the chart's gate. Null with the switch off. */
   readonly safeMove = computed(() => {
@@ -2672,6 +2696,8 @@ export class LadderPanelComponent {
       refused: string;
       refusal: (e: unknown) => string | null;
       unknown: (e: unknown) => string;
+      /** The answer is a failure, but part of what was sent may still be working: what to say. */
+      mayStillWork?: (res: ResponseData<T>) => string | null;
     },
   ): Promise<void> {
     // The dialog this order was confirmed in; another dialog (a cancel) opened meanwhile is not ours to touch.
@@ -2704,6 +2730,31 @@ export class LadderPanelComponent {
     // Another person or organisation by the time it answers: nothing of this order is shown to them.
     const who = this.live.identityKey();
     const elsewhere = () => who !== this.live.identityKey();
+    const sent = () => {
+      const account = this.editAccount(ctx.accountId, null);
+      const said = requests
+        .map(
+          (r) => `${r.direction} ${r.symbol} at ${r.entryPrice?.toFixed(ctx.digits) ?? 'market'}`,
+        )
+        .join(' / ');
+      return { said, account: accountText(account), real: isRealAccount(account) };
+    };
+    /** True when the failed answer leaves something that may be working: said, recorded and listed. */
+    const partlySent = (res: ResponseData<T>): boolean => {
+      if (res.status || res.responseCode === '-202-approval') return false;
+      const why = o.mayStillWork?.(res);
+      if (!why) return false;
+      const { said, account, real } = sent();
+      this.arming.expire('part of the last order may still be working');
+      this.live.pairFailed(
+        cid,
+        { text: `OCO pair ${said}`, account, real, listKey: this.orderListKey(ctx) },
+        why,
+      );
+      this.notify.sticky('warning', `${said} · ${account}. ${why}`);
+      close();
+      return true;
+    };
     try {
       const scope = { listKey: this.orderListKey(ctx), mode, what: o.what };
       const cannot = await this.live.holdNewOrder(scope, cid);
@@ -2729,6 +2780,7 @@ export class LadderPanelComponent {
           return;
         }
         if (typeof res?.status !== 'boolean') throw new Error('no clear answer');
+        if (partlySent(res)) return;
         this.live.newOrderAnswered(cid, res);
         if (res.status) {
           this.notify.success(o.done(res));
@@ -2744,6 +2796,7 @@ export class LadderPanelComponent {
           void answer.then(
             (res) => {
               if (elsewhere() || typeof res?.status !== 'boolean') return;
+              if (partlySent(res)) return;
               const message = res.status ? o.done(res) : res.message || o.refused;
               this.live.newOrderAnswered(cid, { ...res, message });
               this.notify.sticky(
@@ -2786,17 +2839,11 @@ export class LadderPanelComponent {
       } else {
         // Unknown: one-click stops, the dialog closes, and the message stays until it is read.
         this.arming.expire('the outcome of the last order is unknown');
-        const said = requests
-          .map(
-            (r) => `${r.direction} ${r.symbol} at ${r.entryPrice?.toFixed(ctx.digits) ?? 'market'}`,
-          )
-          .join(' / ');
-        const who = this.editAccount(ctx.accountId, null);
-        const account = accountText(who);
+        const { said, account, real } = sent();
         this.live.newOrderUnknown(cid, {
           text: `${o.what === 'oco' ? 'OCO pair ' : ''}${said}`,
           account,
-          real: isRealAccount(who),
+          real,
         });
         this.notify.sticky('warning', `${said} · ${account}. ${o.unknown(e)}`);
         close();
@@ -2861,6 +2908,7 @@ export class LadderPanelComponent {
         held: 'Sent for approval: the pair waits for a second authorised person.',
         refused: 'The engine refused the pair.',
         refusal: definiteRefusal,
+        mayStillWork: ocoMayStillWork,
         unknown: () =>
           'The engine did not answer: the OCO pair may or may not have been created. Check the working orders before sending it again.',
       });
@@ -2874,7 +2922,11 @@ export class LadderPanelComponent {
         this.notify.success(res.data?.message || res.message || 'OCO pair sent.');
         this.closeActionNow();
         this.refreshOrders();
-      } else this.fail(res?.data?.message || res?.message || 'The engine refused the pair.');
+      } else {
+        const why = res ? ocoMayStillWork(res) : null;
+        if (why) this.refreshOrders();
+        this.fail(why ?? (res?.data?.message || res?.message || 'The engine refused the pair.'));
+      }
     } catch {
       this.fail('The pair was not sent — the engine did not answer.');
     } finally {

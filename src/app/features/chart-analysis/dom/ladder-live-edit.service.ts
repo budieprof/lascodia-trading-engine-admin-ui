@@ -62,6 +62,8 @@ export interface LadderRecord extends EditRecord {
   real: boolean;
   /** Replaces the state's standard words. */
   note?: string;
+  /** The working orders of this account and symbol are listed under the record. */
+  listKey?: string;
 }
 
 type SentChange = Pick<
@@ -240,6 +242,23 @@ export class LadderLiveEditService {
     else if (res.responseCode === '-202-approval')
       this.record(cid, 'skipped', res.message, 'Held for approval · nothing has been sent yet');
     else this.record(cid, 'refused', res.message);
+  }
+
+  /** A clear answer that the pair failed, while an order of it may still be working: the record says so and lists them. */
+  pairFailed(
+    cid: string,
+    what: { text: string; account: string; real: boolean; listKey: string },
+    note: string,
+  ): void {
+    this.newOrderNotSent(cid);
+    this.addRecord({
+      ...what,
+      correlationId: cid,
+      state: 'unknown',
+      detail: null,
+      note,
+      at: Date.now(),
+    });
   }
 
   newOrderUnknown(cid: string, what: { text: string; account: string; real: boolean }): void {
