@@ -175,6 +175,128 @@ describe('ChartWorkspaceSync', () => {
     sync: { crosshair: false, drawings: true },
   };
 
+  it.each(['mine', 'theirs', 'both'] as const)(
+    'recovers a failed save with a Pine buffer and link edits for review on reload, choosing %s',
+    async (choice) => {
+      const local = {
+        ...linkEdit,
+        dock: { editorText: 'my draft' },
+        panel: { watchlistOpen: true },
+      };
+      const mine = { ...local, panel: { ...local.panel, width: 356 } };
+      const theirs = { ...linkedLayout, dock: { editorText: 'other draft' } };
+      let current = layout(7, 3, linkedLayout);
+      const update = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('offline')))
+        .mockReturnValue(ok(layout(7, 5, local)));
+      const create = vi.fn(() => ok(layout(9, 1, local)));
+      const { sync, api } = make({ active: () => ok(current), update, create }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty(linkEdit);
+      sync.markDirty(mine);
+      await sync.flush();
+      expect(sync.status()).toBe('offline');
+      expect(cached()).toMatchObject({ dirty: true, version: 3, stagedDisplay: true, state: mine });
+
+      current = layout(7, 4, theirs);
+      await sync.load();
+      expect(sync.initialState).toEqual(mine);
+      expect(sync.conflict()).toMatchObject({ mine, theirs, theirsVersion: 4 });
+      expect(sync.active().version).toBe(3);
+      expect(sync.statusText()).toBe('Not saved');
+      sync.rebase(mine);
+      await vi.advanceTimersByTimeAsync(6000);
+      await sync.flush();
+      window.dispatchEvent(new Event('pagehide'));
+      expect(api.sendOnUnload).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledOnce();
+      expect(create).not.toHaveBeenCalled();
+      expect(cached()).toMatchObject({ dirty: true, state: mine });
+
+      expect(await sync.resolveConflict(choice)).toBe(true);
+      expect(sync.conflict()).toBeNull();
+      expect(sync.statusText()).toBe('Saved');
+      expect(sync.linksPending()).toBe(false);
+      expect(update).toHaveBeenCalledTimes(choice === 'mine' ? 2 : 1);
+      expect(create).toHaveBeenCalledTimes(choice === 'both' ? 1 : 0);
+      if (choice === 'mine') {
+        expect(update).toHaveBeenLastCalledWith(7, { expectedVersion: 4, state: local });
+        expect(listVersions(7)[0]).toMatchObject({
+          reason: 'conflict-theirs',
+          version: 4,
+          state: theirs,
+        });
+      } else if (choice === 'theirs') {
+        expect(sync.incoming()?.state).toEqual({ ...theirs, panel: { width: 356 } });
+        expect(listVersions(7)[0]).toMatchObject({ reason: 'conflict-mine', version: 3 });
+        expect(listVersions(7)[0].state).toEqual(local);
+      } else {
+        expect(create).toHaveBeenCalledWith({
+          name: 'Unnamed (this device)',
+          state: local,
+          activate: true,
+        });
+        expect(sync.active().id).toBe(9);
+        expect(sync.incoming()?.state).toEqual(mine);
+      }
+    },
+  );
+
+  it('recognises an acknowledged keepalive despite reordered keys and device-only sizes', async () => {
+    const state = { ...linkEdit, panel: { width: 405, watchlistOpen: false } };
+    appStorage.setItem(
+      WORKSPACE_CACHE_KEY,
+      JSON.stringify({
+        layoutId: 7,
+        name: 'Main',
+        version: 3,
+        state,
+        dirty: true,
+      }),
+    );
+    const saved = {
+      panel: { watchlistOpen: false },
+      ...linkEdit,
+      sync: { drawings: true, crosshair: false },
+    };
+    const update = vi.fn();
+    const { sync, api } = make({ active: () => ok(layout(7, 4, saved)), update }, true);
+    await sync.load();
+    expect(sync.conflict()).toBeNull();
+    expect(sync.statusText()).toBe('Saved');
+    expect(cached()).toMatchObject({ version: 4, dirty: false, state: saved });
+    await sync.flush();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'never applies a dirty cache to a different layout or opens a cross-layout conflict, enabled %s',
+    async (enabled) => {
+      appStorage.setItem(
+        WORKSPACE_CACHE_KEY,
+        JSON.stringify({
+          layoutId: 7,
+          name: 'Main',
+          version: 3,
+          state: linkEdit,
+          dirty: true,
+        }),
+      );
+      const update = vi.fn();
+      const { sync } = make({ active: () => ok(layout(8, 4, linkedLayout)), update }, enabled);
+      await sync.load();
+      expect(sync.initialState).toEqual(linkedLayout);
+      expect(sync.active().id).toBe(8);
+      expect(sync.conflict()).toBeNull();
+      await sync.flush();
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
   it('Save layout persists just a link edit with optimistic concurrency and no display or unload write', async () => {
     const update = vi.fn(() => ok(layout(7, 4, linkEdit)));
     const { sync, api } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
@@ -1034,6 +1156,8 @@ describe('ChartWorkspaceSync', () => {
     const { sync } = make({ active: () => ok(layout(7, 5, S('EURUSD'))), update });
     await sync.load();
     expect(sync.initialState).toEqual(S('EURUSD'));
+    expect(sync.conflict()).toBeNull();
+    expect(listVersions(7)).toEqual([]);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(update).not.toHaveBeenCalled();
   });

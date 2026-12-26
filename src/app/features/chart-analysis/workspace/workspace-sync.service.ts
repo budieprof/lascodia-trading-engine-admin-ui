@@ -46,6 +46,17 @@ function sharedJson(state: ChartWorkspaceState): string {
   return JSON.stringify(withoutDeviceSizes(state));
 }
 
+/** A keepalive can succeed after the tab closes. Compare the two stored
+ * snapshots once on recovery, ignoring object key order and device sizes. */
+function recoveryJson(state: ChartWorkspaceState): string {
+  return JSON.stringify(withoutDeviceSizes(state), (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(
+      Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+  });
+}
+
 /** The page omits `link` for “No link”. On Keep my edit, a group added on the
  * other device is a known setting, even if this tab never had that key.
  * Leave unrecognised values and the rest of the newer schema for the normal merge. */
@@ -127,11 +138,10 @@ interface WorkspaceCache {
  * after it. `pagehide`/hidden tab flush with a keepalive `fetch`; leaving the route flushes too.
  * Network failures retry with backoff ("offline, retrying").</p>
  *
- * <p><b>Several tabs or machines.</b> Last writer wins, but only with state an operator just
- * produced: a `-409` on a save carrying a fresh edit re-sends it on top of the newer version,
- * while a tab that regains focus with nothing unsaved adopts the newer server state instead of
- * ever writing its stale one back. Applying an incoming state must not trigger a save of it —
- * {@link markDirty} ignores state identical to what was last loaded or saved.</p>
+ * <p><b>Several tabs or machines.</b> With chart-readability, a conflicting save or an
+ * unconfirmed edit on reopening the same layout needs an explicit choice. The legacy
+ * path retries a fresh edit and discards a stale cache. An incoming state is only a
+ * baseline and must never trigger a save of itself.</p>
  */
 @Injectable({ providedIn: 'root' })
 export class ChartWorkspaceSync {
@@ -444,26 +454,37 @@ export class ChartWorkspaceSync {
         : null;
       // C15: the state this session started from (throttled by `rememberVersion` itself).
       if (this.readability()) rememberVersion(l.id, l.version, serverState, 'session');
+      // An ordinary edit can include a Pine draft as well as links. The smaller
+      // staged display projection cannot recover that work after a competing save.
+      const conflict =
+        this.readability() &&
+        cache?.dirty === true &&
+        cache.layoutId === l.id &&
+        Number.isInteger(cache.version) &&
+        cache.version >= 0 &&
+        cache.version < l.version &&
+        cache.state &&
+        (!serverState || recoveryJson(cache.state) !== recoveryJson(serverState));
       if (
         (cache?.dirty || cache?.stagedDisplay) &&
         cache.layoutId === l.id &&
-        cache.version === l.version &&
+        (cache.version === l.version || conflict) &&
         cache.state
       ) {
-        // An edit this browser never got confirmed, and nobody saved since: it is the newest.
         // A dirty cache left by a v2-only tab must not replace fields it could not read.
         const recovered =
           cache.state.v < DISPLAY_WORKSPACE_VERSION
             ? workspaceForSave(serverState, null, cache.state)
             : cache.state;
         this.initialState = recovered;
-        this.active.set({ id: l.id, name: l.name, version: l.version });
+        this.active.set({ id: l.id, name: l.name, version: cache.version });
         this.current = recovered;
         this.lastJson = sharedJson(recovered);
         this.dirty = cache.dirty;
         this.stagedDisplay = !!cache.stagedDisplay;
         if (this.stagedDisplay) this.checkPendingLinks(serverState, recovered);
-        if (this.dirty) this.schedule(0);
+        if (conflict) this.showConflict(recovered, l);
+        else if (this.dirty) this.schedule(0);
         else this.status.set('saved');
       } else {
         this.initialState = this.openDisplay(l, serverState);
