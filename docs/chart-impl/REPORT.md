@@ -1,12 +1,47 @@
-# Chart integration handoff · 26 December 2026
+# Chart integration handoff · 27 December 2026
 
-## LINK and unconfirmed layout edits · current candidate `4b3191ef`
+## Saved layout safety · current candidate `801a9978`
+
+Pushed `801a9978140753133c8215003abc80ade9db3780` to `origin/wip/feat/chart-readability`. Merge `37328f91` includes console-3 at `1d8d1d1a` and the resize test cast from `ab94218d`. The visual config, unmasked dense visual spec and all five PNGs match console-3 byte for byte. Both relevant matrix assertions say “loaded history starts”. The earlier LINK follow-ups are included.
+
+**Local result** · 150/150 targeted unit cases passed. The 23:58 operator instruction authorised `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`, one file at a time. The first queued attempt was cancelled before Vitest started. No local build, browser or visual job ran.
+
+**Reverse proof** · `4c563b04` introduced the shared engine double before the fixes. It advances revisions on activation and deactivation and rejects stale expected versions. I ran the final workspace and layout-action specs against temporary copies of the four pre-fix modules from `4c563b04`, changing import paths only. Workspace had **20 failures and 66 passes**. Layout actions had **6 failures and 14 passes**. The same cases passed **86/86 and 20/20** with the fixes. Three of the failures were existing cases that had previously used fixed activation versions. W denotes `workspace-sync.service.spec.ts` and A denotes `chart-layout-actions.spec.ts`.
+
+| Finding | Commit | Regression test | Observed on the earlier code |
+| --- | --- | --- | --- |
+| 1 | `34237bad` | W · `ignores a late %s for A after B opens` | A late conflict opened over B, success reselected A and network failure marked B offline. |
+| 2 | `8167f8d7` | W · `protects an editor change during the %s request` | Switch, New and Duplicate all returned true after typing began. The fix keeps an unsent edit open and requires a recovery copy before leaving a save in flight. |
+| 3 | `3ad6907d` | W · `checks the revision on rename even without staged links` | Rename succeeded past a competing edit. With readability enabled every rename now includes the expected version. |
+| 4 | `35be283a` | W · `keeps the unsaved Pine edit with A when another device opens B before reload` | Only A’s session snapshot remained. Even when the draft exceeded the recovery limit the cache switched to B. |
+| 5 | `708bb206` | A · `can select the %s copy after a later session and undo the restore` and `never evicts a recovery copy to make space for a session snapshot` | No older-copy selector existed for reset or either conflict choice. A large session write also succeeded at the expense of a reset copy. |
+| 6 | `a4e3d3fc` | W · `does not recreate a deleted layout while its replacement is loading` and `ignores a deleted save after the replacement has opened` | Each late missing-layout reply made one extra create call. Both now make zero. |
+| 7 | `556369ee` | A · `%s checks the source again when the name dialog closes` | Rename and Copy each ran against a changed selection. The tests also cover a changed revision of the same layout. |
+| 8 | `a5f03579` | W · `reconciles the %s leave-tab save before retrying` and `recognises its own leave-tab content on a late conflict reply` | Duplicate leave events sent twice and the tab reported its own save as a conflict. Coverage includes accepted, lost and competing saves. |
+| 9 | `801a9978` | W · `retains display and links through activation revisions and saves against the current version` and `rebases staged links on the confirmed display without reviving a stale editor` | Activation raised a false conflict. Three existing copy, link and mode tests also failed with realistic revisions. A real competing group still requires a choice after reload. |
+
+### Filters for this revision
+
+Use the paths below relative to `src/app/features/chart-analysis/`. The first six are the local unit results. The remaining checks belong to the integrator.
+
+| Default Vitest file | Passed |
+| --- | ---: |
+| `workspace/workspace-sync.service.spec.ts` | 86 |
+| `pages/chart-analysis-page/chart-layout-actions.spec.ts` | 20 |
+| `workspace/layout-versions/previous-versions.spec.ts` | 11 |
+| `workspace/layout-versions/layout-conflict.spec.ts` | 6 |
+| `workspace/layout-versions/layout-reset.spec.ts` | 3 |
+| `workspace/workspace-state.spec.ts` | 24 |
+
+Include the [LINK and MODES filters](#earlier-combined-filters) in the combined console-3 run. Check the older-copy buttons with keyboard, axe and narrow layouts. Retain the non-GET guard, exposure and order checks, zero-difference visuals and production budgets. See [READY-layout-safety.md](READY-layout-safety.md) for recovery limits.
+
+## LINK and unconfirmed layout edits · included candidate `4b3191ef`
 
 Pushed code SHA `4b3191ef0eb19d737b1378850495ccf2b3a3f1c8` to `origin/wip/feat/chart-readability`. It includes `32c561a9` and the reviewed base `c49afe11`. These three fixes use `chart-readability`. No changes to flags, order paths, styles, visual baselines or thresholds since `32c561a9`.
 
 **Combined gate requested.** The 58 new cases since `c49afe11` comprise 48 default Vitest, 6 Angular and 4 mocked Chromium cases. This revision adds 13 of those cases. Counts are from the source. Scoped two-pass `npm run format` and `git diff --check` passed. No independent runtime checks were queued or run.
 
-### Filters for this revision
+### Earlier combined filters
 
 Paths for both Vitest configurations are relative to `src/app/features/chart-analysis/`.
 

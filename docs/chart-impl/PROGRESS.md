@@ -458,10 +458,16 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **Measurements** · Scoped two-pass `npm run format` and `git diff --check` passed. No flag, order path, style or visual threshold changes. The last compiled page stylesheet measured 21,492 bytes against 28 kB on an earlier revision. The last local CH-0.sustained measurement was +617,716 bytes over 20 minutes against the no-monotonic-growth bar. HEAP owns the current measurement.
 - **In progress and blocked** · Zero runtime tests or builds run locally under the operator's single-run rule. The latest note and local integration branch still reference `c49afe11`. Recovery requires an available browser cache for the same layout ID. Combined migration, safety, accessibility, visual and budget results are pending. No new READY or DONE evidence.
 
+## Turn 30 · Saved layout safety · 26–27 December 2026
+
+- **Done** · Pushed code `801a9978140753133c8215003abc80ade9db3780` to `origin/wip/feat/chart-readability`. Merged console-3 at `1d8d1d1a` including the resize test fix. Kept its visual config, unmasked dense visual spec, five pictures and “loaded history starts” wording. Updated the shared test double first and fixed the nine 23:55 operator findings in separate commits. [REPORT.md](REPORT.md) lists each commit and reverse result. [READY-layout-safety.md](READY-layout-safety.md) records the increment, flag and risks.
+- **Measurements** · 150/150 targeted default Vitest cases passed. `workspace-sync.service.spec.ts` 86, `chart-layout-actions.spec.ts` 20, `previous-versions.spec.ts` 11, `layout-conflict.spec.ts` 6, `layout-reset.spec.ts` 3 and `workspace-state.spec.ts` 24. Final regression specs against pre-fix modules at `4c563b04` failed 20/86 and 6/20 respectively. The 23:58 operator note superseded the cancelled queue attempt. All actual runs used `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Scoped two-pass formatting and `git diff --check` passed.
+- **In progress and blocked** · The operator confirmed `c49afe11` is live. The console-3 combined gate for this WIP is pending. No independent builds, component or browser runs. No changes to flags, order paths or styles. The last local page style result remains 21,492 bytes against 28 kB on an earlier revision. CH-0.sustained was +617,716 bytes over 20 minutes locally against no monotonic growth. HEAP owns the current verdict. P0 and P1 completion evidence is incomplete.
+
 ## Next
 
-1. The console integrator merges `4b3191ef` and runs the [combined filters](REPORT.md#filters-for-this-revision), including the unconfirmed edits and delayed script list. The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
-2. Check [OPERATOR.md](OPERATOR.md) for results or assignments. Address routed failures, update the WIP SHA and record READY for the follow-ups when targeted results pass.
+1. The integrator reviews `801a9978` and runs the [combined filters](REPORT.md#filters-for-this-revision) with console-3. Include the older-copy menu, delayed script list, display request guard, exposure, accessibility, visual and build checks.
+2. Check [OPERATOR.md](OPERATOR.md) for results or new assignments. Fix any routed failures and update the handoff. Run only one authorised unit file at a time with the 23:58 command. Leave builds, browser tests and visual runs to the integrator.
 3. Keep DONE.md absent pending evidence for all P0 and P1 exits and operator authorisation. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
