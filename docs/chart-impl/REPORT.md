@@ -1,6 +1,29 @@
 # Chart integration handoff · 27 December 2026
 
-## Layout saves across navigation · current candidate `787a7bbd`
+## Recovery copies and concurrent edits · current candidate `10b7d10d`
+
+Pushed `10b7d10dfb578633cda61881f4dd9e5334f64ee1` to `origin/wip/feat/chart-readability` for console-3. This includes `787a7bbd` and addresses the 00:25 review. All changes use the existing `chart-readability` flag. [READY-layout-recovery.md](READY-layout-recovery.md) covers the risks.
+
+### Checks for the current candidate
+
+**197/197 passed** in four default Vitest files. Each ran separately under the 23:58 rule with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Paths are relative to `src/app/features/chart-analysis/`. W is `workspace/workspace-sync.service.spec.ts` (119), A is `pages/chart-analysis-page/chart-layout-actions.spec.ts` (25), V is `workspace/layout-versions/previous-versions.spec.ts` (13). Also include `pages/chart-analysis-page/chart-page-sections.spec.ts` (40).
+
+**Reverse proof** · The final W spec against a temporary copy of the service from `787a7bbd`, with just the import redirected, had **20 failures and 99 passes**. The table also includes the per-commit red runs for V and A, and the Copy check introduced in C that reproduced F on `94aefa41`. Each row names at least one regression test.
+
+| Item | Commit | Test | Behaviour before the fix |
+| --- | --- | --- | --- |
+| Confirmed deletion | `1e800c68` | W · `never uploads a deliberately deleted draft after an offline reopen` | Five failures. A retry created a layout containing the deleted Pine draft. A stalled read remained on Loading and fresh typing could be lost. Now zero creates or updates on offline reopen. |
+| A | `71605728` | V · `protects conflict copies at both limits during %s` | 2 failed, 11 passed. Reset and Restore both silently displaced a copy. Both now respect the count and serialised size limits. |
+| B | `6d36e829` | W · `asks which full-history copy to replace for %s`, A · `asks before replacing one of five copies during %s` and `confirms deletion of just the chosen copy even with equal timestamps` | Two W failures and three A failures. Neither conflict choice asked, Reset and Restore lacked the selection step and there was no delete action. Cancellation and stale selections preserve the copies. |
+| C | `515c2671` | A · `%s survives an autosave and remembers a refused name only on its source`, W · `refuses to copy a source changed on another device` | Two A failures and one W failure. Both prompts rejected the tab’s own save and Copy accepted a competing change. Rename uses the post-flush version. Copy checks the source by GET because its endpoint only accepts a name. |
+| D | `13c0ba15` | W · `reschedules the in-flight edit after rename wins a %s` | Four failures. A stale save or network failure left two calls instead of the third write on the new version. A conflict arriving first also prevented the rename from completing. The newest edit now reaches revision 5 in all four cases. |
+| E | `94aefa41` | W · `saves typing during %s on A without a false activation conflict` | Three failures. Switch, New and Copy left the original draft at revision 3 instead of 4. The existing competing-edit cases now supply a real remote edit and check both buffers. |
+| F | `de17a514` | W · `uses the last confirmed content after another device switches layouts during %s` and `advances only the revision on a focus refresh with unchanged content` | Five failures on `94aefa41` across autosave, links, Rename, Copy and tab return. Focus also reapplied unchanged state on `787a7bbd`. A real change to the name, Pine or a newer field still requires review. Keep both and link-conflict fixtures now supply changed links or a changed name. |
+| G | `10b7d10d` | `e2e/chart-matrix.spec.ts` · `readability MODES older copies restore and delete by mouse` and `… by keyboard` | Two cases written, **not run** by instruction. On `787a7bbd` the recovery delete button is absent. The integrator owns browser proof. |
+
+**Combined run** · Include the [layout safety filters](#layout-safety-filters) and [earlier combined filters](#earlier-combined-filters). The existing `readability MODES` filter includes both new cases. Run with `playwright.chart.config.ts` on the isolated mocked engine. For focused review use `e2e/chart-matrix.spec.ts -g 'readability MODES (older copies|a confirmed layout reset)'`. Check mouse at 1440×900 and keyboard at 390×844, full-page axe, rejection and confirmation, safe focus, reload, display request and ticket guards, external exposure and the five-copy conflict chooser. Verify the production component style budget and unchanged zero-difference baselines. No local build or browser run.
+
+## Layout saves across navigation · included candidate `787a7bbd`
 
 Pushed code `787a7bbd0d318a385238dd034068b5229ea608e9` to `origin/wip/feat/chart-readability`. This includes the nine fixes at `801a9978` and console-3 at `1d8d1d1a`. The only new source changes are in the workspace sync service and its spec, behind `chart-readability`.
 
