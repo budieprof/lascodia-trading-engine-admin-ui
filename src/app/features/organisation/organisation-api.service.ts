@@ -1,6 +1,6 @@
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, of, throwError } from 'rxjs';
+import { Observable, catchError, map, of, tap, throwError } from 'rxjs';
 
 import { ApiService, SUPPRESS_ERROR_TOAST } from '@core/api/api.service';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
@@ -104,6 +104,13 @@ export class OrganisationApiService {
   }
   private post<T>(path: string, body: unknown = {}): Observable<T> {
     return settled(this.api.post<ResponseData<T>>(path, body, SILENT));
+  }
+  /** The whole envelope of an accepted write, for a caller whose success message carries a warning. */
+  private postEnvelope<T>(path: string, body: unknown): Observable<ResponseData<T>> {
+    let answer!: ResponseData<T>;
+    return settled(
+      this.api.post<ResponseData<T>>(path, body, SILENT).pipe(tap((res) => (answer = res))),
+    ).pipe(map(() => answer));
   }
   private del<T>(path: string): Observable<T> {
     return settled(this.api.delete<ResponseData<T>>(path, SILENT));
@@ -312,15 +319,17 @@ export class OrganisationApiService {
 
   /**
    * `positions.flatten` organisation-wide: engages the organisation's kill switch, cancels its
-   * accounts' pending orders, closes their open positions and pauses its own strategies.
+   * accounts' pending orders, QUEUES the close of their open positions and pauses its own strategies.
+   * A refusal is an {@link ApiError}; `-206` = it ran but something was not queued (say it with
+   * `shared/utils/flatten-outcome`, which never claims a position is closed).
    */
-  flattenOrganisation(reason: string): Observable<boolean> {
-    return this.post('/admin/emergency-flatten/tenant', { reason });
+  flattenOrganisation(reason: string): Observable<ResponseData<boolean>> {
+    return this.postEnvelope('/admin/emergency-flatten/tenant', { reason });
   }
 
-  /** `positions.flatten` on the account: engages its switch, cancels its orders, closes its positions. */
-  flattenAccount(tradingAccountId: number, reason: string): Observable<boolean> {
-    return this.post(`/admin/emergency-flatten/account/${tradingAccountId}`, { reason });
+  /** `positions.flatten` on the account: engages its switch, cancels its orders, queues the close of its positions. */
+  flattenAccount(tradingAccountId: number, reason: string): Observable<ResponseData<boolean>> {
+    return this.postEnvelope(`/admin/emergency-flatten/account/${tradingAccountId}`, { reason });
   }
 
   // ── Strategy subscriptions ──

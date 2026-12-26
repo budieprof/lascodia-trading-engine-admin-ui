@@ -30,7 +30,7 @@ const KNOWN: ReadonlyArray<{
   {
     match: /\/flatten|\/emergency/i,
     verb: 'Flatten positions',
-    subject: 'closes live positions at market',
+    subject: 'queues a market close for live positions; check in MT5 that they closed',
     severity: 'danger',
   },
   {

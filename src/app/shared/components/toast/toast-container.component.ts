@@ -1,6 +1,6 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { NotificationService } from '@core/notifications/notification.service';
+import { NotificationService, type Toast } from '@core/notifications/notification.service';
 
 @Component({
   selector: 'app-toast-container',
@@ -15,9 +15,10 @@ import { NotificationService } from '@core/notifications/notification.service';
           role="alert"
           tabindex="0"
           [class]="'toast-' + toast.type"
-          (click)="notifications.dismiss(toast.id)"
-          (keydown.enter)="notifications.dismiss(toast.id)"
-          (keydown.space)="notifications.dismiss(toast.id); $event.preventDefault()"
+          [class.toast-sticky]="toast.sticky"
+          (click)="dismissUnlessSticky(toast)"
+          (keydown.enter)="dismissUnlessSticky(toast)"
+          (keydown.space)="dismissUnlessSticky(toast, $event)"
         >
           <div class="toast-accent"></div>
           <div class="toast-content">
@@ -35,6 +36,7 @@ import { NotificationService } from '@core/notifications/notification.service';
             </p>
             <button
               class="toast-close"
+              aria-label="Dismiss"
               (click)="notifications.dismiss(toast.id); $event.stopPropagation()"
             >
               ×
@@ -112,6 +114,17 @@ import { NotificationService } from '@core/notifications/notification.service';
         line-height: 1.4;
       }
 
+      /* Kept until closed: the text can be long (tickets to close by hand), selected and scrolled. */
+      .toast-sticky {
+        cursor: auto;
+      }
+      .toast-sticky .toast-message {
+        max-height: 50vh;
+        overflow-y: auto;
+        overflow-wrap: anywhere;
+        user-select: text;
+      }
+
       .toast-link {
         margin-left: var(--space-1);
         color: var(--accent);
@@ -155,6 +168,13 @@ import { NotificationService } from '@core/notifications/notification.service';
 })
 export class ToastContainerComponent {
   notifications = inject(NotificationService);
+
+  /** A sticky toast closes only with its × button: a click may be someone copying a ticket out of it. */
+  dismissUnlessSticky(toast: Toast, event?: Event): void {
+    if (toast.sticky) return;
+    event?.preventDefault();
+    this.notifications.dismiss(toast.id);
+  }
 
   getIcon(type: string): string {
     switch (type) {

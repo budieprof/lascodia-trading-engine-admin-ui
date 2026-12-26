@@ -16,6 +16,7 @@ import { finalize } from 'rxjs';
 
 import { EAAdminService } from '@core/services/ea-admin.service';
 import { NotificationService } from '@core/notifications/notification.service';
+import { FLATTEN_CHECK, flattenFailure, flattenQueued } from '@shared/utils/flatten-outcome';
 import { EaOpsService } from '../../selfheal/ea-ops.service';
 import type { Observable } from 'rxjs';
 import type { AdminCommandQueueResult, ResponseData } from '@core/api/api.types';
@@ -148,7 +149,7 @@ import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-acce
               @case ('triggerKillSwitch') {
                 <label class="field check">
                   <input type="checkbox" [(ngModel)]="killClosePositions" />
-                  <span>Close every position at market (uncheck for halt-only)</span>
+                  <span>Ask to close every position at market (uncheck for halt-only)</span>
                 </label>
               }
               @case ('resetCircuitBreaker') {
@@ -550,9 +551,9 @@ export class EAControlPanelComponent {
     {
       key: 'triggerKillSwitch',
       label: 'Trigger kill switch',
-      hint: 'Flatten everything + halt. Requires Release kill switch to resume.',
+      hint: 'Halt, and ask to close everything. Requires Release kill switch to resume.',
       description:
-        'Closes every position the EA owns at market and halts new order placement. Recovery requires an explicit Release kill switch.',
+        'Halts new order placement and asks the EA to close every position it owns at market. Check in MT5 that they closed. Recovery requires an explicit Release kill switch.',
       confirmLabel: 'Trigger kill switch',
       tone: 'bad',
     },
@@ -568,9 +569,9 @@ export class EAControlPanelComponent {
     {
       key: 'flatten',
       label: 'Flatten positions',
-      hint: 'Close every owned position at market. Kill/safety state unchanged.',
+      hint: 'Ask the EA to close every owned position at market. Kill/safety state unchanged.',
       description:
-        'Closes every position this EA owns at market without changing kill-switch or safety-stop state. Use for "flatten and continue" — pre-news, end of session, before a config push.',
+        'Asks the EA to close every position it owns at market (check in MT5 that they closed) without changing kill-switch or safety-stop state. Use for "flatten and continue" — pre-news, end of session, before a config push.',
       confirmLabel: 'Flatten now',
       tone: 'bad',
     },
@@ -713,6 +714,8 @@ export class EAControlPanelComponent {
     if (!key || !this.canConfirm()) return;
     const id = this.instanceId();
     const reason = this.reason.trim() || null;
+    // These ask the EA to close positions: queued is not closed.
+    const closes = key === 'flatten' || (key === 'triggerKillSwitch' && this.killClosePositions);
     this.submitting.set(true);
 
     const call = this.dispatch(key, id, reason);
@@ -731,9 +734,12 @@ export class EAControlPanelComponent {
             const label = action?.label ?? 'Command';
             if (this.ops && res.data?.commandId != null) {
               this.ops.trackCommand(id, res.data.commandId, label);
-              this.notify.info(`${label} sent — waiting for the EA's answer.`);
+              const sent = `${label} sent — waiting for the EA's answer.`;
+              if (closes) this.notify.sticky('warning', `${sent} ${FLATTEN_CHECK}`);
+              else this.notify.info(sent);
             } else {
-              this.notify.success(`${label} queued (id ${this.formatCommandId(res.data)}).`);
+              if (closes) this.notify.sticky('warning', flattenQueued(`EA ${id}`).message);
+              else this.notify.success(`${label} queued (id ${this.formatCommandId(res.data)}).`);
             }
             this.commandQueued.emit(key);
             const el = this.dialogRef?.nativeElement;
@@ -745,10 +751,14 @@ export class EAControlPanelComponent {
             if (el?.open) el.close();
             else this.onDialogClose();
           } else {
-            this.notify.error(res.message ?? 'Command queue failed.');
+            if (closes) this.notify.stickyError(flattenFailure(`EA ${id}`, res).message);
+            else this.notify.error(res.message ?? 'Command queue failed.');
           }
         },
-        error: () => this.notify.error('Command queue failed.'),
+        error: (e) => {
+          if (closes) this.notify.stickyError(flattenFailure(`EA ${id}`, e).message);
+          else this.notify.error('Command queue failed.');
+        },
       });
   }
 

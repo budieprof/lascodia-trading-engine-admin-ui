@@ -39,7 +39,10 @@ FROM nginxinc/nginx-unprivileged:1.31-alpine
 # removed after install), so a plain `apk upgrade` never moves it: lift the pins and upgrade against that repo again.
 # Its signing key ships in the base image (/etc/apk/keys/nginx_signing.rsa.pub), so packages stay signature-checked.
 USER root
-RUN sed -i -E 's/^(nginx[a-z0-9-]*)=.*/\1/' /etc/apk/world \
+# A cached layer would keep serving the packages of the day it was built. CI passes the date, so the upgrade reruns daily.
+ARG SECURITY_REFRESH=
+RUN echo "security refresh: ${SECURITY_REFRESH:-unset}" \
+ && sed -i -E 's/^(nginx[a-z0-9-]*)=.*/\1/' /etc/apk/world \
  && apk upgrade --no-cache \
       -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
  && nginx -v

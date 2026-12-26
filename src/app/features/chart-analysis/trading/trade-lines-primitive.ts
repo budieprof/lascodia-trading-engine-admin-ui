@@ -17,6 +17,17 @@ export interface TradeLineMove {
   price: number;
 }
 
+/**
+ * P1-E (switch `chart-live-order-editing`): how a drag of a position's or order's own line looks and lands. Null (the
+ * default) keeps the drag exactly as before.
+ */
+export interface TradeLineEditing {
+  /** The price a drag lands on (the symbol's tick); null = the digits rounding. */
+  snap: ((price: number) => number) | null;
+  /** The dragged line's chip ("SL 1.09700 → 1.09750 · 5.0 pips"). */
+  dragText: (line: TradeLine, price: number) => string;
+}
+
 /** Pixels a press may move and still count as a click on a clickable line. */
 const CLICK_SLOP_PX = 3;
 
@@ -48,6 +59,8 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
 
   private press: { line: TradeLine; pointerId: number; y: number } | null = null;
 
+  private editing: TradeLineEditing | null = null;
+
   constructor(
     private readonly precision: () => number,
     private readonly onMove: (move: TradeLineMove) => void,
@@ -59,6 +72,19 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
     // A line that disappears mid-drag (its position closed) ends the drag.
     if (this.drag && !lines.some((l) => l.key === this.drag!.line.key)) this.cancelDrag();
     this.requestUpdate?.();
+  }
+
+  /** P1-E: snap and label drags of position and order lines (ticket brackets are never affected); null = as before. */
+  setEditing(editing: TradeLineEditing | null): void {
+    this.editing = editing;
+    this.requestUpdate?.();
+  }
+
+  /** The editing rules apply to this line: a position's or order's own line, not a ticket bracket. */
+  private edits(line: TradeLine): TradeLineEditing | null {
+    return this.editing && !line.kind.startsWith('ticket') && line.kind !== 'pending'
+      ? this.editing
+      : null;
   }
 
   /** True while the operator is dragging a line (the page holds back redraws that would yank it). */
@@ -145,6 +171,21 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
         const y = series.priceToCoordinate(price);
         if (y === null) continue;
         const dragging = this.drag?.line.key === line.key;
+        const editing = dragging ? this.edits(line) : null;
+        if (editing && price !== line.price) {
+          // Where the line is now (what the broker holds), so the old and the new level are both on the chart.
+          const oy = series.priceToCoordinate(line.price);
+          if (oy !== null) {
+            ctx.globalAlpha = 0.45;
+            ctx.strokeStyle = line.color;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(0, oy);
+            ctx.lineTo(w, oy);
+            ctx.stroke();
+          }
+        }
         ctx.globalAlpha = line.faded ? 0.6 : 1;
         ctx.strokeStyle = line.color;
         ctx.lineWidth = dragging ? 2 : 1;
@@ -155,9 +196,11 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
         ctx.stroke();
 
         // A chip a little left of the trade layer's own labels, so a dragged stop never hides its old label.
-        const text = dragging
-          ? `${line.label} → ${price.toFixed(Math.max(0, this.precision()))}`
-          : line.label;
+        const text = editing
+          ? editing.dragText(line, price)
+          : dragging
+            ? `${line.label} → ${price.toFixed(Math.max(0, this.precision()))}`
+            : line.label;
         const tw = ctx.measureText(text).width + 10;
         const x = Math.max(0, w - tw - 140);
         ctx.setLineDash([]);
@@ -250,7 +293,9 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
     this.drag.travelled = Math.max(this.drag.travelled, Math.abs(y - this.drag.startY));
     // A line that can also be clicked (a working order's entry) only starts moving past the click slop.
     if (this.drag.line.clickable && this.drag.travelled <= CLICK_SLOP_PX) return;
-    const price = tradeDragPrice(y, (py) => series.coordinateToPrice(py), this.precision());
+    const raw = tradeDragPrice(y, (py) => series.coordinateToPrice(py), this.precision());
+    const snap = this.edits(this.drag.line)?.snap;
+    const price = raw !== null && snap ? snap(raw) : raw;
     if (price !== null) {
       this.drag.price = price;
       this.requestUpdate?.();

@@ -1154,8 +1154,10 @@
         class="chart-area primary"
         #chartArea
         (contextmenu)="openContextMenu($event)"
-        (pointerdown)="drawingMenu.set(null); readability && linked.activate('main')"
-        (focusin)="readability && linked.activate('main')"
+        (pointerdown)="
+          drawingMenu.set(null); (readability || linkTradeGuard) && linked.activate('main')
+        "
+        (focusin)="(readability || linkTradeGuard) && linked.activate('main')"
       >
         <app-chart-legend
           [class.readable]="readability"
@@ -1315,6 +1317,12 @@
             [positions]="openPositions()"
             [orders]="workingOrders()"
             [accountIds]="accountIdsInScope()"
+            [accounts]="scopeAccounts()"
+            [positionsRead]="positionsReadSeq()"
+            [ordersRead]="ordersReadSeq()"
+            [activePaneId]="linked.activePane()"
+            [replay]="replayActive()"
+            [synthetic]="!!synthetic()"
             (submitted)="onTicketSubmitted()"
             (changed)="onChartTradeChanged()"
           />
@@ -1432,6 +1440,10 @@
           [(calendarMinImpact)]="calendarMinImpact"
           [precision]="precision()"
           [facts]="facts()"
+          [quote]="liveQuote()"
+          [activePaneId]="linked.activePane()"
+          [replay]="replayActive()"
+          [synthetic]="!!synthetic()"
           [orderFlowReplayClip]="orderFlowReplayClip()"
           [orderFlowSourceId]="orderFlow().sourceId"
           [tickReplayBook]="tickReplayBook()"
@@ -1460,6 +1472,7 @@
             [focusId]="alerts.alertFocusId()"
             [scriptAlertFocusId]="alerts.scriptAlertFocusId()"
             (closed)="alerts.closeAlertManager()"
+            (jump)="onAlertFireJump($event)"
           />
         }
         <!-- "Create alert on <script>" (PC-I14, SS-I1): a native dialog, so it sits above the chart and traps focus. -->
@@ -1484,8 +1497,8 @@
         <div
           class="chart-area compare"
           [class.pane-active]="readability && linked.activePane() === panel.id"
-          (pointerdown)="readability && linked.activate(panel.id)"
-          (focusin)="readability && linked.activate(panel.id)"
+          (pointerdown)="(readability || linkTradeGuard) && linked.activate(panel.id)"
+          (focusin)="(readability || linkTradeGuard) && linked.activate(panel.id)"
         >
           <div class="panel-bar">
             @if (readability) {

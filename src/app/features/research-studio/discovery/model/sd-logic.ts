@@ -1161,3 +1161,18 @@ export function familyTree<T extends { id: number; parentFamilyIds?: number[] | 
   for (const f of families) walk(f, 0, null); // anything left by a cycle
   return out;
 }
+
+/**
+ * Turned on in `config.json` once market-condition (regime) labels cover the history campaigns search. Until then —
+ * and whenever the flag is missing — the start page warns before a campaign is started.
+ */
+export const REGIME_LABELS_LIVE_FLAG = 'discovery-regime-labels-live';
+
+/** What a person must know before starting a campaign while the labels cover only recent history. */
+export const CAMPAIGN_LABEL_WARNING = {
+  labels:
+    'Market-condition labels currently cover only about the last 30 days. A campaign over older history cannot find a surviving strategy yet.',
+  question:
+    'Starting a campaign uses up its question. The same question is refused afterwards, unless there are at least 30 days of new data or its design is materially changed.',
+  accept: 'I understand that this campaign may find nothing and will use up its question.',
+} as const;

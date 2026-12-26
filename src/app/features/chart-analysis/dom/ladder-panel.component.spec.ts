@@ -4,6 +4,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 
 import { Permission } from '@core/auth/permissions.generated';
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { NotificationService } from '@core/notifications/notification.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
@@ -32,6 +33,12 @@ import { VenuesApiService } from '@features/venues/venues-api.service';
 import type { VenueRoute } from '@features/venues/venues.types';
 
 declareSignalIo(LadderPanelComponent, { inputs: ['symbol', 'digits', 'facts'] });
+
+/** These specs are the ladder as it was: a missing switch would mean the safe rules (ladder-live-edit.component.spec). */
+const OLD_LADDER = {
+  apiBaseUrl: 'http://test',
+  featureFlags: { 'ladder-live-edit-safety': false },
+};
 
 const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', responseCode: '00' });
 
@@ -193,6 +200,7 @@ describe('LadderPanelComponent (price ladder + trading)', () => {
       imports: [LadderPanelComponent],
       providers: [
         provideAuthWithPermissions(...permissions),
+        { provide: RUNTIME_CONFIG, useValue: OLD_LADDER },
         { provide: MarketDataStreamService, useValue: mdStream },
         { provide: LiveDepthService, useValue: liveDepth },
         {
