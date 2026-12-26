@@ -86,7 +86,7 @@ describe('gapWords', () => {
       'GBPUSD: no bar at 2026-12-24 14:00 UTC (market closed or no data). Bars resume at 2026-12-24 16:00 UTC.',
     );
     expect(gapWords(matchBar(times, T0 - H, H), 'GBPUSD', T0 - H)).toContain(
-      'history starts at 2026-12-24 10:00 UTC',
+      'Its loaded history starts at 2026-12-24 10:00 UTC',
     );
     expect(gapWords(matchBar(times, T0 + 9 * H, H), 'GBPUSD', T0 + 9 * H)).toContain(
       'latest bar opened at 2026-12-24 17:00 UTC',
@@ -140,6 +140,7 @@ describe('rangeCoverage', () => {
     const r = rangeCoverage(times, T0 + 30 * H, T0 + 40 * H, 'GBPUSD', H);
     expect(r.kind).toBe('none');
     expect(r.kind === 'none' && r.words).toContain('GBPUSD has no bars between');
+    expect(r.kind === 'none' && r.words).toContain('Its loaded bars run from');
     expect(rangeCoverage([], T0, T0 + H, 'GBPUSD').kind).toBe('none');
   });
 });

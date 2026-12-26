@@ -87,7 +87,7 @@ export function gapWords(
     case 'no-bars':
       return `${s}: no bars loaded, so nothing to show at ${at}.`;
     case 'before-history':
-      return `${s}: no bar at ${at}. Its history starts at ${fmt(match.after!)}.`;
+      return `${s}: no bar at ${at}. Its loaded history starts at ${fmt(match.after!)}.`;
     case 'after-latest':
       return `${s}: no bar at ${at}. Its latest bar opened at ${fmt(match.before!)}.`;
     case 'between-bars':
@@ -122,7 +122,7 @@ export function rangeCoverage(
   if (lastEnd <= fromMs || first > toMs)
     return {
       kind: 'none',
-      words: `${s} has no bars between ${fmt(fromMs)} and ${fmt(toMs)}. Its bars run from ${fmt(first)} to ${fmt(last)}.`,
+      words: `${s} has no bars between ${fmt(fromMs)} and ${fmt(toMs)}. Its loaded bars run from ${fmt(first)} to ${fmt(last)}.`,
     };
   // A whole viewport can fall inside a session break even with history on both sides.
   const start = matchAt(times.length, timeAt, fromMs, barMs);

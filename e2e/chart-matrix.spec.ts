@@ -2065,7 +2065,7 @@ for (const enabled of [false, true]) {
         chart.linked.onChartRange('main', { fromMs: panel.bars[0].time - 3600000, toMs: panel.bars[80].time });
         await settle();
       });
-      await expect(page.locator('.primary').getByTestId('panel-crosshair-gap')).toContainText('history starts');
+      await expect(page.locator('.primary').getByTestId('panel-crosshair-gap')).toContainText('loaded history starts');
       await expect(page.locator('.compare').getByTestId('panel-range-gap')).toContainText('covers part');
       await probe.evaluate(async ({ chartPage, settle }) => {
         const chart = chartPage as unknown as ChartAnalysisPageComponent;

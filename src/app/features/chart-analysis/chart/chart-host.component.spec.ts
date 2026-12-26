@@ -101,6 +101,9 @@ describe('a linked chart asks this one for a time range', () => {
     await frames();
     expect(older).toHaveBeenCalledOnce();
 
+    // A price comes in before they do.
+    set({ bars: [...all.slice(600, -1), { ...all[899], close: 1.15 }] });
+    await frames();
     c.historyLoaded();
     set({ bars: all.slice(300) });
     await frames();
@@ -109,6 +112,40 @@ describe('a linked chart asks this one for a time range', () => {
     // The chart the operator moved is not moved back.
     expect(moved).not.toHaveBeenCalled();
   });
+
+  it('stops loading after a few pages when the range is far before its first bar', async () => {
+    const M5 = 300_000;
+    const m5 = (n: number) => Array.from({ length: n }, (_, i) => bar(LAST - (n - 1 - i) * M5));
+    const { c, set, chart, older, moved } = await host(m5(300));
+    let n = 300;
+    older.mockImplementation(() => {
+      // Without a limit this would go on to the year asked for: the test gives it only so many.
+      if (older.mock.calls.length > 6) return;
+      setTimeout(() => {
+        c.historyLoaded();
+        set({ bars: m5((n += 500)) });
+      });
+    });
+    c.syncRange(LAST - 365 * 24 * H, LAST - 360 * 24 * H);
+    for (let i = 0; i < 10; i++) await frames(6);
+    expect(older).toHaveBeenCalledTimes(3);
+    // Nor later by itself, with prices coming in.
+    const next = m5(n);
+    set({ bars: [...next.slice(0, -1), { ...next[n - 1], close: 1.15 }] });
+    await frames(6);
+    set({ bars: [...next, bar(LAST + M5)] });
+    await frames(6);
+    expect(older).toHaveBeenCalledTimes(3);
+    // The chart the operator set was never moved, the last page included.
+    expect(moved).not.toHaveBeenCalled();
+    // A new span from the linked chart, or the operator's own scroll to the edge, loads again.
+    c.syncRange(LAST - 365 * 24 * H, LAST - 360 * 24 * H);
+    for (let i = 0; i < 10; i++) await frames(6);
+    expect(older).toHaveBeenCalledTimes(6);
+    chart.timeScale().setVisibleLogicalRange({ from: 0, to: 100 });
+    await frames(6);
+    expect(older).toHaveBeenCalledTimes(7);
+  }, 20_000);
 
   it('does not report any step of a linked drag back', async () => {
     const all = hourly(400);
