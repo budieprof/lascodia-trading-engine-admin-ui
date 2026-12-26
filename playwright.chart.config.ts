@@ -18,8 +18,9 @@ export default defineConfig({
     'chart-exit-replay.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
+    'chart-lab-*.spec.ts',
   ],
-  grep: /R0|dense chart|readability/,
+  grep: /R0|dense chart|readability|chart-lab/,
   use: { ...config.use, baseURL, serviceWorkers: 'block' },
   projects: config.projects?.map((project) => ({
     ...project,

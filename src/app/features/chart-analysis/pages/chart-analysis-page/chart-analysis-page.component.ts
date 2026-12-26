@@ -15,6 +15,9 @@ import type { ChartDisplayData } from '../../display/chart-display-layer';
 import { chartRecords } from '../../display/inspector/chart-records';
 import type { InspectorRecord } from '../../display/inspector/inspector-model';
 import { TradeInspectorComponent } from '../../display/trade-inspector/trade-inspector.component';
+import { CHART_LAB_FLAG } from '../../lab/chart-lab.contracts';
+import { ChartLabPanelComponent } from '../../lab/chart-lab-panel.component';
+import { chartLabPort } from '../../lab/chart-lab-port';
 import { subjectFromRecord } from '../../display/trade-inspector/trade-inspector-subject';
 import type { TradeInspectorSubject } from '../../display/trade-inspector/trade-inspector.types';
 import { testerTradeFacts } from '../../scripts/trade-detail';
@@ -507,6 +510,7 @@ export { normaliseView };
   imports: [
     ClickBoundaryDirective,
     TradeInspectorComponent,
+    ChartLabPanelComponent,
     UndoListComponent,
     ModePickerComponent,
     LayoutPreviewComponent,
@@ -587,6 +591,18 @@ export { normaliseView };
 })
 export class ChartAnalysisPageComponent {
   readonly readability = inject(FeatureFlagsService).isOn('chart-readability');
+  /** P2 (plan docs/chart-impl/P2-PLAN.md): the laboratory entry point, behind `chart-lab` (default off). */
+  readonly chartLab = inject(FeatureFlagsService).isOn(CHART_LAB_FLAG);
+  /** P2: the page as the lab tabs see it — reads and `goTo` only (`lab/chart-lab-port.ts`). */
+  readonly labPort = chartLabPort({
+    host: () => this.host(),
+    symbol: () => this.symbol(),
+    resolution: () => this.resolution(),
+    replayHeadMs: () => (this.replayActive() ? this.replayHead() : null),
+    isolatedStrategyIds: () => this.overlaySettings.paperStrategyIds(),
+    selectSymbol: (s) => this.selectSymbol(s),
+    selectResolution: (r) => this.selectResolution(r),
+  });
   /** One exclusive UTC boundary, including within a forming bar. Legacy paths keep their old cuts. */
   readonly informationCut = computed(() => (this.readability ? this.replay.cut() : LIVE_CUT));
   readonly replayLimited = computed(() => !isLive(this.informationCut()));

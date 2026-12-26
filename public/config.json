@@ -12,6 +12,9 @@
     "pine-chart-lab": {
       "enabled": false,
       "permissions": ["access.admin"]
+    },
+    "chart-lab": {
+      "enabled": false
     }
   }
 }

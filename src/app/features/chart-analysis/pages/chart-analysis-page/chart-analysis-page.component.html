@@ -1296,6 +1296,11 @@
           }
         }
 
+        <!-- P2 (chart-lab): the laboratory entry point. Captures, links and renders; evaluates nothing. -->
+        @if (chartLab) {
+          <app-chart-lab-panel [port]="labPort" />
+        }
+
         <!-- SP-I3/SP-I4 (trading): the order ticket and the draggable trading lines on the price pane. -->
         <!-- US04: none on a synthetic (spread / ratio) series: it is no instrument. -->
         @if (!synthetic()) {

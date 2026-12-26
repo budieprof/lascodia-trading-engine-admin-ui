@@ -640,6 +640,8 @@ P1-WL and P1-OF are done and merged.
 
 ## 8. P2 outline: the laboratory entry point
 
+**Revision 4 (2026-12-26): P2 in full is `docs/chart-impl/P2-PLAN.md`.** The gate below is relaxed by main: P2-A–D start on AL-1; everything that needs the AL-2 scanner (E8) reads "not available yet". Everything is behind the flag `chart-lab` (off).
+
 **Gate.** P2 starts only when every exit of AL-1 and AL-2 is Met in the engine's exit registry (plan `AL`), and when E7 and E8 have engine owners. A plan revision then expands this outline to P0 detail.
 
 **Principle.** The chart captures, links and renders. Every evaluation is the laboratory's and goes through its gateway, so each one is a recorded trial on the RI exposure ledger. The chart runs no similarity, event-study or attribution code; manual previews count as trials too.
@@ -717,6 +719,7 @@ No decision is required; the plan runs on these until they are changed. The owne
 | Date | Decision | By |
 |---|---|---|
 | 2026-12-23 | Plan defaults D-CH1–D-CH20 adopted under the owner's delegation | Claude (delegated) |
+| 2026-12-26 | Revision 4: P2 expanded to P0 detail (`docs/chart-impl/P2-PLAN.md`); §8 gate relaxed to AL-1 by main; D-CH17 superseded | Claude (P2 lead, delegated) |
 | 2026-12-25 | Revision 3: every track in parallel (table in §7); the heap moves to its own agent; Codex keeps P0 only | Claude (operator, owner asked for parallel work) |
 | 2026-12-25 | C27 wording: CVD built by the tick rule over venue trade prices reads "Estimated delta (CVD) — tick rule over X trade prices" (was "Delta (CVD) — estimated (…)"), so the estimate is named first; the pinned spec was changed on purpose | Claude (operator, delegated) |
 | 2026-12-25 | Revision 2: parallel P1 tracks with exclusive folders (§7); P1-WL (C12) started before the P0 gate because it touches no P0 file | Claude (operator, owner asked for speed) |
