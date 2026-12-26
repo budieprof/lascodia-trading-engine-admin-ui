@@ -303,6 +303,38 @@ export class ChartWorkspaceSync {
     if (id === null) return false;
     await this.flush();
     if (this.conflict()) return false;
+    if (this.readability() && this.linksPending() && this.current) {
+      // The engine's duplicate command can only copy the last saved revision.
+      // Create the requested copy from this tab without overwriting the source.
+      const source = this.active();
+      if (source.id !== id || this.dirty) return false;
+      const state = this.current;
+      const captured = this.lastCapture;
+      const sentJson = this.lastJson;
+      const res = await this.call(
+        this.remote.create({
+          name: name?.trim() || `${source.name.slice(0, 95)} copy`,
+          state: withoutDeviceSizes(state),
+          activate: true,
+        }),
+      );
+      if (this.active() !== source || this.conflict() || this.inFlight) {
+        // Still list a successful copy after a switch, without taking over the new layout.
+        if (res?.status) void this.refreshList();
+        return false;
+      }
+      if (!res?.status || !res.data) return this.fail(res);
+      // Keep the original draft on its layout. The copy has confirmed only
+      // the choices made before the request left this tab.
+      this.baseline = captured;
+      this.stagedDisplay =
+        this.lastJson !== sentJson && displayOnly(captured, this.lastCapture, true);
+      this.checkPendingLinks(state, this.current);
+      this.lastError.set(null);
+      const opened = this.adopt(res, false);
+      if (this.dirty) this.status.set('pending');
+      return opened;
+    }
     return this.adopt(await this.call(this.remote.duplicate(id, name?.trim() || undefined)), false);
   }
 

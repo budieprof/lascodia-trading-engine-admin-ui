@@ -270,6 +270,114 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.statusText()).toBe('Saved');
   });
 
+  it('copies pending links and future fields without writing the source or sharing device sizes', async () => {
+    const panel = { sidePane: 'none' as const, width: 302 };
+    const start = { ...linkedLayout, panel };
+    const server = { ...start, v: 4, future: 'keep' };
+    const original = layout(7, 3, server);
+    const copied = { ...linkEdit, v: 4, future: 'keep', panel: { sidePane: panel.sidePane } };
+    const create = vi.fn(() => ok(layout(9, 1, copied, 'London')));
+    const duplicate = vi.fn(() => ok(layout(9, 1, linkedLayout, 'London')));
+    const update = vi.fn();
+    const { sync, api } = make(
+      {
+        active: () => ok(original),
+        activate: () => ok(original),
+        create,
+        duplicate,
+        update,
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(start);
+    sync.markDirty({ ...linkEdit, panel });
+    expect(create).not.toHaveBeenCalled();
+    expect(await sync.duplicate(' London ')).toBe(true);
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      name: 'London',
+      state: copied,
+      activate: true,
+    });
+    expect(duplicate).not.toHaveBeenCalled();
+    expect(sync.statusText()).toBe('Saved');
+    expect(cached()).toMatchObject({
+      layoutId: 9,
+      version: 1,
+      dirty: false,
+      state: { ...copied, panel },
+    });
+    expect(cached().stagedDisplay).toBeUndefined();
+    expect(await sync.switchTo(7)).toBe(true);
+    expect(sync.incoming()?.state).toMatchObject({ ...copied, panel });
+    expect(sync.statusText()).toBe('Links unsaved');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('keeps link changes made while a copy is in flight pending on the new layout', async () => {
+    const answer = new Subject<unknown>();
+    const latest = { ...linkEdit, link: 3 };
+    const update = vi.fn(() => ok(layout(9, 2, latest)));
+    const create = vi.fn(() => answer);
+    const { sync } = make(
+      {
+        active: () => ok(layout(7, 3, linkedLayout)),
+        update,
+        create,
+        duplicate: () => ok(layout(9, 1, linkedLayout)),
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    const copying = sync.duplicate('Test');
+    await Promise.resolve();
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      name: 'Test',
+      state: linkEdit,
+      activate: true,
+    });
+    sync.markDirty(latest);
+    answer.next({ status: true, data: layout(9, 1, linkEdit) });
+    expect(await copying).toBe(true);
+    expect(sync.statusText()).toBe('Links unsaved');
+    expect(cached()).toMatchObject({ layoutId: 9, version: 1, stagedDisplay: true, state: latest });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(update).not.toHaveBeenCalled();
+    await sync.saveLayoutWithLinks();
+    expect(update).toHaveBeenCalledExactlyOnceWith(9, { expectedVersion: 1, state: latest });
+    expect(sync.statusText()).toBe('Saved');
+  });
+
+  it('a late copy cannot attach the newly selected layout to the copy’s id', async () => {
+    const answer = new Subject<unknown>();
+    const list = vi.fn(() => ok([]));
+    const { sync } = make(
+      {
+        active: () => ok(layout(7, 3, linkedLayout)),
+        activate: () => ok(layout(8, 4, S('USDJPY'))),
+        list,
+        create: () => answer,
+        duplicate: () => answer,
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    const copying = sync.duplicate('Test');
+    expect(await sync.switchTo(8)).toBe(true);
+    list.mockClear();
+    answer.next({ status: true, data: layout(9, 1, linkEdit) });
+    expect(await copying).toBe(false);
+    expect(list).toHaveBeenCalledOnce();
+    expect(sync.active()).toMatchObject({ id: 8, version: 4 });
+    expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY') });
+  });
+
   it.each(['refresh', 'save'])(
     'preserves the newer schema when keeping local links after a conflict on %s',
     async (source) => {
@@ -700,12 +808,13 @@ describe('ChartWorkspaceSync', () => {
     async (action) => {
       const id = action === 'rename' ? 7 : 8;
       const changed = layout(id, 4, future, 'London');
+      const duplicate = vi.fn(() => ok(changed));
       const update = vi.fn((_id: number, body: { name?: string }) =>
         ok(body.name ? changed : layout(id, 5, null, 'London')),
       );
       const { sync } = make({
         active: () => ok(layout(7, 2, capture)),
-        duplicate: () => ok(changed),
+        duplicate,
         update,
       });
       await sync.load();
@@ -713,6 +822,7 @@ describe('ChartWorkspaceSync', () => {
       expect(await sync[action]('London')).toBe(true);
       if (action === 'rename')
         expect(update).toHaveBeenCalledExactlyOnceWith(7, { name: 'London' });
+      else expect(duplicate).toHaveBeenCalledExactlyOnceWith(7, 'London');
       expect(cached()).toMatchObject({ layoutId: id, version: 4, state: future });
       sync.markDirty({ ...capture, symbol: 'USDJPY' });
       await sync.flush();
