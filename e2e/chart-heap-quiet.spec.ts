@@ -1,4 +1,4 @@
-import { closeSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, statfsSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type CDPSession, type Request } from '@playwright/test';
 import { chartDenseEngine } from './support/chart-dense-engine';
@@ -16,6 +16,19 @@ test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, service
 // Attribution only (CHART_HEAP_SNAPSHOTS): stream one snapshot to gzip
 // members, as chart-sustained.spec.ts does. Taken after the sample's reading.
 async function snapshot(cdp: CDPSession, file: string) {
+  // CHART_HEAP_MIN_FREE_GB: wait up to 15 minutes for disk space before each
+  // snapshot, then fail rather than fill the disk.
+  const minFree = Number(process.env['CHART_HEAP_MIN_FREE_GB'] ?? 0) * 2 ** 30;
+  const dir = file.replace(/\/[^/]*$/, '');
+  mkdirSync(dir, { recursive: true });
+  const free = () => {
+    const s = statfsSync(dir);
+    return s.bavail * s.bsize;
+  };
+  for (let waited = 0; minFree && free() < minFree; waited += 10000) {
+    if (waited >= 15 * 60000) throw new Error('Under the free-disk floor before a heap snapshot');
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+  }
   const output = openSync(file + '.gz', 'wx', 0o600);
   const chunk = (event: { chunk: string }) => {
     writeFileSync(output, gzipSync(event.chunk, { level: 1 }));
@@ -31,6 +44,13 @@ async function snapshot(cdp: CDPSession, file: string) {
 
 interface Driver {
   run(duration: number, cycles: number, sampleEvery: number, idle: number): Promise<void>;
+  runFast(
+    switches: number,
+    every: number,
+    sampleAt: number[],
+    idleMs: number,
+    noSwitch: boolean,
+  ): Promise<void>;
   switchLayout(alternate: boolean): Promise<void>;
   state: { done: number; failures: unknown[]; mismatches: unknown[]; timings: number[] };
 }
@@ -52,10 +72,33 @@ for (const sustained of [false, true]) {
       const snapshotAt = new Set(
         (process.env['CHART_HEAP_SNAPSHOTS'] ?? '').split(',').filter(Boolean).map(Number),
       );
-      const duration = minutes * 60000;
+      // Accelerated attribution mode (CHART_HEAP_SWITCH_MS set): the same
+      // rotating switches and checks, one every CHART_HEAP_SWITCH_MS, with a
+      // sample (forced GC + reading, plus a snapshot when
+      // CHART_HEAP_SNAPSHOT_SAMPLES=1) after each switch count listed in
+      // CHART_HEAP_SAMPLE_SWITCHES, then CHART_HEAP_IDLE_MS of quotes only and
+      // one more sample. CHART_HEAP_SAMPLING=1 records retained allocations
+      // with the sampling heap profiler between the first and the last
+      // switch sample. CHART_HEAP_QUOTE_MS sets the quote period (1000).
+      // Attribution only: none of this is the CH-0 bar.
+      const switchMs = sustained ? Number(process.env['CHART_HEAP_SWITCH_MS'] ?? 0) : 0;
+      const fastSwitches = Number(process.env['CHART_HEAP_SWITCHES'] ?? 120);
+      const sampleAt = (process.env['CHART_HEAP_SAMPLE_SWITCHES'] ?? '20,70,120')
+        .split(',')
+        .map(Number);
+      const idleMs = Number(process.env['CHART_HEAP_IDLE_MS'] ?? 120000);
+      const snapshotSamples = process.env['CHART_HEAP_SNAPSHOT_SAMPLES'] === '1';
+      const sampling = process.env['CHART_HEAP_SAMPLING'] === '1';
+      const quoteMs = Number(process.env['CHART_HEAP_QUOTE_MS'] ?? 1000);
+      // CHART_HEAP_NO_SWITCH=1 keeps the same slots and samples but makes no
+      // layout switch (the time and quote control).
+      const noSwitch = process.env['CHART_HEAP_NO_SWITCH'] === '1';
+      const duration = switchMs ? fastSwitches * switchMs + idleMs : minutes * 60000;
       const cycles = sustained ? minutes : 3;
       const sampleEvery = sustained ? 10 : 1;
-      test.setTimeout(duration + idleMinutes * 60000 + 120000 + snapshotAt.size * 120000);
+      test.setTimeout(
+        duration + idleMinutes * 60000 + 120000 + (snapshotAt.size + sampleAt.length + 1) * 180000,
+      );
       const pending = new Set<Request>();
       page.on('request', (r) => pending.add(r));
       page.on('requestfinished', (r) => pending.delete(r));
@@ -106,7 +149,19 @@ for (const sustained of [false, true]) {
           }),
         );
         const minute = Math.round((performance.now() - started) / 60000);
-        if (snapshotAt.has(minute))
+        if (switchMs) {
+          const tag = report.idle ? 'idle' : 'sw' + report.switchCount;
+          if (snapshotSamples)
+            await snapshot(cdp, info.outputPath('heap-' + samples.length + '-' + tag + '.heapsnapshot'));
+          if (sampling && report.switchCount === sampleAt[0] && !report.idle)
+            await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096 });
+          if (sampling && report.switchCount === sampleAt.at(-1) && !report.idle) {
+            // Retained allocations only: the GC above has already run.
+            const { profile } = await cdp.send('HeapProfiler.getSamplingProfile');
+            await cdp.send('HeapProfiler.stopSampling');
+            writeFileSync(info.outputPath('sampling-' + tag + '.json'), JSON.stringify(profile));
+          }
+        } else if (snapshotAt.has(minute))
           await snapshot(cdp, info.outputPath('heap-' + samples.length + '-min' + minute + '.heapsnapshot'));
         return route.fulfill({ json: {} });
       });
@@ -240,8 +295,49 @@ for (const sustained of [false, true]) {
           }
           await fetch('/__heap/done');
         };
+        const runFast = async (
+          switches: number,
+          every: number,
+          at: number[],
+          idle: number,
+          noSwitch: boolean,
+        ) => {
+          const started = performance.now();
+          const until = (ms: number) => sleep(Math.max(0, started + ms - performance.now()));
+          const sample = (extra: object) =>
+            fetch(
+              '/__heap/sample?report=' +
+                encodeURIComponent(
+                  JSON.stringify({
+                    ...extra,
+                    lastKey: state.next - 1,
+                    switches: state.done,
+                    failures: state.failures.length,
+                    mismatches: state.mismatches.length,
+                    resources: resources(),
+                  }),
+                ),
+            );
+          let pause = 0;
+          for (let i = 1; i <= switches; i++) {
+            if (!noSwitch) await switchLayout(i % 2 === 1);
+            await until(i * every + pause);
+            if (subs() !== baseline) state.mismatches.push({ switch: i, got: subs() });
+            if (at.includes(i)) {
+              // Snapshots stall the page; keep the switch cadence after them.
+              const t0 = performance.now();
+              await sample({ switchCount: i });
+              pause += performance.now() - t0;
+            }
+          }
+          await until(switches * every + pause + idle);
+          if (subs() !== baseline) state.mismatches.push({ idle: true, got: subs() });
+          await sample({ switchCount: switches, idle: true });
+          await fetch('/__heap/done');
+        };
         (window as unknown as { __heapDriver: unknown }).__heapDriver = {
           run,
+          runFast,
           switchLayout,
           state,
           baseline,
@@ -260,13 +356,22 @@ for (const sustained of [false, true]) {
           pollFailures.add(response.status() + ' ' + new URL(response.url()).pathname);
       });
       started = performance.now();
-      const feed = setInterval(() => mock.pushQuote(1.14856 + ((++ticks % 7) - 3) * 0.00001), 1000);
+      const feed = setInterval(
+        () => mock.pushQuote(1.14856 + ((++ticks % 7) - 3) * 0.00001),
+        quoteMs,
+      );
       try {
         // Not awaited inside the page call: the window has no open evaluate.
-        await driver.evaluate(
-          (d, args) => void d.run(args.duration, args.cycles, args.sampleEvery, args.idleMinutes),
-          { duration, cycles, sampleEvery, idleMinutes },
-        );
+        if (switchMs)
+          await driver.evaluate(
+            (d, a) => void d.runFast(a.fastSwitches, a.switchMs, a.sampleAt, a.idleMs, a.noSwitch),
+            { fastSwitches, switchMs, sampleAt, idleMs, noSwitch },
+          );
+        else
+          await driver.evaluate(
+            (d, args) => void d.run(args.duration, args.cycles, args.sampleEvery, args.idleMinutes),
+            { duration, cycles, sampleEvery, idleMinutes },
+          );
         await done;
       } finally {
         clearInterval(feed);
@@ -278,8 +383,14 @@ for (const sustained of [false, true]) {
       expect(elapsed).toBeGreaterThanOrEqual(duration + idleMinutes * 60000);
       expect(state.failures).toEqual([]);
       expect(state.mismatches).toEqual([]);
-      expect(state.done).toBe(2 + 2 * cycles);
       expect(mock.errors).toEqual([]);
+      if (switchMs) {
+        expect(state.done).toBe(2 + (noSwitch ? 0 : fastSwitches));
+        expect(samples).toHaveLength(sampleAt.length + 1);
+        expect([...pollFailures], 'Mock poll failures during heap observation').toEqual([]);
+        return;
+      }
+      expect(state.done).toBe(2 + 2 * cycles);
       expect(samples).toHaveLength(cycles / sampleEvery + idleMinutes / 10);
       // The CH-0 bar on the 10, 20 and 30 minute samples; later samples are
       // reported for the plateau check only.

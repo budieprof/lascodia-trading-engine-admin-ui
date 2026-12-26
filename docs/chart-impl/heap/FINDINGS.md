@@ -186,3 +186,25 @@ The HEAP empty-route case was not run: the 25 December script yielded to a waiti
 - Snapshot runs are perturbed slightly after each measurement. The gated value at each sample comes before that sample's snapshot.
 - The fixed-key variant was not re-run on `14030bab`. Codex's fixed-key runs on `c6db82d2` (+481,484 off, +563,188 on) show the same categories, and the rotating feed is the stricter case.
 - `--trace-opt` names anonymous functions only by their SharedFunctionInfo address, so the most-repeated anonymous closures are not mapped to source.
+
+## Accelerated attribution run · 26 December
+
+[heap-fast.json](../evidence/heap-fast.json). The coordinator asked for this run. It is the same quiet rotating flag-on case and mocks, with all 120 layout switches made one every 3 s. All 122 switch checks passed, with no subscription mismatches or poll failures. Quotes arrived at 1 Hz. Forced GC, a reading and a full snapshot were taken after switches 20, 70 and 120, and again after 2 idle minutes (`CHART_HEAP_SWITCH_MS`, `CHART_HEAP_SNAPSHOT_SAMPLES`). The run lasted 15:18–15:27Z. Each snapshot changes the readings that follow it, so this run attributes bytes and is not the bar.
+
+| Point | Switch 20 | Switch 70 | Switch 120 | +2 min idle |
+| --- | ---: | ---: | ---: | ---: |
+| `usedSize` | 49,334,380 | 50,752,064 | 49,256,324 | 48,691,396 |
+| Snapshot JS bytes (no native) | 47,046,072 | 48,353,932 | 45,886,496 | 46,156,604 |
+| Old space (trace) | 33,428,480 | 33,601,536 | 32,321,536 | 32,340,992 |
+
+- **Over 100 switches old space fell by 1.28 MB rather than growing by about 689 KB.** Between switches 70 and 120, V8 flushed the bytecode of about 8,900 functions that had not run recently. That removed 2.99 MB of bytecode, constant pools, boilerplates and feedback metadata. V8 does this on a timer of GC cycles, not per switch. Over 100 rapid switches the old-space growth does not appear, so the growth follows elapsed time, not switches. The time and quote control (no switches, quotes at 10 Hz) is queued as the next run.
+- **What grew between switches 20 and 120, by owner** (snapshot self bytes; nothing is subtracted from the gate):
+  - V8 compiled code: +1,647,200, nearly all in code and trusted space. Of that, `InstructionStream` +1,028,480 (581 more), `TrustedByteArray` +377,992, `ProtectedFixedArray` +165,576 and `Code` +41,832.
+  - Our code: +159,720. Of that, +99,900 is 6,231 small `(object elements)` arrays that appear only in the interval where bytecode was flushed. Only 266 of them are new objects; the rest kept their IDs and were relabelled from `(constant elements)` once their literal's boilerplate was flushed. A further +58,112 is one Map table whose array count did not change; that is the one-time `TRACKED_LVIEWS` doubling measured before. The remaining +1.7 KB is ordinary objects.
+  - Angular +2,216, zone.js +300, rxjs 0, Lightweight Charts −100, Playwright page-side +588, strings −32,152.
+  - V8 other bookkeeping (feedback vectors, handlers, `dependent_code` lists, maps) +47,456.
+  - Native (not in `usedSize`) +1,038,987, mostly DevTools network records (`ResourceData`, `XHRReplayData`), whose count follows the request count.
+- **Idle 2 minutes:** code +268,584, our code −2,172, the rest under ±2.3 KB.
+- **Nothing in our code grows.** Every page-owned collection kept its size: one pane, two scripts, two forming keys, one observer and 8,071 DOM nodes.
+- **Unexplained:** zero inside the snapshots, since every node falls in one category. Against `usedSize` the gap is +1,081,520 bytes from switch 20 to 120 (`usedSize` −78,056, snapshots −1,159,576). That comes from the different accounting and from the earlier snapshots' effect on the later readings.
+- The raw snapshots after switch 20 and after the idle minutes are kept outside Git, in `tmp/heap-fast/snap/`, until the coordinator has read this. The middle two were deleted after analysis.

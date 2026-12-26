@@ -1,0 +1,2938 @@
+{
+ "note": "HEAP accelerated attribution run, 26 Dec 2026, coordinator request. Quiet rotating flag-on case, app 14030bab dev build, mocks only, bundled Chromium. 120 layout switches one every 3 s (all checks passed), quotes 1 Hz, forced GC + reading + full snapshot after switches 20, 70 and 120 and after 2 idle minutes. Snapshots disturb later readings; this attributes, it is not the bar.",
+ "window": "2026-12-26T15:18:19Z to 15:26:50Z, Playwright 1 passed (8.5 min)",
+ "samples": [
+  {
+   "elapsedMs": 60061,
+   "switchCount": 20,
+   "idle": null,
+   "heap": 49334380,
+   "ticks": 59,
+   "dom": {
+    "documents": 4,
+    "nodes": 8071,
+    "jsEventListeners": 1184
+   },
+   "failures": 0,
+   "mismatches": 0,
+   "resources": {
+    "panes": 1,
+    "scripts": 2,
+    "forming": 2,
+    "repaints": 0,
+    "warm": 0,
+    "resyncs": 0,
+    "observers": 1
+   },
+   "pending": []
+  },
+  {
+   "elapsedMs": 213785,
+   "switchCount": 70,
+   "idle": null,
+   "heap": 50752064,
+   "ticks": 213,
+   "dom": {
+    "documents": 4,
+    "nodes": 8071,
+    "jsEventListeners": 1184
+   },
+   "failures": 0,
+   "mismatches": 0,
+   "resources": {
+    "panes": 1,
+    "scripts": 2,
+    "forming": 2,
+    "repaints": 0,
+    "warm": 0,
+    "resyncs": 0,
+    "observers": 1
+   },
+   "pending": []
+  },
+  {
+   "elapsedMs": 369950,
+   "switchCount": 120,
+   "idle": null,
+   "heap": 49256324,
+   "ticks": 369,
+   "dom": {
+    "documents": 4,
+    "nodes": 8071,
+    "jsEventListeners": 1184
+   },
+   "failures": 0,
+   "mismatches": 0,
+   "resources": {
+    "panes": 1,
+    "scripts": 2,
+    "forming": 2,
+    "repaints": 0,
+    "warm": 0,
+    "resyncs": 0,
+    "observers": 1
+   },
+   "pending": []
+  },
+  {
+   "elapsedMs": 496621,
+   "switchCount": 120,
+   "idle": true,
+   "heap": 48691396,
+   "ticks": 495,
+   "dom": {
+    "documents": 4,
+    "nodes": 8071,
+    "jsEventListeners": 1194
+   },
+   "failures": 0,
+   "mismatches": 0,
+   "resources": {
+    "panes": 1,
+    "scripts": 2,
+    "forming": 2,
+    "repaints": 0,
+    "warm": 0,
+    "resyncs": 0,
+    "observers": 1
+   },
+   "pending": []
+  }
+ ],
+ "v8SpacesAfterForcedGc": [
+  {
+   "ms": 64168,
+   "old": 33428480,
+   "code": 4975616,
+   "trusted": 7894016,
+   "largeObject": 2728960,
+   "all": 51445760
+  },
+  {
+   "ms": 217861,
+   "old": 33601536,
+   "code": 5579776,
+   "trusted": 8522752,
+   "largeObject": 2728960,
+   "all": 52852736
+  },
+  {
+   "ms": 374036,
+   "old": 32321536,
+   "code": 6003712,
+   "trusted": 6965248,
+   "largeObject": 2728960,
+   "all": 50438144
+  },
+  {
+   "ms": 500686,
+   "old": 32340992,
+   "code": 6151168,
+   "trusted": 7086080,
+   "largeObject": 2728960,
+   "all": 50726912
+  }
+ ],
+ "tierUp": [
+  {
+   "firstTimeCompiles": 947,
+   "repeatCompiles": 463,
+   "deopts": 17
+  },
+  {
+   "firstTimeCompiles": 523,
+   "repeatCompiles": 1549,
+   "deopts": 12
+  },
+  {
+   "firstTimeCompiles": 333,
+   "repeatCompiles": 1311,
+   "deopts": 11
+  },
+  {
+   "firstTimeCompiles": 137,
+   "repeatCompiles": 584,
+   "deopts": 1
+  }
+ ],
+ "snapshotJsBytesExcludingNative": {
+  "sw20": 47046072,
+  "sw70": 48353932,
+  "sw120": 45886496,
+  "idle": 46156604
+ },
+ "byCategory": [
+  {
+   "key": "v8 BytecodeArray",
+   "counts": [
+    17737,
+    17737,
+    8849,
+    8849
+   ],
+   "bytes": [
+    2999760,
+    2999760,
+    1761380,
+    1761380
+   ],
+   "deltas": [
+    0,
+    -1238380,
+    0
+   ]
+  },
+  {
+   "key": "v8 InstructionStream",
+   "counts": [
+    5296,
+    5632,
+    5877,
+    5992
+   ],
+   "bytes": [
+    4975616,
+    5580768,
+    6004096,
+    6152000
+   ],
+   "deltas": [
+    605152,
+    423328,
+    147904
+   ]
+  },
+  {
+   "key": "native (not in usedSize)",
+   "counts": [
+    149683,
+    153499,
+    156353,
+    156970
+   ],
+   "bytes": [
+    68923584,
+    69468090,
+    69962571,
+    70068546
+   ],
+   "deltas": [
+    544506,
+    494481,
+    105975
+   ]
+  },
+  {
+   "key": "v8 (constant pool)",
+   "counts": [
+    17295,
+    17295,
+    8612,
+    8612
+   ],
+   "bytes": [
+    983952,
+    983952,
+    502156,
+    502156
+   ],
+   "deltas": [
+    0,
+    -481796,
+    0
+   ]
+  },
+  {
+   "key": "v8 TrustedByteArray",
+   "counts": [
+    30750,
+    31853,
+    23619,
+    23954
+   ],
+   "bytes": [
+    2557596,
+    3035780,
+    2935588,
+    3023732
+   ],
+   "deltas": [
+    478184,
+    -100192,
+    88144
+   ]
+  },
+  {
+   "key": "v8 ObjectBoilerplateDescription",
+   "counts": [
+    29030,
+    29030,
+    19315,
+    19315
+   ],
+   "bytes": [
+    1198944,
+    1198944,
+    732072,
+    732072
+   ],
+   "deltas": [
+    0,
+    -466872,
+    0
+   ]
+  },
+  {
+   "key": "v8 (constant elements)",
+   "counts": [
+    40550,
+    39049,
+    18613,
+    17787
+   ],
+   "bytes": [
+    657424,
+    620452,
+    340620,
+    323644
+   ],
+   "deltas": [
+    -36972,
+    -279832,
+    -16976
+   ]
+  },
+  {
+   "key": "v8 FeedbackMetadata",
+   "counts": [
+    17448,
+    17448,
+    8687,
+    8687
+   ],
+   "bytes": [
+    594848,
+    594848,
+    322024,
+    322024
+   ],
+   "deltas": [
+    0,
+    -272824,
+    0
+   ]
+  },
+  {
+   "key": "v8 ArrayBoilerplateDescription",
+   "counts": [
+    42243,
+    42243,
+    21479,
+    21479
+   ],
+   "bytes": [
+    506904,
+    506904,
+    257736,
+    257736
+   ],
+   "deltas": [
+    0,
+    -249168,
+    0
+   ]
+  },
+  {
+   "key": "v8 UncompiledDataWithoutPreparseData",
+   "counts": [
+    41970,
+    41970,
+    50139,
+    50139
+   ],
+   "bytes": [
+    839400,
+    839400,
+    1002780,
+    1002780
+   ],
+   "deltas": [
+    0,
+    163380,
+    0
+   ]
+  },
+  {
+   "key": "v8 ProtectedFixedArray",
+   "counts": [
+    1352,
+    1627,
+    1832,
+    1906
+   ],
+   "bytes": [
+    278320,
+    380672,
+    443896,
+    464348
+   ],
+   "deltas": [
+    102352,
+    63224,
+    20452
+   ]
+  },
+  {
+   "key": "owner app",
+   "counts": [
+    370862,
+    370947,
+    376607,
+    376526
+   ],
+   "bytes": [
+    8581848,
+    8641860,
+    8741568,
+    8739396
+   ],
+   "deltas": [
+    60012,
+    99708,
+    -2172
+   ]
+  },
+  {
+   "key": "v8 BytecodeWrapper",
+   "counts": [
+    17737,
+    17737,
+    8849,
+    8849
+   ],
+   "bytes": [
+    141896,
+    141896,
+    70792,
+    70792
+   ],
+   "deltas": [
+    0,
+    -71104,
+    0
+   ]
+  },
+  {
+   "key": "v8 (object elements)",
+   "counts": [
+    1599,
+    3100,
+    2794,
+    3620
+   ],
+   "bytes": [
+    38080,
+    75052,
+    69800,
+    86776
+   ],
+   "deltas": [
+    36972,
+    -5252,
+    16976
+   ]
+  },
+  {
+   "key": "v8 SharedFunctionInfo",
+   "counts": [
+    65680,
+    65680,
+    64955,
+    64955
+   ],
+   "bytes": [
+    3115440,
+    3115440,
+    3080640,
+    3080640
+   ],
+   "deltas": [
+    0,
+    -34800,
+    0
+   ]
+  },
+  {
+   "key": "strings",
+   "counts": [
+    303993,
+    304011,
+    301655,
+    301634
+   ],
+   "bytes": [
+    6685228,
+    6685376,
+    6653076,
+    6651924
+   ],
+   "deltas": [
+    148,
+    -32300,
+    -1152
+   ]
+  },
+  {
+   "key": "v8 Code",
+   "counts": [
+    7839,
+    8175,
+    8420,
+    8535
+   ],
+   "bytes": [
+    381312,
+    405504,
+    423144,
+    431424
+   ],
+   "deltas": [
+    24192,
+    17640,
+    8280
+   ]
+  },
+  {
+   "key": "v8 ScopeInfo",
+   "counts": [
+    20604,
+    20604,
+    20111,
+    20111
+   ],
+   "bytes": [
+    1183432,
+    1183432,
+    1161876,
+    1161876
+   ],
+   "deltas": [
+    0,
+    -21556,
+    0
+   ]
+  },
+  {
+   "key": "v8 TrustedWeakFixedArray",
+   "counts": [
+    1352,
+    1627,
+    1832,
+    1906
+   ],
+   "bytes": [
+    51368,
+    67388,
+    80040,
+    82924
+   ],
+   "deltas": [
+    16020,
+    12652,
+    2884
+   ]
+  },
+  {
+   "key": "v8 FeedbackVector",
+   "counts": [
+    3889,
+    3951,
+    3989,
+    4030
+   ],
+   "bytes": [
+    476344,
+    483064,
+    486772,
+    491668
+   ],
+   "deltas": [
+    6720,
+    3708,
+    4896
+   ]
+  },
+  {
+   "key": "owner root (Global handles)",
+   "counts": [
+    43694,
+    43714,
+    43290,
+    43272
+   ],
+   "bytes": [
+    813548,
+    818068,
+    819048,
+    818404
+   ],
+   "deltas": [
+    4520,
+    980,
+    -644
+   ]
+  },
+  {
+   "key": "v8 CodeWrapper",
+   "counts": [
+    7839,
+    8175,
+    8420,
+    8535
+   ],
+   "bytes": [
+    42368,
+    45056,
+    47016,
+    47936
+   ],
+   "deltas": [
+    2688,
+    1960,
+    920
+   ]
+  },
+  {
+   "key": "owner angular",
+   "counts": [
+    52313,
+    52234,
+    51843,
+    51925
+   ],
+   "bytes": [
+    1477524,
+    1479352,
+    1479740,
+    1482008
+   ],
+   "deltas": [
+    1828,
+    388,
+    2268
+   ]
+  },
+  {
+   "key": "owner playwright",
+   "counts": [
+    431,
+    456,
+    444,
+    420
+   ],
+   "bytes": [
+    16964,
+    18132,
+    17552,
+    16108
+   ],
+   "deltas": [
+    1168,
+    -580,
+    -1444
+   ]
+  },
+  {
+   "key": "v8 WeakArrayList via dependent_code",
+   "counts": [
+    159,
+    199,
+    219,
+    225
+   ],
+   "bytes": [
+    4560,
+    5876,
+    6664,
+    6952
+   ],
+   "deltas": [
+    1316,
+    788,
+    288
+   ]
+  },
+  {
+   "key": "v8 LoadHandler",
+   "counts": [
+    5477,
+    5552,
+    5602,
+    5601
+   ],
+   "bytes": [
+    88304,
+    89504,
+    90308,
+    90292
+   ],
+   "deltas": [
+    1200,
+    804,
+    -16
+   ]
+  },
+  {
+   "key": "v8 hidden classes (maps)",
+   "counts": [
+    45819,
+    45850,
+    45850,
+    45850
+   ],
+   "bytes": [
+    2623552,
+    2624648,
+    2623964,
+    2623964
+   ],
+   "deltas": [
+    1096,
+    -684,
+    0
+   ]
+  },
+  {
+   "key": "owner lightweight-charts",
+   "counts": [
+    20563,
+    20565,
+    20537,
+    20566
+   ],
+   "bytes": [
+    400320,
+    400460,
+    400220,
+    401240
+   ],
+   "deltas": [
+    140,
+    -240,
+    1020
+   ]
+  },
+  {
+   "key": "owner zone.js",
+   "counts": [
+    7495,
+    7519,
+    7517,
+    7491
+   ],
+   "bytes": [
+    263056,
+    263660,
+    263356,
+    262600
+   ],
+   "deltas": [
+    604,
+    -304,
+    -756
+   ]
+  },
+  {
+   "key": "v8 WeakFixedArray",
+   "counts": [
+    1574,
+    1582,
+    1585,
+    1576
+   ],
+   "bytes": [
+    321400,
+    321584,
+    321656,
+    321068
+   ],
+   "deltas": [
+    184,
+    72,
+    -588
+   ]
+  },
+  {
+   "key": "v8 AllocationSite",
+   "counts": [
+    972,
+    993,
+    1006,
+    1006
+   ],
+   "bytes": [
+    15552,
+    15888,
+    16096,
+    16096
+   ],
+   "deltas": [
+    336,
+    208,
+    0
+   ]
+  },
+  {
+   "key": "v8 PreparseData",
+   "counts": [
+    2579,
+    2579,
+    2573,
+    2573
+   ],
+   "bytes": [
+    86780,
+    86780,
+    86544,
+    86544
+   ],
+   "deltas": [
+    0,
+    -236,
+    0
+   ]
+  },
+  {
+   "key": "v8 Script",
+   "counts": [
+    131,
+    131,
+    131,
+    129
+   ],
+   "bytes": [
+    9956,
+    9956,
+    9956,
+    9804
+   ],
+   "deltas": [
+    0,
+    0,
+    -152
+   ]
+  },
+  {
+   "key": "v8 UncompiledDataWithPreparseData",
+   "counts": [
+    2289,
+    2289,
+    2283,
+    2283
+   ],
+   "bytes": [
+    54936,
+    54936,
+    54792,
+    54792
+   ],
+   "deltas": [
+    0,
+    -144,
+    0
+   ]
+  },
+  {
+   "key": "v8 (script line ends)",
+   "counts": [
+    129,
+    129,
+    129,
+    127
+   ],
+   "bytes": [
+    2640148,
+    2640148,
+    2640148,
+    2640124
+   ],
+   "deltas": [
+    0,
+    0,
+    -24
+   ]
+  },
+  {
+   "key": "v8 StoreHandler",
+   "counts": [
+    235,
+    235,
+    234,
+    234
+   ],
+   "bytes": [
+    3744,
+    3744,
+    3732,
+    3732
+   ],
+   "deltas": [
+    0,
+    -12,
+    0
+   ]
+  },
+  {
+   "key": "owner root (GC roots)",
+   "counts": [
+    71,
+    71,
+    73,
+    73
+   ],
+   "bytes": [
+    1932,
+    1932,
+    1932,
+    1932
+   ],
+   "deltas": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "owner rxjs",
+   "counts": [
+    7709,
+    7709,
+    7825,
+    7825
+   ],
+   "bytes": [
+    244580,
+    244580,
+    244580,
+    244580
+   ],
+   "deltas": [
+    0,
+    0,
+    0
+   ]
+  }
+ ],
+ "top15GrowersSw20toSw120": [
+  {
+   "key": "v8 InstructionStream || code | system / InstructionStream",
+   "countChange": 581,
+   "byteChange": 1028480,
+   "counts": [
+    5296,
+    5632,
+    5877,
+    5992
+   ],
+   "bytes": [
+    4975616,
+    5580768,
+    6004096,
+    6152000
+   ]
+  },
+  {
+   "key": "v8 TrustedByteArray || code | system / TrustedByteArray",
+   "countChange": -7131,
+   "byteChange": 377992,
+   "counts": [
+    30750,
+    31853,
+    23619,
+    23954
+   ],
+   "bytes": [
+    2557596,
+    3035780,
+    2935588,
+    3023732
+   ]
+  },
+  {
+   "key": "v8 ProtectedFixedArray || code | system / ProtectedFixedArray",
+   "countChange": 480,
+   "byteChange": 165576,
+   "counts": [
+    1352,
+    1627,
+    1832,
+    1906
+   ],
+   "bytes": [
+    278320,
+    380672,
+    443896,
+    464348
+   ]
+  },
+  {
+   "key": "v8 UncompiledDataWithoutPreparseData || code | system / UncompiledDataWithoutPreparseData",
+   "countChange": 8169,
+   "byteChange": 163380,
+   "counts": [
+    41970,
+    41970,
+    50139,
+    50139
+   ],
+   "bytes": [
+    839400,
+    839400,
+    1002780,
+    1002780
+   ]
+  },
+  {
+   "key": "owner app || array | (object elements)",
+   "countChange": 6231,
+   "byteChange": 99900,
+   "counts": [
+    37168,
+    37177,
+    43399,
+    43391
+   ],
+   "bytes": [
+    1493368,
+    1493992,
+    1593268,
+    1592768
+   ]
+  },
+  {
+   "key": "owner app || array | ",
+   "countChange": 0,
+   "byteChange": 58112,
+   "counts": [
+    2143,
+    2143,
+    2143,
+    2143
+   ],
+   "bytes": [
+    297568,
+    355168,
+    355680,
+    355680
+   ]
+  },
+  {
+   "key": "v8 Code || code | system / Code",
+   "countChange": 581,
+   "byteChange": 41832,
+   "counts": [
+    5296,
+    5632,
+    5877,
+    5992
+   ],
+   "bytes": [
+    381312,
+    405504,
+    423144,
+    431424
+   ]
+  },
+  {
+   "key": "v8 (object elements) || code | (object elements)",
+   "countChange": 1195,
+   "byteChange": 31720,
+   "counts": [
+    1599,
+    3100,
+    2794,
+    3620
+   ],
+   "bytes": [
+    38080,
+    75052,
+    69800,
+    86776
+   ]
+  },
+  {
+   "key": "v8 TrustedWeakFixedArray || code | system / TrustedWeakFixedArray",
+   "countChange": 480,
+   "byteChange": 28672,
+   "counts": [
+    1352,
+    1627,
+    1832,
+    1906
+   ],
+   "bytes": [
+    51368,
+    67388,
+    80040,
+    82924
+   ]
+  },
+  {
+   "key": "v8 FeedbackVector || code | system / FeedbackVector",
+   "countChange": 100,
+   "byteChange": 10428,
+   "counts": [
+    3889,
+    3951,
+    3989,
+    4030
+   ],
+   "bytes": [
+    476344,
+    483064,
+    486772,
+    491668
+   ]
+  },
+  {
+   "key": "v8 CodeWrapper || code | system / CodeWrapper",
+   "countChange": 581,
+   "byteChange": 4648,
+   "counts": [
+    7839,
+    8175,
+    8420,
+    8535
+   ],
+   "bytes": [
+    42368,
+    45056,
+    47016,
+    47936
+   ]
+  },
+  {
+   "key": "owner angular || array | ",
+   "countChange": 0,
+   "byteChange": 4096,
+   "counts": [
+    603,
+    603,
+    603,
+    603
+   ],
+   "bytes": [
+    65400,
+    69496,
+    69496,
+    69496
+   ]
+  },
+  {
+   "key": "owner root (Global handles) || array | ",
+   "countChange": -3,
+   "byteChange": 3784,
+   "counts": [
+    422,
+    422,
+    419,
+    419
+   ],
+   "bytes": [
+    107920,
+    112016,
+    111704,
+    111704
+   ]
+  },
+  {
+   "key": "v8 WeakArrayList via dependent_code || code | system / WeakArrayList",
+   "countChange": 60,
+   "byteChange": 2104,
+   "counts": [
+    159,
+    199,
+    219,
+    225
+   ],
+   "bytes": [
+    4560,
+    5876,
+    6664,
+    6952
+   ]
+  },
+  {
+   "key": "v8 LoadHandler || code | system / LoadHandler",
+   "countChange": 125,
+   "byteChange": 2004,
+   "counts": [
+    5477,
+    5552,
+    5602,
+    5601
+   ],
+   "bytes": [
+    88304,
+    89504,
+    90308,
+    90292
+   ]
+  }
+ ],
+ "pairs": [
+  {
+   "from": "sw20",
+   "to": "sw70",
+   "grownSameId": [],
+   "newSurvivors": [
+    {
+     "key": "native (not in usedSize) || native | system / JSArrayBufferData",
+     "count": 20,
+     "bytes": 1688000,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.orderFlowFeed \u2192 OrderFlowFeed.tradeFeed \u2192 TradeFeed.ring \u2192 TradeRing.side \u2192 Int8Array.buffer \u2192 ArrayBuffer.backing_store \u2192 native | system / JSArrayBufferData"
+    },
+    {
+     "key": "v8 InstructionStream || code | system / InstructionStream",
+     "count": 504,
+     "bytes": 824000,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.fetch \u2192 .context \u2192 system / Context / scope @1485709.previous \u2192 system / Context / scope @948559.AccountScopePillComponent_Conditional_1_For_8_Template \u2192 AccountScopePillComponent_Conditional_1_For_8_Te.code \u2192 system / Code.instruction_stream \u2192 code | system / InstructionStream"
+    },
+    {
+     "key": "v8 TrustedByteArray || code | system / TrustedByteArray",
+     "count": 1694,
+     "bytes": 620904,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.feedAgeColors \u2192 feedAgeColors.code \u2192 system / Code.instruction_stream \u2192 system / InstructionStream.relocation_info \u2192 code | system / TrustedByteArray"
+    },
+    {
+     "key": "owner app || number",
+     "count": 137922,
+     "bytes": 184956,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.map \u2192 system / Map.instance_size \u2192 number"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / WeakArrayList",
+     "count": 1328,
+     "bytes": 179584,
+     "examplePath": ".[1] \u2192 (GC roots).[22] \u2192 (Strong root list).script_list \u2192 native | system / WeakArrayList"
+    },
+    {
+     "key": "owner app || object | Object",
+     "count": 4488,
+     "bytes": 146020,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.realtime \u2192 _RealtimeService.destroyRef \u2192 R3Injector.records \u2192 Map.table \u2192 .609 \u2192 Object.value \u2192 _KillSwitchService._global \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 object | Object"
+    },
+    {
+     "key": "v8 ProtectedFixedArray || code | system / ProtectedFixedArray",
+     "count": 447,
+     "bytes": 137160,
+     "examplePath": "\u2026 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[1] \u2192 qt.Xh \u2192 Object.Kh \u2192 Array.[0] \u2192 Object.zOrder \u2192 zOrder.code \u2192 system / Code.deoptimization_data \u2192 code | system / ProtectedFixedArray"
+    },
+    {
+     "key": "owner app || array | ",
+     "count": 31,
+     "bytes": 127292,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.OffsetLayersPrimitive \u2192 OffsetLayersPrimitive.__proto__ \u2192 PineLayersPrimitive.context \u2192 system / Context / scope @1424051.widthCache \u2192 Lru.map \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "owner lightweight-charts || object | Object",
+     "count": 3830,
+     "bytes": 95412,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.nM \u2192 Array.[0] \u2192 _Un.Fm \u2192 On.rm \u2192 rt.Ls \u2192 Map.table \u2192 .51 \u2192 object | Object"
+    },
+    {
+     "key": "owner lightweight-charts || number",
+     "count": 10886,
+     "bytes": 92580,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.__proto__ \u2192 Object.lv \u2192 lv.shared \u2192 system / SharedFunctionInfo / lv.function_literal_id \u2192 number"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / PropertyArray",
+     "count": 2946,
+     "bytes": 76008,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.volume \u2192 ne.ae \u2192 Jt.qt \u2192 Bt.xh \u2192 Array.[211] \u2192 Object.properties \u2192 native | system / PropertyArray"
+    },
+    {
+     "key": "owner app || array | (object elements)",
+     "count": 266,
+     "bytes": 56420,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.feed \u2192 _CandleFeedService.cache \u2192 Map.table \u2192 .15 \u2192 Object.spans \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner lightweight-charts || array | (object elements)",
+     "count": 862,
+     "bytes": 49540,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.qt \u2192 Bt.xh \u2192 Array.[210] \u2192 Object.Wt \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner lightweight-charts || array | ",
+     "count": 418,
+     "bytes": 46216,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.ub \u2192 fs.rg \u2192 Map.table \u2192 .516 \u2192 Object.ng \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "v8 Code || code | system / Code",
+     "count": 506,
+     "bytes": 36432,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.extension \u2192 system / SourceTextModule.[7] \u2192 .237 \u2192 system / Cell.value \u2192 isSessionResolution.code \u2192 code | system / Code"
+    },
+    {
+     "key": "strings || string",
+     "count": 182136,
+     "bytes": 24184,
+     "examplePath": "\u2026 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 .78 \u2192 Object.error \u2192 Error.<symbol> \u2192 system / ErrorStackData.[1] \u2192 system / StackTraceInfo.[0] \u2192 .31 \u2192 system / StackFrameInfo.[0] \u2192 system / Script.source \u2192 string"
+    },
+    {
+     "key": "v8 TrustedWeakFixedArray || code | system / TrustedWeakFixedArray",
+     "count": 446,
+     "bytes": 22240,
+     "examplePath": "\u2026 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[1] \u2192 qt.Xh \u2192 Object.Kh \u2192 Array.[0] \u2192 Object.zOrder \u2192 zOrder.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[2] \u2192 code | system / TrustedWeakFixedArray"
+    },
+    {
+     "key": "owner lightweight-charts || object | Array",
+     "count": 1031,
+     "bytes": 16496,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.pb \u2192 se.Qu \u2192 d.t \u2192 object | Array"
+    },
+    {
+     "key": "strings || concatenated string",
+     "count": 551,
+     "bytes": 11020,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.includeOrders \u2192 OutputEmitterRef.destroyRef \u2192 NodeInjectorDestroyRef._lView \u2192 Array.[231] \u2192 concatenated string"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / TransitionArray",
+     "count": 41,
+     "bytes": 10996,
+     "examplePath": ".[1] \u2192 (GC roots).[8] \u2192 (Eternal handles).146 \u2192 system / DictionaryTemplateInfo.1 / part of key (system / DictionaryTemplateInfo @7695) -> value (system / Map @2106531) pair in WeakMap (table @2103607) \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.transitions \u2192 object shape | system / TransitionArray"
+    },
+    {
+     "key": "owner angular || array | ",
+     "count": 20,
+     "bytes": 10976,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.dialogs \u2192 _ScriptDialogService.appRef \u2192 _ApplicationRef.afterRenderManager \u2192 _AfterRenderManager.impl \u2192 _AfterRenderImpl.deferredRegistrations \u2192 Set.table \u2192 array | "
+    },
+    {
+     "key": "native (not in usedSize) || native | LayoutShift",
+     "count": 65,
+     "bytes": 10920,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).18 / DevTools console \u2192 UtilityScript.builtins \u2192 Object.performance \u2192 Performance.[6] \u2192 blink::HeapVectorBacking<cppgc::internal::BasicM.[129] \u2192 native | LayoutShift"
+    },
+    {
+     "key": "owner root (Global handles) || array | ",
+     "count": 3,
+     "bytes": 8348,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).11 \u2192 array | "
+    },
+    {
+     "key": "native (not in usedSize) || native | system / ProtectedFixedArray",
+     "count": 447,
+     "bytes": 7876,
+     "examplePath": "\u2026 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[1] \u2192 qt.Xh \u2192 Object.Kh \u2192 Array.[0] \u2192 Object.zOrder \u2192 zOrder.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[1] \u2192 native | system / ProtectedFixedArray"
+    },
+    {
+     "key": "v8 FeedbackVector || code | system / FeedbackVector",
+     "count": 57,
+     "bytes": 6412,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.__proto__ \u2192 Object.catalogueRow \u2192 catalogueRow.feedback_cell \u2192 system / FeedbackCell.value \u2192 code | system / FeedbackVector"
+    },
+    {
+     "key": "owner app || object | Array",
+     "count": 376,
+     "bytes": 6016,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.accountScope \u2192 _AccountScopeService.liveRealAccounts \u2192 computed2.<symbol SIGNAL> \u2192 Object.consumers \u2192 Object.consumer \u2192 Object.value \u2192 object | Array"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / StackFrameInfo",
+     "count": 291,
+     "bytes": 5820,
+     "examplePath": "\u2026 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 .78 \u2192 Object.error \u2192 Error.<symbol> \u2192 system / ErrorStackData.[1] \u2192 system / StackTraceInfo.[0] \u2192 .32 \u2192 native | system / StackFrameInfo"
+    },
+    {
+     "key": "v8 WeakFixedArray || code | system / WeakFixedArray",
+     "count": 194,
+     "bytes": 5296,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.readable \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 ChartDisplayLayer.__proto__ \u2192 Object.level \u2192 level.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[5] \u2192 code | system / WeakFixedArray"
+    },
+    {
+     "key": "owner app || closure | ",
+     "count": 183,
+     "bytes": 5132,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.<symbol SIGNAL> \u2192 Object._lView \u2192 Array.[4] \u2192 Array.[10] \u2192 Array.[48] \u2192 _ChartTradingComponent.inScope \u2192 computed2.<symbol SIGNAL> \u2192 Object.value \u2192 closure | "
+    },
+    {
+     "key": "owner lightweight-charts || object | Map",
+     "count": 280,
+     "bytes": 4480,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.volume \u2192 ne.ae \u2192 Jt.qt \u2192 Bt.Ch \u2192 Map.table \u2192 .6 \u2192 object | Map"
+    },
+    {
+     "key": "native (not in usedSize) || native | SVGSVGElement",
+     "count": 22,
+     "bytes": 4048,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.<symbol Window#DocumentCachedAccessor> \u2192 HTMLDocument.[42] \u2192 blink::SVGDocumentExtensions.[2] \u2192 blink::HeapHashTableBacking<blink::HashTable<cpp.[116] \u2192 native | SVGSVGElement"
+    },
+    {
+     "key": "v8 CodeWrapper || code | system / CodeWrapper",
+     "count": 499,
+     "bytes": 3992,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.feedAgeColors \u2192 feedAgeColors.code \u2192 system / Code.[0] \u2192 code | system / CodeWrapper"
+    },
+    {
+     "key": "owner zone.js || array | (object elements)",
+     "count": 54,
+     "bytes": 3760,
+     "examplePath": "\u2026 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000006585 \u2192 ZoneTask.data \u2192 Object.args \u2192 Arguments.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / SharedFunctionInfoWrapper",
+     "count": 448,
+     "bytes": 3584,
+     "examplePath": "\u2026 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[1] \u2192 qt.Xh \u2192 Object.Kh \u2192 Array.[0] \u2192 Object.zOrder \u2192 zOrder.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[3] \u2192 native | system / SharedFunctionInfoWrapper"
+    },
+    {
+     "key": "owner playwright || array | ",
+     "count": 14,
+     "bytes": 3432,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "v8 LoadHandler || code | system / LoadHandler",
+     "count": 198,
+     "bytes": 3200,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.__proto__ \u2192 Object.FM \u2192 FM.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[3] \u2192 code | system / LoadHandler"
+    },
+    {
+     "key": "native (not in usedSize) || native | Comment",
+     "count": 36,
+     "bytes": 3168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14372 \u2192 Array.[12] \u2192 Array.[0] \u2192 native | Comment"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / Map",
+     "count": 78,
+     "bytes": 3120,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.workspace \u2192 _ChartWorkspaceSync.lastCapture \u2192 Object.scripts \u2192 Array.[0] \u2192 Object.map \u2192 object shape | system / Map"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / DescriptorArray",
+     "count": 40,
+     "bytes": 2912,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.paperTradeMarkers \u2192 paperTradeMarkers.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[54] \u2192 system / AllocationSite.transition_info \u2192 Object.map \u2192 system / Map.descriptors \u2192 object shape | system / DescriptorArray"
+    },
+    {
+     "key": "owner zone.js || object | ZoneTask",
+     "count": 49,
+     "bytes": 2744,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000006576 \u2192 object | ZoneTask"
+    },
+    {
+     "key": "owner root (Global handles) || array | (object elements)",
+     "count": 26,
+     "bytes": 2060,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).5 / DevTools console \u2192 Object.state \u2192 Object.timings \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner app || array | (object properties)",
+     "count": 3,
+     "bytes": 1632,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.workspace \u2192 _ChartWorkspaceSync.current \u2192 Object.properties \u2192 array | (object properties)"
+    },
+    {
+     "key": "owner app || object | system / Context / scope @1059595",
+     "count": 43,
+     "bytes": 1548,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14294 \u2192 Array.[7] \u2192 Array.[1] \u2192 .context \u2192 object | system / Context / scope @1059595"
+    },
+    {
+     "key": "owner app || closure | inputValueFn",
+     "count": 48,
+     "bytes": 1536,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14288 \u2192 Array.[41] \u2192 _ChartIconComponent.name \u2192 closure | inputValueFn"
+    },
+    {
+     "key": "v8 WeakArrayList via dependent_code || code | system / WeakArrayList",
+     "count": 44,
+     "bytes": 1516,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.Zone \u2192 _ZoneImpl2.prototype \u2192 Object.scheduleTask \u2192 scheduleTask.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[16] \u2192 system / AllocationSite.dependent_code \u2192 code | system / WeakArrayList"
+    },
+    {
+     "key": "owner angular || array | (object elements)",
+     "count": 20,
+     "bytes": 1456,
+     "examplePath": "\u2026 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.realtime \u2192 _RealtimeService.destroyRef \u2192 R3Injector._ngOnDestroyHooks \u2192 Set.table \u2192 .39 \u2192 _SharedStylesHost.inline \u2192 Map.table \u2192 .347 \u2192 Object.elements \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner app || closure | wrapListenerIn_markDirtyAndPreventDefault",
+     "count": 43,
+     "bytes": 1376,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14375 \u2192 Array.[7] \u2192 Array.[0] \u2192 closure | wrapListenerIn_markDirtyAndPreventDefault"
+    },
+    {
+     "key": "owner app || object | system / Context / scope @939733",
+     "count": 48,
+     "bytes": 1344,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14276 \u2192 Array.[44] \u2192 _ChartIconComponent.name \u2192 inputValueFn.context \u2192 object | system / Context / scope @939733"
+    },
+    {
+     "key": "owner app || object | system / Context / scope @939597",
+     "count": 43,
+     "bytes": 1204,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14246 \u2192 Array.[7] \u2192 Array.[8] \u2192 wrapListenerIn_markDirtyAndPreventDefault.context \u2192 object | system / Context / scope @939597"
+    },
+    {
+     "key": "owner app || object | Float64Array",
+     "count": 20,
+     "bytes": 1200,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.orderFlowFeed \u2192 OrderFlowFeed.tradeFeed \u2192 TradeFeed.ring \u2192 TradeRing.t \u2192 object | Float64Array"
+    },
+    {
+     "key": "owner app || object | ArrayBuffer",
+     "count": 23,
+     "bytes": 1196,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.orderFlowFeed \u2192 OrderFlowFeed.tradeFeed \u2192 TradeFeed.ring \u2192 TradeRing.t \u2192 Float64Array.buffer \u2192 object | ArrayBuffer"
+    },
+    {
+     "key": "owner zone.js || closure | ",
+     "count": 38,
+     "bytes": 1096,
+     "examplePath": "\u2026 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000006585 \u2192 ZoneTask.callback \u2192 timer.context \u2192 system / Context / scope @1474551.callback \u2192 closure | "
+    },
+    {
+     "key": "owner zone.js || object | Object",
+     "count": 53,
+     "bytes": 920,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000006585 \u2192 ZoneTask.data \u2192 object | Object"
+    },
+    {
+     "key": "owner zone.js || object | Array",
+     "count": 51,
+     "bytes": 816,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000006585 \u2192 ZoneTask._zoneDelegates \u2192 object | Array"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | (enum cache)",
+     "count": 30,
+     "bytes": 776,
+     "examplePath": "\u2026 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.migrateWorkspaceState \u2192 migrateWorkspaceState.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[11] \u2192 system / AllocationSite.transition_info \u2192 Object.map \u2192 system / Map.back_pointer \u2192 system / Map.descriptors \u2192 system / DescriptorArray.enum_cache \u2192 system / EnumCache.[0] \u2192 object shape | (enum cache)"
+    },
+    {
+     "key": "owner app || object | _ChartIconComponent",
+     "count": 22,
+     "bytes": 704,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14276 \u2192 Array.[44] \u2192 object | _ChartIconComponent"
+    },
+    {
+     "key": "native (not in usedSize) || native | Text",
+     "count": 8,
+     "bytes": 704,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14375 \u2192 Array.[29] \u2192 native | Text"
+    },
+    {
+     "key": "owner angular || object | OutputEmitterRef",
+     "count": 18,
+     "bytes": 648,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14246 \u2192 Array.[39] \u2192 _ScriptChipComponent.visibility \u2192 object | OutputEmitterRef"
+    },
+    {
+     "key": "owner app || closure | computed2",
+     "count": 22,
+     "bytes": 616,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .14288 \u2192 Array.[41] \u2192 _ChartIconComponent.markup \u2192 closure | computed2"
+    },
+    {
+     "key": "owner lightweight-charts || closure | draw",
+     "count": 19,
+     "bytes": 532,
+     "examplePath": "\u2026 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[11] \u2192 qt.Xh \u2192 Object.Gh \u2192 Array.[0] \u2192 Ot.Ls \u2192 Object.Kh \u2192 Object.draw \u2192 closure | draw"
+    }
+   ],
+   "newSurvivorsByCategory": [
+    [
+     "native (not in usedSize)",
+     {
+      "count": 5701,
+      "bytes": 1988281
+     }
+    ],
+    [
+     "v8 InstructionStream",
+     {
+      "count": 504,
+      "bytes": 824000
+     }
+    ],
+    [
+     "v8 TrustedByteArray",
+     {
+      "count": 1694,
+      "bytes": 620904
+     }
+    ],
+    [
+     "owner app",
+     {
+      "count": 143918,
+      "bytes": 546608
+     }
+    ],
+    [
+     "owner lightweight-charts",
+     {
+      "count": 17458,
+      "bytes": 308428
+     }
+    ],
+    [
+     "v8 ProtectedFixedArray",
+     {
+      "count": 447,
+      "bytes": 137160
+     }
+    ],
+    [
+     "v8 Code",
+     {
+      "count": 506,
+      "bytes": 36432
+     }
+    ],
+    [
+     "strings",
+     {
+      "count": 182689,
+      "bytes": 35244
+     }
+    ],
+    [
+     "v8 TrustedWeakFixedArray",
+     {
+      "count": 446,
+      "bytes": 22240
+     }
+    ],
+    [
+     "v8 hidden classes (maps)",
+     {
+      "count": 200,
+      "bytes": 17944
+     }
+    ],
+    [
+     "owner angular",
+     {
+      "count": 6034,
+      "bytes": 15200
+     }
+    ],
+    [
+     "owner root (Global handles)",
+     {
+      "count": 22499,
+      "bytes": 11380
+     }
+    ],
+    [
+     "owner zone.js",
+     {
+      "count": 523,
+      "bytes": 10876
+     }
+    ],
+    [
+     "v8 FeedbackVector",
+     {
+      "count": 57,
+      "bytes": 6412
+     }
+    ],
+    [
+     "v8 WeakFixedArray",
+     {
+      "count": 194,
+      "bytes": 5296
+     }
+    ],
+    [
+     "owner playwright",
+     {
+      "count": 162,
+      "bytes": 4740
+     }
+    ],
+    [
+     "v8 CodeWrapper",
+     {
+      "count": 499,
+      "bytes": 3992
+     }
+    ],
+    [
+     "v8 LoadHandler",
+     {
+      "count": 198,
+      "bytes": 3200
+     }
+    ],
+    [
+     "v8 WeakArrayList via dependent_code",
+     {
+      "count": 44,
+      "bytes": 1516
+     }
+    ],
+    [
+     "v8 AllocationSite",
+     {
+      "count": 21,
+      "bytes": 336
+     }
+    ],
+    [
+     "v8 Script",
+     {
+      "count": 4,
+      "bytes": 304
+     }
+    ],
+    [
+     "owner rxjs",
+     {
+      "count": 238,
+      "bytes": 188
+     }
+    ],
+    [
+     "v8 (script line ends)",
+     {
+      "count": 4,
+      "bytes": 48
+     }
+    ],
+    [
+     "v8 StoreHandler",
+     {
+      "count": 2,
+      "bytes": 40
+     }
+    ],
+    [
+     "owner root (Read-only roots)",
+     {
+      "count": 244,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Eternal handles)",
+     {
+      "count": 117,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Strong root list)",
+     {
+      "count": 38,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Startup object cache)",
+     {
+      "count": 1,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (GC roots)",
+     {
+      "count": 21,
+      "bytes": 0
+     }
+    ]
+   ]
+  },
+  {
+   "from": "sw70",
+   "to": "sw120",
+   "grownSameId": [
+    {
+     "id": 2683007,
+     "category": "v8 InstructionStream",
+     "label": "code | system / InstructionStream",
+     "before": 224,
+     "after": 704,
+     "path": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.realtime \u2192 _RealtimeService.connection \u2192 _HubConnection._handshakeResolver \u2192 .code \u2192 system / Code.instruction_stream \u2192 code | system / InstructionStream"
+    }
+   ],
+   "newSurvivors": [
+    {
+     "key": "native (not in usedSize) || native | system / JSArrayBufferData",
+     "count": 19,
+     "bytes": 1622464,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.orderFlowFeed \u2192 OrderFlowFeed.tradeFeed \u2192 TradeFeed.ring \u2192 TradeRing.p \u2192 Float64Array.buffer \u2192 ArrayBuffer.backing_store \u2192 native | system / JSArrayBufferData"
+    },
+    {
+     "key": "v8 InstructionStream || code | system / InstructionStream",
+     "count": 355,
+     "bytes": 590528,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.destroyRef \u2192 NodeInjectorDestroyRef._lView \u2192 Array.[3] \u2192 Array.[4] \u2192 Array.[1] \u2192 Object.template \u2192 FooterVersionPillComponent_Template.shared \u2192 system / SharedFunctionInfo / FooterVersionPillC.trusted_function_data \u2192 system / Code.instruction_stream \u2192 code | system / InstructionStream"
+    },
+    {
+     "key": "v8 TrustedByteArray || code | system / TrustedByteArray",
+     "count": 1199,
+     "bytes": 423964,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.controller \u2192 DrawingController.renderer \u2192 DrawingRenderer.__proto__ \u2192 Object.updateAllViews \u2192 updateAllViews.code \u2192 system / Code.instruction_stream \u2192 system / InstructionStream.relocation_info \u2192 code | system / TrustedByteArray"
+    },
+    {
+     "key": "owner app || number",
+     "count": 137385,
+     "bytes": 185100,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.map \u2192 system / Map.instance_size \u2192 number"
+    },
+    {
+     "key": "owner app || object | Object",
+     "count": 4489,
+     "bytes": 146068,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.realtime \u2192 _RealtimeService.destroyRef \u2192 R3Injector.records \u2192 Map.table \u2192 .609 \u2192 Object.value \u2192 _KillSwitchService._global \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 object | Object"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / WeakArrayList",
+     "count": 974,
+     "bytes": 98396,
+     "examplePath": "\u2026 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.paperTradeMarkers \u2192 paperTradeMarkers.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[35] \u2192 system / AllocationSite.transition_info \u2192 Object.map \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.dependent_code \u2192 native | system / WeakArrayList"
+    },
+    {
+     "key": "owner lightweight-charts || object | Object",
+     "count": 3834,
+     "bytes": 95492,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.volume \u2192 ne.ae \u2192 Jt.qt \u2192 Bt.xh \u2192 Array.[296] \u2192 Object.wt \u2192 object | Object"
+    },
+    {
+     "key": "owner lightweight-charts || number",
+     "count": 10870,
+     "bytes": 92580,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.__proto__ \u2192 Object.lv \u2192 lv.shared \u2192 system / SharedFunctionInfo / lv.function_literal_id \u2192 number"
+    },
+    {
+     "key": "v8 ProtectedFixedArray || code | system / ProtectedFixedArray",
+     "count": 318,
+     "bytes": 90132,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.__proto__ \u2192 Nt.la \u2192 la.code \u2192 system / Code.deoptimization_data \u2192 code | system / ProtectedFixedArray"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / PropertyArray",
+     "count": 2945,
+     "bytes": 75976,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000010811 \u2192 ZoneTask.consoleTask \u2192 Object.properties \u2192 native | system / PropertyArray"
+    },
+    {
+     "key": "owner app || array | (object elements)",
+     "count": 266,
+     "bytes": 56312,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.accountScope \u2192 _AccountScopeService.accounts \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner lightweight-charts || array | (object elements)",
+     "count": 863,
+     "bytes": 49732,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.qt \u2192 Bt.xh \u2192 Array.[297] \u2192 Object.Wt \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner lightweight-charts || array | ",
+     "count": 418,
+     "bytes": 46608,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.ub \u2192 fs.rg \u2192 Map.table \u2192 .1521 \u2192 Object.ng \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "strings || string",
+     "count": 180793,
+     "bytes": 26328,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.readable \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 ChartDisplayLayer.lastFrame \u2192 Object.placed \u2192 Array.[17] \u2192 Object.request \u2192 Object.text \u2192 string"
+    },
+    {
+     "key": "v8 Code || code | system / Code",
+     "count": 358,
+     "bytes": 25776,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.symbol \u2192 symbol.code \u2192 code | system / Code"
+    },
+    {
+     "key": "v8 TrustedWeakFixedArray || code | system / TrustedWeakFixedArray",
+     "count": 318,
+     "bytes": 16508,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.__proto__ \u2192 Nt.la \u2192 la.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[2] \u2192 code | system / TrustedWeakFixedArray"
+    },
+    {
+     "key": "owner lightweight-charts || object | Array",
+     "count": 1031,
+     "bytes": 16496,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.qt \u2192 Bt.xh \u2192 Array.[297] \u2192 Object.Wt \u2192 object | Array"
+    },
+    {
+     "key": "owner app || array | ",
+     "count": 30,
+     "bytes": 13096,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.scriptRepaints \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / TransitionArray",
+     "count": 41,
+     "bytes": 11028,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.workspace \u2192 _ChartWorkspaceSync.current \u2192 Object.display \u2192 Object.map \u2192 system / Map.back_pointer \u2192 system / Map.transitions \u2192 object shape | system / TransitionArray"
+    },
+    {
+     "key": "strings || concatenated string",
+     "count": 529,
+     "bytes": 10580,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .10346 \u2192 Array.[36] \u2192 concatenated string"
+    },
+    {
+     "key": "owner app || object | Array",
+     "count": 376,
+     "bytes": 6016,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.accountScope \u2192 _AccountScopeService.accounts \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 object | Array"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / ProtectedFixedArray",
+     "count": 318,
+     "bytes": 5884,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.__proto__ \u2192 Nt.la \u2192 la.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[1] \u2192 native | system / ProtectedFixedArray"
+    },
+    {
+     "key": "v8 WeakFixedArray || code | system / WeakFixedArray",
+     "count": 201,
+     "bytes": 5560,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__zone_symbol__offlinefalse \u2192 Array.[0] \u2192 ZoneTask.__proto__ \u2192 Object._transitionTo \u2192 _transitionTo.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[4] \u2192 code | system / WeakFixedArray"
+    },
+    {
+     "key": "owner app || closure | ",
+     "count": 183,
+     "bytes": 5132,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.<symbol SIGNAL> \u2192 Object._lView \u2192 Array.[4] \u2192 Array.[10] \u2192 Array.[48] \u2192 _ChartTradingComponent.inScope \u2192 computed2.<symbol SIGNAL> \u2192 Object.value \u2192 closure | "
+    },
+    {
+     "key": "native (not in usedSize) || native | system / StackFrameInfo",
+     "count": 246,
+     "bytes": 4920,
+     "examplePath": "\u2026 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 .78 \u2192 Object.error \u2192 Error.<symbol> \u2192 system / ErrorStackData.[1] \u2192 system / StackTraceInfo.[0] \u2192 .6 \u2192 native | system / StackFrameInfo"
+    },
+    {
+     "key": "owner angular || array | ",
+     "count": 20,
+     "bytes": 4576,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.realtime \u2192 _RealtimeService.destroyRef \u2192 R3Injector._ngOnDestroyHooks \u2192 Set.table \u2192 .39 \u2192 _SharedStylesHost.inline \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "owner lightweight-charts || object | Map",
+     "count": 280,
+     "bytes": 4480,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.ub \u2192 fs.rg \u2192 Map.table \u2192 .1749 \u2192 Object.ng \u2192 object | Map"
+    },
+    {
+     "key": "native (not in usedSize) || native | SVGSVGElement",
+     "count": 22,
+     "bytes": 4048,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.<symbol Window#DocumentCachedAccessor> \u2192 HTMLDocument.[42] \u2192 blink::SVGDocumentExtensions.[2] \u2192 blink::HeapHashTableBacking<blink::HashTable<cpp.[154] \u2192 native | SVGSVGElement"
+    },
+    {
+     "key": "owner zone.js || array | (object elements)",
+     "count": 53,
+     "bytes": 3744,
+     "examplePath": "\u2026 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000010811 \u2192 ZoneTask.data \u2192 Object.args \u2192 Arguments.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "v8 FeedbackVector || code | system / FeedbackVector",
+     "count": 38,
+     "bytes": 3708,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.fetch \u2192 .context \u2192 system / Context / scope @1485709.previous \u2192 system / Context / scope @948559.FooterVersionPillComponent_Conditional_9_Template \u2192 FooterVersionPillComponent_Conditional_9_Templat.feedback_cell \u2192 system / FeedbackCell.value \u2192 code | system / FeedbackVector"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / Map",
+     "count": 84,
+     "bytes": 3360,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.runScheduler \u2192 LiveRerunScheduler.state \u2192 Map.table \u2192 .6 \u2192 Object.map \u2192 object shape | system / Map"
+    },
+    {
+     "key": "native (not in usedSize) || native | Comment",
+     "count": 36,
+     "bytes": 3168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21002 \u2192 Array.[12] \u2192 Array.[0] \u2192 native | Comment"
+    },
+    {
+     "key": "owner playwright || array | ",
+     "count": 12,
+     "bytes": 3036,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 .78 \u2192 Object.error \u2192 Error.<symbol> \u2192 system / ErrorStackData.[0] \u2192 array | "
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / DescriptorArray",
+     "count": 38,
+     "bytes": 2944,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__zone_symbol__pageshowtrue \u2192 Array.[5] \u2192 ZoneTask.map \u2192 system / Map.descriptors \u2192 object shape | system / DescriptorArray"
+    },
+    {
+     "key": "v8 LoadHandler || code | system / LoadHandler",
+     "count": 174,
+     "bytes": 2812,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.vM \u2192 Gn.__proto__ \u2192 Object.Rm \u2192 Rm.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[13] \u2192 code | system / LoadHandler"
+    },
+    {
+     "key": "v8 CodeWrapper || code | system / CodeWrapper",
+     "count": 351,
+     "bytes": 2808,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.__proto__ \u2192 Object.tickFeedAge \u2192 tickFeedAge.code \u2192 system / Code.[0] \u2192 code | system / CodeWrapper"
+    },
+    {
+     "key": "owner zone.js || object | ZoneTask",
+     "count": 48,
+     "bytes": 2688,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000010811 \u2192 object | ZoneTask"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / SharedFunctionInfoWrapper",
+     "count": 318,
+     "bytes": 2544,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.__proto__ \u2192 Nt.la \u2192 la.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[3] \u2192 native | system / SharedFunctionInfoWrapper"
+    },
+    {
+     "key": "owner root (Global handles) || array | (object elements)",
+     "count": 23,
+     "bytes": 2240,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.<symbol Window#DocumentCachedAccessor> \u2192 HTMLDocument.[42] \u2192 blink::SVGDocumentExtensions.[2] \u2192 blink::HeapHashTableBacking<blink::HashTable<cpp.[175] \u2192 SVGSVGElement.[15] \u2192 <app-chart-icon _ngcontent-ng-c3818846357=\"\" cla.[9] \u2192 <button _ngcontent-ng-c3818846357=\"\" type=\"butto.__zone_symbol__clickfalse \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner app || array | (object properties)",
+     "count": 3,
+     "bytes": 1632,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.workspace \u2192 _ChartWorkspaceSync.current \u2192 Object.properties \u2192 array | (object properties)"
+    },
+    {
+     "key": "owner app || object | system / Context / scope @1059595",
+     "count": 43,
+     "bytes": 1548,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21050 \u2192 Array.[7] \u2192 Array.[1] \u2192 .context \u2192 object | system / Context / scope @1059595"
+    },
+    {
+     "key": "owner app || closure | inputValueFn",
+     "count": 48,
+     "bytes": 1536,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21002 \u2192 Array.[77] \u2192 _ChartIconComponent.name \u2192 closure | inputValueFn"
+    },
+    {
+     "key": "owner angular || array | (object elements)",
+     "count": 20,
+     "bytes": 1456,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21050 \u2192 Array.[18] \u2192 _LQueries_.queries \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner app || closure | wrapListenerIn_markDirtyAndPreventDefault",
+     "count": 43,
+     "bytes": 1376,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21050 \u2192 Array.[7] \u2192 Array.[0] \u2192 closure | wrapListenerIn_markDirtyAndPreventDefault"
+    },
+    {
+     "key": "owner app || object | system / Context / scope @939733",
+     "count": 48,
+     "bytes": 1344,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21002 \u2192 Array.[77] \u2192 _ChartIconComponent.name \u2192 inputValueFn.context \u2192 object | system / Context / scope @939733"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / ExternalStringData",
+     "count": 58,
+     "bytes": 1312,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.hn \u2192 Ci.Co \u2192 Object.zl \u2192 Array.[14] \u2192 Object.eo \u2192 1.14400.1 / backing_store \u2192 native | system / ExternalStringData"
+    },
+    {
+     "key": "owner app || object | system / Context / scope @939597",
+     "count": 43,
+     "bytes": 1204,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21050 \u2192 Array.[7] \u2192 Array.[0] \u2192 wrapListenerIn_markDirtyAndPreventDefault.context \u2192 object | system / Context / scope @939597"
+    },
+    {
+     "key": "owner app || object | Float64Array",
+     "count": 20,
+     "bytes": 1200,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.orderFlowFeed \u2192 OrderFlowFeed.tradeFeed \u2192 TradeFeed.ring \u2192 TradeRing.p \u2192 object | Float64Array"
+    },
+    {
+     "key": "owner app || object | ArrayBuffer",
+     "count": 23,
+     "bytes": 1196,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.orderFlowFeed \u2192 OrderFlowFeed.tradeFeed \u2192 TradeFeed.ring \u2192 TradeRing.side \u2192 Int8Array.buffer \u2192 object | ArrayBuffer"
+    },
+    {
+     "key": "v8 WeakArrayList via dependent_code || code | system / WeakArrayList",
+     "count": 28,
+     "bytes": 1172,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.linkedCharts \u2192 linkedCharts.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[3] \u2192 system / AllocationSite.dependent_code \u2192 code | system / WeakArrayList"
+    },
+    {
+     "key": "owner zone.js || closure | ",
+     "count": 36,
+     "bytes": 1036,
+     "examplePath": "\u2026 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000010811 \u2192 ZoneTask.callback \u2192 timer.context \u2192 system / Context / scope @1474551.callback \u2192 closure | "
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / WeakArrayList",
+     "count": 1,
+     "bytes": 976,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.initial_generator_prototype \u2192 Generator.map \u2192 system / Map.prototype_info \u2192 system / PrototypeInfo.[1] \u2192 object shape | system / WeakArrayList"
+    },
+    {
+     "key": "owner zone.js || object | Object",
+     "count": 52,
+     "bytes": 892,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000010811 \u2192 ZoneTask.data \u2192 object | Object"
+    },
+    {
+     "key": "native (not in usedSize) || native | LayoutShift",
+     "count": 5,
+     "bytes": 840,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / blink::ScriptStateProtectingContext::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.fetch \u2192 .context \u2192 system / Context / scope @1485709.previous \u2192 system / Context / scope @948559.c \u2192 WeakMap.table \u2192 .3 / part of key (Object @1865091) -> value (d @2329847) pair in WeakMap (table @2329751) \u2192 d.o \u2192 Array.[0] \u2192 native | LayoutShift"
+    },
+    {
+     "key": "owner zone.js || object | Array",
+     "count": 50,
+     "bytes": 800,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.realtime \u2192 _RealtimeService.connection \u2192 _HubConnection.connection \u2192 HttpConnection._sendQueue \u2192 _TransportSendQueue._sendBufferedData \u2192 PromiseSource.promise \u2192 ZoneAwarePromise.__zone_symbol__value \u2192 object | Array"
+    },
+    {
+     "key": "native (not in usedSize) || native | TextMetrics",
+     "count": 6,
+     "bytes": 768,
+     "examplePath": "\u2026 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.nM \u2192 Array.[0] \u2192 _Un.Fm \u2192 On.rm \u2192 rt.Ls \u2192 Map.table \u2192 .71 \u2192 Object.Fs \u2192 native | TextMetrics"
+    },
+    {
+     "key": "native (not in usedSize) || native | Text",
+     "count": 8,
+     "bytes": 704,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21050 \u2192 Array.[29] \u2192 native | Text"
+    },
+    {
+     "key": "owner app || object | _ChartIconComponent",
+     "count": 22,
+     "bytes": 704,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .21002 \u2192 Array.[105] \u2192 object | _ChartIconComponent"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | (enum cache)",
+     "count": 26,
+     "bytes": 672,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.workspace \u2192 _ChartWorkspaceSync.current \u2192 Object.layerGroups \u2192 Object.groups \u2192 Object.structure \u2192 Object.map \u2192 system / Map.descriptors \u2192 system / DescriptorArray.enum_cache \u2192 system / EnumCache.[0] \u2192 object shape | (enum cache)"
+    },
+    {
+     "key": "owner angular || object | OutputEmitterRef",
+     "count": 18,
+     "bytes": 648,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.context \u2192 system / Context / scope @1054733.previous \u2192 system / Context / scope @936625.TRACKED_LVIEWS \u2192 Map.table \u2192 .20933 \u2192 Array.[39] \u2192 _ScriptChipComponent.openAt \u2192 object | OutputEmitterRef"
+    }
+   ],
+   "newSurvivorsByCategory": [
+    [
+     "native (not in usedSize)",
+     {
+      "count": 5033,
+      "bytes": 1829112
+     }
+    ],
+    [
+     "v8 InstructionStream",
+     {
+      "count": 355,
+      "bytes": 590528
+     }
+    ],
+    [
+     "owner app",
+     {
+      "count": 143381,
+      "bytes": 432496
+     }
+    ],
+    [
+     "v8 TrustedByteArray",
+     {
+      "count": 1199,
+      "bytes": 423964
+     }
+    ],
+    [
+     "owner lightweight-charts",
+     {
+      "count": 17447,
+      "bytes": 309092
+     }
+    ],
+    [
+     "v8 ProtectedFixedArray",
+     {
+      "count": 318,
+      "bytes": 90132
+     }
+    ],
+    [
+     "strings",
+     {
+      "count": 181324,
+      "bytes": 36948
+     }
+    ],
+    [
+     "v8 Code",
+     {
+      "count": 358,
+      "bytes": 25776
+     }
+    ],
+    [
+     "v8 hidden classes (maps)",
+     {
+      "count": 197,
+      "bytes": 19064
+     }
+    ],
+    [
+     "v8 TrustedWeakFixedArray",
+     {
+      "count": 318,
+      "bytes": 16508
+     }
+    ],
+    [
+     "owner zone.js",
+     {
+      "count": 521,
+      "bytes": 10572
+     }
+    ],
+    [
+     "owner angular",
+     {
+      "count": 5615,
+      "bytes": 8836
+     }
+    ],
+    [
+     "v8 WeakFixedArray",
+     {
+      "count": 201,
+      "bytes": 5560
+     }
+    ],
+    [
+     "owner playwright",
+     {
+      "count": 147,
+      "bytes": 4096
+     }
+    ],
+    [
+     "v8 FeedbackVector",
+     {
+      "count": 38,
+      "bytes": 3708
+     }
+    ],
+    [
+     "owner root (Global handles)",
+     {
+      "count": 22023,
+      "bytes": 3192
+     }
+    ],
+    [
+     "v8 LoadHandler",
+     {
+      "count": 174,
+      "bytes": 2812
+     }
+    ],
+    [
+     "v8 CodeWrapper",
+     {
+      "count": 351,
+      "bytes": 2808
+     }
+    ],
+    [
+     "v8 WeakArrayList via dependent_code",
+     {
+      "count": 28,
+      "bytes": 1172
+     }
+    ],
+    [
+     "v8 BytecodeArray",
+     {
+      "count": 3,
+      "bytes": 328
+     }
+    ],
+    [
+     "v8 Script",
+     {
+      "count": 4,
+      "bytes": 304
+     }
+    ],
+    [
+     "v8 AllocationSite",
+     {
+      "count": 13,
+      "bytes": 208
+     }
+    ],
+    [
+     "owner rxjs",
+     {
+      "count": 354,
+      "bytes": 188
+     }
+    ],
+    [
+     "v8 (constant pool)",
+     {
+      "count": 3,
+      "bytes": 92
+     }
+    ],
+    [
+     "v8 FeedbackMetadata",
+     {
+      "count": 3,
+      "bytes": 72
+     }
+    ],
+    [
+     "v8 ObjectBoilerplateDescription",
+     {
+      "count": 2,
+      "bytes": 72
+     }
+    ],
+    [
+     "v8 (script line ends)",
+     {
+      "count": 4,
+      "bytes": 48
+     }
+    ],
+    [
+     "v8 BytecodeWrapper",
+     {
+      "count": 3,
+      "bytes": 24
+     }
+    ],
+    [
+     "v8 StoreHandler",
+     {
+      "count": 1,
+      "bytes": 20
+     }
+    ],
+    [
+     "owner root (Read-only roots)",
+     {
+      "count": 244,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Eternal handles)",
+     {
+      "count": 117,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Strong root list)",
+     {
+      "count": 38,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Startup object cache)",
+     {
+      "count": 1,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (GC roots)",
+     {
+      "count": 23,
+      "bytes": 0
+     }
+    ]
+   ]
+  },
+  {
+   "from": "sw120",
+   "to": "idle",
+   "grownSameId": [],
+   "newSurvivors": [
+    {
+     "key": "v8 InstructionStream || code | system / InstructionStream",
+     "count": 170,
+     "bytes": 254336,
+     "examplePath": "\u2026 Array.[3] \u2192 Array.[3] \u2192 Array.[21] \u2192 Array.[7] \u2192 .context \u2192 system / Context / scope @1107163.fetchFn \u2192 .shared \u2192 system / SharedFunctionInfo.trusted_function_data \u2192 system / Code.instruction_stream \u2192 system / InstructionStream.[10] \u2192 system / SharedFunctionInfo.trusted_function_data \u2192 system / Code.instruction_stream \u2192 code | system / InstructionStream"
+    },
+    {
+     "key": "v8 TrustedByteArray || code | system / TrustedByteArray",
+     "count": 542,
+     "bytes": 163000,
+     "examplePath": "\u2026 _ChartAnalysisPageComponent.compareTitleOf \u2192 compareTitle.context \u2192 system / Context / scope @1081805.ChartScriptAlertsTabComponent \u2192 _ChartScriptAlertsTabComponent.\u0275cmp \u2192 Object.dependencies \u2192 Array.[1] \u2192 _DatePipe.prototype \u2192 Object.transform \u2192 transform.shared \u2192 system / SharedFunctionInfo / transform.trusted_function_data \u2192 system / Code.instruction_stream \u2192 system / InstructionStream.relocation_info \u2192 code | system / TrustedByteArray"
+    },
+    {
+     "key": "owner app || number",
+     "count": 128387,
+     "bytes": 77256,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.map \u2192 system / Map.instance_size \u2192 number"
+    },
+    {
+     "key": "owner app || object | Object",
+     "count": 1859,
+     "bytes": 61976,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.marketView \u2192 computed2.<symbol SIGNAL> \u2192 Object.value \u2192 object | Object"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / JSArrayBufferData",
+     "count": 17,
+     "bytes": 51200,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.scriptLayers \u2192 ScriptLayers.renderers \u2192 Map.table \u2192 .6 \u2192 ScriptRenderer.model \u2192 Object.bars \u2192 Object.time \u2192 Float64Array.buffer \u2192 ArrayBuffer.backing_store \u2192 native | system / JSArrayBufferData"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / WeakArrayList",
+     "count": 375,
+     "bytes": 46240,
+     "examplePath": "\u2026 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.back_pointer \u2192 system / Map.dependent_code \u2192 native | system / WeakArrayList"
+    },
+    {
+     "key": "owner lightweight-charts || number",
+     "count": 6945,
+     "bytes": 45456,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.__proto__ \u2192 Object.lv \u2192 lv.shared \u2192 system / SharedFunctionInfo / lv.function_literal_id \u2192 number"
+    },
+    {
+     "key": "v8 ProtectedFixedArray || code | system / ProtectedFixedArray",
+     "count": 130,
+     "bytes": 35864,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.orderFlowLayers \u2192 OrderFlowLayers.surface \u2192 Object.chart \u2192 chart.code \u2192 system / Code.deoptimization_data \u2192 code | system / ProtectedFixedArray"
+    },
+    {
+     "key": "owner app || array | (object elements)",
+     "count": 110,
+     "bytes": 33784,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.readable \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 ChartDisplayLayer.hits \u2192 Object.marks \u2192 Array.[11] \u2192 Object.cluster \u2192 Object.members \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / PropertyArray",
+     "count": 788,
+     "bytes": 31384,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000014045 \u2192 ZoneTask.properties \u2192 native | system / PropertyArray"
+    },
+    {
+     "key": "owner lightweight-charts || object | Object",
+     "count": 712,
+     "bytes": 19108,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.dd \u2192 WeakMap.table \u2192 .1 / part of key (Pi @1533019) -> value (Qs @2609783) pair in WeakMap (table @2482117) \u2192 Qs.yt \u2192 Pi.V_ \u2192 ai.Yh \u2192 hi.Xt \u2192 ri.qt \u2192 object | Object"
+    },
+    {
+     "key": "strings || string",
+     "count": 180629,
+     "bytes": 18612,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.cancelAnimationFrame \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.properties \u2192 (object properties).12 \u2192 string"
+    },
+    {
+     "key": "v8 Code || code | system / Code",
+     "count": 171,
+     "bytes": 12312,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.router \u2192 _Router._events \u2192 Subject.observers \u2192 Array.[0] \u2192 OperatorSubscriber._next \u2192 .context \u2192 system / Context / scope @1054243.onNext \u2192 .code \u2192 code | system / Code"
+    },
+    {
+     "key": "owner app || array | ",
+     "count": 13,
+     "bytes": 11140,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.readable \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 ChartDisplayLayer.frame \u2192 DisplayFrame.fallback \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / TransitionArray",
+     "count": 22,
+     "bytes": 10008,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.cb \u2192 TradingDateTimeScale.yn \u2192 Object.layout \u2192 Object.background \u2192 Object.map \u2192 system / Map.back_pointer \u2192 system / Map.transitions \u2192 object shape | system / TransitionArray"
+    },
+    {
+     "key": "strings || concatenated string",
+     "count": 434,
+     "bytes": 8680,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.volume \u2192 ne.ae \u2192 Jt.mn \u2192 Array.[0] \u2192 pt.Ai \u2192 Object.Z \u2192 concatenated string"
+    },
+    {
+     "key": "v8 TrustedWeakFixedArray || code | system / TrustedWeakFixedArray",
+     "count": 130,
+     "bytes": 6292,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.orderFlowLayers \u2192 OrderFlowLayers.surface \u2192 Object.chart \u2192 chart.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[2] \u2192 code | system / TrustedWeakFixedArray"
+    },
+    {
+     "key": "v8 FeedbackVector || code | system / FeedbackVector",
+     "count": 36,
+     "bytes": 4636,
+     "examplePath": "\u2026 Window [JSGlobalObject] / http://127.0.0.1:4390.fetch \u2192 .context \u2192 system / Context / scope @1485709.previous \u2192 system / Context / scope @948559.FooterVersionPillComponent \u2192 _FooterVersionPillComponent.<symbol> \u2192 _FooterVersionPillComponent.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / ClosureFeedbackCellArray.[8] \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[1] \u2192 system / ClosureFeedbackCellArray.[0] \u2192 system / FeedbackCell.value \u2192 code | system / FeedbackVector"
+    },
+    {
+     "key": "owner lightweight-charts || array | (object elements)",
+     "count": 41,
+     "bytes": 4592,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[2] \u2192 qt.sa \u2192 Object.Gh \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / StackFrameInfo",
+     "count": 197,
+     "bytes": 3940,
+     "examplePath": "\u2026 system / NativeContext / http://127.0.0.1:4390.global_proxy_object \u2192 Window / http://127.0.0.1:4390.[35] \u2192 blink::HeapHashTableBacking<blink::HashTable<con.[6] \u2192 blink::GlobalFetch::ScopedFetcher.[1] \u2192 blink::FetchManager.[1] \u2192 blink::HeapHashTableBacking<blink::HashTable<cpp.[1] \u2192 blink::FetchManager::Loader.[2] \u2192 blink::(anonymous namespace)::ResponseResolver.[2] \u2192 TypeError.<symbol> \u2192 system / ErrorStackData.[1] \u2192 system / StackTraceInfo.[0] \u2192 .0 \u2192 native | system / StackFrameInfo"
+    },
+    {
+     "key": "owner lightweight-charts || object | Array",
+     "count": 211,
+     "bytes": 3376,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.dd \u2192 WeakMap.table \u2192 .1 / part of key (Pi @1533019) -> value (Qs @2609783) pair in WeakMap (table @2482117) \u2192 Qs.yt \u2192 Pi.I_ \u2192 d.t \u2192 object | Array"
+    },
+    {
+     "key": "owner app || object | Array",
+     "count": 189,
+     "bytes": 3024,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.symbolChips \u2192 computed2.<symbol SIGNAL> \u2192 Object.value \u2192 object | Array"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / ProtectedFixedArray",
+     "count": 130,
+     "bytes": 2284,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.orderFlowLayers \u2192 OrderFlowLayers.surface \u2192 Object.plotted \u2192 plotted.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[1] \u2192 native | system / ProtectedFixedArray"
+    },
+    {
+     "key": "v8 WeakFixedArray || code | system / WeakFixedArray",
+     "count": 83,
+     "bytes": 2068,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.Zone \u2192 _ZoneImpl2.prototype \u2192 Object._updateTaskCount \u2192 _updateTaskCount.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[10] \u2192 code | system / WeakFixedArray"
+    },
+    {
+     "key": "owner playwright || array | ",
+     "count": 8,
+     "bytes": 1960,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "v8 LoadHandler || code | system / LoadHandler",
+     "count": 108,
+     "bytes": 1752,
+     "examplePath": "\u2026 system / Context / scope @936625.extension \u2192 system / SourceTextModule.[0] \u2192 .266 \u2192 system / Cell.value \u2192 retry.code \u2192 system / Code.instruction_stream \u2192 system / InstructionStream.[6] \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[1] \u2192 system / ClosureFeedbackCellArray.[0] \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[3] \u2192 code | system / LoadHandler"
+    },
+    {
+     "key": "v8 CodeWrapper || code | system / CodeWrapper",
+     "count": 162,
+     "bytes": 1296,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.readable \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 ChartDisplayLayer.__proto__ \u2192 Object.historyOpacity \u2192 historyOpacity.code \u2192 system / Code.[0] \u2192 code | system / CodeWrapper"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / SharedFunctionInfoWrapper",
+     "count": 130,
+     "bytes": 1040,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.orderFlowLayers \u2192 OrderFlowLayers.surface \u2192 Object.plotted \u2192 plotted.code \u2192 system / Code.deoptimization_data \u2192 system / ProtectedFixedArray.[3] \u2192 native | system / SharedFunctionInfoWrapper"
+    },
+    {
+     "key": "owner app || object | Float64Array",
+     "count": 17,
+     "bytes": 1020,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.scriptLayers \u2192 ScriptLayers.renderers \u2192 Map.table \u2192 .6 \u2192 ScriptRenderer.model \u2192 Object.bars \u2192 Object.time \u2192 object | Float64Array"
+    },
+    {
+     "key": "owner app || object | ArrayBuffer",
+     "count": 19,
+     "bytes": 988,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.scriptLayers \u2192 ScriptLayers.renderers \u2192 Map.table \u2192 .6 \u2192 ScriptRenderer.model \u2192 Object.bars \u2192 Object.time \u2192 Float64Array.buffer \u2192 object | ArrayBuffer"
+    },
+    {
+     "key": "owner app || array | (object properties)",
+     "count": 2,
+     "bytes": 832,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.scriptResults \u2192 inputValueFn.<symbol SIGNAL> \u2192 Object.value \u2192 Array.[0] \u2192 Object.result \u2192 Object.run \u2192 Object.outputs \u2192 Object.properties \u2192 array | (object properties)"
+    },
+    {
+     "key": "native (not in usedSize) || native | system / ExternalStringData",
+     "count": 24,
+     "bytes": 719,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.readable \u2192 getter.<symbol SIGNAL> \u2192 Object.value \u2192 ChartDisplayLayer.indicators \u2192 Array.[0] \u2192 Object.description \u2192 \u25b2 ACCT TP 1.16645 \u00b7 78.5 pips.1 / backing_store \u2192 native | system / ExternalStringData"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / DescriptorArray",
+     "count": 11,
+     "bytes": 712,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).2 / DevTools console \u2192 HttpErrorResponse.__proto__ \u2192 HttpResponseBase.constructor \u2192 HttpErrorResponse.context \u2192 system / Context / scope @1181853.addBody \u2192 addBody.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[3] \u2192 system / AllocationSite.transition_info \u2192 Object.map \u2192 system / Map.descriptors \u2192 object shape | system / DescriptorArray"
+    },
+    {
+     "key": "owner lightweight-charts || array | ",
+     "count": 7,
+     "bytes": 532,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.va \u2192 Map.table \u2192 array | "
+    },
+    {
+     "key": "v8 WeakArrayList via dependent_code || code | system / WeakArrayList",
+     "count": 11,
+     "bytes": 492,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.Promise \u2192 ZoneAwarePromise.feedback_cell \u2192 system / FeedbackCell.value \u2192 system / FeedbackVector.[8] \u2192 system / AllocationSite.dependent_code \u2192 code | system / WeakArrayList"
+    },
+    {
+     "key": "owner lightweight-charts || closure | draw",
+     "count": 15,
+     "bytes": 420,
+     "examplePath": "\u2026 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[11] \u2192 qt.Xh \u2192 Object.Gh \u2192 Array.[0] \u2192 Ot.Ls \u2192 Object.Kh \u2192 Object.draw \u2192 closure | draw"
+    },
+    {
+     "key": "owner lightweight-charts || closure | zOrder",
+     "count": 14,
+     "bytes": 392,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.ea \u2192 Object.Kh \u2192 Array.[0] \u2192 Object.zOrder \u2192 closure | zOrder"
+    },
+    {
+     "key": "owner lightweight-charts || closure | renderer",
+     "count": 14,
+     "bytes": 392,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.ea \u2192 Object.Kh \u2192 Array.[0] \u2192 Object.renderer \u2192 closure | renderer"
+    },
+    {
+     "key": "owner zone.js || array | (object elements)",
+     "count": 7,
+     "bytes": 364,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000014045 \u2192 ZoneTask._zoneDelegates \u2192 Array.elements \u2192 array | (object elements)"
+    },
+    {
+     "key": "owner root (Global handles) || array | (object properties)",
+     "count": 2,
+     "bytes": 304,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.properties \u2192 array | (object properties)"
+    },
+    {
+     "key": "owner zone.js || closure | ",
+     "count": 10,
+     "bytes": 300,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000014045 \u2192 ZoneTask.invoke \u2192 closure | "
+    },
+    {
+     "key": "owner lightweight-charts || object | jt",
+     "count": 6,
+     "bytes": 264,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[2] \u2192 qt.sa \u2192 Object.Gh \u2192 Array.[0] \u2192 object | jt"
+    },
+    {
+     "key": "owner lightweight-charts || object | W",
+     "count": 12,
+     "bytes": 240,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[20] \u2192 qt.sa \u2192 Object.Gh \u2192 Array.[0] \u2192 jt.Oi \u2192 object | W"
+    },
+    {
+     "key": "owner lightweight-charts || object | zt",
+     "count": 15,
+     "bytes": 240,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[11] \u2192 qt.Xh \u2192 Object.Gh \u2192 Array.[0] \u2192 Ot.Ls \u2192 Object.Gh \u2192 object | zt"
+    },
+    {
+     "key": "owner lightweight-charts || object | Ot",
+     "count": 12,
+     "bytes": 240,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.price \u2192 ne.ae \u2192 Jt.fa \u2192 Array.[0] \u2192 qt.Xh \u2192 Object.Gh \u2192 Array.[0] \u2192 object | Ot"
+    },
+    {
+     "key": "owner zone.js || object | ZoneTask",
+     "count": 3,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000014045 \u2192 object | ZoneTask"
+    },
+    {
+     "key": "owner app || closure | coordinate",
+     "count": 6,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.overlayRenderer \u2192 OverlayRenderer.axisViews \u2192 Array.[0] \u2192 Object.coordinate \u2192 closure | coordinate"
+    },
+    {
+     "key": "owner app || closure | text",
+     "count": 6,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.overlayRenderer \u2192 OverlayRenderer.axisViews \u2192 Array.[0] \u2192 Object.text \u2192 closure | text"
+    },
+    {
+     "key": "owner app || closure | textColor",
+     "count": 6,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.overlayRenderer \u2192 OverlayRenderer.axisViews \u2192 Array.[0] \u2192 Object.textColor \u2192 closure | textColor"
+    },
+    {
+     "key": "owner app || closure | backColor",
+     "count": 6,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.overlayRenderer \u2192 OverlayRenderer.axisViews \u2192 Array.[0] \u2192 Object.backColor \u2192 closure | backColor"
+    },
+    {
+     "key": "owner app || closure | visible",
+     "count": 6,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.overlayRenderer \u2192 OverlayRenderer.axisViews \u2192 Array.[0] \u2192 Object.visible \u2192 closure | visible"
+    },
+    {
+     "key": "owner app || closure | tickVisible",
+     "count": 6,
+     "bytes": 168,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.overlayRenderer \u2192 OverlayRenderer.axisViews \u2192 Array.[0] \u2192 Object.tickVisible \u2192 closure | tickVisible"
+    },
+    {
+     "key": "owner playwright || object | Object",
+     "count": 4,
+     "bytes": 160,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._currentRealTimeTimer \u2192 object | Object"
+    },
+    {
+     "key": "v8 hidden classes (maps) || object shape | system / Map",
+     "count": 4,
+     "bytes": 160,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.chart \u2192 re.hv \u2192 Xn.aM \u2192 _X.map \u2192 object shape | system / Map"
+    },
+    {
+     "key": "owner playwright || number",
+     "count": 95,
+     "bytes": 156,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwWebSocketDispatch \u2192 .context \u2192 system / Context / scope @1507651.messageToData \u2192 messageToData.shared \u2192 system / SharedFunctionInfo / messageToData.start_position \u2192 number"
+    },
+    {
+     "key": "owner app || closure | ",
+     "count": 5,
+     "bytes": 148,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.host \u2192 _ChartHostComponent.container \u2192 computed2.<symbol SIGNAL> \u2192 Object._lView \u2192 Array.[4] \u2192 Array.[10] \u2192 Array.[48] \u2192 _ChartTradingComponent.inScope \u2192 computed2.<symbol SIGNAL> \u2192 Object.value \u2192 closure | "
+    },
+    {
+     "key": "owner rxjs || object | SafeSubscriber",
+     "count": 4,
+     "bytes": 144,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).4 / DevTools console \u2192 Object.chartPage \u2192 _ChartAnalysisPageComponent.destroyRef \u2192 NodeInjectorDestroyRef._lView \u2192 Array.[3] \u2192 Array.[3] \u2192 Array.[21] \u2192 Array.[7] \u2192 .context \u2192 system / Context / scope @1107163.inflight \u2192 object | SafeSubscriber"
+    },
+    {
+     "key": "owner root (Global handles) || array | ",
+     "count": 2,
+     "bytes": 136,
+     "examplePath": "\u2026 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_proxy_object \u2192 Window / http://127.0.0.1:4390.[35] \u2192 blink::HeapHashTableBacking<blink::HashTable<con.[6] \u2192 blink::GlobalFetch::ScopedFetcher.[1] \u2192 blink::FetchManager.[1] \u2192 blink::HeapHashTableBacking<blink::HashTable<cpp.[1] \u2192 blink::FetchManager::Loader.[2] \u2192 blink::(anonymous namespace)::ResponseResolver.[2] \u2192 TypeError.<symbol> \u2192 system / ErrorStackData.[0] \u2192 array | "
+    },
+    {
+     "key": "owner zone.js || object | Object",
+     "count": 6,
+     "bytes": 132,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.clearTimeout \u2192 .context \u2192 system / Context / scope @1795421.patchDelegate \u2192 .context \u2192 system / Context / scope @2106973.previous \u2192 system / Context / scope @1474601.tasksByHandleId \u2192 Object.1000000014045 \u2192 ZoneTask.data \u2192 object | Object"
+    },
+    {
+     "key": "owner playwright || closure | ",
+     "count": 4,
+     "bytes": 124,
+     "examplePath": ".[1] \u2192 (GC roots).[10] \u2192 (Global handles).7 / V8PerContextData::context_ \u2192 system / NativeContext / http://127.0.0.1:4390.global_object \u2192 Window [JSGlobalObject] / http://127.0.0.1:4390.__pwClock \u2192 Object.controller \u2192 ClockController._timers \u2192 Map.table \u2192 .62 \u2192 Object.func \u2192 closure | "
+    }
+   ],
+   "newSurvivorsByCategory": [
+    [
+     "v8 InstructionStream",
+     {
+      "count": 170,
+      "bytes": 254336
+     }
+    ],
+    [
+     "owner app",
+     {
+      "count": 130666,
+      "bytes": 191868
+     }
+    ],
+    [
+     "v8 TrustedByteArray",
+     {
+      "count": 542,
+      "bytes": 163000
+     }
+    ],
+    [
+     "native (not in usedSize)",
+     {
+      "count": 1670,
+      "bytes": 136927
+     }
+    ],
+    [
+     "owner lightweight-charts",
+     {
+      "count": 8038,
+      "bytes": 76000
+     }
+    ],
+    [
+     "v8 ProtectedFixedArray",
+     {
+      "count": 130,
+      "bytes": 35864
+     }
+    ],
+    [
+     "strings",
+     {
+      "count": 181065,
+      "bytes": 27332
+     }
+    ],
+    [
+     "v8 Code",
+     {
+      "count": 171,
+      "bytes": 12312
+     }
+    ],
+    [
+     "v8 hidden classes (maps)",
+     {
+      "count": 37,
+      "bytes": 10880
+     }
+    ],
+    [
+     "v8 TrustedWeakFixedArray",
+     {
+      "count": 130,
+      "bytes": 6292
+     }
+    ],
+    [
+     "v8 FeedbackVector",
+     {
+      "count": 36,
+      "bytes": 4636
+     }
+    ],
+    [
+     "owner playwright",
+     {
+      "count": 123,
+      "bytes": 2652
+     }
+    ],
+    [
+     "v8 WeakFixedArray",
+     {
+      "count": 83,
+      "bytes": 2068
+     }
+    ],
+    [
+     "v8 LoadHandler",
+     {
+      "count": 108,
+      "bytes": 1752
+     }
+    ],
+    [
+     "owner zone.js",
+     {
+      "count": 279,
+      "bytes": 1620
+     }
+    ],
+    [
+     "v8 CodeWrapper",
+     {
+      "count": 162,
+      "bytes": 1296
+     }
+    ],
+    [
+     "owner root (Global handles)",
+     {
+      "count": 21971,
+      "bytes": 540
+     }
+    ],
+    [
+     "v8 WeakArrayList via dependent_code",
+     {
+      "count": 11,
+      "bytes": 492
+     }
+    ],
+    [
+     "owner angular",
+     {
+      "count": 5459,
+      "bytes": 192
+     }
+    ],
+    [
+     "v8 Script",
+     {
+      "count": 2,
+      "bytes": 152
+     }
+    ],
+    [
+     "owner rxjs",
+     {
+      "count": 352,
+      "bytes": 144
+     }
+    ],
+    [
+     "v8 StoreHandler",
+     {
+      "count": 2,
+      "bytes": 40
+     }
+    ],
+    [
+     "v8 (script line ends)",
+     {
+      "count": 2,
+      "bytes": 24
+     }
+    ],
+    [
+     "owner root (Read-only roots)",
+     {
+      "count": 244,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Eternal handles)",
+     {
+      "count": 117,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Strong root list)",
+     {
+      "count": 38,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (Startup object cache)",
+     {
+      "count": 1,
+      "bytes": 0
+     }
+    ],
+    [
+     "owner root (GC roots)",
+     {
+      "count": 23,
+      "bytes": 0
+     }
+    ]
+   ]
+  }
+ ]
+}
