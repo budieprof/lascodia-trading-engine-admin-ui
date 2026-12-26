@@ -54,7 +54,8 @@ export interface ChartLayoutActionsDeps {
   workspace: Pick<
     ChartWorkspaceSync,
     'newLayout' | 'rename' | 'duplicate' | 'switchTo' | 'remove' | 'layouts' | 'active'
-  >;
+  > &
+    Partial<Pick<ChartWorkspaceSync, 'incoming'>>;
   layoutStore: Pick<ChartLayoutStore, 'saveTemplate' | 'instantiate' | 'removeTemplate'>;
   dialogs: Pick<ScriptDialogService, 'ask' | 'confirm'>;
   notify: Pick<NotificationService, 'success' | 'error'>;
@@ -94,33 +95,58 @@ export class ChartLayoutActions {
     if (name !== null) void d.workspace.newLayout(name);
   }
 
-  async renameLayout(): Promise<void> {
-    const d = this.deps;
-    const source = d.workspace.active();
-    d.layoutMenuOpen.set(false);
-    const name = await askName(d.dialogs, {
-      title: 'Rename layout',
-      label: 'Layout name',
-      value: source.name,
-      confirmLabel: 'Rename',
-    });
-    if (name !== null && (!d.layoutState || this.stillOpen(source.id, source.version)))
-      void d.workspace.rename(name);
+  private readonly refusedNames = new Map<string, string>();
+
+  renameLayout(): Promise<void> {
+    return this.nameLayout('rename');
   }
 
-  async duplicateLayout(): Promise<void> {
+  duplicateLayout(): Promise<void> {
+    return this.nameLayout('duplicate');
+  }
+
+  private async nameLayout(action: 'rename' | 'duplicate'): Promise<void> {
     const d = this.deps;
     const source = d.workspace.active();
+    const incoming = d.workspace.incoming?.();
+    const key = `${source.id}:${action}`;
+    const draft = this.refusedNames.get(key);
     d.layoutMenuOpen.set(false);
-    const name = await askName(d.dialogs, {
-      title: 'Copy layout',
-      message: 'The copy keeps this layout’s symbol, studies, scripts and drawings settings.',
-      label: 'Name of the copy',
-      value: `${source.name} copy`,
-      confirmLabel: 'Copy',
-    });
-    if (name !== null && (!d.layoutState || this.stillOpen(source.id, source.version)))
-      void d.workspace.duplicate(name);
+    const name = await askName(
+      d.dialogs,
+      action === 'rename'
+        ? {
+            title: 'Rename layout',
+            label: 'Layout name',
+            value: draft ?? source.name,
+            confirmLabel: 'Rename',
+          }
+        : {
+            title: 'Copy layout',
+            message: 'The copy keeps this layout’s symbol, studies, scripts and drawings settings.',
+            label: 'Name of the copy',
+            value: draft ?? `${source.name} copy`,
+            confirmLabel: 'Copy',
+          },
+    );
+    if (name === null) return;
+    if (!d.layoutState) {
+      void d.workspace[action](name);
+      return;
+    }
+    // A local autosave changes the version, never the layout identity.
+    // A newly applied chart or a competing rename still needs review.
+    this.refusedNames.set(key, name);
+    const current = d.workspace.active();
+    if (
+      current.id !== source.id ||
+      source.name !== current.name ||
+      d.workspace.incoming?.() !== incoming
+    ) {
+      d.notify.error('The open layout changed. Review it before trying again.');
+      return;
+    }
+    if (await d.workspace[action](name)) this.refusedNames.delete(key);
   }
 
   switchLayout(id: number): void {
