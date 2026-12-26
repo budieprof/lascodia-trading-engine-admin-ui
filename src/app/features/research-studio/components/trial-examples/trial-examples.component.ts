@@ -13,6 +13,7 @@ import {
 
 import type { Subscription } from 'rxjs';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { ResearchStudyRevisionSummary, ResearchStudyTrial } from '../../research-studio.types';
 import { StudioModelsApiService } from '../../services/studio-models-api.service';
 import {
@@ -63,7 +64,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
   selector: 'app-rs-trial-examples',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, StudioFoldPipe, StudioRPipe],
+  imports: [SelectValueDirective, StudioUtcPipe, StudioFoldPipe, StudioRPipe],
   template: `
     <section
       class="mt"
@@ -83,7 +84,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
           <label>
             Fold
             <select
-              [value]="foldValue()"
+              [appSelectValue]="foldValue()"
               (change)="setFold($any($event.target).value)"
               [disabled]="!folds().length"
               data-testid="rs-ex-fold"
@@ -92,7 +93,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                 <option value="">first</option>
               }
               @for (f of folds(); track f) {
-                <option [value]="f" [selected]="f === data()?.fold">{{ f | rsFold }}</option>
+                <option [value]="f">{{ f | rsFold }}</option>
               }
             </select>
           </label>

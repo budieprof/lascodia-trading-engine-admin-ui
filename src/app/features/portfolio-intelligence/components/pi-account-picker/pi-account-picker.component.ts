@@ -11,6 +11,7 @@ import {
 
 import { ApiService } from '@core/api/api.service';
 import type { PagedData, ResponseData, TradingAccountDto } from '@core/api/api.types';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 
 let nextId = 0;
 
@@ -24,6 +25,7 @@ let nextId = 0;
 @Component({
   selector: 'app-pi-account-picker',
   standalone: true,
+  imports: [SelectValueDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -50,18 +52,18 @@ let nextId = 0;
       <select
         class="input"
         [id]="controlId"
-        [value]="value() === null ? '' : '' + value()"
+        [appSelectValue]="value()"
         (change)="pick($any($event.target).value)"
         [attr.data-testid]="testId()"
       >
         <option value="">{{ allLabel() }}</option>
         @for (a of list; track a.id) {
-          <option [value]="'' + a.id" [selected]="a.id === value()">
+          <option [value]="'' + a.id">
             #{{ a.id }} {{ a.accountName ?? '' }}{{ a.currency ? ' · ' + a.currency : '' }}
           </option>
         }
         @if (unknownValue()) {
-          <option [value]="'' + value()" selected>#{{ value() }} (not in your account list)</option>
+          <option [value]="'' + value()">#{{ value() }} (not in your account list)</option>
         }
       </select>
     } @else {

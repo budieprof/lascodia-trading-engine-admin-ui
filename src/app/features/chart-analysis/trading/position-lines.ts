@@ -30,6 +30,13 @@ export interface PendingChange {
   price: number;
   label: string;
   startedAt: number;
+  /** P1-E / M4 (switch on): past the two-minute wait and still unanswered — kept, and still blocking its line. */
+  timedOut?: boolean;
+  /**
+   * Review 2 H2 (switch on): the outcome is unknown; the line stays blocked (and is no longer polled) until two more
+   * reads of its list have completed (`atRead` = the read count at the failure) — one may have been in flight.
+   */
+  held?: { list: 'positions' | 'orders'; atRead: number };
 }
 
 /**

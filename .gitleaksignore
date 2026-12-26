@@ -32,3 +32,28 @@ ebb1bda0b37b7730dbca0108c912994b896d6980:src/app/features/analyser-comparison/pa
 # 2026-12-15 reviewed: the freeze-and-run keyboard-shortcut descriptor in the research-studio shortcuts table (a
 # modifier chord, not a credential). Also covered by the shortcut allowlist in .gitleaks.toml.
 dfc1a2c5a54ebce4d03ac2c52ef52db765b2dd7c:src/app/features/research-studio/model/shortcuts.ts:generic-api-key:54
+# 2026-12-26 reviewed, every line read: 19 findings, all identifiers in test files, no credentials.
+# laboratory test fixtures: a made-up family key (usdjpy-h1-tokyo-close) and a placeholder answer-key digest
+c8125c307624ec1080e30e73d16c6f3dd6dffc7d:src/app/features/research-studio/laboratory/testing/lab-fixtures.ts:generic-api-key:244
+ec53ffe0ebe6957267f16d9e6044cba29fab82c8:src/app/features/research-studio/laboratory/testing/lab-fixtures.ts:generic-api-key:384
+2d49ebd912573f8a14c4c7e279bb99386891c3b2:src/app/features/research-studio/laboratory/testing/lab-fixtures.ts:generic-api-key:172
+2d49ebd912573f8a14c4c7e279bb99386891c3b2:src/app/features/research-studio/laboratory/testing/lab-fixtures.ts:generic-api-key:192
+2d49ebd912573f8a14c4c7e279bb99386891c3b2:src/app/features/research-studio/laboratory/testing/lab-fixtures.ts:generic-api-key:311
+# e2e mock engine: a made-up precedent key (gbpusd-h1-breakout)
+78368ed26ff0071722c930e77301c7ef9e7d13f9:e2e/support/sd-engine.ts:generic-api-key:83
+# unit test: a governance check name (p3.beatsIncumbent)
+30798f8c6165528d5931549742ec00d1ed24912d:src/app/features/portfolio-intelligence/model/pi-govern.spec.ts:generic-api-key:119
+# research-intelligence test fixtures: policy and comparison names (director-ranking-v1, ri11-director-comparison-v1, ...)
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:32
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:107
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:126
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:274
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:296
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:300
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:301
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:405
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:411
+766ba00765a08a27110d5aa47718d0473a71216d:src/app/features/research-studio/intelligence/testing/ri-fixtures-method.ts:generic-api-key:427
+# unit test: a made-up assumption key (assumption-2026-12)
+f92b04e86fe89dfe09357d8f6dec55d1debaf721:src/app/features/research-studio/intelligence/model/ri-stopping.spec.ts:generic-api-key:89
+f92b04e86fe89dfe09357d8f6dec55d1debaf721:src/app/features/research-studio/intelligence/model/ri-stopping.spec.ts:generic-api-key:100

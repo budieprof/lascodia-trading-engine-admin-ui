@@ -495,7 +495,7 @@
         >
           Source
           <select
-            [value]="
+            [appSelectValue]="
               overlays.isConsolidatedPick() ? 'consolidated' : (overlays.orderFlow().sourceId ?? '')
             "
             (change)="overlays.setOrderFlowSource($any($event.target).value)"

@@ -117,6 +117,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Date for the image's package-upgrade layer (reruns it daily instead of reusing the cache)
+        id: refresh
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: Build the console image (not pushed)
         uses: docker/build-push-action@v6
         with:
@@ -124,7 +127,9 @@ jobs:
           load: true
           push: false
           tags: lascodia-admin-ui:scan
-          build-args: BUILD_SHA=${{ github.sha }}
+          build-args: |
+            BUILD_SHA=${{ github.sha }}
+            SECURITY_REFRESH=${{ steps.refresh.outputs.date }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Trivy scan + SBOM

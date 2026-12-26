@@ -22,6 +22,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { DemoApiService } from './demo-api.service';
 import { digitsFor, foldTicks, recordedClock, recordedWindow } from './demo.logic';
 import type { DemoBar, DemoBook, DemoStatus } from './demo.types';
@@ -38,7 +39,7 @@ import type { DemoBar, DemoBook, DemoStatus } from './demo.types';
   selector: 'app-demo-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [SelectValueDirective, RouterLink],
   styles: [
     `
       :host {
@@ -153,7 +154,11 @@ import type { DemoBar, DemoBook, DemoStatus } from './demo.types';
       <div class="top">
         <h1>Lascodia — live console demo</h1>
         @if (symbols().length > 1) {
-          <select aria-label="Symbol" [value]="symbol()" (change)="pick($any($event.target).value)">
+          <select
+            aria-label="Symbol"
+            [appSelectValue]="symbol()"
+            (change)="pick($any($event.target).value)"
+          >
             @for (s of symbols(); track s) {
               <option [value]="s">{{ s }}</option>
             }

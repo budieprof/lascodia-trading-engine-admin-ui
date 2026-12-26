@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { ChartAppearance } from './appearance';
 
 /** Everything the chart settings dialog edits — the chart's own settings, as the page holds them. */
@@ -48,6 +49,7 @@ const THEME_DOWN = '#F23645';
 @Component({
   selector: 'app-chart-settings-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SelectValueDirective],
   template: `
     <dialog #dlg class="cs" aria-labelledby="cs-title" (cancel)="$event.preventDefault(); cancel()">
       <header class="cs-head">
@@ -150,7 +152,10 @@ const THEME_DOWN = '#F23645';
               >
               <label class="cs-row">
                 <span>Time zone</span>
-                <select [value]="s.timezone" (change)="set('timezone', $any($event.target).value)">
+                <select
+                  [appSelectValue]="s.timezone"
+                  (change)="set('timezone', $any($event.target).value)"
+                >
                   @for (z of timezones(); track z.id) {
                     <option [value]="z.id">{{ z.label }}</option>
                   }

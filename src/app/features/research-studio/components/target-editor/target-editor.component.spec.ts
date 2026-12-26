@@ -114,7 +114,9 @@ describe('TargetEditorComponent (W4 targets)', () => {
   let edits: VisualEdit[];
   let replaced: string[];
 
-  function setup(opts: { dirty?: boolean; readOnly?: boolean; permissions?: string[] } = {}): void {
+  function setup(
+    opts: { json?: string; dirty?: boolean; readOnly?: boolean; permissions?: string[] } = {},
+  ): void {
     TestBed.configureTestingModule({
       imports: [TargetEditorComponent],
       providers: [
@@ -128,7 +130,7 @@ describe('TargetEditorComponent (W4 targets)', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TargetEditorComponent);
     fixture.componentRef.setInput('studyId', 7);
-    fixture.componentRef.setInput('studyJson', STUDY_JSON);
+    fixture.componentRef.setInput('studyJson', opts.json ?? STUDY_JSON);
     fixture.componentRef.setInput('featureSource', '//@version=6');
     fixture.componentRef.setInput('draftVersion', 3);
     fixture.componentRef.setInput('dirty', opts.dirty ?? false);
@@ -448,5 +450,21 @@ describe('TargetEditorComponent (W4 targets)', () => {
     expect((q('rs-te-locked-timeout') as HTMLInputElement).value).toBe('negative');
     expect([...fixed.querySelectorAll('input')].every((i) => i.readOnly)).toBe(true);
     expect(fixed.textContent).toContain('Expiry');
+  });
+
+  // Both boxes fell back to their first option while the document said something else.
+  it('shows the task and target the document has, also one the catalogue does not list', async () => {
+    const json = (target: string) => STUDY_JSON.replace('"type": "longBarrierFirst"', target);
+    setup({ json: json('"type": "longForwardReturnValue", "taskType": "regression"') });
+    req('/target-catalog').flush(ok(CATALOG));
+    await render();
+    expect((q('rs-te-type') as HTMLSelectElement).value).toBe('longForwardReturnValue');
+    expect((q('rs-te-task') as HTMLSelectElement).value).toBe('regression');
+
+    fixture.componentRef.setInput('studyJson', json('"type": "retiredTarget"'));
+    await render();
+    expect((q('rs-te-type') as HTMLSelectElement).selectedOptions[0].textContent).toBe(
+      'retiredTarget (not in the list)',
+    );
   });
 });

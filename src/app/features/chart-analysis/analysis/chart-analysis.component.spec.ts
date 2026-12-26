@@ -241,4 +241,14 @@ describe('ChartAnalysisComponent', () => {
     fixture.destroy();
     expect(ui.has('chart.readValues')).toBe(false);
   });
+
+  // It read "4 hours" while the watch was armed for 24.
+  it('the watch form shows how long it will keep watching', () => {
+    flushStart();
+    const hours = [...el.querySelectorAll('label.ca-field')]
+      .find((l) => l.textContent?.includes('Keep watching'))!
+      .querySelector('select')!;
+    expect(fixture.componentInstance.form().hours).toBe(24);
+    expect(hours.value).toBe('24');
+  });
 });

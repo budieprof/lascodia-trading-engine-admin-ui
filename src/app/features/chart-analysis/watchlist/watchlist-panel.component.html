@@ -220,7 +220,13 @@
   (scroll)="onBodyScroll()"
   data-testid="watchlist-body"
 >
-  <div class="wl-columns" role="row" [style.grid-template-columns]="gridTemplate()">
+  <!-- Sort controls, not a grid row: a row must sit in the grid and hold cells (axe aria-required-parent/children). -->
+  <div
+    class="wl-columns"
+    role="toolbar"
+    aria-label="Sort the watchlist by column"
+    [style.grid-template-columns]="gridTemplate()"
+  >
     <button type="button" class="col-symbol" (click)="sortBy('symbol')">
       Symbol {{ sortMark('symbol') }}
     </button>

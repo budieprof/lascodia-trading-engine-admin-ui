@@ -17,6 +17,7 @@ import { ChartCardComponent } from '@shared/components/chart-card/chart-card.com
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { fmtProfitFactor, profitFactorTitle } from '@shared/utils/metric-format';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { SCRIPTING_UI_STYLES } from '../../components/scripting-ui.styles';
 import { reportPalette } from '../../report/report-charts';
 import {
@@ -64,7 +65,13 @@ export const MEMBER_TRADES_SHOWN = 500;
   selector: 'app-portfolio-backtest-detail-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeaderComponent, RouterLink, ChartCardComponent, PiWhatAddedComponent],
+  imports: [
+    SelectValueDirective,
+    PageHeaderComponent,
+    RouterLink,
+    ChartCardComponent,
+    PiWhatAddedComponent,
+  ],
   template: `
     <div class="page" data-testid="pf-detail">
       <app-page-header [title]="title()" [subtitle]="subtitle()">
@@ -288,7 +295,7 @@ export const MEMBER_TRADES_SHOWN = 500;
                   Member
                   <select
                     data-testid="pf-trades-member"
-                    [value]="tradesMember()"
+                    [appSelectValue]="tradesMember()"
                     (change)="pickTradesMember($event)"
                   >
                     @for (m of res.members; track m.index) {

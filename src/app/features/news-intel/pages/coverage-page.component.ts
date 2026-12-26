@@ -17,6 +17,7 @@ import { CurrencyPairsService } from '@core/services/currency-pairs.service';
 import { ConfigService } from '@core/services/config.service';
 import { FeatureStateComponent } from '@shared/components/feedback/feature-state.component';
 import { errorText } from '@features/iam/iam.logic';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { NewsIntelNavComponent } from '../components/news-intel-nav.component';
 import {
   NiDbarComponent,
@@ -75,6 +76,7 @@ const FAN_OUT = 4;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     RouterLink,
     NewsIntelNavComponent,
@@ -293,7 +295,7 @@ const FAN_OUT = 4;
             <select
               class="sel"
               aria-label="Asset class"
-              [value]="assetFilter() ?? ''"
+              [appSelectValue]="assetFilter() ?? ''"
               (change)="onAsset($event)"
             >
               <option value="">All classes</option>

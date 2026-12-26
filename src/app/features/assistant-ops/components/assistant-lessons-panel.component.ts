@@ -14,6 +14,7 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { errorText } from '@features/iam/iam.logic';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { AssistantOpsApiService } from '../assistant-ops-api.service';
 import { LessonEvalStatusComponent } from './lesson-eval-status.component';
 import { AssistantCaseDraftsComponent } from './assistant-case-drafts.component';
@@ -63,6 +64,7 @@ interface Review {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     RouterLink,
     LscCanDirective,
@@ -92,7 +94,7 @@ interface Review {
         </div>
         <label class="field">
           <span>Learned from</span>
-          <select [value]="source()" (change)="setSource($any($event.target).value)">
+          <select [appSelectValue]="source()" (change)="setSource($any($event.target).value)">
             <option value="">Any source</option>
             @for (s of sources; track s.value) {
               <option [value]="s.value">{{ s.label }}</option>
@@ -285,7 +287,7 @@ interface Review {
                 <label class="field">
                   <span>Applies</span>
                   <select
-                    [value]="form().scopeKind"
+                    [appSelectValue]="form().scopeKind"
                     (change)="patch({ scopeKind: $any($event.target).value })"
                   >
                     @for (s of scopes; track s.value) {

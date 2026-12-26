@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import {
   ASSET_CLASSES,
@@ -44,6 +45,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
   selector: 'app-rs-inputs-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SelectValueDirective],
   template: `
     <section class="panel" aria-labelledby="rs-in-title" data-testid="rs-inputs-editor">
       <h3 id="rs-in-title">Inputs: source, context series, side inputs</h3>
@@ -353,7 +355,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
               ><span>Field</span>
               <select
                 class="input"
-                [value]="s.field ?? ''"
+                [appSelectValue]="s.field ?? ''"
                 [disabled]="locked()"
                 [attr.aria-describedby]="s.field ? 'rs-in-field-desc-' + i : null"
                 [attr.data-testid]="'rs-in-field-' + i"
@@ -363,7 +365,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
               >
                 <option value="">— choose —</option>
                 @for (f of fieldsFor(s.kind); track f) {
-                  <option [selected]="(s.field ?? '') === f" [value]="f">
+                  <option [value]="f">
                     {{ fieldLabel(s.kind, f) }}
                   </option>
                 }
@@ -377,7 +379,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 ><span>Country</span>
                 <select
                   class="input"
-                  [value]="s.country ?? ''"
+                  [appSelectValue]="s.country ?? ''"
                   [disabled]="locked()"
                   (change)="
                     setItem(
@@ -391,7 +393,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 >
                   <option value="">any</option>
                   @for (c of countries(); track c) {
-                    <option [selected]="(s.country ?? '') === c" [value]="c">
+                    <option [value]="c">
                       {{ countryLabel(c) }}
                     </option>
                   }

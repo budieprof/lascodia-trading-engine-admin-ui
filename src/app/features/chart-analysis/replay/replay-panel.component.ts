@@ -1,3 +1,4 @@
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { quantityWord, snapQuantityDown, type InstrumentFacts } from '../datafeed/instrument-facts';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
@@ -25,7 +26,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
 @Component({
   selector: 'app-replay-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartIconComponent, DecimalPipe, ReplayStatusComponent],
+  imports: [SelectValueDirective, ChartIconComponent, DecimalPipe, ReplayStatusComponent],
   template: `
     @if (enhanced() && !statusOnChart()) {
       <app-replay-status [status]="replay().status()" [formatTime]="formatTime()" />
@@ -91,7 +92,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         <label class="rp-muted" title="Replay speed against real time">
           Speed
           <select
-            [value]="tick.speed()"
+            [appSelectValue]="tick.speed()"
             (change)="replay().setSpeed(+$any($event.target).value)"
             aria-label="Replay speed"
           >
@@ -106,7 +107,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         <label class="rp-muted">
           Speed
           <select
-            [value]="replay().speed()"
+            [appSelectValue]="replay().speed()"
             (change)="replay().setSpeed(+$any($event.target).value)"
             aria-label="Steps per second"
           >

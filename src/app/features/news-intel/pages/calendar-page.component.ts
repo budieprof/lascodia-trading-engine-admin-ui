@@ -5,6 +5,7 @@ import { NewsIntelService } from '@core/services/news-intel.service';
 import { createPolledResource } from '@core/polling/polled-resource';
 import { FeatureStateComponent } from '@shared/components/feedback/feature-state.component';
 import { errorText } from '@features/iam/iam.logic';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { NewsIntelNavComponent } from '../components/news-intel-nav.component';
 import {
   NiInfoComponent,
@@ -58,6 +59,7 @@ const EXPIRY = new Set(['OptionsExpiry', 'IndexRebalance']);
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     NewsIntelNavComponent,
     FeatureStateComponent,
@@ -217,6 +219,7 @@ const EXPIRY = new Set(['OptionsExpiry', 'IndexRebalance']);
               <select
                 class="sel"
                 aria-label="Exposure kind"
+                [appSelectValue]="exposureKind()"
                 (change)="exposureKind.set($any($event.target).value || null)"
               >
                 <option value="">All exposures</option>

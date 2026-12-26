@@ -18,6 +18,13 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { AccountScopeService } from '@core/scope/account-scope.service';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import {
+  requestMatchesTarget,
+  resolveTradeTarget,
+  type AccountChoice,
+  type TradeTarget,
+} from '../workspace/linking/trade-target';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ALGORITHMS, ALGORITHM_HELP } from '@features/execution/execution.logic';
 import type { ExecutionAlgorithm } from '@features/execution/execution.types';
@@ -97,16 +104,16 @@ const PREVIEW_REFRESH_MS = 10_000;
 
       <label class="ticket-row">
         <span>Account</span>
-        <select
-          [value]="state().accountId ?? ''"
-          (change)="setAccount($any($event.target).value)"
-          data-testid="ticket-account"
-        >
+        <select (change)="setAccount($any($event.target).value)" data-testid="ticket-account">
           @if (state().accountId === null) {
-            <option value="">Choose an account</option>
+            <!-- [selected] on the options: a [value] on the select is set before they exist, and shows the first. -->
+            <option value="" [selected]="true">Choose an account</option>
+          }
+          @if (unlistedAccount(); as id) {
+            <option [value]="id" [selected]="true">Account #{{ id }} (not in scope now)</option>
           }
           @for (a of accounts(); track a.id) {
-            <option [value]="a.id">
+            <option [value]="a.id" [selected]="a.id === state().accountId">
               {{ a.accountName || a.accountId }} · {{ a.accountId }} · {{ a.accountType }}
             </option>
           }
@@ -228,13 +235,11 @@ const PREVIEW_REFRESH_MS = 10_000;
              algorithm sends child orders, each through the account risk check and the EA's gates. -->
         <div class="ticket-row" role="group" aria-label="Execution">
           <span>Execution</span>
-          <select
-            data-testid="ticket-algo"
-            [value]="state().algorithm ?? 'Direct'"
-            (change)="setAlgorithm($any($event.target).value)"
-          >
+          <select data-testid="ticket-algo" (change)="setAlgorithm($any($event.target).value)">
             @for (a of algorithms; track a) {
-              <option [value]="a">{{ a }}</option>
+              <option [value]="a" [selected]="a === (state().algorithm ?? 'Direct')">{{
+                a
+              }}</option>
             }
           </select>
         </div>
@@ -579,6 +584,49 @@ export class OrderTicketComponent {
   });
   private readonly notify = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
+  /**
+   * P1-LINK (C14) trade-target guard, behind its own flag `chart-link-trade-guard` (default off). Off: nothing below
+   * runs and the ticket behaves exactly as before. On: a ticket only submits for the instrument it was opened on, on
+   * the selected main chart, with an account the operator chose (in the ticket or the scope), and the request is
+   * checked against that target right before it is sent.
+   */
+  readonly linkGuard =
+    inject(FeatureFlagsService, { optional: true })?.isOn('chart-link-trade-guard') ?? false;
+  /** The pane the operator selected (`ChartLinkedCharts.activePane` when chosen); null when none was. */
+  readonly activePaneId = input<string | null>(null);
+  /** Bar Replay is on: a simulation, never a trade. */
+  readonly replay = input(false);
+  /** A spread or ratio series (US04): no instrument. */
+  readonly synthetic = input(false);
+  /** How the ticket's account was chosen (guard only). */
+  private readonly accountChoice = signal<AccountChoice | null>(null);
+  /** The instrument the ticket was opened on (guard only): a later symbol change is refused, not followed. */
+  private readonly ticketSymbol = signal<string | null>(null);
+  /** The guard's verdict; null with the flag off. */
+  readonly linkTarget = computed<TradeTarget | null>(() => {
+    if (!this.linkGuard) return null;
+    const id = this.state().accountId;
+    // An account the page filled in (a prefill) counts as chosen only when it is the scope's selection.
+    const chosenBy =
+      this.accountChoice() ??
+      (id !== null && this.scope.effectiveSelectedId() === id ? 'scope' : null);
+    return resolveTradeTarget({
+      action: 'submit-ticket',
+      origin: 'operator',
+      source: {
+        id: 'main',
+        symbol: this.symbol(),
+        synthetic: this.synthetic(),
+        replay: this.replay(),
+      },
+      selection: {
+        activePaneId: this.activePaneId(),
+        instrument: this.ticketSymbol(),
+        account: id !== null && chosenBy !== null ? { id, chosenBy } : null,
+      },
+      accountsInScope: this.scope.accountIds(),
+    });
+  });
 
   readonly symbol = input.required<string>();
   readonly precision = input(5);
@@ -631,6 +679,12 @@ export class OrderTicketComponent {
     return this.scope.liveAccounts().filter((account) => ids.includes(account.id));
   });
 
+  /** The ticket's account when it has left the list: the box must still name it, not show another account. */
+  readonly unlistedAccount = computed(() => {
+    const id = this.state().accountId;
+    return id !== null && !this.accounts().some((a) => a.id === id) ? id : null;
+  });
+
   readonly digitsFormat = computed(() => `1.${this.precision()}-${this.precision()}`);
   readonly step = computed(() => 10 ** -Math.max(0, this.precision()));
   private readonly entry = computed(() => ticketEntry(this.state(), this.quote()));
@@ -651,6 +705,9 @@ export class OrderTicketComponent {
 
   readonly submitBlockedReason = computed(() => {
     if (this.scopeProblem()) return this.scopeProblem();
+    const target = this.linkTarget();
+    if (target && !target.ok && (target.code !== 'no-account' || this.state().accountId !== null))
+      return target.reason;
     if (this.state().accountId === null) return 'Choose the account the ticket is for.';
     const entryProblem = ticketEntryProblem(this.state());
     if (entryProblem) return entryProblem;
@@ -680,7 +737,16 @@ export class OrderTicketComponent {
         this.scope.effectiveSelectedId() ??
         (this.accounts().length === 1 ? this.accounts()[0].id : null);
       if (id !== null) untracked(() => this.state.set({ ...s, accountId: id }));
+      // Owner decision 2026-12-26: a legitimate order needs no extra step, so the only live account filled in
+      // here counts as the scope's choice (the guard's 'sole' refusal is not used by the ticket).
+      if (id !== null && this.linkGuard) untracked(() => this.accountChoice.set('scope'));
     });
+    if (this.linkGuard)
+      // The instrument the ticket opened on, pinned once.
+      effect(() => {
+        const symbol = this.symbol();
+        if (untracked(this.ticketSymbol) === null) untracked(() => this.ticketSymbol.set(symbol));
+      });
 
     // Every change: a fresh dry run, debounced; a reply for an older ticket is dropped.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -766,6 +832,7 @@ export class OrderTicketComponent {
   setAccount(raw: string): void {
     const id = Number(raw);
     this.state.update((s) => ({ ...s, accountId: Number.isFinite(id) && id > 0 ? id : null }));
+    if (this.linkGuard) this.accountChoice.set(Number.isFinite(id) && id > 0 ? 'ticket' : null);
   }
 
   setDirection(direction: TicketDirection): void {
@@ -854,6 +921,16 @@ export class OrderTicketComponent {
     if (this.state().mode === 'Live' && this.confirmLive()?.key !== key) {
       this.confirmLive.set(null);
       return;
+    }
+    const target = this.linkTarget();
+    if (target) {
+      // The last check before the request leaves: exactly the selected instrument and account.
+      const why = requestMatchesTarget(request, target);
+      if (why) {
+        this.confirmLive.set(null);
+        this.notify.warning(why);
+        return;
+      }
     }
     this.submitting.set(true);
     this.trading

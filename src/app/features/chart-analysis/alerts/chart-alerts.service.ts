@@ -7,6 +7,9 @@ import type { AlertFiredPayload } from '@core/api/alerts.types';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import type { LiveQuote } from './chart-alert-rules';
 import type { ChartAlertDto, ChartAlertFireDto, ChartAlertInput } from './chart-alerts.types';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { LIVE_ORDER_EDITING_FLAG } from '../trading/live-order-edit';
+import { FireDeduper } from './alert-states';
 
 /** A `priceUpdated` push: the EA's (bid / ask) or, C3, a venue's (`bid` / `ask` null on a trades-only source). */
 interface PriceTick {
@@ -27,6 +30,9 @@ interface PriceTick {
 export class ChartAlertsService {
   private readonly api = inject(ApiService);
   private readonly realtime = inject(RealtimeService);
+  /** Optional so a bare injector (the service spec) still builds the service; absent = the switch is off. */
+  private readonly flags = inject(FeatureFlagsService, { optional: true });
+  private readonly fireDeduper = new FireDeduper();
 
   private readonly _alerts = signal<ChartAlertDto[]>([]);
   private readonly _loaded = signal(false);
@@ -46,7 +52,10 @@ export class ChartAlertsService {
     this.realtime.on<PriceTick>('priceUpdated').subscribe((tick) => this.recordQuote(tick));
     // A fire changes the alert (a "once" alert is now Fired, counts move): re-read the list.
     this.realtime.on<AlertFiredPayload>('alertFired').subscribe((fired) => {
-      if (fired?.source === 'price' || fired?.source === 'drawing') this.refresh();
+      if (fired?.source !== 'price' && fired?.source !== 'drawing') return;
+      // P1-E / C22 (switch on): a redelivered fire push is handled once.
+      if (this.flags?.isOn(LIVE_ORDER_EDITING_FLAG) && !this.fireDeduper.first(fired)) return;
+      this.refresh();
     });
   }
 
@@ -61,12 +70,13 @@ export class ChartAlertsService {
     return this._alerts().filter((a) => a.symbol.toUpperCase() === s);
   }
 
-  /** (Re)reads every alert of the operator. */
-  refresh(): void {
+  /** (Re)reads every alert of the operator; `done` runs once the engine has answered (or not). */
+  refresh(done?: () => void): void {
     this.loading.set(true);
     this.api.get<ResponseData<ChartAlertDto[]>>('/chart-alert', { silent: true }).subscribe({
       next: (res) => {
         this.loading.set(false);
+        done?.();
         if (res?.status && res.data) {
           this._alerts.set(res.data);
           this._loaded.set(true);
@@ -78,6 +88,7 @@ export class ChartAlertsService {
       error: () => {
         this.loading.set(false);
         this.error.set('Could not load the alerts.');
+        done?.();
       },
     });
   }

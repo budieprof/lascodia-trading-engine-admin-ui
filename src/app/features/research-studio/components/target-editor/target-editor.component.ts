@@ -16,6 +16,7 @@ import type { Subscription } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { RkConfirmActionComponent } from '@shared/components/research-kit';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { TargetPreviewViewComponent } from '../target-preview-view/target-preview-view.component';
@@ -87,6 +88,7 @@ import type {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     KeyValuePipe,
     NgTemplateOutlet,
     FormsModule,
@@ -129,7 +131,7 @@ import type {
           ><span>Task</span>
           <select
             class="input"
-            [value]="staged().taskType ?? ''"
+            [appSelectValue]="staged().taskType ?? ''"
             [disabled]="locked()"
             (change)="setTask($any($event.target).value)"
             data-testid="rs-te-task"
@@ -149,7 +151,7 @@ import type {
           ><span>Target</span>
           <select
             class="input"
-            [value]="staged().type"
+            [appSelectValue]="staged().type"
             [disabled]="locked()"
             (change)="setFamily($any($event.target).value)"
             data-testid="rs-te-type"

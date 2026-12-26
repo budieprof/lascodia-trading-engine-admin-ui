@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -18,6 +19,17 @@ import { ChartAlertFormComponent } from './chart-alert-form.component';
 import { ChartScriptAlertsTabComponent } from './chart-script-alerts-tab.component';
 import { describeAlert, statusLabel } from './chart-alert-rules';
 import { ChartAlertsService } from './chart-alerts.service';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { RealtimeService } from '@core/realtime/realtime.service';
+import { LIVE_ORDER_EDITING_FLAG } from '../trading/live-order-edit';
+import {
+  alertState,
+  alertStateHint,
+  alertStateLabel,
+  latestFires,
+  type AlertState,
+  type RejectedAlertAction,
+} from './alert-states';
 import type { ChartAlertDto, ChartAlertFireDto } from './chart-alerts.types';
 
 type Scope = 'symbol' | 'all';
@@ -98,6 +110,20 @@ type Tab = 'alerts' | 'log' | 'scripts';
       @if (error(); as e) {
         <p class="cam-error" role="alert">{{ e }}</p>
       }
+      @if (liveStates()) {
+        @if (reconciling()) {
+          <p class="cam-note" role="status" data-testid="cam-reconciling">
+            Checking the alerts with the engine… their states show once it answers.
+          </p>
+        }
+        @for (r of rejected(); track r.alertId + r.action) {
+          <p class="cam-error cam-rejected" role="alert" data-testid="cam-rejected">
+            {{ r.action }} of alert #{{ r.alertId }} was not applied: {{ r.reason }}
+            <button type="button" (click)="retry(r)" data-testid="cam-retry">Try again</button>
+            <button type="button" (click)="dismissRejected(r)" aria-label="Dismiss">×</button>
+          </p>
+        }
+      }
 
       @if (tab() === 'scripts') {
         <app-chart-script-alerts-tab
@@ -110,11 +136,19 @@ type Tab = 'alerts' | 'log' | 'scripts';
           @for (a of visible(); track a.id) {
             <li class="cam-row" [class.focus]="a.id === focusId()" [attr.data-alert-id]="a.id">
               <div class="cam-main">
-                <span
-                  class="cam-dot"
-                  [class]="'s-' + a.status.toLowerCase()"
-                  [title]="a.statusReason ?? statusText(a)"
-                ></span>
+                @if (liveStates()) {
+                  <span
+                    class="cam-dot"
+                    [class]="'st-' + stateOf(a)"
+                    [title]="a.statusReason ?? stateText(a)"
+                  ></span>
+                } @else {
+                  <span
+                    class="cam-dot"
+                    [class]="'s-' + a.status.toLowerCase()"
+                    [title]="a.statusReason ?? statusText(a)"
+                  ></span>
+                }
                 <div class="cam-text">
                   <div class="cam-title">
                     @if (scope() === 'all') {
@@ -122,8 +156,8 @@ type Tab = 'alerts' | 'log' | 'scripts';
                     }
                     {{ a.name || describe(a) }}
                   </div>
-                  <div class="cam-sub">
-                    {{ statusText(a) }}
+                  <div class="cam-sub" [attr.data-state]="liveStates() ? stateOf(a) : null">
+                    {{ liveStates() ? stateText(a) : statusText(a) }}
                     @if (a.name) {
                       · {{ describe(a) }}
                     }
@@ -133,6 +167,9 @@ type Tab = 'alerts' | 'log' | 'scripts';
                   </div>
                   @if (a.statusReason && a.status !== 'Active') {
                     <div class="cam-reason">{{ a.statusReason }}</div>
+                  }
+                  @if (liveStates() && !reconciling() && stateHint(a); as hint) {
+                    <div class="cam-reason" data-testid="cam-state-hint">{{ hint }}</div>
                   }
                 </div>
               </div>
@@ -213,6 +250,23 @@ type Tab = 'alerts' | 'log' | 'scripts';
               </span>
             }
           </div>
+          @if (liveStates()) {
+            <button
+              type="button"
+              class="cam-jump"
+              (click)="
+                jump.emit({
+                  alertId: f.chartAlertId,
+                  symbol: f.symbol,
+                  timeframe: f.timeframe,
+                  barTimeMs: f.barTimeMs,
+                })
+              "
+              data-testid="cam-jump"
+            >
+              Show the bar on the chart
+            </button>
+          }
         </div>
       </ng-template>
 
@@ -403,6 +457,43 @@ type Tab = 'alerts' | 'log' | 'scripts';
         padding: 12px 10px;
         margin: 0;
       }
+      .cam-note {
+        margin: 0;
+        padding: 6px 10px;
+        color: var(--tv-muted, #787b86);
+      }
+      .cam-rejected button {
+        margin-left: 6px;
+        border: 0;
+        background: none;
+        color: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      .cam-jump {
+        margin-top: 4px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--tv-accent, #2962ff);
+        cursor: pointer;
+        font: inherit;
+      }
+      .cam-dot.st-armed {
+        background: #26a69a;
+      }
+      .cam-dot.st-triggered {
+        background: #2962ff;
+      }
+      .cam-dot.st-muted {
+        background: #9598a1;
+      }
+      .cam-dot.st-expired {
+        background: #b2b5be;
+      }
+      .cam-dot.st-failed {
+        background: #ef5350;
+      }
       .cam-dialog {
         border: 1px solid var(--tv-line, #ddd);
         border-radius: 8px;
@@ -432,6 +523,27 @@ export class ChartAlertManagerComponent {
   readonly scriptAlertFocusId = input<number | null>(null);
 
   readonly closed = output<void>();
+  /**
+   * P1-E / C22 (switch on): "Show the bar on the chart" on a fire — the page moves the chart to the fire's bar (a hook
+   * for the page owner; nothing happens until it is wired).
+   */
+  readonly jump = output<{
+    alertId: number;
+    symbol: string;
+    timeframe: string;
+    barTimeMs: number;
+  }>();
+
+  // ── P1-E / C22 alert states and recovery (switch `chart-live-order-editing`, off by default) ──
+  private readonly realtime = inject(RealtimeService);
+  readonly liveStates = inject(FeatureFlagsService).watch(LIVE_ORDER_EDITING_FLAG);
+  /** True from opening (or a reconnect) until the engine has answered both the list and the fire log. */
+  readonly reconciling = signal(false);
+  /** Each alert's newest fire (from the fire log), for the failed state. */
+  readonly latest = signal<Map<number, ChartAlertFireDto>>(new Map());
+  readonly rejected = signal<RejectedAlertAction[]>([]);
+  readonly stateClock = signal(Date.now());
+  private readonly retries = new Map<string, () => void>();
 
   readonly tab = signal<Tab>('alerts');
   readonly scope = signal<Scope>('symbol');
@@ -453,6 +565,22 @@ export class ChartAlertManagerComponent {
 
   constructor() {
     this.alerts.ensureLoaded();
+    // C22: with the switch on, states are shown only after the list and the fire log are read again — on opening and
+    // after every reconnect (pushes missed while disconnected are lost).
+    let wasConnected: boolean | null = null;
+    effect(() => {
+      if (!this.liveStates()) return;
+      const connected = this.realtime.isConnected();
+      untracked(() => {
+        if (wasConnected === null || (connected && !wasConnected)) this.reconcile();
+        else if (!connected) this.reconciling.set(true);
+        wasConnected = connected;
+      });
+    });
+    const tick = setInterval(() => {
+      if (this.liveStates()) this.stateClock.set(Date.now());
+    }, 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
     // The bell's link to an alert on a chart script opens its tab.
     effect(() => {
       if (this.scriptAlertFocusId() !== null) untracked(() => this.tab.set('scripts'));
@@ -485,6 +613,50 @@ export class ChartAlertManagerComponent {
 
   protected describe(a: ChartAlertDto): string {
     return describeAlert(a, this.precision());
+  }
+
+  protected stateOf(a: ChartAlertDto): AlertState {
+    return alertState(a, this.stateClock(), this.latest().get(a.id) ?? null);
+  }
+
+  protected stateText(a: ChartAlertDto): string {
+    return this.reconciling() ? 'Checking…' : alertStateLabel(this.stateOf(a));
+  }
+
+  protected stateHint(a: ChartAlertDto): string | null {
+    return alertStateHint(this.stateOf(a));
+  }
+
+  /** C22: re-reads the list and the fire log; the states show again once both have answered. */
+  reconcile(): void {
+    this.reconciling.set(true);
+    let left = 2;
+    const done = () => {
+      if (--left === 0) {
+        this.stateClock.set(Date.now());
+        this.reconciling.set(false);
+      }
+    };
+    this.alerts.refresh(done);
+    this.alerts.allFires(null, 200).subscribe({
+      next: (res) => {
+        if (res?.status && res.data) this.latest.set(latestFires(res.data));
+        done();
+      },
+      error: () => done(),
+    });
+  }
+
+  retry(r: RejectedAlertAction): void {
+    const again = this.retries.get(`${r.alertId}:${r.action}`);
+    this.dismissRejected(r);
+    again?.();
+  }
+
+  dismissRejected(r: RejectedAlertAction): void {
+    const key = `${r.alertId}:${r.action}`;
+    this.retries.delete(key);
+    this.rejected.update((list) => list.filter((x) => `${x.alertId}:${x.action}` !== key));
   }
 
   protected statusText(a: ChartAlertDto): string {
@@ -526,11 +698,19 @@ export class ChartAlertManagerComponent {
   }
 
   pause(a: ChartAlertDto): void {
-    this.run(this.alerts.pause(a.id));
+    this.run(this.alerts.pause(a.id), {
+      alertId: a.id,
+      action: 'Pause',
+      again: () => this.pause(a),
+    });
   }
 
   resume(a: ChartAlertDto): void {
-    this.run(this.alerts.resume(a.id));
+    this.run(this.alerts.resume(a.id), {
+      alertId: a.id,
+      action: 'Resume',
+      again: () => this.resume(a),
+    });
   }
 
   toggleFires(a: ChartAlertDto): void {
@@ -556,7 +736,13 @@ export class ChartAlertManagerComponent {
     ev.preventDefault();
     const del = this.pendingDelete();
     this.confirmDialog()?.nativeElement.close();
-    if (del) this.run(this.alerts.delete(del.id));
+    if (del)
+      this.run(this.alerts.delete(del.id), {
+        alertId: del.id,
+        action: 'Delete',
+        // Retrying a delete asks again: it is never repeated from one click.
+        again: () => this.askDelete(del),
+      });
   }
 
   private loadFires(id: number): void {
@@ -584,13 +770,44 @@ export class ChartAlertManagerComponent {
     });
   }
 
-  private run(call: Observable<{ status: boolean; message?: string | null }>): void {
+  private run(
+    call: Observable<{ status: boolean; message?: string | null }>,
+    action?: { alertId: number; action: string; again: () => void },
+  ): void {
     this.error.set(null);
+    // C22 (switch on): a refused or unanswered action stays listed with "Try again" until dismissed.
+    const keep = (reason: string) => {
+      if (!action || !this.liveStates()) {
+        this.error.set(reason);
+        return;
+      }
+      const key = `${action.alertId}:${action.action}`;
+      this.retries.set(key, action.again);
+      this.rejected.update((list) => [
+        ...list.filter((x) => `${x.alertId}:${x.action}` !== key),
+        { alertId: action.alertId, action: action.action, reason },
+      ]);
+    };
     call.subscribe({
       next: (res) => {
-        if (!res?.status) this.error.set(res?.message || 'The change was refused.');
+        if (!res?.status) keep(res?.message || 'The change was refused.');
+        else if (action && this.liveStates()) {
+          this.dismissRejected({ alertId: action.alertId, action: action.action, reason: '' });
+          // Re-read what the engine holds after a change, before showing its state.
+          this.reconcile();
+        }
       },
-      error: () => this.error.set('The engine did not answer.'),
+      error: () => {
+        if (!action || !this.liveStates()) {
+          keep('The engine did not answer.');
+          return;
+        }
+        keep(
+          'The engine did not answer, so the alert may or may not have changed. The list was read again.',
+        );
+        // An unanswered action: read the list again so what is shown is what the engine holds.
+        this.reconcile();
+      },
     });
   }
 }

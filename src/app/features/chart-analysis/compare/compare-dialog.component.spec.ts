@@ -83,4 +83,18 @@ describe('CompareDialogComponent (CC-I12)', () => {
     host.querySelector<HTMLButtonElement>('.cd-list .cd-link')!.click();
     expect(open).toHaveBeenCalledWith(spec);
   });
+
+  // Symbol A read the first symbol of the list while the chart's own symbol was used.
+  it('a ratio shows the chart’s symbol as A until another is picked', () => {
+    const { fixture, cmp, host, add } = render();
+    (cmp as any).chartSymbol = signal('GBPUSD');
+    cmp.kind.set('ratio');
+    cmp.symB.set('USDJPY');
+    fixture.detectChanges();
+    const box = (l: string) => host.querySelector<HTMLSelectElement>(`[aria-label="${l}"]`)!;
+    expect(box('Symbol A').value).toBe('GBPUSD');
+    expect(box('Symbol B').value).toBe('USDJPY');
+    cmp.submit();
+    expect(add.mock.calls[0][0].symbols).toEqual(['GBPUSD', 'USDJPY']);
+  });
 });

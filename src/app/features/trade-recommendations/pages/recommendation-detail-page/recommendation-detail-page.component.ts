@@ -30,6 +30,7 @@ import {
   SpotRecChartMarker,
   SpotRecChartRec,
 } from '@shared/components/spot-rec-chart/spot-rec-chart.component';
+import { flattenCardOutcome, type FlattenOutcome } from '@shared/utils/flatten-outcome';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { RecommendationCardComponent } from '../../components/recommendation-card/recommendation-card.component';
 import { RecMonitorComponent } from '../../components/rec-monitor/rec-monitor.component';
@@ -50,6 +51,7 @@ import {
   recPrettyJson,
   recSplitReason,
   recTriggerText,
+  type RecChatTurnDto,
 } from '../../trade-recommendations.types';
 
 /** The `recommend` tool's arguments as the analyst wrote them. Every field is optional. */
@@ -554,6 +556,14 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
                       <pre class="code">{{ pretty(t.toolArgsJson) }}</pre>
                     </details>
                     @if (t.toolResultJson) {
+                      @if (flattenOf(t); as fo) {
+                        <p
+                          data-testid="rec-flatten-outcome"
+                          [attr.role]="fo.kind === 'queued' ? 'status' : 'alert'"
+                        >
+                          {{ fo.message }}
+                        </p>
+                      }
                       <details>
                         <summary>What the engine returned</summary>
                         <pre class="code">{{ pretty(t.toolResultJson) }}</pre>
@@ -1186,6 +1196,18 @@ export class RecommendationDetailPageComponent {
 
   analysisOk(outcome: string): boolean {
     return outcome === 'Ok' || outcome === 'Success';
+  }
+
+  /** What to say when the call ran a flatten: the raw result alone could read as "closed". */
+  protected flattenOf(t: RecChatTurnDto): FlattenOutcome | null {
+    let path: string | null = null;
+    try {
+      const a = JSON.parse(t.toolArgsJson ?? 'null') as { path?: string; operationId?: string };
+      path = a?.path ?? a?.operationId ?? null;
+    } catch {
+      return null;
+    }
+    return flattenCardOutcome(path, t.actionStatus, t.toolResultJson);
   }
 
   pretty(s: string | null | undefined): string {

@@ -30,6 +30,8 @@ const isLong = (direction: unknown) =>
 export interface LiveQuote {
   bid: number;
   ask: number | null;
+  /** When the page received it (ms); absent on older callers. P1-E live editing treats a quote over 5 s old as stale. */
+  at?: number;
 }
 
 /**

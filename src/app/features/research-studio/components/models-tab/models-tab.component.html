@@ -68,7 +68,7 @@
         Task type
         <select
           class="input"
-          [value]="taskFilter()"
+          [appSelectValue]="taskFilter()"
           (change)="taskFilter.set($any($event.target).value)"
           data-testid="rs-cat-task"
         >

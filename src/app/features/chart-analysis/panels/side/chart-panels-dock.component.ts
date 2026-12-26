@@ -1,6 +1,7 @@
 import type { OrderBookSnapshot } from './chart-panels.types';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import type { InstrumentFacts } from '../../datafeed/instrument-facts';
+import type { LiveQuote } from '../../overlays/trade-layer';
 
 import { AccountStripComponent } from './account-strip.component';
 import { ChartPanelsState } from './chart-panels-state.service';
@@ -70,7 +71,15 @@ const TITLES: Record<SidePanel, string> = {
         />
       }
       @case ('ladder') {
-        <app-ladder-panel [symbol]="symbol()" [digits]="digits()" [facts]="facts()" />
+        <app-ladder-panel
+          [symbol]="symbol()"
+          [digits]="digits()"
+          [facts]="facts()"
+          [quote]="quote()"
+          [activePaneId]="activePaneId()"
+          [replay]="replay()"
+          [synthetic]="synthetic()"
+        />
       }
       @case ('multibook') {
         <app-multibook-panel [symbol]="symbol()" [digits]="digits()" [facts]="facts()" />
@@ -121,6 +130,12 @@ export class ChartPanelsDockComponent {
   readonly digits = input<number>(5);
   /** The chart's instrument facts, for the ladder's route and resolving state (UI05). */
   readonly facts = input<InstrumentFacts | null>(null);
+  /** The chart symbol's live quote with its own time, for the ladder's order moves. */
+  readonly quote = input<LiveQuote | null>(null);
+  /** The trade-target guard's facts, for the ladder's new orders. */
+  readonly activePaneId = input<string | null>(null);
+  readonly replay = input(false);
+  readonly synthetic = input(false);
   /** The chart's time zone. */
   readonly timeZone = input<string | null>(null);
   /** Bar Replay's head (UTC ms): the depth panel shows the book as of then (OF-5); null when live. */

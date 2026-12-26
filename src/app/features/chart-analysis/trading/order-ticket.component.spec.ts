@@ -120,12 +120,16 @@ describe('OrderTicketComponent (SP-I4)', () => {
   }
 
   const scopeIds = signal([17]);
+  const live = signal([ACCOUNT]);
+  const selectedId = signal<number | null>(17);
   const permitted = signal(true);
   const tenant = signal({ id: 71, name: 'Desk A' });
   const identity = { userKey: 'u8', tenantId: 71 };
 
   beforeEach(() => {
     scopeIds.set([17]);
+    live.set([ACCOUNT]);
+    selectedId.set(17);
     permitted.set(true);
     tenant.set({ id: 71, name: 'Desk A' });
     setStorageIdentity(identity);
@@ -149,9 +153,9 @@ describe('OrderTicketComponent (SP-I4)', () => {
           provide: AccountScopeService,
           useValue: {
             accountIds: scopeIds,
-            liveAccounts: signal([ACCOUNT]),
+            liveAccounts: live,
             accounts: signal([ACCOUNT]),
-            effectiveSelectedId: signal(17),
+            effectiveSelectedId: selectedId,
           },
         },
       ],
@@ -184,6 +188,66 @@ describe('OrderTicketComponent (SP-I4)', () => {
     expect(again['takeProfit']).toBe(1.1061);
     expect(byId('ticket-facts').textContent).toContain('0.32 lots');
     expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(false);
+  });
+
+  describe('the boxes show what the ticket uses', () => {
+    const OTHER = { id: 12, accountId: '12', accountName: 'Other 12', accountType: 'Real' };
+    const box = (id: string) => byId<HTMLSelectElement>(id);
+    const shown = (id: string) => box(id).selectedOptions[0]?.textContent?.trim();
+    const pick = (id: string, value: string) => {
+      box(id).value = value;
+      box(id).dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    beforeEach(() => {
+      live.set([OTHER, ACCOUNT]);
+      scopeIds.set([12, 17]);
+      selectedId.set(null);
+    });
+
+    it('account: a ticket opened again on an account that is not first in the list', () => {
+      render({ accountId: 17 });
+      expect(shown('ticket-account')).toContain('Demo 17');
+      expect(answerPreview(preview())['tradingAccountId']).toBe(17);
+      pick('ticket-account', '12');
+      expect(fixture.componentInstance.state().accountId).toBe(12);
+      expect(shown('ticket-account')).toContain('Other 12');
+    });
+
+    it('account: when none is chosen, the list arrives late, or it leaves the scope', () => {
+      live.set([]);
+      render();
+      expect(shown('ticket-account')).toBe('Choose an account');
+      live.set([OTHER, ACCOUNT]);
+      fixture.detectChanges();
+      expect(shown('ticket-account')).toBe('Choose an account');
+      selectedId.set(17);
+      fixture.detectChanges();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.state().accountId).toBe(17);
+      expect(shown('ticket-account')).toContain('Demo 17');
+      scopeIds.set([12]);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.state().accountId).toBe(17);
+      expect(shown('ticket-account')).toBe('Account #17 (not in scope now)');
+      expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(true);
+      scopeIds.set([12, 17]);
+      fixture.detectChanges();
+      expect(shown('ticket-account')).toContain('Demo 17');
+    });
+
+    it('execution: an algorithm chosen before, from the first paint and back from Paper', () => {
+      render({ accountId: 17, mode: 'Live', algorithm: 'TWAP' });
+      expect(shown('ticket-algo')).toBe('TWAP');
+      pick('ticket-algo', 'Iceberg');
+      expect(fixture.componentInstance.state().algorithm).toBe('Iceberg');
+      fixture.componentInstance.setMode('Paper');
+      fixture.detectChanges();
+      expect(byId('ticket-algo')).toBeNull();
+      byId<HTMLInputElement>('ticket-live').dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(shown('ticket-algo')).toBe('Iceberg');
+    });
   });
 
   it('refuses a stop inside the ATR guard in the chart, before the engine is asked to send it', () => {

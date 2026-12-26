@@ -143,6 +143,10 @@ was staged and agents committed with `--no-verify`. Don't: the hook now only cha
 the format commit merges main with `scripts/merge-format-baseline.sh` (skips the format commit's hunks by re-running
 `npm run format` on the merged tree) instead of resolving formatting conflicts by hand.
 
+**A `<select>` shows its value with `[appSelectValue]`** (`shared/directives/select-value.directive.ts`), never `[value]`, when
+its options come from `@for` / `@if` or have a bound `[value]`: the browser drops a value set before the options exist and
+shows the first option, while the component uses another. `select-value.guard.spec.ts` fails on it.
+
 **Visual baselines are Linux renders — check and refresh them in Docker, not on macOS.**
 `e2e/__screenshots__/v2-pages.visual.spec.ts/` (14 pages) diff against macOS font antialiasing, so
 `npx playwright test e2e/v2-pages.visual.spec.ts` fails natively on the laptop. With no hosted CI:
@@ -409,6 +413,31 @@ localhost rather than a blank page.
   anonymous) and `mergePlanOffers` prices only cards the engine sent a PAID offer for — no paid offer, no change.
   Decisions in `plan-offers.logic.ts` / `plan-price.ts` (spec).
 
+- **Ladder moves and cancels (`ladder-live-edit-safety`).** With the switch on, dragging a ladder chip follows the chart's
+  live-edit gate (`trading/live-order-edit.ts`, the `accounts` / `realAccounts` lists of `chart-live-order-editing`, the
+  chart's quote, a confirmation even while one-click is armed). A cancel is NEVER refused for the account lists or the
+  quote: it lowers risk. `dom/ladder-live-edit.service.ts` follows both until the EA answers and holds a move of unknown
+  outcome until two completed re-reads. New orders pass the order ticket's `resolveTradeTarget` guard and are sent only for
+  the account, symbol and digits of the click (a change drops them); ONE-CLICK also needs the account on those lists, a
+  confirmed order does not. No answer in 20 s = unknown, never "not sent"; a repeat (pair, or same
+  side; a pair and a single order hold each other; per account, symbol and mode) is held for 2 min, then until two re-reads;
+  only the engine's own answer ends it sooner, never a dropped connection or a 5xx. While the pair list cannot be read, a
+  pair ends only after 10 min and two reads without a possible leg. These new-order holds survive a reload and reach the
+  browser's other tabs (`dom/new-order-holds.ts`: one `appStorage` entry per order, so per person and organisation, taken
+  under a browser lock before the request leaves). Without storage or the lock ONLY new orders are refused: moves, cancels,
+  closes and flatten never ask it. After waiting for the lock the ladder judges the order again, including that a
+  limit or stop is still on its side of the price. No hold outlives an hour, and after the two minutes a person may clear it
+  by hand (two steps; the record says so), in every tab, but the sending tab keeps its hold if its request was still open. An answer that arrives after another person or organisation signed in is not
+  shown; a refusal still removes the hold. A failed pair may leave one order working (`oco-failure.ts`): the ladder says so
+  and lists the working orders, never that one was withdrawn. Known limits: another tab may see a hold slightly late, and
+  the order ticket does not share these holds. A
+  missing or malformed rule means ON: only an explicit `false` gives the old ladder.
+
+- **A flatten queues, it does not close.** Every flatten caller (organisation risk page, EA control panel, fleet bar,
+  assistant cards) words its answer through `shared/utils/flatten-outcome.ts`: success = "close requests sent, check MT5",
+  never "closed"; every answer stays on screen until dismissed (`NotificationService.sticky`), a success as a WARNING, never green. Emergency-flatten `-206`
+  (it ran, something was not queued), a lost answer, and a success whose kill switch was not engaged are errors.
+
 - **Venue trading console (multi-asset WS7 7.5–7.10; engine `ma/console-api`, CLAUDE.md "Multi-asset console APIs").**
   `features/venues/` + chart pieces. ONE rule decides everything: `venueInstrumentFor(symbol)` (`venues.logic.ts`) is
   non-null only for a catalogue instrument with `future` / `crypto` / `equity` detail — every MT5 symbol (FX, index /
@@ -583,7 +612,9 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `/research-studio/builder/:designId(/compare/:otherId?from&to)`. Routes `sd.read` ONLY (standalone rules, as RI); writes
   `sd.build` (revisions, isolated evaluations on a chosen development window — each a counted trial —, replay package),
   `sd.campaign` (commission, pause, resume, cancel (typed CANCEL), replay (request key; ended campaigns only), fork (sd-space/1
-  document via `spaceDocument`)), `sd.admin` (switches, typed CHANGE). Module off = HTTP 503 `-503`. No human route for Confirm
+  document via `spaceDocument`)), `sd.admin` (switches, typed CHANGE). Until the `config.json` flag
+  `discovery-regime-labels-live` is on, the start page and the commission dialog warn that market-condition labels cover only
+  about 30 days and that a campaign uses up its question, and Commission waits for a tick; a missing flag = the warning shows. Module off = HTTP 503 `-503`. No human route for Confirm
   or hand off. Stored-JSON DTO fields keep their WRITER's casing (PascalCase + numeric enums for `lockFingerprints`,
   `sourceOnlyNodes`, `refusal`, shortlist `constraints`): pages read only view types — `model/sd-wire.ts` maps the `*Wire` DTOs
   in `SdApiService`. The served design is CANONICAL (locks array, holes `allowed`) and is mapped to the record shape a revision
@@ -1257,6 +1288,18 @@ so a new built-in needs no console change.
   resolve/discard, activate: confirm first (`app-confirm-dialog`). Read the envelope, not the
   transport: `PUT /config` answers HTTP 200 for applied, `QueuedForCoolingOff` and refused alike —
   use `ConfigUpsertResponse.outcome` / `isQueuedForCoolingOff()`.
+- **An assistant approval card keeps the page's typed word** (assistant-modules, 2026-12-25; engine
+  `AssistantTypedConfirmation`). A card the engine stamps `args.confirmation = {word, why}` (pausing Research Studio
+  admissions → `PAUSE`, revoking every notebook kernel grant → `REVOKE`) renders `app-typed-confirm` under its safety
+  strip, and "Confirm & run" stays disabled until the word matches (`approveBlockedByWord`, the same `typedMatches`
+  rule); the resolve sends `typedConfirmation`, and the engine refuses without it (`-28`, card stays Pending — the
+  field is cleared and the refusal shown on the card). Such a card is left out of batch approve (`batchableCards`):
+  a batch carries no word. Helpers and spec: `analysis-chat/card-safety.ts`, `card-typed-word.spec.ts`.
+  **D13 (2026-12-25):** a reviewed research card (`confirmation.reasonRequired`, e.g. an SD campaign commission or
+  cancel, a laboratory investigation, a PI comparison) also asks the operator's reason on the card (at least
+  `reasonMin`, default 5; sent as the resolve's `reason`; `-28` without it) and stays out of batch approve. A card whose
+  execution the access layer answered reads `actionStatusLabel`: `SentForApproval` → "Sent for approval",
+  `NeedsStepUp` → "Needs step-up — finish on the page" — never Failed.
 - **Component styles stay scoped.** Two ea-instances components leaked `.btn`, `.actions` and `code`
   rules to every page after a visit. No `ViewEncapsulation.None` / global selectors from a feature.
 - **Refresh buttons give feedback:** `app-refresh-button` bound to the resource's in-flight flag;

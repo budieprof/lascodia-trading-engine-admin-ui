@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { PinePreviewComponent } from '../pine-preview/pine-preview.component';
 import type { PineLineJump } from '@shared/pine-chart/panes/pine-logs-pane.component';
 import type { PineRunRequest, PineRunResult } from '@shared/pine-chart/model/pine-outputs.types';
@@ -68,7 +69,7 @@ const FIXTURES: Record<FixtureKey, Fixture> = {
   selector: 'app-pine-chart-lab-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PinePreviewComponent],
+  imports: [SelectValueDirective, PinePreviewComponent],
   template: `
     <div class="lab">
       <header>
@@ -82,7 +83,7 @@ const FIXTURES: Record<FixtureKey, Fixture> = {
         <div class="controls">
           <label>
             Source
-            <select [value]="mode()" (change)="setMode($any($event.target).value)">
+            <select [appSelectValue]="mode()" (change)="setMode($any($event.target).value)">
               @for (k of keys; track k) {
                 <option [value]="k">Fixture: {{ fixtures[k].label }}</option>
               }

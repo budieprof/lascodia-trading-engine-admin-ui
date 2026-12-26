@@ -15,6 +15,9 @@ import type { ChartDisplayData } from '../../display/chart-display-layer';
 import { chartRecords } from '../../display/inspector/chart-records';
 import type { InspectorRecord } from '../../display/inspector/inspector-model';
 import { TradeInspectorComponent } from '../../display/trade-inspector/trade-inspector.component';
+import { CHART_LAB_FLAG } from '../../lab/chart-lab.contracts';
+import { ChartLabPanelComponent } from '../../lab/chart-lab-panel.component';
+import { chartLabPort } from '../../lab/chart-lab-port';
 import { subjectFromRecord } from '../../display/trade-inspector/trade-inspector-subject';
 import type { TradeInspectorSubject } from '../../display/trade-inspector/trade-inspector.types';
 import { testerTradeFacts } from '../../scripts/trade-detail';
@@ -106,7 +109,13 @@ import {
 } from '../../datafeed/resolution';
 import { currentDayBars } from '../../datafeed/session-bars';
 import { TradingCalendar, type SessionSpec } from '../../datafeed/session-calendar';
-import { tickPrice, tickRange, tickTimeMs, type PriceTick } from '../../datafeed/live-tick';
+import {
+  quoteClientMs,
+  tickPrice,
+  tickRange,
+  tickTimeMs,
+  type PriceTick,
+} from '../../datafeed/live-tick';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ServerClock } from '@core/time/server-clock';
 import { tradingDateLabel } from '../../chart/trading-date';
@@ -509,6 +518,7 @@ export { normaliseView };
   imports: [
     ClickBoundaryDirective,
     TradeInspectorComponent,
+    ChartLabPanelComponent,
     UndoListComponent,
     ModePickerComponent,
     LayoutPreviewComponent,
@@ -590,6 +600,19 @@ export { normaliseView };
 })
 export class ChartAnalysisPageComponent {
   readonly readability = inject(FeatureFlagsService).isOn('chart-readability');
+  /** P2 (plan docs/chart-impl/P2-PLAN.md): the laboratory entry point, behind `chart-lab` (default off). */
+  readonly chartLab = inject(FeatureFlagsService).isOn(CHART_LAB_FLAG);
+  /** P2: the page as the lab tabs see it — reads and `goTo` only (`lab/chart-lab-port.ts`). */
+  readonly labPort = chartLabPort({
+    host: () => this.host(),
+    symbol: () => this.symbol(),
+    resolution: () => this.resolution(),
+    timezone: () => this.timezone(),
+    replayHeadMs: () => (this.replayActive() ? this.replayHead() : null),
+    isolatedStrategyIds: () => this.overlaySettings.paperStrategyIds(),
+    selectSymbol: (s) => this.selectSymbol(s),
+    selectResolution: (r) => this.selectResolution(r),
+  });
   /** One exclusive UTC boundary, including within a forming bar. Legacy paths keep their old cuts. */
   readonly informationCut = computed(() => (this.readability ? this.replay.cut() : LIVE_CUT));
   readonly replayLimited = computed(() => !isLive(this.informationCut()));
@@ -609,6 +632,8 @@ export class ChartAnalysisPageComponent {
     const step = resolutionMs(resolution) ?? NaN;
     return cutBars(this.informationCut(), bars, (b) => ownBarEnd(b, step));
   }
+  /** P1-LINK trade-target guard (own flag, default off): the order ticket trades only from the selected main chart. */
+  readonly linkTradeGuard = inject(FeatureFlagsService).isOn('chart-link-trade-guard');
   private readonly displayAuth = inject(AuthService);
   private readonly pairs = inject(CurrencyPairsService);
   /** The instrument catalogue (multi-asset WS7): the symbol search lists every asset class it holds. */
@@ -1553,6 +1578,18 @@ export class ChartAnalysisPageComponent {
     this.host()?.panToRange(timeMs - 20 * step, timeMs + 20 * step);
   }
 
+  /**
+   * P1-E / C22 (the alert manager offers it only with `chart-live-order-editing` on): "Show the bar on the chart" on an
+   * alert fire — its bar panned into view, the zoom kept; a fire on another symbol only says so (nothing switches).
+   */
+  onAlertFireJump(fire: { symbol: string; barTimeMs: number }): void {
+    if (fire.symbol.toUpperCase() !== this.symbol().toUpperCase()) {
+      this.notify.info(`That alert fired on ${fire.symbol}. Open ${fire.symbol} to see its bar.`);
+      return;
+    }
+    this.focusBar(fire.barTimeMs);
+  }
+
   /** Other symbols' bars for compare studies, keyed by symbol. */
   /** Compare overlays + compare studies' other symbols (CC-I12, CC-13) — U13: {@link ChartCompareState}. */
   private readonly compareState = new ChartCompareState({
@@ -2492,6 +2529,11 @@ export class ChartAnalysisPageComponent {
   readonly ticketOpen = signal(false);
   /** The account scope's ids, for the chart's trading lines (the same filter the trade layer draws with). */
   readonly accountIdsInScope = computed(() => this.accountScope.accountIds());
+  /** P1-E / H3: the scope's accounts with their type, for the chart's live-edit Demo-only gate. */
+  protected readonly scopeAccounts = computed(() => this.accountScope.accounts());
+  /** P1-E: completed reads of the open positions / working orders (unknown-outcome holds wait for two). */
+  protected readonly positionsReadSeq = computed(() => this.tradeLayers.positionsReadSeq());
+  protected readonly ordersReadSeq = computed(() => this.tradeLayers.ordersReadSeq());
   readonly ticketPrefill = signal<TicketPrefill | null>(null);
 
   /** A ticket went through: the trade layers show the new position / order once the engine reports it. */
@@ -4009,7 +4051,9 @@ export class ChartAnalysisPageComponent {
     // The open positions' P&L reads both sides: a long exits at the bid, a short at the ask.
     const ask = typeof tick.ask === 'number' && Number.isFinite(tick.ask) ? tick.ask : null;
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;
-    this.liveQuote.set({ bid, ask });
+    // P1-E review 2 M5: the quote's age is the tick's own time (server clock), moved onto this browser's clock — not
+    // when it arrived. No time on the tick = no age: live editing treats that quote as stale.
+    this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
 
     // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.
     this.session.applyPrice(price, at, tickRange(tick, price));

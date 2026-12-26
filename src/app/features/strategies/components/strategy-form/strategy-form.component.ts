@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { StrategyPreviewPanelComponent } from '../strategy-preview-panel/strategy-preview-panel.component';
 import { StrategyTypedParametersComponent } from '../strategy-typed-parameters/strategy-typed-parameters.component';
 import {
@@ -77,6 +78,7 @@ const TIMEFRAME_LABELS: Record<string, string> = {
   standalone: true,
   host: { '(document:keydown.escape)': 'onDocumentEscape($event)' },
   imports: [
+    SelectValueDirective,
     StrategyPreviewPanelComponent,
     ReactiveFormsModule,
     StrategyConfigTabsComponent,
@@ -112,7 +114,7 @@ const TIMEFRAME_LABELS: Record<string, string> = {
                 <label class="template-loader-label">Load from template</label>
                 <select
                   class="form-input template-loader-select"
-                  [value]="templates.selectedTemplateId() ?? ''"
+                  [appSelectValue]="templates.selectedTemplateId() ?? ''"
                   (change)="templates.onTemplateSelect($any($event.target).value)"
                 >
                   <option value="">— none —</option>

@@ -205,4 +205,22 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     row('Economic events').click();
     expect(events).toEqual(['events']);
   });
+
+  it('names a remembered market-data source while the list loads and after', async () => {
+    const { fixture, overlays, mdSources } = await openMenu();
+    overlays.toggleOrderFlow('heatmap');
+    overlays.setOrderFlowSource('broker');
+    fixture.autoDetectChanges();
+    const shown = () =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLSelectElement>('[data-testid="of-source"]')!
+        .selectedOptions[0].textContent!.trim();
+    expect(shown()).toBe('broker (not in the list)');
+    mdSources.set([
+      { sourceId: 'other', displayName: 'Other' },
+      { sourceId: 'broker', displayName: 'Broker' },
+    ]);
+    await fixture.whenStable();
+    expect(shown()).toBe('Broker');
+  });
 });

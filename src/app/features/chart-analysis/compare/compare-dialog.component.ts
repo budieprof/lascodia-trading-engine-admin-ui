@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import {
   COMPARE_COLOURS,
   MAX_BASKET,
@@ -26,6 +27,7 @@ import {
 @Component({
   selector: 'app-compare-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SelectValueDirective],
   template: `
     <dialog
       #dlg
@@ -88,7 +90,7 @@ import {
             <label class="cd-row">
               <span>Symbol</span>
               <select
-                [value]="symA()"
+                [appSelectValue]="symA()"
                 (change)="symA.set($any($event.target).value)"
                 aria-label="Symbol to compare"
               >
@@ -107,7 +109,7 @@ import {
             @for (m of basket(); track $index; let i = $index) {
               <div class="cd-row">
                 <select
-                  [value]="m.symbol"
+                  [appSelectValue]="m.symbol"
                   (change)="setMember(i, $any($event.target).value, m.weight)"
                   [attr.aria-label]="'Member ' + (i + 1)"
                 >
@@ -143,7 +145,7 @@ import {
             <label class="cd-row">
               <span>A</span>
               <select
-                [value]="symA()"
+                [appSelectValue]="symA() || chartSymbol()"
                 (change)="symA.set($any($event.target).value)"
                 aria-label="Symbol A"
               >
@@ -155,7 +157,7 @@ import {
             <label class="cd-row">
               <span>B</span>
               <select
-                [value]="symB()"
+                [appSelectValue]="symB()"
                 (change)="symB.set($any($event.target).value)"
                 aria-label="Symbol B"
               >
