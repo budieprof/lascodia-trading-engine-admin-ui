@@ -311,9 +311,25 @@ export class ChartWorkspaceSync {
     const trimmed = name.trim();
     if (id === null || !trimmed) return false;
     await this.flush();
-    // A rename advances the version: the next save would then replace the other change unchosen.
     if (this.conflict()) return false;
-    const res = await this.call(this.remote.update(id, { name: trimmed }));
+    // Renaming advances the revision without sending the staged links. Never let
+    // it give a local draft permission to overwrite a revision we haven't seen.
+    const active = this.active();
+    const protectDraft = this.readability() && this.linksPending();
+    if (protectDraft && active.id !== id) return false;
+    const res = await this.call(
+      this.remote.update(id, {
+        name: trimmed,
+        ...(protectDraft ? { expectedVersion: active.version } : {}),
+      }),
+    );
+    if (protectDraft) {
+      if (this.active() !== active || this.conflict()) return false;
+      if (res?.responseCode === '-409' && res.data && this.current) {
+        this.showConflict(this.current, res.data);
+        return false;
+      }
+    }
     if (!res?.status || !res.data) return this.fail(res);
     this.active.set({ id, name: res.data.name, version: res.data.version });
     this.keepServerExtensions(res.data);
