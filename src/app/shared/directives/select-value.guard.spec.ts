@@ -78,20 +78,22 @@ describe('a select shows the value in use', () => {
   it('no template sets [value] before its options exist', () => {
     const root = join(__dirname, '..', '..');
     const offenders: string[] = [];
-    let selects = 0;
+    let total = 0;
     for (const file of sources(root)) {
       const text = readFileSync(file, 'utf8');
       if (!text.includes('<select')) continue;
+      total += text.split('<select').length - 1;
+      if (!/\[(attr\.)?value\]|bind-value/.test(text)) continue;
       const rel = relative(root, file);
       for (const t of templatesOf(file, text)) {
-        selects += t.template.split('<select').length - 1;
         if (rel in EXCEPTIONS) continue;
         for (const line of badSelects(t.template)) offenders.push(`${rel}:${line + t.line}`);
       }
     }
-    expect(selects, 'the scan reads the templates').toBeGreaterThan(300);
+    expect(total, 'the scan reads the templates').toBeGreaterThan(300);
     expect(offenders, 'use [appSelectValue] instead of [value] on these selects').toEqual([]);
-  });
+    // Parsing every template takes about 2 s, and 8 s on a busy laptop: past the default 5 s limit.
+  }, 60_000);
 
   it.each([
     [
