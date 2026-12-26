@@ -327,6 +327,103 @@ describe('ChartWorkspaceSync', () => {
     },
   );
 
+  it.each(['load first', 'save first'] as const)(
+    'resumes the route-leave save on returning to the same layout, %s',
+    async (order) => {
+      const base = layout(7, 3, linkedLayout);
+      const engine = layoutEngine(base);
+      const reopened = new Subject<unknown>();
+      const saved = new Subject<unknown>();
+      const active = vi.fn().mockReturnValueOnce(engine.active()).mockReturnValue(reopened);
+      const update = vi.fn().mockReturnValueOnce(saved).mockImplementation(engine.update);
+      const { sync } = make({ ...engine, active, update }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty(linkEdit);
+      const mine = { ...linkEdit, dock: { editorText: 'leaving the chart' } };
+      sync.markDirty(mine);
+      const leaving = sync.flush();
+      const returning = sync.load();
+      const answerLoad = async () => {
+        reopened.next({ status: true, data: base });
+        await returning;
+        expect(sync.initialState).toEqual(mine);
+        sync.rebase(mine);
+        await vi.advanceTimersByTimeAsync(10);
+      };
+      const answerSave = async () => {
+        engine
+          .update(7, { expectedVersion: 3, state: mine })
+          .subscribe((reply) => saved.next(reply));
+        await leaving;
+      };
+      if (order === 'load first') {
+        await answerLoad();
+        await answerSave();
+      } else {
+        await answerSave();
+        await answerLoad();
+      }
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(update).toHaveBeenCalledExactlyOnceWith(7, { state: mine, expectedVersion: 3 });
+      expect(sync.conflict()).toBeNull();
+      expect(sync.active().version).toBe(4);
+      expect(sync.statusText()).toBe('Saved');
+      expect(cached()).toMatchObject({ layoutId: 7, state: mine, version: 4, dirty: false });
+    },
+  );
+
+  it('saves the next edit when the reload sees confirmation before the original save replies', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const saved = new Subject<unknown>();
+    const update = vi.fn().mockReturnValueOnce(saved).mockImplementation(engine.update);
+    const { sync } = make({ ...engine, update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    const first = { ...linkedLayout, dock: { editorText: 'before leaving' } };
+    sync.markDirty(first);
+    const leaving = sync.flush();
+    const confirmed = engine.change(7, { state: first });
+    await sync.load();
+    expect(sync.initialState).toEqual(first);
+    expect(sync.active().version).toBe(4);
+    sync.rebase(first);
+    const second = { ...first, dock: { editorText: 'after returning' } };
+    sync.markDirty(second);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith(7, { state: second, expectedVersion: 4 });
+    saved.next({ status: true, data: confirmed });
+    await leaving;
+    expect(sync.statusText()).toBe('Saved');
+    expect(sync.active().version).toBe(5);
+    expect(cached()).toMatchObject({ layoutId: 7, state: second, version: 5, dirty: false });
+    expect(engine.read(7).state).toEqual(second);
+  });
+
+  it('keeps a competing edit visible when the route reopens before the save reply', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const saved = new Subject<unknown>();
+    const update = vi.fn(() => saved);
+    const { sync } = make({ ...engine, update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    const mine = { ...linkedLayout, dock: { editorText: 'mine' } };
+    const theirs = { ...linkEdit, dock: { editorText: 'theirs' } };
+    sync.markDirty(mine);
+    const leaving = sync.flush();
+    engine.change(7, { state: theirs });
+    await sync.load();
+    expect(sync.conflict()).toMatchObject({ mine, theirs, theirsVersion: 4 });
+    engine.update(7, { expectedVersion: 3, state: mine }).subscribe((reply) => saved.next(reply));
+    await leaving;
+    expect(sync.conflict()).toMatchObject({ mine, theirs, theirsVersion: 4 });
+    expect(await sync.resolveConflict('theirs')).toBe(true);
+    expect(sync.incoming()?.state).toEqual(theirs);
+    expect(listVersions(7)[0]).toMatchObject({ reason: 'conflict-mine', state: mine });
+    expect(update).toHaveBeenCalledOnce();
+  });
+
   it.each(['switchTo', 'newLayout', 'duplicate'] as const)(
     'protects an editor change during the %s request',
     async (command) => {
