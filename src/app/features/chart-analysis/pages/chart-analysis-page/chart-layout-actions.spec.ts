@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import type { ChartWorkspaceState } from '../../workspace/workspace-state';
 import {
   MAX_BYTES,
+  SESSION_GAP_MS,
   listVersions,
   previousVersion,
   rememberVersion,
@@ -84,6 +85,32 @@ describe('ChartLayoutActions · C15 reset and restore', () => {
     expect(await actions.resetLayout()).toBe(false);
     expect(applied).toEqual([]);
     expect(previousVersion(1)).toBeNull();
+  });
+
+  it.each(['reset', 'conflict-mine', 'conflict-theirs'] as const)(
+    'can select the %s copy after a later session and undo the restore',
+    async (reason) => {
+      const mine = { ...CURRENT, dock: { editorText: 'kept before replacement' } };
+      rememberVersion(1, 2, mine, reason, 1);
+      rememberVersion(1, 3, { v: 3, symbol: 'LATER' }, 'session', SESSION_GAP_MS + 2);
+      const { actions, deps, applied } = make();
+      const [entry] = actions.olderVersions();
+      expect(entry.copy.reason).toBe(reason);
+      expect(entry.description).toContain('engine version 2');
+      expect(await actions.restorePreviousVersion(entry)).toBe(true);
+      expect(vi.mocked(deps.dialogs.confirm).mock.calls[0][0].details).toEqual([entry.description]);
+      expect(applied).toEqual([mine]);
+      expect(await actions.restorePreviousVersion()).toBe(true);
+      expect(applied.at(-1)).toEqual(CURRENT);
+    },
+  );
+
+  it('never evicts a recovery copy to make space for a session snapshot', () => {
+    const mine = { ...CURRENT, dock: { editorText: 'p'.repeat(MAX_BYTES - 500) } };
+    expect(rememberVersion(1, 2, mine, 'reset', 1)).toBe(true);
+    const later = { ...CURRENT, dock: { editorText: 'r'.repeat(500) } };
+    expect(rememberVersion(1, 3, later, 'session', SESSION_GAP_MS + 2)).toBe(false);
+    expect(previousVersion(1)?.state).toEqual(mine);
   });
 
   it('restores the previous version, and keeps the replaced state so it can come back', async () => {

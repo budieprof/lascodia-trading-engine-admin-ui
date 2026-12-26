@@ -111,8 +111,18 @@ export function rememberVersion(
   const copies = listVersions(layoutId);
   if (reason === 'session' && copies[0] && now - copies[0].keptAt < SESSION_GAP_MS) return false;
   const rest = copies.filter((c) => JSON.stringify(c.state) !== json);
-  // The new copy is first, so trimming for size drops older copies, never it.
-  return write(layoutId, [{ version, keptAt: now, reason, state: shared }, ...rest]);
+  if (reason === 'session' && rest.length !== copies.length) return false;
+  const next = [{ version, keptAt: now, reason, state: shared }, ...rest];
+  // A background snapshot or conflict choice must never evict a recovery
+  // copy. Only older session snapshots can make way for one of these writes.
+  if (reason !== 'reset' && reason !== 'restore') {
+    while (next.length > MAX_COPIES || JSON.stringify(next).length > MAX_BYTES) {
+      const session = next.map((c) => c.reason).lastIndexOf('session');
+      if (session <= 0) return false;
+      next.splice(session, 1);
+    }
+  }
+  return write(layoutId, next);
 }
 
 /** The copy as the page applies it: this device's sizes for the layout put back. */

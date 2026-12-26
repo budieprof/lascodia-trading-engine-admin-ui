@@ -12,10 +12,29 @@ import { resetPlan } from '../../workspace/layout-versions/layout-reset';
 import {
   describeVersion,
   forgetVersions,
+  listVersions,
+  type LayoutVersionCopy,
   previousVersion,
   rememberVersion,
   restorableState,
 } from '../../workspace/layout-versions/previous-versions';
+
+interface RestoreEntry {
+  layoutId: number;
+  copy: LayoutVersionCopy;
+  label: string;
+  description: string;
+}
+
+const COPY_LABELS: Record<LayoutVersionCopy['reason'], string> = {
+  session: 'Session start',
+  reset: 'Before reset',
+  restore: 'Before restore',
+  deleted: 'Before deletion',
+  unconfirmed: 'Unconfirmed edit',
+  'conflict-mine': 'My edit',
+  'conflict-theirs': 'Other change',
+};
 
 /** What the layout / template / export actions use on the chart page. */
 export interface ChartLayoutActionsDeps {
@@ -123,6 +142,21 @@ export class ChartLayoutActions {
     return copy ? describeVersion(copy) : 'No previous version is kept on this device.';
   }
 
+  /** The first copy has its own shortcut. Older recovery copies remain
+   * selectable even after another session has started. */
+  olderVersions(): RestoreEntry[] {
+    const layoutId = this.deps.workspace.active().id;
+    if (layoutId === null) return [];
+    return listVersions(layoutId)
+      .slice(1)
+      .map((copy) => ({
+        layoutId,
+        copy,
+        label: COPY_LABELS[copy.reason] ?? 'Saved copy',
+        description: describeVersion(copy),
+      }));
+  }
+
   /** Regaining focus while the confirmation is open can bring in another layout or revision. */
   private stillOpen(id: number | null, version: number): boolean {
     const current = this.deps.workspace.active();
@@ -177,14 +211,18 @@ export class ChartLayoutActions {
   }
 
   /**
-   * C15 · put back the newest previous version of the OPEN layout (kept on this device: the engine keeps no history).
+   * C15 · restore the selected copy of the open layout, defaulting to the newest.
    * The state replaced is kept in turn, so a restore can itself be undone. This device's sizes are kept.
    */
-  async restorePreviousVersion(): Promise<boolean> {
+  async restorePreviousVersion(selected?: RestoreEntry): Promise<boolean> {
     const d = this.deps;
     d.layoutMenuOpen.set(false);
     const { id, name, version } = d.workspace.active();
-    const copy = id === null ? null : previousVersion(id);
+    if (selected && selected.layoutId !== id) {
+      d.notify.error('The open layout changed. Review it before trying again.');
+      return false;
+    }
+    const copy = selected?.copy ?? previousVersion(id);
     if (id === null || !copy) {
       d.notify.error(this.previousVersionText());
       return false;
@@ -194,7 +232,9 @@ export class ChartLayoutActions {
       return false;
     }
     const yes = await d.dialogs.confirm({
-      title: `Restore the previous version of “${name}”?`,
+      title: selected
+        ? `Restore this copy of “${name}”?`
+        : `Restore the previous version of “${name}”?`,
       message: 'The layout as it is now is kept, so you can come back to it the same way.',
       details: [describeVersion(copy)],
       confirmLabel: 'Restore',
