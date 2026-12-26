@@ -2,6 +2,24 @@ import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { CHART_HOTKEYS, DRAWING_HOTKEYS } from './chart-page.config';
 
+// These controls live inside the page's keydown listener. A button can have focus while
+// an unlocked drawing is still selected behind it. Leave native keys and appModalA11y alone.
+const PANE_CONTROLS = '.chart-area.compare .panel-bar, app-linked-pane-status';
+const DISPLAY_CONTROLS = [
+  PANE_CONTROLS,
+  '.tb-split-menu',
+  '.layout-menu',
+  'app-layout-conflict',
+  'app-undo-list',
+  'app-mode-picker',
+  'app-workspace-strip',
+  'app-chart-overlays-menu',
+  'app-exposure-strip',
+  'app-mark-inspector',
+  'app-trade-inspector',
+  'app-data-quality-chip',
+].join(', ');
+
 /** The chart page's members the keyboard reads and drives (all public on the page). */
 export type ChartKeyboardPage = Pick<
   ChartAnalysisPageComponent,
@@ -66,6 +84,12 @@ export class ChartKeyboard {
   onKeydown(ev: KeyboardEvent): void {
     const d = this.deps;
     const p = d.page;
+    const target = ev.target as HTMLElement | null;
+    if (d.stepPane && target instanceof Element) {
+      const control = target.closest(DISPLAY_CONTROLS);
+      // The details and toolbar belong to the pane. F6 still steps to the next chart.
+      if (control && !(ev.key === 'F6' && control.matches(PANE_CONTROLS))) return;
+    }
     // Ctrl/Cmd+Shift+M: maximise ⇄ restore the Pine Editor / Tester dock — before the editable check, so it also
     // works while typing in the editor (CodeMirror binds nothing to it).
     if (
@@ -79,7 +103,6 @@ export class ChartKeyboard {
       p.setDockMode('max');
       return;
     }
-    const target = ev.target as HTMLElement | null;
     // The Pine editor is a contenteditable, not a field: typing "m" there toggled the magnet, and
     // Backspace deleted the selected drawing.
     if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable))
