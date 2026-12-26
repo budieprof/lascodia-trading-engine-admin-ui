@@ -213,6 +213,41 @@ describe('ChartLayoutActions · C15 reset and restore', () => {
     expect(deps.notify.error).toHaveBeenCalledWith('Reset is not available on this page yet.');
   });
 
+  it('confirms deletion of just the chosen copy even with equal timestamps', async () => {
+    rememberVersion(1, 1, { v: 2, symbol: 'FIRST' }, 'conflict-mine', 100);
+    rememberVersion(1, 2, { v: 2, symbol: 'SECOND' }, 'conflict-theirs', 100);
+    const { actions, deps } = make();
+    const [entry] = actions.olderVersions();
+    vi.mocked(deps.dialogs.confirm).mockResolvedValueOnce(false);
+    expect(await actions.deleteVersion(entry)).toBe(false);
+    expect(listVersions(1)).toHaveLength(2);
+    expect(await actions.deleteVersion(entry)).toBe(true);
+    expect(listVersions(1).map((c) => c.state.symbol)).toEqual(['SECOND']);
+    expect(await actions.deleteVersion(entry)).toBe(false);
+    expect(listVersions(1)).toHaveLength(1);
+    expect(deps.workspace.remove).not.toHaveBeenCalled();
+  });
+
+  it.each(['resetLayout', 'restorePreviousVersion'] as const)(
+    'asks before replacing one of five copies during %s',
+    async (action) => {
+      for (let i = 1; i <= 5; i++)
+        rememberVersion(1, i, { v: 2, symbol: 'COPY' + i }, 'conflict-theirs', i);
+      const before = listVersions(1);
+      const { actions, deps, applied } = make();
+      vi.mocked(deps.dialogs.ask)
+        .mockResolvedValueOnce({ choice: null, text: '' })
+        .mockResolvedValueOnce({ choice: '2', text: '' });
+      expect(await actions[action]()).toBe(false);
+      expect(applied).toEqual([]);
+      expect(listVersions(1)).toEqual(before);
+      expect(await actions[action]()).toBe(true);
+      expect(listVersions(1).slice(1)).toEqual(before.filter((_, i) => i !== 1));
+      expect(listVersions(1)[0].state).toEqual(CURRENT);
+      expect(applied).toHaveLength(1);
+    },
+  );
+
   it('deleting a layout forgets only its copies and tells the page', async () => {
     rememberVersion(2, 1, { v: 2, symbol: 'OTHER' }, 'reset', 1);
     rememberVersion(1, 1, { v: 2, symbol: 'MAIN' }, 'reset', 1);

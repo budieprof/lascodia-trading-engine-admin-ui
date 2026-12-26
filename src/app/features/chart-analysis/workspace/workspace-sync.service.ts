@@ -36,7 +36,11 @@ import {
   type LayoutConflict,
 } from './layout-versions/layout-conflict';
 import { ModeStore } from './modes/mode-store.service';
-import { rememberVersion } from './layout-versions/previous-versions';
+import {
+  rememberVersion,
+  replacementOptions,
+  type LayoutVersionCopy,
+} from './layout-versions/previous-versions';
 
 export const WORKSPACE_CACHE_KEY = 'lascodia.chart.workspace.v1';
 export const DEFAULT_LAYOUT_NAME = 'Unnamed';
@@ -191,6 +195,7 @@ export class ChartWorkspaceSync {
    * and answers with {@link resolveConflict} or {@link dismissConflict}. Always null with the flag off.
    */
   readonly conflict = signal<LayoutConflict | null>(null);
+  readonly choosingReplacement = signal(false);
   private readonly copyRequest = signal<LayoutConflict | null>(null);
   readonly copyingConflict = computed(
     () => !!this.conflict() && this.copyRequest() === this.conflict(),
@@ -1040,10 +1045,13 @@ export class ChartWorkspaceSync {
    * one kept as a previous version); `theirs` applies the other change (this edit kept as a previous version); `both`
    * saves this edit as a new layout and opens it, the original keeping the other change. Resolves whether it held.
    */
-  async resolveConflict(choice: ConflictChoice): Promise<boolean> {
+  async resolveConflict(
+    choice: ConflictChoice,
+    chooseReplacement?: (copies: LayoutVersionCopy[]) => Promise<LayoutVersionCopy | null>,
+  ): Promise<boolean> {
     const c = this.conflict();
     const theirs = this.conflictLayout;
-    if (!c || !theirs || !this.readability()) return false;
+    if (!c || !theirs || !this.readability() || this.choosingReplacement()) return false;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -1055,12 +1063,31 @@ export class ChartWorkspaceSync {
       // Either replacement needs a recoverable copy of the side it displaces.
       // Take the newest local edit, including changes since this dialog opened.
       const local = plan.kind === 'adopt';
-      const kept = rememberVersion(
-        plan.layoutId,
-        local ? this.active().version : c.theirsVersion,
-        local ? (this.current ?? plan.keepCopy.state) : plan.keepCopy.state,
-        plan.keepCopy.reason,
-      );
+      const version = local ? this.active().version : c.theirsVersion;
+      const state = local ? (this.current ?? plan.keepCopy.state) : plan.keepCopy.state;
+      const reason = plan.keepCopy.reason;
+      let kept = rememberVersion(plan.layoutId, version, state, reason);
+      if (!kept && chooseReplacement) {
+        const options = replacementOptions(plan.layoutId, version, state, reason);
+        if (options.length) {
+          this.choosingReplacement.set(true);
+          try {
+            const selected = await chooseReplacement(options);
+            if (!selected || this.conflict() !== c || this.active().id !== plan.layoutId)
+              return false;
+            kept = rememberVersion(
+              plan.layoutId,
+              version,
+              local ? (this.current ?? state) : state,
+              reason,
+              Date.now(),
+              selected,
+            );
+          } finally {
+            this.choosingReplacement.set(false);
+          }
+        }
+      }
       if (!kept) {
         this.lastError.set(
           'This browser could not keep a recovery copy. Neither version was replaced. Choose Keep both to save your edit as a new layout.',

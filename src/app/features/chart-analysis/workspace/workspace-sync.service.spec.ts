@@ -11,7 +11,11 @@ import {
 import { appStorage } from '@core/storage/app-storage';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { ModeStore } from './modes/mode-store.service';
-import { listVersions } from './layout-versions/previous-versions';
+import {
+  listVersions,
+  rememberVersion,
+  type LayoutVersionCopy,
+} from './layout-versions/previous-versions';
 import { ChartLayoutStore, LEGACY_LAST_KEY, LEGACY_LAYOUTS_KEY } from './layout-store.service';
 import { ChartWorkspaceSync, WORKSPACE_CACHE_KEY } from './workspace-sync.service';
 import type { ChartWorkspaceState } from './workspace-state';
@@ -2082,6 +2086,31 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
     await vi.advanceTimersByTimeAsync(60_000);
     expect(update).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['mine', 'theirs'] as const)(
+    'asks which full-history copy to replace for %s',
+    async (choice) => {
+      const update = conflicted();
+      const { sync } = await raise(update);
+      for (let i = 1; i <= 5; i++)
+        expect(rememberVersion(7, i, S('kept ' + i), 'conflict-mine', i)).toBe(true);
+      const before = listVersions(7);
+      const cancel = vi.fn(async () => null);
+      expect(await sync.resolveConflict(choice, cancel)).toBe(false);
+      expect(cancel).toHaveBeenCalledExactlyOnceWith(before);
+      expect(listVersions(7)).toEqual(before);
+      expect(update).toHaveBeenCalledOnce();
+      expect(sync.conflict()).not.toBeNull();
+      expect(
+        await sync.resolveConflict(choice, async (copies: LayoutVersionCopy[]) => copies[2]),
+      ).toBe(true);
+      const after = listVersions(7);
+      expect(after.slice(1)).toEqual(before.filter((_, i) => i !== 2));
+      expect(after[0].state).toEqual(S(choice === 'mine' ? 'OTHER' : 'MINE'));
+      expect(sync.conflict()).toBeNull();
+      expect(update).toHaveBeenCalledTimes(choice === 'mine' ? 2 : 1);
+    },
+  );
 
   it('"Keep both" saves my edit as a new layout and opens it; the original is not written', async () => {
     const update = conflicted();

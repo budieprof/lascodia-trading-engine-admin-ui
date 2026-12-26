@@ -187,6 +187,16 @@ $pane-gap: 4px;
   align-items: center;
 }
 
+.recovery-row {
+  display: flex;
+  .menu-action {
+    white-space: normal;
+  }
+  .tree-remove {
+    color: var(--tv-ink);
+  }
+}
+
 // ── Split view ─────────────────────────────────────────────────────────────
 
 .chart-grid {

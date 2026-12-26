@@ -847,28 +847,57 @@
           </button>
           @if (readability) {
             <!-- P1-MODES (C15): previous version and a safe reset of the open layout. -->
-            <button
-              type="button"
-              class="menu-action"
-              data-testid="layout-restore-previous"
-              [title]="layoutActions.previousVersionText()"
-              (click)="layoutActions.restorePreviousVersion()"
-            >
-              <app-chart-icon name="undo" [size]="18" /> Restore previous version
-            </button>
-            @for (entry of layoutActions.olderVersions(); track $index) {
+            @for (entry of layoutActions.versionEntries(); track $index) {
+              <div class="recovery-row">
+                <button
+                  type="button"
+                  class="menu-action"
+                  [attr.data-testid]="$first ? 'layout-restore-previous' : 'layout-restore-older'"
+                  [title]="entry.description"
+                  [attr.aria-label]="
+                    $first
+                      ? 'Restore previous version'
+                      : 'Restore ' +
+                        entry.label +
+                        ' · v' +
+                        entry.copy.version +
+                        '. ' +
+                        entry.description
+                  "
+                  (click)="layoutActions.restorePreviousVersion(entry)"
+                >
+                  <app-chart-icon name="undo" [size]="18" />
+                  {{
+                    $first ? 'Restore previous version' : entry.label + ' · v' + entry.copy.version
+                  }}
+                </button>
+                <button
+                  type="button"
+                  class="tree-remove"
+                  data-testid="layout-delete-copy"
+                  [attr.aria-label]="
+                    'Delete recovery copy ' +
+                    entry.label +
+                    ' · v' +
+                    entry.copy.version +
+                    '. ' +
+                    entry.description
+                  "
+                  title="Delete recovery copy"
+                  (click)="layoutActions.deleteVersion(entry)"
+                >
+                  <app-chart-icon name="close" [size]="16" />
+                </button>
+              </div>
+            } @empty {
               <button
                 type="button"
                 class="menu-action"
-                data-testid="layout-restore-older"
-                [title]="entry.description"
-                [attr.aria-label]="
-                  'Restore ' + entry.label + ' · v' + entry.copy.version + '. ' + entry.description
-                "
-                (click)="layoutActions.restorePreviousVersion(entry)"
+                data-testid="layout-restore-previous"
+                [title]="layoutActions.previousVersionText()"
+                (click)="layoutActions.restorePreviousVersion()"
               >
-                <app-chart-icon name="undo" [size]="18" />
-                {{ entry.label }} · v{{ entry.copy.version }}
+                <app-chart-icon name="undo" [size]="18" /> Restore previous version
               </button>
             }
             <button
@@ -2261,13 +2290,13 @@
 }
 
 <!-- P1-MODES (C15): a layout saved elsewhere meanwhile — the operator chooses (chart-readability only). -->
-@if (readability) {
+@if (readability && !workspace.choosingReplacement()) {
   @if (workspace.conflict(); as conflict) {
     <app-layout-conflict
       [conflict]="conflict"
       [copying]="workspace.copyingConflict()"
       [problem]="workspace.conflictProblem()"
-      (resolved)="workspace.resolveConflict($event)"
+      (resolved)="workspace.resolveConflict($event, layoutActions.chooseReplacement)"
       (dismissed)="workspace.dismissConflict()"
     />
   }
