@@ -117,11 +117,12 @@ function setup(lines: PriceOverlay[] = []) {
     Object.defineProperty(event, 'pointerId', { value: 2 });
     return container.dispatchEvent(event);
   };
-  const key = (code: string) =>
+  const key = (code: string, shiftKey = false) =>
     container.dispatchEvent(
       new KeyboardEvent('keydown', {
         code,
         key: code,
+        shiftKey,
         bubbles: true,
         cancelable: true,
         altKey: code.startsWith('Bracket'),
@@ -151,6 +152,22 @@ describe('readable price pane', () => {
     key('Escape');
     expect(layer.inspection()).toBeNull();
     expect(document.activeElement).toBe(container);
+    layer.destroy();
+  });
+
+  it('lets Shift+Enter reach the page for exactly the announced fill, never a stale or pinned preview', () => {
+    const { layer, key } = setup();
+    expect(layer.focusedTrade()).toBeUndefined();
+    key('BracketRight');
+    expect(layer.announcement()).toContain('#7001');
+    expect(key('Enter', true)).toBe(true);
+    expect(layer.focusedTrade()).toBe(data.records.get('paper:paper:7001:entry'));
+    expect(layer.focusedTrade()?.mark.id).toBe('paper:paper:7001:entry');
+    expect(layer.inspection()?.pinned).toBe(false);
+    key('Enter');
+    expect(layer.focusedTrade()).toBeUndefined();
+    key('Escape');
+    expect(layer.focusedTrade()).toBeUndefined();
     layer.destroy();
   });
 
@@ -189,6 +206,8 @@ describe('readable price pane', () => {
     expect(layer.inspection()?.page.rows[0].badge).toBe('Account');
     key('BracketLeft');
     expect(layer.announcement()).toContain('ACCT TP');
+    expect(key('Enter', true)).toBe(false);
+    expect(fitOrders).not.toHaveBeenCalled();
     key('Enter');
     expect(fitOrders).toHaveBeenCalledOnce();
     expect(data.preferences.fit).toBeUndefined();
@@ -209,6 +228,7 @@ describe('readable price pane', () => {
       1,
     );
     expect(layer.inspection()).toBeNull();
+    expect(layer.focusedTrade()).toBeUndefined();
     // A keyboard shortcut can run before the chart requests its next animation frame.
     key('BracketLeft');
     expect(layer.inspection()?.page.rows[0].badge).toBe('Account');

@@ -1,3 +1,6 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { UTCTimestamp } from 'lightweight-charts';
+import { TIMELINE } from '../src/app/features/chart-analysis/display/trade-inspector/trade-inspector.fixtures';
 import type { ChartAnalysisPageComponent } from '../src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component';
 import type { ChartHostComponent } from '../src/app/features/chart-analysis/chart/chart-host.component';
 import { normalizeOutputs } from '../src/app/shared/pine-chart/model/normalize';
@@ -10,7 +13,7 @@ import {
   DENSE_POSITION,
 } from '../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
 import { chartDenseEngine, denseRun } from './support/chart-dense-engine';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import {
   openReadableChart,
   paintedLabels,
@@ -838,6 +841,179 @@ test('readability C23 replays one paper execution from the 14-entry cluster', as
   await expect(strip).toContainText('ACCT 1 position');
   await expect(strip).toContainText('EXT 1 on EURUSD');
   await guard();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
+test('readability INSP opens the announced trade and highlights the mismatched H1 candle by keyboard', async ({
+  page, baseURL,
+}, info) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+  });
+  const open = DENSE_CANDLES[376].timestamp;
+  const reads: number[] = [];
+  await page.route('**/strategy-intelligence/dossier/*?*', route =>
+    route.fulfill({ json: { status: false, responseCode: '-14' } }),
+  );
+  await page.route('**/strategy/*/parity/timeline?*', route => {
+    const request = route.request();
+    expect(request.method()).toBe('GET');
+    const strategyId = Number(new URL(request.url()).pathname.split('/').at(-3));
+    const trade = DENSE_PAPER.find(row => row.strategyId === strategyId)!;
+    reads.push(trade.id);
+    const intended = {
+      ...TIMELINE.fills[0], timeUtc: open, barTimeUtc: open, lots: trade.lotSize,
+      price: trade.entryPrice - 0.0002,
+    };
+    const actual = {
+      ...intended, id: 'paper:entry', source: 'paper', paperExecutionId: trade.id,
+      timeUtc: trade.entryAt, barTimeUtc: null, price: trade.entryPrice,
+    };
+    const data = {
+      ...TIMELINE, strategyId, fromUtc: open, toUtc: trade.closedAt, fills: [intended, actual],
+      pairs: [{ ...TIMELINE.pairs[0], toFillId: actual.id, latencyMs: Date.parse(trade.entryAt) - Date.parse(open) }],
+    };
+    return route.fulfill({ json: { status: true, responseCode: '00', data } });
+  });
+  await page.goto('/chart-analysis');
+  const strip = page.getByTestId('exposure-strip');
+  await expect(strip).toContainText('EXT 1 on EURUSD', { timeout: 20000 });
+  await expect.poll(() => mock.requests.filter(r => r === 'POST scripting/run').length).toBeGreaterThanOrEqual(2);
+  const probe = await instrumentChart(page);
+  const guard = await watchDisplayRequests(page);
+  const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
+  const announcement = page.getByTestId('mark-announcement');
+  const inspector = page.getByTestId('trade-inspector-dock');
+  const subject = () => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).tradeInspectorSubject()?.paperExecutionId,
+  );
+  const scan = async (view: string) => {
+    const report = await new AxeBuilder({ page }).analyze();
+    const issues = report.violations
+      .filter(v => v.impact === 'critical' || v.impact === 'serious')
+      .map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }));
+    expect.soft(issues, view).toEqual([]);
+  };
+  const tabTo = async (button: Locator) => {
+    await expect(button).toBeVisible();
+    for (let i = 0; i < 24 && !(await button.evaluate(el => el === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+  };
+  await expect(plot).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
+  await plot.focus();
+  await stepToSharedCluster(page);
+  await expect(announcement).toContainText('#7001');
+  await page.keyboard.press('Shift+Enter');
+  await expect(inspector.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  expect(await subject()).toBe(7001);
+  await expect.poll(() => reads).toContain(7001);
+  await scan('Trade inspector');
+  await page.keyboard.press('Escape');
+  await expect(inspector).toHaveCount(0);
+  await expect(plot).toBeFocused();
+
+  // The second execution shares a candle with the first, but filled a minute later.
+  await stepToSharedCluster(page);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Chart mark details' });
+  await tabTo(dialog.getByRole('button', { name: 'Focus #7002' }));
+  await page.keyboard.press('Shift+Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  expect(await subject()).toBe(7002);
+  await tabTo(inspector.getByRole('tab', { name: 'Execution' }));
+  await page.keyboard.press('Enter');
+  const jump = inspector.getByRole('button', { name: 'Go to the first mismatched candle' });
+  await tabTo(jump);
+  await scan('Execution comparison');
+  const before = await probe.evaluate(({host}) => ({
+    bars: host.price.data(), spacing: host.chart.timeScale().options().barSpacing,
+  }));
+  const paint = await page.evaluateHandle(() => {
+    const xs: number[] = [];
+    const ctx = CanvasRenderingContext2D.prototype;
+    const original = ctx.fillRect;
+    ctx.fillRect = function (x, y, w, h) {
+      if (Math.abs(this.globalAlpha - 0.14) < 0.0001 && y === 0 && h > 100) xs.push(x + w / 2);
+      original.call(this, x, y, w, h);
+    };
+    return { xs, restore: () => { ctx.fillRect = original; } };
+  });
+  await page.keyboard.press('Enter');
+  await expect(inspector).toHaveCount(0);
+  await expect(plot).toBeFocused();
+  await expect(announcement).toContainText('Highlighted candle · ' + open);
+  const after = await probe.evaluate(async ({host, settle}, ms) => {
+    await settle();
+    const scale = host.chart.timeScale();
+    return {
+      bars: host.price.data(), spacing: scale.options().barSpacing,
+      width: scale.width(), x: scale.timeToCoordinate(ms / 1000 as UTCTimestamp),
+    };
+  }, Date.parse(open));
+  expect(after.bars).toEqual(before.bars);
+  expect(after.spacing).toBeCloseTo(before.spacing, 5);
+  expect(Math.abs(after.x! - after.width / 2)).toBeLessThanOrEqual(1);
+  const centers = await paint.evaluate(({xs, restore}) => { restore(); return xs; });
+  expect(centers).toContain(after.x);
+  await paint.dispose();
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await scan('Highlighted candle');
+  await page.screenshot({ path: info.outputPath('mismatch.png'), scale: 'css' });
+  await page.keyboard.press('Escape');
+  await expect(announcement).not.toContainText('Highlighted candle');
+  // Panning to the oldest loaded candle would normally trigger a history POST.
+  const oldest = DENSE_CANDLES[0].timestamp;
+  const edge = await probe.evaluate(async ({ host, settle }, ms) => {
+    const chart = host as unknown as ChartHostComponent;
+    const missing = chart.revealTime(ms - 1);
+    const found = chart.revealTime(ms);
+    await settle();
+    return { missing, found, from: host.chart.timeScale().getVisibleLogicalRange()!.from };
+  }, Date.parse(oldest));
+  expect(edge.missing).toBe(false);
+  expect(edge.found).toBe(true);
+  expect(edge.from).toBeLessThan(10);
+  await expect(announcement).toContainText('Highlighted candle · ' + oldest);
+  await page.keyboard.press('Escape');
+  await expect(announcement).not.toContainText('Highlighted candle');
+  expect(reads).toEqual([7001, 7002]);
+  await guard();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
+test('readability INSP flag off keeps the original plot, shortcut handling and range', async ({ page, baseURL }) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: false, syntheticFeed: true, acknowledgeLayout: true,
+  });
+  await page.goto('/chart-analysis');
+  await expect.poll(() => mock.requests.filter(r => r === 'POST scripting/run').length, { timeout: 20000 })
+    .toBeGreaterThanOrEqual(2);
+  const probe = await instrumentChart(page);
+  const guard = await watchDisplayRequests(page);
+  const plot = page.locator('app-chart-host .chart-host').first();
+  await expect(plot).not.toHaveAttribute('tabindex', '0');
+  await expect(plot).not.toHaveAttribute('aria-keyshortcuts');
+  expect(await plot.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Enter', shiftKey: true, bubbles: true, cancelable: true,
+  })))).toBe(true);
+  const result = await probe.evaluate(async ({host, settle}, ms) => {
+    const scale = host.chart.timeScale();
+    const before = scale.getVisibleLogicalRange();
+    const revealed = (host as unknown as ChartHostComponent).revealTime(ms);
+    await settle();
+    return { revealed, before, after: scale.getVisibleLogicalRange() };
+  }, Date.parse(DENSE_PAPER[1].entryAt));
+  expect(result.revealed).toBe(false);
+  expect(result.after).toEqual(result.before);
+  await expect(page.getByTestId('trade-inspector-dock')).toHaveCount(0);
+  await expect(page.getByTestId('mark-announcement')).toHaveCount(0);
+  await guard();
+  expect(mock.requests.filter(r => r.includes('/parity/timeline'))).toEqual([]);
   expect(mock.errors).toEqual([]);
   await probe.dispose();
 });

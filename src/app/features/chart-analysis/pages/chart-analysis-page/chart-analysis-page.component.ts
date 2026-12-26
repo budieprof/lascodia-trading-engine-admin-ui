@@ -1752,6 +1752,25 @@ export class ChartAnalysisPageComponent {
     if (subject) this.tradeInspectorSubject.set(subject);
   }
 
+  revealMismatch(timeMs: number): void {
+    const subject = this.tradeInspectorSubject();
+    if (
+      !this.readability ||
+      !subject ||
+      subject.symbol.toUpperCase() !== this.symbol().toUpperCase() ||
+      !sameSeries(this.barsFor(), { symbol: this.symbol(), resolution: this.resolution() })
+    )
+      return;
+    if (!this.host()?.revealTime(timeMs)) {
+      this.notify.warning(
+        'No loaded candle covers the mismatch on this chart. Check the interval and loaded history.',
+      );
+      return;
+    }
+    // The dock can cover the entire plot on small screens.
+    this.closeTradeInspector();
+  }
+
   closeTradeInspector(): void {
     this.tradeInspectorSubject.set(null);
     this.host()?.focusChart();

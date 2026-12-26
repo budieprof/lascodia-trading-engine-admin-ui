@@ -96,7 +96,13 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
           <header>
             <strong>{{ row.badge }}</strong>
             @if (pinned() && page().total > 1) {
-              <button type="button" class="btn btn-sm" (click)="focusRow(row.id)">
+              <button
+                type="button"
+                class="btn btn-sm"
+                [attr.aria-keyshortcuts]="canInspect()?.(row.id) ? 'Shift+Enter' : null"
+                (keydown.shift.enter)="inspectRow($event, row.id)"
+                (click)="focusRow(row.id)"
+              >
                 Focus #{{ row.recordId }}
               </button>
             } @else {
@@ -245,6 +251,14 @@ export class MarkInspectorComponent {
   readonly inspect = output<string>();
   readonly canReplay = input<((id: string) => boolean) | null>(null);
   readonly replayTrade = output<string>();
+  protected inspectRow(event: Event, id: string): void {
+    if (!this.canInspect()?.(id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const key = event as KeyboardEvent;
+    if (!key.repeat && !key.isComposing) this.inspect.emit(id);
+  }
+
   protected readonly notice = signal('');
 
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');

@@ -8,6 +8,7 @@ import {
 import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
 import { ReplayStatusComponent } from '../replay/replay-status.component';
 import type { ReplayStatus } from '../replay/replay-status';
+import { CandleHighlight, candleIndex } from '../display/inspector/candle-highlight';
 import { markReplay } from '../replay/replay-selection';
 import type { ReplayTradeSelection } from '../replay/replay-navigation';
 import { isInspectable, type InspectorRecord } from '../display/inspector/inspector-model';
@@ -469,10 +470,12 @@ interface ExternalLineSeries {
       [attr.tabindex]="displayData() ? 0 : null"
       [attr.aria-label]="
         displayData()
-          ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.'
+          ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.' +
+            (tradeInspector() ? ' Shift plus Enter opens the trade inspector.' : '')
           : null
       "
       [attr.role]="displayData() ? 'group' : null"
+      [attr.aria-keyshortcuts]="displayData() && tradeInspector() ? 'Shift+Enter' : null"
     ></div>
     @if (paneStatus(); as status) {
       <app-replay-status
@@ -1429,6 +1432,8 @@ export class ChartHostComponent implements OnDestroy {
     // enabled chart binds primitives or capture listeners.
     effect(() => {
       const data = this.displayData();
+      if (this.highlight && data?.context !== this.highlight.context)
+        untracked(() => this.clearHighlight());
       if (!data) return;
       const lines = this.overlays();
       const opacity = effectiveOpacity(this.layerGroups(), 'trades');
@@ -1729,6 +1734,8 @@ export class ChartHostComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.clearHighlight();
+    if (this.revealFrame !== null) cancelAnimationFrame(this.revealFrame);
     this.readable()?.destroy();
     cancelAnimationFrame(this.rangeSyncFrame);
     clearInterval(this.countdownTimer);
@@ -2018,6 +2025,87 @@ export class ChartHostComponent implements OnDestroy {
     return toMs > fromMs ? { fromMs, toMs } : null;
   }
 
+  private highlight?: { context: string; release: () => void };
+  private revealFrame: number | null = null;
+
+  /** C18: jump to the recorded mismatch, at the current zoom. This is a
+   * temporary inspection, so it must not page history or save a layout. */
+  revealTime(timeMs: number): boolean {
+    const layer = this.readable();
+    const data = this.displayData();
+    const scale = this.chart?.timeScale();
+    const range = scale?.getVisibleLogicalRange();
+    if (
+      !layer ||
+      !data ||
+      !this.tradeInspector() ||
+      !scale ||
+      !range ||
+      PRICE_BASED.has(this.style())
+    )
+      return false;
+    const i = candleIndex(this.bars(), timeMs, this.resolution(), this.informationCut().until);
+    const bar = this.plotted[i];
+    if (!bar || this.plottedUtc[i]?.time !== this.bars()[i]?.time) return false;
+    const logical = scale.timeToIndex(asTime(bar.time), false);
+    if (logical === null) return false;
+
+    this.cancelGlide();
+    this.clearHighlight();
+    layer.close(false);
+    const open = this.plottedUtc[i].time;
+    const colour =
+      getComputedStyle(this.container().nativeElement).getPropertyValue('--rk-focus').trim() ||
+      '#2962ff';
+    const marker = new CandleHighlight(open, this.utcToX, () => scale.options().barSpacing, colour);
+    const detach = this.attachPricePrimitive(marker);
+    const listeners = new AbortController();
+    const opts = { capture: true, signal: listeners.signal };
+    const el = this.container().nativeElement;
+    const clear = () => this.clearHighlight();
+    el.addEventListener('pointerdown', clear, opts);
+    el.addEventListener('wheel', clear, { ...opts, passive: true });
+    this.hostEl.nativeElement.addEventListener(
+      'keydown',
+      (ev: KeyboardEvent) => {
+        if (ev.target !== el) return;
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          clear();
+        } else if (ev.altKey && (ev.code === 'BracketLeft' || ev.code === 'BracketRight')) clear();
+      },
+      opts,
+    );
+    const message =
+      'Highlighted candle · ' + new Date(open).toISOString() + ' · Escape clears the highlight';
+    layer.announcement.set(message);
+    this.highlight = {
+      context: data.context,
+      release: () => {
+        listeners.abort();
+        detach();
+        if (layer.announcement() === message) layer.announcement.set('');
+      },
+    };
+    // The chart reports this programmatic range on its next frame. Like a
+    // linked move, it must not propagate back through the live workspace.
+    clearTimeout(this.viewTimer);
+    cancelAnimationFrame(this.rangeSyncFrame);
+    if (this.revealFrame !== null) cancelAnimationFrame(this.revealFrame);
+    this.revealFrame = requestAnimationFrame(() => {
+      this.revealFrame = requestAnimationFrame(() => (this.revealFrame = null));
+    });
+    const half = (range.to - range.from) / 2;
+    scale.setVisibleLogicalRange({ from: logical - half, to: logical + half });
+    return true;
+  }
+
+  private clearHighlight(): void {
+    this.highlight?.release();
+    this.highlight = undefined;
+  }
+
   /** Focus back on the chart (its keyboard group), e.g. when a side panel opened from it closes. */
   focusChart(): void {
     this.container().nativeElement.focus({ preventScroll: true });
@@ -2035,6 +2123,17 @@ export class ChartHostComponent implements OnDestroy {
     if (!trade || record?.mark.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
     layer.close();
     this.replayTrade.emit(trade);
+  }
+
+  /** Shift+Enter belongs only to the keyboard group that owns the preview. */
+  inspectFocusedMark(target: EventTarget | null): boolean {
+    const layer = this.readable();
+    if (!layer || !this.tradeInspector() || target !== this.container().nativeElement) return false;
+    const record = layer.focusedTrade();
+    if (!record) return false;
+    layer.close(false);
+    this.inspectRecord.emit(record);
+    return true;
   }
 
   /** P1-INSP: which popover rows offer the full trade inspector (null: none, chart-readability off). */
@@ -2665,7 +2764,12 @@ export class ChartHostComponent implements OnDestroy {
     // frame of a drag, and without it one flick queues dozens of fetches.
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;
-      if (range.from < 10 && !this.loadMorePending() && !this.historyComplete()) {
+      if (
+        this.revealFrame === null &&
+        range.from < 10 &&
+        !this.loadMorePending() &&
+        !this.historyComplete()
+      ) {
         this.loadMorePending.set(true);
         this.loadMore.emit();
       }
@@ -2674,11 +2778,11 @@ export class ChartHostComponent implements OnDestroy {
       // profile per frame would make the pan stutter.
       this.scheduleAnalysis();
       this.scheduleVisibleProfiles();
-      this.scheduleViewChanged();
+      if (this.revealFrame === null) this.scheduleViewChanged();
       this.scheduleMarginSync();
       // The last-value label moves to the last bar on screen, and takes that bar's colour.
       this.syncLastValueLabel();
-      this.scheduleRangeSync();
+      if (this.revealFrame === null) this.scheduleRangeSync();
     });
     // Pane separators are dragged with the pointer; heights have no change event of their own.
     el.addEventListener('pointerup', () => this.scheduleViewChanged());
@@ -2981,6 +3085,7 @@ export class ChartHostComponent implements OnDestroy {
     // Another of the effect's inputs re-ran it with nothing changed.
     if (raw === this.plotter.raw && key === this.plotKey) return;
 
+    if (this.highlight && key !== this.plotKey) this.clearHighlight();
     const update = this.plotter.update(
       raw,
       key,

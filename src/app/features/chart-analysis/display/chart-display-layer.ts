@@ -19,6 +19,7 @@ import {
   externalInspectorRow,
   inspectorBox,
   inspectorPage,
+  isInspectable,
   navigationTargets,
   type InspectorRecord,
   type InspectorPage,
@@ -401,6 +402,27 @@ export class ChartDisplayLayer {
     this.hoverId = '';
   }
 
+  /** The first row is the one shown and announced in a keyboard preview.
+   * A cluster's representative can be a different fill (usually the newest).
+   * Never use a stale id after a hover, series change or filter update. */
+  focusedTrade(): InspectorRecord | undefined {
+    const preview = this.inspection();
+    if (
+      !this.keyboardId ||
+      this.hoverId ||
+      this.historyPending ||
+      !preview ||
+      preview.pinned ||
+      preview.focus !== this.keyboardId
+    )
+      return undefined;
+    const row = preview.page.rows[0];
+    const record = row && this.data.records.get(row.id);
+    return record && isInspectable(record) && record.mark.timeMs < this.host.cut()
+      ? record
+      : undefined;
+  }
+
   private key(ev: KeyboardEvent): void {
     if (ev.altKey && (ev.code === 'BracketRight' || ev.code === 'BracketLeft')) {
       this.consume(ev);
@@ -421,6 +443,12 @@ export class ChartDisplayLayer {
       this.keyboardId = item.id;
       this.open(item.region, false);
     } else if (ev.key === 'Enter' && this.keyboardId) {
+      // Let the page shortcut inspect a trade. A non-trade (e.g. an
+      // exposure edge) must never receive this as a plain Enter.
+      if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        if (ev.repeat || ev.isComposing || !this.focusedTrade()) this.consume(ev);
+        return;
+      }
       this.consume(ev);
       const target = (this.navigation ?? navigationTargets(this.hits)).find(
         (t) => t.id === this.keyboardId,

@@ -164,3 +164,6 @@ Your work, in order, one increment each: the eight items under **P1 integration 
 - Targeted wrapped tests per item (`/tmp/lascodia-heavy.sh`, mocks only, network guard); `npm run format` only.
 - Do not touch P1-E (`trading/` live editing, alerts), HEAP files or `workspace/linking/trade-target.ts`.
 - Write `READY-<item>.md` per item. No DONE.md until the operator says so.
+
+## 2026-12-26 04:20 · visual harness (binding)
+`playwright.chart.config.ts` on `chart/p1-int` (5ef6350f, merged here next) adds `--disable-partial-raster` to Chromium ONLY when `CHART_VISUAL` is set (i.e. `scripts/visual-linux.sh --chart`). Reason: Chromium partial-tile re-raster after a late repaint (e.g. Undo becoming enabled) produced 5–16 px antialiasing diffs on toolbar icons. The shell footer is masked in chart frames (it is not chart UI). Keep both when you edit that config; never raise thresholds instead.

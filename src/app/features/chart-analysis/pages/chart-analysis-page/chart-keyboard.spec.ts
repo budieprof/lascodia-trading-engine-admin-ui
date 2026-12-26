@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 
-import { ChartKeyboard } from './chart-keyboard';
+import { ChartKeyboard, type ChartKeyboardDeps } from './chart-keyboard';
 
 // The chart page's keyboard shortcuts — b10-ui: ChartKeyboard, built over just the page members it reads (these cases
 // were in chart-analysis-page.dock.spec, driving the page's onKeydown on a prototype-built page).
 
-function keyed(over: Record<string, unknown> = {}) {
+function keyed(
+  over: Record<string, unknown> = {},
+  host: ChartKeyboardDeps['host'] = () => undefined,
+) {
   const page = {
     dockTab: signal<string | null>(null),
     setDockMode: vi.fn(),
@@ -42,7 +45,7 @@ function keyed(over: Record<string, unknown> = {}) {
     ...over,
   };
   const openIntervalBox = vi.fn();
-  const kb = new ChartKeyboard({ page: page as never, host: () => undefined, openIntervalBox });
+  const kb = new ChartKeyboard({ page: page as never, host, openIntervalBox });
   return { kb, p: page, openIntervalBox };
 }
 const key = (k: string, target: Partial<HTMLElement>, init: KeyboardEventInit = {}) => {
@@ -55,6 +58,33 @@ const editor = { tagName: 'DIV', isContentEditable: true };
 const chart = { tagName: 'DIV', isContentEditable: false };
 
 describe('chart page — keyboard shortcuts leave the Pine editor’s typing alone', () => {
+  it('routes Shift+Enter from a focused trade before finishing a drawing, leaving editor keys alone', () => {
+    const host = {
+      inspectFocusedMark: vi.fn(() => true),
+      finishDrawing: vi.fn(),
+      cancelDrawing: vi.fn(),
+      pasteDrawing: vi.fn(),
+      nudgeSelectedDrawing: vi.fn(),
+    };
+    const { kb } = keyed({ tool: signal('path') }, () => host);
+    const ev = key('Enter', chart, { shiftKey: true });
+    kb.onKeydown(key('Enter', editor, { shiftKey: true }));
+    kb.onKeydown(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(host.inspectFocusedMark.mock.calls).toEqual([[chart]]);
+    expect(host.finishDrawing).not.toHaveBeenCalled();
+    kb.onKeydown(key('Enter', chart));
+    expect(host.finishDrawing).toHaveBeenCalledOnce();
+    for (const mod of [
+      { ctrlKey: true },
+      { altKey: true },
+      { repeat: true },
+      { isComposing: true },
+    ])
+      kb.onKeydown(key('Enter', chart, { shiftKey: true, ...mod }));
+    expect(host.inspectFocusedMark).toHaveBeenCalledOnce();
+  });
+
   it('typing "m" in the editor does not toggle the magnet; on the chart it does', () => {
     const { kb, p } = keyed();
     kb.onKeydown(key('m', editor));
