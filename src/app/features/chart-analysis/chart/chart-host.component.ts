@@ -2887,6 +2887,9 @@ export class ChartHostComponent implements OnDestroy {
     this.resizeObserver = new ResizeObserver((entries) => {
       if (entries.some((entry) => entry.target === el)) {
         if (this.passiveRangeFrame !== null) this.holdDisplayRange();
+        // A resize changes the number of visible bars. The follower may have stopped
+        // short of the requested dates, so its new span must not drive the leader.
+        if (this.linkFeedback() && this.syncedRange) this.holdRangeSync();
         this.sizeToContainer(el);
       }
       this.layoutScriptTables();
