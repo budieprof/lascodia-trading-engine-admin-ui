@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import type { Bar } from '../candle-feed.service';
 import { TradingCalendar } from '../session-calendar';
-import { MissingIntervalsMemo, missingIntervals, SHORT_GAP_BARS } from './missing-intervals';
+import {
+  dailyBreakOverlapMs,
+  knownDailyBreakFor,
+  METALS_DAILY_BREAK,
+  MissingIntervalsMemo,
+  missingIntervals,
+  SHORT_GAP_BARS,
+} from './missing-intervals';
 
 const at = (iso: string) => Date.parse(iso);
 const MIN = 60_000;
@@ -173,5 +180,63 @@ describe('MissingIntervalsMemo', () => {
     expect(memo.read({ bars: grown, resolution: '60', calendar: FX, lastForming: true })).not.toBe(
       first,
     );
+  });
+});
+
+describe('missingIntervals — known daily break (metals, engine session 1700-1700)', () => {
+  // XAUUSD on M15 around the CME break: Wed 2026-12-02 22:00–23:00 UTC is 17:00–18:00 New York (EST).
+  const quarter = (from: number, count: number, skip: (t: number) => boolean) => {
+    const out: Bar[] = [];
+    for (let k = 0; k < count; k++) {
+      const t = from + k * 15 * MIN;
+      if (!skip(t)) out.push(bar(t));
+    }
+    return out;
+  };
+  const from = at('2026-12-02T20:00:00Z');
+  const brk = (t: number) => t >= at('2026-12-02T22:00:00Z') && t < at('2026-12-02T23:00:00Z');
+
+  it('counts the daily break as a gap without the known break (the engine says 24h)', () => {
+    const r = missingIntervals({ bars: quarter(from, 16, brk), resolution: '15', calendar: FX });
+    expect(r.count).toBe(1);
+    expect(r.missingBars).toBe(4);
+  });
+
+  it('does not count the daily break once it is known, but still counts a real hole', () => {
+    const bars = quarter(from, 16, (t) => brk(t) || t === at('2026-12-02T20:30:00Z'));
+    const r = missingIntervals({
+      bars,
+      resolution: '15',
+      calendar: FX,
+      dailyBreak: knownDailyBreakFor('XAUUSD'),
+    });
+    expect(r.count).toBe(1);
+    expect(r.recent[0].fromMs).toBe(at('2026-12-02T20:30:00Z'));
+  });
+
+  it('follows New York daylight time (21:00–22:00 UTC in summer) and only for metals', () => {
+    expect(
+      dailyBreakOverlapMs(
+        METALS_DAILY_BREAK,
+        at('2026-07-01T20:00:00Z'),
+        at('2026-07-01T23:00:00Z'),
+      ),
+    ).toBe(H);
+    expect(
+      dailyBreakOverlapMs(
+        METALS_DAILY_BREAK,
+        at('2026-07-01T21:00:00Z'),
+        at('2026-07-01T22:00:00Z'),
+      ),
+    ).toBe(H);
+    expect(
+      dailyBreakOverlapMs(
+        METALS_DAILY_BREAK,
+        at('2026-12-02T22:00:00Z'),
+        at('2026-12-02T23:00:00Z'),
+      ),
+    ).toBe(H);
+    expect(knownDailyBreakFor('EURUSD')).toBeNull();
+    expect(knownDailyBreakFor('xagusd')).toBe(METALS_DAILY_BREAK);
   });
 });

@@ -450,7 +450,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
     }
     .rp-note,
     .rp-warn {
-      color: var(--tv-orange, #f57c00);
+      color: var(--warning, #f57c00);
     }
     .rp-note {
       padding: 0 10px 4px;

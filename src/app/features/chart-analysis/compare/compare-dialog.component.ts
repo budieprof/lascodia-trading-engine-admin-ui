@@ -273,7 +273,7 @@ import {
     }
     .cd-warn {
       margin: 0;
-      color: var(--tv-orange, #f57c00);
+      color: var(--warning, #f57c00);
     }
     .cd-row {
       display: flex;

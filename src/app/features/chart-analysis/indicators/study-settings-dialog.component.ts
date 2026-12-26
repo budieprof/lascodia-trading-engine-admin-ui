@@ -450,7 +450,7 @@ export interface StudyPick {
       max-width: 240px;
     }
     .invalid {
-      border-color: var(--tv-red, #f23645);
+      border-color: var(--tv-down, #f23645);
     }
     .ss-mini {
       width: 32px;

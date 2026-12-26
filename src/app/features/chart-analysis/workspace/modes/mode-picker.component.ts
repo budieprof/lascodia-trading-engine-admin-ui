@@ -173,7 +173,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         gap: 4px;
         height: 28px;
         padding: 0 8px;
-        border: 1px solid var(--tv-border, rgba(120, 123, 134, 0.3));
+        border: 1px solid var(--tv-line, var(--rk-hairline-strong, rgba(120, 123, 134, 0.3)));
         border-radius: 4px;
         background: transparent;
         color: inherit;
@@ -190,7 +190,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         outline-offset: -2px;
       }
       .mp-modified {
-        color: var(--tv-warn, #c77c02);
+        color: var(--warning, #8f5300);
         font-weight: 600;
       }
       .mp-caret {
@@ -209,9 +209,10 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         max-height: 70vh;
         overflow: auto;
         padding: 4px 0;
-        border: 1px solid var(--tv-border, rgba(120, 123, 134, 0.3));
+        border: 1px solid var(--tv-line, var(--rk-hairline-strong, rgba(120, 123, 134, 0.3)));
         border-radius: 6px;
-        background: var(--tv-panel, #1e222d);
+        background: var(--tv-raised, var(--rk-surface, #ffffff));
+        color: var(--tv-ink, var(--text-primary, #131722));
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
         font-size: 13px;
       }
@@ -280,7 +281,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
       .mp-sep {
         height: 1px;
         margin: 4px 0;
-        background: var(--tv-border, rgba(120, 123, 134, 0.3));
+        background: var(--tv-line, var(--rk-hairline-strong, rgba(120, 123, 134, 0.3)));
       }
       .mp-diff {
         margin: 0;

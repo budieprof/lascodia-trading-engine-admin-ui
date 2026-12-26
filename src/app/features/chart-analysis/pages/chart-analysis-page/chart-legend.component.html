@@ -7,13 +7,16 @@
   <div class="legend-title">
     <strong>{{ session.symbol() }}</strong>
     <span class="muted">{{ resolutionLabel(session.resolution()) }}</span>
-    <app-chart-market-chips
-      [view]="marketView()"
-      [chips]="symbolChips()"
-      [options]="seriesOptions()"
-      (switchSeries)="switchSeries.emit()"
-      (adjustmentChange)="adjustmentChange.emit($event)"
-    />
+    <!-- Clips rather than wraps on a narrow pane: the last chips go first; the data-quality chip stays whole. -->
+    <span class="legend-market">
+      <app-chart-market-chips
+        [view]="marketView()"
+        [chips]="symbolChips()"
+        [options]="seriesOptions()"
+        (switchSeries)="switchSeries.emit()"
+        (adjustmentChange)="adjustmentChange.emit($event)"
+      />
+    </span>
     @if (dataQuality(); as quality) {
       <app-data-quality-chip [quality]="quality" />
     }
@@ -33,10 +36,10 @@
         >C<b>{{ l.close | number: '1.' + precision() + '-' + precision() }}</b></span
       >
       @if (legendChange(); as change) {
-        <span class="change" data-testid="legend-change">{{ change }}</span>
+        <span class="change" data-testid="legend-change" [title]="change">{{ change }}</span>
       }
       @if (legendVolume(); as vol) {
-        <span [title]="'Volume: ' + (legendVolumeUnit() ?? 'unit not reported')"
+        <span class="volume" [title]="'Volume: ' + (legendVolumeUnit() ?? 'unit not reported')"
           >Vol<b>{{ vol }}</b>
           @if (legendVolumeUnit(); as unit) {
             <span class="muted"> {{ unit }}</span>

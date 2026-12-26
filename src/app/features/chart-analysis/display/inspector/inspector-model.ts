@@ -28,6 +28,15 @@ export interface InspectorContext {
   readonly strategiesReadable: boolean;
   /** Exclusive end of the observable bar, matching DisplayFrame. */
   readonly cutMs?: number;
+  /** The symbol's price digits; absent: prices as recorded. */
+  readonly priceDecimals?: number;
+}
+
+function priceText(price: number | null | undefined, decimals?: number): string {
+  if (price == null || !Number.isFinite(price)) return 'price unknown';
+  return decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 10
+    ? price.toFixed(decimals)
+    : String(price);
 }
 
 export interface InspectorRow {
@@ -74,18 +83,20 @@ const BADGE = {
 
 function when(ms: number | null, zone: string): string {
   if (ms === null || !Number.isFinite(new Date(ms).getTime())) return 'time unknown';
-  const stamp = (time: number) => new Date(time).toISOString().replace('T', ' ').slice(0, -1);
+  // Whole seconds read without ".000"; recorded milliseconds are kept.
+  const stamp = (time: number) =>
+    new Date(time)
+      .toISOString()
+      .replace('T', ' ')
+      .slice(0, -1)
+      .replace(/\.000$/, '');
   const utc = stamp(ms) + ' UTC';
   if (zone === 'UTC') return utc;
   return utc + ' · ' + stamp(ms + timezoneOffsetMinutes(zone, ms) * 60_000) + ' ' + zone;
 }
 
-function fillText(fill: RecordedFill, zone: string): string {
-  return (
-    (Number.isFinite(fill.price) ? String(fill.price) : 'price unknown') +
-    ' · ' +
-    when(fill.timeMs, zone)
-  );
+function fillText(fill: RecordedFill, zone: string, decimals?: number): string {
+  return priceText(fill.price, decimals) + ' · ' + when(fill.timeMs, zone);
 }
 
 function visible(fill: RecordedFill | undefined, cutMs?: number): fill is RecordedFill {
@@ -94,7 +105,7 @@ function visible(fill: RecordedFill | undefined, cutMs?: number): fill is Record
 
 function inspectorRow(record: InspectorRecord, context: InspectorContext): InspectorRow {
   const { mark, pips, pnl, currency, reason } = record;
-  const { zone, cutMs, strategiesReadable } = context;
+  const { zone, cutMs, strategiesReadable, priceDecimals } = context;
   const fields: { name: string; value: string }[] = [];
   const strategyId = strategiesReadable ? mark.strategyId : undefined;
   if (mark.strategyId != null || mark.strategyName) {
@@ -110,7 +121,8 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
   }
   if (mark.annotation) {
     fields.push({ name: 'Time', value: when(mark.timeMs, zone) });
-    if (mark.price != null) fields.push({ name: 'Price', value: String(mark.price) });
+    if (mark.price != null)
+      fields.push({ name: 'Price', value: priceText(mark.price, priceDecimals) });
     return {
       id: mark.id,
       recordId: String(mark.recordId),
@@ -128,10 +140,11 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
   const entry = record.entry ?? (mark.kind === 'entry' ? anchor : undefined);
   const exit = record.exit ?? (mark.kind === 'exit' ? anchor : undefined);
   if (mark.kind !== 'entry' && mark.kind !== 'exit')
-    fields.push({ name: 'Level', value: fillText(anchor, zone) });
-  if (visible(entry, cutMs)) fields.push({ name: 'Entry', value: fillText(entry, zone) });
+    fields.push({ name: 'Level', value: fillText(anchor, zone, priceDecimals) });
+  if (visible(entry, cutMs))
+    fields.push({ name: 'Entry', value: fillText(entry, zone, priceDecimals) });
   const canSeeExit = visible(exit, cutMs);
-  if (canSeeExit) fields.push({ name: 'Exit', value: fillText(exit, zone) });
+  if (canSeeExit) fields.push({ name: 'Exit', value: fillText(exit, zone, priceDecimals) });
   if (canSeeExit || cutMs === undefined) {
     const outcome = [];
     if (Number.isFinite(pips)) outcome.push(Number(pips!.toFixed(8)) + ' pips');
@@ -198,7 +211,7 @@ export function externalInspectorRow(
       { name: 'Account', value: String(accountId) },
       { name: 'Ticket', value: String(position.ticket) },
       { name: 'Magic', value: String(position.magic) },
-      { name: 'Entry', value: String(position.entryPrice) },
+      { name: 'Entry', value: priceText(position.entryPrice, context.priceDecimals) },
       { name: 'Protection', value: 'Not reported' },
       {
         name: 'Snapshot',

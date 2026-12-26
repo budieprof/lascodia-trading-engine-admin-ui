@@ -438,6 +438,7 @@ export class ChartDisplayLayer {
       nowMs: Date.now(),
       strategiesReadable: this.data.strategiesReadable,
       cutMs: this.host.cut(),
+      priceDecimals: this.data.units.precision,
     };
   }
 

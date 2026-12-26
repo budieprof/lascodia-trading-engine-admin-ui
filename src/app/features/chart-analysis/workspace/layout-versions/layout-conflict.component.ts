@@ -119,8 +119,8 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
         overflow: auto;
         padding: 16px;
         border-radius: 8px;
-        background: var(--tv-panel, #1e222d);
-        color: inherit;
+        background: var(--tv-raised, var(--rk-surface, #ffffff));
+        color: var(--tv-ink, var(--text-primary, #131722));
         font-size: 13px;
         box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
       }
@@ -147,7 +147,7 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
       .lc-table th,
       .lc-table td {
         padding: 4px 6px;
-        border-bottom: 1px solid var(--tv-border, rgba(120, 123, 134, 0.3));
+        border-bottom: 1px solid var(--tv-line, var(--rk-hairline-strong, rgba(120, 123, 134, 0.3)));
         text-align: left;
         vertical-align: top;
       }
