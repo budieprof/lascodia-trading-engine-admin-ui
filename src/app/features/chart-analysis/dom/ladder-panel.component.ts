@@ -73,9 +73,9 @@ import {
   orderTarget,
   ordersListKey,
   withinAnswerTime,
-  type NewOrderScope,
   type LadderSendOutcome,
 } from './ladder-live-edit.service';
+import type { NewOrderScope } from './new-order-holds';
 import {
   requestMatchesTarget,
   resolveTradeTarget,
@@ -1754,7 +1754,14 @@ export class LadderPanelComponent {
     // Switch `ladder-live-edit-safety`: follow what was sent, and re-read the orders when one settles.
     effect((onCleanup) => {
       if (!this.safety()) return;
-      onCleanup(untracked(() => this.live.attach()));
+      onCleanup(
+        untracked(() =>
+          this.live.attach((id) => {
+            const account = this.editAccount(id, null);
+            return { account: accountText(account), real: isRealAccount(account) };
+          }),
+        ),
+      );
       const tick = setInterval(() => this.clock.set(Date.now()), 1_000);
       onCleanup(() => clearInterval(tick));
     });
@@ -1775,7 +1782,10 @@ export class LadderPanelComponent {
       });
     });
 
-    this.destroyRef.onDestroy(() => (this.drag = null));
+    this.destroyRef.onDestroy(() => {
+      this.drag = null;
+      this.gone = true;
+    });
   }
 
   /** UF05: a ladder interaction — an expired arming disarms first, a live one restarts its idle timeout. */
@@ -1827,6 +1837,7 @@ export class LadderPanelComponent {
 
   // ── Data ──────────────────────────────────────────────────────────────────
 
+  private gone = false;
   private orderSeq = 0;
   /** The newest read whose answer was taken, and the one still open (switch on). */
   private orderSeqTaken = 0;
@@ -2690,11 +2701,33 @@ export class LadderPanelComponent {
       this.refreshOrders();
     };
     const cid = newCorrelationId();
-    this.live.newOrderSent({ listKey: this.orderListKey(ctx), mode, what: o.what }, cid);
+    // Another person or organisation by the time it answers: nothing of this order is shown to them.
+    const who = this.live.identityKey();
+    const elsewhere = () => who !== this.live.identityKey();
     try {
+      const scope = { listKey: this.orderListKey(ctx), mode, what: o.what };
+      const cannot = await this.live.holdNewOrder(scope, cid);
+      // Waiting for the browser's lock took time: everything is judged once more, now.
+      const late =
+        cannot ??
+        (this.gone
+          ? 'Nothing was sent: the ladder was closed.'
+          : this.newOrderProblem(ctx, requests)) ??
+        (from === null && !this.armedNow()
+          ? 'One-click was switched off. Nothing was sent.'
+          : null);
+      if (late) {
+        if (!cannot) this.live.newOrderNotSent(cid);
+        refuse(late);
+        return;
+      }
       const answer = o.request();
       try {
         const res = await withinAnswerTime(answer);
+        if (elsewhere()) {
+          close();
+          return;
+        }
         if (typeof res?.status !== 'boolean') throw new Error('no clear answer');
         this.live.newOrderAnswered(cid, res);
         if (res.status) {
@@ -2710,7 +2743,7 @@ export class LadderPanelComponent {
         if (e instanceof NoAnswer)
           void answer.then(
             (res) => {
-              if (typeof res?.status !== 'boolean') return;
+              if (elsewhere() || typeof res?.status !== 'boolean') return;
               const message = res.status ? o.done(res) : res.message || o.refused;
               this.live.newOrderAnswered(cid, { ...res, message });
               this.notify.sticky(
@@ -2720,6 +2753,7 @@ export class LadderPanelComponent {
               this.refreshOrders();
             },
             (late: unknown) => {
+              if (elsewhere()) return;
               if (late instanceof SubmissionNotSent) {
                 this.live.newOrderNotSent(cid);
                 this.notify.sticky('warning', late.message);
@@ -2736,6 +2770,10 @@ export class LadderPanelComponent {
         throw e;
       }
     } catch (e) {
+      if (elsewhere()) {
+        close();
+        return;
+      }
       const refused = o.refusal(e);
       if (e instanceof SubmissionNotSent) {
         this.live.newOrderNotSent(cid);

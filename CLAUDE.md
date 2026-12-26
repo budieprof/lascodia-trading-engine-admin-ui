@@ -418,7 +418,11 @@ localhost rather than a blank page.
   confirmed order does not. No answer in 20 s = unknown, never "not sent"; a repeat (pair, or same
   side; a pair and a single order hold each other; per account, symbol and mode) is held for 2 min, then until two re-reads;
   only the engine's own answer ends it sooner, never a dropped connection or a 5xx. While the pair list cannot be read, a
-  pair ends only after 10 min and two reads without a possible leg. A
+  pair ends only after 10 min and two reads without a possible leg. These new-order holds survive a reload and reach the
+  browser's other tabs (`dom/new-order-holds.ts`: one `appStorage` entry per order, so per person and organisation, taken
+  under a browser lock before the request leaves). Without storage or the lock ONLY new orders are refused: moves, cancels,
+  closes and flatten never ask it. After waiting for the lock the ladder judges the order again. An answer that arrives
+  after another person or organisation signed in is dropped. A
   missing or malformed rule means ON: only an explicit `false` gives the old ladder.
 
 - **A flatten queues, it does not close.** Every flatten caller (organisation risk page, EA control panel, fleet bar,

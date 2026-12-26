@@ -30,11 +30,9 @@ import { ChartPendingService } from '../trading/chart-pending.service';
 import { ManualTradingService, SubmissionNotSent } from '../trading/manual-trading.service';
 import type { OcoGroup } from '../trading/manual-trading.types';
 import { LadderArmingService } from './ladder-arming.service';
-import {
-  LadderLiveEditService,
-  ordersListKey,
-  type NewOrderScope,
-} from './ladder-live-edit.service';
+import { LadderLiveEditService, ordersListKey } from './ladder-live-edit.service';
+import type { NewOrderScope } from './new-order-holds';
+import { fakeLocks } from './new-order-holds.testing';
 import type { LadderOrder } from './ladder-model';
 import { LadderPanelComponent } from './ladder-panel.component';
 
@@ -331,6 +329,15 @@ function setup(o: Options = {}) {
 }
 
 describe('LadderPanelComponent moves and cancels', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setStorageIdentity({ userKey: 'u1', tenantId: 1 });
+    vi.stubGlobal('navigator', { ...navigator, onLine: true, locks: fakeLocks() });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
   let t: ReturnType<typeof setup>;
   const start = async (o: Options = {}) => {
     t = setup(o);
@@ -1602,7 +1609,8 @@ describe('LadderPanelComponent moves and cancels', () => {
 
       it('the submission service itself says when nothing left the browser', async () => {
         await start();
-        // No signed-in namespace in this test: no id can be kept, so no request may be made.
+        // Nobody signed in: no id can be kept, so no request may be made.
+        setStorageIdentity(null);
         const error = await firstValueFrom(
           TestBed.inject(ManualTradingService).submit({
             tradingAccountId: 17,
@@ -1637,6 +1645,160 @@ describe('LadderPanelComponent moves and cancels', () => {
         expect(t.confirmButton()!.textContent).toContain('Cancel the order');
         expect(submit).not.toHaveBeenCalled();
       });
+    });
+
+    describe('a reload, another tab, and a browser that cannot store', () => {
+      const reload = async () => {
+        t.fixture.destroy();
+        TestBed.resetTestingModule();
+        await live();
+      };
+
+      it('a reload while an order is being sent keeps the hold and shows it', async () => {
+        await live();
+        submit.mockReturnValueOnce(NEVER);
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        expect(submit).toHaveBeenCalledTimes(1);
+        await reload();
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.byId('ladder-hint')!.textContent).toContain('has not been answered yet');
+        await t.advance(25);
+        expect(t.records()).toContain('Buy order on EURUSD (Live), sent');
+        expect(t.records()).toContain('Desk 17 (#17) · Demo');
+        expect(t.records()).toContain('Outcome unknown');
+        await t.advance(110);
+        expect(t.records()).toContain('in MT5');
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+        expect(submit).not.toHaveBeenCalled();
+      });
+
+      it('an order answered in time leaves nothing behind for the next load', async () => {
+        await live();
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'))).toEqual([]);
+      });
+
+      it.each([
+        ['a late success', () => ok({ message: 'made' })],
+        ['a late refusal', () => no('Refused.')],
+      ])('%s after the person changed is shown to nobody', async (_, res) => {
+        await live();
+        const late = new Subject<unknown>();
+        submit.mockReturnValueOnce(late);
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        await t.advance(21);
+        Object.values(t.notify).forEach((f) => f.mockClear());
+        setStorageIdentity({ userKey: 'u2', tenantId: 1 });
+        late.next(res());
+        await t.settle();
+        for (const f of Object.values(t.notify)) expect(f).not.toHaveBeenCalled();
+        await t.advance(3);
+        expect(t.records()).toBe('');
+        // Nor are they held by it.
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
+      it('a cancel answered late after the person changed is shown to nobody', async () => {
+        await start();
+        await t.clickX();
+        await t.confirm();
+        const [w] = t.writes();
+        await t.advance(21);
+        Object.values(t.notify).forEach((f) => f.mockClear());
+        setStorageIdentity({ userKey: 'u1', tenantId: 2 });
+        w.flush(no('Already cancelled.'));
+        await t.settle();
+        for (const f of Object.values(t.notify)) expect(f).not.toHaveBeenCalled();
+      });
+
+      it('another tab sent meanwhile: the confirmed order is refused in its dialog', async () => {
+        await live();
+        await buyMarket();
+        await answerPreviews();
+        const other = TestBed.runInInjectionContext(() => new LadderLiveEditService());
+        const scope: NewOrderScope = {
+          listKey: ordersListKey(17, 'EURUSD'),
+          mode: 'Live',
+          what: 'oco',
+        };
+        expect(await other.holdNewOrder(scope, 'other-tab')).toBeNull();
+        await t.confirm();
+        expect(submit).not.toHaveBeenCalled();
+        expect(t.byId('ladder-dialog-error')!.textContent).toContain('The last OCO pair');
+        // Its record, and what became of it.
+        await t.advance(25);
+        expect(t.records()).toContain('OCO pair on EURUSD');
+        other.newOrderAnswered('other-tab', { status: true, message: 'made' });
+        await t.advance(3);
+        expect(t.records()).toContain('in another tab');
+      });
+
+      it('disarmed or switched while waiting for the lock: not sent, and no hold is left', async () => {
+        await live();
+        await arm();
+        let grant!: () => void;
+        const gate = new Promise<void>((r) => (grant = r));
+        vi.stubGlobal('navigator', {
+          onLine: true,
+          locks: {
+            request: async (_: string, __: unknown, run: () => unknown) => (await gate, run()),
+          },
+        });
+        await buyMarket();
+        await answerPreviews();
+        t.c.disarm();
+        grant();
+        await t.settle();
+        expect(submit).not.toHaveBeenCalled();
+        expect(t.notify.error).toHaveBeenCalledWith(expect.stringContaining('Nothing was sent'));
+        expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'))).toEqual([]);
+      });
+
+      it.each(['storage', 'locks'] as const)(
+        'without %s only new orders are refused',
+        async (missing) => {
+          await live();
+          if (missing === 'locks') vi.stubGlobal('navigator', { onLine: true });
+          else
+            vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+              throw new DOMException('blocked', 'QuotaExceededError');
+            });
+          await buyMarket();
+          await answerPreviews();
+          await t.confirm();
+          expect(submit).not.toHaveBeenCalled();
+          expect(t.byId('ladder-dialog-error')!.textContent).toContain('The order was not sent');
+          t.c.closeAction();
+          await t.settle();
+
+          // A move and a cancel do not ask for either.
+          await readyMove();
+          await t.confirm();
+          const [move] = t.writes();
+          expect(move.request.url).toContain('/order/601/move-entry');
+          move.flush(no('Refused.'));
+          await t.settle();
+          t.c.closeAction();
+          await t.settle();
+          await t.clickX();
+          await t.confirm();
+          expect(t.writes().map((w) => w.request.url)).toEqual([
+            expect.stringContaining('/order/601/cancel'),
+          ]);
+        },
+      );
     });
 
     it('a definite 4xx is a refusal, not "no answer"', async () => {

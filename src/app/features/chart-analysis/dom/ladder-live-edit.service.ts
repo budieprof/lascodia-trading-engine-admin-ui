@@ -4,6 +4,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import type { ResponseData } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 import { NotificationService } from '@core/notifications/notification.service';
+import { appStorage } from '@core/storage/app-storage';
 
 import { ChartPendingService } from '../trading/chart-pending.service';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../trading/live-order-edit';
 import { ManualTradingService } from '../trading/manual-trading.service';
 import type { PendingChange } from '../trading/position-lines';
+import { NewOrderHolds, type NewOrderHold, type NewOrderScope } from './new-order-holds';
 
 /** The switch: the ladder under the chart's live-edit rules (moves, cancels) and the ticket's trade guard (new orders). */
 export const LADDER_LIVE_EDIT_SAFETY_FLAG = 'ladder-live-edit-safety';
@@ -34,17 +36,6 @@ export function ladderSafetyOn(rule: unknown): boolean {
 
 /** A request unanswered for this long is treated as of unknown outcome (it is not aborted: it may still arrive). */
 export const ANSWER_TIMEOUT_MS = 20_000;
-/**
- * A new order without a clear answer may still be carried out: the engine can be working on a request whose connection
- * dropped or whose gateway gave up (status 0, 5xx). Re-reads of the orders prove nothing until this long after it was
- * sent; only the engine's own answer ends the hold sooner.
- */
-export const NEW_ORDER_LIMIT_MS = 120_000;
-/**
- * While the pair list cannot be read, a pair without an answer is held this long, and then only until two reads of the
- * orders showed nothing that could be one of its legs.
- */
-export const PAIR_LIST_LIMIT_MS = 600_000;
 export class NoAnswer extends Error {}
 export function withinAnswerTime<T>(answer: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -85,27 +76,6 @@ export type LadderSendOutcome =
 
 export const orderTarget = (id: number) => `order:${id}`;
 export const ocoTarget = (id: number) => `oco:${id}`;
-/** What a new order is: the orders of one account and symbol, live or paper, one side or a pair. */
-export interface NewOrderScope {
-  listKey: string;
-  mode: 'Live' | 'Paper';
-  what: 'Buy' | 'Sell' | 'oco';
-}
-interface NewOrderHold extends NewOrderScope {
-  cid: string;
-  sentAt: number;
-  /** Completed re-reads still needed once the limit has passed. */
-  reads: number;
-  /** A pair only: the last read could not read the pair list. */
-  pairListFailed?: boolean;
-  /** A pair only: reads in a row since the limit without anything that could be a leg. */
-  readsWithoutLeg?: number;
-}
-/** A pair has a leg on either side, so it conflicts with every other order of its account, symbol and mode. */
-const conflicts = (a: NewOrderScope, b: NewOrderScope) =>
-  a.listKey === b.listKey &&
-  a.mode === b.mode &&
-  (a.what === b.what || a.what === 'oco' || b.what === 'oco');
 export const ordersListKey = (accountId: number, symbol: string) =>
   `${accountId}|${symbol.toUpperCase()}`;
 
@@ -125,8 +95,8 @@ const OCO_OPEN: ReadonlySet<string> = new Set(['Active', 'Triggered', 'Cancellin
  *   has been read twice more; a CANCEL is not, because a person must always be able to cancel their own order (the
  *   engine refuses a second cancel of an order it is already cancelling).
  * - A new order without a clear answer blocks a repeat (another pair, or an order on the same side, of the same account
- *   and symbol, `conflicts`) for two minutes, and then until the orders were read twice more. Only the engine's own
- *   answer, in time or late, ends it sooner.
+ *   and symbol) for two minutes, and then until the orders were read twice more. Only the engine's own answer, in time
+ *   or late, ends it sooner. These holds, and only these, survive a reload and reach other tabs (`NewOrderHolds`).
  */
 @Injectable({ providedIn: 'root' })
 export class LadderLiveEditService {
@@ -140,8 +110,13 @@ export class LadderLiveEditService {
   /** Counts settled changes: the panel re-reads its orders when it moves. */
   readonly settledCount = signal(0);
 
-  /** New orders sent and not clearly answered. */
-  private readonly newOrders = signal<readonly NewOrderHold[]>([]);
+  private readonly newOrders = new NewOrderHolds();
+  /** Records shown for holds this tab did not send (another tab, or before a reload). */
+  private readonly foreign = new Set<string>();
+  private describe: (accountId: number) => { account: string; real: boolean } = (id) => ({
+    account: `Account #${id}`,
+    real: false,
+  });
 
   private readonly reads = new Map<string, number>();
   private identity: string | null = null;
@@ -150,8 +125,10 @@ export class LadderLiveEditService {
   private polling = false;
 
   /** The panel is open with the switch on: follow what was sent. Returns the release. */
-  attach(): () => void {
+  attach(describe?: (accountId: number) => { account: string; real: boolean }): () => void {
     this.checkIdentity();
+    if (describe) this.describe = describe;
+    this.showForeign();
     if (++this.attached === 1) this.timer = setInterval(() => this.poll(), PENDING_POLL_MS);
     let released = false;
     return () => {
@@ -164,14 +141,19 @@ export class LadderLiveEditService {
     };
   }
 
+  /** Who is signed in, and where: compared before a late answer is shown to anyone. */
+  identityKey(): string {
+    return JSON.stringify([appStorage.namespace ?? null, this.auth.storageIdentity?.() ?? null]);
+  }
+
   /** Another person or organisation signed in: nothing of the previous one is kept. */
   private checkIdentity(): void {
-    const id = JSON.stringify(this.auth.storageIdentity?.() ?? null);
+    const id = this.identityKey();
     if (this.identity !== null && this.identity !== id) {
       this.pending.set([]);
       this.records.set([]);
       this.reads.clear();
-      this.newOrders.set([]);
+      this.foreign.clear();
     }
     this.identity = id;
   }
@@ -197,7 +179,17 @@ export class LadderLiveEditService {
     this.pending.set(list);
     const kept = list.filter((p) => p.listKey !== listKey || !holdReleased(p, n));
     if (kept.length !== list.length) this.pending.set(kept);
-    this.countNewOrderRead(listKey, openOco !== null, startedAt, created);
+    for (const h of this.newOrders.noteRead(listKey, openOco !== null, startedAt, created)) {
+      this.foreign.delete(h.cid);
+      this.record(
+        h.cid,
+        'unknown',
+        null,
+        h.pairListFailed
+          ? 'No answer, and the list of pairs could not be read · check the working orders and positions in MT5 before sending it again'
+          : 'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
+      );
+    }
     if (!openOco) return;
     for (const p of kept)
       if (
@@ -220,24 +212,20 @@ export class LadderLiveEditService {
 
   /** Why this order or pair may not be sent yet, or null. */
   newOrderBlock(order: NewOrderScope): string | null {
-    const h = this.newOrders().find((x) => conflicts(x, order));
-    if (!h) return null;
-    const last = h.what === 'oco' ? 'OCO pair' : `${h.what} order`;
-    return Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS
-      ? `The last ${last} has not been answered yet and may still go through: wait for its answer before sending another. Without one, this is held for two minutes and then until the orders have been read twice more.`
-      : h.pairListFailed
-        ? 'The last OCO pair was never answered, and the list of pairs could not be read: check the working orders and positions in MT5. Another order can be sent once the list has been read twice, or ten minutes after the pair was sent if neither leg shows among the orders.'
-        : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more.`;
+    return this.newOrders.block(order);
   }
 
-  /** Taken BEFORE the request is made, so closing and reopening the ladder does not forget it. */
-  newOrderSent(order: NewOrderScope, cid: string): void {
-    this.newOrders.update((l) => [...l, { ...order, cid, sentAt: Date.now(), reads: 2 }]);
+  /**
+   * Takes the hold BEFORE the request is made, for this and every other tab. The answer is why the order may not be
+   * sent, or null.
+   */
+  holdNewOrder(order: NewOrderScope, cid: string): Promise<string | null> {
+    return this.newOrders.take(order, cid);
   }
 
   /** Never left the browser: nothing to wait for, and nothing to look for. */
   newOrderNotSent(cid: string): void {
-    this.newOrders.update((l) => l.filter((h) => h.cid !== cid));
+    this.newOrders.release(cid);
     this.records.update((l) => l.filter((r) => r.correlationId !== cid));
   }
 
@@ -246,7 +234,7 @@ export class LadderLiveEditService {
     cid: string,
     res: Pick<ResponseData<unknown>, 'status' | 'message'> & { responseCode?: string | null },
   ): void {
-    this.newOrders.update((l) => l.filter((h) => h.cid !== cid));
+    this.newOrders.release(cid);
     if (res.status)
       this.record(cid, 'confirmed', res.message, 'The engine answered late: it was created');
     else if (res.responseCode === '-202-approval')
@@ -265,43 +253,33 @@ export class LadderLiveEditService {
     });
   }
 
-  private countNewOrderRead(
-    listKey: string,
-    pairsRead: boolean,
-    startedAt: number,
-    created: readonly string[],
-  ): void {
-    const list = this.newOrders();
-    if (!list.some((h) => h.listKey === listKey)) return;
-    const next = list.map((h) => {
-      if (h.listKey !== listKey) return h;
-      const pair = h.what === 'oco';
-      const n = pair ? { ...h, pairListFailed: !pairsRead } : h;
-      if (startedAt - h.sentAt < NEW_ORDER_LIMIT_MS) return n;
-      if (!pair) return { ...n, reads: h.reads - 1 };
-      return {
-        ...n,
-        reads: pairsRead ? h.reads - 1 : h.reads,
-        readsWithoutLeg: created.some((t) => madeSince(t, h.sentAt))
-          ? 0
-          : (h.readsWithoutLeg ?? 0) + 1,
-      };
+  /** Holds left by a reload or taken in another tab: shown once their answer is overdue, corrected when they end. */
+  private showForeign(): void {
+    const holds = this.newOrders.foreign();
+    const now = Date.now();
+    for (const h of holds) if (now - h.sentAt >= ANSWER_TIMEOUT_MS) this.showForeignHold(h);
+    const open = new Set(holds.map((h) => h.cid));
+    for (const cid of this.foreign)
+      if (!open.has(cid)) {
+        this.foreign.delete(cid);
+        this.record(
+          cid,
+          'unverified',
+          null,
+          'Answered or cleared in another tab · check the working orders and positions',
+        );
+      }
+  }
+
+  private showForeignHold(h: NewOrderHold): void {
+    // Once: a dismissed record does not come back.
+    if (this.foreign.has(h.cid)) return;
+    const [account, symbol] = h.listKey.split('|');
+    this.foreign.add(h.cid);
+    this.newOrderUnknown(h.cid, {
+      ...this.describe(Number(account)),
+      text: `${h.what === 'oco' ? 'OCO pair' : `${h.what} order`} on ${symbol} (${h.mode}), sent ${new Date(h.sentAt).toISOString().slice(11, 19)} UTC`,
     });
-    const ended = (h: NewOrderHold) =>
-      h.reads <= 0 ||
-      (!!h.pairListFailed &&
-        (h.readsWithoutLeg ?? 0) >= 2 &&
-        Date.now() - h.sentAt >= PAIR_LIST_LIMIT_MS);
-    this.newOrders.set(next.filter((h) => !ended(h)));
-    for (const h of next.filter(ended))
-      this.record(
-        h.cid,
-        'unknown',
-        null,
-        h.reads <= 0
-          ? 'No answer within two minutes · check the working orders and positions in MT5 before sending it again'
-          : 'No answer, and the list of pairs could not be read · check the working orders and positions in MT5 before sending it again',
-      );
   }
 
   /** Why this order cannot be moved now, or null. */
@@ -358,13 +336,14 @@ export class LadderLiveEditService {
       at: Date.now(),
     });
 
+    const who = this.identityKey();
     let res: ResponseData<unknown> | null = null;
     try {
       const answer = firstValueFrom(request());
       try {
         res = await withinAnswerTime(answer);
       } catch (e) {
-        if (e instanceof NoAnswer) this.followLate(sent, answer);
+        if (e instanceof NoAnswer) this.followLate(sent, answer, who);
         throw e;
       }
     } catch (e) {
@@ -387,8 +366,7 @@ export class LadderLiveEditService {
   }
 
   /** The answer came after the change was given up as unknown: it is the truth now, whatever the ladder guessed. */
-  private followLate(sent: SentChange, answer: Promise<ResponseData<unknown>>): void {
-    const who = this.identity;
+  private followLate(sent: SentChange, answer: Promise<ResponseData<unknown>>, who: string): void {
     const refused = (why: string) => {
       this.drop(sent.correlationId);
       this.record(sent.correlationId, 'refused', why);
@@ -397,13 +375,13 @@ export class LadderLiveEditService {
     answer
       .then(
         (res) => {
-          if (who !== this.identity || typeof res?.status !== 'boolean') return;
+          if (who !== this.identityKey() || typeof res?.status !== 'boolean') return;
           const out = this.settle(sent, res);
           this.notify.warning(`The engine answered late. ${out.message}`);
         },
         (e: unknown) => {
           const why = definiteRefusal(e);
-          if (why && who === this.identity) refused(why);
+          if (why && who === this.identityKey()) refused(why);
         },
       )
       .finally(() => this.settledCount.update((n) => n + 1));
@@ -483,6 +461,7 @@ export class LadderLiveEditService {
 
   private poll(): void {
     this.checkIdentity();
+    this.showForeign();
     const now = Date.now();
     const expired = newlyTimedOut(
       this.pending().filter((p) => !p.sending),
@@ -593,15 +572,6 @@ export class LadderLiveEditService {
       l.map((r) => (r.correlationId === cid ? { ...r, state, detail, note, at: Date.now() } : r)),
     );
   }
-}
-
-/**
- * May this have been created by a request sent then? A leg's price can differ from what was asked (a move, rounding), so
- * only the time counts; a minute is allowed for clocks that differ, and a time that cannot be read counts as yes.
- */
-function madeSince(createdAt: string, sentAt: number): boolean {
-  const t = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(createdAt) ? createdAt : `${createdAt}Z`);
-  return !(t < sentAt - 60_000);
 }
 
 function blockText(p: PendingChange, from: string): string {

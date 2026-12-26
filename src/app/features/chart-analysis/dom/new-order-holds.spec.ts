@@ -1,0 +1,192 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setStorageIdentity } from '@core/storage/app-storage';
+import {
+  NEW_ORDER_LIMIT_MS,
+  NewOrderHolds,
+  PAIR_LIST_LIMIT_MS,
+  type NewOrderScope,
+} from './new-order-holds';
+import { fakeLocks } from './new-order-holds.testing';
+
+const BUY: NewOrderScope = { listKey: '17|EURUSD', mode: 'Live', what: 'Buy' };
+const SELL: NewOrderScope = { ...BUY, what: 'Sell' };
+const OCO: NewOrderScope = { ...BUY, what: 'oco' };
+const ADA = { userKey: 'u1', tenantId: 1 };
+const PREFIX = 'lascodia.u1.t1.chart.ladderNewOrder.v1.';
+
+class MemoryStorage {
+  readonly map = new Map<string, string>();
+  get length() {
+    return this.map.size;
+  }
+  key = (i: number) => [...this.map.keys()][i] ?? null;
+  getItem = (k: string) => this.map.get(k) ?? null;
+  setItem = (k: string, v: string) => void this.map.set(k, v);
+  removeItem = (k: string) => void this.map.delete(k);
+}
+
+/** Each `new NewOrderHolds()` is a tab, or the same tab after a reload: they share only the browser's storage. */
+describe('NewOrderHolds', () => {
+  let store: MemoryStorage;
+  const entries = () => [...store.map.keys()].filter((k) => k.includes('ladderNewOrder'));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    store = new MemoryStorage();
+    vi.stubGlobal('localStorage', store);
+    vi.stubGlobal('navigator', { locks: fakeLocks() });
+    setStorageIdentity(ADA);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('two tabs sending at the same instant: one passes', async () => {
+    const [a, b] = [new NewOrderHolds(), new NewOrderHolds()];
+    const answers = await Promise.all([a.take(BUY, 'a'), b.take(BUY, 'b')]);
+    expect(answers.filter((x) => x === null)).toHaveLength(1);
+    expect(entries()).toHaveLength(1);
+  });
+
+  it('a pair and a single order in different tabs hold each other; a sell and a buy do not', async () => {
+    const [a, b] = [new NewOrderHolds(), new NewOrderHolds()];
+    expect(await a.take(BUY, 'a')).toBeNull();
+    expect(await b.take(OCO, 'b')).toContain('The last Buy order');
+    expect(await b.take(SELL, 'c')).toBeNull();
+    expect(await b.take({ ...BUY, mode: 'Paper' }, 'd')).toBeNull();
+    a.release('a');
+    b.release('c');
+    expect(b.block(OCO)).toBeNull();
+  });
+
+  it('stores no price, size or name', async () => {
+    await new NewOrderHolds().take(BUY, 'a');
+    expect(Object.keys(JSON.parse(store.map.get(`${PREFIX}a`)!)).sort()).toEqual([
+      'listKey',
+      'mode',
+      'sentAt',
+      'what',
+    ]);
+  });
+
+  it('survives a reload, and ends after two reads that started after the limit', async () => {
+    await new NewOrderHolds().take(OCO, 'a');
+    const after = new NewOrderHolds();
+    const sent = Date.now();
+    expect(after.foreign()).toHaveLength(1);
+    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS + 1_000);
+    expect(after.noteRead(OCO.listKey, true, sent + 1)).toEqual([]);
+    expect(after.noteRead(OCO.listKey, true, Date.now())).toEqual([]);
+    expect(after.noteRead(OCO.listKey, false, Date.now())).toEqual([]);
+    expect(after.block(BUY)).toContain('in MT5');
+    expect(after.noteRead(OCO.listKey, true, Date.now())).toHaveLength(1);
+    expect(after.block(BUY)).toBeNull();
+    expect(entries()).toEqual([]);
+  });
+
+  it('after a reload, a pair whose list cannot be read ends after ten minutes without a possible leg', async () => {
+    await new NewOrderHolds().take(OCO, 'a');
+    const after = new NewOrderHolds();
+    const made = new Date(Date.now() + 1_000).toISOString();
+    const old = new Date(Date.now() - 3_600_000).toISOString();
+    const read = (created: string[]) =>
+      after.noteRead(OCO.listKey, false, Date.now(), created).length;
+    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+    expect([read([old]), read([old])]).toEqual([0, 0]);
+    expect(after.block(BUY)).toContain('list of pairs could not be read');
+    vi.advanceTimersByTime(PAIR_LIST_LIMIT_MS);
+    // A possible leg, or a time that cannot be read, starts the count again.
+    expect([read([made]), read([old]), read(['?']), read([old]), read([old])]).toEqual([
+      0, 0, 0, 0, 1,
+    ]);
+    expect(after.block(BUY)).toBeNull();
+  });
+
+  it('storage cleared under a tab: its own hold stays', async () => {
+    const a = new NewOrderHolds();
+    await a.take(BUY, 'a');
+    store.map.clear();
+    expect(a.block(BUY)).not.toBeNull();
+  });
+
+  it.each([
+    ['another person', { userKey: 'u2', tenantId: 1 }],
+    ['another organisation', { userKey: 'u1', tenantId: 2 }],
+  ])('%s sees and holds nothing of it, in the same tab or a new one', async (_, who) => {
+    const a = new NewOrderHolds();
+    await a.take(BUY, 'a');
+    setStorageIdentity(who);
+    for (const tab of [a, new NewOrderHolds()]) {
+      expect(tab.block(BUY)).toBeNull();
+      expect(tab.foreign()).toEqual([]);
+    }
+    expect(await a.take(BUY, 'b')).toBeNull();
+  });
+
+  it('an identity change while waiting for the lock: refused, nothing written', async () => {
+    const taking = new NewOrderHolds().take(BUY, 'a');
+    setStorageIdentity({ userKey: 'u2', tenantId: 1 });
+    expect(await taking).toContain('not sent');
+    expect(entries()).toEqual([]);
+  });
+
+  it.each([
+    ['not JSON', '{oops'],
+    ['null', 'null'],
+    ['a missing field', '{"listKey":"17|EURUSD","what":"Buy"}'],
+    [
+      'a time ahead of the clock',
+      '{"listKey":"17|EURUSD","mode":"Live","what":"Buy","sentAt":9e15}',
+    ],
+    ['a mark ahead of the clock', '{"unreadableSince":9e15}'],
+  ])(
+    'an unreadable entry (%s) holds new orders two minutes from when it was seen',
+    async (_, text) => {
+      store.map.set(`${PREFIX}x`, text);
+      expect(new NewOrderHolds().block(BUY)).toContain('could not be read');
+      vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS - 1);
+      // A reload does not start the two minutes again.
+      const after = new NewOrderHolds();
+      expect(await after.take(SELL, 's')).toContain('could not be read');
+      vi.advanceTimersByTime(1);
+      expect(after.block(BUY)).toBeNull();
+      expect(entries()).toEqual([]);
+    },
+  );
+
+  describe('cannot hold, so may not send', () => {
+    it('no locks', async () => {
+      vi.stubGlobal('navigator', {});
+      expect(await new NewOrderHolds().take(BUY, 'a')).toContain('not sent');
+    });
+    it('storage throws, or drops the write', async () => {
+      const a = new NewOrderHolds();
+      store.setItem = () => {
+        throw new Error('quota');
+      };
+      expect(await a.take(BUY, 'a')).toContain('not sent');
+      store.setItem = () => undefined;
+      expect(await a.take(BUY, 'b')).toContain('not sent');
+      expect(a.block(BUY)).toBeNull();
+    });
+    it('nobody signed in', async () => {
+      setStorageIdentity(null);
+      expect(await new NewOrderHolds().take(BUY, 'a')).toContain('not sent');
+    });
+    it('a lock that never comes: refused after 5 s', async () => {
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: (_: string, o: { signal: AbortSignal }) =>
+            new Promise((_ok, fail) =>
+              o.signal.addEventListener('abort', () => fail(new Error('aborted'))),
+            ),
+        },
+      });
+      const taking = new NewOrderHolds().take(BUY, 'a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await taking).toContain('not sent');
+    });
+  });
+});
