@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Injector } from '@angular/core';
 import { Subject, of, throwError } from 'rxjs';
 
-import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
+import {
+  ChartLayoutsService,
+  type ChartLayoutDto,
+  type UpdateChartLayoutBody,
+} from '@core/services/chart-layouts.service';
 import { appStorage } from '@core/storage/app-storage';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { ModeStore } from './modes/mode-store.service';
@@ -27,6 +31,57 @@ const layout = (
   updatedAt: '',
 });
 const ok = <T>(data: T) => of({ status: true, data, message: 'ok', responseCode: '00' });
+
+/** A switch advances revisions even though it doesn't change either chart's state.
+ * Return new rows so an outstanding response keeps the revision it actually read. */
+function layoutEngine(first: ChartLayoutDto, ...others: ChartLayoutDto[]) {
+  const rows = new Map<number, ChartLayoutDto>([[first.id, first]]);
+  for (const row of others) rows.set(row.id, { ...row, isActive: false });
+  let activeId = first.id;
+  const read = (id: number) => rows.get(id)!;
+  const change = (id: number, changes: Partial<ChartLayoutDto>) => {
+    const row = { ...read(id), ...changes, version: read(id).version + 1 };
+    rows.set(id, row);
+    return row;
+  };
+  const missing = () => of({ status: false, responseCode: '-14', message: 'Deleted', data: null });
+  const activate = (id: number) => {
+    if (!rows.has(id)) return missing();
+    if (id !== activeId && rows.has(activeId)) change(activeId, { isActive: false });
+    activeId = id;
+    return ok(change(id, { isActive: true }));
+  };
+  const update = (id: number, { expectedVersion, ...body }: UpdateChartLayoutBody) => {
+    if (!rows.has(id)) return missing();
+    if (expectedVersion !== undefined && expectedVersion !== read(id).version)
+      return of({ status: false, responseCode: '-409', message: 'Changed', data: read(id) });
+    return ok(change(id, body));
+  };
+  const create = ({ name, state }: { name: string; state: ChartWorkspaceState }) => {
+    const id = Math.max(0, ...rows.keys()) + 1;
+    rows.set(id, { ...layout(id, 0, state, name), isActive: false });
+    return activate(id);
+  };
+  return {
+    read,
+    change,
+    active: () => ok(rows.get(activeId) ?? null),
+    get: (id: number) => (rows.has(id) ? ok(read(id)) : missing()),
+    list: () => ok([...rows.values()]),
+    activate: vi.fn(activate),
+    update: vi.fn(update),
+    create: vi.fn(create),
+    duplicate: vi.fn((id: number, name: string) =>
+      create({ name, state: read(id).state as ChartWorkspaceState }),
+    ),
+    remove: vi.fn((id: number) => {
+      if (!rows.delete(id)) return missing();
+      const next = rows.keys().next().value;
+      if (activeId === id && next !== undefined) activate(next);
+      return ok(true);
+    }),
+  };
+}
 
 function make(
   remote: Partial<Record<keyof ChartLayoutsService, unknown>>,
@@ -481,21 +536,10 @@ describe('ChartWorkspaceSync', () => {
     const panel = { sidePane: 'none' as const, width: 302 };
     const start = { ...linkedLayout, panel };
     const server = { ...start, v: 4, future: 'keep' };
-    const original = layout(7, 3, server);
+    const engine = layoutEngine(layout(7, 3, server), layout(8, 1, S('USDJPY')));
     const copied = { ...linkEdit, v: 4, future: 'keep', panel: { sidePane: panel.sidePane } };
-    const create = vi.fn(() => ok(layout(9, 1, copied, 'London')));
-    const duplicate = vi.fn(() => ok(layout(9, 1, linkedLayout, 'London')));
-    const update = vi.fn();
-    const { sync, api } = make(
-      {
-        active: () => ok(original),
-        activate: () => ok(original),
-        create,
-        duplicate,
-        update,
-      },
-      true,
-    );
+    const { create, duplicate, update } = engine;
+    const { sync, api } = make(engine, true);
     await sync.load();
     sync.rebase(start);
     sync.markDirty({ ...linkEdit, panel });
@@ -868,25 +912,9 @@ describe('ChartWorkspaceSync', () => {
   });
 
   it('keeps the link draft with its own layout across a switch and resolves a save race with a copy', async () => {
-    const first = layout(7, 3, linkedLayout);
-    const update = vi.fn(() =>
-      of({
-        status: false,
-        data: layout(7, 4, linkedLayout),
-        responseCode: '-409',
-        message: 'Changed',
-      }),
-    );
-    const create = vi.fn(() => ok(layout(9, 1, linkEdit)));
-    const { sync } = make(
-      {
-        active: () => ok(first),
-        update,
-        create,
-        activate: (id: number) => ok(id === 7 ? first : layout(8, 1, linkedLayout)),
-      },
-      true,
-    );
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, linkedLayout));
+    const { update, create } = engine;
+    const { sync } = make(engine, true);
     await sync.load();
     sync.rebase(linkedLayout);
     sync.markDirty(linkEdit);
@@ -896,6 +924,7 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.linksPending()).toBe(true);
     expect(sync.incoming()?.state).toMatchObject(linkEdit);
     expect(update).not.toHaveBeenCalled();
+    engine.change(7, { name: 'Renamed elsewhere' });
     await sync.saveLayoutWithLinks();
     expect(sync.conflict()?.mine).toMatchObject(linkEdit);
     expect(await sync.resolveConflict('both')).toBe(true);
@@ -1557,15 +1586,9 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
       panel: { sidePane: 'details' },
       layerGroups: { v: 1, groups: { structure: { visible: false, opacity: 1 } } },
     };
-    const update = vi.fn(() => ok(layout(7, 2, mode)));
-    const { sync, api } = make(
-      {
-        active: () => ok(layout(7, 1, base)),
-        update,
-        activate: (id: number) => ok(layout(id, 1, base)),
-      },
-      true,
-    );
+    const engine = layoutEngine(layout(7, 1, base), layout(8, 1, base));
+    const { update } = engine;
+    const { sync, api } = make(engine, true);
     await sync.load();
     sync.rebase(base);
     sync.markDirty(mode);
