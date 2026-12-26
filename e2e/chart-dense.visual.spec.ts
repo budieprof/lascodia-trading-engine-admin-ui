@@ -58,6 +58,9 @@ for (const [width, height, theme, enabled] of [
     }
     expect(mock.errors).toEqual([]);
     await expect(page).toHaveScreenshot(key + '.png', {
+      // The shell's build/engine footer is not chart UI, and its engine poll races the session's permissions
+      // load (no permission yet: "…"; already loaded: the mocked status) — a first-run-only difference.
+      mask: [page.locator('app-footer-version-pill')],
       maxDiffPixelRatio: 0,
       maxDiffPixels: 0,
       threshold: 0,
