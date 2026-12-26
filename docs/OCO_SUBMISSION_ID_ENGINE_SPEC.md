@@ -135,7 +135,7 @@ In `CreateOcoOrderTests`, following `ManualTradeSubmissionTests` (real unique in
 1. Engine: `submissionId` optional. Items 1 and 2 under "Why" apply to every pair, with or without an id. **This changes
    live trading behaviour** where a live manual order policy is enabled: pairs start to need approval.
 2. Console (only the ladder sends pairs): `expectedEntryType` on every ticket and leg; one UUID per confirmed pair, kept with the hold and reused on a repeat. The ladder's
-   two-minute hold stays unless the engine has echoed the id, and `-409-submission` never ends it.
+   hold (four minutes for a pair) stays unless the engine has echoed the id, and `-409-submission` never ends it.
 3. Engine: `submissionId` required over HTTP, once no other client sends pairs without it.
 
 Update `docs/api/manual-trading-api.md`, which now says internal OCO legs need no id: still true, but the pair has its own.

@@ -15,6 +15,8 @@ const BUY: NewOrderScope = { listKey: '17|EURUSD', mode: 'Live', what: 'Buy' };
 const SELL: NewOrderScope = { ...BUY, what: 'Sell' };
 const OCO: NewOrderScope = { ...BUY, what: 'oco' };
 const ADA = { userKey: 'u1', tenantId: 1 };
+/** What a pair is held for: longer than the engine takes to give up a leg that was never stored (three minutes). */
+const PAIR_LIMIT = 240_000;
 const PREFIX = 'lascodia.u1.t1.chart.ladderNewOrder.v1.';
 
 class MemoryStorage {
@@ -78,7 +80,7 @@ describe('NewOrderHolds', () => {
     const after = new NewOrderHolds();
     const sent = Date.now();
     expect(after.foreign()).toHaveLength(1);
-    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS + 1_000);
+    vi.advanceTimersByTime(PAIR_LIMIT + 1_000);
     expect(after.noteRead(OCO.listKey, true, sent + 1)).toEqual([]);
     expect(after.noteRead(OCO.listKey, true, Date.now())).toEqual([]);
     expect(after.noteRead(OCO.listKey, false, Date.now())).toEqual([]);
@@ -95,7 +97,7 @@ describe('NewOrderHolds', () => {
     const old = new Date(Date.now() - 3_600_000).toISOString();
     const read = (created: string[]) =>
       after.noteRead(OCO.listKey, false, Date.now(), created).length;
-    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+    vi.advanceTimersByTime(PAIR_LIMIT);
     expect([read([old]), read([old])]).toEqual([0, 0]);
     expect(after.block(BUY)).toContain('list of pairs could not be read');
     vi.advanceTimersByTime(PAIR_LIST_LIMIT_MS);
@@ -169,21 +171,32 @@ describe('NewOrderHolds', () => {
     expect(entries()).toEqual([]);
   });
 
-  it('may be cleared by hand only after the two-minute limit', async () => {
-    const a = new NewOrderHolds();
-    await a.take(OCO, 'a');
-    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS - 1);
-    expect(a.clearable()).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(a.clearable().map((h) => h.cid)).toEqual(['a']);
-  });
+  it.each([
+    ['a single order', BUY, NEW_ORDER_LIMIT_MS, 'two minutes'],
+    ['a pair', OCO, PAIR_LIMIT, 'four minutes'],
+  ])(
+    '%s is held to its own limit, which is said, and may be cleared by hand only after it',
+    async (_, order, limit, words) => {
+      const a = new NewOrderHolds();
+      await a.take(order, 'a');
+      expect(a.block(BUY)).toContain(`held for ${words}`);
+      vi.advanceTimersByTime(limit - 1);
+      expect(a.noteRead(order.listKey, true, Date.now())).toEqual([]);
+      expect(a.noteRead(order.listKey, true, Date.now())).toEqual([]);
+      expect(a.block(BUY)).toContain('has not been answered yet');
+      expect(a.clearable()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(a.block(BUY)).toContain('never answered');
+      expect(a.clearable().map((h) => h.cid)).toEqual(['a']);
+    },
+  );
 
   it('cleared by hand in either tab, it is gone in both, and the marker goes after an hour', async () => {
     const [a, b] = [new NewOrderHolds(), new NewOrderHolds()];
     for (const [i, tab] of [a, b].entries()) {
       expect(await a.take(OCO, `x${i}`)).toBeNull();
       a.sendEnded(`x${i}`);
-      vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+      vi.advanceTimersByTime(PAIR_LIMIT);
       tab.clearByHand(`x${i}`);
       expect([a.block(BUY), b.block(BUY)]).toEqual([null, null]);
     }
@@ -198,7 +211,7 @@ describe('NewOrderHolds', () => {
   it('cleared in another tab while the request is open: the sending tab keeps its hold, also after a dropped connection', async () => {
     const [a, b] = [new NewOrderHolds(), new NewOrderHolds()];
     await a.take(OCO, 'x');
-    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+    vi.advanceTimersByTime(PAIR_LIMIT);
     b.clearByHand('x');
     expect(b.block(BUY)).toBeNull();
     expect(a.block(BUY)).toContain('never answered');

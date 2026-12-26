@@ -3008,6 +3008,13 @@ export class LadderPanelComponent {
         this.notify.success(res.data?.message || res.message || 'OCO pair sent.');
         this.closeActionNow();
         this.refreshOrders();
+      } else if (res?.responseCode === '-202-approval') {
+        // Accepted for a second person, as in sendPlace: confirming again would ask for a second approval.
+        const hold = res.data as unknown as { approvalId?: number | string } | null;
+        if (hold?.approvalId === undefined || hold?.approvalId === null)
+          this.notify.info('Sent for approval: the pair waits for a second authorised person.');
+        this.closeActionNow();
+        this.refreshOrders();
       } else {
         const why = res ? ocoMayStillWork(res) : null;
         if (why) this.refreshOrders();

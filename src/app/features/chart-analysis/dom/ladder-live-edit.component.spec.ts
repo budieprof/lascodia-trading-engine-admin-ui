@@ -1221,7 +1221,7 @@ describe('LadderPanelComponent moves and cancels', () => {
           },
         ],
       ])(
-        'OCO, %s: unknown, one-click off, a repeat held to the two-minute limit',
+        'OCO, %s: unknown, one-click off, a repeat held to the four-minute limit',
         async (_, lose) => {
           await live();
           await arm();
@@ -1251,7 +1251,12 @@ describe('LadderPanelComponent moves and cancels', () => {
           t.byId('ladder-oco')!.click();
           await t.settle();
           expect(t.c.ocoMode()).toBe(false);
-          await t.advance(70);
+          await t.advance(100);
+          t.byId('ladder-oco')!.click();
+          await t.settle();
+          expect(t.c.ocoMode()).toBe(false);
+          await t.advance(90);
+          expect(t.records()).toContain('within four minutes');
           expect(t.records()).toContain('in MT5');
           t.writes();
           await ocoClicks();
@@ -1339,7 +1344,7 @@ describe('LadderPanelComponent moves and cancels', () => {
               await t.settle();
               expect(t.c.ocoMode()).toBe(false);
               expect(t.byId('ladder-hint')!.textContent).toContain('The last OCO pair');
-              await t.advance(130);
+              await t.advance(250);
             }
             await ocoClicks();
             await answerPreviews();
@@ -1463,9 +1468,9 @@ describe('LadderPanelComponent moves and cancels', () => {
           expect(sent()).toBe(0);
         });
 
-        it('is released two minutes on, after re-reads, with the words to check MT5', async () => {
+        it('is released after its limit and re-reads, with the words to check MT5', async () => {
           await sendHung();
-          await t.advance(110);
+          await t.advance(kind === 'oco' ? 230 : 110);
           await refusedRepeat('has not been answered yet');
           t.state.readFails = true;
           await t.advance(20);
@@ -1738,11 +1743,11 @@ describe('LadderPanelComponent moves and cancels', () => {
 
         it('says so, and ends after ten minutes when no leg shows', async () => {
           await unknownPair();
-          await t.advance(200);
+          await t.advance(250);
           expect(await buy()).toBe(false);
           expect(t.byId('ladder-hint')!.textContent).toContain('list of pairs could not be read');
           expect(t.byId('ladder-hint')!.textContent).toContain('MT5');
-          await t.advance(390);
+          await t.advance(340);
           expect(await buy()).toBe(false);
           await t.advance(20);
           expect(t.records()).toContain('list of pairs could not be read');
@@ -1762,7 +1767,7 @@ describe('LadderPanelComponent moves and cancels', () => {
 
         it('ends sooner when the list can be read again', async () => {
           await unknownPair();
-          await t.advance(200);
+          await t.advance(250);
           t.state.pairsFail = false;
           await t.advance(8);
           expect(await buy()).toBe(true);
@@ -2073,7 +2078,7 @@ describe('LadderPanelComponent moves and cancels', () => {
         expect(t.records()).toContain('answered late');
       });
 
-      it('a pair held by newer orders is cleared by hand, in two steps, after two minutes', async () => {
+      it('a pair held by newer orders is cleared by hand, in two steps, after four minutes', async () => {
         await live();
         await ocoClicks();
         await answerPreviews();
@@ -2081,7 +2086,7 @@ describe('LadderPanelComponent moves and cancels', () => {
         expect(ocoPosts()).toHaveLength(1);
         t.state.pairsFail = true;
         t.state.orders = [row({ createdAt: new Date(Date.now() + 1_000_000).toISOString() })];
-        await t.advance(110);
+        await t.advance(230);
         expect(t.byId('ladder-hold')).toBeNull();
         await t.advance(20);
         t.byId('ladder-hold-clear')!.click();

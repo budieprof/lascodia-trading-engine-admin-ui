@@ -237,7 +237,7 @@ test.describe('readability ladder new-order holds', () => {
       await expect.poll(() => engine.sent).toEqual([PAIR]);
       // A newer order and an unreadable pair list: the ladder cannot tell by itself.
       engine.orders = [order(900, 'Buy', 1.148, engine.now + MINUTE)];
-      await engine.jump(a, 1 * MINUTE);
+      await engine.jump(a, 3 * MINUTE);
       await heldBack(b, 'The last OCO pair has not been answered yet');
       await expect(b.getByTestId('ladder-hold')).toHaveCount(0);
       await engine.jump(a, 2 * MINUTE);
@@ -274,7 +274,7 @@ test.describe('readability ladder new-order holds', () => {
     engine.orders = [order(900, 'Buy', 1.148, engine.now + MINUTE)];
     // The sending dialog closes after 20 s of real time; the request stays open.
     await expect(dialog(a)).toHaveCount(0, { timeout: 25_000 });
-    await engine.jump(a, 3 * MINUTE);
+    await engine.jump(a, 5 * MINUTE);
     await b.getByTestId('ladder-hold-clear').click();
     await b.getByTestId('ladder-hold-confirm').click();
     await mayOrder(b);
