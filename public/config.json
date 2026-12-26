@@ -10,6 +10,9 @@
       "accounts": [17, 24, 26],
       "realAccounts": [27]
     },
+    "ladder-live-edit-safety": {
+      "enabled": true
+    },
     "chart-link-trade-guard": {
       "enabled": true
     },
