@@ -536,4 +536,32 @@ describe('AccountBindingsEditorComponent', () => {
     el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('Strategy not found');
   });
+
+  // The box is rebuilt after a reload while the pick survives it: it read "Choose an account…" and Add bound the
+  // account picked before.
+  it('after a reload the box still names the account that Add would bind', () => {
+    render([]);
+    chooseAccount(17);
+    fixture.componentInstance.reload();
+    fixture.detectChanges();
+    flushLoad([]);
+    const box = el.querySelector<HTMLSelectElement>('.add select')!;
+    expect(fixture.componentInstance.addAccountId()).toBe(17);
+    expect(box.value).toBe('17');
+    expect(box.selectedOptions[0].textContent).toContain('Exness Demo 17');
+  });
+
+  it.each([
+    ['is gone', [], ACCOUNTS.filter((a) => a.id !== 17)],
+    ['is bound by now', [{ tradingAccountId: 17, lotMultiplier: 1, isEnabled: true }], ACCOUNTS],
+  ])('a refresh drops a pick whose account %s, and Add is off', (_, bindings, accounts) => {
+    render([]);
+    chooseAccount(17);
+    fixture.componentInstance.reload();
+    fixture.detectChanges();
+    flushLoad(bindings as StrategyAccountBinding[], accounts);
+    expect(fixture.componentInstance.addAccountId()).toBeNull();
+    expect(el.querySelector<HTMLSelectElement>('.add select')!.value).toBe('');
+    expect(el.querySelector<HTMLButtonElement>('.add button[type="submit"]')!.disabled).toBe(true);
+  });
 });

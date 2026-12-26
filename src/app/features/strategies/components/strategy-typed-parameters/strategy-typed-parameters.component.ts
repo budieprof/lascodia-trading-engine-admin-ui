@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 
 import type { StrategyParameterSchemaDto } from '@core/api/api.types';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 
 /** One typed parameter edited: its name and new value. */
 export interface TypedParameterChange {
@@ -21,6 +22,7 @@ export interface TypedParameterChange {
   selector: 'app-strategy-typed-parameters',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SelectValueDirective],
   template: `
     @if (schema; as schema) {
       <div class="typed-params">
@@ -40,7 +42,7 @@ export interface TypedParameterChange {
               @if (f.kind === 'enum' && f.enumValues; as opts) {
                 <select
                   class="form-input"
-                  [value]="values[f.name] ?? f.default"
+                  [appSelectValue]="values[f.name] ?? f.default"
                   (change)="change(f.name, $any($event.target).value)"
                 >
                   @for (o of opts; track o) {

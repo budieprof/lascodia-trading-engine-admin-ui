@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -11,6 +12,7 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { of } from 'rxjs';
 import type { StrategyDto } from '@core/api/api.types';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 // Bulk-action handlers exist on the component class and are independent of
@@ -272,5 +274,77 @@ describe('StrategiesPageComponent (Monitor accounts / unit)', () => {
     cmp.setMonitorUnit('Currency');
     expect(getEquityCurve).toHaveBeenLastCalledWith(7, {});
     expect(cmp.monitorCurveMismatch()).toBeNull();
+  });
+});
+
+// A select whose options come from @for used to get its value before they existed: the box fell back to the
+// first option (M1) while Apply sent the real value (H1).
+describe('StrategiesPageComponent (Apply Template shows what it will send)', () => {
+  const applyTemplate = vi.fn();
+
+  beforeEach(async () => {
+    await resolveJitResources();
+    applyTemplate.mockReset();
+    applyTemplate.mockReturnValue(
+      of({ status: true, data: { createdCount: 1, skippedCount: 0 }, message: '' }),
+    );
+    TestBed.configureTestingModule({
+      imports: [StrategiesPageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        {
+          provide: StrategiesService,
+          useValue: {
+            applyTemplate,
+            listTemplates: () =>
+              of({
+                status: true,
+                data: [
+                  { id: 5, name: 'First', strategyType: 'CompositeML' },
+                  { id: 7, name: 'Second', strategyType: 'CompositeML' },
+                ],
+              }),
+            list: () => of({ status: true, data: { data: [], pager: { totalItemCount: 0 } } }),
+            getRejectionSummary: () => of({ status: true, data: [] }),
+          },
+        },
+        {
+          provide: RiskProfilesService,
+          useValue: { list: () => of({ status: true, data: { data: [] }, message: '' }) },
+        },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+    // Only the page's own dialog matters here: no AG Grid, charts or realtime.
+    TestBed.overrideComponent(StrategiesPageComponent, {
+      set: { imports: [SelectValueDirective], schemas: [NO_ERRORS_SCHEMA], styleUrl: undefined },
+    });
+  });
+
+  it('shows the timeframe and the template that Apply sends', () => {
+    const fixture = TestBed.createComponent(StrategiesPageComponent);
+    const cmp = fixture.componentInstance;
+    cmp.openTemplatePanel();
+    fixture.detectChanges();
+    const box = (id: string) =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(id)!;
+    expect(box('#tpl-timeframe').value).toBe('H1');
+    expect(box('#tpl-template').value).toBe('');
+
+    box('#tpl-template').value = '7';
+    box('#tpl-template').dispatchEvent(new Event('change'));
+    cmp.bulkSymbols.set('EURUSD');
+    fixture.detectChanges();
+    expect(box('#tpl-template').value).toBe('7');
+    const shown = box('#tpl-timeframe').value;
+    cmp.submitTemplateApply();
+    expect(applyTemplate).toHaveBeenCalledWith({
+      templateId: 7,
+      symbols: ['EURUSD'],
+      timeframe: shown,
+    });
   });
 });

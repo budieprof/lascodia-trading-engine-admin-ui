@@ -15,6 +15,7 @@ import type { TradingAccountDto } from '@core/api/api.types';
 import { TradingAccountsService } from '@core/services/trading-accounts.service';
 import { NotificationService } from '@core/notifications/notification.service';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { StrategyExecutionService } from '../api/strategy-execution.service';
 import { MAX_LOT_MULTIPLIER } from '../api/scripting-api.types';
 import { describeFailure, isOk } from '../shared/api-error';
@@ -73,7 +74,7 @@ interface AccountOption {
 @Component({
   selector: 'app-account-bindings-editor',
   standalone: true,
-  imports: [TypedConfirmDialogComponent],
+  imports: [SelectValueDirective, TypedConfirmDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card" [attr.aria-labelledby]="'bindings-title-' + strategyId()">
@@ -207,7 +208,7 @@ interface AccountOption {
             <label class="add-field grow">
               <span>Add account</span>
               <select
-                [value]="addAccountId() ?? ''"
+                [appSelectValue]="addAccountId() ?? ''"
                 (change)="onAddAccountChange($any($event.target).value)"
                 [disabled]="availableAccounts().length === 0"
               >
@@ -827,6 +828,10 @@ export class AccountBindingsEditorComponent {
         this.accounts.set(list);
         this.savedRows.set(rows);
         this.rows.set(rows.map((r) => ({ ...r })));
+        // A pick survives a refresh only while its account is still offered: Add never holds one the box cannot show.
+        const pick = this.addAccountId();
+        if (pick !== null && !this.availableAccounts().some((a) => a.id === pick))
+          this.addAccountId.set(null);
         this.confirmedIds.set(new Set());
         this.confirmedMultipliers.set(new Map());
         this.loading.set(false);

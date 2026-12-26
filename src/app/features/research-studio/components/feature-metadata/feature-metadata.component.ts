@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { docParses, parseOptionalNumber } from '../../model/data-edits';
 import {
@@ -41,7 +42,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
   selector: 'app-rs-feature-metadata',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, StudioUtcPipe],
+  imports: [SelectValueDirective, FormsModule, StudioUtcPipe],
   template: `
     <section class="panel" aria-labelledby="rs-fm-title" data-testid="rs-feature-metadata">
       <h3 id="rs-fm-title">Feature metadata</h3>
@@ -97,7 +98,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
               ><span>Type <span class="muted">(blocks reuse)</span></span>
               <select
                 class="input"
-                [value]="m?.type ?? ''"
+                [appSelectValue]="m?.type ?? ''"
                 [disabled]="locked()"
                 (change)="set(name, 'type', $any($event.target).value)"
                 [attr.data-testid]="'rs-fm-type-' + name"
@@ -142,7 +143,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
               ><span>Out of range / wrong type</span>
               <select
                 class="input"
-                [value]="m?.onViolation ?? ''"
+                [appSelectValue]="m?.onViolation ?? ''"
                 [disabled]="locked()"
                 (change)="set(name, 'onViolation', $any($event.target).value)"
               >
@@ -207,7 +208,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
             ><span>Base set</span>
             <select
               class="input"
-              [value]="a.base"
+              [appSelectValue]="a.base"
               [disabled]="locked()"
               (change)="setAblationBase($any($event.target).value)"
             >

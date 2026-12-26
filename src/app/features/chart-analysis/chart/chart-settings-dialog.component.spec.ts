@@ -88,4 +88,15 @@ describe('ChartSettingsDialogComponent (CC-I11)', () => {
     cmp.setGrid('both');
     expect(changed).toHaveBeenLastCalledWith(base);
   });
+
+  it('shows the time zone in use, not the first in the list', () => {
+    const { fixture, cmp, host } = render();
+    cmp.set('timezone', 'America/New_York');
+    cmp.tab.set('scales');
+    fixture.detectChanges();
+    const zone = [...host.querySelectorAll('select')].find((s) =>
+      [...s.options].some((o) => o.value === 'UTC'),
+    )!;
+    expect(zone.value).toBe('America/New_York');
+  });
 });

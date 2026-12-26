@@ -66,4 +66,39 @@ describe('StrategyTypedParametersComponent', () => {
       { name: 'tag', value: 'y' },
     ]);
   });
+
+  it('an enum shows the stored value, else the default, never just the first choice', () => {
+    fixture.componentInstance.schema = SCHEMA;
+    fixture.detectChanges();
+    expect(host.querySelector('select')!.value).toBe('Slow');
+
+    fixture.componentRef.setInput('values', { mode: 'Fast' });
+    fixture.detectChanges();
+    expect(host.querySelector('select')!.value).toBe('Fast');
+
+    // A stored value the schema no longer lists is shown as such, and is not reported as an edit.
+    fixture.componentRef.setInput('values', { mode: 'Legacy' });
+    fixture.detectChanges();
+    expect(host.querySelector('select')!.selectedOptions[0].textContent).toContain('Legacy');
+    expect(changes).toEqual([]);
+  });
+
+  // The engine's CompositeML schema (GetStrategyParameterSchemaQuery): a pinned strategy read "LatestActive".
+  it('a strategy pinned to one model says so', () => {
+    fixture.componentInstance.schema = {
+      strategyType: 'CompositeML',
+      fields: [
+        {
+          name: 'ModelBindingMode',
+          label: 'Model binding',
+          kind: 'enum',
+          default: 'LatestActive',
+          enumValues: ['LatestActive', 'Pinned', 'BestLiveAccuracy', 'BestQuality'],
+        },
+      ],
+    } as unknown as StrategyParameterSchemaDto;
+    fixture.componentInstance.values = { ModelBindingMode: 'Pinned' };
+    fixture.detectChanges();
+    expect(host.querySelector('select')!.value).toBe('Pinned');
+  });
 });

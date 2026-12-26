@@ -36,6 +36,7 @@ import {
 } from '@core/api/api.types';
 import { RiskProfilesService } from '@core/services/risk-profiles.service';
 import { fmtProfitFactor, fractionToPct, isNoLossProfitFactor } from '@shared/utils/metric-format';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import {
   MONITOR_ROLLING_WINDOW,
   type MonitorTrade,
@@ -73,6 +74,7 @@ import { pagedOrThrow } from '@core/api/load-error';
   selector: 'app-strategies-page',
   standalone: true,
   imports: [
+    SelectValueDirective,
     BackdropClickDirective,
     ModalA11yDirective,
     PageHeaderComponent,
@@ -153,7 +155,7 @@ import { pagedOrThrow } from '@core/api/load-error';
                     <select
                       id="tpl-template"
                       class="form-input"
-                      [value]="bulkTemplateId() ?? ''"
+                      [appSelectValue]="bulkTemplateId() ?? ''"
                       (change)="onBulkTemplateSelect($any($event.target).value)"
                     >
                       <option value="">Select a template…</option>
@@ -193,7 +195,7 @@ import { pagedOrThrow } from '@core/api/load-error';
                     <select
                       id="tpl-timeframe"
                       class="form-input"
-                      [value]="bulkTimeframe()"
+                      [appSelectValue]="bulkTimeframe()"
                       (change)="bulkTimeframe.set($any($event.target).value)"
                     >
                       @for (tf of bulkTimeframes; track tf) {
@@ -561,7 +563,7 @@ import { pagedOrThrow } from '@core/api/load-error';
             <label class="selector-label">Strategy</label>
             <select
               class="selector-input"
-              [value]="selectedStrategyId()"
+              [appSelectValue]="selectedStrategyId()"
               (change)="onStrategySelect($event)"
             >
               <option value="">-- Select a strategy --</option>

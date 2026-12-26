@@ -21,6 +21,7 @@ import type { MarketAnalysisResultDto } from '@core/api/api.types';
 import { UiCommandService } from '@core/assistant/ui-command.service';
 import { RealtimeService } from '@core/realtime/realtime.service';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { ChartHostComponent, ChartMarker } from '../chart/chart-host.component';
 import { ChartAlertsService } from '../alerts/chart-alerts.service';
 import type { TicketPrefill } from '../trading/ticket-model';
@@ -98,7 +99,7 @@ interface WatchForm {
   selector: 'app-chart-analysis',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, RouterLink],
+  imports: [SelectValueDirective, DecimalPipe, RouterLink],
   template: `
     @if (open()) {
       <section class="ca" role="region" aria-label="Analysis" data-testid="chart-analysis">
@@ -281,7 +282,10 @@ interface WatchForm {
           </p>
           <label class="ca-field"
             ><span>Wait for</span>
-            <select [value]="form().template" (change)="setTemplate($any($event.target).value)">
+            <select
+              [appSelectValue]="form().template"
+              (change)="setTemplate($any($event.target).value)"
+            >
               @for (t of templates; track t.id) {
                 <option [value]="t.id">{{ t.label }}</option>
               }
@@ -319,7 +323,7 @@ interface WatchForm {
           <label class="ca-field"
             ><span>Keep watching</span>
             <select
-              [value]="form().hours"
+              [appSelectValue]="form().hours"
               (change)="patchForm({ hours: +$any($event.target).value })"
             >
               @for (h of hourChoices; track h) {
