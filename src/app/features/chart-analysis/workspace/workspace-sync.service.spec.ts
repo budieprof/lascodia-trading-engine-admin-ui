@@ -569,6 +569,76 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.conflict()?.theirs).toEqual(linkEdit);
   });
 
+  it.each(['autosave', 'links', 'rename', 'copy', 'return to tab'] as const)(
+    'uses the last confirmed content after another device switches layouts during %s',
+    async (action) => {
+      const base = { ...linkedLayout, v: 4, future: { key: 1 }, dock: { editorText: 'original' } };
+      const engine = layoutEngine(layout(7, 3, base), layout(8, 1, S('USDJPY')));
+      const { sync } = make(engine, true);
+      await sync.load();
+      // The page capture omits fields added by a newer writer.
+      const page = { ...linkedLayout, dock: base.dock };
+      sync.rebase(page);
+      engine.activate(8);
+      engine.activate(7);
+      if (action === 'rename') {
+        expect(await sync.rename('London')).toBe(true);
+        expect(engine.read(7)).toMatchObject({ version: 6, name: 'London', state: base });
+      } else if (action === 'copy') {
+        expect(await sync.duplicate('London')).toBe(true);
+        expect(engine.read(9)).toMatchObject({ name: 'London', state: base });
+      } else {
+        const edit =
+          action === 'links' ? { ...page, link: 2 } : { ...page, dock: { editorText: 'new' } };
+        sync.markDirty(edit);
+        if (action === 'links') {
+          await vi.advanceTimersByTimeAsync(3000);
+          expect(engine.update).not.toHaveBeenCalled();
+          await sync.saveLayoutWithLinks();
+        } else if (action === 'return to tab') {
+          window.dispatchEvent(new Event('pagehide'));
+          await sync.refreshIfNewer();
+        } else await sync.flush();
+        expect(sync.conflict()).toBeNull();
+        expect(engine.update).toHaveBeenLastCalledWith(7, {
+          expectedVersion: 5,
+          state: { ...edit, v: 4, future: { key: 1 } },
+        });
+        expect(engine.read(7).version).toBe(6);
+      }
+      expect(sync.status()).toBe('saved');
+      expect(engine.read(8).state).toEqual(S('USDJPY'));
+    },
+  );
+
+  it.each(['Pine', 'opaque', 'name'] as const)(
+    'requires a choice when activation also changed %s',
+    async (field) => {
+      const base = { ...linkedLayout, v: 4, future: { key: 1 }, dock: { editorText: 'original' } };
+      const engine = layoutEngine(layout(7, 3, base), layout(8, 1, S('USDJPY')));
+      const { sync } = make(engine, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      engine.activate(8);
+      const change =
+        field === 'name'
+          ? { name: 'Other' }
+          : {
+              state:
+                field === 'Pine'
+                  ? { ...base, dock: { editorText: 'other' } }
+                  : { ...base, future: { key: 2 } },
+            };
+      engine.change(7, change);
+      engine.activate(7);
+      sync.markDirty({ ...linkedLayout, symbol: 'AUDUSD' });
+      await sync.flush();
+      expect(sync.conflict()?.theirsVersion).toBe(6);
+      expect(engine.update).toHaveBeenCalledOnce();
+      expect(engine.read(7)).toMatchObject(change);
+    },
+  );
+
   it('checks the revision on rename even without staged links', async () => {
     const engine = layoutEngine(layout(7, 3, linkedLayout));
     const { sync } = make(engine, true);
@@ -923,6 +993,23 @@ describe('ChartWorkspaceSync', () => {
       },
     });
     expect(sync.linksPending()).toBe(false);
+  });
+
+  it('advances only the revision on a focus refresh with unchanged content', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    engine.activate(8);
+    engine.activate(7);
+    await sync.refreshIfNewer();
+    expect(sync.conflict()).toBeNull();
+    expect(sync.incoming()).toBeNull();
+    expect(sync.linksPending()).toBe(true);
+    expect(cached()).toMatchObject({ layoutId: 7, version: 5, state: linkEdit, dirty: false });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(engine.update).not.toHaveBeenCalled();
   });
 
   it('rebases staged links on the confirmed display without reviving a stale editor', async () => {
@@ -1416,8 +1503,9 @@ describe('ChartWorkspaceSync', () => {
       await sync.load();
       sync.rebase(linkedLayout);
       sync.markDirty(linkEdit);
-      current = layout(7, 4, linkedLayout);
+      current = layout(7, 4, { ...linkedLayout, link: 3 });
       await sync.refreshIfNewer();
+      expect(sync.conflict()?.theirs.link).toBe(3);
       const copying = sync.resolveConflict('both');
       sync.markDirty(latest);
       await vi.advanceTimersByTimeAsync(3000);
@@ -1629,7 +1717,12 @@ describe('ChartWorkspaceSync', () => {
     const saving = sync.saveLayoutWithLinks();
     const latest = { ...linkEdit, link: 3 };
     sync.markDirty(latest);
-    answer.next({ status: false, responseCode: '-409', data: layout(7, 4, linkedLayout) });
+    // A real change is required. Activation alone now permits a safe retry.
+    answer.next({
+      status: false,
+      responseCode: '-409',
+      data: layout(7, 4, linkedLayout, 'Renamed elsewhere'),
+    });
     await saving;
     expect(sync.conflict()?.mine).toEqual(latest);
     await sync.flush();

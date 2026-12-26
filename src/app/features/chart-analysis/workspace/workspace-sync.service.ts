@@ -431,7 +431,7 @@ export class ChartWorkspaceSync {
       const check = await this.call(this.remote.get(id).pipe(timeout(LOAD_TIMEOUT_MS)));
       if (this.active() !== source || this.layoutChangeBlocked()) return false;
       if (!check?.status || check.data?.id !== id) return this.fail(check);
-      if (check.data.version !== source.version) {
+      if (check.data.version !== source.version && !this.advanceUnchanged(check.data)) {
         if (this.current) this.showConflict(this.current, check.data);
         return false;
       }
@@ -469,6 +469,10 @@ export class ChartWorkspaceSync {
     if (id === null || !trimmed) return false;
     await this.flush();
     if (this.layoutChangeBlocked()) return false;
+    return this.sendRename(id, trimmed, true);
+  }
+
+  private async sendRename(id: number, trimmed: string, retry: boolean): Promise<boolean> {
     // Renaming advances the revision without sending the staged links. Never let
     // it give a local draft permission to overwrite a revision we haven't seen.
     const active = this.active();
@@ -485,8 +489,9 @@ export class ChartWorkspaceSync {
     if (this.renaming?.reply === reply) this.renaming = null;
     if (protectDraft) {
       if (this.active() !== active || this.conflict()) return false;
-      if (res?.responseCode === '-409' && res.data && this.current) {
-        this.showConflict(this.current, res.data);
+      if (res?.responseCode === '-409' && res.data) {
+        if (retry && this.advanceUnchanged(res.data)) return this.sendRename(id, trimmed, false);
+        if (this.current) this.showConflict(this.current, res.data);
         return false;
       }
     }
@@ -936,6 +941,7 @@ export class ChartWorkspaceSync {
         !isWorkspaceState(res.data.state) ||
         recoveryJson(res.data.state) !== recoveryJson(state)
       ) {
+        if (!conflicts && this.advanceUnchanged(res.data)) return this.doSave(1, recreated);
         this.showConflict(this.current ?? state, res.data);
         return;
       }
@@ -970,6 +976,9 @@ export class ChartWorkspaceSync {
       return;
     }
     if (res?.responseCode === '-409' && res.data && id !== null && this.readability()) {
+      // A different device can advance the revision by switching charts.
+      // Retry once against an exact match of the last confirmed contents.
+      if (!conflicts && this.advanceUnchanged(res.data)) return this.doSave(1, recreated);
       // C15: saved elsewhere meanwhile. No silent re-send: the operator chooses (`resolveConflict`).
       this.showConflict(this.current ?? state, res.data);
       return;
@@ -1048,6 +1057,7 @@ export class ChartWorkspaceSync {
         this.active().version !== version)
     )
       return;
+    if (this.readability() && this.advanceUnchanged(l)) return;
     if (this.linksPending() && this.current) {
       if (l.id !== id || l.version <= version) return;
       if (!isWorkspaceState(l.state) || linkSettings(l.state) !== linkSettings(this.current)) {
