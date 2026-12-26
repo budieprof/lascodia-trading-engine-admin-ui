@@ -421,8 +421,12 @@ localhost rather than a blank page.
   pair ends only after 10 min and two reads without a possible leg. These new-order holds survive a reload and reach the
   browser's other tabs (`dom/new-order-holds.ts`: one `appStorage` entry per order, so per person and organisation, taken
   under a browser lock before the request leaves). Without storage or the lock ONLY new orders are refused: moves, cancels,
-  closes and flatten never ask it. After waiting for the lock the ladder judges the order again. An answer that arrives
-  after another person or organisation signed in is dropped. A
+  closes and flatten never ask it. After waiting for the lock the ladder judges the order again, including that a
+  limit or stop is still on its side of the price. No hold outlives an hour, and after the two minutes a person may clear it
+  by hand (two steps; the record says so). An answer that arrives after another person or organisation signed in is not
+  shown; a refusal still removes the hold. A failed pair may leave one order working (`oco-failure.ts`): the ladder says so
+  and lists the working orders, never that one was withdrawn. Known limits: another tab may see a hold slightly late, and
+  the order ticket does not share these holds. A
   missing or malformed rule means ON: only an explicit `false` gives the old ladder.
 
 - **A flatten queues, it does not close.** Every flatten caller (organisation risk page, EA control panel, fleet bar,

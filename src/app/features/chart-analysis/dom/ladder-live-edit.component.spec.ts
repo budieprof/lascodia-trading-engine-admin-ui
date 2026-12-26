@@ -1832,6 +1832,96 @@ describe('LadderPanelComponent moves and cancels', () => {
         expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'))).toEqual([]);
       });
 
+      /** Presses send and stops at the browser's lock; the answer grants it. */
+      const atTheLock = async (start: () => Promise<void>) => {
+        let grant!: () => void;
+        const gate = new Promise<void>((r) => (grant = r));
+        vi.stubGlobal('navigator', {
+          onLine: true,
+          locks: {
+            request: async (_: string, __: unknown, run: () => unknown) => (await gate, run()),
+          },
+        });
+        await start();
+        await answerPreviews();
+        await t.confirm();
+        return async () => {
+          grant();
+          await t.settle();
+        };
+      };
+      const stored = () => Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'));
+
+      it.each(['single', 'oco'] as const)(
+        'the price passes a pending order while waiting for the lock: not sent (%s)',
+        async (kind) => {
+          await live();
+          const grant = await atTheLock(() =>
+            kind === 'oco' ? ocoClicks() : cell(1.09985, 'bid'),
+          );
+          (t.c as unknown as { view: () => { quote: object } }).view = () => ({
+            quote: { bid: 1.0995, ask: 1.09952 },
+          });
+          await grant();
+          expect(submit).not.toHaveBeenCalled();
+          expect(ocoPosts()).toEqual([]);
+          expect(t.byId('ladder-dialog-error')!.textContent).toContain('the price moved');
+          expect(t.byId('ladder-dialog-error')!.textContent).toContain('must stay below the ask');
+          expect(stored()).toEqual([]);
+        },
+      );
+
+      it('the switch flips while waiting for the lock: not sent', async () => {
+        await live();
+        const grant = await atTheLock(buyMarket);
+        (t.c as unknown as { safety: () => boolean }).safety = () => false;
+        await grant();
+        expect(submit).not.toHaveBeenCalled();
+        expect(stored()).toEqual([]);
+      });
+
+      it('a 401 on the order, which signs the person out: no hold is left, and it is said', async () => {
+        await live();
+        const answer = new Subject<unknown>();
+        submit.mockReturnValueOnce(answer);
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        expect(stored()).toHaveLength(1);
+        setStorageIdentity(null);
+        answer.error({ status: 401, error: null });
+        await t.settle();
+        expect(stored()).toEqual([]);
+        expect(t.notify.sticky).toHaveBeenCalledWith(
+          'warning',
+          expect.stringContaining('It was not placed'),
+        );
+      });
+
+      it('a pair held by newer orders is cleared by hand, in two steps, after two minutes', async () => {
+        await live();
+        await ocoClicks();
+        await answerPreviews();
+        await t.confirm();
+        expect(ocoPosts()).toHaveLength(1);
+        t.state.pairsFail = true;
+        t.state.orders = [row({ createdAt: new Date(Date.now() + 1_000_000).toISOString() })];
+        await t.advance(110);
+        expect(t.byId('ladder-hold')).toBeNull();
+        await t.advance(20);
+        t.byId('ladder-hold-clear')!.click();
+        await t.settle();
+        expect(stored()).toHaveLength(1);
+        t.byId('ladder-hold-confirm')!.click();
+        await t.settle();
+        expect(stored()).toEqual([]);
+        expect(t.byId('ladder-hold')).toBeNull();
+        expect(t.records()).toContain('Cleared by hand at');
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
       it.each(['storage', 'locks'] as const)(
         'without %s only new orders are refused',
         async (missing) => {

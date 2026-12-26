@@ -20,6 +20,7 @@ import { AuthService } from '@core/auth/auth.service';
 import type { ResponseData } from '@core/api/api.types';
 import { Permission } from '@core/auth/permissions.generated';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { appStorage } from '@core/storage/app-storage';
 import { NotificationService } from '@core/notifications/notification.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
@@ -168,6 +169,7 @@ type LadderAction = { ctx?: ActionContext } & (
   | {
       type: 'oco';
       legs: [ManualTradeRequest, ManualTradeRequest];
+      intents: [LadderIntent, LadderIntent];
       previews: (ManualTradePreview | null)[];
     }
   | {
@@ -520,7 +522,7 @@ type LadderAction = { ctx?: ActionContext } & (
       Ticks = {{ tickNote() }}. Bid column: buy limit (Shift: sell stop) · Ask column: sell limit
       (Shift: buy stop) · drag a chip to move it · × cancels.
     </p>
-    @if (shownRecords().length > 0) {
+    @if (shownRecords().length > 0 || shownHolds().length > 0) {
       <ul
         class="lp-records"
         aria-live="polite"
@@ -545,6 +547,23 @@ type LadderAction = { ctx?: ActionContext } & (
             @if (rec.state !== 'sending' && rec.state !== 'waiting') {
               <button type="button" (click)="live.dismiss(rec.correlationId)" aria-label="Dismiss">
                 ×
+              </button>
+            }
+          </li>
+        }
+        @for (h of shownHolds(); track h.cid) {
+          <li data-state="unknown" data-testid="ladder-hold">
+            <strong>{{ h.text }}</strong> still holds new orders.
+            @if (clearing() === h.cid) {
+              Clear it only if MT5 shows neither this order nor a position from it: otherwise the
+              next one may be a second order.
+              <button type="button" (click)="clearing.set(null)">Keep it</button>
+              <button type="button" (click)="clearHold(h.cid)" data-testid="ladder-hold-confirm">
+                Clear it
+              </button>
+            } @else {
+              <button type="button" (click)="clearing.set(h.cid)" data-testid="ladder-hold-clear">
+                I have checked MT5, clear this
               </button>
             }
           </li>
@@ -1332,6 +1351,14 @@ export class LadderPanelComponent {
   readonly shownRecords = computed(() =>
     this.safety() ? visibleRecords(this.live.records(), this.clock()) : [],
   );
+
+  readonly shownHolds = computed(() => (this.safety() ? this.live.clearable() : []));
+  /** The hold whose "clear" was pressed once. */
+  readonly clearing = signal<string | null>(null);
+  clearHold(cid: string): void {
+    this.clearing.set(null);
+    this.live.clearByHand(cid);
+  }
 
   /** The working orders of a record's account and symbol, from a read that started after the record was made. */
   workingText(listKey: string, since: number): string {
@@ -2165,7 +2192,7 @@ export class LadderPanelComponent {
       const request = await this.requestFor(intent.direction, intent.price, ctx);
       if (!request || this.droppedSince(ctx)) return;
       if (this.armedNow()) {
-        await this.sendPlace(request, ctx);
+        await this.sendPlace(request, ctx, intent);
         return;
       }
       this.openAction({ type: 'place', request, intent, preview: null, ctx });
@@ -2229,7 +2256,7 @@ export class LadderPanelComponent {
       const request = await this.requestFor(direction, null, ctx);
       if (!request || this.droppedSince(ctx)) return;
       if (request.mode === 'Live' && this.armedNow()) {
-        await this.sendPlace(request, ctx);
+        await this.sendPlace(request, ctx, null);
         return;
       }
       this.openAction({ type: 'place', request, intent: null, preview: null, ctx });
@@ -2352,10 +2379,16 @@ export class LadderPanelComponent {
     if (!r1 || !r2 || this.droppedSince(ctx)) return;
     const legs: [ManualTradeRequest, ManualTradeRequest] = [r1, r2];
     if (this.armedNow()) {
-      await this.sendOco(legs, ctx);
+      await this.sendOco(legs, ctx, [first, second]);
       return;
     }
-    const action: LadderAction = { type: 'oco', legs, previews: [null, null], ctx };
+    const action: LadderAction = {
+      type: 'oco',
+      legs,
+      intents: [first, second],
+      previews: [null, null],
+      ctx,
+    };
     this.openAction(action);
     const done = this.beginBusy();
     try {
@@ -2652,10 +2685,10 @@ export class LadderPanelComponent {
         return;
       }
       case 'place':
-        await this.sendPlace(a.request, a.ctx!);
+        await this.sendPlace(a.request, a.ctx!, a.intent);
         return;
       case 'oco':
-        await this.sendOco(a.legs, a.ctx!);
+        await this.sendOco(a.legs, a.ctx!, a.intents);
         return;
       case 'move':
         await this.sendMove(a.order, a.to);
@@ -2681,6 +2714,16 @@ export class LadderPanelComponent {
     return this.live.newOrderBlock({ listKey: this.orderListKey(ctx), mode, what });
   }
 
+  /** A pending order the price has passed would become the other kind (a buy limit above the ask is a buy stop). */
+  private crossedProblem(intents: readonly LadderIntent[]): string | null {
+    const q = this.view().quote;
+    for (const i of intents) {
+      const why = dropProblem(i, i.price, q.bid, q.ask);
+      if (why) return `Nothing was sent: the price moved. ${why}`;
+    }
+    return null;
+  }
+
   /**
    * Sends one order or pair: judged once more now, one at a time, answered within 20 s or of unknown outcome. The
    * dialog (none when armed) closes on everything but a refusal, which it shows.
@@ -2690,6 +2733,8 @@ export class LadderPanelComponent {
     requests: readonly ManualTradeRequest[],
     o: {
       what: NewOrderScope['what'];
+      /** The pending orders as clicked: limit or stop, and where. */
+      intents: readonly LadderIntent[];
       request: () => Promise<ResponseData<T>>;
       done: (res: ResponseData<T>) => string;
       held: string;
@@ -2715,7 +2760,10 @@ export class LadderPanelComponent {
       else this.notify.error(message);
     };
     const mode = requests[0].mode;
-    const why = this.newOrderProblem(ctx, requests) ?? this.newOrderHold(ctx, mode, o.what);
+    const why =
+      this.newOrderProblem(ctx, requests) ??
+      this.newOrderHold(ctx, mode, o.what) ??
+      this.crossedProblem(o.intents);
     if (why) {
       refuse(why);
       return;
@@ -2730,6 +2778,22 @@ export class LadderPanelComponent {
     // Another person or organisation by the time it answers: nothing of this order is shown to them.
     const who = this.live.identityKey();
     const elsewhere = () => who !== this.live.identityKey();
+    /**
+     * Refused, or never sent, but the person or organisation changed: the hold goes from where it was saved. A session
+     * that ended (a 401) leaves nobody signed in, so it may be said; to another person nothing is.
+     */
+    const refusedElsewhere = (refused: boolean) => {
+      if (!refused) return;
+      this.live.newOrderNotSent(cid);
+      if (appStorage.namespace === null)
+        this.notify.sticky(
+          'warning',
+          'The last order from the ladder was refused. It was not placed.',
+        );
+    };
+    const refusedAnswer = (res: ResponseData<T>) =>
+      res?.status === false && res.responseCode !== '-202-approval' && !o.mayStillWork?.(res);
+    const refusedError = (e: unknown) => e instanceof SubmissionNotSent || !!o.refusal(e);
     const sent = () => {
       const account = this.editAccount(ctx.accountId, null);
       const said = requests
@@ -2763,7 +2827,9 @@ export class LadderPanelComponent {
         cannot ??
         (this.gone
           ? 'Nothing was sent: the ladder was closed.'
-          : this.newOrderProblem(ctx, requests)) ??
+          : !this.safety()
+            ? 'Nothing was sent: the rules of the ladder changed. Start again.'
+            : (this.newOrderProblem(ctx, requests) ?? this.crossedProblem(o.intents))) ??
         (from === null && !this.armedNow()
           ? 'One-click was switched off. Nothing was sent.'
           : null);
@@ -2776,6 +2842,7 @@ export class LadderPanelComponent {
       try {
         const res = await withinAnswerTime(answer);
         if (elsewhere()) {
+          refusedElsewhere(refusedAnswer(res));
           close();
           return;
         }
@@ -2795,7 +2862,11 @@ export class LadderPanelComponent {
         if (e instanceof NoAnswer)
           void answer.then(
             (res) => {
-              if (elsewhere() || typeof res?.status !== 'boolean') return;
+              if (elsewhere()) {
+                refusedElsewhere(refusedAnswer(res));
+                return;
+              }
+              if (typeof res?.status !== 'boolean') return;
               if (partlySent(res)) return;
               const message = res.status ? o.done(res) : res.message || o.refused;
               this.live.newOrderAnswered(cid, { ...res, message });
@@ -2806,7 +2877,10 @@ export class LadderPanelComponent {
               this.refreshOrders();
             },
             (late: unknown) => {
-              if (elsewhere()) return;
+              if (elsewhere()) {
+                refusedElsewhere(refusedError(late));
+                return;
+              }
               if (late instanceof SubmissionNotSent) {
                 this.live.newOrderNotSent(cid);
                 this.notify.sticky('warning', late.message);
@@ -2824,6 +2898,7 @@ export class LadderPanelComponent {
       }
     } catch (e) {
       if (elsewhere()) {
+        refusedElsewhere(refusedError(e));
         close();
         return;
       }
@@ -2854,10 +2929,15 @@ export class LadderPanelComponent {
     }
   }
 
-  private async sendPlace(request: ManualTradeRequest, ctx: ActionContext): Promise<void> {
+  private async sendPlace(
+    request: ManualTradeRequest,
+    ctx: ActionContext,
+    intent: LadderIntent | null,
+  ): Promise<void> {
     if (this.safety())
       return this.sendNew(ctx, [request], {
         what: request.direction,
+        intents: intent ? [intent] : [],
         request: () => firstValueFrom(this.trading.submit(request)),
         done: (res) => res.data?.message || res.message || 'Sent.',
         held: 'Sent for approval: the order waits for a second authorised person, and the engine judges it again when it is approved.',
@@ -2898,10 +2978,12 @@ export class LadderPanelComponent {
   private async sendOco(
     legs: [ManualTradeRequest, ManualTradeRequest],
     ctx: ActionContext,
+    intents: readonly LadderIntent[],
   ): Promise<void> {
     if (this.safety()) {
       return this.sendNew(ctx, legs, {
         what: 'oco',
+        intents,
         request: () =>
           firstValueFrom(this.trading.createOco({ accountId: legs[0].tradingAccountId, legs })),
         done: (res) => res.data?.message || res.message || 'OCO pair sent.',

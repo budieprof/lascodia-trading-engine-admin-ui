@@ -164,6 +164,11 @@ export class NamespacedStorage implements Storage {
     return out;
   }
 
+  /** One snapshot of the logical keys, for a caller that goes through all of them. */
+  keys(): string[] {
+    return this.visibleKeys();
+  }
+
   get length(): number {
     return this.visibleKeys().length;
   }

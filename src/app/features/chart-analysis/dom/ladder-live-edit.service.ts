@@ -115,6 +115,10 @@ export class LadderLiveEditService {
   private readonly newOrders = new NewOrderHolds();
   /** Records shown for holds this tab did not send (another tab, or before a reload). */
   private readonly foreign = new Set<string>();
+  /** Holds a person who has looked in MT5 may clear by hand. */
+  readonly clearable = signal<readonly { cid: string; text: string }[]>([], {
+    equal: (a, b) => a.length === b.length && a.every((x, i) => x.cid === b[i].cid),
+  });
   private describe: (accountId: number) => { account: string; real: boolean } = (id) => ({
     account: `Account #${id}`,
     real: false,
@@ -130,7 +134,7 @@ export class LadderLiveEditService {
   attach(describe?: (accountId: number) => { account: string; real: boolean }): () => void {
     this.checkIdentity();
     if (describe) this.describe = describe;
-    this.showForeign();
+    this.followHolds();
     if (++this.attached === 1) this.timer = setInterval(() => this.poll(), PENDING_POLL_MS);
     let released = false;
     return () => {
@@ -156,6 +160,7 @@ export class LadderLiveEditService {
       this.records.set([]);
       this.reads.clear();
       this.foreign.clear();
+      this.clearable.set([]);
     }
     this.identity = id;
   }
@@ -192,6 +197,7 @@ export class LadderLiveEditService {
           : 'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
       );
     }
+    this.followHolds();
     if (!openOco) return;
     for (const p of kept)
       if (
@@ -272,6 +278,37 @@ export class LadderLiveEditService {
     });
   }
 
+  /** Cleared by a person who looked in MT5, after the two-minute limit only. The record says so. */
+  clearByHand(cid: string): void {
+    const h = this.newOrders.clearable().find((x) => x.cid === cid);
+    if (h) {
+      this.newOrders.release(cid);
+      this.foreign.delete(cid);
+      if (!this.records().some((r) => r.correlationId === cid)) this.addHoldRecord(h);
+      this.record(
+        cid,
+        'unverified',
+        null,
+        `Cleared by hand at ${utc(Date.now())} after checking MT5 · the engine never answered`,
+      );
+    }
+    this.followHolds();
+  }
+
+  private followHolds(): void {
+    this.showForeign();
+    for (const h of this.newOrders.endOverdue()) {
+      this.foreign.delete(h.cid);
+      this.record(
+        h.cid,
+        'unknown',
+        null,
+        'No answer within an hour, so it no longer holds new orders · check the working orders and positions in MT5 before sending it again',
+      );
+    }
+    this.clearable.set(this.newOrders.clearable().map((h) => ({ cid: h.cid, text: holdText(h) })));
+  }
+
   /** Holds left by a reload or taken in another tab: shown once their answer is overdue, corrected when they end. */
   private showForeign(): void {
     const holds = this.newOrders.foreign();
@@ -293,11 +330,14 @@ export class LadderLiveEditService {
   private showForeignHold(h: NewOrderHold): void {
     // Once: a dismissed record does not come back.
     if (this.foreign.has(h.cid)) return;
-    const [account, symbol] = h.listKey.split('|');
     this.foreign.add(h.cid);
+    this.addHoldRecord(h);
+  }
+
+  private addHoldRecord(h: NewOrderHold): void {
     this.newOrderUnknown(h.cid, {
-      ...this.describe(Number(account)),
-      text: `${h.what === 'oco' ? 'OCO pair' : `${h.what} order`} on ${symbol} (${h.mode}), sent ${new Date(h.sentAt).toISOString().slice(11, 19)} UTC`,
+      ...this.describe(Number(h.listKey.split('|')[0])),
+      text: holdText(h),
     });
   }
 
@@ -480,7 +520,7 @@ export class LadderLiveEditService {
 
   private poll(): void {
     this.checkIdentity();
-    this.showForeign();
+    this.followHolds();
     const now = Date.now();
     const expired = newlyTimedOut(
       this.pending().filter((p) => !p.sending),
@@ -592,6 +632,10 @@ export class LadderLiveEditService {
     );
   }
 }
+
+const utc = (at: number) => `${new Date(at).toISOString().slice(11, 19)} UTC`;
+const holdText = (h: NewOrderHold) =>
+  `${h.what === 'oco' ? 'OCO pair' : `${h.what} order`} on ${h.listKey.split('|')[1]} (${h.mode}), sent ${utc(h.sentAt)}`;
 
 function blockText(p: PendingChange, from: string): string {
   if (p.held)

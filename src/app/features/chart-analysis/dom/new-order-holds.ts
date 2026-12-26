@@ -7,6 +7,9 @@ import { appStorage } from '@core/storage/app-storage';
  * Checking for a conflict and writing the entry happen under one browser lock: two tabs cannot both pass. An entry says
  * what the order was and when it was sent, never a price or a size. Without storage or the lock a new order cannot be
  * held, so it is not sent; nothing but new orders asks this class anything.
+ *
+ * Known limits: a browser may show another tab's write slightly late, even under the lock; and the order ticket neither
+ * takes nor asks for these holds.
  */
 
 /** A new order without a clear answer may still be carried out for this long after it was sent (status 0 and 5xx too). */
@@ -16,12 +19,12 @@ export const NEW_ORDER_LIMIT_MS = 120_000;
  * of the orders showed nothing that could be one of its legs.
  */
 export const PAIR_LIST_LIMIT_MS = 600_000;
+/** No hold outlives this, whatever could or could not be read. */
+export const HOLD_END_MS = 3_600_000;
 const REREADS = 2;
 const PREFIX = 'lascodia.chart.ladderNewOrder.v1.';
 /** The lock is only ever held for one check and one write: longer means another tab is stuck. */
 const LOCK_WAIT_MS = 5_000;
-/** Clocks do not run backwards by more than this; an entry from further ahead is not believed. */
-const CLOCK_SLACK_MS = 5_000;
 
 /** What a new order is: the orders of one account and symbol (`listKey`), live or paper, one side or a pair. */
 export interface NewOrderScope {
@@ -53,8 +56,14 @@ const conflicts = (a: NewOrderScope, b: NewOrderScope) =>
   a.mode === b.mode &&
   (a.what === b.what || a.what === 'oco' || b.what === 'oco');
 
-const CANNOT_HOLD =
-  'The order was not sent: this browser could not record it (storage or browser locks are unavailable), so a repeat could not be prevented. Cancelling, moving and closing still work. Use the MT5 terminal, or allow site storage and reload.';
+const STILL = 'Cancelling, moving and closing still work.';
+export const CANNOT_HOLD = {
+  http: `The order was not sent: this page is open over plain http, where the browser cannot stop two tabs sending the same order. Open the console over https. ${STILL}`,
+  noLocks: `The order was not sent: this browser cannot stop two tabs sending the same order (it has no browser locks). Use a current browser. ${STILL}`,
+  busy: `The order was not sent: another tab of this console did not finish its own order in time. Close or reload the other tab, then try again. ${STILL}`,
+  storage: `The order was not sent: this browser's storage is unavailable or full, so a repeat could not be prevented. Allow or free site storage and reload. ${STILL}`,
+  identity: 'The order was not sent: the signed-in person or organisation changed.',
+} as const;
 const UNREADABLE_TEXT =
   'A record of an earlier order from the ladder could not be read, so new orders wait two minutes. Check the working orders and positions in MT5 before sending again.';
 
@@ -62,53 +71,62 @@ export class NewOrderHolds {
   /** This tab's own, with the identity they were sent under: they outlive storage being cleared under them. */
   private mine: readonly (NewOrderHold & { ns: string })[] = [];
   private readonly seen = new Map<string, Seen>();
+  /** Holds dated ahead of this computer's clock (it was set back): they count from when this tab noticed. */
+  private readonly clamped = new Map<string, number>();
 
   /** Why this order may not be sent yet, or null. */
   block(order: NewOrderScope): string | null {
     const { holds, unreadable } = this.read();
-    const h = holds.find((x) => conflicts(x, order));
+    const h = holds.find((x) => conflicts(x, order) && Date.now() - x.sentAt < HOLD_END_MS);
     if (!h) return unreadable ? UNREADABLE_TEXT : null;
     const last = h.what === 'oco' ? 'OCO pair' : `${h.what} order`;
     return Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS
       ? `The last ${last} has not been answered yet and may still go through: wait for its answer before sending another. Without one, this is held for two minutes and then until the orders have been read twice more.`
       : this.seen.get(h.cid)?.pairListFailed
-        ? 'The last OCO pair was never answered, and the list of pairs could not be read: check the working orders and positions in MT5. Another order can be sent once the list has been read twice, or ten minutes after the pair was sent if neither leg shows among the orders.'
-        : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more.`;
+        ? 'The last OCO pair was never answered, and the list of pairs could not be read: check the working orders and positions in MT5. Another order can be sent once the list has been read twice, or ten minutes after the pair was sent if no newer order shows. If you have checked MT5, clear it below the ladder.'
+        : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more, or once you clear it below the ladder.`;
   }
 
   /** Takes the hold BEFORE the request is made. The answer is why the order may not be sent, or null. */
   async take(order: NewOrderScope, cid: string): Promise<string | null> {
     const ns = appStorage.namespace;
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    if (!ns || !locks) return CANNOT_HOLD;
+    if (!ns) return CANNOT_HOLD.identity;
+    if (!locks)
+      return globalThis.isSecureContext === false ? CANNOT_HOLD.http : CANNOT_HOLD.noLocks;
     const waiting = new AbortController();
     const timer = setTimeout(() => waiting.abort(), LOCK_WAIT_MS);
+    let granted = false;
     try {
       return await locks.request(`${ns}chart.ladderNewOrder`, { signal: waiting.signal }, () => {
-        if (appStorage.namespace !== ns) return CANNOT_HOLD;
+        granted = true;
+        if (appStorage.namespace !== ns) return CANNOT_HOLD.identity;
         const why = this.block(order);
         if (why) return why;
         const { listKey, mode, what } = order;
         const hold = { listKey, mode, what, sentAt: Date.now() };
         const text = JSON.stringify(hold);
         appStorage.setItem(PREFIX + cid, text);
-        if (appStorage.getItem(PREFIX + cid) !== text) return CANNOT_HOLD;
+        if (appStorage.getItem(PREFIX + cid) !== text) return CANNOT_HOLD.storage;
         this.mine = [...this.mine, { ...hold, cid, ns }];
         return null;
       });
     } catch {
-      return CANNOT_HOLD;
+      if (granted) return CANNOT_HOLD.storage;
+      return waiting.signal.aborted ? CANNOT_HOLD.busy : CANNOT_HOLD.noLocks;
     } finally {
       clearTimeout(timer);
     }
   }
 
-  /** A clear answer, or the order never left the browser. */
+  /** A clear answer, or the order never left the browser. Whoever is signed in now, it goes from where it was saved. */
   release(cid: string): void {
     const ns = this.mine.find((h) => h.cid === cid)?.ns;
     this.mine = this.mine.filter((h) => h.cid !== cid);
     this.seen.delete(cid);
-    if (ns === undefined || ns === appStorage.namespace) appStorage.removeItem(PREFIX + cid);
+    this.clamped.delete(cid);
+    // A key that already names its owner is used as it is.
+    appStorage.removeItem((ns ? PREFIX.replace('lascodia.', ns) : PREFIX) + cid);
   }
 
   /**
@@ -140,6 +158,18 @@ export class NewOrderHolds {
     return done;
   }
 
+  /** Ends the holds that are an hour old, and says which. */
+  endOverdue(): NewOrderHold[] {
+    const done = this.read().holds.filter((h) => Date.now() - h.sentAt >= HOLD_END_MS);
+    for (const h of done) this.release(h.cid);
+    return done;
+  }
+
+  /** The holds past the two-minute limit: a person who has looked in MT5 may clear these. */
+  clearable(): NewOrderHold[] {
+    return this.read().holds.filter((h) => Date.now() - h.sentAt >= NEW_ORDER_LIMIT_MS);
+  }
+
   /** The holds this tab did not take: another tab's, or from before a reload. */
   foreign(): NewOrderHold[] {
     return this.read().holds.filter((h) => !this.mine.some((m) => m.cid === h.cid));
@@ -149,19 +179,15 @@ export class NewOrderHolds {
     const ns = appStorage.namespace;
     if (!ns) return { holds: [], unreadable: false };
     const holds = new Map<string, NewOrderHold>();
-    for (const h of this.mine) if (h.ns === ns) holds.set(h.cid, h);
+    for (const h of this.mine) if (h.ns === ns) holds.set(h.cid, this.clamp(h));
     let unreadable = false;
-    const keys: string[] = [];
-    for (let i = 0; i < appStorage.length; i++) {
-      const key = appStorage.key(i);
-      if (key?.startsWith(PREFIX)) keys.push(key);
-    }
-    for (const key of keys) {
+    for (const key of appStorage.keys()) {
+      if (!key.startsWith(PREFIX)) continue;
       const cid = key.slice(PREFIX.length);
       const text = appStorage.getItem(key);
       if (text === null || holds.has(cid)) continue;
       const entry = parse(cid, text);
-      if ('sentAt' in entry) holds.set(cid, entry);
+      if ('sentAt' in entry) holds.set(cid, this.clamp(entry));
       else if (Date.now() - entry.unreadableSince >= NEW_ORDER_LIMIT_MS) appStorage.removeItem(key);
       else {
         unreadable = true;
@@ -177,15 +203,23 @@ export class NewOrderHolds {
     }
     return { holds: [...holds.values()], unreadable };
   }
+
+  private clamp(h: NewOrderHold): NewOrderHold {
+    const sentAt = Math.min(h.sentAt, this.clamped.get(h.cid) ?? Infinity);
+    const now = Date.now();
+    if (sentAt <= now) return sentAt === h.sentAt ? h : { ...h, sentAt };
+    this.clamped.set(h.cid, now);
+    return { ...h, sentAt: now };
+  }
 }
 
 function parse(cid: string, text: string): NewOrderHold | Unreadable {
   const now = Date.now();
-  const past = (t: unknown): t is number =>
-    typeof t === 'number' && Number.isFinite(t) && t > 0 && t <= now + CLOCK_SLACK_MS;
+  const time = (t: unknown): t is number => typeof t === 'number' && Number.isFinite(t) && t > 0;
   try {
     const e = JSON.parse(text) as Record<string, unknown> | null;
-    if (past(e?.['unreadableSince'])) return { cid, unreadableSince: e['unreadableSince'] };
+    if (time(e?.['unreadableSince']))
+      return { cid, unreadableSince: Math.min(e['unreadableSince'], now) };
     const listKey = e?.['listKey'];
     const mode = e?.['mode'];
     const what = e?.['what'];
@@ -195,7 +229,7 @@ function parse(cid: string, text: string): NewOrderHold | Unreadable {
       /^\d+\|\S+$/.test(listKey) &&
       (mode === 'Live' || mode === 'Paper') &&
       (what === 'Buy' || what === 'Sell' || what === 'oco') &&
-      past(sentAt)
+      time(sentAt)
     )
       return { cid, listKey, mode, what, sentAt };
   } catch {

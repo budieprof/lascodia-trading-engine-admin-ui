@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setStorageIdentity } from '@core/storage/app-storage';
 import {
+  CANNOT_HOLD,
+  HOLD_END_MS,
   NEW_ORDER_LIMIT_MS,
   NewOrderHolds,
   PAIR_LIST_LIMIT_MS,
@@ -136,10 +138,6 @@ describe('NewOrderHolds', () => {
     ['not JSON', '{oops'],
     ['null', 'null'],
     ['a missing field', '{"listKey":"17|EURUSD","what":"Buy"}'],
-    [
-      'a time ahead of the clock',
-      '{"listKey":"17|EURUSD","mode":"Live","what":"Buy","sentAt":9e15}',
-    ],
     ['a mark ahead of the clock', '{"unreadableSince":9e15}'],
   ])(
     'an unreadable entry (%s) holds new orders two minutes from when it was seen',
@@ -156,19 +154,77 @@ describe('NewOrderHolds', () => {
     },
   );
 
+  it('newer orders keep a pair held while its list cannot be read, but never past an hour', async () => {
+    await new NewOrderHolds().take(OCO, 'a');
+    const after = new NewOrderHolds();
+    for (let at = 0; at < HOLD_END_MS - 60_000; at += 60_000) {
+      vi.advanceTimersByTime(60_000);
+      after.noteRead(OCO.listKey, false, Date.now(), [new Date().toISOString()]);
+    }
+    expect(after.block(BUY)).toContain('list of pairs could not be read');
+    expect(after.endOverdue()).toEqual([]);
+    vi.advanceTimersByTime(60_000);
+    expect(after.block(BUY)).toBeNull();
+    expect(after.endOverdue().map((h) => h.cid)).toEqual(['a']);
+    expect(entries()).toEqual([]);
+  });
+
+  it('may be cleared by hand only after the two-minute limit', async () => {
+    const a = new NewOrderHolds();
+    await a.take(OCO, 'a');
+    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS - 1);
+    expect(a.clearable()).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(a.clearable().map((h) => h.cid)).toEqual(['a']);
+  });
+
+  it('a clock moved back: held for two minutes from then and two reads, in every tab', async () => {
+    const a = new NewOrderHolds();
+    await a.take(BUY, 'a');
+    const b = new NewOrderHolds();
+    vi.setSystemTime(Date.now() - 86_400_000);
+    for (const tab of [a, b]) {
+      expect(tab.block(SELL)).toBeNull();
+      expect(tab.block(BUY)).toContain('has not been answered yet');
+    }
+    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+    for (const tab of [b, a]) {
+      expect(tab.block(BUY)).toContain('read twice more');
+      expect(tab.noteRead(BUY.listKey, true, Date.now())).toEqual([]);
+      expect(tab.noteRead(BUY.listKey, true, Date.now())).toHaveLength(1);
+      expect(tab.block(BUY)).toBeNull();
+    }
+  });
+
+  it('released for another person: the entry goes from where it was saved', async () => {
+    const a = new NewOrderHolds();
+    await a.take(BUY, 'a');
+    for (const who of [null, { userKey: 'u2', tenantId: 1 }]) {
+      setStorageIdentity(who);
+      expect(entries()).toHaveLength(1);
+    }
+    a.release('a');
+    expect(entries()).toEqual([]);
+  });
+
   describe('cannot hold, so may not send', () => {
+    it('plain http', async () => {
+      vi.stubGlobal('navigator', {});
+      vi.stubGlobal('isSecureContext', false);
+      expect(await new NewOrderHolds().take(BUY, 'a')).toBe(CANNOT_HOLD.http);
+    });
     it('no locks', async () => {
       vi.stubGlobal('navigator', {});
-      expect(await new NewOrderHolds().take(BUY, 'a')).toContain('not sent');
+      expect(await new NewOrderHolds().take(BUY, 'a')).toBe(CANNOT_HOLD.noLocks);
     });
     it('storage throws, or drops the write', async () => {
       const a = new NewOrderHolds();
       store.setItem = () => {
         throw new Error('quota');
       };
-      expect(await a.take(BUY, 'a')).toContain('not sent');
+      expect(await a.take(BUY, 'a')).toBe(CANNOT_HOLD.storage);
       store.setItem = () => undefined;
-      expect(await a.take(BUY, 'b')).toContain('not sent');
+      expect(await a.take(BUY, 'b')).toBe(CANNOT_HOLD.storage);
       expect(a.block(BUY)).toBeNull();
     });
     it('nobody signed in', async () => {
@@ -186,7 +242,7 @@ describe('NewOrderHolds', () => {
       });
       const taking = new NewOrderHolds().take(BUY, 'a');
       await vi.advanceTimersByTimeAsync(5_000);
-      expect(await taking).toContain('not sent');
+      expect(await taking).toContain('Close or reload the other tab');
     });
   });
 });

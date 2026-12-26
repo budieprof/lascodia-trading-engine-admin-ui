@@ -35,6 +35,22 @@ public sealed class CreateOcoOrderCommand : IRequest<ResponseData<OcoCreateResul
 `OcoCreateResultDto` gains `Guid? SubmissionId`, set on every answer with data. A client learns from it that this engine
 honours the id; an older engine ignores the unknown field and never echoes it.
 
+## The order type as clicked
+
+A pending price the market has passed turns a buy limit into a buy stop. `SubmitManualTradeCommand.TicketEntryType` guards
+only a four-eyes replay: it is `[JsonIgnore]`, so a value in the HTTP body is dropped, and the pair's handler does not pass
+it to the legs. The ladder checks the price itself just before sending; only the engine can close the time after that.
+
+- Add `EntryOrderType? ExpectedEntryType` to `ManualTradeRequest`, bound from the body and `WhenWritingNull`, so that a
+  ticket without it keeps its digest. It is only ever compared, never used as the type.
+- `SubmitManualTradeCommandHandler`: refuse with the existing "no longer on the requested side" text when it is set and
+  differs from the type worked out from the quote.
+- Pair: check both legs right after the previews, before anything is sent, and pass it on to each
+  `SubmitManualTradeCommand`. It is part of the pair's endpoint digest.
+- Validator: `Limit` or `Stop` with an entry price, null or `Market` without.
+- Tests: a ticket and each leg of a pair, with the quote moved across the price between the click and the submit: refused,
+  and no signal is created.
+
 ## Validator
 
 - `SubmissionId`, when present, is not `Guid.Empty`. Refusal: `-11`, "A nonempty submissionId UUID is required. Reuse it
@@ -118,7 +134,7 @@ In `CreateOcoOrderTests`, following `ManualTradeSubmissionTests` (real unique in
 
 1. Engine: `submissionId` optional. Items 1 and 2 under "Why" apply to every pair, with or without an id. **This changes
    live trading behaviour** where a live manual order policy is enabled: pairs start to need approval.
-2. Console (only the ladder sends pairs): one UUID per confirmed pair, kept with the hold and reused on a repeat. The ladder's
+2. Console (only the ladder sends pairs): `expectedEntryType` on every ticket and leg; one UUID per confirmed pair, kept with the hold and reused on a repeat. The ladder's
    two-minute hold stays unless the engine has echoed the id, and `-409-submission` never ends it.
 3. Engine: `submissionId` required over HTTP, once no other client sends pairs without it.
 
