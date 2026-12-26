@@ -581,6 +581,13 @@ export class ChartWorkspaceSync {
     // Route teardown starts a flush without waiting for it. A fast return can
     // overlap that save, so keep its source and draft intact during the read.
     const leaving = this.readability() && this.inFlight ? this.active() : null;
+    if (leaving?.id === null) {
+      // A first save has no id to reconcile with an active-layout read.
+      // Re-running migration here can create the same chart twice. Keep
+      // the draft and let the outstanding save assign its id.
+      this.initialState = this.current;
+      return;
+    }
     let cache = leaving ? null : this.startLoad();
     let res: ResponseData<ChartLayoutDto | null> | null = null;
     try {
