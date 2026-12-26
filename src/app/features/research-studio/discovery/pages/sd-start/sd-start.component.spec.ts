@@ -14,7 +14,7 @@ import {
   sdSettingsOn,
 } from '../../testing/sd-fixtures';
 import { setupSd, teardownSd, type SdSetup } from '../../testing/sd-testbed';
-import { REGIME_LABELS_LIVE_FLAG } from '../../model/sd-logic';
+import { REGIME_LABELS_LIVE_FLAG, confirmationOn } from '../../model/sd-logic';
 import { SdStartPageComponent } from './sd-start.component';
 
 const dialogButton = (el: HTMLElement, text: string) =>
@@ -271,5 +271,109 @@ describe('SdStartPageComponent', () => {
     expect(inDialog(s.el, 'sd-c-label-warning')).toBeNull();
     expect(inDialog(s.el, 'sd-c-label-accept')).toBeNull();
     expect(dialogButton(s.el, 'Commission').disabled).toBe(false);
+  });
+
+  it('says that an exploratory campaign stays exploratory, before and after it is commissioned', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    TestBed.inject(FeatureFlagsService).set(REGIME_LABELS_LIVE_FLAG, true);
+    flushReads(s, sdSettingsOn({ platform: { confirmationEnabled: false } }));
+    await s.render();
+    await openCommission(s);
+    expect(inDialog(s.el, 'sd-c-confirmation-off')!.textContent).toContain(
+      'also if confirmation is switched on later',
+    );
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`);
+    post.flush(
+      ok({
+        campaignId: 9,
+        created: true,
+        refusal: null,
+        immediateOutcome: null,
+        confirmationWindow: { exploratory: true, reason: 'research agents are switched off' },
+      }),
+    );
+    // The page reads its campaign list again.
+    s.http
+      .expectOne((q) => q.method === 'GET' && q.url.startsWith(`${SD_URL}/campaigns`))
+      .flush(ok(paged([sdCampaignSummary()])));
+    await s.render();
+    const told = s.q('sd-c-exploratory')!.textContent;
+    expect(told).toContain('stays so');
+    expect(told).toContain('research agents are switched off');
+    expect(told).toContain('switched on later');
+  });
+
+  it('does not speak of switching confirmation on when it is on, and shows what the engine warns of', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    TestBed.inject(FeatureFlagsService).set(REGIME_LABELS_LIVE_FLAG, true);
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    await openCommission(s);
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    s.http
+      .expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`)
+      .flush(
+        ok({
+          campaignId: 9,
+          created: true,
+          refusal: null,
+          immediateOutcome: null,
+          confirmationWindow: {
+            exploratory: true,
+            reason: 'the design record names no confirmation window',
+          },
+          warning: 'A confirmed rule could not be handed off as things stand.',
+        }),
+      );
+    // The page reads its campaign list again.
+    s.http
+      .expectOne((q) => q.method === 'GET' && q.url.startsWith(`${SD_URL}/campaigns`))
+      .flush(ok(paged([sdCampaignSummary()])));
+    await s.render();
+    const told = s.q('sd-c-exploratory')!.textContent;
+    expect(told).toContain('stays so');
+    expect(told).not.toContain('switched on later');
+    expect(s.q('sd-c-warning')!.textContent).toContain('could not be handed off');
+  });
+
+  it('claims confirmation is off only when that is known', () => {
+    expect(confirmationOn(null)).toBeNull();
+    expect(
+      confirmationOn(sdSettingsOn({ paused: true, platform: { confirmationEnabled: false } })),
+    ).toBeNull();
+    expect(confirmationOn(sdSettingsOn())).toBe(true);
+    expect(confirmationOn(sdSettingsOn({ platform: { confirmationEnabled: false } }))).toBe(false);
+    expect(confirmationOn(sdSettingsOn({ org: { confirmationEnabled: false } }))).toBe(false);
+  });
+
+  it('says nothing about exploratory campaigns when confirmation is on and the window can be confirmed', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    TestBed.inject(FeatureFlagsService).set(REGIME_LABELS_LIVE_FLAG, true);
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    await openCommission(s);
+    expect(inDialog(s.el, 'sd-c-confirmation-off')).toBeNull();
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`);
+    post.flush(
+      ok({
+        campaignId: 9,
+        created: true,
+        refusal: null,
+        immediateOutcome: null,
+        confirmationWindow: { exploratory: false, reason: 'no month is Spent' },
+      }),
+    );
+    // The page reads its campaign list again.
+    s.http
+      .expectOne((q) => q.method === 'GET' && q.url.startsWith(`${SD_URL}/campaigns`))
+      .flush(ok(paged([sdCampaignSummary()])));
+    await s.render();
+    expect(s.q('sd-c-created')).not.toBeNull();
+    expect(s.q('sd-c-exploratory')).toBeNull();
   });
 });
