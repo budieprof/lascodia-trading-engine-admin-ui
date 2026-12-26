@@ -1,6 +1,23 @@
 # Chart integration handoff · 27 December 2026
 
-## Recovery copies and concurrent edits · current candidate `10b7d10d`
+## Drafts before a layout has an ID · current candidate `e2bd7e28`
+
+Pushed `e2bd7e28dd4df85292fbc4836ffcfa5c8a7791ff` to `origin/wip/feat/chart-readability`. The two commits below follow `10b7d10d`. They change only `workspace/workspace-sync.service.ts` and its spec under `src/app/features/chart-analysis/`. Both use `chart-readability`. See [READY-first-layout.md](READY-first-layout.md).
+
+### First layout checks
+
+| Commit | Workspace test | Failure before the change |
+| --- | --- | --- |
+| `89221607` | `reopens an offline Pine draft without assigning it to the active saved chart, enabled %s` and `recognises a lost first-save reply only for the same shared content and name (%s)` | 3 failed, 120 passed. An active chart replaced an unsaved editor buffer, a different name was accepted and the matching layout lost its browser width. The flag-off case kept its original behaviour. |
+| `e2bd7e28` | `resumes the first save on a fast route return with %s` | 2 failed, 123 passed. A return with no active layout sent two creates. A return with a different chart detached the pending save. Both now send one create, then one versioned update to the new ID for typing during the wait. |
+
+**Final unit checks** · `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` passed 125/125. `src/app/features/chart-analysis/workspace/layout-safety.spec.ts` from the local integration commit `49453109` passed 43/43 in a temporary copy. Only the two storage cleanups used `appStorage.clear()` with its import added. The earlier version at `94f72c82` passed 18/18 and is superseded in the count. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`.
+
+**Reverse proof** · The final workspace spec against the service at `10b7d10d` reproduced **5 failures, 120 passes**. Temporary copies redirected the service import and used `appStorage` for the existing storage calls. No assertion changed. The two-commit sequence reproduced the failures above directly on this branch.
+
+**Combined run** · Include the two spec paths above and the [recovery, browser and safety filters](#checks-for-the-current-candidate). Check a first edit made offline, return during its first save, and a reload with another chart active. A display change on the recovered draft produced zero creates and zero updates over six seconds. The explicit link save created a separate layout with the draft and left the other chart’s contents intact. Production compilation, browser and visual checks remain with the integrator.
+
+## Recovery copies and concurrent edits · included candidate `10b7d10d`
 
 Pushed `10b7d10dfb578633cda61881f4dd9e5334f64ee1` to `origin/wip/feat/chart-readability` for console-3. This includes `787a7bbd` and addresses the 00:25 review. All changes use the existing `chart-readability` flag. [READY-layout-recovery.md](READY-layout-recovery.md) covers the risks.
 
