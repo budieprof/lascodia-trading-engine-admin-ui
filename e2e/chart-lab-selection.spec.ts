@@ -12,6 +12,21 @@ import { envelope, openLabChart, writesOf } from './support/chart-lab';
 
 const QUESTION_ID = 900;
 
+/**
+ * The dense chart's own read-POSTs (and the hub ticket) that the shared `READ_POSTS` does not list yet (request to the
+ * P2 lead: add them to `e2e/support/chart-lab.ts`). Anything else that is not a GET is a write and must be expected.
+ */
+const CHART_READ_POSTS = [
+  'POST http://localhost:5081/bff/ws-ticket',
+  'POST currency-pair/list',
+  'POST chart-drawings/list',
+  'POST scripting/chart-bars',
+  'POST market-data/candle/list',
+  'POST economic-event/list',
+];
+const labWrites = (nonGets: readonly string[]) =>
+  writesOf(nonGets).filter((r) => !CHART_READ_POSTS.includes(r.split('?')[0]));
+
 async function riRoutes(page: Page, recorded: { body: Record<string, unknown> | null }) {
   await page.route('**/api/v1/lascodia-trading-engine/research-intelligence/questions', (route) => {
     if (route.request().method() !== 'POST') return route.abort();
@@ -71,7 +86,7 @@ test('chart-lab selection: captures, records the question and reopens it read-on
     identityKeys: [`chart-selection:${digest}`, expect.stringMatching(/^symbol:[A-Z]+$/)],
   });
   expect(recorded.body).not.toHaveProperty('chartSelection');
-  expect(writesOf(nonGets)).toEqual(['POST research-intelligence/questions']);
+  expect(labWrites(nonGets)).toEqual(['POST research-intelligence/questions']);
 
   // Reopen read-only from the question.
   await page.goto(`/chart-analysis?labQuestion=${QUESTION_ID}`);
@@ -81,7 +96,7 @@ test('chart-lab selection: captures, records the question and reopens it read-on
   );
   await expect(page.getByTestId('chart-lab-selection-digest')).toHaveText(digest);
   await expect(page.getByTestId('chart-lab-selection-visible')).toHaveCount(0);
-  expect(writesOf(nonGets)).toEqual(['POST research-intelligence/questions']);
+  expect(labWrites(nonGets)).toEqual(['POST research-intelligence/questions']);
 });
 
 test('chart-lab selection: flag off shows no toggle and asks the lab and RI nothing', async ({
@@ -96,5 +111,5 @@ test('chart-lab selection: flag off shows no toggle and asks the lab and RI noth
   await page.waitForTimeout(1500);
   await expect(page.getByTestId('chart-lab-toggle')).toHaveCount(0);
   expect(asked).toEqual([]);
-  expect(writesOf(nonGets)).toEqual([]);
+  expect(labWrites(nonGets)).toEqual([]);
 });
