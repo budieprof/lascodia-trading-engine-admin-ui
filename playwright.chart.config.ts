@@ -31,6 +31,10 @@ export default defineConfig({
           ...(project.use?.launchOptions?.args ?? []),
           '--proxy-server=http://127.0.0.1:9',
           '--proxy-bypass-list=<-loopback>;' + address,
+          // Linux visual frames: re-raster whole tiles on every invalidation. With partial raster, a late repaint
+          // near the toolbar (undo becoming enabled) re-rastered only part of a tile, and the zoom icons' antialiased
+          // edges came out 5-16 px different from a clean raster at identical geometry.
+          ...(process.env['CHART_VISUAL'] ? ['--disable-partial-raster'] : []),
         ],
       },
     },
