@@ -856,6 +856,21 @@
             >
               <app-chart-icon name="undo" [size]="18" /> Restore previous version
             </button>
+            @for (entry of layoutActions.olderVersions(); track $index) {
+              <button
+                type="button"
+                class="menu-action"
+                data-testid="layout-restore-older"
+                [title]="entry.description"
+                [attr.aria-label]="
+                  'Restore ' + entry.label + ' · v' + entry.copy.version + '. ' + entry.description
+                "
+                (click)="layoutActions.restorePreviousVersion(entry)"
+              >
+                <app-chart-icon name="undo" [size]="18" />
+                {{ entry.label }} · v{{ entry.copy.version }}
+              </button>
+            }
             <button
               type="button"
               class="menu-action"
