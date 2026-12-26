@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 
 import type { ChartWorkspaceState } from '../../workspace/workspace-state';
 import {
+  MAX_BYTES,
   listVersions,
   previousVersion,
   rememberVersion,
@@ -93,6 +94,63 @@ describe('ChartLayoutActions · C15 reset and restore', () => {
     expect(previousVersion(1)).toMatchObject({ reason: 'restore' });
     expect(previousVersion(1)!.state.indicators).toBeUndefined();
     expect(deps.notify.success).toHaveBeenLastCalledWith('Previous version of “Main” restored.');
+  });
+
+  it.each(['resetLayout', 'restorePreviousVersion'] as const)(
+    '%s refuses a different layout or a newer revision after confirmation',
+    async (action) => {
+      rememberVersion(1, 3, { v: 3, symbol: 'OLD' }, 'reset', 1);
+      const before = listVersions(1);
+      for (const next of [
+        { id: 2, version: 4 },
+        { id: 1, version: 5 },
+      ]) {
+        const { actions, deps, applied } = make();
+        const pending = actions[action]();
+        deps.workspace.active.set({ ...next, name: 'Main' });
+        expect(await pending).toBe(false);
+        expect(applied).toEqual([]);
+        expect(deps.notify.error).toHaveBeenCalledWith(expect.stringContaining('layout changed'));
+        expect(listVersions(1)).toEqual(before);
+        expect(listVersions(2)).toHaveLength(0);
+      }
+    },
+  );
+
+  it('refuses a restore that would discard the current editor buffer without a copy', async () => {
+    rememberVersion(1, 3, { v: 3, symbol: 'OLD' }, 'reset', 1);
+    const apply = vi.fn();
+    const { actions, deps } = make({
+      layoutState: {
+        capture: () => ({ v: 3, dock: { editorText: 'x'.repeat(MAX_BYTES + 1) } }),
+        apply,
+      },
+    });
+    expect(await actions.restorePreviousVersion()).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+    expect(deps.notify.error).toHaveBeenCalledWith(expect.stringContaining('Nothing was restored'));
+    expect(deps.notify.success).not.toHaveBeenCalled();
+    expect(previousVersion(1)?.version).toBe(3);
+  });
+
+  it('checks the layout again after the second reset confirmation and never promises a missing copy', async () => {
+    const { actions, deps, applied } = make();
+    deps.workspace.active.set({ id: null, version: 0, name: 'Draft' });
+    const confirm = vi.mocked(deps.dialogs.confirm);
+    confirm.mockResolvedValueOnce(true).mockImplementationOnce(async () => {
+      deps.workspace.active.set({ id: 1, version: 1, name: 'Other' });
+      return true;
+    });
+    expect(await actions.resetLayout()).toBe(false);
+    expect(applied).toEqual([]);
+    expect(deps.notify.success).not.toHaveBeenCalled();
+    deps.workspace.active.set({ id: null, version: 0, name: 'Draft' });
+    expect(await actions.resetLayout()).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(4);
+    expect(applied).toHaveLength(1);
+    expect(deps.notify.success).toHaveBeenCalledWith(
+      'Layout “Draft” reset without a recovery copy.',
+    );
   });
 
   it('says why nothing can be restored', async () => {
