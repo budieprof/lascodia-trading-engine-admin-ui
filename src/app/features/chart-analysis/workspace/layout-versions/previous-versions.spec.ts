@@ -63,6 +63,22 @@ describe('previous versions (C15)', () => {
     expect(listVersions(1)).toHaveLength(MAX_COPIES);
   });
 
+  it.each(['reset', 'restore'] as const)(
+    'protects conflict copies at both limits during %s',
+    (reason) => {
+      for (let i = 0; i < MAX_COPIES; i++)
+        expect(rememberVersion(1, i, { ...B, symbol: String(i) }, 'conflict-mine', i)).toBe(true);
+      const full = listVersions(1);
+      expect(rememberVersion(1, 6, A, reason)).toBe(false);
+      expect(listVersions(1)).toEqual(full);
+      const large = { v: 3, dock: { editorText: 'a'.repeat(MAX_BYTES / 2) } };
+      expect(rememberVersion(2, 1, large, 'conflict-theirs')).toBe(true);
+      const kept = listVersions(2);
+      expect(rememberVersion(2, 2, { ...large, symbol: 'GBPUSD' }, reason)).toBe(false);
+      expect(listVersions(2)).toEqual(kept);
+    },
+  );
+
   it('skips a session copy when one was kept recently', () => {
     expect(rememberVersion(1, 1, A, 'session', 1_000)).toBe(true);
     expect(rememberVersion(1, 2, B, 'session', 1_000 + SESSION_GAP_MS - 1)).toBe(false);

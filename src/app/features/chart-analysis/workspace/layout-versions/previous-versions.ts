@@ -24,7 +24,7 @@ export interface LayoutVersionCopy {
 }
 
 export const MAX_COPIES = 5;
-/** Per layout. A layout with a long unsaved Pine buffer can be large; oldest copies go first. */
+/** Per layout. A long unsaved Pine buffer can reach the size limit before the count limit. */
 export const MAX_BYTES = 400_000;
 /** A 'session' copy is kept only when the newest copy is older than this: ordinary saves do not churn the list. */
 export const SESSION_GAP_MS = 30 * 60_000;
@@ -59,16 +59,11 @@ function read(layoutId: number): LayoutVersionCopy[] {
   }
 }
 
-function write(layoutId: number, copies: LayoutVersionCopy[]): boolean {
-  let list = copies.slice(0, MAX_COPIES);
-  let json = JSON.stringify(list);
-  while (list.length > 1 && json.length > MAX_BYTES) {
-    list = list.slice(0, -1);
-    json = JSON.stringify(list);
-  }
+function write(layoutId: number, list: LayoutVersionCopy[]): boolean {
+  const json = JSON.stringify(list);
   // The state can fit on its own while its version and timestamp put it over
   // the limit. Refuse that copy without removing the existing history.
-  if (json.length > MAX_BYTES) return false;
+  if (list.length > MAX_COPIES || json.length > MAX_BYTES) return false;
   const key = versionsKey(layoutId);
   try {
     if (!list.length) {
@@ -113,14 +108,12 @@ export function rememberVersion(
   const rest = copies.filter((c) => JSON.stringify(c.state) !== json);
   if (reason === 'session' && rest.length !== copies.length) return false;
   const next = [{ version, keptAt: now, reason, state: shared }, ...rest];
-  // A background snapshot or conflict choice must never evict a recovery
-  // copy. Only older session snapshots can make way for one of these writes.
-  if (reason !== 'reset' && reason !== 'restore') {
-    while (next.length > MAX_COPIES || JSON.stringify(next).length > MAX_BYTES) {
-      const session = next.map((c) => c.reason).lastIndexOf('session');
-      if (session <= 0) return false;
-      next.splice(session, 1);
-    }
+  // Only an older session snapshot may make way automatically, even
+  // when the user has confirmed a reset or restore.
+  while (next.length > MAX_COPIES || JSON.stringify(next).length > MAX_BYTES) {
+    const session = next.map((c) => c.reason).lastIndexOf('session');
+    if (session <= 0) return false;
+    next.splice(session, 1);
   }
   return write(layoutId, next);
 }
