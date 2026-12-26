@@ -1179,3 +1179,316 @@ test('readability DATA replaces an in-flight candle read on account change and i
   await scope.dispose();
   await probe.dispose();
 });
+
+for (const enabled of [true, false]) {
+  test(`readability C13 tool search, history, snap preview and Pine values, flag ${enabled ? 'on' : 'off'}`, async ({
+    page, baseURL,
+  }) => {
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled, syntheticFeed: true, acknowledgeLayout: true,
+      state: { ...DENSE_LAYOUT, scripts: DENSE_LAYOUT.scripts!.slice(0, 1) },
+    });
+    const run = denseRun(false);
+    run.outputs.plots = Array.from({ length: 6 }, (_, id) => ({
+      ...run.outputs.plots[0], id, plotNumber: id, title: 'Level ' + id,
+      values: run.bars.map(b => b.h + id / 100000),
+    }));
+    await page.route('**/scripting/run', route =>
+      route.fulfill({ json: { status: true, responseCode: '00', data: run } }));
+    await page.goto('/chart-analysis');
+    const row = page.getByTestId('script-status-line').filter({ hasText: 'H1 levels' });
+    await expect(row.locator('.val')).toHaveCount(enabled ? 3 : 6, { timeout: 20000 });
+    const probe = await instrumentChart(page);
+    const guard = await watchDisplayRequests(page);
+    const content = () => probe.evaluate(({ chartPage, host }) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      return JSON.stringify([chart.bars(), host.scriptResults().map(s => s.result), chart.drawings.symbolDrawings()]);
+    });
+    const before = await content();
+    const scan = async (view: string) => {
+      const report = await new AxeBuilder({ page }).analyze();
+      expect.soft(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+        .map(v => ({ id: v.id, nodes: v.nodes.map(n => [n.target, n.failureSummary]) })), view).toEqual([]);
+    };
+    const plot = page.locator('app-chart-host .chart-host');
+    const palette = async (name: string) => {
+      await page.keyboard.press('Control+Shift+K');
+      const input = page.getByRole('combobox', { name: 'Search chart commands' });
+      await expect(input).toBeFocused();
+      await expect(page.getByRole('dialog', {name:'Command palette'})).toHaveCount(0);
+      await input.fill(name);
+      const command = page.getByRole('option', { name, exact: true });
+      await expect(command).toHaveCount(enabled ? 1 : 0);
+      return command;
+    };
+    const more = row.locator('.more');
+    for (const selector of ['app-snap-indicator', '[data-testid=rail-tool-search]', '[data-testid=undo-history-button]'])
+      await expect(page.locator(selector)).toHaveCount(enabled ? 1 : 0);
+    if (enabled) {
+      await more.focus();
+      await page.keyboard.press('Enter');
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
+      await expect(row.locator('.val')).toHaveCount(6);
+      await scan('expanded script legend');
+      await page.keyboard.press('Space');
+      await expect(row.locator('.val')).toHaveCount(3);
+      await plot.focus();
+      const history = await palette('Undo history');
+      await history.click();
+      const dialog = page.getByRole('dialog', { name: 'Undo history' });
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await scan('history');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await plot.focus();
+      await palette('Search drawing tools');
+      await page.keyboard.press('Enter');
+      const search = page.getByTestId('tool-search-input');
+      await expect(search).toBeFocused();
+      await search.fill('Trend Line');
+      await expect(page.getByTestId('tool-search-trend-line')).toBeVisible();
+      await scan('drawing search');
+      await search.press('Enter');
+      await expect(search).toHaveCount(0);
+    } else {
+      await expect(more).toHaveCount(0);
+      for (const name of ['Search drawing tools', 'Undo history']) {
+        await page.locator('app-chart-analysis-page button:visible').first().focus();
+        await palette(name);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', {name:'Chart commands'})).toHaveCount(0);
+      }
+      await probe.evaluate(({ chartPage }) => {
+        (chartPage as unknown as ChartAnalysisPageComponent).tool.set('trend-line');
+      });
+    }
+    const start = await probe.evaluate(async ({ chartPage, host, settle }) => {
+      await settle();
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      const bar = chart.bars().at(-28)!;
+      const pane = host.chart.panes()[0].getHTMLElement()!.getBoundingClientRect();
+      const x = host.chart.timeScale().timeToCoordinate((bar.time / 1000) as UTCTimestamp)!;
+      const y = host.price.priceToCoordinate(bar.high)!;
+      return { x: pane.x + host.chart.priceScale('left').width() + x, y: pane.y + y, high: bar.high,
+        tool: chart.tool(), magnet: chart.magnet() };
+    });
+    expect(start.tool).toBe('trend-line');
+    if (!start.magnet) await page.keyboard.down('Control');
+    await page.mouse.move(start.x, start.y - 3);
+    const label = page.getByTestId('snap-label');
+    if (enabled) {
+      await expect(label).toHaveText('High ' + start.high.toFixed(5));
+      const ring = await page.locator('.si-ring').boundingBox();
+      expect(Math.abs(ring!.x + ring!.width / 2 - start.x)).toBeLessThan(1);
+      expect(Math.abs(ring!.y + ring!.height / 2 - start.y)).toBeLessThan(1);
+    } else await expect(label).toHaveCount(0);
+    await page.mouse.click(start.x, start.y - 3);
+    if (!start.magnet) await page.keyboard.up('Control');
+    await page.keyboard.down('Shift');
+    await page.mouse.move(start.x + 68, start.y - 60);
+    if (enabled) await expect(label).toHaveText('45°');
+    else await expect(label).toHaveCount(0);
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('Escape');
+    await expect(label).toHaveCount(0);
+    if (enabled) {
+      await page.getByTestId('rail-tool-search').click();
+      await expect(page.getByTestId('tool-search-trend-line')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+    expect(await content()).toEqual(before);
+    await guard();
+    // This fixture has no signal overlay. A shortcut escaping into the shell's
+    // global entity search would issue a signal lookup even before the drawing.
+    expect(mock.requests.filter(r => r.includes('trade-signal/list'))).toEqual([]);
+    expect(mock.errors).toEqual([]);
+    await probe.dispose();
+  });
+}
+
+test('readability C13 retains resized study panes and order through zoom, resize, theme, symbol and reload', async ({
+  page, baseURL,
+}) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true, switchSymbols: true,
+    state: {
+      ...DENSE_LAYOUT, scripts: [],
+      indicators: [
+        { uid: 'momentum', defId: 'macd', params: {}, visible: true },
+        { uid: 'strength', defId: 'rsi', params: { length: 14 }, visible: true },
+      ],
+    },
+  });
+  await page.route('**/market-data/candle/list', route => {
+    const { filter } = route.request().postDataJSON();
+    if (filter.symbol !== 'GBPUSD' || filter.timeframe !== 'H1') return route.fallback();
+    const data = DENSE_CANDLES.map(bar => ({ ...bar, symbol: 'GBPUSD' })).reverse();
+    return route.fulfill({ json: { status: true, responseCode: '00',
+      data: { data, pager: { totalItemCount: data.length, pageNo: 1, itemCountPerPage: 500 } } } });
+  });
+  const sharedViews: unknown[] = [];
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().endsWith('/chart/layouts/81'))
+      sharedViews.push(request.postDataJSON().state.view);
+  });
+  await page.goto('/chart-analysis');
+  const plot = page.locator('app-chart-host .chart-host');
+  await expect(plot).toBeVisible({ timeout: 20000 });
+  let probe = await instrumentChart(page);
+  const measure = () => probe.evaluate(async ({ host, chartPage, settle }) => {
+    await settle();
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    const panes = host.chart.panes();
+    return {
+      heights: panes.map(p => p.getHeight()),
+      symbol: (chartPage as unknown as { barsFor(): { symbol: string } | null }).barsFor()?.symbol,
+      count: chart.bars().length,
+      studies: chart.active().map(a => a.uid),
+      drawn: panes.slice(1).map(p =>
+        (host as unknown as { studyAtPane(index: number): string | null }).studyAtPane(p.paneIndex())),
+    };
+  });
+  const order = ['momentum', 'strength'];
+  const ready = async (symbol: string) => {
+    await expect.poll(measure, { timeout: 12000 }).toMatchObject({
+      symbol, count: 400, studies: order, drawn: order,
+    });
+  };
+  await ready('EURUSD');
+  await page.waitForTimeout(1600);
+  // Drag the two separators using the same coordinates the chart exposes to the operator.
+  for (const [index, distance] of [[1, 32], [2, 18]]) {
+    const position = await probe.evaluate(({ host }, i) => {
+      const rect = host.chart.panes()[i].getHTMLElement()!.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y - 1 };
+    }, index);
+    await page.mouse.move(position.x, position.y);
+    await page.mouse.down();
+    await page.mouse.move(position.x, position.y + distance, { steps: 8 });
+    await page.mouse.up();
+  }
+  const baseline = (await measure()).heights;
+  expect(baseline[1]).not.toBe(baseline[2]);
+  const check = async (step: string, symbol = 'EURUSD', resized = false) => {
+    await ready(symbol);
+    const { heights } = await measure();
+    console.log('C13 panes', step, heights);
+    const total = (pixels: number[]) => pixels.reduce((sum, height) => sum + height, 0);
+    const scale = resized ? total(heights) / total(baseline) : 1;
+    if (resized) expect(scale).toBeLessThan(1);
+    heights.forEach((pixels, i) =>
+      expect.soft(Math.abs(pixels - baseline[i] * scale), step + ' pane ' + i).toBeLessThanOrEqual(1));
+  };
+  console.log('C13 resized by hand', baseline);
+  await probe.evaluate(({ host }) => host.chart.timeScale().applyOptions({ barSpacing: 14 }));
+  await check('zoom');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await check('shrink', 'EURUSD', true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await check('grow');
+  await probe.evaluate(({ chartPage }) => chartPage.theme.setTheme('dark'));
+  await check('dark');
+  for (const symbol of ['GBPUSD', 'EURUSD']) {
+    await probe.evaluate(({ chartPage }, name) => {
+      (chartPage as unknown as ChartAnalysisPageComponent).selectSymbol(name);
+    }, symbol);
+    await ready(symbol);
+    await page.waitForTimeout(1500);
+    // The account strip wraps differently by symbol. Check the proportions first,
+    // then compare the absolute heights with exactly the original space available.
+    const switched = await measure();
+    const delta = switched.heights.reduce((a,b) => a + b, 0) - baseline.reduce((a,b) => a + b, 0);
+    if (delta) {
+      const ratio = switched.heights.reduce((a,b) => a + b, 0) / baseline.reduce((a,b) => a + b, 0);
+      switched.heights.forEach((pixels, i) =>
+        expect(Math.abs(pixels - baseline[i] * ratio)).toBeLessThanOrEqual(1));
+      await page.setViewportSize({ width: 1440, height: page.viewportSize()!.height - delta });
+    }
+    await check('switch ' + symbol, symbol);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  await expect.poll(() => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).captureState().view?.paneHeights,
+  )).toEqual(baseline.map(h => Math.round(h)));
+  await expect.poll(() => sharedViews.length).toBeGreaterThan(0);
+  for (const view of sharedViews) expect(view).not.toHaveProperty('paneHeights');
+  await probe.dispose();
+  await page.reload();
+  await expect(plot).toBeVisible({ timeout: 20000 });
+  probe = await instrumentChart(page);
+  await ready('EURUSD');
+  await page.waitForTimeout(1800);
+  await check('reload');
+  await probe.dispose();
+  expect(mock.errors).toEqual([]);
+});
+
+test('readability C13 grouping and selecting on the canvas never edits the drawings', async ({
+  page, baseURL,
+}) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true, state: { ...DENSE_LAYOUT, scripts: [] },
+  });
+  const rows = [1.15175, 1.1526, 1.1532].map((price, i) => ({
+    clientId: 'line-' + i, symbol: 'EURUSD', resolution: '60', kind: 'trend-line',
+    pointsJson: JSON.stringify([330, 380].map(j => ({ time: Date.parse(DENSE_CANDLES[j].timestamp), price }))),
+    styleJson: JSON.stringify({ color: '#2962FF', width: 2, dash: 'solid', fill: null, text: 'Level ' + i }),
+    locked: false, hidden: false, zIndex: i, updatedAt: DENSE_CANDLES[380].timestamp,
+    createdAt: DENSE_CANDLES[330].timestamp,
+  }));
+  await page.route('**/chart-drawings/list', route =>
+    route.fulfill({ json: { status: true, responseCode: '00', data: rows } }));
+  await page.goto('/chart-analysis');
+  const tree = page.locator('app-drawing-object-tree');
+  const showTree = page.getByRole('button', { name: 'Drawings on this chart (3)' });
+  await expect(showTree).toBeEnabled({ timeout: 20000 });
+  let probe = await instrumentChart(page);
+  const drawings = () => probe.evaluate(({ chartPage }) => {
+    const store = (chartPage as unknown as ChartAnalysisPageComponent).drawings;
+    return { raw: store.symbolDrawings(), ids: [...store.selectedIds()], primary: store.selectedId() };
+  });
+  const before = await drawings();
+  const guard = await watchDisplayRequests(page);
+  await showTree.click();
+  const labels = tree.locator('.ot-row');
+  await labels.first().click();
+  await labels.last().click({ modifiers: ['Shift'] });
+  await tree.getByTestId('ot-group-selected').click();
+  await expect(tree.locator('.ot-gcount')).toHaveText('3');
+  const report = await new AxeBuilder({ page }).analyze();
+  expect.soft(report.violations.filter(v => ['serious', 'critical'].includes(v.impact ?? ''))
+    .map(v => ({ id: v.id, nodes: v.nodes.map(n => [n.target, n.failureSummary]) }))).toEqual([]);
+  await tree.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await drawings()).ids).toEqual([]);
+  const point = await probe.evaluate(({ host, chartPage }) => {
+    const bar = (chartPage as unknown as ChartAnalysisPageComponent).bars()[352];
+    const rect = host.chart.panes()[0].getHTMLElement()!.getBoundingClientRect();
+    return {
+      x: rect.x + host.chart.priceScale('left').width() +
+        host.chart.timeScale().timeToCoordinate((bar.time / 1000) as UTCTimestamp)!,
+      y: rect.y + host.price.priceToCoordinate(1.15175)!,
+    };
+  });
+  await page.mouse.click(point.x, point.y);
+  expect(await drawings()).toEqual({
+    raw: before.raw, ids: ['line-1', 'line-2', 'line-0'], primary: 'line-0',
+  });
+  await page.getByTestId('dt-quick').click();
+  await expect(page.getByRole('menu', { name: 'Quick options' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await guard();
+  await probe.dispose();
+  // One server drawing is gone. Prune that ID only, leaving the group on this browser.
+  rows.pop();
+  await page.reload();
+  await page.getByRole('button', { name: 'Drawings on this chart (2)' }).click({ timeout: 20000 });
+  await expect(tree.locator('.ot-gcount')).toHaveText('2');
+  probe = await instrumentChart(page);
+  expect(await probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).drawings.groups?.forSymbol('EURUSD')[0].ids,
+  )).toEqual(['line-0', 'line-1']);
+  expect(mock.requests.filter(key => key.includes('chart-drawings/batch'))).toEqual([]);
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});

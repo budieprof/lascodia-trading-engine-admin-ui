@@ -49,13 +49,20 @@ import { DrawingGroups } from './drawing-groups.service';
           <button type="button" (click)="bulk('show')">Show</button>
           <button type="button" (click)="bulk('lock')">Lock</button>
           <button type="button" (click)="bulk('unlock')">Unlock</button>
-          <button type="button" data-testid="ot-group-selected" (click)="groupSelection()">
-            Group
-          </button>
+          @if (store.readability) {
+            <button type="button" data-testid="ot-group-selected" (click)="groupSelection()">
+              Group
+            </button>
+          }
           <button type="button" class="danger" (click)="bulk('remove')">Delete</button>
         </div>
       }
-      <ul role="listbox" aria-multiselectable="true" aria-label="Drawings">
+      <!-- A grouped row contains independent actions. Announce the selection on its button. -->
+      <ul
+        [attr.role]="store.readability ? 'list' : 'listbox'"
+        [attr.aria-multiselectable]="store.readability ? null : true"
+        aria-label="Drawings"
+      >
         @for (item of items(); track itemKey(item)) {
           @if (item.type === 'drawing') {
             <ng-container
@@ -64,7 +71,7 @@ import { DrawingGroups } from './drawing-groups.service';
             />
           } @else {
             @let g = item.group;
-            <li class="ot-group" role="presentation" [attr.data-testid]="'ot-group-' + g.id">
+            <li class="ot-group" [attr.data-testid]="'ot-group-' + g.id">
               <div class="ot-ghead">
                 <button
                   type="button"
@@ -143,7 +150,7 @@ import { DrawingGroups } from './drawing-groups.service';
                 </button>
               </div>
               @if (!g.collapsed) {
-                <ul role="group" class="ot-members" [attr.aria-label]="g.name">
+                <ul class="ot-members" [attr.aria-label]="g.name">
                   @for (d of item.members; track d.id) {
                     <ng-container
                       [ngTemplateOutlet]="rowTpl"
@@ -161,13 +168,18 @@ import { DrawingGroups } from './drawing-groups.service';
       }
       <ng-template #rowTpl let-d>
         <li
-          role="option"
-          [attr.aria-selected]="selectedIds().has(d.id)"
+          [attr.role]="store.readability ? null : 'option'"
+          [attr.aria-selected]="store.readability ? null : selectedIds().has(d.id)"
           [class.selected]="selectedIds().has(d.id)"
           [class.off]="!shownHere(d)"
           [class.hidden]="d.hidden"
         >
-          <button type="button" class="ot-row" (click)="pick($event, d.id)">
+          <button
+            type="button"
+            class="ot-row"
+            [attr.aria-pressed]="store.readability ? selectedIds().has(d.id) : null"
+            (click)="pick($event, d.id)"
+          >
             <span class="ot-swatch" [style.background]="d.style.color"></span>
             <span class="ot-label">{{ label(d) }}</span>
             @if (!shownHere(d)) {
@@ -404,7 +416,9 @@ export class ObjectTreeComponent {
   readonly symbol = computed(() => this.store.scope().symbol);
   private readonly symbolGroups = this.groups.watch(() => this.symbol());
   /** The tree's lines: drawings outside a group, and each group with its members (C13). */
-  readonly items = computed<TreeItem[]>(() => treeItems(this.rows(), this.symbolGroups()));
+  readonly items = computed<TreeItem[]>(() =>
+    treeItems(this.rows(), this.store.readability ? this.symbolGroups() : []),
+  );
   /** The rows as the tree shows them (folded groups' members left out): what Shift-click ranges over. */
   private readonly shownIds = computed(() =>
     this.items().flatMap((i) =>

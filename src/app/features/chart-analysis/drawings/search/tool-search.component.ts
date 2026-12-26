@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   inject,
   input,
@@ -43,7 +44,7 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
         aria-label="Search drawing tools"
         role="combobox"
         aria-autocomplete="list"
-        aria-controls="tool-search-list"
+        [attr.aria-controls]="rows().length ? 'tool-search-list' : null"
         [attr.aria-expanded]="rows().length > 0"
         [attr.aria-activedescendant]="rows().length ? 'tool-search-opt-' + active() : null"
         [value]="query()"
@@ -61,29 +62,41 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
         }
       </div>
       @if (rows().length) {
-        <ul id="tool-search-list" class="ts-list" role="listbox" aria-label="Drawing tools">
-          @for (h of rows(); track h.kind; let i = $index) {
-            <li
-              role="option"
-              class="ts-row"
-              [id]="'tool-search-opt-' + i"
-              [attr.aria-selected]="i === active()"
-              [class.active]="i === active()"
-              [class.armed]="h.kind === tool()"
-              [attr.data-testid]="'tool-search-' + h.kind"
-              (pointerenter)="active.set(i)"
-              (click)="pickHit(h)"
-            >
-              <app-chart-icon [name]="h.kind" [size]="22" />
-              <span class="ts-label">{{ h.label }}</span>
-              @if (h.kind === tool()) {
-                <span class="ts-note">armed</span>
-              }
-              <span class="ts-place">{{ h.section || h.family }}</span>
+        <div class="ts-results">
+          <ul id="tool-search-list" class="ts-list" role="listbox" aria-label="Drawing tools">
+            @for (h of rows(); track h.kind; let i = $index) {
+              <li
+                role="option"
+                tabindex="-1"
+                (keydown.enter)="pickHit(h)"
+                class="ts-row"
+                [id]="'tool-search-opt-' + i"
+                [attr.aria-selected]="i === active()"
+                [class.active]="i === active()"
+                [class.armed]="h.kind === tool()"
+                [attr.data-testid]="'tool-search-' + h.kind"
+                (pointerenter)="active.set(i)"
+                (click)="pickHit(h)"
+              >
+                <app-chart-icon [name]="h.kind" [size]="22" />
+                <span class="ts-label">{{ h.label }}</span>
+                @if (h.kind === tool()) {
+                  <span class="ts-note">armed</span>
+                }
+                <span class="ts-place">{{ h.section || h.family }}</span>
+              </li>
+            }
+          </ul>
+          <!-- Stars are siblings of the listbox. Tab reaches the current tool's favourite control. -->
+          <div class="ts-stars">
+            @for (h of rows(); track h.kind; let i = $index) {
               <button
                 type="button"
                 class="ts-star"
-                tabindex="-1"
+                [attr.tabindex]="i === active() ? 0 : -1"
+                [attr.data-testid]="'tool-star-' + h.kind"
+                [class.active]="i === active()"
+                (pointerenter)="active.set(i)"
                 [class.on]="favorites.has(h.kind)"
                 [attr.aria-pressed]="favorites.has(h.kind)"
                 [attr.aria-label]="
@@ -95,9 +108,9 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
               >
                 <app-chart-icon name="star" [size]="16" />
               </button>
-            </li>
-          }
-        </ul>
+            }
+          </div>
+        </div>
       } @else {
         <p class="ts-empty" data-testid="tool-search-empty">
           @if (query().trim()) {
@@ -157,11 +170,24 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
       letter-spacing: 0;
       cursor: pointer;
     }
+    .ts-results {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 36px;
+      overflow-y: auto;
+    }
+    .ts-stars {
+      display: flex;
+      flex-direction: column;
+    }
     .ts-list {
       margin: 0;
       padding: 0;
       list-style: none;
-      overflow-y: auto;
+    }
+    .ts-row,
+    .ts-star {
+      height: 32px;
+      box-sizing: border-box;
     }
     .ts-row {
       display: flex;
@@ -170,6 +196,7 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
       padding: 4px 8px 4px 12px;
       cursor: pointer;
     }
+    .ts-star.active,
     .ts-row.active {
       background: var(--tv-hover, #f0f3fa);
     }
@@ -190,8 +217,7 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
       white-space: nowrap;
     }
     .ts-star {
-      width: 24px;
-      height: 24px;
+      width: 100%;
       border: 0;
       border-radius: 4px;
       background: none;
@@ -211,6 +237,7 @@ import { searchTools, toolCatalogue, type ToolHit } from './tool-search';
   `,
 })
 export class ToolSearchComponent {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly favorites = inject(DrawingFavorites);
   readonly recents = inject(RecentDrawingTools);
 
@@ -251,7 +278,11 @@ export class ToolSearchComponent {
     } else if (ev.key === 'Enter' && n) {
       ev.preventDefault();
       this.pickHit(this.rows()[Math.min(this.active(), n - 1)]);
-    }
+      return;
+    } else return;
+    this.element.nativeElement
+      .querySelector('#tool-search-opt-' + this.active())
+      ?.scrollIntoView?.({ block: 'nearest' });
   }
 
   pickHit(h: ToolHit): void {

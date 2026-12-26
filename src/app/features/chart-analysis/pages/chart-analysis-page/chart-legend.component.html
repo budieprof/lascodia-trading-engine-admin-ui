@@ -67,6 +67,10 @@
   }
   <!-- Overlay Pine scripts' status lines (PC-I2); pane scripts' sit over their panes. -->
   @for (row of scriptRows(); track row.key) {
-    <app-script-status-line [row]="row" (action)="scriptAction.emit($event)" />
+    <app-script-status-line
+      [expandable]="expandableValues()"
+      [row]="row"
+      (action)="scriptAction.emit($event)"
+    />
   }
 </div>

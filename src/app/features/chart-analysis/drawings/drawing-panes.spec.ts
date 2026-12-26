@@ -3,6 +3,8 @@ import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { ChartDrawingsService, type ChartDrawingDto } from '@core/services/chart-drawings.service';
+import { DrawingGroups } from './ui/drawing-groups.service';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { DrawingController } from './drawing-controller';
 import { DrawingStore, fromDto } from './drawing-store.service';
@@ -52,14 +54,22 @@ function fakeSeries(paneIndex: number, toPrice: (y: number) => number, toY: (p: 
   return series;
 }
 
-function setup() {
+function setup(
+  readability = false,
+  pending?: Subject<{ status: boolean; data: ChartDrawingDto[] }>,
+) {
   localStorage.clear();
   const injector = Injector.create({
     providers: [
       {
+        provide: FeatureFlagsService,
+        useValue: { isOn: (key: string) => key === 'chart-readability' && readability },
+      },
+      { provide: DrawingGroups, useValue: new DrawingGroups() },
+      {
         provide: ChartDrawingsService,
         useValue: {
-          list: () => of({ status: true, data: [] }),
+          list: () => pending ?? of({ status: true, data: [] }),
           sync: () => of({ status: true, data: [] }),
           syncOnUnload: () => undefined,
         },
@@ -132,7 +142,21 @@ function setup() {
     );
     return rsi;
   };
-  return { store, controller, container, click, price, rsi: () => rsi, swapRsi };
+  const move = (x: number, y: number, modifiers: MouseEventInit = {}) =>
+    container.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true, ...modifiers }),
+    );
+  return {
+    store,
+    controller,
+    container,
+    click,
+    move,
+    price,
+    rsi: () => rsi,
+    swapRsi,
+    groups: injector.get(DrawingGroups),
+  };
 }
 
 afterEach(() => {
@@ -252,4 +276,161 @@ describe('drawing on the studies panes (DR-07 / DR-I10)', () => {
     // Its bar and price did not move: it is fixed to the pane, not to the chart.
     expect(moved.points).toEqual(d.points);
   });
+});
+
+describe('C13 drawing feedback and group clicks', () => {
+  it('previews a magnet on the bar, honors Ctrl and clears on miss, cancellation, leave and commit', () => {
+    const { controller, click, move, store, container } = setup(true);
+    controller.magnetMode = 'weak';
+    controller.setTool('trend-line');
+    move(101, 86);
+    expect(controller.lastSnap()).toMatchObject({
+      feedback: { kind: 'ohlc', field: 'high', price: 1.11, time: T0 + 10 * H },
+      at: { x: 100, labelOnLeft: false },
+    });
+    expect(controller.lastSnap()!.at.y).toBeCloseTo(90);
+    move(101, 86, { ctrlKey: true });
+    expect(controller.lastSnap()).toBeNull();
+    move(101, 86);
+    move(101, 230);
+    expect(controller.lastSnap()).toBeNull();
+    for (const event of ['pointerleave', 'pointercancel']) {
+      move(101, 86);
+      expect(controller.lastSnap()).toBeTruthy();
+      container.dispatchEvent(new MouseEvent(event));
+      expect(controller.lastSnap()).toBeNull();
+    }
+    click(101, 86);
+    controller.magnetMode = 'strong';
+    move(401, 240);
+    expect(controller.lastSnap()).toMatchObject({
+      feedback: { field: 'low' },
+      at: { x: 400, labelOnLeft: true },
+    });
+    click(401, 240);
+    expect(controller.lastSnap()).toBeNull();
+    expect(store.symbolDrawings()[0].points).toEqual([
+      { time: T0 + 10 * H, price: 1.11 },
+      { time: T0 + 40 * H, price: 1.09 },
+    ]);
+  });
+
+  it('projects Shift feedback inside a study pane without a price magnet', () => {
+    const { controller, click, move } = setup(true);
+    controller.magnetMode = 'strong';
+    controller.setTool('trend-line');
+    click(100, 400);
+    move(150, 350);
+    expect(controller.lastSnap()).toBeNull();
+    move(150, 350, { shiftKey: true });
+    expect(controller.lastSnap()).toMatchObject({
+      feedback: { kind: 'angle', degrees: 45 },
+      at: { x: 150 },
+    });
+    expect(controller.lastSnap()!.at.y).toBeCloseTo(350);
+    controller.cancelPending();
+    expect(controller.lastSnap()).toBeNull();
+  });
+
+  it('keeps the magnet and Shift coordinates identical with feedback off and on, including handle edits', () => {
+    const draw = (enabled: boolean) => {
+      const { controller, store, container, click, move } = setup(enabled);
+      controller.setTool('trend-line');
+      controller.magnetMode = 'strong';
+      move(100, 78);
+      expect(!!controller.lastSnap()).toBe(enabled);
+      click(100, 78);
+      move(200, 180, { shiftKey: true });
+      expect(controller.lastSnap()?.feedback ?? null).toEqual(
+        enabled ? { kind: 'angle', degrees: -45 } : null,
+      );
+      container.dispatchEvent(
+        new MouseEvent('pointerdown', { clientX: 200, clientY: 180, shiftKey: true }),
+      );
+      container.dispatchEvent(
+        new MouseEvent('pointerup', { clientX: 200, clientY: 180, shiftKey: true }),
+      );
+      const original = store.symbolDrawings()[0];
+      controller.sync([original], original.id);
+      container.dispatchEvent(new MouseEvent('pointerdown', { clientX: 100, clientY: 90 }));
+      move(120, 115, { buttons: 1 });
+      expect(!!controller.lastSnap()).toBe(enabled);
+      container.dispatchEvent(new MouseEvent('pointerup', { clientX: 120, clientY: 115 }));
+      expect(controller.lastSnap()).toBeNull();
+      expect(store.symbolDrawings()[0].points[0]).toEqual({ time: T0 + 12 * H, price: 1.09 });
+      return [original.points, store.symbolDrawings()[0].points];
+    };
+    expect(draw(true)).toEqual(draw(false));
+  });
+
+  it('moves a mixed group in each pane’s units as one undo step and leaves fixed text prices alone', () => {
+    const { controller, store, click, container, move, groups } = setup(true);
+    for (const y of [50, 375]) {
+      controller.setTool('horizontal-line');
+      click(100, y);
+    }
+    controller.setTool('anchored-text');
+    click(200, 150);
+    const original = store.symbolDrawings();
+    groups.group(
+      'EURUSD',
+      original.map((d) => d.id),
+    );
+    store.selectedId.set(null);
+    controller.sync(original, null);
+    container.dispatchEvent(new MouseEvent('pointerdown', { clientX: 300, clientY: 375 }));
+    expect(store.selectedIds().size).toBe(3);
+    move(320, 390, { buttons: 1 });
+    container.dispatchEvent(new MouseEvent('pointerup', { clientX: 320, clientY: 390 }));
+    const [line, rsi, text] = store.symbolDrawings();
+    expect(line.points[0].price).toBeCloseTo(1.135, 8);
+    expect(rsi.points[0].price).toBeCloseTo(40, 8);
+    expect(line.points[0].time).toBe(T0 + 12 * H);
+    expect(text.points).toEqual(original[2].points);
+    expect(text.options?.['ax']).toBeCloseTo(220 / 740, 8);
+    expect(text.options?.['ay']).toBeCloseTo(165 / 300, 8);
+    store.undo();
+    expect(store.symbolDrawings()).toEqual(original);
+  });
+
+  for (const enabled of [true, false]) {
+    it('uses the visible group with the clicked line primary, readability ' + enabled, () => {
+      const { controller, store, click, groups } = setup(enabled);
+      for (const y of [50, 100, 150]) {
+        controller.setTool('horizontal-line');
+        click(100, y);
+      }
+      const [a, b, c] = store.symbolDrawings();
+      groups.group('EURUSD', [a.id, b.id, c.id]);
+      controller.sync([a, b, { ...c, hidden: true }], null);
+      store.selectedId.set(null);
+      click(300, 50);
+      expect(store.selectedId()).toBe(a.id);
+      expect([...store.selectedIds()]).toEqual(enabled ? [b.id, a.id] : [a.id]);
+      click(300, 100);
+      expect(store.selectedId()).toBe(b.id);
+      expect([...store.selectedIds()]).toEqual(enabled ? [a.id, b.id] : [b.id]);
+      click(300, 250);
+      expect(store.selectedIds().size).toBe(0);
+    });
+
+    it(
+      'prunes only after successful hydration, retaining local edits and other symbols, readability ' +
+        enabled,
+      () => {
+        const list = new Subject<{ status: boolean; data: ChartDrawingDto[] }>();
+        const { store, controller, click, groups } = setup(enabled, list);
+        controller.setTool('horizontal-line');
+        click(100, 50);
+        const id = store.symbolDrawings()[0].id;
+        groups.group('EURUSD', [id, 'gone']);
+        groups.group('GBPUSD', ['a', 'b']);
+        list.next({ status: false, data: [] });
+        expect(groups.forSymbol('EURUSD')[0].ids).toEqual([id, 'gone']);
+        list.next({ status: true, data: [] });
+        expect(groups.forSymbol('EURUSD')[0].ids).toEqual(enabled ? [id] : [id, 'gone']);
+        expect(groups.forSymbol('GBPUSD')[0].ids).toEqual(['a', 'b']);
+      },
+    );
+  }
 });

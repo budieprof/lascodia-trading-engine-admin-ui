@@ -19,6 +19,8 @@ import {
   type OutboxEntry,
 } from './drawing-sync';
 import { appStorage } from '@core/storage/app-storage';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { DrawingGroups } from './ui/drawing-groups.service';
 import { instrumentKey } from '../workspace/instrument-key';
 import { rekeyDrawings, type DrawingMove } from './drawing-keys';
 
@@ -58,6 +60,10 @@ const RETRY_MAX_MS = 60_000;
  */
 @Injectable({ providedIn: 'root' })
 export class DrawingStore {
+  /** Per-browser metadata only. The legacy path neither reads nor prunes groups. */
+  readonly readability =
+    inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false;
+  readonly groups = this.readability ? inject(DrawingGroups) : null;
   private readonly remote = inject(ChartDrawingsService);
   private readonly realtime = inject(RealtimeService, { optional: true });
 
@@ -277,6 +283,10 @@ export class DrawingStore {
           return;
         }
         this.mergeFromEngine(symbol, res.data);
+        // Only a successful, merged list is authoritative. Keep pending local edits and
+        // drawings that are currently hidden or on a different interval.
+        if (this.groups?.forSymbol(symbol).length)
+          this.groups.prune(symbol, new Set(this.forSymbol(symbol).map((d) => d.id)));
         if (this.syncState() === 'offline')
           this.syncState.set(this.outbox.size ? 'saving' : 'idle');
       },
@@ -551,15 +561,23 @@ export class DrawingStore {
 
   /**
    * Move several drawings by the same change (a drag of one of a multi-selection), without an undo step of its
-   * own — the drag's gesture is the step. `move` maps one drawing's points to their new place.
+   * own — the drag's gesture is the step. Screen-anchored drawings move by their pane fractions.
    */
-  moveMany(ids: readonly string[], move: (d: Drawing) => Drawing['points']): void {
+  moveMany(
+    ids: readonly string[],
+    move: (d: Drawing) => Drawing['points'] | Pick<Drawing, 'options'>,
+  ): void {
     const set = new Set(ids);
     const first = ids.length ? this.byId(ids[0]) : undefined;
     if (!first) return;
     this.mutate(
       first.symbol,
-      (list) => list.map((d) => (set.has(d.id) && !d.locked ? { ...d, points: move(d) } : d)),
+      (list) =>
+        list.map((d) => {
+          if (!set.has(d.id) || d.locked) return d;
+          const change = move(d);
+          return Array.isArray(change) ? { ...d, points: change } : { ...d, ...change };
+        }),
       false,
     );
   }

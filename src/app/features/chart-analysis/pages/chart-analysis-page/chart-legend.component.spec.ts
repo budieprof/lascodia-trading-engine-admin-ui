@@ -16,7 +16,7 @@ declareSignalIo(ChartMarketChipsComponent, {
   inputs: ['view', 'chips', 'options'],
   outputs: ['switchSeries', 'adjustmentChange'],
 });
-declareSignalIo(ScriptStatusLineComponent, { inputs: ['row'], outputs: ['action'] });
+declareSignalIo(ScriptStatusLineComponent, { inputs: ['row', 'expandable'], outputs: ['action'] });
 declareSignalIo(MeasuredBottomDirective, { outputs: ['bottomChange'] });
 declareSignalIo(ChartLegendComponent, {
   inputs: [
@@ -32,6 +32,7 @@ declareSignalIo(ChartLegendComponent, {
     'precision',
     'compareSeries',
     'scriptRows',
+    'expandableValues',
   ],
   outputs: ['bottomChange', 'switchSeries', 'adjustmentChange', 'scriptAction'],
 });
@@ -92,4 +93,69 @@ describe('ChartLegendComponent (US02b inputs)', () => {
     expect(el.querySelector('.legend-title strong')!.textContent).toBe('USDJPY');
     expect(el.querySelector('.legend-title .muted')!.textContent).toBe('15m');
   });
+});
+
+describe('C13 script values', () => {
+  for (const pane of ['main', 'script']) {
+    it(
+      'expands only a long visible ' +
+        pane +
+        ' row and follows the crosshair without changing its data',
+      () => {
+        TestBed.configureTestingModule({ imports: [ScriptStatusLineComponent] });
+        const fixture = TestBed.createComponent(ScriptStatusLineComponent);
+        const el = fixture.nativeElement as HTMLElement;
+        const values = Array.from({ length: 6 }, (_, i) => ({
+          key: String(i),
+          title: 'Plot ' + i,
+          text: i + '.000',
+          color: null,
+        }));
+        const row = {
+          pane,
+          key: 'one',
+          title: 'Six plots',
+          values,
+          visible: true,
+          inputs: '',
+          note: null,
+          failure: null,
+        };
+        const set = (name: string, value: unknown) => {
+          fixture.componentRef.setInput(name, value);
+          fixture.detectChanges();
+        };
+        const printed = () => Array.from(el.querySelectorAll('.val'), (n) => n.textContent);
+        set('row', row);
+        expect(printed()).toEqual(values.map((v) => v.text));
+        expect(el.querySelector('.more')).toBeNull();
+        set('expandable', true);
+        expect(printed()).toEqual(['0.000', '1.000', '2.000']);
+        const button = el.querySelector<HTMLButtonElement>('.more')!;
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        const actions: unknown[] = [];
+        fixture.componentInstance.action.subscribe((a) => actions.push(a));
+        button.click();
+        fixture.detectChanges();
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(printed()).toEqual(values.map((v) => v.text));
+        set('row', {
+          ...row,
+          values: [...values, { key: 'hover', title: 'New', text: '—', color: null }],
+        });
+        expect(printed()).toHaveLength(7);
+        expect(printed().at(-1)).toBe('—');
+        button.click();
+        fixture.detectChanges();
+        expect(printed()).toHaveLength(3);
+        set('row', { ...row, visible: false });
+        expect(printed()).toEqual([]);
+        expect(el.querySelector('.more')).toBeNull();
+        set('row', { ...row, values: values.slice(0, 3) });
+        expect(el.querySelector('.more')).toBeNull();
+        expect(actions).toEqual([]);
+        expect(row.values).toHaveLength(6);
+      },
+    );
+  }
 });

@@ -48,6 +48,8 @@ const READS = new Set([
 
 /** What each command is called in the palette (its subject); the value follows after a colon. */
 const SUBJECT: Record<string, string> = {
+  'chart.searchDrawingTools': 'Search drawing tools',
+  'chart.undoHistory': 'Undo history',
   'chart.fit': 'Price fit',
   'chart.density': 'Label density',
   'chart.fade': 'Fade historical marks',

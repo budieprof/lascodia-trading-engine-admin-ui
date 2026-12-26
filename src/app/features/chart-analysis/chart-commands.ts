@@ -22,6 +22,8 @@ export interface ChartCommandHost {
     fade(on: boolean): void;
     isolate(id: number): boolean;
     showAll(): void;
+    searchDrawingTools(): void;
+    undoHistory(): void;
   };
   symbol: { (): string; set(v: string): void };
   resolution: { (): string; set(v: string): void };
@@ -281,6 +283,22 @@ function matchByName<T extends { id: string; name: string }>(
 function displayCommands(display: NonNullable<ChartCommandHost['display']>): UiCommand[] {
   const levels: DensityChoice[] = ['full', 'compact', 'markers', 'auto', 'off'];
   return [
+    {
+      id: 'chart.searchDrawingTools',
+      description: 'Search drawing tools and browse recently used tools.',
+      run: () => {
+        display.searchDrawingTools();
+        return ok('Drawing tool search opened.');
+      },
+    },
+    {
+      id: 'chart.undoHistory',
+      description: 'Open the history of chart edits and undo steps.',
+      run: () => {
+        display.undoHistory();
+        return ok('Undo history opened.');
+      },
+    },
     {
       id: 'chart.fit',
       description: 'Choose which visible layers set the price range.',

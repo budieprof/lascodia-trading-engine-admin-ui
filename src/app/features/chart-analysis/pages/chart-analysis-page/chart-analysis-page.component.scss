@@ -1127,6 +1127,13 @@ $strip-width: 46px;
 }
 
 @container toolbar (max-width: 909px) {
+  // The palette can open History when its toolbar button has folded away.
+  .history-list {
+    position: fixed;
+    top: 15vh;
+    right: max(8px, 50vw - 140px);
+  }
+
   .tb-wide {
     display: none;
   }

@@ -1,3 +1,6 @@
+import { signal } from '@angular/core';
+import { selectionFor } from './ui/drawing-groups';
+import { angleSnap, ohlcSnap, type SnapFeedback } from './ui/snap-feedback';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import type { Bar } from '../datafeed/candle-feed.service';
 import { DrawingRenderer } from './drawing-renderer';
@@ -105,7 +108,7 @@ export class DrawingController {
     cloneOnMove: boolean;
     moved: boolean;
     /** A press on one of a multi-selection: every unlocked selected drawing moves with it (DR-I10). */
-    group: { id: string; points: DrawingPoint[] }[] | null;
+    group: Drawing[] | null;
     /** A drawing fixed to the pane (DR-I12): moved by its pane fractions, from these. */
     screen: { ax: number; ay: number } | null;
   } | null = null;
@@ -118,6 +121,10 @@ export class DrawingController {
   /** What the renderer is showing: visible on this resolution, in z order. */
   private shown: Drawing[] = [];
 
+  /** Projected preview only. Drawing points remain in UTC and their pane's units. */
+  readonly lastSnap = signal<{ feedback: SnapFeedback; at: Pt & { labelOnLeft: boolean } } | null>(
+    null,
+  );
   activeTool: DrawingKind | null = null;
   magnetMode: MagnetMode = 'off';
   /** TV "Stay in drawing mode": the tool stays armed after a drawing completes. */
@@ -253,6 +260,7 @@ export class DrawingController {
     container.addEventListener('pointerdown', this.onPointerDown, true);
     container.addEventListener('pointermove', this.onPointerMove, true);
     container.addEventListener('pointerup', this.onPointerUp, true);
+    container.addEventListener('pointercancel', this.clearSnap, true);
     container.addEventListener('pointerleave', this.onPointerLeave, true);
     container.addEventListener('dblclick', this.onDoubleClick, true);
     container.addEventListener('contextmenu', this.onContextMenu, true);
@@ -286,6 +294,7 @@ export class DrawingController {
       c.removeEventListener('pointerdown', this.onPointerDown, true);
       c.removeEventListener('pointermove', this.onPointerMove, true);
       c.removeEventListener('pointerup', this.onPointerUp, true);
+      c.removeEventListener('pointercancel', this.clearSnap, true);
       c.removeEventListener('pointerleave', this.onPointerLeave, true);
       c.removeEventListener('dblclick', this.onDoubleClick, true);
       c.removeEventListener('contextmenu', this.onContextMenu, true);
@@ -337,6 +346,7 @@ export class DrawingController {
 
   /** Cancel a half-placed drawing (Escape, right-click, or switching tools). */
   cancelPending(): void {
+    this.clearSnap();
     this.pending = [];
     this.pendingKind = null;
     this.press = null;
@@ -466,6 +476,21 @@ export class DrawingController {
     return null;
   }
 
+  readonly clearSnap = (): void => {
+    this.lastSnap.set(null);
+  };
+
+  private showSnap(point: DrawingPoint, pane: string, feedback: SnapFeedback | null): void {
+    if (!feedback) return;
+    const p = this.rendererFor(pane).project(point);
+    const box = this.paneBox(pane);
+    if (!box || !p || p.x < 0 || p.x > box.width || p.y < 0 || p.y > box.height) return;
+    this.lastSnap.set({
+      feedback,
+      at: { x: box.origin.x + p.x, y: box.origin.y + p.y, labelOnLeft: p.x > box.width / 2 },
+    });
+  }
+
   /** Screen (pane coordinates) → model, applying the magnet in force for this event — on the price pane only. */
   private toModel(p: Pt, magnet: MagnetMode = 'off', pane = ''): DrawingPoint | null {
     const chart = this.chart;
@@ -486,23 +511,20 @@ export class DrawingController {
     if (magnet === 'off' || pane) return { time: ms, price };
 
     const bar = nearestBar(this.bars, ms);
-    if (magnet === 'strong') {
-      // Strong: always the nearest of the bar's OHLC, however far away.
-      return {
-        time: bar ? bar.time : ms,
-        price: magnetPrice(price, bar, Number.POSITIVE_INFINITY),
-      };
+    let threshold = Number.POSITIVE_INFINITY;
+    if (magnet === 'weak') {
+      // Weak: snap only within a tenth of the visible price range.
+      const top = series.coordinateToPrice(0);
+      const bottom = series.coordinateToPrice(
+        this.paneBox('')?.height ?? this.container?.clientHeight ?? 0,
+      );
+      const span = top !== null && bottom !== null ? Math.abs(top - bottom) : 0;
+      threshold = span * 0.1;
     }
-    // Weak: snap only within a tenth of the visible price range — far enough
-    // to feel helpful, near enough not to yank the point somewhere the
-    // operator did not click.
-    const top = series.coordinateToPrice(0);
-    const bottom = series.coordinateToPrice(
-      this.paneBox('')?.height ?? this.container?.clientHeight ?? 0,
-    );
-    const span = top !== null && bottom !== null ? Math.abs(top - bottom) : 0;
-    const snapped = magnetPrice(price, bar, span * 0.1);
-    return { time: bar ? bar.time : ms, price: snapped };
+    const snapped = { time: bar ? bar.time : ms, price: magnetPrice(price, bar, threshold) };
+    if (this.store.readability)
+      this.showSnap(snapped, pane, ohlcSnap({ time: ms, price }, snapped, bar));
+    return snapped;
   }
 
   /**
@@ -517,9 +539,15 @@ export class DrawingController {
     origin: DrawingPoint | null,
     pane = '',
   ): DrawingPoint | null {
+    this.clearSnap();
     if (ev.shiftKey && origin) {
       const o = this.rendererFor(pane).project(origin);
-      if (o) return this.toModel(snapAngle(o, p), 'off', pane);
+      if (o) {
+        const constrained = snapAngle(o, p);
+        const point = this.toModel(constrained, 'off', pane);
+        if (point && this.store.readability) this.showSnap(point, pane, angleSnap(o, constrained));
+        return point;
+      }
     }
     return this.toModel(p, effectiveMagnet(this.magnetMode, ev.ctrlKey || ev.metaKey), pane);
   }
@@ -537,8 +565,17 @@ export class DrawingController {
     else c.removeAttribute('data-draw-cursor');
   }
 
-  private select(id: string | null): void {
-    this.store.selectedId.set(id);
+  private select(id: string | null, includeGroup = false): void {
+    if (id && includeGroup && this.store.groups) {
+      const key = this.store.keyOf(this.scope().symbol);
+      const ids = selectionFor(this.store.groups.forSymbol(key), id);
+      // A canvas click must never add an invisible sibling to a drag or Delete.
+      this.store.selectMany(
+        ids.filter((member) =>
+          this.shown.some((d) => d.id === member && this.seriesFor(d.pane ?? '')),
+        ),
+      );
+    } else this.store.selectedId.set(id);
     this.onSelectionChange?.(id);
   }
 
@@ -576,6 +613,16 @@ export class DrawingController {
     this.transientId = null;
     if (this.store.selectedId() === id) this.select(null);
     this.store.remove(id, false);
+  }
+
+  /** The readable chart captures a placement above editable trade lines and
+   * mark inspectors. Forward only that drawing gesture, never a synthetic event. */
+  placementPointer(ev: PointerEvent): void {
+    if (!this.activeTool) return;
+    if (ev.type === 'pointerdown') this.onPointerDown(ev);
+    else if (ev.type === 'pointermove') this.onPointerMove(ev);
+    else if (ev.type === 'pointerup') this.onPointerUp(ev);
+    else if (ev.type === 'pointercancel') this.cancelPending();
   }
 
   private onPointerDown = (ev: PointerEvent): void => {
@@ -659,7 +706,7 @@ export class DrawingController {
       return;
     }
     if (!hit || !this.store.selectedIds().has(hit.id) || this.store.selectedIds().size < 2) {
-      this.select(hit?.id ?? null);
+      this.select(hit?.id ?? null, !additive);
     } else {
       // A press on one of a multi-selection keeps the selection (a drag moves them all).
       this.store.focusInSelection(hit.id);
@@ -683,7 +730,7 @@ export class DrawingController {
           hit.handleIndex < 0 && this.store.selectedIds().size > 1
             ? this.shown
                 .filter((d) => this.store.selectedIds().has(d.id) && !d.locked)
-                .map((d) => ({ id: d.id, points: d.points.map((pt) => ({ ...pt })) }))
+                .map((d) => ({ ...d, points: d.points.map((pt) => ({ ...pt })) }))
             : null,
       };
       this.setChartInteractive(false);
@@ -698,7 +745,17 @@ export class DrawingController {
     // Preview the in-progress drawing following the cursor, in the pane it began in.
     if (this.activeTool) {
       this.setCursor('crosshair');
-      if (!this.pendingKind || this.pending.length === 0) return;
+      if (!this.pendingKind || this.pending.length === 0) {
+        // Preview the first magnet anchor before the first click too.
+        if (this.store.readability) {
+          this.clearSnap();
+          if (effectiveMagnet(this.magnetMode, ev.ctrlKey || ev.metaKey) !== 'off') {
+            const under = this.paneAt(ev);
+            if (under?.key === '') this.anchorFor(under.p, ev, null);
+          }
+        }
+        return;
+      }
       const pane = this.pendingPane;
       const p = this.inPane(ev, pane);
       if (!p) return;
@@ -796,20 +853,8 @@ export class DrawingController {
       }
       // Fixed to the pane: it moves by the pointer's share of the pane, not by bars and prices (DR-I12).
       if (drag.screen && !drag.group) {
-        const box = this.paneBox(drag.pane);
-        if (!box || box.width <= 0 || box.height <= 0) return;
-        const clamp = (v: number) => Math.min(1, Math.max(0, v));
-        this.store.update(
-          drawing.id,
-          {
-            options: {
-              ...(drawing.options ?? {}),
-              ax: clamp(drag.screen.ax + (to.x - drag.start.x) / box.width),
-              ay: clamp(drag.screen.ay + (to.y - drag.start.y) / box.height),
-            },
-          },
-          false,
-        );
+        const options = this.shiftScreenAnchor(drawing, drag.screen, drag.start, to);
+        if (options) this.store.update(drawing.id, { options }, false);
         return;
       }
       const model = this.toModel(to, 'off', drag.pane);
@@ -817,32 +862,71 @@ export class DrawingController {
       if (!model || !startModel) return;
       const l0 = this.renderer.logicalAt(startModel.time);
       const l1 = this.renderer.logicalAt(model.time);
-      const shift = (original: DrawingPoint[]): DrawingPoint[] =>
+      const shift = (
+        original: DrawingPoint[],
+        dp = model.price - startModel.price,
+      ): DrawingPoint[] =>
         l0 !== null && l1 !== null
           ? shiftPointsByBars(
               original,
               l1 - l0,
-              model.price - startModel.price,
+              dp,
               (t) => this.renderer.logicalAt(t),
               (l) => this.renderer.timeAtLogical(l),
               model.time - startModel.time,
             )
-          : shiftPoints(original, model.time - startModel.time, model.price - startModel.price);
+          : shiftPoints(original, model.time - startModel.time, dp);
       if (drag.group) {
-        const originals = new Map(drag.group.map((g) => [g.id, g.points]));
-        this.store.moveMany([...originals.keys()], (d) => shift(originals.get(d.id) ?? d.points));
+        const originals = new Map(drag.group.map((g) => [g.id, g]));
+        this.store.moveMany([...originals.keys()], (d) => {
+          const original = originals.get(d.id)!;
+          if (!this.store.readability) return shift(original.points);
+          // One group can span panes. Never apply an oscillator's units to a price,
+          // or change the bar/price of text fixed to the screen.
+          const pane = original.pane ?? '';
+          const screen = screenAnchorOf(original);
+          if (screen) {
+            const options = this.shiftScreenAnchor(d, screen, drag.start, to);
+            return options ? { options } : d.points;
+          }
+          if (pane === drag.pane) return shift(original.points);
+          const series = this.seriesFor(pane);
+          if (!original.points.length) return d.points;
+          const y = series?.priceToCoordinate(original.points[0].price);
+          if (!series || y == null) return d.points;
+          const end = series.coordinateToPrice(y + to.y - drag.start.y);
+          return end === null ? d.points : shift(original.points, end - original.points[0].price);
+        });
         return;
       }
       this.store.update(drawing.id, { points: shift(drag.originalPoints) }, false);
     }
   };
 
+  private shiftScreenAnchor(
+    d: Drawing,
+    screen: { ax: number; ay: number },
+    start: Pt,
+    to: Pt,
+  ): Drawing['options'] {
+    const box = this.paneBox(d.pane ?? '');
+    if (!box || box.width <= 0 || box.height <= 0) return undefined;
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    return {
+      ...d.options,
+      ax: clamp(screen.ax + (to.x - start.x) / box.width),
+      ay: clamp(screen.ay + (to.y - start.y) / box.height),
+    };
+  }
+
   private onPointerUp = (ev: PointerEvent): void => {
+    this.clearSnap();
     if (this.dragging) {
       // A drag that ended where it started leaves no undo step; a plain click on one of a
       // multi-selection narrows the selection to it, as on TradingView.
       if (this.dragging.moved) this.store.endGesture();
-      else if (this.dragging.group) this.select(this.dragging.id);
+      else if (this.dragging.group)
+        this.select(this.dragging.id, !(ev.shiftKey || ev.ctrlKey || ev.metaKey));
       this.dragging = null;
       this.setChartInteractive(true);
       this.setCursor('pointer');
@@ -882,6 +966,7 @@ export class DrawingController {
   };
 
   private onPointerLeave = (): void => {
+    this.clearSnap();
     if (!this.dragging) for (const r of this.renderers()) r.setHover(null);
   };
 

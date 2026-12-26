@@ -154,6 +154,7 @@ import { formatResolution, resolutionMs, type TvResolution } from '../datafeed/r
 import { distanceUnitLabel, resolveInstrument } from '@core/instruments/instrument-math';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
 import { DrawingStore } from '../drawings/drawing-store.service';
+import { SnapIndicatorComponent } from '../drawings/ui/snap-indicator.component';
 import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
 import type { Drawing, DrawingKind } from '../drawings/model';
@@ -463,6 +464,7 @@ interface ExternalLineSeries {
     ReplayStatusComponent,
     PineTableOverlayComponent,
     ScriptStatusLineComponent,
+    SnapIndicatorComponent,
     ProvenanceTipComponent,
   ],
   template: `<div
@@ -478,6 +480,13 @@ interface ExternalLineSeries {
       [attr.role]="displayData() ? 'group' : null"
       [attr.aria-keyshortcuts]="displayData() && tradeInspector() ? 'Shift+Enter' : null"
     ></div>
+    @if (drawingFeedback) {
+      <app-snap-indicator
+        [at]="lastSnap()?.at ?? null"
+        [feedback]="lastSnap()?.feedback ?? null"
+        [formatPrice]="snapPrice"
+      />
+    }
     @if (paneStatus(); as status) {
       <app-replay-status
         [overlay]="true"
@@ -535,7 +544,11 @@ interface ExternalLineSeries {
         [style.top.px]="(row.top ?? 0) + 4"
         [style.left.px]="scriptRowLeft()"
       >
-        <app-script-status-line [row]="row" (action)="scriptAction.emit($event)" />
+        <app-script-status-line
+          [expandable]="!!displayData()"
+          [row]="row"
+          (action)="scriptAction.emit($event)"
+        />
       </div>
     }
     @if (scriptTip(); as t) {
@@ -772,6 +785,10 @@ export class ChartHostComponent implements OnDestroy {
     (t) => t - this.timezoneShiftMs(t),
   );
 
+  protected readonly drawingFeedback = this.drawings.readability;
+  protected readonly lastSnap = this.controller.lastSnap.asReadonly();
+  protected readonly snapPrice = (price: number) => price.toFixed(this.precision());
+
   readonly bars = input.required<Bar[]>();
   readonly informationCut = input<InformationCut>(LIVE_CUT);
   readonly paneStatus = input<ReplayStatus | null>(null);
@@ -1001,6 +1018,8 @@ export class ChartHostComponent implements OnDestroy {
   readonly drawingContextMenu = output<{ id: string; clientX: number; clientY: number }>();
   /** Zoom/scroll or a pane resize settled — the page auto-saves {@link viewState}. */
   readonly viewChanged = output<void>();
+  /** Device sizes may settle after the time range, e.g. when exposure wraps on a symbol switch. */
+  readonly paneSizesChanged = output<number[]>();
   /**
    * The operator moved the crosshair (CC-I5 linked charts): the open (UTC ms) of the bar under it, or null when the
    * pointer left the chart. Crosshairs set from another chart ({@link syncCrosshair}) are not reported back.
@@ -1451,6 +1470,10 @@ export class ChartHostComponent implements OnDestroy {
             element: this.hostEl.nativeElement,
             container,
             overlay: this.overlayRenderer,
+            drawing: {
+              armed: () => this.controller.activeTool !== null,
+              pointer: (ev) => this.controller.placementPointer(ev),
+            },
             chart: () => this.chart,
             price: () => this.price,
             bars: () => this.plottedUtc,
@@ -1614,6 +1637,14 @@ export class ChartHostComponent implements OnDestroy {
         if (this.autoAnalysis()?.htfLevels) this.recomputeAnalysis();
       });
     });
+
+    if (this.drawingFeedback)
+      effect(() => {
+        this.symbol();
+        this.resolution();
+        this.magnet();
+        this.controller.clearSnap();
+      });
 
     effect(() => {
       const tool = this.tool();
@@ -2236,10 +2267,46 @@ export class ChartHostComponent implements OnDestroy {
         restoredRightOffset(v.rightOffset, scale.options().rightOffset),
         false,
       );
+    if (this.displayData()) {
+      const heights = v.paneHeights;
+      this.pendingSizes =
+        Array.isArray(heights) &&
+        heights.length > 1 &&
+        heights.every((h) => Number.isFinite(h) && h > 0)
+          ? { heights, symbol: this.symbol(), resolution: this.resolution() }
+          : null;
+      this.restorePaneSizes();
+      return true;
+    }
     const panes = this.chart.panes();
     (v.paneHeights ?? []).forEach((h, i) => {
       if (i > 0 && panes[i] && Number.isFinite(h) && h > 20) panes[i].setHeight(h);
     });
+    return true;
+  }
+
+  private pendingSizes: { heights: number[]; symbol: string; resolution: string } | null = null;
+
+  /** LWC setHeight redistributes every other pane, undoing earlier calls. Restore
+   * all ratios at once, preserving the total stretch for studies added later. */
+  private restorePaneSizes(): boolean {
+    const pending = this.pendingSizes;
+    if (!this.chart || !pending) return false;
+    const panes = this.chart.panes();
+    if (
+      pending.symbol !== this.symbol() ||
+      pending.resolution !== this.resolution() ||
+      panes.length > pending.heights.length
+    ) {
+      this.pendingSizes = null;
+      return false;
+    }
+    if (panes.length < pending.heights.length) return true;
+    const total = pending.heights.reduce((sum, h) => sum + h, 0);
+    const stretch = panes.reduce((sum, pane) => sum + pane.getStretchFactor(), 0);
+    this.pendingSizes = null;
+    if (!Number.isFinite(total) || !(stretch > 0)) return false;
+    panes.forEach((pane, i) => pane.setStretchFactor((stretch * pending.heights[i]) / total));
     return true;
   }
 
@@ -2707,6 +2774,10 @@ export class ChartHostComponent implements OnDestroy {
       if (entries.some((entry) => entry.target === el)) this.sizeToContainer(el);
       this.layoutScriptTables();
       this.syncEventLane();
+      if (this.displayData() && this.chart && !this.restorePaneSizes()) {
+        const panes = this.chart.panes();
+        if (panes.length > 1) this.paneSizesChanged.emit(panes.map((pane) => pane.getHeight()));
+      }
     });
     this.resizeObserver.observe(el);
     // LWC applies a resize on its next draw. The exposure strip can wrap as
@@ -2791,6 +2862,8 @@ export class ChartHostComponent implements OnDestroy {
       if (this.revealFrame === null) this.scheduleRangeSync();
     });
     // Pane separators are dragged with the pointer; heights have no change event of their own.
+    if (this.displayData())
+      el.addEventListener('pointerdown', () => (this.pendingSizes = null), true);
     el.addEventListener('pointerup', () => this.scheduleViewChanged());
     // The price scale's autoscale has no change event either: dragging or wheeling the scale turns
     // it off, a double-click on it back on. Read it after each, once the chart has handled it.

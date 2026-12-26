@@ -54,6 +54,7 @@ interface Host {
   palette(): MarkPalette;
   obstacles(pane: Pane, left: number, measure: (font: string, text: string) => number): Obstacle[];
   overlay: OverlayRenderer;
+  drawing?: { armed(): boolean; pointer(ev: PointerEvent): void };
   fitOrders(): void;
 }
 
@@ -95,7 +96,8 @@ export class ChartDisplayLayer {
   private keyboardId = '';
   private navigation?: ReturnType<typeof navigationTargets>;
   private navigationRange = '';
-  private press?: { id: number; x: number; y: number; hit: DisplayHitRegion };
+  private press?:
+    { id: number; x: number; y: number; hit: DisplayHitRegion } | { id: number; drawing: true };
   private swallowClick = false;
   readonly inspection = signal<Inspection | null>(null);
   readonly announcement = signal('');
@@ -359,6 +361,16 @@ export class ChartDisplayLayer {
     if (!this.host.container.contains(ev.target as Node)) return;
     if (ev.type === 'pointerdown') {
       this.swallowClick = false;
+      // A tool can snap directly over an order or a historical mark. Keep
+      // the whole gesture above editable listeners even if the tool finishes
+      // on pointerdown. The controller still owns all placement decisions.
+      if (ev.button === 0 && this.host.drawing?.armed()) {
+        this.consume(ev);
+        this.close(false);
+        this.press = { id: ev.pointerId, drawing: true };
+        this.host.drawing.pointer(ev);
+        return;
+      }
       const hit = this.hit(ev.clientX, ev.clientY);
       if (!hit) {
         this.close(false);
@@ -372,6 +384,11 @@ export class ChartDisplayLayer {
     }
     if (this.press && this.press.id === ev.pointerId) {
       this.consume(ev);
+      if ('drawing' in this.press) {
+        if (ev.type !== 'pointermove') this.press = undefined;
+        this.host.drawing?.pointer(ev);
+        return;
+      }
       if (ev.type === 'pointermove') return;
       const { hit, x, y } = this.press;
       this.press = undefined;
@@ -381,6 +398,10 @@ export class ChartDisplayLayer {
       return;
     }
     if (ev.type !== 'pointermove' || ev.buttons || this.inspection()?.pinned) return;
+    if (this.host.drawing?.armed()) {
+      this.cancelHover();
+      return;
+    }
     const hit = this.hit(ev.clientX, ev.clientY);
     const id = hit && this.id(hit);
     if (id && this.hoverId === id) return;

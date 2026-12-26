@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import { ChartIconComponent } from '../icons/chart-icon.component';
 import { failureTitle } from './script-run-state';
@@ -45,8 +45,20 @@ import type { ScriptAction, ScriptStatusRow } from './script-status';
       @if (r.note) {
         <span class="note">{{ r.note }}</span>
       } @else if (r.visible) {
-        @for (v of r.values; track v.key) {
+        @for (v of shownValues(); track v.key) {
           <span class="val" [style.color]="v.color" [attr.title]="v.title">{{ v.text }}</span>
+        }
+        @if (extra() > 0) {
+          <button
+            type="button"
+            class="more"
+            [attr.aria-expanded]="expanded()"
+            [attr.aria-label]="
+              (expanded() ? 'Less' : '+' + extra() + ' more') + ' · ' + r.title + ' values'
+            "
+            (click)="toggleValues()"
+            >{{ expanded() ? 'Less' : '+' + extra() + ' more' }}</button
+          >
         }
       }
       <span class="tools">
@@ -148,6 +160,20 @@ import type { ScriptAction, ScriptStatusRow } from './script-status';
       text-decoration: underline;
       cursor: pointer;
     }
+    .more {
+      background: var(--tv-bg);
+      color: var(--tv-ink);
+      font: inherit;
+      font-weight: 500;
+      border: 1px solid var(--tv-line);
+      border-radius: 4px;
+      padding: 0 6px;
+      cursor: pointer;
+    }
+    .more:focus-visible {
+      outline: 2px solid var(--rk-focus);
+      outline-offset: 1px;
+    }
     .tools {
       display: inline-flex;
       gap: 2px;
@@ -188,6 +214,20 @@ import type { ScriptAction, ScriptStatusRow } from './script-status';
 export class ScriptStatusLineComponent {
   readonly row = input.required<ScriptStatusRow>();
   readonly action = output<ScriptAction>();
+  readonly expandable = input(false);
+  // The row key survives crosshair updates. Only the status line is shortened,
+  // leaving the original values intact for Pine and the data window.
+  protected readonly expanded = signal(false);
+  protected readonly extra = computed(() =>
+    this.expandable() ? Math.max(0, this.row().values.length - 3) : 0,
+  );
+  protected readonly shownValues = computed(() =>
+    this.extra() && !this.expanded() ? this.row().values.slice(0, 3) : this.row().values,
+  );
+
+  protected toggleValues(): void {
+    this.expanded.update((open) => !open);
+  }
 
   protected act(a: ScriptAction): void {
     this.action.emit(a);

@@ -612,6 +612,7 @@ export class ChartAnalysisPageComponent {
   /** Fetched FX-fundamental series, keyed by the study's uid. */
   readonly externalPanes = this.fundamentalPanes.panes;
 
+  private readonly drawingRail = viewChild(ChartDrawingRailComponent);
   private readonly host = viewChild<ChartHostComponent>('host');
 
   readonly resolutions = SUPPORTED_RESOLUTIONS;
@@ -2239,12 +2240,12 @@ export class ChartAnalysisPageComponent {
   /** The indicators' engine replay sessions: a head moving forward executes only the new bars (CC-I4). */
   private readonly replayScripts = new ReplayScriptSessions(inject(ScriptingRunService));
   /** US02b: the drawing-tool state (armed tool, magnet, stay-in-drawing, the rail's families and flyouts). */
-  private readonly recentTools = inject(RecentDrawingTools);
+  private readonly recentTools = this.readability ? inject(RecentDrawingTools) : null;
   readonly drawingTools = new ChartDrawingTools({
     readPref,
     writePref,
     favorites: inject(DrawingFavorites),
-    noteRecent: (kind) => this.recentTools.note(kind),
+    noteRecent: (kind) => this.recentTools?.note(kind),
   });
   readonly tools = this.drawingTools.tools;
   readonly tool = this.drawingTools.tool;
@@ -3167,6 +3168,15 @@ export class ChartAnalysisPageComponent {
     this.chartCommandList = chartCommands({
       display: this.readability
         ? {
+            searchDrawingTools: () => {
+              this.closeRailFlyout();
+              this.drawingRail()?.openToolSearch();
+            },
+            undoHistory: () => {
+              this.closeRailFlyout();
+              this.drawingRail()?.closeToolSearch();
+              this.openMenu.set('history');
+            },
             fit: (mode) => this.chooseFit(mode),
             density: (source, level) => this.overlaySettings.setDensity(source, level),
             fade: (on) => this.overlaySettings.setFade(on),
@@ -5213,8 +5223,25 @@ export class ChartAnalysisPageComponent {
     this.pendingView = null;
     this.pendingViewFor = null;
     host.applyViewState(v);
-    // Indicator panes are created a moment after the data; size them once they exist.
-    setTimeout(() => host.applyViewState({ ...v, barSpacing: NaN, rightOffset: NaN }), 1_200);
+    // The readable host waits for the saved panes through its resize observer.
+    if (!this.readability)
+      setTimeout(() => host.applyViewState({ ...v, barSpacing: NaN, rightOffset: NaN }), 1_200);
+  }
+
+  /** A resize alone must never capture a transient time range or cause a layout write. */
+  onPaneSizesChanged(heights: number[]): void {
+    if (
+      !this.readability ||
+      !this.restored ||
+      this.applyingState ||
+      this.pendingView ||
+      this.replayLimited()
+    )
+      return;
+    if (heights.some((h) => !Number.isFinite(h) || h <= 0)) return;
+    this.viewSnapshot.update((v) =>
+      v ? { ...v, paneHeights: heights.map((h) => Math.round(h)) } : v,
+    );
   }
 
   /** Auto-save trigger for changes no signal sees (zoom, scroll, pane resize). */

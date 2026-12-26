@@ -604,10 +604,10 @@
     </button>
     <!-- P1-DR (C13): the visible undo list (chart-readability only). -->
     @if (readability) {
-      <div class="tb-menu-anchor tb-wide">
+      <div class="tb-menu-anchor" [class.tb-wide]="openMenu() !== 'history'">
         <button
           type="button"
-          class="tb-btn"
+          class="tb-btn tb-wide"
           style="width: 18px; min-width: 18px; padding: 0"
           (click)="toggleMenu('history', $event)"
           [class.open]="openMenu() === 'history'"
@@ -620,7 +620,7 @@
           <span aria-hidden="true">▾</span>
         </button>
         @if (openMenu() === 'history') {
-          <div class="tb-menu" appClickBoundary>
+          <div class="tb-menu tb-right history-list" appClickBoundary>
             <app-undo-list
               [view]="chartUndo.undoList()"
               (jump)="chartUndo.jumpTo($event)"
@@ -1096,6 +1096,7 @@
       >
         <app-chart-legend
           [class.readable]="readability"
+          [expandableValues]="readability"
           [marketView]="marketView()"
           [dataQuality]="dataQuality()"
           [symbolChips]="symbolChips()"
@@ -1136,6 +1137,7 @@
             overlaySettings.setStrategyFilter({ ids: [], scope: overlaySettings.strategyScope() })
           "
           (viewChanged)="onViewChanged()"
+          (paneSizesChanged)="onPaneSizesChanged($event)"
           [showCountdown]="showCountdown()"
           [appearance]="appearance()"
           [legendBottom]="legendBottom()"
@@ -1822,6 +1824,7 @@
   <!-- The chart's command palette (CC-I11): ⌘⇧K, or the context menu. -->
   @if (paletteOpen()) {
     <app-chart-palette
+      (click)="readability && $event.stopPropagation()"
       [actions]="paletteActions()"
       [recent]="paletteRecent()"
       (run)="runPaletteAction($event)"

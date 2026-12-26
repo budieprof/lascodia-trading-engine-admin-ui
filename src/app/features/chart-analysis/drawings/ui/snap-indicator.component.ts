@@ -21,7 +21,8 @@ import { snapLabel, type SnapFeedback } from './snap-feedback';
         class="si-label"
         data-testid="snap-label"
         [style.left.px]="at()!.x + 10"
-        [style.top.px]="at()!.y - 22"
+        [class.to-left]="at()!.labelOnLeft"
+        [style.top.px]="at()!.y < 22 ? at()!.y + 10 : at()!.y - 22"
       >
         {{ text() }}
       </span>
@@ -32,9 +33,12 @@ import { snapLabel, type SnapFeedback } from './snap-feedback';
   `,
   styles: `
     :host {
-      position: absolute;
-      inset: 0;
+      /* An idle live region needs no full-chart stacking context. */
+      display: contents;
       pointer-events: none;
+    }
+    .si-ring,
+    .si-label {
       z-index: 24;
     }
     .si-ring {
@@ -42,6 +46,7 @@ import { snapLabel, type SnapFeedback } from './snap-feedback';
       width: 12px;
       height: 12px;
       margin: -6px 0 0 -6px;
+      box-sizing: border-box;
       border: 2px solid var(--tv-blue, #2962ff);
       border-radius: 50%;
       background: transparent;
@@ -56,6 +61,9 @@ import { snapLabel, type SnapFeedback } from './snap-feedback';
       line-height: 16px;
       white-space: nowrap;
     }
+    .si-label.to-left {
+      transform: translateX(calc(-100% - 20px));
+    }
     .si-live {
       position: absolute;
       width: 1px;
@@ -67,7 +75,7 @@ import { snapLabel, type SnapFeedback } from './snap-feedback';
 })
 export class SnapIndicatorComponent {
   /** The snapped point in the chart element's pixels, or null while nothing is snapped. */
-  readonly at = input<{ x: number; y: number } | null>(null);
+  readonly at = input<{ x: number; y: number; labelOnLeft?: boolean } | null>(null);
   readonly feedback = input<SnapFeedback | null>(null);
   /** The instrument's price formatter (its digits). */
   readonly formatPrice = input<(p: number) => string>((p) => String(p));
