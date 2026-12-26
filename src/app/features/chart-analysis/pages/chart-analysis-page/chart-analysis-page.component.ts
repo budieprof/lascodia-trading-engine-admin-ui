@@ -3065,13 +3065,20 @@ export class ChartAnalysisPageComponent {
     this.favoriteTools.reload();
     this.drawingTools.reloadPrefs();
     const deepLink = !!this.route.snapshot.paramMap.get('symbol');
-    // "My scripts" first, so a restored script runs its newest saved version.
+    // A conflict can be resolved or a layout switched before "My scripts" arrives.
+    // Restore only the latest choice, with the newest saved scripts available.
+    const seenSeq = this.workspace.incoming()?.seq ?? 0;
+    const scriptsReady = signal(!this.readability);
     this.chartScripts
       .loadSaved()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.applyState(this.workspace.initialState, deepLink));
-    // Switches, deletes and newer saves from elsewhere — only those made while this page is up.
-    const seenSeq = this.workspace.incoming()?.seq ?? 0;
+      .subscribe(() => {
+        if (this.readability) {
+          scriptsReady.set(true);
+          if ((this.workspace.incoming()?.seq ?? 0) > seenSeq) return;
+        }
+        this.applyState(this.workspace.initialState, deepLink);
+      });
     // Trades & signals follow the header's account selection: switching account redraws the
     // positions, working orders and martingale rungs for that account only. Depend on the KEY —
     // accountIds() is rebuilt on the scope service's 30 s refresh and would loop — and keep the
@@ -3127,6 +3134,7 @@ export class ChartAnalysisPageComponent {
       untracked(() => this.loadTradingOverlays());
     });
     effect(() => {
+      if (!scriptsReady()) return;
       const incoming = this.workspace.incoming();
       if (incoming && incoming.seq > seenSeq)
         untracked(() => {
