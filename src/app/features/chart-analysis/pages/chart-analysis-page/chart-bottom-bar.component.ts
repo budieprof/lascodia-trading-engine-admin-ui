@@ -88,6 +88,8 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       >
         Strategy Tester
       </button>
+      <!-- The page's extra bottom-bar controls (P1-MODES: the chart mode picker, chart-readability only). -->
+      <ng-content />
       <span class="bb-spacer"></span>
       <span class="bb-status">{{ barCount() }} bars</span>
       <div class="bb-anchor">

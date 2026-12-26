@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 import { declareSignalIo } from '@shared/testing/jit-signal-io';
 import { AuthService } from '@core/auth/auth.service';
+import { AccountScopeService } from '@core/scope/account-scope.service';
 import { StrategiesService } from '@core/services/strategies.service';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { LayerGroupsMenuComponent } from '../../overlays/layer-groups-menu.component';
@@ -107,8 +108,12 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
         { provide: ChartOverlaySettings, useValue: overlays },
         {
           provide: AuthService,
-          useValue: { hasPermission: (key: string) => key === 'strategies.read' },
+          useValue: {
+            hasPermission: (key: string) => key === 'strategies.read',
+            storageIdentity: signal({ tenantId: 1, userKey: 'u1' }),
+          },
         },
+        { provide: AccountScopeService, useValue: { accountIdsKey: signal('71') } },
         { provide: StrategiesService, useValue: { getById: vi.fn() } },
       ],
     });

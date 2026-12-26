@@ -61,7 +61,7 @@ import { utcStamp, type ReplayStatus } from './replay-status';
     .rs-badge {
       padding: 1px 7px;
       border-radius: 4px;
-      background: var(--tv-orange, #f57c00);
+      background: var(--warning, #f57c00);
       color: #fff;
       font-weight: 700;
       letter-spacing: 0.06em;

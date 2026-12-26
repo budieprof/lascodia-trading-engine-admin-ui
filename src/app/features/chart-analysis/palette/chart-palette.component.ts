@@ -119,7 +119,7 @@ import { filterActions, type PaletteAction } from './chart-palette';
       flex: 1;
     }
     .cp-warn {
-      color: var(--tv-orange, #f57c00);
+      color: var(--warning, #f57c00);
       font-size: 11px;
     }
     .cp-empty {

@@ -14,8 +14,13 @@ export const paintedLabels = (page: Page) =>
     (window as unknown as { readChartLabels(): PaintedLabel[] }).readChartLabels(),
   );
 
-export async function openReadableChart(page: Page, baseURL: string, stale = false) {
-  const mock = await chartDenseEngine(page, baseURL, { enabled: true, stale });
+export async function openReadableChart(
+  page: Page,
+  baseURL: string,
+  stale = false,
+  strategySearch?: 'current' | 'legacy',
+) {
+  const mock = await chartDenseEngine(page, baseURL, { enabled: true, stale, strategySearch });
   await page.addInitScript(observeChartLabels);
   await page.goto('/chart-analysis');
   const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
@@ -90,7 +95,17 @@ export async function watchDisplayRequests(page: Page) {
           ),
       ),
     ).toEqual([]);
+    return nonGets;
   };
+}
+
+// Isolation dismisses the nested picker on the next Angular render. Escape
+// belongs to the overlays dialog only once focus has returned to its opener.
+export async function closeOverlaysAfterIsolation(page: Page) {
+  await expect(page.getByTestId('strategy-picker')).toHaveCount(0);
+  await expect(page.getByTestId('strategy-filter')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Chart overlays' })).toHaveCount(0);
 }
 
 export async function stepToSharedCluster(page: Page) {

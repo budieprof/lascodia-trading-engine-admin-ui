@@ -109,6 +109,42 @@
 .legend > .legend-title,
 .legend > .legend-ohlc {
   flex-basis: auto;
+  // Each row stays on one line (as TradingView): on a narrow pane the market chips clip and the change readout
+  // ellipsises; nothing wraps over the candles and no value is squeezed onto its neighbour.
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+
+  > * {
+    flex: none;
+  }
+}
+
+.legend > .legend-title > .legend-market {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.legend > .legend-ohlc > .change,
+.legend > .legend-ohlc > .volume {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// As specific as the `> *` rule above (encapsulation attributes count), so these win.
+// The change readout gives way first, then the volume; O/H/L/C never shrink.
+.legend > .legend-ohlc > .change {
+  flex: 0 100 auto;
+}
+
+.legend > .legend-ohlc > .volume {
+  flex: 0 1 auto;
 }
 
 .legend-title {

@@ -269,6 +269,63 @@ test('readability candle fit shows visible highs and lows on five scales', async
   expect(errors).toEqual([]);
 });
 
+test('readability Auto density stays stable through small zoom oscillations', async ({
+  page,
+  baseURL,
+}) => {
+  const { errors } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const verify = await watchDisplayRequests(page);
+  const { runs, start, end } = await probe.evaluate(async ({ host, settle, chartPage }) => {
+    // Exercise the Auto control even if the restored layout already uses Auto.
+    chartPage.overlaySettings.setDensity('paper', 'markers');
+    await settle();
+    chartPage.overlaySettings.setDensity('paper', 'auto');
+    await settle();
+    const scale = host.chart.timeScale();
+    const start = { barSpacing: scale.options().barSpacing, offset: scale.scrollPosition() };
+    const levels = () => [...host.readable().frame.history].map(([key, value]) => [key, value.level]);
+    const runs = [];
+    for (const threshold of [6, 14]) {
+      for (const side of [0.8, 1.2]) {
+        scale.applyOptions({ barSpacing: threshold * side });
+        await settle();
+        const initial = levels();
+        const spacing: number[] = [];
+        const changes = [];
+        for (let i = 0; i < 20; i++) {
+          const target = threshold * (i % 2 ? 1.05 : 0.95);
+          scale.applyOptions({ barSpacing: target });
+          await settle();
+          spacing.push(scale.options().barSpacing);
+          const actual = levels();
+          if (JSON.stringify(actual) !== JSON.stringify(initial)) changes.push({ i, actual });
+        }
+        runs.push({ threshold, side, initial, spacing, changes });
+      }
+    }
+    // Complete the zoom round trip. Leaving the fixture at 14.7 px would
+    // deliberately edit the saved viewport, independent of Auto density.
+    // Keep the request watcher active across every frame and both debounces.
+    scale.applyOptions({ barSpacing: start.barSpacing });
+    scale.scrollToPosition(start.offset, false);
+    await settle();
+    const end = { barSpacing: scale.options().barSpacing, offset: scale.scrollPosition() };
+    return { runs, start, end };
+  });
+  expect(end.barSpacing).toBeCloseTo(start.barSpacing, 4);
+  expect(end.offset).toBeCloseTo(start.offset, 4);
+  for (const run of runs) {
+    expect(run.initial.map(([key]) => key)).toContain('paper');
+    for (const [i, spacing] of run.spacing.entries())
+      expect(spacing).toBeCloseTo(run.threshold * (i % 2 ? 1.05 : 0.95), 3);
+    expect.soft(run.changes, JSON.stringify(run)).toEqual([]);
+  }
+  console.log(JSON.stringify({ oscillations: runs, start, end }));
+  await verify();
+  expect(errors).toEqual([]);
+});
+
 test('readability keyboard selection remains reachable across a resize', async ({
   page,
   baseURL,

@@ -606,7 +606,8 @@
       <div class="tb-menu-anchor tb-wide">
         <button
           type="button"
-          class="tb-btn tb-text"
+          class="tb-btn"
+          style="width: 18px; min-width: 18px; padding: 0"
           (click)="toggleMenu('history', $event)"
           [class.open]="openMenu() === 'history'"
           title="Undo history"
@@ -615,7 +616,7 @@
           [attr.aria-expanded]="openMenu() === 'history'"
           data-testid="undo-history-button"
         >
-          History
+          <span aria-hidden="true">▾</span>
         </button>
         @if (openMenu() === 'history') {
           <div class="tb-menu" appClickBoundary>
@@ -627,24 +628,6 @@
           </div>
         }
       </div>
-    }
-    <!-- P1-MODES (C09): chart modes (chart-readability only). -->
-    @if (readability) {
-      <app-mode-picker
-        class="tb-wide"
-        data-testid="mode-picker"
-        [modes]="modeStore.modes()"
-        [activeId]="activeMode()?.id ?? null"
-        [differences]="modeDifferences()"
-        [customisedIds]="customisedModeIds()"
-        (modeSelect)="selectMode($event)"
-        (modeSaveInto)="modeStore.saveCurrentInto($event, modeTarget())"
-        (modeSaveAsNew)="saveModeAsNew()"
-        (modeDuplicate)="duplicateMode($event)"
-        (modeReset)="resetMode($event)"
-        (modeRemove)="removeMode($event)"
-        (modeClear)="modeStore.clear(workspace.active().id)"
-      />
     }
     <button
       type="button"
@@ -1029,7 +1012,10 @@
         >
       }
       @if (requiredOverflow()) {
-        <span role="status">{{ requiredOverflow() }} labels need more space</span>
+        <span role="status"
+          >{{ requiredOverflow() }}
+          {{ requiredOverflow() === 1 ? 'label needs' : 'labels need' }} more space</span
+        >
       }
       @if (hiddenEvents().length) {
         <details>
@@ -1712,7 +1698,26 @@
     (timezoneChange)="timezone.set($event); openMenu.set(null)"
     (scaleModeChange)="scaleMode.set($event)"
     (autoScale)="autoScale()"
-  />
+  >
+    <!-- P1-MODES (C09): chart modes (chart-readability only). -->
+    @if (readability) {
+      <app-mode-picker
+        [dropUp]="true"
+        data-testid="mode-picker"
+        [modes]="modeStore.modes()"
+        [activeId]="activeMode()?.id ?? null"
+        [differences]="modeDifferences()"
+        [customisedIds]="customisedModeIds()"
+        (modeSelect)="selectMode($event)"
+        (modeSaveInto)="modeStore.saveCurrentInto($event, modeTarget())"
+        (modeSaveAsNew)="saveModeAsNew()"
+        (modeDuplicate)="duplicateMode($event)"
+        (modeReset)="resetMode($event)"
+        (modeRemove)="removeMode($event)"
+        (modeClear)="modeStore.clear(workspace.active().id)"
+      />
+    }
+  </app-chart-bottom-bar>
 
   @if (replayActive()) {
     <app-replay-panel

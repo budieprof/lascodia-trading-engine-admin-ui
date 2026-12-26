@@ -63,6 +63,71 @@ export interface MissingIntervalsInput {
   headMs?: number | null;
   /** True when the newest bar is the period still forming (it is left out: it has no successor yet). */
   lastForming?: boolean;
+  /**
+   * A known daily maintenance break the engine's session does not report (e.g. CME metals 17:00–18:00 New York while
+   * the engine sends a 24h `1700-1700` session): its time is not counted as missing. Null/absent: none.
+   */
+  dailyBreak?: DailyBreak | null;
+}
+
+/** A break every day at the same wall-clock time in a time zone, minutes after midnight, [start, end). */
+export interface DailyBreak {
+  zone: string;
+  startMinute: number;
+  endMinute: number;
+}
+
+/** CME metals (XAU, XAG, XPT, XPD): the Globex daily maintenance break 17:00–18:00 New York (also Sunday's 17:00 open hour). */
+export const METALS_DAILY_BREAK: DailyBreak = Object.freeze({
+  zone: 'America/New_York',
+  startMinute: 17 * 60,
+  endMinute: 18 * 60,
+});
+
+/** The known daily break for a symbol, or null. Metals only for now (engine session spec gap: 1700-1700). */
+export function knownDailyBreakFor(symbol: string | null | undefined): DailyBreak | null {
+  return /^(XAU|XAG|XPT|XPD)/i.test((symbol ?? '').trim()) ? METALS_DAILY_BREAK : null;
+}
+
+const DAY_MS = 86_400_000;
+
+/** UTC offset (ms) of a time zone at an instant. */
+function zoneOffsetMs(zone: string, atMs: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date(atMs));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const asUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+  );
+  return asUtc - Math.floor(atMs / 1000) * 1000;
+}
+
+/** How much of [fromMs, toMs) falls inside the daily break. */
+export function dailyBreakOverlapMs(b: DailyBreak, fromMs: number, toMs: number): number {
+  if (!(toMs > fromMs)) return 0;
+  let total = 0;
+  // Each local day around the interval: its break as UTC instants (offset taken at that day's local noon).
+  for (let day = Math.floor(fromMs / DAY_MS) - 1; day * DAY_MS <= toMs + DAY_MS; day++) {
+    const noon = day * DAY_MS + 12 * 3_600_000;
+    const offset = zoneOffsetMs(b.zone, noon);
+    const start = day * DAY_MS + b.startMinute * 60_000 - offset;
+    const end = day * DAY_MS + b.endMinute * 60_000 - offset;
+    total += Math.max(0, Math.min(end, toMs) - Math.max(start, fromMs));
+  }
+  return total;
 }
 
 const EMPTY: MissingIntervalsResult = {
@@ -109,7 +174,8 @@ export function missingIntervals(input: MissingIntervalsInput): MissingIntervals
       if (cur.time - prevEnd >= width) unexplained++;
       continue;
     }
-    const trading = tradingMsBetween(cal, prevEnd, cur.time);
+    const breakMs = input.dailyBreak ? dailyBreakOverlapMs(input.dailyBreak, prevEnd, cur.time) : 0;
+    const trading = Math.max(0, tradingMsBetween(cal, prevEnd, cur.time) - breakMs);
     if (trading < SLACK_MS) continue;
     const missing = session ? Math.max(1, Math.ceil(trading / width)) : Math.floor(trading / width);
     if (missing < 1) continue;
@@ -148,7 +214,8 @@ export class MissingIntervalsMemo {
 
   read(input: MissingIntervalsInput): MissingIntervalsResult {
     const bars = scannedBars(input);
-    const key = `${input.resolution}|${bars.length}|${bars[0]?.time ?? ''}|${bars.at(-1)?.time ?? ''}|${input.headMs ?? ''}`;
+    const brk = input.dailyBreak;
+    const key = `${input.resolution}|${bars.length}|${bars[0]?.time ?? ''}|${bars.at(-1)?.time ?? ''}|${input.headMs ?? ''}|${brk ? `${brk.zone}:${brk.startMinute}-${brk.endMinute}` : ''}`;
     if (key === this.key && input.calendar === this.calendar) return this.result;
     this.key = key;
     this.calendar = input.calendar;

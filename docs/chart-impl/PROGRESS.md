@@ -1,8 +1,11 @@
 # Chart implementation progress
 
-25 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
+26 December 2026 · `feat/chart-readability` · starting revision `3734fb12`. Application source, public assets and build inputs at that revision match `f4635f24` by Git diff.
 
 ## Done
+
+- Turn 6 finished [typed strategy search](READY-strategy-search.md) in `87c85f90` and the [local P0 measurements](evidence/p0-acceptance.json). All **18 assigned exits** are Met on the mocked fixture. See the §6.6 table below for the measurements and scope.
+- The operator reports the earlier heap fix shipped dark on main `415bb78b`. Revision 3 assigns subsequent sustained work to HEAP. The current checkout covers P0 and leaves the parallel tracks to their owners.
 
 - The operator reports dark1 shipped on main `e59e800e`, release `20261224-171615-e59e800e`, including the matrix and refresh work through `e3724ed9`. The flag remains off. Merge `e2f54782` brought no source changes. The operator reports the script cleanup through `94339e42` shipped with main `415bb78b`, release `20261225-010414-415bb78b`, flag off. Merge `3d2096ca` brought the shared confirm-dialog scroll fix and tests only. The operator saw a one-off five-pixel variation on the Linux light 1440×900 enabled frame and ten clean repeats. Investigate if it recurs. No threshold change.
 
@@ -10,7 +13,7 @@
 - WS-K defines the mark, placement, obstacle and sparse display contracts. The `chart-readability` flag is off.
 - The R0 reader in local commit `9b9d479d` accepts positive integer versions. R0 alone still creates v2 layouts. The branch now opts into v3 only with the flag enabled. Sync retains future fields across page recapture, saves, conflicts, reloads, cache recovery, switching, rename and duplicate. Unload now includes the active revision so a closing tab cannot overwrite a newer layout blindly. A conflicting unconfirmed edit on unload loses to the newer server save on reopen.
 - A direct Node smoke check passed all 27 combinations of v3, v4 and v100 with three fit states and three strategy selections. Zero opaque fields were lost through recapture, symbol change and clearing the selection. This covers the pure helpers only. Targeted ESLint and `git diff --check` passed.
-- Wrapped Vitest passed **536/536 tests across 60 files**. Counts use the latest targeted run of each spec, excluding repeats. R0 was handed to the operator with 61 tests in seven files. The shared script lifecycle checks passed 95/95 across seven files. The matrix and refresh work covered 127 distinct cases in 18 files. The initial 86 unit and 23 component cases passed. The later engine refresh checks passed 22 unit and 5 component cases, including 9 repeated loader tests.
+- Wrapped Vitest passed **546/546 tests across 60 files**. Counts use the latest targeted run of each spec, excluding repeats. R0 was handed to the operator with 61 tests in seven files. The shared script lifecycle checks passed 95/95 across seven files. The matrix and refresh work covered 127 distinct cases in 18 files. The initial 86 unit and 23 component cases passed. The later engine refresh checks passed 22 unit and 5 component cases, including 9 repeated loader tests.
 
 | Spec | Passed |
 | --- | ---: |
@@ -40,7 +43,7 @@
 | `trade-marks-primitive.spec.ts` | 2 |
 | `exposure-model.spec.ts` | 6 |
 | `exposure-strip.component.spec.ts` | 5 |
-| `strategy-picker.component.spec.ts` | 4 |
+| `strategy-picker.component.spec.ts` | 14 |
 | `shared/pine-chart/lwc/paint-markers.spec.ts` | 18 |
 | `trade-layer.spec.ts` | 16 |
 | `position-lines.spec.ts` | 13 |
@@ -94,7 +97,7 @@
 
 - WS-0 uses the dense EURUSD fixture, a mocked engine and a local Playwright config with an isolated loopback dev server. The reference build inputs in ignored `tmp/chart-reference` were extracted with `git archive f4635f24` inside this checkout. The Linux visual matrix passed twice on the merged checkout. The pinned offline mock in `bad85187` is Git blob `0474c7da152b06c9a98f90acdd79c0689613a19f`.
 - WS-A and WS-B now supply the primary chart with a shared frame, Pine box, label and marker obstacles, true-price tags, age fading and the hidden list. Per-script box and label opacity is opt-in on display copies. Event flags and trade links consume display settings.
-- WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Name filtering stays local and numeric ID lookup uses debounced GET. The binding operator amendment allows all four NFR-CH01 reads. The picker’s debounced name POST is on hold while the shared heap fix takes priority.
+- WS-C and WS-D now connect identity and account scoped book reads, the strip and catalogue to the page. Symbol context changes load the catalogue. Local matching is immediate. After 250 ms the picker uses the operator-approved `POST strategy/list` for names or `GET strategy/{id}` for numeric IDs. The new checks cover current and legacy engines.
 - WS-E and WS-F now connect capture-phase read-only hits, edge chips, keyboard and hover inspection, fit modes, density, commands and v3 mirrors behind disabled `chart-readability`. Display-only preferences wait in the device cache to accompany the next ordinary edit. The temporary edge fit is outside the saved preferences.
 - The mocked browser journeys pass, including symbol and replay changes. The latest full diagnostic feeds restored subscriptions and failed the raw heap bar in both modes. See the shared chart heap investigation below. Plan revision 3 reports P1-WL and P1-OF merged. The other P1 tracks and HEAP own the exclusive files in §7. This worktree continues P0 only, with page and host integration when routed by the operator. C20–C22 remain untouched and P2 stays out of scope.
 
@@ -156,6 +159,10 @@ The second run uncovered a periodic 404 for the session-state GET. The third run
 - Production build passed in **60.739 s** with 1.99 MB initial, 20,716 scoped bytes in `chunk-DAjmmtVe.js` and only the existing unrelated 36-byte warning. Strict Angular compilation and lint passed.
 
 ## Blocked
+
+- **Current scope, 26 December.** No measured gap remains in the 18 local exits assigned here. Full sign-off awaits the separate HEAP report and operator review. The live console is outside the local-only checks. P1 integration work awaits an operator note. The earlier sustained evidence below is historical.
+
+### Earlier sustained findings
 
 - **CH-0.sustained** is still below the acceptance bar. [Pre-fix comparison](evidence/feed-comparison.json) on app `aa00cee2`, harness through `227cf8b5`, dense mock `4659f63deda1709f08a6377c3431c4cb8b5a7445`. Both cold runs used the same browser, fixture, real-time duration, 30 layout cycles and 1,797 periodic quotes. No diagnostic heap snapshots ran in this pair. No failed polls. Both passed all subscription comparisons and failed the unchanged heap assertion in `e2e/chart-sustained.spec.ts`. Two earlier control starts failed before the observation window because the existing v2 viewport save was still dirty. The flag-off control now answers the existing PUT in memory, checks its version and waits for the save to finish before switching. The enabled harness does not use this route.
 
@@ -256,11 +263,44 @@ The operator assigned CH-0.sustained to HEAP in revision 3 while one final captu
 - Net code growth was 450,024 bytes, including 216,896 instruction bytes. The 188 newly surviving streams totalled 313,600 bytes across 174 paths. The five largest paths each held one stream. The leaders were `ScriptLayers.prototype.sync → Code → InstructionStream` (14,336 bytes), `innerSerialize` (12,000) and `ChartScriptEngine.prototype.landRun` (10,272). Three paths with multiple streams accounted for only 7,040 bytes. Equal paths do not imply multiple compilations of the same function.
 - The Angular table again grew 57,344 bytes at 2,120 edges. Five ordinary objects totalling 92 shallow bytes survived, all reached through the Lightweight Charts price series or text cache. No new application leak was established. The measured failure, the empty control and previous observations are preserved for HEAP. No `READY-heap-fix-2.md` or `DONE.md`.
 
+## Turn 6 · P0 on the formatted branch · `87c85f90`
+
+- Adapted the turn 5 draft to `69865a87`. The catalogue and picker share the same scoped read and only keep the candidate ID and name. A change of account scope, identity, permission or live symbol invalidates the results. A new query or dismissal cancels the pending timer and subscription, including a legacy uppercase retry. The flag remains off.
+- Wrapped components passed **21/21** in `tmp/p0-search-components-retry.log`. `strategy-picker.component.spec.ts` passed 14, `strategy-catalogue.component.spec.ts` 3 and `chart-overlays-menu.component.spec.ts` 4. The first Angular compilation caught a nullable response code in the new helper. After the fix, the wrapped chart Linux check passed **5/5** in 31.6 s with zero pixel differences including 1440 light. No baselines changed.
+- The first mocked Chromium check passed **23/25**. A new zoom probe left the layout at 14.7 px/bar and saw the existing viewport autosave. It now measures all 80 samples and returns to the starting zoom and offset with the same network watcher active throughout the two debounces. No change to production viewport saves or the allow-list. The current-engine journey pressed Escape while the child picker was still closing, leaving the parent over Show all. The test now checks focus return, dismisses the parent and checks that it has closed.
+- Rerun `tmp/p0-search-browser2.log` passed **25/25** with retries disabled in 3.2 minutes. `chart-matrix.spec.ts` 12/12, `chart-dense.spec.ts` 8/8, `order-safety.spec.ts` 4/4, `a11y.spec.ts` 1/1. The private server stopped. Scoped ESLint and Git diff checks passed.
+- Wrapped `tmp/p0-search-units.log` passed **101/101**. `workspace-state.spec.ts` 24, `workspace-sync.service.spec.ts` 22, `chart-analysis-page.view.spec.ts` 3, `trade-layers-loader.spec.ts` 13, `position-lines.spec.ts` 13, `strategy-filter.spec.ts` 4, `density.spec.ts` 4, `clusters.spec.ts` 4, `exposure-model.spec.ts` 6, `scale-fit.spec.ts` 6 and `placement.bench.spec.ts` 2. Quote, exposure and autoscale p95 measured 0.0219, 0.0082 and 0.0186 ms. Two earlier wrapper waits ended before Vitest started and are excluded from all counts.
+- Targeted strict Angular compilation and wrapped production build passed. The latter took 147.577 s, 2.00 MB initial bundle, 20,716 scoped chart page CSS bytes in `chunk-3Nlo1b2Y.js` against the 28 kB limit. The two-pass repository formatter ran only on the seven edited source files. All 14 tested file hashes matched after commit.
+
+### §6.6 local acceptance · 18/18 assigned exits Met
+
+The [measurement record](evidence/p0-acceptance.json) includes Git revisions, counts, hashes, scale and density samples. All browser cases used isolated chart mocks on Chromium 160.0.8195.19, DPR 2, fixed clock, 1440×900 unless otherwise stated. The fixture has 400 recorded EURUSD H1 candles and two deterministic mock Pine outputs. Matching recorded Pine overlays were unavailable locally. HEAP reports the separate sustained observation.
+
+| Exit | Status | Measurement and evidence |
+| --- | --- | --- |
+| `CH-0.no-required-overlap` | Met | 0 overlaps or other geometry errors in `chart-matrix.spec.ts`. 1920×1080, 1440×900 and 1280×720 at 4, 8 and 18 px/bar in light and dark. Each of 18 cases ran open and pinned. |
+| `CH-0.no-clipped-selected` | Met | 0 clipped and 0 missing selections in 18 pinned cases. Keyboard selection also survived resize in `chart-matrix.spec.ts`. |
+| `CH-0.history-recoverable` | Met | Exact ID equality in 36/36 observations covering 3,368 in-view legs including 996 hidden, counting repeated views. Union 120/120 unique IDs. With paper Off the list returned 50 + 50 + 20 in `chart-matrix.spec.ts`. |
+| `CH-0.anchor-invariance` | Met | 0 record, Pine, fill time/price or line price differences in 5 densities × 2 fade states × 3 fits × 2 flags. `chart-matrix.spec.ts` compared all 60 against the fixture, with 5 enabled prices and the 4 legacy prices while disabled. |
+| `CH-0.external-counted` | Met | 2/2 external positions counted, one here and one elsewhere. 0 false empty states with reported exposure. Stale warning in 12,902.5 ms against 15,000 ms. `chart-dense.spec.ts` also rejected the old symbol’s late poll. |
+| `CH-0.external-inert` | Met | 0 grabs and 0 tickets. `order-safety.spec.ts` covered line drag, 800 ms touch hold, popover double click, tag and edge. `position-lines.spec.ts` checks read-only hit behavior. |
+| `CH-0.isolation-two-actions` | Met | 2 actions from the open 14-member list (focus #7001 and isolate #1208), 1 restore. The separate copy action in `order-safety.spec.ts` exercises Copy ID. `chart-dense.spec.ts` also completed the keyboard path. |
+| `CH-0.never-widens` | Met | 0 matching historical marks for #9999. `chart-dense.spec.ts` traversed only the 5 mandatory account and external targets. The picker also rejects a stale name after a refused ID lookup. |
+| `CH-0.candle-fit` | Met | 0 missing highs or lows in 1,130 endpoint checks, 113 candles per scale across normal, log, percent, indexed and inverted in `chart-matrix.spec.ts`. |
+| `CH-0.density-stable` | Met | 0 level changes across 80 browser samples with 7 sources, ±5% around 6 and 14 px/bar from both sides in `chart-matrix.spec.ts`. Started and ended at 8 px/bar and offset 5. The 800 unit samples in `density.spec.ts` also had 0 flips. |
+| `CH-0.frame-time` | Met | `chart-dense.spec.ts` measured 18 ms pan p95 in each flag state over 124 frames each against 20 ms. `placement.bench.spec.ts` measured 0.6695 ms p95 for 600 requests and 80 obstacles after 20 warmups over 100 timed solves, limit 3 ms. |
+| `CH-0.inspector-latency` | Met | 34 ms p95 across 24 samples on the 14-fill cluster in `chart-dense.spec.ts`, limit 100 ms. |
+| `CH-0.no-order-request` | Met | 0 non-GETs outside the four approved list reads during monitored display actions, 0 tickets. `order-safety.spec.ts` passed 4/4. Typed search issued exactly 1 current or 2 legacy list POSTs and numeric #1208 used GET. The watcher includes the 2.3 s post-action wait. |
+| `CH-0.a11y` | Met | 1/1 keyboard journey including all 14 IDs, Escape, focus return, isolate and restore. 0 serious or critical findings in 5 axe scans in `a11y.spec.ts` including remote results. |
+| `CH-0.visual-baselines` | Met | 0 differing pixels across 5/5 `chart-dense.visual.spec.ts` frames in Linux check mode. Both themes at 1440×900 and 1280×720 plus flag off at 1440 light. All 14 v2 page baselines identical to Linux baseline commit `000c41d7`. |
+| `CH-0.migration-lossless` | Met | 0 lost fields in `workspace-state.spec.ts` (24/24) and `workspace-sync.service.spec.ts` (22/22), including all three v2 fit mirrors and v3, v4 and v100 extensions. Earlier smoke test passed 27/27 round trips. |
+| `CH-0.flag-off-identical` | Met | `chart-dense.spec.ts` off frame byte-identical to `f4635f24`, 0 different bytes at 2880×1800. SHA-256 `ec82be564b1bace21d372bef712fbd17bcd71871f72d2a3f71be9d2299f05f47`. |
+| `CH-0.replay-cut` | Met | 0 future marks, simulated rows or pinned details after rewinding from bar 400 to 399 in `chart-dense.spec.ts`. |
+
 ## Next
 
-1. **P0 only, turn 6.** Implement typed-name strategy search via `POST strategy/list` (§3.8, E4 live per operator). The untested local draft `tmp/strategy-search-20261224.patch` passed `git apply --check` before handoff and is not applied. Recheck it against the current merge and scope. Preserve immediate local matches, numeric GET, 250 ms debounce, cancellation, the old-engine fallback and the precise order-safety allow-list. Keep the flag off.
-2. Measure every §6.6 CH-0 exit except sustained and record Met or Open with the number and evidence. Resolve any P0 gaps. Use targeted wrapped tests with isolated mocks. Recheck the compiled SCSS budget and investigate any recurrence of the operator’s five-pixel Linux frame variation without changing tolerances.
-3. Leave the HEAP and parallel P1 files and folders in revision 3 §7 to their owners. HEAP owns further investigation, evidence and the final sustained verdict. Implement fixes or integration hooks in P0 files when the operator routes them here. No P1-E, P2, release or rollout work.
+1. Operator review of [READY-strategy-search.md](READY-strategy-search.md), the 18 local measurements above and the separate HEAP report. Keep `chart-readability` disabled. The operator owns any live review or rollout.
+2. Check `OPERATOR.md` for routed fixes or page and host integration hooks. No outstanding P0 change is currently routed. Re-run the affected checks on the integrated revision. Leave HEAP and parallel P1 files with their §7 owners. P1-E and P2 remain outside this assignment.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

@@ -20,7 +20,11 @@ interface Host {
   chart: IChartApi;
   price: ISeriesApi<SeriesType>;
   volume: ISeriesApi<'Histogram'>;
-  readable(): Pick<ChartDisplayLayer, 'inspection'> & { lastFrame: FrameResult; hits: DisplayHits };
+  readable(): Pick<ChartDisplayLayer, 'inspection'> & {
+    lastFrame: FrameResult;
+    hits: DisplayHits;
+    frame: { history: ReadonlyMap<string, { level: string }> };
+  };
   displayData(): ChartDisplayData | null;
   overlays(): PriceOverlay[];
   markers(): { time: number; price?: number }[];
