@@ -755,10 +755,8 @@ describe('chart-lab: Laboratory tab (P2-B)', () => {
       'No frozen design record for this question yet.',
     );
     expect(q('chart-lab-open-design-note')).toBeNull();
-    expect((q('chart-lab-open-design-create') as HTMLButtonElement).disabled).toBe(true);
-    expect(text('chart-lab-open-design-create-state')).toBe(
-      "Not available yet: waits for the engine's design-record route",
-    );
+    // P2-E's "Record a design for this question" is mounted in the form (its own spec covers it).
+    expect(fixture.nativeElement.querySelector('app-chart-lab-design-record')).not.toBeNull();
     expect((q('chart-lab-open-run') as HTMLButtonElement).disabled).toBe(true);
   });
 

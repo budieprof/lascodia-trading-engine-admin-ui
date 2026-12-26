@@ -6,10 +6,38 @@ import { envelope, openLabChart, writesOf } from './support/chart-lab';
  * P2-E: "Record a design for this question" from the chart's Laboratory tab. Mocks only; the one write is the mocked
  * `POST research-intelligence/designs`.
  *
- * FIXME (lead): `app-chart-lab-design-record` is not mounted yet. The lead mounts it inside P2-B's Open-investigation
- * form (with `[questionId]` and `[selection]` from ChartLabState) and un-fixmes this spec at mount, adjusting the steps
- * that set the selection and the question to the mounted flow.
+ * Mounted by the lead inside P2-B's Open-investigation form (`[questionId]`, `[selection]` from ChartLabState). The
+ * selection and question #7 are seeded into the panel's state, as the actions spec does (P2-A's capture has its own spec).
  */
+async function seedSelection(page: Page) {
+  await page.waitForFunction(() => !!document.querySelector('app-chart-lab-client'));
+  await page.evaluate(() => {
+    const ng = (
+      window as unknown as {
+        ng: {
+          getComponent: (el: Element) => { state: Record<string, { set: (v: unknown) => void }> };
+        };
+      }
+    ).ng;
+    const cmp = ng.getComponent(document.querySelector('app-chart-lab-client')!);
+    cmp.state['selection'].set({
+      schema: 'chart-selection/1',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      fromMs: Date.parse('2026-11-01T00:00:00Z'),
+      toMs: Date.parse('2026-11-20T00:00:00Z'),
+      priceLow: null,
+      priceHigh: null,
+      clockCutoffMs: Date.parse('2026-12-26T00:00:00Z'),
+      strategyIds: [1208],
+      note: null,
+      capturedAtMs: Date.parse('2026-12-26T00:00:00Z'),
+      digest: '0123456789abcdef',
+    });
+    cmp.state['questionId'].set(7);
+  });
+}
+
 const DESIGN = {
   summary: {
     id: 31,
@@ -50,14 +78,14 @@ async function labRoutes(page: Page) {
 }
 
 test.describe('chart-lab design record', () => {
-  test.fixme('chart-lab records a design from the Laboratory tab (one mocked POST)', async ({
+  test('chart-lab records a design from the Laboratory tab (one mocked POST)', async ({
     page,
     baseURL,
   }) => {
     const { nonGets } = await openLabChart(page, baseURL!, { labRoutes });
     await page.getByTestId('chart-lab-toggle').click();
-    // The lead's mounted flow sets the selection and question #7 here (Selection tab, then the question picker).
     await page.getByTestId('chart-lab-tab-lab').click();
+    await seedSelection(page);
     await page.getByTestId('chart-lab-design-record-open').click();
     await expect(page.getByTestId('chart-lab-design-scope')).toContainText('EURUSD');
 

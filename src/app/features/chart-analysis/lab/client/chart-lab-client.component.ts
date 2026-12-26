@@ -1,3 +1,5 @@
+import { ChartLabDesignRecordComponent } from '../design/chart-lab-design-record.component';
+import type { RecordedDesign } from '../design/design-record.logic';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -97,7 +99,7 @@ export const ATTRIBUTION_POLL_MS = 3000;
 @Component({
   selector: 'app-chart-lab-client',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ConfirmDialogComponent],
+  imports: [RouterLink, ConfirmDialogComponent, ChartLabDesignRecordComponent],
   providers: [LabActivityService, ChartLabClient],
   styles: `
     :host {
@@ -510,20 +512,12 @@ export const ATTRIBUTION_POLL_MS = 3000;
             }
           }
 
-          <!-- PLACEHOLDER (P2 lead): the audited create-and-freeze route's DTOs are pending; never fake it. -->
-          <button
-            type="button"
-            data-testid="chart-lab-open-design-create"
-            disabled
-            aria-describedby="chart-lab-open-design-create-why"
-            >Create and freeze a design record…</button
-          >
-          <p
-            class="state"
-            id="chart-lab-open-design-create-why"
-            data-testid="chart-lab-open-design-create-state"
-            >Not available yet: waits for the engine's design-record route</p
-          >
+          <!-- P2-E (round 6 route): record a design for this question; the engine's rules set its status. -->
+          <app-chart-lab-design-record
+            [questionId]="questionId()"
+            [selection]="selection()"
+            (recorded)="onDesignRecorded($event)"
+          />
 
           @if (!subjects().length) {
             <p class="state" data-testid="chart-lab-open-subject-state"
@@ -878,6 +872,12 @@ export class ChartLabActionsComponent {
   }
   pickDesign(e: Event): void {
     this.designId.set(this.num(e));
+  }
+  /** A design recorded from the chart: a Frozen one is re-listed and chosen; any other status cannot open. */
+  onDesignRecorded(d: RecordedDesign): void {
+    const q = this.questionId();
+    if (q !== null) this.client.loadDesigns(q);
+    if (d.status === 'Frozen') this.designId.set(d.id);
   }
   searchQuestions(e: Event): void {
     this.client.loadQuestions((e.target as HTMLInputElement).value ?? '');

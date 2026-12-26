@@ -41,7 +41,14 @@ const summary = (id: number, status: string) => ({
 });
 
 const paged = (data: unknown[], total = data.length) => ({
-  pager: { totalItemCount: total, currentPage: 1, itemCountPerPage: 25, pageNo: 1, pageSize: 25, filter: null },
+  pager: {
+    totalItemCount: total,
+    currentPage: 1,
+    itemCountPerPage: 25,
+    pageNo: 1,
+    pageSize: 25,
+    filter: null,
+  },
   data,
 });
 
@@ -87,13 +94,25 @@ async function labRoutesOf(page: Page, o: MockOptions) {
     const key = `${req.method()} ${path.split('?')[0]}`;
     switch (key) {
       case 'GET alpha-lab/investigations':
-        return envelope(route, paged(path.includes('questionId=41') ? [summary(21, 'Completed')] : []));
+        return envelope(
+          route,
+          paged(path.includes('questionId=41') ? [summary(21, 'Completed')] : []),
+        );
       case 'GET alpha-lab/investigations/88':
-        return envelope(route, { ...summary(88, 'Queued'), designRecordId: 12, attributionIds: [], calibrationRunIds: [] });
+        return envelope(route, {
+          ...summary(88, 'Queued'),
+          designRecordId: 12,
+          attributionIds: [],
+          calibrationRunIds: [],
+        });
       case 'GET alpha-lab/investigations/88/trials':
         return envelope(route, paged([]));
       case 'POST alpha-lab/investigations':
-        return envelope(route, { investigationId: 88, status: 'Queued', reason: null, existing: false }, { message: 'Opened' });
+        return envelope(
+          route,
+          { investigationId: 88, status: 'Queued', reason: null, existing: false },
+          { message: 'Opened' },
+        );
       case 'POST alpha-lab/attributions':
         return envelope(route, { ...attribution, existing: o.existing === true });
       case 'GET alpha-lab/attributions/70':
@@ -112,20 +131,32 @@ async function labRoutesOf(page: Page, o: MockOptions) {
       case 'research-intelligence/mandates/list':
         return envelope(
           route,
-          paged(o.noMandate ? [] : [
-            {
-              id: 5,
-              title: 'Tokyo close',
-              questionId: 41,
-              status: 'Active',
-              budget: { computeSeconds: 7200, llmTokens: 0, trials: 200, exposureBuckets: 10 },
-              spent: { computeSeconds: 1800, llmTokens: 0, trials: 64, exposureBuckets: 1 },
-              reserved: { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 },
-            },
-          ]),
+          paged(
+            o.noMandate
+              ? []
+              : [
+                  {
+                    id: 5,
+                    title: 'Tokyo close',
+                    questionId: 41,
+                    status: 'Active',
+                    budget: {
+                      computeSeconds: 7200,
+                      llmTokens: 0,
+                      trials: 200,
+                      exposureBuckets: 10,
+                    },
+                    spent: { computeSeconds: 1800, llmTokens: 0, trials: 64, exposureBuckets: 1 },
+                    reserved: { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 },
+                  },
+                ],
+          ),
         );
       case 'research-intelligence/designs/list':
-        return envelope(route, paged([{ id: 12, questionId: 41, title: 'Tokyo design', status: 'Frozen' }]));
+        return envelope(
+          route,
+          paged([{ id: 12, questionId: 41, title: 'Tokyo design', status: 'Frozen' }]),
+        );
       case 'research-intelligence/freshness':
         return envelope(route, {
           symbol: 'EURUSD',
@@ -135,7 +166,19 @@ async function labRoutesOf(page: Page, o: MockOptions) {
           confirmationAllowed: true,
           enforced: false,
           buckets: [
-            { periodStart: '2026-11-01T00:00:00Z', timeframe: 'H1', family: 'direction:next-bar', state: 'DevelopmentUsed', trialCount: 30, inheritedTrialCount: 7, effectiveTrialCount: 37, exposureCount: 2, confirmationSpent: false, lowerBound: true, stored: true },
+            {
+              periodStart: '2026-11-01T00:00:00Z',
+              timeframe: 'H1',
+              family: 'direction:next-bar',
+              state: 'DevelopmentUsed',
+              trialCount: 30,
+              inheritedTrialCount: 7,
+              effectiveTrialCount: 37,
+              exposureCount: 2,
+              confirmationSpent: false,
+              lowerBound: true,
+              stored: true,
+            },
           ],
         });
       default:
@@ -151,7 +194,13 @@ async function seedSelection(page: Page) {
   await page.waitForFunction(() => !!document.querySelector('app-chart-lab-client'));
   await page.evaluate(
     ({ from, to }) => {
-      const ng = (window as unknown as { ng: { getComponent: (el: Element) => { state: Record<string, { set: (v: unknown) => void }> } } }).ng;
+      const ng = (
+        window as unknown as {
+          ng: {
+            getComponent: (el: Element) => { state: Record<string, { set: (v: unknown) => void }> };
+          };
+        }
+      ).ng;
       const cmp = ng.getComponent(document.querySelector('app-chart-lab-client')!);
       cmp.state['selection'].set({
         schema: 'chart-selection/1',
@@ -174,7 +223,10 @@ async function seedSelection(page: Page) {
 }
 
 test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
-  test('chart-lab: opens an investigation and explains the window, the mocked POSTs being the only writes', async ({ page, baseURL }) => {
+  test('chart-lab: opens an investigation and explains the window, the mocked POSTs being the only writes', async ({
+    page,
+    baseURL,
+  }) => {
     const posted: Record<string, unknown> = {};
     page.on('request', (r) => {
       if (r.method() === 'POST' && r.url().startsWith(ENGINE + 'alpha-lab/'))
@@ -193,10 +245,8 @@ test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
       "Not available yet: waits for the laboratory's scanner (AL-2)",
     );
 
-    await expect(page.getByTestId('chart-lab-open-design-create')).toBeDisabled();
-    await expect(page.getByTestId('chart-lab-open-design-create-state')).toHaveText(
-      "Not available yet: waits for the engine's design-record route",
-    );
+    // P2-E's design-record form is mounted in the Open form (e2e/chart-lab-design.spec.ts drives it).
+    await expect(page.locator('app-chart-lab-design-record')).toHaveCount(1);
 
     // Open an investigation: mandate, design, confirm.
     await page.getByTestId('chart-lab-open-mandate').selectOption('5');
@@ -219,14 +269,22 @@ test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
       windowToUtc: TO,
       requestKey: 'chart:0123456789abcdef:Strategy:1208',
     });
-    await expect(page.getByTestId('chart-lab-explain-under')).toContainText('Under investigation #88');
-    await expect(page.getByTestId('chart-lab-open-in-lab')).toHaveAttribute('href', '/research-studio/lab/investigations/88');
+    await expect(page.getByTestId('chart-lab-explain-under')).toContainText(
+      'Under investigation #88',
+    );
+    await expect(page.getByTestId('chart-lab-open-in-lab')).toHaveAttribute(
+      'href',
+      '/research-studio/lab/investigations/88',
+    );
 
     // Explain the window under it.
     await page.getByTestId('chart-lab-explain-run').click();
     await expect(page.getByTestId('confirm-dialog-body')).toContainText('2ⁿ recorded coalitions');
     await page.getByTestId('chart-lab-explain-confirm').click();
-    await expect(page.getByTestId('chart-lab-tab-results')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('chart-lab-tab-results')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(posted['alpha-lab/attributions']).toEqual({
       subjectKind: 'Strategy',
       subjectId: 1208,
@@ -236,11 +294,19 @@ test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
       requestKey: 'chart:0123456789abcdef:Strategy:1208:1793577600000-1794182400000:i88',
     });
 
-    expect(writesOf(nonGets)).toEqual(['POST alpha-lab/investigations', 'POST alpha-lab/attributions']);
+    expect(writesOf(nonGets)).toEqual([
+      'POST alpha-lab/investigations',
+      'POST alpha-lab/attributions',
+    ]);
   });
 
-  test('chart-lab: no active mandate is worded and linked; a re-found attribution reads "Already recorded"', async ({ page, baseURL }) => {
-    const { nonGets } = await openLabChart(page, baseURL!, { labRoutes: labRoutesWith({ noMandate: true, existing: true }) });
+  test('chart-lab: no active mandate is worded and linked; a re-found attribution reads "Already recorded"', async ({
+    page,
+    baseURL,
+  }) => {
+    const { nonGets } = await openLabChart(page, baseURL!, {
+      labRoutes: labRoutesWith({ noMandate: true, existing: true }),
+    });
     await seedSelection(page);
     await page.getByTestId('chart-lab-toggle').click();
     await page.getByTestId('chart-lab-tab-lab').click();
@@ -254,19 +320,30 @@ test.describe('chart-lab: Laboratory tab actions (P2-B)', () => {
     await expect(page.getByTestId('chart-lab-open-run')).toBeDisabled();
 
     await page.getByTestId('chart-lab-explain-run').click();
-    await expect(page.getByTestId('confirm-dialog-body')).toContainText('This window can never be a confirmation window');
+    await expect(page.getByTestId('confirm-dialog-body')).toContainText(
+      'This window can never be a confirmation window',
+    );
     await page.getByTestId('chart-lab-explain-confirm').click();
-    await expect(page.getByTestId('chart-lab-tab-results')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('chart-lab-tab-results')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await page.getByTestId('chart-lab-tab-lab').click();
-    await expect(page.getByTestId('chart-lab-explain-outcome')).toContainText('Already recorded: attribution #70');
+    await expect(page.getByTestId('chart-lab-explain-outcome')).toContainText(
+      'Already recorded: attribution #70',
+    );
     expect(writesOf(nonGets)).toEqual(['POST alpha-lab/attributions']);
   });
 
-  test('chart-lab: with the flag off there is no toggle and no laboratory or RI request', async ({ page, baseURL }) => {
+  test('chart-lab: with the flag off there is no toggle and no laboratory or RI request', async ({
+    page,
+    baseURL,
+  }) => {
     const labRequests: string[] = [];
     page.on('request', (r) => {
       const u = r.url();
-      if (u.startsWith(ENGINE + 'alpha-lab/') || u.startsWith(ENGINE + 'research-intelligence/')) labRequests.push(u);
+      if (u.startsWith(ENGINE + 'alpha-lab/') || u.startsWith(ENGINE + 'research-intelligence/'))
+        labRequests.push(u);
     });
     const { nonGets } = await openLabChart(page, baseURL!, { flag: false, labRoutes });
     await page.waitForTimeout(1500);
