@@ -281,6 +281,46 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
     });
   });
 
+  describe('switch off (close and entry move)', () => {
+    beforeEach(() => (t = setup(false)));
+
+    it('closes exactly as before: no account gate, no live-close checks, no records', () => {
+      t.fixture.componentRef.setInput('accounts', [
+        { id: 17, accountName: 'Real 17', accountType: 'Real' },
+      ]);
+      t.fixture.detectChanges();
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Real', newStop: null, closeLots: 0.5, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close')).toBeNull();
+      expect(t.byId('live-close-account')).toBeNull();
+      expect(t.applyButton().disabled).toBe(false);
+      t.applyButton().click();
+      const close = t.http.expectOne(`${BASE}/position/501/close`);
+      expect(close.request.body).toMatchObject({ closeLots: 0.5, brokerRouteOnly: true });
+      close.flush(ok('Closed'));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-records')).toBeNull();
+    });
+
+    it('moves an entry exactly as before: no side check, digits rounding, no records', () => {
+      t.drag({ kind: 'orderPrice', refId: 601, price: 1.095 }, 1.096);
+      expect(t.byId('live-edit')).toBeNull();
+      const pv = t.http.expectOne(`${BASE}/order/601/move-preview`);
+      expect(pv.request.body).toEqual({ price: 1.096, stopLoss: 1.093, takeProfit: 1.102 });
+      pv.flush(ok(entryPreview()));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      const mv = t.http.expectOne(`${BASE}/order/601/move-entry`);
+      expect(mv.request.body).toMatchObject({ price: 1.096, stopLoss: 1.093, takeProfit: 1.102 });
+      mv.flush(ok('Queued'));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-records')).toBeNull();
+    });
+  });
+
   describe('switch on', () => {
     beforeEach(() => (t = setup(true)));
 
