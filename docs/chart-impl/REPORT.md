@@ -1,18 +1,34 @@
 # Chart integration handoff · 26 December 2026
 
-## LINK and layout recovery · current candidate `32c561a9`
+## LINK and unconfirmed layout edits · current candidate `4b3191ef`
 
-Pushed code SHA `32c561a952388d84597e71e8d50f567dd7bed9f6` to `origin/wip/feat/chart-readability`. It includes `1a6201b5` and the reviewed base `c49afe11`. These four fixes use `chart-readability`. No changes to flags, order paths, styles, visual baselines or thresholds since `1a6201b5`.
+Pushed code SHA `4b3191ef0eb19d737b1378850495ccf2b3a3f1c8` to `origin/wip/feat/chart-readability`. It includes `32c561a9` and the reviewed base `c49afe11`. These three fixes use `chart-readability`. No changes to flags, order paths, styles, visual baselines or thresholds since `32c561a9`.
 
-**Combined gate requested.** The 45 new cases since `c49afe11` comprise 36 default Vitest, 6 Angular and 3 mocked Chromium cases. This revision adds 12 of those cases. Counts are from the source. Scoped two-pass `npm run format` and `git diff --check` passed. No independent runtime checks were queued or run.
+**Combined gate requested.** The 58 new cases since `c49afe11` comprise 48 default Vitest, 6 Angular and 4 mocked Chromium cases. This revision adds 13 of those cases. Counts are from the source. Scoped two-pass `npm run format` and `git diff --check` passed. No independent runtime checks were queued or run.
 
 ### Filters for this revision
 
 Paths for both Vitest configurations are relative to `src/app/features/chart-analysis/`.
 
-- Default Vitest with `pages/chart-analysis-page/chart-keyboard.spec.ts pages/chart-analysis-page/chart-linked-charts.spec.ts workspace/workspace-sync.service.spec.ts workspace/layout-versions/layout-conflict.spec.ts workspace/layout-versions/previous-versions.spec.ts pages/chart-analysis-page/chart-layout-actions.spec.ts` (3, 3, 23, 1, 2 and 4 new cases). Include `workspace/linking/bar-match.spec.ts workspace/linking/pane-chrome.spec.ts workspace/linking/linked-drawings.spec.ts workspace/workspace-state.spec.ts workspace/layout-versions/layout-reset.spec.ts` for dependencies.
+- Default Vitest with `pages/chart-analysis-page/chart-keyboard.spec.ts pages/chart-analysis-page/chart-linked-charts.spec.ts workspace/workspace-sync.service.spec.ts workspace/layout-versions/layout-conflict.spec.ts workspace/layout-versions/previous-versions.spec.ts pages/chart-analysis-page/chart-layout-actions.spec.ts` (3, 3, 35, 1, 2 and 4 new cases). Include `workspace/linking/bar-match.spec.ts workspace/linking/pane-chrome.spec.ts workspace/linking/linked-drawings.spec.ts workspace/workspace-state.spec.ts workspace/layout-versions/layout-reset.spec.ts` for dependencies.
 - Angular `vitest.components.config.mts` with `chart/chart-host.component.spec.ts workspace/layout-versions/layout-conflict.component.spec.ts` (4 and 2 new cases, 16 total).
-- Mocked Chromium with `playwright.chart.config.ts` and `e2e/chart-matrix.spec.ts -g 'readability LINK|readability MODES|readability watchlist grid|readability C23 replay a selected trade via list|readability INSP|readability DATA'` (17 cases). Keep the isolated static server, proxy block, request and ticket checks, axe, order safety and visual comparisons below. Only the explicit history scroll opens the paging window. The display guard covers the debounce before the explicit link save and after cancelling a reset.
+- Mocked Chromium with `playwright.chart.config.ts` and `e2e/chart-matrix.spec.ts -g 'readability LINK|readability MODES|readability watchlist grid|readability C23 replay a selected trade via list|readability INSP|readability DATA'` (18 cases). Keep the isolated static server, proxy block, request and ticket checks, axe, order safety and visual comparisons below. Only the explicit history scroll opens the paging window. The display guard covers the debounce before the explicit link save and after cancelling a reset.
+
+### Regression evidence by inspection of `32c561a9`
+
+| Commit | Earlier behaviour and required checks |
+| --- | --- |
+| `d1e1c043` | A newer revision bypassed the unconfirmed workspace cache. The staged link settings could be recovered, but the local Pine buffer was lost. Six `workspace-sync.service.spec.ts` cases cover the three conflict choices after a failed save, an already accepted keepalive with reordered keys and different device sizes, and layout ID isolation in both flag states. Expect the old base revision and local text to survive until a choice, no retry or unload write during review and no device width in shared data. |
+| `abfb80dd` | The page applied the other layout on selection, then the late script list unconditionally reapplied the initial state. The new `readability LINK a late script list` case in `e2e/chart-matrix.spec.ts` stages group 2, advances the mock to group 3 and chooses the other version before releasing the script response. It requires safe initial focus, group 3 after render, the acknowledged revision, visible external exposure and zero layout writes from reload through inspection. |
+| `4b3191ef` | The layout menu checked for a conflict after flushing but could proceed after refusal or while newer changes remained unsent. Six `workspace-sync.service.spec.ts` cases cover switch, create, copy and rename refusals with retry, an edit during the save and the original flag-off switch path. The rejected command must leave the current draft and its revision intact. |
+
+**Review points.** Recovery compares an unconfirmed edit only with the same layout ID. It requires the browser cache to be available. Commands stopped by a failed save must be retried after the save succeeds. Link-only display gestures still stage locally. Check that selecting a different layout during startup uses the selected layout once the saved scripts are available.
+
+## LINK and layout recovery · included candidate `32c561a9`
+
+Pushed code SHA `32c561a952388d84597e71e8d50f567dd7bed9f6` to `origin/wip/feat/chart-readability`. It includes `1a6201b5` and the reviewed base `c49afe11`. These four fixes use `chart-readability`. No changes to flags, order paths, styles, visual baselines or thresholds since `1a6201b5`.
+
+The [current filters](#filters-for-this-revision) include all 45 new cases at this revision since `c49afe11` across default Vitest (36), Angular (6) and mocked Chromium (3). Counts are from the source. Scoped two-pass `npm run format` and `git diff --check` passed. No independent runtime checks were queued or run.
 
 ### Regression evidence by inspection of `1a6201b5`
 
