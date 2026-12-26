@@ -43,6 +43,7 @@ import {
   allowanceView,
   capabilityOn,
   commissionBody,
+  confirmationOn,
   commissionProblems,
   historyBudget,
   outcomeState,
@@ -393,7 +394,7 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
               (confirmed)="commission()"
               (dismissed)="labelsAccepted.set(false)"
             >
-              @if (!capOn('confirmationEnabled')) {
+              @if (confirmation() === false) {
                 <div class="notice notice--warn" data-testid="sd-c-confirmation-off">
                   <span>{{ exploratory.before }}</span>
                 </div>
@@ -426,7 +427,15 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
               </p>
               @if (r.confirmationWindow?.exploratory) {
                 <p class="notice notice--warn" role="status" data-testid="sd-c-exploratory">
-                  <span>{{ exploratory.after }} Why: {{ r.confirmationWindow?.reason }}.</span>
+                  <span
+                    >{{ confirmation() === false ? exploratory.afterOff : exploratory.after }} Why:
+                    {{ r.confirmationWindow?.reason }}.</span
+                  >
+                </p>
+              }
+              @if (r.warning) {
+                <p class="notice notice--warn" role="status" data-testid="sd-c-warning">
+                  <span>{{ r.warning }}</span>
                 </p>
               }
             } @else {
@@ -849,6 +858,7 @@ export class SdStartPageComponent implements OnInit {
 
   private readonly labelsLive = inject(FeatureFlagsService).watch(REGIME_LABELS_LIVE_FLAG);
   readonly exploratory = EXPLORATORY_NOTICE;
+  readonly confirmation = computed(() => confirmationOn(this.ctx.settings()));
   /** The warning before a campaign starts; null once the labels are live. */
   readonly labelsWarning = computed(() => (this.labelsLive() ? null : CAMPAIGN_LABEL_WARNING));
   /** The tick in the dialog; asked again for every campaign. */
