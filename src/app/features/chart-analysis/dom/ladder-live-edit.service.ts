@@ -231,6 +231,11 @@ export class LadderLiveEditService {
     return this.newOrders.take(order, cid);
   }
 
+  /** The order's request is over, with or without an answer. */
+  newOrderSendEnded(cid: string): void {
+    this.newOrders.sendEnded(cid);
+  }
+
   /** Never left the browser: nothing to wait for, and nothing to look for. */
   newOrderNotSent(cid: string): void {
     this.newOrders.release(cid);
@@ -282,7 +287,7 @@ export class LadderLiveEditService {
   clearByHand(cid: string): void {
     const h = this.newOrders.clearable().find((x) => x.cid === cid);
     if (h) {
-      this.newOrders.release(cid);
+      this.newOrders.clearByHand(cid);
       this.foreign.delete(cid);
       if (!this.records().some((r) => r.correlationId === cid)) this.addHoldRecord(h);
       this.record(
@@ -297,6 +302,13 @@ export class LadderLiveEditService {
 
   private followHolds(): void {
     this.showForeign();
+    for (const cid of this.newOrders.takeClearedElsewhere())
+      this.record(
+        cid,
+        'unverified',
+        null,
+        'Cleared by hand in another tab after checking MT5 · the engine never answered',
+      );
     for (const h of this.newOrders.endOverdue()) {
       this.foreign.delete(h.cid);
       this.record(

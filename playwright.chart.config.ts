@@ -18,6 +18,7 @@ export default defineConfig({
     'chart-exit-replay.spec.ts',
     'chart-live-order-editing.spec.ts',
     'ladder-live-edit-safety.spec.ts',
+    'ladder-new-order-holds.spec.ts',
     'chart-link-trade-guard.spec.ts',
     'trading-boxes.spec.ts',
     'a11y.spec.ts',

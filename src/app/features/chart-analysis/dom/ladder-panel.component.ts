@@ -2839,6 +2839,8 @@ export class LadderPanelComponent {
         return;
       }
       const answer = o.request();
+      const ended = () => this.live.newOrderSendEnded(cid);
+      void answer.then(ended, ended);
       try {
         const res = await withinAnswerTime(answer);
         if (elsewhere()) {

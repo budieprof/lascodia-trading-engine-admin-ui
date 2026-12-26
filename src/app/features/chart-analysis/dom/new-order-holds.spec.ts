@@ -178,6 +178,39 @@ describe('NewOrderHolds', () => {
     expect(a.clearable().map((h) => h.cid)).toEqual(['a']);
   });
 
+  it('cleared by hand in either tab, it is gone in both, and the marker goes after an hour', async () => {
+    const [a, b] = [new NewOrderHolds(), new NewOrderHolds()];
+    for (const [i, tab] of [a, b].entries()) {
+      expect(await a.take(OCO, `x${i}`)).toBeNull();
+      a.sendEnded(`x${i}`);
+      vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+      tab.clearByHand(`x${i}`);
+      expect([a.block(BUY), b.block(BUY)]).toEqual([null, null]);
+    }
+    expect(a.takeClearedElsewhere()).toEqual(['x1']);
+    expect(a.takeClearedElsewhere()).toEqual([]);
+    expect(entries()).toHaveLength(2);
+    vi.advanceTimersByTime(HOLD_END_MS);
+    b.block(BUY);
+    expect(entries()).toEqual([]);
+  });
+
+  it('cleared in another tab while the request is open: the sending tab keeps its hold, also after a dropped connection', async () => {
+    const [a, b] = [new NewOrderHolds(), new NewOrderHolds()];
+    await a.take(OCO, 'x');
+    vi.advanceTimersByTime(NEW_ORDER_LIMIT_MS);
+    b.clearByHand('x');
+    expect(b.block(BUY)).toBeNull();
+    expect(a.block(BUY)).toContain('never answered');
+    vi.advanceTimersByTime(1);
+    a.sendEnded('x');
+    expect(a.block(BUY)).toContain('never answered');
+    expect(a.takeClearedElsewhere()).toEqual([]);
+    // Looked at again after the request ended.
+    b.clearByHand('x');
+    expect(a.block(BUY)).toBeNull();
+  });
+
   it('a clock moved back: held for two minutes from then and two reads, in every tab', async () => {
     const a = new NewOrderHolds();
     await a.take(BUY, 'a');

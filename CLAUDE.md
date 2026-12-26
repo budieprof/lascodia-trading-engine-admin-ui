@@ -427,7 +427,7 @@ localhost rather than a blank page.
   under a browser lock before the request leaves). Without storage or the lock ONLY new orders are refused: moves, cancels,
   closes and flatten never ask it. After waiting for the lock the ladder judges the order again, including that a
   limit or stop is still on its side of the price. No hold outlives an hour, and after the two minutes a person may clear it
-  by hand (two steps; the record says so). An answer that arrives after another person or organisation signed in is not
+  by hand (two steps; the record says so), in every tab, but the sending tab keeps its hold if its request was still open. An answer that arrives after another person or organisation signed in is not
   shown; a refusal still removes the hold. A failed pair may leave one order working (`oco-failure.ts`): the ladder says so
   and lists the working orders, never that one was withdrawn. Known limits: another tab may see a hold slightly late, and
   the order ticket does not share these holds. A
