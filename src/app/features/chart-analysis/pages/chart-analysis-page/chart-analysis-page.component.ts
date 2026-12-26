@@ -72,7 +72,13 @@ import {
 } from '../../datafeed/resolution';
 import { currentDayBars } from '../../datafeed/session-bars';
 import { TradingCalendar, type SessionSpec } from '../../datafeed/session-calendar';
-import { tickPrice, tickRange, tickTimeMs, type PriceTick } from '../../datafeed/live-tick';
+import {
+  quoteClientMs,
+  tickPrice,
+  tickRange,
+  tickTimeMs,
+  type PriceTick,
+} from '../../datafeed/live-tick';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ServerClock } from '@core/time/server-clock';
 import { tradingDateLabel } from '../../chart/trading-date';
@@ -1294,6 +1300,18 @@ export class ChartAnalysisPageComponent {
     this.host()?.panToRange(timeMs - 20 * step, timeMs + 20 * step);
   }
 
+  /**
+   * P1-E / C22 (the alert manager offers it only with `chart-live-order-editing` on): "Show the bar on the chart" on an
+   * alert fire — its bar panned into view, the zoom kept; a fire on another symbol only says so (nothing switches).
+   */
+  onAlertFireJump(fire: { symbol: string; barTimeMs: number }): void {
+    if (fire.symbol.toUpperCase() !== this.symbol().toUpperCase()) {
+      this.notify.info(`That alert fired on ${fire.symbol}. Open ${fire.symbol} to see its bar.`);
+      return;
+    }
+    this.focusBar(fire.barTimeMs);
+  }
+
   /** Other symbols' bars for compare studies, keyed by symbol. */
   /** Compare overlays + compare studies' other symbols (CC-I12, CC-13) — U13: {@link ChartCompareState}. */
   private readonly compareState = new ChartCompareState({
@@ -2142,6 +2160,11 @@ export class ChartAnalysisPageComponent {
   readonly ticketOpen = signal(false);
   /** The account scope's ids, for the chart's trading lines (the same filter the trade layer draws with). */
   readonly accountIdsInScope = computed(() => this.accountScope.accountIds());
+  /** P1-E / H3: the scope's accounts with their type, for the chart's live-edit Demo-only gate. */
+  protected readonly scopeAccounts = computed(() => this.accountScope.accounts());
+  /** P1-E: completed reads of the open positions / working orders (unknown-outcome holds wait for two). */
+  protected readonly positionsReadSeq = computed(() => this.tradeLayers.positionsReadSeq());
+  protected readonly ordersReadSeq = computed(() => this.tradeLayers.ordersReadSeq());
   readonly ticketPrefill = signal<TicketPrefill | null>(null);
 
   /** A ticket went through: the trade layers show the new position / order once the engine reports it. */
@@ -3523,7 +3546,9 @@ export class ChartAnalysisPageComponent {
     // The open positions' P&L reads both sides: a long exits at the bid, a short at the ask.
     const ask = typeof tick.ask === 'number' && Number.isFinite(tick.ask) ? tick.ask : null;
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;
-    this.liveQuote.set({ bid, ask });
+    // P1-E review 2 M5: the quote's age is the tick's own time (server clock), moved onto this browser's clock — not
+    // when it arrived. No time on the tick = no age: live editing treats that quote as stale.
+    this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
 
     // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.
     this.session.applyPrice(price, at, tickRange(tick, price));

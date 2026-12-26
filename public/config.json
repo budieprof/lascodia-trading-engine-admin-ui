@@ -5,6 +5,10 @@
     "chart-readability": {
       "enabled": true
     },
+    "chart-live-order-editing": {
+      "enabled": true,
+      "accounts": [17, 24, 26]
+    },
     "chart-annotations": {
       "enabled": true,
       "permissions": ["access.trader"]

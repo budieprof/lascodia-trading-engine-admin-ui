@@ -49,6 +49,9 @@ export interface TradeLayersDeps {
 export class TradeLayersLoader {
   readonly openPositions = signal<ChartPosition[]>([]);
   readonly workingOrders = signal<OrderDto[]>([]);
+  /** P1-E: completed reads of the open positions / working orders (a successful answer applied), counted. */
+  readonly positionsReadSeq = signal(0);
+  readonly ordersReadSeq = signal(0);
   readonly closedPositions = signal<ChartPosition[]>([]);
   readonly signalMarkers = signal<ChartMarker[]>([]);
   readonly rungMarkers = signal<ChartMarker[]>([]);
@@ -187,6 +190,7 @@ export class TradeLayersLoader {
               return failedPositions(res?.responseCode === '-403');
             const rows = res.data.data.filter(valid);
             this.openPositions.set(rows);
+            this.positionsReadSeq.update((n) => n + 1);
             this.positionFeed.set({
               kind: 'ready',
               rows,
@@ -221,6 +225,7 @@ export class TradeLayersLoader {
           }
           const rows = [...all.values()];
           this.workingOrders.set(rows);
+          this.ordersReadSeq.update((n) => n + 1);
           this.orderFeed.set({ kind: 'ready', rows, capped });
         },
         error: (err) => failedOrders(err?.status === 403),

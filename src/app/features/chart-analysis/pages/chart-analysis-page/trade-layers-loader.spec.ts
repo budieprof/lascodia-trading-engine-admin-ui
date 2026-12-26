@@ -224,6 +224,20 @@ describe('readability data independent of chart visibility', () => {
     expect(loader.workingOrders()).toEqual([{ id: 999, symbol: 'EURUSD', tradingAccountId: 8 }]);
   });
 
+  it('P1-E: counts completed positions reads only (a failure is not a read)', () => {
+    const { loader, open } = readable();
+    expect(loader.positionsReadSeq()).toBe(0);
+    loader.load();
+    open[0].next(response);
+    expect(loader.positionsReadSeq()).toBe(1);
+    loader.load();
+    open[1].error({ status: 500 });
+    expect(loader.positionsReadSeq()).toBe(1);
+    loader.load();
+    open[2].next(response);
+    expect(loader.positionsReadSeq()).toBe(2);
+  });
+
   it('retains same-scope rows on transient failure then removes them on denial', () => {
     const { loader, open, paper } = readable();
     loader.load();

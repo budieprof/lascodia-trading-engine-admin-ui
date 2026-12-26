@@ -153,3 +153,30 @@ export function tickTimeMs(tick: PriceTick | null | undefined, nowMs: number): n
   if (!Number.isFinite(t)) return nowMs;
   return t >= nowMs - TICK_TIME_PAST_MS && t <= nowMs + TICK_TIME_FUTURE_MS ? t : nowMs;
 }
+
+/**
+ * P1-E review 2 M5: when a tick was priced, on THIS browser's clock: its `timeUtc` (server time) minus the server − client
+ * skew. Unlike {@link tickTimeMs} nothing is clamped to "now" — an old tick must look old. Undefined (= no time, so a
+ * live-editing check treats the quote as stale) when the tick has no time, or a time more than
+ * {@link TICK_TIME_FUTURE_MS} ahead of now — a broker clock running ahead must not make a quote look fresh forever. A
+ * time string without a zone is read as UTC, never local.
+ */
+export function quoteClientMs(
+  tick: PriceTick | null | undefined,
+  skewMs: number,
+  nowClientMs: number = Date.now(),
+): number | undefined {
+  const raw = tick?.timeUtc;
+  const t =
+    typeof raw === 'number' ? raw : typeof raw === 'string' && raw ? parseUtc(raw) : Number.NaN;
+  if (!Number.isFinite(t)) return undefined;
+  const at = t - (Number.isFinite(skewMs) ? skewMs : 0);
+  return at > nowClientMs + TICK_TIME_FUTURE_MS ? undefined : at;
+}
+
+/** An ISO time; one without a zone ("2026-12-25T10:00:00") is UTC, as the engine means it. */
+function parseUtc(raw: string): number {
+  const s = raw.trim();
+  const zoned = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(s);
+  return Date.parse(zoned || !/\d{2}:\d{2}/.test(s) ? s : s + 'Z');
+}
