@@ -2,6 +2,7 @@ import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 
 import type { ChartHostComponent } from '../chart/chart-host.component';
 import { resolutionSource, type TvResolution } from '../datafeed/resolution';
+import { timezoneOffsetMinutes } from '../workspace/layout-store.service';
 import type { ChartLabPort, ChartViewportTarget } from './chart-lab.contracts';
 
 /** What the page hands the port: live readers of its state and its two navigation calls. */
@@ -9,6 +10,8 @@ export interface ChartLabPortDeps {
   host: () => ChartHostComponent | undefined;
   symbol: () => string;
   resolution: () => TvResolution;
+  /** The chart's display zone (`UTC` or an IANA name). */
+  timezone: () => string;
   replayHeadMs: () => number | null;
   isolatedStrategyIds: () => readonly number[];
   selectSymbol: (symbol: string) => void;
@@ -79,6 +82,10 @@ export function chartLabPort(d: ChartLabPortDeps): ChartLabPort {
         };
         setTimeout(retry, 200);
       }
+    },
+    timezoneShiftMs: (utcMs) => {
+      const zone = d.timezone();
+      return zone === 'UTC' ? 0 : timezoneOffsetMinutes(zone, utcMs) * 60_000;
     },
     snapshotCanvas: (title) => d.host()?.snapshotCanvas(title) ?? null,
   };

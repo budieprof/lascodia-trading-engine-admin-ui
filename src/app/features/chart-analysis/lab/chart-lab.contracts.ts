@@ -17,6 +17,7 @@ export const CHART_LAB_PERMISSIONS = {
   labInvestigate: 'lab.investigate',
   intelRead: 'intel.read',
   intelReview: 'intel.review',
+  intelRegister: 'intel.register',
 } as const;
 
 /** Schema of a captured chart selection. */
@@ -77,6 +78,11 @@ export interface ChartLabPort {
   attachPricePrimitive(primitive: ISeriesPrimitive<Time>): () => void;
   /** Move the chart to a viewport (changes symbol / timeframe when needed). Display only. */
   goTo(target: ChartViewportTarget): void;
+  /**
+   * The display-zone shift the chart applies at a UTC instant (ms; 0 on a UTC chart). A primitive maps a UTC time to
+   * the chart's time axis as `utcMs + timezoneShiftMs(utcMs)`, exact across DST. Optional for fakes in specs.
+   */
+  timezoneShiftMs?(utcMs: number): number;
   /** The chart canvas for a snapshot; the caller redacts account details before anything leaves the browser. */
   snapshotCanvas(title: string): HTMLCanvasElement | null;
 }

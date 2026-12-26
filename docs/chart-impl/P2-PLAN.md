@@ -68,7 +68,7 @@ States, as the console's laboratory pages already define them (`research-studio/
 
 ### 1.3 Permissions used by the chart
 
-`lab.read` (view), `lab.investigate` (open, cancel, attribute), `intel.read` (questions, mandates, designs, freshness, exposure), `intel.review` (record a question).
+`lab.read` (view), `lab.investigate` (open, cancel, attribute), `intel.read` (questions, mandates, designs, freshness, exposure), `intel.review` (record a question), `intel.register` (record a design for a question: `POST research-intelligence/designs`, round 6, track P2-E).
 - **`lab.admin` is never requested, checked or offered** (static guard).
 - Each action reads `AuthService.hasPermission`. A missing key is worded "needs lab.investigate", never shown as a silent disable.
 

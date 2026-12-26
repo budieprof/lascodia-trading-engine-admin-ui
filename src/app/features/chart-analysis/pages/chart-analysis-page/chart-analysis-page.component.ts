@@ -598,6 +598,7 @@ export class ChartAnalysisPageComponent {
     host: () => this.host(),
     symbol: () => this.symbol(),
     resolution: () => this.resolution(),
+    timezone: () => this.timezone(),
     replayHeadMs: () => (this.replayActive() ? this.replayHead() : null),
     isolatedStrategyIds: () => this.overlaySettings.paperStrategyIds(),
     selectSymbol: (s) => this.selectSymbol(s),
