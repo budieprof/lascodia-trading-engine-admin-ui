@@ -78,6 +78,7 @@ import {
   closeOutcomeFromAck,
   unknownFailure,
   demoOnlyProblem,
+  allowedEditAccounts,
   accountText,
   type EditAccount,
   MULTIPLE_TARGETS_UNAVAILABLE,
@@ -1350,7 +1351,12 @@ export class ChartTradingComponent {
   // ── P1-E live order editing (switch `chart-live-order-editing`, off by default) ──
 
   /** The switch. Off: every path below is skipped and the chart behaves as before. */
-  readonly liveEditing = inject(FeatureFlagsService).watch(LIVE_ORDER_EDITING_FLAG);
+  private readonly flags = inject(FeatureFlagsService);
+  readonly liveEditing = this.flags.watch(LIVE_ORDER_EDITING_FLAG);
+  /** Review 2 M2: the accounts the switch allows (its `accounts` list); empty = none. */
+  readonly liveEditAccounts = computed(() =>
+    allowedEditAccounts(this.flags.all()[LIVE_ORDER_EDITING_FLAG]),
+  );
   /** The symbol's specification edits are checked against, or why editing is off for it. */
   readonly editSpecOrProblem = computed(() => editSpec(this.facts()));
   /** What the current check (the engine's preview, or the chart's own for an order's stop / target) was made against. */
@@ -1411,7 +1417,7 @@ export class ChartTradingComponent {
     const account = this.editAccount(p.tradingAccountId, this.changePreview()?.accountType ?? null);
     return {
       account,
-      accountProblem: demoOnlyProblem(account),
+      accountProblem: demoOnlyProblem(account, this.liveEditAccounts()),
       positionId: p.id,
       open: p.openLots,
       lots: a.lots,
@@ -1540,7 +1546,7 @@ export class ChartTradingComponent {
           ? (this.entryPreview()?.accountType ?? null)
           : null;
     const account = this.editAccount(accountId, previewType);
-    const accountProblem = demoOnlyProblem(account);
+    const accountProblem = demoOnlyProblem(account, this.liveEditAccounts());
     const basis = this.editBasis();
     const current: EditBasis = {
       target,
@@ -1573,11 +1579,12 @@ export class ChartTradingComponent {
     if (id == null) return null;
     const row = this.accounts().find((x) => x.id === id);
     const listType = row?.accountType ?? null;
-    // A disagreement between the two is treated as not known.
+    // Review 2 M2: the account list decides (the engine's preview says "Demo" for a missing account row, its
+    // default); the preview can only take it away — a disagreement is treated as not known.
     const type =
-      previewType && listType && previewType.toLowerCase() !== listType.toLowerCase()
+      listType && previewType && previewType.toLowerCase() !== listType.toLowerCase()
         ? null
-        : (previewType ?? listType);
+        : listType;
     return { id, name: row?.accountName ?? null, type };
   }
 

@@ -168,7 +168,14 @@ function setup(flag: boolean) {
       provideHttpClientTesting(),
       {
         provide: RUNTIME_CONFIG,
-        useValue: { apiBaseUrl: 'http://test', featureFlags: { [LIVE_ORDER_EDITING_FLAG]: flag } },
+        useValue: {
+          apiBaseUrl: 'http://test',
+          featureFlags: {
+            [LIVE_ORDER_EDITING_FLAG]: flag
+              ? { enabled: true, accounts: [17] }
+              : { enabled: false },
+          },
+        },
       },
       { provide: NotificationService, useValue: notify },
     ],
@@ -959,6 +966,35 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
 
     it('a genuine broker refusal is still refused', () => {
       expect(failWith('SL/TP modify: broker rejected')).toContain('Refused');
+    });
+
+    it('review 2 M2: the preview alone never passes the gate (no account-list row)', () => {
+      t.fixture.componentRef.setInput('accounts', []);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ accountType: 'Demo' })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain(
+        'not known from the account list',
+      );
+      expect(t.applyButton().disabled).toBe(true);
+    });
+
+    it('review 2 M2: the account must be in the switch allow-list as well as Demo', () => {
+      const flags = TestBed.inject(FeatureFlagsService);
+      flags.set(LIVE_ORDER_EDITING_FLAG, { enabled: true, accounts: [99] } as never);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain('#17 is not enabled');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.closeAction();
+      flags.set(LIVE_ORDER_EDITING_FLAG, { enabled: true, accounts: [] } as never);
+      t.fixture.detectChanges();
+      t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
+      expect(t.byId('live-edit-account-problem')!.textContent).toContain('lists no accounts');
+      expect(t.applyButton().disabled).toBe(true);
     });
 
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {

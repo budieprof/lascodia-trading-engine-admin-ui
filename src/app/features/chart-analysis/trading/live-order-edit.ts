@@ -498,14 +498,30 @@ export interface EditAccount {
  * Why an edit on this account is refused, or null: until the owner widens it (D5), live editing from the chart acts
  * only on a broker Demo account. Not known = refused.
  */
-export function demoOnlyProblem(account: EditAccount | null): string | null {
+export function demoOnlyProblem(
+  account: EditAccount | null,
+  allowed: ReadonlySet<number> = new Set(),
+): string | null {
   if (!account)
     return 'The account of this position or order is not known, so it cannot be changed from the chart.';
+  // Review 2 M2: the switch's own allow-list; empty = no account may be edited.
+  if (!allowed.has(account.id))
+    return allowed.size === 0
+      ? 'No account is enabled for changes from the chart yet (the switch lists no accounts).'
+      : `Account #${account.id} is not enabled for changes from the chart.`;
   if (!account.type)
-    return `The type of account #${account.id} is not known yet, so it cannot be changed from the chart.`;
+    return `The type of account #${account.id} is not known from the account list, so it cannot be changed from the chart.`;
   if (account.type.toLowerCase() !== 'demo')
     return `Changes from the chart are limited to Demo accounts for now; account #${account.id} is ${account.type}.`;
   return null;
+}
+
+/** Review 2 M2: the account ids the switch rule lists (`"chart-live-order-editing": { …, "accounts": [27] }`). */
+export function allowedEditAccounts(rule: unknown): Set<number> {
+  const list = rule && typeof rule === 'object' ? (rule as { accounts?: unknown }).accounts : null;
+  return new Set(
+    Array.isArray(list) ? list.filter((x): x is number => Number.isSafeInteger(x) && x > 0) : [],
+  );
 }
 
 /** "Desk 27 (#27) · Demo" */

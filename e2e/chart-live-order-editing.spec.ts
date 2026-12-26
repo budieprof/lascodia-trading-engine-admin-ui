@@ -44,7 +44,7 @@ async function openTradingChart(page: Page, baseURL: string, liveEditing: boolea
         featureFlags: {
           bffAuth: true,
           'chart-readability': { enabled: true },
-          'chart-live-order-editing': { enabled: liveEditing },
+          'chart-live-order-editing': { enabled: liveEditing, accounts: [71] },
         },
       },
     }),

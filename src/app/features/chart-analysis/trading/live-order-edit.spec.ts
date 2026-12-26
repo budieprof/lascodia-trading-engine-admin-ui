@@ -10,6 +10,8 @@ import {
   orderLevelRisk,
   positionRisk,
   closeOutcomeFromAck,
+  demoOnlyProblem,
+  allowedEditAccounts,
   snapToTick,
   staleReason,
   visibleRecords,
@@ -336,5 +338,19 @@ describe('live order editing: partial exits (P1-E / C21, H1)', () => {
   it('has nothing to check a volume-less confirmation against', () => {
     expect(judge('close: broker confirmed')).toEqual({ kind: 'unreported' });
     expect(judge(null)).toEqual({ kind: 'unreported' });
+  });
+});
+
+describe('live order editing: account gate (review 2 M2)', () => {
+  it('needs the allow-list and a Demo row; an empty list allows nothing', () => {
+    const demo = { id: 17, name: 'Demo 17', type: 'Demo' };
+    expect(demoOnlyProblem(demo, new Set([17]))).toBeNull();
+    expect(demoOnlyProblem(demo, new Set())).toContain('lists no accounts');
+    expect(demoOnlyProblem(demo, new Set([18]))).toContain('not enabled');
+    expect(demoOnlyProblem({ ...demo, type: null }, new Set([17]))).toContain('account list');
+    expect(demoOnlyProblem({ ...demo, type: 'Real' }, new Set([17]))).toContain('limited to Demo');
+    expect([...allowedEditAccounts({ enabled: true, accounts: [17, 'x', -1, 2.5] })]).toEqual([17]);
+    expect(allowedEditAccounts({ enabled: true }).size).toBe(0);
+    expect(allowedEditAccounts(true).size).toBe(0);
   });
 });
