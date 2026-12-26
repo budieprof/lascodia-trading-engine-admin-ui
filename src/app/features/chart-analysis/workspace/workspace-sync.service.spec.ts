@@ -429,7 +429,7 @@ describe('ChartWorkspaceSync', () => {
   });
 
   it.each(['switchTo', 'newLayout', 'duplicate'] as const)(
-    'protects an editor change during the %s request',
+    'protects an editor change during the %s request against a real competing edit',
     async (command) => {
       const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
       const reply = new Subject<unknown>();
@@ -445,6 +445,8 @@ describe('ChartWorkspaceSync', () => {
       expect(delayed).toHaveBeenCalledOnce();
       const mine = { ...linkedLayout, dock: { editorText: 'typed after request' } };
       sync.markDirty(mine);
+      const remote = { ...linkedLayout, dock: { editorText: 'typed elsewhere' } };
+      engine.change(7, { state: remote });
       engine.activate(8).subscribe((response) => reply.next(response));
       expect(await opening).toBe(false);
       expect(sync.active().id).toBe(7);
@@ -453,6 +455,38 @@ describe('ChartWorkspaceSync', () => {
       await sync.flush();
       expect(engine.update).toHaveBeenCalledExactlyOnceWith(7, { state: mine, expectedVersion: 3 });
       expect(sync.conflict()?.mine).toEqual(mine);
+      expect(sync.conflict()?.theirs).toEqual(remote);
+      expect(engine.read(7).state).toEqual(remote);
+      expect(engine.read(8).state).toEqual(S('USDJPY'));
+    },
+  );
+
+  it.each(['switchTo', 'newLayout', 'duplicate'] as const)(
+    'saves typing during %s on A without a false activation conflict',
+    async (command) => {
+      const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+      const reply = new Subject<unknown>();
+      const delayed = vi.fn(() => reply);
+      const { sync } = make(
+        { ...engine, activate: delayed, create: delayed, duplicate: delayed },
+        true,
+      );
+      await sync.load();
+      sync.rebase(linkedLayout);
+      const opening = command === 'switchTo' ? sync.switchTo(8) : sync[command]('New');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(delayed).toHaveBeenCalledOnce();
+      const mine = { ...linkedLayout, dock: { editorText: 'typed after request' } };
+      sync.markDirty(mine);
+      engine.activate(8).subscribe((response) => reply.next(response));
+      expect(await opening).toBe(false);
+      expect(sync.active().id).toBe(7);
+      expect(sync.incoming()).toBeNull();
+      expect(cached()).toMatchObject({ layoutId: 7, version: 4, state: mine, dirty: true });
+      await sync.flush();
+      expect(engine.update).toHaveBeenCalledExactlyOnceWith(7, { state: mine, expectedVersion: 4 });
+      expect(sync.conflict()).toBeNull();
+      expect(engine.read(7).state).toEqual(mine);
       expect(engine.read(8).state).toEqual(S('USDJPY'));
     },
   );
