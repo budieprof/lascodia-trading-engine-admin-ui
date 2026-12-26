@@ -441,7 +441,7 @@ describe('ChartWorkspaceSync', () => {
       await sync.load();
       sync.rebase(linkedLayout);
       const opening = command === 'switchTo' ? sync.switchTo(8) : sync[command]('New');
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0); // Copy reads the source before sending.
       expect(delayed).toHaveBeenCalledOnce();
       const mine = { ...linkedLayout, dock: { editorText: 'typed after request' } };
       sync.markDirty(mine);
@@ -456,6 +456,30 @@ describe('ChartWorkspaceSync', () => {
       expect(engine.read(8).state).toEqual(S('USDJPY'));
     },
   );
+
+  it('sends a rename against the revision just saved by the same tab', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty({ ...linkedLayout, symbol: 'CHFJPY' });
+    expect(await sync.rename('London')).toBe(true);
+    expect(engine.update).toHaveBeenLastCalledWith(7, { name: 'London', expectedVersion: 4 });
+    expect(sync.active()).toEqual({ id: 7, name: 'London', version: 5 });
+  });
+
+  it('refuses to copy a source changed on another device', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    engine.change(7, { state: linkEdit });
+    expect(await sync.duplicate('London')).toBe(false);
+    expect(engine.duplicate).not.toHaveBeenCalled();
+    expect(engine.create).not.toHaveBeenCalled();
+    expect(sync.active().id).toBe(7);
+    expect(sync.conflict()?.theirs).toEqual(linkEdit);
+  });
 
   it('checks the revision on rename even without staged links', async () => {
     const engine = layoutEngine(layout(7, 3, linkedLayout));
@@ -1195,6 +1219,7 @@ describe('ChartWorkspaceSync', () => {
     const { sync } = make(
       {
         active: () => ok(layout(7, 3, linkedLayout)),
+        get: () => ok(layout(7, 3, linkedLayout)),
         update,
         create,
         duplicate: () => ok(layout(9, 1, linkedLayout)),
@@ -1205,7 +1230,7 @@ describe('ChartWorkspaceSync', () => {
     sync.rebase(linkedLayout);
     sync.markDirty(linkEdit);
     const copying = sync.duplicate('Test');
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(create).toHaveBeenCalledExactlyOnceWith({
       name: 'Test',
       state: linkEdit,
@@ -1229,6 +1254,7 @@ describe('ChartWorkspaceSync', () => {
     const { sync } = make(
       {
         active: () => ok(layout(7, 3, linkedLayout)),
+        get: () => ok(layout(7, 3, linkedLayout)),
         activate: () => ok(layout(8, 4, S('USDJPY'))),
         list,
         create: () => answer,
@@ -1240,6 +1266,7 @@ describe('ChartWorkspaceSync', () => {
     sync.rebase(linkedLayout);
     sync.markDirty(linkEdit);
     const copying = sync.duplicate('Test');
+    await vi.advanceTimersByTimeAsync(0);
     expect(await sync.switchTo(8)).toBe(true);
     list.mockClear();
     answer.next({ status: true, data: layout(9, 1, linkEdit) });

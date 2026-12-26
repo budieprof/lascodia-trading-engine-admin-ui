@@ -401,6 +401,19 @@ export class ChartWorkspaceSync {
     if (id === null) return false;
     await this.flush();
     if (this.layoutChangeBlocked()) return false;
+    if (this.readability()) {
+      // The duplicate endpoint takes only a name. Check the source after
+      // flushing this tab's changes, including a save during the prompt.
+      const source = this.active();
+      if (source.id !== id) return false;
+      const check = await this.call(this.remote.get(id).pipe(timeout(LOAD_TIMEOUT_MS)));
+      if (this.active() !== source || this.layoutChangeBlocked()) return false;
+      if (!check?.status || check.data?.id !== id) return this.fail(check);
+      if (check.data.version !== source.version) {
+        if (this.current) this.showConflict(this.current, check.data);
+        return false;
+      }
+    }
     if (this.readability() && this.linksPending() && this.current) {
       // The engine's duplicate command can only copy the last saved revision.
       // Create the requested copy from this tab without overwriting the source.

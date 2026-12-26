@@ -106,6 +106,27 @@ describe('ChartLayoutActions · C15 reset and restore', () => {
     },
   );
 
+  it.each(['renameLayout', 'duplicateLayout'] as const)(
+    '%s survives an autosave and remembers a refused name only on its source',
+    async (action) => {
+      const { actions, deps } = make();
+      const save = vi.mocked(
+        action === 'renameLayout' ? deps.workspace.rename : deps.workspace.duplicate,
+      );
+      save.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      const ask = vi.mocked(deps.dialogs.ask).mockResolvedValue({ choice: 'ok', text: 'London' });
+      const pending = actions[action]();
+      deps.workspace.active.update((current) => ({ ...current, version: 5 }));
+      await pending;
+      expect(save).toHaveBeenCalledExactlyOnceWith('London');
+      await actions[action]();
+      expect(ask.mock.calls[1][0].field?.value).toBe('London');
+      ask.mockResolvedValue({ choice: null, text: '' });
+      await actions[action]();
+      expect(ask.mock.calls[2][0].field?.value).not.toBe('London');
+    },
+  );
+
   it.each(['reset', 'conflict-mine', 'conflict-theirs'] as const)(
     'can select the %s copy after a later session and undo the restore',
     async (reason) => {
