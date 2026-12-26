@@ -297,6 +297,27 @@ describe('ChartWorkspaceSync', () => {
     },
   );
 
+  it('checks the revision on rename even without staged links', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    const remote = { ...linkEdit, dock: { editorText: 'other device' } };
+    engine.change(7, { state: remote });
+    expect(await sync.rename('London')).toBe(false);
+    expect(engine.update).toHaveBeenCalledExactlyOnceWith(7, {
+      name: 'London',
+      expectedVersion: 3,
+    });
+    expect(sync.conflict()).toMatchObject({ mine: linkedLayout, theirs: remote, theirsVersion: 4 });
+    sync.markDirty({ ...linkedLayout, symbol: 'USDJPY' });
+    await sync.flush();
+    expect(engine.update).toHaveBeenCalledOnce();
+    expect(engine.read(7).state).toEqual(remote);
+    expect(await sync.resolveConflict('theirs')).toBe(true);
+    expect(sync.incoming()?.state).toEqual(remote);
+  });
+
   it.each(['mine', 'theirs', 'both'] as const)(
     'recovers a failed save with a Pine buffer and link edits for review on reload, choosing %s',
     async (choice) => {

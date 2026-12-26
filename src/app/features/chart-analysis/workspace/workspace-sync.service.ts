@@ -406,7 +406,7 @@ export class ChartWorkspaceSync {
     // Renaming advances the revision without sending the staged links. Never let
     // it give a local draft permission to overwrite a revision we haven't seen.
     const active = this.active();
-    const protectDraft = this.readability() && this.linksPending();
+    const protectDraft = this.readability();
     if (protectDraft && active.id !== id) return false;
     const res = await this.call(
       this.remote.update(id, {
