@@ -13,6 +13,7 @@ import {
   sdDesignWire,
   sdFamilies,
   sdFamilyDetail,
+  sdSettings,
 } from '../../testing/sd-fixtures';
 import { setupSd, teardownSd, type SdSetup } from '../../testing/sd-testbed';
 import { SdFamiliesTabComponent } from './sd-families.component';
@@ -25,8 +26,9 @@ describe('SdFamiliesTabComponent', () => {
     s = null;
   });
 
-  it('the tree keeps failed branches; a family opens parents, rule difference, closest strategy and trades', async () => {
-    s = setupSd(SdFamiliesTabComponent, { campaignId: 7 });
+  it('the tree keeps failed branches; a family opens parents, rule difference, closest strategy and, on request, trades', async () => {
+    s = setupSd(SdFamiliesTabComponent, { campaignId: 7, permissions: ['sd.read', 'sd.build'] });
+    s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettings()));
     TestBed.inject(SdCampaignContext).state.set({
       status: 'ready',
       data: sdCampaign(),
@@ -52,6 +54,11 @@ describe('SdFamiliesTabComponent', () => {
     });
     s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
     s.http.expectOne(`${SD_URL}/designs/30`).flush(ok(parent));
+    await s.render();
+    // Opening a family runs nothing; the button says what a comparison uses up.
+    s.http.expectNone((r) => r.url.includes('/compare/'));
+    expect(s.q('sd-fd-window')!.textContent).toContain('up to two of the limited looks');
+    (s.q('sd-fd-compare') as HTMLButtonElement).click();
     // The comparison runs on the representative's development window (its sd-dev/1 folds).
     const cmp = s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/designs/31/compare/30`));
     expect(cmp.request.url).toContain('fromUtc=2024-01-01T00%3A00%3A00Z');
@@ -65,8 +72,27 @@ describe('SdFamiliesTabComponent', () => {
     expect(s.q('sd-trades-identity')!.textContent).toContain('Fills differ');
   });
 
+  it('without sd.build a family opens without a comparison and says why', async () => {
+    s = setupSd(SdFamiliesTabComponent, { campaignId: 7 });
+    s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettings()));
+    s.http.expectOne(`${SD_URL}/campaigns/7/families`).flush(ok(sdFamilies()));
+    await s.render();
+    (s.q('sd-family-2')!.querySelector('button') as HTMLButtonElement).click();
+    await s.render();
+    s.http.expectOne(`${SD_URL}/families/2`).flush(ok(sdFamilyDetail()));
+    await s.render();
+    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
+    s.http.expectOne(`${SD_URL}/designs/30`).flush(ok(sdDesignWire({ designId: 30 })));
+    await s.render();
+    expect(s.q('sd-fd-no-permission')!.textContent).toContain('sd.build');
+    expect(s.q('sd-fd-compare')).toBeNull();
+    s.fixture.componentInstance.compareTrades();
+    s.http.expectNone((r) => r.url.includes('/compare/'));
+  });
+
   it('"failed branches only" filters to rejected and pruned families', async () => {
     s = setupSd(SdFamiliesTabComponent, { campaignId: 7 });
+    s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettings()));
     s.http.expectOne(`${SD_URL}/campaigns/7/families`).flush(ok(sdFamilies()));
     await s.render();
     const box = s.q('sd-f-failed') as HTMLInputElement;

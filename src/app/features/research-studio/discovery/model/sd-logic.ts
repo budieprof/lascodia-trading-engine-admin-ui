@@ -701,6 +701,10 @@ export function spaceDocument(s: DesignSpace): Record<string, unknown> {
 /** The engine's longest isolated development window (`SdBuilder.MaxDevelopmentWindowDays`). */
 export const MAX_WINDOW_DAYS = 3660;
 
+/** Shown beside every control that runs a comparison: the engine records each design it runs as a look at the history. */
+export const COMPARE_COST =
+  'Comparing runs both designs and uses up to two of the limited looks at price history.';
+
 /** A window from two `YYYY-MM-DD` inputs (UTC midnights) → ISO strings, or the problem (mirrors `SdBuilder.WindowProblem`). */
 export function windowFromDates(
   from: string,

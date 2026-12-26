@@ -128,6 +128,8 @@ test('brief → search → families: explanations, allowance, pause confirmed, f
   await expect(page.getByTestId('sd-family-3')).toContainText('Rejected');
   await page.getByTestId('sd-family-2').getByRole('button').click();
   await expect(page.getByTestId('sd-fd-closest')).toContainText('EURUSD London Breakout');
+  expect(sdSent(engine, 'GET', '/designs/31/compare/30')).toHaveLength(0);
+  await page.getByTestId('sd-fd-compare').click();
   await expect(page.getByTestId('sd-trades-identity')).toContainText('Fills differ');
   expect(sdSent(engine, 'GET', '/families/2').length).toBeGreaterThan(0);
   const cmp = sdSent(engine, 'GET', '/designs/31/compare/30').at(-1)!;
