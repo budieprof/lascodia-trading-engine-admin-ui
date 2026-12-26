@@ -87,6 +87,19 @@ describe('DataQualityChipComponent', () => {
     expect(details()).toBeNull();
   });
 
+  it('moves the open popover to the document body (above the chart panes) and removes it on close', async () => {
+    const { fixture, chip } = setup();
+    chip()!.click();
+    fixture.detectChanges();
+    TestBed.tick();
+    await fixture.whenStable();
+    const pop = document.querySelector<HTMLElement>('[data-testid="data-quality-details"]')!;
+    expect(pop.parentElement).toBe(document.body);
+    pop.querySelector<HTMLButtonElement>('button[aria-label="Close data quality"]')!.click();
+    fixture.detectChanges();
+    expect(document.querySelector('[data-testid="data-quality-details"]')).toBeNull();
+  });
+
   it('reads "Data OK" when nothing needs a look', () => {
     const ok = summarise('GBPUSD', [{ ...ROWS[0], tone: 'ok', value: 'MT5 broker feed' }]);
     const { chip } = setup(ok);
