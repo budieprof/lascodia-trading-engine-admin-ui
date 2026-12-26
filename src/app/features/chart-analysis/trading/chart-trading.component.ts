@@ -93,6 +93,9 @@ import {
   type RiskRow,
 } from './live-order-edit';
 
+/** Review 2 L4: a close the engine priced without a live quote. */
+const NO_CLOSE_PRICE_TEXT =
+  "The engine's check has no live price for this close, so it cannot be sent. Check again once the price is live.";
 /** P1-E: how long typing in the proposed level must pause before the check runs again. */
 const LEVEL_RECHECK_DEBOUNCE_MS = 350;
 /** How often a pending change asks whether the EA has answered. */
@@ -378,6 +381,18 @@ type ChartAction =
                   <p class="le-stale" role="alert" data-testid="live-close-blocked">
                     A close of this position is pending or its last outcome is unknown. Wait for the
                     positions to be read again, then check again.
+                  </p>
+                } @else if (changePreview() && changePreview()!.triggerPrice === null) {
+                  <p class="le-stale" role="alert" data-testid="live-close-no-price">
+                    {{ noClosePriceText }}
+                    <button
+                      type="button"
+                      class="le-recheck"
+                      (click)="recheckClose()"
+                      data-testid="live-close-recheck"
+                    >
+                      Check again
+                    </button>
                   </p>
                 } @else if (lc.problems.length > 0) {
                   <ul class="le-problems" role="alert" data-testid="live-close-problems">
@@ -1599,6 +1614,7 @@ export class ChartTradingComponent {
   }
 
   readonly accountText = accountText;
+  readonly noClosePriceText = NO_CLOSE_PRICE_TEXT;
 
   /** Review 2 M3 (switch on): a cancel or an OCO cancel names its account and passes the same Demo + allow-list gate. */
   readonly cancelGate = computed(() => {
@@ -1714,6 +1730,9 @@ export class ChartTradingComponent {
     if (this.liveClose()?.accountProblem) return false;
     const lcCheck = this.liveClose();
     if (lcCheck && (lcCheck.problems.length > 0 || lcCheck.stale !== null)) return false;
+    // Review 2 L4: a close preview without a live price cannot be sent.
+    if (lcCheck && this.changePreview() && this.changePreview()!.triggerPrice === null)
+      return false;
     if (this.cancelGate()?.problem) return false;
     // C21: never a second close of a position while one is still on its way.
     if (this.liveClose()?.busy) return false;
@@ -2443,6 +2462,8 @@ export class ChartTradingComponent {
         if (!p || p.triggerPrice === null || qty === null) {
           this.sending.set(false);
           if (qty === null) this.actionError.set(this.closeStepProblem(a.lots));
+          // Review 2 L4 (switch on): never silent.
+          else if (this.liveEditing()) this.actionError.set(NO_CLOSE_PRICE_TEXT);
           return;
         }
         this.send(this.trading.closePosition(a.positionId, p.triggerPrice, qty, cid), {

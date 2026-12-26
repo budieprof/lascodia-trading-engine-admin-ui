@@ -1066,6 +1066,18 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.http.expectNone((r) => r.method === 'DELETE');
     });
 
+    it('review 2 L4: a close preview without a live price says so and sends nothing', () => {
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0, triggerPrice: null })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-no-price')!.textContent).toContain('no live price');
+      expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.apply();
+      t.http.expectNone(`${BASE}/position/501/close`);
+    });
+
     it("moves a working order's stop through order/{id}/modify with the chart's own check", () => {
       t.drag({ kind: 'orderStop', refId: 601, price: 1.092 }, 1.093);
       expect(t.byId('live-edit-risk')!.textContent).toContain('(estimate)');
