@@ -227,6 +227,7 @@ export class ChartWorkspaceSync {
   private seq = 0;
   private loading: Promise<void> | null = null;
   private readonly removing = new Set<number>();
+  private replacing: ReturnType<ChartWorkspaceSync['active']> | null = null;
   /** The engine's layout behind {@link conflict} (the `-409` data), adopted as-is for "Take the other change". */
   private conflictLayout: ChartLayoutDto | null = null;
 
@@ -252,10 +253,18 @@ export class ChartWorkspaceSync {
   markDirty(capture: ChartWorkspaceState): void {
     const previous = this.lastCapture;
     const state = workspaceForSave(this.current, previous, capture);
+    const json = sharedJson(state);
+    // The old chart is still on screen until the replacement arrives.
+    // A repaint or a display gesture must not cache the deleted draft again.
+    if (
+      this.replacing === this.active() &&
+      !this.dirty &&
+      (json === this.lastJson || displayOnly(previous, capture, true))
+    )
+      return;
     this.lastCapture = capture;
     // Pane heights and panel width stay on this device; a change to only those is remembered here and never saved.
     rememberDeviceSizes(this.active().id, state);
-    const json = sharedJson(state);
     if (json === this.lastJson) {
       this.current = state;
       this.writeCache();
@@ -447,28 +456,23 @@ export class ChartWorkspaceSync {
   }
 
   async remove(id: number): Promise<boolean> {
-    if (this.readability()) this.removing.add(id);
+    const protectDraft = this.readability();
+    if (protectDraft) this.removing.add(id);
     const res = await this.call(this.remote.remove(id));
     this.removing.delete(id);
-    if (!res?.status) return this.fail(res);
+    if (!res?.status || (protectDraft && res.data === false)) return this.fail(res);
     forgetDisplay(id);
+    // Closing the tab during the next read must not leave a dirty cache
+    // that the offline retry would upload as a new layout after a -14.
+    if (protectDraft && readCache()?.layoutId === id) appStorage.removeItem(WORKSPACE_CACHE_KEY);
     if (id === this.active().id) {
       this.clearConflict();
       this.dirty = false;
-      // The deleted layout no longer owns the tab, even while we are
-      // awaiting the replacement. Retire its pending save immediately.
-      if (this.readability()) {
-        this.active.set({ id: null, version: 0, name: DEFAULT_LAYOUT_NAME });
-        this.leaveSave = null;
-        this.inFlight = null;
-        this.status.set('loading');
-      }
-      const source = this.active();
-      const next = await this.call(this.remote.active());
-      if (!this.readability() || this.active() === source) {
+      if (protectDraft) await this.replaceDeleted();
+      else {
+        const next = await this.call(this.remote.active());
         if (next?.status && next.data) this.adopt(next);
-        else if (next?.status || !this.readability()) await this.newLayout(DEFAULT_LAYOUT_NAME);
-        else this.fail(next);
+        else await this.newLayout(DEFAULT_LAYOUT_NAME);
       }
     }
     void this.refreshList();
@@ -476,6 +480,40 @@ export class ChartWorkspaceSync {
   }
 
   // ── internals ──────────────────────────────────────────────────────────────
+
+  private async replaceDeleted(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.leaveSave = null;
+    this.inFlight = null;
+    this.initialState = null;
+    this.pendingLinkBase.set(null);
+    this.stagedDisplay = false;
+    this.lastError.set(null);
+    this.status.set('loading');
+    const source = { id: null, version: 0, name: DEFAULT_LAYOUT_NAME };
+    this.active.set(source);
+    this.replacing = source;
+    try {
+      const next = await this.call(this.remote.active().pipe(timeout(LOAD_TIMEOUT_MS)));
+      if (this.active() !== source || this.dirty) return;
+      if (next?.status && next.data) {
+        this.adopt(next);
+        return;
+      }
+      // Only a confirmed empty list permits creating the default layout.
+      if (next?.status && (await this.newLayout(DEFAULT_LAYOUT_NAME))) return;
+      if (this.active() !== source || this.dirty) return;
+      this.current = this.lastCapture = this.baseline = null;
+      this.lastJson = null;
+      this.incoming.set({ state: null, seq: ++this.seq });
+      const reason = this.lastError() || next?.message || 'The engine could not be reached.';
+      this.lastError.set(`Layout deleted. ${reason} Open another layout or reload.`);
+      this.status.set('error');
+    } finally {
+      if (this.replacing === source) this.replacing = null;
+    }
+  }
 
   private startLoad(): WorkspaceCache | null {
     this.leaveSave = null;
@@ -656,6 +694,7 @@ export class ChartWorkspaceSync {
     this.current = state;
     this.lastJson = state ? sharedJson(state) : null;
     this.dirty = false;
+    if (this.readability()) this.lastError.set(null);
     if (local && local.version !== l.version) this.showConflict(local.state, l);
     else this.status.set('saved');
     this.writeCache();
