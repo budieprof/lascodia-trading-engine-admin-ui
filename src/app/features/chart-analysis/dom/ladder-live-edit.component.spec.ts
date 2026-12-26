@@ -7,7 +7,7 @@ import {
   provideHttpClientTesting,
   type TestRequest,
 } from '@angular/common/http/testing';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { NEVER, Subject, delay, firstValueFrom, of, throwError } from 'rxjs';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { Permission } from '@core/auth/permissions.generated';
@@ -26,9 +26,14 @@ import { LiveDepthService } from '../orderflow/live-depth.service';
 import { ChartPanelsService } from '../panels/side/chart-panels.service';
 import type { StripOrder } from '../panels/side/chart-panels.types';
 import { ChartPendingService } from '../trading/chart-pending.service';
+import { ManualTradingService, SubmissionNotSent } from '../trading/manual-trading.service';
 import type { OcoGroup } from '../trading/manual-trading.types';
 import { LadderArmingService } from './ladder-arming.service';
-import { LadderLiveEditService, newOrderKey, ordersListKey } from './ladder-live-edit.service';
+import {
+  LadderLiveEditService,
+  ordersListKey,
+  type NewOrderScope,
+} from './ladder-live-edit.service';
 import type { LadderOrder } from './ladder-model';
 import { LadderPanelComponent } from './ladder-panel.component';
 
@@ -120,6 +125,9 @@ function setup(o: Options = {}) {
     orders: [row({ tradingAccountId: account, ...o.order })],
     groups: o.groups ?? [],
     readFails: false,
+    /** Seconds each orders read takes. */
+    readSeconds: 0,
+    readsStarted: 0,
   };
   const accounts = signal([
     { id: account, accountId: '1', accountName: `Desk ${account}`, accountType: o.type ?? 'Demo' },
@@ -184,14 +192,16 @@ function setup(o: Options = {}) {
       {
         provide: ChartPanelsService,
         useValue: {
-          accountStrip: () =>
-            state.readFails
-              ? throwError(() => new Error('down'))
-              : of({
-                  ordersOnSymbol: [...state.orders],
-                  signalsOnSymbol: [],
-                  positionsOnSymbol: [],
-                }),
+          accountStrip: () => {
+            state.readsStarted++;
+            if (state.readFails) return throwError(() => new Error('down'));
+            const strip = of({
+              ordersOnSymbol: [...state.orders],
+              signalsOnSymbol: [],
+              positionsOnSymbol: [],
+            });
+            return state.readSeconds ? strip.pipe(delay(state.readSeconds * 1000)) : strip;
+          },
         },
       },
       {
@@ -1095,38 +1105,46 @@ describe('LadderPanelComponent moves and cancels', () => {
             w.error(new ProgressEvent('error'));
           },
         ],
-      ])('OCO, %s: unknown, one-click off, a repeat held until re-reads', async (_, lose) => {
-        await live();
-        await arm();
-        t.state.readFails = true;
-        await ocoClicks();
-        await answerPreviews();
-        await lose();
-        await t.settle();
-        const message = t.notify.sticky.mock.calls[0][1] as string;
-        expect(message).toContain('may or may not have been created');
-        expect(message).toContain('Desk 17 (#17) · Demo');
-        expect(JSON.stringify(Object.values(t.notify).map((f) => f.mock.calls))).not.toMatch(
-          /not sent/i,
-        );
-        expect(TestBed.inject(LadderArmingService).armed()).toBe(false);
-        expect(t.byId('ladder-dialog')).toBeNull();
-        expect(t.records()).toContain('Outcome unknown');
+      ])(
+        'OCO, %s: unknown, one-click off, a repeat held to the two-minute limit',
+        async (_, lose) => {
+          await live();
+          await arm();
+          t.state.readFails = true;
+          await ocoClicks();
+          await answerPreviews();
+          await lose();
+          await t.settle();
+          const message = t.notify.sticky.mock.calls[0][1] as string;
+          expect(message).toContain('may or may not have been created');
+          expect(message).toContain('Desk 17 (#17) · Demo');
+          expect(JSON.stringify(Object.values(t.notify).map((f) => f.mock.calls))).not.toMatch(
+            /not sent/i,
+          );
+          expect(TestBed.inject(LadderArmingService).armed()).toBe(false);
+          expect(t.byId('ladder-dialog')).toBeNull();
+          expect(t.records()).toContain('Outcome unknown');
 
-        // The orders cannot be read: a repeat stays held.
-        t.byId('ladder-oco')!.click();
-        await t.advance(10);
-        expect(t.c.ocoMode()).toBe(false);
-        expect(t.byId('ladder-hint')!.textContent).toContain('of the last OCO pair');
-        t.state.readFails = false;
-        await t.advance(7);
-        expect(t.records()).toContain('have been read again');
-        t.writes();
-        await ocoClicks();
-        await answerPreviews();
-        await t.confirm();
-        expect(ocoPosts()).toHaveLength(1);
-      });
+          // The orders cannot be read: a repeat stays held.
+          t.byId('ladder-oco')!.click();
+          await t.settle();
+          expect(t.c.ocoMode()).toBe(false);
+          expect(t.byId('ladder-hint')!.textContent).toContain('The last OCO pair');
+          // The engine may still be working on it: re-reads do not release it before the limit.
+          t.state.readFails = false;
+          await t.advance(60);
+          t.byId('ladder-oco')!.click();
+          await t.settle();
+          expect(t.c.ocoMode()).toBe(false);
+          await t.advance(70);
+          expect(t.records()).toContain('in MT5');
+          t.writes();
+          await ocoClicks();
+          await answerPreviews();
+          await t.confirm();
+          expect(ocoPosts()).toHaveLength(1);
+        },
+      );
 
       it('a late OCO answer replaces the guess', async () => {
         await live();
@@ -1236,18 +1254,22 @@ describe('LadderPanelComponent moves and cancels', () => {
         it('stays held when the ladder is closed and opened again before any answer', async () => {
           await sendHung();
           const svc = TestBed.inject(LadderLiveEditService);
-          const key = newOrderKey(ordersListKey(17, 'EURUSD'), kind === 'oco' ? 'oco' : 'Buy');
+          const order: NewOrderScope = {
+            listKey: ordersListKey(17, 'EURUSD'),
+            mode: 'Live',
+            what: kind === 'oco' ? 'oco' : 'Buy',
+          };
           t.fixture.destroy();
-          expect(svc.newOrderBlock(key)).toContain('has not been answered yet');
+          expect(svc.newOrderBlock(order)).toContain('has not been answered yet');
           const refused = no('Refused after all.');
           if (first instanceof Subject) first.next(refused);
           else first.flush(refused);
           for (let k = 0; k < 12; k++) await Promise.resolve();
-          expect(svc.newOrderBlock(key)).toBeNull();
+          expect(svc.newOrderBlock(order)).toBeNull();
         });
       });
 
-      it('an unknown buy does not hold a sell, another symbol or another account', async () => {
+      it('an unknown buy holds buys and pairs, not a sell, another symbol, account or mode', async () => {
         await live();
         submit.mockReturnValueOnce(NEVER);
         await buyMarket();
@@ -1255,12 +1277,159 @@ describe('LadderPanelComponent moves and cancels', () => {
         await t.confirm();
         await t.advance(21);
         const svc = TestBed.inject(LadderLiveEditService);
-        const held = (account: number, symbol: string, side: 'Buy' | 'Sell') =>
-          svc.newOrderBlock(newOrderKey(ordersListKey(account, symbol), side)) !== null;
+        const held = (
+          account: number,
+          symbol: string,
+          what: NewOrderScope['what'],
+          mode: NewOrderScope['mode'] = 'Live',
+        ) => svc.newOrderBlock({ listKey: ordersListKey(account, symbol), mode, what }) !== null;
         expect(held(17, 'EURUSD', 'Buy')).toBe(true);
         expect(held(17, 'EURUSD', 'Sell')).toBe(false);
         expect(held(17, 'GBPUSD', 'Buy')).toBe(false);
         expect(held(24, 'EURUSD', 'Buy')).toBe(false);
+        expect(held(17, 'EURUSD', 'Buy', 'Paper')).toBe(false);
+        // On the ladder itself.
+        t.byId('ladder-oco')!.click();
+        await t.settle();
+        expect(t.c.ocoMode()).toBe(false);
+        expect(t.byId('ladder-hint')!.textContent).toContain('The last Buy order');
+        expect(t.byId('ladder-hint')!.textContent).toContain('read twice more');
+        t.c.setMode('Paper');
+        await t.settle();
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
+      it('an unknown Paper order does not hold a Live one', async () => {
+        await live();
+        t.c.setMode('Paper');
+        await t.settle();
+        submit.mockReturnValueOnce(NEVER);
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        await t.advance(21);
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        t.c.setMode('Live');
+        await t.settle();
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
+      it('an unknown pair holds a buy and a sell', async () => {
+        await live();
+        await ocoClicks();
+        await answerPreviews();
+        await t.confirm();
+        ocoPosts()[0].error(new ProgressEvent('error'));
+        await t.settle();
+        for (const side of ['buy', 'sell']) {
+          t.byId(`ladder-${side}-mkt`)!.click();
+          await t.settle();
+          await answerPreviews();
+          expect(t.byId('ladder-dialog')).toBeNull();
+          expect(t.byId('ladder-hint')!.textContent).toContain('The last OCO pair');
+        }
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(submit).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['status 0', { status: 0 }],
+        ['status 502', { status: 502 }],
+        ['an answer without yes or no', new Error('Submission outcome unknown')],
+      ])('a single order, %s: held to the limit', async (_, error) => {
+        await live();
+        submit.mockReturnValueOnce(throwError(() => error));
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        await t.advance(100);
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        expect(t.byId('ladder-hint')!.textContent).toContain('has not been answered yet');
+        await t.advance(30);
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
+      it('reads of 5 s, slower than the 3 s timer, still release the hold', async () => {
+        await live();
+        submit.mockReturnValueOnce(throwError(() => ({ status: 0 })));
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        t.state.readSeconds = 5;
+        const before = t.state.readsStarted;
+        await t.advance(119);
+        // One at a time: at most one per 5 s, not one per 3 s.
+        expect(t.state.readsStarted - before).toBeLessThanOrEqual(25);
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).toBeNull();
+        await t.advance(20);
+        expect(t.records()).toContain('in MT5');
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
+      it('a read that hangs is overtaken', async () => {
+        await live();
+        t.state.readSeconds = 1000;
+        await t.advance(4);
+        t.state.readSeconds = 0;
+        const before = t.state.readsStarted;
+        await t.advance(10);
+        expect(t.state.readsStarted).toBe(before);
+        await t.advance(20);
+        expect(t.state.readsStarted).toBeGreaterThan(before + 1);
+      });
+
+      it('an order stopped in the browser is said as such: no record, no hold', async () => {
+        await live();
+        await arm();
+        submit.mockReturnValueOnce(
+          throwError(() => new SubmissionNotSent('This attempt was blocked.')),
+        );
+        await buyMarket();
+        await answerPreviews();
+        expect(t.notify.error).toHaveBeenCalledWith('This attempt was blocked.');
+        expect(t.notify.sticky).not.toHaveBeenCalled();
+        expect(t.records()).not.toContain('may or may not');
+        expect(TestBed.inject(LadderArmingService).armed()).toBe(false);
+        await buyMarket();
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')).not.toBeNull();
+      });
+
+      it('the submission service itself says when nothing left the browser', async () => {
+        await start();
+        // No signed-in namespace in this test: no id can be kept, so no request may be made.
+        const error = await firstValueFrom(
+          TestBed.inject(ManualTradingService).submit({
+            tradingAccountId: 17,
+            symbol: 'EURUSD',
+            direction: 'Buy',
+            entryPrice: null,
+            stopLoss: 1,
+            takeProfit: 2,
+            mode: 'Live',
+          }),
+        ).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(SubmissionNotSent);
+        expect(t.writes()).toEqual([]);
       });
 
       it('a hung check does not trap the operator in the dialog', async () => {
@@ -1296,6 +1465,27 @@ describe('LadderPanelComponent moves and cancels', () => {
       await answerPreviews();
       await t.confirm();
       expect(t.byId('ladder-dialog-error')!.textContent).toContain('No order for you.');
+    });
+
+    it.each(['single', 'oco'] as const)('a 4xx switches one-click off (%s)', async (kind) => {
+      await live();
+      await arm();
+      if (kind === 'single') {
+        submit.mockReturnValueOnce(throwError(() => ({ status: 403, error: no('No.') })));
+        await buyMarket();
+        await answerPreviews();
+      } else {
+        await ocoClicks();
+        await answerPreviews();
+        ocoPosts()[0].flush(no('No.'), { status: 403, statusText: 'x' });
+        await t.settle();
+      }
+      expect(t.notify.error).toHaveBeenCalledWith('No.');
+      expect(TestBed.inject(LadderArmingService).armed()).toBe(false);
+      expect(TestBed.inject(LadderArmingService).lastDisarm()?.reason).toContain('refused');
+      await buyMarket();
+      await answerPreviews();
+      expect(t.byId('ladder-dialog')).not.toBeNull();
     });
 
     it('a held Enter is one click', async () => {

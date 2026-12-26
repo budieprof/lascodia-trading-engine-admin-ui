@@ -27,7 +27,11 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChartPanelsService } from '../panels/side/chart-panels.service';
 import type { AccountStrip, StripOrder } from '../panels/side/chart-panels.types';
 import { formatUnits } from '../panels/side/depth';
-import { manualSubmissionWarning, ManualTradingService } from '../trading/manual-trading.service';
+import {
+  manualSubmissionWarning,
+  ManualTradingService,
+  SubmissionNotSent,
+} from '../trading/manual-trading.service';
 import type {
   ManualTradePreview,
   ManualTradeRequest,
@@ -68,8 +72,9 @@ import {
   ocoTarget,
   orderTarget,
   ordersListKey,
-  newOrderKey,
   withinAnswerTime,
+  ANSWER_TIMEOUT_MS,
+  type NewOrderScope,
   type LadderSendOutcome,
 } from './ladder-live-edit.service';
 import {
@@ -1821,24 +1826,53 @@ export class LadderPanelComponent {
   // ── Data ──────────────────────────────────────────────────────────────────
 
   private orderSeq = 0;
-  private async readOrders(symbol: string, account: number): Promise<void> {
+  /** The newest read whose answer was taken, and the one still open (switch on). */
+  private orderSeqTaken = 0;
+  private openRead: { n: number; key: string; at: number } | null = null;
+  private readAgain = false;
+
+  /**
+   * Switch on: one read at a time, so a slow engine is not asked over and over with every answer thrown away (the holds
+   * and one-click both wait for a COMPLETED read). A read that hangs is overtaken after 20 s, and still taken if it
+   * answers before the newer one. `again` = something changed: read once more after the open one.
+   */
+  private async readOrders(symbol: string, account: number, again = false): Promise<void> {
+    const safety = this.safety();
+    const key = ordersListKey(account, symbol);
+    const at = Date.now();
+    if (safety && this.openRead?.key === key && at - this.openRead.at < ANSWER_TIMEOUT_MS) {
+      this.readAgain ||= again;
+      return;
+    }
     const n = ++this.orderSeq;
+    this.openRead = { n, key, at };
+    this.readAgain = false;
     try {
       const [strip, oco] = await Promise.all([
         firstValueFrom(this.panels.accountStrip(symbol, [account])),
         firstValueFrom(this.trading.ocoGroups(symbol, account)).catch(() => null),
       ]);
-      if (n !== this.orderSeq) return;
-      this.stripOkAt = Date.now();
+      if (safety ? n < this.orderSeqTaken || this.openRead?.key !== key : n !== this.orderSeq)
+        return;
+      this.orderSeqTaken = n;
+      this.stripOkAt = safety ? at : Date.now();
       this.strip.set(strip);
       this.ocoGroups.set(oco?.status && oco.data ? oco.data : []);
-      if (strip && this.safety())
+      if (strip && safety)
         this.live.noteRead(
-          ordersListKey(account, symbol),
+          key,
           oco?.status && oco.data ? new Set(oco.data.map((g) => g.id)) : null,
+          at,
         );
     } catch {
       /* the next read tries again; the ladder keeps what it showed */
+    } finally {
+      // Kept as the current list's key, so an overtaken read of the same list is still taken.
+      if (this.openRead?.n === n) this.openRead = { n, key, at: Number.NEGATIVE_INFINITY };
+      if (safety && this.readAgain && this.openRead?.n === n) {
+        this.readAgain = false;
+        this.refreshOrders();
+      }
     }
   }
 
@@ -1948,7 +1982,7 @@ export class LadderPanelComponent {
     }
     if (this.safety() && !this.ocoMode()) {
       const ctx = this.context();
-      const why = this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, 'oco');
+      const why = this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, 'Live', 'oco');
       if (why) {
         this.hint.set(why);
         return;
@@ -2074,7 +2108,7 @@ export class LadderPanelComponent {
       return;
     }
 
-    const held = this.safety() ? this.newOrderHold(ctx, intent.direction) : null;
+    const held = this.safety() ? this.newOrderHold(ctx, 'Live', intent.direction) : null;
     if (held) {
       this.hint.set(held);
       return;
@@ -2137,7 +2171,7 @@ export class LadderPanelComponent {
     if (!this.canPlace()) return;
     const ctx = this.context();
     const blocked = this.safety()
-      ? (this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, direction))
+      ? (this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, ctx.mode, direction))
       : null;
     if (blocked) {
       this.hint.set(blocked);
@@ -2591,8 +2625,12 @@ export class LadderPanelComponent {
   }
 
   /** The last such order got no clear answer yet: a repeat could create it twice. */
-  private newOrderHold(ctx: ActionContext, what: 'Buy' | 'Sell' | 'oco'): string | null {
-    return this.live.newOrderBlock(newOrderKey(this.orderListKey(ctx), what));
+  private newOrderHold(
+    ctx: ActionContext,
+    mode: TicketMode,
+    what: NewOrderScope['what'],
+  ): string | null {
+    return this.live.newOrderBlock({ listKey: this.orderListKey(ctx), mode, what });
   }
 
   /**
@@ -2603,7 +2641,7 @@ export class LadderPanelComponent {
     ctx: ActionContext,
     requests: readonly ManualTradeRequest[],
     o: {
-      what: 'Buy' | 'Sell' | 'oco';
+      what: NewOrderScope['what'];
       request: () => Promise<ResponseData<T>>;
       done: (res: ResponseData<T>) => string;
       held: string;
@@ -2626,7 +2664,8 @@ export class LadderPanelComponent {
       if (from !== null && this.action() === from) this.actionError.set(message);
       else this.notify.error(message);
     };
-    const why = this.newOrderProblem(ctx, requests) ?? this.newOrderHold(ctx, o.what);
+    const mode = requests[0].mode;
+    const why = this.newOrderProblem(ctx, requests) ?? this.newOrderHold(ctx, mode, o.what);
     if (why) {
       refuse(why);
       return;
@@ -2637,16 +2676,14 @@ export class LadderPanelComponent {
       if (from !== null && this.action() === from) this.closeActionNow();
       this.refreshOrders();
     };
-    const listKey = this.orderListKey(ctx);
-    const key = newOrderKey(listKey, o.what);
     const cid = newCorrelationId();
-    this.live.newOrderSent(key, cid, listKey);
+    this.live.newOrderSent({ listKey: this.orderListKey(ctx), mode, what: o.what }, cid);
     try {
       const answer = o.request();
       try {
         const res = await withinAnswerTime(answer);
         if (typeof res?.status !== 'boolean') throw new Error('no clear answer');
-        this.live.newOrderAnswered(key, cid, res);
+        this.live.newOrderAnswered(cid, res);
         if (res.status) {
           this.notify.success(o.done(res));
           close();
@@ -2660,12 +2697,9 @@ export class LadderPanelComponent {
         if (e instanceof NoAnswer)
           void answer.then(
             (res) => {
-              if (typeof res?.status !== 'boolean') {
-                this.live.newOrderSettled(key, cid);
-                return;
-              }
+              if (typeof res?.status !== 'boolean') return;
               const message = res.status ? o.done(res) : res.message || o.refused;
-              this.live.newOrderAnswered(key, cid, { ...res, message });
+              this.live.newOrderAnswered(cid, { ...res, message });
               this.notify.sticky(
                 res.status ? 'success' : 'warning',
                 `The engine answered late: ${message}`,
@@ -2673,12 +2707,16 @@ export class LadderPanelComponent {
               this.refreshOrders();
             },
             (late: unknown) => {
-              const why = o.refusal(late);
-              if (!why) {
-                this.live.newOrderSettled(key, cid);
+              if (late instanceof SubmissionNotSent) {
+                this.live.newOrderNotSent(cid);
+                this.notify.sticky('warning', late.message);
                 return;
               }
-              this.live.newOrderAnswered(key, cid, { status: false, message: why });
+              // Still no clear answer (the connection dropped, a 5xx): the hold keeps its limit.
+              const why = o.refusal(late);
+              if (!why) return;
+              this.arming.expire('the engine refused the last order');
+              this.live.newOrderAnswered(cid, { status: false, message: why });
               this.notify.sticky('warning', `The engine answered late: ${why}`);
             },
           );
@@ -2686,11 +2724,15 @@ export class LadderPanelComponent {
       }
     } catch (e) {
       const refused = o.refusal(e);
-      if (refused) {
-        this.live.newOrderAnswered(key, cid, { status: false, message: refused });
+      if (e instanceof SubmissionNotSent) {
+        this.live.newOrderNotSent(cid);
+        this.arming.expire('the last order could not be sent');
+        refuse(e.message);
+      } else if (refused) {
+        this.live.newOrderAnswered(cid, { status: false, message: refused });
+        this.arming.expire('the engine refused the last order');
         refuse(refused);
       } else {
-        if (!(e instanceof NoAnswer)) this.live.newOrderSettled(key, cid);
         // Unknown: one-click stops, the dialog closes, and the message stays until it is read.
         this.arming.expire('the outcome of the last order is unknown');
         const said = requests
@@ -2844,7 +2886,7 @@ export class LadderPanelComponent {
 
   private refreshOrders(): void {
     const account = this.accountId();
-    if (account !== null) void this.readOrders(this.symbol(), account);
+    if (account !== null) void this.readOrders(this.symbol(), account, true);
   }
 
   readonly units = formatUnits;

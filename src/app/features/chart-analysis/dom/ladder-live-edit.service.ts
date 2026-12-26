@@ -35,8 +35,9 @@ export function ladderSafetyOn(rule: unknown): boolean {
 /** A request unanswered for this long is treated as of unknown outcome (it is not aborted: it may still arrive). */
 export const ANSWER_TIMEOUT_MS = 20_000;
 /**
- * A new order whose request is still open may yet be carried out, so re-reads of the orders prove nothing: they count
- * only once the request has settled, or this long after it was sent.
+ * A new order without a clear answer may still be carried out: the engine can be working on a request whose connection
+ * dropped or whose gateway gave up (status 0, 5xx). Re-reads of the orders prove nothing until this long after it was
+ * sent; only the engine's own answer ends the hold sooner.
  */
 export const NEW_ORDER_LIMIT_MS = 120_000;
 export class NoAnswer extends Error {}
@@ -56,6 +57,8 @@ export interface LadderPending extends PendingChange {
   listKey: string;
   /** The request has not been answered. */
   sending?: boolean;
+  /** When its outcome became unknown. */
+  heldAt?: number;
 }
 
 export interface LadderRecord extends EditRecord {
@@ -77,18 +80,23 @@ export type LadderSendOutcome =
 
 export const orderTarget = (id: number) => `order:${id}`;
 export const ocoTarget = (id: number) => `oco:${id}`;
-/** One hold per side for single orders, one for pairs. */
-export const newOrderKey = (listKey: string, what: 'Buy' | 'Sell' | 'oco') => `${listKey}|${what}`;
-interface NewOrderHold {
-  cid: string;
+/** What a new order is: the orders of one account and symbol, live or paper, one side or a pair. */
+export interface NewOrderScope {
   listKey: string;
-  oco: boolean;
+  mode: 'Live' | 'Paper';
+  what: 'Buy' | 'Sell' | 'oco';
+}
+interface NewOrderHold extends NewOrderScope {
+  cid: string;
   sentAt: number;
-  /** The request is no longer open: from now on the orders' re-reads say what became of it. */
-  settled: boolean;
-  /** Completed re-reads still needed. */
+  /** Completed re-reads still needed once the limit has passed. */
   reads: number;
 }
+/** A pair has a leg on either side, so it conflicts with every other order of its account, symbol and mode. */
+const conflicts = (a: NewOrderScope, b: NewOrderScope) =>
+  a.listKey === b.listKey &&
+  a.mode === b.mode &&
+  (a.what === b.what || a.what === 'oco' || b.what === 'oco');
 export const ordersListKey = (accountId: number, symbol: string) =>
   `${accountId}|${symbol.toUpperCase()}`;
 
@@ -108,7 +116,8 @@ const OCO_OPEN: ReadonlySet<string> = new Set(['Active', 'Triggered', 'Cancellin
  *   has been read twice more; a CANCEL is not, because a person must always be able to cancel their own order (the
  *   engine refuses a second cancel of an order it is already cancelling).
  * - A new order without a clear answer blocks a repeat (another pair, or an order on the same side, of the same account
- *   and symbol) until its request has settled, or two minutes have passed, AND the orders were read twice after that.
+ *   and symbol, `conflicts`) for two minutes, and then until the orders were read twice more. Only the engine's own
+ *   answer, in time or late, ends it sooner.
  */
 @Injectable({ providedIn: 'root' })
 export class LadderLiveEditService {
@@ -122,8 +131,8 @@ export class LadderLiveEditService {
   /** Counts settled changes: the panel re-reads its orders when it moves. */
   readonly settledCount = signal(0);
 
-  /** New orders sent and not clearly answered, by `newOrderKey`. */
-  private readonly newOrders = signal<ReadonlyMap<string, NewOrderHold>>(new Map());
+  /** New orders sent and not clearly answered. */
+  private readonly newOrders = signal<readonly NewOrderHold[]>([]);
 
   private readonly reads = new Map<string, number>();
   private identity: string | null = null;
@@ -153,22 +162,27 @@ export class LadderLiveEditService {
       this.pending.set([]);
       this.records.set([]);
       this.reads.clear();
-      this.newOrders.set(new Map());
+      this.newOrders.set([]);
     }
     this.identity = id;
   }
 
   /**
    * One read of an account's orders on a symbol has COMPLETED. `openOco` = the pairs it lists as open, null when that
-   * part of the read failed.
+   * part of the read failed. A read that STARTED before a change became unknown says nothing about it.
    */
-  noteRead(listKey: string, openOco: ReadonlySet<number> | null): void {
+  noteRead(listKey: string, openOco: ReadonlySet<number> | null, startedAt = Date.now()): void {
     const n = (this.reads.get(listKey) ?? 0) + 1;
     this.reads.set(listKey, n);
-    const list = this.pending();
+    const list = this.pending().map((p) =>
+      p.listKey === listKey && p.held && startedAt < (p.heldAt ?? 0)
+        ? { ...p, held: { ...p.held, atRead: n } }
+        : p,
+    );
+    this.pending.set(list);
     const kept = list.filter((p) => p.listKey !== listKey || !holdReleased(p, n));
     if (kept.length !== list.length) this.pending.set(kept);
-    this.countNewOrderRead(listKey, openOco !== null);
+    this.countNewOrderRead(listKey, openOco !== null, startedAt);
     if (!openOco) return;
     for (const p of kept)
       if (
@@ -190,48 +204,37 @@ export class LadderLiveEditService {
   }
 
   /** Why this order or pair may not be sent yet, or null. */
-  newOrderBlock(key: string): string | null {
-    const h = this.newOrders().get(key);
+  newOrderBlock(order: NewOrderScope): string | null {
+    const h = this.newOrders().find((x) => conflicts(x, order));
     if (!h) return null;
-    const last = h.oco ? 'OCO pair' : 'order on this side';
-    if (h.settled)
-      return `The outcome of the last ${last} is unknown: wait until the working orders have been read again, then check them before sending another.`;
+    const last = h.what === 'oco' ? 'OCO pair' : `${h.what} order`;
     return Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS
-      ? `The last ${last} has not been answered yet and may still go through: wait for its answer (at most two minutes) before sending another.`
-      : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read again.`;
+      ? `The last ${last} has not been answered yet and may still go through: wait for its answer before sending another. Without one, this is held for two minutes and then until the orders have been read twice more.`
+      : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more.`;
   }
 
   /** Taken BEFORE the request is made, so closing and reopening the ladder does not forget it. */
-  newOrderSent(key: string, cid: string, listKey: string): void {
-    const hold: NewOrderHold = {
-      cid,
-      listKey,
-      oco: key.endsWith('|oco'),
-      sentAt: Date.now(),
-      settled: false,
-      reads: 2,
-    };
-    this.newOrders.update((m) => new Map(m).set(key, hold));
+  newOrderSent(order: NewOrderScope, cid: string): void {
+    this.newOrders.update((l) => [...l, { ...order, cid, sentAt: Date.now(), reads: 2 }]);
+  }
+
+  /** Never left the browser: nothing to wait for, and nothing to look for. */
+  newOrderNotSent(cid: string): void {
+    this.newOrders.update((l) => l.filter((h) => h.cid !== cid));
+    this.records.update((l) => l.filter((r) => r.correlationId !== cid));
   }
 
   /** A clear answer, in time or late: the hold ends, and the record of an unknown outcome is corrected. */
   newOrderAnswered(
-    key: string,
     cid: string,
     res: Pick<ResponseData<unknown>, 'status' | 'message'> & { responseCode?: string | null },
   ): void {
-    if (this.newOrders().get(key)?.cid === cid) this.setHold(key, null);
+    this.newOrders.update((l) => l.filter((h) => h.cid !== cid));
     if (res.status)
       this.record(cid, 'confirmed', res.message, 'The engine answered late: it was created');
     else if (res.responseCode === '-202-approval')
       this.record(cid, 'skipped', res.message, 'Held for approval · nothing has been sent yet');
     else this.record(cid, 'refused', res.message);
-  }
-
-  /** The request ended without a clear answer: only the orders' re-reads can tell now. */
-  newOrderSettled(key: string, cid: string): void {
-    const h = this.newOrders().get(key);
-    if (h?.cid === cid) this.setHold(key, { ...h, settled: true });
   }
 
   newOrderUnknown(cid: string, what: { text: string; account: string; real: boolean }): void {
@@ -245,33 +248,23 @@ export class LadderLiveEditService {
     });
   }
 
-  private setHold(key: string, hold: NewOrderHold | null): void {
-    this.newOrders.update((m) => {
-      const next = new Map(m);
-      if (hold) next.set(key, hold);
-      else next.delete(key);
-      return next;
-    });
-  }
-
-  private countNewOrderRead(listKey: string, pairsRead: boolean): void {
-    for (const [key, h] of this.newOrders()) {
-      if (h.listKey !== listKey || (h.oco && !pairsRead)) continue;
-      if (!h.settled && Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS) continue;
-      if (h.reads > 1) {
-        this.setHold(key, { ...h, reads: h.reads - 1 });
-        continue;
-      }
-      this.setHold(key, null);
-      this.record(
-        h.cid,
-        'unknown',
-        null,
-        h.settled
-          ? 'Outcome unknown · the working orders have been read again: check that it is not among them, nor filled, before sending it again'
-          : 'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
-      );
-    }
+  private countNewOrderRead(listKey: string, pairsRead: boolean, startedAt: number): void {
+    const counts = (h: NewOrderHold) =>
+      h.listKey === listKey &&
+      (h.what !== 'oco' || pairsRead) &&
+      startedAt - h.sentAt >= NEW_ORDER_LIMIT_MS;
+    const list = this.newOrders();
+    if (!list.some(counts)) return;
+    const next = list.map((h) => (counts(h) ? { ...h, reads: h.reads - 1 } : h));
+    this.newOrders.set(next.filter((h) => h.reads > 0));
+    for (const h of next)
+      if (h.reads <= 0)
+        this.record(
+          h.cid,
+          'unknown',
+          null,
+          'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
+        );
   }
 
   /** Why this order cannot be moved now, or null. */
@@ -549,6 +542,7 @@ export class LadderLiveEditService {
     if (!p) return;
     this.patch(cid, {
       sending: false,
+      heldAt: Date.now(),
       held: { list: 'orders', atRead: this.reads.get(p.listKey) ?? 0 },
     });
   }

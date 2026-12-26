@@ -22,6 +22,8 @@ const UNKNOWN_OUTCOME =
   'Submission outcome unknown. Check your approvals, signals and orders before submitting again.';
 
 class SubmissionBlocked extends Error {}
+/** Stopped in the browser before any request was made: nothing can have been created by this attempt. */
+export class SubmissionNotSent extends SubmissionBlocked {}
 
 export function manualSubmissionWarning(error: unknown): string {
   return error instanceof SubmissionBlocked ? error.message : UNKNOWN_OUTCOME;
@@ -60,7 +62,7 @@ function reserveSubmission(key: string, namespace: string | null | undefined): s
   } catch {
     // Storage blocked or full, or no secure UUID generator. Never fall back to an untracked POST.
   }
-  throw new SubmissionBlocked(
+  throw new SubmissionNotSent(
     'This attempt was blocked because the browser could not retain a submission ID. Check your approvals, signals and orders before trying again.',
   );
 }
@@ -105,7 +107,10 @@ export class ManualTradingService {
       navigator.locks ? from(navigator.locks.request(`${namespace}:${key}`, action)) : of(action());
     return defer(() => withLock(() => reserveSubmission(key, namespace))).pipe(
       switchMap((submissionId) => {
-        if (namespace !== appStorage.namespace) throw new Error(UNKNOWN_OUTCOME);
+        if (namespace !== appStorage.namespace)
+          throw new SubmissionNotSent(
+            'This attempt was blocked because the signed-in person or organisation changed. Nothing was sent.',
+          );
         const body = { ...ticket, submissionId };
         return this.api
           .post<ResponseData<ManualTradeResult>>('/trade-signal/manual', body, { silent: true })
