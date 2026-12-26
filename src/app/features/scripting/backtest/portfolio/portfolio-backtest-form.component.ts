@@ -16,6 +16,7 @@ import { ScriptingService } from '@core/services/scripting.service';
 import { StrategiesService } from '@core/services/strategies.service';
 import { TradingAccountsService } from '@core/services/trading-accounts.service';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { ScriptInputDef, ScriptStrategyDto } from '../../api/scripting-api.types';
 import { SCRIPTING_UI_STYLES } from '../../components/scripting-ui.styles';
 import { describeFailure, isOk } from '../../shared/api-error';
@@ -62,7 +63,7 @@ interface InputsPanel {
   selector: 'app-portfolio-backtest-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [InputOverridesEditorComponent],
+  imports: [SelectValueDirective, InputOverridesEditorComponent],
   template: `
     <section class="card" aria-labelledby="pf-new-title" data-testid="portfolio-form">
       <h2 class="card-title" id="pf-new-title">New portfolio backtest</h2>
@@ -183,7 +184,7 @@ interface InputsPanel {
                 <span>Timeframe</span>
                 <select
                   class="field-input"
-                  [value]="m.timeframe"
+                  [appSelectValue]="m.timeframe"
                   (change)="patch(m.uid, { timeframe: $any($event.target).value })"
                   [attr.data-testid]="'member-timeframe-' + i"
                 >
@@ -191,7 +192,7 @@ interface InputsPanel {
                     <option value="">{{ strategyOf(m)?.timeframe ?? 'the strategy’s own' }}</option>
                   }
                   @for (tf of timeframes; track tf) {
-                    <option [value]="tf" [selected]="tf === m.timeframe">{{ tf }}</option>
+                    <option [value]="tf">{{ tf }}</option>
                   }
                 </select>
               </label>

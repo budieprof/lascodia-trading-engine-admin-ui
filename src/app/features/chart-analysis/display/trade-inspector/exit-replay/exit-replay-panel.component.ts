@@ -13,6 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { ExitReplayApiService } from './exit-replay-api.service';
 import {
   EXIT_BLOCKS,
@@ -40,7 +41,7 @@ import type { ExitReplayDto } from './exit-replay.types';
 @Component({
   selector: 'app-exit-replay-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe],
+  imports: [SelectValueDirective, DatePipe, DecimalPipe],
   template: `
     <section class="xr" data-testid="exit-replay" aria-label="Compare an alternative exit">
       <p class="xr-lead">
@@ -61,7 +62,7 @@ import type { ExitReplayDto } from './exit-replay.types';
             <select
               data-testid="exit-replay-stop"
               (change)="setStop($any($event.target).value)"
-              [value]="stop()?.catalogueKey ?? ''"
+              [appSelectValue]="stop()?.catalogueKey ?? ''"
             >
               <option value="">Keep the trade’s own stop</option>
               @for (k of stopBlocks; track k) {
@@ -86,7 +87,7 @@ import type { ExitReplayDto } from './exit-replay.types';
               <label class="xr-field">
                 <span>Exit {{ i + 1 }}</span>
                 <select
-                  [value]="e.catalogueKey"
+                  [appSelectValue]="e.catalogueKey"
                   (change)="setExit(i, { catalogueKey: $any($event.target).value })"
                 >
                   @for (k of exitBlocks; track k) {

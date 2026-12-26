@@ -16,6 +16,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { errorText } from '@features/iam/iam.logic';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { NewsIntelNavComponent } from '../components/news-intel-nav.component';
 import {
   NiInfoComponent,
@@ -77,6 +78,7 @@ interface ModeControl {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     RouterLink,
     NewsIntelNavComponent,
@@ -280,7 +282,12 @@ interface ModeControl {
           [flush]="true"
         >
           <div actions class="filters">
-            <select class="sel" aria-label="Kind" (change)="setObsKind($any($event.target).value)">
+            <select
+              class="sel"
+              aria-label="Kind"
+              [appSelectValue]="obsKind()"
+              (change)="setObsKind($any($event.target).value)"
+            >
               <option value="">All kinds</option>
               @for (k of obsKinds; track k) {
                 <option [value]="k">{{ kindLabel(k) }}</option>

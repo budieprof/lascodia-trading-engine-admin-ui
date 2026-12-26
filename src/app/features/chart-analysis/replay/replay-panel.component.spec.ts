@@ -131,4 +131,13 @@ describe('ReplayPanelComponent (C23)', () => {
     expect(text).toContain('play pauses once its exit is behind the head');
     expect(text).not.toContain('08:00');
   });
+
+  it('shows the speed the replay plays at', () => {
+    const { fixture, replay } = render();
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '[aria-label="Steps per second"]',
+    )!;
+    expect(replay.speed()).toBe(4);
+    expect(box.value).toBe('4');
+  });
 });

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { RK_TONES, type RkTone } from './rk-states';
 
 let nextId = 0;
@@ -220,6 +221,7 @@ export class RkSwitchComponent {
   selector: 'rk-pager',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SelectValueDirective],
   template: `
     <nav class="pager" [attr.aria-label]="label()" [attr.data-testid]="testId()">
       <span class="range" aria-live="polite">{{ rangeText() }}</span>
@@ -247,7 +249,10 @@ export class RkSwitchComponent {
       @if (sizes().length) {
         <label class="size">
           Rows
-          <select [value]="'' + size()" (change)="sizeChange.emit(+$any($event.target).value)">
+          <select
+            [appSelectValue]="'' + size()"
+            (change)="sizeChange.emit(+$any($event.target).value)"
+          >
             @for (n of sizes(); track n) {
               <option [value]="'' + n">{{ n }}</option>
             }

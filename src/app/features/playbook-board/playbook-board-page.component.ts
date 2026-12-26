@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { PlaybookAlignmentCardComponent } from './playbook-alignment-card.component';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -62,6 +63,7 @@ interface SourceOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     RouterLink,
     PageHeaderComponent,
@@ -88,7 +90,7 @@ interface SourceOption {
           Pairs
           <select
             class="input"
-            [value]="sourceKey()"
+            [appSelectValue]="sourceKey()"
             (change)="pickSource($any($event.target).value)"
             data-testid="source"
           >
@@ -101,7 +103,7 @@ interface SourceOption {
           Timeframe
           <select
             class="input"
-            [value]="timeframe()"
+            [appSelectValue]="timeframe()"
             (change)="pickTimeframe($any($event.target).value)"
             data-testid="timeframe"
           >

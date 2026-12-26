@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { ScriptingRunService } from '../api/scripting-run.service';
 import type { PineChartData } from '../model/chart-data';
 import type { PineDeclaration, PineRunRequest } from '../model/pine-outputs.types';
@@ -25,6 +26,7 @@ import { REPLAY_SPEEDS, ReplaySession, replayPositionText, type ReplayApi } from
   selector: 'app-pine-replay',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SelectValueDirective],
   template: `
     <label class="start">
       Bookmark
@@ -97,7 +99,7 @@ import { REPLAY_SPEEDS, ReplaySession, replayPositionText, type ReplayApi } from
         }
         <label class="speed">
           <select
-            [value]="session.speed()"
+            [appSelectValue]="session.speed()"
             (change)="session.setSpeed(+$any($event.target).value)"
             aria-label="Replay speed"
           >

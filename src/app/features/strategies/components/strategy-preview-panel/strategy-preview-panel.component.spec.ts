@@ -125,3 +125,28 @@ describe('StrategyPreviewPanelComponent (logic)', () => {
     });
   });
 });
+
+// Bound values without a loop: the box stood empty over the 30 days a preview ran with.
+it('StrategyPreviewPanelComponent shows the preview window in use', () => {
+  TestBed.configureTestingModule({
+    imports: [StrategyPreviewPanelComponent],
+    providers: [
+      {
+        provide: StrategiesService,
+        useValue: { listPreviewSnapshots: () => of({ status: true, data: [] }) },
+      },
+      { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+    ],
+  });
+  const fixture = TestBed.createComponent(StrategyPreviewPanelComponent);
+  fixture.componentRef.setInput(
+    'form',
+    new FormBuilder().group({ symbol: 'EURUSD', timeframe: 'H1', strategyType: 'RuleBased' }),
+  );
+  fixture.detectChanges();
+  const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+    '.preview-window-select',
+  )!;
+  expect(fixture.componentInstance.previewLookbackDays()).toBe(30);
+  expect(box.value).toBe('30');
+});

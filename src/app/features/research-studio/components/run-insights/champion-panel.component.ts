@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { Subscription } from 'rxjs';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type { ResearchStudyTrial } from '../../research-studio.types';
 import type { ChampionComparison } from '../../types/models.types';
 import { StudioModelsApiService } from '../../services/studio-models-api.service';
@@ -39,7 +40,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
   selector: 'app-rs-champion-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelStateComponent, ChartCardComponent],
+  imports: [SelectValueDirective, PanelStateComponent, ChartCardComponent],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     @if (symbols().length > 1) {
@@ -47,7 +48,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
         Symbol
         <select
           class="input"
-          [value]="symbol() ?? ''"
+          [appSelectValue]="symbol() ?? ''"
           (change)="pickSymbol($any($event.target).value)"
         >
           <option value="">primary</option>

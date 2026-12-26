@@ -264,4 +264,9 @@ describe('PlaybookBoardPageComponent', () => {
     expect(runScreener).not.toHaveBeenCalled();
     expect(el.querySelector('app-feature-state')).not.toBeNull();
   });
+
+  it('the timeframe box shows the timeframe that was asked for', async () => {
+    const el = await render();
+    expect(el.querySelector<HTMLSelectElement>('[data-testid="timeframe"]')!.value).toBe('H1');
+  });
 });

@@ -21,6 +21,7 @@ import type {
 import { NotificationService } from '@core/notifications/notification.service';
 import { StrategiesService } from '@core/services/strategies.service';
 import { fmtFraction, fmtProfitFactor, isNoLossProfitFactor } from '@shared/utils/metric-format';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 
 export interface OverlayCurve {
   id: string;
@@ -41,7 +42,7 @@ export interface OverlayCurve {
 @Component({
   selector: 'app-strategy-preview-panel',
   standalone: true,
-  imports: [DatePipe, DecimalPipe],
+  imports: [SelectValueDirective, DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- Backtest preview panel — synchronous, server-bounded (≤90d, ≤6000
@@ -54,7 +55,7 @@ export interface OverlayCurve {
           Backtest preview window
           <select
             class="form-input preview-window-select"
-            [value]="previewLookbackDays()"
+            [appSelectValue]="previewLookbackDays()"
             (change)="previewLookbackDays.set(+$any($event.target).value)"
           >
             <option [value]="7">7 days</option>

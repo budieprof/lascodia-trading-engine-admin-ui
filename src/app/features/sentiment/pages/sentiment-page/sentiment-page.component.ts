@@ -24,6 +24,7 @@ import { createPolledResource } from '@core/polling/polled-resource';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { throttleTime } from 'rxjs/operators';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 
 interface SymbolSentiment {
   symbol: string;
@@ -41,6 +42,7 @@ const DEFAULT_TIMEFRAME: Timeframe = 'H1';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     ChartCardComponent,
     PageHeaderComponent,
     StatusBadgeComponent,
@@ -246,7 +248,11 @@ const DEFAULT_TIMEFRAME: Timeframe = 'H1';
           <!-- Symbol picker — switches the primary symbol the time-series + stats reflect -->
           <div class="sn-picker">
             <label class="sn-picker-label">Primary symbol</label>
-            <select class="sn-select" [value]="primarySymbol()" (change)="onSymbolChange($event)">
+            <select
+              class="sn-select"
+              [appSelectValue]="primarySymbol()"
+              (change)="onSymbolChange($event)"
+            >
               @for (s of DEFAULT_SYMBOLS; track s) {
                 <option [value]="s">{{ s }}</option>
               }

@@ -35,6 +35,7 @@ import {
   fractionToPct,
   isNoLossProfitFactor,
 } from '@shared/utils/metric-format';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { pooledOos } from './walk-forward-aggregates';
 
 // ── Window record ─────────────────────────────────────────────────────────
@@ -83,6 +84,7 @@ interface WindowDerived extends WindowResult {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     DecimalPipe,
     CurrencyPipe,
@@ -275,7 +277,7 @@ interface WindowDerived extends WindowResult {
                   </div>
                   <select
                     class="window-select"
-                    [value]="tradeWindowFilter()"
+                    [appSelectValue]="tradeWindowFilter()"
                     (change)="tradeWindowFilter.set(asNumber($any($event.target).value))"
                   >
                     <option [value]="-1">All windows</option>

@@ -20,6 +20,7 @@ import { ErrorStateComponent } from '@shared/components/feedback/error-state.com
 import { FeatureStateComponent } from '@shared/components/feedback/feature-state.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { AssistantOpsApiService } from '../assistant-ops-api.service';
 import { evalTrendOptions } from '../assistant-charts';
 import { compact, pct } from '../assistant-ops.logic';
@@ -55,6 +56,7 @@ const DAYS = [30, 60, 90] as const;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     DatePipe,
     LscCanDirective,
     ChartCardComponent,
@@ -81,7 +83,7 @@ const DAYS = [30, 60, 90] as const;
         </div>
         <label class="field">
           <span>Period</span>
-          <select [value]="days()" (change)="setDays(+$any($event.target).value)">
+          <select [appSelectValue]="days()" (change)="setDays(+$any($event.target).value)">
             @for (d of dayOptions; track d) {
               <option [value]="d">Last {{ d }} days</option>
             }

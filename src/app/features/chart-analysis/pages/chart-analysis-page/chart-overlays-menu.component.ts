@@ -9,6 +9,7 @@ import {
   model,
   output,
 } from '@angular/core';
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { MARK_SOURCES, type MarkSource } from '../../display/mark-model';
 import type { DensityChoice } from '../../display/display-state';
 import { StrategyPickerComponent } from '../../display/strategy-filter/strategy-picker.component';
@@ -41,6 +42,7 @@ export interface AutoAnalysisLayer {
   selector: 'app-chart-overlays-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SelectValueDirective,
     ClickBoundaryDirective,
     ModalA11yDirective,
     ChartIconComponent,

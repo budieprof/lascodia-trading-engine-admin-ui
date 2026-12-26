@@ -22,6 +22,7 @@ import { COCKPIT_CARD_STYLES } from '@features/strategies/research-cockpit/cockp
 import { ResearchCockpitApiService } from '@features/strategies/research-cockpit/research-cockpit-api.service';
 import type { BacktestRunDiffDto } from '@features/strategies/research-cockpit/research-cockpit.types';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import { intrabarEvidence, manifestView } from './run-manifest.model';
 import { evidenceInvalidation, queueSourceLabel } from '../../run-provenance';
 
@@ -47,7 +48,7 @@ const VERDICT_TONE: Record<string, string> = {
 @Component({
   selector: 'app-run-manifest-card',
   standalone: true,
-  imports: [RouterLink, ConfirmDialogComponent, ConfigHashBadgeComponent],
+  imports: [SelectValueDirective, RouterLink, ConfirmDialogComponent, ConfigHashBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card" aria-labelledby="rm-title" data-testid="run-manifest">
@@ -178,6 +179,7 @@ const VERDICT_TONE: Record<string, string> = {
         <select
           class="field-input"
           aria-label="Run to compare with"
+          [appSelectValue]="otherId()"
           (change)="otherId.set(+$any($event.target).value || null)"
         >
           <option value="">Pick a run of this strategy…</option>

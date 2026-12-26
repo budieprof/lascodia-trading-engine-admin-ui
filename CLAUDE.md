@@ -143,6 +143,10 @@ was staged and agents committed with `--no-verify`. Don't: the hook now only cha
 the format commit merges main with `scripts/merge-format-baseline.sh` (skips the format commit's hunks by re-running
 `npm run format` on the merged tree) instead of resolving formatting conflicts by hand.
 
+**A `<select>` shows its value with `[appSelectValue]`** (`shared/directives/select-value.directive.ts`), never `[value]`, when
+its options come from `@for` / `@if` or have a bound `[value]`: the browser drops a value set before the options exist and
+shows the first option, while the component uses another. `select-value.guard.spec.ts` fails on it.
+
 **Visual baselines are Linux renders — check and refresh them in Docker, not on macOS.**
 `e2e/__screenshots__/v2-pages.visual.spec.ts/` (14 pages) diff against macOS font antialiasing, so
 `npx playwright test e2e/v2-pages.visual.spec.ts` fails natively on the laptop. With no hosted CI:

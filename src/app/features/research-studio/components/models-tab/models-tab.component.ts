@@ -16,6 +16,7 @@ import type { Subscription } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { RkKpiStripComponent, age, type RkKpi } from '@shared/components/research-kit';
 
+import { SelectValueDirective } from '@shared/directives/select-value.directive';
 import type {
   ResearchStudyDetail,
   ResearchStudyRun,
@@ -87,7 +88,13 @@ const VALIDATION_TYPE = ALL_FIELDS.find((f) => f.path.join('.') === 'validation.
   selector: 'app-rs-models-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, KeyValuePipe, PanelStateComponent, RkKpiStripComponent],
+  imports: [
+    SelectValueDirective,
+    StudioUtcPipe,
+    KeyValuePipe,
+    PanelStateComponent,
+    RkKpiStripComponent,
+  ],
   templateUrl: './models-tab.component.html',
   styleUrl: './w5-panels.scss',
 })
