@@ -2157,6 +2157,45 @@ for (const enabled of [false, true]) {
   });
 }
 
+test('readability LINK a quiet Renko hour clears the legend and explains the missing brick', async ({ page, baseURL }) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: {
+      ...DENSE_LAYOUT, scripts: [], link: 1, sync: { time: false, crosshair: true }, timezone: 'UTC', split: { layout: '2h' },
+      charts: [{ symbol: 'EURUSD', resolution: '60', link: 1, view: { style: 'renko' } }],
+    },
+  });
+  await page.goto('/chart-analysis');
+  const panel = page.locator('.compare app-chart-host');
+  await expect(panel).toHaveCount(1, { timeout: 20000 });
+  const probe = await instrumentChart(page);
+  const firstBrick = () => panel.evaluate(el => {
+    const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+    const target = ng.getComponent(el) as { plottedUtc: { time: number; close: number }[] };
+    return target.plottedUtc[0];
+  });
+  await expect.poll(firstBrick).toBeTruthy();
+  const guard = await watchDisplayRequests(page);
+  const brick = await firstBrick();
+  const first = await probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).comparePanels()[0].bars[0].time);
+  expect(first).toBeLessThan(brick.time);
+  const read = (time: number) => probe.evaluate(async ({ chartPage, host, settle }, instant) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    (host as unknown as ChartHostComponent).crosshairSync.emit(instant);
+    await settle();
+    const legend = chart.panelLegends()[chart.comparePanels()[0].id];
+    return [legend?.time, legend?.close];
+  }, time);
+  expect(await read(first)).toEqual([null, null]);
+  await expect(page.getByTestId('panel-crosshair-gap')).toContainText('loaded history starts');
+  expect(await read(brick.time)).toEqual([brick.time, brick.close]);
+  await expect(page.getByTestId('panel-crosshair-gap')).toHaveCount(0);
+  await guard();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
 test('readability LINK mixed intervals leave the missing quarter empty at phone width', async ({
   page, baseURL,
 }, info) => {
