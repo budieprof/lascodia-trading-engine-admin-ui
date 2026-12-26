@@ -439,6 +439,9 @@ interface IndicatorSeries {
 /** Uids of the external lines drawn on the price pane, on the price's scale. */
 type PriceExternal = Set<string>;
 
+/** How many pages of older bars a chart loads for one span a linked chart asked for. */
+const MAX_SYNCED_PAGES = 3;
+
 interface ExternalLineSeries {
   api: ISeriesApi<'Line' | 'Histogram'>;
   sync: SeriesSync<ValueRow>;
@@ -2107,8 +2110,8 @@ export class ChartHostComponent implements OnDestroy {
   /** Set from another chart: the next range changes are that, not the operator's. */
   private rangeFromSync = false;
   private rangeSyncHold = 0;
-  /** The span a linked chart last asked for, until the operator moves this chart. */
-  private syncedRange: { fromMs: number; toMs: number } | null = null;
+  /** The span a linked chart last asked for and the pages loaded for it, until the operator moves this chart. */
+  private syncedRange: { fromMs: number; toMs: number; pages: number } | null = null;
   private rangeSyncFrame = 0;
 
   /** Report the range on screen to linked charts, once per frame of a pan — not one set from another chart. */
@@ -2279,7 +2282,7 @@ export class ChartHostComponent implements OnDestroy {
   /** Show [fromMs, toMs] (UTC) because a linked chart moved there; not reported back. */
   syncRange(fromMs: number, toMs: number): void {
     this.holdRangeSync();
-    this.syncedRange = { fromMs, toMs };
+    this.syncedRange = { fromMs, toMs, pages: 0 };
     this.setVisibleRange(fromMs, toMs);
   }
 
@@ -2955,6 +2958,7 @@ export class ChartHostComponent implements OnDestroy {
       if (
         this.passiveRangeFrame === null &&
         range.from < 10 &&
+        (this.syncedRange?.pages ?? 0) < MAX_SYNCED_PAGES &&
         !this.loadMorePending() &&
         !this.historyComplete()
       ) {
@@ -3278,9 +3282,12 @@ export class ChartHostComponent implements OnDestroy {
     if (this.highlight && key !== this.plotKey) this.clearHighlight();
     if (key !== this.plotKey) this.syncedRange = null;
     // Older bars for a span a linked chart asked for: that span was placed by counting bars, and moves once they are
-    // here. Put it back, and do not send the move to the chart the operator set.
+    // here. Put it back, and do not send the move to the chart the operator set. Each time it is still further back it
+    // asks for another page, so a span far away (a year, on M1) is given up after a few: the view then stays as it is.
     const synced = isPrepend(this.plotter.raw, raw) ? this.syncedRange : null;
-    if (synced) this.holdRangeSync();
+    const restore = !!synced && (++synced.pages < MAX_SYNCED_PAGES || raw[0].time <= synced.fromMs);
+    // A bar that opens moves the view too: that is not the operator either.
+    if (this.syncedRange && raw.length !== this.plotter.raw.length) this.holdRangeSync();
     const update = this.plotter.update(
       raw,
       key,
@@ -3336,7 +3343,7 @@ export class ChartHostComponent implements OnDestroy {
     if (this.linkedUtc !== null) this.positionLinkedCursor(this.linkedUtc);
     this.emitLegend();
     this.orderFlowLayers.barsChanged();
-    if (synced) this.syncRange(synced.fromMs, synced.toMs);
+    if (synced && restore) this.setVisibleRange(synced.fromMs, synced.toMs);
   }
 
   /** The bar count the session breaks were last found for: a tick changes no day. */

@@ -268,4 +268,29 @@ describe('chart page — keys inside the chart grid', () => {
   it.each(keys)('%s %o does nothing in a pane that shows read-only copies', (...k) => {
     expect(press('[data-drawing-copies] i', k)).toEqual([0, 0, 0, 0, 0]);
   });
+
+  it('Enter and the arrows act on a drawing in a pane with its own, not in one with copies', () => {
+    const calls = (selector: string) => {
+      const host = {
+        finishDrawing: vi.fn(),
+        nudgeSelectedDrawing: vi.fn(),
+        inspectFocusedMark: vi.fn(() => false),
+      };
+      const deps = { stepPane: stepper() };
+      const { kb } = keyed({ tool: signal('path') }, () => host as never, deps);
+      for (const k of ['Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
+        kb.onKeydown(key(k, grid()(selector)));
+      return [host.finishDrawing, host.nudgeSelectedDrawing].map((f) => f.mock.calls.length);
+    };
+    expect(calls('.own i')).toEqual([1, 4]);
+    expect(calls('[data-drawing-copies] i')).toEqual([0, 0]);
+  });
+
+  it('Shift+arrows still drive Bar Replay in a pane with copies', () => {
+    const { kb, p } = keyed({ replayActive: signal(true) }, undefined, { stepPane: stepper() });
+    for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowDown'])
+      kb.onKeydown(key(k, grid()('[data-drawing-copies] i'), { shiftKey: true }));
+    expect(p.replay.step.mock.calls).toEqual([[1], [-1]]);
+    expect(p.replay.togglePlay).toHaveBeenCalledOnce();
+  });
 });
