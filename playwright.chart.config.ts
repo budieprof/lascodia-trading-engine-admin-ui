@@ -27,25 +27,41 @@ export default defineConfig({
   ],
   grep: /R0|dense chart|readability|chart-lab/,
   use: { ...config.use, baseURL, serviceWorkers: 'block' },
-  projects: config.projects?.map((project) => ({
-    ...project,
-    use: {
-      ...project.use,
-      launchOptions: {
-        ...project.use?.launchOptions,
-        args: [
-          ...(project.use?.launchOptions?.args ?? []),
-          // Finish the compositor's work before capturing the Linux chart.
-          // Otherwise the same SVG toolbar can retain partial paint edges.
-          ...(process.platform === 'linux' && process.env['CHART_VISUAL']
-            ? ['--run-all-compositor-stages-before-draw']
-            : []),
-          '--proxy-server=http://127.0.0.1:9',
-          '--proxy-bypass-list=<-loopback>;' + address,
-        ],
+  projects: config.projects?.flatMap((project) => {
+    const launch = (name: string | undefined, args: string[], grep?: RegExp) => ({
+      ...project,
+      name,
+      ...(grep ? { grep } : {}),
+      use: {
+        ...project.use,
+        launchOptions: {
+          ...project.use?.launchOptions,
+          args: [
+            ...(project.use?.launchOptions?.args ?? []),
+            ...args,
+            '--proxy-server=http://127.0.0.1:9',
+            '--proxy-bypass-list=<-loopback>;' + address,
+          ],
+        },
       },
-    },
-  })),
+    });
+    if (process.platform !== 'linux' || !process.env['CHART_VISUAL'])
+      return [launch(project.name, [])];
+    // Finish the compositor's work before capturing the Linux chart. Otherwise the same SVG toolbar can retain
+    // partial paint edges.
+    const settled = '--run-all-compositor-stages-before-draw';
+    return [
+      // A late repaint (Undo becoming enabled) redraws only part of a tile, and now and then leaves the edges of the
+      // icons beside it a level or two off. Whole tiles are drawn at once.
+      launch(
+        project.name + '-flag-on',
+        [settled, '--disable-partial-raster'],
+        /Linux baseline \S+-on\b/,
+      ),
+      // Its picture was recorded with partial raster and differs from whole tiles by five pixels.
+      launch(project.name + '-flag-off', [settled], /Linux baseline \S+-off\b/),
+    ];
+  }),
   webServer: {
     url: baseURL,
     reuseExistingServer: false,
