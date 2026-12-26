@@ -6,8 +6,8 @@
       "enabled": false
     },
     "chart-live-order-editing": {
-      "enabled": false,
-      "accounts": []
+      "enabled": true,
+      "accounts": [17, 24, 26]
     },
     "chart-annotations": {
       "enabled": true,
