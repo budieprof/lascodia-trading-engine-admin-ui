@@ -83,7 +83,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import {
   clampSize,
   loadDockLayout,
@@ -530,6 +530,7 @@ export { normaliseView };
     LinkedPaneStatusComponent,
     InstrumentIconComponent,
     DecimalPipe,
+    NgTemplateOutlet,
     ModalA11yDirective,
     ChartHostComponent,
     ChartTradingComponent,
