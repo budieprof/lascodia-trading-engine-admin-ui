@@ -140,7 +140,10 @@ class Engine {
 
   async openLadder(page: Page) {
     await page.goto('/chart-analysis');
-    await page.getByTestId('ladder-button').click();
+    // The browser remembers an open ladder: after a reload or in a second tab it is there, and a click would close it.
+    const button = page.getByTestId('ladder-button');
+    await expect(button).toBeVisible({ timeout: 30_000 });
+    if (!(await button.evaluate((b) => b.classList.contains('active')))) await button.click();
     await page.getByTestId('ladder-live').check({ timeout: 30_000 });
     await expect(page.getByTestId('ladder-account')).toHaveValue('71');
     await expect(page.getByTestId('ladder-arm-idle')).toHaveValue('5');
