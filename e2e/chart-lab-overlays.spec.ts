@@ -64,6 +64,21 @@ const row = (id: number, producerKind: string, trialCount: number) => ({
   details: null,
 });
 
+/**
+ * Read-POSTs the dense chart sends on its own (bars, pairs, drawings, events, the hub ticket). `writesOf` in the lead's
+ * support does not list them yet (requested); they are named here so anything else still fails the test.
+ */
+const DENSE_CHART_READ_POSTS = [
+  'POST http://localhost:5081/bff/ws-ticket',
+  'POST currency-pair/list',
+  'POST chart-drawings/list',
+  'POST scripting/chart-bars',
+  'POST market-data/candle/list',
+  'POST economic-event/list',
+];
+const overlayWrites = (nonGets: readonly string[]) =>
+  writesOf(nonGets).filter((r) => !DENSE_CHART_READ_POSTS.includes(r));
+
 async function riMocks(page: Page, seen: string[]) {
   await page.route(ENGINE + 'research-intelligence/**', (route) => {
     const url = route.request().url().replace(ENGINE, '');
@@ -135,7 +150,8 @@ test.describe('chart-lab overlays (P2-D)', () => {
     await page.getByTestId('chart-lab-tab-overlays').click();
     await expect(page.getByTestId('chart-lab-overlay-toggle-exposure')).toBeChecked();
 
-    expect(writesOf(nonGets)).toEqual([]);
+    expect(overlayWrites(nonGets)).toEqual([]);
+    expect(nonGets.filter((r) => /research-intelligence|alpha-lab/.test(r))).toEqual([]);
   });
 
   test('chart-lab overlays: flag off shows no toggle and makes no lab or RI request', async ({
