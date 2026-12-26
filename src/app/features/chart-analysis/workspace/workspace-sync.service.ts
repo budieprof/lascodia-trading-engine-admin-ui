@@ -501,7 +501,8 @@ export class ChartWorkspaceSync {
 
   private save(): Promise<void> {
     if (this.inFlight) return this.inFlight;
-    if (!this.dirty || !this.current) return Promise.resolve();
+    // A route flush, retry or layout switch cannot settle a visible conflict.
+    if (!this.dirty || !this.current || this.conflict()) return Promise.resolve();
     this.inFlight = this.doSave().finally(() => (this.inFlight = null));
     return this.inFlight;
   }
@@ -574,7 +575,7 @@ export class ChartWorkspaceSync {
     }
     if (res?.responseCode === '-409' && res.data && id !== null && this.readability()) {
       // C15: saved elsewhere meanwhile. No silent re-send: the operator chooses (`resolveConflict`).
-      this.showConflict(state, res.data);
+      this.showConflict(this.current ?? state, res.data);
       return;
     }
     if (res?.responseCode === '-409' && res.data && conflicts < 2) {
@@ -723,7 +724,7 @@ export class ChartWorkspaceSync {
         rememberVersion(
           plan.layoutId,
           this.active().version,
-          plan.keepCopy.state,
+          this.current ?? plan.keepCopy.state,
           plan.keepCopy.reason,
         );
         this.clearConflict();
@@ -779,7 +780,7 @@ export class ChartWorkspaceSync {
 
   private flushOnUnload(): void {
     const { id, version } = this.active();
-    if (!this.dirty || id === null || !this.current) return;
+    if (!this.dirty || id === null || !this.current || this.conflict()) return;
     // A tab being closed cannot reconcile a conflict. Never blind-write over a newer
     // layout from another client. The cache stays dirty until the next version check.
     this.remote.sendOnUnload(`/chart/layouts/${id}`, 'PUT', {

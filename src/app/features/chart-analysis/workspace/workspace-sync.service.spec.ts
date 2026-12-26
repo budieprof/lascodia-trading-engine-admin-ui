@@ -327,6 +327,44 @@ describe('ChartWorkspaceSync', () => {
     expect(update).toHaveBeenCalledOnce();
   });
 
+  it('pauses retries and preserves the latest link draft while a save conflict awaits a choice', async () => {
+    const answer = new Subject<unknown>();
+    const update = vi
+      .fn()
+      .mockReturnValueOnce(answer)
+      .mockReturnValue(ok(layout(7, 5, null)));
+    const activate = vi.fn();
+    const { sync, api } = make(
+      {
+        active: () => ok(layout(7, 3, linkedLayout)),
+        update,
+        activate,
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    const saving = sync.saveLayoutWithLinks();
+    const latest = { ...linkEdit, link: 3 };
+    sync.markDirty(latest);
+    answer.next({ status: false, responseCode: '-409', data: layout(7, 4, linkedLayout) });
+    await saving;
+    expect(sync.conflict()?.mine).toEqual(latest);
+    await sync.flush();
+    expect(await sync.switchTo(8)).toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    expect(activate).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledOnce();
+    expect(sync.status()).toBe('error');
+    expect(await sync.resolveConflict('theirs')).toBe(true);
+    expect(listVersions(7)[0]).toMatchObject({ reason: 'conflict-mine', state: latest });
+    expect(sync.incoming()?.state).toEqual(linkedLayout);
+    expect(update).toHaveBeenCalledOnce();
+  });
+
   it('keeps the link draft with its own layout across a switch and resolves a save race with a copy', async () => {
     const first = layout(7, 3, linkedLayout);
     const update = vi.fn(() =>
@@ -856,6 +894,8 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
     await vi.advanceTimersByTimeAsync(60_000);
     expect(update).toHaveBeenCalledTimes(1);
     expect(await sync.switchTo(8)).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(sync.status()).toBe('error');
   });
 
   it('"Keep my edit" keeps the other change as a copy and sends mine on its version', async () => {
