@@ -610,6 +610,10 @@ export class ChartWorkspaceSync {
     l: ChartLayoutDto,
     server: ChartWorkspaceState | null,
   ): ChartWorkspaceState | null {
+    // A departing layout can have a save outstanding after its draft was
+    // backed up. Its reply is guarded by the source layout, and its finally
+    // by the request identity. It must not block saves for the new layout.
+    if (this.readability() && l.id !== this.active().id) this.inFlight = null;
     const local = stagedDisplay(
       l.id,
       l.version,
