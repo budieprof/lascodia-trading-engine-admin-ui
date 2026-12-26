@@ -712,6 +712,9 @@ export class ChartWorkspaceSync {
         this.current ??= plan.state;
         this.active.set({ ...this.active(), version: plan.expectedVersion });
         this.dirty = true;
+        // The choice covers the fields this console edits. Carry forward the
+        // other writer's version and opaque fields just as on a legacy retry.
+        this.keepServerExtensions(theirs);
         this.lastError.set(null);
         await this.save();
         return this.status() === 'saved' || this.status() === 'pending';

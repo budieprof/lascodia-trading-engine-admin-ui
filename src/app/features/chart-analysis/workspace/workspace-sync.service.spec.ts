@@ -224,6 +224,45 @@ describe('ChartWorkspaceSync', () => {
     expect(sync.linksPending()).toBe(false);
   });
 
+  it.each(['refresh', 'save'])(
+    'preserves the newer schema when keeping local links after a conflict on %s',
+    async (source) => {
+      const newer = {
+        ...linkedLayout,
+        v: 4,
+        futureLayout: { notes: ['other device'] },
+        sync: { ...linkedLayout.sync, futureSync: 'keep' },
+        charts: [{ ...linkedLayout.charts![0], futurePane: { mode: 5 } }],
+      };
+      let active = layout(7, 3, linkedLayout);
+      const update = vi.fn(
+        (_id: number, body: { expectedVersion: number; state: ChartWorkspaceState }) =>
+          body.expectedVersion === 3
+            ? of({ status: false, responseCode: '-409', data: active })
+            : ok(layout(7, 5, null)),
+      );
+      const { sync } = make({ active: () => ok(active), update }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty(linkEdit);
+      active = layout(7, 4, newer);
+      if (source === 'refresh') await sync.refreshIfNewer();
+      else await sync.saveLayoutWithLinks();
+      expect(sync.conflict()?.theirsVersion).toBe(4);
+      expect(await sync.resolveConflict('mine')).toBe(true);
+      const merged = {
+        ...newer,
+        link: linkEdit.link,
+        sync: { ...newer.sync, ...linkEdit.sync },
+        charts: [{ ...newer.charts[0], link: 2 }],
+      };
+      expect(update).toHaveBeenLastCalledWith(7, { expectedVersion: 4, state: merged });
+      expect(cached()).toMatchObject({ version: 5, dirty: false, state: merged });
+      expect(listVersions(7)[0].state).toEqual(newer);
+      expect(sync.linksPending()).toBe(false);
+    },
+  );
+
   it('retires the draft when a second device saves the same links first', async () => {
     let current = layout(7, 3, linkedLayout);
     const update = vi.fn();
