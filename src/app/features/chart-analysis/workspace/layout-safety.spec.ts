@@ -156,6 +156,13 @@ class LayoutEngine {
   readonly api = {
     list: () => of(this.ok(this.live().map((id) => this.dto(id, false)))),
     active: () => of(this.ok(this.live().length ? this.dto(this.open) : null)),
+    // Reading a layout does not open it, so no version changes.
+    get: (id: number) =>
+      of(
+        this.rows.get(id)?.deleted === false
+          ? this.ok(this.dto(id))
+          : this.no<ChartLayoutDto>('-14'),
+      ),
     update: (id: number, body: UpdateChartLayoutBody) =>
       this.answer('update', () => this.write(id, copyOf(body))),
     activate: (id: number) =>
@@ -236,6 +243,13 @@ class Tab {
     this.sync.markDirty(this.state);
   }
 
+  /** The operator leaves the tab and, `meanwhile` done, comes back to it. */
+  leaveAndReturn(meanwhile: () => void = () => undefined): void {
+    window.dispatchEvent(new Event('pagehide'));
+    meanwhile();
+    window.dispatchEvent(new Event('focus'));
+  }
+
   /** Let time and replies pass; the page applies an incoming layout as soon as there is one. */
   async wait(ms = 0): Promise<void> {
     for (let left = ms; left >= 0; left -= 100) {
@@ -285,6 +299,18 @@ function menu(tab: Tab, answers: { name?: () => Promise<string>; pick?: RegExp }
     },
   } as unknown as ChartLayoutActionsDeps;
   return new ChartLayoutActions(deps);
+}
+
+/** Restore the copy a pattern names, wherever the menu offers it: its own entry, or else the newest copy. */
+function restore(tab: Tab, pick: RegExp): Promise<boolean> {
+  const actions = menu(tab, { pick }) as ChartLayoutActions & {
+    olderVersions?(): { description: string }[];
+    restorePreviousVersion(entry?: unknown): Promise<boolean>;
+  };
+  const entry = pick.test(actions.previousVersionText())
+    ? undefined
+    : actions.olderVersions?.().find((e) => pick.test(e.description));
+  return actions.restorePreviousVersion(entry);
 }
 
 const two = () => new LayoutEngine({ [A]: chart('EURUSD'), [B]: chart('XAUUSD') }, A);
@@ -382,7 +408,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     expect(engine.row(A).state.timezone).toBeUndefined();
     await vi.advanceTimersByTimeAsync(31 * 60_000);
     const later = await new Tab(engine).load();
-    await menu(later, { pick: /before it was reset/ }).restorePreviousVersion();
+    await restore(later, /before it was reset/);
     await later.wait(5_000);
     expect(later.state.timezone).toBe('Asia/Tokyo');
   });
@@ -398,7 +424,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     expect(engine.row(A).state.resolution).toBe('5');
     await vi.advanceTimersByTimeAsync(31 * 60_000);
     const later = await new Tab(engine).load();
-    await menu(later, { pick: /the other change/ }).restorePreviousVersion();
+    await restore(later, /the other change/);
     await later.wait(5_000);
     expect(later.state).toMatchObject({ resolution: '60', timezone: 'Asia/Tokyo' });
   });
@@ -444,8 +470,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     const engine = two();
     const tab = await new Tab(engine).load();
     tab.edit({ symbol: 'GBPUSD' });
-    window.dispatchEvent(new Event('pagehide'));
-    expect(engine.symbolOf(A)).toBe('GBPUSD');
+    tab.leaveAndReturn(() => expect(engine.symbolOf(A)).toBe('GBPUSD'));
     await tab.wait(10_000);
     expect(tab.sync.conflict()).toBeNull();
     expect(tab.sync.status()).toBe('saved');
@@ -490,8 +515,7 @@ describe('saved layouts survive slow replies, other devices and leaving the tab'
     const engine = two();
     const tab = await new Tab(engine).load();
     tab.edit({ symbol: 'GBPUSD' });
-    window.dispatchEvent(new Event('pagehide'));
-    engine.savedElsewhere(A, chart('AUDUSD'));
+    tab.leaveAndReturn(() => engine.savedElsewhere(A, chart('AUDUSD')));
     await tab.wait(1_600);
     expect(tab.sync.conflict()).toMatchObject({
       mine: { symbol: 'GBPUSD' },
