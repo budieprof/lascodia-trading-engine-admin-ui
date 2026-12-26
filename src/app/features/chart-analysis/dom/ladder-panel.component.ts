@@ -14,7 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 import type { ResponseData } from '@core/api/api.types';
@@ -73,7 +73,6 @@ import {
   orderTarget,
   ordersListKey,
   withinAnswerTime,
-  ANSWER_TIMEOUT_MS,
   type NewOrderScope,
   type LadderSendOutcome,
 } from './ladder-live-edit.service';
@@ -126,6 +125,9 @@ import {
 const HALF_ROWS = 20;
 /** My orders, signals, positions and OCO pairs are re-read this often while the panel is open. */
 const ORDERS_POLL_MS = 3_000;
+/** An orders read open for this long is overtaken by the next one: sooner when something was just sent. */
+const READ_OVERTAKEN_MS = 6_000;
+const REFRESH_OVERTAKES_MS = 3_000;
 /** The ATR behind the default brackets is re-read this often. */
 const ATR_TTL_MS = 5 * 60_000;
 
@@ -1833,14 +1835,15 @@ export class LadderPanelComponent {
 
   /**
    * Switch on: one read at a time, so a slow engine is not asked over and over with every answer thrown away (the holds
-   * and one-click both wait for a COMPLETED read). A read that hangs is overtaken after 20 s, and still taken if it
-   * answers before the newer one. `again` = something changed: read once more after the open one.
+   * and one-click both wait for a COMPLETED read). A read that hangs is overtaken, and still taken if it answers before
+   * the newer one. `again` = something was sent: read once more after the open one, which may be overtaken sooner.
    */
   private async readOrders(symbol: string, account: number, again = false): Promise<void> {
     const safety = this.safety();
     const key = ordersListKey(account, symbol);
     const at = Date.now();
-    if (safety && this.openRead?.key === key && at - this.openRead.at < ANSWER_TIMEOUT_MS) {
+    const patience = again || this.readAgain ? REFRESH_OVERTAKES_MS : READ_OVERTAKEN_MS;
+    if (safety && this.openRead?.key === key && at - this.openRead.at < patience) {
       this.readAgain ||= again;
       return;
     }
@@ -1850,7 +1853,12 @@ export class LadderPanelComponent {
     try {
       const [strip, oco] = await Promise.all([
         firstValueFrom(this.panels.accountStrip(symbol, [account])),
-        firstValueFrom(this.trading.ocoGroups(symbol, account)).catch(() => null),
+        // Switch on: a pair list that hangs counts as not read; it must not keep the orders off the ladder.
+        firstValueFrom(
+          safety
+            ? this.trading.ocoGroups(symbol, account).pipe(timeout(READ_OVERTAKEN_MS))
+            : this.trading.ocoGroups(symbol, account),
+        ).catch(() => null),
       ]);
       if (safety ? n < this.orderSeqTaken || this.openRead?.key !== key : n !== this.orderSeq)
         return;
@@ -1863,6 +1871,11 @@ export class LadderPanelComponent {
           key,
           oco?.status && oco.data ? new Set(oco.data.map((g) => g.id)) : null,
           at,
+          [
+            ...strip.ordersOnSymbol.map((o) => o.createdAt),
+            ...strip.signalsOnSymbol.filter((s) => s.isManual).map((s) => s.generatedAt),
+            ...strip.positionsOnSymbol.filter((p) => !p.isPaper).map((p) => p.openedAt),
+          ],
         );
     } catch {
       /* the next read tries again; the ladder keeps what it showed */
