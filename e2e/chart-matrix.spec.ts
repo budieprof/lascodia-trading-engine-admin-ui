@@ -1693,6 +1693,120 @@ test('readability MODES a confirmed layout reset and restore each survive reload
   expect(mock.errors).toEqual([]);
 });
 
+for (const input of ['mouse', 'keyboard'] as const) {
+  test(`readability MODES older copies restore and delete by ${input}`, async ({ page, baseURL }) => {
+    test.setTimeout(90000);
+    const keyboard = input === 'keyboard';
+    if (keyboard) await page.setViewportSize({ width: 390, height: 844 });
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+      state: { ...DENSE_LAYOUT, v: 3, style: 'line', scripts: [] },
+    });
+    const picker = page.locator('.layout-picker .tb-layout-name');
+    const menu = page.getByRole('group', { name: 'Saved layouts' });
+    const style = page.getByTestId('style-button');
+    const status = page.getByTestId('layout-status');
+    const exposure = page.getByTestId('exposure-strip');
+    const open = async () => {
+      await expect(picker).toBeInViewport();
+      if (keyboard) await picker.press('Enter');
+      else await picker.click();
+      await expect(menu).toBeVisible();
+      await expect(menu.getByTestId('layout-focus')).toBeFocused();
+      const bounds = (await menu.boundingBox())!;
+      const viewport = page.viewportSize()!;
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
+      expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    };
+    // Reach the actual control by Tab, including the copy's adjacent delete
+    // button. Never jump past hidden buttons or the safe confirmation default.
+    const choose = async (target: Locator) => {
+      await expect(target).toHaveCount(1);
+      if (!keyboard) return target.click();
+      for (let i = 0; i < 20 && !(await target.evaluate(el => el === document.activeElement)); i++)
+        await page.keyboard.press('Tab');
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport();
+      await page.keyboard.press('Enter');
+    };
+    const confirmWrite = async (title: RegExp, confirm: string, label: string, savedStyle: string) => {
+      const dialog = page.getByRole('dialog', { name: title });
+      await expect(dialog.getByRole('button', { name: /^(Keep it|Cancel)$/ })).toBeFocused();
+      const start = mock.requests.length;
+      const saved = page.waitForResponse(r =>
+        r.request().method() === 'PUT' && r.url().endsWith('/chart/layouts/81'));
+      await choose(dialog.getByRole('button', { name: confirm, exact: true }));
+      const response = await saved;
+      expect(response.ok()).toBe(true);
+      const body = response.request().postDataJSON();
+      expect(body.state).toMatchObject({ symbol: 'EURUSD', style: savedStyle });
+      await expect(style).toHaveAccessibleName(label);
+      await expect(status).toHaveText('Saved');
+      expect(mock.requests.slice(start).filter(r => /^(PUT|PATCH|DELETE) /.test(r))).toEqual(['PUT chart/layouts/81']);
+      return body.expectedVersion as number;
+    };
+    const reset = async (label: string) => {
+      await expect(style).toHaveAccessibleName(label, { timeout: 20000 });
+      const opening = await watchDisplayRequests(page);
+      await expect(status).toHaveText('Saved');
+      await open();
+      await choose(menu.getByTestId('layout-reset'));
+      await opening();
+      return confirmWrite(/^Reset layout/, 'Reset this layout', 'Candles', 'candles');
+    };
+    // Keep two distinct pre-reset copies through real menu commands. No
+    // direct storage writes, and no assumption about the startup revision.
+    await page.goto('/chart-analysis');
+    const first = await reset('Line');
+    mock.reviseLayout({ style: 'area' });
+    await page.reload();
+    const second = await reset('Area');
+    expect(second).toBeGreaterThan(first);
+    const target = menu.getByRole('button', { name: new RegExp('^Restore Before reset · v' + first + '[.]') });
+    const remove = menu.getByRole('button', { name: new RegExp('^Delete recovery copy Before reset · v' + first + '[.]') });
+    const other = menu.getByRole('button', { name: new RegExp('^Restore Before reset · v' + second + '[.]') });
+    const guard = await watchDisplayRequests(page);
+    await open();
+    await expect(target).toBeVisible();
+    await modesAxe(page, 'older copies ' + input);
+    await choose(target);
+    const restore = page.getByRole('dialog', { name: /^Restore this copy/ });
+    await expect(restore).toContainText('engine version ' + first + ')');
+    await guard();
+    await confirmWrite(/^Restore this copy/, 'Restore', 'Line', 'line');
+    const localOnly = await watchDisplayRequests(page);
+    const deletion = page.getByRole('dialog', { name: 'Delete this recovery copy?' });
+    for (const accept of [false, true]) {
+      await open();
+      await expect(other).toBeVisible();
+      await choose(remove);
+      await expect(deletion).toContainText('engine version ' + first + ')');
+      await expect(deletion.getByRole('button', { name: 'Keep it' })).toBeFocused();
+      if (!accept) await modesAxe(page, 'delete recovery copy ' + input);
+      await choose(deletion.getByRole('button', { name: accept ? 'Delete' : 'Keep it', exact: true }));
+      await expect(deletion).toHaveCount(0);
+    }
+    await open();
+    await expect(target).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
+    await expect(other).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeFocused();
+    await expect(style).toHaveAccessibleName('Line');
+    await expect(exposure).toContainText('EXT 1 on EURUSD');
+    await expect(exposure).toBeInViewport();
+    await localOnly();
+    await page.reload();
+    await expect(style).toHaveAccessibleName('Line', { timeout: 20000 });
+    await open();
+    await expect(target).toHaveCount(0);
+    await expect(other).toBeVisible();
+    expect(mock.errors).toEqual([]);
+  });
+}
+
 test('readability MODES Focus holds the layout and returns to the series, drawings, range, panes and scroll', async ({
   page, baseURL,
 }) => {

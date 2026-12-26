@@ -864,7 +864,7 @@
                         '. ' +
                         entry.description
                   "
-                  (click)="layoutActions.restorePreviousVersion(entry)"
+                  (click)="layoutActions.restorePreviousVersion($first ? undefined : entry)"
                 >
                   <app-chart-icon name="undo" [size]="18" />
                   {{
