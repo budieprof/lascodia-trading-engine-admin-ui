@@ -21,6 +21,8 @@ export interface ChartTimeNavigatorDeps {
     | undefined;
   /** P1-REPLAY (C23): leaving replay returns to the live viewport held when it started (chart-readability only). */
   restoreLiveViewport?: boolean;
+  /** Take a snapshot of the other panes when the main live view is saved. */
+  captureLinkedViews?: () => (() => void) | null;
   /** One page of scroll-back history. */
   loadOlder: () => Promise<void>;
   selectResolution: (r: TvResolution) => void;
@@ -221,6 +223,8 @@ export class ChartTimeNavigator {
     this.deps.replay.exit();
     this.deps.stopReplayRuns();
     if (!this.deps.restoreLiveViewport) return;
+    this.restoreLinkedViews?.();
+    this.restoreLinkedViews = null;
     const r = this.deps.replay.liveViewport.take();
     const view = this.liveView;
     this.liveView = null;
@@ -235,12 +239,14 @@ export class ChartTimeNavigator {
   }
 
   private liveView: ChartViewState | null = null;
+  private restoreLinkedViews: (() => void) | null = null;
 
   /** The live viewport, held before replay starts (C23); a restart inside replay keeps the first one. */
   private rememberLiveViewport(): void {
     if (!this.deps.restoreLiveViewport || this.deps.replay.active()) return;
     const host = this.deps.host();
     this.liveView = host?.viewState?.() ?? null;
+    this.restoreLinkedViews = this.deps.captureLinkedViews?.() ?? null;
     this.deps.replay.liveViewport.remember(host?.visibleRangeMs?.());
   }
 

@@ -164,6 +164,42 @@ afterEach(() => {
 });
 
 describe('drawing on the studies panes (DR-07 / DR-I10)', () => {
+  it('renders a linked copy with no handles, hit target, drag or keyboard edit and restores editing on detach', () => {
+    const { store, controller, container, click, move } = setup(true);
+    controller.setTool('horizontal-line');
+    click(100, 100);
+    controller.setTool(null);
+    const original = store.symbolDrawings()[0];
+    const snapshot = JSON.stringify(original);
+    store.selectedId.set(original.id);
+    controller.sync([original], original.id, new Set([original.id]), true);
+    const renderer = controller.primitive as unknown as {
+      drawings: unknown[];
+      selectedId: string | null;
+      alsoSelected: ReadonlySet<string>;
+    };
+    expect(renderer.drawings[0]).toBe(original);
+    expect(renderer.selectedId).toBeNull();
+    expect(renderer.alsoSelected.size).toBe(0);
+    expect(controller.nudgeSelected(1, 1)).toBe(false);
+    expect(controller.deleteSelected()).toBe(false);
+    store.copy(original.id);
+    expect(controller.paste()).toBeNull();
+    store.selectedId.set(null);
+    container.dispatchEvent(
+      new MouseEvent('pointerdown', { clientX: 100, clientY: 100, bubbles: true }),
+    );
+    move(150, 130);
+    container.dispatchEvent(
+      new MouseEvent('pointerup', { clientX: 150, clientY: 130, bubbles: true }),
+    );
+    expect(store.selectedId()).toBeNull();
+    expect(JSON.stringify(store.symbolDrawings()[0])).toBe(snapshot);
+    controller.sync([original], null);
+    click(100, 100);
+    expect(store.selectedId()).toBe(original.id);
+  });
+
   it('a click on the RSI pane places the drawing there, in RSI units', () => {
     const { store, controller, click } = setup();
     controller.setTool('horizontal-line');

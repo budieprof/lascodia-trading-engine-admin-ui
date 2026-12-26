@@ -1286,6 +1286,6 @@ $strip-width: 46px;
 @media (max-width: 767px) {
   .chart-page.readable .chart-area.primary > app-chart-host {
     position: absolute;
-    inset: 34px 0 0;
+    inset: 34px 0 var(--link-band, 0);
   }
 }

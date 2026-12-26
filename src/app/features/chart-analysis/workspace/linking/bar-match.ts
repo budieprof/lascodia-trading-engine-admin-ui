@@ -102,7 +102,7 @@ export type RangeCoverage =
   | { kind: 'none'; words: string };
 
 export function rangeCoverage(
-  times: readonly number[],
+  times: readonly (number | { time: number })[],
   fromMs: number,
   toMs: number,
   symbol: string,
@@ -112,13 +112,24 @@ export function rangeCoverage(
 ): RangeCoverage {
   const s = symbol.trim() || 'This chart';
   if (times.length === 0) return { kind: 'none', words: `${s}: no bars loaded for this span.` };
-  const first = times[0];
-  const last = times[times.length - 1];
+  const timeAt = (i: number) => {
+    const item = times[i];
+    return typeof item === 'number' ? item : item.time;
+  };
+  const first = timeAt(0);
+  const last = timeAt(times.length - 1);
   const lastEnd = last + (barMs !== null && barMs > 0 ? barMs : 1);
   if (lastEnd <= fromMs || first > toMs)
     return {
       kind: 'none',
       words: `${s} has no bars between ${fmt(fromMs)} and ${fmt(toMs)}. Its bars run from ${fmt(first)} to ${fmt(last)}.`,
+    };
+  // A whole viewport can fall inside a session break even with history on both sides.
+  const start = matchAt(times.length, timeAt, fromMs, barMs);
+  if (start.kind === 'gap' && start.after !== null && start.after > toMs)
+    return {
+      kind: 'none',
+      words: `${s} has no bars between ${fmt(fromMs)} and ${fmt(toMs)}. Bars resume at ${fmt(start.after)}.`,
     };
   const missingBefore = first > fromMs;
   const missingAfter = lastEnd <= toMs;

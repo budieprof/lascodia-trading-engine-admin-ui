@@ -1,5 +1,10 @@
 import { appStorage } from '@core/storage/app-storage';
-import { migrateWorkspaceState, type ChartWorkspaceState } from './workspace-state';
+import {
+  linkGroupOf,
+  restoredSync,
+  migrateWorkspaceState,
+  type ChartWorkspaceState,
+} from './workspace-state';
 
 const key = (layoutId: number) => 'lascodia.chart.stagedDisplay.v1.' + layoutId;
 type Overlays = NonNullable<ChartWorkspaceState['overlays']>;
@@ -15,6 +20,14 @@ interface StagedDisplay {
   display: ChartWorkspaceState['display'];
   overlays: Pick<Overlays, (typeof mirrors)[number]>;
   layerGroups?: ChartWorkspaceState['layerGroups'];
+  linking?: {
+    sync: ChartWorkspaceState['sync'];
+    link: number;
+    charts: Pick<
+      NonNullable<ChartWorkspaceState['charts']>[number],
+      'symbol' | 'resolution' | 'link'
+    >[];
+  };
   sidePane?: NonNullable<ChartWorkspaceState['panel']>['sidePane'];
   trades?: NonNullable<ChartWorkspaceState['layerGroups']>['groups']['trades'];
 }
@@ -31,7 +44,21 @@ export function stageDisplay(
     version,
     display: state.display,
     overlays: Object.fromEntries(mirrors.map((k) => [k, state.overlays?.[k]])),
-    ...(modes ? { layerGroups: state.layerGroups, sidePane: state.panel?.sidePane } : {}),
+    ...(modes
+      ? {
+          layerGroups: state.layerGroups,
+          sidePane: state.panel?.sidePane,
+          linking: {
+            sync: restoredSync(state.sync, true),
+            link: linkGroupOf(state.link),
+            charts: (state.charts ?? []).map(({ symbol, resolution, link }) => ({
+              symbol,
+              resolution,
+              link: linkGroupOf(link),
+            })),
+          },
+        }
+      : {}),
     trades: state.layerGroups?.groups.trades,
   };
   try {
@@ -60,7 +87,18 @@ export function stagedDisplay(
     if (!raw) return null;
     const saved = JSON.parse(raw) as StagedDisplay;
     if (saved.version !== version || !saved.overlays || !saved.display) return null;
-    const state = migrateWorkspaceState(server, true);
+    const state = { ...migrateWorkspaceState(server, true) };
+    const links = modes && saved.linking;
+    if (links) {
+      state.sync = { ...state.sync, ...restoredSync(links.sync, true) };
+      state.link = linkGroupOf(links.link);
+      state.charts = state.charts?.map((chart, i) => {
+        const staged = links.charts?.[i];
+        return staged && chart.symbol === staged.symbol && chart.resolution === staged.resolution
+          ? { ...chart, link: linkGroupOf(staged.link) }
+          : chart;
+      });
+    }
     const overlays = { ...state.overlays };
     for (const field of mirrors) {
       delete overlays[field];

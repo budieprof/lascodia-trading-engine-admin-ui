@@ -92,7 +92,11 @@ export interface ChartSync {
   interval?: boolean;
   crosshair?: boolean;
   time?: boolean;
+  /** C14. Only show compatible main-chart drawings when explicitly enabled. */
+  drawings?: boolean;
 }
+
+export type ResolvedChartSync = Required<Omit<ChartSync, 'drawings'>> & Pick<ChartSync, 'drawings'>;
 
 /** R0 still creates v2 layouts. The display writer is enabled separately after R0 ships. */
 export const WORKSPACE_VERSION = 2;
@@ -416,11 +420,12 @@ export function linkGroupOf(raw: unknown): number {
 }
 
 /** What linked charts follow, with the defaults for what a layout leaves out. */
-export function restoredSync(raw: ChartSync | undefined): Required<ChartSync> {
+export function restoredSync(raw: ChartSync | undefined, readability = false): ResolvedChartSync {
   return {
     symbol: raw?.symbol === true,
     interval: raw?.interval === true,
     crosshair: raw?.crosshair !== false,
     time: raw?.time !== false,
+    ...(readability ? { drawings: raw?.drawings === true } : {}),
   };
 }

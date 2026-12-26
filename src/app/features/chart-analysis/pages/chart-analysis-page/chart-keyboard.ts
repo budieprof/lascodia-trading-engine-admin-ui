@@ -32,6 +32,7 @@ export type ChartKeyboardPage = Pick<
 /** What the keyboard reads and drives on the chart page. */
 export interface ChartKeyboardDeps {
   page: ChartKeyboardPage;
+  stepPane?: (dir: 1 | -1, target: HTMLElement | null) => boolean;
   /** The main chart's host (private on the page). */
   host: () =>
     | Pick<
@@ -96,6 +97,33 @@ export class ChartKeyboard {
     }
 
     const mod = ev.metaKey || ev.ctrlKey;
+    if (
+      ev.key === 'F6' &&
+      !mod &&
+      !ev.altKey &&
+      !ev.defaultPrevented &&
+      !ev.isComposing &&
+      d.stepPane?.(ev.shiftKey ? -1 : 1, target)
+    ) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
+    // The page shortcut handlers edit the main drawing selection. A comparison
+    // pane has no authority over it, even if a selected copy is visible.
+    if (
+      d.stepPane &&
+      target?.closest('.chart-area.compare') &&
+      (['Delete', 'Backspace', 'Enter'].includes(ev.key) ||
+        (ev.key.startsWith('Arrow') &&
+          !(
+            ev.shiftKey &&
+            p.replayActive() &&
+            ['ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(ev.key)
+          )) ||
+        (mod && ['c', 'v', 'z', 'y'].includes(ev.key.toLowerCase())))
+    )
+      return;
     if (
       ev.key === 'Enter' &&
       ev.shiftKey &&

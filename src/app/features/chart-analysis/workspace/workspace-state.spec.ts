@@ -425,6 +425,9 @@ describe('workspace state v2 (CC-I5, multi-chart)', () => {
       linkGroupOf('2'),
       linkGroupOf(undefined),
     ]).toEqual([1, 3, 0, 0, 0]);
+    expect(restoredSync({ drawings: true })).not.toHaveProperty('drawings');
+    expect(restoredSync(undefined, true).drawings).toBe(false);
+    expect(restoredSync({ drawings: true }, true).drawings).toBe(true);
     expect(restoredSync(undefined)).toEqual({
       symbol: false,
       interval: false,

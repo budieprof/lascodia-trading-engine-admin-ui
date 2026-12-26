@@ -70,6 +70,10 @@ function displayOnly(
         ...state,
         overlays: other,
         panel: { ...state.panel, sidePane: undefined },
+        // C14. Link switches are local until the next ordinary layout save.
+        sync: undefined,
+        link: undefined,
+        charts: state.charts?.map((chart) => ({ ...chart, link: undefined })),
       });
     const { trades: _trades, ...groups } = layerGroups?.groups ?? {};
     return sharedJson({ ...state, overlays: other, layerGroups: { v: 1, groups } });
