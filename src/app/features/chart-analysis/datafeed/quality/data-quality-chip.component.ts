@@ -287,6 +287,11 @@ export class DataQualityChipComponent {
     this.startListening();
     afterNextRender(
       () => {
+        // Out of the chart's stacking contexts: the watchlist and side panes sit above the legend, so a fixed
+        // popover left inside it was drawn under them (live check 2026-12-26). Angular still removes it on close.
+        const el = this.popover()?.nativeElement;
+        if (el && typeof document !== 'undefined' && el.parentElement !== document.body)
+          document.body.appendChild(el);
         this.reposition();
         this.reposition();
       },
