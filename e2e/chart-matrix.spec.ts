@@ -2059,6 +2059,8 @@ for (const enabled of [false, true]) {
       await page.keyboard.press('Escape');
       await page.locator('.layout-picker .tb-layout-name').click();
       await expect(page.getByTestId('save-layout-links')).toHaveCount(0);
+      await expect(page.locator('.layout-picker .tb-layout-name')).not.toHaveAttribute('aria-expanded');
+      await expect(page.getByRole('group', { name: 'Saved layouts' })).toHaveCount(0);
       await page.keyboard.press('Escape');
       expect(await probe.evaluate(({ chartPage }) =>
         (chartPage as unknown as ChartAnalysisPageComponent).chartSync())).not.toHaveProperty('drawings');
@@ -2228,9 +2230,22 @@ test('readability LINK saves groups and sync with the explicit layout command on
   await page.getByRole('checkbox', {name:'Sync drawings'}).check();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('layout-status')).toHaveText('Links unsaved');
-  await page.locator('.layout-picker .tb-layout-name').click();
+  const picker = page.locator('.layout-picker .tb-layout-name');
+  await picker.focus();
+  await page.keyboard.press('Enter');
   const save = page.getByRole('button', {name:'Save layout with links'});
+  await expect(picker).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('group', {name: 'Saved layouts'})).toBeVisible();
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('layout-focus')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(save).toHaveCount(0);
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
+  await picker.click();
   await expect(save).toBeVisible();
+  await expect(save).toBeFocused();
   await guard();
   // Explicit layout management begins after the display-only request and ticket checks.
   const before = mock.requests.length;
@@ -2242,6 +2257,7 @@ test('readability LINK saves groups and sync with the explicit layout command on
     expectedVersion: version, state: {link: 2, sync: {drawings: true}, charts: [{link: 2}]},
   });
   await expect(page.getByTestId('layout-status')).toHaveText('Saved');
+  await expect(picker).toBeFocused();
   await page.locator('.layout-picker .tb-layout-name').click();
   await expect(save).toHaveCount(0);
   expect(mock.requests.slice(before).filter(r => r.startsWith('PUT '))).toEqual(['PUT chart/layouts/81']);

@@ -783,6 +783,7 @@
         type="button"
         class="tb-btn tb-text tb-layout-name"
         (click)="toggleLayoutMenu($event)"
+        [attr.aria-expanded]="readability ? layoutMenuOpen() : null"
         [disabled]="focusSession.active()"
         [title]="currentLayoutName()"
       >
@@ -807,7 +808,7 @@
         >
       }
       @if (layoutMenuOpen()) {
-        <div class="menu layout-menu" (mouseleave)="preview.set(null)">
+        <ng-template #layoutChoices>
           @if (readability) {
             @if (workspace.linksPending()) {
               <button
@@ -927,7 +928,26 @@
               }
             </ul>
           }
-        </div>
+        </ng-template>
+        @if (readability) {
+          <div
+            class="menu layout-menu"
+            role="group"
+            aria-label="Saved layouts"
+            appClickBoundary
+            appModalA11y
+            [appModalA11yTrap]="false"
+            (keydown)="$event.stopPropagation()"
+            (dismiss)="layoutMenuOpen.set(false)"
+            (mouseleave)="preview.set(null)"
+          >
+            <ng-container [ngTemplateOutlet]="layoutChoices" />
+          </div>
+        } @else {
+          <div class="menu layout-menu" (mouseleave)="preview.set(null)">
+            <ng-container [ngTemplateOutlet]="layoutChoices" />
+          </div>
+        }
       }
     </div>
 
