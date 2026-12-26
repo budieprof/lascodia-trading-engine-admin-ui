@@ -16,7 +16,7 @@ import { SourceIdentityPanelComponent } from '../../scripts/diagnostics/source-i
 import { errorJump, outputSources, sourceDigest, sourceIdentity } from '../../scripts/diagnostics';
 import { askName, confirmDelete } from '../../dialog/chart-dialogs';
 import { dataQuality, type DataQuality } from '../../datafeed/quality/data-quality';
-import { MissingIntervalsMemo } from '../../datafeed/quality/missing-intervals';
+import { knownDailyBreakFor, MissingIntervalsMemo } from '../../datafeed/quality/missing-intervals';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
@@ -2328,6 +2328,8 @@ export class ChartAnalysisPageComponent {
         calendar: this.calendarOf(symbol),
         headMs: replaying ? this.replayHead() : null,
         lastForming: forming > 0,
+        // CME metals break daily 17:00–18:00 New York; the engine's session (1700-1700) does not say so yet.
+        dailyBreak: knownDailyBreakFor(symbol),
       }),
       formingBars: forming,
       chartTimezone: zone,
