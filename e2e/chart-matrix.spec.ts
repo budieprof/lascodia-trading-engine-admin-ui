@@ -735,6 +735,15 @@ for (const via of ['mark', 'list', 'flag off'] as const) {
     }
     const guard = await watchDisplayRequests(page);
     const before = await view();
+    const linkedViews = () => page.locator('.compare app-chart-host').evaluateAll(elements => {
+      const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+      return elements.map(el => {
+        const api = ng.getComponent(el) as ChartHostComponent;
+        return { range: api.visibleRangeMs(), state: api.viewState() };
+      });
+    });
+    const linkedBefore = await linkedViews();
+    if (via === 'list') expect(linkedBefore).toHaveLength(1);
     const scope = via === 'mark' ? await openTesterMark(page, probe) : page.locator('.tl__trade');
     const action = scope.getByRole('button', { name: /Replay this trade/ });
     if (!enabled) {
@@ -791,6 +800,7 @@ for (const via of ['mark', 'list', 'flag off'] as const) {
       await page.locator('app-replay-panel').getByRole('button', { name: 'Exit', exact: true }).click();
       await expect(page.getByTestId('replay-status')).toHaveCount(0);
       await expect.poll(view).toEqual(before);
+      await expect.poll(linkedViews).toEqual(linkedBefore);
       if (via === 'list') await expect(action).toBeVisible();
     }
     await guard();
@@ -1753,6 +1763,16 @@ test('readability MODES immersive drawer, keyboard rails, dock and fullscreen pr
       name === 'Watchlist width' ? 'ArrowLeft' : 'ArrowDown');
   const resized = await sizes();
   expect(resized).toEqual({ leftRail: old.leftRail + 8, rightRail: old.rightRail + 8, dock: old.dock - 8 });
+  const headings = page.getByRole('toolbar', { name: 'Sort the watchlist by column' });
+  await expect(headings).toHaveRole('toolbar');
+  expect((await headings.boundingBox())!.height).toBe(26);
+  const sorts = headings.getByRole('button');
+  expect(await sorts.count()).toBeGreaterThanOrEqual(2);
+  await sorts.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(sorts.nth(1)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(sorts.first()).toBeFocused();
   await modesAxe(page, 'immersive rails');
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
@@ -1951,4 +1971,287 @@ test('readability PINE own pane inspection keeps a draft, marks the series and r
   await verify();
   expect(mock.errors).toEqual([]);
   await probe.dispose();
+});
+
+// C14. Exercise the actual Lightweight Charts API and renderer in both flag states.
+for (const enabled of [false, true]) {
+  test(`readability LINK gaps, independent prices, focus and read-only drawings, flag ${enabled}`, async ({
+    page, baseURL,
+  }, info) => {
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled, syntheticFeed: true, acknowledgeLayout: true,
+      state: {
+        ...DENSE_LAYOUT, link: 1, split: { layout: '2h' }, scripts: [],
+        sync: { time: true, crosshair: true, ...(enabled ? {} : { drawings: true }) },
+        charts: [{ symbol: 'EURUSD', resolution: '60', link: 1 }],
+      },
+    });
+    const line = {
+      clientId: 'link-line', symbol: 'EURUSD', resolution: '60', kind: 'trend-line',
+      pointsJson: JSON.stringify([351, 380].map(j => ({ time: Date.parse(DENSE_CANDLES[j].timestamp), price: 1.15203 }))),
+      styleJson: '{}', locked: false, hidden: false, zIndex: 1,
+      updatedAt: DENSE_CANDLES[380].timestamp, createdAt: DENSE_CANDLES[351].timestamp,
+    };
+    await page.route('**/chart-drawings/list', route => route.fulfill({
+      json: { status: true, responseCode: '00', data: [
+        line, { ...line, clientId: 'invisible', hidden: true },
+        { ...line, clientId: 'other-interval', visibleOn: '15' },
+      ] },
+    }));
+    await page.goto('/chart-analysis');
+    await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+    const probe = await instrumentChart(page);
+    await expect.poll(() => probe.evaluate(({ chartPage }) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      return [chart.bars().length, chart.comparePanels()[0]?.bars.length, chart.drawings.symbolDrawings().length];
+    })).toEqual([400, 400, 3]);
+    const snapshot = () => probe.evaluate(({ chartPage, host }) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      return JSON.stringify([chart.bars(), chart.comparePanels()[0].bars, chart.drawings.symbolDrawings(),
+        host.scriptResults(), host.price.priceScale().options().mode]);
+    });
+    const rendered = () => page.locator('.compare app-chart-host').evaluate(el => {
+      const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+      const panel = ng.getComponent(el) as {
+        controller: { shown: { id: string }[]; primitive: { drawings: { id: string }[]; selectedId: string | null } };
+      };
+      return {
+        painted: panel.controller.primitive.drawings.map(d => d.id),
+        editable: panel.controller.shown.map(d => d.id),
+        selected: panel.controller.primitive.selectedId,
+      };
+    });
+    const main = page.locator('.primary .chart-host');
+    const panel = page.locator('.compare .chart-host');
+    const menu = page.getByRole('button', { name: 'Select layout', exact: true });
+    const toggle = page.getByRole('checkbox', { name: 'Sync drawings' });
+    const guard = await watchDisplayRequests(page);
+    const before = await snapshot();
+    const movement = await probe.evaluate(({ chartPage }) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+      const api = (ng.getComponent(document.querySelector('.compare app-chart-host')!) as {
+        chart: { setCrosshairPosition(price: number, time: number, series: unknown): void; clearCrosshairPosition(): void };
+      }).chart;
+      const moves: (number[] | null)[] = [];
+      const set = api.setCrosshairPosition.bind(api);
+      const clear = api.clearCrosshairPosition.bind(api);
+      api.setCrosshairPosition = (price, time, series) => { moves.push([price, time]); set(price, time, series); };
+      api.clearCrosshairPosition = () => { moves.push(null); clear(); };
+      const last = chart.comparePanels()[0].bars.at(-1)!;
+      chart.linked.onChartCrosshair('main', last.time + 3599999);
+      chart.linked.onChartCrosshair('main', last.time + 3600000);
+      api.setCrosshairPosition = set;
+      api.clearCrosshairPosition = clear;
+      return { moves, match: [last.close, last.time / 1000] };
+    });
+    expect(movement.moves).toEqual([movement.match, enabled ? null : movement.match]);
+    if (!enabled) {
+      await expect(page.locator('app-linked-pane-status')).toHaveCount(0);
+      await expect(panel).not.toHaveAttribute('tabindex');
+      await expect(main).not.toHaveAttribute('aria-keyshortcuts');
+      expect(await rendered()).toEqual({ painted: ['link-line'], editable: ['link-line'], selected: null });
+      await menu.click();
+      await expect(toggle).toHaveCount(0);
+      expect(await probe.evaluate(({ chartPage }) =>
+        (chartPage as unknown as ChartAnalysisPageComponent).chartSync())).not.toHaveProperty('drawings');
+    } else {
+      await expect(page.locator('.compare').getByTestId('panel-crosshair-gap')).toContainText('latest bar opened');
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        const panel = chart.comparePanels()[0];
+        chart.linked.onChartCrosshair('main', null);
+        chart.linked.onChartCrosshair(panel.id, panel.bars[0].time - 1);
+        chart.linked.onChartRange('main', { fromMs: panel.bars[0].time - 3600000, toMs: panel.bars[80].time });
+        await settle();
+      });
+      await expect(page.locator('.primary').getByTestId('panel-crosshair-gap')).toContainText('history starts');
+      await expect(page.locator('.compare').getByTestId('panel-range-gap')).toContainText('covers part');
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        const panel = chart.comparePanels()[0];
+        chart.linked.onChartCrosshair(panel.id, null);
+        chart.linked.onChartRange('main', { fromMs: panel.bars[340].time, toMs: panel.bars[399].time });
+        await settle();
+      });
+      await expect(page.locator('[data-testid$="-gap"]')).toHaveCount(0);
+      await expect(page.getByTestId('main-link-chip')).toContainText('Chart 1 · Link 1 · active');
+      await main.focus();
+      await page.keyboard.press('F6');
+      await expect(panel).toBeFocused();
+      await expect(page.getByTestId('panel-link-chip')).toContainText('Chart 2 · Link 1 · active');
+      await page.keyboard.press('Shift+F6');
+      await expect(main).toBeFocused();
+      await expect(page.getByTestId('main-link-chip')).toContainText('active');
+      expect(await rendered()).toEqual({ painted: [], editable: [], selected: null });
+      await menu.click();
+      await expect(toggle).not.toBeChecked();
+      await toggle.check();
+      await expect(page.getByTestId('panel-drawings')).toContainText('1 synchronised drawing (read only)');
+      await expect(page.getByTestId('panel-drawings')).toContainText('hidden on this interval');
+      await modesAxe(page, 'Linked charts with the layout menu open');
+      await page.keyboard.press('Escape');
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        (chartPage as unknown as ChartAnalysisPageComponent).drawings.selectedId.set('link-line');
+        await settle();
+      });
+      await panel.focus();
+      await page.keyboard.press('Delete');
+      await page.keyboard.press('ArrowRight');
+      const copies = { painted: ['link-line'], editable: [], selected: null };
+      expect(await rendered()).toEqual(copies);
+      await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+      await expect(page.getByTestId('exposure-strip')).toBeInViewport();
+      const links = page.getByRole('combobox', { name: 'Link group' });
+      await links.selectOption({ label: 'Link 2' });
+      await expect.poll(rendered).toEqual({ painted: [], editable: [], selected: null });
+      await links.selectOption({ label: 'Link 1' });
+      await expect.poll(rendered).toEqual(copies);
+      await menu.click();
+      await toggle.uncheck();
+      await expect.poll(rendered).toEqual({ painted: [], editable: [], selected: null });
+      await toggle.check();
+      await page.keyboard.press('Escape');
+      await expect.poll(rendered).toEqual(copies);
+      await modesAxe(page, 'Linked charts and drawing status');
+      await page.screenshot({ path: info.outputPath('linked.png'), scale: 'css' });
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        chart.replay.intrabar.set(false);
+        chart.replay.start(365);
+        await settle();
+      });
+      await expect.poll(rendered).toEqual({ painted: [], editable: [], selected: null });
+      await expect(page.getByTestId('panel-drawings')).toContainText('No drawings to synchronise');
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        chart.replay.exit();
+        await settle();
+      });
+      await expect.poll(rendered).toEqual(copies);
+    }
+    expect(await snapshot()).toBe(before);
+    await guard();
+    await probe.dispose();
+    if (enabled) {
+      await page.reload();
+      await expect(page.getByTestId('panel-drawings')).toContainText('1 synchronised drawing (read only)', { timeout: 20000 });
+      await expect.poll(rendered).toEqual({ painted: ['link-line'], editable: [], selected: null });
+    }
+    expect(mock.errors).toEqual([]);
+  });
+}
+
+test('readability LINK mixed intervals leave the missing quarter empty at phone width', async ({
+  page, baseURL,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const missing = Date.parse(DENSE_CANDLES[394].timestamp);
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, acknowledgeLayout: true, syntheticFeed: true, missingQuarter: missing,
+    state: {
+      ...DENSE_LAYOUT, scripts: [], link: 1, split: { layout: '2h' },
+      charts: [{ symbol: 'EURUSD', resolution: '15', link: 1 }],
+    },
+  });
+  await page.goto('/chart-analysis');
+  await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+  const probe = await instrumentChart(page);
+  await expect.poll(() => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).comparePanels()[0].bars.length)).toBeGreaterThan(300);
+  const guard = await watchDisplayRequests(page);
+  const sample = await probe.evaluate(async ({ chartPage, host, settle }, time) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    const panel = chart.comparePanels()[0];
+    const main = host as unknown as ChartHostComponent;
+    const next = panel.bars.findIndex(b => b.time > time);
+    const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+    const target = ng.getComponent(document.querySelector('.compare app-chart-host')!) as {
+      crosshairTime: number | null;
+    };
+    main.crosshairSync.emit(time - 1);
+    await settle();
+    const previous = target.crosshairTime;
+    const previousLegend = chart.panelLegends()[panel.id]?.time;
+    main.crosshairSync.emit(time);
+    await settle();
+    return {
+      previous, previousLegend, gap: target.crosshairTime, gapClose: chart.panelLegends()[panel.id]?.close,
+      bounds: [panel.bars[next - 1].time, panel.bars[next].time],
+    };
+  }, missing);
+  expect(sample.bounds).toEqual([missing - 900000, missing + 900000]);
+  expect(sample.previous).toBe((missing - 900000) / 1000);
+  expect(sample.previousLegend).toBe(missing - 900000);
+  expect(sample.gap).toBeNull();
+  expect(sample.gapClose).toBeNull();
+  await expect(page.getByTestId('panel-crosshair-gap')).toContainText('market closed or no data');
+  await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+  await expect(page.getByTestId('exposure-strip')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('linked-phone.png'), scale: 'css' });
+  for (const status of await page.locator('app-linked-pane-status').all()) {
+    await expect(status).toBeInViewport({ ratio: 1 });
+    expect(await status.evaluate(el => {
+      const pane = el.closest('.chart-area')!;
+      const canvas = pane.querySelector('.chart-host')!.getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      return canvas.bottom <= bounds.top && bounds.bottom <= pane.getBoundingClientRect().bottom &&
+        el.querySelector('.words')!.getBoundingClientRect().width > 0;
+    })).toBe(true);
+  }
+  await probe.evaluate(({ host }, time) => (host as unknown as ChartHostComponent).crosshairSync.emit(time), missing + 900000);
+  await expect(page.getByTestId('panel-crosshair-gap')).toHaveCount(0);
+  await guard();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
+test('readability watchlist grid with symbols retains the sort buttons and row tab order', async ({
+  page, baseURL,
+}, info) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: { ...DENSE_LAYOUT, scripts: [], panel: { watchlistOpen: true, sidePane: 'none' } },
+  });
+  await page.route('**/chart-watchlist', route => {
+    if (route.request().method() !== 'GET') return route.abort();
+    return route.fulfill({ json: { status: true, responseCode: '00', data: [{
+      id: 1, name: 'FX', isActive: true, sortOrder: 0,
+      settings: { columns: ['last', 'changePct'], sort: { key: 'symbol', dir: 1 } },
+      sections: [{ id: 'fx', name: 'Currencies', collapsed: false,
+        items: ['GBPUSD', 'EURUSD'].map(symbol => ({ symbol, flag: null })) }],
+    }] } });
+  });
+  await page.goto('/chart-analysis');
+  const grid = page.locator('.wl-rows[role=grid]');
+  await expect(grid.locator('.wl-row')).toHaveCount(2, { timeout: 20000 });
+  const guard = await watchDisplayRequests(page);
+  await modesAxe(page, 'Populated watchlist');
+  const header = page.getByRole('toolbar', { name: 'Sort the watchlist by column' });
+  const buttons = header.getByRole('button');
+  await expect(buttons).toHaveCount(3);
+  await expect(buttons.first()).toContainText('Symbol ▲');
+  expect((await header.boundingBox())!.height).toBe(26);
+  const rows = grid.locator('.wl-row');
+  await expect(rows.first()).toHaveAttribute('data-symbol', 'EURUSD');
+  for (const row of await rows.all()) {
+    await expect(row.locator(':scope > [role=gridcell]')).toHaveCount(5);
+    await expect(row.getByRole('gridcell')).toHaveCount(5);
+    expect((await row.boundingBox())!.height).toBe(30);
+  }
+  const section = grid.locator('.wl-section[role=gridcell]');
+  await expect(section).toHaveAttribute('aria-colspan', '5');
+  await buttons.first().focus();
+  for (const next of [
+    buttons.nth(1), buttons.nth(2), section.getByRole('button', { name: 'Toggle Currencies' }),
+    section.getByTitle('Rename section'), section.getByTitle('Remove section (keeps its symbols)'),
+    rows.first(), rows.first().getByTitle('Flag symbol'), rows.first().getByTitle('Remove from watchlist'),
+    rows.last(),
+  ]) {
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+  }
+  await page.screenshot({ path: info.outputPath('watchlist.png'), scale: 'css' });
+  await guard();
+  expect(mock.errors).toEqual([]);
 });

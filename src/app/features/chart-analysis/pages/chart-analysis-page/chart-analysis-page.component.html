@@ -709,7 +709,11 @@
       @if (openMenu() === 'split') {
         <div
           class="tb-menu tb-split-menu tb-right"
-          role="menu"
+          [attr.role]="readability && comparePanels().length ? 'group' : 'menu'"
+          [attr.aria-label]="
+            readability && comparePanels().length ? 'Chart layout and links' : null
+          "
+          [style.width.px]="readability && comparePanels().length ? 220 : null"
           appClickBoundary
           appModalA11y
           [appModalA11yTrap]="false"
@@ -752,6 +756,19 @@
               >
                 Sync {{ k.label }}
               </button>
+            }
+            @if (readability) {
+              <label
+                class="tb-menu-item"
+                title="Show compatible drawings from the main chart on linked charts of the same instrument. Copies are read only."
+              >
+                <input
+                  type="checkbox"
+                  [checked]="chartSync().drawings === true"
+                  (change)="linked.setSync('drawings', $any($event.target).checked)"
+                />
+                Sync drawings
+              </label>
             }
           }
         </div>
@@ -1133,6 +1150,7 @@
           ></div>
         }
         <app-watchlist-panel
+          [readableGrid]="readability"
           [pairs]="symbols()"
           [current]="symbol()"
           [liveBids]="liveBids()"
@@ -1190,8 +1208,18 @@
           <div class="chart-error">{{ error() }}</div>
         }
 
+        @if (readability && comparePanels().length) {
+          @if (linked.chromeOf('main'); as chrome) {
+            <app-linked-pane-status
+              [chrome]="chrome"
+              [gap]="linked.crosshairGaps().get('main')"
+              [range]="linked.rangeGaps().get('main')"
+            />
+          }
+        }
         <app-chart-host
           #host
+          [linkFeedback]="readability && comparePanels().length > 0"
           [paneStatus]="replayLimited() ? replay.status() : null"
           [replayFormatTime]="readability ? replayFormatTime : null"
           [informationCut]="informationCut()"
@@ -1500,28 +1528,11 @@
           (pointerdown)="(readability || linkTradeGuard) && linked.activate(panel.id)"
           (focusin)="(readability || linkTradeGuard) && linked.activate(panel.id)"
         >
-          <div class="panel-bar">
-            @if (readability) {
-              @if (linked.chromeOf(panel.id); as c) {
-                <!-- P1-LINK (C14): the pane's link group in words, never colour alone. -->
-                <span
-                  class="panel-link-chip"
-                  data-testid="panel-link-chip"
-                  [attr.data-link-tone]="c.linkTone"
-                  [class.active]="c.active"
-                  [title]="c.description"
-                  [attr.aria-label]="c.description"
-                  style="
-                    padding: 0 6px;
-                    border: 1px solid var(--rk-hairline-strong);
-                    border-radius: 4px;
-                    font-size: 11px;
-                    white-space: nowrap;
-                  "
-                  >{{ c.label }} · {{ c.linkLabel }}{{ c.active ? ' · active' : '' }}</span
-                >
-              }
-            }
+          <div
+            class="panel-bar"
+            [style.max-width]="readability ? 'calc(100% - 16px)' : null"
+            [style.overflow-x]="readability ? 'auto' : null"
+          >
             <!--
               ngModel, not [value]: on a <select> whose <option>s come from a
               @for, the value is applied before the options exist, so the
@@ -1719,6 +1730,8 @@
           }
           <app-chart-host
             #panelHost
+            [linkFeedback]="readability"
+            [linkedDrawings]="linkedCopies(panel.id, panel.symbol)"
             [paneStatus]="replayLimited() ? replay.status() : null"
             [replayFormatTime]="readability ? replayFormatTime : null"
             [linkedResolution]="replayLimited() ? resolutionLabel(panel.resolution) : null"
@@ -1750,27 +1763,13 @@
             (retry)="retryPanel(panel.id)"
           />
           @if (readability) {
-            @if (linked.crosshairGaps().get(panel.id); as gap) {
-              <!-- P1-LINK (C14): the linked crosshair fell in a gap of this chart, in words. -->
-              <div
-                class="panel-gap"
-                role="status"
-                data-testid="panel-crosshair-gap"
-                style="
-                  position: absolute;
-                  left: 8px;
-                  bottom: 28px;
-                  z-index: 5;
-                  pointer-events: none;
-                  padding: 2px 6px;
-                  font-size: 11px;
-                  border-radius: 4px;
-                  background: var(--rk-surface);
-                  border: 1px solid var(--rk-hairline-strong);
-                "
-              >
-                {{ gap }}
-              </div>
+            @if (linked.chromeOf(panel.id); as chrome) {
+              <app-linked-pane-status
+                [chrome]="chrome"
+                [gap]="linked.crosshairGaps().get(panel.id)"
+                [range]="linked.rangeGaps().get(panel.id)"
+                [drawings]="panelDrawings().get(panel.id)"
+              />
             }
           }
         </div>

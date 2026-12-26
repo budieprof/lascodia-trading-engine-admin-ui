@@ -13,7 +13,7 @@ import {
 } from '../../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
 import type { ChartWorkspaceState } from '../../src/app/features/chart-analysis/workspace/workspace-state';
 
-// Independent synthetic M15 input for the rotating feed only. Four quarters
+// Independent synthetic M15 input for the rotating feed and linked gap fixture. Four quarters
 // reconstruct each recorded hour, retaining the full paper trade window.
 const quarters = DENSE_CANDLES.slice(-128).flatMap((bar, i) =>
   [0, 1, 2, 3].map((part) => ({
@@ -177,6 +177,7 @@ interface DenseOptions {
   filteredHistory?: boolean;
   orderedScripts?: boolean;
   syntheticFeed?: boolean;
+  missingQuarter?: number;
   /** A linked fixture can synchronise its viewport on load with either flag. */
   acknowledgeLayout?: boolean;
   emptyControl?: boolean;
@@ -433,7 +434,9 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       case 'POST market-data/candle/list': {
         const { filter, itemCountPerPage } = req.postDataJSON();
         if (filter.symbol !== DENSE_SYMBOL) return list([]);
-        const data = rotating && filter.timeframe === 'M15' ? quarters : DENSE_CANDLES;
+        const data = filter.timeframe === 'M15' && options.missingQuarter !== undefined
+          ? quarters.filter(c => Date.parse(c.timestamp) !== options.missingQuarter)
+          : rotating && filter.timeframe === 'M15' ? quarters : DENSE_CANDLES;
         return list(
           data
             .filter((c) => !filter.to || c.timestamp <= filter.to)

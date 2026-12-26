@@ -22,7 +22,7 @@ import {
   type MainRun,
   type PanelScript,
 } from '../../workspace/chart-panels';
-import { gapWords, matchBarOf } from '../../workspace/linking/bar-match';
+import { gapWords, matchBarOf, rangeCoverage } from '../../workspace/linking/bar-match';
 import { linkedDrawings, type LinkedDrawings } from '../../workspace/linking/linked-drawings';
 import {
   paneChrome,
@@ -31,7 +31,11 @@ import {
   type PaneChrome,
   type PaneRef,
 } from '../../workspace/linking/pane-chrome';
-import { linkGroupOf, type ChartSync } from '../../workspace/workspace-state';
+import {
+  linkGroupOf,
+  type ChartSync,
+  type ResolvedChartSync,
+} from '../../workspace/workspace-state';
 import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 
 /** What the linked charts and the other charts' studies / scripts read and drive on the chart page. */
@@ -42,7 +46,7 @@ export interface ChartLinkedChartsDeps {
   /** The main chart's link group (0 = none). */
   mainLink: WritableSignal<number>;
   /** Which switches the linked charts share. */
-  chartSync: WritableSignal<Required<ChartSync>>;
+  chartSync: WritableSignal<ResolvedChartSync>;
   symbol: () => string;
   resolution: () => string;
   /** The main chart's host. */
@@ -107,6 +111,10 @@ export class ChartLinkedCharts {
     const gaps = new Map<string, string>();
     for (const t of this.linkedTo(id)) {
       this.hostOf(t)?.syncCrosshair(utcMs);
+      if (this.deps.mainBars) {
+        if (utcMs === null) this.followers.delete(t);
+        else this.followers.add(t);
+      }
       const words = utcMs === null ? null : this.gapAt(t, utcMs);
       if (words) gaps.set(t, words);
     }
@@ -121,8 +129,47 @@ export class ChartLinkedCharts {
    */
   readonly crosshairGaps = signal<ReadonlyMap<string, string>>(new Map());
 
-  /** A linked chart's gap at `utcMs` in words, or null when it has a bar there (or its bars are not known here). */
-  private gapAt(id: string, utcMs: number): string | null {
+  private readonly followers = new Set<string>();
+  // Each group can be looking at a different span in a four, six or eight chart layout.
+  private readonly ranges = signal<ReadonlyMap<string, { fromMs: number; toMs: number }>>(
+    new Map(),
+  );
+  readonly rangeGaps = computed(
+    () => {
+      const gaps = new Map<string, string>();
+      if (this.deps.chartSync().time) {
+        for (const [id, range] of this.ranges()) {
+          const series = this.seriesOf(id);
+          if (!series) continue;
+          const coverage = rangeCoverage(
+            series.bars,
+            range.fromMs,
+            range.toMs,
+            series.symbol,
+            resolutionMs(series.resolution),
+            this.deps.formatTime,
+          );
+          if (coverage.kind !== 'covered') gaps.set(id, coverage.words);
+        }
+      }
+      return gaps;
+    },
+    { equal: sameGaps },
+  );
+
+  /** Discard stale feedback on a change of series, group or replay head. */
+  resetFeedback(): void {
+    this.ranges.set(new Map());
+    this.clearFollowers();
+  }
+
+  private clearFollowers(): void {
+    for (const id of this.followers) this.hostOf(id)?.syncCrosshair(null);
+    this.followers.clear();
+    if (this.crosshairGaps().size) this.crosshairGaps.set(new Map());
+  }
+
+  private seriesOf(id: string) {
     const d = this.deps;
     let bars: ReadonlyArray<{ time: number }>;
     let symbol: string;
@@ -139,23 +186,34 @@ export class ChartLinkedCharts {
       symbol = p.symbol;
       resolution = p.resolution;
     }
+    return { bars, symbol, resolution };
+  }
+
+  private gapAt(id: string, utcMs: number): string | null {
+    const series = this.seriesOf(id);
+    if (!series) return null;
+    const { bars, resolution, symbol } = series;
+    const d = this.deps;
     const match = matchBarOf(bars, utcMs, resolutionMs(resolution));
     return gapWords(match, symbol, utcMs, d.formatTime);
   }
 
   /** Every chart of the layout as the chrome reads it: the main chart first, then the panels in order. */
-  readonly panes = computed<PaneRef[]>(() => {
-    const d = this.deps;
-    return [
-      { id: 'main', symbol: d.symbol(), resolution: d.resolution(), link: d.mainLink() },
-      ...d.comparePanels().map((p) => ({
-        id: p.id,
-        symbol: p.symbol,
-        resolution: p.resolution,
-        link: p.link,
-      })),
-    ];
-  });
+  readonly panes = computed<PaneRef[]>(
+    () => {
+      const d = this.deps;
+      return [
+        { id: 'main', symbol: d.symbol(), resolution: d.resolution(), link: d.mainLink() },
+        ...d.comparePanels().map((p) => ({
+          id: p.id,
+          symbol: p.symbol,
+          resolution: p.resolution,
+          link: p.link,
+        })),
+      ];
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
 
   /** The pane the operator selected last (a click or focus on it); null until one is. */
   private readonly activeRequest = signal<string | null>(null);
@@ -202,7 +260,7 @@ export class ChartLinkedCharts {
    */
   linkedDrawingsFor(id: string, mainDrawings: readonly Drawing[]): LinkedDrawings {
     const d = this.deps;
-    const p = d.comparePanels().find((x) => x.id === id);
+    const p = this.panes().find((x) => x.id === id && id !== 'main');
     if (!p) return { shown: [], skipped: [], summary: null };
     const sameGroup = d.mainLink() !== 0 && p.link === d.mainLink();
     return linkedDrawings(
@@ -215,7 +273,14 @@ export class ChartLinkedCharts {
   /** The operator panned or zoomed one chart: the linked charts show the same span (time sync). */
   onChartRange(id: string, range: { fromMs: number; toMs: number }): void {
     if (!this.deps.chartSync().time) return;
-    for (const t of this.linkedTo(id)) this.hostOf(t)?.syncRange(range.fromMs, range.toMs);
+    const targets = this.linkedTo(id);
+    if (this.deps.mainBars && targets.length) {
+      const next = new Map(this.ranges());
+      next.delete(id);
+      for (const t of targets) next.set(t, range);
+      this.ranges.set(next);
+    }
+    for (const t of targets) this.hostOf(t)?.syncRange(range.fromMs, range.toMs);
   }
 
   /** A chart switched symbol: with symbol sync on, the charts linked to it follow. */
@@ -274,6 +339,10 @@ export class ChartLinkedCharts {
 
   setSync(key: keyof ChartSync, on: boolean): void {
     this.deps.chartSync.update((s) => ({ ...s, [key]: on }));
+    if (!on && this.deps.mainBars) {
+      if (key === 'crosshair') this.clearFollowers();
+      if (key === 'time') this.ranges.set(new Map());
+    }
   }
 
   // ── The other charts' studies and scripts (CC-I5) ─────────────────────────

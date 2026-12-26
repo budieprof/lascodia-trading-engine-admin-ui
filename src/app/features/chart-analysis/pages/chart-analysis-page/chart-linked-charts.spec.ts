@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import type { Bar } from '../../datafeed/candle-feed.service';
 import { SplitPanelsController, type ComparePanel } from '../../compare/split-panels.controller';
 import { noDataMessage } from '../../datafeed/data-availability';
-import type { ChartSync } from '../../workspace/workspace-state';
+import type { ChartSync, ResolvedChartSync } from '../../workspace/workspace-state';
 import { ChartLinkedCharts, type ChartLinkedChartsDeps } from './chart-linked-charts';
 import { DEFAULT_STYLE, type Drawing } from '../../drawings/model';
 
@@ -36,7 +36,7 @@ function setup(
   const symbol = signal('EURUSD');
   const resolution = signal('60');
   const mainLink = signal(0);
-  const chartSync = signal<Required<ChartSync>>({
+  const chartSync = signal<ResolvedChartSync>({
     symbol: false,
     interval: false,
     crosshair: true,
@@ -325,6 +325,53 @@ describe('chart page — C14 linked-chart refinements', () => {
     chartSync.update((s) => ({ ...s, crosshair: false }));
     linked.onChartCrosshair('main', at('15:00'));
     expect(linked.crosshairGaps().size).toBe(0);
+  });
+
+  it('reports only the linked target’s missing span and rechecks its replay slice as bars change', () => {
+    const visible = signal([panel('a', 1)]);
+    const { linked, hosts } = c14({
+      mainBars: () => hours(2, 3),
+      visiblePanels: visible,
+      formatTime: () => 'chart time',
+    });
+    linked.onChartRange('main', { fromMs: at('10:00'), toMs: at('12:00') });
+    expect([...linked.rangeGaps()]).toEqual([
+      ['a', 'EURUSD covers part of this span: its history starts at chart time.'],
+    ]);
+    linked.onChartRange('main', { fromMs: at('12:00'), toMs: at('13:00') });
+    expect(linked.rangeGaps().size).toBe(0);
+    visible.set([{ ...panel('a', 1), bars: [] }]);
+    expect(linked.rangeGaps().get('a')).toContain('no bars loaded');
+    expect(hosts[1].syncRange).not.toHaveBeenCalled();
+    linked.onChartRange('a', { fromMs: at('15:00'), toMs: at('16:00') });
+    expect([...linked.rangeGaps().keys()]).toEqual(['main']);
+    linked.setSync('time', false);
+    expect(linked.rangeGaps().size).toBe(0);
+  });
+
+  it('preserves the other group’s coverage and clears just the disabled channel', () => {
+    const { linked, split } = c14({ mainBars: () => hours(2, 3) });
+    split.panels.set([panel('a', 1), panel('b', 2), panel('c', 2)]);
+    linked.onChartRange('main', { fromMs: at('10:00'), toMs: at('12:00') });
+    linked.onChartRange('b', { fromMs: at('15:00'), toMs: at('16:00') });
+    expect([...linked.rangeGaps().keys()]).toEqual(['a', 'c']);
+    linked.onChartCrosshair('main', at('15:00'));
+    linked.setSync('crosshair', false);
+    expect(linked.crosshairGaps().size).toBe(0);
+    expect(linked.rangeGaps().size).toBe(2);
+    linked.setSync('time', false);
+    linked.setSync('time', true);
+    expect(linked.rangeGaps().size).toBe(0);
+  });
+
+  it('removes the follower crosshair and stale range when the pane context changes', () => {
+    const { linked, hosts } = c14({ mainBars: () => hours(2, 3) });
+    linked.onChartCrosshair('main', at('15:00'));
+    linked.onChartRange('main', { fromMs: at('10:00'), toMs: at('12:00') });
+    linked.resetFeedback();
+    expect(hosts[0].syncCrosshair).toHaveBeenLastCalledWith(null);
+    expect(hosts[1].syncCrosshair).not.toHaveBeenCalled();
+    expect(linked.crosshairGaps().size + linked.rangeGaps().size).toBe(0);
   });
 
   it('keeps independent price scales: time sync passes only times, and no sync switch names a scale', () => {

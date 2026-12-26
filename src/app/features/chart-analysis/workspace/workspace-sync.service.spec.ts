@@ -99,6 +99,67 @@ describe('ChartWorkspaceSync', () => {
   const capture = { v: 2, symbol: 'EURUSD', overlays: { showPositions: true } };
   const cached = () => JSON.parse(appStorage.getItem(WORKSPACE_CACHE_KEY)!);
 
+  it('stages link groups and sync locally, reopening only matching panels and preserving future fields', async () => {
+    const update = vi.fn(() => ok(layout(7, 4, null)));
+    const start = {
+      v: 3,
+      display: { fit: 'orders' as const },
+      link: 1,
+      sync: { drawings: false, time: true },
+      charts: [
+        { symbol: 'EURUSD', resolution: '60', link: 1 },
+        { symbol: 'GBPUSD', resolution: '15', link: 2 },
+      ],
+    };
+    const server = { ...start, sync: { ...start.sync, custom: 'keep' } };
+    const remote = { active: () => ok(layout(7, 3, server)), update };
+    const { sync, api } = make(remote, true);
+    await sync.load();
+    sync.rebase(start);
+    const edited = {
+      ...start,
+      link: 2,
+      sync: { drawings: true, time: false },
+      charts: start.charts.map((c) => ({ ...c, link: 3 })),
+    };
+    sync.markDirty(edited);
+    await vi.advanceTimersByTimeAsync(3000);
+    await sync.flush();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(update).not.toHaveBeenCalled();
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    const reopened = make(remote, true).sync;
+    await reopened.load();
+    expect(reopened.initialState).toMatchObject({
+      ...edited,
+      sync: { ...edited.sync, custom: 'keep' },
+    });
+    expect(server.charts[0].link).toBe(1);
+    expect(server.sync.drawings).toBe(false);
+    // Switching layouts evicts the active snapshot. Exercise the smaller per-layout projection too.
+    appStorage.removeItem(WORKSPACE_CACHE_KEY);
+    const changed = make(
+      {
+        active: () =>
+          ok(layout(7, 3, { ...server, charts: [{ ...server.charts[0], symbol: 'USDJPY' }] })),
+      },
+      true,
+    ).sync;
+    await changed.load();
+    expect(changed.initialState?.charts).toEqual([{ symbol: 'USDJPY', resolution: '60', link: 1 }]);
+    reopened.rebase(edited);
+    reopened.markDirty({ ...edited, symbol: 'EURUSD' });
+    await reopened.flush();
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      7,
+      expect.objectContaining({
+        state: expect.objectContaining({
+          sync: expect.objectContaining({ ...edited.sync, custom: 'keep' }),
+        }),
+      }),
+    );
+  });
+
   it('stages v3 display edits locally without a debounce or unload write, then includes them on an ordinary edit', async () => {
     const update = vi.fn(() => ok(layout(7, 4, null)));
     const remote = { active: () => ok(layout(7, 3, future)), update };

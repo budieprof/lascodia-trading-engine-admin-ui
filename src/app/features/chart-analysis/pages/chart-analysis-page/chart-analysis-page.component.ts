@@ -365,7 +365,7 @@ import {
   restoredSync,
   workspaceScriptOf,
   type ChartPanelState,
-  type ChartSync,
+  type ResolvedChartSync,
   type ChartWorkspaceState,
   type DockView,
   type WorkspaceScript,
@@ -471,6 +471,8 @@ import {
   restoredPanelView,
   type PanelView,
 } from '../../compare/split-panels';
+import { LinkedPaneStatusComponent } from '../../workspace/linking/linked-pane-status.component';
+import type { LinkedDrawings } from '../../workspace/linking/linked-drawings';
 import { PanelStateComponent } from '../../compare/panel-state.component';
 import {
   SPLIT_LAYOUTS,
@@ -525,6 +527,7 @@ export { normaliseView };
     LayoutConflictComponent,
     FormsModule,
     PanelStateComponent,
+    LinkedPaneStatusComponent,
     InstrumentIconComponent,
     DecimalPipe,
     ModalA11yDirective,
@@ -2472,6 +2475,7 @@ export class ChartAnalysisPageComponent {
     formatTime: (ms) => this.formatTime(ms),
     notify: inject(NotificationService),
     restoreLiveViewport: this.readability,
+    captureLinkedViews: this.readability ? () => this.captureLinkedViews() : undefined,
   });
   /** The indicators' engine replay sessions: a head moving forward executes only the new bars (CC-I4). */
   private readonly replayScripts = new ReplayScriptSessions(inject(ScriptingRunService));
@@ -5029,7 +5033,7 @@ export class ChartAnalysisPageComponent {
   /** The main chart's link group (CC-I5): 1 … 3, 0 not linked. */
   readonly mainLink = signal(0);
   /** What linked charts follow of each other (CC-I5). */
-  readonly chartSync = signal<Required<ChartSync>>(restoredSync(undefined));
+  readonly chartSync = signal<ResolvedChartSync>(restoredSync(undefined, this.readability));
 
   // ── Linked charts and the other charts' studies / scripts (CC-I5) ──────────
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
@@ -5037,7 +5041,8 @@ export class ChartAnalysisPageComponent {
     // P1-LINK (C14): gap words need the main bars; only behind chart-readability.
     mainBars: this.readability ? this.observedBars : undefined,
     visiblePanels: this.readability ? this.visiblePanels : undefined,
-    formatTime: this.readability ? (ms) => this.formatTime(ms) : undefined,
+    formatTime: this.readability ? (ms) => this.replayFormatTime(ms, false) : undefined,
+    drawingSync: this.readability ? () => this.chartSync().drawings === true : undefined,
     comparePanels: this.comparePanels,
     mainLink: this.mainLink,
     chartSync: this.chartSync,
@@ -5054,6 +5059,54 @@ export class ChartAnalysisPageComponent {
     chartScripts: this.chartScripts,
     destroyRef: this.destroyRef,
   });
+
+  /** A change of series invalidates both the source time and any coverage text. */
+  private readonly linkContext = computed(() => {
+    if (!this.readability || this.linked.panes().length < 2) return null;
+    return JSON.stringify([this.linked.panes(), this.timezone(), this.informationCut().until]);
+  });
+  private readonly resetLinkFeedback = effect(() => {
+    if (!this.readability) return;
+    this.linkContext();
+    untracked(() => this.linked.resetFeedback());
+  });
+
+  /** Project from the main instrument without creating, selecting or saving a copy. */
+  protected readonly panelDrawings = computed(() => {
+    const projections = new Map<string, LinkedDrawings>();
+    if (!this.readability || this.linked.panes().length < 2) return projections;
+    const cut = this.informationCut();
+    const source =
+      this.chartSync().drawings && !this.drawings.hidden()
+        ? this.drawings
+            .symbolDrawings()
+            .filter((d) => !d.hidden && d.points.every((p) => admits(cut, p.time)))
+        : [];
+    for (const pane of this.linked.panes().slice(1)) {
+      projections.set(pane.id, this.linked.linkedDrawingsFor(pane.id, source));
+    }
+    return projections;
+  });
+
+  protected linkedCopies(id: string, symbol: string): readonly Drawing[] | null {
+    if (!this.readability || this.drawings.keyOf(symbol) !== this.drawings.keyOf(this.symbol()))
+      return null;
+    return this.panelDrawings().get(id)?.shown ?? [];
+  }
+
+  private stepChart(dir: 1 | -1, target: HTMLElement | null): boolean {
+    if (
+      !this.comparePanels().length ||
+      !target?.closest('.chart-grid') ||
+      target.closest('[role="dialog"],[role="menu"]')
+    )
+      return false;
+    this.linked.stepActive(dir);
+    const id = this.linked.activePane();
+    const index = this.comparePanels().findIndex((p) => p.id === id);
+    (id === 'main' ? this.host() : this.panelHosts()[index])?.focusChart();
+    return true;
+  }
 
   /** A layout's split view, restored: the arrangement, then each other chart's series and studies, loaded. */
   private restoreSplit(
@@ -5426,7 +5479,7 @@ export class ChartAnalysisPageComponent {
       this.pendingViewFor = null;
       this.viewSnapshot.set(s.view ? normaliseView(s.view) : null);
       this.mainLink.set(linkGroupOf(s.link));
-      this.chartSync.set(restoredSync(s.sync));
+      this.chartSync.set(restoredSync(s.sync, this.readability));
       this.restoreSplit(s.split, s.charts);
 
       // Pine scripts: the newest saved version of "My scripts", else the inline copy. Runs of the
@@ -5546,6 +5599,33 @@ export class ChartAnalysisPageComponent {
   // ── P1-MODES (C09): chart modes, behind chart-readability ──
   readonly modeStore = inject(ModeStore);
   private readonly pageElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Each series gets its own fractional zoom and live-edge offset back. A range
+   * emitted while the full history reappears would overwrite the main restore. */
+  private captureLinkedViews(): (() => void) | null {
+    if (!this.comparePanels().length) return null;
+    const views = new Map(
+      this.comparePanels().map(({ id, symbol, resolution }, i) => [
+        id,
+        { symbol, resolution, view: this.panelHosts()[i]?.viewState() },
+      ]),
+    );
+    return () => {
+      this.holdCurrentRanges();
+      afterNextRender(
+        () => {
+          if (this.replay.active()) return;
+          this.holdCurrentRanges();
+          this.comparePanels().forEach((panel, i) => {
+            const saved = views.get(panel.id);
+            if (saved?.view && sameSeries(saved, panel))
+              this.panelHosts()[i]?.applyViewState(saved.view);
+          });
+        },
+        { injector: this.pageInjector },
+      );
+    };
+  }
+
   private holdDisplayRanges(): void {
     // Cancel any queued echo now and guard the actual DOM change. Angular may commit
     // the new dock width after both animation frames of the first hold have elapsed.
@@ -6023,6 +6103,7 @@ export class ChartAnalysisPageComponent {
    * selected drawing.
    */
   readonly keyboard = new ChartKeyboard({
+    stepPane: this.readability ? (dir, target) => this.stepChart(dir, target) : undefined,
     page: this,
     host: () => this.host(),
     openIntervalBox: (first) => this.openIntervalBox(first),

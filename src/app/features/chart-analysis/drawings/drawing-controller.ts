@@ -120,6 +120,7 @@ export class DrawingController {
   private transientId: string | null = null;
   /** What the renderer is showing: visible on this resolution, in z order. */
   private shown: Drawing[] = [];
+  private readOnly = false;
 
   /** Projected preview only. Drawing points remain in UTC and their pane's units. */
   readonly lastSnap = signal<{ feedback: SnapFeedback; at: Pt & { labelOnLeft: boolean } } | null>(
@@ -308,7 +309,7 @@ export class DrawingController {
 
   /** Delete the selected drawings that are not locked (DR-06). Returns true if any went. */
   deleteSelected(): boolean {
-    if (!this.store.removeSelectedUnlocked()) return false;
+    if (this.readOnly || !this.store.removeSelectedUnlocked()) return false;
     this.onSelectionChange?.(null);
     return true;
   }
@@ -319,15 +320,33 @@ export class DrawingController {
    * are neither painted nor hit-tested; the rest paint in visual order.
    */
   sync(
-    drawings: Drawing[],
+    drawings: readonly Drawing[],
     selectedId: string | null,
     selectedIds: ReadonlySet<string> = new Set(),
+    readOnly = false,
   ): void {
     const { resolution } = this.scope();
-    this.shown = byZ(drawings.filter((d) => isVisibleOn(d, resolution)));
+    const ordered = byZ(drawings.filter((d) => isVisibleOn(d, resolution)));
+    // Linked copies paint on the target scale, without handles or a hit target.
+    if (readOnly && !this.readOnly) {
+      if (this.dragging) {
+        if (this.dragging.moved) this.store.endGesture();
+        this.dragging = null;
+        this.setChartInteractive(true);
+      }
+      this.cancelPending();
+      for (const r of this.renderers()) r.setHover(null);
+      this.setCursor(null);
+    }
+    this.readOnly = readOnly;
+    this.shown = readOnly ? [] : ordered;
+    if (readOnly) {
+      selectedId = null;
+      selectedIds = new Set();
+    }
     // Each pane's renderer paints its own drawings, on its own scale (DR-07).
     const byPane = new Map<string, Drawing[]>([['', []]]);
-    for (const d of this.shown) {
+    for (const d of ordered) {
       const key = d.pane ?? '';
       if (key && !this.paneHost) continue;
       const list = byPane.get(key) ?? [];
@@ -388,6 +407,7 @@ export class DrawingController {
 
   /** Paste the clipboard drawing here, a few bars/pixels away from its source. */
   paste(): Drawing | null {
+    if (this.readOnly) return null;
     const step = barStepMs(this.bars);
     const pasted = this.store.paste(this.scope(), {
       dt: step * 3,
@@ -626,6 +646,7 @@ export class DrawingController {
   }
 
   private onPointerDown = (ev: PointerEvent): void => {
+    if (this.readOnly) return;
     if (ev.button !== 0) return;
     // The pane under the pointer, and the point in it (DR-07). A drawing being placed stays in the pane it began in.
     const under = this.paneAt(ev);

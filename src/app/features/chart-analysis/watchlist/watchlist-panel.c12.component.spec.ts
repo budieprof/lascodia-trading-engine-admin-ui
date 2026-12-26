@@ -141,6 +141,52 @@ function clearPrefs() {
   watchlistScrollMemory.clear();
 }
 
+describe('Watchlist column sorting', () => {
+  beforeEach(clearPrefs);
+  afterEach(clearPrefs);
+  it('gives each row data and action cells while keeping native sort buttons in order', async () => {
+    const { fixture, el, store } = await render();
+    expect(body(el).hasAttribute('role')).toBe(false);
+    expect(el.querySelector('.wl-rows')?.getAttribute('role')).toBe('grid');
+    expect(el.querySelectorAll('.wl-columns > button')).toHaveLength(2);
+    expect(rows(el)[0].querySelector('[role=gridcell]')).toBeNull();
+    fixture.componentRef.setInput('readableGrid', true);
+    settle(fixture);
+    const grid = el.querySelector('.wl-rows[role=grid]')!;
+    expect(grid.contains(rows(el)[0])).toBe(true);
+    for (const row of rows(el)) {
+      expect(row.querySelectorAll(':scope > [role=gridcell]')).toHaveLength(4);
+      expect(row.querySelectorAll(':scope > button')).toHaveLength(0);
+    }
+    const buttons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('.wl-columns[role=toolbar] button'),
+    );
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Symbol', 'Last']);
+    expect(buttons.map((b) => b.tabIndex)).toEqual([0, 0]);
+    expect(store.setSettings).not.toHaveBeenCalled();
+    buttons[0].focus();
+    for (const direction of ['ascending', 'descending', null]) {
+      buttons[0].click();
+      settle(fixture);
+      expect(buttons[0].textContent?.trim()).toBe(
+        direction === 'ascending' ? 'Symbol ▲' : direction === 'descending' ? 'Symbol ▼' : 'Symbol',
+      );
+      expect(document.activeElement).toBe(buttons[0]);
+      expect(rows(el).map((row) => row.dataset['symbol'])).toEqual(
+        direction === 'descending' ? [...SYMBOLS].reverse() : SYMBOLS,
+      );
+    }
+    buttons[1].click();
+    settle(fixture);
+    expect(buttons[1].textContent?.trim()).toBe('Last ▼');
+    expect(buttons[0].textContent?.trim()).toBe('Symbol');
+    expect(store.setSettings).toHaveBeenLastCalledWith(1, {
+      columns: ['last'],
+      sort: { key: 'last', dir: -1 },
+    });
+  });
+});
+
 describe('Watchlist C12 · row density', () => {
   beforeEach(clearPrefs);
   afterEach(clearPrefs);

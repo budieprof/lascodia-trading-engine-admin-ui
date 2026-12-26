@@ -157,6 +157,7 @@ import { DrawingStore } from '../drawings/drawing-store.service';
 import { SnapIndicatorComponent } from '../drawings/ui/snap-indicator.component';
 import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
+import { matchBarOf } from '../workspace/linking/bar-match';
 import type { Drawing, DrawingKind } from '../drawings/model';
 import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
 import {
@@ -457,7 +458,7 @@ interface ExternalLineSeries {
  */
 @Component({
   selector: 'app-chart-host',
-  host: { '[class.replay-pane]': '!!paneStatus()' },
+  host: { '[class.linked-pane]': 'linkFeedback()', '[class.replay-pane]': '!!paneStatus()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MarkInspectorComponent,
@@ -470,15 +471,17 @@ interface ExternalLineSeries {
   template: `<div
       class="chart-host"
       #container
-      [attr.tabindex]="displayData() ? 0 : null"
+      [attr.tabindex]="displayData() || linkFeedback() ? 0 : null"
       [attr.aria-label]="
         displayData()
           ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.' +
             (tradeInspector() ? ' Shift plus Enter opens the trade inspector.' : '')
-          : null
+          : linkFeedback()
+            ? 'Comparison chart. F6 moves to the next chart. Shift plus F6 moves back.'
+            : null
       "
-      [attr.role]="displayData() ? 'group' : null"
-      [attr.aria-keyshortcuts]="displayData() && tradeInspector() ? 'Shift+Enter' : null"
+      [attr.role]="displayData() || linkFeedback() ? 'group' : null"
+      [attr.aria-keyshortcuts]="chartShortcuts()"
     ></div>
     @if (drawingFeedback) {
       <app-snap-indicator
@@ -657,6 +660,16 @@ interface ExternalLineSeries {
         inset: 0;
         display: grid;
         grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+      }
+      :host(.linked-pane) {
+        position: absolute;
+        --link-band: 26px;
+        inset: 0 0 var(--link-band);
+      }
+      @media (max-width: 767px) {
+        :host(.linked-pane) {
+          --link-band: 44px;
+        }
       }
       :host(.replay-pane) .chart-host {
         grid-area: 1 / 1 / 2 / 2;
@@ -860,6 +873,18 @@ export class ChartHostComponent implements OnDestroy {
   /** Engine-derived price levels: position entry/SL/TP and pending orders. */
   readonly overlays = input<PriceOverlay[]>([]);
   readonly displayData = input<ChartDisplayData | null>(null);
+  readonly linkFeedback = input(false);
+  /** Null uses the independent, editable symbol store. An empty projection still suppresses shared-store copies. */
+  readonly linkedDrawings = input<readonly Drawing[] | null>(null);
+  protected readonly chartShortcuts = computed(
+    () =>
+      [
+        this.displayData() && this.tradeInspector() ? 'Shift+Enter' : '',
+        this.linkFeedback() ? 'F6 Shift+F6' : '',
+      ]
+        .filter(Boolean)
+        .join(' ') || null,
+  );
   readonly includeOrders = output<void>();
   readonly isolateStrategy = output<number>();
   readonly clearFilter = output<void>();
@@ -1089,6 +1114,15 @@ export class ChartHostComponent implements OnDestroy {
    * legend re-reads that bar after a tick instead of jumping to the newest one (CC-04).
    */
   private crosshairTime: number | null = null;
+  /** A linked time with no bar leaves OHLC empty. A pointer exit resumes the latest bar. */
+  private linkedCursor = false;
+
+  private syncLegend(active: boolean, time: number | null): void {
+    if (this.linkedCursor === active && this.crosshairTime === time) return;
+    this.linkedCursor = active;
+    this.crosshairTime = time;
+    this.emitLegend();
+  }
   private resizeObserver: ResizeObserver | null = null;
   private readonly loadMorePending = signal(false);
   /**
@@ -1615,6 +1649,12 @@ export class ChartHostComponent implements OnDestroy {
       // layout every panel is on screen at once, and a global set would paint one panel's
       // trendlines onto another. Drawings belong to the symbol (DR-01 / DR-I2) — the controller
       // keeps those whose Visibility shows them on this panel's timeframe.
+      const copies = this.linkedDrawings();
+      if (copies !== null) {
+        this.resolution();
+        untracked(() => this.controller.sync(copies, null, undefined, true));
+        return;
+      }
       const all = this.drawings.hidden() ? [] : this.drawings.allDrawings();
       const symbol = this.symbol();
       const selected = this.drawings.selectedId();
@@ -2021,23 +2061,35 @@ export class ChartHostComponent implements OnDestroy {
     if (!chart || !series) return;
     if (utcMs === null) {
       chart.clearCrosshairPosition();
+      if (this.linkedCursor) this.syncLegend(false, null);
       return;
     }
     const utc = this.plottedUtc;
-    let lo = 0;
-    let hi = utc.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (utc[mid].time <= utcMs) lo = mid + 1;
-      else hi = mid;
+    let i: number;
+    if (this.linkFeedback()) {
+      // Match unshifted UTC opens first. Display the target's own time and close.
+      const match = matchBarOf(utc, utcMs, resolutionMs(this.resolution()));
+      i = match.kind === 'match' ? match.index : -1;
+    } else {
+      let lo = 0;
+      let hi = utc.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (utc[mid].time <= utcMs) lo = mid + 1;
+        else hi = mid;
+      }
+      i = lo - 1;
     }
-    const i = lo - 1;
     if (i < 0 || !this.plotted[i]) {
       chart.clearCrosshairPosition();
+      if (this.linkFeedback()) this.syncLegend(true, null);
       return;
     }
     const bar = this.plotted[i];
-    chart.setCrosshairPosition(bar.close, asTime(bar.time), series);
+    const time = asTime(bar.time);
+    chart.setCrosshairPosition(bar.close, time, series);
+    // Lightweight Charts suppresses move events for both synthetic APIs.
+    if (this.linkFeedback()) this.syncLegend(true, time as number);
   }
 
   /** Set from another chart: the next range changes are that, not the operator's. */
@@ -2212,6 +2264,7 @@ export class ChartHostComponent implements OnDestroy {
   /** Show [fromMs, toMs] (UTC) because a linked chart moved there; not reported back. */
   syncRange(fromMs: number, toMs: number): void {
     this.rangeFromSync = true;
+    if (this.linkFeedback()) this.holdDisplayRange();
     this.setVisibleRange(fromMs, toMs);
     // The library reports the change on its next frame: the flag holds until the one after.
     requestAnimationFrame(() => requestAnimationFrame(() => (this.rangeFromSync = false)));
@@ -2813,6 +2866,8 @@ export class ChartHostComponent implements OnDestroy {
     if (priceRow) this.resizeObserver.observe(priceRow);
 
     this.chart.subscribeCrosshairMove((param) => {
+      if (this.linkedCursor && !param.sourceEvent) return;
+      this.linkedCursor = false;
       // Remembered so a tick re-reads the bar under the pointer rather than the newest (CC-04).
       this.crosshairTime =
         param.point && param.time !== undefined && param.time !== null
@@ -2824,6 +2879,7 @@ export class ChartHostComponent implements OnDestroy {
       // Only the operator's own moves go to linked charts (a set position has no source event).
       if (param.sourceEvent && this.crosshairTime !== null)
         this.crosshairSync.emit(this.utcAtPlottedSeconds(this.crosshairTime));
+      else if (param.sourceEvent && this.linkFeedback()) this.crosshairSync.emit(null);
     });
     el.addEventListener('mouseleave', () => this.crosshairSync.emit(null));
     // An event's flag (or the next-event chip) opens its reading; an armed drawing tool owns clicks.
@@ -3511,11 +3567,14 @@ export class ChartHostComponent implements OnDestroy {
   private attachToPriceSeries(): void {
     if (!this.price) return;
     this.controller.bindSeries(this.price);
-    this.controller.sync(
-      this.drawings.forSymbol(this.symbol()),
-      this.drawings.selectedId(),
-      this.drawings.selectedIds(),
-    );
+    const copies = this.linkedDrawings();
+    if (copies !== null) this.controller.sync(copies, null, undefined, true);
+    else
+      this.controller.sync(
+        this.drawings.forSymbol(this.symbol()),
+        this.drawings.selectedId(),
+        this.drawings.selectedIds(),
+      );
     const layer = this.readable();
     if (layer) this.price.attachPrimitive(this.tradeLinkRenderer);
     this.price.attachPrimitive(this.overlayRenderer);
@@ -5257,8 +5316,9 @@ export class ChartHostComponent implements OnDestroy {
     const under = this.crosshairTime === null ? -1 : indexAtTime(bars, this.crosshairTime * 1000);
     const index = under >= 0 ? under : bars.length - 1;
     const value = cutValue(this.informationCut(), this.plottedUtc[index]?.time, bars[index]);
-    if (bars.length === 0 || !value.shown) {
-      if (!isLive(this.informationCut())) this.dataWindow.set([]);
+    const gap = this.linkedCursor && this.crosshairTime === null;
+    if (gap || bars.length === 0 || !value.shown) {
+      if (gap || !isLive(this.informationCut())) this.dataWindow.set([]);
       this.emitSnapshot({
         time: null,
         open: null,

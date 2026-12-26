@@ -261,56 +261,75 @@
     <div class="wl-empty muted">Loading…</div>
   }
 
-  <div class="wl-rows" role="grid" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
+  <div
+    class="wl-rows"
+    role="grid"
+    [attr.aria-label]="readableGrid() ? 'Watchlist' : null"
+    (dragover)="$event.preventDefault()"
+    (drop)="onDrop($event)"
+  >
     @for (s of sections(); track s.id) {
       @if (editable()) {
-        <div
-          class="wl-section"
-          [attr.data-section]="s.id"
-          (dragover)="onDragOver(s.id, s.rows[0]?.symbol ?? null, $event)"
-          [class.drop-before]="
-            dropTarget()?.sectionId === s.id &&
-            dropTarget()?.before === (s.rows[0]?.symbol ?? null) &&
-            !s.rows.length
-          "
-        >
-          <button
-            type="button"
-            class="wl-section-toggle"
-            (click)="toggleSection(s.id)"
-            [attr.aria-expanded]="!s.collapsed"
+        <ng-template #sectionHeader>
+          <div
+            class="wl-section"
+            [attr.role]="readableGrid() ? 'gridcell' : null"
+            [attr.aria-colspan]="readableGrid() ? columns().length + 3 : null"
+            [attr.data-section]="s.id"
+            (dragover)="onDragOver(s.id, s.rows[0]?.symbol ?? null, $event)"
+            [class.drop-before]="
+              dropTarget()?.sectionId === s.id &&
+              dropTarget()?.before === (s.rows[0]?.symbol ?? null) &&
+              !s.rows.length
+            "
           >
-            <app-chart-icon [name]="s.collapsed ? 'chevron-right' : 'caret'" [size]="14" />
-          </button>
-          @if (editingSection() === s.id) {
-            <input
-              class="wl-section-input"
-              [value]="s.name"
-              (keydown.enter)="commitSectionName(s.id, $any($event.target).value)"
-              (keydown.escape)="editingSection.set(null)"
-              (blur)="commitSectionName(s.id, $any($event.target).value)"
-            />
-          } @else {
-            <span class="wl-section-name" (dblclick)="editingSection.set(s.id)">{{ s.name }}</span>
-          }
-          @if (hiddenSelected().get(s.id); as hs) {
-            <span class="wl-section-sel" data-testid="watchlist-section-hidden-selection"
-              >{{ hs }} selected, hidden</span
-            >
-          }
-          <span class="wl-section-actions">
-            <button type="button" title="Rename section" (click)="editingSection.set(s.id)">
-              <app-chart-icon name="pencil" [size]="14" />
-            </button>
             <button
               type="button"
-              title="Remove section (keeps its symbols)"
-              (click)="deleteSection(s.id)"
+              class="wl-section-toggle"
+              [attr.aria-label]="readableGrid() ? 'Toggle ' + s.name : null"
+              (click)="toggleSection(s.id)"
+              [attr.aria-expanded]="!s.collapsed"
             >
-              <app-chart-icon name="close" [size]="14" />
+              <app-chart-icon [name]="s.collapsed ? 'chevron-right' : 'caret'" [size]="14" />
             </button>
-          </span>
-        </div>
+            @if (editingSection() === s.id) {
+              <input
+                class="wl-section-input"
+                [attr.aria-label]="readableGrid() ? 'Section name' : null"
+                [value]="s.name"
+                (keydown.enter)="commitSectionName(s.id, $any($event.target).value)"
+                (keydown.escape)="editingSection.set(null)"
+                (blur)="commitSectionName(s.id, $any($event.target).value)"
+              />
+            } @else {
+              <span class="wl-section-name" (dblclick)="editingSection.set(s.id)">{{
+                s.name
+              }}</span>
+            }
+            @if (hiddenSelected().get(s.id); as hs) {
+              <span class="wl-section-sel" data-testid="watchlist-section-hidden-selection"
+                >{{ hs }} selected, hidden</span
+              >
+            }
+            <span class="wl-section-actions">
+              <button type="button" title="Rename section" (click)="editingSection.set(s.id)">
+                <app-chart-icon name="pencil" [size]="14" />
+              </button>
+              <button
+                type="button"
+                title="Remove section (keeps its symbols)"
+                (click)="deleteSection(s.id)"
+              >
+                <app-chart-icon name="close" [size]="14" />
+              </button>
+            </span>
+          </div>
+        </ng-template>
+        @if (readableGrid()) {
+          <div role="row"><ng-container [ngTemplateOutlet]="sectionHeader" /></div>
+        } @else {
+          <ng-container [ngTemplateOutlet]="sectionHeader" />
+        }
       }
       @if (!s.collapsed) {
         @for (r of s.rows; track r.symbol) {
@@ -337,18 +356,27 @@
             (dragover)="onDragOver(s.id, r.symbol, $event)"
             (dragend)="onDragEnd()"
           >
-            <button
-              type="button"
-              class="wl-flag"
-              [attr.data-flag]="r.flag"
-              [class.set]="r.flag !== null"
-              [disabled]="!editable()"
-              (click)="cycleFlag(r, $event)"
-              [title]="r.flag ? 'Flag: ' + r.flag + ' (click for next)' : 'Flag symbol'"
-            >
-              <app-chart-icon name="flag" [size]="14" />
-            </button>
-            <span class="col-symbol">
+            <ng-template #flagControl>
+              <button
+                type="button"
+                class="wl-flag"
+                [attr.data-flag]="r.flag"
+                [class.set]="r.flag !== null"
+                [disabled]="!editable()"
+                (click)="cycleFlag(r, $event)"
+                [title]="r.flag ? 'Flag: ' + r.flag + ' (click for next)' : 'Flag symbol'"
+              >
+                <app-chart-icon name="flag" [size]="14" />
+              </button>
+            </ng-template>
+            @if (readableGrid()) {
+              <span role="gridcell" class="wl-flag-cell"
+                ><ng-container [ngTemplateOutlet]="flagControl"
+              /></span>
+            } @else {
+              <ng-container [ngTemplateOutlet]="flagControl" />
+            }
+            <span [attr.role]="readableGrid() ? 'gridcell' : null" class="col-symbol">
               @if (pairFlags(r.symbol)) {
                 <app-pair-icon [symbol]="r.symbol" />
               } @else if (nonFx(r.symbol)) {
@@ -376,6 +404,7 @@
                   @let t = tick()[r.symbol];
                   @let parts = tickParts(r.last, r.digits, t?.prev ?? null, r.fractionalPip);
                   <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
                     class="col-num wl-last"
                     [class.up]="t?.dir === 'up'"
                     [class.down]="t?.dir === 'down'"
@@ -385,6 +414,7 @@
                 }
                 @case ('change') {
                   <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
                     class="col-num"
                     [class.up]="(r.change ?? 0) > 0"
                     [class.down]="(r.change ?? 0) < 0"
@@ -396,6 +426,7 @@
                 }
                 @case ('changePct') {
                   <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
                     class="col-num"
                     [class.up]="(r.changePct ?? 0) > 0"
                     [class.down]="(r.changePct ?? 0) < 0"
@@ -404,17 +435,20 @@
                   </span>
                 }
                 @case ('bid') {
-                  <span class="col-num">{{
+                  <span [attr.role]="readableGrid() ? 'gridcell' : null" class="col-num">{{
                     r.bid === null ? '' : (r.bid | number: '1.' + r.digits + '-' + r.digits)
                   }}</span>
                 }
                 @case ('ask') {
-                  <span class="col-num">{{
+                  <span [attr.role]="readableGrid() ? 'gridcell' : null" class="col-num">{{
                     r.ask === null ? '' : (r.ask | number: '1.' + r.digits + '-' + r.digits)
                   }}</span>
                 }
                 @case ('spread') {
-                  <span class="col-num" [title]="r.unitLabel"
+                  <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
+                    class="col-num"
+                    [title]="r.unitLabel"
                     >{{ r.spread === null ? '' : (r.spread | number: '1.1-1') }}
                     @if (r.spread !== null && r.unitLabel !== 'pips') {
                       <small class="muted"> {{ unitShort(r.unitLabel) }}</small>
@@ -422,7 +456,10 @@
                   </span>
                 }
                 @case ('dayRange') {
-                  <span class="col-num" [title]="r.unitLabel"
+                  <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
+                    class="col-num"
+                    [title]="r.unitLabel"
                     >{{ r.dayRange === null ? '' : (r.dayRange | number: '1.0-1') }}
                     @if (r.dayRange !== null && r.unitLabel !== 'pips') {
                       <small class="muted"> {{ unitShort(r.unitLabel) }}</small>
@@ -430,7 +467,10 @@
                   </span>
                 }
                 @case ('adr') {
-                  <span class="col-num" [title]="r.unitLabel"
+                  <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
+                    class="col-num"
+                    [title]="r.unitLabel"
                     >{{ r.adr === null ? '' : (r.adr | number: '1.0-0') }}
                     @if (r.adr !== null && r.unitLabel !== 'pips') {
                       <small class="muted"> {{ unitShort(r.unitLabel) }}</small>
@@ -438,17 +478,21 @@
                   </span>
                 }
                 @case ('adrUsed') {
-                  <span class="col-num" [class.down]="(r.adrUsed ?? 0) >= 100">{{
-                    r.adrUsed === null ? '' : r.adrUsed + '%'
-                  }}</span>
+                  <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
+                    class="col-num"
+                    [class.down]="(r.adrUsed ?? 0) >= 100"
+                    >{{ r.adrUsed === null ? '' : r.adrUsed + '%' }}</span
+                  >
                 }
                 @case ('atrPct') {
-                  <span class="col-num">{{
+                  <span [attr.role]="readableGrid() ? 'gridcell' : null" class="col-num">{{
                     r.atrPct === null ? '' : (r.atrPct | number: '1.2-2') + '%'
                   }}</span>
                 }
                 @case ('nextEvent') {
                   <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
                     class="col-num wl-event"
                     [class.soon]="r.nextEventInMs !== null && r.nextEventInMs < 3600000"
                     [title]="
@@ -461,6 +505,7 @@
                 }
                 @case ('news') {
                   <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
                     class="col-num"
                     [class.up]="(r.news ?? 0) > 0"
                     [class.down]="(r.news ?? 0) < 0"
@@ -471,6 +516,7 @@
                 }
                 @case ('pnl') {
                   <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
                     class="col-num"
                     [class.up]="(r.pnl ?? 0) > 0"
                     [class.down]="(r.pnl ?? 0) < 0"
@@ -478,12 +524,15 @@
                   >
                 }
                 @case ('session') {
-                  <span class="col-num wl-session" [class.home]="r.homeSession">{{
-                    r.session
-                  }}</span>
+                  <span
+                    [attr.role]="readableGrid() ? 'gridcell' : null"
+                    class="col-num wl-session"
+                    [class.home]="r.homeSession"
+                    >{{ r.session }}</span
+                  >
                 }
                 @case ('sparkline') {
-                  <span class="col-num wl-spark">
+                  <span [attr.role]="readableGrid() ? 'gridcell' : null" class="col-num wl-spark">
                     @if (r.sparkline && r.sparkline.length > 1) {
                       <svg width="54" height="18" viewBox="0 0 54 18" aria-hidden="true">
                         <polyline
@@ -498,14 +547,23 @@
               }
             }
             @if (editable()) {
-              <button
-                type="button"
-                class="wl-remove"
-                title="Remove from watchlist"
-                (click)="remove(r.symbol); $event.stopPropagation()"
-              >
-                <app-chart-icon name="close" [size]="14" />
-              </button>
+              <ng-template #removeControl>
+                <button
+                  type="button"
+                  class="wl-remove"
+                  title="Remove from watchlist"
+                  (click)="remove(r.symbol); $event.stopPropagation()"
+                >
+                  <app-chart-icon name="close" [size]="14" />
+                </button>
+              </ng-template>
+              @if (readableGrid()) {
+                <span role="gridcell" class="wl-action-cell"
+                  ><ng-container [ngTemplateOutlet]="removeControl"
+                /></span>
+              } @else {
+                <ng-container [ngTemplateOutlet]="removeControl" />
+              }
             }
           </div>
         }
@@ -623,7 +681,7 @@
       }
     </span>
   </div>
-  <div class="wl-d-status" [class.open]="d.marketOpen">
+  <div class="wl-d-status" [class.open]="d.marketOpen" [class.readable]="readableGrid()">
     <span class="wl-dot" [class.open]="d.marketOpen"></span>
     {{ d.marketOpen ? 'Market open' : 'Market closed' }}
     @if (d.asOf) {

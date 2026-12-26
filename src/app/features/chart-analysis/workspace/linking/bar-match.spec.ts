@@ -108,6 +108,14 @@ describe('formatUtc', () => {
 });
 
 describe('rangeCoverage', () => {
+  it('recognises a viewport wholly inside a session break and includes the next open exactly', () => {
+    const bars = times.map((time) => ({ time }));
+    expect(rangeCoverage(bars, T0 + 3 * H, T0 + 6 * H - 1, 'GBPUSD', H)).toMatchObject({
+      kind: 'none',
+      words: expect.stringContaining('Bars resume at 2026-12-24 16:00 UTC.'),
+    });
+    expect(rangeCoverage(bars, T0 + 6 * H, T0 + 6 * H, 'GBPUSD', H).kind).toBe('covered');
+  });
   it('is covered when the bars span the range', () => {
     expect(rangeCoverage(times, T0, T0 + 7 * H, 'GBPUSD', H)).toEqual({ kind: 'covered' });
     expect(rangeCoverage(times, T0, T0 + 7 * H, 'GBPUSD')).toEqual({ kind: 'covered' });
