@@ -18,6 +18,13 @@ export const DEVELOPMENT_LABEL =
 
 export const NOTE_MAX = 1000;
 export const STRATEGY_IDS_MAX = 20;
+/** Engine E7 limits (`ChartSelectionDto` validator). */
+export const SYMBOL_MAX = 20;
+export const PRICE_MAX = 10_000_000;
+export const WINDOW_MAX_DAYS = 3700;
+/** The engine allows the cut up to one minute ahead of its clock. */
+export const CUT_SLACK_MS = 60_000;
+export const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
 
 export interface SelectionInput {
   fromMs: number;
@@ -58,7 +65,12 @@ export function buildSelection(
   const timeframe = port.timeframe().trim().toUpperCase();
   const cutoff = port.replayHeadMs() ?? nowMs;
   if (!symbol) return { ok: false, problem: 'No symbol is on the chart.' };
-  if (!timeframe)
+  if (symbol.length > SYMBOL_MAX)
+    return {
+      ok: false,
+      problem: `The symbol ${symbol} is ${symbol.length} characters; a selection carries at most ${SYMBOL_MAX}.`,
+    };
+  if (!(TIMEFRAMES as readonly string[]).includes(timeframe))
     return {
       ok: false,
       problem:
@@ -68,6 +80,13 @@ export function buildSelection(
   if (!finite(fromMs) || !finite(toMs))
     return { ok: false, problem: 'Pick both the start and the end of the window.' };
   if (fromMs >= toMs) return { ok: false, problem: 'The start must be before the end.' };
+  if (toMs - fromMs > WINDOW_MAX_DAYS * 86_400_000)
+    return { ok: false, problem: `The window is longer than ${WINDOW_MAX_DAYS} days.` };
+  if (cutoff > nowMs + CUT_SLACK_MS)
+    return {
+      ok: false,
+      problem: `The information cut (${utcText(cutoff)}) is in the future: a selection's clock may not be ahead of now.`,
+    };
   if (toMs > cutoff)
     return {
       ok: false,
@@ -79,6 +98,11 @@ export function buildSelection(
     return { ok: false, problem: 'A price band needs both a low and a high price.' };
   if (low !== null && high !== null && (!finite(low) || !finite(high) || low >= high))
     return { ok: false, problem: 'The price band needs a low below its high.' };
+  if (low !== null && high !== null && (low <= 0 || high > PRICE_MAX))
+    return {
+      ok: false,
+      problem: `Band prices must be above 0 and at most ${PRICE_MAX.toLocaleString('en-GB')}.`,
+    };
   const note = (input.note ?? '').trim();
   if (note.length > NOTE_MAX)
     return { ok: false, problem: `The note is ${note.length} characters; at most ${NOTE_MAX}.` };
@@ -177,6 +201,7 @@ export function validSelection(o: unknown): ChartSelection | null {
   if (r['schema'] !== CHART_SELECTION_SCHEMA) return null;
   if (typeof r['symbol'] !== 'string' || !r['symbol'] || r['symbol'] !== r['symbol'].toUpperCase())
     return null;
+  if ((r['symbol'] as string).length > SYMBOL_MAX) return null;
   if (typeof r['timeframe'] !== 'string' || !r['timeframe']) return null;
   if (!isInt(r['fromMs']) || !isInt(r['toMs']) || !isInt(r['clockCutoffMs'])) return null;
   if (r['fromMs'] >= r['toMs'] || r['toMs'] > r['clockCutoffMs']) return null;

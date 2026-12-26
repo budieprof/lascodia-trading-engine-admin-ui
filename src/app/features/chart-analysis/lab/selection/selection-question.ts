@@ -11,13 +11,25 @@ import type { CreateQuestionRequest } from '@features/research-studio/intelligen
 
 import type { ChartSelection } from '../chart-lab.contracts';
 import { selectionLine, utcText } from './selection';
-import { questionBody } from './selection-wire';
+import {
+  SELECTION_DOC_MAX,
+  questionBody,
+  selectionDocBytes,
+  type WritePath,
+} from './selection-wire';
 
 export const TITLE_MAX = 400;
 export const DECISION_MAX = 4000;
 export const STOP_RULE_MAX = 2000;
 export const EXPLANATIONS_MAX = 20;
 export const EXPLANATION_MAX = 1000;
+
+/** The engine's own sentence about what recording a question with a selection does (shown near Record). */
+export const DEVELOPMENT_HISTORY_SENTENCE =
+  'Creating a question with a selection records the window as development history you have seen; a later one-time confirmation for that question is refused if its window overlaps the selection on that symbol.';
+
+/** Said when the engine answered the new path but its stored question has no matching selection. */
+export const NOT_STORED_TEXT = 'The engine did not store the selection.';
 
 export interface QuestionForm {
   title: string;
@@ -37,9 +49,13 @@ export function initialForm(s: ChartSelection): QuestionForm {
   };
 }
 
-/** The decision text that will be saved: the operator's words, a blank line, then the machine-readable line. */
-export function decisionText(f: QuestionForm, s: ChartSelection): string {
+/**
+ * The decision text that will be saved. Structured path: the operator's words only. Text path (older or unknown
+ * engine): the operator's words, a blank line, then the machine-readable line.
+ */
+export function decisionText(f: QuestionForm, s: ChartSelection, path: WritePath): string {
   const own = f.decision.trim();
+  if (path === 'structured') return own;
   return own ? `${own}\n\n${selectionLine(s)}` : selectionLine(s);
 }
 
@@ -50,21 +66,30 @@ export function explanationsOf(f: QuestionForm): string[] {
     .filter(Boolean);
 }
 
+/** Never a `chart-selection:` key from the client: the new engine adds it itself (and refuses one with `-11`). */
 export function identityKeysOf(s: ChartSelection): string[] {
-  return [`chart-selection:${s.digest}`, `symbol:${s.symbol}`];
+  return [`symbol:${s.symbol}`];
 }
 
 /** What stops the form from being sent, worded; empty when it can be. */
-export function formProblems(f: QuestionForm, s: ChartSelection): string[] {
+export function formProblems(f: QuestionForm, s: ChartSelection, path: WritePath): string[] {
   const out: string[] = [];
   const title = f.title.trim();
   if (!title) out.push('Give the question a title.');
   if (title.length > TITLE_MAX)
     out.push(`The title is ${title.length} characters; at most ${TITLE_MAX}.`);
   if (!f.decision.trim()) out.push('Say what decision this question informs.');
-  const d = decisionText(f, s).length;
+  const d = decisionText(f, s, path).length;
   if (d > DECISION_MAX)
-    out.push(`The decision with its selection line is ${d} characters; at most ${DECISION_MAX}.`);
+    out.push(
+      path === 'text'
+        ? `The decision with its selection line is ${d} characters; at most ${DECISION_MAX}.`
+        : `The decision is ${d} characters; at most ${DECISION_MAX}.`,
+    );
+  if (path === 'structured' && selectionDocBytes(s) > SELECTION_DOC_MAX)
+    out.push(
+      `The selection is larger than the engine's ${SELECTION_DOC_MAX / 1024} KB: shorten its note.`,
+    );
   const ex = explanationsOf(f);
   if (ex.length > EXPLANATIONS_MAX)
     out.push(`${ex.length} competing explanations; at most ${EXPLANATIONS_MAX}.`);
@@ -76,18 +101,23 @@ export function formProblems(f: QuestionForm, s: ChartSelection): string[] {
 }
 
 /** The exact `CreateResearchQuestionCommand` body. */
-export function createBody(f: QuestionForm, s: ChartSelection): CreateQuestionRequest {
+export function createBody(
+  f: QuestionForm,
+  s: ChartSelection,
+  path: WritePath,
+): CreateQuestionRequest {
   const ex = explanationsOf(f);
   return questionBody(
     {
       title: f.title.trim(),
-      decision: decisionText(f, s),
+      decision: decisionText(f, s, path),
       competingExplanations: ex.length ? ex : null,
       stopRule: f.stopRule.trim() || null,
       priority: 0,
       identityKeys: identityKeysOf(s),
     },
     s,
+    path,
   );
 }
 
@@ -123,11 +153,22 @@ export function recordOutcome(r: ResponseData<number> | null | undefined): Recor
       kind: 'pending',
       text: 'Sent for approval: the question is recorded once a second person approves it.',
     };
+  if (code === '-11' && msg.startsWith('selection.digest-mismatch'))
+    return {
+      kind: 'invalid',
+      text: `The engine computed a different digest for this selection, so nothing was recorded. Capture the selection again before recording. (${msg})`,
+      fields: fieldErrors(r?.data),
+    };
   if (code === '-11')
     return {
       kind: 'invalid',
-      text: `The engine refused the question as invalid: ${msg || 'no reason given'}`,
+      text: `The engine refused the question as invalid; nothing was recorded: ${msg || 'no reason given'}`,
       fields: fieldErrors(r?.data),
+    };
+  if (code === '-14')
+    return {
+      kind: 'refused',
+      text: `A strategy in this selection is hidden from you or does not exist; nothing was recorded. (${msg || 'not found'})`,
     };
   if (code === '-403' || code === '403')
     return { kind: 'refused', text: `Refused: ${msg || 'you may not record this question.'}` };
@@ -158,7 +199,7 @@ export function recordFailure(err: unknown): RecordOutcome {
         kind: 'off',
         text: `Research Intelligence is switched off: ${typeof body?.message === 'string' && body.message ? body.message : 'no reason given'}`,
       };
-    if (code === '-202-approval' || code === '-11' || code === '-403')
+    if (code === '-202-approval' || code === '-11' || code === '-403' || code === '-14')
       return recordOutcome(body as ResponseData<number>);
     if (e.status === 403)
       return {

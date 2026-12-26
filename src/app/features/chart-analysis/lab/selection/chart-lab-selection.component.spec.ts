@@ -12,6 +12,8 @@ import { ChartLabSelectionComponent } from './chart-lab-selection.component';
 import { CutVeilPrimitive } from './cut-veil-primitive';
 import { buildSelection, selectionLine, withDigest } from './selection';
 import { SelectionBandPrimitive } from './selection-primitive';
+import { PROBE_PATH } from './selection-engine';
+import { toWire } from './selection-wire';
 
 const FROM = 1764000000000;
 const TO = 1764086400000;
@@ -64,15 +66,22 @@ describe('ChartLabSelectionComponent (P2-A)', () => {
     opts: {
       query?: Record<string, string>;
       get?: unknown;
+      /** Answer of the E7 probe; default: the old engine (`00`). */
+      probe?: unknown;
       post?: unknown;
       port?: Partial<ChartLabPort>;
     } = {},
   ) {
     params = new BehaviorSubject(convertToParamMap(opts.query ?? {}));
     get = vi.fn((path: string) => {
+      if (path === PROBE_PATH)
+        return of(
+          opts.probe ?? { status: true, responseCode: '00', data: { pager: {}, data: [] } },
+        );
       if (!path.startsWith('/research-intelligence/questions'))
         throw new Error('unexpected GET ' + path);
-      const r = opts.get;
+      const r =
+        typeof opts.get === 'function' ? (opts.get as (p: string) => unknown)(path) : opts.get;
       return (r as { subscribe?: unknown })?.subscribe ? r : of(r);
     });
     post = vi.fn((path: string) => {
@@ -180,7 +189,7 @@ describe('ChartLabSelectionComponent (P2-A)', () => {
     expect(state.selection()).toBeNull();
   });
 
-  it('chart-lab: records the question only after confirming, with the exact body (A-3)', async () => {
+  it('chart-lab: old engine, records the question only after confirming, text-line body (A-3)', async () => {
     setup(['intel.read', 'intel.review']);
     click('chart-lab-selection-visible');
     await settle();
@@ -201,17 +210,72 @@ describe('ChartLabSelectionComponent (P2-A)', () => {
       competingExplanations: null,
       stopRule: null,
       priority: 0,
-      identityKeys: [`chart-selection:${sel.digest}`, 'symbol:EURUSD'],
+      identityKeys: ['symbol:EURUSD'],
     });
     expect(state.questionId()).toBe(501);
     expect(q('chart-lab-selection-q-outcome')!.textContent).toContain(
       'Recorded as research question #501.',
     );
+    expect(q('chart-lab-selection-q-stored-text')).not.toBeNull();
     expect(write).not.toHaveBeenCalled();
   });
 
+  const NEW_ENGINE = {
+    status: false,
+    responseCode: '-11',
+    message: 'selectionDigest is 16 lower-case hexadecimal characters.',
+    data: null,
+  };
+
+  for (const matches of [true, false]) {
+    it(`chart-lab: new engine, sends chartSelection and ${matches ? 'confirms' : 'flags'} the stored selection (A-3)`, async () => {
+      setup(['intel.read', 'intel.review'], {
+        probe: NEW_ENGINE,
+        get: () => {
+          const sel = state.selection()!;
+          const wire = toWire(sel);
+          return {
+            status: true,
+            responseCode: '00',
+            data: {
+              id: 501,
+              decision: 'Keep the breakout?',
+              chartSelection: matches ? wire : { ...wire, digest: '0000000000000000' },
+            },
+          };
+        },
+      });
+      click('chart-lab-selection-visible');
+      await settle();
+      click('chart-lab-selection-record-open');
+      expect(q('chart-lab-selection-q-path')!.textContent).toContain(
+        'Selection saved as a structured field.',
+      );
+      expect(q('chart-lab-selection-q-history')!.textContent).toContain(
+        'records the window as development history you have seen',
+      );
+      type('chart-lab-selection-q-decision', 'Keep the breakout?');
+      expect(q('chart-lab-selection-q-preview')!.textContent).toBe('Keep the breakout?');
+      click('chart-lab-selection-record');
+      click('chart-lab-selection-record-confirm');
+      await settle();
+      const sel = state.selection()!;
+      const body = post.mock.calls[0][1] as Record<string, unknown>;
+      expect(body['decision']).toBe('Keep the breakout?');
+      expect(body['identityKeys']).toEqual(['symbol:EURUSD']);
+      expect(body['chartSelection']).toEqual(toWire(sel));
+      expect(get).toHaveBeenCalledWith('/research-intelligence/questions/501', { silent: true });
+      if (matches) expect(q('chart-lab-selection-q-stored')).not.toBeNull();
+      else
+        expect(q('chart-lab-selection-q-not-stored')!.textContent).toContain(
+          'The engine did not store the selection.',
+        );
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+  }
+
   for (const [code, words] of [
-    ['-11', 'The engine refused the question as invalid: Title too long'],
+    ['-11', 'The engine refused the question as invalid; nothing was recorded: Title too long'],
     ['-403', 'Refused: Title too long'],
     ['-202-approval', 'Sent for approval'],
   ] as const) {
@@ -278,7 +342,7 @@ describe('ChartLabSelectionComponent (P2-A)', () => {
     expect(veil().current()).toBe(stored.clockCutoffMs);
     expect(band().current()).toEqual(stored);
     expect(q('chart-lab-selection-readonly')!.textContent).toContain(
-      "Kept in the question's text until engine E7",
+      "Kept in the question's text (an older engine's fallback)",
     );
     expect(q('chart-lab-selection-visible')).toBeNull();
     expect(q('chart-lab-selection-record-open')).toBeNull();

@@ -40,6 +40,24 @@ describe('chart-lab selection model (A-1)', () => {
     expect(await selectionDigest(s)).toBe(VECTOR_DIGEST);
   });
 
+  it('pins the second engine vector (prices, ids sorted numerically)', async () => {
+    const b = buildSelection(
+      port({
+        symbol: () => 'XAUUSD',
+        timeframe: () => 'M15',
+        isolatedStrategyIds: () => [1208, 45, 9, 45],
+      }),
+      { fromMs: 1764000000000, toMs: 1764086400000, priceLow: 4025.12345, priceHigh: 4050 },
+      1764090000000,
+    );
+    if (!b.ok) throw new Error(b.problem);
+    expect(b.draft.strategyIds).toEqual([9, 45, 1208]);
+    expect(digestInput(b.draft)).toBe(
+      'chart-selection/1|XAUUSD|M15|1764000000000|1764086400000|402512345000|405000000000|1764090000000|9,45,1208',
+    );
+    expect((await withDigest(b.draft)).digest).toBe('58a03339589082c3');
+  });
+
   it('hashes prices as round(p·1e8) and strategies sorted', async () => {
     const s = await sample();
     expect(
@@ -95,6 +113,33 @@ describe('chart-lab selection model (A-1)', () => {
     expect(problem(buildSelection(port(), { fromMs: NaN, toMs: w.toMs }, now))).toBe(
       'Pick both the start and the end of the window.',
     );
+    expect(problem(buildSelection(port({ timeframe: () => 'W1' }), w, now))).toContain(
+      'This resolution has no laboratory timeframe',
+    );
+    expect(problem(buildSelection(port({ symbol: () => 'X'.repeat(21) }), w, now))).toContain(
+      'a selection carries at most 20',
+    );
+    expect(problem(buildSelection(port(), { ...w, priceLow: 0, priceHigh: 1 }, now))).toBe(
+      'Band prices must be above 0 and at most 10,000,000.',
+    );
+    expect(problem(buildSelection(port(), { ...w, priceLow: 1, priceHigh: 10_000_001 }, now))).toBe(
+      'Band prices must be above 0 and at most 10,000,000.',
+    );
+    expect(
+      problem(buildSelection(port(), { fromMs: w.toMs - 3701 * 86_400_000, toMs: w.toMs }, now)),
+    ).toBe('The window is longer than 3700 days.');
+    expect(problem(buildSelection(port({ replayHeadMs: () => now + 120_000 }), w, now))).toContain(
+      'is in the future',
+    );
+    expect(
+      problem(
+        buildSelection(
+          port({ isolatedStrategyIds: () => Array.from({ length: 21 }, (_, i) => i + 1) }),
+          w,
+          now,
+        ),
+      ),
+    ).toBe('21 strategies are isolated; a selection carries at most 20.');
   });
 
   it('round-trips the line and refuses a tampered, duplicated or non-canonical one', async () => {
@@ -137,9 +182,25 @@ describe('chart-lab selection wire (E7 feature detection)', () => {
     expect(await selectionOfQuestion({ decision: 'nothing' })).toBeNull();
   });
 
-  it('does not send chartSelection until switched on', async () => {
+  it('sends chartSelection on the structured path only', async () => {
     const s = await sample();
     const base = { title: 't', decision: 'd', priority: 0 };
-    expect(questionBody(base, s)).toEqual(base);
+    expect(questionBody(base, s, 'text')).toEqual(base);
+    expect(questionBody(base, s, 'structured')).toEqual({
+      ...base,
+      chartSelection: {
+        schema: 'chart-selection/1',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        fromUtc: '2025-11-24T16:00:00.000Z',
+        toUtc: '2025-11-25T16:00:00.000Z',
+        priceLow: null,
+        priceHigh: null,
+        clockCutoffUtc: '2025-11-25T17:00:00.000Z',
+        strategyIds: [1208],
+        note: null,
+        digest: '2908d8b66e47c255',
+      },
+    });
   });
 });

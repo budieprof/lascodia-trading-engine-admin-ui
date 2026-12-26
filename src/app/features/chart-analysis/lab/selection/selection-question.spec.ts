@@ -28,7 +28,7 @@ async function sel(): Promise<ChartSelection> {
 }
 
 describe('chart-lab selection question (A-3)', () => {
-  it('builds the exact CreateResearchQuestionCommand body with the line appended', async () => {
+  it('text path: the exact body with the line appended and no client chart-selection key', async () => {
     const s = await sel();
     const f = {
       ...initialForm(s),
@@ -37,29 +37,68 @@ describe('chart-lab selection question (A-3)', () => {
       stopRule: '',
     };
     expect(f.title).toBe('EURUSD H1: what happened 2025-11-24 16:00 UTC → 2025-11-25 16:00 UTC?');
-    expect(formProblems(f, s)).toEqual([]);
-    expect(createBody(f, s)).toEqual({
+    expect(formProblems(f, s, 'text')).toEqual([]);
+    expect(createBody(f, s, 'text')).toEqual({
       title: 'EURUSD H1: what happened 2025-11-24 16:00 UTC → 2025-11-25 16:00 UTC?',
       decision: `Keep the London breakout?\n\n${selectionLine(s)}`,
       competingExplanations: ['News spike', 'Liquidity gap'],
       stopRule: null,
       priority: 0,
-      identityKeys: ['chart-selection:2908d8b66e47c255', 'symbol:EURUSD'],
+      identityKeys: ['symbol:EURUSD'],
     });
-    expect(decisionText(f, s)).toBe(createBody(f, s).decision);
+    expect(decisionText(f, s, 'text')).toBe(createBody(f, s, 'text').decision);
+  });
+
+  it('structured path: chartSelection, the plain decision, no machine line, no chart-selection key', async () => {
+    const s = await sel();
+    const f = { ...initialForm(s), decision: 'Keep the London breakout?' };
+    const body = createBody(f, s, 'structured') as unknown as Record<string, unknown>;
+    expect(body['decision']).toBe('Keep the London breakout?');
+    expect(body['identityKeys']).toEqual(['symbol:EURUSD']);
+    expect(body['chartSelection']).toMatchObject({ digest: '2908d8b66e47c255', symbol: 'EURUSD' });
+    expect(JSON.stringify(body)).not.toContain('chart-selection:');
+    expect(decisionText(f, s, 'structured')).toBe('Keep the London breakout?');
+    const long = { ...s, note: 'n'.repeat(4100) };
+    expect(formProblems(f, long, 'structured')).toContain(
+      "The selection is larger than the engine's 4 KB: shorten its note.",
+    );
   });
 
   it('words the form problems', async () => {
     const s = await sel();
     const f = { title: '', decision: '', explanations: '', stopRule: 'x'.repeat(2001) };
-    expect(formProblems(f, s)).toEqual([
+    expect(formProblems(f, s, 'text')).toEqual([
       'Give the question a title.',
       'Say what decision this question informs.',
       'The stop rule is at most 2000 characters.',
     ]);
     expect(
-      formProblems({ ...f, title: 't', decision: 'x'.repeat(4000), stopRule: '' }, s)[0],
+      formProblems({ ...f, title: 't', decision: 'x'.repeat(4000), stopRule: '' }, s, 'text')[0],
     ).toMatch(/^The decision with its selection line is \d+ characters; at most 4000\.$/);
+  });
+
+  it('words selection.digest-mismatch and -14', () => {
+    expect(
+      recordOutcome({
+        status: false,
+        responseCode: '-11',
+        message: 'selection.digest-mismatch: expected 2908d8b66e47c255',
+        data: null,
+      }).text,
+    ).toContain(
+      'The engine computed a different digest for this selection, so nothing was recorded.',
+    );
+    expect(
+      recordOutcome({
+        status: false,
+        responseCode: '-14',
+        message: 'Strategy 9 not found.',
+        data: null,
+      }),
+    ).toEqual({
+      kind: 'refused',
+      text: 'A strategy in this selection is hidden from you or does not exist; nothing was recorded. (Strategy 9 not found.)',
+    });
   });
 
   it('words recorded, -11 with field errors, -403, -202-approval and -503', () => {
@@ -79,7 +118,7 @@ describe('chart-lab selection question (A-3)', () => {
       }),
     ).toEqual({
       kind: 'invalid',
-      text: 'The engine refused the question as invalid: Validation failed',
+      text: 'The engine refused the question as invalid; nothing was recorded: Validation failed',
       fields: ['Title: Title is required.'],
     });
     expect(

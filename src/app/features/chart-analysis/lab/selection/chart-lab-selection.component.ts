@@ -257,7 +257,7 @@ export class ChartLabSelectionComponent {
     if (r.kind !== 'ready') return '';
     return r.source === 'structured'
       ? 'Stored on the question by the engine.'
-      : "Kept in the question's text until engine E7; its digest verified.";
+      : "Kept in the question's text (an older engine's fallback); its digest verified.";
   });
 
   /** Created per component; the port hangs them on the price series. */

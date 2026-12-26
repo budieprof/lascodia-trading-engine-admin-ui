@@ -9,6 +9,14 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
 import { CHART_LAB_PERMISSIONS, type ChartSelection } from '../chart-lab.contracts';
 import { ChartLabState } from '../chart-lab-state';
 import {
+  SelectionEngineService,
+  writePathOf,
+  writePathText,
+  type EngineKind,
+} from './selection-engine';
+import {
+  DEVELOPMENT_HISTORY_SENTENCE,
+  NOT_STORED_TEXT,
   createBody,
   decisionText,
   formProblems,
@@ -18,6 +26,7 @@ import {
   type QuestionForm,
   type RecordOutcome,
 } from './selection-question';
+import { selectionOfQuestion } from './selection-wire';
 
 type ListState =
   | { kind: 'idle' }
@@ -157,12 +166,19 @@ type ListState =
       />
       <label for="clq-preview">Decision text that will be saved</label>
       <pre id="clq-preview" data-testid="chart-lab-selection-q-preview">{{ preview() }}</pre>
-      <p class="note">
-        The last line is machine-readable: it keeps the chart selection in the question's text until
-        the engine stores selections itself (E7). Identity keys: chart-selection:{{
-          selection().digest
-        }}, symbol:{{ selection().symbol }}.
-      </p>
+      @if (engine(); as k) {
+        <p class="note" data-testid="chart-lab-selection-q-path">{{ pathText() }}</p>
+        @if (path() === 'text') {
+          <p class="note">
+            The last line is machine-readable: it keeps the chart selection in the question's text.
+          </p>
+        }
+      } @else {
+        <p class="note" data-testid="chart-lab-selection-q-path-checking">
+          Checking how this engine stores a selection…
+        </p>
+      }
+      <p class="note" data-testid="chart-lab-selection-q-history">{{ historySentence }}</p>
       @if (problems().length) {
         <ul class="warn" data-testid="chart-lab-selection-q-problems">
           @for (p of problems(); track p) {
@@ -173,7 +189,7 @@ type ListState =
       <button
         type="button"
         data-testid="chart-lab-selection-record"
-        [disabled]="problems().length > 0 || busy()"
+        [disabled]="problems().length > 0 || busy() || engine() === null"
         (click)="confirmOpen.set(true)"
       >
         Record…
@@ -187,6 +203,35 @@ type ListState =
         role="status"
       >
         {{ o.text }}
+        @if (o.kind === 'recorded') {
+          @switch (stored()) {
+            @case ('checking') {
+              <span data-testid="chart-lab-selection-q-stored-checking"
+                >Checking the stored selection…</span
+              >
+            }
+            @case ('stored') {
+              <span data-testid="chart-lab-selection-q-stored"
+                >Selection saved as a structured field.</span
+              >
+            }
+            @case ('not-stored') {
+              <span class="bad" data-testid="chart-lab-selection-q-not-stored">{{
+                notStoredText
+              }}</span>
+            }
+            @case ('unchecked') {
+              <span class="bad" data-testid="chart-lab-selection-q-unchecked"
+                >The stored selection could not be read back: open the question to check it.</span
+              >
+            }
+            @case ('text') {
+              <span data-testid="chart-lab-selection-q-stored-text"
+                >Selection kept in the question's text.</span
+              >
+            }
+          }
+        }
         @if (o.kind === 'invalid' && o.fields.length) {
           <ul>
             @for (f of o.fields; track f) {
@@ -231,6 +276,9 @@ type ListState =
             @for (q of rows(); track q.id) {
               <li>
                 #{{ q.id }} {{ q.title }}
+                @if (hasSelection(q)) {
+                  <span class="note">· carries a chart selection</span>
+                }
                 <button
                   type="button"
                   [attr.data-testid]="'chart-lab-selection-q-use-' + q.id"
@@ -251,13 +299,15 @@ type ListState =
     <app-confirm-dialog
       [open]="confirmOpen()"
       title="Record this research question?"
-      message="This records a research question in Research Intelligence, with the chart selection in its decision text. The selection is development data: the window has been seen, so it can never be a confirmation window."
+      message="This records a research question in Research Intelligence with the chart selection. The selection is development data: the window has been seen, so it can never be a confirmation window."
       confirmLabel="Record question"
       confirmTestId="chart-lab-selection-record-confirm"
       [loading]="busy()"
       (confirm)="record()"
       (cancelled)="confirmOpen.set(false)"
     >
+      <p>{{ historySentence }}</p>
+      <p>{{ pathText() }}</p>
       <pre>{{ preview() }}</pre>
     </app-confirm-dialog>
   `,
@@ -267,6 +317,18 @@ export class ChartLabSelectionQuestionComponent {
   readonly state = inject(ChartLabState);
   private readonly auth = inject(AuthService);
   private readonly ri = inject(RiMemoryApiService);
+  private readonly engines = inject(SelectionEngineService);
+
+  readonly historySentence = DEVELOPMENT_HISTORY_SENTENCE;
+  readonly notStoredText = NOT_STORED_TEXT;
+  /** The detected engine (null while checking). */
+  readonly engine = signal<EngineKind | null>(null);
+  readonly path = computed(() => writePathOf(this.engine() ?? 'unknown'));
+  readonly pathText = computed(() => writePathText(this.engine() ?? 'unknown'));
+  /** After a structured create: is the selection on the stored question? */
+  readonly stored = signal<'checking' | 'stored' | 'not-stored' | 'unchecked' | 'text' | null>(
+    null,
+  );
 
   readonly canReview = computed(() => this.auth.hasPermission(CHART_LAB_PERMISSIONS.intelReview));
   readonly canRead = computed(() => this.auth.hasPermission(CHART_LAB_PERMISSIONS.intelRead));
@@ -276,8 +338,8 @@ export class ChartLabSelectionQuestionComponent {
   readonly busy = signal(false);
   readonly form = signal<QuestionForm>({ title: '', decision: '', explanations: '', stopRule: '' });
   readonly outcome = signal<RecordOutcome | null>(null);
-  readonly preview = computed(() => decisionText(this.form(), this.selection()));
-  readonly problems = computed(() => formProblems(this.form(), this.selection()));
+  readonly preview = computed(() => decisionText(this.form(), this.selection(), this.path()));
+  readonly problems = computed(() => formProblems(this.form(), this.selection(), this.path()));
 
   readonly search = signal('');
   readonly list = signal<ListState>({ kind: 'idle' });
@@ -293,7 +355,9 @@ export class ChartLabSelectionQuestionComponent {
   openForm(): void {
     this.form.set(initialForm(this.selection()));
     this.outcome.set(null);
+    this.stored.set(null);
     this.formOpen.set(true);
+    if (this.engine() === null) this.engines.detect().subscribe((k) => this.engine.set(k));
   }
 
   patch(key: keyof QuestionForm, value: string): void {
@@ -301,23 +365,44 @@ export class ChartLabSelectionQuestionComponent {
   }
 
   record(): void {
-    if (this.busy() || this.problems().length) return;
-    const body = createBody(this.form(), this.selection());
+    if (this.busy() || this.problems().length || this.engine() === null) return;
+    const path = this.path();
+    const sel = this.selection();
+    const body = createBody(this.form(), sel, path);
     this.busy.set(true);
     this.ri.createQuestion(body).subscribe({
-      next: (r) => this.settle(recordOutcome(r)),
-      error: (e: unknown) => this.settle(recordFailure(e)),
+      next: (r) => this.settle(recordOutcome(r), path, sel.digest),
+      error: (e: unknown) => this.settle(recordFailure(e), path, sel.digest),
     });
   }
 
-  private settle(o: RecordOutcome): void {
+  private settle(o: RecordOutcome, path: 'structured' | 'text', digest: string): void {
     this.busy.set(false);
     this.confirmOpen.set(false);
     this.outcome.set(o);
-    if (o.kind === 'recorded') {
-      this.state.questionId.set(o.id);
-      this.formOpen.set(false);
+    if (o.kind !== 'recorded') return;
+    this.state.questionId.set(o.id);
+    this.formOpen.set(false);
+    if (path === 'text') {
+      this.stored.set('text');
+      return;
     }
+    // Structured path: read the question back; never re-post on our own.
+    this.stored.set('checking');
+    this.ri.question(o.id).subscribe({
+      next: async (r) => {
+        if (!r?.status || !r.data) return this.stored.set('unchecked');
+        const got = await selectionOfQuestion(r.data);
+        this.stored.set(
+          got?.source === 'structured' && got.selection.digest === digest ? 'stored' : 'not-stored',
+        );
+      },
+      error: () => this.stored.set('unchecked'),
+    });
+  }
+
+  hasSelection(q: ResearchQuestionSummary): boolean {
+    return (q as { hasChartSelection?: unknown }).hasChartSelection === true;
   }
 
   find(): void {

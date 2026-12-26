@@ -27,7 +27,28 @@ const CHART_READ_POSTS = [
 const labWrites = (nonGets: readonly string[]) =>
   writesOf(nonGets).filter((r) => !CHART_READ_POSTS.includes(r.split('?')[0]));
 
-async function riRoutes(page: Page, recorded: { body: Record<string, unknown> | null }) {
+type Engine = 'old' | 'new';
+
+async function riRoutes(
+  page: Page,
+  engine: Engine,
+  recorded: { body: Record<string, unknown> | null },
+) {
+  // E7 probe: the new engine refuses the bad digest (-11); the old one ignores the parameter (00).
+  await page.route(
+    '**/api/v1/lascodia-trading-engine/research-intelligence/questions/list?*',
+    (route) => {
+      if (route.request().method() !== 'GET') return route.abort();
+      if (!route.request().url().includes('selectionDigest=zz')) return route.abort();
+      return engine === 'new'
+        ? envelope(route, null, {
+            status: false,
+            responseCode: '-11',
+            message: 'selectionDigest is 16 lower-case hexadecimal characters.',
+          })
+        : envelope(route, { pager: {}, data: [] });
+    },
+  );
   await page.route('**/api/v1/lascodia-trading-engine/research-intelligence/questions', (route) => {
     if (route.request().method() !== 'POST') return route.abort();
     recorded.body = route.request().postDataJSON() as Record<string, unknown>;
@@ -45,59 +66,86 @@ async function riRoutes(page: Page, recorded: { body: Record<string, unknown> | 
         competingExplanations: [],
         decisions: [],
         planLifecycle: [],
+        chartSelection: engine === 'new' ? (recorded.body['chartSelection'] ?? null) : null,
       });
     },
   );
 }
 
-test('chart-lab selection: captures, records the question and reopens it read-only', async ({
-  page,
-  baseURL,
-}) => {
-  const recorded: { body: Record<string, unknown> | null } = { body: null };
-  const { nonGets } = await openLabChart(page, baseURL!, {
-    labRoutes: (p) => riRoutes(p, recorded),
+for (const engine of ['old', 'new'] as const) {
+  test(`chart-lab selection (${engine} engine): captures, records the question and reopens it read-only`, async ({
+    page,
+    baseURL,
+  }) => {
+    const recorded: { body: Record<string, unknown> | null } = { body: null };
+    const { nonGets } = await openLabChart(page, baseURL!, {
+      labRoutes: (p) => riRoutes(p, engine, recorded),
+    });
+
+    await page.getByTestId('chart-lab-toggle').click();
+    await page.getByTestId('chart-lab-tab-selection').click();
+    await page.getByTestId('chart-lab-selection-visible').click();
+    await expect(page.getByTestId('chart-lab-selection-dev')).toContainText(
+      'it can never be a confirmation window',
+    );
+    await expect(page.getByTestId('chart-lab-selection-window')).toContainText('UTC');
+    const digest = (await page.getByTestId('chart-lab-selection-digest').textContent())!.trim();
+    expect(digest).toMatch(/^[0-9a-f]{16}$/);
+
+    await page.getByTestId('chart-lab-selection-record-open').click();
+    await expect(page.getByTestId('chart-lab-selection-q-path')).toContainText(
+      engine === 'new'
+        ? 'Selection saved as a structured field.'
+        : "Selection kept in the question's text (older engine).",
+    );
+    await expect(page.getByTestId('chart-lab-selection-q-history')).toContainText(
+      'records the window as development history you have seen',
+    );
+    await page.getByTestId('chart-lab-selection-q-decision').fill('Keep the breakout rule?');
+    if (engine === 'old')
+      await expect(page.getByTestId('chart-lab-selection-q-preview')).toContainText(
+        'chart-selection/1 {"schema"',
+      );
+    else
+      await expect(page.getByTestId('chart-lab-selection-q-preview')).toHaveText(
+        'Keep the breakout rule?',
+      );
+    await page.getByTestId('chart-lab-selection-record').click();
+    expect(recorded.body).toBeNull();
+    await page.getByTestId('chart-lab-selection-record-confirm').click();
+    await expect(page.getByTestId('chart-lab-selection-q-outcome')).toContainText(
+      `Recorded as research question #${QUESTION_ID}.`,
+    );
+    expect(recorded.body!['identityKeys']).toEqual([expect.stringMatching(/^symbol:[A-Z]+$/)]);
+    if (engine === 'old') {
+      expect(recorded.body!['decision']).toMatch(
+        /^Keep the breakout rule\?\n\nchart-selection\/1 \{/,
+      );
+      expect(recorded.body).not.toHaveProperty('chartSelection');
+    } else {
+      expect(recorded.body!['decision']).toBe('Keep the breakout rule?');
+      expect(recorded.body!['chartSelection']).toMatchObject({
+        schema: 'chart-selection/1',
+        digest,
+      });
+      await expect(page.getByTestId('chart-lab-selection-q-stored')).toBeVisible();
+    }
+    expect(labWrites(nonGets)).toEqual(['POST research-intelligence/questions']);
+
+    // Reopen read-only from the question.
+    await page.goto(`/chart-analysis?labQuestion=${QUESTION_ID}`);
+    await page.getByTestId('chart-lab-toggle').click();
+    await expect(page.getByTestId('chart-lab-selection-readonly')).toContainText(
+      `the selection recorded in question #${QUESTION_ID}`,
+    );
+    await expect(page.getByTestId('chart-lab-selection-readonly')).toContainText(
+      engine === 'new' ? 'Stored on the question by the engine.' : 'Kept in the question',
+    );
+    await expect(page.getByTestId('chart-lab-selection-digest')).toHaveText(digest);
+    await expect(page.getByTestId('chart-lab-selection-visible')).toHaveCount(0);
+    expect(labWrites(nonGets)).toEqual(['POST research-intelligence/questions']);
   });
-
-  await page.getByTestId('chart-lab-toggle').click();
-  await page.getByTestId('chart-lab-tab-selection').click();
-  await page.getByTestId('chart-lab-selection-visible').click();
-  await expect(page.getByTestId('chart-lab-selection-dev')).toContainText(
-    'it can never be a confirmation window',
-  );
-  await expect(page.getByTestId('chart-lab-selection-window')).toContainText('UTC');
-  const digest = (await page.getByTestId('chart-lab-selection-digest').textContent())!.trim();
-  expect(digest).toMatch(/^[0-9a-f]{16}$/);
-
-  await page.getByTestId('chart-lab-selection-record-open').click();
-  await page.getByTestId('chart-lab-selection-q-decision').fill('Keep the breakout rule?');
-  await expect(page.getByTestId('chart-lab-selection-q-preview')).toContainText(
-    'chart-selection/1 {"schema"',
-  );
-  await page.getByTestId('chart-lab-selection-record').click();
-  expect(recorded.body).toBeNull();
-  await page.getByTestId('chart-lab-selection-record-confirm').click();
-  await expect(page.getByTestId('chart-lab-selection-q-outcome')).toContainText(
-    `Recorded as research question #${QUESTION_ID}.`,
-  );
-  expect(recorded.body).toMatchObject({
-    decision: expect.stringMatching(/^Keep the breakout rule\?\n\nchart-selection\/1 \{/),
-    priority: 0,
-    identityKeys: [`chart-selection:${digest}`, expect.stringMatching(/^symbol:[A-Z]+$/)],
-  });
-  expect(recorded.body).not.toHaveProperty('chartSelection');
-  expect(labWrites(nonGets)).toEqual(['POST research-intelligence/questions']);
-
-  // Reopen read-only from the question.
-  await page.goto(`/chart-analysis?labQuestion=${QUESTION_ID}`);
-  await page.getByTestId('chart-lab-toggle').click();
-  await expect(page.getByTestId('chart-lab-selection-readonly')).toContainText(
-    `the selection recorded in question #${QUESTION_ID}`,
-  );
-  await expect(page.getByTestId('chart-lab-selection-digest')).toHaveText(digest);
-  await expect(page.getByTestId('chart-lab-selection-visible')).toHaveCount(0);
-  expect(labWrites(nonGets)).toEqual(['POST research-intelligence/questions']);
-});
+}
 
 test('chart-lab selection: flag off shows no toggle and asks the lab and RI nothing', async ({
   page,

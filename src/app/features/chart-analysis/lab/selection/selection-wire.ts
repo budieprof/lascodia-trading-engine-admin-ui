@@ -1,24 +1,23 @@
 /**
- * P2-A · the ONE place that maps a chart selection to and from the engine (E7, P2-PLAN §1.4 / §6.1).
+ * P2-A · the ONE place that maps a chart selection to and from the engine (E7, P2-PLAN §1.4 / §6.1; settled on engine
+ * feat/chart-lab-routes).
  *
- * E7 (a structured `chartSelection` on an RI question) is being built; until the settled DTO lands the console keeps
- * the selection in the decision text (`selectionLine`). This file:
- *  - reads a structured `chartSelection` when `GET questions/{id}` serves a non-null one (feature detection), in the
- *    brief's shape `{ schema, symbol, timeframe, fromUtc, toUtc, priceLow, priceHigh, clockCutoffUtc, strategyIds,
- *    note, digest }`, digest re-verified;
- *  - otherwise reads the verified text line from `decision`;
- *  - builds the POST body. `chartSelection` is NOT sent yet (`SEND_STRUCTURED = false`): the lead switches it on when
- *    the settled DTO arrives. Adjust `fromWire` / `toWire` here only.
+ * - `GET questions/{id}` serves `chartSelection` (null when none): read it, digest recomputed.
+ * - `POST questions` takes an optional `chartSelection`. An older engine silently drops unknown members, so the body
+ *   depends on the detected write path (`selection-engine.ts`):
+ *   - `structured`: `chartSelection` + the plain decision (no machine line);
+ *   - `text` (older or unknown engine): the strict machine line appended to the decision.
+ *   Neither sends a client `chart-selection:` identity key (the new engine adds it itself and refuses one with `-11`).
  */
 import type { CreateQuestionRequest } from '@features/research-studio/intelligence/types/ri.types';
 
 import { CHART_SELECTION_SCHEMA, type ChartSelection } from '../chart-lab.contracts';
 import { digestVerifies, parseSelectionLine, sortedIds, validSelection } from './selection';
 
-/** Off until the lead confirms the engine's E7 DTO; the text line is the only write path meanwhile. */
-export const SEND_STRUCTURED = false;
+/** How the selection is written with a new question. */
+export type WritePath = 'structured' | 'text';
 
-/** E7 `ChartSelectionDto` as briefed (times are ISO-8601 UTC). */
+/** E7 `ChartSelectionDto` (times ISO-8601 UTC, ms precision). */
 export interface ChartSelectionWire {
   schema: string;
   symbol: string;
@@ -33,7 +32,9 @@ export interface ChartSelectionWire {
   digest: string;
 }
 
-/** Where a reopened selection came from (worded in the UI). */
+/** The engine stores the selection document up to 4 KB. */
+export const SELECTION_DOC_MAX = 4096;
+
 export type SelectionSource = 'structured' | 'text';
 
 export interface StoredSelection {
@@ -68,7 +69,7 @@ export async function fromWire(w: unknown): Promise<ChartSelection | null> {
     note: typeof r['note'] === 'string' ? r['note'] : null,
     // The DTO has no capture time: the clock is the closest the record says.
     capturedAtMs: cutoff,
-    digest: typeof r['digest'] === 'string' ? r['digest'].toLowerCase() : r['digest'],
+    digest: r['digest'],
   });
   if (!sel) return null;
   return (await digestVerifies(sel)) ? sel : null;
@@ -91,9 +92,14 @@ export function toWire(s: ChartSelection): ChartSelectionWire {
   };
 }
 
+/** Size of the stored selection document (the engine's 4 KB bound). */
+export function selectionDocBytes(s: ChartSelection): number {
+  return new TextEncoder().encode(JSON.stringify(toWire(s))).length;
+}
+
 /**
  * The selection a question carries: the structured field when served non-null (E7), else the verified line in its
- * decision. A served but unverifiable structured field is not silently replaced by the text: it carries none.
+ * decision. A served but unverifiable structured field is not replaced by the text: it carries none.
  */
 export async function selectionOfQuestion(q: {
   decision?: string | null;
@@ -107,10 +113,11 @@ export async function selectionOfQuestion(q: {
   return s ? { selection: s, source: 'text' } : null;
 }
 
-/** The POST body (`CreateResearchQuestionCommand`), plus `chartSelection` only once switched on. */
+/** The POST body (`CreateResearchQuestionCommand`), plus `chartSelection` on the structured path only. */
 export function questionBody(
   base: CreateQuestionRequest,
   s: ChartSelection,
+  path: WritePath,
 ): CreateQuestionRequest & { chartSelection?: ChartSelectionWire } {
-  return SEND_STRUCTURED ? { ...base, chartSelection: toWire(s) } : base;
+  return path === 'structured' ? { ...base, chartSelection: toWire(s) } : base;
 }
