@@ -1168,6 +1168,14 @@ export function familyTree<T extends { id: number; parentFamilyIds?: number[] | 
  */
 export const REGIME_LABELS_LIVE_FLAG = 'discovery-regime-labels-live';
 
+/** Said when a campaign is started with confirmation off (`before`), and when the engine recorded it as exploratory (`after`). */
+export const EXPLORATORY_NOTICE = {
+  before:
+    'Confirmation is switched off. If its confirmation could not run today, this campaign is recorded as exploratory and stays so: nothing it finds can be confirmed on this window, also if confirmation is switched on later.',
+  after:
+    'This campaign is exploratory and stays so: nothing it finds can be confirmed on this window, also if confirmation is switched on later.',
+} as const;
+
 /** What a person must know before starting a campaign while the labels cover only recent history. */
 export const CAMPAIGN_LABEL_WARNING = {
   labels:

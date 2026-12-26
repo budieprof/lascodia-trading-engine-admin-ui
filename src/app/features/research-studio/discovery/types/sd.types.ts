@@ -655,6 +655,8 @@ export interface CampaignCommissionResult {
   created: boolean;
   refusal: string | null;
   immediateOutcome: DiscoveryCampaignOutcome | string | null;
+  /** Whether the one-time confirmation can still use the campaign's window; absent from an older engine. */
+  confirmationWindow?: { exploratory: boolean; reason: string } | null;
 }
 
 /** `SdReplayResultDto` (`POST campaigns/{id}/replay`): the new linked campaign, or none with the refusal. */

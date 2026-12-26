@@ -35,6 +35,7 @@ import { RiExposureApiService } from '@features/research-studio/intelligence/ser
 
 import {
   CAMPAIGN_LABEL_WARNING,
+  EXPLORATORY_NOTICE,
   HISTORY_MONTHS,
   REGIME_LABELS_LIVE_FLAG,
   STARTING_POINT_LABELS,
@@ -392,6 +393,11 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
               (confirmed)="commission()"
               (dismissed)="labelsAccepted.set(false)"
             >
+              @if (!capOn('confirmationEnabled')) {
+                <div class="notice notice--warn" data-testid="sd-c-confirmation-off">
+                  <span>{{ exploratory.before }}</span>
+                </div>
+              }
               @if (labelsWarning(); as w) {
                 <div class="notice notice--warn" data-testid="sd-c-label-warning">
                   <span>{{ w.labels }} {{ w.question }}</span>
@@ -418,6 +424,11 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
                   >.</span
                 >
               </p>
+              @if (r.confirmationWindow?.exploratory) {
+                <p class="notice notice--warn" role="status" data-testid="sd-c-exploratory">
+                  <span>{{ exploratory.after }} Why: {{ r.confirmationWindow?.reason }}.</span>
+                </p>
+              }
             } @else {
               <div class="notice notice--warn" role="alert" data-testid="sd-c-refused">
                 <span
@@ -838,6 +849,7 @@ export class SdStartPageComponent implements OnInit {
 
   private readonly labelsLive = inject(FeatureFlagsService).watch(REGIME_LABELS_LIVE_FLAG);
   /** The warning before a campaign starts; null once the labels are live. */
+  readonly exploratory = EXPLORATORY_NOTICE;
   readonly labelsWarning = computed(() => (this.labelsLive() ? null : CAMPAIGN_LABEL_WARNING));
   /** The tick in the dialog; asked again for every campaign. */
   readonly labelsAccepted = signal(false);

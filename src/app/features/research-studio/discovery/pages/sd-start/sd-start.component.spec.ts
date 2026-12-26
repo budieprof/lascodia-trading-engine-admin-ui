@@ -272,4 +272,55 @@ describe('SdStartPageComponent', () => {
     expect(inDialog(s.el, 'sd-c-label-accept')).toBeNull();
     expect(dialogButton(s.el, 'Commission').disabled).toBe(false);
   });
+
+  it('says that an exploratory campaign stays exploratory, before and after it is commissioned', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    TestBed.inject(FeatureFlagsService).set(REGIME_LABELS_LIVE_FLAG, true);
+    flushReads(s, sdSettingsOn({ platform: { confirmationEnabled: false } }));
+    await s.render();
+    await openCommission(s);
+    expect(inDialog(s.el, 'sd-c-confirmation-off')!.textContent).toContain(
+      'also if confirmation is switched on later',
+    );
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`);
+    post.flush(
+      ok({
+        campaignId: 9,
+        created: true,
+        refusal: null,
+        immediateOutcome: null,
+        confirmationWindow: { exploratory: true, reason: 'research agents are switched off' },
+      }),
+    );
+    await s.render();
+    const told = s.q('sd-c-exploratory')!.textContent;
+    expect(told).toContain('stays so');
+    expect(told).toContain('research agents are switched off');
+  });
+
+  it('says nothing about exploratory campaigns when confirmation is on and the window can be confirmed', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    TestBed.inject(FeatureFlagsService).set(REGIME_LABELS_LIVE_FLAG, true);
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    await openCommission(s);
+    expect(inDialog(s.el, 'sd-c-confirmation-off')).toBeNull();
+    dialogButton(s.el, 'Commission').click();
+    await s.render();
+    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns`);
+    post.flush(
+      ok({
+        campaignId: 9,
+        created: true,
+        refusal: null,
+        immediateOutcome: null,
+        confirmationWindow: { exploratory: false, reason: 'no month is Spent' },
+      }),
+    );
+    await s.render();
+    expect(s.q('sd-c-created')).not.toBeNull();
+    expect(s.q('sd-c-exploratory')).toBeNull();
+  });
 });
