@@ -126,6 +126,9 @@ So the table is a one-time +57,344 bytes, sized by a view count that does not gr
 
 ## Quiet control · 26 December
 
+**26 December 2026, coordinator's note:** this control refutes the coordinator's theory that Playwright's polling (`evaluate` and `expect.poll` calls between samples) caused the growth. With none of those calls in the window, the code, trusted and old space grew by the same amounts as in the polled runs.
+
+
 [heap-quiet.json](../evidence/heap-quiet.json). `e2e/chart-heap-quiet.spec.ts` is the rotating flag-on case with the same mock, feed, layout schedule, checks and samples. One page-side driver, installed before the window, performs each layout switch (`/__heap/next` asks the mock for the next layout) and its checks, and requests each sample through `/__heap/sample`, whose handler runs CDP `HeapProfiler.collectGarbage` + `Runtime.getHeapUsage` while the page waits. Between samples Playwright sends only the 1 Hz quote frame and answers the app's own mocked requests. One run of 60 minutes with samples every 10 minutes (the first three are taken exactly as in the 30-minute gate), `--trace-gc-verbose --trace-opt --trace-deopt`. Wrapped with `LASCODIA_RELEASE=1`, 10:38–11:38Z. 3,596 ticks, 122/122 switches correct, 0 subscription mismatches, 0 poll failures; one pane, two scripts, two forming keys, one observer and 8,069–8,071 DOM nodes at every sample.
 
 | Minute | 10 | 20 | 30 | 40 | 50 | 60 |

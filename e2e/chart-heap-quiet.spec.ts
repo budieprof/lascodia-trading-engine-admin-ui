@@ -1,4 +1,6 @@
-import { expect, test, type Request } from '@playwright/test';
+import { closeSync, openSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { expect, test, type CDPSession, type Request } from '@playwright/test';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import { instrumentChart } from './support/chart-matrix';
 
@@ -11,8 +13,24 @@ import { instrumentChart } from './support/chart-matrix';
 // Playwright's WebSocket route) and the three samples cross CDP in the window.
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
 
+// Attribution only (CHART_HEAP_SNAPSHOTS): stream one snapshot to gzip
+// members, as chart-sustained.spec.ts does. Taken after the sample's reading.
+async function snapshot(cdp: CDPSession, file: string) {
+  const output = openSync(file + '.gz', 'wx', 0o600);
+  const chunk = (event: { chunk: string }) => {
+    writeFileSync(output, gzipSync(event.chunk, { level: 1 }));
+  };
+  cdp.on('HeapProfiler.addHeapSnapshotChunk', chunk);
+  try {
+    await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+  } finally {
+    cdp.off('HeapProfiler.addHeapSnapshotChunk', chunk);
+    closeSync(output);
+  }
+}
+
 interface Driver {
-  run(duration: number, cycles: number, sampleEvery: number): Promise<void>;
+  run(duration: number, cycles: number, sampleEvery: number, idle: number): Promise<void>;
   switchLayout(alternate: boolean): Promise<void>;
   state: { done: number; failures: unknown[]; mismatches: unknown[]; timings: number[] };
 }
@@ -20,16 +38,24 @@ interface Driver {
 for (const sustained of [false, true]) {
   test(
     'heap quiet harness rotating scripts flag on' + (sustained ? ' for 30 minutes' : ' smoke'),
-    async ({ page, baseURL }) => {
+    async ({ page, baseURL }, info) => {
       test.skip(sustained && process.env['CHART_SUSTAINED'] !== '1', 'Run explicitly under the laptop lock');
       // CHART_HEAP_MINUTES (multiple of 10, default 30) extends the run for
       // the plateau check. Samples stay at every 10 minutes, so the first
       // three are taken exactly as in the 30-minute run.
       const minutes = sustained ? Number(process.env['CHART_HEAP_MINUTES'] ?? 30) : 0.3;
+      // CHART_HEAP_IDLE_MINUTES (multiple of 10) appends a segment with the
+      // same quote feed and no layout switches, sampled every 10 minutes.
+      const idleMinutes = sustained ? Number(process.env['CHART_HEAP_IDLE_MINUTES'] ?? 0) : 0;
+      // CHART_HEAP_SNAPSHOTS lists sample minutes (e.g. 20,60,80) that take a
+      // full snapshot after their reading. Attribution only, never the bar.
+      const snapshotAt = new Set(
+        (process.env['CHART_HEAP_SNAPSHOTS'] ?? '').split(',').filter(Boolean).map(Number),
+      );
       const duration = minutes * 60000;
       const cycles = sustained ? minutes : 3;
       const sampleEvery = sustained ? 10 : 1;
-      test.setTimeout(duration + 120000);
+      test.setTimeout(duration + idleMinutes * 60000 + 120000 + snapshotAt.size * 120000);
       const pending = new Set<Request>();
       page.on('request', (r) => pending.add(r));
       page.on('requestfinished', (r) => pending.delete(r));
@@ -79,6 +105,9 @@ for (const sustained of [false, true]) {
             ...report,
           }),
         );
+        const minute = Math.round((performance.now() - started) / 60000);
+        if (snapshotAt.has(minute))
+          await snapshot(cdp, info.outputPath('heap-' + samples.length + '-min' + minute + '.heapsnapshot'));
         return route.fulfill({ json: {} });
       });
       let finished!: () => void;
@@ -172,7 +201,7 @@ for (const sustained of [false, true]) {
           resyncs: chartPage.engine.resyncing.size,
           observers: chartPage.realtime.messages.observers.length,
         });
-        const run = async (duration: number, cycles: number, sampleEvery: number) => {
+        const run = async (duration: number, cycles: number, sampleEvery: number, idle: number) => {
           const started = performance.now();
           const until = (ms: number) => sleep(Math.max(0, started + ms - performance.now()));
           const period = duration / cycles;
@@ -193,6 +222,21 @@ for (const sustained of [false, true]) {
               };
               await fetch('/__heap/sample?report=' + encodeURIComponent(JSON.stringify(report)));
             }
+          }
+          // Idle tail: quotes only, no layout switch, same checks and samples.
+          for (let j = 1; j <= idle / 10; j++) {
+            await until(duration + j * 600000);
+            if (subs() !== baseline) state.mismatches.push({ idle: j, got: subs() });
+            const report = {
+              cycles,
+              idleMinutes: j * 10,
+              lastKey: state.next - 1,
+              switches: state.done,
+              failures: state.failures.length,
+              mismatches: state.mismatches.length,
+              resources: resources(),
+            };
+            await fetch('/__heap/sample?report=' + encodeURIComponent(JSON.stringify(report)));
           }
           await fetch('/__heap/done');
         };
@@ -219,11 +263,10 @@ for (const sustained of [false, true]) {
       const feed = setInterval(() => mock.pushQuote(1.14856 + ((++ticks % 7) - 3) * 0.00001), 1000);
       try {
         // Not awaited inside the page call: the window has no open evaluate.
-        await driver.evaluate((d, args) => void d.run(args.duration, args.cycles, args.sampleEvery), {
-          duration,
-          cycles,
-          sampleEvery,
-        });
+        await driver.evaluate(
+          (d, args) => void d.run(args.duration, args.cycles, args.sampleEvery, args.idleMinutes),
+          { duration, cycles, sampleEvery, idleMinutes },
+        );
         await done;
       } finally {
         clearInterval(feed);
@@ -232,12 +275,12 @@ for (const sustained of [false, true]) {
       const state = await driver.evaluate((d) => d.state);
       console.log(JSON.stringify({ quietDriver: state, ticks, elapsed }));
       await verifyQuote(1.14863);
-      expect(elapsed).toBeGreaterThanOrEqual(duration);
+      expect(elapsed).toBeGreaterThanOrEqual(duration + idleMinutes * 60000);
       expect(state.failures).toEqual([]);
       expect(state.mismatches).toEqual([]);
       expect(state.done).toBe(2 + 2 * cycles);
       expect(mock.errors).toEqual([]);
-      expect(samples).toHaveLength(cycles / sampleEvery);
+      expect(samples).toHaveLength(cycles / sampleEvery + idleMinutes / 10);
       // The CH-0 bar on the 10, 20 and 30 minute samples; later samples are
       // reported for the plateau check only.
       if (sustained)
