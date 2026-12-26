@@ -24,14 +24,15 @@ async function seedSelection(page: Page) {
       schema: 'chart-selection/1',
       symbol: 'EURUSD',
       timeframe: 'H1',
-      fromMs: Date.parse('2026-11-01T00:00:00Z'),
-      toMs: Date.parse('2026-11-20T00:00:00Z'),
+      // Relative to the page's fixed clock: the data cutoff may not be in the future.
+      fromMs: Date.now() - 20 * 86_400_000,
+      toMs: Date.now() - 86_400_000,
       priceLow: null,
       priceHigh: null,
-      clockCutoffMs: Date.parse('2026-12-26T00:00:00Z'),
+      clockCutoffMs: Date.now(),
       strategyIds: [1208],
       note: null,
-      capturedAtMs: Date.parse('2026-12-26T00:00:00Z'),
+      capturedAtMs: Date.now(),
       digest: '0123456789abcdef',
     });
     cmp.state['questionId'].set(7);
