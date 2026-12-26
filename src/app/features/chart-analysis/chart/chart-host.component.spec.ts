@@ -52,6 +52,7 @@ describe('a linked chart asks this one for a time range', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
+        constructor(readonly callback: ResizeObserverCallback) {}
         observe = vi.fn();
         unobserve = vi.fn();
         disconnect = vi.fn();
@@ -146,6 +147,35 @@ describe('a linked chart asks this one for a time range', () => {
     await frames(6);
     expect(older).toHaveBeenCalledTimes(7);
   }, 20_000);
+
+  it('does not send a short history range back on resize, then reports the next real pan', async () => {
+    const all = hourly(1800);
+    const { c, chart, set, el, moved, older } = await host(all.slice(1500));
+    c.syncRange(all[50].time, all[180].time);
+    for (const start of [1200, 900, 600]) {
+      await frames(6);
+      expect(older).toHaveBeenCalledTimes((1500 - start) / 300);
+      c.historyLoaded();
+      set({ bars: all.slice(start) });
+    }
+    await frames(6);
+    expect(c.visibleRangeMs()?.fromMs).toBeGreaterThan(all[180].time);
+    expect(moved).not.toHaveBeenCalled();
+    const target = el.querySelector<HTMLElement>('.chart-host')!;
+    const { resizeObserver } = c as unknown as {
+      resizeObserver: ResizeObserver & { callback: ResizeObserverCallback };
+    };
+    const before = chart.timeScale().getVisibleLogicalRange();
+    Object.defineProperty(target, 'clientWidth', { configurable: true, value: 510 });
+    resizeObserver.callback([{ target } as ResizeObserverEntry], resizeObserver);
+    await frames(6);
+    expect(chart.timeScale().getVisibleLogicalRange()).not.toEqual(before);
+    expect(older).toHaveBeenCalledTimes(3);
+    expect(moved).not.toHaveBeenCalled();
+    chart.timeScale().setVisibleLogicalRange({ from: 100.25, to: 199.75 });
+    await frames();
+    expect(moved).toHaveBeenCalledExactlyOnceWith({ fromMs: all[700].time, toMs: all[800].time });
+  });
 
   it('does not report any step of a linked drag back', async () => {
     const all = hourly(400);
