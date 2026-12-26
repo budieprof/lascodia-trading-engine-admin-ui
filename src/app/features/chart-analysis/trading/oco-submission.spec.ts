@@ -86,6 +86,7 @@ describe('the submission ID of an OCO pair', () => {
     if (answer) first.req.flush(answer);
     else first.req.error(new ProgressEvent('error'));
     const repeat = post();
+    expect(first.id).toMatch(UUID);
     expect(repeat.id).toBe(first.id);
     repeat.req.flush(made);
   });
