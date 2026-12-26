@@ -319,6 +319,28 @@ describe('chart page — C14 linked-chart refinements', () => {
     );
   });
 
+  it('rechecks both followers at the last pointer instant as bars arrive, disappear or change', () => {
+    const mainBars = signal(hours(2, 3));
+    const { linked, split } = c14({ mainBars });
+    const time = at('10:15');
+    linked.onChartCrosshair('main', time);
+    expect(linked.crosshairGaps().get('a')).toContain('history starts');
+    split.panels.update((rows) => rows.map((row) => ({ ...row, bars: hours(3, 4) })));
+    expect(linked.crosshairGaps().size).toBe(0);
+    split.panels.update((rows) => rows.map((row) => ({ ...row, bars: [] })));
+    expect(linked.crosshairGaps().get('a')).toContain('no bars loaded');
+    linked.onChartCrosshair('main', null);
+    linked.onChartCrosshair('a', at('14:00'));
+    expect(linked.crosshairGaps().get('main')).toContain('latest bar opened');
+    mainBars.set([...mainBars(), bar(at('14:00'))]);
+    expect(linked.crosshairGaps().size).toBe(0);
+    mainBars.set([...hours(2, 3), bar(at('15:00'))]);
+    expect(linked.crosshairGaps().get('main')).toContain('market closed or no data');
+    linked.onChartCrosshair('a', null);
+    mainBars.set([]);
+    expect(linked.crosshairGaps().size).toBe(0);
+  });
+
   it('with crosshair sync off there are no gaps', () => {
     const { linked, chartSync } = c14();
     linked.onChartCrosshair('main', at('15:00'));

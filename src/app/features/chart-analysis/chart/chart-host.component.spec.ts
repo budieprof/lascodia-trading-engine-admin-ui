@@ -94,6 +94,31 @@ describe('a linked chart asks this one for a time range', () => {
     return { c, set, chart, older, moved, saved, el: fixture.nativeElement as HTMLElement };
   }
 
+  it('rematches a stationary linked cursor when history arrives and when a bar disappears', async () => {
+    const all = hourly(150);
+    const time = all[40].time;
+    const { c, set } = await host(all.slice(50));
+    const legend = vi.fn();
+    const echo = vi.fn();
+    c.legend.subscribe(legend);
+    c.crosshairSync.subscribe(echo);
+    c.syncCrosshair(time);
+    expect(legend).toHaveBeenLastCalledWith(expect.objectContaining({ time: null, close: null }));
+    set({ bars: all });
+    await frames();
+    expect(legend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ time, close: all[40].close }),
+    );
+    set({ bars: all.slice(50) });
+    await frames();
+    expect(legend).toHaveBeenLastCalledWith(expect.objectContaining({ time: null, close: null }));
+    c.syncCrosshair(null);
+    set({ bars: all });
+    await frames();
+    expect(legend).toHaveBeenLastCalledWith(expect.objectContaining({ time: LAST }));
+    expect(echo).not.toHaveBeenCalled();
+  });
+
   it('loads the older bars it lacks, and lands on that range once they are here', async () => {
     const all = hourly(900);
     const { c, set, older, moved } = await host(all.slice(600));
