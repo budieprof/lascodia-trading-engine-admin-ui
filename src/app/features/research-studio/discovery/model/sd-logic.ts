@@ -160,6 +160,15 @@ export function capabilityOn(s: DiscoverySettings | null, key: DiscoverySwitch):
   return effectiveOn(s, key);
 }
 
+/**
+ * Whether confirmation itself is switched on, apart from the master switches and the pause. Null while that is not known: the settings are
+ * not read yet, or the organisation is paused (then nothing is effective, and that says nothing about confirmation).
+ */
+export function confirmationOn(s: DiscoverySettings | null): boolean | null {
+  if (!s || s.organisationPaused) return null;
+  return !!s.confirmationEnabled && s.platform?.['confirmationEnabled'] !== false;
+}
+
 /** Why a switch is not effective, from the engine's maps (null when it is on). */
 export function switchOffReason(s: DiscoverySettings, w: SwitchSpec): string | null {
   if (effectiveOn(s, w.key)) return null;
@@ -1167,6 +1176,16 @@ export function familyTree<T extends { id: number; parentFamilyIds?: number[] | 
  * and whenever the flag is missing — the start page warns before a campaign is started.
  */
 export const REGIME_LABELS_LIVE_FLAG = 'discovery-regime-labels-live';
+
+/** Said when a campaign is started with confirmation off (`before`), and when the engine recorded it as exploratory (`afterOff` while confirmation is off). */
+export const EXPLORATORY_NOTICE = {
+  before:
+    'Confirmation is switched off. If its confirmation could not run today, this campaign is recorded as exploratory and stays so: nothing it finds can be confirmed on this window, also if confirmation is switched on later.',
+  after:
+    'This campaign is exploratory and stays so: nothing it finds can be confirmed on this window.',
+  afterOff:
+    'This campaign is exploratory and stays so: nothing it finds can be confirmed on this window, also if confirmation is switched on later.',
+} as const;
 
 /** What a person must know before starting a campaign while the labels cover only recent history. */
 export const CAMPAIGN_LABEL_WARNING = {
