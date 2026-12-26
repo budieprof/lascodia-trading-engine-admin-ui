@@ -5,9 +5,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { setStorageIdentity } from '@core/storage/app-storage';
+import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 
 import { ManualTradingService, SubmissionNotSent } from './manual-trading.service';
 import type { ManualTradeRequest, OcoCreateRequest } from './manual-trading.types';
+
+ensureTestBed();
 
 const ENDPOINT = 'http://test/api/v1/lascodia-trading-engine/order/oco';
 const UUID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
