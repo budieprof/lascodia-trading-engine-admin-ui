@@ -40,6 +40,11 @@ export const ANSWER_TIMEOUT_MS = 20_000;
  * sent; only the engine's own answer ends the hold sooner.
  */
 export const NEW_ORDER_LIMIT_MS = 120_000;
+/**
+ * While the pair list cannot be read, a pair without an answer is held this long, and then only until two reads of the
+ * orders showed nothing that could be one of its legs.
+ */
+export const PAIR_LIST_LIMIT_MS = 600_000;
 export class NoAnswer extends Error {}
 export function withinAnswerTime<T>(answer: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +96,10 @@ interface NewOrderHold extends NewOrderScope {
   sentAt: number;
   /** Completed re-reads still needed once the limit has passed. */
   reads: number;
+  /** A pair only: the last read could not read the pair list. */
+  pairListFailed?: boolean;
+  /** A pair only: reads in a row since the limit without anything that could be a leg. */
+  readsWithoutLeg?: number;
 }
 /** A pair has a leg on either side, so it conflicts with every other order of its account, symbol and mode. */
 const conflicts = (a: NewOrderScope, b: NewOrderScope) =>
@@ -171,7 +180,13 @@ export class LadderLiveEditService {
    * One read of an account's orders on a symbol has COMPLETED. `openOco` = the pairs it lists as open, null when that
    * part of the read failed. A read that STARTED before a change became unknown says nothing about it.
    */
-  noteRead(listKey: string, openOco: ReadonlySet<number> | null, startedAt = Date.now()): void {
+  noteRead(
+    listKey: string,
+    openOco: ReadonlySet<number> | null,
+    startedAt = Date.now(),
+    /** When each order, manual signal and position in the read was created. */
+    created: readonly string[] = [],
+  ): void {
     const n = (this.reads.get(listKey) ?? 0) + 1;
     this.reads.set(listKey, n);
     const list = this.pending().map((p) =>
@@ -182,7 +197,7 @@ export class LadderLiveEditService {
     this.pending.set(list);
     const kept = list.filter((p) => p.listKey !== listKey || !holdReleased(p, n));
     if (kept.length !== list.length) this.pending.set(kept);
-    this.countNewOrderRead(listKey, openOco !== null, startedAt);
+    this.countNewOrderRead(listKey, openOco !== null, startedAt, created);
     if (!openOco) return;
     for (const p of kept)
       if (
@@ -210,7 +225,9 @@ export class LadderLiveEditService {
     const last = h.what === 'oco' ? 'OCO pair' : `${h.what} order`;
     return Date.now() - h.sentAt < NEW_ORDER_LIMIT_MS
       ? `The last ${last} has not been answered yet and may still go through: wait for its answer before sending another. Without one, this is held for two minutes and then until the orders have been read twice more.`
-      : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more.`;
+      : h.pairListFailed
+        ? 'The last OCO pair was never answered, and the list of pairs could not be read: check the working orders and positions in MT5. Another order can be sent once the list has been read twice, or ten minutes after the pair was sent if neither leg shows among the orders.'
+        : `The last ${last} was never answered: check the working orders and positions in MT5. Another can be sent once the orders have been read twice more.`;
   }
 
   /** Taken BEFORE the request is made, so closing and reopening the ladder does not forget it. */
@@ -248,23 +265,43 @@ export class LadderLiveEditService {
     });
   }
 
-  private countNewOrderRead(listKey: string, pairsRead: boolean, startedAt: number): void {
-    const counts = (h: NewOrderHold) =>
-      h.listKey === listKey &&
-      (h.what !== 'oco' || pairsRead) &&
-      startedAt - h.sentAt >= NEW_ORDER_LIMIT_MS;
+  private countNewOrderRead(
+    listKey: string,
+    pairsRead: boolean,
+    startedAt: number,
+    created: readonly string[],
+  ): void {
     const list = this.newOrders();
-    if (!list.some(counts)) return;
-    const next = list.map((h) => (counts(h) ? { ...h, reads: h.reads - 1 } : h));
-    this.newOrders.set(next.filter((h) => h.reads > 0));
-    for (const h of next)
-      if (h.reads <= 0)
-        this.record(
-          h.cid,
-          'unknown',
-          null,
-          'No answer within two minutes · check the working orders and positions in MT5 before sending it again',
-        );
+    if (!list.some((h) => h.listKey === listKey)) return;
+    const next = list.map((h) => {
+      if (h.listKey !== listKey) return h;
+      const pair = h.what === 'oco';
+      const n = pair ? { ...h, pairListFailed: !pairsRead } : h;
+      if (startedAt - h.sentAt < NEW_ORDER_LIMIT_MS) return n;
+      if (!pair) return { ...n, reads: h.reads - 1 };
+      return {
+        ...n,
+        reads: pairsRead ? h.reads - 1 : h.reads,
+        readsWithoutLeg: created.some((t) => madeSince(t, h.sentAt))
+          ? 0
+          : (h.readsWithoutLeg ?? 0) + 1,
+      };
+    });
+    const ended = (h: NewOrderHold) =>
+      h.reads <= 0 ||
+      (!!h.pairListFailed &&
+        (h.readsWithoutLeg ?? 0) >= 2 &&
+        Date.now() - h.sentAt >= PAIR_LIST_LIMIT_MS);
+    this.newOrders.set(next.filter((h) => !ended(h)));
+    for (const h of next.filter(ended))
+      this.record(
+        h.cid,
+        'unknown',
+        null,
+        h.reads <= 0
+          ? 'No answer within two minutes · check the working orders and positions in MT5 before sending it again'
+          : 'No answer, and the list of pairs could not be read · check the working orders and positions in MT5 before sending it again',
+      );
   }
 
   /** Why this order cannot be moved now, or null. */
@@ -556,6 +593,15 @@ export class LadderLiveEditService {
       l.map((r) => (r.correlationId === cid ? { ...r, state, detail, note, at: Date.now() } : r)),
     );
   }
+}
+
+/**
+ * May this have been created by a request sent then? A leg's price can differ from what was asked (a move, rounding), so
+ * only the time counts; a minute is allowed for clocks that differ, and a time that cannot be read counts as yes.
+ */
+function madeSince(createdAt: string, sentAt: number): boolean {
+  const t = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(createdAt) ? createdAt : `${createdAt}Z`);
+  return !(t < sentAt - 60_000);
 }
 
 function blockText(p: PendingChange, from: string): string {

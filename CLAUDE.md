@@ -417,7 +417,8 @@ localhost rather than a blank page.
   the account, symbol and digits of the click (a change drops them); ONE-CLICK also needs the account on those lists, a
   confirmed order does not. No answer in 20 s = unknown, never "not sent"; a repeat (pair, or same
   side; a pair and a single order hold each other; per account, symbol and mode) is held for 2 min, then until two re-reads;
-  only the engine's own answer ends it sooner, never a dropped connection or a 5xx. A
+  only the engine's own answer ends it sooner, never a dropped connection or a 5xx. While the pair list cannot be read, a
+  pair ends only after 10 min and two reads without a possible leg. A
   missing or malformed rule means ON: only an explicit `false` gives the old ladder.
 
 - **A flatten queues, it does not close.** Every flatten caller (organisation risk page, EA control panel, fleet bar,

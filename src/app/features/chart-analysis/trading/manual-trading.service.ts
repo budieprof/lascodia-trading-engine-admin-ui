@@ -109,7 +109,7 @@ export class ManualTradingService {
       switchMap((submissionId) => {
         if (namespace !== appStorage.namespace)
           throw new SubmissionNotSent(
-            'This attempt was blocked because the signed-in person or organisation changed. Nothing was sent.',
+            'This attempt was blocked because the signed-in person or organisation changed. Nothing was sent this time.',
           );
         const body = { ...ticket, submissionId };
         return this.api

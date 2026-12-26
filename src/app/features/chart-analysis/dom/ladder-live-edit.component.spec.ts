@@ -15,6 +15,7 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { MarketDataStreamService } from '@core/realtime/marketdata-stream.service';
 import { MdSourceStream } from '@core/realtime/marketdata-stream';
+import { setStorageIdentity } from '@core/storage/app-storage';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
@@ -128,6 +129,7 @@ function setup(o: Options = {}) {
     /** Seconds each orders read takes. */
     readSeconds: 0,
     readsStarted: 0,
+    pairsFail: false,
   };
   const accounts = signal([
     { id: account, accountId: '1', accountName: `Desk ${account}`, accountType: o.type ?? 'Demo' },
@@ -235,7 +237,11 @@ function setup(o: Options = {}) {
     for (let i = 0; i < 12; i++) {
       http
         .match((r) => r.method === 'GET' && r.url.includes('/order/oco'))
-        .forEach((r) => !r.cancelled && r.flush(ok(state.groups)));
+        .forEach((r) => {
+          if (r.cancelled) return;
+          if (state.pairsFail) r.flush('', { status: 500, statusText: 'x' });
+          else r.flush(ok(state.groups));
+        });
       await Promise.resolve();
       fixture.detectChanges();
     }
@@ -1388,10 +1394,193 @@ describe('LadderPanelComponent moves and cancels', () => {
         await t.advance(4);
         t.state.readSeconds = 0;
         const before = t.state.readsStarted;
-        await t.advance(10);
+        t.state.orders = [row({ id: 777, tradingAccountId: 17 })];
+        // Never sooner than 6 s, and an order placed meanwhile shows within one timer step of that.
+        await t.advance(4);
         expect(t.state.readsStarted).toBe(before);
-        await t.advance(20);
-        expect(t.state.readsStarted).toBeGreaterThan(before + 1);
+        await t.advance(5);
+        expect(t.state.readsStarted).toBeGreaterThan(before);
+        expect(t.chip().id).toBe(777);
+      });
+
+      it('after a send, a hanging read is overtaken after 3 s', async () => {
+        await live();
+        t.state.readSeconds = 1000;
+        await t.advance(3);
+        t.state.readSeconds = 0;
+        const before = t.state.readsStarted;
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        expect(t.state.readsStarted).toBe(before);
+        await t.advance(4);
+        expect(t.state.readsStarted).toBeGreaterThan(before);
+      });
+
+      describe('an overtaken read', () => {
+        type Read = Subject<unknown>;
+        const strip = (id: number) => ({
+          ordersOnSymbol: [row({ id, tradingAccountId: 17 })],
+          signalsOnSymbol: [],
+          positionsOnSymbol: [],
+        });
+        /** Two reads open at once: the first was overtaken by the second. */
+        const two = async (): Promise<[Read, Read]> => {
+          await live();
+          const opened: Read[] = [];
+          vi.spyOn(
+            TestBed.inject(ChartPanelsService) as unknown as { accountStrip(): unknown },
+            'accountStrip',
+          ).mockImplementation(() => {
+            const r = new Subject<unknown>();
+            opened.push(r);
+            return r;
+          });
+          await t.advance(10);
+          expect(opened).toHaveLength(2);
+          return [opened[0], opened[1]];
+        };
+        const answer = async (r: Read, id: number) => {
+          r.next(strip(id));
+          r.complete();
+          await t.settle();
+        };
+
+        it('that answers first is shown, then replaced by the newer one', async () => {
+          const [old, fresh] = await two();
+          await answer(old, 701);
+          expect(t.chip().id).toBe(701);
+          await answer(fresh, 702);
+          expect(t.chip().id).toBe(702);
+        });
+
+        it('that answers after the newer one is ignored', async () => {
+          const [old, fresh] = await two();
+          await answer(fresh, 702);
+          await answer(old, 701);
+          expect(t.chip().id).toBe(702);
+        });
+      });
+
+      it('a pair list that hangs does not keep the orders off the ladder', async () => {
+        await live();
+        vi.spyOn(TestBed.inject(ManualTradingService), 'ocoGroups').mockReturnValue(NEVER);
+        t.state.orders = [row({ id: 777, tradingAccountId: 17 })];
+        await t.advance(10);
+        expect(t.chip().id).toBe(777);
+      });
+
+      it('a buy and a sell both unknown: a pair waits for both', async () => {
+        await live();
+        const buy = new Subject<unknown>();
+        const sell = new Subject<unknown>();
+        submit.mockReturnValueOnce(buy).mockReturnValueOnce(sell);
+        for (const side of ['buy', 'sell']) {
+          t.byId(`ladder-${side}-mkt`)!.click();
+          await t.settle();
+          await answerPreviews();
+          await t.confirm();
+          await t.advance(21);
+        }
+        expect(submit).toHaveBeenCalledTimes(2);
+        const pair = async () => {
+          t.byId('ladder-oco')!.click();
+          await t.settle();
+          return t.c.ocoMode();
+        };
+        expect(await pair()).toBe(false);
+        buy.next(ok({ message: 'made' }));
+        await t.settle();
+        expect(await pair()).toBe(false);
+        expect(t.byId('ladder-hint')!.textContent).toContain('The last Sell order');
+        sell.next(no('Refused.'));
+        await t.settle();
+        expect(await pair()).toBe(true);
+      });
+
+      describe('a pair without an answer while the pair list cannot be read', () => {
+        const buy = async () => {
+          await buyMarket();
+          await answerPreviews();
+          return t.byId('ladder-dialog') !== null;
+        };
+        const unknownPair = async () => {
+          await live();
+          await ocoClicks();
+          await answerPreviews();
+          await t.confirm();
+          t.state.orders = [];
+          t.state.pairsFail = true;
+          ocoPosts()[0].error(new ProgressEvent('error'));
+          await t.settle();
+        };
+
+        it('says so, and ends after ten minutes when no leg shows', async () => {
+          await unknownPair();
+          await t.advance(200);
+          expect(await buy()).toBe(false);
+          expect(t.byId('ladder-hint')!.textContent).toContain('list of pairs could not be read');
+          expect(t.byId('ladder-hint')!.textContent).toContain('MT5');
+          await t.advance(390);
+          expect(await buy()).toBe(false);
+          await t.advance(20);
+          expect(t.records()).toContain('list of pairs could not be read');
+          expect(await buy()).toBe(true);
+        });
+
+        it('stays while an order made since then shows, whatever its price', async () => {
+          await unknownPair();
+          const made = new Date(Date.now() + 1000).toISOString().replace('Z', '');
+          t.state.orders = [row({ id: 801, tradingAccountId: 17, price: 1.0987, createdAt: made })];
+          await t.advance(640);
+          expect(await buy()).toBe(false);
+          t.state.orders = [];
+          await t.advance(10);
+          expect(await buy()).toBe(true);
+        });
+
+        it('ends sooner when the list can be read again', async () => {
+          await unknownPair();
+          await t.advance(200);
+          t.state.pairsFail = false;
+          await t.advance(8);
+          expect(await buy()).toBe(true);
+        });
+      });
+
+      it('the person changes between reserving the id and sending: no request', async () => {
+        await start();
+        try {
+          setStorageIdentity({ userKey: 'u1', tenantId: 1 });
+          vi.stubGlobal('navigator', {
+            onLine: true,
+            locks: {
+              request: async (_: string, run: () => unknown) => {
+                const id = run();
+                setStorageIdentity({ userKey: 'u2', tenantId: 1 });
+                return id;
+              },
+            },
+          });
+          await expect(
+            firstValueFrom(
+              TestBed.inject(ManualTradingService).submit({
+                tradingAccountId: 17,
+                symbol: 'EURUSD',
+                direction: 'Buy',
+                entryPrice: null,
+                stopLoss: 1,
+                takeProfit: 2,
+                mode: 'Live',
+              }),
+            ),
+          ).rejects.toThrow('Nothing was sent this time');
+          expect(t.writes()).toEqual([]);
+        } finally {
+          vi.unstubAllGlobals();
+          localStorage.clear();
+          setStorageIdentity(null);
+        }
       });
 
       it('an order stopped in the browser is said as such: no record, no hold', async () => {
