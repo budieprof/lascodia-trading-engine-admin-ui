@@ -366,6 +366,65 @@ describe('ChartWorkspaceSync', () => {
     expect(engine.update).toHaveBeenCalledOnce();
   });
 
+  it('keeps the unsaved Pine edit with A when another device opens B before reload', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const mine = {
+      ...linkEdit,
+      dock: { editorText: 'draft for A' },
+      panel: { width: 303, watchlistOpen: true },
+    };
+    const first = make(
+      { ...engine, update: () => throwError(() => new Error('offline')) },
+      true,
+    ).sync;
+    await first.load();
+    first.rebase(linkedLayout);
+    first.markDirty(linkEdit);
+    first.markDirty(mine);
+    await first.flush();
+    engine.activate(8);
+    const { sync } = make(engine, true);
+    await sync.load();
+    expect(sync.initialState).toEqual(S('USDJPY'));
+    expect(sync.conflict()).toBeNull();
+    expect(cached()).toMatchObject({ layoutId: 8, dirty: false });
+    expect(await sync.switchTo(7)).toBe(true);
+    expect(listVersions(7)).toContainEqual(
+      expect.objectContaining({
+        reason: 'unconfirmed',
+        version: 3,
+        state: { ...mine, panel: { watchlistOpen: true } },
+      }),
+    );
+    expect(listVersions(8).some((copy) => copy.state.dock?.editorText)).toBe(false);
+    expect(engine.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps A open if an unconfirmed edit cannot fit in recovery history', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const draft = { ...linkedLayout, dock: { editorText: 'x'.repeat(401000) } };
+    appStorage.setItem(
+      WORKSPACE_CACHE_KEY,
+      JSON.stringify({
+        layoutId: 7,
+        name: 'Main',
+        version: 3,
+        state: draft,
+        dirty: true,
+      }),
+    );
+    engine.activate(8);
+    const { sync } = make(engine, true);
+    await sync.load();
+    expect(sync.active().id).toBe(7);
+    expect(sync.initialState?.dock?.editorText?.length).toBe(401000);
+    expect(cached().layoutId).toBe(7);
+    expect(sync.statusText()).toBe('Not saved');
+    expect(sync.lastError()).toContain('recovery copy');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(engine.update).not.toHaveBeenCalled();
+  });
+
   it.each(['mine', 'theirs', 'both'] as const)(
     'recovers a failed save with a Pine buffer and link edits for review on reload, choosing %s',
     async (choice) => {

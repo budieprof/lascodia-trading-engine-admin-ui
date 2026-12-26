@@ -470,8 +470,21 @@ export class ChartWorkspaceSync {
       res = null;
     }
 
-    if (!res || !res.status) {
-      // Offline: open with this browser's copy and keep trying to save it.
+    // A different active layout can displace the only full local copy.
+    // Save the draft under its own layout before reusing the cache slot.
+    const cannotKeepDraft =
+      this.readability() &&
+      res?.status &&
+      res.data &&
+      cache?.dirty === true &&
+      cache.state &&
+      cache.layoutId !== null &&
+      Number.isSafeInteger(cache.layoutId) &&
+      cache.layoutId !== res.data.id &&
+      !rememberVersion(cache.layoutId, cache.version, cache.state, 'unconfirmed');
+    if (!res || !res.status || cannotKeepDraft) {
+      // Keep the original layout and revision together. Never apply the
+      // local editor buffer to a different layout or advance its revision.
       this.initialState = cache?.state ?? null;
       this.active.set({
         id: cache?.layoutId ?? null,
@@ -484,6 +497,16 @@ export class ChartWorkspaceSync {
       this.stagedDisplay = !!cache?.stagedDisplay;
       if (this.readability() && cache?.pendingLinkBase)
         this.pendingLinkBase.set(cache.pendingLinkBase);
+      if (cannotKeepDraft) {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        this.status.set('error');
+        this.lastError.set(
+          'This browser could not keep a recovery copy. Your unsaved layout is still open.',
+        );
+        void this.refreshList();
+        return;
+      }
       this.status.set('offline');
       this.schedule(RETRY_MS[0]);
       return;
