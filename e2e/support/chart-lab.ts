@@ -47,12 +47,29 @@ export async function openLabChart(page: Page, baseURL: string, options: LabChar
   return { ...mock, plot, nonGets };
 }
 
-/** The four read-POSTs display code may send (NFR-CH01) plus the scripting runs of the dense fixture. */
-export const READ_POSTS = ['position/list', 'order/list', 'strategy/list', 'trading-account/list', 'scripting/run'];
+/**
+ * Read-POSTs the dense chart sends on its own: the four of NFR-CH01, the fixture's scripting runs and bars, and the
+ * page's other list reads. `bff/ws-ticket` sits outside the engine prefix, so it keeps its full URL.
+ */
+export const READ_POSTS = [
+  'position/list',
+  'order/list',
+  'strategy/list',
+  'trading-account/list',
+  'scripting/run',
+  'scripting/chart-bars',
+  'currency-pair/list',
+  'chart-drawings/list',
+  'market-data/candle/list',
+  'economic-event/list',
+  'http://localhost:5081/bff/ws-ticket',
+];
 
 /** Non-GETs seen, without the allowed read-POSTs. */
 export function writesOf(nonGets: readonly string[]): string[] {
-  return nonGets.filter((r) => !READ_POSTS.some((p) => r === 'POST ' + p || r.startsWith('POST ' + p + '?')));
+  return nonGets.filter(
+    (r) => !READ_POSTS.some((p) => r === 'POST ' + p || r.startsWith('POST ' + p + '?')),
+  );
 }
 
 /** Answer one engine route with an envelope. */
