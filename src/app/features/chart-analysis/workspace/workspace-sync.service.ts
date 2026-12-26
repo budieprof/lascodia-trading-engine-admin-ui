@@ -160,6 +160,10 @@ export class ChartWorkspaceSync {
    * and answers with {@link resolveConflict} or {@link dismissConflict}. Always null with the flag off.
    */
   readonly conflict = signal<LayoutConflict | null>(null);
+  private readonly copyRequest = signal<LayoutConflict | null>(null);
+  readonly copyingConflict = computed(
+    () => !!this.conflict() && this.copyRequest() === this.conflict(),
+  );
 
   /** The state to open with, settled by {@link load}. */
   initialState: ChartWorkspaceState | null = null;
@@ -324,16 +328,8 @@ export class ChartWorkspaceSync {
         return false;
       }
       if (!res?.status || !res.data) return this.fail(res);
-      // Keep the original draft on its layout. The copy has confirmed only
-      // the choices made before the request left this tab.
-      this.baseline = captured;
-      this.stagedDisplay =
-        this.lastJson !== sentJson && displayOnly(captured, this.lastCapture, true);
-      this.checkPendingLinks(state, this.current);
-      this.lastError.set(null);
-      const opened = this.adopt(res, false);
-      if (this.dirty) this.status.set('pending');
-      return opened;
+      // Keep the original draft on its layout.
+      return this.openCopy(res, state, captured, sentJson);
     }
     return this.adopt(await this.call(this.remote.duplicate(id, name?.trim() || undefined)), false);
   }
@@ -714,6 +710,28 @@ export class ChartWorkspaceSync {
     this.lastJson = sharedJson(this.current);
   }
 
+  /** A copy confirms only the snapshot that was sent. Keep later edits on the
+   * open chart, with the same display-only and autosave rules as an ordinary save. */
+  private openCopy(
+    res: ResponseData<ChartLayoutDto>,
+    sent: ChartWorkspaceState,
+    captured: ChartWorkspaceState | null,
+    sentJson: string | null,
+  ): boolean {
+    this.baseline = captured;
+    const changed = this.lastJson !== sentJson;
+    this.stagedDisplay = changed && displayOnly(captured, this.lastCapture, true);
+    this.dirty = changed && !this.stagedDisplay;
+    this.checkPendingLinks(sent, this.current);
+    this.lastError.set(null);
+    const opened = this.adopt(res, false);
+    if (this.dirty) {
+      this.status.set('pending');
+      this.schedule(SAVE_DEBOUNCE_MS);
+    }
+    return opened;
+  }
+
   /** Make a layout the open one and hand its state to the page. */
   private adopt(res: ResponseData<ChartLayoutDto | null> | null, apply = true): boolean {
     if (!res?.status || !res.data) return this.fail(res);
@@ -750,7 +768,7 @@ export class ChartWorkspaceSync {
       this.timer = null;
     }
     if (this.inFlight) await this.inFlight;
-    if (this.conflict() !== c) return false; // superseded meanwhile
+    if (this.conflict() !== c || this.copyingConflict()) return false;
     const plan = planResolution(c, choice);
     switch (plan.kind) {
       case 'overwrite': {
@@ -783,15 +801,34 @@ export class ChartWorkspaceSync {
       case 'fork': {
         // Edits made after the conflict was raised are this tab's too: the copy carries the newest.
         const mine = this.current ?? plan.state;
-        const res = await this.call(
-          this.remote.create({ name: plan.name, state: withoutDeviceSizes(mine), activate: true }),
-        );
-        if (!res?.status || !res.data) return this.fail(res); // the conflict stays open: try again
-        if (this.stagedDisplay) forgetDisplay(c.layoutId);
-        rememberDeviceSizes(res.data.id, mine); // this screen's sizes follow the edit to its new layout
-        this.clearConflict();
-        this.lastError.set(null);
-        return this.adopt(res);
+        const source = this.active();
+        const captured = this.lastCapture;
+        const sentJson = this.lastJson;
+        this.copyRequest.set(c);
+        try {
+          const res = await this.call(
+            this.remote.create({
+              name: plan.name,
+              state: withoutDeviceSizes(mine),
+              activate: true,
+            }),
+          );
+          // Escape can close the dialog during the request. A late result belongs
+          // in the list, but must never replace the current layout or its draft.
+          if (this.conflict() !== c || this.active() !== source) {
+            if (res?.status) void this.refreshList();
+            return false;
+          }
+          if (!res?.status || !res.data) return this.fail(res); // keep the conflict open for retry
+          if (this.stagedDisplay) forgetDisplay(c.layoutId);
+          rememberDeviceSizes(res.data.id, mine);
+          this.clearConflict();
+          if (this.lastJson !== sentJson) return this.openCopy(res, mine, captured, sentJson);
+          this.lastError.set(null);
+          return this.adopt(res);
+        } finally {
+          if (this.copyRequest() === c) this.copyRequest.set(null);
+        }
       }
     }
   }
