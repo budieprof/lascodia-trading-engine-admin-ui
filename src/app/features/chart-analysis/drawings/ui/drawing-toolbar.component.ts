@@ -587,7 +587,7 @@ export class DrawingToolbarComponent {
   }
   readonly texty = computed(() => hasText(this.drawing()));
   /** C13: the tool's own on / off settings for the Options menu (none for most tools: no button then). */
-  readonly quick = computed(() => quickToggles(this.drawing()));
+  readonly quick = computed(() => (this.store.readability ? quickToggles(this.drawing()) : []));
 
   /** One quick option flipped: one undo step, as in Settings. The menu stays open for the next one. */
   quickToggle(key: string, on: boolean): void {

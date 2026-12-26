@@ -114,7 +114,10 @@ describe('ToolSearchComponent (C13 drawing search and recents)', () => {
 
   it('a star toggles a favourite without arming the tool', () => {
     mount(['ray']);
-    el().querySelector<HTMLButtonElement>('[data-testid="tool-search-ray"] .ts-star')!.click();
+    const star = el().querySelector<HTMLButtonElement>('[data-testid="tool-star-ray"].ts-star')!;
+    expect(star.closest('[role="option"]')).toBeNull();
+    expect(star.tabIndex).toBe(0);
+    star.click();
     fixture.detectChanges();
     expect(favorites.list()).toEqual(['ray']);
     expect(picked).toEqual([]);

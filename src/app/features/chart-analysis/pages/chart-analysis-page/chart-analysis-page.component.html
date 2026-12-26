@@ -1,9 +1,11 @@
 <div
   class="chart-page"
   [class.readable]="readability"
-  [class.dock-max]="!!dockTab() && dockMode() === 'max'"
-  [class.dock-side]="!!dockTab() && dockMode() === 'side'"
-  [style.--dock-h.px]="dockHeight()"
+  [class.in-replay]="replayLimited()"
+  [class.dock-max]="!foldTester() && !!dockTab() && dockMode() === 'max'"
+  [class.dock-side]="!foldTester() && !!dockTab() && dockMode() === 'side'"
+  [class.has-identity]="readability && (shell.on() || focusSession.active() || isFullscreen())"
+  [style.--dock-h.px]="shell.on() ? shell.sizes().dock : dockHeight()"
   [style.--dock-strip.px]="dockChartStrip()"
   [style.--dock-side.px]="dockSideWidth()"
 >
@@ -603,10 +605,10 @@
     </button>
     <!-- P1-DR (C13): the visible undo list (chart-readability only). -->
     @if (readability) {
-      <div class="tb-menu-anchor tb-wide">
+      <div class="tb-menu-anchor" [class.tb-wide]="openMenu() !== 'history'">
         <button
           type="button"
-          class="tb-btn"
+          class="tb-btn tb-wide"
           style="width: 18px; min-width: 18px; padding: 0"
           (click)="toggleMenu('history', $event)"
           [class.open]="openMenu() === 'history'"
@@ -619,7 +621,7 @@
           <span aria-hidden="true">▾</span>
         </button>
         @if (openMenu() === 'history') {
-          <div class="tb-menu" appClickBoundary>
+          <div class="tb-menu tb-right history-list" appClickBoundary>
             <app-undo-list
               [view]="chartUndo.undoList()"
               (jump)="chartUndo.jumpTo($event)"
@@ -764,12 +766,15 @@
         type="button"
         class="tb-btn tb-text tb-layout-name"
         (click)="toggleLayoutMenu($event)"
+        [disabled]="focusSession.active()"
         [title]="currentLayoutName()"
       >
         <span>{{ currentLayoutName() }}</span>
         <app-chart-icon name="caret" [size]="18" />
       </button>
-      @if (workspace.statusText(); as st) {
+      @if (focusSession.active()) {
+        <span class="layout-status">Paused</span>
+      } @else if (workspace.statusText(); as st) {
         <span
           class="layout-status"
           data-testid="layout-status"
@@ -781,7 +786,23 @@
         >
       }
       @if (layoutMenuOpen()) {
-        <div class="menu layout-menu">
+        <div class="menu layout-menu" (mouseleave)="preview.set(null)">
+          @if (readability) {
+            <button
+              class="menu-action"
+              type="button"
+              data-testid="layout-focus"
+              (click)="enterFocus()"
+              >Focus on this chart</button
+            >
+            <button
+              class="menu-action"
+              type="button"
+              data-testid="layout-immersive"
+              (click)="toggleImmersive()"
+              >{{ shell.on() ? 'Exit immersive' : 'Immersive workspace' }}</button
+            >
+          }
           <button type="button" class="menu-action" (click)="layoutActions.newLayout()">
             <app-chart-icon name="plus" [size]="18" /> New layout…
           </button>
@@ -827,6 +848,9 @@
                   <button
                     type="button"
                     [class.active]="l.id === workspace.active().id"
+                    (mouseenter)="previewLayout(l)"
+                    (focus)="previewLayout(l)"
+                    (blur)="preview.set(null)"
                     (click)="layoutActions.switchLayout(l.id)"
                   >
                     <span>{{ l.name }}</span>
@@ -845,6 +869,9 @@
                 </li>
               }
             </ul>
+            @if (readability && preview(); as shown) {
+              <app-layout-preview [preview]="shown.card" />
+            }
           }
           @if (layoutStore.templates().length) {
             <div class="menu-heading">Study templates</div>
@@ -998,6 +1025,17 @@
     </div>
   </header>
 
+  @if (readability && (shell.on() || focusSession.active() || isFullscreen())) {
+    <app-workspace-strip
+      [chips]="identity()"
+      [immersive]="shell.on()"
+      [drawer]="shell.state().adminDrawerOpen"
+      [returnLabel]="focusSession.returnLabel()"
+      (toggleDrawer)="shell.toggleDrawer()"
+      (leaveShell)="toggleImmersive()"
+      (leaveFocus)="returnFromFocus()"
+    />
+  }
   @if (exposure(); as summary) {
     <app-exposure-strip
       [symbol]="symbol()"
@@ -1048,7 +1086,22 @@
       }
     </app-exposure-strip>
   }
-  <div class="chart-body" [style.--dock-width.px]="dockWidth()">
+  <div
+    class="chart-body"
+    [style.--dock-width.px]="shell.on() ? shell.sizes().rightRail : dockWidth()"
+    [style.--immersive-left.px]="shell.on() ? shell.sizes().leftRail : null"
+    [style.--immersive-right.px]="shell.on() ? shell.sizes().rightRail : null"
+  >
+    @if (shell.on()) {
+      <app-workspace-resizer
+        part="leftRail"
+        label="Drawing tools width"
+        [style.left.px]="shell.sizes().leftRail - 1"
+        [value]="shell.sizes().leftRail"
+        [maximum]="shell.limits().leftRail"
+        (delta)="shell.resize('leftRail', $event)"
+      />
+    }
     <app-chart-drawing-rail [toolSearch]="readability" />
 
     <app-chart-panel-strip
@@ -1061,18 +1114,29 @@
       (panelToggle)="openPanel($event)"
       (alertManagerToggle)="alerts.toggleAlertManager()"
     />
-    @if (watchlistOpen()) {
+    @if (watchlistOpen() && !replayLimited()) {
       <aside class="watch-dock">
-        <div
-          class="dock-resizer"
-          (pointerdown)="startDockResize($event)"
-          title="Drag to resize"
-        ></div>
+        @if (shell.on()) {
+          <app-workspace-resizer
+            part="rightRail"
+            label="Watchlist width"
+            [style.left.px]="-4"
+            [value]="shell.sizes().rightRail"
+            [maximum]="shell.limits().rightRail"
+            (delta)="shell.resize('rightRail', $event)"
+          />
+        } @else {
+          <div
+            class="dock-resizer"
+            (pointerdown)="startDockResize($event)"
+            title="Drag to resize"
+          ></div>
+        }
         <app-watchlist-panel
           [pairs]="symbols()"
           [current]="symbol()"
           [liveBids]="liveBids()"
-          [bars]="bars()"
+          [bars]="observedBars()"
           [timeframe]="resolutionLabel(resolution())"
           [headline]="watchHeadline()"
           (selected)="selectSymbol($event)"
@@ -1097,6 +1161,7 @@
       >
         <app-chart-legend
           [class.readable]="readability"
+          [expandableValues]="readability"
           [marketView]="marketView()"
           [dataQuality]="dataQuality()"
           [symbolChips]="symbolChips()"
@@ -1118,7 +1183,7 @@
         />
         <!-- US05: the symbol, its market state and (at most every 30 s) its price, for screen readers. -->
         <div class="sr-only" role="status" aria-live="polite" data-testid="chart-live">
-          {{ liveMessage() }}
+          {{ replayLimited() ? replayPreamble() : liveMessage() }}
         </div>
 
         @if (error()) {
@@ -1127,6 +1192,9 @@
 
         <app-chart-host
           #host
+          [paneStatus]="replayLimited() ? replay.status() : null"
+          [replayFormatTime]="readability ? replayFormatTime : null"
+          [informationCut]="informationCut()"
           [displayData]="chartDisplay()"
           (includeOrders)="temporaryOrdersFit()"
           (isolateStrategy)="overlaySettings.isolateStrategy($event)"
@@ -1134,6 +1202,7 @@
             overlaySettings.setStrategyFilter({ ids: [], scope: overlaySettings.strategyScope() })
           "
           (viewChanged)="onViewChanged()"
+          (paneSizesChanged)="onPaneSizesChanged($event)"
           [showCountdown]="showCountdown()"
           [appearance]="appearance()"
           [legendBottom]="legendBottom()"
@@ -1142,10 +1211,11 @@
           (rangeSync)="linked.onChartRange('main', $event)"
           [liveAt]="liveAt()"
           [feedAge]="feedAge"
+          [quoteState]="dataQuality()?.quoteState ?? null"
           [marketClosed]="marketStatus() === 'closed'"
           [bars]="displayBars()"
           [dataKey]="dataKey()"
-          [historyComplete]="historyComplete()"
+          [historyComplete]="replayingTrade() || historyComplete()"
           [dataWindowOpen]="sidePane() === 'datawindow'"
           [style]="style()"
           [showVolume]="showVolume() && !synthetic()"
@@ -1189,12 +1259,15 @@
           [fitTradeLines]="fitTradeLines()"
           [markers]="markers()"
           [tradeLinks]="paperLinks()"
-          [compareBars]="compareBars()"
+          [compareBars]="observedCompare()"
           [scriptResults]="scriptResults()"
           (scriptAction)="onScriptAction($event)"
           (scriptTradeClick)="onScriptTradeClick($event)"
           (inspectTrade)="inspectTrade($event)"
+          [replayTrades]="canReplayTrade()"
+          (replayTrade)="replayTrade($event)"
           [tradeInspector]="readability"
+          (scriptSeriesPick)="showOutput($event)"
           (inspectRecord)="openTradeInspector($event)"
           [externalPanes]="chartExternalPanes()"
           [orderFlow]="orderFlowFeed.model()"
@@ -1220,9 +1293,14 @@
               "
               [subject]="subject"
               (closed)="closeTradeInspector()"
-              (goToCandle)="focusBar($event)"
+              (goToCandle)="revealMismatch($event)"
             />
           }
+        }
+
+        <!-- P2 (chart-lab): the laboratory entry point. Captures, links and renders; evaluates nothing. -->
+        @if (chartLab) {
+          <app-chart-lab-panel [port]="labPort" />
         }
 
         <!-- SP-I3/SP-I4 (trading): the order ticket and the draggable trading lines on the price pane. -->
@@ -1251,19 +1329,38 @@
         }
 
         <!-- SP-I5 (analysis): the analysis panel, the plan / watch lines and the watches' fire markers. -->
-        <app-chart-analysis
-          [host]="host"
-          [symbol]="symbol()"
-          [resolution]="resolution()"
-          [precision]="precision()"
-          [facts]="facts()"
-          [lastPrice]="bars().at(-1)?.close ?? null"
-          [windowFrom]="bars()[0]?.time ?? null"
-          [(open)]="analysisOpen"
-          [(showWatches)]="showWatchMarks"
-          (markersChange)="analysisMarkers.set($event)"
-          (ticket)="onAnalysisTicket($event)"
-        />
+        <!-- The analysis endpoint always uses current data and has no as-of parameter. -->
+        @if (!replayLimited()) {
+          <app-chart-analysis
+            [host]="host"
+            [symbol]="symbol()"
+            [resolution]="resolution()"
+            [precision]="precision()"
+            [facts]="facts()"
+            [lastPrice]="observedBars().at(-1)?.close ?? null"
+            [windowFrom]="observedBars()[0]?.time ?? null"
+            [(open)]="analysisOpen"
+            [(showWatches)]="showWatchMarks"
+            (markersChange)="analysisMarkers.set($event)"
+            (ticket)="onAnalysisTicket($event)"
+          />
+        } @else if (
+          analysisOpen() ||
+          watchlistOpen() ||
+          technicalsOpen() ||
+          seasonalsOpen() ||
+          sidePane() === 'calendar' ||
+          sidePane() === 'news'
+        ) {
+          <div
+            role="status"
+            class="panel-select"
+            data-testid="replay-analysis"
+            style="position: absolute; bottom: 32px; left: 8px; z-index: 5; pointer-events: none"
+          >
+            Live analysis, quotes and news are paused during replay.
+          </div>
+        }
 
         <!-- A strategy the operator added replaced the one on the chart: say so, with Undo. -->
         <app-undo-notice
@@ -1310,8 +1407,27 @@
           (removeAllDrawings)="clearDrawingsFromMenu()"
         />
 
+        @if (
+          shell.on() &&
+          (sidePane() !== 'none' || chartPanels.open()) &&
+          !(replayLimited() && (sidePane() === 'news' || sidePane() === 'calendar'))
+        ) {
+          <app-workspace-resizer
+            part="rightRail"
+            label="Side pane width"
+            [style.right.px]="shell.sizes().rightRail + 74"
+            [value]="shell.sizes().rightRail"
+            [maximum]="shell.limits().rightRail"
+            (delta)="shell.resize('rightRail', $event)"
+          />
+        }
         <app-chart-side-pane
-          [sidePane]="sidePane()"
+          [readable]="readability"
+          [sidePane]="
+            replayLimited() && (sidePane() === 'news' || sidePane() === 'calendar')
+              ? 'none'
+              : sidePane()
+          "
           [details]="details()"
           [marketView]="marketView()"
           [newsFocus]="newsFocus()"
@@ -1376,7 +1492,7 @@
         </dialog>
       </div>
 
-      @for (panel of comparePanels(); track panel.id) {
+      @for (panel of visiblePanels(); track panel.id) {
         @let look = panelLook(panel);
         <div
           class="chart-area compare"
@@ -1530,12 +1646,15 @@
                 class="panel-select"
                 (click)="linked.removePanelScript(panel.id, s.item.key)"
                 [title]="
-                  s.error
-                    ? s.item.name + ': ' + s.error + ' — click to remove'
-                    : 'Remove ' + s.item.name + ' (it runs again at each new bar)'
+                  replayLimited()
+                    ? s.item.name +
+                      ' · Replay only shows runs up to the last closed bar. Click to remove.'
+                    : s.error
+                      ? s.item.name + ': ' + s.error + ' — click to remove'
+                      : 'Remove ' + s.item.name + ' (it runs again at each new bar)'
                 "
               >
-                {{ s.item.name }}{{ s.error ? ' ⚠' : '' }} ×
+                {{ s.item.name }}{{ !replayLimited() && s.error ? ' ⚠' : '' }} ×
               </button>
             }
             <button
@@ -1600,15 +1719,19 @@
           }
           <app-chart-host
             #panelHost
+            [paneStatus]="replayLimited() ? replay.status() : null"
+            [replayFormatTime]="readability ? replayFormatTime : null"
+            [linkedResolution]="replayLimited() ? resolutionLabel(panel.resolution) : null"
+            [informationCut]="informationCut()"
             [bars]="panel.bars"
             [dataKey]="panel.symbol + '|' + panel.resolution"
-            [historyComplete]="!!panel.historyComplete"
+            [historyComplete]="replayingTrade() || !!panel.historyComplete"
             [style]="look.style"
             [showVolume]="look.showVolume"
             [indicators]="panel.indicators"
             (crosshairSync)="linked.onChartCrosshair(panel.id, $event)"
             (rangeSync)="linked.onChartRange(panel.id, $event)"
-            [scriptResults]="linked.panelLayerMap().get(panel.id) ?? linked.noLayers"
+            [scriptResults]="visiblePanelLayers().get(panel.id) ?? linked.noLayers"
             [precision]="panelPrecision(panel.symbol)"
             [facts]="panelFacts(panel.symbol)"
             [session]="panelSession(panel.symbol)"
@@ -1653,7 +1776,7 @@
         </div>
       }
     </div>
-    @if (technicalsOpen()) {
+    @if (technicalsOpen() && !replayLimited()) {
       <app-technicals-view
         class="technicals-pane"
         [class.with-dock]="watchlistOpen()"
@@ -1669,7 +1792,7 @@
         (addStudy)="addStudyFromTechnicals($event)"
       />
     }
-    @if (seasonalsOpen()) {
+    @if (seasonalsOpen() && !replayLimited()) {
       <app-seasonals-view
         class="technicals-pane"
         [class.with-dock]="watchlistOpen()"
@@ -1687,7 +1810,7 @@
     [fitMode]="readability ? overlaySettings.fit() : null"
     (fitChange)="chooseFit($event)"
     [presets]="timeNav.rangePresets"
-    [barCount]="bars().length"
+    [barCount]="observedBars().length"
     [clock]="clock()"
     [zone]="timezoneShort()"
     [timezone]="timezone()"
@@ -1711,6 +1834,11 @@
     @if (readability) {
       <app-mode-picker
         [dropUp]="true"
+        [workspaceActions]="true"
+        [focused]="focusSession.active()"
+        [immersive]="shell.on()"
+        (focusChart)="enterFocus()"
+        (toggleShell)="toggleImmersive()"
         data-testid="mode-picker"
         [modes]="modeStore.modes()"
         [activeId]="activeMode()?.id ?? null"
@@ -1722,7 +1850,7 @@
         (modeDuplicate)="duplicateMode($event)"
         (modeReset)="resetMode($event)"
         (modeRemove)="removeMode($event)"
-        (modeClear)="modeStore.clear(workspace.active().id)"
+        (modeClear)="clearMode()"
       />
     }
   </app-chart-bottom-bar>
@@ -1735,6 +1863,7 @@
       [digits]="precision()"
       [facts]="facts()"
       [enhanced]="readability"
+      [statusOnChart]="readability"
       [symbol]="readability ? symbol() : ''"
       [jumpTargets]="replayJumpTargets()"
       [formatTime]="readability ? replayFormatTime : null"
@@ -1756,6 +1885,7 @@
     (scriptSettings)="settings.open($event)"
     (scriptSource)="openScriptSource($event)"
     (scriptLogs)="openLogs($event)"
+    (scriptRepaint)="showRepaint($event)"
     (scriptAlert)="openScriptAlert($event)"
     (scriptRemove)="removeScriptFromChart($event)"
     (scriptOpenAt)="openScriptAt($event.key, $event.where)"
@@ -1769,12 +1899,12 @@
   <!-- DR-I8: the pattern & structure scorecard; a row can open as a Pine strategy draft. -->
   @if (scorecardOpen()) {
     <app-pattern-scorecard-dialog
-      [bars]="bars()"
+      [bars]="observedBars()"
       [symbol]="symbol()"
       [resolution]="resolution()"
       [pipSize]="pipSize()"
       [unitLabel]="facts().distanceLabel"
-      [spread]="liveSpread()"
+      [spread]="replayLimited() ? null : liveSpread()"
       [trend]="scorecardTrend()"
       [pivotDepth]="scorecardDepth()"
       (closed)="scorecardOpen.set(false)"
@@ -1797,6 +1927,7 @@
   <!-- The chart's command palette (CC-I11): ⌘⇧K, or the context menu. -->
   @if (paletteOpen()) {
     <app-chart-palette
+      (click)="readability && $event.stopPropagation()"
       [actions]="paletteActions()"
       [recent]="paletteRecent()"
       (run)="runPaletteAction($event)"
@@ -1855,15 +1986,25 @@
     />
   }
   @if (dockTab(); as tab) {
-    <section class="bottom-panel" [attr.data-mode]="dockMode()">
+    <section class="bottom-panel" [class.folded]="foldTester()" [attr.data-mode]="dockMode()">
       <!-- Drag to resize: the panel's height (docked), the chart strip above it (maximised) or its width (beside). -->
-      <div
-        class="dock-grip"
-        role="separator"
-        [attr.aria-orientation]="dockMode() === 'side' ? 'vertical' : 'horizontal'"
-        [title]="dockMode() === 'side' ? 'Drag to widen or narrow the panel' : 'Drag to resize'"
-        (pointerdown)="startPanelResize($event)"
-      ></div>
+      @if (shell.on() && dockMode() === 'docked') {
+        <app-workspace-resizer
+          part="dock"
+          label="Bottom dock height"
+          [value]="shell.sizes().dock"
+          [maximum]="shell.limits().dock"
+          (delta)="shell.resize('dock', $event)"
+        />
+      } @else {
+        <div
+          class="dock-grip"
+          role="separator"
+          [attr.aria-orientation]="dockMode() === 'side' ? 'vertical' : 'horizontal'"
+          [title]="dockMode() === 'side' ? 'Drag to widen or narrow the panel' : 'Drag to resize'"
+          (pointerdown)="startPanelResize($event)"
+        ></div>
+      }
       <div class="dock-bar">
         <nav class="dock-tabs" role="tablist">
           @for (d of dockTabs(); track d.id) {
@@ -1930,30 +2071,23 @@
           </button>
         </div>
       </div>
-      @if (tab === 'logs' && logsRun(); as lr) {
+      @if (tab === 'logs' && replayLimited() && !logsRun()) {
+        <p role="status">Logs are available once the script has run to the replay head.</p>
+      } @else if (tab === 'logs' && logsRun(); as lr) {
         <!-- Pine Logs, trace and profiler of a script on the chart (PC-I6). -->
         <app-script-logs-panel
           [title]="lr.result.title || lr.item.name"
           [result]="lr.result"
           [request]="logsRequest()"
+          [diagnostics]="logsDiagnostics()"
+          [reader]="historyReader()"
+          [pick]="selectedOutput()"
           [source]="lr.item.pineSource ?? null"
           [timezone]="timezone()"
           (barJump)="focusBar($event)"
           (lineJump)="openScriptAt(lr.item.key, { line: $event.line, column: $event.column ?? 1 })"
           (closed)="closeLogs()"
         />
-        @if (logsDiagnostics(); as diag) {
-          <!-- P1-PINE (C25): the logged script's identity and jumps (chart-readability only). -->
-          <app-pine-source-identity
-            data-testid="pine-diagnostics"
-            [identity]="diag.identity"
-            [outputs]="diag.outputs"
-            [error]="diag.error"
-            [timezone]="timezone()"
-            (barJump)="focusBar($event)"
-            (lineJump)="openScriptAt(lr.item.key, { line: $event.line, column: $event.column })"
-          />
-        }
       } @else if (tab === 'editor') {
         <app-script-editor-panel
           [symbol]="symbol()"
@@ -1976,19 +2110,22 @@
         />
       } @else if (strategyRun(); as run) {
         <app-strategy-tester-panel
-          [result]="run.result"
+          [result]="replayLimited() && testerSuspended() ? null : run.result"
+          [replayCut]="replayLimited() ? informationCut().until : null"
           [inputs]="testerInputs()"
           [values]="run.values"
           [resolution]="run.resolution"
           [running]="scriptRunning()"
           [suspended]="testerSuspended()"
           [precision]="precision()"
-          [deep]="deepBacktestTarget()"
+          [deep]="replayLimited() ? null : deepBacktestTarget()"
           [reveal]="testerReveal()"
           [properties]="run.item.strategyProperties ?? null"
           (rerun)="rerunStrategy($event)"
           (rerunProperties)="settings.applyProperties(run.item.key, $event)"
           (tradeFocus)="focusTrade($event)"
+          [replayTrades]="canReplayTester()"
+          (replayTrade)="replayTrade($event)"
           [barJumps]="readability"
           [replayHeadMs]="replayHead()"
           (barJump)="focusBar($event)"
@@ -2025,10 +2162,10 @@
   }
 </div>
 
-@if (calendarEvent(); as ev) {
+@if (!replayLimited() && calendarEvent(); as ev) {
   <app-economic-event-modal [event]="ev" [symbol]="symbol()" (closed)="calendarEvent.set(null)" />
 }
-@if (newsAnalysis(); as a) {
+@if (!replayLimited() && newsAnalysis(); as a) {
   <app-news-analysis-modal [article]="a" [symbol]="symbol()" (closed)="newsAnalysis.set(null)" />
 }
 

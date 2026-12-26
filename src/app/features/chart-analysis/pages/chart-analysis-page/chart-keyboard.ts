@@ -36,7 +36,11 @@ export interface ChartKeyboardDeps {
   host: () =>
     | Pick<
         ChartHostComponent,
-        'pasteDrawing' | 'finishDrawing' | 'cancelDrawing' | 'nudgeSelectedDrawing'
+        | 'pasteDrawing'
+        | 'finishDrawing'
+        | 'cancelDrawing'
+        | 'nudgeSelectedDrawing'
+        | 'inspectFocusedMark'
       >
     | undefined;
   /** The interval box, opened on a digit (private on the page). */
@@ -92,6 +96,20 @@ export class ChartKeyboard {
     }
 
     const mod = ev.metaKey || ev.ctrlKey;
+    if (
+      ev.key === 'Enter' &&
+      ev.shiftKey &&
+      !mod &&
+      !ev.altKey &&
+      !ev.defaultPrevented &&
+      !ev.repeat &&
+      !ev.isComposing &&
+      d.host()?.inspectFocusedMark(ev.target)
+    ) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     // The chart's command palette (CC-I11): ⌘⇧K / Ctrl+Shift+K (⌘K alone is the console's page search).
     if (mod && ev.shiftKey && ev.key.toLowerCase() === 'k') {
       ev.preventDefault();

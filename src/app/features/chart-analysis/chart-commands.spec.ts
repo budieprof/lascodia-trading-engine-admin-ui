@@ -724,6 +724,8 @@ describe('readability commands', () => {
             return true;
           },
           showAll: () => calls.push('clear'),
+          searchDrawingTools: () => calls.push('tools'),
+          undoHistory: () => calls.push('history'),
         },
       }),
     );
@@ -738,5 +740,10 @@ describe('readability commands', () => {
     await byId(cmds, 'chart.isolate').run({ id: 1208 });
     await byId(cmds, 'chart.showAll').run({});
     expect(calls).toEqual([['paper', 'markers'], 'orders', false, 1208, 'clear']);
+    for (const id of ['chart.searchDrawingTools', 'chart.undoHistory']) {
+      expect(chartCommands(makeHost()).some((c) => c.id === id)).toBe(false);
+      expect((await byId(cmds, id).run({})).ok).toBe(true);
+    }
+    expect(calls.slice(5)).toEqual(['tools', 'history']);
   });
 });

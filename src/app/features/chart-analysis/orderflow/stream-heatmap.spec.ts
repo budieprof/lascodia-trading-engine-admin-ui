@@ -106,6 +106,24 @@ describe('stream heatmap window rules', () => {
 describe('StreamHeatmap', () => {
   const view = { fromUtc: T0, toUtc: T1, widthPx: 320, pricePerPx: null };
 
+  it('reports the delay of the exact tick source only, and live status supersedes history', async () => {
+    const h = harness((r) => ({ ...fullAnswer(r), delayed: { [fx.sourceId]: 15 } }));
+    h.heat.update({ symbol: 'EURUSD', sourceId: fx.sourceId, view, head: null, live: true });
+    await flush();
+    expect(h.heat.tickDelay('EURUSD', fx.sourceId)).toBe(15);
+    expect(h.heat.tickDelay('GBPUSD', fx.sourceId)).toBeNull();
+    expect(h.heat.tickDelay('EURUSD', 'other')).toBeNull();
+    const key = fx.sourceId + ':ticks';
+    const status = { subscribed: [key], delayed: { [fx.sourceId + ':book']: 30 } };
+    const watch = h.watches[0].w;
+    Object.assign(watch, { status: () => status });
+    expect(h.heat.tickDelay('EURUSD', fx.sourceId)).toBeNull();
+    status.delayed[key] = 10;
+    expect(h.heat.tickDelay('EURUSD', fx.sourceId)).toBe(10);
+    h.heat.clear();
+    expect(h.heat.tickDelay('EURUSD', fx.sourceId)).toBeNull();
+  });
+
   it('reads the window from md/history, folds it at the zoom, and answers the exact book on hover', async () => {
     const h = harness(fullAnswer);
     h.heat.update({ symbol: 'eurusd', sourceId: null, view, head: null, live: false });

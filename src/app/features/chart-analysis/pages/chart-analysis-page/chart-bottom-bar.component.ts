@@ -256,6 +256,9 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       cursor: default;
     }
 
+    :host-context(.chart-page.readable) .bb-tab.active {
+      color: var(--accent);
+    }
     .bb-tab.active {
       background: var(--tv-active-bg);
     }

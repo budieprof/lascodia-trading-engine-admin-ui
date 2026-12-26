@@ -160,6 +160,20 @@ describe('ChartLayoutActions · C10 fullscreen keeps the Pine buffer', () => {
     expect(text).toBe('unsaved pine');
   });
 
+  it('keeps newer input typed during the browser transition', async () => {
+    const page = document.createElement('div');
+    page.className = 'chart-page';
+    let draft = 'old';
+    page.requestFullscreen = vi.fn(async () => {
+      draft = 'newer';
+    });
+    document.body.appendChild(page);
+    const restore = vi.fn();
+    const { actions } = make({ editorBuffer: { read: () => draft, restore } });
+    await actions.toggleFullscreen();
+    expect(restore).not.toHaveBeenCalled();
+  });
+
   it('leaves an intact buffer alone', async () => {
     const page = document.createElement('div');
     page.className = 'chart-page';

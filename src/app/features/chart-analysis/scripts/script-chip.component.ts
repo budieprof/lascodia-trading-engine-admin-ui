@@ -33,6 +33,7 @@ export interface ScriptChip {
    * window) — the line saying which and where; absent/null when none was seen.
    */
   repaint?: string | null;
+  repaintJump?: boolean;
   /** PC-I1: its run is kept warm on the engine and advanced by pushed frames (no re-run per tick). */
   warm?: boolean;
 }
@@ -106,9 +107,22 @@ export interface ScriptChip {
         <span class="state muted" data-testid="script-unavailable">{{ u }}</span>
       }
       @if (c.repaint; as r) {
-        <span class="badge repaint" [title]="r" role="status" data-testid="script-repaint">
-          <app-chart-icon name="warning" [size]="14" />Repaints
-        </span>
+        @if (c.repaintJump) {
+          <button
+            type="button"
+            class="badge repaint"
+            [title]="r"
+            [attr.aria-label]="r + ' · Show candle'"
+            data-testid="script-repaint"
+            (click)="showRepaint.emit()"
+          >
+            <app-chart-icon name="warning" [size]="14" />Repaints
+          </button>
+        } @else {
+          <span class="badge repaint" [title]="r" role="status" data-testid="script-repaint">
+            <app-chart-icon name="warning" [size]="14" />Repaints
+          </span>
+        }
       }
       @if (c.warm && c.placed && !c.failure) {
         <span
@@ -288,6 +302,14 @@ export interface ScriptChip {
       min-width: 0;
       color: var(--danger, #ef5350);
     }
+    button.badge.repaint {
+      font: inherit;
+      border: 0;
+      background: none;
+      text-decoration: underline;
+      cursor: pointer;
+      color: var(--tv-ink);
+    }
     .badge.stale,
     .badge.repaint {
       color: var(--warning, #f59e0b);
@@ -334,6 +356,7 @@ export class ScriptChipComponent {
   readonly tester = output<void>();
   /** Its Pine Logs, trace and profiler in the dock (PC-I6). */
   readonly logs = output<void>();
+  readonly showRepaint = output<void>();
   /** "Create alert on <script>" (PC-I14, SS-I1). */
   readonly alert = output<void>();
   readonly removed = output<void>();

@@ -1,4 +1,4 @@
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, timeout, type Observable } from 'rxjs';
 
 import type { ResponseData } from '@core/api/api.types';
 import type { ChartLayoutDto } from '@core/services/chart-layouts.service';
@@ -115,16 +115,30 @@ export function previewOf(dto: ChartLayoutDto, modeName: string | null): LayoutP
 export class LayoutPreviewLoader {
   private readonly cache = new Map<number, { version: number; dto: ChartLayoutDto }>();
 
+  private readonly pending = new Map<
+    number,
+    { version: number; read: Promise<ResponseData<ChartLayoutDto> | null> }
+  >();
+
   constructor(private readonly get: (id: number) => Observable<ResponseData<ChartLayoutDto>>) {}
 
   async load(row: ChartLayoutDto, modeName: string | null): Promise<LayoutPreview> {
     const hit = this.cache.get(row.id);
     if (hit && hit.version === row.version) return previewOf(hit.dto, modeName);
-    let res: ResponseData<ChartLayoutDto> | null = null;
-    try {
-      res = await firstValueFrom(this.get(row.id));
-    } catch {
-      res = null;
+    let task = this.pending.get(row.id);
+    if (!task || task.version !== row.version) {
+      task = {
+        version: row.version,
+        read: firstValueFrom(this.get(row.id).pipe(timeout(5000))).catch(() => null),
+      };
+      this.pending.set(row.id, task);
+    }
+    const res = await task.read;
+    // A delayed answer must not refill a deleted entry or overwrite a newer version.
+    if (this.pending.get(row.id) === task) {
+      this.pending.delete(row.id);
+      if (res?.status && res.data && res.data.id === row.id)
+        this.cache.set(row.id, { version: res.data.version, dto: res.data });
     }
     if (!res)
       return {
@@ -133,7 +147,7 @@ export class LayoutPreviewLoader {
         name: row.name,
         reason: 'The engine could not be reached.',
       };
-    if (!res.status || !res.data)
+    if (!res.status || !res.data || res.data.id !== row.id)
       return {
         state: 'unavailable',
         id: row.id,
@@ -143,12 +157,12 @@ export class LayoutPreviewLoader {
             ? 'This layout no longer exists (deleted elsewhere).'
             : res.message || 'The layout could not be read.',
       };
-    this.cache.set(row.id, { version: res.data.version, dto: res.data });
     return previewOf(res.data, modeName);
   }
 
   /** A layout was deleted or changed here: read it again next time. */
   forget(id: number): void {
     this.cache.delete(id);
+    this.pending.delete(id);
   }
 }

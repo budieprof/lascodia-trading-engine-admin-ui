@@ -4,6 +4,7 @@ import type { InstrumentDto } from '@core/instruments/instrument.types';
 import type { MarketView } from '../market-status';
 import {
   dataQuality,
+  qualityAgeLabel,
   formatInZone,
   priceBasedName,
   summarise,
@@ -107,6 +108,30 @@ describe('dataQuality — a healthy FX chart', () => {
 });
 
 describe('dataQuality — feed states', () => {
+  it('preserves candle provenance alongside mapped order flow and live metadata before source discovery', () => {
+    const cmeLabel = 'CME 6E 6EZ6 (futures, basis-adjusted)';
+    const mixed = row(dataQuality(inputs({ cmeLabel, liveSourceId: 'trial' })), 'feed');
+    expect(mixed.value).toBe('MT5 broker feed');
+    expect(mixed.detail).toContain(cmeLabel);
+    expect(mixed.detail).toContain('Live prices from trial');
+    const pending = row(
+      dataQuality(inputs({ source: undefined, liveSourceId: 'trial', delayedMinutes: 15 })),
+      'feed',
+    );
+    expect(pending.value).toContain('Delayed 15 min');
+    expect(pending.detail).toContain('Live prices from trial');
+    expect(pending.tone).toBe('warn');
+  });
+
+  it('does not project live price metadata or an axis age into replay', () => {
+    const q = dataQuality(
+      inputs({ replay: true, liveSourceId: 'trial', delayedMinutes: 15, onFallback: true }),
+    );
+    expect(row(q, 'feed').value).toBe('MT5 broker feed');
+    expect(row(q, 'feed').detail).toBeNull();
+    expect(qualityAgeLabel(50000, q.quoteState!)).toBeNull();
+  });
+
   it('not entitled is a problem, in the console words', () => {
     const q = dataQuality(
       inputs({ notEntitled: "Your organisation is not entitled to the 'cme-l2' feed." }),
@@ -148,6 +173,18 @@ describe('dataQuality — feed states', () => {
 });
 
 describe('dataQuality — quote age', () => {
+  it('evaluates the model on the fast axis clock without inheriting the worst row', () => {
+    const quality = dataQuality(inputs({ notEntitled: 'Denied', feedAgeMs: 10 }));
+    expect(quality.tone).toBe('bad');
+    expect(qualityAgeLabel(10, quality.quoteState!)?.tone).toBe('fresh');
+    expect(qualityAgeLabel(3000, quality.quoteState!)?.tone).toBe('amber');
+    expect(qualityAgeLabel(15000, quality.quoteState!)?.tone).toBe('red');
+    const closed = dataQuality(inputs({ market: { ...OPEN, kind: 'closed', tone: 'closed' } }));
+    expect(qualityAgeLabel(15000, closed.quoteState!)).toEqual({
+      tone: 'closed',
+      text: 'market closed',
+    });
+  });
   it('is amber at 3 s and red at 15 s', () => {
     expect(row(dataQuality(inputs({ feedAgeMs: 3_000 })), 'quote').tone).toBe('warn');
     const red = dataQuality(inputs({ feedAgeMs: 15_000 }));

@@ -23,8 +23,9 @@ export default defineConfig({
     'trading-boxes.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
+    'chart-lab-*.spec.ts',
   ],
-  grep: /R0|dense chart|readability/,
+  grep: /R0|dense chart|readability|chart-lab/,
   use: { ...config.use, baseURL, serviceWorkers: 'block' },
   projects: config.projects?.map((project) => ({
     ...project,
@@ -34,6 +35,11 @@ export default defineConfig({
         ...project.use?.launchOptions,
         args: [
           ...(project.use?.launchOptions?.args ?? []),
+          // Finish the compositor's work before capturing the Linux chart.
+          // Otherwise the same SVG toolbar can retain partial paint edges.
+          ...(process.platform === 'linux' && process.env['CHART_VISUAL']
+            ? ['--run-all-compositor-stages-before-draw']
+            : []),
           '--proxy-server=http://127.0.0.1:9',
           '--proxy-bypass-list=<-loopback>;' + address,
         ],

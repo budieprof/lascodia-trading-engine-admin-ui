@@ -46,6 +46,18 @@ export class ChartFundamentalsLoader {
   /** Fetched FX-fundamental series, keyed by the study's uid. */
   readonly panes = signal<ExternalPane[]>([]);
 
+  /** Discard reads started in Focus before reinstating the held series. */
+  holdForFocus(): () => void {
+    const held = this.panes(),
+      request = this.request;
+    return () => {
+      // Keep ticks and pending reads on an unchanged series.
+      if (this.request === request) return;
+      ++this.request;
+      this.panes.set(held);
+    };
+  }
+
   private request = 0;
 
   load(items: ActiveIndicator[], symbol: string): void {

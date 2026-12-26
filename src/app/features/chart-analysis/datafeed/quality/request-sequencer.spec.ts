@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 
 import { LATE, onlyCurrent, RequestSequencer, selectionKey } from './request-sequencer';
 
@@ -13,6 +13,25 @@ describe('selectionKey', () => {
 });
 
 describe('RequestSequencer', () => {
+  it('releases a synchronous read when applying it switches selection', () => {
+    const reads = new RequestSequencer();
+    reads.select('A');
+    let released = 0;
+    const seen: number[] = [];
+    new Observable<number>((sub) => {
+      sub.next(1);
+      sub.next(2);
+      return () => released++;
+    })
+      .pipe(onlyCurrent(reads, reads.begin()))
+      .subscribe((value) => {
+        seen.push(value);
+        reads.select('B');
+      });
+    expect(seen).toEqual([1]);
+    expect(released).toBe(1);
+  });
+
   it('keeps a ticket current while the selection stays', () => {
     const s = new RequestSequencer();
     s.select({ symbol: 'EURUSD' });

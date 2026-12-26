@@ -52,7 +52,10 @@ const data: ChartDisplayData = {
   }),
 };
 
-function setup(lines: PriceOverlay[] = []) {
+function setup(
+  lines: PriceOverlay[] = [],
+  drawing?: { armed(): boolean; pointer(ev: PointerEvent): void },
+) {
   const element = document.createElement('div'),
     container = document.createElement('div');
   container.tabIndex = 0;
@@ -83,6 +86,7 @@ function setup(lines: PriceOverlay[] = []) {
   const layer = new ChartDisplayLayer({
     element,
     container,
+    drawing,
     chart: () => chart,
     price: () => price,
     overlay,
@@ -117,11 +121,12 @@ function setup(lines: PriceOverlay[] = []) {
     Object.defineProperty(event, 'pointerId', { value: 2 });
     return container.dispatchEvent(event);
   };
-  const key = (code: string) =>
+  const key = (code: string, shiftKey = false) =>
     container.dispatchEvent(
       new KeyboardEvent('keydown', {
         code,
         key: code,
+        shiftKey,
         bubbles: true,
         cancelable: true,
         altKey: code.startsWith('Bracket'),
@@ -151,6 +156,51 @@ describe('readable price pane', () => {
     key('Escape');
     expect(layer.inspection()).toBeNull();
     expect(document.activeElement).toBe(container);
+    layer.destroy();
+  });
+
+  it('lets Shift+Enter reach the page for exactly the announced fill, never a stale or pinned preview', () => {
+    const { layer, key } = setup();
+    expect(layer.focusedTrade()).toBeUndefined();
+    key('BracketRight');
+    expect(layer.announcement()).toContain('#7001');
+    expect(key('Enter', true)).toBe(true);
+    expect(layer.focusedTrade()).toBe(data.records.get('paper:paper:7001:entry'));
+    expect(layer.focusedTrade()?.mark.id).toBe('paper:paper:7001:entry');
+    expect(layer.inspection()?.pinned).toBe(false);
+    key('Enter');
+    expect(layer.focusedTrade()).toBeUndefined();
+    key('Escape');
+    expect(layer.focusedTrade()).toBeUndefined();
+    layer.destroy();
+  });
+
+  it('keeps drawing previews over exposure and account lines out of both the inspector and editable listeners', () => {
+    vi.useFakeTimers();
+    let armed = true;
+    const placed = vi.fn();
+    const { layer, container, pointer } = setup([account, { ...external, price: entry }], {
+      armed: () => armed,
+      pointer: (ev) => placed(ev.type),
+    });
+    const editable = vi.fn();
+    for (const event of ['pointerdown', 'pointerup', 'click'])
+      container.addEventListener(event, editable, true);
+    pointer('pointermove', 75, 180);
+    vi.advanceTimersByTime(200);
+    expect(layer.inspection()).toBeNull();
+    pointer('pointerdown', 75, 180);
+    pointer('pointermove', 76, 181);
+    armed = false;
+    pointer('pointerup', 76, 181);
+    pointer('click', 76, 181);
+    expect(placed.mock.calls.flat()).toEqual(['pointerdown', 'pointermove', 'pointerup']);
+    expect(layer.inspection()).toBeNull();
+    expect(editable).not.toHaveBeenCalled();
+    pointer('pointerdown', 75, 180);
+    pointer('pointerup', 75, 180);
+    expect(layer.inspection()?.page.rows[0].recordId).toBe('9002');
+    expect(editable).not.toHaveBeenCalled();
     layer.destroy();
   });
 
@@ -189,6 +239,8 @@ describe('readable price pane', () => {
     expect(layer.inspection()?.page.rows[0].badge).toBe('Account');
     key('BracketLeft');
     expect(layer.announcement()).toContain('ACCT TP');
+    expect(key('Enter', true)).toBe(false);
+    expect(fitOrders).not.toHaveBeenCalled();
     key('Enter');
     expect(fitOrders).toHaveBeenCalledOnce();
     expect(data.preferences.fit).toBeUndefined();
@@ -209,6 +261,7 @@ describe('readable price pane', () => {
       1,
     );
     expect(layer.inspection()).toBeNull();
+    expect(layer.focusedTrade()).toBeUndefined();
     // A keyboard shortcut can run before the chart requests its next animation frame.
     key('BracketLeft');
     expect(layer.inspection()?.page.rows[0].badge).toBe('Account');

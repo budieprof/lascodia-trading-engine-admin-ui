@@ -1,5 +1,8 @@
 import type { NotificationService } from '@core/notifications/notification.service';
-import type { ChartHostComponent } from '../../chart/chart-host.component';
+import type { ReplayTradeSelection } from '../../replay/replay-navigation';
+import { indexAt } from '../../replay/replay-cursor';
+import { barCloseMs } from '../../scripts/live-bar';
+import type { ChartHostComponent, ChartViewState } from '../../chart/chart-host.component';
 import type { Bar } from '../../datafeed/candle-feed.service';
 import { resolutionMs, type TvResolution } from '../../datafeed/resolution';
 import type { ReplayController } from '../../replay/replay-controller';
@@ -14,7 +17,7 @@ export interface ChartTimeNavigatorDeps {
   timezone: () => string;
   host: () =>
     | (Pick<ChartHostComponent, 'fitContent' | 'setVisibleRange' | 'pickPoint' | 'cancelPick'> &
-        Partial<Pick<ChartHostComponent, 'visibleRangeMs'>>)
+        Partial<Pick<ChartHostComponent, 'visibleRangeMs' | 'viewState' | 'applyViewState'>>)
     | undefined;
   /** P1-REPLAY (C23): leaving replay returns to the live viewport held when it started (chart-readability only). */
   restoreLiveViewport?: boolean;
@@ -123,7 +126,10 @@ export class ChartTimeNavigator {
     replay.selecting.set(true);
     const pick = await host.pickPoint('time');
     replay.selecting.set(false);
-    if (pick && replay.active()) replay.startAt(pick.time);
+    if (pick && replay.active()) {
+      if (replay.tradeFocus()) replay.jumpToTime(pick.time);
+      else replay.startAt(pick.time);
+    }
   }
 
   /**
@@ -142,9 +148,34 @@ export class ChartTimeNavigator {
   }
 
   /** P1-REPLAY (C23): start replay at an instant (UTC ms), loading history back to it first, as {@link startReplayAt}. */
-  async startReplayAtMs(t: number): Promise<void> {
+  async startReplayAtMs(t: number, trade?: ReplayTradeSelection): Promise<void> {
     const d = this.deps;
     if (!Number.isFinite(t)) return;
+    if (d.replay.tradeFocus()) {
+      if (!trade && d.replay.jumpToTime(t) === 'before-history')
+        d.notify.warning('Exit trade replay to load earlier history.');
+      return;
+    }
+    if (trade) {
+      // History paging uses POST. Never start at a neighbouring candle or
+      // replace the user's current simulation when the entry is unavailable.
+      if (d.replay.active() || t !== trade.openedAt) return;
+      const bars = d.bars();
+      const entry = bars[indexAt(bars, t) - 1];
+      if (!entry || t < entry.time || t >= barCloseMs(entry, d.resolution())) {
+        d.notify.warning(
+          'No loaded bar covers the trade entry. Load the entry period before replaying this trade.',
+        );
+        return;
+      }
+      d.host()?.cancelPick();
+      this.rememberLiveViewport();
+      d.replay.replayTrade(trade);
+      // Follow the lead-in even if the live view was panned away from it.
+      const head = d.replay.index() - 1;
+      d.host()?.setVisibleRange(bars[Math.max(0, head - 119)].time, bars[head].time);
+      return;
+    }
     d.host()?.cancelPick();
     await this.loadBackTo(t);
     const oldest = d.bars()[0];
@@ -191,13 +222,26 @@ export class ChartTimeNavigator {
     this.deps.stopReplayRuns();
     if (!this.deps.restoreLiveViewport) return;
     const r = this.deps.replay.liveViewport.take();
-    if (r) this.deps.host()?.setVisibleRange(r.fromMs, r.toMs);
+    const view = this.liveView;
+    this.liveView = null;
+    const host = this.deps.host();
+    if (view && host?.applyViewState) {
+      // Wait for the host to receive the full series. Time endpoints alone
+      // discard the fractional zoom and the whitespace at the live edge.
+      requestAnimationFrame(() => {
+        if (host === this.deps.host() && !this.deps.replay.active()) host.applyViewState?.(view);
+      });
+    } else if (r) host?.setVisibleRange(r.fromMs, r.toMs);
   }
+
+  private liveView: ChartViewState | null = null;
 
   /** The live viewport, held before replay starts (C23); a restart inside replay keeps the first one. */
   private rememberLiveViewport(): void {
     if (!this.deps.restoreLiveViewport || this.deps.replay.active()) return;
-    this.deps.replay.liveViewport.remember(this.deps.host()?.visibleRangeMs?.());
+    const host = this.deps.host();
+    this.liveView = host?.viewState?.() ?? null;
+    this.deps.replay.liveViewport.remember(host?.visibleRangeMs?.());
   }
 
   stepReplay(delta: number): void {

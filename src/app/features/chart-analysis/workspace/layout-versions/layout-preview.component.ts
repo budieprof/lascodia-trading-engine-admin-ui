@@ -37,6 +37,26 @@ import type { LayoutPreview } from './layout-preview';
   `,
   styles: [
     `
+      :host {
+        position: fixed;
+        left: var(--preview-left);
+        top: var(--preview-top);
+        max-height: 65vh;
+        overflow: auto;
+        overflow-wrap: anywhere;
+        background: var(--tv-bg);
+        color: var(--tv-ink);
+        box-shadow: var(--tv-menu-shadow);
+        border: 1px solid var(--tv-line);
+        border-radius: 6px;
+      }
+      @media (max-width: 900px) {
+        :host {
+          position: static;
+          flex: none;
+          max-height: 26vh;
+        }
+      }
       .lp {
         width: 260px;
         padding: 8px 10px;

@@ -77,6 +77,7 @@ interface Held {
   timeline: BookTimeline;
   ticks: TickRing;
   note: string | null;
+  delayedMinutes: number | null;
 }
 
 /** The fetch window for a view: the view ± margin, ending at the cap; null when it is wider than C5 serves book for. */
@@ -160,6 +161,17 @@ export class StreamHeatmap {
   /** The source drawn now (null before the first answer). */
   sourceId(): string | null {
     return this.held?.sourceId ?? null;
+  }
+
+  /** Only the matching tick subscription or its history can establish a
+   * quote delay. Book/trade licences can differ even on the same source. */
+  tickDelay(symbol: string, sourceId: string): number | null {
+    const held = this.held;
+    if (!held || held.symbol !== symbol.toUpperCase() || held.sourceId !== sourceId) return null;
+    const status = this.md?.status();
+    const key = sourceId + ':ticks';
+    if (status?.subscribed.includes(key)) return status.delayed?.[key] ?? null;
+    return held.delayedMinutes;
   }
 
   /** C5's notes for the window (missing keyframe, not entitled, truncated). */
@@ -291,6 +303,7 @@ export class StreamHeatmap {
         timeline,
         ticks,
         note: answer.message,
+        delayedMinutes: answer.delayed?.[src.sourceId] ?? null,
       };
       this.state = { kind: 'ready' };
       this.syncLive();

@@ -1,4 +1,16 @@
+import {
+  cutInstant,
+  cutValue,
+  isLive,
+  LIVE_CUT,
+  type InformationCut,
+} from '../replay/cut/information-cut';
 import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
+import { ReplayStatusComponent } from '../replay/replay-status.component';
+import type { ReplayStatus } from '../replay/replay-status';
+import { CandleHighlight, candleIndex } from '../display/inspector/candle-highlight';
+import { markReplay } from '../replay/replay-selection';
+import type { ReplayTradeSelection } from '../replay/replay-navigation';
 import { isInspectable, type InspectorRecord } from '../display/inspector/inspector-model';
 import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
 import type { Obstacle } from '../display/mark-model';
@@ -20,6 +32,7 @@ import {
 import { appearanceKey, applyAppearance, gridVisibility, type ChartAppearance } from './appearance';
 import { ServerClock } from '@core/time/server-clock';
 import { BarCountdownPrimitive, axisLabelHeight } from './bar-countdown-primitive';
+import { qualityAgeLabel, type QuoteState } from '../datafeed/quality/data-quality';
 import { FeedAgePrimitive } from './feed-age-primitive';
 import {
   FEED_AGE_REFRESH_MS,
@@ -141,6 +154,7 @@ import { formatResolution, resolutionMs, type TvResolution } from '../datafeed/r
 import { distanceUnitLabel, resolveInstrument } from '@core/instruments/instrument-math';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
 import { DrawingStore } from '../drawings/drawing-store.service';
+import { SnapIndicatorComponent } from '../drawings/ui/snap-indicator.component';
 import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
 import type { Drawing, DrawingKind } from '../drawings/model';
@@ -443,11 +457,14 @@ interface ExternalLineSeries {
  */
 @Component({
   selector: 'app-chart-host',
+  host: { '[class.replay-pane]': '!!paneStatus()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MarkInspectorComponent,
+    ReplayStatusComponent,
     PineTableOverlayComponent,
     ScriptStatusLineComponent,
+    SnapIndicatorComponent,
     ProvenanceTipComponent,
   ],
   template: `<div
@@ -456,11 +473,29 @@ interface ExternalLineSeries {
       [attr.tabindex]="displayData() ? 0 : null"
       [attr.aria-label]="
         displayData()
-          ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.'
+          ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.' +
+            (tradeInspector() ? ' Shift plus Enter opens the trade inspector.' : '')
           : null
       "
       [attr.role]="displayData() ? 'group' : null"
+      [attr.aria-keyshortcuts]="displayData() && tradeInspector() ? 'Shift+Enter' : null"
     ></div>
+    @if (drawingFeedback) {
+      <app-snap-indicator
+        [at]="lastSnap()?.at ?? null"
+        [feedback]="lastSnap()?.feedback ?? null"
+        [formatPrice]="snapPrice"
+      />
+    }
+    @if (paneStatus(); as status) {
+      <app-replay-status
+        [overlay]="true"
+        [status]="status"
+        [formatTime]="replayFormatTime()"
+        [linkedResolution]="linkedResolution()"
+        [linkedClosedMs]="bars().at(-1)?.time ?? null"
+      />
+    }
     @if (readable(); as layer) {
       <span class="sr-only" role="status" aria-live="polite" data-testid="mark-announcement">{{
         layer.announcement()
@@ -477,6 +512,8 @@ interface ExternalLineSeries {
           (isolate)="layer.close(); isolateStrategy.emit($event)"
           (showAll)="layer.close(); clearFilter.emit()"
           (tradeDetail)="layer.close(); inspectTrade.emit($event)"
+          [canReplay]="replayCheck()"
+          (replayTrade)="replayMark(layer, $event)"
           [canInspect]="inspectCheck()"
           (inspect)="openTradeInspector(layer, $event)"
         />
@@ -507,7 +544,11 @@ interface ExternalLineSeries {
         [style.top.px]="(row.top ?? 0) + 4"
         [style.left.px]="scriptRowLeft()"
       >
-        <app-script-status-line [row]="row" (action)="scriptAction.emit($event)" />
+        <app-script-status-line
+          [expandable]="!!displayData()"
+          [row]="row"
+          (action)="scriptAction.emit($event)"
+        />
       </div>
     }
     @if (scriptTip(); as t) {
@@ -582,7 +623,12 @@ interface ExternalLineSeries {
         @if (tip.card.surprise) {
           <div class="event-surprise">{{ tip.card.surprise }}</div>
         }
-        <div class="row date">Click for the event's reading</div>
+        @for (note of tip.card.replayNotes; track note) {
+          <div class="event-surprise">{{ note }}</div>
+        }
+        @if (informationCut().basis === 'live') {
+          <div class="row date">Click for the event's reading</div>
+        }
       </div>
     }
     <app-provenance-tip [tip]="provenanceTip()" />`,
@@ -603,6 +649,17 @@ interface ExternalLineSeries {
         border: 1px solid #2962ff;
         border-radius: 2px;
         outline: none;
+      }
+      /* An overlay in each pane, with its own measured row so even a
+         wrapped strip cannot cover a candle, volume bar or axis label. */
+      :host(.replay-pane) {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+      }
+      :host(.replay-pane) .chart-host {
+        grid-area: 1 / 1 / 2 / 2;
       }
       .chart-host:focus-visible {
         outline: 2px solid var(--rk-focus);
@@ -728,7 +785,15 @@ export class ChartHostComponent implements OnDestroy {
     (t) => t - this.timezoneShiftMs(t),
   );
 
+  protected readonly drawingFeedback = this.drawings.readability;
+  protected readonly lastSnap = this.controller.lastSnap.asReadonly();
+  protected readonly snapPrice = (price: number) => price.toFixed(this.precision());
+
   readonly bars = input.required<Bar[]>();
+  readonly informationCut = input<InformationCut>(LIVE_CUT);
+  readonly paneStatus = input<ReplayStatus | null>(null);
+  readonly replayFormatTime = input<((ms: number, precise: boolean) => string) | null>(null);
+  readonly linkedResolution = input<string | null>(null);
   /**
    * Which series `bars` hold (`symbol|resolution`), as the page knows it once they have LANDED — the
    * page's symbol switches before the new bars arrive. A change rebuilds every series rather than
@@ -893,6 +958,7 @@ export class ChartHostComponent implements OnDestroy {
   readonly feedAge = input<FeedAgeClock | null>(null);
   /** The market of the chart's symbol is closed: the feed-age label says so instead of turning red. */
   readonly marketClosed = input<boolean>(false);
+  readonly quoteState = input<QuoteState | null>(null);
 
   /** Raised when the visible range reaches the oldest bar we hold. */
   /** Arrow-key nudge of the selected drawing (bars sideways, pixels vertically). */
@@ -952,6 +1018,8 @@ export class ChartHostComponent implements OnDestroy {
   readonly drawingContextMenu = output<{ id: string; clientX: number; clientY: number }>();
   /** Zoom/scroll or a pane resize settled — the page auto-saves {@link viewState}. */
   readonly viewChanged = output<void>();
+  /** Device sizes may settle after the time range, e.g. when exposure wraps on a symbol switch. */
+  readonly paneSizesChanged = output<number[]>();
   /**
    * The operator moved the crosshair (CC-I5 linked charts): the open (UTC ms) of the bar under it, or null when the
    * pointer left the chart. Crosshairs set from another chart ({@link syncCrosshair}) are not reported back.
@@ -974,11 +1042,19 @@ export class ChartHostComponent implements OnDestroy {
   readonly inspectTrade = output<{ scriptKey: string; tradeIndex: number }>();
   /** P1-INSP (C16): offer the full trade inspector from the mark popover; the page turns it on behind chart-readability. */
   readonly tradeInspector = input(false);
+  readonly replayTrades = input(false);
+  readonly replayTrade = output<ReplayTradeSelection>();
   /** P1-INSP: the operator asked for the full trade inspector on this record. */
   readonly inspectRecord = output<InspectorRecord>();
   readonly scriptTradeClick = output<{ key: string; trades: readonly number[] }>();
   /** A script's status line asked for something: hide/show, Settings, source, remove, a line. */
   readonly scriptAction = output<ScriptAction>();
+  readonly scriptSeriesPick = output<{ key: string; seriesKey: string }>();
+
+  highlightScript(key: string, seriesKey: string | null): void {
+    if (seriesKey && !this.readable()) return;
+    this.scriptLayers.get(key)?.highlight(seriesKey);
+  }
 
   private chart: IChartApi | null = null;
   private price: PriceSeries | null = null;
@@ -1236,9 +1312,13 @@ export class ChartHostComponent implements OnDestroy {
     if (typeof document !== 'undefined' && document.hidden) return;
     const clock = this.feedAge();
     const shown = this.plotted[this.plotted.length - 1];
+    const state = this.quoteState();
+    const age = clock && shown ? clock.ageMs(Date.now(), this.serverClock.skewMs()) : null;
     const label =
       clock && shown
-        ? feedAgeLabel(clock.ageMs(Date.now(), this.serverClock.skewMs()), this.marketClosed())
+        ? state
+          ? qualityAgeLabel(age, state)
+          : feedAgeLabel(age, this.marketClosed())
         : null;
     const colors = feedAgeColors(label?.tone ?? 'fresh', this.theme.theme() === 'dark');
     const height = axisLabelHeight(12);
@@ -1307,7 +1387,7 @@ export class ChartHostComponent implements OnDestroy {
   };
   private readonly eventRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
-    () => this.serverClock.now(),
+    () => cutInstant(this.informationCut()) ?? this.serverClock.now(),
     this.eventDisplay,
   );
   /**
@@ -1316,7 +1396,7 @@ export class ChartHostComponent implements OnDestroy {
    */
   private readonly eventLaneRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
-    () => this.serverClock.now(),
+    () => cutInstant(this.informationCut()) ?? this.serverClock.now(),
     this.eventDisplay,
   );
   private eventLane: { index: number; el: HTMLElement | null; pane: IPaneApi<Time> } | null = null;
@@ -1363,6 +1443,18 @@ export class ChartHostComponent implements OnDestroy {
       });
     });
 
+    // A stationary pointer does not move on rewind. Cards, holds and the
+    // data window must still lose the old frame before new values are read.
+    effect(() => {
+      if (isLive(this.informationCut())) return;
+      untracked(() => {
+        this.cancelHold();
+        this.eventTip.set(null);
+        this.provenanceTip.set(null);
+        this.scriptTip.set(null);
+        this.dataWindow.set([]);
+      });
+    });
     // Opening the data window fills it at once, for the bar the legend shows.
     effect(() => {
       if (this.dataWindowOpen()) untracked(() => this.emitLegend());
@@ -1371,6 +1463,8 @@ export class ChartHostComponent implements OnDestroy {
     // enabled chart binds primitives or capture listeners.
     effect(() => {
       const data = this.displayData();
+      if (this.highlight && data?.context !== this.highlight.context)
+        untracked(() => this.clearHighlight());
       if (!data) return;
       const lines = this.overlays();
       const opacity = effectiveOpacity(this.layerGroups(), 'trades');
@@ -1382,10 +1476,15 @@ export class ChartHostComponent implements OnDestroy {
             element: this.hostEl.nativeElement,
             container,
             overlay: this.overlayRenderer,
+            drawing: {
+              armed: () => this.controller.activeTool !== null,
+              pointer: (ev) => this.controller.placementPointer(ev),
+            },
             chart: () => this.chart,
             price: () => this.price,
             bars: () => this.plottedUtc,
-            cut: () => this.lastBarEnd(),
+            cut: () =>
+              isLive(this.informationCut()) ? this.lastBarEnd() : this.informationCut().until,
             zone: () => this.timezone(),
             side: () => this.scaleSide(),
             palette: () => {
@@ -1545,6 +1644,14 @@ export class ChartHostComponent implements OnDestroy {
       });
     });
 
+    if (this.drawingFeedback)
+      effect(() => {
+        this.symbol();
+        this.resolution();
+        this.magnet();
+        this.controller.clearSnap();
+      });
+
     effect(() => {
       const tool = this.tool();
       const magnet = this.magnet();
@@ -1582,6 +1689,7 @@ export class ChartHostComponent implements OnDestroy {
       untracked(() => {
         this.applyScripts(layers);
         this.adoptRepaintedRows();
+        if (!isLive(this.informationCut()) && this.dataWindowOpen()) this.emitLegend();
       });
     });
 
@@ -1669,6 +1777,8 @@ export class ChartHostComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.clearHighlight();
+    if (this.passiveRangeFrame !== null) cancelAnimationFrame(this.passiveRangeFrame);
     this.readable()?.destroy();
     cancelAnimationFrame(this.rangeSyncFrame);
     clearInterval(this.countdownTimer);
@@ -1958,9 +2068,132 @@ export class ChartHostComponent implements OnDestroy {
     return toMs > fromMs ? { fromMs, toMs } : null;
   }
 
+  private highlight?: { context: string; release: () => void };
+  private passiveRangeFrame: number | null = null;
+
+  /** C18: jump to the recorded mismatch, at the current zoom. This is a
+   * temporary inspection, so it must not page history or save a layout. */
+  revealTime(timeMs: number): boolean {
+    const layer = this.readable();
+    const data = this.displayData();
+    const scale = this.chart?.timeScale();
+    const range = scale?.getVisibleLogicalRange();
+    if (
+      !layer ||
+      !data ||
+      !this.tradeInspector() ||
+      !scale ||
+      !range ||
+      PRICE_BASED.has(this.style())
+    )
+      return false;
+    const i = candleIndex(this.bars(), timeMs, this.resolution(), this.informationCut().until);
+    const bar = this.plotted[i];
+    if (!bar || this.plottedUtc[i]?.time !== this.bars()[i]?.time) return false;
+    const logical = scale.timeToIndex(asTime(bar.time), false);
+    if (logical === null) return false;
+
+    this.cancelGlide();
+    this.clearHighlight();
+    layer.close(false);
+    const open = this.plottedUtc[i].time;
+    const colour =
+      getComputedStyle(this.container().nativeElement).getPropertyValue('--rk-focus').trim() ||
+      '#2962ff';
+    const marker = new CandleHighlight(open, this.utcToX, () => scale.options().barSpacing, colour);
+    const detach = this.attachPricePrimitive(marker);
+    const listeners = new AbortController();
+    const opts = { capture: true, signal: listeners.signal };
+    const el = this.container().nativeElement;
+    const clear = () => this.clearHighlight();
+    el.addEventListener('pointerdown', clear, opts);
+    el.addEventListener('wheel', clear, { ...opts, passive: true });
+    this.hostEl.nativeElement.addEventListener(
+      'keydown',
+      (ev: KeyboardEvent) => {
+        if (ev.target !== el) return;
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          clear();
+        } else if (ev.altKey && (ev.code === 'BracketLeft' || ev.code === 'BracketRight')) clear();
+      },
+      opts,
+    );
+    const message =
+      'Highlighted candle · ' + new Date(open).toISOString() + ' · Escape clears the highlight';
+    layer.announcement.set(message);
+    this.highlight = {
+      context: data.context,
+      release: () => {
+        listeners.abort();
+        detach();
+        if (layer.announcement() === message) layer.announcement.set('');
+      },
+    };
+    // The chart reports this programmatic range on its next frame. Like a
+    // linked move, it must not propagate back through the live workspace.
+    this.holdDisplayRange();
+    const half = (range.to - range.from) / 2;
+    scale.setVisibleLogicalRange({ from: logical - half, to: logical + half });
+    return true;
+  }
+
+  /** Library range callbacks caused by a display resize must not request history, save a zoom or
+   * feed pixel rounding back from a linked pane. Each actual resize renews the hold to the next paint. */
+  holdDisplayRange(): void {
+    clearTimeout(this.viewTimer);
+    cancelAnimationFrame(this.rangeSyncFrame);
+    if (this.passiveRangeFrame !== null) cancelAnimationFrame(this.passiveRangeFrame);
+    this.passiveRangeFrame = requestAnimationFrame(() => {
+      this.passiveRangeFrame = requestAnimationFrame(() => (this.passiveRangeFrame = null));
+    });
+  }
+
+  private clearHighlight(): void {
+    this.highlight?.release();
+    this.highlight = undefined;
+  }
+
+  selectedMark(): string | null {
+    const selection = this.readable()?.inspection();
+    return selection?.pinned ? (selection.focus ?? selection.ids[0] ?? null) : null;
+  }
+
+  restoreMark(id: string | null): void {
+    const layer = this.readable();
+    layer?.close(false);
+    if (id && layer?.record(id)) layer.focus(id);
+  }
+
   /** Focus back on the chart (its keyboard group), e.g. when a side panel opened from it closes. */
   focusChart(): void {
     this.container().nativeElement.focus({ preventScroll: true });
+  }
+
+  protected readonly replayCheck = computed(() => {
+    const layer = this.readable();
+    return layer && this.replayTrades() ? (id: string) => !!markReplay(layer.record(id)) : null;
+  });
+
+  protected replayMark(layer: ChartDisplayLayer, id: string): void {
+    if (!this.replayTrades()) return;
+    const record = layer.record(id);
+    const trade = markReplay(record);
+    if (!trade || record?.mark.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
+    layer.close();
+    this.replayTrade.emit(trade);
+  }
+
+  /** Shift+Enter belongs only to the keyboard group that owns the preview. */
+  inspectFocusedMark(target: EventTarget | null): boolean {
+    const layer = this.readable();
+    if (!layer || !this.tradeInspector() || target !== this.container().nativeElement) return false;
+    const record = layer.focusedTrade();
+    if (!record) return false;
+    layer.close(false);
+    this.inspectRecord.emit(record);
+    return true;
   }
 
   /** P1-INSP: which popover rows offer the full trade inspector (null: none, chart-readability off). */
@@ -2057,10 +2290,46 @@ export class ChartHostComponent implements OnDestroy {
         restoredRightOffset(v.rightOffset, scale.options().rightOffset),
         false,
       );
+    if (this.displayData()) {
+      const heights = v.paneHeights;
+      this.pendingSizes =
+        Array.isArray(heights) &&
+        heights.length > 1 &&
+        heights.every((h) => Number.isFinite(h) && h > 0)
+          ? { heights, symbol: this.symbol(), resolution: this.resolution() }
+          : null;
+      this.restorePaneSizes();
+      return true;
+    }
     const panes = this.chart.panes();
     (v.paneHeights ?? []).forEach((h, i) => {
       if (i > 0 && panes[i] && Number.isFinite(h) && h > 20) panes[i].setHeight(h);
     });
+    return true;
+  }
+
+  private pendingSizes: { heights: number[]; symbol: string; resolution: string } | null = null;
+
+  /** LWC setHeight redistributes every other pane, undoing earlier calls. Restore
+   * all ratios at once, preserving the total stretch for studies added later. */
+  private restorePaneSizes(): boolean {
+    const pending = this.pendingSizes;
+    if (!this.chart || !pending) return false;
+    const panes = this.chart.panes();
+    if (
+      pending.symbol !== this.symbol() ||
+      pending.resolution !== this.resolution() ||
+      panes.length > pending.heights.length
+    ) {
+      this.pendingSizes = null;
+      return false;
+    }
+    if (panes.length < pending.heights.length) return true;
+    const total = pending.heights.reduce((sum, h) => sum + h, 0);
+    const stretch = panes.reduce((sum, pane) => sum + pane.getStretchFactor(), 0);
+    this.pendingSizes = null;
+    if (!Number.isFinite(total) || !(stretch > 0)) return false;
+    panes.forEach((pane, i) => pane.setStretchFactor((stretch * pending.heights[i]) / total));
     return true;
   }
 
@@ -2238,17 +2507,23 @@ export class ChartHostComponent implements OnDestroy {
    * point on the price pane.
    */
   private updateEventTip(point: { x: number; y: number } | undefined, paneIndex?: number): void {
-    const marks = point ? this.eventGroupAt(point, paneIndex) : null;
-    if (!marks) {
+    const cut = this.informationCut();
+    const group = point ? this.eventGroupAt(point, paneIndex) : null;
+    // Hit regions may still describe the previous paint. Only use the current projected event objects.
+    const marks = isLive(cut)
+      ? group
+      : group?.filter((m) => this.events().includes(m) && cutValue(cut, m.time, m).shown);
+    if (!marks?.length) {
       if (this.eventTip()) this.eventTip.set(null);
       return;
     }
     const mark = marks[0];
     const timeOf = (m: EventMark) =>
       formatEventTime(m.time, Math.round(this.timezoneShiftMs(m.time) / 60_000));
-    const card = groupCard(marks, timeOf(mark), this.serverClock.now(), timeOf);
+    const card = groupCard(marks, timeOf(mark), cutInstant(cut) ?? this.serverClock.now(), timeOf);
     const el = this.container().nativeElement;
-    const height = 92 + card.rows.length * 20 + (card.surprise ? 18 : 0);
+    const height =
+      92 + card.rows.length * 20 + (card.surprise ? 18 : 0) + (card.replayNotes?.length ?? 0) * 54;
     // The lane may sit on a lower pane: its point is in that pane's coordinates.
     const top = this.paneTop(paneIndex ?? 0);
     const x = Math.max(4, Math.min(point!.x + 10, el.clientWidth - 248));
@@ -2519,9 +2794,16 @@ export class ChartHostComponent implements OnDestroy {
     this.sizeToContainer(el);
     this.resizeObserver?.disconnect();
     this.resizeObserver = new ResizeObserver((entries) => {
-      if (entries.some((entry) => entry.target === el)) this.sizeToContainer(el);
+      if (entries.some((entry) => entry.target === el)) {
+        if (this.passiveRangeFrame !== null) this.holdDisplayRange();
+        this.sizeToContainer(el);
+      }
       this.layoutScriptTables();
       this.syncEventLane();
+      if (this.displayData() && this.chart && !this.restorePaneSizes()) {
+        const panes = this.chart.panes();
+        if (panes.length > 1) this.paneSizesChanged.emit(panes.map((pane) => pane.getHeight()));
+      }
     });
     this.resizeObserver.observe(el);
     // LWC applies a resize on its next draw. The exposure strip can wrap as
@@ -2549,7 +2831,7 @@ export class ChartHostComponent implements OnDestroy {
       if (!param.point || this.tool() !== null) return;
       const mark = this.eventGroupAt(param.point, param.paneIndex)?.[0];
       // Only an economic release has a reading to open (UA01: market events, expiries and funding show their card).
-      if (mark?.event) this.eventOpen.emit(mark.event);
+      if (mark?.event && isLive(this.informationCut())) this.eventOpen.emit(mark.event);
     });
     this.bindHold(el);
 
@@ -2585,7 +2867,12 @@ export class ChartHostComponent implements OnDestroy {
     // frame of a drag, and without it one flick queues dozens of fetches.
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;
-      if (range.from < 10 && !this.loadMorePending() && !this.historyComplete()) {
+      if (
+        this.passiveRangeFrame === null &&
+        range.from < 10 &&
+        !this.loadMorePending() &&
+        !this.historyComplete()
+      ) {
         this.loadMorePending.set(true);
         this.loadMore.emit();
       }
@@ -2594,13 +2881,15 @@ export class ChartHostComponent implements OnDestroy {
       // profile per frame would make the pan stutter.
       this.scheduleAnalysis();
       this.scheduleVisibleProfiles();
-      this.scheduleViewChanged();
+      if (this.passiveRangeFrame === null) this.scheduleViewChanged();
       this.scheduleMarginSync();
       // The last-value label moves to the last bar on screen, and takes that bar's colour.
       this.syncLastValueLabel();
-      this.scheduleRangeSync();
+      if (this.passiveRangeFrame === null) this.scheduleRangeSync();
     });
     // Pane separators are dragged with the pointer; heights have no change event of their own.
+    if (this.displayData())
+      el.addEventListener('pointerdown', () => (this.pendingSizes = null), true);
     el.addEventListener('pointerup', () => this.scheduleViewChanged());
     // The price scale's autoscale has no change event either: dragging or wheeling the scale turns
     // it off, a double-click on it back on. Read it after each, once the chart has handled it.
@@ -2901,6 +3190,7 @@ export class ChartHostComponent implements OnDestroy {
     // Another of the effect's inputs re-ran it with nothing changed.
     if (raw === this.plotter.raw && key === this.plotKey) return;
 
+    if (this.highlight && key !== this.plotKey) this.clearHighlight();
     const update = this.plotter.update(
       raw,
       key,
@@ -4266,7 +4556,10 @@ export class ChartHostComponent implements OnDestroy {
     for (const layer of this.scriptResults()) {
       const r = this.scriptLayers.get(layer.key);
       if (!r) continue;
-      const status = r.drawn() ? r.statusAt(logical) : null;
+      const known =
+        logical === null ||
+        cutValue(this.informationCut(), this.plottedUtc[logical]?.time, logical).shown;
+      const status = known && r.drawn() ? r.statusAt(logical) : null;
       const paneIndex = r.scriptPaneIndex();
       const row = {
         key: layer.key,
@@ -4352,6 +4645,11 @@ export class ChartHostComponent implements OnDestroy {
    */
   private scriptHitAt(param: MouseEventParams<Time>): ScriptHit | null {
     if (!param.point || param.paneIndex === undefined || this.scriptLayers.size === 0) return null;
+    if (!isLive(this.informationCut())) {
+      const t =
+        param.logical == null ? undefined : this.plottedUtc[Math.round(param.logical)]?.time;
+      if (!cutValue(this.informationCut(), t, param.point).shown) return null;
+    }
     return topHit(this.scriptLayers.list(), param.paneIndex, param.point.x, param.point.y);
   }
 
@@ -4395,7 +4693,30 @@ export class ChartHostComponent implements OnDestroy {
     // An armed drawing tool owns clicks.
     if (this.tool() !== null) return;
     const found = this.scriptHitAt(param);
-    if (!found?.hit.trades?.length) return;
+    if (!found?.hit.trades?.length) {
+      const { point, paneIndex, logical } = param;
+      if (
+        found ||
+        !this.readable() ||
+        !point ||
+        paneIndex == null ||
+        this.picking() ||
+        this.eventGroupAt(point, paneIndex)?.length ||
+        this.readable()?.inspection()
+      )
+        return;
+      const time = logical == null ? undefined : this.plottedUtc[Math.round(logical)]?.time;
+      if (!isLive(this.informationCut()) && !cutValue(this.informationCut(), time, point).shown)
+        return;
+      for (const script of [...this.scriptLayers.list()].reverse()) {
+        const seriesKey = script.seriesAt(paneIndex, point.x, point.y);
+        if (seriesKey) {
+          this.scriptSeriesPick.emit({ key: script.key, seriesKey });
+          return;
+        }
+      }
+      return;
+    }
     const layer = this.readable();
     if (layer) {
       const time =
@@ -4933,7 +5254,11 @@ export class ChartHostComponent implements OnDestroy {
    */
   private emitLegend(): void {
     const bars = this.plotted;
-    if (bars.length === 0) {
+    const under = this.crosshairTime === null ? -1 : indexAtTime(bars, this.crosshairTime * 1000);
+    const index = under >= 0 ? under : bars.length - 1;
+    const value = cutValue(this.informationCut(), this.plottedUtc[index]?.time, bars[index]);
+    if (bars.length === 0 || !value.shown) {
+      if (!isLive(this.informationCut())) this.dataWindow.set([]);
       this.emitSnapshot({
         time: null,
         open: null,
@@ -4947,9 +5272,7 @@ export class ChartHostComponent implements OnDestroy {
       return;
     }
 
-    const under = this.crosshairTime === null ? -1 : indexAtTime(bars, this.crosshairTime * 1000);
-    const index = under >= 0 ? under : bars.length - 1;
-    const bar = bars[index];
+    const bar = value.value;
     const prev = index > 0 ? bars[index - 1] : null;
     const ohlc = this.studyBars();
 

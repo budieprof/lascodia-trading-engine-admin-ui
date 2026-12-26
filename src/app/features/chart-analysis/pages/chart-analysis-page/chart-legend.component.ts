@@ -56,6 +56,7 @@ export class ChartLegendComponent {
   readonly legendTime = input.required<string>();
   readonly precision = input.required<number>();
   readonly compareSeries = input.required<readonly CompareSeriesSpec[]>();
+  readonly expandableValues = input(false);
   readonly scriptRows = input.required<readonly ScriptStatusRow[]>();
 
   /** The legend's measured bottom edge (the page lays the panes' status lines under it). */

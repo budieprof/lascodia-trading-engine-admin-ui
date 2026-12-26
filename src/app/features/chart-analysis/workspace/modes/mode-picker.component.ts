@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import type { ChartMode, ModeDifference } from './chart-mode';
@@ -40,6 +49,28 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         (dismiss)="close()"
         data-testid="mode-picker-menu"
       >
+        @if (workspaceActions()) {
+          @if (!focused()) {
+            <button
+              type="button"
+              role="menuitem"
+              class="mp-action"
+              data-testid="mode-focus"
+              (click)="close(); focusChart.emit()"
+              >Focus on this chart</button
+            >
+            <button
+              type="button"
+              role="menuitem"
+              class="mp-action"
+              data-testid="mode-immersive"
+              (click)="close(); toggleShell.emit()"
+              >{{ immersive() ? 'Exit immersive' : 'Immersive workspace' }}</button
+            >
+          } @else {
+            <div class="mp-note">Focus is temporary. Return to resume saving the layout.</div>
+          }
+        }
         <div class="mp-heading">Modes</div>
         @for (m of modes(); track m.id) {
           <div class="mp-row">
@@ -62,39 +93,41 @@ import type { ChartMode, ModeDifference } from './chart-mode';
                 <span class="mp-tag">yours</span>
               }
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="mp-mini"
-              [attr.aria-label]="'Duplicate ' + m.name"
-              [attr.data-testid]="'mode-duplicate-' + m.id"
-              (click)="modeDuplicate.emit(m.id)"
-            >
-              Copy
-            </button>
-            @if (isCustomised(m.id)) {
+            @if (!focused()) {
               <button
                 type="button"
                 role="menuitem"
                 class="mp-mini"
-                [attr.aria-label]="'Reset ' + m.name"
-                [attr.data-testid]="'mode-reset-' + m.id"
-                (click)="modeReset.emit(m.id)"
+                [attr.aria-label]="'Duplicate ' + m.name"
+                [attr.data-testid]="'mode-duplicate-' + m.id"
+                (click)="modeDuplicate.emit(m.id)"
               >
-                Reset
+                Duplicate
               </button>
-            }
-            @if (!m.builtIn) {
-              <button
-                type="button"
-                role="menuitem"
-                class="mp-mini"
-                [attr.aria-label]="'Delete ' + m.name"
-                [attr.data-testid]="'mode-remove-' + m.id"
-                (click)="modeRemove.emit(m.id)"
-              >
-                Delete
-              </button>
+              @if (isCustomised(m.id)) {
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="mp-mini"
+                  [attr.aria-label]="'Reset ' + m.name"
+                  [attr.data-testid]="'mode-reset-' + m.id"
+                  (click)="modeReset.emit(m.id)"
+                >
+                  Reset
+                </button>
+              }
+              @if (!m.builtIn) {
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="mp-mini"
+                  [attr.aria-label]="'Delete ' + m.name"
+                  [attr.data-testid]="'mode-remove-' + m.id"
+                  (click)="modeRemove.emit(m.id)"
+                >
+                  Delete
+                </button>
+              }
             }
           </div>
         }
@@ -119,30 +152,34 @@ import type { ChartMode, ModeDifference } from './chart-mode';
             >
               Back to {{ a.name }} as saved
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="mp-action"
-              data-testid="mode-save-into"
-              (click)="modeSaveInto.emit(a.id)"
-            >
-              Update {{ a.name }} with these changes
-            </button>
+            @if (!focused()) {
+              <button
+                type="button"
+                role="menuitem"
+                class="mp-action"
+                data-testid="mode-save-into"
+                (click)="modeSaveInto.emit(a.id)"
+              >
+                Update {{ a.name }} with these changes
+              </button>
+            }
           } @else {
             <div class="mp-note" data-testid="mode-unmodified">
               The chart shows {{ a.name }} as saved.
             </div>
           }
         }
-        <button
-          type="button"
-          role="menuitem"
-          class="mp-action"
-          data-testid="mode-save-new"
-          (click)="modeSaveAsNew.emit()"
-        >
-          Save current view as a new mode…
-        </button>
+        @if (!focused()) {
+          <button
+            type="button"
+            role="menuitem"
+            class="mp-action"
+            data-testid="mode-save-new"
+            (click)="modeSaveAsNew.emit()"
+          >
+            Save current view as a new mode…
+          </button>
+        }
         @if (active()) {
           <button
             type="button"
@@ -155,6 +192,9 @@ import type { ChartMode, ModeDifference } from './chart-mode';
           </button>
         }
         <div class="mp-note">
+          @if (workspaceActions() && !focused()) {
+            Mode changes stay on this device until the next layout edit syncs.
+          }
           A mode changes how the chart is shown, never a trade, an order or a script's output.
           Account and external exposure stay visible in every mode.
         </div>
@@ -190,13 +230,15 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         outline-offset: -2px;
       }
       .mp-modified {
-        color: var(--warning, #8f5300);
+        color: var(--tv-ink);
         font-weight: 600;
       }
       .mp-caret {
         color: var(--tv-muted, #787b86);
       }
       .mp-menu.mp-up {
+        right: 0;
+        left: auto;
         top: auto;
         bottom: calc(100% + 4px);
       }
@@ -206,7 +248,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         left: 0;
         z-index: 30;
         width: 320px;
-        max-height: 70vh;
+        max-height: min(70vh, var(--mode-room, 70vh));
         overflow: auto;
         padding: 4px 0;
         border: 1px solid var(--tv-line, var(--rk-hairline-strong, rgba(120, 123, 134, 0.3)));
@@ -257,7 +299,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
       }
       .mp-check {
         width: 12px;
-        color: #2962ff;
+        color: var(--tv-ink);
       }
       .mp-label {
         overflow: hidden;
@@ -315,6 +357,11 @@ export class ModePickerComponent {
   readonly customisedIds = input<readonly string[]>([]);
   /** Open the menu upwards (the picker sits in the chart's bottom bar). */
   readonly dropUp = input(false);
+  readonly workspaceActions = input(false);
+  readonly focused = input(false);
+  readonly immersive = input(false);
+  readonly focusChart = output<void>();
+  readonly toggleShell = output<void>();
 
   readonly modeSelect = output<string>();
   readonly modeSaveInto = output<string>();
@@ -336,7 +383,17 @@ export class ModePickerComponent {
       : `${a.name} — chart mode, choose a mode`;
   });
 
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   toggle(): void {
+    if (!this.open() && this.dropUp()) {
+      const trigger = this.element.nativeElement;
+      const page = trigger.closest('.chart-page')?.getBoundingClientRect();
+      if (page)
+        trigger.style.setProperty(
+          '--mode-room',
+          Math.max(60, trigger.getBoundingClientRect().top - page.top - 8) + 'px',
+        );
+    }
     this.open.update((o) => !o);
   }
 

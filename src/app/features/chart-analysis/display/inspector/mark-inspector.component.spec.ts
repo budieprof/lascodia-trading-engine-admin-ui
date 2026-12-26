@@ -46,6 +46,48 @@ describe('MarkInspectorComponent', () => {
     expect(document.activeElement).toBe(active);
   });
 
+  it('inspects just the focused cluster member with Shift+Enter, once per press', () => {
+    const second = { ...row, id: 'entry:3', recordId: '3' };
+    const { fixture, inspector, button } = setup(true, { ...page, rows: [row, second], total: 2 });
+    const inspect = vi.fn();
+    inspector.inspect.subscribe(inspect);
+    expect(button('Focus #3').hasAttribute('aria-keyshortcuts')).toBe(false);
+    fixture.componentRef.setInput('canInspect', (id: string) => id === second.id);
+    fixture.detectChanges();
+    expect(button('Focus #2').hasAttribute('aria-keyshortcuts')).toBe(false);
+    const focus = button('Focus #3');
+    expect(focus.getAttribute('aria-keyshortcuts')).toBe('Shift+Enter');
+    focus.focus();
+    const press = (target: HTMLElement, repeat = false) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          shiftKey: true,
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    expect(press(focus)).toBe(false);
+    press(focus, true);
+    press(button('Focus #2'));
+    expect(inspect.mock.calls).toEqual([[second.id]]);
+  });
+
+  it('offers replay only on eligible pinned rows and emits the exact mark id', () => {
+    const { fixture, inspector, button } = setup();
+    const replay = vi.fn();
+    inspector.replayTrade.subscribe(replay);
+    expect(button('Replay this trade')).toBeUndefined();
+    fixture.componentRef.setInput('canReplay', (id: string) => id === row.id);
+    fixture.detectChanges();
+    button('Replay this trade').click();
+    expect(replay).toHaveBeenCalledWith(row.id);
+    fixture.componentRef.setInput('pinned', false);
+    fixture.detectChanges();
+    expect(button('Replay this trade')).toBeUndefined();
+  });
+
   it('offers only local actions and stops pointer, click and double-click events at the chart boundary', () => {
     const { root, inspector, button, buttons } = setup();
     const leaked = vi.fn();

@@ -113,6 +113,16 @@ export class ModeStore {
     this.commit(moveUnsavedMode(this.library(), layoutId));
   }
 
+  /** A failed update is re-created under a new id. Carry the association through the unsaved state. */
+  layoutDeletedElsewhere(id: number): void {
+    const lib = this.library();
+    this.commit(setActiveMode(forgetLayout(lib, id), null, activeModeId(lib, id)));
+  }
+
+  syncStaged(): void {
+    this.prefs.syncStagedModes();
+  }
+
   /** A layout was deleted: only its entry goes. */
   layoutRemoved(layoutId: number): void {
     this.commit(forgetLayout(this.library(), layoutId));
@@ -126,6 +136,6 @@ export class ModeStore {
   private commit(next: ModeLibrary): void {
     if (next === this.library()) return;
     this.library.set(next);
-    this.prefs.setItem(MODES_PREF_KEY, serializeLibrary(next));
+    this.prefs.setItem(MODES_PREF_KEY, serializeLibrary(next), true);
   }
 }

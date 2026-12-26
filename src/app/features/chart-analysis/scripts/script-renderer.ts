@@ -1,3 +1,4 @@
+import { seriesAtPoint, showSeries } from './diagnostics/series-probe';
 import { createProjection } from '@shared/pine-chart/lwc/projection';
 import { pineObstacles } from '../display/placement/pine-obstacles';
 import type { Obstacle } from '../display/mark-model';
@@ -9,6 +10,7 @@ import {
   type DeepPartial,
   type IChartApi,
   type IChartApiBase,
+  type IPrimitivePaneView,
   type ISeriesApi,
   type ITimeScaleApi,
   type LineSeriesOptions,
@@ -363,6 +365,42 @@ export class ScriptRenderer {
     );
   }
 
+  private projected(paneIndex: number) {
+    const m = this.model;
+    const chart = this.host.chart();
+    if (!this.drawn() || !m || !chart || paneIndex < 0) return null;
+    const main = paneIndex === 0;
+    if (!main && paneIndex !== this.scriptPaneIndex()) return null;
+    const series = main ? this.mainSeries : this.pane?.anchor.series;
+    const pane = main ? m.panes.main : m.panes.script;
+    const offset = this.offset();
+    if (!series || !pane || offset === null) return null;
+    const size = chart.paneSize(paneIndex);
+    const p = createProjection(
+      shiftedChart(chart, () => offset),
+      series,
+      size.width,
+      size.height,
+      m.timeline.length - 1,
+    );
+    return p && { m, pane, p };
+  }
+
+  seriesAt(paneIndex: number, x: number, y: number): string | null {
+    const view = this.projected(paneIndex);
+    return view && seriesAtPoint(view.m, view.pane, view.p, x, y);
+  }
+
+  /** Selection belongs to this chart instance only. */
+  highlight(seriesKey: string | null): void {
+    const paint = (main: boolean) => (ctx: CanvasRenderingContext2D) => {
+      const view = this.projected(main ? 0 : this.scriptPaneIndex());
+      if (view && seriesKey) showSeries(ctx, view.m, view.pane, view.p, seriesKey);
+    };
+    this.mainLayers.focus(seriesKey ? paint(true) : null);
+    this.pane?.layers.focus(seriesKey ? paint(false) : null);
+  }
+
   /** The tooltip region under a pane-relative point in the last frame, topmost first. */
   hitAt(paneIndex: number, x: number, y: number): HitRegion | null {
     if (!this.drawn()) return null;
@@ -664,6 +702,27 @@ export class OffsetLayersPrimitive extends PineLayersPrimitive {
     private readonly includeRange: () => boolean = () => true,
   ) {
     super(hooks);
+  }
+
+  private selectedViews?: readonly IPrimitivePaneView[];
+
+  focus(paint: ((ctx: CanvasRenderingContext2D) => void) | null): void {
+    this.selectedViews = paint
+      ? [
+          ...super.paneViews(),
+          {
+            zOrder: () => 'normal',
+            renderer: () => ({
+              draw: (target) => target.useMediaCoordinateSpace(({ context }) => paint(context)),
+            }),
+          },
+        ]
+      : undefined;
+    this.redraw();
+  }
+
+  override paneViews(): readonly IPrimitivePaneView[] {
+    return this.selectedViews ?? super.paneViews();
   }
 
   override attached(param: SeriesAttachedParameter<Time, SeriesType>): void {

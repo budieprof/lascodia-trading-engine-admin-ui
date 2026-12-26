@@ -622,6 +622,47 @@ export class OrderFlowFeed {
     );
   }
 
+  /** C26 reads only the already active feeds. Opening details never starts a watch. */
+  tickDelay(sourceId?: string | null): number | null {
+    if (!sourceId || this.heatMode() !== 'stream') return null;
+    this.streamState();
+    return this.streamHeat.tickDelay(this.deps.symbol(), sourceId);
+  }
+
+  cmeQualityLabel(): string | null {
+    const symbol = this.deps.symbol();
+    const settings = this.deps.settings();
+    if (this.cmeWanted()) {
+      this.cmeState();
+      const data = this.cmeFlow.data;
+      const src = this.realSource();
+      if (
+        src?.venue === 'cme' &&
+        src.spec &&
+        this.cmeFlow.state.kind === 'ready' &&
+        data?.symbol.toUpperCase() === symbol.toUpperCase() &&
+        data.sourceId === src.source.sourceId
+      )
+        return this.cmeLabel();
+    }
+    this.streamState();
+    const heat = this.heatMode() === 'stream' ? this.streamHeat.sourceId() : null;
+    const trades =
+      settings.trades && this.tradeFeed.state.kind === 'ready' ? this.tradeFeed.sourceId : null;
+    for (const id of [heat, trades]) {
+      if (!id) continue;
+      const source = this.mdSources()?.find((s) => s.sourceId === id);
+      const spec = futuresSymbolOf(source, symbol);
+      if (spec)
+        return cmeSpotLabel(
+          spec.sourceSymbol,
+          this.cmeSpot.stateOf(symbol, id)?.mapping.basis != null,
+          spec.frontContract,
+        );
+    }
+    return null;
+  }
+
   /** The real order-flow markers layer (CME or a crypto exchange) + its captions. */
   private cmeLayer(): { model: CmeFlowLayerModel | null; lines: string[] } {
     this.cmeState();

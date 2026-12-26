@@ -107,6 +107,9 @@ export class ReplayController {
   readonly speed = signal(4);
   /** Step through each bar's intrabar bars (1m below a day, 1h above). */
   readonly intrabar = signal(true);
+  // Selected-trade playback is a local display action. Keep the operator's normal
+  // replay preference intact and never prefetch finer bars (a candle/list POST).
+  private readonly useIntrabar = computed(() => !this.tradeFocus() && this.intrabar());
   /** The chart is waiting for a click to choose where replay starts. */
   readonly selecting = signal(false);
   /** Intrabar bars on their way for the next step. */
@@ -263,12 +266,12 @@ export class ReplayController {
       tickSourceId: tick?.tape?.sourceId ?? null,
       resolution: this.deps.resolution(),
       intrabarSource: this.intrabarSource(),
-      intrabarOn: this.intrabar(),
+      intrabarOn: this.useIntrabar(),
       intrabarNote: this.intrabarNote(),
       forming: tick === null && this.cursor().sub !== null,
       playing: this.isPlaying(),
       speed: tick ? tick.speed() : this.speed(),
-      clockMs: tick ? tickHead : isLive(cut) ? null : cut.until,
+      clockMs: tick ? tickHead : isLive(cut) || !this.deps.bars().length ? null : cut.until,
       lastClosedMs: this.closedHead()?.time ?? null,
     });
   });
@@ -311,7 +314,7 @@ export class ReplayController {
    * bar). Off: back to whole bars at the bar the tick head reached.
    */
   setTickMode(on: boolean): void {
-    if (!this.tick || !this.active()) return;
+    if (!this.tick || !this.active() || this.tradeFocus()) return;
     if (on === this.tickMode()) return;
     this.pause();
     if (on) {
@@ -356,14 +359,14 @@ export class ReplayController {
   // ── Moving ───────────────────────────────────────────────────────────────────────────────────────
 
   /** Start (or restart) replay with the bar at `index` (whole bars shown) at the head. */
-  start(index: number): void {
+  start(index: number, trade?: ReplayTradeSelection): void {
     this.pause();
     if (this.tickMode()) {
       this.tick?.stop();
       this.tickMode.set(false);
     }
     this.selecting.set(false);
-    this.tradeFocus.set(null);
+    this.tradeFocus.set(trade ? { ...trade, passed: false } : null);
     this.jumpNote.set(null);
     this.book.clear();
     this.bumpPaper();
@@ -485,8 +488,8 @@ export class ReplayController {
     const i = tradeStartIndex(this.deps.bars(), trade.openedAt, lead);
     if (i === null) return 'none';
     if (i === 'before-history') return 'before-history';
-    this.start(i);
-    this.tradeFocus.set({ ...trade, passed: false });
+    this.start(i, trade);
+    this.followTrade();
     return 'started';
   }
 
@@ -509,7 +512,7 @@ export class ReplayController {
     if (!this.active() || this.stepping) return;
     this.stepping = true;
     try {
-      if (dir > 0 && this.intrabar() && this.cursor().sub === null)
+      if (dir > 0 && this.useIntrabar() && this.cursor().sub === null)
         await this.ensureIntrabar(this.cursor().index);
       if (!this.active()) return;
       this.moveTo(
@@ -518,7 +521,7 @@ export class ReplayController {
           dir,
           this.deps.bars(),
           this.lookup,
-          this.intrabar() && !!this.intrabarSource(),
+          this.useIntrabar() && !!this.intrabarSource(),
         ),
       );
     } finally {
@@ -599,6 +602,7 @@ export class ReplayController {
    * series containing `anchorMs` (the old head's instant), and the intrabar bars held are another series'.
    */
   reanchor(anchorMs: number): void {
+    this.tradeFocus.set(null);
     if (this.tickMode()) {
       this.tick?.stop();
       this.tickMode.set(false);
@@ -684,7 +688,7 @@ export class ReplayController {
 
   /** Ask for the next bars' intrabar bars ahead of the steps that need them. */
   private prefetch(): void {
-    if (!this.active() || !this.intrabar() || !this.intrabarSource()) return;
+    if (!this.active() || !this.useIntrabar() || !this.intrabarSource()) return;
     const c = this.cursor();
     for (const i of [c.index, c.index + 1]) {
       const bar = this.deps.bars()[i];

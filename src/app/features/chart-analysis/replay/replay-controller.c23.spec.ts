@@ -27,19 +27,27 @@ const minutesOf = (from: number, to: number): Bar[] => {
 
 function setup(n = 10) {
   const bars = signal<Bar[]>(Array.from({ length: n }, (_, i) => hour(i)));
+  const fetchIntrabar = vi.fn((_r: string, from: number, to: number) =>
+    Promise.resolve(minutesOf(from, to + 1)),
+  );
   const c = new ReplayController({
     bars,
     resolution: () => '60',
     digits: () => 5,
     symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
-    fetchIntrabar: vi.fn((_r: string, from: number, to: number) =>
-      Promise.resolve(minutesOf(from, to + 1)),
-    ),
+    fetchIntrabar,
   });
-  return { c, bars };
+  return { c, bars, fetchIntrabar };
 }
 
 describe('ReplayController — the information cut (C24)', () => {
+  it('shows no clock while the series is empty instead of printing the internal cutoff sentinel', () => {
+    const { c } = setup(0);
+    c.start(0);
+    expect(c.status()).toMatchObject({ clockMs: null, lastClosedMs: null });
+    expect(c.cut().basis).toBe('bar');
+  });
+
   it('is live outside replay', () => {
     const { c } = setup();
     expect(c.cut()).toBe(LIVE_CUT);
@@ -112,6 +120,23 @@ describe('ReplayController — jumps and trade replay (C23)', () => {
     expect(c.jumpToTime(T0 - H)).toBe('before-history');
     expect(c.jump('decision', -1, { decisions: [T0 - H], fills: [] })).toBeNull();
     expect(c.jumpNote()).toMatch(/before the loaded history/);
+  });
+
+  it('uses only loaded whole bars for a trade and preserves normal replay preferences', async () => {
+    const { c, fetchIntrabar } = setup(80);
+    expect(c.replayTrade({ label: 'Trade #4', openedAt: T0 + 50 * H + 123, closedAt: null })).toBe(
+      'started',
+    );
+    expect(c.index()).toBe(30);
+    expect(c.status()?.source).toBe('bars');
+    await c.step(1);
+    await c.step(-1);
+    expect(fetchIntrabar).not.toHaveBeenCalled();
+    c.exit();
+    expect(c.intrabar()).toBe(true);
+    c.start(20);
+    expect(fetchIntrabar).toHaveBeenCalledTimes(1);
+    expect(c.status()?.source).toBe('reconstructed');
   });
 
   it('replays a trade from before its entry and pauses once its exit is behind the head', async () => {

@@ -94,6 +94,22 @@ describe('RevisionComparePaneComponent', () => {
     expect(text()).toContain('differs on 5 of 5 bars');
   });
 
+  it('drops pending list and detail reads on a scope change or permission loss', () => {
+    const list = new Subject<ScriptRevision[]>();
+    const detail = new Subject<RevisionSide>();
+    const { fixture, text } = setup(reader({ list: () => list }));
+    expect(list.observed).toBe(true);
+    fixture.componentRef.setInput('reader', reader({ side: () => detail }));
+    expect(text()).toContain('Loading the version');
+    expect(list.observed).toBe(false);
+    expect(detail.observed).toBe(true);
+    fixture.componentRef.setInput('reader', null);
+    expect(text()).toContain('has no stored history');
+    expect(detail.observed).toBe(false);
+    detail.next({ ...CURRENT, source: 'stale source' });
+    expect(text()).not.toContain('stale source');
+  });
+
   it('switches sides from the pickers', () => {
     const { root, text } = setup(reader());
     const after = root.querySelectorAll('select')[1] as HTMLSelectElement;

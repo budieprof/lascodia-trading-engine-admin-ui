@@ -8,6 +8,7 @@ import { utcStamp, type ReplayStatus } from './replay-status';
  */
 @Component({
   selector: 'app-replay-status',
+  host: { '[class.overlay]': 'overlay()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (status(); as s) {
@@ -25,7 +26,7 @@ import { utcStamp, type ReplayStatus } from './replay-status';
           <span class="rs-k">Clock</span>
           <span class="rs-v" data-testid="replay-clock">{{ clockText() }}</span>
         </span>
-        <span class="rs-item" title="The last closed bar: scripts and indicators run to it">
+        <span class="rs-item" title="Open time of the last closed bar in this pane">
           <span class="rs-k">Last closed</span>
           <span class="rs-v" data-testid="replay-last-closed">{{ lastClosedText() }}</span>
         </span>
@@ -35,12 +36,18 @@ import { utcStamp, type ReplayStatus } from './replay-status';
         </span>
         <span
           class="rs-item rs-src"
-          [class.rs-recon]="s.source === 'reconstructed'"
-          [class.rs-ticks]="s.source === 'ticks'"
-          [title]="s.sourceTitle"
+          [class.rs-recon]="!linkedResolution() && s.source === 'reconstructed'"
+          [class.rs-ticks]="!linkedResolution() && s.source === 'ticks'"
+          [title]="
+            linkedResolution()
+              ? 'Only completed bars through the shared replay clock are shown'
+              : s.sourceTitle
+          "
         >
           <span class="rs-k">Source</span>
-          <span class="rs-v" data-testid="replay-source">{{ s.sourceText }}</span>
+          <span class="rs-v" data-testid="replay-source">{{
+            linkedResolution() ? 'Whole ' + linkedResolution() + ' bars · linked' : s.sourceText
+          }}</span>
         </span>
       </div>
     }
@@ -48,6 +55,21 @@ import { utcStamp, type ReplayStatus } from './replay-status';
   styles: `
     :host {
       display: block;
+    }
+    :host(.overlay) {
+      grid-area: 2 / 1;
+      min-width: 0;
+      position: relative;
+      z-index: 6;
+      pointer-events: none;
+      color: var(--text-primary);
+      background: var(--rk-surface);
+      border-top: 1px solid var(--rk-hairline);
+    }
+    :host(.overlay) .rs {
+      gap: 2px 8px;
+      padding: 3px 6px;
+      overflow-wrap: anywhere;
     }
     .rs {
       display: flex;
@@ -62,7 +84,7 @@ import { utcStamp, type ReplayStatus } from './replay-status';
       padding: 1px 7px;
       border-radius: 4px;
       background: var(--warning, #f57c00);
-      color: #fff;
+      color: var(--rk-surface);
       font-weight: 700;
       letter-spacing: 0.06em;
     }
@@ -72,7 +94,7 @@ import { utcStamp, type ReplayStatus } from './replay-status';
       align-items: baseline;
     }
     .rs-k {
-      color: var(--text-muted, #787b86);
+      color: var(--text-secondary);
     }
     .rs-v {
       font-weight: 600;
@@ -87,13 +109,22 @@ import { utcStamp, type ReplayStatus } from './replay-status';
 })
 export class ReplayStatusComponent {
   readonly status = input<ReplayStatus | null>(null);
+  readonly overlay = input(false);
+  /** Linked panes share the replay clock but only render their own closed bars. */
+  readonly linkedResolution = input<string | null>(null);
+  readonly linkedClosedMs = input<number | null>(null);
   /** How the page prints an instant on the chart's clock; default UTC. `precise`: to the millisecond (ticks). */
   readonly formatTime = input<((ms: number, precise: boolean) => string) | null>(null);
 
   readonly clockText = computed(() =>
     this.stamp(this.status()?.clockMs ?? null, this.status()?.source === 'ticks'),
   );
-  readonly lastClosedText = computed(() => this.stamp(this.status()?.lastClosedMs ?? null, false));
+  readonly lastClosedText = computed(() =>
+    this.stamp(
+      this.linkedResolution() ? this.linkedClosedMs() : (this.status()?.lastClosedMs ?? null),
+      false,
+    ),
+  );
 
   private stamp(ms: number | null, precise: boolean): string {
     if (ms === null) return 'not known';

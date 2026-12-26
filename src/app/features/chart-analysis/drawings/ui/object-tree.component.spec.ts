@@ -22,10 +22,11 @@ const drawing = (id: string, z: number, over: Partial<Drawing> = {}): Drawing =>
 });
 
 /** The slice of the drawing store the tree uses. */
-function fakeStore(list: Drawing[]) {
+function fakeStore(list: Drawing[], readability: boolean) {
   const all = signal(list);
   const selected = signal<string[]>([]);
   return {
+    readability,
     scope: signal({ symbol: 'EURUSD', resolution: '60' }),
     symbolDrawings: computed(() => all()),
     selectedIds: computed<ReadonlySet<string>>(() => new Set(selected())),
@@ -49,8 +50,8 @@ describe('ObjectTreeComponent — grouping (C13)', () => {
   let fixture: ComponentFixture<ObjectTreeComponent>;
   let store: ReturnType<typeof fakeStore>;
 
-  function mount(list: Drawing[]): void {
-    store = fakeStore(list);
+  function mount(list: Drawing[], readability = true): void {
+    store = fakeStore(list, readability);
     TestBed.configureTestingModule({
       imports: [ObjectTreeComponent],
       providers: [{ provide: DrawingStore, useValue: store }, DrawingGroups],
@@ -74,6 +75,15 @@ describe('ObjectTreeComponent — grouping (C13)', () => {
   it('says so in words when the symbol has no drawings', () => {
     mount([]);
     expect(el().querySelector('.ot-empty')!.textContent).toContain('No drawings on this symbol');
+  });
+
+  it('leaves the tree flat with no grouping actions when readability is off', () => {
+    mount([drawing('a', 1), drawing('b', 2)], false);
+    TestBed.inject(DrawingGroups).group('EURUSD', ['a', 'b']);
+    store.selected.set(['a', 'b']);
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Trend Line · b', 'Trend Line · a']);
+    expect(el().querySelector('[data-testid^="ot-group-"]')).toBeNull();
   });
 
   it('groups the selection under a named header, kept per browser, drawings unchanged', () => {

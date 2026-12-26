@@ -38,6 +38,21 @@ function setup() {
 }
 
 describe('ChartSessionStore', () => {
+  it('returns from Focus using held H1 bars without an initial candle or M1 read', () => {
+    const { store, feed } = setup();
+    store.beginLoad('GBPUSD', '15');
+    const held = [bar(1), bar(2)];
+    store.resumeHeld('EURUSD', '60', held, 'EURUSD-60');
+    expect(store.bars()).toBe(held);
+    expect(store.historyStart()).toBe('EURUSD-60');
+    expect(store.barsFor()).toEqual({ symbol: 'EURUSD', resolution: '60' });
+    expect(store.requested).toEqual(store.barsFor());
+    expect(store.loading()).toBe(false);
+    expect(feed.getBars).not.toHaveBeenCalled();
+    expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+    expect(feed.sessionTail).not.toHaveBeenCalled();
+  });
+
   it('a load names the requested series, drops its cache and starts loading', () => {
     const { store, feed } = setup();
     store.beginLoad('USDJPY', '240');

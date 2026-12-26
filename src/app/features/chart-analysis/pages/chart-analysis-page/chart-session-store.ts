@@ -136,6 +136,16 @@ export class ChartSessionStore {
     this.barsFor.set({ symbol, resolution });
   }
 
+  /** Focus returns to already loaded bars. Resume the normal tick and minute updates without a history POST. */
+  resumeHeld(symbol: string, resolution: TvResolution, bars: Bar[], start: string | null): void {
+    this.beginLoad(symbol, resolution);
+    this.acceptBars(symbol, resolution, bars);
+    this.historyStart.set(start);
+    this.tailMergedAt = this.ticksApplied;
+    this.lastStored = lastCompleteBarTime(bars, resolution);
+    this.loading.set(false);
+  }
+
   /** After {@link acceptBars} (and the page's own steps): the tick/forming-bar state follows the new bars. */
   resetFormingState(bars: Bar[], resolution: TvResolution): void {
     this.tailMergedAt = this.ticksApplied;

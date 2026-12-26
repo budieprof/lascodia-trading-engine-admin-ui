@@ -9,6 +9,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import type { Subscription } from 'rxjs';
 
@@ -30,7 +31,13 @@ import {
 } from './chart-script.service';
 import { busyWaitMs, isBusy } from './script-run-state';
 
-type LogsTab = 'logs' | 'trace' | 'profiler';
+import {
+  PineDiagnosticsComponent,
+  type RunDiagnostics,
+} from './diagnostics/pine-diagnostics.component';
+import type { RevisionReader } from './diagnostics/revision-compare';
+
+type LogsTab = 'logs' | 'trace' | 'profiler' | 'diagnostics';
 
 /** How the script on the chart was run — what a trace or a profile run repeats (PC-I6). */
 export interface LogsRunRequest {
@@ -59,12 +66,13 @@ const PROFILE_TRACE_BARS = 100;
   imports: [
     ChartIconComponent,
     PineLogsPaneComponent,
+    PineDiagnosticsComponent,
     PineTracePaneComponent,
     PineProfilerPaneComponent,
   ],
   template: `
     <section class="lp" aria-label="Pine Logs">
-      <header class="lp__bar">
+      <header class="lp__bar" [class.diagnostics]="!!diagnostics()">
         <strong class="lp__title" [title]="title()">{{ title() }}</strong>
         <nav class="lp__tabs" role="tablist">
           <button
@@ -97,6 +105,17 @@ const PROFILE_TRACE_BARS = 100;
           >
             Profiler
           </button>
+          @if (diagnostics()) {
+            <button
+              type="button"
+              role="tab"
+              [class.active]="tab() === 'diagnostics'"
+              [attr.aria-selected]="tab() === 'diagnostics'"
+              (click)="tab.set('diagnostics')"
+            >
+              Diagnostics
+            </button>
+          }
         </nav>
         <span class="lp__spacer"></span>
         @if (running()) {
@@ -122,9 +141,25 @@ const PROFILE_TRACE_BARS = 100;
       }
       <div class="lp__body">
         @switch (tab()) {
+          @case ('diagnostics') {
+            @if (diagnostics(); as diag) {
+              <app-pine-diagnostics
+                data-testid="pine-diagnostics"
+                [reader]="reader()"
+                [current]="diag.current"
+                [pick]="pick()"
+                [identity]="diag.identity"
+                [outputs]="diag.outputs"
+                [error]="diag.error"
+                [timezone]="timezone()"
+                (barJump)="barJump.emit($event)"
+              />
+            }
+          }
           @case ('logs') {
             <app-pine-logs-pane
               [logs]="logs()"
+              [emptyRegion]="!!diagnostics()"
               [droppedLogs]="chartRun()?.outputs?.droppedLogs ?? 0"
               [runtimeError]="chartRun()?.runtimeError ?? null"
               [timezone]="timezone()"
@@ -180,6 +215,17 @@ const PROFILE_TRACE_BARS = 100;
       gap: 12px;
       padding: 4px 10px;
       border-bottom: 1px solid var(--border);
+    }
+    .lp__bar.diagnostics {
+      gap: 6px;
+    }
+    .diagnostics .lp__tabs {
+      min-width: 0;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .diagnostics .lp__icon {
+      flex: none;
     }
     .lp__title {
       max-width: 240px;
@@ -277,6 +323,11 @@ export class ScriptLogsPanelComponent {
   /** Its Pine source, for the profiler's code column (null: lines without their text). */
   readonly source = input<string | null>(null);
   readonly timezone = input('UTC');
+  readonly diagnostics = input<RunDiagnostics | null>(null);
+  readonly reader = input<RevisionReader | null>(null);
+  readonly pick = input<{ key: string; seriesKey: string } | null>(null);
+  private readonly details = viewChild(PineDiagnosticsComponent);
+  readonly focusedSeries = computed(() => this.details()?.focused()?.seriesKey ?? null);
 
   readonly closed = output<void>();
   /** A bar to see on the chart: its open, UTC ms. */
@@ -297,6 +348,13 @@ export class ScriptLogsPanelComponent {
   protected readonly hasErrors = computed(() => this.logs().some((l) => l.level === 'error'));
 
   constructor() {
+    effect(() => {
+      const pick = this.pick();
+      if (pick && untracked(this.diagnostics)) this.tab.set('diagnostics');
+    });
+    effect(() => {
+      if (!this.diagnostics() && untracked(this.tab) === 'diagnostics') this.tab.set('logs');
+    });
     // Another script, or the same one with other inputs: its trace and profile are another run's.
     let shown: string | null = null;
     effect(() => {

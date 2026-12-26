@@ -70,12 +70,24 @@ export class ChartCompareState {
     this.series.update((l) => l.filter((c) => c.id !== id));
   }
 
+  /** Discard reads started in Focus before reinstating the held series. */
+  holdForFocus(): () => void {
+    const held = this.bars(),
+      request = this.request;
+    return () => {
+      // Keep ticks and pending reads on an unchanged series.
+      if (this.request === request) return;
+      ++this.request;
+      this.bars.set(held);
+    };
+  }
+
+  private request = 0;
   /**
    * The compare studies' other symbols, on this resolution, back to the chart's oldest bar (CC-13:
    * they read the first 1,500 bars only, never extended nor updated). Ticks keep them live
    * ({@link applyTick}); scroll-back extends them ({@link extendBars}).
    */
-  private request = 0;
   async loadBars(symbols: string[], resolution: TvResolution): Promise<void> {
     const request = ++this.request;
     const now = Date.now();

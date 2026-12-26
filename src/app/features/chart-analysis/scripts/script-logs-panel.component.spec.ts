@@ -17,7 +17,7 @@ import { ScriptLogsPanelComponent, type LogsRunRequest } from './script-logs-pan
 // component specs do); the shared panes inside get the metadata the AOT compiler would give their
 // signal inputs and outputs, so the panel's bindings reach them.
 declareSignalIo(PineLogsPaneComponent, {
-  inputs: ['logs', 'droppedLogs', 'runtimeError', 'timezone'],
+  inputs: ['logs', 'droppedLogs', 'runtimeError', 'timezone', 'emptyRegion'],
   outputs: ['barJump', 'lineJump'],
 });
 declareSignalIo(PineTracePaneComponent, {

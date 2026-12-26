@@ -32,10 +32,10 @@ const drawing = (kind: DrawingKind): Drawing => ({
 
 describe('DrawingToolbarComponent — quick options (C13 contextual editing)', () => {
   let fixture: ComponentFixture<DrawingToolbarComponent>;
-  let store: { updateOptions: ReturnType<typeof vi.fn> };
+  let store: { readability: boolean; updateOptions: ReturnType<typeof vi.fn> };
 
-  function mount(d: Drawing): void {
-    store = { updateOptions: vi.fn() };
+  function mount(d: Drawing, readability = true): void {
+    store = { readability, updateOptions: vi.fn() };
     TestBed.configureTestingModule({
       imports: [DrawingToolbarComponent],
       providers: [
@@ -50,6 +50,11 @@ describe('DrawingToolbarComponent — quick options (C13 contextual editing)', (
   const el = () => fixture.nativeElement as HTMLElement;
 
   beforeEach(() => TestBed.resetTestingModule());
+
+  it('keeps Options out of the legacy toolbar', () => {
+    mount(drawing(withToggles), false);
+    expect(el().querySelector('[data-testid="dt-quick"]')).toBeNull();
+  });
 
   it('no Options button for a tool without on / off settings', () => {
     mount(drawing(withoutToggles));

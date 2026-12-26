@@ -485,6 +485,37 @@ describe('OrderFlowFeed', () => {
     expect(feed.model()!.cvd!.notes[0]).toContain('price-based');
   });
 
+  it('C26 names only the mapped CME analysis on screen without opening another feed', async () => {
+    const source = {
+      ...MT5_AND_CRYPTO[0],
+      sourceId: 'cme-6e',
+      kind: 'CmeFutures',
+      feeds: { trades: 'cme-trades', book: 'cme-l2' },
+      symbols: [{ symbol: 'EURUSD', sourceSymbol: '6E', frontContract: '6EZ6' }],
+    };
+    const orderFlow = vi.fn(async (req: CmeOrderFlowRequest) => {
+      const data = cryptoFlowAnswer(req);
+      return {
+        ...data,
+        contracts: ['6EZ6'],
+        spot: { ...data.spot, mapped: true, basisAdjusted: true },
+      };
+    });
+    Object.assign(md, { orderFlow });
+    md.sources.mockResolvedValue([source]);
+    const feed = make();
+    expect(feed.cmeQualityLabel()).toBeNull();
+    expect(md.sources).not.toHaveBeenCalled();
+    settings.set({ ...DEFAULT_ORDER_FLOW, cmeFlow: true, sourceId: 'cme-6e' });
+    await settle();
+    await settle();
+    const calls = orderFlow.mock.calls.length;
+    expect(feed.cmeQualityLabel()).toBe('CME 6E 6EZ6 (futures, basis-adjusted)');
+    expect(orderFlow).toHaveBeenCalledTimes(calls);
+    settings.set(DEFAULT_ORDER_FLOW);
+    expect(feed.cmeQualityLabel()).toBeNull();
+  });
+
   describe('UF01 real crypto order flow', () => {
     const btcFacts = {
       symbol: 'BTC-USD',

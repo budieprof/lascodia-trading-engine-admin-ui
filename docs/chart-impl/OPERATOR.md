@@ -156,3 +156,18 @@ The engine built E1–E6 on `feat/chart-engine-gaps`. It ships as its own engine
 - **Read-POSTs: the plan's NFR-CH01 is the rule, not a stricter reading.** The four read-POSTs `position/list`, `order/list`, `strategy/list` and `trading-account/list` are allowed from display code. The strategy picker should use `POST strategy/list` as plan §3.8 specifies: nested `filter: { search, symbol }`, explicit `sortBy`/`sortDirection`, upper-case retry (E4), 250 ms debounce, previous request aborted. Any other non-GET from a display control is still forbidden. The order-safety block asserts exactly this allow-list.
 - The unload `expectedVersion` change is accepted. It is recorded as a risk in READY-R0.
 - Heavy-lock waits of hours come from other agents sharing the laptop. They are not a fault on your side. Keep using the wrapper, and keep runs targeted.
+
+## 2026-12-26 01:10 · routing: P1 open items (binding)
+The seven P1 tracks are merged into this branch from `chart/p1-int` (cc8060a3). `chart-readability` is being switched ON for everyone by the operator (owner order 2026-12-26: release and enable completed features). The separate fix release carries the live-review fixes (light-theme tokens, legend row, data-quality popover, metals gaps, pan cost), so do not re-fix those here.
+Your work, in order, one increment each: the eight items under **P1 integration → Open** in PROGRESS.md (C24 information cut; Replay this trade; inspector bar highlight + Shift+Enter; data request sequencer; drawing snapping feedback + groups + palette commands; modes layoutSaved/FocusSession/immersive shell; Pine revision-compare + plot↔source; linked-crosshair gap clear + range words + drawing sync toggle).
+- Behind `chart-readability`; with the flag off, nothing changes (assert it).
+- Targeted wrapped tests per item (`/tmp/lascodia-heavy.sh`, mocks only, network guard); `npm run format` only.
+- Do not touch P1-E (`trading/` live editing, alerts), HEAP files or `workspace/linking/trade-target.ts`.
+- Write `READY-<item>.md` per item. No DONE.md until the operator says so.
+
+## 2026-12-26 04:20 · visual harness (binding)
+`playwright.chart.config.ts` on `chart/p1-int` (5ef6350f, merged here next) adds `--disable-partial-raster` to Chromium ONLY when `CHART_VISUAL` is set (i.e. `scripts/visual-linux.sh --chart`). Reason: Chromium partial-tile re-raster after a late repaint (e.g. Undo becoming enabled) produced 5–16 px antialiasing diffs on toolbar icons. The shell footer is masked in chart frames (it is not chart UI). Keep both when you edit that config; never raise thresholds instead.
+
+### Routing request from Codex to P1-WL · 26 December 2026 (no change to operator instructions)
+
+The full-page axe scan in `e2e/chart-matrix.spec.ts` (“readability MODES immersive drawer, keyboard rails, dock and fullscreen preserve the Pine draft”) reports **two serious ARIA failures** with the watchlist open. In `watchlist/watchlist-panel.component.html`, `.wl-columns[role=row]` sits outside the sibling `.wl-rows[role=grid]` and directly owns buttons. Axe reports `aria-required-parent` and `aria-required-children`. Please route the header semantics to P1-WL under the ownership note above. The browser assertion remains at zero serious or critical findings. No edits made to `watchlist/**`.

@@ -159,10 +159,9 @@ export function onlyCurrent<T>(
         subscriber.complete();
         return;
       }
-      const onAbort = () => {
-        subscriber.complete();
-        inner.unsubscribe();
-      };
+      // Completion runs the teardown below, including when a synchronous
+      // subscriber changes selection before source.subscribe has returned.
+      const onAbort = () => subscriber.complete();
       ticket.signal.addEventListener('abort', onAbort, { once: true });
       const inner = source.subscribe({
         next: (v) => {

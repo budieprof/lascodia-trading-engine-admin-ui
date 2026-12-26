@@ -10,6 +10,7 @@
         (source)="scriptSource.emit(c.key)"
         (tester)="testerOpen.set(!testerOpen())"
         (logs)="scriptLogs.emit(c.key)"
+        (showRepaint)="scriptRepaint.emit(c.key)"
         (alert)="scriptAlert.emit(c.key)"
         (removed)="scriptRemove.emit(c.key)"
         (openAt)="scriptOpenAt.emit({ key: c.key, where: $event })"

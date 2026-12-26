@@ -96,7 +96,13 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
           <header>
             <strong>{{ row.badge }}</strong>
             @if (pinned() && page().total > 1) {
-              <button type="button" class="btn btn-sm" (click)="focusRow(row.id)">
+              <button
+                type="button"
+                class="btn btn-sm"
+                [attr.aria-keyshortcuts]="canInspect()?.(row.id) ? 'Shift+Enter' : null"
+                (keydown.shift.enter)="inspectRow($event, row.id)"
+                (click)="focusRow(row.id)"
+              >
                 Focus #{{ row.recordId }}
               </button>
             } @else {
@@ -129,6 +135,11 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
               @if (canInspect()?.(row.id)) {
                 <button type="button" class="btn btn-sm" (click)="inspect.emit(row.id)">
                   Open trade inspector
+                </button>
+              }
+              @if (canReplay()?.(row.id)) {
+                <button type="button" class="btn btn-sm" (click)="replayTrade.emit(row.id)">
+                  Replay this trade
                 </button>
               }
               @if (row.tester; as tester) {
@@ -238,6 +249,16 @@ export class MarkInspectorComponent {
   readonly canInspect = input<((id: string) => boolean) | null>(null);
   /** The mark id of the row to open in the full trade inspector. */
   readonly inspect = output<string>();
+  readonly canReplay = input<((id: string) => boolean) | null>(null);
+  readonly replayTrade = output<string>();
+  protected inspectRow(event: Event, id: string): void {
+    if (!this.canInspect()?.(id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const key = event as KeyboardEvent;
+    if (!key.repeat && !key.isComposing) this.inspect.emit(id);
+  }
+
   protected readonly notice = signal('');
 
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');

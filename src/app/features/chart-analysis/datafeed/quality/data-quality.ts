@@ -49,7 +49,16 @@ export interface QualityRow {
   items?: string[];
 }
 
+export type QuoteState = 'live' | 'closed' | 'replay';
+
+/** Both the details and the fast axis clock use the quote row's policy.
+ * Other warnings (gaps, precision, etc.) never make a fresh price stale. */
+export function qualityAgeLabel(ageMs: number | null, state: QuoteState) {
+  return state === 'replay' ? null : feedAgeLabel(ageMs, state === 'closed');
+}
+
 export interface DataQuality {
+  readonly quoteState?: QuoteState;
   symbol: string;
   rows: QualityRow[];
   /** The chip's tone: the worst row's (`ok` when nothing needs a look). */
@@ -204,44 +213,37 @@ function feedRow(i: DataQualityInputs): QualityRow {
       detail: i.notEntitled,
       short: 'Not entitled',
     };
-  if (i.source === undefined && !i.cmeLabel)
-    return {
-      ...base,
-      value: 'Not known yet',
-      tone: 'unknown',
-      detail: 'The engine has not answered with the bars yet, so the candle source is not known.',
-      short: 'Feed unknown',
-    };
-  if (i.source === null && !i.cmeLabel)
-    return {
-      ...base,
-      value: 'Not reported by the engine',
-      tone: 'unknown',
-      detail: 'The bars came without their candle source.',
-      short: 'Feed unknown',
-    };
-  const name = i.cmeLabel || i.source!.label;
   const notes: string[] = [];
-  let tone: QualityTone = 'ok';
-  let short = name;
-  let value = name;
-  const delay = i.delayedMinutes;
+  const pending = i.source === undefined;
+  const name = i.source?.label || i.cmeLabel;
+  let tone: QualityTone = name ? 'ok' : 'unknown';
+  let short = name || 'Feed unknown';
+  let value = name || (pending ? 'Not known yet' : 'Not reported by the engine');
+  if (!i.source)
+    notes.push(
+      pending
+        ? 'The engine has not answered with the bars yet, so the candle source is not known.'
+        : 'The bars came without their candle source.',
+    );
+  // A spot chart can also show a mapped futures layer. Keep its candle source.
+  if (i.cmeLabel && i.source) notes.push(`Order flow · ${i.cmeLabel}.`);
+  const delay = i.replay ? null : i.delayedMinutes;
   if (typeof delay === 'number' && Number.isFinite(delay) && delay > 0) {
     value += ` · Delayed ${delay} min`;
     tone = 'warn';
     short = `Delayed ${delay} min`;
     notes.push('A delayed-only licence: prices arrive late on purpose.');
   }
-  if (i.onFallback === true) {
+  if (!i.replay && i.onFallback === true) {
     value += ' · On fallback';
     tone = 'warn';
     short = 'On fallback';
     notes.push('Live prices come from a secondary source while the designated one is late.');
-  } else if (i.onFallback == null) {
+  } else if (!i.replay && i.onFallback == null) {
     notes.push('Whether live prices are on a fallback source is not known on the chart.');
   }
   const live = (i.liveSourceId ?? '').trim();
-  if (live && i.source && live !== i.source.id) notes.push(`Live prices from ${live}.`);
+  if (!i.replay && live && live !== i.source?.id) notes.push(`Live prices from ${live}.`);
   return { ...base, value, tone, detail: notes.join(' ') || null, short };
 }
 
@@ -274,9 +276,9 @@ function sessionRow(i: DataQualityInputs): QualityRow {
   };
 }
 
-function quoteRow(i: DataQualityInputs): QualityRow {
+function quoteRow(i: DataQualityInputs, state: QuoteState): QualityRow {
   const base = { id: 'quote' as const, label: 'Quote age' };
-  if (i.replay)
+  if (state === 'replay')
     return {
       ...base,
       value: 'Bar Replay: live prices not shown',
@@ -284,7 +286,7 @@ function quoteRow(i: DataQualityInputs): QualityRow {
       detail: 'The chart shows history up to the replay head; the live quote is not part of it.',
       short: 'Replay',
     };
-  const closed = !!i.market && i.market.kind !== 'unknown' && i.market.tone === 'closed';
+  const closed = state === 'closed';
   const rule = `Amber after ${FEED_AGE_AMBER_MS / 1000} s, red after ${FEED_AGE_RED_MS / 1000} s, on the engine's clock.`;
   if (i.feedAgeMs === null)
     return closed
@@ -311,7 +313,7 @@ function quoteRow(i: DataQualityInputs): QualityRow {
       detail: 'A closed market sends no prices, so the age is expected to grow.',
       short: `Quote ${text}`,
     };
-  const label = feedAgeLabel(i.feedAgeMs, false)!;
+  const label = qualityAgeLabel(i.feedAgeMs, state)!;
   const tone: QualityTone = label.tone === 'red' ? 'bad' : label.tone === 'amber' ? 'warn' : 'ok';
   return { ...base, value: `Last price ${text}`, tone, detail: rule, short: `Quote ${text}` };
 }
@@ -592,10 +594,15 @@ function scriptsRow(i: DataQualityInputs): QualityRow | null {
 
 /** The data quality of one chart. */
 export function dataQuality(i: DataQualityInputs): DataQuality {
+  const quoteState: QuoteState = i.replay
+    ? 'replay'
+    : i.market && i.market.kind !== 'unknown' && i.market.tone === 'closed'
+      ? 'closed'
+      : 'live';
   const rows: QualityRow[] = [
     feedRow(i),
     sessionRow(i),
-    quoteRow(i),
+    quoteRow(i, quoteState),
     gapsRow(i),
     barsRow(i),
     timezoneRow(i),
@@ -606,7 +613,7 @@ export function dataQuality(i: DataQualityInputs): DataQuality {
   ];
   const scripts = scriptsRow(i);
   if (scripts) rows.push(scripts);
-  return summarise(i.symbol, rows);
+  return { ...summarise(i.symbol, rows), quoteState };
 }
 
 /** The chip's tone and words over `rows`: the worst row first. */

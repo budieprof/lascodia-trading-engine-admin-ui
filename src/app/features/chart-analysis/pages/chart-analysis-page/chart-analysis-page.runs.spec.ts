@@ -454,6 +454,19 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     expect('until' in p.scriptRuns()[0]).toBe(false);
   });
 
+  it('settles a pending quiet re-run locally during selected-trade playback', () => {
+    const m = item('mine:5');
+    const { p, runOnChart } = page([onChart(m)]);
+    p.replayActive.set(true);
+    p.displayBars.set(hours(10));
+    Object.assign(p, { replayingTrade: () => true });
+    const settle = vi.spyOn(p.runScheduler, 'settle');
+    const ticket = p.runScheduler.begin('mine:5');
+    p.rerunQuietly('mine:5', ticket);
+    expect(settle).toHaveBeenCalledWith('mine:5', ticket);
+    expect(runOnChart).not.toHaveBeenCalled();
+  });
+
   it('the quiet re-runs the head asks for run in replay — they used to be dropped there', () => {
     const m = item('mine:5');
     const { p, runOnChart } = page([onChart(m)]);

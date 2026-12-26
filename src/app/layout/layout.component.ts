@@ -22,6 +22,7 @@ import { KillSwitchBannerComponent } from '@shared/components/feedback/kill-swit
 import { CommandPaletteComponent } from '@shared/components/command-palette/command-palette.component';
 import { KeyboardHelpComponent } from '@shared/components/keyboard-help/keyboard-help.component';
 import { KeyboardShortcutsService } from '@core/keyboard/keyboard-shortcuts.service';
+import { LayoutNavigation } from './layout-navigation';
 import { WallModeService } from '@core/wall-mode/wall-mode.service';
 import { AssistantDockService } from '@core/assistant/assistant-dock.service';
 import { AssistantDockComponent } from '@shared/components/assistant-dock/assistant-dock.component';
@@ -37,6 +38,7 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
 
 @Component({
   selector: 'app-layout',
+  providers: [LayoutNavigation],
   standalone: true,
   imports: [
     RouterOutlet,
@@ -64,6 +66,7 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
       [class.sidebar-collapsed]="sidebarCollapsed()"
       [class.mobile-nav-open]="mobileNavOpen()"
       [class.wall-mode]="wallMode.enabled()"
+      [class.folded]="navigation.folded()"
     >
       @if (mobileNavOpen()) {
         <button
@@ -135,6 +138,12 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
         min-width: 0;
       }
 
+      .layout.folded:not(.mobile-nav-open) > app-sidebar {
+        display: none;
+      }
+      .layout.folded .main-area {
+        margin-left: 0;
+      }
       .sidebar-collapsed .main-area {
         margin-left: var(--sidebar-collapsed);
       }
@@ -219,7 +228,8 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
   ],
 })
 export class LayoutComponent {
-  sidebarCollapsed = signal(false);
+  readonly navigation = inject(LayoutNavigation);
+  sidebarCollapsed = this.navigation.collapsed;
   mobileNavOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);

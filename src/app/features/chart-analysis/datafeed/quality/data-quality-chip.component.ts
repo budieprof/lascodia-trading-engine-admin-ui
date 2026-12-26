@@ -197,8 +197,9 @@ import { TONE_GLYPH, TONE_WORD, type DataQuality, type QualityTone } from './dat
       padding: 4px 0;
       border-top: 1px solid var(--border, rgba(120, 123, 134, 0.2));
     }
-    dt {
-      color: var(--text-muted, #787b86);
+    dt,
+    .detail {
+      color: var(--text-secondary);
     }
     dd {
       margin: 0;
@@ -208,9 +209,6 @@ import { TONE_GLYPH, TONE_WORD, type DataQuality, type QualityTone } from './dat
     }
     .value .glyph {
       margin-right: 4px;
-    }
-    .detail {
-      color: var(--text-muted, #787b86);
     }
     ul {
       margin: 2px 0 0;

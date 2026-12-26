@@ -62,6 +62,18 @@ describe('layout preview (C15)', () => {
     expect(p.state === 'ready' && p.notes[0]).toContain('newer console');
   });
 
+  it('shares hover and keyboard reads, and ignores late cache fills after deletion', async () => {
+    const get = vi.fn(() => of({ status: true, data: ROW, message: null, responseCode: '00' }));
+    const loader = new LayoutPreviewLoader(get);
+    const hover = loader.load(ROW, null);
+    const focus = loader.load(ROW, null);
+    loader.forget(ROW.id);
+    await Promise.all([hover, focus]);
+    expect(get).toHaveBeenCalledOnce();
+    await loader.load(ROW, null);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   it('reads each layout version once, and words every failure', async () => {
     const get = vi.fn(() =>
       of({

@@ -82,6 +82,21 @@ describe('ChartEventsState', () => {
     expect(state.holdsEventsFor('GBPUSD')).toBe(false);
   });
 
+  it('keeps an original calendar read completed in Focus but drops the temporary filter on Return', async () => {
+    const { state, marks, eventsFeed } = events();
+    state.loadEvents();
+    const resume = state.holdForFocus();
+    await Promise.resolve();
+    resume();
+    expect(state.events()).toEqual(marks);
+    const restore = state.holdForFocus();
+    eventsFeed.load.mockResolvedValueOnce([]);
+    state.cycleEventImpact();
+    restore();
+    await Promise.resolve();
+    expect(state.events()).toEqual(marks);
+  });
+
   it('switched off clears the layer and drops a reply in flight', async () => {
     const { state, showEvents, eventsFeed } = events();
     state.loadEvents();
@@ -407,6 +422,19 @@ describe('ChartFundamentalsLoader', () => {
     return { l, fundamentals, scriptError };
   }
 
+  it('keeps an original pane that finished in Focus, then restores it after a temporary switch', () => {
+    const { l } = loader();
+    const resume = l.holdForFocus();
+    const completed = [{ uid: 'x', lines: [] }];
+    l.panes.set(completed);
+    resume();
+    expect(l.panes()).toBe(completed);
+    const restore = l.holdForFocus();
+    l.load([], 'GBPUSD');
+    restore();
+    expect(l.panes()).toBe(completed);
+  });
+
   it('no fundamental study clears the panes', () => {
     const { l } = loader();
     l.panes.set([{ uid: 'x', lines: [] }]);
@@ -566,6 +594,8 @@ describe('ChartTimeNavigator', () => {
     const replay = {
       active,
       selecting: signal(false),
+      tradeFocus: signal<null | { label: string }>(null),
+      jumpToTime: vi.fn(),
       start: vi.fn(() => active.set(true)),
       startAt: vi.fn(),
       pause: vi.fn(),
@@ -581,21 +611,23 @@ describe('ChartTimeNavigator', () => {
     };
     const selectResolution = vi.fn();
     const stopReplayRuns = vi.fn();
+    const warning = vi.fn();
+    const loadOlder = vi.fn(() => Promise.resolve());
     const n = new ChartTimeNavigator({
       bars: () => bars,
       historyComplete: () => true,
       resolution: () => '60',
       timezone: () => 'UTC',
       host: () => host,
-      loadOlder: () => Promise.resolve(),
+      loadOlder,
       selectResolution,
       replay: replay as unknown as ReplayController,
       stopReplayRuns,
       barTimeLabel: (b) => `bar@${b.time}`,
       formatTime: (ms) => `t@${ms}`,
-      notify: { warning: vi.fn() } as never,
+      notify: { warning } as never,
     });
-    return { n, host, replay, selectResolution, stopReplayRuns };
+    return { n, host, replay, selectResolution, stopReplayRuns, loadOlder, warning };
   }
 
   it('a preset on another interval waits for that interval, then applies its window', () => {
@@ -614,6 +646,32 @@ describe('ChartTimeNavigator', () => {
     await n.goToDate('2026-11-02');
     const [from, to] = host.setVisibleRange.mock.calls[0] as unknown as [number, number];
     expect((from + to) / 2).toBe(Date.UTC(2026, 10, 2));
+  });
+
+  it('keeps picks and dates inside a selected trade local and rejects a second start', async () => {
+    const { n, replay, loadOlder, warning } = nav();
+    replay.active.set(true);
+    replay.tradeFocus.set({ label: 'Trade #7' });
+    await n.pickReplayStart();
+    expect(replay.jumpToTime).toHaveBeenCalledWith(2 * H);
+    replay.jumpToTime.mockReturnValue('before-history');
+    await n.startReplayAtMs(0);
+    expect(warning).toHaveBeenCalledTimes(1);
+    await n.startReplayAtMs(2 * H, { label: 'Trade #8', openedAt: 2 * H, closedAt: null });
+    expect(replay.jumpToTime).toHaveBeenCalledTimes(2);
+    expect(loadOlder).not.toHaveBeenCalled();
+    expect(replay.startAt).not.toHaveBeenCalled();
+  });
+
+  it('refuses a trade before, between or beyond loaded candles without requesting history', async () => {
+    const { n, replay, loadOlder, warning, host } = nav([bar(1), bar(4)]);
+    for (const openedAt of [H - 1, 2 * H, 6 * H])
+      await n.startReplayAtMs(openedAt, { label: 'Trade #7', openedAt, closedAt: null });
+    expect(warning).toHaveBeenCalledTimes(3);
+    expect(host.cancelPick).not.toHaveBeenCalled();
+    expect(loadOlder).not.toHaveBeenCalled();
+    expect(replay.start).not.toHaveBeenCalled();
+    expect(replay.startAt).not.toHaveBeenCalled();
   });
 
   it('replay starts on the bar the operator clicks', async () => {
