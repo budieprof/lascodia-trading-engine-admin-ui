@@ -71,7 +71,19 @@ import { PreflightBadgeComponent } from './preflight-badge.component';
 import { CardSafetyComponent } from './card-safety.component';
 import { BatchReviewComponent } from './batch-review.component';
 import { AssistantProgressComponent } from './assistant-progress.component';
-import { ACK_LABEL, ACK_REQUIRED_CODE, approveBlockedByAck, errorEnvelope } from './card-safety';
+import {
+  ACK_LABEL,
+  ACK_REQUIRED_CODE,
+  approveBlockedByAck,
+  actionStatusLabel,
+  approveBlockedByReason,
+  approveBlockedByWord,
+  confirmationReasonOf,
+  confirmationWordOf,
+  errorEnvelope,
+  WORD_REQUIRED_CODE,
+} from './card-safety';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   ACCEPT_ATTR,
   formatBytes,
@@ -258,6 +270,7 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
     CardSafetyComponent,
     BatchReviewComponent,
     AssistantProgressComponent,
+    TypedConfirmComponent,
   ],
   template: `
     <section
@@ -811,7 +824,7 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                       <span class="action-badge">{{
                         m.toolName === 'ui_action' ? '🖥 Page command' : '⚡ Proposed action'
                       }}</span>
-                      <span class="action-status">{{ m.actionStatus }}</span>
+                      <span class="action-status">{{ actionStatusLabel(m.actionStatus) }}</span>
                     </div>
                     <!-- The engine's dry run of this write (display only — approve / dismiss
                          below are unchanged). Absent on page commands and literal http calls. -->
@@ -826,6 +839,41 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                       (threadChanged)="messages.set($event)"
                       (reload)="reloadThread()"
                     />
+                    <!-- A change the console guards with a typed word (PAUSE, REVOKE …) keeps it here: the
+                         engine refuses the confirm (-28) without it, so "Confirm & run" waits for it too. -->
+                    @if (
+                      isPendingStatus(m.actionStatus) && confirmationWordOf(m.toolArgsJson);
+                      as cw
+                    ) {
+                      <div class="card-word" data-testid="card-typed-word">
+                        @if (cw.why) {
+                          <p class="card-word-why">{{ cw.why }}</p>
+                        }
+                        <app-typed-confirm
+                          [word]="cw.word"
+                          [typed]="typedFor(m.id)"
+                          (typedChange)="setTyped(m.id, $event)"
+                        />
+                      </div>
+                    }
+                    <!-- D13: a reviewed research card runs only with the operator's own reason (-28 without it). -->
+                    @if (
+                      isPendingStatus(m.actionStatus) && confirmationReasonOf(m.toolArgsJson);
+                      as cr
+                    ) {
+                      <label class="card-reason" data-testid="card-reason">
+                        <span
+                          >Your reason (at least {{ cr.min }} characters, recorded with the
+                          change)</span
+                        >
+                        <textarea
+                          rows="2"
+                          maxlength="1000"
+                          [value]="reasonFor(m.id)"
+                          (input)="setReason(m.id, $any($event.target).value)"
+                        ></textarea>
+                      </label>
+                    }
                     <!--
                       A page command is not an engine call, so the http_action rendering below
                       cannot describe it: it has no method and no path, and the generic
@@ -891,8 +939,21 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
                         <button
                           type="button"
                           class="confirm"
-                          [disabled]="resolvingId() !== null || ackBlocked(m)"
-                          [title]="ackBlocked(m) ? ackHint : ''"
+                          [disabled]="
+                            resolvingId() !== null ||
+                            ackBlocked(m) ||
+                            wordBlocked(m) ||
+                            reasonBlocked(m)
+                          "
+                          [title]="
+                            ackBlocked(m)
+                              ? ackHint
+                              : wordBlocked(m)
+                                ? wordHint(m)
+                                : reasonBlocked(m)
+                                  ? 'Give your reason first'
+                                  : ''
+                          "
                           (click)="resolve(m, true)"
                         >
                           {{ resolvingId() === m.id ? 'Running…' : 'Confirm & run' }}
@@ -1081,6 +1142,32 @@ export function isCheckpointTurn(t: SpotAnalysisFollowUpTurnDto | null | undefin
   `,
   styles: [
     `
+      .card-word {
+        margin: 6px 0;
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      .card-word-why {
+        margin: 0 0 4px;
+        font-size: 0.82rem;
+      }
+      .card-reason {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin: 6px 0;
+        font-size: 0.85rem;
+      }
+      .card-reason textarea {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 5px 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+      }
+
       /* The bubble, its screenshot and its chips stack; the timestamp stays beside the whole
          stack because this column is a single flex item of .msg. min-width:0 lets a long
          unbroken word shrink instead of forcing the column past the panel. */
@@ -2241,6 +2328,44 @@ export class AnalysisChatComponent {
     return approveBlockedByAck(m.toolArgsJson, this.acked().has(m.id));
   }
 
+  /** What the operator has typed into each card's confirmation-word field, by card id. */
+  protected readonly typedWords = signal<ReadonlyMap<number, string>>(new Map());
+  protected readonly confirmationWordOf = confirmationWordOf;
+
+  protected typedFor(turnId: number): string {
+    return this.typedWords().get(turnId) ?? '';
+  }
+
+  protected setTyped(turnId: number, typed: string): void {
+    this.typedWords.update((m) => new Map(m).set(turnId, typed));
+  }
+
+  protected wordBlocked(m: SpotAnalysisFollowUpTurnDto): boolean {
+    return approveBlockedByWord(m.toolArgsJson, this.typedFor(m.id));
+  }
+
+  /** The operator's reason typed into a D13 card, by card id. */
+  protected readonly cardReasons = signal<ReadonlyMap<number, string>>(new Map());
+  protected readonly confirmationReasonOf = confirmationReasonOf;
+  protected readonly actionStatusLabel = actionStatusLabel;
+
+  protected reasonFor(turnId: number): string {
+    return this.cardReasons().get(turnId) ?? '';
+  }
+
+  protected setReason(turnId: number, reason: string): void {
+    this.cardReasons.update((m) => new Map(m).set(turnId, reason));
+  }
+
+  protected reasonBlocked(m: SpotAnalysisFollowUpTurnDto): boolean {
+    return approveBlockedByReason(m.toolArgsJson, this.reasonFor(m.id));
+  }
+
+  protected wordHint(m: SpotAnalysisFollowUpTurnDto): string {
+    const cw = confirmationWordOf(m.toolArgsJson);
+    return cw ? `Type ${cw.word} first` : '';
+  }
+
   /** Re-read the open thread (an undo that partly ran changed its card). */
   protected reloadThread(): void {
     const id = this.llmInvocationId();
@@ -2791,11 +2916,13 @@ export class AnalysisChatComponent {
       return;
     }
 
-    this.postResolve(
-      m,
-      confirm,
-      confirm && this.acked().has(m.id) ? { ...opts, acknowledgeUntrusted: true } : opts,
-    );
+    let options: ResolveApprovalOptions | undefined =
+      confirm && this.acked().has(m.id) ? { ...opts, acknowledgeUntrusted: true } : opts;
+    if (confirm && confirmationWordOf(m.toolArgsJson))
+      options = { ...options, typedConfirmation: this.typedFor(m.id) };
+    if (confirm && confirmationReasonOf(m.toolArgsJson))
+      options = { ...options, reason: this.reasonFor(m.id) };
+    this.postResolve(m, confirm, options);
   }
 
   /** The plain resolve round-trip, once any client-side work is done. */
@@ -3007,6 +3134,11 @@ export class AnalysisChatComponent {
       // The engine wants the outside-text check (the card stays pending): untick and say so on the card.
       this.setAck(m.id, false);
       message = `Not run — ${message.replace(/\.?$/, '.')} Tick “${ACK_LABEL}” and approve again.`;
+    }
+    if (code === WORD_REQUIRED_CODE) {
+      // The typed word was missing or wrong (the card stays pending): clear the field and say so on the card.
+      this.setTyped(m.id, '');
+      message = `Not run — ${message.replace(/\.?$/, '.')}`;
     }
     this.resolveError.set({ turnId: m.id, message });
     // Approval cards (and every engine-write card, via its safety strip) show it themselves.

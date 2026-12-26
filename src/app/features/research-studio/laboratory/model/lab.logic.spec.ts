@@ -178,10 +178,10 @@ describe('lab.logic — module state and switches', () => {
     );
   });
 
-  it('reasons are 5–1000 characters', () => {
+  it("reasons are 5–500 characters (the engine's limit)", () => {
     expect(labReasonProblem('abc')).toContain('at least 5');
     expect(labReasonProblem('a valid reason')).toBeNull();
-    expect(labReasonProblem('x'.repeat(1001))).toContain('at most 1000');
+    expect(labReasonProblem('x'.repeat(501))).toContain('at most 500');
   });
 
   it('a write: -202-approval is pending, -409 a conflict, -503 off — none a failure', () => {

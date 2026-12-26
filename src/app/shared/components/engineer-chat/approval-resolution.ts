@@ -71,6 +71,11 @@ export interface ResolveApprovalOptions {
    * Without it the engine refuses such a confirm with -23. Only ever sent as `true`.
    */
   acknowledgeUntrusted?: boolean | null;
+  /**
+   * The word the operator typed for a card that states one (`args.confirmation.word`). The engine refuses the confirm
+   * (-28) without the exact word; sent only when non-empty.
+   */
+  typedConfirmation?: string | null;
 }
 
 /** Engine-side caps for the client report (mirrored so the clip is visible here, not silent there). */
@@ -95,6 +100,8 @@ export function resolveApprovalBody(opts?: ResolveApprovalOptions | null): Recor
   if (outcome) body['clientOutcome'] = outcome.slice(0, MAX_REASON_LENGTH);
   if (typeof opts?.clientOk === 'boolean') body['clientOk'] = opts.clientOk;
   if (opts?.acknowledgeUntrusted === true) body['acknowledgeUntrusted'] = true;
+  const typed = (opts?.typedConfirmation ?? '').trim();
+  if (typed) body['typedConfirmation'] = typed.slice(0, 100);
   if (opts?.clientData !== undefined && opts.clientData !== null) {
     let json: string;
     try {
