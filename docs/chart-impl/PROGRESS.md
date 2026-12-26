@@ -161,7 +161,7 @@ The second run uncovered a periodic 404 for the session-state GET. The third run
 
 ## Blocked
 
-- **Current scope, 26 December, turn 14.** The handoff check at `3d2a78d7` found only progress updates since `e599f1b8`. The last tested revision remains `cb7dad99`. All 18 assigned local exits match the plan and remain Met. The flag is off. No tests were rerun or new increment produced. Full sign-off awaits the separate HEAP report and operator review. The earlier sustained evidence below is historical.
+- **Current scope, 26 December, turn 15.** At `50b0b4c8` the handoff check found no new operator instructions or integration changes. The last tested revision remains `cb7dad99`. All 18 assigned local exits match the plan and remain Met. The flag is off. No tests were rerun or new increment produced. Full sign-off awaits the separate HEAP report and operator review. The earlier sustained evidence below is historical.
 
 ### Earlier sustained findings
 
@@ -313,5 +313,5 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 ## Next
 
-1. **Waiting for operator routing or integration.** The last operator note is `69865a87`. The handoff check returned no paths on turn 14. The driver can skip repeat turns while `git diff --name-only e599f1b8 -- . ':(exclude)docs/chart-impl/PROGRESS.md'` stays empty. When [OPERATOR.md](OPERATOR.md) assigns work or an integration lands, run the affected checks and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
+1. **Waiting for operator routing or integration.** The last operator note is `69865a87`. To conserve the weekly budget, the operator can pause the driver while `git diff --name-only e599f1b8 -- . ':(exclude)docs/chart-impl/PROGRESS.md'` stays empty. When [OPERATOR.md](OPERATOR.md) assigns work or an integration lands, run the affected checks and include the marker journey in the combined chart gate. HEAP and the parallel P1 tracks retain their §7 files.
 2. Operator review covers [strategy search](READY-strategy-search.md), [marker isolation](READY-isolation-evidence.md), the 18 local exits and the separate sustained result. Keep the flag off. The operator owns live review and rollout. P1-E and P2 remain outside this assignment.
