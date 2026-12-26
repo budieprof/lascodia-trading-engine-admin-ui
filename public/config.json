@@ -7,7 +7,8 @@
     },
     "chart-live-order-editing": {
       "enabled": true,
-      "accounts": [17, 24, 26]
+      "accounts": [17, 24, 26],
+      "realAccounts": [27]
     },
     "chart-link-trade-guard": {
       "enabled": true
