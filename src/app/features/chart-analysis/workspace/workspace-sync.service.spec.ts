@@ -1245,6 +1245,44 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
     expect(sync.incoming()?.state).toEqual(S('MINE'));
   });
 
+  it.each(['mine', 'theirs'] as const)(
+    'refuses %s when the displaced version cannot be kept and still allows Keep both',
+    async (choice) => {
+      const update = conflicted();
+      const create = vi.fn(() => ok(layout(9, 1, S('MINE'))));
+      const { sync, api } = await raise(update, { create });
+      const conflict = sync.conflict();
+      const cache = appStorage.getItem(WORKSPACE_CACHE_KEY);
+      const versions = listVersions(7);
+      expect(sync.conflictProblem()).toBeNull();
+      const write = vi.spyOn(appStorage, 'setItem').mockImplementationOnce(() => {
+        throw new Error('Storage quota exceeded');
+      });
+      try {
+        expect(await sync.resolveConflict(choice)).toBe(false);
+      } finally {
+        write.mockRestore();
+      }
+      expect(sync.conflict()).toBe(conflict);
+      expect(sync.conflictProblem()).toContain('Choose Keep both');
+      expect(sync.statusText()).toBe('Not saved');
+      expect(sync.active()).toMatchObject({ id: 7, version: 1 });
+      expect(sync.incoming()).toBeNull();
+      expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(cache);
+      expect(listVersions(7)).toEqual(versions);
+      await sync.flush();
+      window.dispatchEvent(new Event('pagehide'));
+      expect(api.sendOnUnload).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledOnce();
+      expect(create).not.toHaveBeenCalled();
+      expect(await sync.resolveConflict('both')).toBe(true);
+      expect(create).toHaveBeenCalledOnce();
+      expect(sync.active().id).toBe(9);
+      expect(sync.conflictProblem()).toBeNull();
+      expect(update).toHaveBeenCalledOnce();
+    },
+  );
+
   it('accepts only one choice while Keep both is saving, then allows retry on refusal', async () => {
     const answer = new Subject<unknown>();
     const create = vi

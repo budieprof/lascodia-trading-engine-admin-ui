@@ -59,6 +59,9 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
           <p class="lc-note"
             >Pane heights and panel widths stay as they are on this device whichever you choose.</p
           >
+          @if (problem(); as message) {
+            <p role="alert" class="lc-desc">{{ message }}</p>
+          }
           <div class="lc-actions">
             <button
               type="button"
@@ -177,6 +180,7 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
 export class LayoutConflictComponent {
   readonly conflict = input<LayoutConflict | null>(null);
   readonly copying = input(false);
+  readonly problem = input<string | null>(null);
   readonly resolved = output<ConflictChoice>();
   /** Closed without a choice. */
   readonly dismissed = output<void>();

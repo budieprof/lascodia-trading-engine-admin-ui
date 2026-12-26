@@ -60,11 +60,23 @@ function read(layoutId: number): LayoutVersionCopy[] {
 
 function write(layoutId: number, copies: LayoutVersionCopy[]): boolean {
   let list = copies.slice(0, MAX_COPIES);
-  while (list.length && JSON.stringify(list).length > MAX_BYTES) list = list.slice(0, -1);
+  let json = JSON.stringify(list);
+  while (list.length > 1 && json.length > MAX_BYTES) {
+    list = list.slice(0, -1);
+    json = JSON.stringify(list);
+  }
+  // The state can fit on its own while its version and timestamp put it over
+  // the limit. Refuse that copy without removing the existing history.
+  if (json.length > MAX_BYTES) return false;
+  const key = versionsKey(layoutId);
   try {
-    if (list.length) appStorage.setItem(versionsKey(layoutId), JSON.stringify(list));
-    else appStorage.removeItem(versionsKey(layoutId));
-    return list.length > 0;
+    if (!list.length) {
+      appStorage.removeItem(key);
+      return false;
+    }
+    appStorage.setItem(key, json);
+    // With storage unavailable a write can return normally without saving.
+    return appStorage.getItem(key) === json;
   } catch {
     return false;
   }

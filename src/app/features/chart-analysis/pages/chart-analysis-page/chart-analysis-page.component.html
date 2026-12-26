@@ -2251,6 +2251,7 @@
     <app-layout-conflict
       [conflict]="conflict"
       [copying]="workspace.copyingConflict()"
+      [problem]="workspace.conflictProblem()"
       (resolved)="workspace.resolveConflict($event)"
       (dismissed)="workspace.dismissConflict()"
     />
