@@ -1,3 +1,15 @@
+import {
+  admits,
+  cutBars,
+  cutContext,
+  cutInstant,
+  cutPreamble,
+  cutRecords,
+  isLive,
+  LIVE_CUT,
+  ownBarEnd,
+} from '../../replay/cut/information-cut';
+import { inspectorRecordsAt, replayTradesAt, runKnownAt } from '../../replay/cut/chart-projections';
 import { passesImpact } from '../../overlays/chart-events';
 import type { ChartDisplayData } from '../../display/chart-display-layer';
 import { chartRecords } from '../../display/inspector/chart-records';
@@ -541,6 +553,25 @@ export { normaliseView };
 })
 export class ChartAnalysisPageComponent {
   readonly readability = inject(FeatureFlagsService).isOn('chart-readability');
+  /** One exclusive UTC boundary, including within a forming bar. Legacy paths keep their old cuts. */
+  readonly informationCut = computed(() => (this.readability ? this.replay.cut() : LIVE_CUT));
+  readonly replayLimited = computed(() => !isLive(this.informationCut()));
+  readonly replayPreamble = computed(() => cutPreamble(this.informationCut()));
+  readonly observedBars = computed(() =>
+    this.replayLimited()
+      ? cutContext(this.informationCut(), this.displayBars(), (b) => b.time)
+      : this.bars(),
+  );
+  private readonly observedTrades = computed(() =>
+    replayTradesAt(this.informationCut(), this.replay.trades()),
+  );
+  private knownRun(result: ChartScriptResult): boolean {
+    return !this.replayLimited() || runKnownAt(this.informationCut(), result, this.replayHead());
+  }
+  private closedBars(bars: Bar[], resolution: string): Bar[] {
+    const step = resolutionMs(resolution) ?? NaN;
+    return cutBars(this.informationCut(), bars, (b) => ownBarEnd(b, step));
+  }
   private readonly displayAuth = inject(AuthService);
   private readonly pairs = inject(CurrencyPairsService);
   /** The instrument catalogue (multi-asset WS7): the symbol search lists every asset class it holds. */
@@ -873,7 +904,7 @@ export class ChartAnalysisPageComponent {
   readonly scriptResults = computed<ChartScriptLayer[]>(
     () => {
       const failures = this.scriptFailures();
-      return chartScriptLayers(
+      const layers = chartScriptLayers(
         this.scriptRuns(),
         {
           chart: { symbol: this.symbol(), resolution: this.resolution() },
@@ -889,6 +920,11 @@ export class ChartAnalysisPageComponent {
           failure: failures.get(run.item.key) ?? null,
         }),
       );
+      return !this.replayLimited()
+        ? layers
+        : layers.map((layer) =>
+            this.knownRun(layer.result) ? layer : { ...layer, suspended: REPLAY_AHEAD },
+          );
     },
     { equal: sameLayers },
   );
@@ -943,7 +979,9 @@ export class ChartAnalysisPageComponent {
    */
   readonly testerSuspended = computed(() => {
     const run = this.strategyRun();
-    return run && replayLag(run, this.replayHead()) === 'ahead' ? REPLAY_AHEAD : null;
+    return run && (!this.knownRun(run.result) || replayLag(run, this.replayHead()) === 'ahead')
+      ? REPLAY_AHEAD
+      : null;
   });
   /** Scripts with an explicit run in flight, by key, with its ticket — the engine's ({@link ChartScriptEngine}). */
   private readonly runningKeys = this.engine.runningKeys;
@@ -1051,7 +1089,8 @@ export class ChartAnalysisPageComponent {
   /** P1-PINE (C25): the chart's run of the script the editor shows, so an error row can jump to its bar. */
   readonly editorChartResult = computed(() => {
     const key = this.editorTarget()?.key;
-    return key ? (this.scriptRuns().find((r) => r.item.key === key)?.result ?? null) : null;
+    const result = key ? this.scriptRuns().find((r) => r.item.key === key)?.result : null;
+    return result && this.knownRun(result) ? result : null;
   });
   /** Set when the shown script was removed: the editor opens on the starter template ({@link ChartEditorState}). */
   private readonly editorCleared = this.editor.editorCleared;
@@ -1101,7 +1140,7 @@ export class ChartAnalysisPageComponent {
     currentRun: () => {
       const run =
         this.scriptRuns().find((r) => r.item.key === this.editorKey()) ?? this.strategyRun();
-      return run ? { result: run.result, values: run.values } : null;
+      return run && this.knownRun(run.result) ? { result: run.result, values: run.values } : null;
     },
     rerun: (values) =>
       new Promise((resolve) => {
@@ -1122,7 +1161,10 @@ export class ChartAnalysisPageComponent {
   readonly dockPreference = this.dock.dockPreference;
   readonly logsFront = this.dock.logsFront;
   readonly logsKey = this.dock.logsKey;
-  readonly logsRun = this.dock.logsRun;
+  readonly logsRun = computed(() => {
+    const run = this.dock.logsRun();
+    return run && this.knownRun(run.result) ? run : null;
+  });
   /** P1-PINE (C25): the console's digest of the logged run's source text (undefined while it is computed). */
   private readonly logsDigest = signal<{ text: string; digest: string | null } | null>(null);
   private readonly logsDigestEffect = effect(() => {
@@ -1307,6 +1349,17 @@ export class ChartAnalysisPageComponent {
     notify: (text) => this.notify.info(text),
   });
   readonly compareBars = this.compareState.bars;
+  readonly observedCompare = computed(() => {
+    const others = this.compareBars();
+    return !this.replayLimited()
+      ? others
+      : Object.fromEntries(
+          Object.entries(others).map(([key, bars]) => [
+            key,
+            this.closedBars(bars, this.resolution()),
+          ]),
+        );
+  });
   private readonly compareSymbols = computed(() => {
     const out = new Set<string>();
     for (const a of this.active()) {
@@ -1543,6 +1596,9 @@ export class ChartAnalysisPageComponent {
   );
 
   private readonly displayRecords = computed(() =>
+    inspectorRecordsAt(this.informationCut(), this.sourceRecords()),
+  );
+  private readonly sourceRecords = computed(() =>
     chartRecords({
       symbol: this.symbol(),
       units: this.facts(),
@@ -1554,7 +1610,7 @@ export class ChartAnalysisPageComponent {
         this.showTradeTimeline() && this.strategiesOnChart?.allowed()
           ? this.tradeTimeline.data()
           : null,
-      replay: this.replayActive() ? this.replay.trades() : null,
+      replay: this.replayActive() ? this.observedTrades() : null,
       annotations: {
         Signal: this.signalMarkers(),
         Rung: this.rungMarkers(),
@@ -1604,8 +1660,8 @@ export class ChartAnalysisPageComponent {
       const t = m.sourceTime ?? m.time;
       if (Number.isFinite(t)) decisions.push(t);
     }
-    for (const t of this.strategyRun()?.result.strategy?.trades ?? []) {
-      decisions.push(t.entryTime);
+    for (const t of this.strategyRun()?.result.strategy?.report.trades ?? []) {
+      if (t.entryTime !== null) decisions.push(t.entryTime);
       if (t.exitTime !== null) decisions.push(t.exitTime);
     }
     const fills: number[] = [];
@@ -1623,21 +1679,32 @@ export class ChartAnalysisPageComponent {
     // A symbol, account-scope or organisation change closes it: the subject belongs to the old chart.
     this.symbol();
     this.accountScope.accountIdsKey();
-    untracked(() => this.tradeInspectorSubject.set(null));
+    this.informationCut();
+    untracked(() => {
+      this.tradeInspectorSubject.set(null);
+      if (this.readability) this.inspectorDetail.set(null);
+    });
   });
 
   /** The host's "Open trade inspector": a subject from the record's ids, or the P0 popover stays all there is. */
   openTradeInspector(record: InspectorRecord): void {
     if (!this.readability) return;
     const replaying = this.replayActive();
-    const until = replaying ? this.replay.cut().until : Infinity;
+    const cut = this.informationCut();
+    const until = cut.until;
+    // An outstanding click from a previous frame cannot reopen a live lookup in replay.
+    if (
+      !isLive(cut) &&
+      (!admits(cut, record.mark.timeMs) || (!record.tester && record.mark.source !== 'replay'))
+    )
+      return;
     const subject = subjectFromRecord(record, {
       timeline: this.tradeTimeline.data(),
       paper: this.paperTrades(),
-      replay: replaying ? this.replay.trades() : null,
+      replay: replaying ? this.observedTrades() : null,
       tester: (key, n) => {
         const run = this.strategyRun();
-        if (!run || run.item.key !== key) return null;
+        if (!run || run.item.key !== key || !this.knownRun(run.result)) return null;
         const trade = run.result.strategy?.trades.find((t) => t.number === n);
         return trade
           ? testerTradeFacts(run.result, trade, { series: true, precision: this.precision() })
@@ -1664,7 +1731,7 @@ export class ChartAnalysisPageComponent {
             this.accountScope.accountIdsKey(),
             this.symbol(),
             this.resolution(),
-            this.replayActive() ? this.replay.cursor() : null,
+            this.replayLimited() ? this.informationCut().until : null,
           ]),
           preferences: this.overlaySettings.display(),
           fit: this.overlaySettings.fit(),
@@ -1734,6 +1801,7 @@ export class ChartAnalysisPageComponent {
   // ── BX-1 (trading): the chart strategy's trade timeline — backtest, live session, paper and broker fills ──
   /** b9-maint: {@link ChartTradeTimeline}. */
   private readonly tradeTimeline = new ChartTradeTimeline({
+    cut: this.informationCut,
     // A computed, as before: the timeline reloads when the strategy changes, not on every run of it.
     strategyId: computed(() => this.strategyRun()?.item.strategyId ?? null),
     symbol: () => this.symbol(),
@@ -1810,6 +1878,8 @@ export class ChartAnalysisPageComponent {
   /** Bar Replay's head instant: every order-flow layer, and the depth panel, stop there (OF-5). Null when live. */
   readonly orderFlowReplayClip = computed(() => {
     if (!this.replay.active()) return null;
+    // Book and tick readers use inclusive as-of instants.
+    if (this.replayLimited()) return cutInstant(this.informationCut());
     // Tick replay: the head is an exact instant — every layer stops there.
     const tickHead = this.replay.tickHead();
     if (tickHead !== null) return tickHead;
@@ -1847,6 +1917,7 @@ export class ChartAnalysisPageComponent {
   readonly showBlackout = this.overlaySettings.showBlackout;
   /** b9-maint: economic events, blackout shading and event relevance ({@link ChartEventsState}); aliased below. */
   readonly eventsState = new ChartEventsState({
+    cut: this.informationCut,
     symbol: () => this.symbol(),
     facts: () => this.facts(),
     currentPair: () => this.currentPair(),
@@ -1986,7 +2057,7 @@ export class ChartAnalysisPageComponent {
   readonly details = computed(() => {
     const symbol = this.symbol();
     const pair = this.symbols().find((p) => (p.symbol ?? '').toUpperCase() === symbol);
-    const bars = this.bars();
+    const bars = this.observedBars();
     const first = bars[0];
     const last = bars[bars.length - 1];
     const today = currentDayBars(bars, this.tradingCalendar()?.dayOf);
@@ -2306,7 +2377,7 @@ export class ChartAnalysisPageComponent {
     if (!this.readability) return null;
     const symbol = this.symbol();
     const resolution = this.resolution();
-    const bars = this.bars();
+    const bars = this.observedBars();
     const facts = this.feed.factsOf(symbol);
     const nowMs = this.qualityClock();
     const stored = this.session.lastStoredBarTime;
@@ -2341,7 +2412,7 @@ export class ChartAnalysisPageComponent {
   });
   readonly marketView = computed<MarketView>(() => {
     const symbol = this.symbol();
-    const bars = this.bars();
+    const bars = this.observedBars();
     const last = bars[bars.length - 1];
     const step = resolutionMs(this.resolution()) ?? 60_000;
     const state = this.marketSessions.stateOf(symbol);
@@ -2375,7 +2446,7 @@ export class ChartAnalysisPageComponent {
   readonly liveMessage = signal('');
   private readonly announcer = new ChartAnnouncer();
   private readonly announce = effect(() => {
-    const close = this.bars().at(-1)?.close;
+    const close = this.observedBars().at(-1)?.close;
     const input = {
       symbol: this.synthetic() ? syntheticTitle(this.synthetic()!) : this.symbol(),
       interval: this.resolutionLabel(this.resolution()),
@@ -2447,6 +2518,30 @@ export class ChartAnalysisPageComponent {
   });
   readonly splitLayout = this.split.layout;
   readonly comparePanels = this.split.panels;
+  // Keep the controller's complete history intact for paging, swaps and return to live.
+  readonly visiblePanels = computed(() => {
+    const panels = this.comparePanels();
+    if (!this.replayLimited()) return panels;
+    return panels.map((panel) => ({
+      ...panel,
+      bars: this.closedBars(panel.bars, panel.resolution),
+    }));
+  });
+  readonly visiblePanelLayers = computed(() => {
+    const layers = this.linked.panelLayerMap();
+    if (!this.replayLimited()) return layers;
+    const visible = new Map<string, ChartScriptLayer[]>();
+    for (const panel of this.visiblePanels()) {
+      const head = panel.bars.at(-1)?.time ?? null;
+      visible.set(
+        panel.id,
+        (layers.get(panel.id) ?? []).filter((l) =>
+          runKnownAt(this.informationCut(), l.result, head),
+        ),
+      );
+    }
+    return visible;
+  });
   readonly splitLayouts = SPLIT_LAYOUTS;
 
   /**
@@ -2582,7 +2677,13 @@ export class ChartAnalysisPageComponent {
 
   /** The bars on screen (the chart's visible window), or every loaded bar before it is up. */
   private visibleBars(): Bar[] {
-    return this.host()?.visibleWindow() ?? this.bars();
+    const window = this.host()?.visibleWindow();
+    if (!this.replayLimited()) return window ?? this.bars();
+    // Use the current replay view even if the host has yet to repaint a rewind.
+    if (!window?.length) return this.observedBars();
+    return this.observedBars().filter(
+      (b) => b.time >= window[0].time && b.time <= window.at(-1)!.time,
+    );
   }
 
   /** The search's asset-class filter (null = all); the chips show only when the catalogue holds more than FX. */
@@ -2907,7 +3008,9 @@ export class ChartAnalysisPageComponent {
     // perfectly and still not change it, because chart state is client-side and every other
     // action it can take is an engine endpoint.
     this.pageContext.publish(() => ({
-      headline: `Chart analysis — ${this.symbol()} ${this.resolutionLabel(this.resolution())}, ${this.style()}, ${this.active().length} stud${this.active().length === 1 ? 'y' : 'ies'}`,
+      headline:
+        (this.replayPreamble() ? this.replayPreamble() + ' ' : '') +
+        `Chart analysis — ${this.symbol()} ${this.resolutionLabel(this.resolution())}, ${this.style()}, ${this.active().length} stud${this.active().length === 1 ? 'y' : 'ies'}`,
       record: { kind: 'symbol', id: this.symbol(), label: this.symbol() },
       filters: {
         timeframe: this.resolution(),
@@ -2923,17 +3026,19 @@ export class ChartAnalysisPageComponent {
         economicEvents: this.showEvents(),
         magnet: this.magnet(),
         replay: this.replayActive(),
-        ...(this.editorOpen() || this.scriptRuns().length ? pineEditorFacts(this.pineAdapter) : {}),
+        ...(!this.replayLimited() && (this.editorOpen() || this.scriptRuns().length)
+          ? pineEditorFacts(this.pineAdapter)
+          : {}),
       },
       figures: {
-        barsLoaded: this.bars().length,
+        barsLoaded: this.observedBars().length,
         drawings: this.drawings.visible().length,
         studies:
           this.active()
             .map((i) => this.labelFor(i))
             .join(', ') || '(none)',
-        lastBarUtc: this.bars().at(-1)?.time
-          ? new Date(this.bars().at(-1)!.time).toISOString()
+        lastBarUtc: this.observedBars().at(-1)?.time
+          ? new Date(this.observedBars().at(-1)!.time).toISOString()
           : null,
       },
       ids: { studies: this.active().map((i) => i.uid) },
@@ -3000,7 +3105,7 @@ export class ChartAnalysisPageComponent {
           .map((p) => p.symbol ?? '')
           .filter(Boolean),
       timezones: () => this.timezones,
-      bars: () => this.bars(),
+      bars: () => this.observedBars(),
       drawings: () => this.drawings.visible(),
       addDrawing: (kind, points, color) =>
         this.drawings.add(kind, points, {
@@ -3051,7 +3156,7 @@ export class ChartAnalysisPageComponent {
       replay: () => ({
         active: this.replayActive(),
         index: this.replayIndex(),
-        total: this.bars().length,
+        total: this.observedBars().length,
         playing: this.replayPlaying(),
         speed: this.replaySpeed(),
       }),
@@ -4501,7 +4606,8 @@ export class ChartAnalysisPageComponent {
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
     // P1-LINK (C14): gap words need the main bars; only behind chart-readability.
-    mainBars: this.readability ? () => this.bars() : undefined,
+    mainBars: this.readability ? this.observedBars : undefined,
+    visiblePanels: this.readability ? this.visiblePanels : undefined,
     formatTime: this.readability ? (ms) => this.formatTime(ms) : undefined,
     comparePanels: this.comparePanels,
     mainLink: this.mainLink,
@@ -4711,8 +4817,8 @@ export class ChartAnalysisPageComponent {
     const specs = this.compareSeries();
     if (!specs.length) return [];
     const own = this.symbol().toUpperCase();
-    const bars = this.bars();
-    const others = this.compareBars();
+    const bars = this.observedBars();
+    const others = this.observedCompare();
     const digits = new Map(
       this.symbols().map((p) => [p.symbol ?? '', Math.trunc(p.decimalPlaces) || 5]),
     );
@@ -4740,7 +4846,17 @@ export class ChartAnalysisPageComponent {
 
   /** What the chart draws in panes of their own or over the price: the fundamentals and the compare series. */
   readonly chartExternalPanes = computed(() => [
-    ...this.externalPanes(),
+    ...this.externalPanes().map((pane) =>
+      !this.replayLimited()
+        ? pane
+        : {
+            ...pane,
+            lines: pane.lines.map((line) => ({
+              ...line,
+              points: cutRecords(this.informationCut(), line.points, (point) => point.time),
+            })),
+          },
+    ),
     ...this.comparePaneList(),
   ]);
 
@@ -4954,7 +5070,9 @@ export class ChartAnalysisPageComponent {
 
   /** Auto-save trigger for changes no signal sees (zoom, scroll, pane resize). */
   onViewChanged(): void {
-    if (!this.restored || this.applyingState || this.pendingView) return;
+    // A linked range can settle on a different pixel spacing as replay clips
+    // its bars. That transient viewport must never dirty the live layout.
+    if (!this.restored || this.applyingState || this.pendingView || this.replayLimited()) return;
     const v = this.host()?.viewState();
     if (v) this.viewSnapshot.set(normaliseView(v));
   }

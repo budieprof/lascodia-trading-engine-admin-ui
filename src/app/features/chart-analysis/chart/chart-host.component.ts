@@ -1,3 +1,10 @@
+import {
+  cutInstant,
+  cutValue,
+  isLive,
+  LIVE_CUT,
+  type InformationCut,
+} from '../replay/cut/information-cut';
 import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
 import { isInspectable, type InspectorRecord } from '../display/inspector/inspector-model';
 import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
@@ -582,7 +589,12 @@ interface ExternalLineSeries {
         @if (tip.card.surprise) {
           <div class="event-surprise">{{ tip.card.surprise }}</div>
         }
-        <div class="row date">Click for the event's reading</div>
+        @for (note of tip.card.replayNotes; track note) {
+          <div class="event-surprise">{{ note }}</div>
+        }
+        @if (informationCut().basis === 'live') {
+          <div class="row date">Click for the event's reading</div>
+        }
       </div>
     }
     <app-provenance-tip [tip]="provenanceTip()" />`,
@@ -729,6 +741,7 @@ export class ChartHostComponent implements OnDestroy {
   );
 
   readonly bars = input.required<Bar[]>();
+  readonly informationCut = input<InformationCut>(LIVE_CUT);
   /**
    * Which series `bars` hold (`symbol|resolution`), as the page knows it once they have LANDED — the
    * page's symbol switches before the new bars arrive. A change rebuilds every series rather than
@@ -1307,7 +1320,7 @@ export class ChartHostComponent implements OnDestroy {
   };
   private readonly eventRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
-    () => this.serverClock.now(),
+    () => cutInstant(this.informationCut()) ?? this.serverClock.now(),
     this.eventDisplay,
   );
   /**
@@ -1316,7 +1329,7 @@ export class ChartHostComponent implements OnDestroy {
    */
   private readonly eventLaneRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
-    () => this.serverClock.now(),
+    () => cutInstant(this.informationCut()) ?? this.serverClock.now(),
     this.eventDisplay,
   );
   private eventLane: { index: number; el: HTMLElement | null; pane: IPaneApi<Time> } | null = null;
@@ -1363,6 +1376,18 @@ export class ChartHostComponent implements OnDestroy {
       });
     });
 
+    // A stationary pointer does not move on rewind. Cards, holds and the
+    // data window must still lose the old frame before new values are read.
+    effect(() => {
+      if (isLive(this.informationCut())) return;
+      untracked(() => {
+        this.cancelHold();
+        this.eventTip.set(null);
+        this.provenanceTip.set(null);
+        this.scriptTip.set(null);
+        this.dataWindow.set([]);
+      });
+    });
     // Opening the data window fills it at once, for the bar the legend shows.
     effect(() => {
       if (this.dataWindowOpen()) untracked(() => this.emitLegend());
@@ -1385,7 +1410,8 @@ export class ChartHostComponent implements OnDestroy {
             chart: () => this.chart,
             price: () => this.price,
             bars: () => this.plottedUtc,
-            cut: () => this.lastBarEnd(),
+            cut: () =>
+              isLive(this.informationCut()) ? this.lastBarEnd() : this.informationCut().until,
             zone: () => this.timezone(),
             side: () => this.scaleSide(),
             palette: () => {
@@ -1582,6 +1608,7 @@ export class ChartHostComponent implements OnDestroy {
       untracked(() => {
         this.applyScripts(layers);
         this.adoptRepaintedRows();
+        if (!isLive(this.informationCut()) && this.dataWindowOpen()) this.emitLegend();
       });
     });
 
@@ -2238,17 +2265,23 @@ export class ChartHostComponent implements OnDestroy {
    * point on the price pane.
    */
   private updateEventTip(point: { x: number; y: number } | undefined, paneIndex?: number): void {
-    const marks = point ? this.eventGroupAt(point, paneIndex) : null;
-    if (!marks) {
+    const cut = this.informationCut();
+    const group = point ? this.eventGroupAt(point, paneIndex) : null;
+    // Hit regions may still describe the previous paint. Only use the current projected event objects.
+    const marks = isLive(cut)
+      ? group
+      : group?.filter((m) => this.events().includes(m) && cutValue(cut, m.time, m).shown);
+    if (!marks?.length) {
       if (this.eventTip()) this.eventTip.set(null);
       return;
     }
     const mark = marks[0];
     const timeOf = (m: EventMark) =>
       formatEventTime(m.time, Math.round(this.timezoneShiftMs(m.time) / 60_000));
-    const card = groupCard(marks, timeOf(mark), this.serverClock.now(), timeOf);
+    const card = groupCard(marks, timeOf(mark), cutInstant(cut) ?? this.serverClock.now(), timeOf);
     const el = this.container().nativeElement;
-    const height = 92 + card.rows.length * 20 + (card.surprise ? 18 : 0);
+    const height =
+      92 + card.rows.length * 20 + (card.surprise ? 18 : 0) + (card.replayNotes?.length ?? 0) * 54;
     // The lane may sit on a lower pane: its point is in that pane's coordinates.
     const top = this.paneTop(paneIndex ?? 0);
     const x = Math.max(4, Math.min(point!.x + 10, el.clientWidth - 248));
@@ -2549,7 +2582,7 @@ export class ChartHostComponent implements OnDestroy {
       if (!param.point || this.tool() !== null) return;
       const mark = this.eventGroupAt(param.point, param.paneIndex)?.[0];
       // Only an economic release has a reading to open (UA01: market events, expiries and funding show their card).
-      if (mark?.event) this.eventOpen.emit(mark.event);
+      if (mark?.event && isLive(this.informationCut())) this.eventOpen.emit(mark.event);
     });
     this.bindHold(el);
 
@@ -4266,7 +4299,10 @@ export class ChartHostComponent implements OnDestroy {
     for (const layer of this.scriptResults()) {
       const r = this.scriptLayers.get(layer.key);
       if (!r) continue;
-      const status = r.drawn() ? r.statusAt(logical) : null;
+      const known =
+        logical === null ||
+        cutValue(this.informationCut(), this.plottedUtc[logical]?.time, logical).shown;
+      const status = known && r.drawn() ? r.statusAt(logical) : null;
       const paneIndex = r.scriptPaneIndex();
       const row = {
         key: layer.key,
@@ -4352,6 +4388,11 @@ export class ChartHostComponent implements OnDestroy {
    */
   private scriptHitAt(param: MouseEventParams<Time>): ScriptHit | null {
     if (!param.point || param.paneIndex === undefined || this.scriptLayers.size === 0) return null;
+    if (!isLive(this.informationCut())) {
+      const t =
+        param.logical == null ? undefined : this.plottedUtc[Math.round(param.logical)]?.time;
+      if (!cutValue(this.informationCut(), t, param.point).shown) return null;
+    }
     return topHit(this.scriptLayers.list(), param.paneIndex, param.point.x, param.point.y);
   }
 
@@ -4933,7 +4974,11 @@ export class ChartHostComponent implements OnDestroy {
    */
   private emitLegend(): void {
     const bars = this.plotted;
-    if (bars.length === 0) {
+    const under = this.crosshairTime === null ? -1 : indexAtTime(bars, this.crosshairTime * 1000);
+    const index = under >= 0 ? under : bars.length - 1;
+    const value = cutValue(this.informationCut(), this.plottedUtc[index]?.time, bars[index]);
+    if (bars.length === 0 || !value.shown) {
+      if (!isLive(this.informationCut())) this.dataWindow.set([]);
       this.emitSnapshot({
         time: null,
         open: null,
@@ -4947,9 +4992,7 @@ export class ChartHostComponent implements OnDestroy {
       return;
     }
 
-    const under = this.crosshairTime === null ? -1 : indexAtTime(bars, this.crosshairTime * 1000);
-    const index = under >= 0 ? under : bars.length - 1;
-    const bar = bars[index];
+    const bar = value.value;
     const prev = index > 0 ? bars[index - 1] : null;
     const ohlc = this.studyBars();
 

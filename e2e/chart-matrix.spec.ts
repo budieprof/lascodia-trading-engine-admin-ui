@@ -1,3 +1,5 @@
+import type { ChartAnalysisPageComponent } from '../src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component';
+import type { ChartHostComponent } from '../src/app/features/chart-analysis/chart/chart-host.component';
 import { normalizeOutputs } from '../src/app/shared/pine-chart/model/normalize';
 import { createHash } from 'node:crypto';
 import {
@@ -562,3 +564,119 @@ test('readability refreshes scoped exposure and the book on new engine events', 
   await verify();
   expect(mock.errors).toEqual([]);
 });
+
+for (const mode of ['on', 'off', 'on with simultaneous feed'] as const) {
+  const enabled = mode !== 'off';
+  test(`readability C24 replay in linked panes and assistant context, flag ${mode}`, async ({
+    page,
+    baseURL,
+  }) => {
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled,
+      // Complete the mock socket handshake and the legacy startup viewport save.
+      // Both flag states use the same hub, without publishing any ticks.
+      syntheticFeed: true,
+      acknowledgeLayout: true,
+      state: {
+        ...DENSE_LAYOUT,
+        scripts: [],
+        link: 1,
+        split: { layout: '2h' },
+        charts: [{ symbol: 'EURUSD', resolution: '60', link: 1 }],
+      },
+    });
+    await page.goto('/chart-analysis');
+    await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+    const probe = await instrumentChart(page);
+    await expect.poll(() => probe.evaluate(({ chartPage }) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      return [chart.bars().length, chart.comparePanels()[0]?.bars.length];
+    })).toEqual([400, 400]);
+    await probe.evaluate(async ({ settle }) => { await document.fonts.ready; await settle(); });
+    // The first time-range sync changes the restored spacing. Wait for its
+    // acknowledged save before measuring all replay actions, including entry.
+    await expect.poll(() => probe.evaluate(({ chartPage }) => {
+      const workspace = chartPage.workspace as unknown as { status(): string };
+      return workspace.status();
+    })).toBe('saved');
+    const guard = await watchDisplayRequests(page);
+    // Also exercise entry in the same frame as a linked price update.
+    // This used to save replay's adjusted spacing into the live layout.
+    if (mode !== 'on with simultaneous feed') {
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        chart.replay.intrabar.set(false);
+        chart.replay.start(347);
+        await settle();
+      });
+    }
+    const read = (future: number) => probe.evaluate(async ({ chartPage, settle }, replacement) => {
+      const chart = chartPage as unknown as ChartAnalysisPageComponent;
+      const count = 347;
+      const last = chart.bars()[count - 1];
+      const end = last.closeTime ?? last.time + 3600000;
+      chart.replay.intrabar.set(false);
+      chart.replay.start(count);
+      chart.comparePanels.update(panels => panels.map(panel => ({
+        ...panel,
+        bars: panel.bars.map((bar, index) => index < count ? bar : {
+          ...bar, high: replacement, close: replacement,
+        }),
+      })));
+      const release = (id: number, time: number) => ({
+        id, time, title: 'CPI', currency: 'USD', impact: 'High' as const,
+        event: {
+          id, scheduledAt: new Date(time).toISOString(), title: 'CPI', currency: 'USD', impact: 'High' as const,
+          actual: time >= end ? String(replacement) : '3.0', previous: '2.0', forecast: String(replacement),
+          forecastProvenance: 'PostRelease' as const, result: 'Miss' as const,
+        },
+      });
+      chart.events.set([release(1, last.time), release(2, end - 1), release(3, end)]);
+      chart.analysisOpen.set(true);
+      await settle();
+      const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+      const hosts = [...document.querySelectorAll('app-chart-host')].map(el =>
+        ng.getComponent(el) as ChartHostComponent);
+      const context = (chart as unknown as {
+        pageContext: { capture(): { facts: { headline: string; figures: { barsLoaded: number; lastBarUtc: string } } } };
+      }).pageContext.capture().facts;
+      return {
+        bars: hosts.map(host => host.bars().length),
+        cut: hosts.map(host => host.informationCut().basis),
+        prices: hosts.map(host => host.bars().at(-1)?.close),
+        legends: [chart.legend()?.close, chart.panelLegends()[chart.comparePanels()[0].id]?.close],
+        lastPrice: last.close,
+        lastTime: new Date(last.time).toISOString(),
+        events: hosts[0].events(),
+        context,
+        analysis: !!document.querySelector('app-chart-analysis'),
+      };
+    }, future);
+    const first = await read(7);
+    const second = await read(9);
+    expect(first.bars).toEqual([347, enabled ? 347 : 400]);
+    expect(first.cut).toEqual(enabled ? ['bar', 'bar'] : ['live', 'live']);
+    expect(first.analysis).toBe(!enabled);
+    expect(first.context.figures.barsLoaded).toBe(enabled ? 347 : 400);
+    if (enabled) {
+      expect(first).toEqual(second);
+      expect(first.prices).toEqual([first.lastPrice, first.lastPrice]);
+      expect(first.legends).toEqual(first.prices);
+      expect(first.context.headline).toMatch(/^Bar Replay is on/);
+      expect(first.context.figures.lastBarUtc).toBe(first.lastTime);
+      expect(first.events.map(event => event.id)).toEqual([1, 2]);
+      expect(first.events[0].event).toMatchObject({ actual: '3.0', forecast: null, result: null });
+      expect(first.events[0].replayNotes).toHaveLength(2);
+      await expect(page.getByTestId('replay-analysis')).toBeVisible();
+    } else {
+      expect([first.prices[1], second.prices[1]]).toEqual([7, 9]);
+      expect(first.events.map(event => event.id)).toEqual([1]);
+      expect(first.events[0].event?.forecast).toBe('7');
+      expect(first.context.headline).toMatch(/^Chart analysis/);
+      await expect(page.getByTestId('replay-analysis')).toHaveCount(0);
+    }
+    await guard();
+    expect(mock.errors).toEqual([]);
+    await probe.dispose();
+  });
+}

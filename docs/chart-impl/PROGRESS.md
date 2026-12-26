@@ -311,10 +311,20 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - The application, mock, fixture and both baseline trees still match the tested revisions. The two local flag-off PNGs match byte for byte (1,126,474 bytes each). The recorded timings remain within limits at 18 ms pan p95 in both modes, 0.6695 ms placement p95, 34 ms inspector p95 and 12,902.5 ms to stale.
 - This was a check of existing results. No new test runs, application changes or release increment. `chart-readability` remains off. The latest operator note is `69865a87`, with no new P0 fixes or integration hooks assigned. The separate HEAP report and operator gate are still pending.
 
+## C24 · Replay information cut · 26 December · integration base `701f6c1e`
+
+**Done for review** · [C24 handoff and measurements](READY-C24.md). The operator's `chart-readability` flag remains enabled. The shared exclusive cutoff covers linked and comparison bars, Pine and Tester output, events and blackout schedules, hover cards, crosshair values, timelines, inspectors, order flow and assistant facts. Current-only analysis pauses in replay. No application changes to the legacy order path.
+
+- **Vitest 93/93** in `chart-projections.spec.ts` (8 new), `information-cut.spec.ts`, `replay-controller.c23.spec.ts`, `replay-isolation.spec.ts`, `chart-events.spec.ts`, `event-marks-renderer.spec.ts`, `chart-records.spec.ts`, `tester-records.spec.ts`, `trade-timeline.spec.ts` and `chart-linked-charts.spec.ts`. **Components 33/33** in `strategy-tester-panel.component.spec.ts` (21), `replay-panel.component.spec.ts` (6) and `mark-inspector.component.spec.ts` (6).
+- **Mocked Chromium 29/29** in `chart-matrix.spec.ts` (16), `chart-dense.spec.ts` (8), `order-safety.spec.ts` (4) and `a11y.spec.ts` (1). At bar 347/400 two different futures gave identical enabled observations, including both legends, releases and assistant context. The disabled path retained the 400-bar comparison history. No forbidden requests or tickets in guarded checks. A simultaneous linked feed and replay start used to persist a viewport change in both modes on the unmodified merge. The new enabled regression passes. The disabled autosave is unchanged.
+- **Measurements** · 0 geometry violations across 36 observations, 0 record or Pine changes across 60 cases, 0 missing candle endpoints out of 1,130. Pan p95 18 ms both flags against 20 ms. Inspector p95 36 ms against 100 ms, stale transition 12,863.5 ms against 15,000 ms. Local flag-off SHA-256 still equals `f4635f24`'s reference. Targeted strict Angular compiler and ESLint checks passed. Production build passed, 2.00 MB initial, 20,716 bytes scoped chart page CSS against 28 kB.
+- **Blocked for release** · `CH-0.visual-baselines` is **Open** on this merge. Strict Linux `chart-dense.visual.spec.ts` passed 8/10, both 1440×900 light flag-on renders off by 224 footer pixels against the zero-diff bar. Three controls compiled from the unchanged merge produced the same PNG as both final C24 renders. The difference lies entirely in the version footer and matches the pixels before `6765628f`. No baselines, test thresholds or masks changed. Operator review is needed before a correction to the refreshed image. The pre-integration 18/18 table above is historical.
+- **In progress** · P1 integration items 2–8 remain. Live editing, HEAP and the link trade-target guard stay with their respective owners. The latest-only economic feed lacks vintages. Replay labels that uncertainty.
+
 ## Next
 
-1. **Routed by the operator (2026-12-26, see OPERATOR.md):** the P1 tracks are now merged here from `chart/p1-int`. Work through the eight items under **P1 integration → Open** below, in order, one increment each, with targeted wrapped tests and a `READY-<item>.md` per item.
-2. Keep the 18 P0 exits Met; re-run the affected checks after each item. Leave P1-E (live order editing), HEAP and the link-guard branch to their owners.
+1. Continue the operator's ordered P1 list with **item 2, Replay this trade**. Wire the two entry actions, preserve original report milliseconds, mount the main and linked replay status strips, and test both flag states and the request guard.
+2. Carry the strict Linux visual gate forward until the operator resolves the 1440 light baseline. Keep all other P0 bars and rerun the affected checks. No `DONE.md` while exits are open.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
@@ -326,7 +336,7 @@ The seven parallel P1 tracks (DATA, DR, INSP, LINK, MODES, PINE, REPLAY) are mer
 
 **Open — for Codex or a follow-up agent:**
 
-1. REPLAY C24 information cut across every layer (`replay/cut/information-cut.ts`):
+1. **Implemented above, pending visual review.** REPLAY C24 information cut across every layer (`replay/cut/information-cut.ts`):
    - linked panes: feed each pane `cutBars(replay.cut(), …)` while replay is active — `page.ts` `comparePanels` bars / `workspace/chart-panels.ts`;
    - events: `cutEvents` in `pages/chart-analysis-page/chart-events-state.ts` (class at l.44) before drawing, notes into the hover card; blackout bands with `{after: 'schedule'}`;
    - tooltips and crosshair legend in `chart/chart-host.component.ts` (`cutValue` before printing a value);

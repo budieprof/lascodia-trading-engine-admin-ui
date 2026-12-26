@@ -18,6 +18,7 @@ export type EventMarkKind = 'economic' | 'market' | 'corporate' | 'expiry' | 'fu
 
 /** An event on the chart. `time` is its UTC instant; the chart places it on the display clock. */
 export interface EventMark {
+  replayNotes?: readonly string[];
   id: number;
   time: number;
   title: string;
@@ -166,6 +167,7 @@ export function eventCountdown(nowMs: number, eventMs: number): string | null {
 
 /** The hover card's lines for an event (CC-I2): what, when, and the numbers. */
 export interface EventCard {
+  replayNotes?: readonly string[];
   title: string;
   currency: string;
   impact: EventImpact;
@@ -229,6 +231,8 @@ export function groupCard(
       value: `${m.currency} ${m.title} · ${m.impact}${m.time !== marks[0].time ? ` · ${timeOf(m)}` : ''}`,
     }),
   );
+  const notes = [...new Set(marks.flatMap((m) => m.replayNotes ?? []))];
+  if (notes.length) card.replayNotes = notes;
   return card;
 }
 

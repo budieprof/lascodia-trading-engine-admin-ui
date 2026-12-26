@@ -319,6 +319,19 @@ describe('StrategyTesterPanelComponent — report, List of trades, deep backtest
     expect(focus).not.toHaveBeenCalled();
   });
 
+  it('C24 clears a live detail and its cached fill when the replay head changes', () => {
+    const replayCut = signal<number | null>(null);
+    const { host, cmp, fixture } = render({ replayCut });
+    cmp.openDetail(TRADES[0]);
+    fixture.detectChanges();
+    expect(host.querySelector('dialog.td')?.textContent).toContain('147.123');
+    replayCut.set(BAR_T0);
+    fixture.detectChanges();
+    expect(cmp.detail()).toBeNull();
+    expect(cmp.detailTrade()).toBeNull();
+    expect(host.querySelector('dialog.td')?.textContent).not.toContain('147.123');
+  });
+
   it('a click frames the trade on the chart; a right-click opens its detail at the symbol’s precision', () => {
     const { host, cmp, fixture, focus } = render();
     cmp.tab.set('trades');

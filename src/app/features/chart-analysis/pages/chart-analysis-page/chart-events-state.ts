@@ -1,5 +1,6 @@
 import { computed, effect, signal, untracked, type WritableSignal } from '@angular/core';
 
+import { cutEvents, isLive, type InformationCut } from '../../replay/cut/information-cut';
 import type { CurrencyPairDto } from '@core/api/api.types';
 import type { InstrumentsService } from '@core/instruments/instruments.service';
 import type { Bar, CandleFeedService } from '../../datafeed/candle-feed.service';
@@ -23,6 +24,7 @@ export interface ChartEventsStateDeps {
   facts: () => InstrumentFacts;
   currentPair: () => CurrencyPairDto | undefined;
   bars: () => Bar[];
+  cut?: () => InformationCut;
   replayActive: () => boolean;
   displayBars: () => Bar[];
   /** The layout-saved toggles ({@link ChartOverlaySettings}). */
@@ -132,6 +134,9 @@ export class ChartEventsState {
   readonly chartEvents = computed(() => {
     const events = this.events();
     if (!this.deps.replayActive()) return events;
+    const cut = this.deps.cut?.();
+    if (cut && !isLive(cut))
+      return cutEvents(cut, events).map(({ mark, notes }) => ({ ...mark, replayNotes: notes }));
     const shown = this.deps.displayBars();
     const head = shown[shown.length - 1];
     return head ? events.filter((e) => e.time <= head.time) : [];
@@ -149,11 +154,16 @@ export class ChartEventsState {
     return `Shade the ${w.minutesBefore} min before and ${w.minutesAfter} min after each high-impact ${ccy} event: live refuses new entries then`;
   });
   /** The blackout spans to shade (UTC ms). */
-  readonly eventBands = computed(() =>
-    this.deps.showEvents() && this.deps.showBlackout()
-      ? blackoutBands(this.chartEvents(), this.blackout(), this.eventRelevance().blackoutCurrencies)
-      : [],
-  );
+  readonly eventBands = computed(() => {
+    if (!this.deps.showEvents() || !this.deps.showBlackout()) return [];
+    const cut = this.deps.cut?.();
+    // A window may start before the release. Only its schedule is public then.
+    const scheduled =
+      cut && !isLive(cut)
+        ? cutEvents(cut, this.events(), { after: 'schedule' }).map((e) => e.mark)
+        : this.chartEvents();
+    return blackoutBands(scheduled, this.blackout(), this.eventRelevance().blackoutCurrencies);
+  });
 
   /** What the events on the chart were fetched for, and the window they cover (UTC ms). */
   private eventsHeld: { key: string; from: number; to: number } | null = null;

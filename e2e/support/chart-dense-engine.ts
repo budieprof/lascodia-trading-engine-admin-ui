@@ -177,6 +177,8 @@ interface DenseOptions {
   filteredHistory?: boolean;
   orderedScripts?: boolean;
   syntheticFeed?: boolean;
+  /** A linked fixture can synchronise its viewport on load with either flag. */
+  acknowledgeLayout?: boolean;
   emptyControl?: boolean;
   tester?: boolean;
   enabled?: boolean;
@@ -305,9 +307,9 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     if (options.syntheticFeed) {
       // Restoring a different interval also restores saved drawings.
       if (rotating && key === 'POST chart-drawings/list') return ok([]);
-      // Only the legacy control autosaves its restored viewport. A failed
-      // save would leave it dirty and block the next simulated remote layout.
-      if (!options.enabled && key === 'PUT chart/layouts/' + layout.id) {
+      // Complete the restored viewport save so a failed request does not leave
+      // the workspace dirty. The browser guard still records every request.
+      if ((!options.enabled || options.acknowledgeLayout) && key === 'PUT chart/layouts/' + layout.id) {
         const body = req.postDataJSON();
         if (body.expectedVersion !== layout.version || !body.state)
           return route.fulfill({ status: 409 });

@@ -1058,7 +1058,7 @@
       (panelToggle)="openPanel($event)"
       (alertManagerToggle)="alerts.toggleAlertManager()"
     />
-    @if (watchlistOpen()) {
+    @if (watchlistOpen() && !replayLimited()) {
       <aside class="watch-dock">
         <div
           class="dock-resizer"
@@ -1069,7 +1069,7 @@
           [pairs]="symbols()"
           [current]="symbol()"
           [liveBids]="liveBids()"
-          [bars]="bars()"
+          [bars]="observedBars()"
           [timeframe]="resolutionLabel(resolution())"
           [headline]="watchHeadline()"
           (selected)="selectSymbol($event)"
@@ -1113,7 +1113,7 @@
         />
         <!-- US05: the symbol, its market state and (at most every 30 s) its price, for screen readers. -->
         <div class="sr-only" role="status" aria-live="polite" data-testid="chart-live">
-          {{ liveMessage() }}
+          {{ replayLimited() ? replayPreamble() : liveMessage() }}
         </div>
 
         @if (error()) {
@@ -1122,6 +1122,7 @@
 
         <app-chart-host
           #host
+          [informationCut]="informationCut()"
           [displayData]="chartDisplay()"
           (includeOrders)="temporaryOrdersFit()"
           (isolateStrategy)="overlaySettings.isolateStrategy($event)"
@@ -1184,7 +1185,7 @@
           [fitTradeLines]="fitTradeLines()"
           [markers]="markers()"
           [tradeLinks]="paperLinks()"
-          [compareBars]="compareBars()"
+          [compareBars]="observedCompare()"
           [scriptResults]="scriptResults()"
           (scriptAction)="onScriptAction($event)"
           (scriptTradeClick)="onScriptTradeClick($event)"
@@ -1240,19 +1241,38 @@
         }
 
         <!-- SP-I5 (analysis): the analysis panel, the plan / watch lines and the watches' fire markers. -->
-        <app-chart-analysis
-          [host]="host"
-          [symbol]="symbol()"
-          [resolution]="resolution()"
-          [precision]="precision()"
-          [facts]="facts()"
-          [lastPrice]="bars().at(-1)?.close ?? null"
-          [windowFrom]="bars()[0]?.time ?? null"
-          [(open)]="analysisOpen"
-          [(showWatches)]="showWatchMarks"
-          (markersChange)="analysisMarkers.set($event)"
-          (ticket)="onAnalysisTicket($event)"
-        />
+        <!-- The analysis endpoint always uses current data and has no as-of parameter. -->
+        @if (!replayLimited()) {
+          <app-chart-analysis
+            [host]="host"
+            [symbol]="symbol()"
+            [resolution]="resolution()"
+            [precision]="precision()"
+            [facts]="facts()"
+            [lastPrice]="observedBars().at(-1)?.close ?? null"
+            [windowFrom]="observedBars()[0]?.time ?? null"
+            [(open)]="analysisOpen"
+            [(showWatches)]="showWatchMarks"
+            (markersChange)="analysisMarkers.set($event)"
+            (ticket)="onAnalysisTicket($event)"
+          />
+        } @else if (
+          analysisOpen() ||
+          watchlistOpen() ||
+          technicalsOpen() ||
+          seasonalsOpen() ||
+          sidePane() === 'calendar' ||
+          sidePane() === 'news'
+        ) {
+          <div
+            role="status"
+            class="panel-select"
+            data-testid="replay-analysis"
+            style="position: absolute; bottom: 32px; left: 8px; z-index: 5; pointer-events: none"
+          >
+            Live analysis, quotes and news are paused during replay.
+          </div>
+        }
 
         <!-- A strategy the operator added replaced the one on the chart: say so, with Undo. -->
         <app-undo-notice
@@ -1300,7 +1320,11 @@
         />
 
         <app-chart-side-pane
-          [sidePane]="sidePane()"
+          [sidePane]="
+            replayLimited() && (sidePane() === 'news' || sidePane() === 'calendar')
+              ? 'none'
+              : sidePane()
+          "
           [details]="details()"
           [marketView]="marketView()"
           [newsFocus]="newsFocus()"
@@ -1360,7 +1384,7 @@
         </dialog>
       </div>
 
-      @for (panel of comparePanels(); track panel.id) {
+      @for (panel of visiblePanels(); track panel.id) {
         @let look = panelLook(panel);
         <div
           class="chart-area compare"
@@ -1514,12 +1538,15 @@
                 class="panel-select"
                 (click)="linked.removePanelScript(panel.id, s.item.key)"
                 [title]="
-                  s.error
-                    ? s.item.name + ': ' + s.error + ' — click to remove'
-                    : 'Remove ' + s.item.name + ' (it runs again at each new bar)'
+                  replayLimited()
+                    ? s.item.name +
+                      ' · Replay only shows runs up to the last closed bar. Click to remove.'
+                    : s.error
+                      ? s.item.name + ': ' + s.error + ' — click to remove'
+                      : 'Remove ' + s.item.name + ' (it runs again at each new bar)'
                 "
               >
-                {{ s.item.name }}{{ s.error ? ' ⚠' : '' }} ×
+                {{ s.item.name }}{{ !replayLimited() && s.error ? ' ⚠' : '' }} ×
               </button>
             }
             <button
@@ -1584,6 +1611,7 @@
           }
           <app-chart-host
             #panelHost
+            [informationCut]="informationCut()"
             [bars]="panel.bars"
             [dataKey]="panel.symbol + '|' + panel.resolution"
             [historyComplete]="!!panel.historyComplete"
@@ -1592,7 +1620,7 @@
             [indicators]="panel.indicators"
             (crosshairSync)="linked.onChartCrosshair(panel.id, $event)"
             (rangeSync)="linked.onChartRange(panel.id, $event)"
-            [scriptResults]="linked.panelLayerMap().get(panel.id) ?? linked.noLayers"
+            [scriptResults]="visiblePanelLayers().get(panel.id) ?? linked.noLayers"
             [precision]="panelPrecision(panel.symbol)"
             [facts]="panelFacts(panel.symbol)"
             [session]="panelSession(panel.symbol)"
@@ -1637,7 +1665,7 @@
         </div>
       }
     </div>
-    @if (technicalsOpen()) {
+    @if (technicalsOpen() && !replayLimited()) {
       <app-technicals-view
         class="technicals-pane"
         [class.with-dock]="watchlistOpen()"
@@ -1653,7 +1681,7 @@
         (addStudy)="addStudyFromTechnicals($event)"
       />
     }
-    @if (seasonalsOpen()) {
+    @if (seasonalsOpen() && !replayLimited()) {
       <app-seasonals-view
         class="technicals-pane"
         [class.with-dock]="watchlistOpen()"
@@ -1671,7 +1699,7 @@
     [fitMode]="readability ? overlaySettings.fit() : null"
     (fitChange)="chooseFit($event)"
     [presets]="timeNav.rangePresets"
-    [barCount]="bars().length"
+    [barCount]="observedBars().length"
     [clock]="clock()"
     [zone]="timezoneShort()"
     [timezone]="timezone()"
@@ -1753,12 +1781,12 @@
   <!-- DR-I8: the pattern & structure scorecard; a row can open as a Pine strategy draft. -->
   @if (scorecardOpen()) {
     <app-pattern-scorecard-dialog
-      [bars]="bars()"
+      [bars]="observedBars()"
       [symbol]="symbol()"
       [resolution]="resolution()"
       [pipSize]="pipSize()"
       [unitLabel]="facts().distanceLabel"
-      [spread]="liveSpread()"
+      [spread]="replayLimited() ? null : liveSpread()"
       [trend]="scorecardTrend()"
       [pivotDepth]="scorecardDepth()"
       (closed)="scorecardOpen.set(false)"
@@ -1914,7 +1942,9 @@
           </button>
         </div>
       </div>
-      @if (tab === 'logs' && logsRun(); as lr) {
+      @if (tab === 'logs' && replayLimited() && !logsRun()) {
+        <p role="status">Logs are available once the script has run to the replay head.</p>
+      } @else if (tab === 'logs' && logsRun(); as lr) {
         <!-- Pine Logs, trace and profiler of a script on the chart (PC-I6). -->
         <app-script-logs-panel
           [title]="lr.result.title || lr.item.name"
@@ -1960,14 +1990,15 @@
         />
       } @else if (strategyRun(); as run) {
         <app-strategy-tester-panel
-          [result]="run.result"
+          [result]="replayLimited() && testerSuspended() ? null : run.result"
+          [replayCut]="replayLimited() ? informationCut().until : null"
           [inputs]="testerInputs()"
           [values]="run.values"
           [resolution]="run.resolution"
           [running]="scriptRunning()"
           [suspended]="testerSuspended()"
           [precision]="precision()"
-          [deep]="deepBacktestTarget()"
+          [deep]="replayLimited() ? null : deepBacktestTarget()"
           [reveal]="testerReveal()"
           [properties]="run.item.strategyProperties ?? null"
           (rerun)="rerunStrategy($event)"
@@ -2009,10 +2040,10 @@
   }
 </div>
 
-@if (calendarEvent(); as ev) {
+@if (!replayLimited() && calendarEvent(); as ev) {
   <app-economic-event-modal [event]="ev" [symbol]="symbol()" (closed)="calendarEvent.set(null)" />
 }
-@if (newsAnalysis(); as a) {
+@if (!replayLimited() && newsAnalysis(); as a) {
   <app-news-analysis-modal [article]="a" [symbol]="symbol()" (closed)="newsAnalysis.set(null)" />
 }
 

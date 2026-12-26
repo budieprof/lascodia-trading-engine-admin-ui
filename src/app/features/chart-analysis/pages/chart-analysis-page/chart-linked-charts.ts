@@ -37,6 +37,7 @@ import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 /** What the linked charts and the other charts' studies / scripts read and drive on the chart page. */
 export interface ChartLinkedChartsDeps {
   /** The split view's other charts (the split controller's `panels`). */
+  visiblePanels?: () => readonly ComparePanel[];
   comparePanels: WritableSignal<ComparePanel[]>;
   /** The main chart's link group (0 = none). */
   mainLink: WritableSignal<number>;
@@ -132,7 +133,7 @@ export class ChartLinkedCharts {
       symbol = d.symbol();
       resolution = d.resolution();
     } else {
-      const p = d.comparePanels().find((x) => x.id === id);
+      const p = (d.visiblePanels?.() ?? d.comparePanels()).find((x) => x.id === id);
       if (!p) return null;
       bars = p.bars;
       symbol = p.symbol;

@@ -220,13 +220,16 @@ export function cutOutcomes<R>(
 export function cutDisplayMarks(cut: InformationCut, marks: readonly DisplayMark[]): DisplayMark[] {
   if (isLive(cut)) return marks.slice();
   const kept: DisplayMark[] = [];
-  const reopened = new Set<string | number>();
+  // Record numbers are local to a source. A later exit in another ledger must
+  // never reopen a known trade with the same number.
+  const key = (m: DisplayMark) => JSON.stringify([m.source, m.sourceClass, m.recordId]);
+  const reopened = new Set<string>();
   for (const m of marks) {
     if (admits(cut, m.timeMs)) kept.push(m);
-    else if (m.kind === 'exit') reopened.add(m.recordId);
+    else if (m.kind === 'exit') reopened.add(key(m));
   }
   return kept.map((m) =>
-    m.kind === 'entry' && !m.open && reopened.has(m.recordId) ? { ...m, open: true } : m,
+    m.kind === 'entry' && !m.open && reopened.has(key(m)) ? { ...m, open: true } : m,
   );
 }
 
@@ -395,6 +398,8 @@ export function cutPreamble(
 ): string | null {
   const at = cutInstant(cut);
   if (at === null) return null;
+  if (!Number.isFinite(new Date(at).getTime()))
+    return 'Bar Replay is on. No observations are known yet. Do not infer later data or place orders.';
   return (
     `Bar Replay is on: the chart stands at ${format(at)}. Treat everything after that instant as unknown — ` +
     'do not use, infer or mention later prices, fills, events, revisions or outcomes. This is a simulation; ' +

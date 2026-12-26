@@ -1239,6 +1239,7 @@ export class StrategyTesterPanelComponent implements OnDestroy {
    * chart has not reached (PC-08); its run to the head is on the way. Null: shown.
    */
   readonly suspended = input<string | null>(null);
+  readonly replayCut = input<number | null>(null);
   /** The symbol's price precision: prices in the list and the trade detail (PC-12). */
   readonly precision = input(5);
   /** An engine strategy as the chart runs it: "Deep backtest…" queues it. Null: not offered. */
@@ -1343,6 +1344,17 @@ export class StrategyTesterPanelComponent implements OnDestroy {
   private readonly deepBox = viewChild<ElementRef<HTMLDialogElement>>('deepBox');
 
   constructor() {
+    // Native dialogs outlive the report body. Invalidate the cached detail and
+    // any delayed long press even for a rewind within a forming bar.
+    effect(() => {
+      if (this.replayCut() === null) return;
+      untracked(() => {
+        this.pressCancel();
+        if (this.detail()) this.closeDetail();
+        this.detailTrade.set(null);
+        if (this.deepOpen()) this.closeDeep();
+      });
+    });
     // Reset the draft to the values the result ran with whenever a new result/values arrive.
     effect(() => {
       const v = this.values();
