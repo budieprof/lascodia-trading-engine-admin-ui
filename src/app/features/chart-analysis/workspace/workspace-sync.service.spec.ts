@@ -513,6 +513,70 @@ describe('ChartWorkspaceSync', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('keeps unlinked charts out of a group added elsewhere when saving a local sync switch', async () => {
+    const base: ChartWorkspaceState = {
+      v: 3,
+      symbol: 'EURUSD',
+      charts: [{ symbol: 'GBPUSD', resolution: '15' }],
+      sync: { crosshair: true, drawings: false },
+    };
+    const mine = { ...base, sync: { ...base.sync, drawings: true } };
+    const theirs = {
+      ...base,
+      v: 4,
+      link: 3,
+      sync: { ...base.sync, futureSync: 'keep' },
+      charts: [{ ...base.charts![0], link: 3, futurePane: 19 }],
+    };
+    let active = layout(7, 3, base);
+    const update = vi.fn(() => ok(layout(7, 5, null)));
+    const { sync } = make({ active: () => ok(active), update }, true);
+    await sync.load();
+    sync.rebase(base);
+    sync.markDirty(mine);
+    active = layout(7, 4, theirs);
+    await sync.refreshIfNewer();
+    expect(sync.conflict()?.mine).toEqual(mine);
+    expect(update).not.toHaveBeenCalled();
+    expect(await sync.resolveConflict('mine')).toBe(true);
+    const kept = {
+      ...mine,
+      v: 4,
+      sync: { ...mine.sync, futureSync: 'keep' },
+      charts: [{ ...mine.charts![0], futurePane: 19 }],
+    };
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, { expectedVersion: 4, state: kept });
+    expect(cached().state).toEqual(kept);
+    expect(sync.linksPending()).toBe(false);
+    expect(listVersions(7)[0].state).toEqual(theirs);
+    expect(theirs.link).toBe(3);
+    expect(theirs.charts[0].link).toBe(3);
+  });
+
+  it('keeps No link after reopening an unsaved unlink against a newer layout', async () => {
+    let active = layout(7, 3, linkedLayout);
+    const update = vi.fn(() => ok(layout(7, 5, null)));
+    const api = { active: () => ok(active), update };
+    const { sync } = make(api, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    // captureState and panelStates omit the group key on unlinked charts.
+    const { link: _main, ...base } = linkedLayout;
+    const mine = { ...base, charts: [{ symbol: 'GBPUSD', resolution: '15' }] };
+    sync.markDirty(mine);
+    expect(sync.linksPending()).toBe(true);
+    active = layout(7, 4, linkEdit);
+    const reopened = make(api, true).sync;
+    await reopened.load();
+    expect(reopened.conflict()?.mine).toMatchObject({ link: 0, charts: [{ link: 0 }] });
+    reopened.rebase(mine);
+    expect(update).not.toHaveBeenCalled();
+    expect(await reopened.resolveConflict('mine')).toBe(true);
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, { expectedVersion: 4, state: mine });
+    expect(cached().state).toEqual(mine);
+    expect(listVersions(7)[0].state).toEqual(linkEdit);
+  });
+
   it('reopens an older link draft for review without reviving old scripts or changing a different panel', async () => {
     const update = vi.fn();
     const { sync } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);

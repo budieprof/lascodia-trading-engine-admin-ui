@@ -17,6 +17,7 @@ import {
   WORKSPACE_VERSION,
   isWorkspaceState,
   legacyToState,
+  linkGroupOf,
   workspaceForSave,
   type ChartWorkspaceState,
 } from './workspace-state';
@@ -43,6 +44,20 @@ const RETRY_MS = [5_000, 10_000, 20_000, 30_000];
 /** A layout as the engine holds it — device sizes left out (`device-sizes.ts`): what "changed" is judged on. */
 function sharedJson(state: ChartWorkspaceState): string {
   return JSON.stringify(withoutDeviceSizes(state));
+}
+
+/** The page omits `link` for “No link”. On Keep my edit, a group added on the
+ * other device is a known setting, even if this tab never had that key.
+ * Leave unrecognised values and the rest of the newer schema for the normal merge. */
+function withoutRemoteGroups(state: ChartWorkspaceState): ChartWorkspaceState {
+  const ungroup = <T extends { link?: number }>(chart: T): T => {
+    if (!linkGroupOf(chart.link)) return chart;
+    const copy = { ...chart };
+    delete copy.link;
+    return copy;
+  };
+  const main = ungroup(state);
+  return state.charts ? { ...main, charts: state.charts.map(ungroup) } : main;
 }
 
 /** A readability gesture must never start a layout write, including after the
@@ -701,12 +716,14 @@ export class ChartWorkspaceSync {
 
   /** Renames, duplicates and conflict replies can advance the active version without
    * applying the returned state to the page. Use that version's opaque fields on the next edit. */
-  private keepServerExtensions(layout: ChartLayoutDto): void {
+  private keepServerExtensions(layout: ChartLayoutDto, keepingMine = false): void {
     const server = layout.state;
     if (!isWorkspaceState(server) || server.v < DISPLAY_WORKSPACE_VERSION) return;
     if (this.current && server.v < this.current.v) return;
     const capture = this.lastCapture ?? (this.dirty ? this.current : null);
-    this.current = capture ? workspaceForSave(server, this.baseline, capture) : server;
+    this.current = capture
+      ? workspaceForSave(keepingMine ? withoutRemoteGroups(server) : server, this.baseline, capture)
+      : server;
     this.lastJson = sharedJson(this.current);
   }
 
@@ -781,7 +798,7 @@ export class ChartWorkspaceSync {
         this.dirty = true;
         // The choice covers the fields this console edits. Carry forward the
         // other writer's version and opaque fields just as on a legacy retry.
-        this.keepServerExtensions(theirs);
+        this.keepServerExtensions(theirs, true);
         this.lastError.set(null);
         await this.save();
         return this.status() === 'saved' || this.status() === 'pending';
