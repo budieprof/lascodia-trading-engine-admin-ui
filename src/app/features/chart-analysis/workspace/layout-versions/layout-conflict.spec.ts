@@ -43,6 +43,22 @@ describe('layout conflict (C15)', () => {
     ]);
   });
 
+  it('names the main and panel groups and sync switches in a link conflict', () => {
+    const panel = { symbol: 'GBPUSD', resolution: '15' };
+    const differences = conflictDifferences(
+      { v: 3, link: 2, charts: [{ ...panel, link: 2 }], sync: { drawings: true } },
+      { v: 3, link: 1, charts: [{ ...panel, link: 0 }] },
+    );
+    expect(differences).toEqual([
+      {
+        section: 'links',
+        label: 'Chart links',
+        mine: 'Chart 1 · Link 2, Chart 2 · Link 2. Sync crosshair, time range, drawings.',
+        theirs: 'Chart 1 · Link 1, Chart 2 · Not linked. Sync crosshair, time range.',
+      },
+    ]);
+  });
+
   it('notices fields this console cannot show', () => {
     const d = conflictDifferences(
       { v: 4, future: 1 } as ChartWorkspaceState,

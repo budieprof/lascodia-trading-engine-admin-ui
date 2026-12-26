@@ -4,7 +4,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import type { ResponseData } from '@core/api/api.types';
-import { forgetDisplay, stageDisplay, stagedDisplay } from './staged-display';
+import { forgetDisplay, linkSettings, stageDisplay, stagedDisplay } from './staged-display';
 import { ChartLayoutStore } from './layout-store.service';
 import {
   readDeviceSizes,
@@ -70,7 +70,7 @@ function displayOnly(
         ...state,
         overlays: other,
         panel: { ...state.panel, sidePane: undefined },
-        // C14. Link switches are local until the next ordinary layout save.
+        // Link controls must not issue PUTs. Save layout is a separate action.
         sync: undefined,
         link: undefined,
         charts: state.charts?.map((chart) => ({ ...chart, link: undefined })),
@@ -95,6 +95,7 @@ interface WorkspaceCache {
   dirty: boolean;
   /** Display preferences waiting to ride the next ordinary workspace edit. */
   stagedDisplay?: boolean;
+  pendingLinkBase?: string;
 }
 
 /**
@@ -124,6 +125,8 @@ export class ChartWorkspaceSync {
   private readonly flags = inject(FeatureFlagsService, { optional: true });
   private readonly modes = this.readability() ? inject(ModeStore, { optional: true }) : null;
 
+  private readonly pendingLinkBase = signal<string | null>(null);
+  readonly linksPending = computed(() => this.pendingLinkBase() !== null);
   readonly status = signal<WorkspaceSaveStatus>('idle');
   readonly statusText = computed(() => {
     switch (this.status()) {
@@ -133,7 +136,7 @@ export class ChartWorkspaceSync {
       case 'saving':
         return 'Saving…';
       case 'saved':
-        return 'Saved';
+        return this.linksPending() ? 'Links unsaved' : 'Saved';
       case 'offline':
         return 'Offline, retrying';
       case 'error':
@@ -211,6 +214,10 @@ export class ChartWorkspaceSync {
     this.current = state;
     if (displayOnly(previous, capture, this.readability())) {
       this.stagedDisplay = true;
+      if (previous && this.readability()) {
+        const base = this.pendingLinkBase() ?? linkSettings(previous);
+        this.pendingLinkBase.set(linkSettings(capture) === base ? null : base);
+      }
       this.writeCache();
       return;
     }
@@ -244,6 +251,22 @@ export class ChartWorkspaceSync {
   }
 
   // ── Layout menu ────────────────────────────────────────────────────────────
+
+  /** A deliberate Save layout. A display gesture, tab close or blur cannot start it. */
+  async saveLayoutWithLinks(): Promise<void> {
+    if (
+      !this.readability() ||
+      !this.linksPending() ||
+      !this.current ||
+      this.conflict() ||
+      this.inFlight ||
+      this.loading
+    )
+      return;
+    this.dirty = true;
+    this.writeCache();
+    await this.flush();
+  }
 
   async refreshList(): Promise<void> {
     try {
@@ -323,6 +346,7 @@ export class ChartWorkspaceSync {
     this.clearConflict();
     const cache = readCache();
     this.stagedDisplay = false;
+    this.pendingLinkBase.set(null);
     let res: ResponseData<ChartLayoutDto | null> | null = null;
     try {
       res = await firstValueFrom(this.remote.active().pipe(timeout(LOAD_TIMEOUT_MS)));
@@ -342,6 +366,8 @@ export class ChartWorkspaceSync {
       this.current = cache?.state ?? null;
       this.dirty = !!cache?.dirty;
       this.stagedDisplay = !!cache?.stagedDisplay;
+      if (this.readability() && cache?.pendingLinkBase)
+        this.pendingLinkBase.set(cache.pendingLinkBase);
       this.status.set('offline');
       this.schedule(RETRY_MS[0]);
       return;
@@ -372,28 +398,55 @@ export class ChartWorkspaceSync {
         this.lastJson = sharedJson(recovered);
         this.dirty = cache.dirty;
         this.stagedDisplay = !!cache.stagedDisplay;
+        if (this.stagedDisplay) this.checkPendingLinks(serverState, recovered);
         if (this.dirty) this.schedule(0);
         else this.status.set('saved');
       } else {
-        const local = stagedDisplay(
-          l.id,
-          l.version,
-          serverState ?? { v: WORKSPACE_VERSION },
-          this.readability(),
-        );
-        this.stagedDisplay = !!local;
-        this.initialState = local ?? serverState;
-        this.active.set({ id: l.id, name: l.name, version: l.version });
-        this.current = this.initialState;
-        this.lastJson = this.current ? sharedJson(this.current) : null;
-        this.dirty = false;
-        this.writeCache();
-        this.status.set('saved');
+        this.initialState = this.openDisplay(l, serverState);
       }
     } else {
       await this.migrate(cache);
     }
     void this.refreshList();
+  }
+
+  private checkPendingLinks(
+    confirmed: ChartWorkspaceState | null,
+    local: ChartWorkspaceState | null,
+  ): void {
+    if (!this.readability() || !local) {
+      this.pendingLinkBase.set(null);
+      return;
+    }
+    const base = linkSettings(confirmed ?? { v: WORKSPACE_VERSION });
+    this.pendingLinkBase.set(base === linkSettings(local) ? null : base);
+  }
+
+  /** Used on first load and after a layout switch. A newer revision cannot silently
+   * replace unsaved links or restore stale studies, scripts or device sizes. */
+  private openDisplay(
+    l: ChartLayoutDto,
+    server: ChartWorkspaceState | null,
+  ): ChartWorkspaceState | null {
+    const local = stagedDisplay(
+      l.id,
+      l.version,
+      server ?? { v: WORKSPACE_VERSION },
+      this.readability(),
+    );
+    const state = local?.state ?? server;
+    this.active.set({ id: l.id, name: l.name, version: local?.version ?? l.version });
+    this.stagedDisplay = !!local;
+    this.checkPendingLinks(server, local?.state ?? null);
+    this.baseline = null;
+    this.lastCapture = null;
+    this.current = state;
+    this.lastJson = state ? sharedJson(state) : null;
+    this.dirty = false;
+    if (local && local.version !== l.version) this.showConflict(local.state, l);
+    else this.status.set('saved');
+    this.writeCache();
+    return state;
   }
 
   /** First load for this operator: upload what this browser had, then the engine owns it. */
@@ -511,7 +564,9 @@ export class ChartWorkspaceSync {
       if (this.stagedDisplay && !changed) forgetDisplay(res.data.id);
       this.stagedDisplay = changed && displayOnly(captured, this.lastCapture, this.readability());
       this.dirty = changed && !this.stagedDisplay;
+      this.checkPendingLinks(state, this.stagedDisplay ? this.current : null);
       this.writeCache();
+      if (this.readability()) this.lastError.set(null);
       this.status.set(this.dirty ? 'pending' : 'saved');
       if (this.dirty) this.schedule(SAVE_DEBOUNCE_MS);
       if (id === null) void this.refreshList();
@@ -519,20 +574,7 @@ export class ChartWorkspaceSync {
     }
     if (res?.responseCode === '-409' && res.data && id !== null && this.readability()) {
       // C15: saved elsewhere meanwhile. No silent re-send: the operator chooses (`resolveConflict`).
-      const l = res.data;
-      this.conflictLayout = l;
-      this.conflict.set(
-        makeConflict({
-          layoutId: id,
-          name: l.name,
-          mine: state,
-          theirs: isWorkspaceState(l.state) ? l.state : { v: WORKSPACE_VERSION },
-          theirsVersion: l.version,
-          theirsUpdatedAt: l.updatedAt || null,
-        }),
-      );
-      this.lastError.set(CONFLICT_ERROR);
-      this.status.set('error');
+      this.showConflict(state, res.data);
       return;
     }
     if (res?.responseCode === '-409' && res.data && conflicts < 2) {
@@ -557,6 +599,22 @@ export class ChartWorkspaceSync {
     this.status.set('error');
   }
 
+  private showConflict(mine: ChartWorkspaceState, l: ChartLayoutDto): void {
+    this.conflictLayout = l;
+    this.conflict.set(
+      makeConflict({
+        layoutId: l.id,
+        name: l.name,
+        mine,
+        theirs: isWorkspaceState(l.state) ? l.state : { v: WORKSPACE_VERSION },
+        theirsVersion: l.version,
+        theirsUpdatedAt: l.updatedAt || null,
+      }),
+    );
+    this.lastError.set(CONFLICT_ERROR);
+    this.status.set('error');
+  }
+
   private offlineRetry(): void {
     this.status.set('offline');
     const ms = RETRY_MS[Math.min(this.retry, RETRY_MS.length - 1)];
@@ -577,6 +635,22 @@ export class ChartWorkspaceSync {
     if (!res?.status || this.dirty || this.inFlight) return;
     const l = res.data;
     if (!l) return;
+    if (
+      this.readability() &&
+      (this.loading ||
+        this.conflict() ||
+        this.active().id !== id ||
+        this.active().version !== version)
+    )
+      return;
+    if (this.linksPending() && this.current) {
+      if (l.id !== id || l.version <= version) return;
+      if (!isWorkspaceState(l.state) || linkSettings(l.state) !== linkSettings(this.current)) {
+        this.showConflict(this.current, l);
+        return;
+      }
+      forgetDisplay(id);
+    }
     if (l.id !== id || l.version > version) this.adopt(res);
   }
 
@@ -599,25 +673,14 @@ export class ChartWorkspaceSync {
       ? withDeviceSizes(l.state, readDeviceSizes(l.id))
       : null;
     if (this.readability()) rememberVersion(l.id, l.version, server, 'session');
-    this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
-      const local = stagedDisplay(
-        l.id,
-        l.version,
-        server ?? { v: WORKSPACE_VERSION },
-        this.readability(),
-      );
-      const state = local ?? server;
-      this.stagedDisplay = !!local;
-      this.baseline = null;
-      this.lastCapture = null;
-      this.current = state;
-      this.lastJson = state ? sharedJson(state) : null;
-      this.dirty = false;
-      this.incoming.set({ state, seq: ++this.seq });
-    } else this.keepServerExtensions(l);
-    this.writeCache();
-    this.status.set('saved');
+      this.incoming.set({ state: this.openDisplay(l, server), seq: ++this.seq });
+    } else {
+      this.active.set({ id: l.id, name: l.name, version: l.version });
+      this.keepServerExtensions(l);
+      this.writeCache();
+      this.status.set('saved');
+    }
     void this.refreshList();
     return true;
   }
@@ -662,6 +725,7 @@ export class ChartWorkspaceSync {
         );
         this.clearConflict();
         this.lastError.set(null);
+        if (this.stagedDisplay) forgetDisplay(plan.layoutId);
         return this.adopt({ status: true, data: theirs, message: '', responseCode: '00' });
       }
       case 'fork': {
@@ -671,6 +735,7 @@ export class ChartWorkspaceSync {
           this.remote.create({ name: plan.name, state: withoutDeviceSizes(mine), activate: true }),
         );
         if (!res?.status || !res.data) return this.fail(res); // the conflict stays open: try again
+        if (this.stagedDisplay) forgetDisplay(c.layoutId);
         rememberDeviceSizes(res.data.id, mine); // this screen's sizes follow the edit to its new layout
         this.clearConflict();
         this.lastError.set(null);
@@ -723,6 +788,7 @@ export class ChartWorkspaceSync {
   private writeCache(): void {
     const { id, name, version } = this.active();
     rememberDeviceSizes(id, this.current);
+    const pendingLinkBase = this.pendingLinkBase();
     const cache: WorkspaceCache = {
       layoutId: id,
       name,
@@ -730,9 +796,10 @@ export class ChartWorkspaceSync {
       state: this.current,
       dirty: this.dirty,
       ...(this.stagedDisplay ? { stagedDisplay: true } : {}),
+      ...(pendingLinkBase ? { pendingLinkBase } : {}),
     };
     if (id !== null && this.stagedDisplay && this.current)
-      stageDisplay(id, version, this.current, this.readability());
+      stageDisplay(id, version, this.current, this.readability(), this.linksPending());
     try {
       appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cache));
     } catch {

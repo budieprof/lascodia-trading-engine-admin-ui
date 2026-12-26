@@ -1689,6 +1689,8 @@ test('readability MODES Focus holds the layout and returns to the series, drawin
   await page.getByTestId('mode-picker-trigger').click();
   await page.getByTestId('mode-focus').click();
   await expect(page.getByTestId('identity-focus')).toContainText('saving paused');
+  await expect(page.locator('.layout-picker .tb-layout-name')).toBeDisabled();
+  await expect(page.getByTestId('save-layout-links')).toHaveCount(0);
   await expect(page.locator('app-chart-host')).toHaveCount(1);
   await page.getByTestId('mode-picker-trigger').click();
   await expect(page.getByTestId('mode-save-new')).toHaveCount(0);
@@ -2054,6 +2056,10 @@ for (const enabled of [false, true]) {
       expect(await rendered()).toEqual({ painted: ['link-line'], editable: ['link-line'], selected: null });
       await menu.click();
       await expect(toggle).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await page.locator('.layout-picker .tb-layout-name').click();
+      await expect(page.getByTestId('save-layout-links')).toHaveCount(0);
+      await page.keyboard.press('Escape');
       expect(await probe.evaluate(({ chartPage }) =>
         (chartPage as unknown as ChartAnalysisPageComponent).chartSync())).not.toHaveProperty('drawings');
     } else {
@@ -2199,6 +2205,47 @@ test('readability LINK a quiet Renko hour clears the legend and explains the mis
   await guard();
   expect(mock.errors).toEqual([]);
   await probe.dispose();
+});
+
+test('readability LINK saves groups and sync with the explicit layout command only', async ({ page, baseURL }) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+    state: {
+      ...DENSE_LAYOUT, scripts: [], link: 1, split: { layout: '2h' },
+      charts: [{ symbol: 'EURUSD', resolution: '60', link: 1 }],
+    },
+  });
+  await page.goto('/chart-analysis');
+  await expect(page.locator('app-chart-host')).toHaveCount(2, { timeout: 20000 });
+  const guard = await watchDisplayRequests(page);
+  const version = await page.locator('app-chart-analysis-page').evaluate(el => {
+    const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+    return (ng.getComponent(el) as ChartAnalysisPageComponent).workspace.active().version;
+  });
+  await page.getByRole('combobox', {name:'Link group'}).selectOption({label:'Link 2'});
+  await page.getByRole('button', {name:'Select layout', exact:true}).click();
+  await page.getByRole('combobox', {name:'Main chart link'}).selectOption('2');
+  await page.getByRole('checkbox', {name:'Sync drawings'}).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('layout-status')).toHaveText('Links unsaved');
+  await page.locator('.layout-picker .tb-layout-name').click();
+  const save = page.getByRole('button', {name:'Save layout with links'});
+  await expect(save).toBeVisible();
+  await guard();
+  // Explicit layout management begins after the display-only request and ticket checks.
+  const before = mock.requests.length;
+  const response = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/chart/layouts/81'));
+  await save.click();
+  const saved = await response;
+  expect(saved.ok()).toBe(true);
+  expect(saved.request().postDataJSON()).toMatchObject({
+    expectedVersion: version, state: {link: 2, sync: {drawings: true}, charts: [{link: 2}]},
+  });
+  await expect(page.getByTestId('layout-status')).toHaveText('Saved');
+  await page.locator('.layout-picker .tb-layout-name').click();
+  await expect(save).toHaveCount(0);
+  expect(mock.requests.slice(before).filter(r => r.startsWith('PUT '))).toEqual(['PUT chart/layouts/81']);
+  expect(mock.errors).toEqual([]);
 });
 
 test('readability LINK mixed intervals leave the missing quarter empty at phone width', async ({

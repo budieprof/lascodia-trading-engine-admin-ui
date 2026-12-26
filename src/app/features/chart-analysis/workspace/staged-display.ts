@@ -17,6 +17,7 @@ const mirrors = [
 ] as const;
 interface StagedDisplay {
   version: number;
+  pendingLinks?: boolean;
   display: ChartWorkspaceState['display'];
   overlays: Pick<Overlays, (typeof mirrors)[number]>;
   layerGroups?: ChartWorkspaceState['layerGroups'];
@@ -39,9 +40,11 @@ export function stageDisplay(
   version: number,
   state: ChartWorkspaceState,
   modes = false,
+  pendingLinks = false,
 ): void {
   const staged: StagedDisplay = {
     version,
+    ...(pendingLinks ? { pendingLinks: true } : {}),
     display: state.display,
     overlays: Object.fromEntries(mirrors.map((k) => [k, state.overlays?.[k]])),
     ...(modes
@@ -72,8 +75,18 @@ export function forgetDisplay(id: number): void {
   try {
     appStorage.removeItem(key(id));
   } catch {
-    // A later revision cannot consume an older entry.
+    // A pending link draft can only be offered for review against a newer revision.
   }
+}
+
+// Ignore implicit defaults and fields from future writers when deciding whether the
+// operator has changed a group or sync switch.
+export function linkSettings(state: ChartWorkspaceState): string {
+  return JSON.stringify([
+    linkGroupOf(state.link),
+    restoredSync(state.sync, true),
+    Array.isArray(state.charts) ? state.charts.map((chart) => linkGroupOf(chart?.link)) : [],
+  ]);
 }
 
 export function stagedDisplay(
@@ -81,14 +94,16 @@ export function stagedDisplay(
   version: number,
   server: ChartWorkspaceState,
   modes = false,
-): ChartWorkspaceState | null {
+): { state: ChartWorkspaceState; version: number } | null {
   try {
     const raw = appStorage.getItem(key(id));
     if (!raw) return null;
     const saved = JSON.parse(raw) as StagedDisplay;
-    if (saved.version !== version || !saved.overlays || !saved.display) return null;
-    const state = { ...migrateWorkspaceState(server, true) };
     const links = modes && saved.linking;
+    const older = Number.isInteger(saved.version) && saved.version >= 0 && saved.version < version;
+    if (saved.version !== version && !(older && saved.pendingLinks && links)) return null;
+    if (!saved.overlays || (!saved.display && !links)) return null;
+    const state = { ...migrateWorkspaceState(server, true) };
     if (links) {
       state.sync = { ...state.sync, ...restoredSync(links.sync, true) };
       state.link = linkGroupOf(links.link);
@@ -98,6 +113,15 @@ export function stagedDisplay(
           ? { ...chart, link: linkGroupOf(staged.link) }
           : chart;
       });
+    }
+    // A newer remote revision always owns its contents. Offer only the outstanding
+    // link choices on matching charts for conflict review, never a stale display.
+    if (older) {
+      if (linkSettings(state) !== linkSettings(server)) return { state, version: saved.version };
+      // A second device has already saved this choice. Do not resurrect the draft
+      // if a later revision changes groups again.
+      forgetDisplay(id);
+      return null;
     }
     const overlays = { ...state.overlays };
     for (const field of mirrors) {
@@ -109,13 +133,16 @@ export function stagedDisplay(
     if (saved.trades) groups.trades = saved.trades;
     else delete groups.trades;
     return {
-      ...state,
-      display: saved.display,
-      ...(modes && saved.sidePane ? { panel: { ...state.panel, sidePane: saved.sidePane } } : {}),
-      overlays,
-      ...(state.layerGroups || saved.trades || (modes && saved.layerGroups)
-        ? { layerGroups: { v: 1, ...state.layerGroups, groups } }
-        : {}),
+      version,
+      state: {
+        ...state,
+        display: saved.display,
+        ...(modes && saved.sidePane ? { panel: { ...state.panel, sidePane: saved.sidePane } } : {}),
+        overlays,
+        ...(state.layerGroups || saved.trades || (modes && saved.layerGroups)
+          ? { layerGroups: { v: 1, ...state.layerGroups, groups } }
+          : {}),
+      },
     };
   } catch {
     return null;
