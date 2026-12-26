@@ -437,9 +437,16 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **Coverage authored** · `workspace/workspace-sync.service.spec.ts` adds 5 cases for competing and successful renames, copying future fields and links, an edit during copying and a late response after switching. Strengthened both legacy request assertions. [REPORT.md](REPORT.md) lists the 25 new cases since `c49afe11` by spec and the combined filters.
 - **Measurements and blocker** · Two-pass scoped `npm run format` and `git diff --check` passed. Only the service and its spec changed in source. No new runtime cases executed under the owner’s single-run rule. The latest operator note still refers to `c49afe11`. The 21,492-byte page stylesheet measurement against 28 kB and previous safety, migration, axe and visual results predate the follow-ups. CH-0.sustained remains with HEAP. No new READY or DONE evidence.
 
+## Turn 27 · LINK keyboard safety and layout conflicts · 26 December 2026
+
+- **Done in code** · Pushed `1a6201b550421ca4e12a0e7cec8fa93df834f3b0` to `origin/wip/feat/chart-readability`. With `chart-readability` on, `14889237` keeps display controls from moving or deleting a selected drawing behind them. F6 and Shift+F6 still move between charts. `1a6201b5` prevents duplicate Keep both requests, protects both drafts on dismissal and switch, and preserves edits made during the save. Escape closes the dialog and a server copy may still finish.
+- **Coverage authored** · 8 new cases across `chart-keyboard.spec.ts` (3), `workspace-sync.service.spec.ts` (4) and `layout-conflict.component.spec.ts` (1). Extended the existing enabled LINK case in `chart-matrix.spec.ts` with real focus, drawing and request checks. [REPORT.md](REPORT.md) has the combined filters for all 33 additions since `c49afe11` and the previous failure paths.
+- **Measurements** · Scoped two-pass `npm run format` and `git diff --check` passed. No changes to configuration, trading, SCSS, order paths or visual thresholds. The last compiled page stylesheet measured 21,492 bytes against 28 kB before these changes. The last local CH-0.sustained record was +617,716 bytes over 20 minutes. HEAP owns the outstanding measurement.
+- **In progress and blocked** · The operator reserves all runtime checks for one combined run. Zero local runtime cases executed this turn. The latest operator note still concerns `c49afe11`. No newer safety, accessibility, visual, migration or compiled budget results are available here. No new READY or DONE evidence.
+
 ## Next
 
-1. The console integrator merges `b5929ac4` and uses the combined filters in [REPORT.md](REPORT.md). The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
+1. The console integrator merges `1a6201b5` and runs the [combined filters](REPORT.md#filters-for-this-revision). The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
 2. Check [OPERATOR.md](OPERATOR.md) for results or assignments. Address routed failures, update the WIP SHA and record READY for the follow-ups when targeted results pass.
 3. Keep DONE.md absent pending evidence for all P0 and P1 exits and operator authorisation. The operator reviews and ships.
 

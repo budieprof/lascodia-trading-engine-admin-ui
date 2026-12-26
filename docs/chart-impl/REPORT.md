@@ -1,10 +1,33 @@
 # Chart integration handoff · 26 December 2026
 
-## LINK layout copies and renames · current candidate `b5929ac4`
+## LINK keyboard and conflict handling · current candidate `1a6201b5`
+
+Pushed code SHA `1a6201b550421ca4e12a0e7cec8fa93df834f3b0` to `origin/wip/feat/chart-readability`. It includes `b5929ac4` and the reviewed base `c49afe11`. Both fixes use `chart-readability`. No changes to flags, order paths, styles, visual baselines or thresholds since `b5929ac4`.
+
+**Combined gate requested.** The 33 new cases since `c49afe11` comprise 26 default Vitest, 5 Angular and 2 mocked Chromium cases. These counts come from the source. Scoped two-pass `npm run format` and `git diff --check` passed. No independent runtime checks were queued or run.
+
+### Filters for this revision
+
+Paths for both Vitest configurations are relative to `src/app/features/chart-analysis/`.
+
+- Default Vitest with `pages/chart-analysis-page/chart-keyboard.spec.ts pages/chart-analysis-page/chart-linked-charts.spec.ts workspace/workspace-sync.service.spec.ts workspace/layout-versions/layout-conflict.spec.ts` (3, 3, 19 and 1 new cases). Include `workspace/linking/bar-match.spec.ts workspace/linking/pane-chrome.spec.ts workspace/linking/linked-drawings.spec.ts workspace/workspace-state.spec.ts` for dependencies.
+- Angular `vitest.components.config.mts` with `chart/chart-host.component.spec.ts workspace/layout-versions/layout-conflict.component.spec.ts` (4 and 1 new cases, 15 total).
+- Mocked Chromium with `playwright.chart.config.ts` and `e2e/chart-matrix.spec.ts -g 'readability LINK|readability MODES|readability watchlist grid|readability C23 replay a selected trade via list|readability INSP|readability DATA'` (16 cases). Keep the isolated static server, proxy block, request and ticket checks, axe, order safety and visual comparisons below. Only the explicit history scroll opens the paging window. The display guard remains active through the debounce before the explicit layout save.
+
+### Regression evidence by inspection of `b5929ac4`
+
+| Commit | Earlier behaviour and required checks |
+| --- | --- |
+| `14889237` | Delete and arrow keys bubbled to the page from the linked details and the sync menu. An unlocked selection reached `removeSelectedUnlocked` or `nudgeSelectedDrawing` when a pane showed its own drawings. Three keyboard cases cover display controls, F6 and Shift+F6 in the pane, and the flag-off path. The enabled LINK journey now presses ArrowRight and Delete with a selected trend line, checks its coordinates, rendering and selection, steps back to the main chart, then checks Delete on Sync time range. |
+| `1a6201b5` | A second Keep both could create another layout. The first reply could clear the original draft and activate its copy after Escape and a switch. The four workspace cases check repeat and competing choices, retry after refusal, both drafts after a switch, and later link or symbol edits. Only the symbol edit should autosave. The Angular case requires a saving announcement, retained focus, all three choices unavailable and Escape still working. |
+
+**Review point.** Escape leaves a create request already sent to the server in progress. The dialog explains this. A late success refreshes the list without adopting the copy in the current tab. The integrator still needs to verify the request counts, keyboard focus and save behaviour.
+
+## LINK layout copies and renames · included candidate `b5929ac4`
 
 Pushed code SHA `b5929ac47349bbd59becb12a43b4f59720ac6ee4` to `origin/wip/feat/chart-readability`. It includes `0066d05d` and the operator's `c49afe11`. Only the workspace sync service and its spec changed since the last handoff. Both fixes apply when `chart-readability` is on and links are pending.
 
-**Combined gate requested.** Use the [filters below](#filters-for-this-revision) on this SHA, including the full default Vitest file `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts`. Five new cases there. In total, 25 cases added since `c49afe11` across workspace sync (15), linked charts (3), layout conflict (1), Angular chart host (4) and mocked chart matrix (2). The Angular file now contains 10 cases. The mocked matrix filter still selects 11. No local runtime jobs queued or executed.
+The [current filters](#filters-for-this-revision) include the full default Vitest file `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts`. Five new cases there. In total, 25 cases added since `c49afe11` across workspace sync (15), linked charts (3), layout conflict (1), Angular chart host (4) and mocked chart matrix (2). The Angular file now contains 10 cases. The matrix filter at this revision selected 11 cases by source count. No local runtime jobs queued or executed.
 
 | Commit | Regression evidence by inspection of `0066d05d` |
 | --- | --- |
@@ -17,7 +40,7 @@ Both legacy request shapes have additional assertions. Display gestures still ca
 
 Pushed code SHA `0066d05d9d5a1d99471b4b1f813f2a94c0ca9dab` to `origin/wip/feat/chart-readability`. It includes `c49afe11` and all six fixes through `1f17861e`. The further four changes below came from reviewing those paths while the combined gate was pending. The feature flag remains `chart-readability`. No changes to configuration, order paths, SCSS, screenshot baselines or test thresholds.
 
-**For the combined run** use the filters below for `1f17861e` on this newer SHA. The additional coverage uses the same files. Five new cases bring the total added since `c49afe11` to 20. These are source counts. No local runtime checks were run under the operator's single-gate rule.
+The [current filters](#filters-for-this-revision) include the files changed in this candidate. Five new cases bring the total added since `c49afe11` to 20. These are source counts. No local runtime checks were run under the operator's single-gate rule.
 
 | Commit | Spec and regression evidence from inspection of `1f17861e` |
 | --- | --- |
@@ -33,12 +56,6 @@ Review the two conflict entry paths, the real chart's deferred range callbacks a
 Pushed code SHA `1f17861e95a5e79f98dd5516d4aa1c1c1e42de91` to `origin/wip/feat/chart-readability`. Merge `989a2f8f` includes the operator's reviewed `c49afe11` over the earlier `685a69c0`, including the three-page bound and “loaded history” wording. Keep the reviewed version when integrating. Git confirms the configuration matches `8bf0fcf6` and `c49afe11`. The trading, DOM, alert and trade-target paths match `c49afe11`. The chart visual harness and PNGs match the earlier WIP `24227edb`.
 
 **Awaiting the integrator's combined gate.** No separate run queued. The following counts describe authored coverage. There are 15 new cases plus extensions to existing checks. Scoped `npm run format` and Git whitespace checks passed. No new runtime results or release sign-off.
-
-### Filters for this revision
-
-- Default Vitest under `src/app/features/chart-analysis/` with `pages/chart-analysis-page/chart-linked-charts.spec.ts workspace/workspace-sync.service.spec.ts workspace/layout-versions/layout-conflict.spec.ts` (2, 7 and 1 new cases). Include `workspace/linking/bar-match.spec.ts workspace/linking/pane-chrome.spec.ts workspace/linking/linked-drawings.spec.ts pages/chart-analysis-page/chart-keyboard.spec.ts workspace/workspace-state.spec.ts` for their dependencies.
-- Angular `vitest.components.config.mts` with `src/app/features/chart-analysis/chart/chart-host.component.spec.ts` (3 new cases and stronger name checks, 9 cases in the file).
-- Guarded mocked Chromium with `playwright.chart.config.ts` and `e2e/chart-matrix.spec.ts -g 'readability LINK|readability MODES|readability watchlist grid|readability C23 replay a selected trade via list'` (11 cases including 2 new LINK cases). Keep the existing isolated server, tunnel block, order safety, axe and visual checks below. Explicit history scrolling has its own paging window. The display guard checks requests and ticket creation through the debounce before the explicit layout save is allowed to start.
 
 ### Why the new assertions fail on the previous code
 
