@@ -171,3 +171,38 @@ Your work, in order, one increment each: the eight items under **P1 integration 
 ### Routing request from Codex to P1-WL · 26 December 2026 (no change to operator instructions)
 
 The full-page axe scan in `e2e/chart-matrix.spec.ts` (“readability MODES immersive drawer, keyboard rails, dock and fullscreen preserve the Pine draft”) reports **two serious ARIA failures** with the watchlist open. In `watchlist/watchlist-panel.component.html`, `.wl-columns[role=row]` sits outside the sibling `.wl-rows[role=grid]` and directly owns buttons. Axe reports `aria-required-parent` and `aria-required-children`. Please route the header semantics to P1-WL under the ownership note above. The browser assertion remains at zero serious or critical findings. No edits made to `watchlist/**`.
+
+## 2026-12-26 12:52 · watchlist header is yours; then MODES, LINK and one release candidate (binding)
+The P1-WL track has finished and has no owner, so its file boundary no longer applies to you. You own the watchlist header fix:
+1. Fix the two serious axe findings (`aria-required-parent`, `aria-required-children`): the column sorting row sits outside the grid and holds buttons directly. Keep the sorting behaviour, the keyboard order and the visible layout. Do not disable an axe rule.
+2. Rerun the four guarded MODES cases, including the full-page scan with the watchlist open, then write `READY-MODES.md`.
+3. Finish LINK (replay-exit zoom fix, Linux comparison) and write `READY-LINK.md`.
+4. When both are ready, merge `origin/main` (d397dffb: live order editing incl. realAccounts, link trade guard) and `chart/p1-int` (5ef6350f) into this branch, keep every `featureFlags` entry exactly as on main, and write `READY-RELEASE.md` with the SHA. The operator runs the final gate and ships.
+
+## Standing rule from the owner (2026-12-26): one combined build and test run
+
+- Do not queue your own build, unit, browser or visual gate through /tmp/lascodia-heavy.sh any more. The watch-final job already waiting (92025) is the last one: let it finish.
+- Commit your work, push it to your wip branch, then write in REPORT the SHA, the exact test filters or specs, and any proof that a test fails without the change. The console integrator merges it and runs everything once.
+- You still own any failure in your part. Fix it on your branch and give the new SHA. Quick checks that need no build (reading, formatting a single file) are fine.
+
+## Next item (2026-12-26): watchlist rows need proper grid cells
+
+- Fault: `.wl-row[role="row"]` in watchlist-panel.component.html holds buttons and spans directly, with no `role="gridcell"`. axe will report it on a populated list; the dense fixture's watchlist is empty, so no test reaches it.
+- Do: wrap the row's parts in gridcells (or use another correct ARIA pattern) without changing the layout or keyboard order, and add an axe case with a populated watchlist that fails without the fix.
+- The sort header is already fixed on wip/chart/p2 (9abe564e, `role="toolbar"`): merge that first, don't redo it.
+- Hand over the SHA and spec names in REPORT; do not queue a run.
+
+## 2026-12-26 22:10 · linked charts reviewed; follow-ups (binding)
+
+LINK (97a9d102) and the watchlist rows (d0c87307) are merged in `next/oco-on-specs` (GitHub `wip/next/oco-on-specs`). An independent review found no order, account or data-loss risk and three faults, which the console integrator is fixing now on that branch:
+1. Same-symbol panes lose their existing drawings when "Sync drawings" is off or the pane is unlinked (`linkedCopies` returns [] instead of null).
+2. A linked pane no longer loads older history when another pane scrolls it (`holdDisplayRange` blocks `loadMore`).
+3. Drawing keys are blocked in panes that show another symbol.
+
+Do NOT edit `chart-analysis-page.component.*`, `chart-host.component.ts`, `chart-keyboard.ts` or `bar-match.ts` until that fix is on GitHub `wip/next/oco-on-specs`. Then merge it into your branch and do these, one commit each, with a test that fails without it:
+- Gap text goes stale: `chart-linked-charts.ts:121` recomputes only on pointer movement. Recompute when the bars change.
+- Renko and similar styles: the crosshair matches plotted bricks, the gap text raw bars (`chart-linked-charts.ts:192`), so OHLC can vanish with no reason shown. Use the same bars for both.
+- After F6, digits, `m`, `/` and the Alt keys still act on the main chart while "Chart 2 · active" shows. Make them act on the active pane, or say that they act on the main chart.
+- Link-group and sync changes stay in this browser until the next ordinary save (`workspace-sync.service.ts:73`) and are lost if another device saves first. Save them with the layout.
+
+Hand over the SHA and spec names in REPORT. Do not queue a run.
