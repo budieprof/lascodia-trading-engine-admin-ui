@@ -603,7 +603,8 @@ export class ChartWorkspaceSync {
     const state = this.current!;
     const captured = this.lastCapture;
     const sentJson = this.lastJson;
-    const { id, version } = this.active();
+    const source = this.active();
+    const { id, version } = source;
     this.status.set('saving');
     let res: ResponseData<ChartLayoutDto> | null;
     try {
@@ -623,6 +624,7 @@ export class ChartWorkspaceSync {
               }),
             );
     } catch (err) {
+      if (this.readability() && this.active() !== source) return;
       if (
         err instanceof HttpErrorResponse &&
         err.status >= 400 &&
@@ -638,6 +640,10 @@ export class ChartWorkspaceSync {
       return;
     }
 
+    // A switch may have completed while this request was in flight. Even
+    // a conflict belongs to the original chart and must never use the new
+    // chart's current state as the local side of the choice.
+    if (this.readability() && this.active() !== source) return;
     if (res?.status && res.data) {
       this.retry = 0;
       this.baseline = captured;
