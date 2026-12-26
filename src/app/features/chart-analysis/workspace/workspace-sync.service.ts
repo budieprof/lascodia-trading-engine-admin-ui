@@ -477,21 +477,48 @@ export class ChartWorkspaceSync {
 
   // ── internals ──────────────────────────────────────────────────────────────
 
-  private async doLoad(): Promise<void> {
+  private startLoad(): WorkspaceCache | null {
     this.leaveSave = null;
     this.confirmedDisplay = undefined;
     this.baseline = null;
     this.lastCapture = null;
     this.status.set('loading');
     this.clearConflict();
-    const cache = readCache();
     this.stagedDisplay = false;
     this.pendingLinkBase.set(null);
+    return readCache();
+  }
+
+  private async doLoad(): Promise<void> {
+    // Route teardown starts a flush without waiting for it. A fast return can
+    // overlap that save, so keep its source and draft intact during the read.
+    const leaving = this.readability() && this.inFlight ? this.active() : null;
+    let cache = leaving ? null : this.startLoad();
     let res: ResponseData<ChartLayoutDto | null> | null = null;
     try {
       res = await firstValueFrom(this.remote.active().pipe(timeout(LOAD_TIMEOUT_MS)));
     } catch {
       res = null;
+    }
+
+    if (leaving) {
+      const current = this.active();
+      if (
+        current.id === leaving.id &&
+        (!res?.status ||
+          (res.data && res.data.id === current.id && res.data.version <= current.version))
+      ) {
+        // Keep the outstanding request or its acknowledgement. Replaying
+        // the cache here could retry the very same edit on the old version.
+        this.initialState = this.current;
+        if (res?.status) void this.refreshList();
+        return;
+      }
+      // A different layout or a newer revision still needs normal recovery.
+      // The read can already include the pending write. Its late reply
+      // must not hold up the next edit on the confirmed revision.
+      if (current === leaving) this.inFlight = null;
+      cache = this.startLoad();
     }
 
     // A different active layout can displace the only full local copy.
