@@ -238,3 +238,19 @@ Rules:
 
 ## 2026-12-26 23:58 · how to run one spec file (binding)
 Both heavy slots are busy for hours. Don't queue a single unit spec through /tmp/lascodia-heavy.sh: run it directly, one file at a time, as `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. One at a time only, never the whole suite, never a build or a browser run. If a queued spec was cancelled, that was the operator: rerun it this way.
+
+## 2026-12-27 00:25 · review of your nine layout fixes: good work, five new problems to fix first (binding)
+
+Reviewed up to `787a7bbd`. The nine fixes do what they should, and both later fixes are included. They also introduce B to E, and leave A open. Each was reproduced with a test. Fix them before anything else, one commit each, with a test that fails without the fix.
+
+A. **`previous-versions.ts:119` and `write()`.** With five copies kept, Reset and Restore still drop the oldest, even when it is a conflict copy the user never saw. No conflict copy may be dropped without the user choosing it.
+B. **`previous-versions.ts:119–124`.** After five conflicts on one layout, "Keep my edit" and "Take the other change" stop working, and old copies cannot be deleted. When the list is full, ask which copy to replace. Give the older-copies menu a delete action, with a confirmation.
+C. **`chart-layout-actions.ts`, `renameLayout` and `duplicateLayout`.** Rename and Copy are refused when this tab's own autosave raises the version while the name is typed. Compare only which layout is open (its id). Send the version that is current at the moment of sending. A real change from another device must still be refused, and the typed name must survive a refusal.
+D. **`workspace-sync.service.ts`, the "layout changed" check in `doSave`.** An edit made while a rename is being sent stays on "Saving…" until the next edit. Compare the layout id, not the whole record, and reschedule the save.
+E. **`openRequested`.** An edit made during a switch keeps the tab on A, then raises a false conflict because the engine raised A's version. If the engine's contents equal what this tab last confirmed, take the new version without asking. Any other difference must still ask.
+F. **Older fault, same cause as E.** If another device only switches layouts, the next edit here raises a false conflict. Same rule as E.
+G. **Browser test for the older-copies menu**: open, choose, restore and delete by mouse and by keyboard, an accessibility check, and a narrow screen. Write it; do not run it.
+
+Your worktree has uncommitted changes in `workspace-sync.service.ts` and its spec: finish or fold them into the matching commit above.
+
+The earlier rules still hold: no builds or browser runs, single unit spec files run directly, no re-recorded pictures. Hand over in REPORT: the final SHA, one line per item with its commit and test name, and the reverse proof. The release waits for this.
