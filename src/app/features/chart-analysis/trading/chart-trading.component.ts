@@ -1377,7 +1377,9 @@ export class ChartTradingComponent {
    */
   /** L2: when the close in the dialog was last checked by the engine. */
   readonly closeCheck = signal<{ at: number; target: string | null; scope: string } | null>(null);
-  readonly closeBlocks = signal<Map<number, readonly ChartPosition[]>>(new Map());
+  readonly closeBlocks = signal<Map<number, { ref: readonly ChartPosition[]; seen: number }>>(
+    new Map(),
+  );
   /** C21: what a sent close expects the engine to hold afterwards, by correlation id. */
   private readonly closeExpectations = new Map<
     string,
@@ -1421,7 +1423,7 @@ export class ChartTradingComponent {
       ocoLinked: working.filter((o) => ocoIds.has(o.id)).length,
       busy:
         this.pending().some((x) => x.refId === p.id && x.kind === 'close') ||
-        this.closeBlocks().get(p.id) === this.positions(),
+        this.closeBlocks().has(p.id),
       problems: this.closeProblems(p.openLots, a.lots, remaining),
       stale: this.closeStale(p),
     };
@@ -1457,6 +1459,10 @@ export class ChartTradingComponent {
     const c = this.closeCheck();
     if (!c || !this.changePreview()) return null;
     if (c.target !== positionKey(p)) return 'The position changed since the check.';
+    // Review 2 M1: the engine's preview must describe the quantity the list shows.
+    const pv = this.changePreview();
+    if (pv && Math.abs(pv.openLots - p.openLots) > 1e-9)
+      return `The engine's check was made for ${pv.openLots} open; the list shows ${p.openLots}.`;
     if (c.scope !== scopeKey(this.accountIds()))
       return 'The account scope changed since the check.';
     if (this.editClock() - c.at > PREVIEW_MAX_AGE_MS)
@@ -1810,10 +1816,19 @@ export class ChartTradingComponent {
       const blocks = this.closeBlocks();
       if (blocks.size === 0) return;
       untracked(() => {
-        const released = [...blocks].filter(([, ref]) => ref !== list).map(([id]) => id);
-        if (released.length === 0) return;
+        // Review 2 M1: released on the SECOND new list — the first may be a read already in flight at the failure.
         const next = new Map(blocks);
-        released.forEach((id) => next.delete(id));
+        const released: number[] = [];
+        let changed = false;
+        for (const [id, b] of blocks) {
+          if (b.ref === list) continue;
+          changed = true;
+          if (b.seen + 1 >= 2) {
+            next.delete(id);
+            released.push(id);
+          } else next.set(id, { ref: list, seen: b.seen + 1 });
+        }
+        if (!changed) return;
         this.closeBlocks.set(next);
         const a = this.action();
         if (a?.type === 'close' && released.includes(a.positionId)) {
@@ -2522,7 +2537,11 @@ export class ChartTradingComponent {
           if (change.kind === 'close') {
             // H2: no close of this position until the positions are read again AND a new preview is made.
             this.changePreview.set(null);
-            this.closeBlocks.update((m) => new Map(m).set(change.refId, this.positions()));
+            this.closeBlocks.update((m) =>
+              new Map(m).set(change.refId, { ref: this.positions(), seen: 0 }),
+            );
+            // Review 2 M1: the dialog closes — a partial close must not become a full one after the re-read.
+            this.closeAction();
           }
           this.changed.emit();
           return;

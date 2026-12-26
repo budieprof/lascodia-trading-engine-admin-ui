@@ -522,28 +522,29 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
       t.fixture.detectChanges();
     };
 
-    it('H2: an unknown-outcome close cannot be re-sent until the positions are re-read and checked again', () => {
+    it('H2 / review 2 M1: an unknown-outcome close closes the dialog and blocks the position for two re-reads', () => {
       openClose();
       t.applyButton().click();
       t.http
         .expectOne(`${BASE}/position/501/close`)
         .flush('gone', { status: 504, statusText: 'Gateway Timeout' });
       t.fixture.detectChanges();
-      expect(t.byId('trade-action-error')!.textContent).toContain(
-        'may or may not have been applied',
-      );
-      expect(t.applyButton().disabled).toBe(true);
-      t.applyButton().click();
-      t.http.expectNone(`${BASE}/position/501/close`);
-      expect(t.byId('live-close-blocked')).not.toBeNull();
+      // The dialog is gone; the record says the outcome is unknown.
+      expect(t.fixture.componentInstance.action()).toBeNull();
+      expect(t.byId('live-edit-records')!.textContent).toContain('Outcome unknown');
 
-      // Closing and reopening the dialog does not lift the block while the positions are the same list.
-      t.fixture.componentInstance.closeAction();
+      // Reopening while blocked offers nothing.
       openClose();
       expect(t.byId('live-close-blocked')).not.toBeNull();
       expect(t.applyButton().disabled).toBe(true);
+      t.fixture.componentInstance.apply();
+      t.http.expectNone(`${BASE}/position/501/close`);
 
-      // The page reads the positions again: the block lifts, a new check is still needed before Apply.
+      // A list that was already in flight lands: still blocked. The next re-read releases it, and its old check is
+      // dropped, so a new preview is needed before Apply.
+      t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-blocked')).not.toBeNull();
       t.fixture.componentRef.setInput('positions', [{ ...POSITION }]);
       t.fixture.detectChanges();
       expect(t.byId('live-close-blocked')).toBeNull();
@@ -554,6 +555,39 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
         .flush(ok(preview({ newStop: null, closeLots: 0.5, closePnl: 0 })));
       t.fixture.detectChanges();
       expect(t.applyButton().disabled).toBe(false);
+    });
+
+    it('review 2 M1: an unknown partial close cannot turn into a full close after the re-read', () => {
+      openClose();
+      (t.fixture.componentInstance as unknown as { setCloseLots(v: string): void }).setCloseLots(
+        '0.25',
+      );
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ newStop: null, closeLots: 0.25, closePnl: 0 })));
+      t.fixture.detectChanges();
+      t.applyButton().click();
+      t.http
+        .expectOne(`${BASE}/position/501/close`)
+        .flush('gone', { status: 504, statusText: 'Gateway Timeout' });
+      t.fixture.detectChanges();
+      expect(t.fixture.componentInstance.action()).toBeNull();
+      // The close did reach the engine: its record now shows 0.25 open; two re-reads land.
+      t.fixture.componentRef.setInput('positions', [{ ...POSITION, openLots: 0.25 }]);
+      t.fixture.detectChanges();
+      t.fixture.componentRef.setInput('positions', [{ ...POSITION, openLots: 0.25 }]);
+      t.fixture.detectChanges();
+      t.http.expectNone(`${BASE}/position/501/close`);
+      // A new close needs a new dialog; a preview made for the old quantity does not pass.
+      t.click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+      t.http
+        .expectOne(`${BASE}/position/501/change-preview`)
+        .flush(ok(preview({ openLots: 0.5, newStop: null, closeLots: 0.25, closePnl: 0 })));
+      t.fixture.detectChanges();
+      expect(t.byId('live-close-stale')!.textContent).toContain(
+        'made for 0.5 open; the list shows 0.25',
+      );
+      expect(t.applyButton().disabled).toBe(true);
     });
 
     it('H2: shows AlreadyClosing as skipped, not confirmed, and waits for nothing', () => {
