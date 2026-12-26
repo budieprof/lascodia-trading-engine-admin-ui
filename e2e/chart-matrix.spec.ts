@@ -2131,10 +2131,26 @@ for (const enabled of [false, true]) {
       const links = page.getByRole('combobox', { name: 'Link group' });
       await links.selectOption({ label: 'Link 2' });
       await expect.poll(rendered).toEqual(own);
+      // This pane now has editable drawings. Its status row must scroll without
+      // moving the selection underneath or sending a drawing update.
+      const details = page.locator('.compare').getByRole('group', { name: 'Linked chart details' });
+      await details.focus();
+      await expect(details).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Delete');
+      await expect.poll(rendered).toEqual(own);
+      expect(await snapshot()).toBe(before);
+      await page.keyboard.press('F6');
+      await expect(main).toBeFocused();
       await links.selectOption({ label: 'Link 1' });
       await expect.poll(rendered).toEqual(copies);
       await menu.click();
       await toggle.uncheck();
+      await expect.poll(rendered).toEqual(own);
+      const syncTime = page.getByRole('button', { name: /^Sync time range(?:\s*✓)?$/ });
+      await syncTime.focus();
+      await expect(syncTime).toBeFocused();
+      await page.keyboard.press('Delete');
       await expect.poll(rendered).toEqual(own);
       await toggle.check();
       await page.keyboard.press('Escape');

@@ -226,6 +226,87 @@ describe('chart page — keys inside the chart grid', () => {
     }
   });
 
+  it('leaves button and dialog keys to display controls while a drawing is selected', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <div class="tb-split-menu"><button>Sync time range</button></div>
+      <div class="layout-menu"><button>Save layout with links</button></div>
+      <app-layout-conflict><button>Keep both</button></app-layout-conflict>
+      <app-undo-list><button>Now</button></app-undo-list>
+      <app-mode-picker><button>Focus on this chart</button></app-mode-picker>
+      <app-workspace-strip><button>Administration</button></app-workspace-strip>
+      <app-chart-overlays-menu><button>Show all</button></app-chart-overlays-menu>
+      <app-exposure-strip><button>Show</button></app-exposure-strip>
+      <app-mark-inspector><button>Focus</button></app-mark-inspector>
+      <app-trade-inspector><button>Close</button></app-trade-inspector>
+      <app-data-quality-chip><button>Details</button></app-data-quality-chip>
+    `;
+    const host = { finishDrawing: vi.fn(() => true), nudgeSelectedDrawing: vi.fn(() => true) };
+    const { kb, p, openIntervalBox } = keyed(
+      { tool: signal('path'), dockTab: signal('editor') },
+      () => host as never,
+      { stepPane: stepper() },
+    );
+    for (const button of root.querySelectorAll('button')) {
+      for (const k of ['Delete', 'Backspace', 'ArrowRight', 'Enter', '4', 'm', '/']) {
+        const ev = key(k, button);
+        kb.onKeydown(ev);
+        expect(ev.defaultPrevented, button.textContent + ' ' + k).toBe(false);
+      }
+      kb.onKeydown(key('z', button, { ctrlKey: true }));
+      kb.onKeydown(key('m', button, { ctrlKey: true, shiftKey: true }));
+      expect(p.magnet(), button.textContent ?? '').toBe(false);
+    }
+    expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
+    expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
+    expect(host.finishDrawing).not.toHaveBeenCalled();
+    expect(p.chartUndo.undo).not.toHaveBeenCalled();
+    expect(p.setDockMode).not.toHaveBeenCalled();
+    expect(p.openStudiesDialog).not.toHaveBeenCalled();
+    expect(openIntervalBox).not.toHaveBeenCalled();
+  });
+
+  it('allows scrolling and F6 in linked pane controls without nudging or deleting a drawing', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <div class="chart-grid"><div class="chart-area compare">
+        <div class="panel-bar"><button>Vol</button></div>
+        <app-linked-pane-status><div tabindex="0"></div></app-linked-pane-status>
+      </div></div>
+    `;
+    const details = root.querySelector<HTMLElement>('[tabindex]')!;
+    const volume = root.querySelector('button')!;
+    const nudgeSelectedDrawing = vi.fn(() => true);
+    const stepPane = stepper();
+    const { kb, p } = keyed({}, () => ({ nudgeSelectedDrawing }) as never, { stepPane });
+    for (const target of [details, volume]) {
+      for (const k of ['ArrowLeft', 'ArrowRight', 'Delete']) {
+        const ev = key(k, target);
+        kb.onKeydown(ev);
+        expect(ev.defaultPrevented).toBe(false);
+      }
+      kb.onKeydown(key('F6', target));
+      kb.onKeydown(key('F6', target, { shiftKey: true }));
+    }
+    expect(nudgeSelectedDrawing).not.toHaveBeenCalled();
+    expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
+    expect(stepPane.mock.calls).toEqual([
+      [1, details],
+      [-1, details],
+      [1, volume],
+      [-1, volume],
+    ]);
+  });
+
+  it('keeps the existing split menu key path with readability disabled', () => {
+    const root = document.createElement('div');
+    root.className = 'tb-split-menu';
+    const button = root.appendChild(document.createElement('button'));
+    const { kb, p } = keyed();
+    kb.onKeydown(key('m', button));
+    expect(p.magnet()).toBe(true);
+  });
+
   it.each([
     ['outside the grid', 'b', 1],
     ['in a dialog', '[role=dialog] i', 1],
