@@ -1120,15 +1120,8 @@ export class ChartHostComponent implements OnDestroy {
    * legend re-reads that bar after a tick instead of jumping to the newest one (CC-04).
    */
   private crosshairTime: number | null = null;
-  /** A linked time with no bar leaves OHLC empty. A pointer exit resumes the latest bar. */
-  private linkedCursor = false;
-
-  private syncLegend(active: boolean, time: number | null): void {
-    if (this.linkedCursor === active && this.crosshairTime === time) return;
-    this.linkedCursor = active;
-    this.crosshairTime = time;
-    this.emitLegend();
-  }
+  /** Keep the requested UTC instant even when it currently falls in a gap. */
+  private linkedUtc: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private readonly loadMorePending = signal(false);
   /**
@@ -2063,40 +2056,52 @@ export class ChartHostComponent implements OnDestroy {
    * legend follows it as it does the pointer.
    */
   syncCrosshair(utcMs: number | null): void {
+    const following = this.linkedUtc !== null;
+    this.linkedUtc = this.linkFeedback() ? utcMs : null;
     const chart = this.chart;
     const series = this.price;
     if (!chart || !series) return;
     if (utcMs === null) {
       chart.clearCrosshairPosition();
-      if (this.linkedCursor) this.syncLegend(false, null);
+      if (following) {
+        this.crosshairTime = null;
+        this.emitLegend();
+      }
+      return;
+    }
+    if (this.linkedUtc !== null) {
+      const previous = this.crosshairTime;
+      this.positionLinkedCursor(this.linkedUtc);
+      // Lightweight Charts suppresses move events for synthetic positions.
+      if (!following || previous !== this.crosshairTime) this.emitLegend();
       return;
     }
     const utc = this.plottedUtc;
-    let i: number;
-    if (this.linkFeedback()) {
-      // Match unshifted UTC opens first. Display the target's own time and close.
-      const match = matchBarOf(utc, utcMs, resolutionMs(this.resolution()));
-      i = match.kind === 'match' ? match.index : -1;
-    } else {
-      let lo = 0;
-      let hi = utc.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (utc[mid].time <= utcMs) lo = mid + 1;
-        else hi = mid;
-      }
-      i = lo - 1;
+    let lo = 0;
+    let hi = utc.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (utc[mid].time <= utcMs) lo = mid + 1;
+      else hi = mid;
     }
-    if (i < 0 || !this.plotted[i]) {
-      chart.clearCrosshairPosition();
-      if (this.linkFeedback()) this.syncLegend(true, null);
+    const bar = this.plotted[lo - 1];
+    if (!bar) chart.clearCrosshairPosition();
+    else chart.setCrosshairPosition(bar.close, asTime(bar.time), series);
+  }
+
+  /** Match unshifted UTC opens, then position at the target's own displayed time and close. */
+  private positionLinkedCursor(utcMs: number): void {
+    if (!this.chart || !this.price) return;
+    const match = matchBarOf(this.plottedUtc, utcMs, resolutionMs(this.resolution()));
+    const bar = match.kind === 'match' ? this.plotted[match.index] : undefined;
+    if (!bar) {
+      this.crosshairTime = null;
+      this.chart.clearCrosshairPosition();
       return;
     }
-    const bar = this.plotted[i];
     const time = asTime(bar.time);
-    chart.setCrosshairPosition(bar.close, time, series);
-    // Lightweight Charts suppresses move events for both synthetic APIs.
-    if (this.linkFeedback()) this.syncLegend(true, time as number);
+    this.crosshairTime = time as number;
+    this.chart.setCrosshairPosition(bar.close, time, this.price);
   }
 
   /** Set from another chart: the next range changes are that, not the operator's. */
@@ -2889,8 +2894,8 @@ export class ChartHostComponent implements OnDestroy {
     if (priceRow) this.resizeObserver.observe(priceRow);
 
     this.chart.subscribeCrosshairMove((param) => {
-      if (this.linkedCursor && !param.sourceEvent) return;
-      this.linkedCursor = false;
+      if (this.linkedUtc !== null && !param.sourceEvent) return;
+      this.linkedUtc = null;
       // Remembered so a tick re-reads the bar under the pointer rather than the newest (CC-04).
       this.crosshairTime =
         param.point && param.time !== undefined && param.time !== null
@@ -3328,6 +3333,7 @@ export class ChartHostComponent implements OnDestroy {
     }
     this.tickCountdown();
     this.syncLastValueLabel();
+    if (this.linkedUtc !== null) this.positionLinkedCursor(this.linkedUtc);
     this.emitLegend();
     this.orderFlowLayers.barsChanged();
     if (synced) this.syncRange(synced.fromMs, synced.toMs);
@@ -5346,7 +5352,7 @@ export class ChartHostComponent implements OnDestroy {
     const under = this.crosshairTime === null ? -1 : indexAtTime(bars, this.crosshairTime * 1000);
     const index = under >= 0 ? under : bars.length - 1;
     const value = cutValue(this.informationCut(), this.plottedUtc[index]?.time, bars[index]);
-    const gap = this.linkedCursor && this.crosshairTime === null;
+    const gap = this.linkedUtc !== null && this.crosshairTime === null;
     if (gap || bars.length === 0 || !value.shown) {
       if (gap || !isLive(this.informationCut())) this.dataWindow.set([]);
       this.emitSnapshot({

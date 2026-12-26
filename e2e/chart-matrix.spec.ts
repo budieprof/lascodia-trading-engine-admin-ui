@@ -2025,7 +2025,8 @@ for (const enabled of [false, true]) {
     const panel = page.locator('.compare .chart-host');
     const menu = page.getByRole('button', { name: 'Select layout', exact: true });
     const toggle = page.getByRole('checkbox', { name: 'Sync drawings' });
-    const guard = await watchDisplayRequests(page, { history: enabled });
+    let pagingHistory = false;
+    const guard = await watchDisplayRequests(page, () => pagingHistory);
     const before = await snapshot();
     const movement = await probe.evaluate(({ chartPage }) => {
       const chart = chartPage as unknown as ChartAnalysisPageComponent;
@@ -2062,11 +2063,21 @@ for (const enabled of [false, true]) {
         const panel = chart.comparePanels()[0];
         chart.linked.onChartCrosshair('main', null);
         chart.linked.onChartCrosshair(panel.id, panel.bars[0].time - 1);
-        chart.linked.onChartRange('main', { fromMs: panel.bars[0].time - 3600000, toMs: panel.bars[80].time });
         await settle();
       });
       await expect(page.locator('.primary').getByTestId('panel-crosshair-gap')).toContainText('history starts');
+      const historyReads = () => mock.requests.filter(r => r === 'POST market-data/candle/list').length;
+      const beforeScroll = historyReads();
+      pagingHistory = true;
+      await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        const panel = chart.comparePanels()[0];
+        chart.linked.onChartRange('main', { fromMs: panel.bars[0].time - 3600000, toMs: panel.bars[80].time });
+        await settle();
+      });
+      await expect.poll(historyReads).toBeGreaterThan(beforeScroll);
       await expect(page.locator('.compare').getByTestId('panel-range-gap')).toContainText('covers part');
+      pagingHistory = false;
       await probe.evaluate(async ({ chartPage, settle }) => {
         const chart = chartPage as unknown as ChartAnalysisPageComponent;
         const panel = chart.comparePanels()[0];

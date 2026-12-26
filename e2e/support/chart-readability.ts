@@ -47,9 +47,8 @@ export async function openReadableChart(
   return { ...mock, plot, strip, dialog: page.getByRole('dialog', { name: 'Chart mark details' }) };
 }
 
-/** Record all origins and methods, including an attempted request stopped by a route. */
-/** `history`: a linked range may load a chart's older bars (reads only). */
-export async function watchDisplayRequests(page: Page, { history = false } = {}) {
+/** Record even blocked requests. Only a deliberate scroll into unloaded history may page older candles. */
+export async function watchDisplayRequests(page: Page, pagingHistory?: () => boolean) {
   // Allow layout restoration, startup script runs and the initial view save to settle.
   await page.waitForTimeout(2300);
   // The trading component keeps an empty, closed <dialog> mounted. Fail on
@@ -79,8 +78,15 @@ export async function watchDisplayRequests(page: Page, { history = false } = {})
     };
   });
   const nonGets: string[] = [];
+  const forbidden: string[] = [];
   page.on('request', (r) => {
-    if (r.method() !== 'GET') nonGets.push(r.method() + ' ' + r.url());
+    if (r.method() === 'GET') return;
+    const request = r.method() + ' ' + r.url();
+    nonGets.push(request);
+    if (/^POST http:\/\/localhost:5081\/api\/v1\/lascodia-trading-engine\/(?:position|order|strategy|trading-account)\/list$/.test(request)) return;
+    if (pagingHistory?.() &&
+      /^POST http:\/\/localhost:5081\/api\/v1\/lascodia-trading-engine\/(?:market-data\/candle\/list|scripting\/chart-bars)$/.test(request)) return;
+    forbidden.push(request);
   });
   return async () => {
     // Include both the view debounce and the delayed workspace write.
@@ -88,20 +94,7 @@ export async function watchDisplayRequests(page: Page, { history = false } = {})
     const opened = await monitor.evaluate((stop) => stop());
     await monitor.dispose();
     expect(opened, 'Trading action or ticket opened during display interaction').toBe(false);
-    expect(
-      nonGets.filter(
-        (request) =>
-          !/^POST http:\/\/localhost:5081\/api\/v1\/lascodia-trading-engine\/(?:position|order|strategy|trading-account)\/list$/.test(
-            request,
-          ) &&
-          !(
-            history &&
-            /\/lascodia-trading-engine\/(?:market-data\/candle\/list|scripting\/chart-bars)$/.test(
-              request,
-            )
-          ),
-      ),
-    ).toEqual([]);
+    expect(forbidden).toEqual([]);
     return nonGets;
   };
 }

@@ -106,29 +106,39 @@ export class ChartLinkedCharts {
   /** The operator's crosshair on one chart: the linked charts put theirs on the same bar (crosshair sync). */
   onChartCrosshair(id: string, utcMs: number | null): void {
     if (!this.deps.chartSync().crosshair) {
-      if (this.crosshairGaps().size) this.crosshairGaps.set(new Map());
+      this.clearFollowers();
       return;
     }
-    const gaps = new Map<string, string>();
-    for (const t of this.linkedTo(id)) {
+    const targets = this.linkedTo(id);
+    for (const t of targets) {
       this.hostOf(t)?.syncCrosshair(utcMs);
       if (this.deps.mainBars) {
         if (utcMs === null) this.followers.delete(t);
         else this.followers.add(t);
       }
-      const words = utcMs === null ? null : this.gapAt(t, utcMs);
-      if (words) gaps.set(t, words);
     }
-    if (!sameGaps(gaps, this.crosshairGaps())) this.crosshairGaps.set(gaps);
+    this.cursor.set(utcMs === null || !targets.length ? null : { source: id, utcMs });
   }
 
   // ── C14: active pane, link-group chrome, gaps and synchronised drawings ───
 
-  /**
-   * C14: the linked charts that have no bar at the crosshair another chart points at, with the gap in words, by
-   * chart id ('main' or a panel). Empty when every linked chart has a bar there.
-   */
-  readonly crosshairGaps = signal<ReadonlyMap<string, string>>(new Map());
+  /** The source's requested UTC instant survives changes to the target's data. */
+  private readonly cursor = signal<{ source: string; utcMs: number } | null>(null);
+  readonly crosshairGaps = computed(
+    () => {
+      const gaps = new Map<string, string>();
+      const cursor = this.cursor();
+      if (cursor && this.deps.chartSync().crosshair) {
+        // The pointer may be still while history arrives or the live series advances.
+        for (const target of this.linkedTo(cursor.source)) {
+          const words = this.gapAt(target, cursor.utcMs);
+          if (words) gaps.set(target, words);
+        }
+      }
+      return gaps;
+    },
+    { equal: sameGaps },
+  );
 
   private readonly followers = new Set<string>();
   // Each group can be looking at a different span in a four, six or eight chart layout.
@@ -167,7 +177,7 @@ export class ChartLinkedCharts {
   private clearFollowers(): void {
     for (const id of this.followers) this.hostOf(id)?.syncCrosshair(null);
     this.followers.clear();
-    if (this.crosshairGaps().size) this.crosshairGaps.set(new Map());
+    this.cursor.set(null);
   }
 
   private seriesOf(id: string) {
