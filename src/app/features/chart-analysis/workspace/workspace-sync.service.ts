@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom, timeout } from 'rxjs';
+import { firstValueFrom, timeout, type Observable } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import type { ResponseData } from '@core/api/api.types';
@@ -318,24 +318,50 @@ export class ChartWorkspaceSync {
     return !!this.conflict() || (this.readability() && this.dirty);
   }
 
+  /** The user can keep typing between the initial flush and the reply.
+   * Leave an unsent edit open. If a save already left this tab, its late
+   * response cannot be applied here, so also keep the draft on its source. */
+  private async openRequested(
+    request: Observable<ResponseData<ChartLayoutDto>>,
+    apply = true,
+  ): Promise<boolean> {
+    const source = this.active();
+    const res = await this.call(request);
+    if (this.readability()) {
+      if (this.active() !== source || this.conflict()) {
+        if (res?.status) void this.refreshList();
+        return false;
+      }
+      if (!res?.status || !res.data) return this.fail(res);
+      if (
+        this.dirty &&
+        (!apply ||
+          !this.inFlight ||
+          !rememberVersion(source.id, source.version, this.current, 'unconfirmed'))
+      ) {
+        void this.refreshList();
+        return false;
+      }
+    }
+    return this.adopt(res, apply);
+  }
+
   async switchTo(id: number): Promise<boolean> {
     if (id === this.active().id) return true;
     await this.flush();
     if (this.layoutChangeBlocked()) return false;
-    return this.adopt(await this.call(this.remote.activate(id)));
+    return this.openRequested(this.remote.activate(id));
   }
 
   /** A fresh layout with the default chart, opened at once. */
   async newLayout(name: string): Promise<boolean> {
     await this.flush();
     if (this.layoutChangeBlocked()) return false;
-    return this.adopt(
-      await this.call(
-        this.remote.create({
-          name: name.trim() || DEFAULT_LAYOUT_NAME,
-          state: { v: WORKSPACE_VERSION },
-        }),
-      ),
+    return this.openRequested(
+      this.remote.create({
+        name: name.trim() || DEFAULT_LAYOUT_NAME,
+        state: { v: WORKSPACE_VERSION },
+      }),
     );
   }
 
@@ -368,7 +394,7 @@ export class ChartWorkspaceSync {
       // Keep the original draft on its layout.
       return this.openCopy(res, state, captured, sentJson);
     }
-    return this.adopt(await this.call(this.remote.duplicate(id, name?.trim() || undefined)), false);
+    return this.openRequested(this.remote.duplicate(id, name?.trim() || undefined), false);
   }
 
   async rename(name: string): Promise<boolean> {
@@ -920,9 +946,7 @@ export class ChartWorkspaceSync {
     return false;
   }
 
-  private async call<T>(
-    obs: import('rxjs').Observable<ResponseData<T>>,
-  ): Promise<ResponseData<T> | null> {
+  private async call<T>(obs: Observable<ResponseData<T>>): Promise<ResponseData<T> | null> {
     try {
       return await firstValueFrom(obs);
     } catch {

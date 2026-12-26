@@ -263,7 +263,37 @@ describe('ChartWorkspaceSync', () => {
       expect(sync.statusText()).toBe('Saved');
       expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
       expect(engine.read(7)).toEqual(before);
+      expect(listVersions(7)[0]).toMatchObject({ reason: 'unconfirmed', state: draft });
       expect(update).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['switchTo', 'newLayout', 'duplicate'] as const)(
+    'protects an editor change during the %s request',
+    async (command) => {
+      const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+      const reply = new Subject<unknown>();
+      const delayed = vi.fn(() => reply);
+      const { sync } = make(
+        { ...engine, activate: delayed, create: delayed, duplicate: delayed },
+        true,
+      );
+      await sync.load();
+      sync.rebase(linkedLayout);
+      const opening = command === 'switchTo' ? sync.switchTo(8) : sync[command]('New');
+      await Promise.resolve();
+      expect(delayed).toHaveBeenCalledOnce();
+      const mine = { ...linkedLayout, dock: { editorText: 'typed after request' } };
+      sync.markDirty(mine);
+      engine.activate(8).subscribe((response) => reply.next(response));
+      expect(await opening).toBe(false);
+      expect(sync.active().id).toBe(7);
+      expect(sync.incoming()).toBeNull();
+      expect(cached()).toMatchObject({ layoutId: 7, version: 3, dirty: true, state: mine });
+      await sync.flush();
+      expect(engine.update).toHaveBeenCalledExactlyOnceWith(7, { state: mine, expectedVersion: 3 });
+      expect(sync.conflict()?.mine).toEqual(mine);
+      expect(engine.read(8).state).toEqual(S('USDJPY'));
     },
   );
 
