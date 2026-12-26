@@ -2157,8 +2157,9 @@ export class ChartTradingComponent {
   }
 
   dismissRecord(correlationId: string): void {
-    // M4: dismissing a timed-out change stops waiting for it (and unblocks its line).
-    if (this.pending().some((p) => p.correlationId === correlationId)) {
+    // M4: dismissing a timed-out change stops waiting for it (and unblocks its line). A held change (unknown outcome)
+    // keeps its hold until its reads have happened: only the display record goes.
+    if (this.pending().some((p) => p.correlationId === correlationId && !p.held)) {
       this.pending.update((list) => list.filter((p) => p.correlationId !== correlationId));
       this.closeExpectations.delete(correlationId);
       this.changed.emit();

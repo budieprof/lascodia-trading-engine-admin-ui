@@ -1002,6 +1002,20 @@ describe('ChartTradingComponent live order editing (P1-E)', () => {
         expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(true);
       });
 
+    it('dismissing an "Outcome unknown" record keeps the hold until the two reads', () => {
+      failWith('SL/TP modify: no broker confirmation within 30000 ms');
+      t.el.querySelector<HTMLButtonElement>('.le-rec-x')!.click();
+      t.fixture.detectChanges();
+      expect(t.byId('live-edit-records')).toBeNull();
+      expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
+      t.fixture.componentRef.setInput('positionsRead', 1);
+      t.fixture.detectChanges();
+      expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(false);
+      t.fixture.componentRef.setInput('positionsRead', 2);
+      t.fixture.detectChanges();
+      expect(t.lines().some((l) => l.key === 'pos:501:stop')).toBe(true);
+    });
+
     it('Review 2 H2: a failed FULL close says the engine retries it automatically', () => {
       openClose();
       t.applyButton().click();
