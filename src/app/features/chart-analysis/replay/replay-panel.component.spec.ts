@@ -120,6 +120,26 @@ describe('ReplayPanelComponent (C23)', () => {
     fixture.detectChanges();
     expect(loads).toEqual([T0 - 5 * H]);
     expect(q('replay-jump-note')!.textContent).toMatch(/before the loaded history/);
+
+    fixture.componentInstance
+      .replay()
+      .replayTrade({ label: 'Trade #4', openedAt: T0 + 6 * H, closedAt: null });
+    fixture.componentInstance.goToBookmark('old');
+    fixture.detectChanges();
+    expect(loads).toEqual([T0 - 5 * H]);
+    expect(q('replay-jump-note')!.textContent).toContain('Exit trade replay');
+  });
+
+  it('keeps the same pre-exit wording for open and closed trades', () => {
+    const { replay, fixture, q } = render();
+    const trade = { label: 'Trade #4', openedAt: T0 + 6 * H, closedAt: null };
+    replay.replayTrade(trade, 2);
+    fixture.detectChanges();
+    const openText = q('replay-trade-focus')!.textContent;
+    replay.replayTrade({ ...trade, closedAt: T0 + 8 * H + 123 }, 2);
+    fixture.detectChanges();
+    expect(q('replay-trade-focus')!.textContent).toBe(openText);
+    expect(q('replay-ticks')).toBeNull();
   });
 
   it('names the trade being replayed without showing its exit', () => {

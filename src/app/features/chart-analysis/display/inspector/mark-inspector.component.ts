@@ -131,6 +131,11 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
                   Open trade inspector
                 </button>
               }
+              @if (canReplay()?.(row.id)) {
+                <button type="button" class="btn btn-sm" (click)="replayTrade.emit(row.id)">
+                  Replay this trade
+                </button>
+              }
               @if (row.tester; as tester) {
                 <button type="button" class="btn btn-sm" (click)="tradeDetail.emit(tester)">
                   Open in trade detail
@@ -238,6 +243,8 @@ export class MarkInspectorComponent {
   readonly canInspect = input<((id: string) => boolean) | null>(null);
   /** The mark id of the row to open in the full trade inspector. */
   readonly inspect = output<string>();
+  readonly canReplay = input<((id: string) => boolean) | null>(null);
+  readonly replayTrade = output<string>();
   protected readonly notice = signal('');
 
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');

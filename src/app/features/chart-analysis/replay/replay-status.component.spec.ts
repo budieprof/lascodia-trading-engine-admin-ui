@@ -55,6 +55,20 @@ describe('ReplayStatusComponent (C23)', () => {
     expect(text('replay-last-closed')).toBe(`B${T - 3_600_000}`);
   });
 
+  it('uses the linked pane’s own closed bar while sharing the precise tick clock', () => {
+    const { fixture, el, text } = render({ ...input, tickMode: true, clockMs: T + 123 });
+    fixture.componentRef.setInput('overlay', true);
+    fixture.componentRef.setInput('linkedResolution', '4h');
+    fixture.detectChanges();
+    expect(el.classList.contains('overlay')).toBe(true);
+    expect(text('replay-clock')).toBe('2026-09-14 13:00:00.123 UTC');
+    expect(text('replay-last-closed')).toBe('not known');
+    expect(text('replay-source')).toBe('Whole 4h bars · linked');
+    fixture.componentRef.setInput('linkedClosedMs', T - 5 * 3_600_000);
+    fixture.detectChanges();
+    expect(text('replay-last-closed')).toBe('2026-09-14 08:00 UTC');
+  });
+
   it('says "not known" rather than leaving a blank', () => {
     const { text } = render({ ...input, lastClosedMs: null });
     expect(text('replay-last-closed')).toBe('not known');

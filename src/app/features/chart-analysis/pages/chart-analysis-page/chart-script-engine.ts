@@ -100,6 +100,8 @@ export interface ScriptEngineHost {
   readonly replayClosedHead: () => Bar | null;
   readonly replayHead: () => number | null;
   readonly replay: Pick<ReplayController, 'cursor'>;
+  /** C23 local playback never requests a fresh Pine run. */
+  readonly replayingTrade?: () => boolean;
   readonly replayScripts: Pick<ReplayScriptSessions, 'usable' | 'step' | 'stop' | 'stopAll'>;
   readonly serverClock: Pick<ServerClock, 'now'>;
   readonly chartScripts: Pick<ChartScriptService, 'runOnChart'>;
@@ -234,7 +236,7 @@ export class ChartScriptEngine {
   rerunQuietly(key: string, ticket: number): void {
     const run = this.host.scriptRuns().find((r) => r.item.key === key);
     const chart = { symbol: this.host.symbol(), resolution: this.host.resolution() };
-    if (!run || !sameSeries(run, chart)) {
+    if (!run || !sameSeries(run, chart) || this.host.replayingTrade?.()) {
       this.runScheduler.settle(key, ticket);
       return;
     }
@@ -527,6 +529,7 @@ export class ChartScriptEngine {
     // chart is now. The head effect judged the run on the chart, not this one in flight, so it
     // may not have asked. A hidden indicator waits until it is shown, as every quiet re-run does.
     if (
+      !this.host.replayingTrade?.() &&
       until !== this.host.replayHead() &&
       this.host.chartBasis() !== null &&
       (result.kind === 'strategy' || resolveDisplay(entry.display).visible)

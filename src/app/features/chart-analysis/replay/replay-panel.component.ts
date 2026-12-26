@@ -27,7 +27,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartIconComponent, DecimalPipe, ReplayStatusComponent],
   template: `
-    @if (enhanced()) {
+    @if (enhanced() && !statusOnChart()) {
       <app-replay-status [status]="replay().status()" [formatTime]="formatTime()" />
     }
     <div class="rp-row" role="toolbar" aria-label="Bar replay">
@@ -96,7 +96,9 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
             aria-label="Replay speed"
           >
             @for (s of tickSpeeds; track s) {
-              <option [value]="s">{{ s }}×</option>
+              <option [value]="s" [attr.selected]="enhanced() && s === tick.speed() ? '' : null"
+                >{{ s }}×</option
+              >
             }
           </select>
         </label>
@@ -109,12 +111,14 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
             aria-label="Steps per second"
           >
             @for (s of speeds; track s) {
-              <option [value]="s">{{ s }}/s</option>
+              <option [value]="s" [attr.selected]="enhanced() && s === replay().speed() ? '' : null"
+                >{{ s }}/s</option
+              >
             }
           </select>
         </label>
       }
-      @if (replay().tick) {
+      @if (!replay().tradeFocus() && replay().tick) {
         <button
           type="button"
           class="rp-btn"
@@ -133,7 +137,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
           <span class="rp-muted">Buffering…</span>
         }
       }
-      @if (!replay().tickMode() && replay().intrabarSource(); as src) {
+      @if (!replay().tradeFocus() && !replay().tickMode() && replay().intrabarSource(); as src) {
         <label
           class="rp-muted"
           [title]="'Step through each bar’s ' + (src === '1' ? '1-minute' : '1-hour') + ' bars'"
@@ -251,13 +255,11 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
       </div>
       @if (replay().tradeFocus(); as f) {
         <div class="rp-note rp-focus" role="status" data-testid="replay-trade-focus">
-          Replaying {{ f.label }}:
+          Replaying {{ f.label }} on loaded bars ·
           {{
-            f.closedAt === null
-              ? 'it was still open when recorded.'
-              : f.passed
-                ? 'its exit is behind the head.'
-                : 'play pauses once its exit is behind the head.'
+            f.passed
+              ? 'its exit is behind the head.'
+              : 'play pauses once its exit is behind the head, if recorded.'
           }}
         </div>
       }
@@ -265,7 +267,7 @@ const SPEEDS = [1, 2, 4, 10, 30, 60] as const;
         <div class="rp-note" role="status" data-testid="replay-jump-note">{{ note }}</div>
       }
     }
-    @if (replay().intrabarNote(); as note) {
+    @if (!replay().tradeFocus() && replay().intrabarNote(); as note) {
       <div class="rp-note" role="status">{{ note }}</div>
     }
     @if (replay().tickMode() && replay().tick?.note(); as note) {
@@ -518,6 +520,8 @@ export class ReplayPanelComponent {
   /** The chart's symbol (bookmarks are kept per symbol); empty: not known. */
   /** P1-REPLAY (C23): the status strip, jumps and bookmarks; the page turns them on behind chart-readability. */
   readonly enhanced = input(false);
+  /** A pane strip stays visible even when the operator scrolls this panel. */
+  readonly statusOnChart = input(false);
   readonly symbol = input<string>('');
   /** The decisions and fills on the chart the jump buttons go to (the page's records). */
   readonly jumpTargets = input<JumpTargets>(NO_TARGETS);
@@ -570,7 +574,11 @@ export class ReplayPanelComponent {
     if (!b) return;
     this.lastBookmark.set(b);
     const moved = this.replay().jumpToTime(b.timeMs);
-    if (moved === 'before-history') {
+    if (moved === 'before-history' && this.replay().tradeFocus()) {
+      this.navNote.set(
+        'This bookmark is before the loaded bars. Exit trade replay to load earlier history.',
+      );
+    } else if (moved === 'before-history') {
       this.navNote.set('That bookmark is before the loaded history: loading it…');
       this.loadBackTo.emit(b.timeMs);
     } else {

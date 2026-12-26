@@ -309,6 +309,29 @@ describe('StrategyTesterPanelComponent — report, List of trades, deep backtest
     expect(host.querySelector('.tl__trade [role="cell"]')?.textContent?.trim()).toBe('300');
   });
 
+  it('replays the matching report entry from a sorted row without focusing the row', () => {
+    const trade = { number: 300, isOpen: false, entryTime: 1123, exitTime: 2456 };
+    const report = { ...REPORT, trades: [trade] };
+    const { fixture, cmp, host, focus } = render({
+      result: signal({ ...RESULT, strategy: { ...RESULT.strategy, report } }),
+      barJumps: signal(true),
+      replayTrades: signal(false),
+    });
+    const selected = vi.fn();
+    cmp.replayTrade.subscribe(selected);
+    cmp.tab.set('trades');
+    cmp.newestFirst.set(true);
+    fixture.detectChanges();
+    const action = () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="Replay this trade · #300"]');
+    expect(action()).toBeNull();
+    cmp.replayTrades.set(true);
+    fixture.detectChanges();
+    action()!.click();
+    expect(selected).toHaveBeenCalledWith({ label: 'Trade #300', openedAt: 1123, closedAt: 2456 });
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it('opens only the selected trade detail from the inspector without a dock or a chart focus change', async () => {
     const { host, cmp, fixture, focus } = render({ detailOnly: signal(TRADES[0]) });
     await fixture.whenStable();

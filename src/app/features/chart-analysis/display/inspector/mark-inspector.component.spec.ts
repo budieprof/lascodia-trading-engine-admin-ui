@@ -46,6 +46,20 @@ describe('MarkInspectorComponent', () => {
     expect(document.activeElement).toBe(active);
   });
 
+  it('offers replay only on eligible pinned rows and emits the exact mark id', () => {
+    const { fixture, inspector, button } = setup();
+    const replay = vi.fn();
+    inspector.replayTrade.subscribe(replay);
+    expect(button('Replay this trade')).toBeUndefined();
+    fixture.componentRef.setInput('canReplay', (id: string) => id === row.id);
+    fixture.detectChanges();
+    button('Replay this trade').click();
+    expect(replay).toHaveBeenCalledWith(row.id);
+    fixture.componentRef.setInput('pinned', false);
+    fixture.detectChanges();
+    expect(button('Replay this trade')).toBeUndefined();
+  });
+
   it('offers only local actions and stops pointer, click and double-click events at the chart boundary', () => {
     const { root, inspector, button, buttons } = setup();
     const leaked = vi.fn();

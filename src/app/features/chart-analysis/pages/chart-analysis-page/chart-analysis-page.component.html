@@ -1,8 +1,9 @@
 <div
   class="chart-page"
   [class.readable]="readability"
-  [class.dock-max]="!!dockTab() && dockMode() === 'max'"
-  [class.dock-side]="!!dockTab() && dockMode() === 'side'"
+  [class.in-replay]="replayLimited()"
+  [class.dock-max]="!foldTester() && !!dockTab() && dockMode() === 'max'"
+  [class.dock-side]="!foldTester() && !!dockTab() && dockMode() === 'side'"
   [style.--dock-h.px]="dockHeight()"
   [style.--dock-strip.px]="dockChartStrip()"
   [style.--dock-side.px]="dockSideWidth()"
@@ -1125,6 +1126,8 @@
 
         <app-chart-host
           #host
+          [paneStatus]="replayLimited() ? replay.status() : null"
+          [replayFormatTime]="readability ? replayFormatTime : null"
           [informationCut]="informationCut()"
           [displayData]="chartDisplay()"
           (includeOrders)="temporaryOrdersFit()"
@@ -1144,7 +1147,7 @@
           [marketClosed]="marketStatus() === 'closed'"
           [bars]="displayBars()"
           [dataKey]="dataKey()"
-          [historyComplete]="historyComplete()"
+          [historyComplete]="replayingTrade() || historyComplete()"
           [dataWindowOpen]="sidePane() === 'datawindow'"
           [style]="style()"
           [showVolume]="showVolume() && !synthetic()"
@@ -1193,6 +1196,8 @@
           (scriptAction)="onScriptAction($event)"
           (scriptTradeClick)="onScriptTradeClick($event)"
           (inspectTrade)="inspectTrade($event)"
+          [replayTrades]="canReplayTrade()"
+          (replayTrade)="replayTrade($event)"
           [tradeInspector]="readability"
           (inspectRecord)="openTradeInspector($event)"
           [externalPanes]="chartExternalPanes()"
@@ -1614,10 +1619,13 @@
           }
           <app-chart-host
             #panelHost
+            [paneStatus]="replayLimited() ? replay.status() : null"
+            [replayFormatTime]="readability ? replayFormatTime : null"
+            [linkedResolution]="replayLimited() ? resolutionLabel(panel.resolution) : null"
             [informationCut]="informationCut()"
             [bars]="panel.bars"
             [dataKey]="panel.symbol + '|' + panel.resolution"
-            [historyComplete]="!!panel.historyComplete"
+            [historyComplete]="replayingTrade() || !!panel.historyComplete"
             [style]="look.style"
             [showVolume]="look.showVolume"
             [indicators]="panel.indicators"
@@ -1750,6 +1758,7 @@
       [digits]="precision()"
       [facts]="facts()"
       [enhanced]="readability"
+      [statusOnChart]="readability"
       [symbol]="readability ? symbol() : ''"
       [jumpTargets]="replayJumpTargets()"
       [formatTime]="readability ? replayFormatTime : null"
@@ -1870,7 +1879,7 @@
     />
   }
   @if (dockTab(); as tab) {
-    <section class="bottom-panel" [attr.data-mode]="dockMode()">
+    <section class="bottom-panel" [class.folded]="foldTester()" [attr.data-mode]="dockMode()">
       <!-- Drag to resize: the panel's height (docked), the chart strip above it (maximised) or its width (beside). -->
       <div
         class="dock-grip"
@@ -2007,6 +2016,8 @@
           (rerun)="rerunStrategy($event)"
           (rerunProperties)="settings.applyProperties(run.item.key, $event)"
           (tradeFocus)="focusTrade($event)"
+          [replayTrades]="canReplayTester()"
+          (replayTrade)="replayTrade($event)"
           [barJumps]="readability"
           [replayHeadMs]="replayHead()"
           (barJump)="focusBar($event)"

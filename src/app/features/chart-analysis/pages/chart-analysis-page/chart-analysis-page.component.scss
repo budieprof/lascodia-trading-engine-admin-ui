@@ -307,6 +307,21 @@ $pane-gap: 4px;
   }
 }
 
+// Keep room for candles and per-pane clocks. Replay controls scroll within
+// their panel on narrow displays. No change to saved dock dimensions.
+.chart-page.in-replay {
+  > app-replay-panel {
+    max-height: 36%;
+    overflow: auto;
+  }
+  > .bottom-panel.folded {
+    display: none;
+  }
+  &:not(.dock-side):not(.dock-max) > .bottom-panel {
+    max-height: 25%;
+  }
+}
+
 // Drag handle on the edge facing the chart: a 7px hit area, a 3px line on hover.
 .dock-grip {
   position: absolute;

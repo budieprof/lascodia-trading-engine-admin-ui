@@ -32,6 +32,8 @@ import {
 } from '@features/scripting/pine/pine-inputs';
 import { ChartIconComponent } from '../icons/chart-icon.component';
 import type { ChartScriptResult, ChartTrade } from './chart-script.model';
+import { reportReplays } from '../replay/replay-selection';
+import type { ReplayTradeSelection } from '../replay/replay-navigation';
 import { tradeJump, type TradeJump } from './diagnostics/bar-jump';
 import {
   COMMISSION_TYPES,
@@ -176,6 +178,7 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
                   <div
                     class="tl"
                     [class.tl--jumps]="barJumps()"
+                    [class.tl--replay]="replayTrades()"
                     role="table"
                     aria-label="List of trades"
                     [attr.aria-rowcount]="ordered().length + 1"
@@ -266,6 +269,15 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
                                   (keydown.enter)="$event.stopPropagation()"
                                   (keydown.shift.enter)="$event.stopPropagation()"
                                 >
+                                  @if (replays().get(t.number); as trade) {
+                                    <button
+                                      type="button"
+                                      class="tl__jump"
+                                      [attr.aria-label]="'Replay this trade · #' + t.number"
+                                      (click)="replayTrade.emit(trade)"
+                                      >Replay this trade</button
+                                    >
+                                  }
                                   @if (j.entry.state === 'ok') {
                                     <button
                                       type="button"
@@ -963,10 +975,14 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       .tl--jumps {
         min-width: 1240px;
       }
+      .tl--replay {
+        min-width: 1380px;
+        --trade-actions: 350px;
+      }
       .tl--jumps .tl__row {
         grid-template-columns:
           48px 92px minmax(120px, 1.4fr) minmax(120px, 1fr) 84px minmax(120px, 1fr) 84px
-          56px minmax(130px, 1fr) minmax(100px, 0.8fr) minmax(220px, 1.2fr);
+          56px minmax(130px, 1fr) minmax(100px, 0.8fr) minmax(var(--trade-actions, 220px), 1.2fr);
       }
       .tl__jumps {
         display: flex;
@@ -1261,6 +1277,11 @@ export class StrategyTesterPanelComponent implements OnDestroy {
    * bars. Off: the list is exactly as before.
    */
   readonly barJumps = input(false);
+  readonly replayTrades = input(false);
+  readonly replayTrade = output<ReplayTradeSelection>();
+  protected readonly replays = computed(() =>
+    reportReplays(this.replayTrades() ? (this.result()?.strategy?.report.trades ?? []) : []),
+  );
   /** Bar Replay's head (open of the last bar shown, Unix ms UTC); null outside replay. */
   readonly replayHeadMs = input<number | null>(null);
 

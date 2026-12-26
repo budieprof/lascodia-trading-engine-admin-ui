@@ -312,6 +312,7 @@ import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
 import { ScriptingRunService } from '@shared/pine-chart/api/scripting-run.service';
 
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import type { ReplayTradeSelection } from '../../replay/replay-navigation';
 import { ReplayPanelComponent } from '../../replay/replay-panel.component';
 import { ChartPanelsState } from '../../panels/side/chart-panels-state.service';
 import type { SidePanel } from '../../panels/side/chart-panels.types';
@@ -923,7 +924,11 @@ export class ChartAnalysisPageComponent {
       return !this.replayLimited()
         ? layers
         : layers.map((layer) =>
-            this.knownRun(layer.result) ? layer : { ...layer, suspended: REPLAY_AHEAD },
+            this.replayingTrade()
+              ? { ...layer, suspended: 'Paused during trade replay', note: null }
+              : this.knownRun(layer.result)
+                ? layer
+                : { ...layer, suspended: REPLAY_AHEAD },
           );
     },
     { equal: sameLayers },
@@ -980,7 +985,9 @@ export class ChartAnalysisPageComponent {
   readonly testerSuspended = computed(() => {
     const run = this.strategyRun();
     return run && (!this.knownRun(run.result) || replayLag(run, this.replayHead()) === 'ahead')
-      ? REPLAY_AHEAD
+      ? this.replayingTrade()
+        ? 'Trade replay uses loaded bars. The live report returns when you exit replay.'
+        : REPLAY_AHEAD
       : null;
   });
   /** Scripts with an explicit run in flight, by key, with its ticket — the engine's ({@link ChartScriptEngine}). */
@@ -1006,7 +1013,9 @@ export class ChartAnalysisPageComponent {
     const updates = this.scriptUpdates();
     const updating = new Set(updates.keys());
     const viaUpdate = new Set(updates.values());
-    const unavailable = this.scriptsUnavailable();
+    const unavailable = this.replayingTrade()
+      ? 'Paused during trade replay'
+      : this.scriptsUnavailable();
     const head = this.replayHead();
     const repaints = this.scriptRepaints();
     const warm = this.warmKeys();
@@ -1199,6 +1208,9 @@ export class ChartAnalysisPageComponent {
     };
   });
   readonly dockTab = this.dock.dockTab;
+  // Keep the Tester mounted (tab, inputs and scroll state), but give the
+  // chart its space back while the selected trade's report is withheld.
+  readonly foldTester = computed(() => this.replayingTrade() && this.dockTab() === 'tester');
   readonly dockTabs = this.dock.dockTabs;
 
   /** Bring the editor or the tester to the dock's front (Pine Logs goes behind). */
@@ -1670,8 +1682,30 @@ export class ChartAnalysisPageComponent {
     const sorted = (xs: number[]) => [...new Set(xs.filter(Number.isFinite))].sort((a, b) => a - b);
     return { decisions: sorted(decisions), fills: sorted(fills) };
   });
-  /** C23: replay times as the page prints every chart time. */
-  readonly replayFormatTime = (ms: number, _precise: boolean): string => this.formatTime(ms);
+  /** A trade always belongs to the loaded series. Never replace an active paper session. */
+  readonly canReplayTrade = computed(
+    () =>
+      this.readability &&
+      !this.replayActive() &&
+      sameSeries(this.barsFor(), {
+        symbol: this.symbol(),
+        resolution: this.resolution(),
+      }),
+  );
+  readonly canReplayTester = computed(
+    () => this.canReplayTrade() && sameSeries(this.strategyRun(), this.barsFor()),
+  );
+
+  replayTrade(trade: ReplayTradeSelection): void {
+    if (this.canReplayTrade()) void this.timeNav.startReplayAtMs(trade.openedAt, trade);
+  }
+
+  /** The controller stores UTC instants. Shift each instant separately (including across DST). */
+  readonly replayFormatTime = (ms: number, precise: boolean): string => {
+    const zone = this.timezone();
+    const shifted = ms + (zone === 'UTC' ? 0 : timezoneOffsetMinutes(zone, ms) * 60_000);
+    return this.formatTime(shifted, precise);
+  };
 
   /** P1-INSP (C16–C18): the trade the full inspector explains; null closes it. Only behind chart-readability. */
   readonly tradeInspectorSubject = signal<TradeInspectorSubject | null>(null);
@@ -2130,6 +2164,7 @@ export class ChartAnalysisPageComponent {
     },
   });
   readonly replayActive = this.replay.active;
+  readonly replayingTrade = computed(() => this.readability && !!this.replay.tradeFocus());
   readonly replayIndex = this.replay.index;
   readonly replayPlaying = this.replay.playing;
   readonly replaySpeed = this.replay.speed;
@@ -2917,6 +2952,7 @@ export class ChartAnalysisPageComponent {
         const want = Math.min(loaded, MAX_SCRIPT_BARS);
         if (!this.scriptRuns().some((r) => r.requestedBars < want)) return;
         const extend = (): void => {
+          if (this.replayingTrade()) return;
           const chart = { symbol: this.symbol(), resolution: this.resolution() };
           const short = this.scriptRuns().filter(
             (r) => sameSeries(r, chart) && r.requestedBars < want,
@@ -2989,7 +3025,9 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const head = this.replayHead();
       untracked(() => {
-        if (head === replayedTo) return;
+        // A selected trade plays entirely from held data. The information cut
+        // suspends future results while the original live runs remain intact.
+        if (this.replayingTrade() || head === replayedTo) return;
         replayedTo = head;
         rerunScripts((r) => (r.until ?? null) !== head);
       });
@@ -3829,6 +3867,9 @@ export class ChartAnalysisPageComponent {
       },
       get barsFor() {
         return page.barsFor;
+      },
+      get replayingTrade() {
+        return page.replayingTrade;
       },
       get replayActive() {
         return page.replayActive;
@@ -5335,11 +5376,16 @@ export class ChartAnalysisPageComponent {
    * use. Hardcoding " UTC" was wrong in both directions: it claimed UTC while
    * showing New York's clock.
    */
-  formatTime(ms: number | null): string {
+  formatTime(ms: number | null, precise = false): string {
     if (ms === null) return '';
     const zone = this.timezone();
     const label = this.timezones.find((t) => t.id === zone)?.label ?? zone;
-    return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ` ${label}`;
+    return (
+      new Date(ms)
+        .toISOString()
+        .replace('T', ' ')
+        .slice(0, precise ? 23 : 16) + ` ${label}`
+    );
   }
 
   /**

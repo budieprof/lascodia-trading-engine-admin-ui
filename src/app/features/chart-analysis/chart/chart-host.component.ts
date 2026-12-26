@@ -6,6 +6,10 @@ import {
   type InformationCut,
 } from '../replay/cut/information-cut';
 import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
+import { ReplayStatusComponent } from '../replay/replay-status.component';
+import type { ReplayStatus } from '../replay/replay-status';
+import { markReplay } from '../replay/replay-selection';
+import type { ReplayTradeSelection } from '../replay/replay-navigation';
 import { isInspectable, type InspectorRecord } from '../display/inspector/inspector-model';
 import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
 import type { Obstacle } from '../display/mark-model';
@@ -450,9 +454,11 @@ interface ExternalLineSeries {
  */
 @Component({
   selector: 'app-chart-host',
+  host: { '[class.replay-pane]': '!!paneStatus()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MarkInspectorComponent,
+    ReplayStatusComponent,
     PineTableOverlayComponent,
     ScriptStatusLineComponent,
     ProvenanceTipComponent,
@@ -468,6 +474,15 @@ interface ExternalLineSeries {
       "
       [attr.role]="displayData() ? 'group' : null"
     ></div>
+    @if (paneStatus(); as status) {
+      <app-replay-status
+        [overlay]="true"
+        [status]="status"
+        [formatTime]="replayFormatTime()"
+        [linkedResolution]="linkedResolution()"
+        [linkedClosedMs]="bars().at(-1)?.time ?? null"
+      />
+    }
     @if (readable(); as layer) {
       <span class="sr-only" role="status" aria-live="polite" data-testid="mark-announcement">{{
         layer.announcement()
@@ -484,6 +499,8 @@ interface ExternalLineSeries {
           (isolate)="layer.close(); isolateStrategy.emit($event)"
           (showAll)="layer.close(); clearFilter.emit()"
           (tradeDetail)="layer.close(); inspectTrade.emit($event)"
+          [canReplay]="replayCheck()"
+          (replayTrade)="replayMark(layer, $event)"
           [canInspect]="inspectCheck()"
           (inspect)="openTradeInspector(layer, $event)"
         />
@@ -616,6 +633,17 @@ interface ExternalLineSeries {
         border-radius: 2px;
         outline: none;
       }
+      /* An overlay in each pane, with its own measured row so even a
+         wrapped strip cannot cover a candle, volume bar or axis label. */
+      :host(.replay-pane) {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+      }
+      :host(.replay-pane) .chart-host {
+        grid-area: 1 / 1 / 2 / 2;
+      }
       .chart-host:focus-visible {
         outline: 2px solid var(--rk-focus);
         outline-offset: -2px;
@@ -742,6 +770,9 @@ export class ChartHostComponent implements OnDestroy {
 
   readonly bars = input.required<Bar[]>();
   readonly informationCut = input<InformationCut>(LIVE_CUT);
+  readonly paneStatus = input<ReplayStatus | null>(null);
+  readonly replayFormatTime = input<((ms: number, precise: boolean) => string) | null>(null);
+  readonly linkedResolution = input<string | null>(null);
   /**
    * Which series `bars` hold (`symbol|resolution`), as the page knows it once they have LANDED — the
    * page's symbol switches before the new bars arrive. A change rebuilds every series rather than
@@ -987,6 +1018,8 @@ export class ChartHostComponent implements OnDestroy {
   readonly inspectTrade = output<{ scriptKey: string; tradeIndex: number }>();
   /** P1-INSP (C16): offer the full trade inspector from the mark popover; the page turns it on behind chart-readability. */
   readonly tradeInspector = input(false);
+  readonly replayTrades = input(false);
+  readonly replayTrade = output<ReplayTradeSelection>();
   /** P1-INSP: the operator asked for the full trade inspector on this record. */
   readonly inspectRecord = output<InspectorRecord>();
   readonly scriptTradeClick = output<{ key: string; trades: readonly number[] }>();
@@ -1988,6 +2021,20 @@ export class ChartHostComponent implements OnDestroy {
   /** Focus back on the chart (its keyboard group), e.g. when a side panel opened from it closes. */
   focusChart(): void {
     this.container().nativeElement.focus({ preventScroll: true });
+  }
+
+  protected readonly replayCheck = computed(() => {
+    const layer = this.readable();
+    return layer && this.replayTrades() ? (id: string) => !!markReplay(layer.record(id)) : null;
+  });
+
+  protected replayMark(layer: ChartDisplayLayer, id: string): void {
+    if (!this.replayTrades()) return;
+    const record = layer.record(id);
+    const trade = markReplay(record);
+    if (!trade || record?.mark.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
+    layer.close();
+    this.replayTrade.emit(trade);
   }
 
   /** P1-INSP: which popover rows offer the full trade inspector (null: none, chart-readability off). */

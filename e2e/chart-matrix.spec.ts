@@ -351,6 +351,33 @@ test('readability keyboard selection remains reachable across a resize', async (
   expect(errors).toEqual([]);
 });
 
+async function openTesterMark(
+  page: import('@playwright/test').Page,
+  probe: Awaited<ReturnType<typeof instrumentChart>>,
+) {
+  const target = await probe.evaluate(async ({ host, settle }) => {
+    await settle();
+    const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
+    const hit = host.scriptLayers
+      .list()
+      .flatMap((renderer) => renderer.mainLayers.hits)
+      .find((h) => h.trades?.includes(7));
+    return (
+      hit && {
+        x: bounds.x + host.chart.priceScale('left').width() + hit.x + hit.w / 2,
+        y: bounds.y + hit.y + hit.h / 2,
+      }
+    );
+  });
+  expect(target).toBeTruthy();
+  await page.mouse.click(target!.x, target!.y);
+  const inspector = page.getByRole('dialog', { name: 'Chart mark details' });
+  await expect(inspector).toContainText('Tester · backtest');
+  await expect(inspector).toContainText('.123 UTC');
+  await expect(inspector).toContainText('.456 UTC');
+  return inspector;
+}
+
 test('readability opens Tester details from an actual Pine hit without saving the dock', async ({
   page,
   baseURL,
@@ -378,26 +405,7 @@ test('readability opens Tester details from an actual Pine hit without saving th
   await expect.poll(() => mock.requests).toContain('POST scripting/run');
   const probe = await instrumentChart(page);
   const verify = await watchDisplayRequests(page);
-  const target = await probe.evaluate(async ({ host, settle }) => {
-    await settle();
-    const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
-    const hit = host.scriptLayers
-      .list()
-      .flatMap((renderer) => renderer.mainLayers.hits)
-      .find((h) => h.trades?.includes(7));
-    return (
-      hit && {
-        x: bounds.x + host.chart.priceScale('left').width() + hit.x + hit.w / 2,
-        y: bounds.y + hit.y + hit.h / 2,
-      }
-    );
-  });
-  expect(target).toBeTruthy();
-  await page.mouse.click(target!.x, target!.y);
-  const inspector = page.getByRole('dialog', { name: 'Chart mark details' });
-  await expect(inspector).toContainText('Tester · backtest');
-  await expect(inspector).toContainText('.123 UTC');
-  await expect(inspector).toContainText('.456 UTC');
+  const inspector = await openTesterMark(page, probe);
   await inspector.getByRole('button', { name: 'Open in trade detail' }).click();
   const detail = page.locator('dialog.td[open]');
   await expect(detail).toBeVisible();
@@ -657,6 +665,9 @@ for (const mode of ['on', 'off', 'on with simultaneous feed'] as const) {
     expect(first.bars).toEqual([347, enabled ? 347 : 400]);
     expect(first.cut).toEqual(enabled ? ['bar', 'bar'] : ['live', 'live']);
     expect(first.analysis).toBe(!enabled);
+    await expect(page.locator('.chart-area app-replay-status')).toHaveCount(enabled ? 2 : 0);
+    await expect(page.getByTestId('replay-status')).toHaveCount(enabled ? 2 : 0);
+    await expect(page.locator('app-replay-panel')).toBeVisible();
     expect(first.context.figures.barsLoaded).toBe(enabled ? 347 : 400);
     if (enabled) {
       expect(first).toEqual(second);
@@ -680,3 +691,153 @@ for (const mode of ['on', 'off', 'on with simultaneous feed'] as const) {
     await probe.dispose();
   });
 }
+
+for (const via of ['mark', 'list', 'flag off'] as const) {
+  test(`readability C23 replay a selected trade via ${via}`, async ({ page, baseURL }, info) => {
+    const enabled = via !== 'flag off';
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled,
+      tester: true,
+      syntheticFeed: true,
+      acknowledgeLayout: true,
+      state: {
+        ...DENSE_LAYOUT,
+        v: 3,
+        display: { density: { paper: 'off' } },
+        ...(via === 'list' ? {
+          link: 1,
+          split: { layout: '2h' },
+          charts: [{ symbol: 'EURUSD', resolution: '60', link: 1 }],
+        } : {}),
+        scripts: [{
+          ...DENSE_LAYOUT.scripts![0],
+          kind: 'strategy',
+          pineSource: '//@version=6\nstrategy("Fixture", overlay=true)\nplot(high)',
+        }],
+      },
+    });
+    await page.goto('/chart-analysis');
+    await expect.poll(() => mock.requests, { timeout: 20000 }).toContain('POST scripting/run');
+    const probe = await instrumentChart(page);
+    const view = () => probe.evaluate(async ({ host, settle }) => {
+      await settle();
+      const api = host as unknown as ChartHostComponent;
+      return { range: api.visibleRangeMs(), state: api.viewState() };
+    });
+    await expect(page.getByTestId('replay-status')).toHaveCount(0);
+    if (via !== 'mark') {
+      await page.locator('app-chart-bottom-bar').getByRole('button', { name: 'Strategy Tester' }).click();
+      await page.getByRole('tab', { name: /List of trades/ }).click();
+      await expect(page.locator('.tl__trade')).toHaveCount(1);
+    }
+    const guard = await watchDisplayRequests(page);
+    const before = await view();
+    const scope = via === 'mark' ? await openTesterMark(page, probe) : page.locator('.tl__trade');
+    const action = scope.getByRole('button', { name: /Replay this trade/ });
+    if (!enabled) {
+      await expect(action).toHaveCount(0);
+      await expect(page.locator('.tl__jumps')).toHaveCount(0);
+    } else {
+      await action.press('Enter');
+      await expect(page.getByTestId('replay-trade-focus')).toContainText('Replaying Trade #7');
+      await expect(page.locator('app-mark-inspector')).toHaveCount(0);
+      const status = page.locator('.chart-area app-replay-status');
+      await expect(status).toHaveCount(via === 'list' ? 2 : 1);
+      const entry = Date.parse(DENSE_CANDLES[346].timestamp);
+      const exit = Date.parse(DENSE_CANDLES[352].timestamp);
+      const read = () => probe.evaluate(({ chartPage }) => {
+        const replay = (chartPage as unknown as ChartAnalysisPageComponent).replay;
+        return { index: replay.index(), focus: replay.tradeFocus(), clock: replay.status()?.clockMs };
+      });
+      expect(await read()).toMatchObject({
+        index: 326, clock: Date.parse(DENSE_CANDLES[326].timestamp),
+        focus: { openedAt: entry + 123, closedAt: exit + 456, passed: false },
+      });
+      for (const strip of await status.all()) {
+        await expect(strip.getByTestId('replay-badge')).toBeVisible();
+        expect(await strip.evaluate(el => {
+          const pane = el.closest('.chart-area')!.getBoundingClientRect();
+          const canvas = el.closest('app-chart-host')!.querySelector('.chart-host')!.getBoundingClientRect();
+          if (canvas.height < 100 || canvas.bottom > el.getBoundingClientRect().top) return false;
+          return [...el.querySelectorAll('[data-testid]')].every(field => {
+            const r = field.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.top >= pane.top && r.bottom <= pane.bottom &&
+              r.left >= pane.left && r.right <= pane.right;
+          });
+        }), 'all replay fields visible inside the chart pane').toBe(true);
+        await expect(strip.getByTestId('replay-clock')).toHaveText(
+          DENSE_CANDLES[326].timestamp.slice(0, 16).replace('T', ' ') + ' UTC',
+        );
+        await expect(strip.getByTestId('replay-source')).toContainText('Whole 1h bars');
+        await expect(strip.getByTestId('replay-speed')).toContainText('Paused');
+        await expect(strip.getByTestId('replay-last-closed')).toContainText(DENSE_CANDLES[325].timestamp.slice(0, 16).replace('T', ' '));
+      }
+      if (via === 'list') {
+        await expect(page.getByTestId('tester-suspended')).toContainText('Trade replay uses loaded bars');
+        await expect(page.locator('.tl__trade')).toHaveCount(0);
+        await expect(status.last()).toContainText('linked');
+      }
+      await expect(page.getByRole('combobox', { name: 'Steps per second' })).toHaveValue('4');
+      await expect(page.getByTestId('script-chip')).toContainText('Paused during trade replay');
+      await page.screenshot({ path: info.outputPath('replay.png'), scale: 'css' });
+      await page.getByRole('slider', { name: 'Replay position' }).fill('352');
+      expect((await read()).focus?.passed).toBe(false);
+      await page.getByRole('button', { name: 'Forward one step' }).click();
+      await expect(page.getByTestId('replay-trade-focus')).toContainText('its exit is behind the head.');
+      expect((await read()).focus?.passed).toBe(true);
+      await page.locator('app-replay-panel').getByRole('button', { name: 'Exit', exact: true }).click();
+      await expect(page.getByTestId('replay-status')).toHaveCount(0);
+      await expect.poll(view).toEqual(before);
+      if (via === 'list') await expect(action).toBeVisible();
+    }
+    await guard();
+    expect(mock.errors).toEqual([]);
+    await probe.dispose();
+  });
+}
+
+test('readability C23 replays one paper execution from the 14-entry cluster', async ({
+  page, baseURL,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true,
+  });
+  await page.goto('/chart-analysis');
+  const strip = page.getByTestId('exposure-strip');
+  await expect(strip).toContainText('EXT 1 on EURUSD', { timeout: 20000 });
+  await expect.poll(() => mock.requests.filter(r => r === 'POST scripting/run').length).toBeGreaterThanOrEqual(2);
+  const probe = await instrumentChart(page);
+  const guard = await watchDisplayRequests(page);
+  const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
+  await plot.focus();
+  await stepToSharedCluster(page);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Chart mark details' });
+  await expect(dialog.getByRole('button', { name: 'Replay this trade' })).toHaveCount(14);
+  const row = dialog.getByRole('article').filter({ hasText: 'Focus #7013' });
+  await row.getByRole('button', { name: 'Replay this trade' }).click();
+  await expect(page.getByTestId('replay-trade-focus')).toContainText('Replaying Trade #7013');
+  await expect(strip).toContainText('Bar replay');
+  const state = () => probe.evaluate(({ chartPage }) => {
+    const r = (chartPage as unknown as ChartAnalysisPageComponent).replay;
+    return { index: r.index(), playing: r.playing(), focus: r.tradeFocus() };
+  });
+  expect(await state()).toMatchObject({
+    index: 356,
+    focus: { openedAt: Date.parse(DENSE_PAPER[12].entryAt), closedAt: Date.parse(DENSE_PAPER[12].closedAt!), passed: false },
+  });
+  const pane = page.locator('.chart-area app-replay-status');
+  await expect(pane.getByTestId('replay-badge')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('combobox', { name: 'Steps per second' }).selectOption('60');
+  await expect(pane.getByTestId('replay-speed')).toHaveText('Paused · 60 steps/s');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(state).toMatchObject({ index: 392, playing: false, focus: { passed: true } });
+  await page.screenshot({ path: info.outputPath('paper-replay.png'), scale: 'css' });
+  await page.locator('app-replay-panel').getByRole('button', { name: 'Exit', exact: true }).click();
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await guard();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});

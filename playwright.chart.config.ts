@@ -29,6 +29,11 @@ export default defineConfig({
         ...project.use?.launchOptions,
         args: [
           ...(project.use?.launchOptions?.args ?? []),
+          // Finish the compositor's work before capturing the Linux chart.
+          // Otherwise the same SVG toolbar can retain partial paint edges.
+          ...(process.platform === 'linux' && process.env['CHART_VISUAL']
+            ? ['--run-all-compositor-stages-before-draw']
+            : []),
           '--proxy-server=http://127.0.0.1:9',
           '--proxy-bypass-list=<-loopback>;' + address,
         ],
