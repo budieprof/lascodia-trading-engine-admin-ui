@@ -17,6 +17,7 @@ export default defineConfig({
     'order-safety.spec.ts',
     'chart-exit-replay.spec.ts',
     'chart-live-order-editing.spec.ts',
+    'chart-link-trade-guard.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
   ],

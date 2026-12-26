@@ -184,6 +184,9 @@ type ChartAction =
           [unitLabel]="unitLabel()"
           [quote]="quote()"
           [(state)]="ticket"
+          [activePaneId]="activePaneId()"
+          [replay]="replay()"
+          [synthetic]="synthetic()"
           (previewChange)="ticketPreview.set($event)"
           (submitted)="onSubmitted($event)"
           (closed)="open.set(false)"
@@ -1341,6 +1344,10 @@ export class ChartTradingComponent {
   readonly accounts = input<
     ReadonlyArray<{ id: number; accountName?: string | null; accountType?: string | null }>
   >([]);
+  /** P1-LINK trade-target guard (flag `chart-link-trade-guard`): the selected pane, replay and synthetic state. */
+  readonly activePaneId = input<string | null>(null);
+  readonly replay = input(false);
+  readonly synthetic = input(false);
   /** The ticket is open (the toolbar's "Trade" toggles it). */
   readonly open = model(false);
   /** Open the ticket with these values (a position tool's "Stage…", DR-I9); null = nothing to apply. */

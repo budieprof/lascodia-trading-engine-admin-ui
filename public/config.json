@@ -9,6 +9,9 @@
       "enabled": true,
       "accounts": [17, 24, 26]
     },
+    "chart-link-trade-guard": {
+      "enabled": true
+    },
     "chart-annotations": {
       "enabled": true,
       "permissions": ["access.trader"]
