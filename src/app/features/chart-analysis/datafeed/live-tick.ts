@@ -153,3 +153,18 @@ export function tickTimeMs(tick: PriceTick | null | undefined, nowMs: number): n
   if (!Number.isFinite(t)) return nowMs;
   return t >= nowMs - TICK_TIME_PAST_MS && t <= nowMs + TICK_TIME_FUTURE_MS ? t : nowMs;
 }
+
+/**
+ * P1-E review 2 M5: when a tick was priced, on THIS browser's clock: its `timeUtc` (server time) minus the server − client
+ * skew. Unlike {@link tickTimeMs} nothing is clamped to "now" — an old tick must look old. Null when the tick has no
+ * time.
+ */
+export function quoteClientMs(
+  tick: PriceTick | null | undefined,
+  skewMs: number,
+): number | undefined {
+  const raw = tick?.timeUtc;
+  const t =
+    typeof raw === 'number' ? raw : typeof raw === 'string' && raw ? Date.parse(raw) : Number.NaN;
+  return Number.isFinite(t) ? t - (Number.isFinite(skewMs) ? skewMs : 0) : undefined;
+}
