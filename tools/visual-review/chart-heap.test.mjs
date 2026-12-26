@@ -66,6 +66,8 @@ function report(t, truncated = false, rotate = false, makeGraph = graph) {
 test('streams compressed snapshots in order and follows the table back to its script engine', (t) => {
   const result = report(t);
   assert.deepEqual(result.tables.formingByKey.counts, [1, 7000, 7001]);
+  // 76 shallow bytes is exactly a V8 Map table of capacity 4 in every sample.
+  assert.deepEqual(result.tables.formingByKey.mapCapacity, [4, 4, 4]);
   assert.deepEqual(result.watched.ChartScriptEngine.counts, [1, 1, 1]);
   assert.match(result.paths.formingByKey, /ChartScriptEngine\.formingByKey → Map\.table/);
   assert.equal(result.survivors.object.count, 6999);

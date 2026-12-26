@@ -8,19 +8,24 @@ import config from './playwright.config';
 // GC space statistics and tier-up events and do not change the gate.
 const address = '127.0.0.1:4390';
 const baseURL = 'http://' + address;
-const trace =
-  process.env['CHART_HEAP_GCTRACE'] === '1'
-    ? [
-        '--js-flags=--trace-gc --trace-gc-verbose --trace-gc-ignore-scavenger --trace-opt --trace-deopt',
-      ]
-    : [];
+// CHART_HEAP_V8LOG=<absolute path without spaces> adds V8's code-creation log
+// so --trace-opt SharedFunctionInfo addresses map to function source
+// positions. Diagnostic only, like the trace flags.
+const v8log = process.env['CHART_HEAP_V8LOG'];
+const jsFlags = [
+  ...(process.env['CHART_HEAP_GCTRACE'] === '1'
+    ? ['--trace-gc --trace-gc-verbose --trace-gc-ignore-scavenger --trace-opt --trace-deopt']
+    : []),
+  ...(v8log ? ['--log-code --no-logfile-per-isolate --logfile=' + v8log] : []),
+];
+const trace = jsFlags.length ? ['--js-flags=' + jsFlags.join(' ')] : [];
 export default defineConfig({
   ...config,
   workers: 1,
   retries: 0,
   timeout: 60_000,
-  testMatch: ['chart-sustained.spec.ts'],
-  grep: /readability/,
+  testMatch: ['chart-sustained.spec.ts', 'chart-heap-*.spec.ts'],
+  grep: /readability|heap quiet/,
   use: { ...config.use, baseURL, serviceWorkers: 'block' },
   projects: config.projects?.map((project) => ({
     ...project,

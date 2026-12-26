@@ -339,7 +339,7 @@ const rows = (field) => {
           selfBytes,
           deltaBytes: selfBytes[2] - selfBytes[0],
           // Backing capacity when the bytes match one V8 Map table exactly.
-          ...(field === 'tables' ? { mapCapacity: selfBytes.map(orderedHashMapCapacity) } : {}),
+          ...(field === 'tables' ? { mapCapacity: selfBytes.map((b) => orderedHashMapCapacity(b)) } : {}),
         },
       ];
     }),

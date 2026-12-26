@@ -256,6 +256,20 @@ The operator assigned CH-0.sustained to HEAP in revision 3 while one final captu
 - Net code growth was 450,024 bytes, including 216,896 instruction bytes. The 188 newly surviving streams totalled 313,600 bytes across 174 paths. The five largest paths each held one stream. The leaders were `ScriptLayers.prototype.sync → Code → InstructionStream` (14,336 bytes), `innerSerialize` (12,000) and `ChartScriptEngine.prototype.landRun` (10,272). Three paths with multiple streams accounted for only 7,040 bytes. Equal paths do not imply multiple compilations of the same function.
 - The Angular table again grew 57,344 bytes at 2,120 edges. Five ordinary objects totalling 92 shallow bytes survived, all reached through the Lightweight Charts price series or text cache. No new application leak was established. The measured failure, the empty control and previous observations are preserved for HEAP. No `READY-heap-fix-2.md` or `DONE.md`.
 
+### HEAP quiet control and verdict · 26 December
+
+App `14030bab` (same `tmp/chart-visual` development build), harness on `feat/chart-heap`. [Quiet-control evidence](evidence/heap-quiet.json) and [HEAP findings](heap/FINDINGS.md). New `e2e/chart-heap-quiet.spec.ts` runs the rotating flag-on case with one page-side driver installed before the window. The driver performs the layout switches and their checks and requests each sample. Between samples Playwright makes no evaluate or poll call. Only the 1 Hz quote frame and the app's own mocked requests cross. Each sample is CDP `collectGarbage` + `getHeapUsage` every 10 minutes, under `--trace-gc-verbose --trace-opt --trace-deopt`. One 60-minute run, wrapped with `LASCODIA_RELEASE=1`, 10:38–11:38Z. Mocks only, bundled Chromium. 3,596 ticks, 122/122 switches, no subscription mismatch or poll failure.
+
+| Minute | 10 | 20 | 30 | 40 | 50 | 60 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `usedSize` bytes | 49,416,596 | 49,787,784 | 50,084,616 | 50,289,220 | 50,836,232 | 50,358,032 |
+| Repeat compiles in interval | | 4,641 | 5,002 | 4,204 | 4,486 | 4,240 |
+
+- **(a) No.** Over minutes 10→30 the quiet run gained code +208,896, trusted +335,872 and old +154,624 bytes. That matches the polled runs. `usedSize` rose **+668,020** and every sample was higher than the last, so the bar fails.
+- **(b) The growth does not follow the repeat count.** Repeats held at 4,200–5,000 per 10 minutes. Code + trusted changed by +262 K, +283 K, +50 K, +251 K and −92 K per interval. No function is caught in a deopt loop. Over 60 minutes the most frequent bailouts were zone.js `_transitionTo` (58), Angular `reconcile` (55) and app `sameValueRow` (24). The most re-compiled functions were per-call arrow functions in `pine-chart/model/normalize.ts`, the Lightweight Charts search comparators, the `trade-link-renderer.ts` draw callback, `chart-rows.ts`, `clusters.ts`, `placement.ts` `offer` and `series-sync.ts` `sameValueRow`. They were mapped by a separate 20-minute `--log-code` run. Each re-tiers about once per mark-compact after `embedded weak objects cleared`. No app fix was made because no app function is in a deopt loop.
+- **No plateau.** Gated deltas per 10 minutes were +371 K, +297 K, +205 K, +547 K and −478 K. The net from minute 10 to 60 was +941,436 bytes. Old space rose at every interval, +689,152 bytes over 10→60, and its contents after the one-time `TRACKED_LVIEWS` doubling were not attributed in this run.
+- **CH-0.sustained: Open.** Growth is not bounded under the original bar. The bar is unchanged and no bytes are excluded.
+
 ## Next
 
 1. **P0 only, turn 6.** Implement typed-name strategy search via `POST strategy/list` (§3.8, E4 live per operator). The untested local draft `tmp/strategy-search-20261224.patch` passed `git apply --check` before handoff and is not applied. Recheck it against the current merge and scope. Preserve immediate local matches, numeric GET, 250 ms debounce, cancellation, the old-engine fallback and the precise order-safety allow-list. Keep the flag off.

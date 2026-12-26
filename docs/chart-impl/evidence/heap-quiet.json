@@ -1,0 +1,854 @@
+{
+ "note": "HEAP quiet control for CH-0.sustained, 26 Dec 2026. App 14030bab (tmp/chart-visual dev build, the gate recipe), harness feat/chart-heap. e2e/chart-heap-quiet.spec.ts: rotating flag-on case; layout switches and their checks run in the page from one driver installed before the window; between samples Playwright makes no evaluate or poll, only the 1 Hz quote frame (Playwright routeWebSocket) and the mocked HTTP routes the app itself calls. Samples: CDP HeapProfiler.collectGarbage + Runtime.getHeapUsage every 10 min. Nothing subtracted.",
+ "quietOn60": {
+  "command": "LASCODIA_RELEASE=1 /tmp/lascodia-heavy.sh tmp/heap-quiet-all.sh (CHART_SUSTAINED=1 CHART_HEAP_MINUTES=60 CHART_HEAP_GCTRACE=1)",
+  "window": "2026-12-26T10:38:22Z to 11:38:27Z",
+  "result": "failed: Monotonic retained heap growth on the 10/20/30 min samples (the CH-0 bar)",
+  "warmupHeap": 46294832,
+  "heap": [
+   49416596,
+   49787784,
+   50084616,
+   50289220,
+   50836232,
+   50358032
+  ],
+  "bar30": {
+   "samples": [
+    49416596,
+    49787784,
+    50084616
+   ],
+   "deltaBytes": 668020,
+   "monotonic": true
+  },
+  "deltasPer10Min": [
+   371188,
+   296832,
+   204604,
+   547012,
+   -478200
+  ],
+  "net10to60": 941436,
+  "samples": [
+   {
+    "elapsedMs": 600053,
+    "gcAt": "2026-12-26T10:48:27.011Z",
+    "ticks": 599,
+    "heap": 49416596,
+    "dom": {
+     "documents": 4,
+     "nodes": 8071,
+     "jsEventListeners": 1194
+    },
+    "switches": 22,
+    "failures": 0,
+    "mismatches": 0,
+    "resources": {
+     "panes": 1,
+     "scripts": 2,
+     "forming": 2,
+     "repaints": 0,
+     "warm": 0,
+     "resyncs": 0,
+     "observers": 1
+    },
+    "pending": [],
+    "embedderHeapUsedSize": 8219736
+   },
+   {
+    "elapsedMs": 1200047,
+    "gcAt": "2026-12-26T10:58:27.017Z",
+    "ticks": 1198,
+    "heap": 49787784,
+    "dom": {
+     "documents": 4,
+     "nodes": 8071,
+     "jsEventListeners": 1194
+    },
+    "switches": 42,
+    "failures": 0,
+    "mismatches": 0,
+    "resources": {
+     "panes": 1,
+     "scripts": 2,
+     "forming": 2,
+     "repaints": 0,
+     "warm": 0,
+     "resyncs": 0,
+     "observers": 1
+    },
+    "pending": [],
+    "embedderHeapUsedSize": 8975216
+   },
+   {
+    "elapsedMs": 1800098,
+    "gcAt": "2026-12-26T11:08:27.023Z",
+    "ticks": 1798,
+    "heap": 50084616,
+    "dom": {
+     "documents": 4,
+     "nodes": 8071,
+     "jsEventListeners": 1194
+    },
+    "switches": 62,
+    "failures": 0,
+    "mismatches": 0,
+    "resources": {
+     "panes": 1,
+     "scripts": 2,
+     "forming": 2,
+     "repaints": 0,
+     "warm": 0,
+     "resyncs": 0,
+     "observers": 1
+    },
+    "pending": [],
+    "embedderHeapUsedSize": 9454224
+   },
+   {
+    "elapsedMs": 2400060,
+    "gcAt": "2026-12-26T11:18:27.027Z",
+    "ticks": 2397,
+    "heap": 50289220,
+    "dom": {
+     "documents": 4,
+     "nodes": 8069,
+     "jsEventListeners": 1194
+    },
+    "switches": 82,
+    "failures": 0,
+    "mismatches": 0,
+    "resources": {
+     "panes": 1,
+     "scripts": 2,
+     "forming": 2,
+     "repaints": 0,
+     "warm": 0,
+     "resyncs": 0,
+     "observers": 1
+    },
+    "pending": [],
+    "embedderHeapUsedSize": 10310808
+   },
+   {
+    "elapsedMs": 3000080,
+    "gcAt": "2026-12-26T11:28:27.027Z",
+    "ticks": 2996,
+    "heap": 50836232,
+    "dom": {
+     "documents": 4,
+     "nodes": 8069,
+     "jsEventListeners": 1194
+    },
+    "switches": 102,
+    "failures": 0,
+    "mismatches": 0,
+    "resources": {
+     "panes": 1,
+     "scripts": 2,
+     "forming": 2,
+     "repaints": 0,
+     "warm": 0,
+     "resyncs": 0,
+     "observers": 1
+    },
+    "pending": [],
+    "embedderHeapUsedSize": 10676560
+   },
+   {
+    "elapsedMs": 3600161,
+    "gcAt": "2026-12-26T11:38:27.040Z",
+    "ticks": 3596,
+    "heap": 50358032,
+    "dom": {
+     "documents": 4,
+     "nodes": 8069,
+     "jsEventListeners": 1194
+    },
+    "switches": 122,
+    "failures": 0,
+    "mismatches": 0,
+    "resources": {
+     "panes": 1,
+     "scripts": 2,
+     "forming": 2,
+     "repaints": 0,
+     "warm": 0,
+     "resyncs": 0,
+     "observers": 1
+    },
+    "pending": [],
+    "embedderHeapUsedSize": 11163048
+   }
+  ],
+  "v8SpacesAfterForcedGc": {
+   "note": "--trace-gc-verbose after the last collection of each forced GC group, KB resolution; minutes 10..60",
+   "used": [
+    {
+     "old": 32275456,
+     "code": 6121472,
+     "trusted": 7029760,
+     "largeObject": 2728960,
+     "trustedLargeObject": 305152,
+     "all": 50574336
+    },
+    {
+     "old": 32323584,
+     "code": 6224896,
+     "trusted": 7188480,
+     "largeObject": 2728960,
+     "trustedLargeObject": 305152,
+     "all": 50884608
+    },
+    {
+     "old": 32430080,
+     "code": 6330368,
+     "trusted": 7365632,
+     "largeObject": 2728960,
+     "trustedLargeObject": 305152,
+     "all": 51273728
+    },
+    {
+     "old": 32576512,
+     "code": 6356992,
+     "trusted": 7389184,
+     "largeObject": 2728960,
+     "trustedLargeObject": 305152,
+     "all": 51470336
+    },
+    {
+     "old": 32870400,
+     "code": 6477824,
+     "trusted": 7519232,
+     "largeObject": 2728960,
+     "trustedLargeObject": 305152,
+     "all": 52016128
+    },
+    {
+     "old": 32964608,
+     "code": 6414336,
+     "trusted": 7490560,
+     "largeObject": 2728960,
+     "trustedLargeObject": 305152,
+     "all": 52018176
+    }
+   ],
+   "deltaPer10Min": [
+    {
+     "old": 48128,
+     "code": 103424,
+     "trusted": 158720,
+     "largeObject": 0,
+     "trustedLargeObject": 0,
+     "all": 310272
+    },
+    {
+     "old": 106496,
+     "code": 105472,
+     "trusted": 177152,
+     "largeObject": 0,
+     "trustedLargeObject": 0,
+     "all": 389120
+    },
+    {
+     "old": 146432,
+     "code": 26624,
+     "trusted": 23552,
+     "largeObject": 0,
+     "trustedLargeObject": 0,
+     "all": 196608
+    },
+    {
+     "old": 293888,
+     "code": 120832,
+     "trusted": 130048,
+     "largeObject": 0,
+     "trustedLargeObject": 0,
+     "all": 545792
+    },
+    {
+     "old": 94208,
+     "code": -63488,
+     "trusted": -28672,
+     "largeObject": 0,
+     "trustedLargeObject": 0,
+     "all": 2048
+    }
+   ],
+   "delta10to30": {
+    "old": 154624,
+    "code": 208896,
+    "trusted": 335872,
+    "largeObject": 0,
+    "trustedLargeObject": 0,
+    "all": 699392
+   },
+   "delta10to60": {
+    "old": 689152,
+    "code": 292864,
+    "trusted": 460800,
+    "largeObject": 0,
+    "trustedLargeObject": 0,
+    "all": 1443840
+   }
+  },
+  "tierUp": [
+   {
+    "interval": "warm-up to 10 min",
+    "compiled": {
+     "MAGLEV": 5363,
+     "TURBOFAN_JS": 1122
+    },
+    "firstTimeCompiles": 1851,
+    "repeatCompiles": 4634,
+    "deopts": 88,
+    "dependentDeopts": 332,
+    "dependentReasons": {
+     "dependent prototype chain changed": 24,
+     "dependent field type constness changed": 1,
+     "embedded weak objects cleared": 283,
+     "dependent field representation changed": 24
+    },
+    "topRepeats": [
+     [
+      "(anonymous)",
+      3385
+     ],
+     [
+      "add3",
+      74
+     ],
+     [
+      "offer",
+      47
+     ],
+     [
+      "get",
+      40
+     ],
+     [
+      "_transitionTo",
+      37
+     ],
+     [
+      "timerFound",
+      34
+     ]
+    ]
+   },
+   {
+    "interval": "10 to 20",
+    "compiled": {
+     "TURBOFAN_JS": 696,
+     "MAGLEV": 4136
+    },
+    "firstTimeCompiles": 191,
+    "repeatCompiles": 4641,
+    "deopts": 61,
+    "dependentDeopts": 332,
+    "dependentReasons": {
+     "embedded weak objects cleared": 317,
+     "dependent field representation changed": 15
+    },
+    "topRepeats": [
+     [
+      "(anonymous)",
+      3613
+     ],
+     [
+      "add3",
+      61
+     ],
+     [
+      "priceScale",
+      44
+     ],
+     [
+      "offer",
+      40
+     ],
+     [
+      "cleanup",
+      37
+     ],
+     [
+      "_transitionTo",
+      35
+     ]
+    ]
+   },
+   {
+    "interval": "20 to 30",
+    "compiled": {
+     "TURBOFAN_JS": 758,
+     "MAGLEV": 4388
+    },
+    "firstTimeCompiles": 144,
+    "repeatCompiles": 5002,
+    "deopts": 38,
+    "dependentDeopts": 385,
+    "dependentReasons": {
+     "embedded weak objects cleared": 367,
+     "dependent field representation changed": 18
+    },
+    "topRepeats": [
+     [
+      "(anonymous)",
+      3866
+     ],
+     [
+      "draw",
+      67
+     ],
+     [
+      "add3",
+      58
+     ],
+     [
+      "priceScale",
+      48
+     ],
+     [
+      "offer",
+      40
+     ],
+     [
+      "cleanup",
+      37
+     ]
+    ]
+   },
+   {
+    "interval": "30 to 40",
+    "compiled": {
+     "MAGLEV": 3707,
+     "TURBOFAN_JS": 594
+    },
+    "firstTimeCompiles": 97,
+    "repeatCompiles": 4204,
+    "deopts": 74,
+    "dependentDeopts": 285,
+    "dependentReasons": {
+     "embedded weak objects cleared": 272,
+     "dependent field representation changed": 13
+    },
+    "topRepeats": [
+     [
+      "(anonymous)",
+      3314
+     ],
+     [
+      "priceScale",
+      40
+     ],
+     [
+      "add3",
+      38
+     ],
+     [
+      "offer",
+      37
+     ],
+     [
+      "cleanup",
+      35
+     ],
+     [
+      "get",
+      33
+     ]
+    ]
+   },
+   {
+    "interval": "40 to 50",
+    "compiled": {
+     "MAGLEV": 4001,
+     "TURBOFAN_JS": 554
+    },
+    "firstTimeCompiles": 69,
+    "repeatCompiles": 4486,
+    "deopts": 34,
+    "dependentDeopts": 336,
+    "dependentReasons": {
+     "dependent field representation changed": 20,
+     "embedded weak objects cleared": 316
+    },
+    "topRepeats": [
+     [
+      "(anonymous)",
+      3599
+     ],
+     [
+      "offer",
+      44
+     ],
+     [
+      "priceScale",
+      44
+     ],
+     [
+      "add3",
+      43
+     ],
+     [
+      "cleanup",
+      35
+     ],
+     [
+      "get",
+      33
+     ]
+    ]
+   },
+   {
+    "interval": "50 to 60",
+    "compiled": {
+     "TURBOFAN_JS": 572,
+     "MAGLEV": 3712
+    },
+    "firstTimeCompiles": 44,
+    "repeatCompiles": 4240,
+    "deopts": 31,
+    "dependentDeopts": 350,
+    "dependentReasons": {
+     "embedded weak objects cleared": 325,
+     "dependent field representation changed": 25
+    },
+    "topRepeats": [
+     [
+      "(anonymous)",
+      3333
+     ],
+     [
+      "offer",
+      41
+     ],
+     [
+      "priceScale",
+      40
+     ],
+     [
+      "add3",
+      39
+     ],
+     [
+      "cleanup",
+      35
+     ],
+     [
+      "_transitionTo",
+      33
+     ]
+    ]
+   }
+  ],
+  "nonForcedMajorGcPer10Min": [
+   36,
+   30,
+   36,
+   28,
+   33,
+   29
+  ],
+  "bailoutsByFunction60Min": [
+   [
+    "_transitionTo | wrong map",
+    58
+   ],
+   [
+    "reconcile | Insufficient type feedback for generic named access",
+    55
+   ],
+   [
+    "sameValueRow | wrong map",
+    24
+   ],
+   [
+    "ls | wrong map",
+    18
+   ],
+   [
+    "Qn | wrong map",
+    16
+   ],
+   [
+    "historyOpacity | wrong map",
+    15
+   ],
+   [
+    "is | wrong map",
+    11
+   ],
+   [
+    "paintTradeMarks | wrong map",
+    7
+   ],
+   [
+    "visit | (unknown",
+    7
+   ],
+   [
+    "lastBarEnd | wrong map",
+    6
+   ],
+   [
+    "order | wrong map",
+    6
+   ],
+   [
+    "planTail | wrong map",
+    6
+   ],
+   [
+    "sameBar | wrong map",
+    5
+   ],
+   [
+    "processElement | (unknown",
+    5
+   ],
+   [
+    "proto.<computed> | wrong map",
+    4
+   ]
+  ],
+  "dependentCodeMarkedByFunction60Min": [
+   [
+    "priceScale",
+    122
+   ],
+   [
+    "placeLabels",
+    93
+   ],
+   [
+    "solve",
+    92
+   ],
+   [
+    "_transitionTo",
+    85
+   ],
+   [
+    "markAlpha",
+    62
+   ],
+   [
+    "createProjection",
+    61
+   ],
+   [
+    "_updateTaskCount",
+    60
+   ],
+   [
+    "left",
+    60
+   ],
+   [
+    "options",
+    60
+   ],
+   [
+    "width",
+    60
+   ],
+   [
+    "Ki",
+    60
+   ],
+   [
+    "draw",
+    60
+   ],
+   [
+    "scheduleTask",
+    59
+   ],
+   [
+    "toBar",
+    58
+   ],
+   [
+    "cancelTask",
+    56
+   ]
+  ]
+ },
+ "quietMap20": {
+  "note": "Separate 20-minute run of the same spec with CHART_HEAP_V8LOG (--log-code) to map --trace-opt SFI addresses to source. Code logging perturbs the heap; its samples are not gate evidence. Two samples only, so its Playwright pass is not a CH-0 result.",
+  "heap": [
+   49449528,
+   48736740
+  ],
+  "tierUp": [
+   {
+    "firstTimeCompiles": 1829,
+    "repeatCompiles": 4259
+   },
+   {
+    "firstTimeCompiles": 200,
+    "repeatCompiles": 4242
+   }
+  ],
+  "topRecompiled10to20": [
+   {
+    "repeats": 56,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-EARZ7LQH.js:155:7",
+    "source": "(b) => isObj(b) && typeof b[\"t\"] === \"number\" && typeof b[\"c\"] === \"number\""
+   },
+   {
+    "repeats": 54,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:1760:28",
+    "source": "(t2, i) => t2.$n > i));"
+   },
+   {
+    "repeats": 54,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:1757:28",
+    "source": "(t2, i) => t2.$n < i));"
+   },
+   {
+    "repeats": 52,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:45287:36",
+    "source": "({ context: ctx }) => {"
+   },
+   {
+    "repeats": 48,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:43039:20",
+    "source": "(b) => Math.floor(b.time / 1e3));"
+   },
+   {
+    "repeats": 48,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:39998:16",
+    "source": "(a, b) => a.x - b.x || byTime(a, b));"
+   },
+   {
+    "repeats": 39,
+    "traced": "_transitionTo",
+    "name": "_transitionTo http://127.0.0.1:4390/polyfills.js:477:18",
+    "source": "(toState, fromState1, fromState2) {"
+   },
+   {
+    "repeats": 36,
+    "traced": "offer",
+    "name": "offer http://127.0.0.1:4390/chunk-4ZUW6B5W.js:40094:21",
+    "source": "(left2, top, natural) => {"
+   },
+   {
+    "repeats": 33,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:1721:69",
+    "source": "(t2) => t2.$n));"
+   },
+   {
+    "repeats": 33,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:6968:38",
+    "source": "(i) => this.Rb(i.$n, i, t)));"
+   },
+   {
+    "repeats": 31,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:45176:56",
+    "source": "(p) => [p.request.id, p]));"
+   },
+   {
+    "repeats": 31,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:2182:29",
+    "source": "(n2) => {"
+   },
+   {
+    "repeats": 29,
+    "traced": "sameValueRow",
+    "name": "sameValueRow http://127.0.0.1:4390/chunk-4ZUW6B5W.js:43741:22",
+    "source": "(a, b) {"
+   },
+   {
+    "repeats": 28,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:4736:91",
+    "source": "(i2) => this.rm.Di(t2, i2.eo)));"
+   },
+   {
+    "repeats": 28,
+    "traced": "get",
+    "name": "get http://127.0.0.1:4390/chunk-4ZUW6B5W.js:38097:8",
+    "source": "(target, prop, receiver) {"
+   },
+   {
+    "repeats": 28,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-2FT2QITM.js:1146:33",
+    "source": "(re) => re.test(parsed.path)))"
+   },
+   {
+    "repeats": 28,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:597:33",
+    "source": "(t2) => this.et(t2, i, n)));"
+   },
+   {
+    "repeats": 27,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:2376:251",
+    "source": "(t2) => ({ Vl: t2.coord }))) };"
+   },
+   {
+    "repeats": 27,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:2346:12",
+    "source": "() => {"
+   },
+   {
+    "repeats": 27,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:102369:40",
+    "source": "(row) => row.symbol?.toUpperCase() === symbol2.toUpperCase());"
+   },
+   {
+    "repeats": 27,
+    "traced": "add3",
+    "name": "add3 http://127.0.0.1:4390/chunk-4ZUW6B5W.js:1109:16",
+    "source": "(trade, glyph, kind, price, details) {"
+   },
+   {
+    "repeats": 27,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:40876:63",
+    "source": "(r2) => r2.mark));"
+   },
+   {
+    "repeats": 27,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-4ZUW6B5W.js:46743:75",
+    "source": "(m) => display.alpha(m.time))) : 1);"
+   },
+   {
+    "repeats": 27,
+    "traced": "project",
+    "name": "project http://127.0.0.1:4390/chunk-4ZUW6B5W.js:40943:21",
+    "source": "(mark2) => {"
+   },
+   {
+    "repeats": 27,
+    "traced": "(anonymous)",
+    "name": " http://127.0.0.1:4390/chunk-WTAVBUCR.js:5291:37",
+    "source": "({ context: t2 }) => {"
+   }
+  ],
+  "scriptsCompiledInPage": {
+   "total": 2657,
+   "__pwWebSocketDispatch": 1202,
+   "utilityScript.evaluate wrappers": 1305,
+   "note": "Playwright routeWebSocket compiles two new scripts per quote frame; the empty-route control (Codex, +9,972 bytes) has the same feed"
+  }
+ }
+}

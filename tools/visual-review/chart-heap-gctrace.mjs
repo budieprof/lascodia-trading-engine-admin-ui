@@ -121,10 +121,13 @@ export function summarise(row, samples = 3) {
     let first = 0;
     let repeat = 0;
     const repeats = {};
+    const bySfi = {};
     for (const { key, fn } of activity.keys) {
       if (seen.has(key)) {
         repeat++;
         repeats[fn] = (repeats[fn] ?? 0) + 1;
+        const sfi = key.split(' ')[1] + ' ' + fn;
+        bySfi[sfi] = (bySfi[sfi] ?? 0) + 1;
       } else {
         seen.add(key);
         first++;
@@ -138,6 +141,11 @@ export function summarise(row, samples = 3) {
       topRepeats: Object.entries(repeats)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 8),
+      // Per SharedFunctionInfo (all tiers): anonymous closures are only
+      // distinguishable this way; map addresses with chart-heap-v8log.mjs.
+      topRepeatSfis: Object.entries(bySfi)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 25),
       deopts: activity.deopts,
       deoptReasons: activity.deoptReasons,
       dependentDeopts: activity.dependentDeopts,
@@ -160,9 +168,11 @@ export function summarise(row, samples = 3) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const files = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const samples = Number(args.find((a) => a.startsWith('--samples='))?.slice(10) ?? 3);
+  const files = args.filter((a) => !a.startsWith('--'));
   if (!files.length) throw new Error('Expected captured pw:browser logs');
   const text = files.map((file) => readFileSync(file, 'utf8')).join('\n');
-  const rows = parseTrace(text).filter((row) => row.forced.length >= 3);
-  console.log(JSON.stringify(rows.map((row) => summarise(row)), null, 2));
+  const rows = parseTrace(text).filter((row) => row.forced.length >= samples);
+  console.log(JSON.stringify(rows.map((row) => summarise(row, samples)), null, 2));
 }
