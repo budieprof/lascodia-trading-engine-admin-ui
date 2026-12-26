@@ -1,6 +1,19 @@
 # Chart integration handoff · 26 December 2026
 
-## LINK and layout conflicts · current candidate `0066d05d`
+## LINK layout copies and renames · current candidate `b5929ac4`
+
+Pushed code SHA `b5929ac47349bbd59becb12a43b4f59720ac6ee4` to `origin/wip/feat/chart-readability`. It includes `0066d05d` and the operator's `c49afe11`. Only the workspace sync service and its spec changed since the last handoff. Both fixes apply when `chart-readability` is on and links are pending.
+
+**Combined gate requested.** Use the [filters below](#filters-for-this-revision) on this SHA, including the full default Vitest file `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts`. Five new cases there. In total, 25 cases added since `c49afe11` across workspace sync (15), linked charts (3), layout conflict (1), Angular chart host (4) and mocked chart matrix (2). The Angular file now contains 10 cases. The mocked matrix filter still selects 11. No local runtime jobs queued or executed.
+
+| Commit | Regression evidence by inspection of `0066d05d` |
+| --- | --- |
+| `b5b675ea` | Rename sent only a name. A successful response could advance the revision past another device's edit and let the next link save overwrite it. Two cases require a name-only change with the expected revision, a visible conflict on a competing save, and an explicit link save against the acknowledged revision after success. A refused rename leaves the old name in place. Retry it after resolving the conflict. |
+| `b5929ac4` | Make a copy called the server's duplicate endpoint with just the source ID and name. The saved copy could never contain a pending link edit. Three cases require an explicit create from the current layout, future fields preserved, sizes stripped, no source write, later link edits still pending and a late reply unable to take over a different active layout. The original keeps its local draft. |
+
+Both legacy request shapes have additional assertions. Display gestures still cannot trigger either layout command. Scoped two-pass formatting and Git whitespace checks passed. No new runtime measurements or READY sign-off.
+
+## LINK and layout conflicts · included candidate `0066d05d`
 
 Pushed code SHA `0066d05d9d5a1d99471b4b1f813f2a94c0ca9dab` to `origin/wip/feat/chart-readability`. It includes `c49afe11` and all six fixes through `1f17861e`. The further four changes below came from reviewing those paths while the combined gate was pending. The feature flag remains `chart-readability`. No changes to configuration, order paths, SCSS, screenshot baselines or test thresholds.
 

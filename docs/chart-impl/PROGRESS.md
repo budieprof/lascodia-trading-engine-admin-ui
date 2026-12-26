@@ -431,9 +431,15 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 - **Measurements** · Scoped `npm run format` and Git whitespace checks passed. No configuration, trading, alerts, DOM, trade-target, SCSS, harness or PNG changes from `1f17861e`. The last measured page stylesheet was 21,492 bytes against 28 kB before these changes.
 - **In progress and blocked** · No combined results for the follow-ups were supplied. The owner reserved execution for the integrator, so local runtime count is zero. Order safety, accessibility, visuals, migration and the compiled budget await that run. CH-0.sustained belongs to HEAP. The last local measurement was +617,716 bytes over 20 minutes. No fresh READY or DONE sign-off.
 
+## Turn 26 · LINK drafts in layout management · 26 December 2026
+
+- **Done in code** · Pushed `b5929ac47349bbd59becb12a43b4f59720ac6ee4` to `origin/wip/feat/chart-readability`. With `chart-readability` on and links pending, rename checks the layout revision (`b5b675ea`). A competing save opens the conflict chooser and the operator can retry the rename afterwards. Make a copy now creates the new layout from the current snapshot, excluding device sizes, while leaving the original's local draft intact (`b5929ac4`).
+- **Coverage authored** · `workspace/workspace-sync.service.spec.ts` adds 5 cases for competing and successful renames, copying future fields and links, an edit during copying and a late response after switching. Strengthened both legacy request assertions. [REPORT.md](REPORT.md) lists the 25 new cases since `c49afe11` by spec and the combined filters.
+- **Measurements and blocker** · Two-pass scoped `npm run format` and `git diff --check` passed. Only the service and its spec changed in source. No new runtime cases executed under the owner’s single-run rule. The latest operator note still refers to `c49afe11`. The 21,492-byte page stylesheet measurement against 28 kB and previous safety, migration, axe and visual results predate the follow-ups. CH-0.sustained remains with HEAP. No new READY or DONE evidence.
+
 ## Next
 
-1. The console integrator merges `0066d05d` and uses the combined filters in [REPORT.md](REPORT.md). The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
+1. The console integrator merges `b5929ac4` and uses the combined filters in [REPORT.md](REPORT.md). The earlier run on `c49afe11` predates the LINK follow-ups. Do not queue a separate gate.
 2. Check [OPERATOR.md](OPERATOR.md) for results or assignments. Address routed failures, update the WIP SHA and record READY for the follow-ups when targeted results pass.
 3. Keep DONE.md absent pending evidence for all P0 and P1 exits and operator authorisation. The operator reviews and ships.
 
