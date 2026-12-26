@@ -61,9 +61,12 @@ test('sign out as Alice, sign in as Bob in the same tab: nothing of Alice’s se
 }) => {
   const who = { current: ALICE };
   await asAliceOnAdmin(page, who);
+  // The sign-out is a full navigation (BFF: to the engine's end-session page; here the mock answers "/"). Wait for that
+  // page to load: a goto while it is still committing is aborted by it.
+  const signedOut = page.waitForURL((url) => url.pathname === '/');
   await page.getByRole('button', { name: 'Sign out' }).click();
-  // the sign-out is a full navigation (BFF: to the engine's end-session page; here the mock answers "/")
-  await expect.poll(() => marked(page).catch(() => false)).toBe(false);
+  await signedOut;
+  expect(await marked(page)).toBe(false);
   who.current = BOB; // Bob signs in (Keycloak brings him back with a fresh page load)
   await page.goto(ADMIN, { waitUntil: 'commit' });
   await settled(page);
