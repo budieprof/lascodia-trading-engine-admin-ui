@@ -241,6 +241,7 @@ function setup(o: Options = {}) {
           else r.flush(ok(state.groups));
         });
       await Promise.resolve();
+      await Promise.resolve();
       fixture.detectChanges();
     }
   };
@@ -906,6 +907,20 @@ describe('LadderPanelComponent moves and cancels', () => {
       expect(t.notify.warning).toHaveBeenCalledWith(expect.stringContaining('Completed'));
     });
 
+    it('recorded but not carried out (-206): not a refusal, not done, and it can be cancelled again', async () => {
+      const said = 'OCO 12: the cancel is recorded, but not carried out yet for leg 2.';
+      (await open()).flush({ ...no(said, '-206'), data: pair({ status: 'NeedsAttention' }) });
+      await t.settle();
+      expect(t.records()).toContain('not settled: check MT5 before trying again');
+      expect(t.records()).toContain(said);
+      expect(t.records()).not.toContain('Refused');
+      expect(t.byId('ladder-dialog')).toBeNull();
+      expect(t.notify.success).not.toHaveBeenCalled();
+      expect(t.notify.warning).toHaveBeenCalledWith(expect.stringContaining(said));
+      await t.clickX();
+      expect(t.confirmButton()!.disabled).toBe(false);
+    });
+
     it('no answer = unknown, and it can be cancelled again', async () => {
       (await open()).error(new ProgressEvent('error'));
       await t.settle();
@@ -1298,6 +1313,52 @@ describe('LadderPanelComponent moves and cancels', () => {
             expect(t.el.querySelectorAll('[data-testid="ladder-records"] li')).toHaveLength(1);
           },
         );
+
+        it.each([
+          ['-206', false],
+          ['-409-submission', true],
+        ])(
+          'code %s: not settled and never a refusal; a repeat held: %s, and it carries the same ID',
+          async (code, held) => {
+            const w = await send();
+            const id = w.request.body.submissionId;
+            expect(id).toBeTruthy();
+            w.flush(no('Leg 1 (signal 9) is being cancelled.', code as string));
+            await t.settle();
+            expect(t.byId('ladder-dialog')).toBeNull();
+            expect(t.records()).toContain('not settled: check MT5 before trying again');
+            expect(t.records()).toContain('Leg 1 (signal 9) is being cancelled.');
+            expect(t.records()).not.toMatch(/refused/i);
+            expect(t.notify.error).not.toHaveBeenCalled();
+            expect(t.notify.sticky).toHaveBeenCalledWith(
+              'warning',
+              expect.stringContaining('check MT5 before trying again'),
+            );
+            if (held) {
+              t.byId('ladder-oco')!.click();
+              await t.settle();
+              expect(t.c.ocoMode()).toBe(false);
+              expect(t.byId('ladder-hint')!.textContent).toContain('The last OCO pair');
+              await t.advance(130);
+            }
+            await ocoClicks();
+            await answerPreviews();
+            await t.confirm();
+            const [repeat] = ocoPosts();
+            expect(repeat.request.body).toEqual(w.request.body);
+          },
+        );
+
+        it('nothing is left of the pair: an ordinary refusal, and the next one gets a new ID', async () => {
+          const w = await send();
+          const id = w.request.body.submissionId;
+          w.flush(failed({ submissionId: id }));
+          await t.settle();
+          expect(t.byId('ladder-dialog-error')!.textContent).toContain('too close to 1.1000');
+          expect(t.byId('ladder-records')).toBeNull();
+          await t.confirm();
+          expect(ocoPosts()[0].request.body.submissionId).not.toBe(id);
+        });
 
         it('orders read before the answer are not shown as the state after it', async () => {
           const w = await send();

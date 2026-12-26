@@ -29,8 +29,10 @@ import { ChartPanelsService } from '../panels/side/chart-panels.service';
 import type { AccountStrip, StripOrder } from '../panels/side/chart-panels.types';
 import { formatUnits } from '../panels/side/depth';
 import {
+  FIRST_ATTEMPT_OPEN,
   manualSubmissionWarning,
   ManualTradingService,
+  ocoNotSettled,
   SubmissionNotSent,
 } from '../trading/manual-trading.service';
 import type {
@@ -2814,6 +2816,7 @@ export class LadderPanelComponent {
         cid,
         { text: `OCO pair ${said}`, account, real, listKey: this.orderListKey(ctx) },
         why,
+        res.responseCode === FIRST_ATTEMPT_OPEN,
       );
       this.notify.sticky('warning', `${said} · ${account}. ${why}`);
       close();
@@ -2991,10 +2994,9 @@ export class LadderPanelComponent {
         done: (res) => res.data?.message || res.message || 'OCO pair sent.',
         held: 'Sent for approval: the pair waits for a second authorised person.',
         refused: 'The engine refused the pair.',
-        refusal: definiteRefusal,
+        refusal: ocoRefusal,
         mayStillWork: ocoMayStillWork,
-        unknown: () =>
-          'The engine did not answer: the OCO pair may or may not have been created. Check the working orders before sending it again.',
+        unknown: () => OCO_NO_ANSWER,
       });
     }
     const account = this.accountId();
@@ -3011,8 +3013,8 @@ export class LadderPanelComponent {
         if (why) this.refreshOrders();
         this.fail(why ?? (res?.data?.message || res?.message || 'The engine refused the pair.'));
       }
-    } catch {
-      this.fail('The pair was not sent — the engine did not answer.');
+    } catch (e) {
+      this.fail(e instanceof SubmissionNotSent ? e.message : (ocoRefusal(e) ?? OCO_NO_ANSWER));
     } finally {
       this.busy.set(false);
     }
@@ -3053,7 +3055,11 @@ export class LadderPanelComponent {
         this.notify.success(res.message || 'Cancel sent.');
         this.closeActionNow();
         this.refreshOrders();
-      } else this.fail(res?.message || 'The engine refused the cancel.');
+      } else {
+        const open = res && order.ocoGroupId !== null ? ocoNotSettled(res) : null;
+        if (open) this.refreshOrders();
+        this.fail(open ?? (res?.message || 'The engine refused the cancel.'));
+      }
     } catch {
       this.fail('The cancel was not sent — the engine did not answer.');
     } finally {
@@ -3077,6 +3083,14 @@ export class LadderPanelComponent {
   }
 
   readonly units = formatUnits;
+}
+
+const OCO_NO_ANSWER =
+  'The engine did not answer: the OCO pair may or may not have been created. Check MT5 and the working orders before sending it again.';
+
+/** Why the pair was refused, or null when that is not certain: a 409 may be this very pair, sent before. */
+function ocoRefusal(e: unknown): string | null {
+  return (e as { status?: unknown } | null)?.status === 409 ? null : definiteRefusal(e);
 }
 
 /** What cancelling this chip acts on: the pair it belongs to, else the order. */
