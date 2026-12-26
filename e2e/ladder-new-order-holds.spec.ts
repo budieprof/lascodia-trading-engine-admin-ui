@@ -20,7 +20,7 @@ const ASK = 1.14862;
 const SINGLE = 'POST trade-signal/manual';
 const PAIR = 'POST order/oco';
 const READ_POSTS =
-  /^POST ((position|order|strategy|trading-account|currency-pair)\/list|scripting\/run|trade-signal\/preview|http:\/\/localhost:5081\/bff\/ws-ticket)$/;
+  /^POST ((position|order|strategy|trading-account|currency-pair|chart-drawings|economic-event|market-data\/candle)\/list|scripting\/(run|chart-bars)|md\/history|trade-signal\/preview|http:\/\/localhost:5081\/bff\/ws-ticket)$/;
 const MINUTE = 60_000;
 
 const preview = (over: object = {}) => ({
@@ -143,6 +143,7 @@ class Engine {
     await page.getByTestId('ladder-button').click();
     await page.getByTestId('ladder-live').check({ timeout: 30_000 });
     await expect(page.getByTestId('ladder-account')).toHaveValue('71');
+    await expect(page.getByTestId('ladder-arm-idle')).toHaveValue('5');
     await expect(page.getByTestId('ladder-buy-mkt')).toBeEnabled();
     await expect(page.getByTestId('bid-114855')).toBeVisible();
     this.stray.length = 0;
