@@ -17,6 +17,7 @@ const mirrors = [
 ] as const;
 interface StagedDisplay {
   version: number;
+  confirmed?: string;
   pendingLinks?: boolean;
   display: ChartWorkspaceState['display'];
   overlays: Pick<Overlays, (typeof mirrors)[number]>;
@@ -33,18 +34,8 @@ interface StagedDisplay {
   trades?: NonNullable<ChartWorkspaceState['layerGroups']>['groups']['trades'];
 }
 
-/** Keep only the display projection across layout switches. In particular, a
- * stale view, script or drawing can never be reinstated from this cache. */
-export function stageDisplay(
-  id: number,
-  version: number,
-  state: ChartWorkspaceState,
-  modes = false,
-  pendingLinks = false,
-): void {
-  const staged: StagedDisplay = {
-    version,
-    ...(pendingLinks ? { pendingLinks: true } : {}),
+function projection(state: ChartWorkspaceState, modes: boolean): Omit<StagedDisplay, 'version'> {
+  return {
     display: state.display,
     overlays: Object.fromEntries(mirrors.map((k) => [k, state.overlays?.[k]])),
     ...(modes
@@ -63,6 +54,32 @@ export function stageDisplay(
         }
       : {}),
     trades: state.layerGroups?.groups.trades,
+  };
+}
+
+/** Activation advances the engine revision. Compare only the fields we
+ * might reapply, including which charts the link switches refer to. */
+export function displayBasis(state: ChartWorkspaceState): string | undefined {
+  if (state.charts && (!Array.isArray(state.charts) || state.charts.some((c) => !c)))
+    return undefined;
+  return JSON.stringify([state.v, state.symbol, state.resolution, projection(state, true)]);
+}
+
+/** Keep only the display projection across layout switches. In particular, a
+ * stale view, script or drawing can never be reinstated from this cache. */
+export function stageDisplay(
+  id: number,
+  version: number,
+  state: ChartWorkspaceState,
+  modes = false,
+  pendingLinks = false,
+  confirmed?: string,
+): void {
+  const staged: StagedDisplay = {
+    version,
+    ...(pendingLinks ? { pendingLinks: true } : {}),
+    ...(modes && confirmed ? { confirmed } : {}),
+    ...projection(state, modes),
   };
   try {
     appStorage.setItem(key(id), JSON.stringify(staged));
@@ -101,7 +118,10 @@ export function stagedDisplay(
     const saved = JSON.parse(raw) as StagedDisplay;
     const links = modes && saved.linking;
     const older = Number.isInteger(saved.version) && saved.version >= 0 && saved.version < version;
-    if (saved.version !== version && !(older && saved.pendingLinks && links)) return null;
+    const unchanged =
+      older && modes && !!saved.confirmed && saved.confirmed === displayBasis(server);
+    if (saved.version !== version && !unchanged && !(older && saved.pendingLinks && links))
+      return null;
     if (!saved.overlays || (!saved.display && !links)) return null;
     const state = { ...migrateWorkspaceState(server, true) };
     if (links) {
@@ -116,7 +136,7 @@ export function stagedDisplay(
     }
     // A newer remote revision always owns its contents. Offer only the outstanding
     // link choices on matching charts for conflict review, never a stale display.
-    if (older) {
+    if (older && !unchanged) {
       if (linkSettings(state) !== linkSettings(server)) return { state, version: saved.version };
       // A second device has already saved this choice. Do not resurrect the draft
       // if a later revision changes groups again.

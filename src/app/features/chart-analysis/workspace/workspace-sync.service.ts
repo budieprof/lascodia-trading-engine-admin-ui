@@ -4,7 +4,13 @@ import { firstValueFrom, timeout, type Observable } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import type { ResponseData } from '@core/api/api.types';
-import { forgetDisplay, linkSettings, stageDisplay, stagedDisplay } from './staged-display';
+import {
+  displayBasis,
+  forgetDisplay,
+  linkSettings,
+  stageDisplay,
+  stagedDisplay,
+} from './staged-display';
 import { ChartLayoutStore } from './layout-store.service';
 import {
   readDeviceSizes,
@@ -213,6 +219,8 @@ export class ChartWorkspaceSync {
     sentJson: string | null;
   } | null = null;
   private stagedDisplay = false;
+  private confirmedDisplay?: string;
+  private lastOpenedAt?: string | null;
   private inFlight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private retry = 0;
@@ -471,6 +479,7 @@ export class ChartWorkspaceSync {
 
   private async doLoad(): Promise<void> {
     this.leaveSave = null;
+    this.confirmedDisplay = undefined;
     this.baseline = null;
     this.lastCapture = null;
     this.status.set('loading');
@@ -532,6 +541,7 @@ export class ChartWorkspaceSync {
       const serverState = isWorkspaceState(l.state)
         ? withDeviceSizes(l.state, readDeviceSizes(l.id))
         : null;
+      this.rememberDisplayBasis(serverState, l);
       // C15: the state this session started from (throttled by `rememberVersion` itself).
       if (this.readability()) rememberVersion(l.id, l.version, serverState, 'session');
       // An ordinary edit can include a Pine draft as well as links. The smaller
@@ -585,6 +595,13 @@ export class ChartWorkspaceSync {
     }
     const base = linkSettings(confirmed ?? { v: WORKSPACE_VERSION });
     this.pendingLinkBase.set(base === linkSettings(local) ? null : base);
+  }
+
+  private rememberDisplayBasis(server: ChartWorkspaceState | null, layout: ChartLayoutDto): void {
+    this.lastOpenedAt = layout.lastOpenedAt;
+    this.confirmedDisplay = this.readability()
+      ? displayBasis(server ?? { v: WORKSPACE_VERSION })
+      : undefined;
   }
 
   /** Used on first load and after a layout switch. A newer revision cannot silently
@@ -645,6 +662,7 @@ export class ChartWorkspaceSync {
     if (all) this.legacy.clearLegacyLayouts();
     this.initialState = initial;
     this.current = initial;
+    this.rememberDisplayBasis(initial, created.data);
     this.lastJson = initial ? sharedJson(initial) : null;
     this.dirty = false;
     this.active.set({
@@ -755,6 +773,7 @@ export class ChartWorkspaceSync {
       acknowledged = true;
     }
     if (res?.data && (res.status || acknowledged)) {
+      this.rememberDisplayBasis(state, res.data);
       this.retry = 0;
       this.baseline = captured;
       if (this.readability()) {
@@ -810,6 +829,8 @@ export class ChartWorkspaceSync {
   }
 
   private showConflict(mine: ChartWorkspaceState, l: ChartLayoutDto): void {
+    // Never treat the competing changes as the base for a still-unresolved draft.
+    this.confirmedDisplay = undefined;
     this.conflictLayout = l;
     this.conflict.set(
       makeConflict({
@@ -860,6 +881,23 @@ export class ChartWorkspaceSync {
     if (this.linksPending() && this.current) {
       if (l.id !== id || l.version <= version) return;
       if (!isWorkspaceState(l.state) || linkSettings(l.state) !== linkSettings(this.current)) {
+        // A background refresh is not itself a switch. Require evidence
+        // of activation and a recoverable matching draft before rebasing.
+        if (
+          l.lastOpenedAt &&
+          l.lastOpenedAt !== this.lastOpenedAt &&
+          isWorkspaceState(l.state) &&
+          this.confirmedDisplay === displayBasis(l.state)
+        ) {
+          const staged = stagedDisplay(id, l.version, l.state, true);
+          if (
+            staged?.version === l.version &&
+            linkSettings(staged.state) === linkSettings(this.current)
+          ) {
+            this.adopt(res);
+            return;
+          }
+        }
         this.showConflict(this.current, l);
         return;
       }
@@ -911,6 +949,7 @@ export class ChartWorkspaceSync {
     const server = isWorkspaceState(l.state)
       ? withDeviceSizes(l.state, readDeviceSizes(l.id))
       : null;
+    this.rememberDisplayBasis(server, l);
     if (this.readability()) rememberVersion(l.id, l.version, server, 'session');
     if (apply) {
       this.incoming.set({ state: this.openDisplay(l, server), seq: ++this.seq });
@@ -1081,7 +1120,14 @@ export class ChartWorkspaceSync {
       ...(pendingLinkBase ? { pendingLinkBase } : {}),
     };
     if (id !== null && this.stagedDisplay && this.current)
-      stageDisplay(id, version, this.current, this.readability(), this.linksPending());
+      stageDisplay(
+        id,
+        version,
+        this.current,
+        this.readability(),
+        this.linksPending(),
+        this.confirmedDisplay,
+      );
     try {
       appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cache));
     } catch {
