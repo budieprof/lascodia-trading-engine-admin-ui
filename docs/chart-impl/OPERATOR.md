@@ -206,3 +206,7 @@ Do NOT edit `chart-analysis-page.component.*`, `chart-host.component.ts`, `chart
 - Link-group and sync changes stay in this browser until the next ordinary save (`workspace-sync.service.ts:73`) and are lost if another device saves first. Save them with the layout.
 
 Hand over the SHA and spec names in REPORT. Do not queue a run.
+
+**Update 22:45.** The final version is c49afe11 on GitHub `wip/next/oco-on-specs` (review accepted; full run in progress). Merge it over the earlier 685a69c0, then start the follow-ups above. `bar-match.ts:90` is done. Two more, both low, one commit each with a test that fails without it:
+- Resizing a linked pane that stopped short of the requested dates can send its own dates to the linked charts and move the chart the user set (resize handler in `chart-host.component.ts`).
+- Leaving replay while older bars are still loading can keep an old linked range, so the pane jumps back to the replay dates: clear it in `applyViewState`.
