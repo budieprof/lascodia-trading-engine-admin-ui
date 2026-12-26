@@ -1,5 +1,6 @@
 import { withoutDeviceSizes } from '../device-sizes';
-import type { ChartWorkspaceState } from '../workspace-state';
+import { linkLabel, sharesText } from '../linking/pane-chrome';
+import { linkGroupOf, restoredSync, type ChartWorkspaceState } from '../workspace-state';
 
 /**
  * C15 · a visible conflict. Today `ChartWorkspaceSync` answers a `-409` (the layout was saved elsewhere since this tab
@@ -124,11 +125,21 @@ const SECTIONS: Section[] = [
   {
     id: 'charts',
     label: 'Other charts',
-    pick: (s) => [s.charts ?? [], s.split?.layout, s.link, s.sync],
+    pick: (s) => [s.charts?.map(({ link: _link, ...chart }) => chart) ?? [], s.split?.layout],
     words: (s) =>
       s.charts?.length
         ? `${count(s.charts.length, 'chart')}: ${s.charts.map((c) => `${c.symbol} ${c.resolution}`).join(', ')}`
         : 'None',
+  },
+  {
+    id: 'links',
+    label: 'Chart links',
+    pick: (s) => [s.link, s.charts?.map((c) => c.link) ?? [], s.sync],
+    words: (s) => {
+      const groups = [s.link, ...(s.charts ?? []).map((c) => c.link)];
+      const names = groups.map((g, i) => 'Chart ' + (i + 1) + ' · ' + linkLabel(linkGroupOf(g)));
+      return names.join(', ') + '. Sync ' + sharesText(restoredSync(s.sync, true)) + '.';
+    },
   },
   {
     id: 'overlays',

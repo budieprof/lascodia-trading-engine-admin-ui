@@ -798,13 +798,28 @@
           [class.layout-status--warn]="
             workspace.status() === 'offline' || workspace.status() === 'error'
           "
-          [title]="workspace.lastError() ?? st"
+          [title]="
+            readability && workspace.linksPending() && workspace.status() === 'saved'
+              ? 'Open the layout menu and choose Save layout with links to use these settings on other devices.'
+              : (workspace.lastError() ?? st)
+          "
           >{{ st }}</span
         >
       }
       @if (layoutMenuOpen()) {
         <div class="menu layout-menu" (mouseleave)="preview.set(null)">
           @if (readability) {
+            @if (workspace.linksPending()) {
+              <button
+                type="button"
+                class="menu-action"
+                data-testid="save-layout-links"
+                [disabled]="!!workspace.conflict() || workspace.status() === 'saving'"
+                (click)="layoutMenuOpen.set(false); workspace.saveLayoutWithLinks()"
+              >
+                <app-chart-icon name="save" [size]="18" /> Save layout with links
+              </button>
+            }
             <button
               class="menu-action"
               type="button"

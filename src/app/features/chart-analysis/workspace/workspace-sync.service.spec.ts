@@ -160,6 +160,193 @@ describe('ChartWorkspaceSync', () => {
     );
   });
 
+  const linkedLayout: ChartWorkspaceState = {
+    v: 3,
+    symbol: 'EURUSD',
+    display: { fit: 'candles' },
+    link: 1,
+    charts: [{ symbol: 'GBPUSD', resolution: '15', link: 1 }],
+    sync: { crosshair: true, drawings: false },
+  };
+  const linkEdit: ChartWorkspaceState = {
+    ...linkedLayout,
+    link: 2,
+    charts: [{ symbol: 'GBPUSD', resolution: '15', link: 2 }],
+    sync: { crosshair: false, drawings: true },
+  };
+
+  it('Save layout persists just a link edit with optimistic concurrency and no display or unload write', async () => {
+    const update = vi.fn(() => ok(layout(7, 4, linkEdit)));
+    const { sync, api } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    expect(sync.statusText()).toBe('Links unsaved');
+    await vi.advanceTimersByTimeAsync(3000);
+    await sync.flush();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(update).not.toHaveBeenCalled();
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    await sync.saveLayoutWithLinks();
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, {
+      expectedVersion: 3,
+      state: expect.objectContaining(linkEdit),
+    });
+    expect(sync.linksPending()).toBe(false);
+    expect(sync.statusText()).toBe('Saved');
+    expect(cached().stagedDisplay).toBeUndefined();
+    await sync.saveLayoutWithLinks();
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it('shows the link conflict before a newer layout can replace local choices on focus', async () => {
+    let current = layout(7, 3, linkedLayout);
+    const update = vi.fn(() => ok(layout(7, 5, linkEdit)));
+    const { sync } = make({ active: () => ok(current), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    current = layout(7, 4, { ...linkedLayout, link: 3 });
+    await sync.refreshIfNewer();
+    expect(sync.incoming()).toBeNull();
+    expect(sync.conflict()).toMatchObject({
+      mine: linkEdit,
+      theirs: { link: 3 },
+      theirsVersion: 4,
+    });
+    await sync.saveLayoutWithLinks();
+    expect(update).not.toHaveBeenCalled();
+    expect(await sync.resolveConflict('mine')).toBe(true);
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, {
+      expectedVersion: 4,
+      state: expect.objectContaining(linkEdit),
+    });
+    expect(sync.linksPending()).toBe(false);
+  });
+
+  it('retires the draft when a second device saves the same links first', async () => {
+    let current = layout(7, 3, linkedLayout);
+    const update = vi.fn();
+    const { sync } = make({ active: () => ok(current), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    current = layout(7, 4, { ...linkEdit, dock: { editorText: 'elsewhere' } });
+    await sync.refreshIfNewer();
+    expect(sync.linksPending()).toBe(false);
+    expect(sync.conflict()).toBeNull();
+    expect(sync.incoming()?.state?.dock?.editorText).toBe('elsewhere');
+    current = layout(7, 5, linkedLayout);
+    await sync.load();
+    expect(sync.initialState).toEqual(linkedLayout);
+    expect(sync.conflict()).toBeNull();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('reopens an older link draft for review without reviving old scripts or changing a different panel', async () => {
+    const update = vi.fn();
+    const { sync } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty({ ...linkEdit, display: { fit: 'all' } });
+    const server = {
+      ...linkedLayout,
+      charts: [{ symbol: 'USDJPY', resolution: '15', link: 3 }],
+      dock: { editorText: 'newer draft' },
+    };
+    appStorage.removeItem(WORKSPACE_CACHE_KEY);
+    const remote = { active: () => ok(layout(7, 4, server)), update };
+    const reopened = make(remote, true).sync;
+    await reopened.load();
+    expect(reopened.conflict()).toMatchObject({
+      mine: { ...server, link: 2, sync: linkEdit.sync },
+      theirsVersion: 4,
+    });
+    expect(await reopened.resolveConflict('theirs')).toBe(true);
+    expect(reopened.incoming()?.state).toMatchObject(server);
+    expect(reopened.linksPending()).toBe(false);
+    await reopened.load();
+    expect(reopened.conflict()).toBeNull();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a later link change pending across a save acknowledgement and clears it on undo', async () => {
+    const answer = new Subject<unknown>();
+    const update = vi.fn(() => answer);
+    const { sync } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    const saving = sync.saveLayoutWithLinks();
+    sync.markDirty({ ...linkEdit, link: 3 });
+    answer.next({ status: true, data: layout(7, 4, linkEdit) });
+    await saving;
+    expect(sync.linksPending()).toBe(true);
+    sync.markDirty(linkEdit);
+    expect(sync.linksPending()).toBe(false);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the link draft with its own layout across a switch and resolves a save race with a copy', async () => {
+    const first = layout(7, 3, linkedLayout);
+    const update = vi.fn(() =>
+      of({
+        status: false,
+        data: layout(7, 4, linkedLayout),
+        responseCode: '-409',
+        message: 'Changed',
+      }),
+    );
+    const create = vi.fn(() => ok(layout(9, 1, linkEdit)));
+    const { sync } = make(
+      {
+        active: () => ok(first),
+        update,
+        create,
+        activate: (id: number) => ok(id === 7 ? first : layout(8, 1, linkedLayout)),
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    expect(await sync.switchTo(8)).toBe(true);
+    expect(sync.linksPending()).toBe(false);
+    expect(await sync.switchTo(7)).toBe(true);
+    expect(sync.linksPending()).toBe(true);
+    expect(sync.incoming()?.state).toMatchObject(linkEdit);
+    expect(update).not.toHaveBeenCalled();
+    await sync.saveLayoutWithLinks();
+    expect(sync.conflict()?.mine).toMatchObject(linkEdit);
+    expect(await sync.resolveConflict('both')).toBe(true);
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        state: expect.objectContaining({ link: 2, charts: linkEdit.charts }),
+        activate: true,
+      }),
+    );
+    expect(sync.linksPending()).toBe(false);
+    expect(sync.active().id).toBe(9);
+    expect(await sync.switchTo(7)).toBe(true);
+    expect(sync.linksPending()).toBe(false);
+    expect(sync.incoming()?.state).toEqual(linkedLayout);
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it('does not offer a link save for other display changes or with readability disabled', async () => {
+    for (const enabled of [true, false]) {
+      const update = vi.fn();
+      const { sync } = make({ active: () => ok(layout(7, 3, linkedLayout)), update }, enabled);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty({ ...linkedLayout, display: { fit: 'all' } });
+      expect(sync.linksPending()).toBe(false);
+      await sync.saveLayoutWithLinks();
+      expect(update).not.toHaveBeenCalled();
+    }
+  });
+
   it('stages v3 display edits locally without a debounce or unload write, then includes them on an ordinary edit', async () => {
     const update = vi.fn(() => ok(layout(7, 4, null)));
     const remote = { active: () => ok(layout(7, 3, future)), update };
