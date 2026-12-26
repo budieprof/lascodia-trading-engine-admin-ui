@@ -122,7 +122,10 @@ async function openAlternativeExit(page: Page, baseURL: string) {
   const cluster = labels.find((l) => l.visible && l.text === '14▲');
   expect(cluster, JSON.stringify(labels.map((l) => l.text))).toBeDefined();
   await page.mouse.click(cluster!.clientX, cluster!.clientY);
+  await expect(dialog.getByRole('article')).toHaveCount(14);
   await dialog.getByRole('button', { name: 'Focus #7001' }).click();
+  await expect(dialog.getByRole('article')).toHaveCount(1);
+  await expect(dialog).toContainText('#7001');
   await dialog.getByRole('button', { name: 'Open trade inspector' }).click();
   const inspector = page.getByTestId('trade-inspector-dock');
   await expect(inspector).toBeVisible();
