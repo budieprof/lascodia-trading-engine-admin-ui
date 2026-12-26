@@ -53,6 +53,22 @@ describe('LayoutConflictComponent (C15)', () => {
     expect(chosen).toEqual(['theirs', 'mine', 'both']);
   });
 
+  it('announces a pending copy, keeps focus and allows Escape without another choice', () => {
+    const { fixture, el, q, chosen, dismissed } = render();
+    const keep = q('layout-conflict-both')!;
+    keep.focus();
+    fixture.componentRef.setInput('copying', true);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(keep);
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Saving a copy');
+    const buttons = el.querySelectorAll('button[aria-disabled="true"]');
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) (button as HTMLButtonElement).click();
+    expect(chosen).toEqual([]);
+    keep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(dismissed()).toBe(1);
+  });
+
   it('says so when only unseen fields differ', () => {
     const { q } = render({ ...CONFLICT, differences: [] });
     expect(q('layout-conflict-same')!.textContent).toContain('same settings');

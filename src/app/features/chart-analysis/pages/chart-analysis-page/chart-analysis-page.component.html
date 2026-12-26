@@ -2250,6 +2250,7 @@
   @if (workspace.conflict(); as conflict) {
     <app-layout-conflict
       [conflict]="conflict"
+      [copying]="workspace.copyingConflict()"
       (resolved)="workspace.resolveConflict($event)"
       (dismissed)="workspace.dismissConflict()"
     />

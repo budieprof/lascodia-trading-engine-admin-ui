@@ -64,6 +64,7 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
               type="button"
               class="btn btn-sm"
               data-testid="layout-conflict-theirs"
+              [attr.aria-disabled]="copying() || null"
               (click)="choose('theirs')"
             >
               Take the other change
@@ -72,6 +73,7 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
               type="button"
               class="btn btn-sm"
               data-testid="layout-conflict-mine"
+              [attr.aria-disabled]="copying() || null"
               (click)="choose('mine')"
             >
               Keep my edit
@@ -81,11 +83,15 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
               class="btn btn-sm btn-primary"
               data-autofocus
               data-testid="layout-conflict-both"
+              [attr.aria-disabled]="copying() || null"
               (click)="choose('both')"
             >
               Keep both
             </button>
           </div>
+          <span role="status">{{
+            copying() ? 'Saving a copy… Escape closes this dialog without cancelling the save.' : ''
+          }}</span>
           <ul class="lc-explain">
             <li
               ><b>Keep both:</b> your edit becomes a new layout; this one keeps the other
@@ -170,6 +176,7 @@ import { conflictHeadline, type ConflictChoice, type LayoutConflict } from './la
 })
 export class LayoutConflictComponent {
   readonly conflict = input<LayoutConflict | null>(null);
+  readonly copying = input(false);
   readonly resolved = output<ConflictChoice>();
   /** Closed without a choice. */
   readonly dismissed = output<void>();
@@ -179,6 +186,6 @@ export class LayoutConflictComponent {
   });
 
   choose(choice: ConflictChoice): void {
-    this.resolved.emit(choice);
+    if (!this.copying()) this.resolved.emit(choice);
   }
 }

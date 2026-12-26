@@ -378,6 +378,83 @@ describe('ChartWorkspaceSync', () => {
     expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY') });
   });
 
+  it('keeps both link drafts when the operator dismisses Keep both and switches before the reply', async () => {
+    const answer = new Subject<unknown>();
+    let current = layout(7, 3, linkedLayout);
+    const list = vi.fn(() => ok([]));
+    const update = vi.fn();
+    const { sync } = make(
+      {
+        active: () => ok(current),
+        activate: (id: number) => ok(id === 7 ? current : layout(8, 1, linkedLayout)),
+        list,
+        create: () => answer,
+        update,
+      },
+      true,
+    );
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    current = layout(7, 4, { ...linkedLayout, link: 3 });
+    await sync.refreshIfNewer();
+    const copying = sync.resolveConflict('both');
+    expect(sync.copyingConflict()).toBe(true);
+    sync.dismissConflict();
+    expect(sync.copyingConflict()).toBe(false);
+    expect(await sync.switchTo(8)).toBe(true);
+    sync.rebase(linkedLayout);
+    const later = { ...linkEdit, link: 3 };
+    sync.markDirty(later);
+    list.mockClear();
+    answer.next({ status: true, data: layout(9, 1, linkEdit) });
+    expect(await copying).toBe(false);
+    expect(list).toHaveBeenCalledOnce();
+    expect(sync.active().id).toBe(8);
+    expect(sync.linksPending()).toBe(true);
+    expect(cached()).toMatchObject({ layoutId: 8, state: later });
+    expect(await sync.switchTo(7)).toBe(true);
+    expect(sync.conflict()?.mine).toMatchObject(linkEdit);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each(['links', 'symbol'])(
+    'Keep both preserves a later change to %s while confirming the earlier snapshot',
+    async (field) => {
+      const answer = new Subject<unknown>();
+      let current = layout(7, 3, linkedLayout);
+      const latest =
+        field === 'links' ? { ...linkEdit, link: 3 } : { ...linkEdit, symbol: 'USDJPY' };
+      const update = vi.fn(() => ok(layout(9, 2, latest)));
+      const { sync, api } = make({ active: () => ok(current), create: () => answer, update }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      sync.markDirty(linkEdit);
+      current = layout(7, 4, linkedLayout);
+      await sync.refreshIfNewer();
+      const copying = sync.resolveConflict('both');
+      sync.markDirty(latest);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(update).not.toHaveBeenCalled();
+      answer.next({ status: true, data: layout(9, 1, linkEdit) });
+      expect(await copying).toBe(true);
+      expect(sync.conflict()).toBeNull();
+      expect(sync.active().id).toBe(9);
+      expect(cached()).toMatchObject({ layoutId: 9, version: 1, state: latest });
+      await vi.advanceTimersByTimeAsync(3000);
+      if (field === 'links') {
+        expect(sync.statusText()).toBe('Links unsaved');
+        await sync.flush();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(api.sendOnUnload).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+        await sync.saveLayoutWithLinks();
+      }
+      expect(update).toHaveBeenCalledExactlyOnceWith(9, { expectedVersion: 1, state: latest });
+      expect(sync.statusText()).toBe('Saved');
+    },
+  );
+
   it.each(['refresh', 'save'])(
     'preserves the newer schema when keeping local links after a conflict on %s',
     async (source) => {
@@ -1102,6 +1179,32 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
     expect(sync.conflict()).toBeNull();
     expect(sync.active()).toEqual({ id: 9, name: 'Main (this device)', version: 1 });
     expect(sync.incoming()?.state).toEqual(S('MINE'));
+  });
+
+  it('accepts only one choice while Keep both is saving, then allows retry on refusal', async () => {
+    const answer = new Subject<unknown>();
+    const create = vi
+      .fn()
+      .mockReturnValueOnce(answer)
+      .mockReturnValue(ok(layout(9, 1, S('MINE'))));
+    const update = conflicted();
+    const { sync } = await raise(update, { create });
+    const first = sync.resolveConflict('both');
+    const repeated = sync.resolveConflict('both');
+    expect(create).toHaveBeenCalledOnce();
+    expect(await repeated).toBe(false);
+    expect(await sync.resolveConflict('theirs')).toBe(false);
+    expect(await sync.resolveConflict('mine')).toBe(false);
+    expect(sync.copyingConflict()).toBe(true);
+    expect(sync.incoming()).toBeNull();
+    answer.next({ status: false, message: 'Try again', responseCode: '-11', data: null });
+    expect(await first).toBe(false);
+    expect(sync.copyingConflict()).toBe(false);
+    expect(sync.conflict()?.mine).toEqual(S('MINE'));
+    expect(await sync.resolveConflict('both')).toBe(true);
+    expect(sync.active().id).toBe(9);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledOnce();
   });
 
   it('"Keep both" that fails leaves the conflict open; dismiss closes it, the edit unsaved', async () => {
