@@ -19,7 +19,7 @@ import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { flattenFailure, flattenQueued } from '@shared/utils/flatten-outcome';
+import { flattenFailure, flattenOutcome, flattenTone } from '@shared/utils/flatten-outcome';
 import { errorText, reportable } from '@features/iam/iam.logic';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
@@ -674,10 +674,11 @@ export class RiskPageComponent {
         : this.api.flattenAccount(f.account!.id, reason);
     this.busy.set(true);
     call$.subscribe({
-      next: () => {
+      next: (res) => {
         this.busy.set(false);
         this.flattening.set(null);
-        this.notify.success(flattenQueued(target).message);
+        const out = flattenOutcome(target, res);
+        this.notify.sticky(flattenTone(out), out.message);
         this.reload();
       },
       error: (e) => {

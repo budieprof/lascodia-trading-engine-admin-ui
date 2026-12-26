@@ -25,6 +25,8 @@ const off = (scope: string): ScopedKillSwitchStatus => ({
   haltedBy: null,
 });
 
+const flattened = (message: string) => ({ data: true, status: true, responseCode: '00', message });
+
 function apiStub() {
   return {
     tenantKillSwitch: vi.fn(() => of(off('Tenant'))),
@@ -33,8 +35,8 @@ function apiStub() {
     ),
     setTenantKillSwitch: vi.fn(() => of({ ...off('Tenant'), enabled: true })),
     setAccountKillSwitch: vi.fn(() => of(off('Account'))),
-    flattenOrganisation: vi.fn(() => of(true)),
-    flattenAccount: vi.fn(() => of(true)),
+    flattenOrganisation: vi.fn(() => of(flattened('Done.'))),
+    flattenAccount: vi.fn(() => of(flattened('Done.'))),
     effectiveConfig: vi.fn(() =>
       of({
         tenantId: 1,
@@ -65,11 +67,11 @@ function apiStub() {
 }
 
 let api: ReturnType<typeof apiStub>;
-let notify: Record<'error' | 'stickyError' | 'success', ReturnType<typeof vi.fn>>;
+let notify: Record<'error' | 'sticky' | 'stickyError' | 'success', ReturnType<typeof vi.fn>>;
 
 function setup(permissions: string[], tenantName: string | null = 'Acme') {
   api = apiStub();
-  notify = { error: vi.fn(), stickyError: vi.fn(), success: vi.fn() };
+  notify = { error: vi.fn(), sticky: vi.fn(), stickyError: vi.fn(), success: vi.fn() };
   const held = new Set(permissions);
   TestBed.configureTestingModule({
     providers: [
@@ -185,7 +187,9 @@ describe('RiskPageComponent', () => {
     p.confirmFlatten();
     expect(api.flattenOrganisation).toHaveBeenCalledWith('Runaway strategy');
     expect(p.flattening()).toBeNull();
-    const said = notify.success.mock.calls[0][0] as string;
+    expect(notify.success).not.toHaveBeenCalled();
+    const [tone, said] = notify.sticky.mock.calls[0] as [string, string];
+    expect(tone).toBe('success');
     expect(said).toContain('Flatten of the organisation: close requests sent');
     expect(said).toContain('check in MT5 that the account is flat');
     expect(said).not.toMatch(/positions? (are |were )?closed/i);
@@ -240,6 +244,21 @@ describe('RiskPageComponent', () => {
     expect(notify.success).not.toHaveBeenCalled();
     expect(p.flattening()).toBeNull();
     expect(p.busy()).toBe(false);
+  });
+
+  it('a flatten whose kill switch failed is an error on screen, not a success', () => {
+    api.flattenOrganisation.mockReturnValueOnce(
+      of(flattened('Flattened. Its kill switch could not be engaged, engage it by hand.')),
+    );
+    const p = page();
+    p.startFlatten('organisation');
+    p.flattenReason.set('r');
+    p.typed.set('Acme');
+    p.confirmFlatten();
+    expect(notify.sticky).toHaveBeenCalledWith(
+      'error',
+      expect.stringContaining('KILL SWITCH IS NOT ENGAGED'),
+    );
   });
 
   it('a flatten with no answer is unknown, never "not started"', () => {

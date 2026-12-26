@@ -8,8 +8,9 @@
  * Emergency flatten (`POST admin/emergency-flatten/{account/{id}|tenant|platform}`), both HTTP 200:
  * `status: true` = every close was queued; `status: false`, `-206` = it RAN (kill switch, cancels, the
  * closes it could queue) but something was not queued, and `message` names each account, symbol and
- * ticket. The message is shown as sent, never parsed. An engine without `-206` answers `status: true`
- * with its own wording, which may claim more than it knows, so a success never shows the engine's text.
+ * ticket. The message is shown as sent. An engine without `-206` answers `status: true` with its own
+ * wording, which may claim more than it knows, so a success shows the engine's text only when that text
+ * itself says the closes are queued. One success is no success: "its kill switch could not be engaged".
  */
 
 /** The flatten ran, but at least one close or cancel could not be queued. */
@@ -18,13 +19,31 @@ export const FLATTEN_INCOMPLETE_CODE = '-206';
 export const FLATTEN_CHECK =
   'Queued is not closed: check in MT5 that the account is flat and no order is left.';
 
+/** The engine queued the closes but could not halt new orders (it once answered this as a success). */
+const KILL_SWITCH_FAILED = /kill switch[^.]{0,40}\b(?:could not|not (?:be )?engaged|failed)/i;
+
+/** How each outcome is shown; all of them stay until dismissed. */
+export function flattenTone(o: FlattenOutcome): 'success' | 'error' {
+  return o.kind === 'queued' ? 'success' : 'error';
+}
+
 export interface FlattenOutcome {
-  kind: 'queued' | 'incomplete' | 'unknown' | 'refused';
+  kind: 'queued' | 'notHalted' | 'incomplete' | 'unknown' | 'refused';
   message: string;
 }
 
 /** Every close was queued. `target` reads inside a sentence ("the organisation", "account 7 (1007)"). */
-export function flattenQueued(target: string): FlattenOutcome {
+export function flattenQueued(target: string, engineMessage?: string | null): FlattenOutcome {
+  const said = engineMessage?.trim() ?? '';
+  if (KILL_SWITCH_FAILED.test(said))
+    return {
+      kind: 'notHalted',
+      message:
+        `Flatten of ${target}: close requests sent, but the KILL SWITCH IS NOT ENGAGED, so new orders can still open. ` +
+        `Engage it by hand now. ${FLATTEN_CHECK} Engine: ${said}`,
+    };
+  if (/queued, not confirmed closed/i.test(said))
+    return { kind: 'queued', message: `${said} ${FLATTEN_CHECK}` };
   return {
     kind: 'queued',
     message: `Flatten of ${target}: close requests sent. ${FLATTEN_CHECK}`,
@@ -59,8 +78,9 @@ export function flattenFailure(target: string, err: unknown): FlattenOutcome {
 
 /** The outcome of an envelope the caller already holds. */
 export function flattenOutcome(target: string, envelope: unknown): FlattenOutcome {
-  return (envelope as { status?: unknown } | null)?.status === true
-    ? flattenQueued(target)
+  const e = envelope as { status?: unknown; message?: unknown } | null;
+  return e?.status === true
+    ? flattenQueued(target, typeof e.message === 'string' ? e.message : null)
     : flattenFailure(target, envelope);
 }
 

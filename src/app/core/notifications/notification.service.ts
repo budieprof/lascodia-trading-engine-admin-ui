@@ -38,8 +38,13 @@ export class NotificationService {
 
   /** An error a person must act on: it stays on screen, across pages, until they close it. */
   stickyError(message: string): void {
-    if (this._toasts().some((t) => t.sticky && t.message === message)) return;
-    const toast: Toast = { id: this.nextId++, type: 'error', message, sticky: true };
+    this.sticky('error', message);
+  }
+
+  /** Any message that must be read: it stays on screen, across pages, until the person closes it. */
+  sticky(type: NotificationType, message: string): void {
+    if (this._toasts().some((t) => t.sticky && t.type === type && t.message === message)) return;
+    const toast: Toast = { id: this.nextId++, type, message, sticky: true };
     this._toasts.update((toasts) => [...toasts, toast]);
   }
 

@@ -45,7 +45,13 @@ describe('EAControlPanelComponent — what a flatten says', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   async function flatten(answer: unknown, tracked: boolean) {
-    const notify = { success: vi.fn(), info: vi.fn(), error: vi.fn(), stickyError: vi.fn() };
+    const notify = {
+      success: vi.fn(),
+      info: vi.fn(),
+      error: vi.fn(),
+      sticky: vi.fn(),
+      stickyError: vi.fn(),
+    };
     const ops = { trackCommand: vi.fn() };
     const { fixture } = await renderEa(EAControlPanelComponent, {
       permissions: EA_OPERATOR,
@@ -74,12 +80,16 @@ describe('EAControlPanelComponent — what a flatten says', () => {
   it('tracked: sent, and queued is not closed', async () => {
     const { notify, ops } = await flatten(queued, true);
     expect(ops.trackCommand).toHaveBeenCalledWith('ea-7', 5, 'Flatten positions');
-    expect(notify.info).toHaveBeenCalledWith(expect.stringContaining('Queued is not closed'));
+    expect(notify.sticky).toHaveBeenCalledWith(
+      'info',
+      expect.stringContaining('Queued is not closed'),
+    );
   });
 
   it('untracked: close requests sent', async () => {
     const { notify } = await flatten(queued, false);
-    expect(notify.success).toHaveBeenCalledWith(
+    expect(notify.sticky).toHaveBeenCalledWith(
+      'success',
       expect.stringContaining('Flatten of EA ea-7: close requests sent'),
     );
   });

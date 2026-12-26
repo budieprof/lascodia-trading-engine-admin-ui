@@ -49,7 +49,12 @@ describe('FleetActionsBarComponent — what a fleet flatten says', () => {
   }
 
   async function run(key: 'flatten' | 'killSwitch', answer: unknown, closePositions = true) {
-    const notify = { success: vi.fn(), error: vi.fn(), stickyError: vi.fn() };
+    const notify = {
+      success: vi.fn(),
+      error: vi.fn(),
+      sticky: vi.fn(),
+      stickyError: vi.fn(),
+    };
     const call = vi.fn(() => answer);
     const { fixture } = await renderEa(FleetActionsBarComponent, {
       permissions: EA_OPERATOR,
@@ -72,8 +77,20 @@ describe('FleetActionsBarComponent — what a fleet flatten says', () => {
 
   it('says queued is not closed when every instance took it', async () => {
     const notify = await run('flatten', answered(3, 3));
-    expect(notify.success).toHaveBeenCalledWith(expect.stringContaining('Queued is not closed'));
+    expect(notify.sticky).toHaveBeenCalledWith(
+      'success',
+      expect.stringContaining('Queued is not closed'),
+    );
     expect(notify.stickyError).not.toHaveBeenCalled();
+  });
+
+  it('0 of 0: nothing to close, nothing sent, and no success', async () => {
+    const notify = await run('flatten', answered(0, 0));
+    expect(notify.sticky).toHaveBeenCalledWith(
+      'warning',
+      expect.stringContaining('there was nothing to close'),
+    );
+    expect(notify.success).not.toHaveBeenCalled();
   });
 
   it('keeps an error on screen when some instances were not reached', async () => {

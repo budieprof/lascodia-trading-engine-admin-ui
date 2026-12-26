@@ -7,6 +7,7 @@ import {
   flattenFailure,
   flattenOutcome,
   flattenQueued,
+  flattenTone,
   isFlattenPath,
 } from './flatten-outcome';
 
@@ -29,6 +30,21 @@ describe('flatten outcome', () => {
     expect(o.message).toContain('close requests sent');
     expect(o.message).toContain('check in MT5 that the account is flat');
     expect(o.message).not.toMatch(/positions? (are |were )?closed/i);
+  });
+
+  it('a success whose kill switch failed is an error', () => {
+    const said =
+      'Emergency flatten of trading account 17 executed: 2 position close(s) QUEUED — queued, not confirmed closed: check MT5. Its kill switch could not be engaged, engage it by hand.';
+    const o = flattenOutcome('account 17', env(true, '00', said));
+    expect(o.kind).toBe('notHalted');
+    expect(flattenTone(o)).toBe('error');
+    expect(o.message).toContain('KILL SWITCH IS NOT ENGAGED');
+    expect(o.message).toContain(said);
+    // The same words in an incomplete answer reach the person too.
+    expect(flattenOutcome('account 17', env(false, '-206', said)).message).toContain(said);
+    const fine = said.replace(' Its kill switch could not be engaged, engage it by hand.', '');
+    expect(flattenOutcome('account 17', env(true, '00', fine))).toMatchObject({ kind: 'queued' });
+    expect(flattenOutcome('account 17', env(true, '00', fine)).message).toContain('2 position');
   });
 
   it('-206 is incomplete and shows the engine’s list as sent', () => {
