@@ -197,6 +197,32 @@ $pane-gap: 4px;
   }
 }
 
+// Keep the layout picker reachable in DOM order when even the icon
+// toolbar exceeds the phone width. Anchor the menu to the whole bar.
+@media (max-width: 620px) {
+  .chart-page.readable {
+    .toolbar {
+      position: relative;
+      flex-wrap: wrap;
+      height: auto;
+    }
+    .layout-picker {
+      position: static;
+      flex: 0 0 132px;
+    }
+    .layout-menu {
+      left: 4px;
+      right: auto;
+      width: min(276px, 100% - 8px);
+      max-height: min(480px, 58dvh);
+    }
+  }
+}
+
+.readable .layout-menu .menu-list {
+  flex: none;
+}
+
 // ── Split view ─────────────────────────────────────────────────────────────
 
 .chart-grid {
