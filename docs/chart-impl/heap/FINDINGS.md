@@ -232,3 +232,8 @@ The HEAP empty-route case was not run: the 25 December script yielded to a waiti
   - whether it plateaus over hours, since the bytecode flush swings old space by more than 1 MB either way;
   - per-frame quote delivery at 10 Hz inside the page;
   - each figure comes from one run, with readings after a snapshot disturbed by that snapshot.
+
+## Queue changes · 26 December
+
+- The queued 85-minute run (pid 2958) was cancelled on the coordinator's decision while it was still waiting; it had not started or taken the lock. Its prio marker was removed. All four raw snapshots from the accelerated and still runs were deleted after the evidence was pushed (`9a5393b4`).
+- A 4-hour soak (`tools/visual-review/heap-soak/heap-soak.sh`, rule in [SOAK-RULE.md](SOAK-RULE.md), evaluator `tools/visual-review/chart-heap-soak.mjs`) is prepared and **not queued**.

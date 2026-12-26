@@ -103,6 +103,25 @@ for (const sustained of [false, true]) {
       page.on('request', (r) => pending.add(r));
       page.on('requestfinished', (r) => pending.delete(r));
       page.on('requestfailed', (r) => pending.delete(r));
+      // CHART_HEAP_COUNT_QUOTES=1 counts priceUpdated frames as the page's
+      // WebSockets receive them (one extra message listener per socket), so
+      // a soak can show quotes were delivered inside the page, not just sent.
+      if (process.env['CHART_HEAP_COUNT_QUOTES'] === '1')
+        await page.addInitScript(() => {
+          const counts = { frames: 0, quotes: 0 };
+          (window as unknown as { __heapQuoteFrames: typeof counts }).__heapQuoteFrames = counts;
+          const Native = window.WebSocket;
+          window.WebSocket = class extends Native {
+            constructor(url: string | URL, protocols?: string | string[]) {
+              super(url, protocols);
+              this.addEventListener('message', (event: MessageEvent) => {
+                counts.frames++;
+                if (typeof event.data === 'string' && event.data.includes('"target":"priceUpdated"'))
+                  counts.quotes += event.data.split('"target":"priceUpdated"').length - 1;
+              });
+            }
+          };
+        });
       const mock = await chartDenseEngine(page, baseURL!, { enabled: true, syntheticFeed: true });
       // Local control routes for the page-side driver. Registered last, so
       // they take precedence over the mock's catch-all. GET only, same origin.
@@ -268,6 +287,7 @@ for (const sustained of [false, true]) {
             if (subs() !== baseline) state.mismatches.push({ cycle: i + 1, got: subs() });
             if ((i + 1) % sampleEvery === 0) {
               const report = {
+                quoteFrames: (window as unknown as { __heapQuoteFrames?: unknown }).__heapQuoteFrames,
                 cycles: i + 1,
                 lastKey: state.next - 1,
                 switches: state.done,
@@ -392,6 +412,13 @@ for (const sustained of [false, true]) {
       }
       expect(state.done).toBe(2 + 2 * cycles);
       expect(samples).toHaveLength(cycles / sampleEvery + idleMinutes / 10);
+      // CHART_HEAP_SOAK=1: the soak rule (docs/chart-impl/heap/SOAK-RULE.md)
+      // is applied offline by chart-heap-soak.mjs to the logged samples, so
+      // the run records everything instead of stopping at the first window.
+      if (process.env['CHART_HEAP_SOAK'] === '1') {
+        console.log(JSON.stringify({ pollFailures: [...pollFailures] }));
+        return;
+      }
       // The CH-0 bar on the 10, 20 and 30 minute samples; later samples are
       // reported for the plateau check only.
       if (sustained)

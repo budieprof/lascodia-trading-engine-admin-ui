@@ -16,6 +16,10 @@ const jsFlags = [
   ...(process.env['CHART_HEAP_GCTRACE'] === '1'
     ? ['--trace-gc --trace-gc-verbose --trace-gc-ignore-scavenger --trace-opt --trace-deopt']
     : []),
+  // Space statistics only: no per-compile lines (for multi-hour soaks).
+  ...(process.env['CHART_HEAP_GCTRACE'] === 'spaces'
+    ? ['--trace-gc --trace-gc-verbose --trace-gc-ignore-scavenger']
+    : []),
   ...(v8log ? ['--log-code --no-logfile-per-isolate --logfile=' + v8log] : []),
 ];
 const trace = jsFlags.length ? ['--js-flags=' + jsFlags.join(' ')] : [];
