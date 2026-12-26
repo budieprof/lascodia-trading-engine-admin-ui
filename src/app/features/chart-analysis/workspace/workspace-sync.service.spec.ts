@@ -230,6 +230,43 @@ describe('ChartWorkspaceSync', () => {
     sync: { crosshair: false, drawings: true },
   };
 
+  it.each(['conflict', 'success', 'offline'])(
+    'ignores a late %s for A after B opens',
+    async (kind) => {
+      const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+      const switched = new Subject<unknown>();
+      const saved = new Subject<unknown>();
+      const update = vi.fn(() => saved);
+      const { sync } = make({ ...engine, activate: () => switched, update }, true);
+      await sync.load();
+      sync.rebase(linkedLayout);
+      const switching = sync.switchTo(8);
+      await Promise.resolve();
+      const draft = { ...linkEdit, dock: { editorText: 'A only' } };
+      sync.markDirty(draft);
+      const saving = sync.flush();
+      expect(update).toHaveBeenCalledExactlyOnceWith(7, { state: draft, expectedVersion: 3 });
+      if (kind === 'success') engine.change(7, { state: draft });
+      engine.activate(8).subscribe((reply) => switched.next(reply));
+      expect(await switching).toBe(true);
+      const before = engine.read(7);
+      if (kind === 'offline') saved.error(new Error('offline'));
+      else if (kind === 'success') saved.next({ status: true, data: layout(7, 4, draft) });
+      else
+        engine
+          .update(7, { expectedVersion: 3, state: draft })
+          .subscribe((reply) => saved.next(reply));
+      await saving;
+      expect(sync.conflict()).toBeNull();
+      expect(await sync.resolveConflict('mine')).toBe(false);
+      expect(sync.active().id).toBe(8);
+      expect(sync.statusText()).toBe('Saved');
+      expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
+      expect(engine.read(7)).toEqual(before);
+      expect(update).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each(['mine', 'theirs', 'both'] as const)(
     'recovers a failed save with a Pine buffer and link edits for review on reload, choosing %s',
     async (choice) => {
