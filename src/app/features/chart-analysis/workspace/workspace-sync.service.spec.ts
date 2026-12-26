@@ -604,6 +604,165 @@ describe('ChartWorkspaceSync', () => {
     expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
   });
 
+  it('never uploads a deliberately deleted draft after an offline reopen', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const active = vi
+      .fn()
+      .mockReturnValueOnce(engine.active())
+      .mockImplementation(() => throwError(() => new Error('offline')));
+    const { sync } = make({ ...engine, active }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    sync.markDirty({ ...linkEdit, dock: { editorText: 'draft for deletion' } });
+    expect(cached()).toMatchObject({ dirty: true, layoutId: 7 });
+    expect(await sync.remove(7)).toBe(true);
+
+    const reopened = make({ ...engine, active }, true).sync;
+    await reopened.load();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(engine.create).not.toHaveBeenCalled();
+    expect(engine.update).not.toHaveBeenCalled();
+    expect(reopened.initialState).toBeNull();
+    expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+    expect(sync.linksPending()).toBe(false);
+    expect(engine.read(8).state).toEqual(S('USDJPY'));
+  });
+
+  it('retires the cache and pending links before the replacement read finishes', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const replacement = new Subject<unknown>();
+    const active = vi.fn().mockReturnValueOnce(engine.active()).mockReturnValue(replacement);
+    const { sync } = make({ ...engine, active }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    expect(sync.linksPending()).toBe(true);
+    const removing = sync.remove(7);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(active).toHaveBeenCalledTimes(2);
+    expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+    expect(sync.linksPending()).toBe(false);
+    sync.markDirty(linkEdit);
+    sync.markDirty({ ...linkEdit, display: { fit: 'all' } });
+    await sync.saveLayoutWithLinks();
+    expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+    replacement.next({ status: false, data: null, message: 'Access denied', responseCode: '-11' });
+    expect(await removing).toBe(true);
+    expect(sync.status()).toBe('error');
+    expect(sync.lastError()).toContain('Access denied');
+    expect(sync.incoming()?.state).toBeNull();
+    expect(await sync.switchTo(8)).toBe(true);
+    expect(sync.lastError()).toBeNull();
+    expect(cached()).toMatchObject({ layoutId: 8, state: S('USDJPY'), dirty: false });
+    expect(engine.create).not.toHaveBeenCalled();
+    expect(engine.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps another layout’s cached edit when the replacement read times out', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const active = vi
+      .fn()
+      .mockReturnValueOnce(engine.active())
+      .mockReturnValue(new Subject<unknown>());
+    const { sync } = make({ ...engine, active }, true);
+    await sync.load();
+    const other = { layoutId: 8, name: 'B', version: 1, dirty: true, state: S('GBPUSD') };
+    appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(other));
+    const removing = sync.remove(7);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(sync.status()).toBe('error');
+    expect(await removing).toBe(true);
+    expect(cached()).toEqual(other);
+    expect(engine.create).not.toHaveBeenCalled();
+    expect(engine.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps the open draft after a refused delete or deletion of a different layout', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const remove = vi
+      .fn()
+      .mockReturnValueOnce(
+        of({ status: false, data: null, message: 'Access denied', responseCode: '-11' }),
+      )
+      .mockReturnValueOnce(ok(false))
+      .mockImplementation(engine.remove);
+    const { sync } = make({ ...engine, remove }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty(linkEdit);
+    sync.markDirty({ ...linkEdit, dock: { editorText: 'keep this draft' } });
+    const draft = cached();
+    expect(await sync.remove(7)).toBe(false);
+    expect(cached()).toEqual(draft);
+    expect(await sync.remove(7)).toBe(false);
+    expect(cached()).toEqual(draft);
+    expect(await sync.remove(8)).toBe(true);
+    expect(cached()).toEqual(draft);
+    expect(sync.linksPending()).toBe(true);
+    await sync.flush();
+    expect(engine.read(7).state).toEqual(draft.state);
+    expect(engine.create).not.toHaveBeenCalled();
+  });
+
+  it('creates only the blank default when the last layout was deleted', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout));
+    const { sync } = make(engine, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    sync.markDirty({ ...linkedLayout, dock: { editorText: 'old' } });
+    expect(await sync.remove(7)).toBe(true);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(engine.create).toHaveBeenCalledExactlyOnceWith({ name: 'Unnamed', state: { v: 2 } });
+    expect(engine.update).not.toHaveBeenCalled();
+    expect(cached()).toEqual({
+      layoutId: 1,
+      name: 'Unnamed',
+      version: 1,
+      state: { v: 2 },
+      dirty: false,
+    });
+  });
+
+  it('keeps fresh typing during the replacement read separate from the surviving layout', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const replacement = new Subject<unknown>();
+    const active = vi.fn().mockReturnValueOnce(engine.active()).mockReturnValue(replacement);
+    const { sync } = make({ ...engine, active }, true);
+    await sync.load();
+    sync.rebase(linkedLayout);
+    const removing = sync.remove(7);
+    await vi.advanceTimersByTimeAsync(1);
+    const edited = { ...linkedLayout, dock: { editorText: 'typed after deletion' } };
+    sync.markDirty(edited);
+    engine.active().subscribe((reply) => replacement.next(reply));
+    expect(await removing).toBe(true);
+    expect(cached()).toMatchObject({ layoutId: null, state: edited, dirty: true });
+    await sync.flush();
+    expect(engine.create).toHaveBeenCalledExactlyOnceWith({
+      name: 'Unnamed',
+      state: edited,
+      activate: true,
+    });
+    expect(engine.update).not.toHaveBeenCalled();
+    expect(engine.read(8).state).toEqual(S('USDJPY'));
+  });
+
+  it('keeps the legacy cache during replacement with readability off', async () => {
+    const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
+    const replacement = new Subject<unknown>();
+    const active = vi.fn().mockReturnValueOnce(engine.active()).mockReturnValue(replacement);
+    const { sync } = make({ ...engine, active }, false);
+    await sync.load();
+    const removing = sync.remove(7);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cached().layoutId).toBe(7);
+    expect(sync.active().id).toBe(7);
+    engine.active().subscribe((reply) => replacement.next(reply));
+    expect(await removing).toBe(true);
+    expect(cached().layoutId).toBe(8);
+  });
+
   it('ignores a deleted save after the replacement has opened', async () => {
     const engine = layoutEngine(layout(7, 3, linkedLayout), layout(8, 1, S('USDJPY')));
     const saved = new Subject<unknown>();
