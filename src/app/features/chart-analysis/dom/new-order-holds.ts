@@ -23,6 +23,11 @@ export const PAIR_LIST_LIMIT_MS = 600_000;
 export const HOLD_END_MS = 3_600_000;
 const REREADS = 2;
 const PREFIX = 'lascodia.chart.ladderNewOrder.v1.';
+/**
+ * Left when a person clears a hold, so the tab that sent the order (it keeps its own hold in memory) lets go too, unless
+ * its request was still open then: what the person saw in MT5 cannot include what that request may still do.
+ */
+const CLEARED = 'lascodia.chart.ladderNewOrderCleared.v1.';
 /** The lock is only ever held for one check and one write: longer means another tab is stuck. */
 const LOCK_WAIT_MS = 5_000;
 
@@ -69,8 +74,10 @@ const UNREADABLE_TEXT =
 
 export class NewOrderHolds {
   /** This tab's own, with the identity they were sent under: they outlive storage being cleared under them. */
-  private mine: readonly (NewOrderHold & { ns: string })[] = [];
+  private mine: readonly (NewOrderHold & { ns: string; endedAt?: number })[] = [];
   private readonly seen = new Map<string, Seen>();
+  /** This tab's own, cleared by hand in another tab and not yet told to the ladder. */
+  private clearedElsewhere: string[] = [];
   /** Holds dated ahead of this computer's clock (it was set back): they count from when this tab noticed. */
   private readonly clamped = new Map<string, number>();
 
@@ -129,6 +136,27 @@ export class NewOrderHolds {
     appStorage.removeItem((ns ? PREFIX.replace('lascodia.', ns) : PREFIX) + cid);
   }
 
+  /** The request is over, with or without an answer: from now on a clear in another tab counts here. */
+  sendEnded(cid: string): void {
+    this.mine = this.mine.map((h) => (h.cid === cid ? { ...h, endedAt: Date.now() } : h));
+  }
+
+  /** Cleared by a person who looked in MT5: in every tab but one whose request is still open. */
+  clearByHand(cid: string): void {
+    this.release(cid);
+    try {
+      appStorage.setItem(CLEARED + cid, String(Date.now()));
+    } catch {
+      /* another tab that sent it keeps its own hold, and its own button */
+    }
+  }
+
+  /** This tab's own holds that were cleared by hand in another tab, told once. */
+  takeClearedElsewhere(): string[] {
+    this.read();
+    return this.clearedElsewhere.splice(0);
+  }
+
   /**
    * One read of the orders completed (`created` = when each order, manual signal and position in it was made). The
    * answer is the holds it ended.
@@ -178,10 +206,22 @@ export class NewOrderHolds {
   private read(): { holds: NewOrderHold[]; unreadable: boolean } {
     const ns = appStorage.namespace;
     if (!ns) return { holds: [], unreadable: false };
+    const keys = appStorage.keys();
+    for (const key of keys) {
+      if (!key.startsWith(CLEARED)) continue;
+      const cid = key.slice(CLEARED.length);
+      const at = Number(appStorage.getItem(key));
+      if (this.mine.some((h) => h.cid === cid && h.ns === ns && at >= (h.endedAt ?? Infinity))) {
+        this.clearedElsewhere.push(cid);
+        this.release(cid);
+      }
+      // By then the hold has ended in every tab.
+      if (!(Date.now() - at < HOLD_END_MS)) appStorage.removeItem(key);
+    }
     const holds = new Map<string, NewOrderHold>();
     for (const h of this.mine) if (h.ns === ns) holds.set(h.cid, this.clamp(h));
     let unreadable = false;
-    for (const key of appStorage.keys()) {
+    for (const key of keys) {
       if (!key.startsWith(PREFIX)) continue;
       const cid = key.slice(PREFIX.length);
       const text = appStorage.getItem(key);

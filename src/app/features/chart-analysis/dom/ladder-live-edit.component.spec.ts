@@ -1836,7 +1836,7 @@ describe('LadderPanelComponent moves and cancels', () => {
         await buyMarket();
         await answerPreviews();
         await t.confirm();
-        expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'))).toEqual([]);
+        expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder.'))).toEqual([]);
       });
 
       it.each([
@@ -1916,7 +1916,7 @@ describe('LadderPanelComponent moves and cancels', () => {
         await t.settle();
         expect(submit).not.toHaveBeenCalled();
         expect(t.notify.error).toHaveBeenCalledWith(expect.stringContaining('Nothing was sent'));
-        expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'))).toEqual([]);
+        expect(Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder.'))).toEqual([]);
       });
 
       /** Presses send and stops at the browser's lock; the answer grants it. */
@@ -1937,7 +1937,7 @@ describe('LadderPanelComponent moves and cancels', () => {
           await t.settle();
         };
       };
-      const stored = () => Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder'));
+      const stored = () => Object.keys(localStorage).filter((k) => k.includes('ladderNewOrder.'));
 
       it.each(['single', 'oco'] as const)(
         'the price passes a pending order while waiting for the lock: not sent (%s)',
@@ -1983,6 +1983,33 @@ describe('LadderPanelComponent moves and cancels', () => {
           'warning',
           expect.stringContaining('It was not placed'),
         );
+      });
+
+      it('cleared in another tab while the order is still being sent: kept here until its answer', async () => {
+        await live();
+        const answer = new Subject<unknown>();
+        submit.mockReturnValueOnce(answer);
+        await buyMarket();
+        await answerPreviews();
+        await t.confirm();
+        // Reads that fail cannot end the hold.
+        t.state.readFails = true;
+        await t.advance(125);
+        const other = TestBed.runInInjectionContext(() => new LadderLiveEditService());
+        other.attach()();
+        const [hold] = other.clearable();
+        other.clearByHand(hold.cid);
+        expect(other.clearable()).toEqual([]);
+        await t.advance(3);
+        expect(t.byId('ladder-hold')).not.toBeNull();
+        await buyMarket();
+        expect(t.byId('ladder-hint')!.textContent).toContain(
+          'The last Buy order was never answered',
+        );
+        answer.next(ok({ message: 'made' }));
+        await t.advance(3);
+        expect(t.byId('ladder-hold')).toBeNull();
+        expect(t.records()).toContain('answered late');
       });
 
       it('a pair held by newer orders is cleared by hand, in two steps, after two minutes', async () => {
