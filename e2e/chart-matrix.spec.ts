@@ -2135,7 +2135,7 @@ for (const enabled of [false, true]) {
         chart.linked.onChartCrosshair(panel.id, panel.bars[0].time - 1);
         await settle();
       });
-      await expect(page.locator('.primary').getByTestId('panel-crosshair-gap')).toContainText('history starts');
+      await expect(page.locator('.primary').getByTestId('panel-crosshair-gap')).toContainText('loaded history starts');
       const historyReads = () => mock.requests.filter(r => r === 'POST market-data/candle/list').length;
       const beforeScroll = historyReads();
       pagingHistory = true;
