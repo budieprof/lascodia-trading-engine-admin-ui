@@ -1148,6 +1148,97 @@ describe('ChartWorkspaceSync', () => {
   });
 
   it.each([true, false])(
+    'reopens an offline Pine draft without assigning it to the active saved chart, enabled %s',
+    async (enabled) => {
+      const { sync: first } = make(
+        {
+          active: () => throwError(() => new Error('offline')),
+          create: () => of({ status: false, data: null, responseCode: '-11', message: 'Refused' }),
+        },
+        true,
+      );
+      await first.load();
+      first.rebase(linkedLayout);
+      first.markDirty(linkEdit);
+      const draft = { ...linkEdit, dock: { editorText: 'my first draft' } };
+      first.markDirty(draft);
+      await first.flush();
+      expect(cached()).toMatchObject({ layoutId: null, dirty: true, state: draft });
+
+      const saved = { ...linkEdit, dock: { editorText: 'other device' } };
+      const engine = layoutEngine(layout(8, 1, saved));
+      const { sync } = make(engine, enabled);
+      await sync.load();
+      expect(sync.conflict()).toBeNull();
+      if (!enabled) {
+        expect(sync.initialState).toEqual(saved);
+        expect(sync.active().id).toBe(8);
+        expect(sync.statusText()).toBe('Saved');
+        await sync.flush();
+        expect(engine.create).not.toHaveBeenCalled();
+        expect(engine.update).not.toHaveBeenCalled();
+        return;
+      }
+      expect(sync.initialState).toEqual(draft);
+      expect(sync.active().id).toBeNull();
+      expect(sync.statusText()).toBe('Not saved');
+      expect(sync.linksPending()).toBe(true);
+      sync.rebase(draft);
+      const displayed = { ...draft, display: { fit: 'all' as const } };
+      sync.markDirty(displayed);
+      await sync.refreshIfNewer();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(engine.create).not.toHaveBeenCalled();
+      expect(engine.update).not.toHaveBeenCalled();
+      expect(cached()).toMatchObject({ layoutId: null, dirty: true, state: displayed });
+
+      await sync.saveLayoutWithLinks();
+      expect(engine.create).toHaveBeenCalledExactlyOnceWith({
+        name: 'Unnamed',
+        state: displayed,
+        activate: true,
+      });
+      expect(engine.update).not.toHaveBeenCalled();
+      expect(engine.read(8).state).toEqual(saved);
+      expect(cached()).toMatchObject({ layoutId: 9, dirty: false, state: displayed });
+    },
+  );
+
+  it.each(['Unnamed', 'Different name'])(
+    'recognises a lost first-save reply only for the same shared content and name (%s)',
+    async (name) => {
+      const draft = {
+        ...linkEdit,
+        dock: { editorText: 'draft' },
+        panel: { width: 312, watchlistOpen: true },
+      };
+      appStorage.setItem(
+        WORKSPACE_CACHE_KEY,
+        JSON.stringify({
+          layoutId: null,
+          name: 'Unnamed',
+          version: 0,
+          dirty: true,
+          state: draft,
+        }),
+      );
+      const state = { panel: { watchlistOpen: true }, dock: draft.dock, ...linkEdit };
+      const engine = layoutEngine(layout(8, 1, state, name));
+      const { sync } = make(engine, true);
+      await sync.load();
+      const confirmed = name === 'Unnamed';
+      expect(sync.active().id).toBe(confirmed ? 8 : null);
+      expect(sync.initialState).toEqual(draft);
+      expect(cached()).toMatchObject({ dirty: !confirmed, state: draft });
+      expect(sync.statusText()).toBe(confirmed ? 'Saved' : 'Not saved');
+      if (confirmed) await sync.flush();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(engine.create).not.toHaveBeenCalled();
+      expect(engine.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
     'never applies a dirty cache to a different layout or opens a cross-layout conflict, enabled %s',
     async (enabled) => {
       appStorage.setItem(

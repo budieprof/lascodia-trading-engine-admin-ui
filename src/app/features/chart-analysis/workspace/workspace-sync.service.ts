@@ -610,18 +610,11 @@ export class ChartWorkspaceSync {
     }
 
     // A different active layout can displace the only full local copy.
-    // Save the draft under its own layout before reusing the cache slot.
-    const cannotKeepDraft =
-      this.readability() &&
-      res?.status &&
-      res.data &&
-      cache?.dirty === true &&
-      cache.state &&
-      cache.layoutId !== null &&
-      Number.isSafeInteger(cache.layoutId) &&
-      cache.layoutId !== res.data.id &&
-      !rememberVersion(cache.layoutId, cache.version, cache.state, 'unconfirmed');
-    if (!res || !res.status || cannotKeepDraft) {
+    const keepOpen =
+      this.readability() && res?.status && res.data && cache
+        ? this.protectDraft(cache, res.data)
+        : null;
+    if (!res || !res.status || keepOpen) {
       // Keep the original layout and revision together. Never apply the
       // local editor buffer to a different layout or advance its revision.
       this.initialState = cache?.state ?? null;
@@ -636,13 +629,11 @@ export class ChartWorkspaceSync {
       this.stagedDisplay = !!cache?.stagedDisplay;
       if (this.readability() && cache?.pendingLinkBase)
         this.pendingLinkBase.set(cache.pendingLinkBase);
-      if (cannotKeepDraft) {
+      if (keepOpen) {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
         this.status.set('error');
-        this.lastError.set(
-          'This browser could not keep a recovery copy. Your unsaved layout is still open.',
-        );
+        this.lastError.set(keepOpen);
         void this.refreshList();
         return;
       }
@@ -698,6 +689,30 @@ export class ChartWorkspaceSync {
       await this.migrate(cache);
     }
     void this.refreshList();
+  }
+
+  /** Before reusing the cache slot, keep an unconfirmed edit on its own
+   * layout. Return the reason to leave it open if it has no other home. */
+  private protectDraft(cache: WorkspaceCache, active: ChartLayoutDto): string | null {
+    const draft = cache.state;
+    if (cache.dirty !== true || !draft) return null;
+    if (cache.layoutId === null) {
+      // A first save may have reached the engine just before the tab closed.
+      // Only a matching name and all shared fields can acknowledge it.
+      if (
+        cache.name !== active.name ||
+        !isWorkspaceState(active.state) ||
+        recoveryJson(draft) !== recoveryJson(active.state)
+      )
+        return 'This draft has no saved layout yet. Your edits are still open in this browser.';
+      rememberDeviceSizes(active.id, draft);
+    } else if (
+      Number.isSafeInteger(cache.layoutId) &&
+      cache.layoutId !== active.id &&
+      !rememberVersion(cache.layoutId, cache.version, draft, 'unconfirmed')
+    )
+      return 'This browser could not keep a recovery copy. Your unsaved layout is still open.';
+    return null;
   }
 
   private checkPendingLinks(
