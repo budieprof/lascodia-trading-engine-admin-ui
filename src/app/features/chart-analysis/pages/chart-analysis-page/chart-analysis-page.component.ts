@@ -902,6 +902,7 @@ export class ChartAnalysisPageComponent {
       ? {
           scope: () => this.recoveryScope(),
           live: () => !this.replayActive() && !document.hidden,
+          feedNow: () => this.serverClock.now() - Math.max(0, this.quoteDelay() ?? 0) * 60_000,
           failed: (error) => this.recoveryFailed(error),
         }
       : undefined,

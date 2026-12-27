@@ -15,7 +15,7 @@ const bar = (i: number): Bar => ({
 });
 
 function setup(readable = true) {
-  const access = { account: '7', reader: 'user@org1', allowed: true, replay: false };
+  const access = { account: '7', reader: 'user@org1', allowed: true, replay: false, now: 3 * H };
   const host = { historyLoaded: vi.fn() };
   const replay = { shift: vi.fn() };
   const loadEvents = vi.fn();
@@ -42,6 +42,7 @@ function setup(readable = true) {
               ? JSON.stringify([access.account, access.reader, store.symbol(), store.resolution()])
               : null,
           live: () => !access.replay,
+          feedNow: () => access.now,
           failed: vi.fn(),
         },
   });
@@ -145,6 +146,33 @@ function sessionGrid(readable = true) {
 }
 
 describe('C39 forming candles', () => {
+  it('replaces a pre-gap session close on wake and keeps a print arriving during recovery', async () => {
+    const { store, feed, access } = sessionGrid();
+    const tick = 3 * H;
+    store.applyPrice(1.19011, tick);
+    store.cancelLiveRecovery();
+    access.now = tick + 300000;
+    const fresh = { ...period(2), close: 1.1689446 };
+    feed.sessionTail.mockResolvedValue([fresh]);
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.close).toBe(fresh.close);
+    store.applyPrice(1.156, access.now);
+    access.now += 300000;
+    const next = store.syncFormingBars(true);
+    store.applyPrice(1.134561, access.now);
+    await next;
+    expect(store.bars().at(-1)?.close).toBe(1.134561);
+  });
+
+  it('leaves a session tick in the current feed minute ahead of a closed-M1 tail', async () => {
+    const { store, feed, access } = sessionGrid();
+    store.applyPrice(1.1911, access.now);
+    access.now += 53000;
+    feed.sessionTail.mockResolvedValue([period(2)]);
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.close).toBe(1.1911);
+  });
+
   it('aborts a hidden rollover without cancelling scroll-back or replacing the next live close', async () => {
     const { store, feed, access } = sessionGrid();
     const old = hold<SessionBar[]>();
