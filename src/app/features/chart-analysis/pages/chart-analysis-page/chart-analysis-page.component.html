@@ -12,12 +12,15 @@
   <!-- Top toolbar — symbol, timeframes, style, studies. -->
   <header
     class="toolbar"
+    [attr.role]="readability ? 'group' : null"
+    [attr.aria-label]="readability ? 'Chart controls' : null"
     [style.position]="readability && openMenu() === 'more' ? 'relative' : null"
   >
     <div class="symbol-picker">
       <button
         type="button"
         class="symbol-button"
+        [attr.aria-label]="readability ? 'Symbol ' + symbol() : null"
         (click)="toggleSymbolMenu($event)"
         [attr.aria-expanded]="symbolMenuOpen()"
       >
@@ -48,6 +51,7 @@
             <div class="symbol-classes" role="group" aria-label="Asset class">
               <button
                 type="button"
+                [attr.aria-pressed]="readability ? !symbolSearch.symbolClass() : null"
                 [class.on]="!symbolSearch.symbolClass()"
                 (click)="symbolSearch.symbolClass.set(null)"
               >
@@ -57,6 +61,7 @@
                 <button
                   type="button"
                   [class.on]="symbolSearch.symbolClass() === c"
+                  [attr.aria-pressed]="readability ? symbolSearch.symbolClass() === c : null"
                   (click)="symbolSearch.symbolClass.set(c)"
                 >
                   {{ symbolSearch.assetClassLabel[c] }}
@@ -77,6 +82,7 @@
                     type="button"
                     class="sym-row"
                     [class.current]="p.symbol === symbol()"
+                    [attr.aria-current]="readability && p.symbol === symbol() ? 'true' : null"
                     [class.no-data]="p.hasData === false"
                     [title]="
                       p.symbol +
@@ -146,6 +152,8 @@
         class="tb-btn tb-text"
         (click)="toggleMenu('interval', $event)"
         [class.open]="openMenu() === 'interval'"
+        [attr.aria-label]="readability ? 'Interval ' + resolutionLabel(resolution()) : null"
+        [attr.aria-expanded]="readability ? openMenu() === 'interval' : null"
         title="Interval"
         data-testid="interval-button"
       >
@@ -154,7 +162,8 @@
       @if (openMenu() === 'interval') {
         <div
           class="tb-menu"
-          role="menu"
+          [attr.role]="readability ? 'group' : 'menu'"
+          [attr.aria-label]="readability ? 'Chart interval' : null"
           appClickBoundary
           appModalA11y
           [appModalA11yTrap]="false"
@@ -182,7 +191,8 @@
               <div class="tb-menu-row">
                 <button
                   type="button"
-                  role="menuitemradio"
+                  [attr.role]="readability ? null : 'menuitemradio'"
+                  [attr.aria-pressed]="readability ? resolution() === r.id : null"
                   class="tb-menu-item"
                   [class.selected]="resolution() === r.id"
                   (click)="selectResolution(r.id); openMenu.set(null)"
@@ -196,6 +206,7 @@
                   type="button"
                   class="tb-menu-x"
                   [attr.aria-pressed]="isFavourite(r.id)"
+                  [attr.aria-label]="readability ? 'Favourite ' + r.name : null"
                   [title]="isFavourite(r.id) ? 'Remove from favourites' : 'Add to favourites'"
                   (click)="toggleFavourite(r.id, $event)"
                 >
@@ -229,6 +240,7 @@
         class="tb-btn"
         (click)="toggleMenu('style', $event)"
         [class.open]="openMenu() === 'style'"
+        [attr.aria-expanded]="readability ? openMenu() === 'style' : null"
         [title]="styleLabel()"
         [attr.aria-label]="styleLabel()"
         data-testid="style-button"
@@ -238,7 +250,8 @@
       @if (openMenu() === 'style') {
         <div
           class="tb-menu tb-style-menu"
-          role="menu"
+          [attr.role]="readability ? 'group' : 'menu'"
+          [attr.aria-label]="readability ? 'Price style' : null"
           appClickBoundary
           appModalA11y
           [appModalA11yTrap]="false"
@@ -251,7 +264,8 @@
             @for (s of g; track s.id) {
               <button
                 type="button"
-                role="menuitemradio"
+                [attr.role]="readability ? null : 'menuitemradio'"
+                [attr.aria-pressed]="readability ? isStyleSelected(s.id) : null"
                 class="tb-menu-item"
                 [class.selected]="isStyleSelected(s.id)"
                 (click)="pickStyle(s.id)"
@@ -320,6 +334,7 @@
                 type="button"
                 class="tb-menu-item tb-check"
                 [class.on]="renkoWicks()"
+                [attr.aria-pressed]="readability ? renkoWicks() : null"
                 (click)="renkoWicks.set(!renkoWicks())"
                 title="Each brick's wick reaches the furthest price traded against it before it formed"
               >
@@ -377,6 +392,7 @@
       class="tb-btn tb-wide"
       (click)="compareOpen.set(true)"
       [class.active]="compareSeries().length > 0"
+      [attr.aria-label]="readability ? 'Compare' : null"
       title="Compare: another symbol in %, a ratio, a spread or a basket"
       data-testid="open-compare"
     >
@@ -400,6 +416,7 @@
         class="tb-btn"
         (click)="toggleMenu('templates', $event)"
         [class.open]="openMenu() === 'templates'"
+        [attr.aria-expanded]="readability ? openMenu() === 'templates' : null"
         title="Indicator templates"
         aria-label="Indicator templates"
       >
@@ -408,7 +425,8 @@
       @if (openMenu() === 'templates') {
         <div
           class="tb-menu"
-          role="menu"
+          [attr.role]="readability ? 'group' : 'menu'"
+          [attr.aria-label]="readability ? 'Indicator templates' : null"
           appClickBoundary
           appModalA11y
           [appModalA11yTrap]="false"
@@ -522,6 +540,8 @@
         class="tb-btn tb-text"
         (click)="alerts.openAlertDraft($event)"
         [class.open]="openMenu() === 'alert'"
+        [attr.aria-label]="readability ? 'Alert' : null"
+        [attr.aria-expanded]="readability ? openMenu() === 'alert' : null"
         title="Create price alert"
       >
         <app-chart-icon name="alert" [size]="28" /><span class="tb-label">Alert</span>
@@ -555,6 +575,8 @@
       type="button"
       class="tb-btn tb-text"
       [class.active]="analysisOpen()"
+      [attr.aria-label]="readability ? 'Analyse' : null"
+      [attr.aria-expanded]="readability ? analysisOpen() : null"
       (click)="analysisOpen.set(!analysisOpen())"
       title="AI analysis of this symbol: analyse now or in a chosen direction, its plan on the chart, the watches on this symbol, and Watch this"
       data-testid="open-analysis"
@@ -566,6 +588,8 @@
       type="button"
       class="tb-btn tb-text"
       [class.active]="ticketOpen()"
+      [attr.aria-label]="readability ? 'Trade' : null"
+      [attr.aria-expanded]="readability ? ticketOpen() : null"
       (click)="ticketOpen.set(!ticketOpen())"
       title="Order ticket: a paper or live manual trade on this symbol, checked by the engine before it is sent"
       data-testid="open-ticket"
@@ -577,6 +601,8 @@
       type="button"
       class="tb-btn tb-text"
       [class.active]="replayActive()"
+      [attr.aria-label]="readability ? 'Replay' : null"
+      [attr.aria-pressed]="readability ? replayActive() : null"
       (click)="replayActive() ? timeNav.exitReplay() : timeNav.startReplay()"
       title="Bar replay"
     >
@@ -704,6 +730,7 @@
         class="tb-btn"
         (click)="toggleMenu('split', $event)"
         [class.open]="openMenu() === 'split'"
+        [attr.aria-expanded]="readability ? openMenu() === 'split' : null"
         title="Select layout"
         aria-label="Select layout"
       >
@@ -712,10 +739,8 @@
       @if (openMenu() === 'split') {
         <div
           class="tb-menu tb-split-menu tb-right"
-          [attr.role]="readability && comparePanels().length ? 'group' : 'menu'"
-          [attr.aria-label]="
-            readability && comparePanels().length ? 'Chart layout and links' : null
-          "
+          [attr.role]="readability ? 'group' : 'menu'"
+          [attr.aria-label]="readability ? 'Chart layout and links' : null"
           [style.width.px]="readability && comparePanels().length ? 220 : null"
           appClickBoundary
           appModalA11y
@@ -727,9 +752,10 @@
               type="button"
               class="tb-split"
               [class.selected]="splitLayout() === l.id"
+              [attr.aria-pressed]="readability ? splitLayout() === l.id : null"
               (click)="setSplitLayout(l.id); openMenu.set(null)"
-              [title]="l.panels + 1 + ' chart(s)'"
-              [attr.aria-label]="l.panels + 1 + ' chart(s)'"
+              [title]="readability ? l.name : l.panels + 1 + ' chart(s)'"
+              [attr.aria-label]="readability ? l.name : l.panels + 1 + ' chart(s)'"
             >
               <app-chart-icon [name]="'layout-' + l.id" [size]="28" />
             </button>
@@ -754,6 +780,7 @@
                 type="button"
                 class="tb-menu-item tb-check"
                 [class.on]="chartSync()[k.key]"
+                [attr.aria-pressed]="readability ? !!chartSync()[k.key] : null"
                 (click)="linked.setSync(k.key, !chartSync()[k.key])"
                 [title]="k.title"
               >

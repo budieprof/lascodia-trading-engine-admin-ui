@@ -41,13 +41,18 @@ export interface ComparePanel {
 
 export type SplitLayoutId = '1' | '2h' | '2v' | '4' | '6' | '8';
 
-export const SPLIT_LAYOUTS: ReadonlyArray<{ id: SplitLayoutId; label: string; panels: number }> = [
-  { id: '1', label: '▢', panels: 0 },
-  { id: '2h', label: '◫', panels: 1 },
-  { id: '2v', label: '⊟', panels: 1 },
-  { id: '4', label: '⊞', panels: 3 },
-  { id: '6', label: '⊟⊞', panels: 5 },
-  { id: '8', label: '⊞⊞', panels: 7 },
+export const SPLIT_LAYOUTS: ReadonlyArray<{
+  id: SplitLayoutId;
+  label: string;
+  panels: number;
+  name: string;
+}> = [
+  { id: '1', label: '▢', panels: 0, name: '1 chart' },
+  { id: '2h', label: '◫', panels: 1, name: '2 charts side by side' },
+  { id: '2v', label: '⊟', panels: 1, name: '2 charts stacked' },
+  { id: '4', label: '⊞', panels: 3, name: '4 charts' },
+  { id: '6', label: '⊟⊞', panels: 5, name: '6 charts' },
+  { id: '8', label: '⊞⊞', panels: 7, name: '8 charts' },
 ];
 
 /** Page size of a panel's history request. */
