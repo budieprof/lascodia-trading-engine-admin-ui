@@ -1,5 +1,5 @@
 import type { TestRequest } from '@angular/common/http/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { NO_RETRY } from '@core/api/retry.interceptor';
 import { SKIP_SESSION_HANDLING } from '@core/auth/http-context';
@@ -350,6 +350,22 @@ describe('prepared request page', () => {
     expect(text('sd-p-aftermath')).toContain('permission 13');
     expect(press()!.disabled).toBe(true);
     expect(posts()).toHaveLength(0);
+  });
+
+  it('one button opens the file chooser and never says that no file is chosen', async () => {
+    await open();
+    const pick = () => s!.q('sd-p-pick') as HTMLButtonElement;
+    const input = s!.q('sd-p-choose') as HTMLInputElement;
+    const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    expect(input.hidden).toBe(true);
+    expect(pick().textContent!.trim()).toBe('Choose the file');
+    pick().click();
+    expect(opened).toHaveBeenCalledOnce();
+    await loaded(grantBody());
+    expect(pick().textContent!.trim()).toBe('Choose another file');
+    expect(text('sd-p-name')).toContain('made-up.json');
+    // Empty again, so the browser reports a change for the same file too.
+    expect(input.value).toBe('');
   });
 
   it('loading the same file again after an unknown outcome checks the list first', async () => {

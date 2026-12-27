@@ -121,6 +121,10 @@ const TICK_MS = 15_000;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
+      /* A table cell may break any word; the button's must stay whole, and the table scrolls. */
+      .whole {
+        white-space: nowrap;
+      }
       .check {
         display: block;
         margin: 10px 0;
@@ -140,14 +144,26 @@ const TICK_MS = 15_000;
       </p>
 
       <rk-section title="1. Choose the file" testId="sd-p-file">
+        <!-- The browser's own field is emptied after every choice, so it would say "No file chosen" beside a loaded file. -->
         <input
+          #picker
           type="file"
+          hidden
           accept=".json,application/json"
           aria-label="Prepared file"
           [disabled]="sending()"
           (change)="choose($event)"
           data-testid="sd-p-choose"
         />
+        <button
+          type="button"
+          class="btn btn-sm"
+          [disabled]="sending()"
+          (click)="picker.click()"
+          data-testid="sd-p-pick"
+        >
+          {{ file() ? 'Choose another file' : 'Choose the file' }}
+        </button>
         <p class="side">
           A .json file of at most 256 KB. It stays in your browser until you press the button.
         </p>
@@ -351,7 +367,7 @@ const TICK_MS = 15_000;
                         <td>
                           <button
                             type="button"
-                            class="btn btn-sm"
+                            class="btn btn-sm whole"
                             [disabled]="revokeOff()"
                             (click)="ask(g.grantId)"
                             [attr.data-testid]="'sd-p-revoke-' + g.grantId"
