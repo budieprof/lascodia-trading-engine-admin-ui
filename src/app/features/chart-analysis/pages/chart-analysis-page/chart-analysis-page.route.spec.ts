@@ -1707,6 +1707,133 @@ describe('C26 main candle selection', () => {
     expect(work).toHaveLength(2);
   });
 
+  describe('C39 refreshing the original chart inside Focus', () => {
+    describe.each(['1', '60', '240'] as const)('%s minute candles', (resolution) => {
+      it.each(['accepted', 'failed', 'pending'])(
+        'restores the last accepted candles, cursor and print (refresh %s)',
+        async (state) => {
+          const { p, feed, pending, candle, sessionTail } = interruptedLoad(resolution);
+          prepareFocus(p);
+          const minutes = vi.fn<ChartSessionFeed['minuteBarsSince']>().mockResolvedValue([]);
+          Object.assign(feed, { minuteBarsSince: minutes });
+          const page = (i: number) =>
+            resolution === '240'
+              ? [{ ...candle(i), closeTime: candle(i + 1).time, forming: true }]
+              : [candle(i)];
+          const printAt = (i: number) => candle(resolution === '240' ? i : i + 1).time + 500;
+          const first = p.reload();
+          pending[0].resolve({ bars: page(0) });
+          await first;
+          p.session.applyPrice(11.5, printAt(0));
+          expect(p.session.bars().at(-1)?.close).toBe(11.5);
+          p.enterFocus();
+          const refresh = p.reload();
+          if (state === 'accepted') {
+            pending[1].resolve({ bars: page(1) });
+            await refresh;
+            p.session.applyPrice(13.25, printAt(1));
+            p.session.historyStart.set(p.session.dataKey());
+          } else {
+            p.session.applyPrice(99, printAt(1));
+            if (state === 'failed') {
+              pending[1].reject({ status: 500 });
+              await refresh;
+              expect(p.error()).toMatch(/could not load candles/i);
+            }
+          }
+          const latest = p.session.bars();
+          const i = state === 'accepted' ? 1 : 0;
+          expect(latest.at(-1)?.close).toBe(i ? 13.25 : 11.5);
+          const reads = minutes.mock.calls.length;
+          p.symbol.set('USDJPY');
+          p.resolution.set('240');
+          const other = p.reload();
+          pending[2].resolve({ bars: [candle(90)] });
+          await other;
+          p.returnFromFocus();
+          if (state === 'pending') {
+            pending[1].resolve({ bars: page(2) });
+            await refresh;
+          }
+          expect(p.session.barsFor()).toEqual({ symbol: 'EURUSD', resolution });
+          expect(p.session.bars()).toBe(latest);
+          expect(p.session.historyComplete()).toBe(state === 'accepted');
+          expect(p.session.lastStoredBarTime).toBe(resolution === '240' ? null : candle(i).time);
+          expect(p.loading()).toBe(false);
+          expect(p.error()).toBeNull();
+          expect(feed.getBars).toHaveBeenCalledTimes(3);
+          expect(minutes).toHaveBeenCalledTimes(reads);
+          expect(sessionTail).not.toHaveBeenCalled();
+          p.session.applyPrice(80, printAt(i) - 1);
+          expect(p.session.bars()).toBe(latest);
+          p.session.applyPrice(13.5, printAt(i) + 1);
+          expect(p.session.bars().at(-1)?.close).toBe(13.5);
+        },
+      );
+    });
+
+    it.each(['accepted', 'failed', 'pending'])(
+      'restores both spread legs and their independent clocks (refresh %s)',
+      async (state) => {
+        const { p, feed, pending, start, clock, work, seed, finish, push, bar, quote } =
+          firstPair();
+        prepareFocus(p);
+        const first = p.reload();
+        seed();
+        await first;
+        await finish();
+        push('EURUSD', 13, 400);
+        push('GBPUSD', 3, 300);
+        expect(p.session.bars().at(-1)?.close).toBe(10);
+        p.enterFocus();
+        const refresh = p.reload();
+        const accepted = state === 'accepted';
+        if (accepted) {
+          const next = start + 3_600_000;
+          clock.now += 3_600_000;
+          seed(1, start);
+          await refresh;
+          const read = p.session.syncFormingBars();
+          work[2].resolve([bar(next, 14), bar(next + 540_000, 14)]);
+          work[3].resolve([bar(next, 5), bar(next + 540_000, 5)]);
+          await read;
+          push('EURUSD', 17, 400);
+          push('GBPUSD', 6, 300);
+        } else {
+          push('EURUSD', 90, 100);
+          if (state === 'failed') {
+            pending[1].reject({ status: 500 });
+            await refresh;
+          }
+        }
+        const latest = p.session.bars();
+        const heldQuote = quote();
+        expect(latest.at(-1)?.close).toBe(accepted ? 11 : 10);
+        p.symbol.set('USDJPY');
+        p.resolution.set('240');
+        const other = p.reload();
+        pending[2].resolve({ bars: [bar(clock.now, 100)] });
+        await other;
+        p.returnFromFocus();
+        if (state === 'pending') {
+          seed(1, start);
+          await refresh;
+        }
+        expect(p.session.bars()).toBe(latest);
+        expect(p.session.lastStoredBarTime).toBe(accepted ? start : start - 3_600_000);
+        expect(p['syntheticTicks'].value()).toBe(accepted ? 11 : 10);
+        expect(quote()).toBe(heldQuote);
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+        expect(work).toHaveLength(accepted ? 4 : 2);
+        push('EURUSD', 90, 401);
+        push('GBPUSD', 90, 301);
+        expect(p.session.bars()).toBe(latest);
+        push('EURUSD', 20, 200);
+        expect(p.session.bars().at(-1)?.close).toBe(accepted ? 14 : 17);
+      },
+    );
+  });
+
   it.each(['1', '15', '60'] as const)(
     'keeps the last %sm candles, confirmed cursor and print received before leaving the Focus symbol',
     async (resolution) => {
@@ -1843,6 +1970,36 @@ describe('C26 main candle selection', () => {
       Object.assign(p, { timeNav: nav });
       return { nav, replay, warning, fetchIntrabar };
     }
+
+    it('holds the latest replay head and history boundary through repeated refreshes and a final 500', async () => {
+      const fixture = await focused();
+      const { p, pending, feed, switchSeries } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.start(2);
+      const refreshed = [candle(-2), candle(0), ...original];
+      for (const bars of [refreshed.slice(1), refreshed]) {
+        const load = p.reload();
+        pending.at(-1)!.resolve({ bars });
+        await load;
+        await replay.step(1);
+      }
+      expect(replay.closedHead()?.time).toBe(candle(8).time);
+      const cut = replay.cut();
+      const end = p.loadOlder();
+      pending[3].resolve({ bars: [] });
+      await end;
+      expect(p.session.historyComplete()).toBe(true);
+      const failed = p.reload();
+      pending[4].reject({ status: 500 });
+      await failed;
+      await switchSeries();
+      p.returnFromFocus();
+      expect(replay.cut()).toEqual(cut);
+      expect(p.session.bars()).toBe(refreshed);
+      expect(p.session.historyComplete()).toBe(true);
+      expect(feed.getBars).toHaveBeenCalledTimes(6);
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+    });
 
     it('restores the completed history and replay cut by UTC after both charts prepend bars', async () => {
       const fixture = await focused();

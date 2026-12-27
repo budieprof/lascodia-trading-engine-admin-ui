@@ -168,7 +168,6 @@ export class ChartSessionStore {
   private pendingPrices?: MinutePrints<PendingPrice>;
   private focusSnapshot?: SeriesId & {
     restore: () => boolean;
-    capturedAtSwitch: boolean;
     prices?: MinutePrints<PendingPrice>;
     onCapture?: () => void;
   };
@@ -186,12 +185,12 @@ export class ChartSessionStore {
    * cache of it is dropped and the session rollover forgets the previous series' bar.
    */
   beginLoad(symbol: string, resolution: TvResolution): void {
-    // Focus leaves the main series live until the first replacement load.
-    // Keep its last accepted candles and timestamps before cancelling reads.
+    // A refresh can load the held series again inside Focus. Save its
+    // latest accepted state before each replacement. A failed or pending
+    // refresh leaves the previous snapshot intact.
     const held = this.focusSnapshot;
-    if (held && !held.capturedAtSwitch && this.accepted && sameSeries(this.barsFor(), held)) {
+    if (held && this.accepted && sameSeries(this.barsFor(), held)) {
       held.restore = this.holdBars(held.symbol, held.resolution);
-      held.capturedAtSwitch = true;
       held.prices = this.pendingPrices;
       held.onCapture?.();
     }
@@ -229,13 +228,7 @@ export class ChartSessionStore {
     // the failed request's pending prices until an accepted load replaces it.
     const restore = this.holdBars(symbol, resolution);
     if (!this.deps.recovery) return restore;
-    const held = {
-      symbol,
-      resolution,
-      restore,
-      capturedAtSwitch: false,
-      onCapture,
-    };
+    const held = { symbol, resolution, restore, onCapture };
     this.focusSnapshot = held;
     return () => {
       const snapshot = this.focusSnapshot;
