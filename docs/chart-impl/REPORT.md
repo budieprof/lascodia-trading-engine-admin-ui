@@ -1,6 +1,38 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 46 · current candidate `8b228221`
+## Turn 47 · current candidate `427f67e2`
+
+Pushed through `427f67e26f658c02bed35c8048ec213661ffae43` to `origin/wip/feat/chart-readability`. Includes both 06:30 fixes below. Keep the turn 46 and earlier filters in the combined gate.
+
+| Item | Commit | Test and reverse proof |
+| --- | --- | --- |
+| C39 · Prices missed while a pane is detached | `427f67e2` | `chart-secondary-recovery.spec.ts` · `restores the whole gap and newer wick on Return %s`, `uses M1 history on tab show and protects confirmed minutes from a late push`, and `takes session opens from the engine and reconciles a push while the new period was unknown`. Five of the original six failed on `1c6e1aca` with no secondary requests. A second recovery also exposed a one-millisecond error at the provisional hourly open and an empty successful M1 response raised a spurious warning in intermediate runs. |
+
+**222/222 passed** for this commit in 12 default unit files via `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Paths are relative to `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-secondary-recovery.spec.ts` 29, `chart-analysis-page.compare.spec.ts` 20, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.live.spec.ts` 30, `chart-catch-up.spec.ts` 8, `chart-analysis-page.route.spec.ts` 36.
+- `compare/split-panel-recovery.spec.ts` 24.
+- `datafeed/` · `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `candle-recovery-pages.spec.ts` 16.
+
+**Turn total** · 413/413 distinct tests across 17 specs, counting the repeated route and candle paging files once. All 13 changed TS files parsed. Both TypeScript configs passed before each commit. No Angular build, component, browser, visual or performance job run here. Check the real subscriptions with mocked reconnects, both flags and the display request allowlist. The reconnect unit fixture counts candle requests at the feed boundary.
+
+## Turn 47 · 06:30 review · `8409ac8d`
+
+Both corrections are on `origin/wip/feat/chart-readability` through `8409ac8d22a5a86e5bf1ae1cb593af82563be194`. Preserve the turn 46 and [turn 45 checks](#turn-45-checks). Earlier history, calendar, market status and poll changes remain subject to operator review.
+
+| Item | Commit | Test and reverse proof |
+| --- | --- | --- |
+| 1 · Historical gaps | `f0d343ff` | `chart-synthetic-recovery.spec.ts` · `keeps <resolution> current with an internal gap %i hours ago, then repairs only that opening` and `starts a two-hour <resolution> reconnect at the current edge and skips the historical repair`. All 9 new cases failed on `1c6e1aca` (9/89). They cover 1m, 1h and 2h with gaps 2 and 72 hours old. |
+| 2 · Saved source during candle loading | `8409ac8d` | `chart-analysis-page.runs.spec.ts` · `applies the saved script when a panel finishes its %s before the source arrives`. Both initial loading and retry kept the old source on `f0d343ff` (2/37 failed). |
+
+**Bounds** · A week allows an opening three days back and a weekend. Keep four of the newest gaps, rotate among them, and retry each at most three times to allow delayed ingestion without polling permanent holes indefinitely. Each timer can probe one bucket on two instruments, after the head read. That costs at most 12 pairs for four unchanged holes. Each leg asks for 1 session row or at most 6 M1 rows for a minute and 124 for an hour including duplicate headroom. The head never waits for an unfinished repair. The next poll cancels it. A reconnect does no repairs. Guarded synthetic M1 now polls the current edge, including after a repair. The old assertions expecting permanent waiting, an old-only probe or no M1 correction were replaced under the 06:30 ruling with exact head, gap, request count and value checks. When a leg is still behind after a day, the stored timer requests the latest buckets, and the session timer uses the larger of one day and two nominal periods.
+
+**243/243 passed** via `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Paths below are relative to `src/app/features/chart-analysis/`. Both app and spec `tsc --noEmit` passed before each commit.
+
+- `pages/chart-analysis-page/` · `chart-synthetic-recovery.spec.ts` 93, `chart-session-store.spec.ts` 9, `chart-analysis-page.route.spec.ts` 36, `chart-analysis-page.runs.spec.ts` 37, `chart-linked-charts.spec.ts` 45.
+- `datafeed/candle-recovery-pages.spec.ts` 16 and `compare/synthetic.spec.ts` 7.
+
+## Turn 46 · included candidate `8b228221`
 
 Pushed through `8b2282219d1509b98b28ab8ea94711687f74076a` to `origin/wip/feat/chart-readability`. The five requested changes are separate commits in order. See the two sections below for the shared-lookup handoff, the original linked-run changes and the detailed reverse proofs. The operator reviewed the preceding account, export and age changes. These candidates await review and the combined gate.
 
