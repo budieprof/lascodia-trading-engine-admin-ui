@@ -650,6 +650,44 @@ describe('chart page — C14 linked-chart refinements', () => {
     expect(linked.rangeGaps().size).toBe(0);
   });
 
+  it('rejects a retired host and a reused host still on the old symbol without moving the main chart', () => {
+    const { linked, hosts, main } = c14({ readScope: () => 'reader', mainBars: () => hours(2, 3) });
+    const old = hosts[0];
+    const range = { fromMs: at('11:00'), toMs: at('12:00') };
+    const dataKey = signal('GBPUSD|60');
+    const replacement = Object.assign(fakeHost(), { dataKey });
+    hosts[0] = replacement;
+    linked.onChartRange('a', range, old);
+    linked.onChartRange('a', range, replacement);
+    expect(main.syncRange).not.toHaveBeenCalled();
+    dataKey.set('EURUSD|60');
+    linked.onChartRange('a', range, replacement);
+    expect(main.syncRange).toHaveBeenCalledExactlyOnceWith(range.fromMs, range.toMs);
+  });
+  it('cancels the queued frame on retry and rejects ranges from loading, denied and obsolete readers', async () => {
+    const access = signal('reader');
+    const { linked, hosts, main, split } = c14({ readScope: access, mainBars: () => hours(2, 3) });
+    const host = Object.assign(hosts[0], { holdDisplayRange: vi.fn() });
+    const range = { fromMs: at('11:00'), toMs: at('12:00') };
+    linked.onChartRange('a', range, host);
+    const pending = split.load('a');
+    expect(host.holdDisplayRange).toHaveBeenCalledOnce();
+    expect(main.clearLinkedRange).toHaveBeenCalledOnce();
+    linked.onChartRange('a', range, host);
+    await pending;
+    access.set('other');
+    linked.onChartRange('a', range, host);
+    access.set('reader');
+    split.deny('EURUSD');
+    linked.onChartRange('a', range, host);
+    expect(main.syncRange).toHaveBeenCalledOnce();
+  });
+  it('preserves id-only range forwarding on the unguarded path', () => {
+    const { linked, main } = c14();
+    linked.onChartRange('a', { fromMs: 10, toMs: 20 }, fakeHost());
+    expect(main.syncRange).toHaveBeenCalledExactlyOnceWith(10, 20);
+  });
+
   it('releases a pending range only on the follower when time sync is disabled', () => {
     const { linked, main, hosts } = c14({ mainBars: () => hours(2, 3) });
     linked.onChartRange('a', { fromMs: at('10:00'), toMs: at('12:00') });

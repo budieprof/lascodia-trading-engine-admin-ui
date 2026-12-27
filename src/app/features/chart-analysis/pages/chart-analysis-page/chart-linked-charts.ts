@@ -42,6 +42,8 @@ import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 
 type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange' | 'clearLinkedRange'> & {
   linkedBars?: () => ReadonlyArray<{ time: number }>;
+  holdDisplayRange?: () => void;
+  dataKey?: () => string;
 };
 
 /** What the linked charts and the other charts' studies / scripts read and drive on the chart page. */
@@ -147,9 +149,9 @@ export class ChartLinkedCharts {
 
   private readonly followers = new Set<string>();
   // Each group can be looking at a different span in a four, six or eight chart layout.
-  private readonly ranges = signal<ReadonlyMap<string, { fromMs: number; toMs: number }>>(
-    new Map(),
-  );
+  private readonly ranges = signal<
+    ReadonlyMap<string, { fromMs: number; toMs: number; source: string }>
+  >(new Map());
   readonly rangeGaps = computed(
     () => {
       const gaps = new Map<string, string>();
@@ -314,13 +316,27 @@ export class ChartLinkedCharts {
   }
 
   /** The operator panned or zoomed one chart: the linked charts show the same span (time sync). */
-  onChartRange(id: string, range: { fromMs: number; toMs: number }): void {
+  onChartRange(id: string, range: { fromMs: number; toMs: number }, source?: LinkedHost): void {
     if (!this.deps.chartSync().time) return;
+    // An animation frame can outlive the host, its candles, or both.
+    if (this.deps.readScope && id !== 'main') {
+      const panel = (this.deps.visiblePanels?.() ?? this.deps.comparePanels()).find(
+        (p) => p.id === id,
+      );
+      if (
+        !panel ||
+        !this.canDraw(panel) ||
+        !source ||
+        source !== this.hostOf(id) ||
+        (source.dataKey && source.dataKey() !== panel.symbol + '|' + panel.resolution)
+      )
+        return;
+    }
     const targets = this.linkedTo(id);
     if (this.deps.mainBars && targets.length) {
       const next = new Map(this.ranges());
       next.delete(id);
-      for (const t of targets) next.set(t, range);
+      for (const t of targets) next.set(t, { ...range, source: id });
       this.ranges.set(next);
     }
     for (const t of targets) this.hostOf(t)?.syncRange(range.fromMs, range.toMs);
@@ -494,6 +510,17 @@ export class ChartLinkedCharts {
   >();
 
   retirePanel(id: string): void {
+    if (this.deps.readScope) {
+      // The host itself can survive a retry or an A → B → A switch.
+      this.hostOf(id)?.holdDisplayRange?.();
+      const next = new Map(this.ranges());
+      for (const [target, range] of next) {
+        if (target !== id && range.source !== id) continue;
+        this.hostOf(target)?.clearLinkedRange();
+        next.delete(target);
+      }
+      if (next.size !== this.ranges().size) this.ranges.set(next);
+    }
     for (const run of this.panelRuns.values()) {
       if (run.id === id) run.subscription.unsubscribe();
     }
