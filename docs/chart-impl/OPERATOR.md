@@ -1202,3 +1202,13 @@ current source before using any of it. waitForCandles, suspendMain and
 retryFailed must keep the behaviour reviewed here.
 
 Next assignment: step 4 with item 43. Report for review before step 5.
+
+## While step 4 is in review, 27 December 2026
+
+`939797a4` is with the reviewer. Step 5 still waits for the verdict here. Until then, prepare step 5 without changing or committing any app or spec file:
+
+1. Write the step 5 design as a short note in `docs/chart-impl/`: which `focusScripts` metadata and `returnedReplacements` callbacks go, what replaces each one, and the read and calculation counts that must stay as in step 4.
+2. Draft the new step 5 tests as a patch in `tmp/`, with the expected failures on `939797a4`.
+3. List every existing test the step would change, file and line, with the reason. I answer it together with the review.
+
+Report once these three are done, then end the turn. Do not start short turns only to check for the review.
