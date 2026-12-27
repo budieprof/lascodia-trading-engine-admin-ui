@@ -714,6 +714,15 @@ export class DrawingController {
     // Ctrl/Cmd-DRAG on a body still clones, decided once the pointer moves.
     const hit = this.pick(p, pane);
     const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    // The captured pointer event can run before the chart receives focus.
+    // Do not add an off-chart selection to a drag or keyboard deletion.
+    if (hit && additive && this.store.readability) {
+      const selected = this.store.selectedIds();
+      const here = [...selected].filter((id) =>
+        this.shown.some((d) => d.id === id && this.seriesFor(d.pane ?? '')),
+      );
+      if (here.length !== selected.size) this.store.selectMany(here);
+    }
     if (
       hit &&
       additive &&

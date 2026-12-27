@@ -9,6 +9,7 @@ import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ComparePanel } from '../../compare/split-panels.controller';
 import { resolutionMs, type TvResolution } from '../../datafeed/resolution';
 import type { Drawing } from '../../drawings/model';
+import type { DrawingStore } from '../../drawings/drawing-store.service';
 import { INDICATORS, indicatorById } from '../../indicators/registry';
 import type {
   ChartScriptCatalog,
@@ -96,6 +97,7 @@ export interface ChartLinkedChartsDeps {
   mainBars?: () => ReadonlyArray<{ time: number }>;
   /** C14: whether linked charts show the main chart's compatible drawings (off when absent). */
   drawingSync?: () => boolean;
+  drawingStore?: DrawingStore;
   /** C14: format a time in the chart's timezone for the gap words (UTC when absent). */
   formatTime?: (utcMs: number) => string;
 }
@@ -279,16 +281,35 @@ export class ChartLinkedCharts {
 
   /** The operator selected a pane (pointer down or focus inside it). */
   activate(id: string): void {
-    if (this.panes().some((p) => p.id === id)) this.activeRequest.set(id);
+    if (this.panes().some((p) => p.id === id)) this.restoreActivePane(id);
   }
 
   restoreActivePane(id: string | null): void {
     this.activeRequest.set(id && this.panes().some((p) => p.id === id) ? id : null);
+    this.retainActiveSelection();
   }
 
   /** Move the active pane to the next / previous chart (a keyboard shortcut). */
   stepActive(dir: 1 | -1): void {
-    this.activeRequest.set(stepActivePane(this.activePane(), this.panes(), dir));
+    this.restoreActivePane(stepActivePane(this.activePane(), this.panes(), dir));
+  }
+
+  /** Focus and drawing selection can arrive in either order for one click.
+   * Keep exactly the selected rows editable on the destination chart. */
+  retainActiveSelection(): void {
+    const store = this.deps.drawingStore;
+    if (!store?.selectedIds().size) return;
+    const pane = this.panes().find((p) => p.id === this.activePane());
+    const editable =
+      pane && !this.showsCopies(pane.id) && !store.hidden()
+        ? store.forScope(pane.symbol, pane.resolution).filter((d) => !d.hidden)
+        : [];
+    const ids = store.selectedIds();
+    const keep = [...ids].filter((id) => editable.some((d) => d.id === id));
+    if (keep.length === ids.size) return;
+    const primary = store.selectedId();
+    store.selectMany(keep);
+    if (primary && keep.includes(primary)) store.focusInSelection(primary);
   }
 
   /** C14: each pane's active mark, link group, members and what the group shares, in words. */

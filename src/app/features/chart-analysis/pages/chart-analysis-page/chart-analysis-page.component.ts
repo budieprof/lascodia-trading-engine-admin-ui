@@ -575,7 +575,7 @@ import {
 import { ChartSymbolSearch } from './chart-symbol-search';
 import { ChartLinkedCharts } from './chart-linked-charts';
 import { ChartUndoController } from './chart-undo-controller';
-import { ChartKeyboard } from './chart-keyboard';
+import { ChartKeyboard, type ChartKeyboardDeps } from './chart-keyboard';
 import { marketView, type MarketView } from '../../datafeed/market-status';
 import {
   instrumentDescription,
@@ -7398,6 +7398,7 @@ export class ChartAnalysisPageComponent {
     visiblePanels: this.readability ? this.visiblePanels : undefined,
     formatTime: this.readability ? (ms) => this.replayFormatTime(ms, false) : undefined,
     drawingSync: this.readability ? () => this.chartSync().drawings === true : undefined,
+    drawingStore: this.readability ? this.drawings : undefined,
     comparePanels: this.comparePanels,
     mainLink: this.mainLink,
     chartSync: this.chartSync,
@@ -7425,6 +7426,15 @@ export class ChartAnalysisPageComponent {
     if (!this.readability) return;
     this.linkContext();
     untracked(() => this.linked.resetFeedback());
+  });
+
+  private readonly followDrawingPane = effect(() => {
+    if (!this.readability) return;
+    // A symbol, interval, sync or layout change can retire the active pane
+    // without a focus event. Ordinary drawing edits do not drive this effect.
+    this.linked.panes();
+    this.linked.showsCopies(this.linked.activePane());
+    untracked(() => this.linked.retainActiveSelection());
   });
 
   /** Project from the main instrument without creating, selecting or saving a copy. */
@@ -9062,12 +9072,37 @@ export class ChartAnalysisPageComponent {
    * Bound on the host rather than on `document` so typing in the symbol search or an indicator input never deletes the
    * selected drawing.
    */
-  readonly keyboard = new ChartKeyboard({
-    stepPane: this.readability ? (dir, target) => this.stepChart(dir, target) : undefined,
-    page: this,
-    host: () => this.host(),
-    openIntervalBox: (first) => this.openIntervalBox(first),
-  });
+  readonly keyboard = this.createKeyboard();
+
+  private createKeyboard() {
+    const deps: ChartKeyboardDeps = {
+      stepPane: this.readability ? (dir, target) => this.stepChart(dir, target) : undefined,
+      page: this,
+      host: () => this.host(),
+      openIntervalBox: (first) => this.openIntervalBox(first),
+    };
+    const main = new ChartKeyboard(deps);
+    if (!this.readability) return main;
+    // Only drawing nudges need a different scale. Keep the normal shortcut
+    // checks (including replay, text fields and dialogs) in ChartKeyboard.
+    const arrows = new ChartKeyboard({
+      ...deps,
+      host: () => {
+        const id = this.linked.activePane();
+        if (id === 'main') return this.host();
+        if (this.linked.showsCopies(id)) return undefined;
+        return this.panelHosts()[this.comparePanels().findIndex((p) => p.id === id)];
+      },
+    });
+    return {
+      onKeydown: (event: KeyboardEvent) => {
+        const arrow = event.key.startsWith('Arrow');
+        if (arrow || event.key === 'Delete' || event.key === 'Backspace')
+          this.linked.retainActiveSelection();
+        (arrow ? arrows : main).onKeydown(event);
+      },
+    };
+  }
 
   drawingLabel(d: Drawing): string {
     return toolFor(d.kind)?.label ?? d.kind;

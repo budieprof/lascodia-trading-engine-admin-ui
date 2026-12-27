@@ -164,6 +164,30 @@ afterEach(() => {
 });
 
 describe('drawing on the studies panes (DR-07 / DR-I10)', () => {
+  it.each(['shiftKey', 'ctrlKey', 'metaKey'])(
+    'does not add a different symbol during a %s click',
+    (modifier) => {
+      const { store, controller, container, click } = setup(true);
+      controller.setTool('horizontal-line');
+      click(100, 100);
+      controller.setTool(null);
+      const local = store.symbolDrawings()[0];
+      const other = store.add(local.kind, local.points, local.style, {
+        symbol: 'GBPUSD',
+        resolution: '60',
+      });
+      store.selectedId.set(other.id);
+      controller.sync([local], other.id);
+      for (const type of ['pointerdown', 'pointerup'])
+        container.dispatchEvent(
+          new MouseEvent(type, { clientX: 100, clientY: 100, bubbles: true, [modifier]: true }),
+        );
+      expect([...store.selectedIds()]).toEqual([local.id]);
+      expect(controller.deleteSelected()).toBe(true);
+      expect(store.forSymbol('GBPUSD')).toEqual([other]);
+      expect(store.symbolDrawings()).toEqual([]);
+    },
+  );
   it('renders a linked copy with no handles, hit target, drag or keyboard edit and restores editing on detach', () => {
     const { store, controller, container, click, move } = setup(true);
     controller.setTool('horizontal-line');
