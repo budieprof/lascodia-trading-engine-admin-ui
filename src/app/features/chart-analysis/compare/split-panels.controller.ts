@@ -55,6 +55,8 @@ const PAGE = 1500;
 export interface SplitPanelsDeps {
   /** Absent on the legacy path. Null when market data is unavailable. */
   readScope?: () => string | null;
+  /** Detach the linked chart's script subscriptions with its candle reads. */
+  retirePanel?: (id: string) => void;
   refused?: (symbol: string) => void;
   feed: {
     getBars(
@@ -141,6 +143,7 @@ export class SplitPanelsController {
   private generation = 0;
 
   private retire(id: string): void {
+    this.deps.retirePanel?.(id);
     this.series.get(id)?.abort();
     this.series.delete(id);
     const page = this.pages.get(id);
@@ -158,7 +161,10 @@ export class SplitPanelsController {
   /** A layout replacement can reuse ids. Retire its reads before attaching the new hosts. */
   cancelReads(): void {
     if (!this.deps.readScope) return;
-    for (const id of new Set([...this.series.keys(), ...this.pages.keys()])) this.retire(id);
+    // A held pane returned from Focus can have scripts without a candle request.
+    const ids = new Set([...this.series.keys(), ...this.pages.keys()]);
+    for (const panel of this.panels()) ids.add(panel.id);
+    for (const id of ids) this.retire(id);
     this.legends.set({});
   }
 
@@ -199,6 +205,12 @@ export class SplitPanelsController {
         (p) => p.id === panel.id && p.symbol === panel.symbol && p.resolution === panel.resolution,
       )
     );
+  }
+
+  /** Refuse a previous reader's pane even before the scope effect clears its bars. */
+  currentReader(): string | null {
+    const reader = this.deps.readScope?.();
+    return reader && reader === this.scope ? reader : null;
   }
 
   setLayout(id: SplitLayoutId): void {

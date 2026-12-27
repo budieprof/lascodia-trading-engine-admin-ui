@@ -2913,6 +2913,7 @@ export class ChartAnalysisPageComponent {
   /** US02: the split view's other charts ({@link SplitPanelsController}); the page keeps their ties to the main chart. */
   readonly split = new SplitPanelsController({
     readScope: this.secondaryScope,
+    retirePanel: this.readability ? (id) => this.linked.retirePanel(id) : undefined,
     refused: (symbol) => this.compareState.deny(symbol),
     feed: this.feed,
     isSessionResolution: (r) => isSessionResolution(r),
@@ -5375,6 +5376,7 @@ export class ChartAnalysisPageComponent {
   // ── Linked charts and the other charts' studies / scripts (CC-I5) ──────────
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
+    readScope: this.readability ? () => this.split.currentReader() : undefined,
     // P1-LINK (C14): gap words need the main bars; only behind chart-readability.
     mainBars: this.readability ? this.observedBars : undefined,
     visiblePanels: this.readability ? this.visiblePanels : undefined,

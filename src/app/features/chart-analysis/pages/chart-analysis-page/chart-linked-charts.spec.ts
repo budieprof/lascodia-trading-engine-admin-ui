@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import type { ChartScriptResult } from '../../scripts/chart-script.model';
+import type { MainRun, PanelScript } from '../../workspace/chart-panels';
 
 import type { Bar } from '../../datafeed/candle-feed.service';
 import { SplitPanelsController, type ComparePanel } from '../../compare/split-panels.controller';
@@ -67,6 +69,8 @@ function setup(
   // eslint-disable-next-line prefer-const -- the split controller's link deps reach `linked`, built after it
   let linked: ChartLinkedCharts;
   const split = new SplitPanelsController({
+    readScope: extra.readScope,
+    retirePanel: (id) => linked.retirePanel(id),
     feed: {
       getBars: vi.fn(() => Promise.resolve({ bars: hours(5, 6), noData: false })),
       sessionOf: () => null,
@@ -86,6 +90,7 @@ function setup(
     linkSymbol: (id: string, s: string) => linked.linkSymbol(id, s),
     linkInterval: (id: string, r: string) => linked.linkInterval(id, r),
   });
+  split.syncScope();
   linked = new ChartLinkedCharts({
     comparePanels: split.panels,
     mainLink,
@@ -103,6 +108,7 @@ function setup(
     chartScripts: { runOnChart } as never,
     destroyRef: { destroyed: false, onDestroy: () => () => undefined } as never,
     ...extra,
+    readScope: extra.readScope ? () => split.currentReader() : undefined,
   });
   return {
     linked,
@@ -167,6 +173,230 @@ describe('chart page — the other charts’ studies and scripts (CC-I5)', () =>
     expect(linked.panelScriptChoices().map((i) => i.key)).toEqual(['mine:7']);
     expect(linked.panelStudyDefs.length).toBeGreaterThan(0);
     expect(linked.panelLayerMap().size).toBe(0);
+  });
+});
+
+describe('C39 · linked Pine runs', () => {
+  const key = 'mine:7';
+  const result = (title: string) => ({ title, error: null }) as ChartScriptResult;
+  function runs(enabled = true) {
+    const reader = signal<string | null>('person@org');
+    const mainRuns = signal<MainRun[]>([]);
+    const requests: Subject<ChartScriptResult>[] = [];
+    const runOnChart = vi.fn(() => {
+      const reply = new Subject<ChartScriptResult>();
+      requests.push(reply);
+      return reply;
+    });
+    const state = setup(
+      {},
+      {
+        ...(enabled ? { readScope: reader } : {}),
+        scriptRuns: mainRuns,
+        chartScripts: { runOnChart },
+      },
+    );
+    const { linked, split } = state;
+    const add = () => linked.panelAdd('a', 'script:' + key);
+    const run = () => linked.runPanelScript('a', key);
+    const panel = () => split.panels()[0];
+    const script = () => panel().scripts[0];
+    const layers = () => linked.panelLayerMap().get('a') ?? [];
+    const shared = (s: PanelScript = script()): MainRun => ({
+      item: s.item,
+      values: s.values,
+      symbol: panel().symbol,
+      resolution: panel().resolution,
+      result: result('main'),
+    });
+    split.panels.set([
+      {
+        id: 'a',
+        symbol: 'GBPUSD',
+        resolution: '60',
+        bars: hours(2, 3),
+        link: 1,
+        indicators: [],
+        scripts: [],
+        load: { kind: 'ready' },
+      },
+    ]);
+    add();
+    return {
+      ...state,
+      reader,
+      mainRuns,
+      requests,
+      runOnChart,
+      add,
+      run,
+      panel,
+      script,
+      layers,
+      shared,
+    };
+  }
+
+  it.each(['symbol', 'interval', 'remove and add', 'retry'])(
+    'releases the old %s request even if the same pane and key come straight back',
+    async (kind) => {
+      const { linked, split, requests, add, run, script, panel, layers } = runs();
+      run();
+      if (kind === 'symbol') {
+        split.setSymbol('a', 'USDJPY');
+        split.setSymbol('a', 'GBPUSD');
+      } else if (kind === 'interval') {
+        split.setResolution('a', '120');
+        split.setResolution('a', '60');
+      } else if (kind === 'remove and add') {
+        linked.removePanelScript('a', key);
+        add();
+      } else await split.load('a');
+      await Promise.resolve();
+      expect.soft(requests[0].observed).toBe(false);
+      run();
+      expect.soft(requests).toHaveLength(2);
+      requests[0].next(result('discarded'));
+      expect(script().result).toBeNull();
+      expect(layers()).toEqual([]);
+      requests[1].next(result('current'));
+      expect(layers()[0].result.title).toBe('current');
+      expect(script().ranTo).toBe(panel().bars.at(-1)?.time);
+    },
+  );
+
+  it('ignores the late error from a replaced script before the new run starts', () => {
+    const { split, script, run, panel, requests } = runs();
+    run();
+    split.panels.set([{ ...panel(), scripts: [{ ...script(), values: { length: 5 } }] }]);
+    requests[0].error(new Error('old inputs'));
+    expect(script()).toMatchObject({ error: null, result: null, ranTo: null });
+    run();
+    expect(requests).toHaveLength(2);
+  });
+
+  it('cancels the previous source and clears its result on a saved script change', () => {
+    const { linked, run, requests, script, layers, runOnChart, split, panel } = runs();
+    run();
+    requests[0].next(result('first'));
+    requests[0].complete();
+    split.panels.set([{ ...panel(), bars: hours(2, 4) }]);
+    run();
+    linked.rerunChangedScript(key, (item) => ({ ...item, pineSource: 'second' }));
+    expect.soft(requests[1].observed).toBe(false);
+    expect.soft(layers()).toEqual([]);
+    expect(runOnChart).toHaveBeenCalledTimes(3);
+    expect(runOnChart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pineSource: 'second' }),
+      'GBPUSD',
+      '60',
+      {},
+      1500,
+      { chartType: 'standard' },
+    );
+    requests[1].next(result('old'));
+    requests[2].next(result('new'));
+    expect(script().result?.title).toBe('new');
+  });
+
+  it('releases a closed pane and never caches the result under its reused id', () => {
+    const { split, linked, requests, run, panel, layers } = runs();
+    run();
+    const held = panel();
+    split.setLayout('1');
+    expect(requests[0].observed).toBe(false);
+    expect(linked.panelLayerMap().size).toBe(0);
+    split.panels.set([held]);
+    requests[0].next(result('old'));
+    expect(layers()).toEqual([]);
+  });
+
+  it('cancels both sides of Focus, preserves the completed layer and never starts a run on Return', () => {
+    const { split, script, panel, run, requests, layers } = runs();
+    run();
+    const held = result('held');
+    requests[0].next(held);
+    requests[0].complete();
+    split.panels.set([{ ...panel(), bars: hours(2, 4) }]);
+    run();
+    const restore = split.holdForFocus();
+    expect.soft(requests[1].observed).toBe(false);
+    split.panels.set([{ ...panel(), scripts: [{ ...script(), result: null, ranTo: null }] }]);
+    run();
+    restore();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].observed).toBe(false);
+    requests[1].next(result('late'));
+    requests[2].next(result('also late'));
+    expect(layers()[0].result).toBe(held);
+    run();
+    expect(requests).toHaveLength(4);
+  });
+
+  it('never accepts a reply from another reader even before its cancellation effect runs', () => {
+    const { reader, run, requests, script, split, layers } = runs();
+    run();
+    reader.set('another@org');
+    requests[0].next(result('old'));
+    expect(script().result).toBeNull();
+    expect(layers()).toEqual([]);
+    split.syncScope();
+    expect(requests[0].observed).toBe(false);
+    run();
+    expect(requests).toHaveLength(1);
+  });
+
+  it('cancels on a refusal and hides even a shared result during denial, loading and retry', async () => {
+    const { split, mainRuns, shared, requests, run, layers, reader } = runs();
+    run();
+    const main = shared();
+    mainRuns.set([main]);
+    expect(layers()[0].result).toBe(main.result);
+    reader.set(null);
+    expect.soft(layers()).toEqual([]);
+    split.syncScope();
+    expect.soft(requests[0].observed).toBe(false);
+    reader.set('person@org');
+    split.syncScope();
+    expect.soft(layers()).toEqual([]);
+    const retry = split.load('a');
+    expect.soft(layers()).toEqual([]);
+    await retry;
+    expect(layers()[0].result).toBe(main.result);
+    split.deny('GBPUSD');
+    expect(layers()).toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('coalesces one run through a tick, a history prepend and a display change', () => {
+    const { split, linked, requests, panel, run, layers } = runs();
+    run();
+    split.applyTick({ symbol: 'GBPUSD', bid: 1.31, timeUtc: NOW });
+    split.panels.set([{ ...panel(), bars: [...hours(3, 1), ...panel().bars] }]);
+    linked.setPanelLink('a', 2);
+    run();
+    expect(requests).toHaveLength(1);
+    expect(requests[0].observed).toBe(true);
+    const original = result('tick');
+    requests[0].next(original);
+    const first = layers();
+    expect(first[0].result).toBe(original);
+    split.setView('a', 'showVolume', true);
+    expect(layers()).toBe(first);
+  });
+
+  it('retains the existing subscriber, request and landing behaviour with readability off', () => {
+    const { linked, run, add, runOnChart, requests, script } = runs(false);
+    run();
+    linked.removePanelScript('a', key);
+    add();
+    run();
+    expect(requests[0].observed).toBe(true);
+    expect(runOnChart).toHaveBeenCalledExactlyOnceWith(script().item, 'GBPUSD', '60', {}, 1500, {
+      chartType: 'standard',
+    });
+    requests[0].next(result('legacy'));
+    expect(script().result?.title).toBe('legacy');
   });
 });
 
