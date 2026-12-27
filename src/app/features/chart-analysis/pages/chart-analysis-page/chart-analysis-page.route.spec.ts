@@ -1502,8 +1502,12 @@ describe('C26 main candle selection', () => {
         selectedMark: () => null,
         viewState: () => null,
         focusChart: vi.fn(),
+        holdDisplayRange: vi.fn(),
+        applyViewState: vi.fn(),
+        restoreMark: vi.fn(),
       }),
-      linked: { activePaneChosen: () => false },
+      panelHosts: () => [],
+      linked: { activePaneChosen: () => false, restoreActivePane: vi.fn() },
       drawings: {
         setScope: vi.fn(),
         selectedIds: () => [],
@@ -1935,6 +1939,100 @@ describe('C26 main candle selection', () => {
         expect(feed.getBars).toHaveBeenCalledTimes(action === 'no switch' ? 1 : 2);
       },
     );
+
+    it('retires a step waiting for temporary minutes before it can advance the returned chart', async () => {
+      const fixture = await focused();
+      const { p, switchSeries, feed } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.start(2);
+      const cut = replay.cut();
+      await switchSeries();
+      let finish!: (rows: Bar[]) => void;
+      fetchIntrabar.mockImplementationOnce(
+        () => new Promise<Bar[]>((resolve) => (finish = resolve)),
+      );
+      replay.intrabar.set(true);
+      const step = replay.step(1);
+      expect(replay.loadingIntrabar()).toBe(true);
+      p.returnFromFocus();
+      expect(replay.loadingIntrabar()).toBe(false);
+      expect(replay.cut()).toEqual(cut);
+      finish([]);
+      await step;
+      expect(replay.cut()).toEqual(cut);
+      expect(replay.closedHead()).toBe(original[1]);
+      expect(fetchIntrabar).toHaveBeenCalledOnce();
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+    });
+
+    it('allows a fresh step before the cancelled Focus step finishes', async () => {
+      const fixture = await focused();
+      const { p, switchSeries } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.start(2);
+      await switchSeries();
+      let finish!: (rows: Bar[]) => void;
+      fetchIntrabar.mockImplementationOnce(
+        () => new Promise<Bar[]>((resolve) => (finish = resolve)),
+      );
+      replay.intrabar.set(true);
+      const old = replay.step(1);
+      p.returnFromFocus();
+      replay.intrabar.set(false);
+      await replay.step(1);
+      expect(replay.closedHead()).toBe(original[2]);
+      finish([]);
+      await old;
+      expect(replay.closedHead()).toBe(original[2]);
+      expect(fetchIntrabar).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a new minute request registered when the retired request has the same opening', async () => {
+      const fixture = await focused();
+      const { p, switchSeries } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.start(2);
+      await switchSeries();
+      const jobs: ((rows: Bar[]) => void)[] = [];
+      fetchIntrabar.mockImplementation(() => new Promise<Bar[]>((resolve) => jobs.push(resolve)));
+      const time = candle(4).time;
+      const old = replay.ensureIntrabar(temporary.findIndex((bar) => bar.time === time));
+      p.returnFromFocus();
+      const fresh = replay.ensureIntrabar(1);
+      jobs[0]([candle(4)]);
+      await old;
+      expect(replay.lookup(time)).toBeNull();
+      const same = replay.ensureIntrabar(1);
+      expect(fetchIntrabar).toHaveBeenCalledTimes(2);
+      expect(replay.loadingIntrabar()).toBe(true);
+      jobs[1]([]);
+      await Promise.all([fresh, same]);
+      expect(replay.lookup(time)).toEqual([]);
+      expect(replay.loadingIntrabar()).toBe(false);
+    });
+
+    it('stops the temporary play timer before it can read minutes after Return', async () => {
+      const fixture = await focused();
+      const { p, switchSeries } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.start(2);
+      const cut = replay.cut();
+      await switchSeries();
+      replay.intrabar.set(true);
+      vi.useFakeTimers();
+      try {
+        replay.play();
+        expect(replay.playing()).toBe(true);
+        p.returnFromFocus();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(fetchIntrabar).not.toHaveBeenCalled();
+        expect(replay.playing()).toBe(false);
+        expect(replay.cut()).toEqual(cut);
+      } finally {
+        replay.pause();
+        vi.useRealTimers();
+      }
+    });
 
     it.each(['go to date', 'start replay', 'reanchor replay'])(
       'abandons %s and its follow-up reads when Return cancels the temporary page',

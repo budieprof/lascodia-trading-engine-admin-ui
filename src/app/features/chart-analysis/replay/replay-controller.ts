@@ -119,12 +119,12 @@ export class ReplayController {
 
   /** Intrabar bars by their bar's open time; an empty list: loaded, there are none. */
   private readonly minutes = signal<ReadonlyMap<number, readonly Bar[]>>(new Map());
-  /** Requests in flight, by the first bar time they cover. */
-  private readonly inFlight = new Map<number, Promise<void>>();
+  /** A step and its pending minute requests belong to the same view.
+   * Requests within that view share work by the first opening covered. */
+  private steps = { busy: false, inFlight: new Map<number, Promise<void>>() };
   /** Bumped when the series changes: an intrabar answer for an older one is dropped. */
   private generation = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private stepping = false;
 
   private readonly book = new PaperBook();
   /** Bumped by every paper change, so the computed views follow the book. */
@@ -509,12 +509,13 @@ export class ReplayController {
       this.tick.step(dir);
       return;
     }
-    if (!this.active() || this.stepping) return;
-    this.stepping = true;
+    const steps = this.steps;
+    if (!this.active() || steps.busy) return;
+    steps.busy = true;
     try {
       if (dir > 0 && this.useIntrabar() && this.cursor().sub === null)
         await this.ensureIntrabar(this.cursor().index);
-      if (!this.active()) return;
+      if (!this.active() || steps !== this.steps) return;
       this.moveTo(
         stepCursor(
           this.cursor(),
@@ -525,7 +526,7 @@ export class ReplayController {
         ),
       );
     } finally {
-      this.stepping = false;
+      steps.busy = false;
     }
     if (this.atEnd()) this.pause();
   }
@@ -562,7 +563,7 @@ export class ReplayController {
     // Steps per second; a step still loading its intrabar bars holds the next ones back.
     this.timer = setInterval(
       () => {
-        if (this.stepping) return;
+        if (this.steps.busy) return;
         void this.step(1);
       },
       1000 / Math.max(1, this.speed()),
@@ -618,7 +619,9 @@ export class ReplayController {
     return (fallback) => {
       // Invalidate the other chart's minute reads even if replay has
       // since ended. Return never prefetches candles or restarts replay.
+      this.pause();
       this.resetSeries(closed?.time ?? fallback ?? 0);
+      this.steps = { busy: false, inFlight: new Map() };
       this.loadingIntrabar.set(false);
       if (!closed || this.closedHead() !== closed) return;
       if (ticks) {
@@ -639,7 +642,7 @@ export class ReplayController {
       this.tickMode.set(false);
     }
     this.generation++;
-    this.inFlight.clear();
+    this.steps.inFlight.clear();
     this.minutes.set(new Map());
     this.intrabarNote.set(null);
     this.sub.set(null);
@@ -664,7 +667,8 @@ export class ReplayController {
     const bars = this.deps.bars();
     if (!source || i < 0 || i >= bars.length) return;
     if (this.minutes().has(bars[i].time)) return;
-    const pending = this.inFlight.get(bars[i].time);
+    const { inFlight } = this.steps;
+    const pending = inFlight.get(bars[i].time);
     if (pending) return pending;
     const resolution = this.deps.resolution();
     const sourceMs = source === '1' ? 60_000 : 3_600_000;
@@ -709,10 +713,10 @@ export class ReplayController {
         );
       })
       .finally(() => {
-        this.inFlight.delete(from);
-        if (gen === this.generation) this.loadingIntrabar.set(this.inFlight.size > 0);
+        inFlight.delete(from);
+        if (gen === this.generation) this.loadingIntrabar.set(inFlight.size > 0);
       });
-    this.inFlight.set(from, job);
+    inFlight.set(from, job);
     return job;
   }
 
