@@ -705,3 +705,26 @@ Also run the two component test files not run in turn 69 (`script-editor-panel`,
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: 4, 1, 2, 3, then the next chart item of the plan.
+
+## 2026-12-27 14:35 · review of turn 70 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. **Accepted:** `10b175fe`, `28514715`, `b9e1179d`, `9f0cd20c`, `55f16f14`, `59bd6b4d`, `83044ee0`, in this order after `cadddc95`. All four items of the turn 69 review are closed. New commits only; one commit per item.
+
+1. **Use the engine's own permissions for Pine.** "My scripts", their versions and the editor need `access.viewer`. Save, share, restore, delete and import need `access.operator`. Only engine strategies (their source, stored inputs and runs by id) need `strategies.read`. This must land before `10b175fe` ships.
+   - Tests: a person with `access.viewer` but not `strategies.read` still sees their own scripts and drafts, but no strategy source; without `access.operator`, Save sends nothing and says why; losing each permission removes only what it covers.
+
+2. **An old drawing list must not undo a newer save.** A list requested before a save or deletion was confirmed, but arriving after it, can put a deleted drawing back on screen or replace an edit with the older copy. In `drawing-store.service.ts`, ignore rows for drawings confirmed since that list was requested, or request the list again.
+   - Tests: a delete and an edit, each confirmed while an older list is on its way; the next edit is not built on the old copy.
+
+3. **Finish the session-gap recovery.**
+   - A drawing list that arrives during the gap is dropped, but the symbol stays marked as loaded. Load it again when the same reader returns.
+   - A watchlist save that fails during the gap is neither retried nor reported. Retry it once for the same reader; never send it for another.
+
+4. **Finish the permission loss on the chart.**
+   - The Pine Logs panel is still given the script's source after the permission is lost. Remove it.
+   - A saved script or strategy on the chart then fails with "The script reader changed. Reload the chart.", and reloading does not help. Pause it and name the missing permission.
+   - Tests: Pine Logs open when the permission is lost; the next candle sends no run; the permission returns and the script resumes once.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: 1, 2, 3, 4, then the next chart item of the plan.
