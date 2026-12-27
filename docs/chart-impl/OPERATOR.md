@@ -266,3 +266,83 @@ Also:
 - **Leave `chart-keyboard.ts` alone.** The console integrator rewrites `a3af0c31`: as written, it also blocks copy, paste, undo, redo, F6 and Escape from ordinary toolbar buttons. Do not build on it.
 - Hand over in REPORT: the two commits, their test names and the reverse proof. Then continue with your current item.
 - The earlier rules still hold: no builds or browser runs, single unit spec files run directly, one at a time, no re-recorded pictures.
+
+## 2026-12-27 05:10 · both 04:23 fixes accepted, two small follow-ups (binding)
+
+`f9b4c133` and `116fcfc7` are accepted and go into the next console build, together with `9347c2f9`, `e2a9fbc0` and `31773a14` if their review passes. The interruption work `e48f96b3` to `6318aebd` is reviewed after that.
+
+Finish the item you are on, then do these two, one commit each, with a test that fails without the fix:
+
+1. **Export review, keyboard focus.** While a paint is pending, the whole group of export checkboxes is disabled, so a keyboard user can lose focus at every poll. Use `aria-disabled`, as the button already does, and refuse the change while pending.
+2. **Age of a two-symbol price.** The age shown is that of the newer leg, so a leg that has stopped does not show. Show the age of the older leg, and name the leg that is behind once it counts as stale.
+
+The earlier rules still hold: leave `chart-keyboard.ts` alone, no builds or browser runs, single unit spec files run directly, one at a time, no re-recorded pictures. Hand over in REPORT: commits, test names and the reverse proof.
+
+## 2026-12-27 05:15 · 9347c2f9 is not accepted; stop clearing candles on an account change (binding, do this first)
+
+`60ca2f62`, `665c6127` and `bbeed31d` are accepted. `e2a9fbc0` and `31773a14` are right but wait for `9347c2f9`.
+
+**The fault.** When the account selection changes, `9347c2f9` drops every candle read under way, but only the main chart asks again. The account list is empty at start and fills a moment later, so an ordinary page load can trigger it. Split panels then say "Could not load candles" until Retry; compare series and performance tiles stay empty without a message.
+
+**The rule.** The engine's candle list does not depend on the account. Only a change of person or organisation may drop candle reads or clear loaded candles. A change of account may not.
+
+1. **Do not fix `9347c2f9` yourself.** The console integrator writes that fix, and it will be named here. Do not touch the same lines meanwhile.
+2. **`676685cb` and `5751c4d5` must change.** They clear every split panel, loaded ones too, on an account change. Correct them to the rule above, with a test: the account list fills after the page has opened, and every split panel, compare series and performance tile keeps or completes its candles.
+3. Anything that really belongs to one account (fills, positions, orders) must still be cleared at once on an account change. Keep a test for that.
+
+Then the two follow-ups of the section above. The earlier rules still hold.
+
+## 2026-12-27 05:18 · interruption work e48f96b3..6318aebd: one change required (binding, after 676685cb and 5751c4d5)
+
+An independent reviewer read it. The rest is right.
+
+**The fault.** On a spread or ratio chart, a leg that is only LATE with its data (one minute is enough on the 1m chart after a reconnect) is treated like a leg whose market is CLOSED. The bar is built with that leg's old price and stays wrong until the chart is loaded again.
+
+**The rule.** Carry a leg's last price forward only when that leg's own exchange calendar says its market was closed for that bar. If the market was open and the bar is missing, the joined bar is provisional: mark it as waiting for that leg, never store it as final, and rebuild it when the leg's bar arrives. If it does not arrive, say which leg is missing; do not show an invented price.
+
+**Tests**, each failing without the fix:
+1. After a reconnect on the 1m chart, leg B is one minute late: the joined bar is not final, and becomes right when B arrives, without a reload.
+2. Leg B's market is closed for that bar: its last price is carried forward, as now.
+3. Leg B never arrives: the bar stays marked, and the message names the leg.
+
+The console integrator has the reviewer's exact text with file and line numbers and may add it here. The earlier rules still hold.
+
+### Reviewer's exact text (added by the console integrator; read only, no tests run)
+
+Places, as of `6318aebd`, under `src/app/features/chart-analysis/`:
+- `datafeed/synthetic-recovery.ts:94-95`: a bucket counts as open only when a leg's last bar is in it. `:107`: the join that carries the other leg flat.
+- `pages/chart-analysis-page/chart-session-store.ts:443` and the loop below it, in `mergeMinutes`: where `lastStored` moves on.
+- `pages/chart-analysis-page/chart-synthetic-recovery.spec.ts:251` and `:262`: the two existing tests named in point 4.
+
+> REQUIRED: a leg that is only late is treated like a closed market, and the wrong bar is then kept.
+> syntheticMinuteTail marks a bucket as open only when a leg's LAST bar is in it. A leg with no bar at all in the bucket is carried flat at its last close, and mergeMinutes then moves lastStored past that row. Later reads start after it, so the late leg's real bar never gets in until the series is loaded again.
+> - Interval 1m, after a reconnect: A has its 10:01 minute, B's 10:01 is stored some seconds later. The 10:01 bar is built with B flat at 10:00, replaces the bar the ticks had built, and lastStored becomes 10:01. The next catch-up starts at 10:02. A lag of one minute between two symbols is normal, so this will happen.
+> - Other intervals: the same when one leg's data is missing for a whole bucket and is filled in later.
+>
+> Fix: do not move lastStored to a bucket, or past it, when a leg was carried there and that leg's coverage ends before the bucket's end, unless the leg's own calendar shows it closed for that bucket. Where the calendar is unknown, treat it as late. For a late leg on 1m, keep the bar the ticks built rather than the flat one. If you prefer another rule, it must pass these tests:
+> 1. 1m: A through 10:02, B through 10:01; a second catch-up brings B's 10:01. The 10:01 bar then has B's real prices.
+> 2. 1h: B has nothing for a whole hour, then that hour arrives. The bar is corrected.
+> 3. A leg that is closed by its calendar is still held flat and does not stop lastStored.
+> 4. The existing tests "uses the prior M1 close of the idle leg" (1m) and "holds a closed market across the whole interval" expect lastStored to move with no known calendar. The bars they expect can stay; give them a calendar that says closed, or change what they expect of lastStored.
+>
+> Please keep an eye on the cost: while lastStored waits, each poll reads a longer window for both legs (5,000 rows a page). With the calendar rule this applies only to a real outage.
+>
+> Checked and right: both legs must answer or nothing changes; a refusal on one leg releases the other; neither leg's coverage may go back; folding each leg before joining; carrying the last minute before the gap and never the first one after it; ratios with a divisor through zero; the join of surviving prints with recovered prices; Focus restore; exact calendars per venue; the refusal of replies for another symbol; the flag-off paths.
+
+## 2026-12-27 05:27 · the integrator's four fixes, to take over (binding)
+
+They are on `origin/wip/next/console-7-reader` (`a359b1fe`), in review:
+- `51c367f1`: the trade inspector's link guard passed an abort signal that the browser refuses; four component tests failed in CI.
+- `4417b26a`: four type errors in accepted commits.
+- `857c26d9`: the trading-hours lookup survives an account list that fills after the page has opened.
+- `87dc8009`: the fix for `9347c2f9`; only a change of person or organisation drops candle reads.
+
+Cherry-pick all four onto your branch, in this order, before you correct `676685cb` and `5751c4d5`. Where your newer commits touch the same lines, keep the behaviour of `a359b1fe`. If the review asks for a change, it will be named here.
+
+Eight type errors reached accepted commits so far. Before every commit, run the type check of the app and of the specs (`tsc --noEmit` with both tsconfigs). That is allowed; it is not a build.
+
+## 2026-12-27 05:33 · the reader set is accepted (binding)
+
+`origin/wip/next/console-7-reader` is now `c474eda4` and has passed review. It holds the four fixes from the section above plus one more: after a return from Focus the chart asks again for the symbol's trading hours. Cherry-pick `c474eda4` after `87dc8009`. Where your commits touch the same lines, keep the behaviour of `c474eda4`.
+
+Still to do on your side: the required change to the interruption work (`e48f96b3..6318aebd`), and the corrections to `676685cb` and `5751c4d5`.
