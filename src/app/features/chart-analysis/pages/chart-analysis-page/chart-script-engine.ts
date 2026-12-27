@@ -79,7 +79,7 @@ export interface ScriptUpdate {
 }
 
 /** A script run in flight: a newer run, or removing the script, aborts its request (or the busy retry it waits for). */
-export interface RunInFlight {
+export interface RunInFlight extends SeriesId {
   ticket: number;
   sub: { unsubscribe(): void };
   done?: (r: RunOutcome) => void;
@@ -504,6 +504,8 @@ export class ChartScriptEngine {
     send();
     if (!over)
       this.runsInFlight.set(key, {
+        symbol,
+        resolution,
         ticket,
         sub: {
           unsubscribe: () => {
@@ -960,6 +962,15 @@ export class ChartScriptEngine {
     // Warm deltas, however, require the exact result they were built on,
     // even when the symbol and interval match the restored chart.
     const restored = { symbol: this.host.symbol(), resolution: this.host.resolution() };
+    // Return can beat the series effect. Check each request itself:
+    // a first run may not yet have an entry in scriptRuns.
+    for (const [key, request] of this.runsInFlight) {
+      if (sameSeries(request, restored)) continue;
+      this.runScheduler.cancel(key);
+      this.dropPending(key);
+      this.dropFailure(key);
+      this.cancelRequest(key, 'Returned from Focus.');
+    }
     for (const run of this.host.scriptRuns()) {
       const key = run.item.key;
       if (

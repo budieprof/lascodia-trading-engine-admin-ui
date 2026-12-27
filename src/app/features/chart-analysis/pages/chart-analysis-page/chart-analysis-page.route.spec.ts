@@ -4472,6 +4472,9 @@ describe('C26 main candle selection', () => {
       'busy licence refused',
       'busy same reader',
       'busy account list changed',
+      'other series',
+      'busy other series',
+      'busy other series first run',
     ])('keeps only an authorised Pine request on Focus reselection (%s)', async (state) => {
       vi.useFakeTimers();
       onTestFinished(() => {
@@ -4496,12 +4499,19 @@ describe('C26 main candle selection', () => {
       });
       const { engine } = attachScriptEngine(p);
       const run = pineAtHead(p)[0];
-      p.scriptRuns.set([run]);
-      p.symbol.set(saved[0].symbol);
-      p.resolution.set(saved[0].resolution);
-      const reload = p.reload();
+      const other = state.includes('other series');
+      p.scriptRuns.set(state.endsWith('first run') ? [] : [run]);
+      const reselect = () => {
+        p.symbol.set(saved[0].symbol);
+        p.resolution.set(saved[0].resolution);
+        return p.reload();
+      };
+      // Return can precede the series effect that normally supersedes
+      // the old request, including a first run with no plot yet.
+      const reload = other ? null : reselect();
       engine.runScript(run.item, {}, true);
       expect(response.observed).toBe(true);
+      if (other) void reselect();
       if (state.startsWith('busy')) {
         response.error(new ScriptingApiError('Script runs are busy.', '-429', null, 200, 1500));
         expect(engine.waitingScripts().size).toBe(1);
@@ -4513,16 +4523,25 @@ describe('C26 main candle selection', () => {
         pending.at(-1)!.reject(new ScriptingApiError('No venue licence', '-403-entitlement'));
         await reload;
       }
-      const authorised = state === 'busy same reader' || state === 'busy account list changed';
+      const authorised =
+        other || state === 'busy same reader' || state === 'busy account list changed';
+      const keep = authorised && !other;
       p.returnFromFocus();
       TestBed.tick();
       expect(p.session.bars()).toEqual(authorised ? original : []);
       expect(p.scriptRuns()).toEqual(authorised ? saved : []);
       expect.soft(response.observed).toBe(false);
-      expect.soft(engine.runsInFlight.size).toBe(authorised ? 1 : 0);
+      expect.soft(engine.runsInFlight.size).toBe(keep ? 1 : 0);
+      expect.soft(engine.pendingScripts().size).toBe(0);
+      expect.soft(engine.waitingScripts().size).toBe(keep ? 1 : 0);
       await vi.advanceTimersByTimeAsync(10_000);
-      expect.soft(runOnChart).toHaveBeenCalledTimes(authorised ? 2 : 1);
-      expect.soft(retry.observed).toBe(authorised);
+      expect.soft(runOnChart).toHaveBeenCalledTimes(keep ? 2 : 1);
+      expect.soft(retry.observed).toBe(keep);
+      if (keep)
+        expect(runOnChart.mock.calls[1].slice(1, 3)).toEqual([
+          saved[0].symbol,
+          saved[0].resolution,
+        ]);
       expect(feed.getBars).toHaveBeenCalledTimes(3);
       expect(p.scriptRuns()).toEqual(authorised ? saved : []);
       engine.disposeRuns();
