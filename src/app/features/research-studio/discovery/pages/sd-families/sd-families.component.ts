@@ -37,7 +37,7 @@ import {
   familyState,
   familyTree,
   methodLabel,
-  utcDay,
+  windowQuery,
   type BlockDifference,
 } from '../../model/sd-logic';
 import { SdActivityService } from '../../services/sd-activity.service';
@@ -249,8 +249,8 @@ import type {
             @if (ctx.canBuild()) {
               <p class="side" data-testid="sd-fd-window">
                 Both stored sources run on the representative's development window
-                {{ stamp(target.window.fromUtc) }} → {{ stamp(target.window.toUtc) }} (development
-                data only). {{ cost }}
+                {{ fullStamp(target.window.fromUtc) }} →
+                {{ fullStamp(target.window.toUtc) }} (development data only). {{ cost }}
               </p>
               @if (!trades()?.data && trades()?.status !== 'loading') {
                 <button
@@ -371,8 +371,7 @@ export class SdFamiliesTabComponent implements OnInit {
     window: { fromUtc: string; toUtc: string };
   } | null>(null);
   readonly compareQuery = computed(() => {
-    const w = this.compareTarget()?.window;
-    return w ? { from: utcDay(w.fromUtc), to: utcDay(w.toUtc) } : {};
+    return windowQuery(this.compareTarget()?.window);
   });
 
   readonly visible = computed(() => {
@@ -481,7 +480,7 @@ export class SdFamiliesTabComponent implements OnInit {
   /** Runs both designs, only when the person asks. An answer for a family that is no longer open is dropped. */
   compareTrades(): void {
     const t = this.compareTarget();
-    if (!t || !this.ctx.canBuild()) return;
+    if (!t || !this.ctx.canBuild() || this.trades()?.status === 'loading') return;
     this.trades.set(LOADING);
     const show = (state: PanelState<TradeComparison>) => {
       if (this.compareTarget() === t) this.trades.set(state);
@@ -506,6 +505,9 @@ export class SdFamiliesTabComponent implements OnInit {
   }
   n(v: number, d: number): string {
     return num(v, d);
+  }
+  fullStamp(iso: string): string {
+    return utcStamp(iso);
   }
   stamp(iso: string): string {
     return utcStamp(iso, false);

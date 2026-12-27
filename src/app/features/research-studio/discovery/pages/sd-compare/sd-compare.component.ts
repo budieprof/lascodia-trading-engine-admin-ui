@@ -5,6 +5,7 @@ import {
   computed,
   inject,
   signal,
+  type WritableSignal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -16,6 +17,7 @@ import {
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
+  utcStamp,
   type RkCrumb,
   type RkKpi,
 } from '@shared/components/research-kit';
@@ -32,9 +34,11 @@ import {
   COMPARE_COST,
   KIND_LABELS,
   designDifference,
+  exactWindow,
   parseSideBySide,
   utcDay,
   windowFromDates,
+  windowQuery,
   type BlockDifference,
 } from '../../model/sd-logic';
 import { SdApiService } from '../../services/sd-api.service';
@@ -129,7 +133,7 @@ import type { TradeComparison } from '../../types/sd.types';
               class="input"
               type="date"
               [ngModel]="from()"
-              (ngModelChange)="from.set($event)"
+              (ngModelChange)="edit(from, $event)"
               data-testid="sd-cmp-from"
           /></label>
           <label class="small"
@@ -138,7 +142,7 @@ import type { TradeComparison } from '../../types/sd.types';
               class="input"
               type="date"
               [ngModel]="to()"
-              (ngModelChange)="to.set($event)"
+              (ngModelChange)="edit(to, $event)"
               data-testid="sd-cmp-to"
           /></label>
           <button
@@ -159,6 +163,12 @@ import type { TradeComparison } from '../../types/sd.types';
             the permission <code>sd.build</code>.
           </p>
         }
+        @if (exact(); as x) {
+          <p class="side" data-testid="sd-cmp-exact">
+            The link names exact times: {{ stamp(x.fromUtc) }} → {{ stamp(x.toUtc) }}. If you change
+            a date, whole days are used.
+          </p>
+        }
         @if (ctx.canBuild() && (from() || to()) && windowProblem(); as p) {
           <p class="side tone-warn" data-testid="sd-cmp-problem">{{ p }}</p>
         }
@@ -177,6 +187,14 @@ import type { TradeComparison } from '../../types/sd.types';
         } @else if (cmp().status === 'loading') {
           <rk-skeleton shape="table" [count]="6" label="Comparing trades…" />
         } @else if (cmp().data; as c) {
+          @if (ranOn(); as ran) {
+            <p class="side" data-testid="sd-cmp-ran">
+              This result is for {{ stamp(ran.fromUtc) }} → {{ stamp(ran.toUtc) }}.
+              @if (datesChanged()) {
+                The dates above have changed since; press Compare to run them.
+              }
+            </p>
+          }
           <app-sd-trades
             [comparison]="c"
             [leftLabel]="'Design #' + a()"
@@ -211,7 +229,16 @@ export class SdComparePageComponent implements OnInit {
   readonly cmp = signal<PanelState<TradeComparison>>(IDLE);
   readonly from = signal('');
   readonly to = signal('');
-  readonly window = computed(() => windowFromDates(this.from(), this.to()));
+  /** The exact times a link gave; an edited date drops them. */
+  readonly exact = signal<{ fromUtc: string; toUtc: string } | null>(null);
+  readonly window = computed(() => this.exact() ?? windowFromDates(this.from(), this.to()));
+  /** The window the shown result ran on. */
+  readonly ranOn = signal<{ fromUtc: string; toUtc: string } | null>(null);
+  readonly datesChanged = computed(() => {
+    const ran = this.ranOn();
+    const w = this.window();
+    return !!ran && ('problem' in w || w.fromUtc !== ran.fromUtc || w.toUtc !== ran.toUtc);
+  });
   readonly windowProblem = computed(() => {
     const w = this.window();
     return 'problem' in w ? w.problem : null;
@@ -272,24 +299,29 @@ export class SdComparePageComponent implements OnInit {
     const q = this.route.snapshot.queryParamMap;
     this.from.set(utcDay(q.get('from')));
     this.to.set(utcDay(q.get('to')));
+    this.exact.set(exactWindow(q.get('from'), q.get('to')));
     this.loadDiff();
+  }
+
+  edit(date: WritableSignal<string>, value: string): void {
+    this.exact.set(null);
+    date.set(value);
+  }
+  stamp(iso: string): string {
+    return utcStamp(iso);
   }
 
   /** Puts the window in the address (a shareable link) and runs the comparison. */
   applyWindow(): void {
-    if (!this.ctx.canBuild() || this.windowProblem()) return;
+    const w = this.window();
+    if (!this.ctx.canBuild() || 'problem' in w || this.cmp().status === 'loading') return;
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { from: this.from(), to: this.to() },
+      queryParams: windowQuery(w),
       replaceUrl: true,
     });
-    this.loadComparison();
-  }
-
-  private loadComparison(): void {
-    const w = this.window();
-    if ('problem' in w) return;
     this.cmp.set(LOADING);
+    this.ranOn.set(w);
     this.api.compare(this.a(), this.b(), w).subscribe({
       next: (r) => {
         this.cmp.set(envelopeState(r, 'The engine refused the comparison.', () => false));

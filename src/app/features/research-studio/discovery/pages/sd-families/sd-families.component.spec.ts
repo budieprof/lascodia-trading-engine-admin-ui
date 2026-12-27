@@ -57,8 +57,12 @@ describe('SdFamiliesTabComponent', () => {
     await s.render();
     // Opening a family runs nothing; the button says what a comparison uses up.
     s.http.expectNone((r) => r.url.includes('/compare/'));
-    expect(s.q('sd-fd-window')!.textContent).toContain('up to two of the limited looks');
-    (s.q('sd-fd-compare') as HTMLButtonElement).click();
+    expect(s.q('sd-fd-window')!.textContent).toContain(
+      'recorded as one more look at price history',
+    );
+    const button = s.q('sd-fd-compare') as HTMLButtonElement;
+    button.click();
+    button.click(); // a double click, before the button is redrawn: one request
     // The comparison runs on the representative's development window (its sd-dev/1 folds).
     const cmp = s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/designs/31/compare/30`));
     expect(cmp.request.url).toContain('fromUtc=2024-01-01T00%3A00%3A00Z');

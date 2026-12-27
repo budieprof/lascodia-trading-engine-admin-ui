@@ -1,8 +1,14 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { retry, timer, throwError } from 'rxjs';
 
 const MAX_RETRIES = 2;
 const BASE_DELAY_MS = 400;
+
+/**
+ * Set on a GET that must be sent once: one that runs heavy work or is recorded each time the engine serves it. After a
+ * gateway timeout the engine may still be running the first request, so a repeat would run it twice.
+ */
+export const NO_RETRY = new HttpContextToken<boolean>(() => false);
 
 /**
  * Retry GET requests twice with exponential backoff (800ms → 1600ms) when the
@@ -16,7 +22,7 @@ const BASE_DELAY_MS = 400;
  * built it (auth / CSRF / expected-tenant headers included).
  */
 export const retryInterceptor: HttpInterceptorFn = (req, next) => {
-  if (req.method !== 'GET') return next(req);
+  if (req.method !== 'GET' || req.context.get(NO_RETRY)) return next(req);
 
   return next(req).pipe(
     retry({

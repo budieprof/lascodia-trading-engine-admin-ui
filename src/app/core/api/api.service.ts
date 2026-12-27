@@ -4,6 +4,7 @@ import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http'
 import { map, Observable } from 'rxjs';
 import { RUNTIME_CONFIG } from '../config/runtime-config';
 import { ApiError, ResponseData } from './api.types';
+import { NO_RETRY } from './retry.interceptor';
 
 /**
  * Every request carries `withCredentials: true` so the HttpOnly
@@ -28,15 +29,20 @@ export const SUPPRESS_ERROR_TOAST = new HttpContextToken<boolean>(() => false);
 export interface ApiCallOptions {
   /** True to suppress the interceptor's error toast; the caller shows the error itself. */
   silent?: boolean;
+  /** True to send a GET once: the retry interceptor does not repeat it after a transient failure. */
+  noRetry?: boolean;
   /** Extra request headers (e.g. `X-Lascodia-Actor` to label the caller in audit trails). */
   headers?: Record<string, string>;
 }
 
 function requestOptions(opts?: ApiCallOptions) {
-  if (!opts?.silent && !opts?.headers) return WITH_CREDENTIALS;
+  if (!opts?.silent && !opts?.noRetry && !opts?.headers) return WITH_CREDENTIALS;
+  const context = new HttpContext();
+  if (opts.silent) context.set(SUPPRESS_ERROR_TOAST, true);
+  if (opts.noRetry) context.set(NO_RETRY, true);
   return {
     ...WITH_CREDENTIALS,
-    ...(opts.silent ? { context: new HttpContext().set(SUPPRESS_ERROR_TOAST, true) } : {}),
+    ...(opts.silent || opts.noRetry ? { context } : {}),
     ...(opts.headers ? { headers: opts.headers } : {}),
   };
 }

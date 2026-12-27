@@ -44,7 +44,7 @@ import {
   insufficientEvidenceOf,
   outcomeState,
   spacedAction,
-  utcDay,
+  windowQuery,
 } from '../../model/sd-logic';
 import { SdApiService } from '../../services/sd-api.service';
 import { SdCampaignContext } from '../../services/sd-campaign-context';
@@ -620,8 +620,7 @@ export class SdResultTabComponent implements OnInit {
   );
   /** The finalist's development window, so "trades against the parent" opens with it filled in. */
   readonly compareQuery = computed(() => {
-    const w = this.rep()?.data?.finalistDevelopment?.window;
-    return w ? { from: utcDay(w.fromUtc), to: utcDay(w.toUtc) } : {};
+    return windowQuery(this.rep()?.data?.finalistDevelopment?.window);
   });
   readonly ruleHint = computed(() => {
     const sl = this.shortlist().data;
