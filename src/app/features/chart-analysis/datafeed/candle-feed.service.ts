@@ -456,15 +456,15 @@ export class CandleFeedService {
     const guard: [() => boolean] | [] = current ? [current] : [];
     const selected = this.withinReader(current);
     // As for a single instrument, a stored-grid main load needs the
-    // calendar behind each leg. Session bars already supply it. Neither a
+    // calendar behind each leg, even at M1 where a missing minute is
+    // ambiguous without it. Session bars already supply it. Neither a
     // history page nor a resync should trigger new metadata reads.
     if (
       signal &&
       current &&
       fromMs === 0 &&
       toMs >= Date.now() - LIVE_EDGE_MS &&
-      !isSessionResolution(resolution) &&
-      resolution !== '1'
+      !isSessionResolution(resolution)
     ) {
       await Promise.all(
         [spec.a, spec.b].map((leg) => this.learnSession(leg, signal, selected, true)),

@@ -60,6 +60,9 @@
     }
   }
   <!-- Compare overlays and synthetic series (CC-I12). -->
+  @if (waitingForLeg(); as waiting) {
+    <div class="legend-indicator" role="status">{{ waiting }}</div>
+  }
   @if (compareIssue(); as issue) {
     <div class="legend-indicator" role="status">{{ issue }}</div>
   }

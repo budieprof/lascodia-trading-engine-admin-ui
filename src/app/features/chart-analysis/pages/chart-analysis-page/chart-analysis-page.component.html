@@ -1459,6 +1459,11 @@
           [precision]="precision()"
           [compareSeries]="compareSeries()"
           [compareIssue]="compareIssue()"
+          [waitingForLeg]="
+            readability && !replayActive() && !loading() && !error()
+              ? session.waitingForLeg()
+              : null
+          "
           [scriptRows]="legendScriptRows()"
           (bottomChange)="legendBottom.set($event)"
           (rightChange)="legendRight.set($event)"

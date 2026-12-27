@@ -10,6 +10,7 @@ import {
   type RecoveredLegs,
   type JoinedPrint,
   type LegCoverage,
+  type MissingLeg,
 } from '../../datafeed/synthetic-recovery';
 import {
   applyStoredTick,
@@ -80,6 +81,13 @@ export class ChartSessionStore {
   readonly symbol = signal<string>('EURUSD');
   readonly resolution = signal<TvResolution>('60');
   readonly bars = signal<Bar[]>([]);
+  private readonly missingLeg = signal<MissingLeg | null>(null);
+  readonly waitingForLeg = computed(() => {
+    const pending = this.missingLeg();
+    if (!pending) return null;
+    const utc = new Date(pending.time).toISOString().slice(0, 16).replace('T', ' ');
+    return `Waiting for ${pending.symbol} · ${utc} UTC · provisional bar`;
+  });
   /**
    * The symbol and resolution `bars` hold. A switch changes the chart's at once, but the previous
    * series stays on screen until the new one loads — so whatever takes the bars to be this
@@ -171,6 +179,7 @@ export class ChartSessionStore {
     this.minuteThrough = -Infinity;
     this.legCoverage = undefined;
     this.omittedFrom = undefined;
+    this.missingLeg.set(null);
     this.historyStart.set(null);
     this.bars.set(bars);
     this.barsFor.set({ symbol, resolution });
@@ -187,6 +196,7 @@ export class ChartSessionStore {
       through = this.minuteThrough,
       coverage = this.legCoverage,
       omittedFrom = this.omittedFrom,
+      missing = this.missingLeg(),
       tick = this.lastTickAt;
     const ticked = this.ticksApplied !== this.tailMergedAt;
     return () => {
@@ -196,6 +206,7 @@ export class ChartSessionStore {
       this.minuteThrough = through;
       this.legCoverage = coverage;
       this.omittedFrom = omittedFrom;
+      this.missingLeg.set(missing);
       this.lastTickAt = tick;
       if (ticked) this.tailMergedAt = this.ticksApplied - 1;
     };
@@ -281,7 +292,7 @@ export class ChartSessionStore {
    */
   async syncFormingBars(catchUp = false): Promise<void> {
     const session = isSessionResolution(this.resolution());
-    if (!session && this.resolution() === '1' && !catchUp) return;
+    if (!session && this.resolution() === '1' && !catchUp && !this.missingLeg()) return;
     // Preserve the original unshared M1 polling path when readability is off.
     if (!session && !this.deps.recovery) return this.fetchMinutes();
     const series = this.liveScope();
@@ -358,10 +369,15 @@ export class ChartSessionStore {
         !current() ||
         stored !== this.lastStored ||
         !this.isCurrent(symbol, resolution) ||
-        !onScreen() ||
-        !this.acceptCoverage(result.coverage)
+        !onScreen()
       )
         return;
+      if (!('folded' in result)) {
+        if (!this.missingLeg()) this.missingLeg.set(result.waiting);
+        return;
+      }
+      if (!this.acceptCoverage(result.coverage)) return;
+      this.missingLeg.set(result.waiting);
       const live = this.deps.recovery?.reconcileLegs?.(result);
       const tick = live?.at ?? this.lastTickAt;
       const bucket =
@@ -434,6 +450,7 @@ export class ChartSessionStore {
       live &&
       live.at >= through &&
       bucket !== null &&
+      bucket !== this.missingLeg()?.time &&
       bucket === merged.at(-1)?.time &&
       bucket > stored
     ) {
@@ -444,10 +461,11 @@ export class ChartSessionStore {
     // fold. Stop before a held, tick-only bar absent from the M1 response.
     // The next read must cover that bar and the entire open bucket again.
     let next = merged.length;
+    const waiting = this.missingLeg()?.time ?? Infinity;
     while (next > 0 && merged[next - 1].time > stored) next--;
     for (const bar of folded) {
       if (bar.time <= stored) continue;
-      if (open.includes(bar.time) || merged[next]?.time !== bar.time) break;
+      if (bar.time >= waiting || open.includes(bar.time) || merged[next]?.time !== bar.time) break;
       this.lastStored = bar.time;
       next++;
     }

@@ -2,6 +2,7 @@ import { syntheticBars, type SyntheticSpec } from '../compare/synthetic';
 import { bucketStartFor, foldBars, type BarGrid } from './aggregate';
 import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
 import type { TvResolution } from './resolution';
+import { TradingCalendar } from './session-calendar';
 
 /** Exclusive end of each leg's confirmed coverage. On a forming session
  * bar only the opening instant is known. */
@@ -53,7 +54,11 @@ export async function syntheticSessionTail(
   };
 }
 
-type MinuteFeed = Pick<CandleFeedService, 'minuteBarsSince' | 'gridOf'>;
+type MinuteFeed = Pick<CandleFeedService, 'minuteBarsSince' | 'gridOf' | 'sessionOf'>;
+export interface MissingLeg {
+  symbol: string;
+  time: number;
+}
 
 /** A synthetic opens at the union of the two markets' bar opens. Use
  * the most recent active bucket for a tick between minute reads. */
@@ -80,35 +85,72 @@ export async function syntheticMinuteTail(
   stored: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<({ folded: Bar[]; open: number[] } & RecoveredLegs) | null> {
+): Promise<
+  | ({ folded: Bar[]; open: number[]; waiting: MissingLeg | null } & RecoveredLegs)
+  | { waiting: MissingLeg }
+  | null
+> {
   const join = { current, now: Date.now() };
   const read = (symbol: string) => feed.minuteBarsSince(symbol, stored + 1, signal, join);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
-  if (!current() || !a?.length || !b?.length) return null;
+  if (!current() || !a || !b) return null;
   const open: number[] = [];
   function fold(symbol: string, minutes: Bar[]) {
     const grid = feed.gridOf(symbol);
     const bars = foldBars(minutes, resolution, grid);
-    const through = minutes[minutes.length - 1].time + 60_000;
+    const through = (minutes.at(-1)?.time ?? -Infinity) + 60_000;
     const last = bars.at(-1);
     if (last && last.time > stored && last.time === bucketStartFor(resolution, through, grid))
       open.push(last.time);
-    return { bars, through };
+    return { symbol, bars, through, grid };
   }
   const left = fold(spec.a, a),
     right = fold(spec.b, b);
-  if (!left.bars.length || !right.bars.length) return null;
+  if (!left.bars.length || !right.bars.length) {
+    const missing = !left.bars.length ? left : right;
+    const first = (missing === left ? right : left).bars.find((b) => b.time > stored);
+    return first ? { waiting: { symbol: missing.symbol, time: first.time } } : null;
+  }
   // If only one leg has started at the first missing instant, an as-of
   // join would silently skip the beginning of the requested interval.
   const start = Math.max(left.bars[0].time, right.bars[0].time);
-  if ([left, right].some((leg) => leg.bars.some((bar) => bar.time > stored && bar.time < start)))
-    return null;
+  for (const leg of [left, right]) {
+    const first = leg.bars.find((bar) => bar.time > stored && bar.time < start);
+    if (first) return { waiting: { symbol: leg === left ? spec.b : spec.a, time: first.time } };
+  }
+  // A carry on the other venue's grid is legitimate when this venue
+  // has a covering bar (e.g. :00 versus :30) or was closed. Silence
+  // alone never confirms a close, even if a later bucket has arrived.
+  const missing = new Map<number, string>();
+  function check(leg: typeof left, other: typeof right) {
+    const starts = new Set(leg.bars.map((bar) => bar.time));
+    const session = feed.sessionOf(leg.symbol);
+    const calendar =
+      leg.grid.kind === 'session'
+        ? leg.grid.calendar
+        : session
+          ? new TradingCalendar(session)
+          : null;
+    for (const { time } of other.bars) {
+      if (time <= stored || starts.has(time)) continue;
+      const own = bucketStartFor(resolution, time, leg.grid);
+      if (own !== null && starts.has(own)) continue;
+      if (calendar && !calendar.periodAt(time)) continue;
+      missing.set(time, leg.symbol);
+    }
+  }
+  check(left, right);
+  check(right, left);
+  let waiting: MissingLeg | null = null;
+  for (const [time, symbol] of missing)
+    if (!waiting || time < waiting.time) waiting = { symbol, time };
   const omitted = new Set<number>();
   const folded = syntheticBars(spec, left.bars, right.bars, (time) => {
-    if (time > stored) omitted.add(time);
-  }).bars.filter((bar) => bar.time > stored);
-  if (!folded.length && !omitted.size) return null;
+    if (time > stored && !missing.has(time)) omitted.add(time);
+  }).bars.filter((bar) => bar.time > stored && !missing.has(bar.time));
+  if (!folded.length && !omitted.size && !waiting) return null;
   return {
+    waiting,
     omitted,
     folded,
     coverage: [left.through, right.through],

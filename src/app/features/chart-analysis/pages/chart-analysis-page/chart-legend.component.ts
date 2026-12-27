@@ -57,6 +57,7 @@ export class ChartLegendComponent {
   readonly precision = input.required<number>();
   readonly compareSeries = input.required<readonly CompareSeriesSpec[]>();
   readonly compareIssue = input('');
+  readonly waitingForLeg = input<string | null>(null);
   readonly expandableValues = input(false);
   readonly scriptRows = input.required<readonly ScriptStatusRow[]>();
 

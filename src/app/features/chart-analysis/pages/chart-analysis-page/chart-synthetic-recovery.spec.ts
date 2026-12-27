@@ -237,6 +237,103 @@ function stored(symbol = spread, resolution = '60', readable = true) {
 }
 
 describe('C39 synthetic minute recovery', () => {
+  it('retries when the missing leg returned no M1 rows at all', async () => {
+    const { store, a, b } = stored(ratio, '1');
+    a.splice(0, a.length, bar(T + M, 12));
+    b.splice(0);
+    await store.syncFormingBars(true);
+    expect(store.waitingForLeg()).toContain('GBPUSD');
+    expect(store.bars()).toEqual([bar(T, 6)]);
+    b.push(bar(T + M, 3));
+    await store.syncFormingBars();
+    expect(store.bars()[1]).toEqual(bar(T + M, 4));
+    expect(store.waitingForLeg()).toBeNull();
+  });
+  it('learns M1 exchange hours once on the initial guarded load without looking up a composite symbol', async () => {
+    const { feed, chartBars } = stored(ratio, '1');
+    for (let i = 0; i < 2; i++)
+      await feed.getBars(ratio, '1', 0, Date.now(), 1500, new AbortController().signal, () => true);
+    expect(chartBars.mock.calls.map(([r]) => r.symbol)).toEqual(['EURUSD', 'GBPUSD']);
+  });
+  it.each([ratio, spread])(
+    'keeps the tick for a late M1 leg on %s and confirms real prices on the next poll',
+    async (symbol) => {
+      const { store, a, b, listCandles } = stored(symbol, '1');
+      a.splice(0, a.length, bar(T, 10), bar(T + M, 12, 18, 10, 16));
+      b.splice(0, b.length, bar(T, 2));
+      store.applyPrice(3, T + M + 10);
+      const tick = store.bars()[1];
+      await store.syncFormingBars(true);
+      expect(store.lastStoredBarTime).toBe(T);
+      expect(store.bars()[1]).toEqual(tick);
+      expect(store.waitingForLeg()).toContain('GBPUSD');
+      b.push(bar(T + M, 4, 5, 3, 4));
+      await store.syncFormingBars();
+      expect(store.bars()[1]).toEqual(
+        symbol === ratio ? bar(T + M, 3, 6, 2, 4) : bar(T + M, 4, 12, 0, 8),
+      );
+      expect(store.lastStoredBarTime).toBe(T + M);
+      expect(store.waitingForLeg()).toBeNull();
+      await store.syncFormingBars();
+      expect(listCandles).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  it('keeps a wholly missing H1 bucket provisional across a newer bar until the other leg arrives', async () => {
+    const { store, a, b } = stored(ratio);
+    a.splice(0, a.length, bar(T, 10), bar(T + 2 * H - M, 12), bar(T + 3 * H - M, 15));
+    b.splice(0, b.length, bar(T, 2), bar(T + 3 * H - M, 5));
+    await store.syncFormingBars(true);
+    expect(store.lastStoredBarTime).toBe(T);
+    expect(store.bars().slice(1)).toEqual([bar(T + 2 * H, 3)]);
+    expect(store.waitingForLeg()).toContain('GBPUSD');
+    b.splice(1, 0, bar(T + 2 * H - M, 4));
+    await store.syncFormingBars();
+    expect(store.bars().slice(1)).toEqual([bar(T + H, 3), bar(T + 2 * H, 3)]);
+    expect(store.lastStoredBarTime).toBe(T + 2 * H);
+    expect(store.waitingForLeg()).toBeNull();
+  });
+
+  it.each(['open', 'unknown'])(
+    'names a missing leg on an %s calendar without inventing a price, including after Focus',
+    async (kind) => {
+      const { store, a, b, feed } = stored(ratio, '1');
+      if (kind === 'open') await feed.learnSession('EURUSD');
+      a.splice(0, a.length, bar(T, 10));
+      b.splice(0, b.length, bar(T, 2), bar(T + M, 3));
+      await store.syncFormingBars(true);
+      expect(store.bars()).toEqual([bar(T, 6)]);
+      expect(store.waitingForLeg()).toContain('EURUSD');
+      expect(store.waitingForLeg()).toContain('08:01');
+      const restore = store.holdForFocus();
+      store.resumeHeld(ratio, '1', [bar(T, 3)], null);
+      expect(store.waitingForLeg()).toBeNull();
+      restore();
+      await store.syncFormingBars();
+      expect(store.bars()).toEqual([bar(T, 6)]);
+      expect(store.lastStoredBarTime).toBe(T);
+      expect(store.waitingForLeg()).toContain('EURUSD');
+    },
+  );
+
+  it('carries only the minutes the exchange marks as closed, then waits for its first open minute', async () => {
+    const { store, feed, chartBars, a, b } = stored(ratio, '1');
+    chartBars.mockReturnValueOnce(
+      of({ ...answer('GBPUSD', []), session: '0802-1600:23456', timeframe: '1D' }),
+    );
+    await feed.learnSession('GBPUSD');
+    a.splice(0, a.length, bar(T, 10), bar(T + M, 12), bar(T + 2 * M, 15));
+    b.splice(0, b.length, bar(T - 20 * H, 3));
+    await store.syncFormingBars(true);
+    expect(store.bars().slice(1)).toEqual([bar(T + M, 4)]);
+    expect(store.lastStoredBarTime).toBe(T + M);
+    expect(store.waitingForLeg()).toContain('GBPUSD');
+    b.push(bar(T + 2 * M, 5));
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)).toEqual(bar(T + 2 * M, 3));
+    expect(store.lastStoredBarTime).toBe(T + 2 * M);
+    expect(store.waitingForLeg()).toBeNull();
+  });
   it('folds each leg before taking the bounds and advances only the confirmed hour', async () => {
     const { store, listCandles, chartBars } = stored();
     await store.syncFormingBars(true);
@@ -249,7 +346,11 @@ describe('C39 synthetic minute recovery', () => {
     expect(listCandles).toHaveBeenCalledTimes(4);
   });
   it('uses the prior M1 close of the idle leg, never the future one, and never polls M1 on a timer', async () => {
-    const { store, listCandles, a, b } = stored(ratio, '1');
+    const { store, listCandles, a, b, chartBars, feed } = stored(ratio, '1');
+    chartBars.mockReturnValueOnce(
+      of({ ...answer('GBPUSD', []), session: '0803-1600:23456', timeframe: '1D' }),
+    );
+    await feed.learnSession('GBPUSD');
     a.splice(0, a.length, bar(T + M, 10), bar(T + 2 * M, 12), bar(T + 3 * M, 14));
     b.splice(0, b.length, bar(T - 3 * H, 2), bar(T + 3 * M, 7));
     await store.syncFormingBars();
@@ -260,7 +361,11 @@ describe('C39 synthetic minute recovery', () => {
     expect(listCandles).toHaveBeenCalledTimes(2);
   });
   it('holds a closed market across the whole interval on its last actual minute', async () => {
-    const { store, b } = stored();
+    const { store, b, feed, chartBars } = stored();
+    chartBars.mockReturnValueOnce(
+      of({ ...answer('GBPUSD', []), session: '1200-2000:23456', timeframe: '1D' }),
+    );
+    await feed.learnSession('GBPUSD');
     b.splice(0, b.length, bar(T - 36 * H, 3));
     await store.syncFormingBars(true);
     expect(store.bars()).toEqual([
