@@ -880,6 +880,20 @@ export class ScriptEditorPanelComponent {
     }
   }
 
+  // A refusal still concerns the same reader even when a different
+  // script is now open. Stop before a conflict can start another GET.
+  private reportRetiredSave(owner: AbortSignal | undefined, name: string, e: unknown): boolean {
+    if (this.ownsBuffer(owner)) return false;
+    if (this.access?.()) {
+      const err = toScriptingError(e, 'Saving the script failed.');
+      const reason = err.isConflict
+        ? 'The saved script changed. Reopen it to compare your draft.'
+        : err.message;
+      this.notify.error(`Could not save “${name}”. ${reason}`);
+    }
+    return true;
+  }
+
   private async create(name: string): Promise<void> {
     const owner = this.buffer?.signal;
     const o = this.origin();
@@ -897,7 +911,7 @@ export class ScriptEditorPanelComponent {
       this.origin.set(null);
       this.afterSave(s, `Saved “${s.name}” to My scripts.`);
     } catch (e) {
-      if (!this.ownsBuffer(owner)) return;
+      if (this.reportRetiredSave(owner, name, e)) return;
       this.fail(toScriptingError(e, 'Saving the script failed.'));
     }
   }
@@ -930,7 +944,7 @@ export class ScriptEditorPanelComponent {
         s.latestVersion ? `Saved “${s.name}” (v${s.latestVersion}).` : `Saved “${s.name}”.`,
       );
     } catch (e) {
-      if (!this.ownsBuffer(owner)) return;
+      if (this.reportRetiredSave(owner, target.name, e)) return;
       const err = toScriptingError(e, 'Saving the script failed.');
       if (err.isConflict && overRevision === undefined) await this.resolveConflict(target, name);
       else this.fail(err);

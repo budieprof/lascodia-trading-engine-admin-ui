@@ -146,6 +146,44 @@ describe('ScriptEditorPanelComponent', () => {
 
   const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
 
+  it.each(['refusal', 'conflict', 'create', 'other reader', 'lost viewer grant'])(
+    'reports the first save after a switch only to its own reader (%s)',
+    async (stage) => {
+      let allowed = true;
+      scripts['editorAccess'] = () => () => allowed;
+      const { cmp, select, second } = mounted(false, false);
+      const reply = new Subject<unknown>();
+      scripts['saveScript'].mockReturnValueOnce(reply);
+      if (stage === 'create') cmp.bound.set(null);
+      cmp.onEdit('first unsaved text');
+      fixture.detectChanges();
+      const save = cmp.save();
+      select(second);
+      cmp.onEdit('second unsaved text');
+      fixture.detectChanges();
+      if (stage === 'other reader' || stage === 'lost viewer grant') allowed = false;
+      reply.error(new ScriptingApiError('first refused', stage === 'conflict' ? '-409' : '-11'));
+      await save;
+      expect(scripts['saveScript']).toHaveBeenCalledOnce();
+      expect(scripts['latest']).not.toHaveBeenCalled();
+      expect(dialogs.ask).not.toHaveBeenCalled();
+      expect(cmp.source()).toBe('second unsaved text');
+      expect(cmp.bound()).toEqual(second);
+      expect(cmp.error()).toBeNull();
+      expect(cmp.savedNote()).toBeNull();
+      expect(readDraft(draftKey('chart', stage === 'create' ? null : SAVED.id))?.source).toBe(
+        'first unsaved text',
+      );
+      if (allowed) {
+        expect(notice.error).toHaveBeenCalledOnce();
+        expect(notice.error.mock.calls[0][0]).toContain(SAVED.name);
+        expect(notice.error.mock.calls[0][0]).toContain(
+          stage === 'conflict' ? 'changed' : 'first refused',
+        );
+      } else expect(notice.error).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     'close',
     'refusal',

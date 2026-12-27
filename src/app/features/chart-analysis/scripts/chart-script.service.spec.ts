@@ -1235,6 +1235,23 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     await expect(save).rejects.toThrow('reader changed');
   });
 
+  it.each(['person', 'organisation'])(
+    'retires the editor’s notice on a refused save after a %s change',
+    async (change) => {
+      const pending = new Subject<ChartIndicatorScriptDto>();
+      const { svc, notify } = make({ createChartScript: () => pending }, identity);
+      const ownsNotice = svc.editorAccess();
+      expect(ownsNotice?.()).toBe(true);
+      const save = firstValueFrom(svc.saveScript({ name: 'First', source: 'plot(low)' }));
+      select(change === 'person' ? { ...first, userKey: 'u15' } : other);
+      pending.error(new ScriptingApiError('private save conflict', '-409'));
+      await expect(save).rejects.toThrow('reader changed');
+      expect(ownsNotice?.()).toBe(false);
+      expect(svc.editorAccess()?.()).toBe(true);
+      expect(notify.error).not.toHaveBeenCalled();
+    },
+  );
+
   it('ignores a late save without retiring the next reader’s same-named draft', async () => {
     const pending = new Subject<ChartIndicatorScriptDto>();
     const { svc } = make({ createChartScript: () => pending }, identity);
