@@ -59,6 +59,7 @@ interface Host {
 }
 
 interface Inspection {
+  exposureId?: string;
   testerRows?: ReadonlyMap<string, InspectorRecord>;
   ids: string[];
   page: InspectorPage;
@@ -214,6 +215,7 @@ export class ChartDisplayLayer {
     this.data = data;
     this.lines = lines;
     this.opacity = opacity;
+    this.refreshExposure();
     this.host.overlay.setFitMode(data.fit);
     this.lastKey = '';
     this.marks.refresh();
@@ -505,6 +507,46 @@ export class ChartDisplayLayer {
     };
   }
 
+  // A painted hit can outlive a poll, permission change or layer toggle.
+  // Keep blocking the old pixels until repaint. Only read the current line.
+  private liveLine(id?: string): PriceOverlay | undefined {
+    return id && this.opacity > 0 ? this.lines.find((line) => line.overlayId === id) : undefined;
+  }
+
+  private exposureRow(line: PriceOverlay): InspectorRow | null {
+    // Live snapshots can postdate the last weekend bar. Replay has no live lines.
+    if (line.external)
+      return externalInspectorRow(line.external, { ...this.context(), cutMs: undefined });
+    return {
+      id: line.overlayId!,
+      recordId: String(line.recordId ?? line.overlayId),
+      badge: line.source === 'account' ? 'Account' : 'Paper',
+      summary: line.label,
+      fields: [
+        { name: 'Price', value: String(line.price) },
+        ...(line.pnl ? [{ name: 'P&L', value: line.pnl }] : []),
+      ],
+    };
+  }
+
+  private refreshExposure(): void {
+    if (this.press && 'hit' in this.press) {
+      const hit = this.press.hit;
+      if (hit?.type === 'exposure' && !this.liveLine(hit.line.overlayId)) this.press.hit = null;
+    }
+    const current = this.inspection();
+    if (!current?.exposureId) return;
+    const line = this.liveLine(current.exposureId);
+    const row = line && this.exposureRow(line);
+    if (!row) {
+      this.close(false);
+      return;
+    }
+    const page = { ...current.page, rows: [row] };
+    this.inspection.set({ ...current, page });
+    this.announcePage(page);
+  }
+
   private open(hit: DisplayHitRegion, pinned: boolean): void {
     if (hit.type === 'edge') {
       this.inspection.set(null);
@@ -519,27 +561,18 @@ export class ChartDisplayLayer {
       return;
     }
     if (hit.type === 'exposure') {
-      const line = hit.line;
-      const row: InspectorRow | null = line.external
-        ? // External lines exist only on a live chart. A weekend snapshot may
-          // legitimately postdate the last bar. Replay never receives live lines.
-          externalInspectorRow(line.external, { ...this.context(), cutMs: undefined })
-        : {
-            id: line.overlayId!,
-            recordId: String(line.recordId ?? line.overlayId),
-            badge: line.source === 'account' ? 'Account' : 'Paper',
-            summary: line.label,
-            fields: [
-              { name: 'Price', value: String(line.price) },
-              ...(line.pnl ? [{ name: 'P&L', value: line.pnl }] : []),
-            ],
-          };
+      const line = this.liveLine(hit.line.overlayId);
+      const row = line && this.exposureRow(line);
       if (!row) return;
-      this.show({ total: 1, start: 0, index: 0, lastPage: 0, rows: [row] }, [], pinned);
+      this.show({ total: 1, start: 0, index: 0, lastPage: 0, rows: [row] }, [], pinned, {
+        exposureId: row.id,
+      });
     } else {
       if (this.historyPending) return;
       const ids = hit.cluster.members.map((m) => m.mark.id);
-      this.show(inspectorPage(ids, this.data.records, this.context()), ids, pinned, this.id(hit));
+      this.show(inspectorPage(ids, this.data.records, this.context()), ids, pinned, {
+        focus: this.id(hit),
+      });
     }
   }
 
@@ -591,15 +624,29 @@ export class ChartDisplayLayer {
     const rows = testerRecords(source, numbers, bar, this.host.cut());
     const ids = [...rows.keys()];
     if (!ids.length) return;
-    this.show(inspectorPage(ids, rows, this.context()), ids, true, ids[0], rows);
+    this.show(inspectorPage(ids, rows, this.context()), ids, true, {
+      focus: ids[0],
+      testerRows: rows,
+    });
+  }
+
+  private announcePage(page: InspectorPage): void {
+    const row = page.rows[0];
+    this.announcement.set(
+      [
+        page.total === 1 ? '1 mark' : page.total + ' marks',
+        row.badge,
+        row.summary,
+        '#' + row.recordId,
+      ].join(' · '),
+    );
   }
 
   private show(
     page: InspectorPage,
     ids: string[],
     pinned: boolean,
-    focus?: string,
-    testerRows?: ReadonlyMap<string, InspectorRecord>,
+    { focus, testerRows, exposureId }: Pick<Inspection, 'focus' | 'testerRows' | 'exposureId'> = {},
   ): void {
     const mark = focus && this.data.records.get(focus)?.mark;
     const box = this.inspectorPlacement(
@@ -613,19 +660,12 @@ export class ChartDisplayLayer {
       page,
       ids,
       pinned,
+      exposureId,
       focus,
       testerRows,
       box: { ...box, x: box.x + this.left() },
     });
-    const row = page.rows[0];
-    this.announcement.set(
-      [
-        page.total === 1 ? '1 mark' : page.total + ' marks',
-        row.badge,
-        row.summary,
-        '#' + row.recordId,
-      ].join(' · '),
-    );
+    this.announcePage(page);
     const markIds = new Set<string>();
     if (mark) {
       for (const row of this.data.records.values()) {
@@ -651,7 +691,10 @@ export class ChartDisplayLayer {
 
   focus(id: string): void {
     const rows = this.inspection()?.testerRows;
-    this.show(inspectorPage([id], rows ?? this.data.records, this.context()), [id], true, id, rows);
+    this.show(inspectorPage([id], rows ?? this.data.records, this.context()), [id], true, {
+      focus: id,
+      testerRows: rows,
+    });
   }
 
   page(index: number): void {
@@ -661,8 +704,7 @@ export class ChartDisplayLayer {
       inspectorPage(current.ids, current.testerRows ?? this.data.records, this.context(), index),
       current.ids,
       true,
-      current.focus,
-      current.testerRows,
+      { focus: current.focus, testerRows: current.testerRows },
     );
   }
 
@@ -676,6 +718,7 @@ export class ChartDisplayLayer {
     this.hoverId = '';
     this.keyboardId = '';
     this.navigation = undefined;
+    if (this.inspection()?.exposureId) this.announcement.set('');
     if (this.inspection()) {
       this.inspection.set(null);
       this.frame.setFocus({});

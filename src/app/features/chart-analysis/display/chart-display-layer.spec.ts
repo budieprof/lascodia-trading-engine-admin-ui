@@ -390,6 +390,85 @@ describe('readable price pane', () => {
     layer.destroy();
   });
 
+  it('resolves a held external tag against the newest account snapshot even before repaint', () => {
+    const original = { ...external, price: entry };
+    const { layer, touch } = setup([original]);
+    touch('pointerdown', 90, 180);
+    const observation = original.external!;
+    const updated = {
+      ...observation,
+      position: { ...observation.position, volume: 0.07 },
+      stale: true,
+    };
+    layer.update(data, [{ ...original, external: updated }], 1);
+    touch('pointerup', 90, 180);
+    const row = layer.inspection()?.page.rows[0];
+    expect(row?.recordId).toBe('9002');
+    expect(row?.summary).toContain('0.07 lots');
+    expect(row?.fields.find((f) => f.name === 'Snapshot')?.value).toContain('stale');
+    expect(layer.announcement()).toContain('0.07 lots');
+    expect(observation.position.volume).toBe(0.15);
+    layer.destroy();
+  });
+
+  it('refreshes a pinned line without taking focus and clears its announcement when removed', () => {
+    const { layer, touch, container } = setup([account]);
+    touch('pointerdown', 820, 180);
+    touch('pointerup', 820, 180);
+    expect(layer.inspection()?.pinned).toBe(true);
+    const control = document.body.appendChild(document.createElement('button'));
+    control.focus();
+    const changed = { ...account, price: 1.125, label: 'ACCT 0.1 lots', pnl: '+3.00' };
+    layer.update(data, [changed], 1);
+    const row = layer.inspection()?.page.rows[0];
+    expect(row?.fields).toEqual([
+      { name: 'Price', value: '1.125' },
+      { name: 'P&L', value: '+3.00' },
+    ]);
+    expect(layer.announcement()).toContain('0.1 lots');
+    expect(layer.inspection()?.pinned).toBe(true);
+    layer.update(data, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    expect(document.activeElement).toBe(control);
+    expect(container.contains(control)).toBe(false);
+    layer.destroy();
+  });
+
+  it('keeps a removed exposure inert through release, stale paint and a later return', () => {
+    const line = { ...external, price: entry };
+    const { layer, touch, container, pointer } = setup([line]);
+    const editable = vi.fn();
+    for (const type of ['pointerdown', 'pointerup', 'click'])
+      container.addEventListener(type, editable, true);
+    touch('pointerdown', 90, 180);
+    layer.update(data, [], 1);
+    layer.update(data, [line], 1);
+    touch('pointerup', 90, 180);
+    expect(layer.inspection()).toBeNull();
+    layer.update(data, [], 1);
+    touch('pointerdown', 90, 180);
+    touch('pointerup', 90, 180);
+    pointer('click', 90, 180);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    expect(editable).not.toHaveBeenCalled();
+    layer.destroy();
+  });
+
+  it('drops a keyboard exposure preview and its announcement when its source goes away', () => {
+    const { layer, key } = setup([account]);
+    key('BracketLeft');
+    expect(layer.inspection()?.page.rows[0].badge).toBe('Account');
+    expect(layer.announcement()).toContain('ACCT');
+    layer.update(data, [account], 0);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    key('Enter');
+    expect(layer.inspection()).toBeNull();
+    layer.destroy();
+  });
+
   it('delays hover, drops a departed context and keeps the temporary orders fit out of preferences', () => {
     vi.useFakeTimers();
     const { layer, pointer, key, fitOrders } = setup([
