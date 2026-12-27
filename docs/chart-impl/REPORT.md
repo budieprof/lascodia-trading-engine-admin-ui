@@ -1,5 +1,9 @@
 # Chart integration handoff · 27 December 2026
 
+## Step 4 test impact
+
+[Fixture changes reported before editing](SCRIPT-ATTACHMENTS.md#step-4-test-impact) cover the runs, route, strategy, editor and linked specs. The linked refresh check takes the numbered row as its argument. Every expected value stays the same.
+
 ## Turn 81 · script attachments
 
 [Items 33–37](OPERATOR.md#review-of-script-attachments-step-2-27-december-2026) are together in `b2d3c1a1fd1e43e96fe8c7c685a601927756e214`. All original expectations stayed intact. At `9424198b`, the added run cases failed 10/1,127 and the added route cases failed 2/450. The changed-reader control passed. One more case failed 1/1,128 during the correction when revisiting the same symbol that had produced the error.

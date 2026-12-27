@@ -40,6 +40,12 @@ In **chart-analysis-page.route.spec.ts** keep all session, cancellation, feed an
 
 Add dedicated tests for input and property changes, display-only reuse and failed replacements.
 
+## Step 4 test impact
+
+The page prototype fixtures must read failures and held plots from `seedScriptAttachments` once the engine and page stop owning those signals. Remove the separate signals in `chart-analysis-page.runs.spec.ts`, `chart-analysis-page.route.spec.ts`, `chart-analysis-page.editor.spec.ts`, `chart-analysis-page.strategy.spec.ts` and `chart-linked-charts.spec.ts` where present. Supply the same list to the linked fixtures in the runs and linked specs. In the route test `retries a failed saved-script read once when Reload accepts candles`, request a fresh read on that row instead of seeding `permissionPauses`.
+
+In `chart-linked-charts.spec.ts`, check `needsSavedRefresh` with the second pane's whole row. Its item alone can be shared by multiple rows. The expected value stays true. Keep every existing assertion, including read and calculation counts, retry boundaries, identity checks, errors, held plots and first-close behaviour. Add checks for reuse of an item on a different numbered row and retirement of the old state.
+
 ## Open evidence
 
 Item 32 belongs to step 3. Reproduce a Return read that lands during a second Focus and a newer save before the next Return. Change pane inputs while main still calculates, then repeat with a failed main calculation. First prove the changed-inputs case fails before step 3. Neither path may run or show the earlier answer. Keep regressions 26–31, the detached retry tests, replay rewind before first close, changed reader or grant, reused keys, replaced layouts and exact request boundaries in the combined run.
