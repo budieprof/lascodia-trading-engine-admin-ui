@@ -155,7 +155,7 @@ import { FxFundamentalsService } from '../../panels/fx-fundamentals.service';
 import { DailyBarsService } from '../../panels/daily-bars.service';
 import type { ChartViewState } from '../../chart/chart-host.component';
 import { ChartFundamentalsLoader } from './chart-fundamentals-loader';
-import { auditTime, filter, map, merge, type Observable } from 'rxjs';
+import { auditTime, filter, map, merge, type Observable, type Subscription } from 'rxjs';
 import {
   ChartScriptService,
   editorRunKey,
@@ -4661,26 +4661,69 @@ export class ChartAnalysisPageComponent {
     for (const id of ids) this.refreshSavedScript(id);
   }
 
+  private savedScriptReads?: Map<number, Subscription>;
+
   /** Read saved script `id` as the engine has it now and run it wherever the chart shows an older source. */
   private refreshSavedScript(id: number): void {
     const key = `mine:${id}`;
-    this.scriptingApi
+    const reads = this.readability
+      ? (this.savedScriptReads ??= new Map<number, Subscription>())
+      : null;
+    reads?.get(id)?.unsubscribe();
+    const reader = reads ? this.secondaryReader() : undefined;
+    if (reader === null) return;
+    const main = reads ? this.scriptRuns().find((r) => r.item.key === key)?.item : null;
+    // Ticks replace panel objects, and a run can finish while this read
+    // is pending. The load, item and inputs survive both operations.
+    const copies = reads
+      ? this.comparePanels().flatMap((panel) =>
+          panel.scripts
+            .filter((s) => s.item.key === key)
+            .map((s) => ({
+              id: panel.id,
+              load: panel.load,
+              item: s.item,
+              values: s.values,
+            })),
+        )
+      : null;
+    const read = this.scriptingApi
       .getChartScript(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (dto) => {
-          if (!dto?.pineSource) return;
+          if (!dto?.pineSource || (reads && reader !== this.secondaryReader())) return;
           const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
           for (const r of this.scriptRuns()) {
-            if (r.item.key !== key) continue;
+            if (r.item.key !== key || (reads && r.item !== main)) continue;
             const item = refreshedItem(r.item, latest);
             if (item) this.runScript(item, r.values, true);
           }
-          this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
+          if (copies) {
+            this.linked.rerunChangedScript(
+              key,
+              (item) => refreshedItem(item, latest),
+              false,
+              (p, s) =>
+                copies.some(
+                  (c) =>
+                    c.id === p.id &&
+                    c.load === p.load &&
+                    c.item === s.item &&
+                    c.values === s.values,
+                ),
+            );
+          } else this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
         },
         // Unreadable now (deleted, unshared, the engine away): the chart keeps the state it runs.
         error: () => undefined,
       });
+    if (reads && !read.closed) {
+      reads.set(id, read);
+      read.add(() => {
+        if (reads.get(id) === read) reads.delete(id);
+      });
+    }
   }
 
   runScript(

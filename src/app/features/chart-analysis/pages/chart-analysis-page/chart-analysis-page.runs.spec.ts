@@ -15,6 +15,7 @@ import { editorPageState } from './chart-analysis-page.editor.testing';
 import { attachScriptEngine } from './chart-analysis-page.engine.testing';
 import { ReplayController } from '../../replay/replay-controller';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
+import { ChartLinkedCharts } from './chart-linked-charts';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
 
 // The page's runScript and the editor's "Add / Update on chart", run against just the state they
@@ -412,6 +413,85 @@ const optsOf = (runOnChart: ReturnType<typeof page>['runOnChart'], call = 0) =>
   };
 
 describe('chart page — runs on the bars the chart draws (PC-09)', () => {
+  function refresh(readable = true) {
+    const mine = item('mine:9');
+    const { p, runOnChart } = page([onChart(mine)]);
+    const requests: Subject<ChartScriptItem>[] = [];
+    const reader = signal<string | null>('one');
+    const panel = () => ({
+      id: 'p',
+      symbol: 'GBPUSD',
+      resolution: '60',
+      bars: [{ time: 1234 }],
+      load: { kind: 'ready' },
+      scripts: [{ item: mine, values: {}, result: null, error: null, ranTo: null }],
+    });
+    const panels = signal([panel()]);
+    const linked = new ChartLinkedCharts({
+      comparePanels: panels,
+      readScope: readable ? reader : undefined,
+      chartScripts: p.chartScripts,
+      destroyRef: p.destroyRef,
+    } as never);
+    Object.assign(p, {
+      readability: readable,
+      secondaryReader: reader,
+      comparePanels: panels,
+      linked,
+      scriptingApi: {
+        getChartScript: () => {
+          const request = new Subject<ChartScriptItem>();
+          requests.push(request);
+          return request;
+        },
+      },
+    });
+    const read = () => p.refreshSavedScript(9);
+    const send = (i: number, text: string) => {
+      requests[i].next({ ...mine, pineSource: text });
+      requests[i].complete();
+    };
+    return { p, panels, panel, reader, read, send, requests, runOnChart };
+  }
+  it('retires an older source lookup so it cannot undo a newer saved script on either pane', () => {
+    const { p, panels, read, send, requests, runOnChart } = refresh();
+    read();
+    read();
+    expect.soft(requests[0].observed).toBe(false);
+    send(1, '// current');
+    send(0, '// stale');
+    expect(p.scriptRuns()[0].item.pineSource).toBe('// current');
+    expect(panels()[0].scripts[0].item.pineSource).toBe('// current');
+    expect(runOnChart).toHaveBeenCalledTimes(2);
+  });
+  it.each(['reader', 'replacement', 'remove and add'])(
+    'does not apply the saved source to a different %s',
+    (change) => {
+      const { p, panels, panel, reader, read, send, runOnChart } = refresh();
+      read();
+      if (change === 'reader') reader.set('other');
+      else {
+        p.scriptRuns.set([onChart(item('mine:9', 'indicator', '// edited'))]);
+        if (change === 'replacement') panels.set([panel()]);
+        else panels.set([{ ...panels()[0], scripts: panel().scripts }]);
+      }
+      send(0, '// stale');
+      expect(runOnChart).not.toHaveBeenCalled();
+    },
+  );
+  it('still refreshes both panes after a tick, and leaves unguarded requests independent', () => {
+    for (const enabled of [true, false]) {
+      const { panels, read, requests, send, runOnChart } = refresh(enabled);
+      if (!enabled) read();
+      read();
+      if (!enabled) expect(requests[0].observed).toBe(true);
+      panels.update((list) => list.map((panel) => ({ ...panel, bars: [{ time: 5678 }] })));
+      send(requests.length - 1, '// current');
+      expect(runOnChart).toHaveBeenCalledTimes(2);
+      expect(panels()[0].scripts[0].item.pineSource).toBe('// current');
+    }
+  });
+
   it('captures the candle reader when a shareable run starts, before the reply lands', () => {
     const m = item('mine:9');
     const { p, answers } = page();
