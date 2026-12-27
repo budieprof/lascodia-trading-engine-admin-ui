@@ -5029,6 +5029,46 @@ export class ChartAnalysisPageComponent {
 
   private permissionPauses?: Map<ChartScriptItem, string>;
   private permissionReads?: Map<ChartScriptItem, { item: ChartScriptItem; read: Subscription }>;
+
+  // A pane held in Focus may stop matching while the main calculation
+  // is pending. Share only the saved source for this exact pane and
+  // uninterrupted grant. The pane still calculates with its own inputs.
+  private returningPanes?: WeakMap<
+    ChartScriptItem,
+    { access: object; attachment?: symbol; source?: Observable<SavedSource> }
+  >;
+
+  private returningPaneSource(
+    script: ComparePanel['scripts'][number],
+  ): Observable<SavedSource> | undefined {
+    const held = this.returningPanes?.get(script.item);
+    return held && held.access === this.scriptAccess() && held.attachment === script.attachment
+      ? held.source
+      : undefined;
+  }
+
+  private shareReturningSource(
+    key?: string,
+    source?: Observable<SavedSource>,
+    previous?: Observable<SavedSource>,
+  ): void {
+    if (!this.returningPanes) return;
+    const access = this.scriptAccess();
+    for (const panel of this.comparePanels()) {
+      for (const script of panel.scripts) {
+        if (key && script.item.key !== key) continue;
+        const held = this.returningPanes.get(script.item);
+        if (
+          !held ||
+          held.access !== access ||
+          held.attachment !== script.attachment ||
+          (previous && held.source !== previous)
+        )
+          continue;
+        held.source = source;
+      }
+    }
+  }
   // A settled failure stays paused until Reload, a new grant or a saved-script notification.
   private failedPermissionReads?: WeakSet<ChartScriptItem>;
   // A detail response only verifies the source. Until its calculation
@@ -5218,14 +5258,19 @@ export class ChartAnalysisPageComponent {
         atMs: Date.now(),
       });
     };
+    const source = defer(() => replacement ?? this.chartScripts.latest(String(id))).pipe(
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.shareReturningSource(item.key, source);
     target.read.add(
-      defer(() => replacement ?? this.chartScripts.latest(String(id)))
+      source
         .pipe(
           take(1),
           defaultIfEmpty(null),
           takeUntilDestroyed(this.destroyRef),
           finalize(() => {
             if (reads.get(target.item) === target) reads.delete(target.item);
+            this.shareReturningSource(item.key, undefined, source);
           }),
         )
         .subscribe({
@@ -5345,6 +5390,7 @@ export class ChartAnalysisPageComponent {
   }
 
   private suspendPine(): void {
+    this.shareReturningSource();
     this.heldPinePlots.set([]);
     // The pending lookup can belong to a panel with no main row. Its
     // result cannot be used across a break in candle access.
@@ -6158,6 +6204,7 @@ export class ChartAnalysisPageComponent {
           )
         : null;
     if (recovery) {
+      this.shareReturningSource(key, recovery);
       if (recovering && reader && !this.waitingPine && this.navigationReader())
         this.resumeSavedScript(row.item, id, reader, recovery);
       for (const copy of copies ?? [])
@@ -7081,6 +7128,7 @@ export class ChartAnalysisPageComponent {
   // ── Linked charts and the other charts' studies / scripts (CC-I5) ──────────
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
+    returningSource: this.readability ? (script) => this.returningPaneSource(script) : undefined,
     scriptDenial: this.readability ? (item) => this.scriptDenial(item) : undefined,
     readScope: this.readability ? () => this.split.currentReader() : undefined,
     readerIdentity: this.readability ? this.readerIdentity : undefined,
@@ -7723,6 +7771,13 @@ export class ChartAnalysisPageComponent {
     if (!this.readability) return;
     const access = this.scriptAccess?.();
     if (!access?.reader) return;
+    if (this.returningPanes) {
+      const id = key ? savedIdOfKey(key) : null;
+      this.shareReturningSource(
+        key,
+        latest && id !== null ? savedSource(id, of(latest)) : undefined,
+      );
+    }
     const record = (held: HeldScript | undefined) => {
       if (!held || held.reader !== access.reader) return;
       held.latest = latest;
@@ -7801,6 +7856,17 @@ export class ChartAnalysisPageComponent {
           )
         : undefined;
     this.linked.deferSavedRefresh(reader, key, { current: current?.result });
+    const attached = new Map<ChartScriptItem, symbol | undefined>();
+    for (const panel of this.comparePanels()) {
+      const script = panel.scripts.find((s) => s.reader === reader && s.item.key === key);
+      if (!script || !this.linked.needsSavedRefresh(script.item)) continue;
+      attached.set(script.item, script.attachment);
+      if (row && sameGrant)
+        (this.returningPanes ??= new WeakMap()).set(script.item, {
+          access,
+          attachment: script.attachment,
+        });
+    }
     snapshot.afterReturn = () => {
       if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
       const trusted = access === this.scriptAccess();
@@ -7826,7 +7892,13 @@ export class ChartAnalysisPageComponent {
           this.linked.needsSavedRefresh(script.item) &&
           !this.waitsForMainRun(panel, script)
         )
-          this.linked.runPanelScript(panel.id, key, source);
+          this.linked.runPanelScript(
+            panel.id,
+            key,
+            attached.has(script.item) && attached.get(script.item) === script.attachment
+              ? source
+              : undefined,
+          );
       }
     };
   }

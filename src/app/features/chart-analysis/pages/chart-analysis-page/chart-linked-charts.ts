@@ -55,6 +55,9 @@ export interface ChartLinkedChartsDeps {
   /** Absent with readability off. Null when the panel candles are no longer authorised. */
   readScope?: () => string | null;
   scriptDenial?: (item: ChartScriptItem) => string | null;
+  returningSource?: (
+    script: PanelScript,
+  ) => Observable<Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>> | undefined;
   /** The layout owner is known even while waiting for permission to read candles. */
   readerIdentity?: () => string;
   /** An independent panel run has no replay end. Pause it while the chart is rewound. */
@@ -787,7 +790,11 @@ export class ChartLinkedCharts {
     const source =
       savedId === null
         ? of(script.item)
-        : (replacement ?? d.chartScripts.latest(String(savedId))).pipe(
+        : (
+            replacement ??
+            d.returningSource?.(script) ??
+            d.chartScripts.latest(String(savedId))
+          ).pipe(
             take(1),
             map((saved) => {
               if (saved.id !== String(savedId) || !saved.source)

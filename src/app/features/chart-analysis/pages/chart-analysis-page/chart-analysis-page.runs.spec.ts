@@ -799,6 +799,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       readScope: readable ? () => p.secondaryReader() : undefined,
       replayActive: readable ? p.replayActive : undefined,
       scriptDenial: readable ? (it: ChartScriptItem) => p.scriptDenial(it) : undefined,
+      returningSource: readable
+        ? (script: ReturnType<typeof panel>['scripts'][number]) => p.returningPaneSource(script)
+        : undefined,
       chartScripts: p.chartScripts,
       destroyRef: p.destroyRef,
     } as never);
@@ -1248,6 +1251,150 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     ]);
     expect(p.pinePauseRows()).toEqual([]);
   });
+
+  it.each([
+    'before render',
+    'during read',
+    'during calculation',
+    'failed calculation',
+    'main inputs',
+    'third save',
+    'replace',
+    'remove',
+    'reader',
+    'permission',
+    'outage',
+  ])('uses the verified Focus revision if a matching pane changes inputs (%s)', (stage) => {
+    const { p, send, reader, permissions, panels, requests, trigger, runOnChart, suspend, resume } =
+      candleGap('shared');
+    send(0, 'first');
+    TestBed.tick();
+    focusWithScripts(p);
+    trigger('push');
+    const reading = stage === 'during read' || stage === 'third save' || stage === 'outage';
+    if (!reading) {
+      send(1, 'second');
+      TestBed.tick();
+    }
+    runOnChart.mockClear();
+    const main = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(main);
+    const independent = () => {
+      panels.update(([panel]) => [
+        { ...panel, scripts: [{ ...panel.scripts[0], values: { len: 24 } }] },
+      ]);
+    };
+    p.returnFromFocus();
+    if (stage === 'before render') independent();
+    TestBed.tick();
+    if (stage === 'failed calculation') {
+      main.error(new Error('Failed'));
+      TestBed.tick();
+    }
+    if (stage === 'remove') p.linked.removePanelScript('p', 'mine:9');
+    if (stage === 'reader') reader.set('other');
+    if (stage === 'permission') permissions.set([]);
+    if (stage === 'third save') trigger('push');
+    if (stage === 'outage') {
+      suspend();
+      send(1, 'late');
+      expect(runOnChart).not.toHaveBeenCalled();
+      resume();
+    }
+    if (stage === 'replace') {
+      panels.update(([panel]) => [
+        {
+          ...panel,
+          scripts: [
+            {
+              ...panel.scripts[0],
+              item: item('mine:9', 'indicator', 'replacement'),
+              attachment: Symbol(),
+              result: null,
+              ranTo: null,
+              values: { len: 24 },
+            },
+          ],
+        },
+      ]);
+    } else if (stage === 'main inputs') restartSettings(p).apply('mine:9', { len: 24 });
+    else if (stage !== 'remove' && stage !== 'before render') independent();
+    TestBed.tick();
+    if (stage === 'reader' || stage === 'permission' || stage === 'remove') {
+      expect(runOnChart).toHaveBeenCalledOnce();
+      if (stage !== 'remove') expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      return;
+    }
+    const newer = stage === 'third save' || stage === 'outage';
+    const expected = newer ? 'third' : 'second';
+    if (reading) {
+      expect(runOnChart).not.toHaveBeenCalled();
+      send(newer ? 2 : 1, expected);
+      TestBed.tick();
+    }
+    expect.soft(requests).toHaveLength(newer ? 3 : 2);
+    if (stage === 'main inputs') {
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([
+        'second',
+        'second',
+        'second',
+      ]);
+      expect(p.scriptRuns()[0].values).toEqual({ len: 24 });
+      expect(panels()[0].scripts[0].values).toEqual({ len: 14 });
+      return;
+    }
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([
+      expected,
+      stage === 'replace' ? 'replacement' : expected,
+    ]);
+    expect((runOnChart.mock.calls[1] as unknown[])[3]).toEqual({ len: 24 });
+    expect(panels()[0].scripts[0].item.pineSource).toBe(
+      stage === 'replace' ? 'replacement' : expected,
+    );
+    if (stage !== 'failed calculation') {
+      main.next(ok(item('mine:9', 'indicator', expected)));
+      main.complete();
+      TestBed.tick();
+      expect(runOnChart).toHaveBeenCalledTimes(2);
+      expect(p.scriptRuns()[0].values).toEqual({ len: 14 });
+    }
+  });
+
+  it.each(['before render', 'waiting', 'calculation', 'newer save'])(
+    'does not hand a Focus read to a new attachment reusing the panel item (%s)',
+    (stage) => {
+      const { p, send, trigger, panels, runOnChart, requests } = recoveringSavedScript('shared');
+      send(0, 'first');
+      TestBed.tick();
+      focusWithScripts(p);
+      trigger('push');
+      if (stage === 'calculation') {
+        send(1, 'second');
+        TestBed.tick();
+      }
+      runOnChart.mockClear();
+      const main = new Subject<ChartScriptResult>();
+      p.returnFromFocus();
+      if (stage === 'calculation') runOnChart.mockReturnValueOnce(main);
+      if (stage !== 'before render') TestBed.tick();
+      if (stage === 'newer save') trigger('push');
+      const prior = requests.length;
+      const priorScript = panels()[0].scripts[0];
+      p.linked.removePanelScript('p', 'mine:9');
+      panels.update(([panel]) => [
+        { ...panel, scripts: [{ ...priorScript, attachment: Symbol(), values: { len: 22 } }] },
+      ]);
+      TestBed.tick();
+      expect.soft(requests).toHaveLength(prior + 1);
+      if (stage !== 'calculation') send(prior - 1, 'second');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second']);
+      send(prior, 'third');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second', 'third']);
+      expect(panels()[0].scripts[0].item.pineSource).toBe('third');
+    },
+  );
 
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
