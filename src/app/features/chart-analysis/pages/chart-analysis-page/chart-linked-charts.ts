@@ -575,18 +575,23 @@ export class ChartLinkedCharts {
 
   /** A save can arrive when no candles are readable. Keep the affected
    * attachment paused until a matching main result or its own fresh read. */
-  deferSavedRefresh(reader: string, key?: string): void {
+  deferSavedRefresh(reader: string, key?: string, current?: MainRun['result']): void {
     if (!reader || !this.deps.readScope) return;
-    this.pauseScripts((script) =>
-      script.reader === reader &&
-      (!key || script.item.key === key) &&
-      savedIdOfKey(script.item.key) !== null
-        ? 'Paused · waiting for the saved script.'
-        : null,
+    this.pauseScripts(
+      (script) =>
+        script.reader === reader &&
+        (!key || script.item.key === key) &&
+        savedIdOfKey(script.item.key) !== null
+          ? 'Paused · waiting for the saved script.'
+          : null,
+      current,
     );
   }
 
-  private pauseScripts(reasonFor: (script: PanelScript) => string | null): void {
+  private pauseScripts(
+    reasonFor: (script: PanelScript) => string | null,
+    current?: MainRun['result'],
+  ): void {
     const main = this.deps.scriptRuns();
     for (const run of this.panelRuns.values())
       if (reasonFor(run.script)) run.subscription.unsubscribe();
@@ -600,7 +605,11 @@ export class ChartLinkedCharts {
           let item = script.item;
           if (savedIdOfKey(item.key) !== null) {
             for (const run of main)
-              if (run.item.key === item.key && run.reader === script.reader)
+              if (
+                run.result !== current &&
+                run.item.key === item.key &&
+                run.reader === script.reader
+              )
                 this.withholdMain(run.result);
             // The catalogue can give several panes the same object. A
             // successful read should release only this pane's pause.
@@ -695,7 +704,11 @@ export class ChartLinkedCharts {
    * Run one of another chart's scripts on its series, to now. A run the main chart already has (same script, inputs
    * and series) is drawn from there instead — a second chart never doubles the engine's work for it.
    */
-  runPanelScript(id: string, key: string, replacement?: Observable<SavedChartScript>): void {
+  runPanelScript(
+    id: string,
+    key: string,
+    replacement?: Observable<Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>>,
+  ): void {
     const d = this.deps;
     // A saved source can trigger a direct rerun between page effects.
     if (d.replayActive?.()) return;

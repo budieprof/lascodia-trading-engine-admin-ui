@@ -169,6 +169,7 @@ import {
   finalize,
   map,
   merge,
+  of,
   shareReplay,
   take,
   type Observable,
@@ -198,6 +199,7 @@ import {
   refreshedItem,
   savedIdOfKey,
   type ChartScriptChanged,
+  type LatestChartScript,
 } from '../../scripts/script-changes';
 import { ScriptingService, toScriptingError } from '@core/services/scripting.service';
 import type { ScriptSessionFrame, StrategyScriptRevisionField } from '@core/api/scripting.types';
@@ -424,6 +426,15 @@ import { orderFlowCount } from '../../orderflow/orderflow.types';
 
 const PAUSED_PINE = 'Paused; reload to update';
 const BEFORE_SAVE = 'Showing the version before the last save.';
+
+interface HeldScript {
+  reader: string;
+  access: { allowed: boolean };
+  withheld?: boolean;
+  removed?: boolean;
+  // No change, announced but unread, or verified for this reader.
+  latest?: LatestChartScript | null;
+}
 
 /** A Pine script's latest run on the chart. */
 export interface ChartScriptRun {
@@ -5152,7 +5163,7 @@ export class ChartAnalysisPageComponent {
     item: ChartScriptItem,
     id: number,
     reader: string,
-    replacement?: Observable<SavedChartScript>,
+    replacement?: Observable<Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>>,
   ): void {
     const reads = (this.permissionReads ??= new Map<
       ChartScriptItem,
@@ -5212,12 +5223,9 @@ export class ChartAnalysisPageComponent {
               failed();
               return;
             }
-            const latest =
-              refreshedItem(row.item, {
-                name: saved.name,
-                pineSource: saved.source,
-                kind: saved.kind,
-              }) ?? row.item;
+            const detail = { name: saved.name, pineSource: saved.source, kind: saved.kind };
+            this.recordHeldSave(row.item.key, detail);
+            const latest = refreshedItem(row.item, detail) ?? row.item;
             this.calculateSavedScript(row.item, latest, reader, row.values);
           },
           error: failed,
@@ -5251,7 +5259,12 @@ export class ChartAnalysisPageComponent {
           held.set(item, reader);
           this.engine.pauseForPermission(item.key, reason);
         }
-      } else if (held.has(item) && !this.waitingPine && this.navigationReader()) {
+      } else if (
+        held.has(item) &&
+        !this.returningFocus &&
+        !this.waitingPine &&
+        this.navigationReader()
+      ) {
         const id = savedIdOfKey(item.key);
         if (id !== null) {
           if (retry && this.moveSavedCalculation(item, reader, row.values)) continue;
@@ -5907,6 +5920,7 @@ export class ChartAnalysisPageComponent {
   onChartScriptChanged(e: ChartScriptChanged): void {
     const key = changedScriptKey(e);
     if (!key) return;
+    this.recordHeldSave(key);
     if (this.readability && this.pausedScriptReader)
       this.markSavedRefresh(this.restoringScripts(), key);
     if (
@@ -5957,6 +5971,7 @@ export class ChartAnalysisPageComponent {
 
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
   private recheckSavedScripts(): void {
+    this.recordHeldSave();
     if (this.readability && this.pausedScriptReader)
       this.markSavedRefresh(this.restoringScripts(), 'all');
     if (this.readability && !this.scriptAccess()?.allowed) return;
@@ -5978,6 +5993,7 @@ export class ChartAnalysisPageComponent {
     number,
     {
       read: Subscription;
+      source: Observable<LatestChartScript>;
       attachment: {
         removed: boolean;
         main?: ChartScriptItem | null;
@@ -6082,7 +6098,8 @@ export class ChartAnalysisPageComponent {
           map((saved) => ({ name: saved.name, pineSource: saved.source, kind: saved.kind })),
         )
       : this.scriptingApi.getChartScript(id);
-    const read = source.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const shared = reads ? source.pipe(shareReplay({ bufferSize: 1, refCount: true })) : source;
+    const read = shared.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (dto) => {
         if (
           !dto?.pineSource ||
@@ -6090,6 +6107,7 @@ export class ChartAnalysisPageComponent {
         )
           return;
         const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
+        this.recordHeldSave(key, latest);
         const { main, calculating } = attachment;
         for (const r of this.refreshableMainScripts()) {
           if (
@@ -6137,7 +6155,7 @@ export class ChartAnalysisPageComponent {
       error: () => undefined,
     });
     if (reads && !read.closed) {
-      reads.set(id, { read, attachment });
+      reads.set(id, { read, attachment, source: shared });
       read.add(() => {
         if (reads.get(id)?.read === read) reads.delete(id);
       });
@@ -6367,6 +6385,8 @@ export class ChartAnalysisPageComponent {
   });
 
   removeScript(key: string): void {
+    const held = this.focusScripts?.get(key);
+    if (held) held.removed = true;
     const id = savedIdOfKey(key);
     const lookup = id === null ? undefined : this.savedScriptReads?.get(id);
     if (lookup) lookup.attachment.removed = true;
@@ -6417,7 +6437,9 @@ export class ChartAnalysisPageComponent {
    */
   readonly replacedNotice = signal<{
     message: string;
-    previous: { item: ChartScriptItem; values: ScriptInputValues };
+    previous: Pick<ChartScriptRun, 'item' | 'values' | 'display' | 'reader'> & {
+      held?: HeldScript;
+    };
     replacementKey: string;
   } | null>(null);
 
@@ -6425,7 +6447,13 @@ export class ChartAnalysisPageComponent {
     const name = (r: ChartScriptRun) => r.result.title || r.item.name;
     this.replacedNotice.set({
       message: `Replaced ${name(previous)} with ${name(replacement)}: one strategy at a time on the chart`,
-      previous: { item: previous.item, values: previous.values },
+      previous: {
+        item: previous.item,
+        values: previous.values,
+        display: previous.display,
+        reader: previous.reader,
+        held: this.readability ? this.holdSavedScript(previous) : undefined,
+      },
       replacementKey: replacement.item.key,
     });
   }
@@ -6435,7 +6463,21 @@ export class ChartAnalysisPageComponent {
     const notice = this.replacedNotice();
     if (!notice) return;
     this.replacedNotice.set(null);
+    const { reader, item, values, display, held } = notice.previous;
+    if (this.readability && reader && reader !== this.readerIdentity()) return;
     this.removeScript(notice.replacementKey);
+    if (this.readability && reader) {
+      const latest = held && (held.access === this.scriptAccess() ? held.latest : null);
+      const next = latest ? (refreshedItem(item, latest) ?? item) : item;
+      const w = workspaceScriptOf({ item: next, values, display });
+      this.restoringScripts.update((rows) => [...rows.filter((row) => row.key !== item.key), w]);
+      if (latest === null) {
+        (this.savedRefresh ??= new WeakSet()).add(w);
+        this.holdStrategyProperties(w, item, reader);
+        this.restorePineScript(w);
+      } else this.runScript(next, values, true);
+      return;
+    }
     // A run like a layout's restore: it lands in the tester already open, with no notice of its own.
     this.runScript(notice.previous.item, notice.previous.values, true);
   }
@@ -7550,6 +7592,130 @@ export class ChartAnalysisPageComponent {
   readonly focusSession = new FocusSession();
   private readonly focusMode = signal<string | null>(null);
   private readonly pageInjector = inject(Injector);
+  // Only the rows held by Focus or the current Undo notice remember a
+  // save. A newly attached script of the same id never inherits this state.
+  private focusScripts?: Map<string, HeldScript>;
+
+  private holdSavedScript(row: Pick<ChartScriptRun, 'reader' | 'item'>): HeldScript | undefined {
+    const access = this.scriptAccess?.();
+    const id = savedIdOfKey(row.item.key);
+    if (!access?.reader || access.reader !== row.reader || id === null) return;
+    const attempt = this.recoveryCalculations?.get(row.item);
+    const unread = this.savedScriptReads?.has(id) || this.permissionReads?.has(row.item);
+    const latest = attempt?.item;
+    return {
+      reader: access.reader,
+      access,
+      latest:
+        unread || !access.allowed
+          ? null
+          : latest?.pineSource
+            ? { name: latest.name, pineSource: latest.pineSource, kind: latest.kind }
+            : this.permissionPauses?.has(row.item)
+              ? null
+              : undefined,
+    };
+  }
+
+  private recordHeldSave(key?: string, latest: LatestChartScript | null = null): void {
+    if (!this.readability) return;
+    const access = this.scriptAccess?.();
+    if (!access?.reader) return;
+    const record = (held: HeldScript | undefined) => {
+      if (!held || held.reader !== access.reader) return;
+      held.latest = latest;
+    };
+    for (const [id, held] of this.focusScripts ?? []) if (!key || key === id) record(held);
+    const previous = this.replacedNotice?.()?.previous;
+    if (previous && (!key || key === previous.item.key)) record(previous.held);
+  }
+
+  private holdFocusScripts(runs: ChartScriptRun[], charts: ComparePanel[]): void {
+    const held = (this.focusScripts = new Map<string, HeldScript>());
+    for (const row of charts.flatMap((c) => c.scripts)) {
+      const snapshot = this.holdSavedScript(row);
+      if (snapshot) held.set(row.item.key, snapshot);
+    }
+    for (const row of runs) {
+      const snapshot = this.holdSavedScript(row);
+      if (!snapshot) continue;
+      snapshot.withheld = this.permissionPauses?.has(row.item) && !this.beforeSave(row);
+      held.set(row.item.key, snapshot);
+    }
+  }
+
+  /** Invalidate stale projections before the first render. Only the
+   * follow-up after Return can start a read or calculation. */
+  private restoreFocusScripts(runs: ChartScriptRun[]): () => void {
+    const held = this.focusScripts;
+    const work: Array<() => void> = [];
+    for (const [key, snapshot] of held ?? []) {
+      const { reader, access } = snapshot;
+      if (reader !== this.readerIdentity()) continue;
+      const sameGrant = access === this.scriptAccess();
+      if (sameGrant && snapshot.latest === undefined) continue;
+      const id = savedIdOfKey(key)!;
+      const row = runs.find((r) => r.item.key === key && r.reader === reader);
+      const pending = this.savedScriptReads?.get(id);
+      if (row) {
+        if (pending) pending.attachment.removed = true;
+        this.permissionReads?.get(row.item)?.read.unsubscribe();
+        this.recoveryCalculations?.delete(row.item);
+        this.failedPermissionReads?.delete(row.item);
+        (this.permissionPauses ??= new Map()).set(row.item, reader);
+        this.linked.withholdMain(row.result);
+        if (sameGrant && access.allowed && !snapshot.withheld)
+          (this.earlierPlots ??= new WeakMap()).set(row.result, access);
+      }
+      // When Focus stayed on the same chart, its current main result
+      // may already cover a returning pane. Do not withhold that result.
+      const current =
+        !row && sameGrant && snapshot.latest
+          ? this.scriptRuns().find(
+              (r) =>
+                r.reader === reader &&
+                r.item.key === key &&
+                r.item.pineSource === snapshot.latest?.pineSource &&
+                this.canRestartScript(r),
+            )
+          : undefined;
+      this.linked.deferSavedRefresh(reader, key, current?.result);
+      work.push(() => {
+        if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
+        const trusted = access === this.scriptAccess();
+        const latest = trusted && snapshot.latest;
+        const detail = latest ? of(latest) : trusted && pending?.source;
+        const source = (
+          detail
+            ? detail.pipe(
+                map((dto) => ({
+                  id: String(id),
+                  name: dto.name,
+                  source: dto.pineSource,
+                  kind: dto.kind === 'strategy' ? ('strategy' as const) : ('indicator' as const),
+                })),
+              )
+            : defer(() => this.chartScripts.latest(String(id)))
+        ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
+        if (row && this.scriptRuns().includes(row) && !this.waitingPine && this.navigationReader())
+          this.resumeSavedScript(row.item, id, reader, source);
+        for (const panel of this.comparePanels()) {
+          const script = panel.scripts.find((s) => s.item.key === key && s.reader === reader);
+          if (
+            script &&
+            this.linked.needsSavedRefresh(script.item) &&
+            !this.waitsForMainRun(panel, script)
+          )
+            this.linked.runPanelScript(panel.id, key, source);
+        }
+      });
+    }
+    return () => {
+      this.focusScripts = undefined;
+      for (const start of work) start();
+    };
+  }
+
   private returningFocus = false;
   private resumeFocus: (() => void) | null = null;
 
@@ -7590,6 +7756,7 @@ export class ChartAnalysisPageComponent {
     let restoreTicks = this.holdSyntheticTicks();
     let runs = this.scriptRuns(),
       note = this.syntheticNote();
+    this.holdFocusScripts(runs, charts);
     const resumeCandles = this.session.holdForFocus(() => {
       // Replay can move and a spread can refresh inside Focus. Keep the
       // results that went with these bars so Return never has to run Pine.
@@ -7652,6 +7819,7 @@ export class ChartAnalysisPageComponent {
       // The user can select the original series again before Return.
       // Until that load succeeds, the previous candles are still visible.
       const foreign = !sameSeries(this.barsFor(), series);
+      let restored: ChartScriptRun[] = [];
       if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
@@ -7660,12 +7828,26 @@ export class ChartAnalysisPageComponent {
         const interrupted = this.loading();
         const allowed = restoreReader();
         const resumed = allowed && resumeCandles();
+        // A removal or a successful editor replacement also retires
+        // the old saved attachment. Otherwise keep the exact snapshot.
+        const retained = runs.filter((r) => {
+          const held = this.focusScripts?.get(r.item.key);
+          return (
+            !held ||
+            (!held.removed &&
+              this.scriptRuns().some(
+                (active) => active.reader === r.reader && active.item.key === r.item.key,
+              ))
+          );
+        });
+        if (retained.length !== runs.length) runs = retained;
         // A pending live calculation can only survive reselection if
         // the reader is still allowed to resume the original candles.
         this.engine.retireForFocus(switched || !resumed, runs);
         if (resumed) {
           this.candleRefusal.set(null);
           this.scriptRuns.set(runs);
+          restored = runs;
           if (switched) this.relearnSession();
           this.syntheticNote.set(note);
         } else {
@@ -7693,6 +7875,7 @@ export class ChartAnalysisPageComponent {
           resumeBook();
         }
       } else this.session.discardFocus();
+      const resumeScripts = this.restoreFocusScripts(restored);
       resumeEvents();
       resumeCompare();
       resumePanes();
@@ -7713,6 +7896,7 @@ export class ChartAnalysisPageComponent {
             if (node) node.scrollTop = top;
           }
           this.returningFocus = false;
+          resumeScripts();
         },
         { injector: this.pageInjector },
       );

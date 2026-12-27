@@ -35,6 +35,7 @@ import { attachScriptEngine } from './chart-analysis-page.engine.testing';
 import { ReplayController } from '../../replay/replay-controller';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
 import { ChartLinkedCharts } from './chart-linked-charts';
+import { FocusSession } from '../../workspace/modes/focus-session';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
 
 // The page's runScript and the editor's "Add / Update on chart", run against just the state they
@@ -889,6 +890,260 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
     return { ...fixture, trigger, values, display };
   }
+
+  function focusWithScripts(p: Page, switchSeries = true) {
+    const charts = p.comparePanels();
+    const hold = { holdForFocus: () => vi.fn() };
+    Object.assign(p, {
+      restored: true,
+      pageElement: { nativeElement: document.createElement('div') },
+      pageInjector: TestBed.inject(Injector),
+      focusSession: new FocusSession(),
+      host: () => null,
+      panelHosts: () => [],
+      loading: () => false,
+      drawings: {
+        setScope: vi.fn(),
+        selectedIds: () => [],
+        selectedId: () => null,
+        symbolDrawings: () => [],
+        selectMany: vi.fn(),
+      },
+      chartPanels: { open: signal(null) },
+      overlaySettings: { previousStrategyFilter: signal(null) },
+      eventsState: hold,
+      tradeLayers: hold,
+      compareState: hold,
+      fundamentalPanes: hold,
+      split: {
+        currentReader: p.readerIdentity,
+        holdForFocus: () => () => p.comparePanels.set(charts),
+      },
+      captureState: () => ({}),
+      activeMode: () => null,
+      modeTarget: () => null,
+      holdDisplayRanges: vi.fn(),
+      holdCurrentRanges: vi.fn(),
+      applyChartSettings: vi.fn(),
+      applyModeTarget: vi.fn(),
+      synthetic: () => null,
+      holdSyntheticTicks: () => vi.fn(),
+      holdCandleReader: () => () => true,
+      session: {
+        discardFocus: vi.fn(),
+        holdForFocus: () => () => {
+          p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
+          return true;
+        },
+      },
+      replay: hold,
+      relearnSession: vi.fn(),
+      candleRefusal: signal(null),
+    });
+    for (const [name, value] of Object.entries({
+      layoutMenuOpen: false,
+      splitLayout: '2',
+      mainLink: 0,
+      chartSync: {},
+      watchlistOpen: false,
+      focusMode: null,
+      dockWidth: 300,
+      calendarAll: false,
+      calendarMinImpact: 'Low',
+      sidePane: 'none',
+      active: [],
+      symbolMemory: {},
+      rememberPerSymbol: false,
+      viewSnapshot: null,
+      syntheticNote: null,
+    }))
+      p[name] = signal(value);
+    p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
+    p.enterFocus();
+    if (!switchSeries) return;
+    p.symbol.set('USDJPY');
+    p.barsFor.set({ symbol: 'USDJPY', resolution: '60' });
+    TestBed.tick();
+  }
+
+  for (const where of ['main', 'shared', 'both', 'linked'] as const)
+    it.each(['reading', 'running', 'landed', 'failed'])(
+      `restores the latest saved script on Return from Focus (${where}, %s)`,
+      (stage) => {
+        const { p, runOnChart, requests, send, trigger, panels, values, display } =
+          recoveringSavedScript(where);
+        send(0, 'first');
+        TestBed.tick();
+        if (where === 'both') {
+          send(1, 'first');
+          TestBed.tick();
+        }
+        const before = requests.length;
+        focusWithScripts(p);
+        runOnChart.mockClear();
+        const result = new Subject<ChartScriptResult>();
+        if (where !== 'linked' && (stage === 'running' || stage === 'failed'))
+          runOnChart.mockReturnValueOnce(result);
+        trigger('push');
+        if (where !== 'linked' && stage !== 'reading') {
+          send(before, 'second');
+          if (stage === 'failed') result.error(new Error('Disconnected'));
+          TestBed.tick();
+        }
+        runOnChart.mockClear();
+        p.returnFromFocus();
+        expect(runOnChart).not.toHaveBeenCalled();
+        TestBed.tick();
+        if (where === 'linked' || stage === 'reading') {
+          expect(requests).toHaveLength(before + 1);
+          send(before, 'second');
+          TestBed.tick();
+        }
+        expect(requests).toHaveLength(before + 1);
+        const expected = where === 'linked' ? [] : [['second', 'EURUSD', values]];
+        if (where === 'both' || where === 'linked') expected.push(['second', 'GBPUSD', { len: 8 }]);
+        expect(
+          runOnChart.mock.calls.map((call) => [
+            call[0].pineSource,
+            (call as unknown[])[1],
+            (call as unknown[])[3],
+          ]),
+        ).toEqual(expected);
+        expect(p.pinePauseRows()).toEqual([]);
+        if (where !== 'linked')
+          expect(p.scriptRuns()[0]).toMatchObject({
+            item: { pineSource: 'second' },
+            values,
+            display,
+          });
+        if (where !== 'main') expect(panels()[0].scripts[0].item.pineSource).toBe('second');
+      },
+    );
+
+  it.each([
+    'remove',
+    'editor',
+    'same series',
+    'lost grant',
+    'later push',
+    'read failure',
+    'reader change',
+  ])('checks the held attachment and grant on Return (%s)', (stage) => {
+    const { p, send, panels, reader, permissions, requests, trigger, runOnChart } =
+      recoveringSavedScript(stage === 'same series' ? 'shared' : 'main');
+    send(0, 'first');
+    TestBed.tick();
+    focusWithScripts(p, stage !== 'same series');
+    trigger('push');
+    send(1, 'second');
+    TestBed.tick();
+    if (stage === 'remove') p.removeScriptFromChart('mine:9');
+    if (stage === 'editor') {
+      p.editorKey.set('mine:9');
+      p.onEditorAdd({ source: 'plot(close)', kind: 'indicator', name: 'edit' });
+    }
+    if (stage === 'lost grant') permissions.set([]);
+    if (stage === 'reader change') reader.set('two');
+    if (stage === 'later push' || stage === 'read failure') trigger('push');
+    TestBed.tick();
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    TestBed.tick();
+    if (stage === 'later push' || stage === 'read failure') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(3);
+      if (stage === 'later push') {
+        send(2, 'third');
+        TestBed.tick();
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['third']);
+      } else {
+        requests[2].error(new Error('Offline'));
+        TestBed.tick();
+        expect(p.pinePauseRows().join(' ')).toContain('Reload');
+      }
+      return;
+    }
+    expect(runOnChart).not.toHaveBeenCalled();
+    if (stage === 'remove' || stage === 'editor') expect(keys(p)).not.toContain('mine:9');
+    if (stage === 'same series') {
+      expect(panels()[0].scripts[0].item.pineSource).toBe('second');
+      expect(p.linked.panelLayerMap().get('p')).toHaveLength(1);
+    }
+    if (stage === 'lost grant') {
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      send(2, 'third');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['third']);
+    }
+  });
+
+  it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
+    const { p, send, runOnChart } = recoveringSavedScript('main');
+    const withheld = p.scriptRuns()[0];
+    runOnChart.mockReturnValueOnce(new Subject<ChartScriptResult>());
+    send(0, 'second');
+    TestBed.tick();
+    expect(p.beforeSave(withheld)).toBe(false);
+    focusWithScripts(p);
+    runOnChart.mockReturnValueOnce(new Subject<ChartScriptResult>());
+    p.returnFromFocus();
+    TestBed.tick();
+    expect(p.beforeSave(withheld)).toBe(false);
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second', 'second']);
+  });
+
+  it.each(['running', 'failed', 'push while away', 'other reader', 'reconnect'])(
+    'restores verified strategy text and settings on Undo (%s)',
+    (stage) => {
+      const { p, requests, runOnChart, trigger, reader, values, display } = recoveringSavedScript(
+        'main',
+        false,
+        true,
+      );
+      const script = (text: string) => item('mine:9', 'strategy', text);
+      const answer = (i: number, text: string) => {
+        requests[i].next(script(text));
+        requests[i].complete();
+        TestBed.tick();
+      };
+      answer(0, 'first');
+      const properties = { initialCapital: 24000, pyramiding: 2 };
+      p.scriptRuns()[0].item.strategyProperties = properties;
+      const result = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(result);
+      trigger('push');
+      answer(1, 'second');
+      if (stage === 'failed') result.error(new Error('Disconnected'));
+      p.runScript(item('mine:10', 'strategy'), {});
+      TestBed.tick();
+      expect(p.replacedNotice()).toBeTruthy();
+      runOnChart.mockClear();
+      const away = stage === 'push while away' || stage === 'reconnect';
+      if (away) trigger(stage === 'reconnect' ? 'reconnect' : 'push');
+      if (stage === 'other reader') reader.set('two');
+      p.undoReplace();
+      TestBed.tick();
+      if (stage === 'other reader') {
+        expect(runOnChart).not.toHaveBeenCalled();
+        return;
+      }
+      if (away) {
+        expect(runOnChart).not.toHaveBeenCalled();
+        // Reconnect also checks the replacing strategy before Undo.
+        const index = stage === 'reconnect' ? 3 : 2;
+        expect(requests).toHaveLength(index + 1);
+        answer(index, 'third');
+      }
+      expect(runOnChart).toHaveBeenCalledTimes(1);
+      expect(p.scriptRuns()[0]).toMatchObject({
+        item: { pineSource: away ? 'third' : 'second', strategyProperties: properties },
+        display,
+        values,
+      });
+    },
+  );
 
   it.each(['changed', 'identical', 'push', 'removed', 'new inputs', 'refused', 'running'])(
     'shares only a fresh main result after the saved-script grant returns (%s)',
