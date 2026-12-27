@@ -359,6 +359,59 @@ test('readability keyboard selection remains reachable across a resize', async (
   expect(errors).toEqual([]);
 });
 
+test('readability C39 a history refusal retires export without changing candles, Pine or exposure', async ({
+  page, baseURL,
+}) => {
+  const { strip, errors } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const snapshot = () => probe.evaluate(({ chartPage, host }) => JSON.stringify([
+    (chartPage as unknown as ChartAnalysisPageComponent).bars(),
+    host.price.data(), host.scriptResults().map(s => s.result), host.overlays(),
+  ]));
+  const downloads: string[] = [];
+  page.on('download', d => downloads.push(d.suggestedFilename()));
+  const history: unknown[] = [];
+  let paging = false;
+  const verify = await watchDisplayRequests(page, () => paging);
+  const before = await snapshot();
+  const open = () => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).layoutActions.exportChartData());
+  await open();
+  const dialog = page.getByTestId('chart-export');
+  await expect(dialog.getByRole('button', { name: 'Download CSV' })).toBeVisible();
+  await page.route('**/market-data/candle/list', route => {
+    history.push(route.request().postDataJSON().filter);
+    return route.fulfill({ json: {
+      status: false, responseCode: '-403-entitlement', message: 'Historical feed withdrawn', data: null,
+    } });
+  });
+  // Simulate a delayed left-edge callback, independent of any display control.
+  paging = true;
+  await probe.evaluate(({ chartPage }) => (chartPage as unknown as ChartAnalysisPageComponent).loadOlder());
+  paging = false;
+  expect(history).toEqual([{
+    symbol: 'EURUSD', timeframe: 'H1',
+    to: new Date(Date.parse(DENSE_CANDLES[0].timestamp) - 1).toISOString(),
+  }]);
+  await expect(dialog.getByRole('alert')).toContainText('access changed');
+  await expect(dialog.getByRole('region')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.chart-error')).toHaveText('Historical feed withdrawn');
+  await open();
+  await expect(dialog).toHaveCount(0);
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await expect(strip).toContainText('1 external on other symbols');
+  expect(await snapshot()).toEqual(before);
+  const requests = await verify();
+  expect(requests.filter(r => r.endsWith('/market-data/candle/list') || r.endsWith('/scripting/chart-bars')))
+    .toHaveLength(1);
+  expect(downloads).toEqual([]);
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
 test('readability C40 previews the exact file and clipboard bytes without changing the chart', async ({
   page, baseURL,
 }) => {
