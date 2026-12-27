@@ -38,6 +38,7 @@ export interface ChartUndoDeps {
   workspaceScripts: () => WorkspaceScript[];
   removeScriptFromChart: (key: string) => void;
   attachments: MainScriptAttachments;
+  readerIdentity?: () => string;
 
   runScript: (item: ChartScriptItem, values: ScriptInputValues, replace: boolean) => void;
   savedScripts: () => Parameters<typeof restoredScriptItem>[1];
@@ -218,8 +219,9 @@ export class ChartUndoController {
             );
           continue;
         }
-        if (!run) d.attachments.stage(w);
-        d.runScript(run?.item ?? restoredScriptItem(w, d.savedScripts()), { ...w.values }, true);
+        const item = run?.item ?? restoredScriptItem(w, d.savedScripts());
+        if (!run) d.attachments.stage(w, d.readerIdentity?.(), item);
+        d.runScript(item, { ...w.values }, true);
       }
     } finally {
       queueMicrotask(() => {

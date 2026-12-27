@@ -5098,13 +5098,19 @@ export class ChartAnalysisPageComponent {
       return;
     const pausedKeys = new Set(Array.from(this.permissionPauses?.keys() ?? [], (item) => item.key));
     for (const w of scripts) {
-      if (
-        savedIdOfKey(w.key) !== null &&
-        (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
-      ) {
-        const definition = this.attachments.definition(w);
-        if (definition) definition.refresh = true;
+      const id = savedIdOfKey(w.key);
+      const definition = this.attachments.definition(w);
+      if (id === null || !definition) continue;
+      // Return can discard the bars while a push is still being read.
+      // Retire the old calculation target, but let the waiting definition
+      // consume the shared response on either side of an accepted Reload.
+      const target = this.entries?.get(id)?.notification?.attachment;
+      if (target?.main && !target.removed && target.main === definition.item) {
+        target.removed = true;
+        definition.refresh = true;
       }
+      if (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
+        definition.refresh = true;
     }
   }
 
@@ -7703,6 +7709,7 @@ export class ChartAnalysisPageComponent {
 
   /** b10-ui: the undo history, undo / redo and their titles ({@link ChartUndoController}); the template reads `chartUndo`. */
   readonly chartUndo = new ChartUndoController({
+    readerIdentity: this.readability ? this.readerIdentity : undefined,
     captureState: () => this.captureState(),
     symbol: () => this.symbol(),
     drawings: this.drawings,

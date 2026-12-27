@@ -834,6 +834,9 @@ export class ChartLinkedCharts {
               ? d.chartScripts
                   .runOnChart(item, symbol, resolution, script.values, bars, {
                     chartType: 'standard',
+                    // Recovery starts only after leaving replay. Never carry
+                    // the main calculation's historical cut into the pane.
+                    ...(savedId !== null ? { toMs: null } : {}),
                   })
                   .pipe(map((result) => ({ item, result })))
               : EMPTY,

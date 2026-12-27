@@ -34,6 +34,7 @@ import { editorPageState } from './chart-analysis-page.editor.testing';
 import { seedScriptAttachments, attachScriptEngine } from './chart-analysis-page.engine.testing';
 import { ReplayController } from '../../replay/replay-controller';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
+import { ChartUndoController } from './chart-undo-controller';
 import { ChartLinkedCharts } from './chart-linked-charts';
 import { FocusSession } from '../../workspace/modes/focus-session';
 import { nextScriptAttachment } from '../../scripts/script-attachment';
@@ -895,7 +896,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { ...fixture, trigger, values, display };
   }
 
-  function focusWithScripts(p: Page, switchSeries = true) {
+  function focusWithScripts(p: Page, switchSeries = true, candlesAvailable = true) {
     let capture: () => void;
     const hold = { holdForFocus: () => vi.fn() };
     Object.assign(p, {
@@ -943,6 +944,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         holdForFocus: (remember: () => void) => {
           capture = remember;
           return () => {
+            if (!candlesAvailable) return false;
             p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
             return true;
           };
@@ -1680,6 +1682,116 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(p.workspaceScripts()).toHaveLength(1);
     expect(JSON.stringify(p.workspaceScripts())).not.toContain('attachment');
   });
+
+  function unavailableReturn(p: Page) {
+    focusWithScripts(p, true, false);
+    p.exportReader = signal(p.readerIdentity());
+    p.error = signal(null);
+    p.session.resumeHeld = vi.fn();
+    return () => {
+      p.navigationReader = () => null;
+      p.returnFromFocus();
+      TestBed.tick();
+      expect(p.error()).toMatch(/Reload/);
+      expect(p.scriptRuns()).toEqual([]);
+      return () => {
+        p.navigationReader = p.readerIdentity;
+        p.resumePine();
+        TestBed.tick();
+      };
+    };
+  }
+
+  it.each(['before Reload', 'after Reload'])(
+    'carries the open save read through Return without candles (%s)',
+    (stage) => {
+      const { p, send, requests, trigger, runOnChart, values, display } =
+        recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.tick();
+      const back = unavailableReturn(p);
+      trigger('push');
+      expect(requests).toHaveLength(2);
+      expect(requests[1].observed).toBe(true);
+      runOnChart.mockClear();
+      const reload = back();
+      expect(p.restoringScripts()).toMatchObject([{ key: 'mine:9', values, display }]);
+      expect(requests[1].observed).toBe(true);
+      if (stage === 'before Reload') send(1, 'newest');
+      TestBed.tick();
+      expect(runOnChart).not.toHaveBeenCalled();
+      reload();
+      if (stage === 'after Reload') {
+        expect.soft(runOnChart).not.toHaveBeenCalled();
+        send(1, 'newest');
+        TestBed.tick();
+      }
+      expect(requests).toHaveLength(2);
+      expect(
+        runOnChart.mock.calls.map((c) => [c[0].pineSource, ...(c as unknown[]).slice(1, 4)]),
+      ).toEqual([['newest', 'EURUSD', '60', values]]);
+      expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: 'newest' }, values, display }]);
+      expect(p.pinePauseRows()).toEqual([]);
+    },
+  );
+
+  it.each(['unchanged', 'open save'])(
+    'keeps an unfinished chart Undo through Return without candles until Reload (%s)',
+    (stage) => {
+      const { p, send, runOnChart, reader, values, display, trigger, requests } =
+        recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.tick();
+      const back = unavailableReturn(p);
+      const undo = new ChartUndoController({
+        captureState: () => ({ v: 1, scripts: p.workspaceScripts() }),
+        symbol: p.symbol,
+        drawings: p.drawings,
+        restored: () => true,
+        applyingState: () => false,
+        labelFor: () => 'chart',
+        applyChartSettings: p.applyChartSettings,
+        active: p.active,
+        workspaceScripts: () => p.workspaceScripts(),
+        removeScriptFromChart: (key: string) => p.removeScriptFromChart(key),
+        attachments: p.attachments,
+        readerIdentity: () => p.readerIdentity(),
+        runScript: p.runScript.bind(p),
+        savedScripts: p.chartScripts.savedScripts,
+      });
+      const before = undo.undoableState();
+      p.removeScriptFromChart('mine:9');
+      const after = undo.undoableState();
+      expect(after.scripts).toEqual([]);
+      undo.undoHistory.record({ kind: 'chart', before, after, label: 'remove' });
+      const pending = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(pending);
+      undo.undo();
+      expect(pending.observed).toBe(true);
+      if (stage === 'open save') trigger('push');
+      const number = p.attachments.find('mine:9').attachment;
+      runOnChart.mockClear();
+      const reload = back();
+      expect(pending.observed).toBe(false);
+      expect.soft(p.attachments.find('mine:9')?.attachment).toBe(number);
+      expect.soft(p.workspaceScripts()).toEqual(before.scripts);
+      if (stage === 'open save') {
+        expect(requests).toHaveLength(2);
+        send(1, 'newest');
+        TestBed.tick();
+      }
+      expect(runOnChart).not.toHaveBeenCalled();
+      reload();
+      expect(runOnChart).toHaveBeenCalledOnce();
+      expect(runOnChart.mock.calls[0].slice(1, 4)).toEqual(['EURUSD', '60', values]);
+      expect(p.attachments.find('mine:9').attachment).toBe(number);
+      const source = stage === 'open save' ? 'newest' : 'first';
+      expect(p.scriptRuns()).toMatchObject([
+        { item: { pineSource: source }, reader: reader(), values, display },
+      ]);
+      expect(p.workspaceScripts()).toEqual([{ ...before.scripts[0], pineSource: source }]);
+    },
+  );
 
   it('retries a failed addition only when the user revisits its Focus symbol', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
@@ -4132,7 +4244,11 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         expect(runOnChart).not.toHaveBeenCalled();
         return;
       }
-      if (stage === 'removed') p.removeScriptFromChart('mine:9');
+      if (stage === 'removed') {
+        p.removeScriptFromChart('mine:9');
+        expect(requests).toHaveLength(1);
+        expect(requests[0].observed).toBe(false);
+      }
       if (stage === 'new inputs') {
         panels.update(([panel]) => [
           { ...panel, scripts: [{ ...panel.scripts[0], values: { len: 8 } }] },
@@ -4338,7 +4454,16 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(requests).toHaveLength(replaced ? 2 : 1);
     const latest = stage === 'push' || stage === 'reconnect' ? 'plot(open)' : source;
     if (replaced) send(1, latest);
-    if (separate) expect(visible().item.pineSource).toBe(source);
+    if (separate) {
+      expect(visible().item.pineSource).toBe(source);
+      expect(runOnChart).toHaveBeenCalledTimes(2);
+      expect(runOnChart.mock.calls[1].slice(1, 4)).toEqual([
+        stage === 'moved' ? 'GBPUSD' : 'EURUSD',
+        '60',
+        stage === 'inputs' ? { len: 8 } : values,
+      ]);
+      expect(first.observed).toBe(stage !== 'removed');
+    }
     first.next(ok(item('mine:9', 'indicator', source)));
     first.complete();
     TestBed.tick();
@@ -4745,6 +4870,34 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { ...fixture, outage, ready };
   }
 
+  it('uses only one further read when a new save follows a pane answer before main recovery', () => {
+    const { p, requests, runOnChart, trigger, send, panels, outage, ready, resume } =
+      linkedCandleGap();
+    outage();
+    runOnChart.mockClear();
+    const prior = requests.length;
+    trigger('push');
+    ready();
+    TestBed.tick();
+    expect(requests).toHaveLength(prior + 1);
+    send(prior, 'second');
+    TestBed.tick();
+    expect(panels()[0].scripts[0].item.pineSource).toBe('second');
+    trigger('push');
+    expect(requests).toHaveLength(prior + 2);
+    resume();
+    expect(requests).toHaveLength(prior + 2);
+    expect(requests[prior + 1].observed).toBe(true);
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second']);
+    send(prior + 1, 'newest');
+    TestBed.tick();
+    expect(requests).toHaveLength(prior + 2);
+    expect(p.scriptRuns()[0].item.pineSource).toBe('newest');
+    expect(panels()[0].scripts[0].item.pineSource).toBe('newest');
+    expect(p.pinePauseRows()).toEqual([]);
+    expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+  });
+
   it.each([
     'same',
     'changed pane',
@@ -4982,6 +5135,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           expect(p.scriptRuns()[0].until).toBe(bars[1].time);
           expect(layers()).toEqual([]);
         }
+        const replayResult = p.scriptRuns()[0]?.result;
         if (stage === 'removed') p.removeScriptFromChart('mine:9');
         if (stage === 'different inputs')
           panels.update((list) =>
@@ -5007,6 +5161,14 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           return;
         }
         const separate = ['removed', 'different inputs', 'hidden'].includes(stage);
+        const hidesReplay = () => {
+          if (!separate) return;
+          expect(replayResult).toBeDefined();
+          expect(
+            layers().some((layer: { result: ChartScriptResult }) => layer.result === replayResult),
+          ).toBe(false);
+        };
+        hidesReplay();
         expect(requests).toHaveLength(1);
         expect(requests[0].observed).toBe(false);
         expect(live.observed).toBe(true);
@@ -5023,8 +5185,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         for (const call of runOnChart.mock.calls.slice(count)) {
           expect(call[0].pineSource).toBe('second');
           const options = (call as unknown[])[5] as { toMs?: number | null };
-          expect(options.toMs ?? null).toBeNull();
+          expect(options.toMs).toBeNull();
         }
+        hidesReplay();
         expect(layers()).toHaveLength(1);
         if (!separate) expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
       });
