@@ -251,7 +251,7 @@ export class SplitPanelsController {
             : p,
         ),
       );
-    let guard: [AbortSignal, () => boolean] | [] = [];
+    let guard: [signal?: AbortSignal, current?: () => boolean] = [];
     if (this.deps.readScope) {
       this.retire(id);
       if (this.scope === null) {
@@ -324,7 +324,7 @@ export class SplitPanelsController {
       return;
     }
     const oldest = panel.bars[0].time;
-    let guard: [AbortSignal, () => boolean] | [] = [];
+    let guard: [signal?: AbortSignal, current?: () => boolean] = [];
     let finish = () => host()?.historyLoaded();
     if (this.deps.readScope) {
       const abort = new AbortController();
