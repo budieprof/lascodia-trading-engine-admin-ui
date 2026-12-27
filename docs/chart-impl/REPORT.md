@@ -1,6 +1,53 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 48 · current candidate `530f9b01`
+## Turn 49 · current candidate `cbd123a7`
+
+Pushed `110ec0a704b4d05548d988879d2747e5ab5407bc` and `cbd123a7fd777e0997ced410bc5823618113fd4a` to `origin/wip/feat/chart-readability` after both 07:00 fixes below. Retain those checks and the prior filters. **455/455 distinct tests in 16 files**, including 49 new cases across all four commits. Nine changed TypeScript files parsed. Both `tsc --noEmit` configs passed before each code commit.
+
+| Item | Commit | Test and reverse proof |
+| --- | --- | --- |
+| C39 · Main catch-up during initial history | `110ec0a7` | `chart-analysis-page.route.spec.ts` · `recovers the missed %s bars once when a reconnect beats the main page`. On `62b0864a` 1m and 2h issued no follow-up read (2/47 failed). The 1h control worked. The final test drives the page's reconnect and visibility paths. |
+| C39 · Main price while history is pending | `cbd123a7` | `chart-candle-recovery.spec.ts` · `keeps the current minute on %s when the first response is behind the push` and `keeps a newer print when the first session is still unknown during the follow-up`. All four failed on `110ec0a7` (4/62). The 1m and 1h cases ended one hour back in the sparse fixture. The 2h cases kept the service close. Two further cases failed in the first implementation when the first push arrived during the session request (2/67). |
+
+**Main history** · 298/298 in nine files via `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Paths below are relative to `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 48, `chart-session-store.spec.ts` 9, `chart-candle-recovery.spec.ts` 52, `chart-synthetic-recovery.spec.ts` 93, `chart-analysis-page.live.spec.ts` 30, `chart-catch-up.spec.ts` 8.
+- `datafeed/` · `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `candle-recovery-pages.spec.ts` 16.
+
+**Pending prices** · 428/428 in 13 files via the same command.
+
+- `pages/chart-analysis-page/` · `chart-candle-recovery.spec.ts` 67, `chart-secondary-recovery.spec.ts` 78, `chart-session-store.spec.ts` 9, `chart-analysis-page.route.spec.ts` 48, `chart-analysis-page.live.spec.ts` 30, `chart-synthetic-recovery.spec.ts` 93, `chart-analysis-page.compare.spec.ts` 20.
+- `compare/split-panel-recovery.spec.ts` 24.
+- `datafeed/` · `minute-prints.spec.ts` 3, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `session-bars.spec.ts` 32, `aggregate.spec.ts` 10.
+
+The initial page must pass its original ticket, reader and access checks. The store records one catch-up for that load. It uses the existing initial minute refresh where applicable. On an interrupted load the first, high, low and last prints of the newest minute are sufficient for the price and wick assertions. A new period never takes the prior opening tick's range. Verify real subscription ordering, long session gaps, replay entry, cancellation and flag off with the mocked engine at the combined gate. Synthetic prices still depend on both real legs and are excluded from this single-instrument buffer.
+
+## Turn 49 · 07:00 review · `62b0864a`
+
+Pushed `ad7052b5cb0a0e424bb2c8ce9906433b5395ea83` then `62b0864a48b3eadca324faf711b34b131ed643c9` to `origin/wip/feat/chart-readability`. Review with `427f67e2` and `530f9b01`. Retain the turn 46–48 filters and [turn 45 checks](#turn-45-checks).
+
+| Item | Commit | Test and reverse proof in `chart-secondary-recovery.spec.ts` |
+| --- | --- | --- |
+| 1 · Secondary rate | `ad7052b5` | `recovers eight series on one reconnect with at most two reads open`, `coalesces five tab switches in ten seconds per series and recovers the last missed minute`, `sends nothing for a panel closed while waiting for a slot`, `sends nothing for waiting series after leaving the page`. All four failed on `07f6597b` (4/63). Eight opened together. Two series started twelve reads in ten seconds. A closed pane was requested and all eight had already started on exit. |
+| 2 · Pending session price | `62b0864a` | `publishes the pending price to both panels sharing the same cached bar in the %s response`. Both current and following responses failed on `ad7052b5` (2/78). The second pane kept 19/19/19 for high, low and close instead of 27/13/21. |
+
+The scheduler charges both legs of a synthetic against the two slots. A symbol and resolution share a 15-second start interval across interruptions, even when the read was aborted. One timer wakes queued series. Each dispatch rechecks the current reader and the remaining owners. A wider shared read preserves each pane's own confirmed history. Intermediate tests caught a confirmed 31 replaced by 11 and a false warning for a pane with no missing minutes. The existing failed-gap and quiet-minute tests now also check that the retry has not started at 14,999 ms before checking the same cancellation, price and history assertions at 15,000 ms.
+
+**Item 1** · 362/362 in 13 files. Used `LASCODIA_HEAVY_HELD=1 npm test -- <one file>` individually throughout. Paths relative to `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-secondary-recovery.spec.ts` 76, `chart-catch-up.spec.ts` 8, `chart-analysis-page.compare.spec.ts` 20, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.live.spec.ts` 30, `chart-synthetic-recovery.spec.ts` 93, `chart-analysis-page.route.spec.ts` 36.
+- `compare/split-panel-recovery.spec.ts` 24.
+- `datafeed/` · `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `candle-recovery-pages.spec.ts` 16.
+
+**Item 2** · 261/261 in seven files. Across both commits 364 distinct tests passed including 19 new cases.
+
+- `pages/chart-analysis-page/` · `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.compare.spec.ts` 20, `chart-synthetic-recovery.spec.ts` 93.
+- `compare/split-panel-recovery.spec.ts` 24.
+- `datafeed/` · `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `session-bars.spec.ts` 32.
+
+Both type checks passed before each code commit. No build, component, browser, visual or performance jobs. In the combined mocked gate check the actual subscriptions and request counts on visibility changes, delayed first pages, replay, cancellation and reader replacement. Verify two split panels using the same cached 2h candle, independent comparison prices, account isolation, both flags and display request safety.
+
+## Turn 48 · included candidate `530f9b01`
 
 Pushed `530f9b01fc1dfe4ae530f3ff1c550524e4c13272` to `origin/wip/feat/chart-readability`. Include the turn 46 and 47 filters and [turn 45 checks](#turn-45-checks) below. The 07:00 review accepted `f0d343ff` and `8409ac8d` and released the interruption group. Keep secondary recovery under review with `427f67e2` pending the required scheduling change.
 
