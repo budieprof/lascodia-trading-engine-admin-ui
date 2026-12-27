@@ -5601,15 +5601,14 @@ export class ChartAnalysisPageComponent {
   }
 
   private refreshableMainScripts() {
-    // A layout opened without a grant may have no completed run yet.
-    // Include only saved rows held by permission recovery, never a draft.
-    const pending =
-      this.readability && this.permissionPauses?.size
-        ? [...this.pendingScripts().values()].filter(
-            (row) => savedIdOfKey(row.item.key) !== null && this.permissionPauses?.has(row.item),
-          )
-        : [];
-    return [...this.scriptRuns(), ...pending];
+    const runs = this.scriptRuns();
+    if (!this.readability || !this.pendingScripts().size) return runs;
+    // A layout has no completed row until its first calculation lands.
+    // An explicit editor Update owns its text and replacement target.
+    const pending = [...this.pendingScripts().values()].filter(
+      (row) => !row.update && savedIdOfKey(row.item.key) !== null,
+    );
+    return [...runs, ...pending];
   }
 
   private chartScriptRows() {
@@ -5694,7 +5693,7 @@ export class ChartAnalysisPageComponent {
         )
           return;
         const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
-        for (const r of this.scriptRuns()) {
+        for (const r of this.refreshableMainScripts()) {
           if (r.item.key !== key || (reads && (r.item !== main || !ownsPanelScript(r, reader))))
             continue;
           const item = refreshedItem(r.item, latest);

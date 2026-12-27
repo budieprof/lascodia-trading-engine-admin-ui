@@ -929,6 +929,50 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  it.each([
+    'push',
+    'reconnect',
+    'same source',
+    'landed',
+    'removed',
+    'reader',
+    'revoked',
+    'superseded',
+  ])('checks saved changes during a layout’s first calculation after recovery (%s)', (stage) => {
+    const { p, reader, permissions, requests, trigger, send, runOnChart, values, display } =
+      recoveringSavedScript('layout');
+    const calculation = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(calculation);
+    send(0, 'first');
+    TestBed.tick();
+    expect(calculation.observed).toBe(true);
+    expect(p.pendingScripts().get('mine:9').item.pineSource).toBe('first');
+    trigger(stage === 'reconnect' ? stage : 'push');
+    expect(requests).toHaveLength(2);
+    const finish = () => {
+      calculation.next(ok(item('mine:9', 'indicator', 'first')));
+      calculation.complete();
+      TestBed.tick();
+    };
+    if (stage === 'landed') finish();
+    if (stage === 'removed') p.removeScriptFromChart('mine:9');
+    if (stage === 'reader') reader.set('other');
+    if (stage === 'revoked') permissions.set([]);
+    if (stage === 'superseded') p.runScript(item('mine:9', 'indicator', 'manual'), values, true);
+    send(1, stage === 'same source' ? 'first' : 'newest');
+    TestBed.tick();
+    if (stage === 'same source') expect(calculation.observed).toBe(true);
+    if (stage === 'push' || stage === 'reconnect') expect(calculation.observed).toBe(false);
+    finish();
+    const ignored = ['removed', 'reader', 'revoked'].includes(stage);
+    const source = stage === 'same source' ? 'first' : stage === 'superseded' ? 'manual' : 'newest';
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      ignored || stage === 'same source' ? ['first'] : ['first', source],
+    );
+    if (ignored) expect(p.scriptRuns()).toEqual([]);
+    else expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: source }, values, display }]);
+  });
+
   it.each(['main finished', 'panel finished', 'refused', 'remove main', 'remove panel'])(
     'shares one replacement read across independently recovering panes (%s)',
     (stage) => {
