@@ -1674,11 +1674,39 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **Blocked** · Step 5 code awaits the operator’s review of the corrections, design, test patch and fixture list. Combined gates remain with the integrator. No build, browser, visual or sustained heap checks ran this turn. The earlier page style measurement was 21,492 bytes before the recovery menu against 28 kB. HEAP reported +617,716 bytes in 20 minutes. The 30-minute requirement still needs no monotonic growth and subscriptions back at baseline. [Other acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences, 100% history recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame, placement and inspector times within 20/3/100 ms.
 
+## Turn 84 · C24, C25 and C39 · 27 December 2026
+
+**Done** · The [operator](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) closed 44, 45 and the Undo follow-up. [Items 46–48](READY-SCRIPT-ATTACHMENTS-46-48.md) are together in `f86d4d7299a54b0aa6fe09cc9eeccd2cd2222c20` on `origin/wip/feat/chart-readability`. The existing `chart-readability` gate is unchanged. No changes to orders, styles, schema or existing test expectations.
+
+- **46** · Reselecting uses the verified item with zero extra reads. An open calculation continues and a failed calculation retries once. A quiet landing leaves a failed read paused at two reads until Reload adds one.
+- **47** · Undo replaces the same reader’s unfinished addition with one calculation using the step’s inputs and display. Redo still removes it. Another reader’s calculation stays active with zero new runs.
+- **48** · Input Undo and Redo immediately change the live row and workspace. Zero early calculations and one after the answer, even for unchanged text. Three reads including setup, four with Reload. An obsolete first or quiet calculation can no longer publish.
+
+**Measurements** · [Reverse checks](REPORT.md#dialog-picks-and-chart-history-during-saved-reads) on `64126c92` showed 23, 3 and 24 new failures respectively. The other-reader control and all 1,219 prior runs cases passed. The corrected source passed **2,116/2,116** with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Both tsconfigs, two scoped formatting passes, ESLint and diff checks passed.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 450 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1270 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 74 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 9 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 21 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+**In progress** · [Step 5 design and test list](SCRIPT-ATTACHMENTS-5.md) updated for `f86d4d72`. The three proposed fixture edits still have the same file and line references. The nine-case local draft `tmp/chart83-step5-tests.patch` checks cleanly against `939797a4` and `f86d4d72`, with zero diagnostics for the patched spec in memory. No step 5 implementation or tests were applied. The draft failures are predictions.
+
+**Blocked** · The operator requires review of both the corrections and the step 5 materials. The integrator owns the combined gates. No new build, browser, visual or sustained measurements. The last reported page style size was 21,492 bytes before the recovery menu against 28 kB. HEAP measured +617,716 bytes in 20 minutes. The required 30-minute check still needs no monotonic growth across three samples and subscriptions back at baseline. The other [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including p95 frame, placement and inspector limits of 20/3/100 ms, still need combined evidence.
+
 ## Next
 
-1. Resume on an operator verdict in [OPERATOR.md](OPERATOR.md#review-of-script-attachments-step-4-27-december-2026). Address any findings first. Do not start turns just to poll for review.
-2. Only after the three step 5 preparation items are reviewed, check the local draft against the approved source, show the test failures and implement [step 5](SCRIPT-ATTACHMENTS-5.md) in one commit. Preserve the counts, new corrections and late-answer boundaries. Report additional existing-test impact before editing.
-3. Run single specs serially and both tsconfigs before every commit. Preserve U185. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. The integrator owns item 35 through `2d99c4f6`. Keep DONE.md absent until all P0 and P1 bars have evidence and the operator authorizes completion.
+1. Resume on the [operator verdict](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) for `f86d4d72`, the note, local draft and affected tests. Address findings first. Do not start short turns to poll for review.
+2. Only after approval, check the draft against the approved revision, demonstrate the failures and implement [step 5](SCRIPT-ATTACHMENTS-5.md) in one commit. Preserve read and calculation counts, reader boundaries and the late-result protections. Report any further existing-test impact before editing.
+3. Run individual specs serially and both tsconfigs before each commit. Preserve U185. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. The integrator owns item 35 through `2d99c4f6`. Keep DONE.md absent until all P0 and P1 bars have evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

@@ -1,5 +1,22 @@
 # Chart integration handoff · 27 December 2026
 
+## Dialog picks and chart history during saved reads
+
+[Items 46–48](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) are one commit, `f86d4d7299a54b0aa6fe09cc9eeccd2cd2222c20` on `origin/wip/feat/chart-readability`. The operator closed 44, 45 and the earlier Undo follow-up. [READY](READY-SCRIPT-ATTACHMENTS-46-48.md) lists the eleven individual spec paths, counts, flag and risks.
+
+With the additions to `chart-analysis-page.runs.spec.ts` alone on `64126c92`, **50 failed and 1,220 passed**. All 1,219 previous cases and the new other-reader control passed. See `tmp/chart84-red3-runs.log`. No existing test changed.
+
+| Item and runs test | Failure on the prior source | Result at `f86d4d72` |
+| --- | --- | --- |
+| 46 · `keeps the verified calculation on a dialog pick` | 20 failed. The catalog displaced the verified object and an open run was started twice. | Older and equal catalog text, main, matching pane, layout and ordinary save notifications. Zero additional reads. One calculation when open or two including the failure and one retry. The next price adds one run without Reload. |
+| 46 · `keeps the failed dialog read when the earlier quiet result lands` | 3 failed. The error disappeared and a third read started before Reload. | Two reads until Reload, three afterwards. The failure and linked pause survive the old result. |
+| 47 · `restores the step over an unfinished addition of the same key` | 3 failed. The pending calculation remained active and the step was skipped. | One calculation with the restored settings. Two reads including setup for saved text or only setup for the editor copy. Redo removes the row. Zero cancellations and zero new runs for another reader. |
+| 48 · `applies Undo inputs before a saved read answers` and `applies Redo inputs before a saved read answers` | 24 failed. Early calculations, length 31 instead of 14 or the reverse, and a missing Reload after failure. | First run, completed row, quiet refresh and restored access, each with changed text, echo and failure then Reload. The row immediately has length 14 and precision 3 for Undo or 31 and 5 for Redo. Zero early runs, one on the answer. Three reads including setup, four with Reload. |
+
+The corrected source passed **2,116/2,116** serial targeted tests. Local logs are `tmp/chart84-final-*.log` including both tsconfigs. Formatting, lint and diff checks passed.
+
+**For review together with the code** · [Step 5 proposal and existing test list](SCRIPT-ATTACHMENTS-5.md) includes the counts above. The local nine-case draft `tmp/chart83-step5-tests.patch` passes patch checks on `939797a4` and `f86d4d72`, with zero TypeScript diagnostics for the proposed runs spec in memory. The predicted failures remain untested. The three proposed fixture edits are still the only direct queue references in specs. No step 5 code or draft test was applied.
+
 ## Step 4 corrections and chart Undo
 
 Review through `64126c92c71b890e114a8976da8b0c904f2a698d` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-4-corrections.md) has risks and the exact spec paths. The [operator](OPERATOR.md#review-of-script-attachments-step-4-27-december-2026) accepted step 4 with items and closed 43. All three corrections stay in the attachment set.
