@@ -76,6 +76,7 @@ function page(runs: ChartScriptRun[]): Page {
         pineSource: source,
       }),
       savedScripts: () => [],
+      savedWriteAllowed: signal(true),
     },
   });
   Object.assign(p, {

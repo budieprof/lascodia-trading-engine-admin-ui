@@ -177,6 +177,7 @@ function page(
     serverClock: { now: () => Date.now() },
     chartScripts: {
       runOnChart,
+      savedWriteAllowed: signal(true),
       latest: vi.fn((id: string) => {
         const key = 'mine:' + id;
         const it =
@@ -370,6 +371,20 @@ describe('chart page — every editor script is its own (PC-07)', () => {
       p.scriptRuns().find((r: ChartScriptRun) => r.item.key === other.key)?.item.editorSavedId,
     ).toBeUndefined();
   });
+  it('keeps the returned id and revision without requesting another catalog after operator loss', () => {
+    const it = item('editor:one');
+    const { p } = page([onChart(it)], [{ id: '44', source: it.pineSource, revision: 'r2' }]);
+    p.readability = true;
+    p.scriptAccess = () => ({ allowed: true, reader: 'first@org' });
+    p.chartScripts.savedWriteAllowed = signal(false);
+    p.chartScripts.listItems = vi.fn(() => of({ mine: [], strategies: [], examples: [] }));
+    p.scriptCatalog = signal(null);
+    p.editorKey.set(it.key);
+    p.onEditorSaved('44');
+    expect(p.editorTarget()).toMatchObject({ editorSavedId: '44', editorSavedRevision: 'r2' });
+    expect(p.chartScripts.listItems).not.toHaveBeenCalled();
+  });
+
   it('keeps the id assigned by Save while an earlier run is on its way', () => {
     const it = item('editor:one');
     const { p, answers } = page([onChart(it)]);

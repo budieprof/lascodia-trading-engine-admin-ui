@@ -17,6 +17,7 @@ import { StrategiesService } from '@core/services/strategies.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { ThemeService, type Theme } from '@core/theme/theme.service';
 import type {
+  ChartIndicatorScriptDetailDto,
   ChartIndicatorScriptDto,
   ScriptInputDto,
   ScriptInputValues,
@@ -813,6 +814,53 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     appStorage.clear();
   });
   afterEach(() => select(null));
+
+  describe.each(['first', 'version'])('%s Save on loss of operator access', (action) => {
+    it.each(['success', 'refusal', 'person', 'organisation', 'viewer', 'cold'])(
+      'keeps the outcome only for the original viewer (%s)',
+      async (stage) => {
+        const permissions = signal<string[]>([Permission.AccessViewer, Permission.AccessOperator]);
+        const reply = new Subject<ChartIndicatorScriptDetailDto>();
+        const sent = vi.fn(() => reply);
+        const write = () => defer(sent);
+        const { svc, notify } = make(
+          { createChartScript: write, updateChartScript: write },
+          identity,
+          permissions,
+        );
+        const owns = svc.editorAccess();
+        const request = svc.saveScript({
+          name: 'First',
+          source: 'plot(low)',
+          ...(action === 'version' ? { target: { id: '7', revision: 'r1', inputs: {} } } : {}),
+        });
+        if (stage === 'cold') permissions.set([Permission.AccessViewer]);
+        const save = firstValueFrom(request);
+        permissions.set(stage === 'viewer' ? [] : [Permission.AccessViewer]);
+        if (stage === 'person') select({ ...first, userKey: 'u15' });
+        if (stage === 'organisation') select(other);
+        if (stage === 'refusal') reply.error(new ScriptingApiError('save refused', '-11'));
+        else reply.next({ ...dto(7, 'First', 'plot(low)'), revision: 'r2' });
+        expect(sent).toHaveBeenCalledTimes(stage === 'cold' ? 0 : 1);
+        if (stage === 'success') {
+          await expect(save).resolves.toMatchObject({ id: '7', revision: 'r2' });
+          expect(svc.savedScripts()).toMatchObject([{ id: '7', revision: 'r2' }]);
+        } else {
+          await expect(save).rejects.toThrow(
+            stage === 'cold'
+              ? 'access.operator'
+              : stage === 'refusal'
+                ? 'save refused'
+                : 'reader changed',
+          );
+          expect(svc.savedScripts()).toEqual([]);
+        }
+        expect(owns?.()).toBe(['success', 'refusal', 'cold'].includes(stage));
+        expect(notify.error).not.toHaveBeenCalled();
+        expect(notify.success).not.toHaveBeenCalled();
+      },
+    );
+  });
 
   it.each(['viewer', 'refusal', 'person', 'organisation', 'cold'])(
     'delivers a sent restore only to the original viewer after operator loss (%s)',

@@ -6220,6 +6220,9 @@ export class ChartAnalysisPageComponent {
     const key = this.readability && id ? this.editorTarget()?.key : undefined;
     if (key && id)
       this.saveChartCopy(key, this.chartScripts.savedScripts().find((s) => s.id === id) ?? { id });
+    // A completed Save or Restore has already updated the local library.
+    // Report it without another request if operator access was lost.
+    if (id && this.readability && !this.chartScripts.savedWriteAllowed()) return;
     // Refresh "My scripts" in the dialog.
     const access = this.readability ? this.scriptAccess() : undefined;
     this.chartScripts

@@ -1061,7 +1061,8 @@ export class ScriptEditorPanelComponent {
     } catch (e) {
       const err = toScriptingError(e, 'Saving the script failed.');
       if (this.reportRetiredSave(owner, target.name, err)) return;
-      if (err.isConflict && overRevision === undefined) await this.resolveConflict(target, name);
+      if (err.isConflict && overRevision === undefined && this.canWrite())
+        await this.resolveConflict(target, name);
       else this.fail(err);
     }
   }

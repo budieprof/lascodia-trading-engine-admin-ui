@@ -665,7 +665,9 @@ export class ChartScriptService {
       };
       call$ = this.scripting.createChartScript(body);
     }
-    return this.forReader(call$, this.writer(), true).pipe(
+    // Like Restore, a Save already sent belongs to its original viewer.
+    // Losing write access cannot undo an accepted id or revision.
+    return this.forReader(call$, this.writer(), true, this.reader()).pipe(
       map(fromDto),
       tap(() => {
         // Saving a draft's name for real retires the draft.

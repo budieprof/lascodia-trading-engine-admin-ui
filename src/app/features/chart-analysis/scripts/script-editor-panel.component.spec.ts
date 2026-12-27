@@ -182,6 +182,57 @@ describe('ScriptEditorPanelComponent', () => {
     },
   );
 
+  describe.each(['first', 'version'])('%s Save with operator access lost in flight', (action) => {
+    it.each(['success', 'refusal', 'conflict', 'reader'])(
+      'keeps the real outcome (%s)',
+      async (stage) => {
+        let owned = true;
+        scripts['editorAccess'] = () => () => owned;
+        const { cmp } = mounted(false, false);
+        cmp.canWrite = signal(true);
+        if (action === 'first') {
+          cmp.scriptKey.set('editor:new');
+          cmp.initialSource.set('new text');
+          fixture.detectChanges();
+          expect(cmp.bound()).toBeNull();
+        }
+        cmp.onEdit('plot(low)');
+        const reply = new Subject<SavedChartScript>();
+        scripts['saveScript'].mockReturnValueOnce(reply);
+        const pending = cmp.save();
+        cmp.canWrite.set(false);
+        if (stage === 'reader') owned = false;
+        if (stage === 'refusal' || stage === 'conflict')
+          reply.error(new ScriptingApiError('save refused', stage === 'conflict' ? '-409' : '-11'));
+        else reply.next({ ...SAVED, source: 'plot(low)', revision: 'r2', latestVersion: 4 });
+        await pending;
+        expect(scripts['saveScript']).toHaveBeenCalledOnce();
+        expect(scripts['latest']).not.toHaveBeenCalled();
+        expect(dialogs.ask).not.toHaveBeenCalled();
+        if (stage === 'reader') {
+          expect(cmp.savedNote()).toBeNull();
+          expect(cmp.error()).toBeNull();
+          expect(notice.success).not.toHaveBeenCalled();
+          expect(notice.error).not.toHaveBeenCalled();
+        } else if (stage === 'success') {
+          expect(cmp.savedNote()).toContain('Saved');
+          expect(cmp.bound()).toMatchObject({ id: '7', revision: 'r2' });
+          cmp.canWrite.set(true);
+          cmp.onEdit('next edit');
+          await cmp.save();
+          expect(scripts['saveScript']).toHaveBeenCalledTimes(2);
+          expect(scripts['saveScript'].mock.calls[1][0].target).toMatchObject({
+            id: '7',
+            revision: 'r2',
+          });
+        } else {
+          expect(cmp.error()).toContain('save refused');
+          expect(cmp.source()).toBe('plot(low)');
+        }
+      },
+    );
+  });
+
   it('reports a successful restore to a continuing viewer without another request', async () => {
     const { cmp } = mounted();
     const reply = new Subject<SavedChartScript>();
