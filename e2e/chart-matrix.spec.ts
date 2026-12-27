@@ -1469,6 +1469,12 @@ test('readability C13 grouping and selecting on the canvas never edits the drawi
   expect.soft(report.violations.filter(v => ['serious', 'critical'].includes(v.impact ?? ''))
     .map(v => ({ id: v.id, nodes: v.nodes.map(n => [n.target, n.failureSummary]) }))).toEqual([]);
   await tree.getByRole('button', { name: 'Close', exact: true }).click();
+  // The Close button is gone with its tree. Focus goes to the button that opens the tree, so the chart's keys still
+  // work: Delete leaves the selected drawings alone there, Escape clears the selection.
+  await expect(tree).toHaveCount(0);
+  await expect(showTree).toBeFocused();
+  await page.keyboard.press('Delete');
+  expect(await drawings()).toMatchObject({ raw: before.raw, ids: ['line-2', 'line-1', 'line-0'] });
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await drawings()).ids).toEqual([]);
   const point = await probe.evaluate(({ host, chartPage }) => {

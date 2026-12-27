@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, inject, input, model, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  model,
+  output,
+  viewChild,
+} from '@angular/core';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { ChartAlertsService } from '../../alerts/chart-alerts.service';
 import { DrawingStore } from '../../drawings/drawing-store.service';
@@ -39,4 +50,23 @@ export class ChartPanelStripComponent {
   readonly sidePaneToggle = output<StripSidePane>();
   readonly panelToggle = output<SidePanel>();
   readonly alertManagerToggle = output<void>();
+
+  private readonly injector = inject(Injector);
+  private readonly treeButton = viewChild<ElementRef<HTMLButtonElement>>('treeButton');
+
+  /**
+   * The object tree was closed by its own Close button. That button is gone, so the browser puts focus on the page body,
+   * where no chart key works (Escape did not clear the selection). The tree's button on this strip takes the focus.
+   */
+  objectTreeClosed(): void {
+    this.objectTreeOpen.set(false);
+    afterNextRender(
+      () => {
+        const at = document.activeElement;
+        if (!at || at === document.body)
+          this.treeButton()?.nativeElement.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
+  }
 }

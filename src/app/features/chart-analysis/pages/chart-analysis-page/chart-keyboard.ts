@@ -132,10 +132,11 @@ export class ChartKeyboard {
       ev.stopPropagation();
       return;
     }
-    // These keys edit the selected drawings. A pane that shows read-only copies has no authority over them.
+    // These keys edit the selected drawings. A pane that shows read-only copies has no authority over them, and a button
+    // of the panel strip (it takes focus when the object tree closes) must not change what is selected behind it.
     if (
-      d.stepPane &&
-      target?.closest('.chart-area[data-drawing-copies]') &&
+      ((d.stepPane && target?.closest('.chart-area[data-drawing-copies]')) ||
+        (target instanceof Element && target.closest('app-chart-panel-strip'))) &&
       (['Delete', 'Backspace', 'Enter'].includes(ev.key) ||
         (ev.key.startsWith('Arrow') &&
           !(

@@ -1201,6 +1201,7 @@
     <app-chart-drawing-rail [toolSearch]="readability" />
 
     <app-chart-panel-strip
+      #panelStrip
       [(watchlistOpen)]="watchlistOpen"
       [(objectTreeOpen)]="objectTreeOpen"
       [sidePane]="sidePane()"
@@ -1565,7 +1566,7 @@
           <app-drawing-object-tree
             [resolution]="resolution()"
             [paneLabels]="studyLabels()"
-            (closed)="objectTreeOpen.set(false)"
+            (closed)="panelStrip.objectTreeClosed()"
           />
         }
 

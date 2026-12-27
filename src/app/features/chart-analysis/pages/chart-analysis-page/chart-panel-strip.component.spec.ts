@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
@@ -34,6 +34,8 @@ const TEMPLATE = readFileSync(
 
 // US02b: the panel strip takes the page's pane state as inputs and asks for changes through outputs (no page slice).
 describe('ChartPanelStripComponent (US02b inputs/outputs)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
   it('marks what is open and reports clicks to the page', async () => {
     await resolveJitResources({
       'chart-panel-strip.component.html': TEMPLATE,
@@ -82,5 +84,48 @@ describe('ChartPanelStripComponent (US02b inputs/outputs)', () => {
     expect(panes).toEqual(['details']);
     expect(panels).toEqual(['ladder']);
     expect(watchlist).toEqual([true]);
+  });
+
+  it.each([
+    ['nowhere (its own button is gone): the button that opens the tree gets it', false],
+    ['on another control: it stays there', true],
+  ])('closes the object tree; focus was left %s', async (_case, elsewhere) => {
+    await resolveJitResources({
+      'chart-panel-strip.component.html': TEMPLATE,
+      'chart-panel-strip.component.scss': '',
+    });
+    TestBed.configureTestingModule({
+      imports: [ChartPanelStripComponent],
+      providers: [
+        { provide: ChartPanelsState, useValue: { open: signal(null) } },
+        { provide: DrawingStore, useValue: { symbolDrawings: signal([{ id: 'a' }]) } },
+        { provide: ChartAlertsService, useValue: { activeCount: signal(0) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ChartPanelStripComponent);
+    for (const [name, value] of Object.entries({
+      watchlistOpen: false,
+      objectTreeOpen: true,
+      sidePane: 'none',
+      alertManagerOpen: false,
+      showFundamentals: false,
+    }))
+      fixture.componentRef.setInput(name, value);
+    const other = document.createElement('input');
+    document.body.append(fixture.nativeElement, other);
+    fixture.detectChanges();
+    if (elsewhere) other.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
+
+    fixture.componentInstance.objectTreeClosed();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.objectTreeOpen()).toBe(false);
+    const tree = (fixture.nativeElement as HTMLElement).querySelector(
+      'button[aria-label^="Drawings on this chart"]',
+    );
+    expect(document.activeElement).toBe(elsewhere ? other : tree);
+    other.remove();
   });
 });

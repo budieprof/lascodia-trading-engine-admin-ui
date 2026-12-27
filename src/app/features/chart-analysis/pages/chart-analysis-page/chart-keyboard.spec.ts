@@ -298,6 +298,45 @@ describe('chart page — keys inside the chart grid', () => {
     ]);
   });
 
+  it.each([[true], [false]])(
+    'on a panel strip button Escape clears the selection and no key edits it (readability %s)',
+    (readability) => {
+      const root = document.createElement('app-chart-panel-strip');
+      const button = root.appendChild(document.createElement('button'));
+      const host = {
+        cancelDrawing: vi.fn(() => false),
+        finishDrawing: vi.fn(() => true),
+        nudgeSelectedDrawing: vi.fn(() => true),
+      };
+      const { kb, p } = keyed(
+        { tool: signal('path') },
+        () => host as never,
+        readability ? { stepPane: stepper() } : {},
+      );
+      for (const k of ['Delete', 'Backspace', 'Enter', 'ArrowLeft', 'ArrowUp']) {
+        const ev = key(k, button);
+        kb.onKeydown(ev);
+        expect(ev.defaultPrevented, k).toBe(false);
+      }
+      expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
+      expect(host.finishDrawing).not.toHaveBeenCalled();
+      expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
+      expect(p.drawings.selectedId()).toBe('drawing:1');
+
+      p.replayActive.set(true);
+      kb.onKeydown(key('ArrowRight', button, { shiftKey: true }));
+      expect(p.replay.step).toHaveBeenCalledOnce();
+
+      // An open menu takes the first Escape; the selection goes on the next.
+      p.openMenu.set('style');
+      kb.onKeydown(key('Escape', button));
+      expect(p.openMenu()).toBeNull();
+      expect(p.drawings.selectedId()).toBe('drawing:1');
+      kb.onKeydown(key('Escape', button));
+      expect(p.drawings.selectedId()).toBeNull();
+    },
+  );
+
   it('keeps the existing split menu key path with readability disabled', () => {
     const root = document.createElement('div');
     root.className = 'tb-split-menu';

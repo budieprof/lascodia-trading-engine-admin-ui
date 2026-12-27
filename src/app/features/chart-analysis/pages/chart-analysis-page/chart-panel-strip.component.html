@@ -134,6 +134,7 @@
   <button
     type="button"
     class="strip-btn"
+    #treeButton
     [class.active]="objectTreeOpen()"
     (click)="objectTreeOpen.set(!objectTreeOpen())"
     [disabled]="!drawings.symbolDrawings().length"
