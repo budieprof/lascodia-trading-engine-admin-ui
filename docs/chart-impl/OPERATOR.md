@@ -622,3 +622,26 @@ The corrected step rule for the chart page (`85862a7e`) is in review. The same e
    - Keep the check in one place with one switch, so that it can be removed when the engine fix (U185) is live.
    - Tests, failing without the change: `request.security` of another symbol, an `import`, unknown source, and a bookmark of such a script: no session request, and the sentence is shown. Control: an ordinary indicator replays as today.
 2. One commit for this, separate from other work, so that it can ship alone.
+
+## 2026-12-27 12:58 · review of turn 66 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. **Accepted:** `1628047d`, `ad882aef`, `37d05833`, `678d52a9`, `40c6ef1c`, `2dfd0d4f`. They ship together, in this order, after `fbae73a5`. New commits only; do not rewrite history. One commit per item.
+
+1. **Check layout saving across a reader change.** After a change from reader A to B without a page reload, `workspaceScripts()` still returns A's definitions until B's layout is applied, and `workspace-sync.service.ts` seems to have no reader check. This would cover the whole layout. It has not been shown to happen.
+   - First write a test that A's layout is never saved or cached under B. If it fails, stop the save at the reader change. If it passes without a change, keep the test and record that.
+
+2. **Say that scripts are paused.** While plots are kept after an older-history refusal, mark the plots and their script rows "Paused; reload to update". When a reader change suspends scripts, say that they are paused until Reload.
+   - Test both messages, and that they clear after a successful reload.
+
+3. **Do not drop an explicit run silently.** Without a valid reader, adding a script, applying inputs or "Update on chart" returns `ACCESS_CHANGED` only through `done`, and most callers pass no `done`.
+   - Show the reason and keep the added script or changed inputs as paused definitions. Do not send the run.
+
+4. **Resume after an empty synthetic load.** `reload()` calls `resumePine()` only when `bars.length` is above zero.
+   - When a waiting synthetic pair later gets its first accepted bars, resume once, for the same reader only. Test that a changed reader or a refusal in between does not resume.
+
+5. **Release detached Pine sessions promptly:** after the refusal, Focus Return or reader change settles, not at the next full run or page disposal. A retired session still accepts no frames.
+   - Do not record this as the memory-growth fix unless a measurement shows it.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: 1, 2, 3, 4, 5, then the next chart item of the plan.
