@@ -1,4 +1,5 @@
 import { ApplicationRef } from '@angular/core';
+import userEvent from '@testing-library/user-event';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -66,6 +67,8 @@ async function render(opts: { current?: string; list?: ChartWatchlist } = {}) {
     load: vi.fn(),
     loaded: () => true,
     saving: () => false,
+    hasUnsaved: vi.fn(() => false),
+    retryUnsaved: vi.fn(),
     error: () => null,
     flush: vi.fn(),
     quotes: async () => [],
@@ -144,6 +147,28 @@ function clearPrefs() {
 describe('Watchlist column sorting', () => {
   beforeEach(clearPrefs);
   afterEach(clearPrefs);
+  it('reaches the unsaved watchlist message and Try again with Tab and Enter', async () => {
+    const user = userEvent.setup();
+    const { fixture, el, store } = await render();
+    fixture.componentRef.setInput('readableGrid', true);
+    store.hasUnsaved.mockReturnValue(true);
+    settle(fixture);
+    const message = el.querySelector<HTMLElement>('[data-testid="watchlist-unsaved"]')!;
+    expect(message?.textContent).toContain('Your watchlist changes have not been saved.');
+    expect(message.getAttribute('role')).toBe('status');
+    const retry = message.querySelector('button')!;
+    expect(retry.textContent?.trim()).toBe('Try again');
+    for (let i = 0; i < 20 && document.activeElement !== message; i++) await user.tab();
+    expect(document.activeElement).toBe(message);
+    await user.tab();
+    expect(document.activeElement).toBe(retry);
+    await user.keyboard('{Enter}');
+    expect(store.retryUnsaved).toHaveBeenCalledOnce();
+    store.hasUnsaved.mockReturnValue(false);
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    settle(fixture);
+    expect(el.contains(message)).toBe(false);
+  });
   it('gives each row data and action cells while keeping native sort buttons in order', async () => {
     const { fixture, el, store } = await render();
     expect(body(el).hasAttribute('role')).toBe(false);

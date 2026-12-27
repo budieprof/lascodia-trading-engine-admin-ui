@@ -201,6 +201,12 @@
   </div>
 }
 
+@if (readableGrid() && store.hasUnsaved()) {
+  <div class="wl-notice" role="status" tabindex="0" data-testid="watchlist-unsaved">
+    Your watchlist changes have not been saved.
+    <button type="button" (click)="store.retryUnsaved()">Try again</button>
+  </div>
+}
 @if (quoteError(); as qe) {
   <div class="wl-notice" role="status" data-testid="watchlist-quote-error">{{ qe }}</div>
 }
