@@ -39,6 +39,7 @@ test('the footer looks the same when its values arrive a frame late', async ({
     w.lateFrames = 0;
     const frame = window.requestAnimationFrame.bind(window);
     const timer = window.setTimeout.bind(window);
+    const microtask = window.queueMicrotask.bind(window);
     const wait = (run: () => void): void => {
       const api = document.querySelector('app-footer-version-pill .base');
       if (!api || api.textContent!.trim() || w.lateFrames >= 3) return run();
@@ -47,6 +48,8 @@ test('the footer looks the same when its values arrive a frame late', async ({
         timer(() => wait(run));
       });
     };
+    // Angular fills it in from a microtask when the footer was created right after another update.
+    window.queueMicrotask = (run) => microtask(() => wait(run));
     window.requestAnimationFrame = (run) => frame((now) => wait(() => run(now)));
     window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) =>
       timer(
