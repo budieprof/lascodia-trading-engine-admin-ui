@@ -91,6 +91,36 @@ describe('trade inspector loader', () => {
     expect(ev.decisionRecord).toMatchObject({ reason: 'engine-gap' });
   });
 
+  it.each([{ tradingAccountId: 18 }, { id: 77 }, { symbol: 'GBPUSD' }])(
+    'does not follow a position answer outside the selected trade %j',
+    (patch) => {
+      const reads = fakeReads({ position: () => of(ok({ ...CLOSED_POSITION, ...patch })) });
+      const loader = setup(reads);
+      loader.open({ source: 'account', symbol: 'EURUSD', positionId: 501, accountId: 17 }, NOW);
+      expect(loader.evidence().position).toMatchObject({ state: 'unavailable', reason: 'hidden' });
+      expect(reads.lifecycle).not.toHaveBeenCalled();
+      expect(reads.order).not.toHaveBeenCalled();
+      expect(reads.chain).not.toHaveBeenCalled();
+      expect(reads.signal).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects mismatched order and investigation answers without following their signal', () => {
+    const reads = fakeReads({
+      order: () => of(ok({ ...ORDER, tradingAccountId: 99 })),
+      orderTiming: () => of(ok({ orderId: 72 })),
+      chain: () => of(ok({ chain: { ...CHAIN, tradingAccountId: 99 }, revisions: [] })),
+    });
+    const loader = setup(reads);
+    loader.open({ source: 'account', symbol: 'EURUSD', positionId: 501, accountId: 17 }, NOW);
+    const { position, order, orderTiming, chain } = loader.evidence();
+    expect(position).toEqual(ok(CLOSED_POSITION));
+    for (const read of [order, orderTiming, chain])
+      expect(read).toMatchObject({ state: 'unavailable', reason: 'hidden' });
+    expect(reads.signal).not.toHaveBeenCalled();
+    expect(reads.dossier).not.toHaveBeenCalled();
+  });
+
   it('words every link that is not recorded instead of guessing one', () => {
     const reads = fakeReads({ position: () => of(ok({ ...CLOSED_POSITION, openOrderId: null })) });
     const loader = setup(reads);
