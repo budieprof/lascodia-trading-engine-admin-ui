@@ -1,6 +1,47 @@
 # Chart integration handoff · 27 December 2026
 
-## Touch inspection and exposure refresh · current candidate `0982bd02`
+## C39 inspector refresh · current candidate `2975c555`
+
+Pushed `2975c555155b3936613ed9ea865ebc3941677f74` to `origin/wip/feat/chart-readability` after `b69982c8`. See [READY-C39-inspector.md](READY-C39-inspector.md). All production changes use the existing `chart-readability` gate. The live order flag, trading handlers, alert code, styles and snapshots are unchanged.
+
+### C39 inspector checks
+
+Unless specified, the tests below are in `display/chart-display-layer.spec.ts`. Paths are relative to `src/app/features/chart-analysis/`.
+
+| Commit | Finding and regression | Reverse evidence |
+| --- | --- | --- |
+| `9a72b967` | Stale pin and live region. `refreshes a pinned cluster and its announcement from corrected fills without moving focus` and `clears the whole pin and live region when a cluster member vanishes or reaches the cut` | On `b69982c8`, 2 failed and 19 passed. The row retained 0.01 lots after correction to 0.73 and the withdrawn cluster still announced 14 marks. |
+| `9b83ffa7` | Old keyboard, hover and touch targets. `requires a fresh keyboard choice when the previous cluster is hidden during repaint`, `does not start a delayed hover on pixels waiting for a new history paint` and `consumes a cluster touch begun %s refresh without opening reused IDs` | On `9a72b967`, 4 failed and 21 passed. Shift+Enter still resolved a hidden fill. A delayed hover and both touches reopened the cluster. |
+| `97323529` | Withdrawn pixels reached editable listeners. `keeps capture through a permission loss and ignores withdrawn pixels until repaint` and `protects the old external grab band and fit chip while switching to replay` | On `9b83ffa7`, 2 failed and 25 passed. The listeners received two release and click events in the first case and three pointer downs in the second. Both counts are now zero until repaint. |
+| `cb4d3bc2` | Stale Tester report. `drops a Tester pin on source change %j even when the report and trade numbers match`, `withdraws a Tester pin on a corrected report row even within one run`, `withdraws Tester detail at the exclusive exit boundary even on an entry hit` and `reformats a surviving Tester pin without changing Pine and clears it on permission loss` | On `97323529`, 6 failed and 27 passed. A different script key, symbol or strategy id kept the pin. A correction from 73 to 42 USD and a cut exactly at exit left old details visible. The display zone and precision stayed stale. |
+| `6b3671a6` | Row actions survived a page change. `limits row actions to the current pin and keeps explicit Focus restoration separate`, `rejects detail actions as soon as the cut moves, before the next display update` and `rejects the old page between a same-ID correction and the next DOM paint` | On `cb4d3bc2`, 3 failed and 33 passed in the first run. A non-member and an expired Tester record were returned. The page guard was absent. Component event and clipboard cases await the integrator. |
+| `48c108eb` | Added `readability C39 refreshes a pinned fill and withdraws it on a mocked permission change` and `readability C39 requires a new Pine hit when a run reuses the same trade number` to `e2e/chart-matrix.spec.ts`. | The prior browser cases used fixed permissions and a single run. No browser execution here. The first case also exercises the full dock in `f2ac5c98`. |
+| `f2ac5c98` | The dock retained a withdrawn subject and hidden Tester details could return. `display/trade-inspector/trade-inspector-selection.spec.ts` covers `clears both detail views on %j without reopening on return`, `keeps the same dock across an identical poll but drops a correction with the same mark ID`, `never restores a withdrawn record on a late return` and `invalidates both Tester details on a suspended or replaced run %j`. | 8 failed with the two plain selection signals in isolation and 8 passed with linked signals. This isolates selection state. The original page also had a reset effect for symbol, account and replay changes. Page integration awaits the mocked run. |
+| `2975c555` | Reused Pine hit regions. `scripts/script-renderer.spec.ts` · `invalidates both panes of a replaced run before repaint only with readability enabled (%s)` and `rejects a queued Pine hit when the host has received a replacement before the display effect` in the display layer. | On `f2ac5c98`, renderer 1 failed and 35 passed, display layer 1 failed and 36 passed. The old tooltip returned trade #7 and the queued hit opened it. The flag-off control passed before and after. |
+
+**115/115 targeted unit cases passed** across nine separate default Vitest invocations, excluding repeats. The 23:58 rule applies to each `LASCODIA_HEAVY_HELD=1 npm test -- <one file>` run.
+
+| Spec | Passed |
+| --- | ---: |
+| `display/chart-display-layer.spec.ts` | 37 |
+| `display/inspector/inspector-model.spec.ts` | 10 |
+| `display/inspector/tester-records.spec.ts` | 2 |
+| `display/trade-inspector/trade-inspector-selection.spec.ts` | 8 |
+| `display/trade-inspector/trade-inspector-subject.spec.ts` | 5 |
+| `display/trade-inspector/trade-inspector-loader.spec.ts` | 6 |
+| `overlays/overlay-hits.spec.ts` | 3 |
+| `replay/cut/chart-projections.spec.ts` | 8 |
+| `scripts/script-renderer.spec.ts` | 36 |
+
+With just the implementation import of the final display-layer spec pointed at the `b69982c8` version, 18 failed and 19 passed. Sixteen failures were assertion mismatches. Two cases hit the missing `currentPage` method first. All 14 changed TypeScript files and both inline Angular templates parsed without syntax errors. Scoped formatting and `git diff --check` passed. No local compilation or browser gate ran.
+
+**Integrator filters**
+
+- Include `src/app/features/chart-analysis/display/inspector/mark-inspector.component.spec.ts` (13 cases). The new cases are `refuses keyboard, clipboard and button actions after the rendered page has expired` and `never announces a previous page’s clipboard result after the pin changes`. Include `src/app/features/chart-analysis/chart/chart-host.component.spec.ts` and the page component checks in the combined run.
+- Use the isolated mocked `playwright.chart.config.ts` with `e2e/chart-matrix.spec.ts -g 'readability C39'` (2). Confirm focus stays on #7001 through the 0.73 lot correction, both detail surfaces close on revoked access, the account and external strip remains visible, and a replacement Tester run requires a fresh hit. Keep the request and transient ticket guards active.
+- Keep `e2e/chart-matrix.spec.ts -g 'readability (opens Tester details|INSP|C23|C24|C37 touch inspection|MODES Focus|geometry and history matrix|recovers every suppressed leg)'` and `e2e/order-safety.spec.ts -g 'chart readability order safety'` alongside the [earlier filters](#c37-touch-checks). Verify both flag states, zero serious or critical axe findings, compiled budgets, exact visuals and performance. No re-recording.
+
+## Touch inspection and exposure refresh · included candidate `0982bd02`
 
 Pushed `0982bd024bef2a8517c3399081995323dab15463` to `origin/wip/feat/chart-readability` after `4748ab76`. See [READY-C37-touch.md](READY-C37-touch.md). All changes to interaction and rendering are in the existing `chart-readability` display layer and mark inspector. The separate live order flag, trading and alert code are unchanged.
 
