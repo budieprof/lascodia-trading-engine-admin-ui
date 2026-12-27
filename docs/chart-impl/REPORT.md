@@ -1,6 +1,28 @@
 # Chart integration handoff · 27 December 2026
 
-## Toolbar controls and interval shortcuts · current candidate `24a6959e`
+## Responsive toolbar and overlay focus · current candidate `6e4f8573`
+
+Pushed `6e4f8573b895eef5b1b72efb0a9513fc36364824` to `origin/wip/feat/chart-readability`. This follows the [toolbar controls](#c11-toolbar-checks) and uses the same `chart-readability` flag. See [READY-C11-responsive.md](READY-C11-responsive.md).
+
+### C11 responsive checks
+
+All eight unit files are under `src/app/features/chart-analysis/pages/chart-analysis-page/`. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`.
+
+| Commit | Finding and regression | Before the fix |
+| --- | --- | --- |
+| `5a7c88a3` | Folded buttons lost focus and a hidden More could keep Escape. `chart-toolbar-focus.directive.spec.ts` · `follows a folded action in both directions, early blur %s` and `closes a hidden More menu and focuses the wide equivalent without activating it` | Without the resize handler, 6 failed and 1 passed. On `b452b0f4`, `pairs every wide action with its More item only on the readable toolbar` failed and 7 template cases passed. |
+| `d321744b` | Phone pickers were positioned from their own buttons. `chart-toolbar-focus.directive.spec.ts` · `fits pickers below the wrapped toolbar and releases their insets when it unfolds` | Without wrapped positioning, 1 failed and 8 passed. On `5a7c88a3`, `anchors all four mixed pickers to the wrapped toolbar with the existing dismissal boundary` failed and 8 template cases passed. |
+| `5057f13f` | A resize during a dialog could hide its return button. `chart-toolbar-return.directive.spec.ts` · `returns from history to More when the wide trigger was folded away` and `returns to %s after More has disappeared` | Without recovery, 3 failed and 3 passed before adding Compare. On `d321744b`, `provides a visible return target for dialogs launched from a folding toolbar action` failed and 9 template cases passed. |
+| `84c725c5` | The separate Chart overlays component also opened from its button. `chart-overlays-menu.template.spec.ts` · `uses the wrapped toolbar insets for Chart overlays and keeps its dismissal boundary` | On `5057f13f`, 1 failed and 2 passed. The component had no binding to the toolbar insets. |
+| `6e4f8573` | Focus could fall below the scrollable menu. `chart-overlay-menu-focus.directive.spec.ts` · `reveals the nested search and its return button without scrolling the page` and `keeps the density select in view on shrink and leaves it in place on growth` | Without the handler, 3 failed and 1 passed. On `84c725c5`, `tracks focus inside the scrollable menu only with the readable strategy picker` failed and 3 template cases passed. |
+
+**86/86 targeted units** · `chart-toolbar-focus.directive.spec.ts` 9, `chart-toolbar-return.directive.spec.ts` 7, `chart-overlay-menu-focus.directive.spec.ts` 4, `chart-toolbar.template.spec.ts` 10, `chart-overlays-menu.template.spec.ts` 4, `chart-keyboard.spec.ts` 42, `chart-interval-shortcuts.directive.spec.ts` 2 and `chart-undo-controller.spec.ts` 8. With only the template directory redirected to both HTML files from `b452b0f4`, the final toolbar template spec failed all 3 new cases and passed the other 7. Both current templates parsed with zero errors.
+
+**For the integrator** · Include `src/app/features/chart-analysis/pages/chart-analysis-page/chart-overlays-menu.component.spec.ts` in the component run (6 cases, including `releases the phone insets when the toolbar unfolds with Chart overlays open`). Use the isolated mocked `playwright.chart.config.ts` with `e2e/chart-matrix.spec.ts -g 'readability (C11 toolbar|C11 keyboard shortcuts|C13 tool search)'` (6 cases). Keep the [earlier component and browser filters](#c11-shortcut-checks) and [layout and safety checks](#first-layout-checks).
+
+The extended cases cross 910/909 px with focus in the toolbar, More, history and palette. The new 390 px case checks all five pickers, nested strategy search and density focus at heights 844 and 700, Escape, hit testing, clipping, exposure, zero serious or critical axe findings, no ticket or unapproved requests, and identical bar and Pine output. The operator’s combined run still owns these results, the production budget and strict visual comparison. No pictures changed.
+
+## Toolbar controls and interval shortcuts · included candidate `24a6959e`
 
 Pushed `24a6959ed36d033a9b21098e38f30c5e8a91bc5a` to `origin/wip/feat/chart-readability`. The new work follows `fc6b7ab3`, uses `chart-readability` and leaves rollout settings to the operator. See [READY-C11-toolbar.md](READY-C11-toolbar.md).
 
