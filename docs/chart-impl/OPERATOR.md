@@ -1212,3 +1212,66 @@ Next assignment: step 4 with item 43. Report for review before step 5.
 3. List every existing test the step would change, file and line, with the reason. I answer it together with the review.
 
 Report once these three are done, then end the turn. Do not start short turns only to check for the review.
+
+## Review of script attachments step 4 (27 December 2026)
+
+Reviewed by reading: 939797a4. Accepted with items. Item 43 is closed. The
+test changes are the approved ones. Entry lifetime and the numbered state are
+accepted. Correct items 44 and 45 before any step 5 code. Items 44, 45 and the
+Undo follow-up may be separate commits. Write each test first and show it red.
+No existing assertion or count may change without a report first.
+
+44. A landing calculation clears a waiting read.
+setRuns creates a fresh row for every landed result and drops `retry` and
+`withheld`. That is right only for the calculation that belongs to the retry.
+A quiet calculation already in flight can land after attachments.read(), from
+stageFocusRecovery on a same-series Return or from refreshSavedScript after a
+failed confirmation. If the read then fails, hasRetries is false, Reload does
+nothing and the next price clears the error. A matching pane can also adopt
+the unverified result through recoverFromMain.
+Required: only the retry's own calculation, or a confirmed answer, ends the
+wait. Any other landing on the same number may update the plots, but keeps the
+waiting read and keeps the new result withheld from panes.
+Tests:
+a) quiet calculation in flight, same-series Return with an open save read, the
+   quiet result lands, then the read fails: main stays paused, Reload starts
+   exactly one new read, and the chart ends on the newest text.
+b) the same with a successful answer, once with changed and once with
+   unchanged text: no more reads or calculations than on 10ba6143.
+c) a and b with a matching linked pane: it never shows the quiet result as
+   verified and does not start its own calculation while main is reading.
+d) the same through Reload after a failed confirmation.
+e) pick the same saved script again in the dialog while its read is open, then
+   let the read succeed and fail: newest text, or a pause that Reload can
+   retry.
+Places: main-script-attachments.ts:310, chart-analysis-page.component.ts:5651,
+6300 and 8154, all at 939797a4.
+
+45. Chart Undo runs a step recorded by another reader.
+restoreUndoable (chart-undo-controller.ts:226-245) stages and runs history
+text under the current reader. undoReplace already refuses this.
+Required: a chart step is bound to the reader that recorded it. After a change
+of reader it must not show, stage, read or run that reader's scripts. The
+retained script keys of that reader go too. A return to the first reader must
+not revive an answer from the earlier grant.
+Test: remove a script as A, change to B, Undo and Redo: no text, no read, no
+calculation from A.
+
+Undo follow-up (a restored saved script reads its newest text first):
+- Undo and Redo of a removed saved script use the shared entry. If its text
+  is not verified under the current grant, one read runs first. The history
+  text is never calculated before that answer.
+- Its inputs, display, order and number behave as they do now.
+- A failed read leaves the script paused in the layout. Reload reads once
+  again.
+- Test a save, a reconnect and a lost and regained grant while the script is
+  off the chart; a second Undo or Redo during the open read; two scripts in
+  one step; a Return without candles during the read; and a linked pane using
+  the same script, with one shared read.
+- Editor copies and engine strategies need no such read. Their counts stay.
+- If an existing Undo test expects an immediate calculation or no read,
+  report file and line before changing it.
+
+Order: items 44 and 45, then the Undo follow-up, then the step 5 note, draft
+tests and list of affected tests. No step 5 code before all three have been
+reviewed.
