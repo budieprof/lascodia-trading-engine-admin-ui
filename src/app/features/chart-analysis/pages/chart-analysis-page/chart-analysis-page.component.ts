@@ -2546,40 +2546,49 @@ export class ChartAnalysisPageComponent {
   // next bar forming from its 1m (1h above a day) bars. Everything downstream — indicators, the
   // legend, drawings — follows the plotted bars, so they rewind for free and an indicator cannot
   // see bars from the future. Its paper trades stay in this tab (`replay/paper-broker.ts`).
-  readonly replay = new ReplayController({
-    readability: this.readability,
-    bars: () => this.bars(),
-    heldResolution: () => this.session.barsFor()?.resolution,
-    resolution: () => this.resolution(),
-    digits: () => this.precision(),
-    // UI03: the instrument's own money — 100 000 per FX lot as always, tick value ÷ tick off FX, inverse in the coin.
-    symbolFacts: () => {
-      const f = this.facts();
-      return {
-        pipSize: f.distanceUnit,
-        unitLabel: f.distanceLabel,
-        valuePerPrice: f.valuePerPrice,
-        inverse: f.inverse,
-        contractValue: f.contractValue,
-      };
-    },
-    fetchIntrabar: (resolution, fromMs, toMs, count) =>
-      this.feed.getBars(this.symbol(), resolution, fromMs, toMs, count).then((r) => r.bars),
-    tickData: {
-      history: (req) => this.mdApi.history(req),
-      symbol: () => this.symbol(),
-      // The consolidated book has no tick tape: tick replay then reads the automatic source.
-      sourceId: (): string | null => {
-        const s = this.orderFlow().sourceId;
-        if (isConsolidatedId(s)) return null;
-        // UF07: a picked source that does not carry this symbol (a crypto exchange on an FX chart) → automatic.
-        const list: readonly MdSource[] = this.orderFlowFeed.mdSources() ?? [];
-        const src = list.find((x) => x.sourceId === s);
-        return src && !sourceCarries(src, this.symbol()) ? null : s;
+  readonly replay = this.createReplay();
+
+  private createReplay(): ReplayController {
+    // The selector can lead the candles through a pending or failed reload.
+    // Both replay feeds must follow the series they will be folded into.
+    const replaySymbol = () =>
+      (this.readability ? this.session.barsFor()?.symbol : undefined) ?? this.symbol();
+    return new ReplayController({
+      readability: this.readability,
+      bars: () => this.bars(),
+      heldResolution: () => this.session.barsFor()?.resolution,
+      resolution: () => this.resolution(),
+      digits: () => this.precision(),
+      // UI03: the instrument's own money — 100 000 per FX lot as always, tick value ÷ tick off FX, inverse in the coin.
+      symbolFacts: () => {
+        const f = this.facts();
+        return {
+          pipSize: f.distanceUnit,
+          unitLabel: f.distanceLabel,
+          valuePerPrice: f.valuePerPrice,
+          inverse: f.inverse,
+          contractValue: f.contractValue,
+        };
       },
-      now: () => this.serverClock.now(),
-    },
-  });
+      fetchIntrabar: (resolution, fromMs, toMs, count) =>
+        this.feed.getBars(replaySymbol(), resolution, fromMs, toMs, count).then((r) => r.bars),
+      tickData: {
+        history: (req) => this.mdApi.history(req),
+        symbol: replaySymbol,
+        // The consolidated book has no tick tape: tick replay then reads the automatic source.
+        sourceId: (): string | null => {
+          const s = this.orderFlow().sourceId;
+          if (isConsolidatedId(s)) return null;
+          // UF07: a picked source that does not carry this symbol (a crypto exchange on an FX chart) → automatic.
+          const list: readonly MdSource[] = this.orderFlowFeed.mdSources() ?? [];
+          const src = list.find((x) => x.sourceId === s);
+          return src && !sourceCarries(src, replaySymbol()) ? null : s;
+        },
+        now: () => this.serverClock.now(),
+      },
+    });
+  }
+
   readonly replayActive = this.replay.active;
   readonly replayingTrade = computed(() => this.readability && !!this.replay.tradeFocus());
   readonly replayIndex = this.replay.index;

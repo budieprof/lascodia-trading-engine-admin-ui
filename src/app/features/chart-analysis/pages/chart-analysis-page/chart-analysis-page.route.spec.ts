@@ -2844,6 +2844,88 @@ describe('C26 main candle selection', () => {
       return { ...fixture, loading, clock, replay, history };
     }
 
+    it.each([
+      ['minutes', 'pending'],
+      ['minutes', 'failed'],
+      ['ticks', 'pending'],
+      ['ticks', 'failed'],
+    ] as const)('reads %s for the held symbol while the replacement is %s', async (kind, state) => {
+      const { p, pending, feed } = controlled();
+      const history = vi.fn(async ({ symbol, from }: { symbol: string; from: number }) => {
+        const bid = symbol === 'EURUSD' ? 1.25 : 150;
+        return {
+          sources: [
+            {
+              sourceId: 'spot',
+              ticks: { t: [from, from + 1], b: [bid, bid + 0.01], a: [bid + 0.001, bid + 0.011] },
+            },
+          ],
+          message: null,
+          truncated: false,
+        };
+      });
+      Object.assign(p, {
+        bars: p.session.bars,
+        mdApi: { history },
+        serverClock: { now: () => at(14) },
+        orderFlow: () => ({ sourceId: 'spot' }),
+        orderFlowFeed: { mdSources: () => [{ sourceId: 'spot', symbolMap: { EURUSD: {} } }] },
+        precision: () => 5,
+      });
+      // Use the page's own replay callbacks for both market data sources.
+      const replay = p['createReplay']();
+      Object.assign(p, {
+        replay,
+        replayActive: replay.active,
+        replayHead: () => replay.closedHead()?.time ?? null,
+      });
+      p.resolution.set('60');
+      const initial = p.reload();
+      const original = stored(at(9), at(10), at(11));
+      pending[0].resolve({ bars: original });
+      await initial;
+      replay.intrabar.set(false);
+      replay.start(1);
+      p.symbol.set('USDJPY');
+      const next = p.reload();
+      if (state === 'failed') {
+        pending[1].reject({ status: 500 });
+        await next;
+      }
+      expect(p.session.barsFor()?.symbol).toBe('EURUSD');
+      if (kind === 'minutes') {
+        replay.intrabar.set(true);
+        const step = replay.step(1);
+        const [symbol, interval] = feed.getBars.mock.calls[2] as unknown as string[];
+        expect.soft([symbol, interval]).toEqual(['EURUSD', '1']);
+        const price = symbol === 'EURUSD' ? 1.25 : 150;
+        pending[2].resolve({
+          bars: stored(at(10), at(10, 1)).map((bar) => ({ ...bar, close: price })),
+        });
+        await step;
+        expect(history).not.toHaveBeenCalled();
+      } else {
+        replay.setTickMode(true);
+        await vi.waitFor(() => expect(replay.tick!.loading()).toBe(false));
+        expect.soft(history.mock.calls.map(([r]) => r.symbol)).toEqual(['EURUSD']);
+        expect.soft(history).toHaveBeenCalledWith(expect.objectContaining({ sourceIds: ['spot'] }));
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      }
+      expect.soft(replay.view().at(-1)).toMatchObject({ time: at(10), close: 1.25 });
+      if (kind === 'ticks') {
+        await replay.step(1);
+        expect(replay.tickHead()).toBe(at(10) + 1);
+        expect.soft(replay.view().at(-1)).toMatchObject({ time: at(10), open: 1.25, close: 1.26 });
+      }
+      if (state === 'pending') {
+        pending[1].reject({ status: 500 });
+        await next;
+      }
+      expect(p.session.bars()).toBe(original);
+      expect(replay.closedHead()).toBe(original[0]);
+      expect(replay.view().at(-1)?.close).toBe(kind === 'ticks' ? 1.26 : 1.25);
+    });
+
     it.each(['bars', 'ticks'])('selects a closed hour on a longer interval in %s', async (mode) => {
       const { p, replay, pending, loading, clock, feed } = await changeInterval(mode);
       expect(clock).toBe(at(10, 30));
