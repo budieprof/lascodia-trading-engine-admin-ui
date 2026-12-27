@@ -234,7 +234,7 @@ describe('LadderPanelComponent (price ladder + trading)', () => {
   beforeEach(() => {
     stream = new MdSourceStream('EURUSD', 'mt5-metaquotes-demo');
     stream.book.apply({
-      t: 1,
+      t: Date.now(),
       k: 'S',
       b: [
         [1.1, 1_000_000],

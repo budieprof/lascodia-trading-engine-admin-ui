@@ -21,6 +21,7 @@ import type { ResponseData } from '@core/api/api.types';
 import { Permission } from '@core/auth/permissions.generated';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { appStorage } from '@core/storage/app-storage';
+import { ServerClock } from '@core/time/server-clock';
 import { NotificationService } from '@core/notifications/notification.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
@@ -92,6 +93,7 @@ import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { MarketDataStreamService, type MdWatch } from '@core/realtime/marketdata-stream.service';
 import { LiveDepthService, type LiveDepth } from '../orderflow/live-depth.service';
 import { pickBookStream } from '../orderflow/stream-depth';
+import { quoteClientMs } from '../datafeed/live-tick';
 import { parseDepth } from '../panels/side/depth';
 import { routeBadge, type InstrumentFacts } from '../datafeed/instrument-facts';
 import { VenuesApiService } from '@features/venues/venues-api.service';
@@ -132,6 +134,12 @@ const ORDERS_POLL_MS = 3_000;
 /** An orders read open for this long is overtaken by the next one: sooner when something was just sent. */
 const READ_OVERTAKEN_MS = 6_000;
 const REFRESH_OVERTAKES_MS = 3_000;
+/**
+ * A new order is not started or sent on ladder prices older than this. A price stream sends every change at once and a
+ * full book at least every 30 s, so silence can be a quiet market or a stalled feed: the ladder cannot tell which. Liquid
+ * symbols rarely go 10 s without a change; the 35 s for which a silent book stays on screen is far too long to trade on.
+ */
+export const LADDER_PRICE_MAX_AGE_MS = 10_000;
 /** The ATR behind the default brackets is re-read this often. */
 const ATR_TTL_MS = 5 * 60_000;
 
@@ -141,6 +149,8 @@ interface LadderView {
   sourceId: string | null;
   book: { bids: ReadonlyMap<number, number>; asks: ReadonlyMap<number, number> } | null;
   quote: { bid: number | null; ask: number | null };
+  /** When those prices happened (the feed's own UTC time, never the arrival); null without prices. */
+  quoteAt: string | number | null;
 }
 
 const NO_VIEW: LadderView = {
@@ -148,6 +158,7 @@ const NO_VIEW: LadderView = {
   sourceId: null,
   book: null,
   quote: { bid: null, ask: null },
+  quoteAt: null,
 };
 
 /** The account, symbol and digits an action was started on (`ladder-live-edit-safety`): it is sent for those or dropped. */
@@ -1118,6 +1129,7 @@ export class LadderPanelComponent {
   private readonly auth = inject(AuthService);
   private readonly notify = inject(NotificationService);
   readonly arming = inject(LadderArmingService);
+  private readonly serverClock = inject(ServerClock);
   readonly armIdleChoices = ARM_IDLE_CHOICES;
   /** UF05: when the account strip was last read successfully, and since when the ladder has had no book. */
   private stripOkAt: number | null = null;
@@ -1245,11 +1257,12 @@ export class LadderPanelComponent {
     const s = this.stream.usable() ? pickBookStream(md.streams(), null, Date.now()) : null;
     if (s) {
       const last = s.ticks.last();
-      const quote =
-        last && last.t >= s.book.t
-          ? { bid: last.bid, ask: last.ask }
-          : { bid: s.book.bestBid(), ask: s.book.bestAsk() };
-      return { mode: 'stream', sourceId: s.sourceId, book: s.book, quote };
+      const fromTick = !!last && last.t >= s.book.t;
+      const quote = fromTick
+        ? { bid: last.bid, ask: last.ask }
+        : { bid: s.book.bestBid(), ask: s.book.bestAsk() };
+      const quoteAt = fromTick ? last.t : s.book.t;
+      return { mode: 'stream', sourceId: s.sourceId, book: s.book, quote, quoteAt };
     }
     const snap = depth.snapshot();
     if (snap) {
@@ -1262,6 +1275,7 @@ export class LadderPanelComponent {
           asks: new Map(d.asks.map((l) => [l.price, l.volume] as [number, number])),
         },
         quote: { bid: d.bids[0]?.price ?? null, ask: d.asks[0]?.price ?? null },
+        quoteAt: snap.capturedAt,
       };
     }
     const state = md.status().state;
@@ -2161,6 +2175,11 @@ export class LadderPanelComponent {
       this.hint.set(intent.problem);
       return;
     }
+    const old = this.priceAgeProblem();
+    if (old) {
+      this.hint.set(old);
+      return;
+    }
 
     if (this.ocoMode()) {
       const first = this.ocoFirst();
@@ -2250,8 +2269,9 @@ export class LadderPanelComponent {
     const blocked = this.safety()
       ? (this.newOrderProblem(ctx) ?? this.newOrderHold(ctx, ctx.mode, direction))
       : null;
-    if (blocked) {
-      this.hint.set(blocked);
+    const why = blocked ?? this.priceAgeProblem();
+    if (why) {
+      this.hint.set(why);
       return;
     }
     await this.exclusive(async () => {
@@ -2716,6 +2736,22 @@ export class LadderPanelComponent {
     return this.live.newOrderBlock({ listKey: this.orderListKey(ctx), mode, what });
   }
 
+  /**
+   * Why no NEW order may be started or sent on the ladder's prices, or null. They choose limit or stop, and the default
+   * stop and target. Moving and cancelling orders never ask this.
+   */
+  private priceAgeProblem(): string | null {
+    const { quote, quoteAt } = this.view();
+    if (quote.bid === null && quote.ask === null)
+      return 'Nothing was sent: the ladder has no live prices.';
+    const now = this.serverClock.now();
+    const at = quoteClientMs({ timeUtc: quoteAt }, 0, now);
+    if (at === undefined)
+      return 'Nothing was sent: the ladder’s prices carry no usable time, so their age is not known.';
+    if (now - at <= LADDER_PRICE_MAX_AGE_MS) return null;
+    return `Nothing was sent: the ladder’s prices are ${Math.round((now - at) / 1000)} s old (over ${LADDER_PRICE_MAX_AGE_MS / 1000} s). Wait for a new price, then try again.`;
+  }
+
   /** A pending order the price has passed would become the other kind (a buy limit above the ask is a buy stop). */
   private crossedProblem(intents: readonly LadderIntent[]): string | null {
     const q = this.view().quote;
@@ -2765,7 +2801,8 @@ export class LadderPanelComponent {
     const why =
       this.newOrderProblem(ctx, requests) ??
       this.newOrderHold(ctx, mode, o.what) ??
-      this.crossedProblem(o.intents);
+      this.crossedProblem(o.intents) ??
+      this.priceAgeProblem();
     if (why) {
       refuse(why);
       return;
@@ -2832,7 +2869,9 @@ export class LadderPanelComponent {
           ? 'Nothing was sent: the ladder was closed.'
           : !this.safety()
             ? 'Nothing was sent: the rules of the ladder changed. Start again.'
-            : (this.newOrderProblem(ctx, requests) ?? this.crossedProblem(o.intents))) ??
+            : (this.newOrderProblem(ctx, requests) ??
+              this.crossedProblem(o.intents) ??
+              this.priceAgeProblem())) ??
         (from === null && !this.armedNow()
           ? 'One-click was switched off. Nothing was sent.'
           : null);
@@ -2935,10 +2974,12 @@ export class LadderPanelComponent {
   }
 
   private async sendPlace(
-    request: ManualTradeRequest,
+    checked: ManualTradeRequest,
     ctx: ActionContext,
     intent: LadderIntent | null,
   ): Promise<void> {
+    // The kind that was clicked goes with the order: the engine refuses it when its own quote says another.
+    const request = intent ? { ...checked, expectedEntryType: intent.kind } : checked;
     if (this.safety())
       return this.sendNew(ctx, [request], {
         what: request.direction,
@@ -2952,6 +2993,11 @@ export class LadderPanelComponent {
           (e as { status?: unknown } | null)?.status === 409 ? null : definiteRefusal(e),
         unknown: (e) => manualSubmissionWarning(e),
       });
+    const old = this.priceAgeProblem();
+    if (old) {
+      this.fail(old);
+      return;
+    }
     this.busy.set(true);
     try {
       const res = await firstValueFrom(this.trading.submit(request));
@@ -2981,10 +3027,14 @@ export class LadderPanelComponent {
   }
 
   private async sendOco(
-    legs: [ManualTradeRequest, ManualTradeRequest],
+    checked: [ManualTradeRequest, ManualTradeRequest],
     ctx: ActionContext,
-    intents: readonly LadderIntent[],
+    intents: readonly [LadderIntent, LadderIntent],
   ): Promise<void> {
+    const legs: [ManualTradeRequest, ManualTradeRequest] = [
+      { ...checked[0], expectedEntryType: intents[0].kind },
+      { ...checked[1], expectedEntryType: intents[1].kind },
+    ];
     if (this.safety()) {
       return this.sendNew(ctx, legs, {
         what: 'oco',
@@ -3001,6 +3051,11 @@ export class LadderPanelComponent {
     }
     const account = this.accountId();
     if (account === null) return;
+    const old = this.priceAgeProblem();
+    if (old) {
+      this.fail(old);
+      return;
+    }
     this.busy.set(true);
     try {
       const res = await firstValueFrom(this.trading.createOco({ accountId: account, legs }));

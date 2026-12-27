@@ -141,8 +141,15 @@ function setup(o: Options = {}) {
     sticky: vi.fn(),
   };
   const stream = new MdSourceStream('EURUSD', 'mock');
-  stream.book.apply({ t: 1, k: 'S', b: [[1.1, 1e6]], a: [[1.10002, 1e6]] });
+  stream.book.apply({ t: Date.now(), k: 'S', b: [[1.1, 1e6]], a: [[1.10002, 1e6]] });
   stream.lastFrameAt = Date.now();
+  const bookVersion = signal(0);
+  /** The feed's last price is this old; a frame has just arrived, so only the price's own time tells. */
+  const bookAged = (seconds: number) => {
+    stream.book.t = Date.now() - seconds * 1000;
+    stream.lastFrameAt = Date.now();
+    bookVersion.update((v) => v + 1);
+  };
   TestBed.configureTestingModule({
     imports: [LadderPanelComponent],
     providers: [
@@ -165,7 +172,7 @@ function setup(o: Options = {}) {
         useValue: {
           usable: () => true,
           watch: () => ({
-            version: signal(0),
+            version: bookVersion,
             status: signal({ state: 'connected', denied: [], deniedReasons: {} }),
             streams: () => [stream],
             onFrame: () => () => undefined,
@@ -245,11 +252,14 @@ function setup(o: Options = {}) {
       fixture.detectChanges();
     }
   };
-  /** Advances the clock with a live quote each second. */
+  /** Advances the clock with a live quote and book each second. */
   const advance = async (seconds: number, fresh = true) => {
     for (let i = 0; i < seconds; i++) {
       vi.advanceTimersByTime(1000);
-      if (fresh) quoteNow();
+      if (fresh) {
+        quoteNow();
+        bookAged(0);
+      }
       await settle();
     }
   };
@@ -315,6 +325,7 @@ function setup(o: Options = {}) {
     notify,
     set,
     quoteNow,
+    bookAged,
     byId,
     settle,
     advance,
@@ -1007,6 +1018,108 @@ describe('LadderPanelComponent moves and cancels', () => {
         await answerPreviews();
         expect(ocoPosts()).toHaveLength(1);
       });
+
+      it.each([false, true])(
+        'every order says the kind that was clicked (armed %s)',
+        async (one) => {
+          await live({ on });
+          const go = async () => {
+            await answerPreviews();
+            if (!one) await t.confirm();
+          };
+          for (const [price, column, shift, kind] of [
+            [1.09985, 'bid', false, 'Limit'],
+            [1.1001, 'ask', false, 'Limit'],
+            [1.1001, 'ask', true, 'Stop'],
+            [1.09985, 'bid', true, 'Stop'],
+          ] as const) {
+            if (one) await arm();
+            submit.mockClear();
+            await cell(price, column, shift);
+            await go();
+            expect(submit).toHaveBeenCalledTimes(1);
+            expect(submit.mock.calls[0][0]).toMatchObject({
+              entryPrice: price,
+              expectedEntryType: kind,
+            });
+          }
+          submit.mockClear();
+          await buyMarket();
+          await go();
+          expect(submit.mock.calls[0][0]).not.toHaveProperty('expectedEntryType');
+          await ocoClicks();
+          await go();
+          const [pair] = ocoPosts();
+          expect(
+            pair.request.body.legs.map((l: { expectedEntryType?: string }) => l.expectedEntryType),
+          ).toEqual(['Limit', 'Limit']);
+        },
+      );
+
+      it.each([false, true])(
+        'old prices start no new order, and say so (armed %s)',
+        async (one) => {
+          await live({ on });
+          if (one) await arm();
+          t.bookAged(11);
+          await t.settle();
+          for (const click of [() => cell(1.09985, 'bid'), buyMarket]) {
+            await click();
+            expect(t.byId('ladder-hint')!.textContent).toContain('11 s old (over 10 s)');
+          }
+          expect(previews()).toEqual([]);
+          expect(t.byId('ladder-dialog')).toBeNull();
+          expect(submit).not.toHaveBeenCalled();
+          // A new price: the same click works.
+          t.bookAged(0);
+          await t.settle();
+          await cell(1.09985, 'bid');
+          await answerPreviews();
+          if (!one) await t.confirm();
+          expect(submit).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it.each(['limit', 'market', 'oco'] as const)(
+        'prices that went old behind the dialog: Confirm sends nothing (%s)',
+        async (kind) => {
+          await live({ on });
+          if (kind === 'oco') await ocoClicks();
+          else if (kind === 'limit') await cell(1.09985, 'bid');
+          else await buyMarket();
+          await answerPreviews();
+          t.bookAged(11);
+          await t.settle();
+          await t.confirm();
+          expect(submit).not.toHaveBeenCalled();
+          expect(ocoPosts()).toEqual([]);
+          expect(t.byId('ladder-dialog-error')!.textContent).toContain('Wait for a new price');
+          t.bookAged(0);
+          await t.settle();
+          await t.confirm();
+          expect(submit.mock.calls.length + ocoPosts().length).toBe(1);
+        },
+      );
+    });
+
+    it('prices without a usable time start no new order', async () => {
+      await live();
+      t.bookAged(-60);
+      await t.settle();
+      await cell(1.09985, 'bid');
+      expect(t.byId('ladder-hint')!.textContent).toContain('no usable time');
+      expect(previews()).toEqual([]);
+    });
+
+    it('old prices never hold back a cancel', async () => {
+      await start();
+      t.bookAged(600);
+      await t.settle();
+      await t.clickX();
+      await t.confirm();
+      expect(t.writes().map((w) => w.request.url)).toEqual([
+        expect.stringContaining('/order/601/cancel'),
+      ]);
     });
 
     describe('the account', () => {

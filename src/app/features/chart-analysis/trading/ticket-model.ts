@@ -7,6 +7,7 @@ import { roundPrice, type TradeLine } from './trade-lines';
 import type {
   ManualTradePreview,
   ManualTradeRequest,
+  PendingKind,
   TicketDirection,
   TicketMode,
   TradeGate,
@@ -64,6 +65,18 @@ export const DEFAULT_TARGET_R = 2;
 export function marketEntry(direction: TicketDirection, quote: LiveQuote | null): number | null {
   if (!quote) return null;
   return direction === 'Buy' ? (quote.ask ?? quote.bid) : quote.bid;
+}
+
+/** The engine's rule for an order at a price: a limit or a stop on that quote; null when the quote does not decide it. */
+export function pendingKind(
+  direction: TicketDirection,
+  entry: number,
+  quote: { bid: number; ask: number } | null,
+): PendingKind | null {
+  if (!quote || !(quote.bid > 0) || !(quote.ask >= quote.bid) || !(entry > 0)) return null;
+  const market = direction === 'Buy' ? quote.ask : quote.bid;
+  if (entry === market) return null;
+  return (direction === 'Buy' ? entry < market : entry > market) ? 'Limit' : 'Stop';
 }
 
 /** The ticket's entry: the market side of the quote, or the price the operator set. */

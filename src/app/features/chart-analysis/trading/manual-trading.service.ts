@@ -64,6 +64,10 @@ function ocoSettled(res: ResponseData<OcoCreateResult>): boolean {
 const pendingKey = (fields: unknown) =>
   `lascodia.manual.pending.v1.${sha256Hex(JSON.stringify(fields))}`;
 
+/**
+ * What makes a ticket "the same one". `expectedEntryType` is left out on purpose: when the outcome of a limit is unknown
+ * and it is sent again as a stop at the same price, it keeps the ID, so the engine cannot make a second order of it.
+ */
 function ticketFields(r: ManualTradeRequest): unknown[] {
   return [
     r.tradingAccountId,
