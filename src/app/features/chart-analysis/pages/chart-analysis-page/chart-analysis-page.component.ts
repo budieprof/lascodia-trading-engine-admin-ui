@@ -407,6 +407,8 @@ import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { replayClipUtc } from '../../orderflow/orderflow-replay';
 import { orderFlowCount } from '../../orderflow/orderflow.types';
 
+const PAUSED_PINE = 'Paused; reload to update';
+
 /** A Pine script's latest run on the chart. */
 export interface ChartScriptRun {
   item: ChartScriptItem;
@@ -1073,6 +1075,8 @@ export class ChartAnalysisPageComponent {
         failure: failures.get(run.item.key) ?? null,
       }),
     );
+    // A note changes only the status line. Suspending the layer would erase the plot.
+    if (reader) for (const layer of layers) layer.note = PAUSED_PINE;
     return !this.replayLimited()
       ? layers
       : layers.map((layer) =>
@@ -4670,6 +4674,18 @@ export class ChartAnalysisPageComponent {
   // calculations, diagnostics or subscriptions for the previous candles.
   private pausedScriptReader?: string;
 
+  readonly pausedScripts = computed(() => this.pinePauseRows());
+
+  private pinePauseRows(): string[] {
+    if (!this.readability) return [];
+    const scripts = this.restoringScripts();
+    if (this.pausedScriptReader === undefined || !scripts.length) return [];
+    // Never show a previous reader's script names to the next reader.
+    if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity())
+      return ['Scripts paused. Return to the original reader and select Reload.'];
+    return scripts.map((w) => w.name + ' · ' + PAUSED_PINE);
+  }
+
   private suspendPine(): void {
     this.heldPinePlots.set([]);
     const scripts = this.workspaceScripts();
@@ -4684,7 +4700,9 @@ export class ChartAnalysisPageComponent {
 
   private restorePine(scripts: WorkspaceScript[]): void {
     if (this.readability) this.heldPinePlots.set([]);
-    this.restoringScripts.set(scripts);
+    // A successful retry can resume exactly the same definitions. Refresh
+    // the rows immediately, even if the first calculation is still pending.
+    this.restoringScripts.set(this.readability ? [...scripts] : scripts);
     // A different layout can be opened while the old candles are
     // refused. Only its definitions should resume after a successful read.
     if (this.readability && scripts.length && !this.navigationReader()) {

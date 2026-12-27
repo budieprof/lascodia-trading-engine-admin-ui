@@ -26,7 +26,15 @@ declareSignalIo(ScriptChipComponent, {
   ],
 });
 declareSignalIo(ChartStudiesStripComponent, {
-  inputs: ['active', 'scriptChips', 'scriptError', 'testerOpen', 'canPickOnChart', 'studyNote'],
+  inputs: [
+    'active',
+    'scriptChips',
+    'pausedScripts',
+    'scriptError',
+    'testerOpen',
+    'canPickOnChart',
+    'studyNote',
+  ],
   outputs: [
     'scriptErrorChange',
     'testerOpenChange',
@@ -105,5 +113,17 @@ describe('ChartStudiesStripComponent (US02b inputs/outputs)', () => {
       ['remove', 'rsi-1'],
     ]);
     expect(errors).toEqual([null]);
+
+    set('active', []);
+    set('scriptError', null);
+    set('pausedScripts', ['Length · Paused; reload to update']);
+    await fixture.whenStable();
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(
+      'Length · Paused; reload to update',
+    );
+    expect(el.querySelector('button')).toBeNull();
+    set('pausedScripts', []);
+    await fixture.whenStable();
+    expect(el.querySelector('.studies')).toBeNull();
   });
 });

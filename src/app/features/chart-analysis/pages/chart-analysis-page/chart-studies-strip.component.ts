@@ -31,6 +31,7 @@ export interface StudyParamChange {
 export class ChartStudiesStripComponent {
   readonly active = input.required<readonly ActiveIndicator[]>();
   readonly scriptChips = input.required<readonly ScriptChip[]>();
+  readonly pausedScripts = input<readonly string[]>([]);
   readonly scriptError = model.required<string | null>();
   readonly testerOpen = model.required<boolean>();
   /** The chart can take a click for a time input. */

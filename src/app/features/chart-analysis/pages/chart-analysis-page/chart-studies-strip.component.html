@@ -1,5 +1,5 @@
 <!-- Active studies: rename-free, TradingView-style list with inline inputs. -->
-@if (active().length || scriptChips().length || scriptError()) {
+@if (active().length || scriptChips().length || pausedScripts().length || scriptError()) {
   <aside class="studies">
     <!-- Pine scripts: each with its own run state (PC-05/PC-13/PC-I7). -->
     @for (c of scriptChips(); track c.key) {
@@ -15,6 +15,9 @@
         (removed)="scriptRemove.emit(c.key)"
         (openAt)="scriptOpenAt.emit({ key: c.key, where: $event })"
       />
+    }
+    @for (row of pausedScripts(); track $index) {
+      <div class="study" role="status" data-testid="paused-script">{{ row }}</div>
     }
     @if (scriptError()) {
       <div class="study script-error" role="alert">

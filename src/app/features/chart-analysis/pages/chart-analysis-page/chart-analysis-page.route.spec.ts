@@ -1528,6 +1528,16 @@ describe('C26 main candle selection', () => {
       change,
     );
     expect.soft(plots()).toEqual(keep || retained ? originalPlots : []);
+    const paused = 'Length · Paused; reload to update';
+    const otherReader = 'Scripts paused. Return to the original reader and select Reload.';
+    if (retained)
+      expect
+        .soft(p['pineLayers']()[0])
+        .toMatchObject({ note: 'Paused; reload to update', suspended: null });
+    if (!keep)
+      expect
+        .soft(p['pinePauseRows']())
+        .toEqual([change === 'reader' || change === 'reader replacement' ? otherReader : paused]);
     if (retained) {
       expect(JSON.stringify(plots())).toBe(before);
       expect.soft(plots()[0]).toBe(run.result);
@@ -1567,6 +1577,7 @@ describe('C26 main candle selection', () => {
         expect.soft(endSession).not.toHaveBeenCalled();
         expect.soft(unsubscribe).not.toHaveBeenCalled();
         expect.soft(forget).toHaveBeenCalledExactlyOnceWith('old');
+        expect(p['pinePauseRows']()).toEqual([]);
         return;
       }
       if (change === 'layout replacement') {
@@ -1583,6 +1594,7 @@ describe('C26 main candle selection', () => {
         await accepted;
         expect(runOnChart).toHaveBeenCalledTimes(2);
         expect(p['workspaceScripts']()).toEqual(next);
+        expect(p['pinePauseRows']()).toEqual([]);
         expect(p.scriptRuns()[0]).toMatchObject({
           reader: 'org1',
           item: { key: 'mine:10' },
@@ -1599,11 +1611,13 @@ describe('C26 main candle selection', () => {
       pending.at(-1)!.resolve({ bars });
       await retry;
       const resume = change !== 'reader';
+      expect(p['pinePauseRows']()).toEqual(resume ? [] : [otherReader]);
       expect.soft(runOnChart).toHaveBeenCalledTimes(sends + Number(resume));
       if (timer && resume) response.next({ ...run.result, title: 'fresh' });
       else response.next({ ...run.result, title: 'late' });
       response.complete();
       expect.soft(p.scriptRuns().map((r) => r.result.title)).toEqual(resume ? ['fresh'] : []);
+      if (resume) expect(p['pineLayers']()[0].note).toBeNull();
       expect(p['workspaceScripts']()).toEqual(layout);
       if (resume)
         expect(p.scriptRuns()[0]).toMatchObject({
