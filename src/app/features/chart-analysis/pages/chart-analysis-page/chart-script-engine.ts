@@ -972,6 +972,11 @@ export class ChartScriptEngine {
     this.resetRuns(why, false);
   }
 
+  /** Access loss retires local state without sending session commands. */
+  suspendForAccess(): void {
+    this.resetRuns(ACCESS_CHANGED, true);
+  }
+
   /** Discard the temporary chart's work without sending a request from Return. */
   retireForFocus(cancelAll: boolean, saved: readonly ChartScriptRun[]): void {
     if (cancelAll || this.host.replayActive()) {

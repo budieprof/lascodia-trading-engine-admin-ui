@@ -120,6 +120,10 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
       instantiate: vi.fn(() => [{ uid: 'rsi-x', defId: 'rsi', params: {}, visible: true }]),
     },
     active: signal([]),
+    scriptRuns: signal([]),
+    restoringScripts: signal([]),
+    replacedNotice: signal(null),
+    engine: { suspendForAccess: vi.fn() },
     loadTradingOverlays: vi.fn(),
     feed,
   });
@@ -1351,6 +1355,198 @@ describe('C26 main candle selection', () => {
     },
   );
 
+  it.each([
+    'reader',
+    'reader round trip',
+    'permission',
+    'forbidden',
+    'entitlement',
+    'busy retry',
+    'history timer',
+    'layout replacement',
+    'offline',
+    'account list',
+  ])('isolates main Pine work across a candle history read (%s)', async (change) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { p, identity, account, pending, feed } = controlled();
+    const initial = p.reload();
+    pending[0].resolve({ bars });
+    await initial;
+    const run: ChartScriptRun = {
+      item: {
+        key: 'mine:9',
+        source: 'mine',
+        kind: 'indicator',
+        name: 'Length',
+        description: '',
+        pineSource: 'plot(close)',
+      },
+      symbol: p.symbol(),
+      resolution: p.resolution(),
+      reader: identity(),
+      requestedBars: 1500,
+      values: { len: 14 },
+      display: { precision: 3 },
+      result: {
+        kind: 'indicator',
+        title: 'old',
+        error: null,
+        inputs: [],
+        run: null,
+        overlay: true,
+        compile: null,
+        diagnostics: [],
+        errorAt: null,
+        errorUnit: null,
+        errorStack: [],
+        strategy: null,
+      },
+    };
+    const response = new Subject();
+    const runOnChart = vi
+      .fn()
+      .mockReturnValueOnce(response)
+      .mockReturnValue(of({ ...run.result, title: 'fresh' }));
+    const endSession = vi.fn(() => of(undefined));
+    const unsubscribe = vi.fn();
+    const resync = new Subject();
+    Object.assign(p, {
+      ...realtimePageState(),
+      scriptHub: { usable: () => true, unsubscribe },
+      scriptingApi: { endSession, sessionFrame: () => resync },
+      scriptRuns: signal([run]),
+      restoringScripts: signal([]),
+      replacedNotice: signal(null),
+      chartBasis: () => 'standard',
+      replayingTrade: () => false,
+      bars: p.session.bars,
+      barsFor: p.session.barsFor,
+      diagnostics: true,
+      serverClock: { now: () => Date.now() },
+      chartScripts: { runOnChart, savedScripts: () => [] },
+      runReader: p['engineHost']().runReader,
+      destroyRef: { destroyed: false, onDestroy: () => () => undefined },
+    });
+    const { engine } = attachScriptEngine(p);
+    Object.assign(p, { runsInFlight: engine.runsInFlight, runScheduler: engine.runScheduler });
+    const layout = p['workspaceScripts']();
+    engine.warmSessions.attach(
+      run.item.key,
+      {
+        warm: true,
+        id: 'old',
+        delta: false,
+        fromBar: 0,
+        seq: 2,
+        barIndex: 1,
+        lastBarForming: true,
+      },
+      Date.now(),
+    );
+    engine.resyncWarm(run.item.key);
+    expect(resync.observed).toBe(true);
+    const timer = change === 'history timer';
+    if (timer) {
+      p.session.bars.set(Array.from({ length: 1700 }, (_, i) => ({ ...bars[0], time: i * 1000 })));
+      TestBed.runInInjectionContext(() => p['watchScriptHistory']());
+      TestBed.tick();
+      vi.advanceTimersByTime(599);
+    } else {
+      engine.runScript(run.item, run.values, true);
+      expect(response.observed).toBe(true);
+      if (change === 'busy retry')
+        response.error(new ScriptingApiError('Script runs are busy.', '-429', null, 200, 1500));
+    }
+    const older = p.loadOlder();
+    if (change.startsWith('reader') || change === 'account list') {
+      if (change === 'account list') account.set('7,9');
+      else identity.set('org2');
+      p['followCandleScope']();
+      if (change === 'reader round trip') {
+        identity.set('org1');
+        p['followCandleScope']();
+      }
+      pending[1].resolve({ bars: [] });
+    } else if (change === 'permission') {
+      Object.assign(p, {
+        displayAuth: { isAuthenticated: () => true, hasPermission: () => false },
+      });
+      p['revokeCandleAccess']();
+      pending[1].resolve({ bars: [] });
+    } else
+      pending[1].reject(
+        change === 'offline'
+          ? new Error('offline')
+          : change === 'forbidden'
+            ? { status: 403 }
+            : new ScriptingApiError('No licence', '-403-entitlement'),
+      );
+    await older;
+    const keep = change === 'offline' || change === 'account list';
+    expect.soft(response.observed).toBe(keep);
+    expect.soft(resync.observed).toBe(keep);
+    expect.soft(engine.warmSessions.all()).toHaveLength(keep ? 1 : 0);
+    expect.soft(engine.runsInFlight.size).toBe(keep ? 1 : 0);
+    expect.soft(p.scriptRuns()).toEqual(keep ? [run] : []);
+    expect(p['workspaceScripts']()).toEqual(layout);
+    TestBed.tick();
+    vi.advanceTimersByTime(10_000);
+    expect.soft(runOnChart).toHaveBeenCalledTimes(timer ? 0 : 1);
+    expect(feed.getBars).toHaveBeenCalledTimes(2);
+    expect(endSession).not.toHaveBeenCalled();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    if (!keep) {
+      Object.assign(p, { displayAuth: { isAuthenticated: () => true, hasPermission: () => true } });
+      if (change === 'layout replacement') {
+        const next = [{ ...layout[0], key: 'mine:10', values: { len: 25 } }];
+        p['restorePine'](next);
+        expect(p['workspaceScripts']()).toEqual(next);
+        const failed = p.reload();
+        pending.at(-1)!.reject({ status: 500 });
+        await failed;
+        expect(runOnChart).toHaveBeenCalledOnce();
+        const accepted = p.reload();
+        pending.at(-1)!.resolve({ bars });
+        await accepted;
+        expect(runOnChart).toHaveBeenCalledTimes(2);
+        expect(p['workspaceScripts']()).toEqual(next);
+        expect(p.scriptRuns()[0]).toMatchObject({
+          reader: 'org1',
+          item: { key: 'mine:10' },
+          values: { len: 25 },
+        });
+        engine.disposeRuns();
+        return;
+      }
+      const retry = p.reload();
+      const sends = timer ? 0 : 1;
+      expect.soft(runOnChart).toHaveBeenCalledTimes(sends);
+      pending.at(-1)!.resolve({ bars });
+      await retry;
+      const resume = change !== 'reader';
+      expect.soft(runOnChart).toHaveBeenCalledTimes(sends + Number(resume));
+      if (timer && resume) response.next({ ...run.result, title: 'fresh' });
+      else response.next({ ...run.result, title: 'late' });
+      response.complete();
+      expect.soft(p.scriptRuns().map((r) => r.result.title)).toEqual(resume ? ['fresh'] : []);
+      expect(p['workspaceScripts']()).toEqual(layout);
+      if (resume)
+        expect(p.scriptRuns()[0]).toMatchObject({
+          reader: 'org1',
+          values: { len: 14 },
+          display: run.display,
+        });
+    } else {
+      response.next({ ...run.result, title: 'valid' });
+      response.complete();
+      expect(p.scriptRuns()[0].result.title).toBe('valid');
+    }
+    engine.disposeRuns();
+  });
+
   it('does not label a transport error or a superseded refusal as lost access', async () => {
     const { p, pending, refusal, account } = controlled();
     const initial = p.reload();
@@ -1552,7 +1748,7 @@ describe('C26 main candle selection', () => {
       applyChartSettings: vi.fn(),
       applyModeTarget: vi.fn(),
       abortAllRuns: vi.fn(),
-      engine: { retireForFocus: vi.fn() },
+      engine: { retireForFocus: vi.fn(), suspendForAccess: vi.fn() },
     });
     const signals = { layoutMenuOpen: false, comparePanels: [], splitLayout: '1', mainLink: 0 };
     for (const [name, value] of Object.entries({

@@ -38,6 +38,7 @@ function fixture() {
   const p = Object.create(ChartAnalysisPageComponent.prototype) as ChartAnalysisPageComponent;
   Object.assign(p, {
     readerIdentity: reader,
+    suspendPine: vi.fn(),
     accountScope: { accountIdsKey: account },
     displayAuth: { isAuthenticated: () => true, hasPermission: allowed },
     symbol: () => 'EURUSD',

@@ -410,7 +410,7 @@ import { orderFlowCount } from '../../orderflow/orderflow.types';
 /** A Pine script's latest run on the chart. */
 export interface ChartScriptRun {
   item: ChartScriptItem;
-  /** Reader at request time. Kept in memory only for linked chart sharing. */
+  /** Reader at request time. Kept in memory only. */
   reader?: string | null;
   result: ChartScriptResult;
   /**
@@ -4402,6 +4402,7 @@ export class ChartAnalysisPageComponent {
       if (ticket && syn) this.restorePendingLegs(syn, synthetic?.seedThrough);
       // After the bars, so the calendar window matches what is on screen.
       this.loadEvents();
+      if (ticket && bars.length) this.resumePine();
       if (bars.length === 0 && !(ticket && synthetic?.waiting)) {
         // UD10: why there is nothing — "no data yet (no source enabled)" from the catalogue — never a blank chart.
         this.error.set(
@@ -4493,8 +4494,10 @@ export class ChartAnalysisPageComponent {
     const reader = this.readerIdentity();
     // Even a switch back to the original reader must not revive an old
     // return point. The account list can change under the same reader.
-    if (this.selectedCandleReader !== undefined && this.selectedCandleReader !== reader)
+    if (this.selectedCandleReader !== undefined && this.selectedCandleReader !== reader) {
       this.candleAccessVersion++;
+      this.suspendPine();
+    }
     this.selectedCandleReader = reader;
     if (this.feed.selectReader(reader, this.accountScope.accountIdsKey())) {
       // Switching accounts does not re-read an already loaded series. Its
@@ -4615,10 +4618,46 @@ export class ChartAnalysisPageComponent {
     this.candleRequests?.dispose();
     this.candleAbort?.abort();
     this.session.cancelRecovery();
+    this.suspendPine();
     if (this.loading()) {
       this.loading.set(false);
       this.host()?.historyLoaded();
     }
+  }
+
+  // Keep the layout's source, inputs and display settings, without the
+  // calculations, diagnostics or subscriptions for the previous candles.
+  private pausedScriptReader?: string;
+
+  private suspendPine(): void {
+    const scripts = this.workspaceScripts();
+    if (scripts.length) {
+      this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
+      this.restoringScripts.set(scripts);
+    }
+    this.engine.suspendForAccess();
+    this.scriptRuns.set([]);
+    this.replacedNotice.set(null);
+  }
+
+  private restorePine(scripts: WorkspaceScript[]): void {
+    this.restoringScripts.set(scripts);
+    // A different layout can be opened while the old candles are
+    // refused. Only its definitions should resume after a successful read.
+    if (this.readability && scripts.length && !this.navigationReader()) {
+      this.pausedScriptReader = this.readerIdentity();
+      return;
+    }
+    this.pausedScriptReader = undefined;
+    for (const w of scripts)
+      this.runScript(restoredScriptItem(w, this.chartScripts.savedScripts()), w.values ?? {}, true);
+  }
+
+  /** Only an accepted candle page for the same reader can resume a layout.
+   * A retry that is pending or failed must not replay an old calculation. */
+  private resumePine(): void {
+    if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity()) return;
+    this.restorePine(this.restoringScripts());
   }
 
   // A refusal while in Focus also invalidates the reader of the held bars,
@@ -4984,7 +5023,9 @@ export class ChartAnalysisPageComponent {
       },
       diagnostics: this.readability,
       readability: this.readability,
-      runReader: this.readability ? () => this.secondaryReader() : undefined,
+      runReader: this.readability
+        ? () => (this.navigationReader() ? this.readerIdentity() : null)
+        : undefined,
       get replayActive() {
         return page.replayActive;
       },
@@ -6257,13 +6298,7 @@ export class ChartAnalysisPageComponent {
       this.abortAllRuns('The chart layout was replaced.');
       this.scriptRuns.set([]);
       this.replacedNotice.set(null);
-      this.restoringScripts.set(s.scripts ?? []);
-      for (const w of s.scripts ?? [])
-        this.runScript(
-          restoredScriptItem(w, this.chartScripts.savedScripts()),
-          w.values ?? {},
-          true,
-        );
+      this.restorePine(s.scripts ?? []);
       this.applyDock(restoredDock(s.dock));
       if (!keepSymbol && (this.symbol() !== symbolBefore || this.resolution() !== resBefore))
         void this.reload();

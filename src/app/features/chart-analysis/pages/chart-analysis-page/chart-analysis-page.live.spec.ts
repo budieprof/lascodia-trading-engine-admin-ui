@@ -271,6 +271,7 @@ describe('C39 push delivery', () => {
       exportReader: signal(reader()),
       candleRefusal: signal(null),
       candleAccessVersion: 0,
+      suspendPine: vi.fn(),
       canReadCandles: () => true,
       loading: () => false,
       destroyRef: { destroyed: false },
