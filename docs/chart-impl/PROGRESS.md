@@ -1386,11 +1386,44 @@ See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined fil
 
 **Blocked** · No combined evidence for this candidate or completion approval yet. The last reported page measurement was 21,492 bytes before the recovery menu against the 28 kB component budget. HEAP previously recorded +617,716 bytes over 20 minutes. The required 30-minute sample with subscriptions back at baseline and no monotonic growth is outstanding. Keep the [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame, placement and inspector times ≤20/3/100 ms.
 
+## Turn 76 · C24, C25 and C39 · 27 December 2026
+
+**Done** · Seven commits through `47d8613439e253f84bf9798c20c900c2a316d57d` on `origin/wip/feat/chart-readability`. Main and restored Pine scripts now follow the selected candle style and replay boundary during their first verified calculation. Input changes, strategy properties and quiet refreshes no longer bring back superseded text. Linked panes wait for a matching live result and keep the latest saved revision if they need their own calculation. The changes use `chart-readability`. Flag defaults, component styles, price and time data, Pine calculation rules and order paths are unchanged.
+
+**Operator review** · The [turn 75 review](OPERATOR.md#review-of-turn-75-27-december-2026) arrived after the first two commits. Item 19 took priority before the remaining replay work. The operator closed 17 and 18 and accepted all seven turn 75 commits. Ship `cc795f0b`, `41642f78`, `bd092b21`, `e46a2dd4`, `6282a5e8` and `ca14cb9e` only with those turn 75 commits in branch order. No review hold remains through `29891d98`. Turn 76 awaits review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Recalculate verified text on the selected candle style](READY-C25-C39-verified-basis.md) | `bd4f7f444b60ab527d92cfe21806286474a99d4f` | 984/984 in 3 files |
+| [Respect the replay boundary during saved-script recovery](READY-C25-C39-verified-replay.md) | `9c8a824127b9e734c1ec2012e73d207f88b3204d` | 1006/1006 in 3 files |
+| [19 · Keep the newest saved text through restarts](READY-C25-C39-verified-restarts.md) | `24fd0fd8e849e2d787ca0b4b2504dc0b8c70a337` | 1108/1108 in 5 files |
+| [Recheck a saved calculation when the response arrives](READY-C25-C39-verified-responses.md) | `3b521dd0a9b95d7c1106ff29247861d107552783` | 1046/1046 in 3 files |
+| [Share the first matching live calculation on replay exit](READY-C25-C39-verified-replay-exit.md) | `76913a6e69dc7f5af1b63ccbc54a6dd423298c32` | 1066/1066 in 4 files |
+| [Carry strategy properties through saved-script recovery](READY-C25-C39-verified-strategy-properties.md) | `5fdc4f1cb5d688b9db28bf55b5392c697eefbaa7` | 1149/1149 in 5 files |
+| [Keep the latest saved text when a linked pane stops sharing](READY-C25-C39-verified-independent-pane.md) | `47d8613439e253f84bf9798c20c900c2a316d57d` | 1082/1082 in 4 files |
+
+**1,160/1,160 passed** across six distinct unit files at their latest tested revisions. Counts by increment overlap. Each file ran alone under the 23:58 operator rule with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. App and spec `tsc --noEmit` checks passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 561 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 31 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | Unit | 4 |
+
+**Measurements** · In the mocked cases, switching style and returning used one source read. No run started before the first eligible replay close. Two forward steps during a slow request produced one catch-up to the latest close. Late incompatible replies released zero paused rows. Matching panes used one saved detail read across replay entry and exit. No quiet run of stale text or warm-session refresh followed a failed saved calculation. Strategy property edits retained the verified text and current inputs. After a second or third revision, all seven independent-pane cases used the latest applicable source.
+
+**In progress** · [Reverse proof](REPORT.md#turn-76-reverse-proof) and [turn 76 checks](REPORT.md#turn-76-checks) are ready for integration. Combined browser journeys, keyboard, request, axe, visual and performance checks remain with the integrator.
+
+**Blocked** · No combined results or completion approval for this candidate. The last reported chart page measurement was 21,492 bytes before the recovery menu against the 28 kB component limit. HEAP previously reported +617,716 bytes over 20 minutes. The required 30-minute sample must show no monotonic growth and subscriptions back at baseline. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame, placement and inspector times ≤20/3/100 ms.
+
 ## Next
 
-1. Read [operator notes](OPERATOR.md) and the combined results for `31f863cf`. Fix review findings in order, with failing tests first, separate commits and both no-emit checks before every commit.
-2. Check C25/C39 when a candle style or replay boundary changes during the first verified calculation. Verify that the active and pending layout rows use the selected chart basis, wait for an eligible closed bar and never share a live result across the replay cut. Include a return to the starting style before the response, removal and reader changes.
-3. Carry [turn 75 checks](REPORT.md#turn-75-checks) and earlier filters forward. Keep the single-file test rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every bar has evidence and the operator authorizes completion.
+1. Read [operator notes](OPERATOR.md) and the combined results for `47d86134`. Fix review findings in order with failing tests first, separate commits and both no-emit checks before each commit.
+2. Check C25/C39 across a candle outage and layout suspension during a later saved revision. Cover a failed calculation followed by Reload, a push during the outage, input and property changes, a pane changing series, a reader change and removal. Verify that stale text never restarts and each surviving attachment recovers once.
+3. Carry [turn 76 checks](REPORT.md#turn-76-checks) and earlier filters forward. Keep the single-file test rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until all acceptance bars have evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

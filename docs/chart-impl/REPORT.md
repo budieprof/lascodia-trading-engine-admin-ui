@@ -1,5 +1,50 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 76 · current candidate `47d86134`
+
+**Done** · Seven commits through `47d8613439e253f84bf9798c20c900c2a316d57d` on `origin/wip/feat/chart-readability`. Main and restored Pine scripts now follow the selected candle style and replay boundary during their first verified calculation. Input changes, strategy properties and quiet refreshes no longer bring back superseded text. Linked panes wait for a matching live result and keep the latest saved revision if they need their own calculation. The changes use `chart-readability`. Flag defaults, component styles, price and time data, Pine calculation rules and order paths are unchanged.
+
+**Operator review** · The [turn 75 review](OPERATOR.md#review-of-turn-75-27-december-2026) arrived after the first two commits. Item 19 took priority before the remaining replay work. The operator closed 17 and 18 and accepted all seven turn 75 commits. Ship `cc795f0b`, `41642f78`, `bd092b21`, `e46a2dd4`, `6282a5e8` and `ca14cb9e` only with those turn 75 commits in branch order. No review hold remains through `29891d98`. Turn 76 awaits review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Recalculate verified text on the selected candle style](READY-C25-C39-verified-basis.md) | `bd4f7f444b60ab527d92cfe21806286474a99d4f` | 984/984 in 3 files |
+| [Respect the replay boundary during saved-script recovery](READY-C25-C39-verified-replay.md) | `9c8a824127b9e734c1ec2012e73d207f88b3204d` | 1006/1006 in 3 files |
+| [19 · Keep the newest saved text through restarts](READY-C25-C39-verified-restarts.md) | `24fd0fd8e849e2d787ca0b4b2504dc0b8c70a337` | 1108/1108 in 5 files |
+| [Recheck a saved calculation when the response arrives](READY-C25-C39-verified-responses.md) | `3b521dd0a9b95d7c1106ff29247861d107552783` | 1046/1046 in 3 files |
+| [Share the first matching live calculation on replay exit](READY-C25-C39-verified-replay-exit.md) | `76913a6e69dc7f5af1b63ccbc54a6dd423298c32` | 1066/1066 in 4 files |
+| [Carry strategy properties through saved-script recovery](READY-C25-C39-verified-strategy-properties.md) | `5fdc4f1cb5d688b9db28bf55b5392c697eefbaa7` | 1149/1149 in 5 files |
+| [Keep the latest saved text when a linked pane stops sharing](READY-C25-C39-verified-independent-pane.md) | `47d8613439e253f84bf9798c20c900c2a316d57d` | 1082/1082 in 4 files |
+
+### Turn 76 reverse proof
+
+- `bd4f7f44` · At `29891d98`, `chart-analysis-page.runs.spec.ts` failed 8/467 cases. A standard-candle calculation stayed attached after a change to Heikin-Ashi. The displayed row could still describe the chart before the switch, and the pending layout had no completed row.
+- `9c8a8241` · At `bd4f7f44`, `chart-analysis-page.runs.spec.ts` failed 18/487 cases. A live request could survive replay entry or a wait for matching candles, and a replay request could survive rewind or exit. Two additional forward-playback tests measure actual calculations with a simulated clock.
+- `24fd0fd8` · At `9c8a8241`, `chart-analysis-page.runs.spec.ts` failed 15/508 cases. Settings, series and style changes could restart the old source. A quiet tick could clear the failure. Another 3/511 failed during development when a pane already shared the older result. The same spec then failed 2/513 because the warm session still resynced old text during and after a failed calculation.
+- `3b521dd0` · At `24fd0fd8`, `chart-analysis-page.runs.spec.ts` failed 10/529 cases when the first reply beat the page effects. The obsolete result released the pause on both main and layout rows.
+- `76913a6e` · At `3b521dd0`, `chart-analysis-page.runs.spec.ts` failed 4/545 cases. The pane made a second detail request when recovery landed during replay and the main chart was about to return to live.
+- `5fdc4f1c` · At `76913a6e`, `chart-analysis-page.runs.spec.ts` failed 8/553 cases. Changing strategy properties detached the saved-source check and could restart older text. An additional 1/554 failed during development when the first read returned identical text and a later save arrived after the edited result.
+- `47d86134` · At `5fdc4f1c`, `chart-analysis-page.runs.spec.ts` failed 7/561 cases. After a second or third save, a newly independent pane could calculate the first version.
+
+### Turn 76 checks
+
+**1,160/1,160 passed** across six distinct unit files at their latest tested revisions. Counts by increment overlap. Each file ran alone under the 23:58 operator rule with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. App and spec `tsc --noEmit` checks passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 561 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 31 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | Unit | 4 |
+
+**Measurements** · In the mocked cases, switching style and returning used one source read. No run started before the first eligible replay close. Two forward steps during a slow request produced one catch-up to the latest close. Late incompatible replies released zero paused rows. Matching panes used one saved detail read across replay entry and exit. No quiet run of stale text or warm-session refresh followed a failed saved calculation. Strategy property edits retained the verified text and current inputs. After a second or third revision, all seven independent-pane cases used the latest applicable source.
+
+**Combined run** · Carry [turn 75 checks](#turn-75-checks) and all earlier filters forward, including the U185 replay-source guard. Use the mocked engine and display request guard. Start the first verified run on both a main chart and a restored layout. Switch standard → Heikin-Ashi → standard. Enter replay before a close, step, rewind and exit with responses arriving on both sides of each change. Verify the last eligible close and absence of future results on every pane. For item 19, change inputs, strategy properties, symbol, interval and candle style during a save. Fail a calculation, tick and resync. Check the error, source, inputs, plots and logs before and after retry. Exercise a later save, removal, a new reader and a deliberate editor Update. Break sharing during calculation and confirm the independent pane uses the latest source. Include flag-off coverage.
+
+**Outstanding** · The integrator owns the combined build, browser, request, accessibility, visual and performance checks. The operator reviews and ships. There is no completion approval yet.
+
 ## Turn 75 · current candidate `31f863cf`
 
 **Done** · Seven code commits through `31f863cf876a4e7efa6a693ec828cf5b52af168d` on `origin/wip/feat/chart-readability`. Saved-script recovery now waits for a successful calculation before releasing paused plots and logs. Matching panes share the recovered result, including the first run of a restored layout. The [turn 74 operator review](OPERATOR.md#review-of-turn-74-27-december-2026) arrived during series-switch testing. Items 17 and 18 were implemented in order, then the series-switch work resumed. These changes use `chart-readability`. Flag defaults, styles, pricing, timestamps, Pine calculation rules and live order paths are unchanged.
