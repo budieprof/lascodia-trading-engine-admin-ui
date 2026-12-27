@@ -2625,6 +2625,152 @@ describe('ChartWorkspaceSync · C15 visible conflict (chart-readability)', () =>
 
 import { normaliseView } from '../pages/chart-analysis-page/chart-analysis-page.component';
 
+describe('ChartWorkspaceSync · reader ownership', () => {
+  const a = { userKey: 'u11', tenantId: 3 };
+  const b = { userKey: 'u11', tenantId: 4 };
+  const draft: ChartWorkspaceState = {
+    ...S('EURUSD'),
+    scripts: [
+      {
+        key: 'mine:9',
+        source: 'mine',
+        kind: 'indicator',
+        name: 'Private',
+        pineSource: 'plot(close)',
+        values: { length: 14 },
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    appStorage.setIdentity(b);
+    appStorage.clear();
+    appStorage.setIdentity(a);
+    appStorage.clear();
+  });
+  afterEach(() => {
+    appStorage.setIdentity(null);
+    vi.useRealTimers();
+  });
+
+  it.each(['debounce', 'flush', 'unload'])(
+    'never caches or saves A’s chart and paused definitions under B via %s',
+    async (path) => {
+      const remote = layoutEngine(layout(7, 3, S('EURUSD')));
+      const { sync, api } = make(remote, true);
+      await sync.load();
+      sync.markDirty(draft);
+      const original = appStorage.getItem(WORKSPACE_CACHE_KEY);
+      expect(original).toContain('plot(close)');
+      appStorage.setIdentity(b);
+      sync.markDirty({ ...draft, symbol: 'USDJPY' });
+      if (path === 'unload') sync['flushOnUnload']();
+      if (path === 'flush') await sync.flush();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect.soft(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+      expect.soft(api.sendOnUnload).not.toHaveBeenCalled();
+      expect.soft(remote.update).not.toHaveBeenCalled();
+      expect.soft(remote.create).not.toHaveBeenCalled();
+      appStorage.setIdentity(a);
+      expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(original);
+    },
+  );
+
+  it('does not recreate a deleted layout under B when A’s pending save loses its target', async () => {
+    const pending = new Subject<ResponseData<ChartLayoutDto>>();
+    const remote = layoutEngine(layout(7, 3, S('EURUSD')));
+    const { sync } = make({ ...remote, update: () => pending }, true);
+    await sync.load();
+    sync.markDirty(draft);
+    const saving = sync.flush();
+    appStorage.setIdentity(b);
+    pending.next({ status: false, message: 'Deleted', responseCode: '-14', data: null });
+    await saving;
+    expect.soft(remote.create).not.toHaveBeenCalled();
+    expect.soft(listVersions(7)).toHaveLength(0);
+    expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+  });
+
+  it('rejects an old write acknowledgement after the new reader loads the same id and version', async () => {
+    const pending = new Subject<ResponseData<ChartLayoutDto>>();
+    const remote = layoutEngine(layout(7, 3, S('EURUSD')));
+    const { sync } = make({ ...remote, update: () => pending }, true);
+    await sync.load();
+    sync.markDirty(draft);
+    const saving = sync.flush();
+    appStorage.setIdentity(b);
+    await sync.load();
+    const original = appStorage.getItem(WORKSPACE_CACHE_KEY);
+    pending.next({ status: true, message: 'ok', responseCode: '00', data: layout(7, 4, draft) });
+    await saving;
+    expect(sync.active().version).toBe(3);
+    expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(original);
+  });
+
+  it('blocks layout actions and background refresh after a reader change', async () => {
+    const remote = layoutEngine(layout(7, 3, S('EURUSD')), layout(8, 1, S('AUDUSD')));
+    const { sync } = make(remote, true);
+    await sync.load();
+    appStorage.setIdentity(b);
+    remote.change(7, { state: draft });
+    await sync.refreshIfNewer();
+    expect(sync.incoming()).toBeNull();
+    expect(await sync.duplicate()).toBe(false);
+    expect(await sync.rename('Another')).toBe(false);
+    expect(await sync.switchTo(8)).toBe(false);
+    expect(await sync.remove(7)).toBe(false);
+    expect(await sync.newLayout('Another')).toBe(false);
+    for (const call of [
+      remote.create,
+      remote.update,
+      remote.duplicate,
+      remote.remove,
+      remote.activate,
+    ])
+      expect(call).not.toHaveBeenCalled();
+    expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+  });
+
+  it.each([true, false])(
+    'allows ordinary saves for a refreshed identity with readability %s',
+    async (enabled) => {
+      const remote = layoutEngine(layout(7, 3, S('EURUSD')));
+      const { sync } = make(remote, enabled);
+      await sync.load();
+      appStorage.setIdentity({ ...a });
+      sync.markDirty(draft);
+      await sync.flush();
+      expect(remote.update).toHaveBeenCalledTimes(1);
+      expect(remote.read(7).state).toEqual(draft);
+    },
+  );
+
+  it('drops a late active layout from A and allows B to load and save its own chart', async () => {
+    const pending = new Subject<ResponseData<ChartLayoutDto>>();
+    const remote = layoutEngine(layout(7, 3, S('USDJPY')));
+    const { sync } = make(
+      {
+        ...remote,
+        active: vi
+          .fn(remote.active as () => Observable<ResponseData<ChartLayoutDto | null>>)
+          .mockReturnValueOnce(pending),
+      },
+      true,
+    );
+    const first = sync.load();
+    appStorage.setIdentity(b);
+    const second = sync.load();
+    pending.next({ status: true, message: 'ok', responseCode: '00', data: layout(7, 3, draft) });
+    await Promise.all([first, second]);
+    expect.soft(sync.initialState).toEqual(S('USDJPY'));
+    expect.soft(appStorage.getItem(WORKSPACE_CACHE_KEY)).not.toContain('plot(close)');
+    sync.markDirty(S('GBPUSD'));
+    await sync.flush();
+    expect(remote.read(7).state).toEqual(S('GBPUSD'));
+  });
+});
+
 describe('normaliseView', () => {
   it('rounds away sub-pixel and fractional-scroll jitter so it never reads as an edit', () => {
     const a = normaliseView({

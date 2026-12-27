@@ -209,6 +209,43 @@ export class ChartWorkspaceSync {
   /** The state to open with, settled by {@link load}. */
   initialState: ChartWorkspaceState | null = null;
 
+  // This root service outlives the page. A new route load may bind a new
+  // reader, but an old callback must never follow it, even for the same id.
+  private reader = { namespace: appStorage.namespace };
+
+  private sameReader(reader = this.reader): boolean {
+    return (
+      !this.readability() ||
+      (reader === this.reader &&
+        reader.namespace !== null &&
+        reader.namespace === appStorage.namespace)
+    );
+  }
+
+  private resetReader(): void {
+    this.reader = { namespace: appStorage.namespace };
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.loading = this.inFlight = null;
+    this.renaming = this.replacing = this.leaveSave = null;
+    this.removing.clear();
+    this.retry = 0;
+    this.lastOpenedAt = undefined;
+    this.current = this.initialState = this.lastCapture = this.baseline = null;
+    this.lastJson = null;
+    this.dirty = this.stagedDisplay = false;
+    this.confirmedLayout = this.confirmedDisplay = undefined;
+    this.pendingLinkBase.set(null);
+    this.clearConflict();
+    this.choosingReplacement.set(false);
+    this.copyRequest.set(null);
+    this.layouts.set([]);
+    this.incoming.set(null);
+    this.active.set({ id: null, name: DEFAULT_LAYOUT_NAME, version: 0 });
+    this.lastError.set(null);
+    this.status.set('idle');
+  }
+
   private lastJson: string | null = null;
   private current: ChartWorkspaceState | null = null;
   /** Only the fields the page knows, before carrying through newer layout fields. */
@@ -259,12 +296,19 @@ export class ChartWorkspaceSync {
   /** Settle {@link initialState} before the chart renders. Shared per session; never rejects. */
   load(): Promise<void> {
     // A later visit re-reads (the operator may have changed machines in between).
-    this.loading ??= this.doLoad().finally(() => (this.loading = null));
-    return this.loading;
+    if (!this.sameReader()) this.resetReader();
+    if (!this.sameReader()) return Promise.resolve();
+    if (this.loading) return this.loading;
+    const request = this.doLoad().finally(() => {
+      if (this.loading === request) this.loading = null;
+    });
+    this.loading = request;
+    return request;
   }
 
   /** The page's current state; saved after the debounce when it differs from the last one. */
   markDirty(capture: ChartWorkspaceState): void {
+    if (!this.sameReader()) return;
     const previous = this.lastCapture;
     const state = workspaceForSave(this.current, previous, capture);
     const json = sharedJson(state);
@@ -306,6 +350,7 @@ export class ChartWorkspaceSync {
    * applying a layout must never write it back (or two tabs would trade saves forever).
    */
   rebase(capture: ChartWorkspaceState): void {
+    if (!this.sameReader()) return;
     this.baseline = capture;
     this.lastCapture = capture;
     if (this.dirty) return; // an unconfirmed edit still has to go up
@@ -316,18 +361,21 @@ export class ChartWorkspaceSync {
 
   /** Save now if anything is unsaved (route leave, before a switch). */
   async flush(): Promise<void> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
     }
     if (this.inFlight) await this.inFlight;
-    if (this.dirty) await this.save();
+    if (this.sameReader(reader) && this.dirty) await this.save();
   }
 
   // ── Layout menu ────────────────────────────────────────────────────────────
 
   /** A deliberate Save layout. A display gesture, tab close or blur cannot start it. */
   async saveLayoutWithLinks(): Promise<void> {
+    if (!this.sameReader()) return;
     if (
       !this.readability() ||
       !this.linksPending() ||
@@ -343,9 +391,11 @@ export class ChartWorkspaceSync {
   }
 
   async refreshList(): Promise<void> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return;
     try {
       const res = await firstValueFrom(this.remote.list());
-      if (res?.status) this.layouts.set(res.data ?? []);
+      if (this.sameReader(reader) && res?.status) this.layouts.set(res.data ?? []);
     } catch {
       /* the menu keeps the last list */
     }
@@ -367,6 +417,7 @@ export class ChartWorkspaceSync {
   ): Promise<boolean> {
     const source = this.active();
     const res = await this.call(request);
+    if (!this.sameReader()) return false;
     if (this.readability()) {
       if (this.active() !== source || this.conflict()) {
         if (res?.status) void this.refreshList();
@@ -385,6 +436,7 @@ export class ChartWorkspaceSync {
         if (source.id !== null && !this.inFlight) {
           const check = await this.call(this.remote.get(source.id).pipe(timeout(LOAD_TIMEOUT_MS)));
           if (
+            this.sameReader() &&
             this.active() === source &&
             !this.inFlight &&
             !this.conflict() &&
@@ -400,16 +452,20 @@ export class ChartWorkspaceSync {
   }
 
   async switchTo(id: number): Promise<boolean> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return false;
     if (id === this.active().id) return true;
     await this.flush();
-    if (this.layoutChangeBlocked()) return false;
+    if (!this.sameReader(reader) || this.layoutChangeBlocked()) return false;
     return this.openRequested(this.remote.activate(id));
   }
 
   /** A fresh layout with the default chart, opened at once. */
   async newLayout(name: string): Promise<boolean> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return false;
     await this.flush();
-    if (this.layoutChangeBlocked()) return false;
+    if (!this.sameReader(reader) || this.layoutChangeBlocked()) return false;
     return this.openRequested(
       this.remote.create({
         name: name.trim() || DEFAULT_LAYOUT_NAME,
@@ -421,15 +477,18 @@ export class ChartWorkspaceSync {
   async duplicate(name?: string): Promise<boolean> {
     const id = this.active().id;
     if (id === null) return false;
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return false;
     await this.flush();
-    if (this.layoutChangeBlocked()) return false;
+    if (!this.sameReader(reader) || this.layoutChangeBlocked()) return false;
     if (this.readability()) {
       // The duplicate endpoint takes only a name. Check the source after
       // flushing this tab's changes, including a save during the prompt.
       const source = this.active();
       if (source.id !== id) return false;
       const check = await this.call(this.remote.get(id).pipe(timeout(LOAD_TIMEOUT_MS)));
-      if (this.active() !== source || this.layoutChangeBlocked()) return false;
+      if (!this.sameReader(reader) || this.active() !== source || this.layoutChangeBlocked())
+        return false;
       if (!check?.status || check.data?.id !== id) return this.fail(check);
       if (check.data.version !== source.version && !this.advanceUnchanged(check.data)) {
         if (this.current) this.showConflict(this.current, check.data);
@@ -451,6 +510,7 @@ export class ChartWorkspaceSync {
           activate: true,
         }),
       );
+      if (!this.sameReader(reader)) return false;
       if (this.active() !== source || this.conflict() || this.inFlight) {
         // Still list a successful copy after a switch, without taking over the new layout.
         if (res?.status) void this.refreshList();
@@ -467,8 +527,10 @@ export class ChartWorkspaceSync {
     const id = this.active().id;
     const trimmed = name.trim();
     if (id === null || !trimmed) return false;
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return false;
     await this.flush();
-    if (this.layoutChangeBlocked()) return false;
+    if (!this.sameReader(reader) || this.layoutChangeBlocked()) return false;
     return this.sendRename(id, trimmed, true);
   }
 
@@ -486,6 +548,7 @@ export class ChartWorkspaceSync {
     );
     if (protectDraft) this.renaming = { source: active, reply };
     const res = await reply;
+    if (!this.sameReader()) return false;
     if (this.renaming?.reply === reply) this.renaming = null;
     if (protectDraft) {
       if (this.active() !== active || this.conflict()) return false;
@@ -506,8 +569,11 @@ export class ChartWorkspaceSync {
 
   async remove(id: number): Promise<boolean> {
     const protectDraft = this.readability();
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return false;
     if (protectDraft) this.removing.add(id);
     const res = await this.call(this.remote.remove(id));
+    if (!this.sameReader(reader)) return false;
     this.removing.delete(id);
     if (!res?.status || (protectDraft && res.data === false)) return this.fail(res);
     forgetDisplay(id);
@@ -545,14 +611,14 @@ export class ChartWorkspaceSync {
     this.replacing = source;
     try {
       const next = await this.call(this.remote.active().pipe(timeout(LOAD_TIMEOUT_MS)));
-      if (this.active() !== source || this.dirty) return;
+      if (!this.sameReader() || this.active() !== source || this.dirty) return;
       if (next?.status && next.data) {
         this.adopt(next);
         return;
       }
       // Only a confirmed empty list permits creating the default layout.
       if (next?.status && (await this.newLayout(DEFAULT_LAYOUT_NAME))) return;
-      if (this.active() !== source || this.dirty) return;
+      if (!this.sameReader() || this.active() !== source || this.dirty) return;
       this.current = this.lastCapture = this.baseline = null;
       this.lastJson = null;
       this.incoming.set({ state: null, seq: ++this.seq });
@@ -578,6 +644,8 @@ export class ChartWorkspaceSync {
   }
 
   private async doLoad(): Promise<void> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return;
     // Route teardown starts a flush without waiting for it. A fast return can
     // overlap that save, so keep its source and draft intact during the read.
     const leaving = this.readability() && this.inFlight ? this.active() : null;
@@ -596,6 +664,7 @@ export class ChartWorkspaceSync {
       res = null;
     }
 
+    if (!this.sameReader(reader)) return;
     if (leaving) {
       const current = this.active();
       if (
@@ -694,6 +763,7 @@ export class ChartWorkspaceSync {
       }
     } else {
       await this.migrate(cache);
+      if (!this.sameReader(reader)) return;
     }
     void this.refreshList();
   }
@@ -808,6 +878,8 @@ export class ChartWorkspaceSync {
 
   /** First load for this operator: upload what this browser had, then the engine owns it. */
   private async migrate(cache: WorkspaceCache | null): Promise<void> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return;
     const { layouts, lastId } = this.legacy.legacyLayouts();
     const last = layouts.find((l) => l.id === lastId) ?? null;
     const initial = cache?.state ?? (last ? legacyToState(last) : null);
@@ -818,6 +890,7 @@ export class ChartWorkspaceSync {
         activate: true,
       }),
     );
+    if (!this.sameReader(reader)) return;
     if (!created?.status || !created.data) {
       this.initialState = initial;
       this.current = initial;
@@ -832,6 +905,7 @@ export class ChartWorkspaceSync {
       const r = await this.call(
         this.remote.create({ name: l.name, state: legacyToState(l), activate: false }),
       );
+      if (!this.sameReader(reader)) return;
       all &&= !!r?.status;
     }
     if (all) this.legacy.clearLegacyLayouts();
@@ -858,6 +932,7 @@ export class ChartWorkspaceSync {
   }
 
   private save(): Promise<void> {
+    if (!this.sameReader()) return Promise.resolve();
     if (this.inFlight) return this.inFlight;
     // A route flush, retry or layout switch cannot settle a visible conflict.
     if (!this.dirty || !this.current || this.conflict()) return Promise.resolve();
@@ -865,6 +940,7 @@ export class ChartWorkspaceSync {
     const request = this.doSave().finally(() => {
       if (this.inFlight !== request) return;
       this.inFlight = null;
+      if (!this.sameReader()) return;
       // A successful rename advanced this layout while its edit was on
       // the wire. Retry the latest draft once the old request releases it.
       if (
@@ -889,7 +965,9 @@ export class ChartWorkspaceSync {
     let sentJson = this.lastJson;
     const source = this.active();
     const { id, version } = source;
+    const reader = this.reader;
     const superseded = () => {
+      if (!this.sameReader(reader)) return true;
       const current = this.active();
       return id === null ? current !== source : current.id !== id || current.version !== version;
     };
@@ -1056,6 +1134,8 @@ export class ChartWorkspaceSync {
 
   /** Tab regained focus with nothing unsaved: adopt a newer save from another tab or machine. */
   async refreshIfNewer(): Promise<void> {
+    const reader = this.reader;
+    if (!this.sameReader(reader)) return;
     const { id, version } = this.active();
     if (this.dirty && this.leaveSave?.source === this.active() && !this.loading) {
       await this.save();
@@ -1068,7 +1148,7 @@ export class ChartWorkspaceSync {
     } catch {
       return;
     }
-    if (!res?.status || this.dirty || this.inFlight) return;
+    if (!this.sameReader(reader) || !res?.status || this.dirty || this.inFlight) return;
     const l = res.data;
     if (!l) return;
     if (
@@ -1184,7 +1264,7 @@ export class ChartWorkspaceSync {
       this.timer = null;
     }
     if (this.inFlight) await this.inFlight;
-    if (this.conflict() !== c || this.copyingConflict()) return false;
+    if (!this.sameReader() || this.conflict() !== c || this.copyingConflict()) return false;
     const plan = planResolution(c, choice);
     if (plan.kind !== 'fork') {
       // Either replacement needs a recoverable copy of the side it displaces.
@@ -1197,10 +1277,16 @@ export class ChartWorkspaceSync {
       if (!kept && chooseReplacement) {
         const options = replacementOptions(plan.layoutId, version, state, reason);
         if (options.length) {
+          const reader = this.reader;
           this.choosingReplacement.set(true);
           try {
             const selected = await chooseReplacement(options);
-            if (!selected || this.conflict() !== c || this.active().id !== plan.layoutId)
+            if (
+              !this.sameReader() ||
+              !selected ||
+              this.conflict() !== c ||
+              this.active().id !== plan.layoutId
+            )
               return false;
             kept = rememberVersion(
               plan.layoutId,
@@ -1211,7 +1297,7 @@ export class ChartWorkspaceSync {
               selected,
             );
           } finally {
-            this.choosingReplacement.set(false);
+            if (reader === this.reader) this.choosingReplacement.set(false);
           }
         }
       }
@@ -1261,7 +1347,7 @@ export class ChartWorkspaceSync {
           );
           // Escape can close the dialog during the request. A late result belongs
           // in the list, but must never replace the current layout or its draft.
-          if (this.conflict() !== c || this.active() !== source) {
+          if (!this.sameReader() || this.conflict() !== c || this.active() !== source) {
             if (res?.status) void this.refreshList();
             return false;
           }
@@ -1308,6 +1394,7 @@ export class ChartWorkspaceSync {
   }
 
   private flushOnUnload(): void {
+    if (!this.sameReader()) return;
     const source = this.active();
     const { id, version } = source;
     if (!this.dirty || id === null || !this.current || this.conflict()) return;
@@ -1331,6 +1418,7 @@ export class ChartWorkspaceSync {
   }
 
   private writeCache(): void {
+    if (!this.sameReader()) return;
     const { id, name, version } = this.active();
     rememberDeviceSizes(id, this.current);
     const pendingLinkBase = this.pendingLinkBase();
