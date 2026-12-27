@@ -5246,6 +5246,21 @@ export class ChartAnalysisPageComponent {
     return scripts.map((w) => (this.pausedEdits?.get(w.key)?.name ?? w.name) + ' · ' + PAUSED_PINE);
   }
 
+  private suspendedPineReader(): string {
+    // Sign-in can change before the first candle selection effect.
+    // A current identity cannot authorise a previous reader's script.
+    if (this.readability) {
+      let owner: string | undefined;
+      for (const row of [...this.scriptRuns(), ...(this.pendingScripts?.().values() ?? [])]) {
+        if (!row.reader) continue;
+        if (owner && owner !== row.reader) return '';
+        owner = row.reader;
+      }
+      if (owner) return owner;
+    }
+    return this.selectedCandleReader ?? this.readerIdentity();
+  }
+
   private suspendPine(): void {
     this.heldPinePlots.set([]);
     // The pending lookup can belong to a panel with no main row. Its
@@ -5257,7 +5272,7 @@ export class ChartAnalysisPageComponent {
     }
     const scripts = this.workspaceScripts();
     if (scripts.length) {
-      this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
+      this.pausedScriptReader ??= this.suspendedPineReader();
       this.markSavedRefresh(scripts);
       // Only completed rows become new workspace objects. A pending
       // first calculation keeps the same definition across outages.

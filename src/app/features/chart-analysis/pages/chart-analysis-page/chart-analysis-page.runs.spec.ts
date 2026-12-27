@@ -1356,6 +1356,42 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(p.workspaceScripts()[0]).not.toHaveProperty('strategyProperties');
   });
 
+  it.each(['active', 'pending', 'selected', 'returned', 'organisation', 'signed out', 'mixed'])(
+    'keeps the suspended definition with the reader that owns the Pine row (%s)',
+    (stage) => {
+      const { p, reader, requests, runOnChart, send, suspend, resume } = candleGap(
+        stage === 'pending' ? 'layout' : 'main',
+      );
+      if (stage !== 'pending') send(0, 'first');
+      TestBed.tick();
+      if (stage === 'selected') p.selectedCandleReader = reader();
+      if (stage === 'mixed')
+        p.scriptRuns.set([...p.scriptRuns(), { ...onChart(item('mine:10')), reader: 'other' }]);
+      runOnChart.mockClear();
+      reader.set(
+        stage === 'signed out' ? null : stage === 'organisation' ? 'one@another' : 'other',
+      );
+      suspend();
+      if (stage === 'signed out') reader.set('other');
+      expect.soft(p.pinePauseRows().join(' ')).not.toContain('mine:9');
+      resume();
+      expect(requests).toHaveLength(1);
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(p.scriptRuns()).toEqual([]);
+      if (stage === 'mixed') {
+        reader.set('one');
+        resume();
+        expect(runOnChart).not.toHaveBeenCalled();
+      }
+      if (stage === 'returned') {
+        reader.set('one');
+        resume();
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(p.scriptRuns()[0]).toMatchObject({ reader: 'one', item: { pineSource: 'first' } });
+      }
+    },
+  );
+
   function linkedCandleGap() {
     const fixture = candleGap('shared');
     const { p, panels, send, suspend, candles } = fixture;
