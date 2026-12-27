@@ -89,8 +89,17 @@ function displayOnly(
   next: ChartWorkspaceState | null,
   mode = false,
 ): boolean {
-  if (previous?.v !== DISPLAY_WORKSPACE_VERSION || next?.v !== DISPLAY_WORKSPACE_VERSION)
-    return false;
+  if (!previous || !next || previous.v !== next.v) return false;
+  if (previous.v !== DISPLAY_WORKSPACE_VERSION) {
+    // For an older or newer capture, only the explicit display field
+    // is safe to disregard. Never retry a pure display gesture as a save.
+    return (
+      mode &&
+      (previous.display !== undefined || next.display !== undefined) &&
+      sharedJson({ ...previous, display: undefined }) ===
+        sharedJson({ ...next, display: undefined })
+    );
+  }
   const rest = ({ display: _display, overlays, layerGroups, ...state }: ChartWorkspaceState) => {
     const {
       paperStrategies: _filter,
@@ -118,7 +127,7 @@ function displayOnly(
 }
 
 export type WorkspaceSaveStatus =
-  'idle' | 'loading' | 'pending' | 'saving' | 'saved' | 'offline' | 'error';
+  'idle' | 'loading' | 'pending' | 'saving' | 'saved' | 'offline' | 'waiting' | 'error';
 
 /** The offline copy of the open layout: what the engine last confirmed plus any unsent edit. */
 interface WorkspaceCache {
@@ -174,6 +183,8 @@ export class ChartWorkspaceSync {
         return this.linksPending() ? 'Links unsaved' : 'Saved';
       case 'offline':
         return 'Offline, retrying';
+      case 'waiting':
+        return 'Waiting for session';
       case 'error':
         return 'Not saved';
       default:
@@ -932,7 +943,32 @@ export class ChartWorkspaceSync {
   }
 
   private save(): Promise<void> {
-    if (!this.sameReader()) return Promise.resolve();
+    if (!this.sameReader()) {
+      // A session refresh can leave storage shut just as the debounce
+      // expires. Recheck locally on the existing timer, without making a
+      // request. A different signed-in reader ends this retry chain.
+      if (
+        this.reader.namespace &&
+        appStorage.namespace === null &&
+        this.dirty &&
+        this.current &&
+        !this.conflict() &&
+        !this.timer &&
+        !this.inFlight
+      ) {
+        this.status.set('waiting');
+        const delay =
+          this.retry === 0
+            ? SAVE_DEBOUNCE_MS
+            : RETRY_MS[Math.min(this.retry - 1, RETRY_MS.length - 1)];
+        this.retry++;
+        this.schedule(delay);
+      } else if (this.status() === 'waiting' && appStorage.namespace !== null) {
+        this.status.set('error');
+        this.lastError.set('The chart reader changed. The draft stays with the original reader.');
+      }
+      return Promise.resolve();
+    }
     if (this.inFlight) return this.inFlight;
     // A route flush, retry or layout switch cannot settle a visible conflict.
     if (!this.dirty || !this.current || this.conflict()) return Promise.resolve();

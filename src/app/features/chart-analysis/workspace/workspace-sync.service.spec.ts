@@ -2805,6 +2805,69 @@ describe('ChartWorkspaceSync · reader ownership', () => {
     },
   );
 
+  it.each([
+    'existing',
+    'first save',
+    'longer gap',
+    'manual flush',
+    'newer edit',
+    'different reader',
+  ])(
+    'recovers a save blocked by a missing session once for the same reader (%s)',
+    async (stage) => {
+      const remote = layoutEngine(layout(7, 3, S('EURUSD')));
+      const { sync, api } = make(remote, true);
+      if (stage !== 'first save') await sync.load();
+      sync.markDirty(draft);
+      const original = appStorage.getItem(WORKSPACE_CACHE_KEY);
+      appStorage.setIdentity(null);
+      await vi.advanceTimersByTimeAsync(stage === 'longer gap' ? 35000 : 1600);
+      expect.soft(sync.statusText()).toBe('Waiting for session');
+      expect.soft(remote.create).not.toHaveBeenCalled();
+      expect.soft(remote.update).not.toHaveBeenCalled();
+      expect.soft(api.sendOnUnload).not.toHaveBeenCalled();
+
+      appStorage.setIdentity(stage === 'different reader' ? b : { ...a });
+      if (stage === 'manual flush') await sync.flush();
+      if (stage === 'newer edit') sync.markDirty({ ...draft, symbol: 'AUDUSD' });
+      await vi.advanceTimersByTimeAsync(60000);
+      if (stage === 'different reader') {
+        expect(remote.update).not.toHaveBeenCalled();
+        expect(remote.create).not.toHaveBeenCalled();
+        expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBeNull();
+        appStorage.setIdentity(a);
+        expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(original);
+        return;
+      }
+      const created = stage === 'first save';
+      expect(remote.create).toHaveBeenCalledTimes(created ? 1 : 0);
+      expect(remote.update).toHaveBeenCalledTimes(created ? 0 : 1);
+      expect(sync.statusText()).toBe('Saved');
+      expect(remote.read(sync.active().id!).state).toEqual(
+        stage === 'newer edit' ? { ...draft, symbol: 'AUDUSD' } : draft,
+      );
+    },
+  );
+
+  it.each([1, 2, 3, 4])(
+    'never restarts a display-only edit after the session returns on v%s',
+    async (v) => {
+      const initial = { ...S('EURUSD'), v };
+      const remote = layoutEngine(layout(7, 3, initial));
+      const { sync } = make(remote, true);
+      await sync.load();
+      sync.rebase(initial);
+      sync.markDirty({ ...initial, display: { fit: 'orders' } });
+      appStorage.setIdentity(null);
+      await vi.advanceTimersByTimeAsync(10000);
+      appStorage.setIdentity(a);
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(remote.create).not.toHaveBeenCalled();
+      expect(remote.update).not.toHaveBeenCalled();
+      expect(sync.statusText()).not.toBe('Waiting for session');
+    },
+  );
+
   it('drops a late active layout from A and allows B to load and save its own chart', async () => {
     const pending = new Subject<ResponseData<ChartLayoutDto>>();
     const remote = layoutEngine(layout(7, 3, S('USDJPY')));
