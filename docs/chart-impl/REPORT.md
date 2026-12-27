@@ -1,6 +1,32 @@
 # Chart integration handoff · 27 December 2026
 
-## Responsive toolbar and overlay focus · current candidate `6e4f8573`
+## Touch inspection and exposure refresh · current candidate `0982bd02`
+
+Pushed `0982bd024bef2a8517c3399081995323dab15463` to `origin/wip/feat/chart-readability` after `4748ab76`. See [READY-C37-touch.md](READY-C37-touch.md). All changes to interaction and rendering are in the existing `chart-readability` display layer and mark inspector. The separate live order flag, trading and alert code are unchanged.
+
+### C37 touch checks
+
+Paths below are relative to `src/app/features/chart-analysis/`. The four gesture and refresh rows refer to `display/chart-display-layer.spec.ts`.
+
+| Commit | Finding and regression | Before the fix |
+| --- | --- | --- |
+| `ffc4425b` | A drag returning to its starting point activated the mark or fit chip. `never pins a touch drag that returns to the external line, but still inspects a hold` and `does not fit orders on a cancelled or returning edge drag, then accepts one tap` | On `4748ab76`, 2 failed and 7 passed. The drag pinned #9002 and the chip requested fit once. Both activations are now zero. |
+| `8d058701` | A second finger could reach an editable listener or replace the first mark. `owns the whole two-finger gesture on a read-only line when %s lifts first`, `keeps a surface pinch native when the second finger lands on an edge or a line` and `never swaps a held mark for the second finger or forwards a second drawing point` | On `ffc4425b`, 5 failed and 9 passed. A second pointerdown, move, up and a touchmove reached the container. Surface pinches lost native touch events. |
+| `f3810aa3` | The largest rectangle could leave too little space for controls. `display/inspector/inspector-model.spec.ts` · `keeps room for the header and a scrollable row instead of a larger $name` | On `8d058701`, 2 failed and 7 passed. The solver returned 156×225 and 312×82. It now finds 248×110 and 160×144 clear of the wick and tag. |
+| `b2e46013` | The details list leaked parts of the gesture. `display/inspector/mark-inspector.component.spec.ts` · `offers only local actions and stops pointer, click and double-click events at the chart boundary` | Comparing the 13 event names with the host bindings on `f3810aa3` found three missing, pointercancel, touchmove and touchcancel. All 13 are present now. This is a source check. The component test awaits the integrator. |
+| `e9356171` | Added four mocked cases under `readability C37 touch inspection` in `e2e/chart-matrix.spec.ts` with `e2e/support/chart-touch.ts`. | The earlier external-line case used a mouse drag and one stationary touch hold at desktop width. No local browser run. |
+| `025e42c6` | Held and pinned exposure could survive a refresh with old values. `resolves a held external tag against the newest account snapshot even before repaint`, `refreshes a pinned line without taking focus and clears its announcement when removed` and `keeps a removed exposure inert through release, stale paint and a later return` | On `e9356171`, 3 failed and 14 passed before adding the keyboard removal case. The old inspector showed 0.15 lots after a change to 0.07 and 1.14752 after a change to 1.125. A withdrawn line reopened. |
+| `0982bd02` | `refuses a repriced or removed fit chip during keyboard preview and touch` | On `025e42c6`, 1 failed and 18 passed before adding the Escape assertion. The old 1.54752 TP prompt survived repricing. Its announcement now clears and the stale chip calls fit zero times. |
+
+**50/50 default unit cases passed** · Each file ran separately under the 23:58 rule with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. `display/chart-display-layer.spec.ts` 19, `display/inspector/inspector-model.spec.ts` 10, `display/placement/placement.spec.ts` 7, `display/display-frame.spec.ts` 6, `display/edge-indicators-primitive.spec.ts` 5 and `overlays/overlay-hits.spec.ts` 3. The final display-layer spec with only its implementation import pointed at `4748ab76` failed all 12 new cases and passed the original 7.
+
+**For the integrator** · Include `src/app/features/chart-analysis/display/inspector/mark-inspector.component.spec.ts` in the component run (11 cases, three new and one extended). Use the isolated mocked `playwright.chart.config.ts` with these filters.
+
+- `e2e/chart-matrix.spec.ts -g 'readability C37 touch inspection'` selects four cases. At 390×700 and 768×1024 check the external tag, 800 ms hold, 14-member cluster, native scrolling, focus on #7014, Close, Escape, exposure, mark recovery, geometry, price and Pine identity and zero serious or critical axe findings. The two surface cases check native zoom, pan and hold at 768 px in both flag states. Each zoom and pan returns to the original viewport under the request and transient ticket guard.
+- `e2e/order-safety.spec.ts -g 'chart readability order safety'` retains all four existing cases, including the external-line drag, long press, double click and fit chip.
+- `e2e/chart-matrix.spec.ts -g 'readability (geometry and history matrix|keyboard selection remains reachable|preserves the strip and exposure|isolates from the cluster marker)'` checks the earlier desktop matrix, resize, phone and isolation journeys. Keep the [responsive toolbar](#c11-responsive-checks) and earlier combined filters. Build, browser, accessibility, strict visual and current performance results remain pending.
+
+## Responsive toolbar and overlay focus · included candidate `6e4f8573`
 
 Pushed `6e4f8573b895eef5b1b72efb0a9513fc36364824` to `origin/wip/feat/chart-readability`. This follows the [toolbar controls](#c11-toolbar-checks) and uses the same `chart-readability` flag. See [READY-C11-responsive.md](READY-C11-responsive.md).
 
