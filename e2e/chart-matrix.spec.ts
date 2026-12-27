@@ -108,10 +108,10 @@ test('readability the price label recorder forgets a wiped label and reports two
       return c.style.zIndex === '2' && box.left >= right - 1 && box.height > 100;
     })!;
   });
-  const label = () => probe.evaluate(({ axis }, canvas) => (axis.get(canvas)?.rows ?? []).map((r) => r.text), upper);
 
-  // The crosshair stands on the stop's price; the library then paints twice within one frame.
-  const frames = await probe.evaluate(async ({ host, settle }) => {
+  // The crosshair stands on the stop's price; the library then paints twice within one frame. The record is read right
+  // there: a later repaint starts a new one.
+  const twice = await probe.evaluate(async ({ host, settle, axis, overlaps }, canvas) => {
     const bars = host.price.data();
     host.chart.setCrosshairPosition(1.1468, bars[bars.length - 20].time, host.price);
     await settle();
@@ -121,12 +121,13 @@ test('readability the price label recorder forgets a wiped label and reports two
       host.chart.resize(box.width, height, true);
       at.push(document.timeline.currentTime);
     }
-    return at;
-  });
-  expect(frames[0], 'both paints fall in one frame').toBe(frames[1]);
+    const rows = axis.get(canvas)?.rows ?? [];
+    return { at, labels: rows.map((r) => r.text), overlaps: overlaps(rows, canvas.height) };
+  }, upper);
+  expect(twice.at[0], 'both paints fall in one frame').toBe(twice.at[1]);
   // Soft: with a recorder that misses the wipe, both the record and the false collision show.
-  expect.soft(await label(), 'the crosshair label once').toEqual(['1.14680']);
-  expect.soft((await snapshot(probe)).errors, 'one label painted twice').toEqual([]);
+  expect.soft(twice.labels, 'the crosshair label once').toEqual(['1.14680']);
+  expect.soft(twice.overlaps, 'one label painted twice').toEqual([]);
 
   // Two different prices over each other in one paint.
   await probe.evaluate((_, canvas) => {

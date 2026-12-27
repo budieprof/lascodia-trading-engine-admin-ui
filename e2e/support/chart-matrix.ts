@@ -87,13 +87,23 @@ export async function instrumentChart(page: Page, measureAxis = false) {
     const settle = async () => {
       for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
     };
+    // Two labels of one canvas overlap when their centres are closer than half their heights together.
+    const overlaps = (rows: { text: string; y: number; height: number }[], height: number) =>
+      rows.flatMap((a, i) =>
+        a.y < 0 || a.y > height
+          ? []
+          : rows
+              .slice(i + 1)
+              .filter((b) => Math.abs(a.y - b.y) < (a.height + b.height) / 2)
+              .map((b) => 'axis collision ' + a.text + ' ' + b.text + ' at ' + a.y + '/' + b.y),
+      );
     // LWC draws numeric price chips on the axis canvas outside the pane.
     // Measure its paint calls too, independently of console placement metadata.
     const axis = new WeakMap<
       HTMLCanvasElement,
       { frame: number | null; rows: { text: string; y: number; height: number }[] }
     >();
-    if (!capture) return { host, chartPage, settle, axis };
+    if (!capture) return { host, chartPage, settle, axis, overlaps };
     const context = CanvasRenderingContext2D.prototype;
     // LWC can repaint twice during a single animation frame. Its opaque
     // background replaces the previous pixels, including all old labels.
@@ -133,14 +143,14 @@ export async function instrumentChart(page: Page, measureAxis = false) {
         height: (metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent) * matrix.d,
       });
     };
-    return { host, chartPage, settle, axis };
+    return { host, chartPage, settle, axis, overlaps };
   }, measureAxis);
 }
 
 export type Probe = Awaited<ReturnType<typeof instrumentChart>>;
 
 export function snapshot(probe: Probe) {
-  return probe.evaluate(async ({ host, settle, axis }, inputs) => {
+  return probe.evaluate(async ({ host, settle, axis, overlaps }, inputs) => {
     await settle();
     const chart = host.chart;
     const pane = chart.paneSize(0);
@@ -198,13 +208,8 @@ export function snapshot(probe: Probe) {
       const rows = (axis.get(canvas)?.rows ?? []).filter(
         (row) => !row.text.includes('.') || foreground.has(row.text),
       );
-      for (const [i, a] of rows.entries()) {
-        if (a.y < 0 || a.y > canvas.height) continue;
-        chips.push(a.text);
-        for (const b of rows.slice(i + 1))
-          if (Math.abs(a.y - b.y) < (a.height + b.height) / 2)
-            errors.push('axis collision ' + a.text + ' ' + b.text + ' at ' + a.y + '/' + b.y);
-      }
+      chips.push(...rows.filter((r) => r.y >= 0 && r.y <= canvas.height).map((r) => r.text));
+      errors.push(...overlaps(rows, canvas.height));
     }
     for (const text of ['1.14856', '1.14891'])
       if (!chips.includes(text)) errors.push('missing close or Pine chip ' + text);
