@@ -307,6 +307,7 @@ describe('chart page — keys inside the chart grid', () => {
         cancelDrawing: vi.fn(() => false),
         finishDrawing: vi.fn(() => true),
         nudgeSelectedDrawing: vi.fn(() => true),
+        pasteDrawing: vi.fn(),
       };
       const { kb, p } = keyed(
         { tool: signal('path') },
@@ -322,6 +323,17 @@ describe('chart page — keys inside the chart grid', () => {
       expect(host.finishDrawing).not.toHaveBeenCalled();
       expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
       expect(p.drawings.selectedId()).toBe('drawing:1');
+
+      // Copy, paste, undo and redo are asked for by name: they work here as anywhere on the chart.
+      p.drawings.hasClipboard = true;
+      kb.onKeydown(key('c', button, { ctrlKey: true }));
+      kb.onKeydown(key('v', button, { ctrlKey: true }));
+      kb.onKeydown(key('z', button, { ctrlKey: true }));
+      kb.onKeydown(key('y', button, { ctrlKey: true }));
+      expect(p.drawings.copy.mock.calls).toEqual([['drawing:1']]);
+      expect(host.pasteDrawing).toHaveBeenCalledOnce();
+      expect(p.chartUndo.undo).toHaveBeenCalledOnce();
+      expect(p.chartUndo.redo).toHaveBeenCalledOnce();
 
       p.replayActive.set(true);
       kb.onKeydown(key('ArrowRight', button, { shiftKey: true }));
