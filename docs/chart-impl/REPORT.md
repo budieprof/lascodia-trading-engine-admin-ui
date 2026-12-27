@@ -1,5 +1,22 @@
 # Chart integration handoff · 27 December 2026
 
+## Step 5 · Focus and script results
+
+Review `3e63a9dedcc3622162a8236045141a621171d1c1` on `origin/wip/feat/chart-readability` as one step in the attachment set. [READY](READY-SCRIPT-ATTACHMENTS-5.md#tests) lists all eleven individual filters and counts. The [updated design](SCRIPT-ATTACHMENTS-5.md) covers the three review points and retained test expectations. [Items 46–48 are accepted](OPERATOR.md#review-of-items-46-to-48-and-the-step-5-design-27-december-2026).
+
+**Final checks** · 2,138 passed, zero failed in `tmp/chart86-final-*.log`. Both tsconfigs passed in `tmp/chart86-main86-{app,spec}.log`. Formatting, ESLint and diff checks passed. Comparing the three complete spec files with the source at `f86d4d72` plus the 386 inserted lines showed only the approved deletions at runs 1648, route 5010 and secondary 945.
+
+**Additional reverse check** · Five further runs cases found two more failures during implementation. The entire additions-only patch `tmp/chart86-step5-all-tests.patch` on `f86d4d72` produced **6 failed and 1,286 passed** in `tmp/chart86-all-red.log`. In addition to the four below, `matches an initially unread saved result across Focus notifications (changed twice)` reused the initial result, and `waits for a save before committing a pending re-addition matching a cached result` put the pending script into the layout before verification. The two initial echo cases and the replay-before-first-close case passed.
+
+**Counts on the correction** · No synchronous calculation from Return. For a pending addition, zero before the newest reply and one afterwards. Repeated Focus on an exact match adds zero. A rewind inside the closed candle adds zero, crossing the close adds one and shows no later result. The 1,500-bar result extended to 2,100 with one calculation. Replacement Undo of an unread strategy adds zero reads without a notification or one after an outage save or reconnect, then one calculation with the correct text. All six combinations passed with and without Focus. Items 49 and 50 await review of this step.
+
+**Before application changes** · Only the corrected draft `tmp/chart86-step5-tests.patch` was added to the runs spec on `f86d4d72`. The serial run recorded **4 failed and 1,283 passed** in `tmp/chart86-red.log`. All 1,270 prior cases passed. No fixture edit had been applied.
+
+- `open` and `new save` sent the catalog text and added it to the layout before verification. The newest answer started a second calculation.
+- `changed twice` reused revision 1 after the text changed back at revision 3. Zero new calculations ran instead of one.
+- The additional history case reused the original result but made zero extensions after 600 ms. The history watcher cancels the debounce on departure, sees the restored window during Return and exits under `returningFocus`. Ending Return does not invalidate that watcher's target.
+- All six named controls passed, along with the six replacement Undo cases and the earlier-close rewind. In the first draft run (`tmp/chart86-red1.log`) I compared the request end to the candle open. The corrected test checks the H1 close in `toMs`, the open in `until`, no live bar, one calculation and no later result during the wait.
+
 ## Dialog picks and chart history during saved reads
 
 [Items 46–48](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) are one commit, `f86d4d7299a54b0aa6fe09cc9eeccd2cd2222c20` on `origin/wip/feat/chart-readability`. The operator closed 44, 45 and the earlier Undo follow-up. [READY](READY-SCRIPT-ATTACHMENTS-46-48.md) lists the eleven individual spec paths, counts, flag and risks.

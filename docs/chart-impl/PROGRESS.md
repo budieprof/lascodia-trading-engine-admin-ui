@@ -1708,13 +1708,39 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **Measurements** · Traced the TypeScript call sites on `939797a4` and `f86d4d72`. The shared helper reaches 41 and 44 runs test declarations respectively. The revised list matches all 44 with zero omissions and zero extra entries. Each revision also has one direct fixture in `chart-analysis-page.route.spec.ts` and one in `chart-secondary-recovery.spec.ts`. The nine-case draft still passes `git apply --check`. No draft cases were applied or executed. The source matches `f86d4d72` and the [11-spec result](READY-SCRIPT-ATTACHMENTS-46-48.md#tests) remains 2,116/2,116 from turn 84. No new Vitest, build, browser, visual or heap results.
 
-**In progress and blocked** · The operator requires review of items 46–48 and the Step 5 proposal, draft and test list before implementation. Combined acceptance checks remain with the integrator. The last heap observation covered 20 of the required 30 minutes. No new increment is ready.
+**In progress and blocked** · The operator requires review of items 46–48 and the Step 5 proposal, draft and test list before implementation. Combined acceptance checks remain with the integrator. See the corrected heap duration in turn 86. No new increment is ready.
+
+## Turn 86 · Step 5 · Focus and script results · 27 December 2026
+
+**Done** · The [operator](OPERATOR.md#review-of-items-46-to-48-and-the-step-5-design-27-december-2026) closed 46–48 and approved Step 5 with three corrections. [Step 5](READY-SCRIPT-ATTACHMENTS-5.md) is one source commit `3e63a9de` on `origin/wip/feat/chart-readability`. Focus keeps the original results. Current numbered rows and saved entries determine membership, revision and whether a result can be reused. Return no longer replays queued replacements. Updated both design notes. The flag, workspace format, display settings and order paths are unchanged.
+
+**Regression proof** · The [report](REPORT.md#step-5--focus-and-script-results) records the pre-change run on `f86d4d72` with the corrected draft (4 failed, 1,283 passed) and the full 22 added cases on that source (6 failed, 1,286 passed). All 1,270 previous runs cases passed in both. Compared the final specs byte for byte against the original plus 386 inserted lines. The only deletions were the three approved fixture lines in runs, route and secondary.
+
+**Tests** · 2,138 passed, zero failed across 11 specs run one file at a time. Both tsconfigs passed with `--noEmit`. Scoped formatting, ESLint and diff checks passed.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 450 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1292 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 74 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 9 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 21 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+**Measurements** · Zero synchronous calculations on Return. A pending addition waited for the newest verified text, then calculated once. A tick rewind within the same closed candle reused the identical result with zero calculations. Crossing a close hid the later result and issued one request through the earlier close with no live bar. A restored 1,500-bar result extended once to 2,100 bars after 600 ms. Undo of an unread replacement required zero extra reads without a save and one after an outage save or reconnect, then one calculation in each case, with and without Focus.
+
+**In progress and blocked** · Step 5 awaits operator review. The integrator owns the combined gate. No build, browser, visual or sustained run this turn. Correction to turn 85 for `CH-0.sustained` — the [historical run](evidence/heap-instructions.json) on `c6db82d2` lasted 30 minutes. The 20 minutes were the interval between the first and last samples. Heap after forced GC rose from 47,155,320 to 47,498,932 to 47,773,036 bytes at minutes 10, 20 and 30 (+617,716). This run missed the no-monotonic-growth bar. HEAP owns current evidence on growth and subscriptions returning to baseline.
 
 ## Next
 
-1. Resume on the [operator verdict](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) for `f86d4d72`, the note, local draft and corrected fixture list. Address findings first. Do not start short turns to poll for review.
-2. Only after approval, check the draft against the approved revision, demonstrate the failures and implement [step 5](SCRIPT-ATTACHMENTS-5.md) in one commit. Preserve read and calculation counts, reader boundaries and the late-result protections. Report any further existing-test impact before editing.
-3. Run individual specs serially and both tsconfigs before each commit. Preserve U185. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. The integrator owns item 35 through `2d99c4f6`. Keep DONE.md absent until all P0 and P1 bars have evidence and the operator authorizes completion.
+1. Resume on the Step 5 verdict for `3e63a9de`. Correct any review findings first. Do not start short turns to poll.
+2. After approval only, fix [49 and 50](OPERATOR.md#collected-for-one-later-commit-not-blocking-step-5) in one commit. Restore inputs and display immediately for editor copies and engine strategies, and verify that Redo survives the calculation landing after the microtask and 500 ms. For Undo and Redo during same-series Reload, test verified reads before and after candles, unchanged and changed text, and one calculation with the restored inputs.
+3. Run individual specs serially and both tsconfigs before each commit. Preserve U185 and the integrator’s item 35. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until all P0 and P1 bars have evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
