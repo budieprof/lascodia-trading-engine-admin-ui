@@ -13,7 +13,7 @@ import { ScriptingRealtimeService } from '@core/realtime/scripting-realtime.serv
 import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
 import { TestBed } from '@angular/core/testing';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
-import { of, Subject, throwError, type Observable } from 'rxjs';
+import { map, of, Subject, throwError, type Observable } from 'rxjs';
 
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import type { ScriptInputValues } from '@core/api/scripting.types';
@@ -774,6 +774,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const linked = new ChartLinkedCharts({
       comparePanels: panels,
       readScope: readable ? reader : undefined,
+      scriptDenial: readable ? (it: ChartScriptItem) => p.scriptDenial(it) : undefined,
       chartScripts: p.chartScripts,
       destroyRef: p.destroyRef,
     } as never);
@@ -806,6 +807,164 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     p.scriptAccess = p.createScriptAccess();
     return { p, panels, panel, reader, read, send, requests, runOnChart, permissions };
   }
+
+  function recoveringSavedScript(where: 'main' | 'layout' | 'linked' | 'both') {
+    ensureTestBed();
+    onTestFinished(() => {
+      TestBed.resetTestingModule();
+    });
+    const fixture = refresh();
+    const { p, panels, reader, permissions, requests } = fixture;
+    p.readerIdentity = p.runReader = p.navigationReader = reader;
+    p.scriptCatalog = () => null;
+    p.split = { currentReader: reader };
+    p.scriptAccess = p.createScriptAccess();
+    // Observe the same detail endpoint on both the push and recovery paths.
+    p.chartScripts.latest.mockImplementation((id: string) =>
+      p.scriptingApi.getChartScript(Number(id)).pipe(
+        map((it: ChartScriptItem) => ({
+          id,
+          name: it.name,
+          source: it.pineSource,
+          kind: it.kind,
+          updatedAt: 1,
+        })),
+      ),
+    );
+    const mine = item('mine:9');
+    const values = { len: 14 };
+    const display = { precision: 3 };
+    const hasPanel = where === 'linked' || where === 'both';
+    if (!hasPanel) panels.set([]);
+    else panels()[0].scripts[0].values = { len: 8 };
+    permissions.set([]);
+    if (where === 'layout' || where === 'linked') p.scriptRuns.set([]);
+    else p.scriptRuns.set([{ ...onChart(mine, values), reader: reader(), display }]);
+    if (where === 'layout') p.restorePine([{ ...mine, values, display }]);
+    TestBed.runInInjectionContext(() => {
+      p.watchPinePermissions();
+      p.watchPanelScripts();
+    });
+    TestBed.tick();
+    expect(requests).toHaveLength(0);
+    permissions.set([Permission.AccessViewer]);
+    TestBed.tick();
+    expect(requests.length).toBeGreaterThan(0);
+    const trigger = (event: string) => {
+      if (event === 'push') p.onChartScriptChanged({ chartScriptId: 9 });
+      else p.recheckSavedScripts();
+      TestBed.tick();
+    };
+    return { ...fixture, trigger, values, display };
+  }
+
+  describe.each(['main', 'layout', 'linked', 'both'] as const)(
+    'saved script on %s during permission recovery',
+    (where) => {
+      it.each([
+        'push',
+        'reconnect',
+        'same text',
+        'old reply first',
+        'remove',
+        'reader',
+        'revoked',
+        'repeated',
+      ])('runs only the latest attached source (%s)', (stage) => {
+        const {
+          p,
+          panels,
+          reader,
+          permissions,
+          requests,
+          trigger,
+          send,
+          runOnChart,
+          values,
+          display,
+        } = recoveringSavedScript(where);
+        const previous = requests.length;
+        trigger(stage === 'reconnect' ? stage : 'push');
+        if (stage === 'repeated') trigger('reconnect');
+        expect(requests).toHaveLength(previous + (stage === 'repeated' ? 2 : 1));
+        const newest = requests.length - 1;
+        expect.soft(requests.slice(0, newest).some((r) => r.observed)).toBe(false);
+        if (stage === 'old reply first') {
+          for (let i = 0; i < newest; ++i) send(i, 'stale');
+          TestBed.tick();
+          expect(runOnChart).not.toHaveBeenCalled();
+        }
+        if (stage === 'remove') {
+          if (where !== 'linked') p.removeScriptFromChart('mine:9');
+          panels.set([]);
+        }
+        if (stage === 'reader') reader.set('other');
+        if (stage === 'revoked') permissions.set([]);
+        const text = stage === 'same text' ? '// mine:9' : 'plot(close)';
+        send(newest, text);
+        TestBed.tick();
+        for (let i = 0; i < newest; ++i) send(i, 'stale');
+        TestBed.tick();
+        if (['remove', 'reader', 'revoked'].includes(stage)) {
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          where === 'both' ? [text, text] : [text],
+        );
+        if (where !== 'linked') {
+          expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: text }, values, display }]);
+          expect(p.pendingScripts().size).toBe(0);
+          expect(p.pinePauseRows()).toEqual([]);
+        }
+        if (where === 'linked' || where === 'both') {
+          expect(panels()[0].scripts[0]).toMatchObject({
+            item: { pineSource: text },
+            values: { len: 8 },
+            ranTo: 1234,
+            error: null,
+          });
+        }
+      });
+    },
+  );
+
+  it.each(['main finished', 'panel finished', 'refused', 'remove main', 'remove panel'])(
+    'shares one replacement read across independently recovering panes (%s)',
+    (stage) => {
+      const { p, panels, requests, trigger, send, runOnChart } = recoveringSavedScript('both');
+      if (stage.endsWith('finished')) {
+        send(stage === 'main finished' ? 0 : 1, 'previous');
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(p.scriptRuns()[0].item.pineSource === 'previous').toBe(stage === 'main finished');
+        runOnChart.mockClear();
+      }
+      const before = requests.length;
+      trigger('push');
+      expect(requests).toHaveLength(before + 1);
+      expect(requests.slice(0, before).some((r) => r.observed)).toBe(false);
+      if (stage === 'remove main') p.removeScriptFromChart('mine:9');
+      if (stage === 'remove panel') panels.set([]);
+      if (stage === 'refused') {
+        requests[before].error(new Error('no longer readable'));
+        TestBed.tick();
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.pinePauseRows().join(' ')).toContain('could not be read');
+        expect(panels()[0].scripts[0].error).toContain('no longer readable');
+        trigger('reconnect');
+        expect(requests).toHaveLength(before + 2);
+      }
+      send(requests.length - 1, 'newest');
+      TestBed.tick();
+      for (let i = 0; i < before; ++i) send(i, 'late');
+      TestBed.tick();
+      expect(runOnChart).toHaveBeenCalledTimes(stage.startsWith('remove') ? 1 : 2);
+      expect(runOnChart.mock.calls.every(([it]) => it.pineSource === 'newest')).toBe(true);
+      if (stage !== 'remove main') expect(p.scriptRuns()[0].item.pineSource).toBe('newest');
+      if (stage !== 'remove panel') expect(panels()[0].scripts[0].item.pineSource).toBe('newest');
+    },
+  );
 
   it.each(['late history', 'cached fallback', 'same grant'])(
     'retires the idle service when only the page observes a grant change (%s)',

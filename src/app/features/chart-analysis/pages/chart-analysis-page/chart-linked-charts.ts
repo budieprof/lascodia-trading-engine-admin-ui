@@ -1,6 +1,6 @@
 import { computed, signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, finalize, map, of, Subscription, switchMap, take } from 'rxjs';
+import { EMPTY, finalize, map, type Observable, of, Subscription, switchMap, take } from 'rxjs';
 import { refreshedItem, savedIdOfKey } from '../../scripts/script-changes';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
@@ -12,6 +12,7 @@ import type {
   ChartScriptCatalog,
   ChartScriptItem,
   ChartScriptService,
+  SavedChartScript,
 } from '../../scripts/chart-script.service';
 import { isBusy } from '../../scripts/script-run-state';
 import { sameLayers, type ChartScriptLayer } from '../../scripts/script-layers';
@@ -545,6 +546,10 @@ export class ChartLinkedCharts {
 
   private readonly refreshOnResume = new WeakSet<ChartScriptItem>();
 
+  needsSavedRefresh(item: ChartScriptItem): boolean {
+    return this.refreshOnResume.has(item);
+  }
+
   pauseDeniedScripts(): void {
     const denied = this.deps.scriptDenial;
     if (!denied) return;
@@ -600,7 +605,7 @@ export class ChartLinkedCharts {
    * Run one of another chart's scripts on its series, to now. A run the main chart already has (same script, inputs
    * and series) is drawn from there instead — a second chart never doubles the engine's work for it.
    */
-  runPanelScript(id: string, key: string): void {
+  runPanelScript(id: string, key: string, replacement?: Observable<SavedChartScript>): void {
     const d = this.deps;
     // A saved source can trigger a direct rerun between page effects.
     if (d.replayActive?.()) return;
@@ -614,7 +619,11 @@ export class ChartLinkedCharts {
     if (!ownsPanelScript(script, reader)) return;
     const previous = this.panelRuns.get(flight);
     if (previous) {
-      if (!d.readScope || (previous.script === script && previous.reader === reader)) return;
+      if (
+        !d.readScope ||
+        (!replacement && previous.script === script && previous.reader === reader)
+      )
+        return;
       previous.subscription.unsubscribe();
     }
     // The slot can be reused immediately. Only this script instance owns
@@ -661,7 +670,7 @@ export class ChartLinkedCharts {
     const source =
       savedId === null
         ? of(script.item)
-        : d.chartScripts.latest(String(savedId)).pipe(
+        : (replacement ?? d.chartScripts.latest(String(savedId))).pipe(
             take(1),
             map((saved) => {
               if (saved.id !== String(savedId) || !saved.source)

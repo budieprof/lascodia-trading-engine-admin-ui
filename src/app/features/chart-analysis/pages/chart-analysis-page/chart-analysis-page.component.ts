@@ -161,7 +161,17 @@ import { FxFundamentalsService } from '../../panels/fx-fundamentals.service';
 import { DailyBarsService } from '../../panels/daily-bars.service';
 import type { ChartViewState } from '../../chart/chart-host.component';
 import { ChartFundamentalsLoader } from './chart-fundamentals-loader';
-import { auditTime, filter, map, merge, take, type Observable, Subscription } from 'rxjs';
+import {
+  auditTime,
+  defer,
+  filter,
+  map,
+  merge,
+  shareReplay,
+  take,
+  type Observable,
+  Subscription,
+} from 'rxjs';
 import {
   ChartScriptService,
   editorRunKey,
@@ -4899,9 +4909,11 @@ export class ChartAnalysisPageComponent {
     id: number,
     reader: string,
     values: ScriptInputValues,
+    replacement?: Observable<SavedChartScript>,
   ): void {
     const reads = (this.permissionReads ??= new Map<ChartScriptItem, Subscription>());
-    if (reads.has(item)) return;
+    if (replacement) reads.get(item)?.unsubscribe();
+    else if (reads.has(item)) return;
     const access = this.scriptAccess();
     const read = new Subscription();
     reads.set(item, read);
@@ -4926,8 +4938,7 @@ export class ChartAnalysisPageComponent {
       });
     };
     read.add(
-      this.chartScripts
-        .latest(String(id))
+      (replacement ?? this.chartScripts.latest(String(id)))
         .pipe(take(1), takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (saved) => {
@@ -5589,8 +5600,23 @@ export class ChartAnalysisPageComponent {
     if (attached.length) this.refreshSavedScript(id);
   }
 
+  private refreshableMainScripts() {
+    // A layout opened without a grant may have no completed run yet.
+    // Include only saved rows held by permission recovery, never a draft.
+    const pending =
+      this.readability && this.permissionPauses?.size
+        ? [...this.pendingScripts().values()].filter(
+            (row) => savedIdOfKey(row.item.key) !== null && this.permissionPauses?.has(row.item),
+          )
+        : [];
+    return [...this.scriptRuns(), ...pending];
+  }
+
   private chartScriptRows() {
-    return [...this.scriptRuns(), ...this.comparePanels().flatMap((panel) => panel.scripts)];
+    return [
+      ...this.refreshableMainScripts(),
+      ...this.comparePanels().flatMap((panel) => panel.scripts),
+    ];
   }
 
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
@@ -5619,9 +5645,11 @@ export class ChartAnalysisPageComponent {
     if (reads && !access?.allowed) return;
     const reader = reads ? this.secondaryReader() : undefined;
     if (reader === null) return;
-    const main = reads
-      ? this.scriptRuns().find((r) => r.item.key === key && ownsPanelScript(r, reader))?.item
-      : null;
+    const row = reads
+      ? this.refreshableMainScripts().find((r) => r.item.key === key && ownsPanelScript(r, reader))
+      : undefined;
+    const recovering = row && this.permissionPauses?.has(row.item);
+    const main = recovering ? null : row?.item;
     // Finishing or retrying a candle load replaces the panel's load
     // state. The same attached script still needs the newly saved source.
     const copies = reads
@@ -5632,40 +5660,61 @@ export class ChartAnalysisPageComponent {
               id: panel.id,
               item: s.item,
               values: s.values,
+              recovering: this.linked.needsSavedRefresh(s.item),
             })),
         )
       : null;
-    if (reads && !main && !copies?.length) return;
-    const read = this.scriptingApi
-      .getChartScript(id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (dto) => {
-          if (
-            !dto?.pineSource ||
-            (reads && (reader !== this.secondaryReader() || access !== this.scriptAccess()))
+    // A newer notification supersedes the recovery lookup immediately.
+    // Share its one GET across attached panes. Even identical text must
+    // release a pause, while ordinary save echoes still do nothing.
+    const recovery =
+      recovering || copies?.some((copy) => copy.recovering)
+        ? defer(() => this.chartScripts.latest(String(id))).pipe(
+            shareReplay({ bufferSize: 1, refCount: true }),
           )
-            return;
-          const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
-          for (const r of this.scriptRuns()) {
-            if (r.item.key !== key || (reads && (r.item !== main || !ownsPanelScript(r, reader))))
-              continue;
-            const item = refreshedItem(r.item, latest);
-            if (item) this.runScript(item, r.values, true);
-          }
-          if (copies) {
-            this.linked.rerunChangedScript(
-              key,
-              (item) => refreshedItem(item, latest),
-              false,
-              (p, s) =>
-                copies.some((c) => c.id === p.id && c.item === s.item && c.values === s.values),
-            );
-          } else this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
-        },
-        // Unreadable now (deleted, unshared, the engine away): the chart keeps the state it runs.
-        error: () => undefined,
-      });
+        : null;
+    if (recovery) {
+      if (recovering && reader && !this.waitingPine && this.navigationReader())
+        this.resumeSavedScript(row.item, id, reader, row.values, recovery);
+      for (const copy of copies ?? [])
+        if (copy.recovering) this.linked.runPanelScript(copy.id, key, recovery);
+    }
+    if (reads && !main && !copies?.some((copy) => !copy.recovering)) return;
+    const source = recovery
+      ? recovery.pipe(
+          filter((saved) => saved.id === String(id)),
+          map((saved) => ({ name: saved.name, pineSource: saved.source, kind: saved.kind })),
+        )
+      : this.scriptingApi.getChartScript(id);
+    const read = source.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (dto) => {
+        if (
+          !dto?.pineSource ||
+          (reads && (reader !== this.secondaryReader() || access !== this.scriptAccess()))
+        )
+          return;
+        const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
+        for (const r of this.scriptRuns()) {
+          if (r.item.key !== key || (reads && (r.item !== main || !ownsPanelScript(r, reader))))
+            continue;
+          const item = refreshedItem(r.item, latest);
+          if (item) this.runScript(item, r.values, true);
+        }
+        if (copies) {
+          this.linked.rerunChangedScript(
+            key,
+            (item) => refreshedItem(item, latest),
+            false,
+            (p, s) =>
+              copies.some(
+                (c) => !c.recovering && c.id === p.id && c.item === s.item && c.values === s.values,
+              ),
+          );
+        } else this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
+      },
+      // Unreadable now (deleted, unshared, the engine away): the chart keeps the state it runs.
+      error: () => undefined,
+    });
     if (reads && !read.closed) {
       reads.set(id, read);
       read.add(() => {
