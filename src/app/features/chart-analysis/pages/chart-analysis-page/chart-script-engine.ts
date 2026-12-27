@@ -904,7 +904,13 @@ export class ChartScriptEngine {
       !!reader &&
       this.host
         .scriptRuns()
-        .some((r) => r.item.key === key && r.reader === reader && !this.host.scriptDenial?.(r.item))
+        .some(
+          (r) =>
+            r.item.key === key &&
+            r.reader === reader &&
+            !this.host.scriptDenial?.(r.item) &&
+            this.host.canRestartScript?.(r) !== false,
+        )
     );
   }
 

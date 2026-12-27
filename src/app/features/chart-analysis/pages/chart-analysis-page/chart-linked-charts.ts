@@ -514,7 +514,12 @@ export class ChartLinkedCharts {
           // The notification can straddle the first successful main run.
           // Let the same pane follow its replacement when it lands.
           const reader = d.readScope?.();
-          if (!byId && reader && this.sharedAfterGrant.has(s) && this.matchingMain(p, s, reader))
+          if (
+            !byId &&
+            reader &&
+            this.sharedAfterGrant.has(s.item) &&
+            this.matchingMain(p, s, reader)
+          )
             return s;
           touched = true;
           if (d.readScope)
@@ -553,8 +558,13 @@ export class ChartLinkedCharts {
   private readonly refreshOnResume = new WeakSet<ChartScriptItem>();
   // A matching result from before the grant cannot vouch for a saved
   // source. Keep only its identity, never a copy of its plots or text.
-  private readonly beforeGrant = new WeakSet<MainRun['result']>();
-  private readonly sharedAfterGrant = new WeakSet<PanelScript>();
+  private readonly superseded = new WeakSet<MainRun['result']>();
+  // A Settings change copies the row, retaining its attached item.
+  private readonly sharedAfterGrant = new WeakSet<ChartScriptItem>();
+
+  withholdMain(result: MainRun['result']): void {
+    this.superseded.add(result);
+  }
 
   needsSavedRefresh(item: ChartScriptItem): boolean {
     return this.refreshOnResume.has(item);
@@ -577,7 +587,7 @@ export class ChartLinkedCharts {
           if (savedIdOfKey(item.key) !== null) {
             for (const run of main)
               if (run.item.key === item.key && run.reader === script.reader)
-                this.beforeGrant.add(run.result);
+                this.withholdMain(run.result);
             // The catalogue can give several panes the same object. A
             // successful read should release only this pane's pause.
             if (!this.refreshOnResume.has(item)) {
@@ -650,10 +660,10 @@ export class ChartLinkedCharts {
     const matching = this.matchingMain(panel, script, reader);
     if (!matching) return false;
     const { item, run } = matching;
-    if (this.beforeGrant.has(run.result)) return true;
+    if (this.superseded.has(run.result)) return true;
     this.refreshOnResume.delete(script.item);
-    const shared = { ...script, item, error: null, result: null, ranTo: null };
-    this.sharedAfterGrant.add(shared);
+    const shared = { ...script, item: { ...item }, error: null, result: null, ranTo: null };
+    this.sharedAfterGrant.add(shared.item);
     this.deps.comparePanels.update((panels) =>
       panels.map((p) =>
         p === panel
@@ -694,7 +704,7 @@ export class ChartLinkedCharts {
     }
     if (
       reader &&
-      (this.needsSavedRefresh(script.item) || this.sharedAfterGrant.has(script)) &&
+      (this.needsSavedRefresh(script.item) || this.sharedAfterGrant.has(script.item)) &&
       this.recoverFromMain(panel, script, reader)
     )
       return;
@@ -792,7 +802,7 @@ export class ChartLinkedCharts {
   /** Each other chart's script layers, the same array while nothing it draws changed (no redraw per tick). */
   private readonly panelLayerCache = new Map<string, ChartScriptLayer[]>();
   readonly panelLayerMap = computed(() => {
-    const main = this.deps.scriptRuns();
+    const main = this.deps.scriptRuns().filter((run) => !this.superseded.has(run.result));
     const out = new Map<string, ChartScriptLayer[]>();
     for (const p of this.deps.comparePanels()) {
       const next = this.canDraw(p)

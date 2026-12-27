@@ -1928,6 +1928,265 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  it.each(['calculating', 'failed', 'restarted'])(
+    'a previously shared pane never adopts superseded main plots (%s)',
+    (stage) => {
+      const { p, trigger, send, runOnChart, panels, requests } = recoveringSavedScript('shared');
+      send(0, 'first');
+      TestBed.tick();
+      const layers = () => p.linked.panelLayerMap().get('p');
+      expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
+      const next = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(next);
+      trigger('push');
+      send(1, 'second');
+      TestBed.tick();
+      expect.soft(layers()).toEqual([]);
+      if (stage === 'failed') {
+        next.error(new Error('Calculation failed'));
+        p.rerunQuietly('mine:9', p.runScheduler.begin('mine:9'));
+        TestBed.tick();
+        expect(layers()).toEqual([]);
+        expect(p.scriptFailures().get('mine:9')?.message).toContain('Calculation failed');
+      } else {
+        if (stage === 'restarted') {
+          const values = { len: 36 };
+          panels.update((list) =>
+            list.map((panel) => ({
+              ...panel,
+              scripts: panel.scripts.map((s) => ({ ...s, values })),
+            })),
+          );
+          restartSettings(p).apply('mine:9', values);
+        }
+        next.next(ok(item('mine:9', 'indicator', 'second')));
+        next.complete();
+        TestBed.tick();
+        expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
+        expect(panels()[0].scripts[0].item.pineSource).toBe('second');
+      }
+      expect(requests).toHaveLength(2);
+      expect(runOnChart.mock.calls.map(([s]) => s.pineSource)).toEqual(
+        stage === 'restarted' ? ['first', 'second', 'second'] : ['first', 'second'],
+      );
+    },
+  );
+
+  it.each(['running', 'failed'])(
+    'does not resync a warm session of superseded saved text (%s)',
+    (stage) => {
+      const { p, read, send, panels, reader, runOnChart } = refresh();
+      panels.set([]);
+      p.runReader = p.readerIdentity = p.navigationReader = reader;
+      p.scriptAccess = p.createScriptAccess();
+      const key = 'mine:9';
+      p.warmSessions.attach(
+        key,
+        {
+          id: 'prior',
+          warm: true,
+          seq: 3,
+          barIndex: 30,
+          fromBar: 0,
+          lastBarForming: true,
+          delta: false,
+        },
+        0,
+        null,
+        reader(),
+      );
+      p.scriptingApi.sessionFrame = vi.fn(() => of({ sessionId: 'prior', seq: 3 }));
+      p.resyncWarm(key);
+      expect(p.scriptingApi.sessionFrame).toHaveBeenCalledExactlyOnceWith('prior', 3);
+      const second = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(second);
+      read();
+      send(0, 'second');
+      if (stage === 'failed') second.error(new Error('Failed'));
+      p.resyncWarm(key);
+      expect(p.scriptingApi.sessionFrame).toHaveBeenCalledOnce();
+    },
+  );
+
+  function restartSettings(p: Page) {
+    return new ScriptSettings<ChartScriptRun>(p.scriptRuns, {
+      reader: p.readability ? p.readerIdentity : undefined,
+      canRead: p.chartScripts.savedReadAllowed,
+      run: (script, values) => p.runScript(script, values, true),
+      storedInputs: vi.fn(),
+      saveDefault: vi.fn(),
+      notify: vi.fn(),
+    });
+  }
+
+  it.each([
+    'inputs',
+    'symbol',
+    'interval',
+    'style',
+    'return',
+    'compile',
+    'transport',
+    'editor',
+    'third',
+    'off',
+  ])('keeps the saved revision through a main chart restart (%s)', (stage) => {
+    ensureTestBed();
+    onTestFinished(() => {
+      TestBed.resetTestingModule();
+    });
+    const { p, panels, read, send, requests, runOnChart, reader } = refresh(stage !== 'off');
+    if (p.readability) {
+      p.runReader = p.readerIdentity = p.navigationReader = reader;
+      p.scriptAccess = p.createScriptAccess();
+    }
+    panels.set([]);
+    const original = p.scriptRuns()[0];
+    const settings = restartSettings(p);
+    TestBed.runInInjectionContext(() => {
+      p.watchScriptSeries();
+      p.watchScriptBasis();
+    });
+    TestBed.tick();
+    const second = new Subject<ChartScriptResult>();
+    const third = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(second);
+    if (stage === 'return') runOnChart.mockReturnValueOnce(third);
+    read();
+    send(0, 'second');
+    TestBed.tick();
+    expect(second.observed).toBe(true);
+    if (stage === 'third') read();
+    const values = { len: 26 };
+    const failed = stage === 'compile' || stage === 'transport';
+    if (failed) {
+      if (stage === 'compile') second.next(compileError(item('mine:9')));
+      else second.error(new Error('Out of memory'));
+      TestBed.tick();
+      const error = p.scriptFailures().get('mine:9');
+      expect(error.message).toContain(stage === 'compile' ? 'Unexpected token' : 'Out of memory');
+      const request = vi.spyOn(p.runScheduler, 'request');
+      p.rerunScripts(() => true);
+      p.rerunQuietly('mine:9', p.runScheduler.begin('mine:9'));
+      expect.soft(request).not.toHaveBeenCalled();
+      expect.soft(runOnChart).toHaveBeenCalledOnce();
+      expect.soft(p.scriptFailures().get('mine:9')).toEqual(error);
+    }
+    if (stage === 'symbol') p.symbol.set('USDJPY');
+    else if (stage === 'interval') p.resolution.set('240');
+    else if (stage === 'style' || stage === 'return') p.chartBasis.set('heikinashi');
+    else if (stage === 'editor')
+      p.runScript(item('mine:9', 'indicator', 'manual'), values, false, undefined, undefined, {
+        replaces: 'mine:9',
+      });
+    else settings.apply('mine:9', values);
+    TestBed.tick();
+    if (stage === 'return') {
+      p.chartBasis.set('standard');
+      TestBed.tick();
+      expect(third.observed).toBe(false);
+    }
+    if (stage === 'third') send(1, 'third');
+    second.next(ok(item('mine:9', 'indicator', 'second')));
+    second.complete();
+    TestBed.tick();
+    const expected =
+      stage === 'off' ? original.item.pineSource : stage === 'editor' ? 'manual' : 'second';
+    const texts = ['second', expected];
+    if (stage === 'return') texts.push('second');
+    if (stage === 'third') texts.push('third');
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(texts);
+    expect(p.scriptFailures().has('mine:9')).toBe(false);
+    expect(requests).toHaveLength(stage === 'third' ? 2 : 1);
+    expect(p.scriptRuns()).toMatchObject([
+      {
+        item: { pineSource: texts.at(-1) },
+        chartType: p.chartBasis(),
+        symbol: p.symbol(),
+        resolution: p.resolution(),
+        values: ['symbol', 'style', 'return', 'interval'].includes(stage)
+          ? original.values
+          : values,
+      },
+    ]);
+  });
+
+  it.each([
+    'reading',
+    'calculating',
+    'read failed',
+    'run failed',
+    'same text',
+    'two changes',
+    'editor',
+    'reader',
+    'removed',
+  ])('keeps Settings inputs behind saved-source verification on both charts (%s)', (stage) => {
+    const { p, runOnChart, requests, send, panels, reader } = recoveringSavedScript('shared');
+    const settings = restartSettings(p);
+    const source = stage === 'same text' ? '// mine:9' : 'second';
+    const first = new Subject<ChartScriptResult>();
+    const answer = new Subject<ChartScriptResult>();
+    const calculating = ['calculating', 'run failed', 'same text', 'two changes'].includes(stage);
+    if (calculating) {
+      runOnChart.mockReturnValueOnce(first);
+      send(0, source);
+      if (stage === 'run failed') first.error(new Error('Calculation failed'));
+    } else if (stage === 'read failed') requests[0].error(new Error('Unavailable'));
+    TestBed.tick();
+    const values = { len: 42 };
+    const edit = stage === 'editor';
+    runOnChart.mockReturnValueOnce(answer);
+    if (stage === 'two changes') settings.apply('mine:9', { len: 31 });
+    panels.update((list) =>
+      list.map((panel) => ({ ...panel, scripts: panel.scripts.map((s) => ({ ...s, values })) })),
+    );
+    if (edit)
+      p.runScript(item('mine:9', 'indicator', 'manual'), values, false, undefined, undefined, {
+        replaces: 'mine:9',
+      });
+    else settings.apply('mine:9', values);
+    if (stage === 'reader') reader.set('other');
+    if (stage === 'removed') {
+      p.removeScriptFromChart('mine:9');
+      panels.set([]);
+    }
+    TestBed.tick();
+    if (!calculating && !edit) expect.soft(runOnChart).not.toHaveBeenCalled();
+    if (stage === 'read failed') {
+      expect.soft(p.pinePauseRows().join(' ')).toContain('Reload');
+      p.resumePine();
+    }
+    if (!edit && !calculating) send(stage === 'read failed' ? 1 : 0, source);
+    TestBed.tick();
+    if (stage === 'reader' || stage === 'removed') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    const texts = runOnChart.mock.calls.map(([it]) => it.pineSource);
+    expect(texts).toEqual(
+      edit ? ['manual'] : Array(stage === 'two changes' ? 3 : calculating ? 2 : 1).fill(source),
+    );
+    expect(runOnChart.mock.calls.at(-1)?.at(3)).toEqual(values);
+    expect(first.observed).toBe(false);
+    if (stage !== 'two changes') {
+      expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      expect(p.pinePauseRows()).toHaveLength(1);
+    }
+    answer.next(ok(item('mine:9', 'indicator', edit ? 'manual' : source)));
+    answer.complete();
+    if (edit) send(0, source);
+    TestBed.tick();
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { pineSource: edit ? 'manual' : source }, values },
+    ]);
+    expect(p.pinePauseRows()).toEqual([]);
+    if (!edit) {
+      expect(requests).toHaveLength(stage === 'read failed' ? 2 : 1);
+      expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+    }
+  });
+
   describe.each(['main', 'linked'])('successive saved revisions on %s', (where) => {
     it.each([
       'second first',
