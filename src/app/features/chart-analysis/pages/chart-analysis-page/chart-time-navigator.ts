@@ -94,11 +94,18 @@ export class ChartTimeNavigator {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     if (!m) return;
     const t = midnightOnClock(Number(m[1]), Number(m[2]) - 1, Number(m[3]), d.timezone());
+    return this.goToDateMs(t);
+  }
+
+  /** The display clock can change while the first page is in flight.
+   * Resume at the instant the user chose, as for a replay start. */
+  private async goToDateMs(t: number): Promise<void> {
+    const d = this.deps;
+    const current = d.captureHistoryScope?.();
+    if (this.deferJump(current, () => this.goToDateMs(t))) return;
     // Centre the day: a window the width of what is on screen, around the date.
     const span = Math.max((resolutionMs(d.resolution()) ?? DAY) * 120, DAY);
     const from = t - span / 2;
-    const current = d.captureHistoryScope?.();
-    if (this.deferJump(current, () => this.goToDate(value))) return;
     for (let page = 0; page < GO_TO_DATE_PAGES; page++) {
       const held = d.bars();
       // A loaded date is usable even after a failed refresh. It needs no

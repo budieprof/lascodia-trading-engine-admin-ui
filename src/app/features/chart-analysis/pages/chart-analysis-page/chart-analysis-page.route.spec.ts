@@ -2587,6 +2587,7 @@ describe('C26 main candle selection', () => {
     function jumping() {
       const fixture = controlled();
       const { p } = fixture;
+      const timezone = signal('UTC');
       const host = {
         historyLoaded: vi.fn(),
         fitContent: vi.fn(),
@@ -2600,7 +2601,7 @@ describe('C26 main candle selection', () => {
         bars: p.session.bars,
         historyComplete: p.session.historyComplete,
         resolution: p.resolution,
-        timezone: () => 'UTC',
+        timezone,
         host: () => host,
         loadOlder: (current) => p.session.loadOlder(current),
         captureHistoryScope: () => p.session.captureHistoryScope(),
@@ -2617,8 +2618,34 @@ describe('C26 main candle selection', () => {
       Object.assign(p, { timeNav: nav });
       const jump = (action: string) =>
         action === 'date' ? nav.goToDate('2026-09-18') : nav.startReplayAtMs(day);
-      return { ...fixture, host, warning, nav, jump };
+      return { ...fixture, host, warning, nav, jump, timezone };
     }
+
+    it.each(['date', 'replay'])(
+      'keeps the requested UTC instant when the chart clock changes before a queued %s',
+      async (action) => {
+        const { p, nav, host, pending, feed, timezone } = jumping();
+        timezone.set('America/New_York');
+        const first = p.reload();
+        if (action === 'date') await nav.goToDate('2026-09-18');
+        else await nav.startReplayAt('2026-09-18T00:00');
+        timezone.set('UTC');
+        nav.flushPendingRange();
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+        pending[0].resolve({ bars: series });
+        await first;
+        nav.flushPendingRange();
+        await Promise.resolve();
+        const midnight = day + 4 * hour;
+        const left = action === 'date' ? 240 : 384;
+        expect(host.setVisibleRange).toHaveBeenCalledExactlyOnceWith(
+          midnight - left * hour,
+          midnight + (480 - left) * hour,
+        );
+        if (action === 'replay') expect(p.replayHead()).toBe(midnight);
+        expect(feed.getBars).toHaveBeenCalledOnce();
+      },
+    );
 
     it.each(['date', 'replay'])(
       'uses retained candles for %s after a 500 refresh',
