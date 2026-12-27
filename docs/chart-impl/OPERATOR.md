@@ -990,3 +990,26 @@ Independent review, by reading; no builds or tests were run for it. "Page" is `c
 4. Use numbers instead of `Symbol()` in the four test rows in `chart-analysis-page.runs.spec.ts` (lines 786, 1324, 1397, 4222). This is setup only; every expectation stays.
 
 Order: these tests, the corrected note, then steps 2 to 5. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
+
+## Review of the corrected note and the tests before step 2 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it.
+
+**Accepted: `e06012fa`.** It covers all four points and changes no existing expectation.
+
+**`SCRIPT-ATTACHMENTS.md` (`bb996ae6`): accepted for step 2 with these corrections.** They apply to step 2 even if its work has already started.
+
+1. **What Return does with unfinished work.**
+    - An editor Update that has not succeeded at Return is dropped. The accepted definition stays, and the editor keeps its text. `edit accepted`, `edit rejected` and `Focus pending` keep their expectations.
+    - An addition still calculating stays and is calculated once on the original series.
+    - An addition that has already failed keeps its error until it is dismissed. Return does not run it again. `failure` with `switched=true` keeps its expectation of no calculation.
+    - An accepted script whose last run failed on the other symbol is calculated once on the original series, as today.
+2. **`pausedEdits` moves in step 2**, together with the editor proposal, not in step 4. An edit held during a candle outage is the same proposal, waiting.
+3. **The saved layout holds accepted definitions only.** An addition enters it when it first succeeds, and an incumbent strategy stays in it until then. In `handles competing first runs`, the check of the saved layout directly after Return stays unchanged.
+4. **`focusScripts` may stay until step 5, but not its own "removed" mark.** From step 2 on, whether a script was removed or added again comes from the list and its number.
+5. **Corrections to the list of changed expectations**, all in `chart-analysis-page.route.spec.ts`:
+    - `retires temporary Pine work locally on Return`, `warm landed` and `warm failed reload`: the result with the new inputs was already calculated on the original series. It is reused, and no calculation follows. Only the two comparisons with the saved array change.
+    - `restores the Pine result at the held replay head` (line 4722) and `drops a temporary history extension on Focus Return` (line 5058) compare the array object itself. If the derived list cannot keep it, compare the same rows in the same order, each with the identical result object. Nothing else in these tests changes.
+6. **Setup:** the shared helper also replaces fixtures that supply their own `scriptRuns`, `pendingScripts` or `restoringScripts` for the page. Fixtures of other classes may stay.
+
+Order: correct the note with these points, then step 2. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
