@@ -9,7 +9,13 @@ import type { PaperTrade } from '../paper-broker';
 import { timelineMarkers, timelineSummary } from '../../trading/trade-timeline';
 import { groupCard } from '../../overlays/chart-events';
 import { cutAt, cutEvents, cutPreamble, EVENT_NOTES, LIVE_CUT } from './information-cut';
-import { inspectorRecordsAt, replayTradesAt, runKnownAt, timelineAt } from './chart-projections';
+import {
+  inspectorRecordsAt,
+  lastPineClose,
+  replayTradesAt,
+  runKnownAt,
+  timelineAt,
+} from './chart-projections';
 
 const until = Date.UTC(2026, 5, 1, 10, 0, 0, 123);
 const cut = cutAt(until, 'tick');
@@ -165,11 +171,36 @@ describe('C24 chart projections at the same sub-second replay head', () => {
           },
         },
       }) as unknown as ChartScriptResult;
-    expect(runKnownAt(cut, result(until - 1), until - 5000)).toBe(true);
-    expect(runKnownAt(cut, result(until), until - 5000)).toBe(false);
-    expect(runKnownAt(cut, result(NaN), until - 5000)).toBe(false);
-    expect(runKnownAt(cut, result(until - 1), until - 6000)).toBe(false);
-    expect(runKnownAt(cut, result(until - 1), null)).toBe(false);
+    expect(runKnownAt(cut, result(until - 1), until - 5000, until - 1)).toBe(true);
+    expect(runKnownAt(cut, result(until), until - 5000, until - 1)).toBe(false);
+    expect(runKnownAt(cut, result(NaN), until - 5000, until - 1)).toBe(false);
+    expect(runKnownAt(cut, result(until - 1), until - 6000, until - 1)).toBe(false);
+    expect(runKnownAt(cut, result(until - 1), null, until - 1)).toBe(false);
+  });
+
+  it('requires the last Pine candle to have closed at the tick clock, including session ends', () => {
+    const opening = Date.UTC(2026, 8, 18, 10);
+    const clock = opening + 20 * 60_000;
+    const result = { run: { bars: [{ t: opening }] } } as unknown as ChartScriptResult;
+    const known = (end: number) => runKnownAt(cutAt(clock + 1, 'tick'), result, opening, end);
+    expect.soft(known(opening + 60 * 60_000)).toBe(false);
+    expect.soft(known(clock + 1)).toBe(false);
+    expect.soft(known(NaN)).toBe(false);
+    expect(known(clock)).toBe(true);
+    expect(known(opening + 15 * 60_000)).toBe(true);
+    const candle = {
+      time: opening,
+      closeTime: clock,
+      open: 1,
+      high: 2,
+      low: 1,
+      close: 1,
+      volume: 1,
+    };
+    expect(known(lastPineClose(result, [candle], '120'))).toBe(true);
+    expect(known(lastPineClose(result, [], '120'))).toBe(false);
+    expect(known(lastPineClose(result, [], '60'))).toBe(false);
+    expect(known(lastPineClose(result, [], '15'))).toBe(true);
   });
 
   it('keeps grouped hover caveats and omits a forecast entered after release', () => {
@@ -206,6 +237,6 @@ describe('C24 chart projections at the same sub-second replay head', () => {
     expect(inspectorRecordsAt(LIVE_CUT, rows)).toBe(rows);
     expect(replayTradesAt(LIVE_CUT, trades)).toBe(trades);
     expect(timelineAt(LIVE_CUT, data, null)).toBe(data);
-    expect(runKnownAt(LIVE_CUT, {} as ChartScriptResult, null)).toBe(true);
+    expect(runKnownAt(LIVE_CUT, {} as ChartScriptResult, null, NaN)).toBe(true);
   });
 });

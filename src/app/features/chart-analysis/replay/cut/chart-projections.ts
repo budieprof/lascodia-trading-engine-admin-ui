@@ -2,6 +2,9 @@ import type { ScriptParityTimeline } from '@features/scripting/api/scripting-api
 import type { InspectorRecord } from '../../display/inspector/inspector-model';
 import type { ChartScriptResult } from '../../scripts/chart-script.model';
 import type { PaperTrade } from '../paper-broker';
+import type { Bar } from '../../datafeed/candle-feed.service';
+import { isSessionResolution, resolutionMs } from '../../datafeed/resolution';
+import { indexAt } from '../replay-cursor';
 import {
   admits,
   admitsClosed,
@@ -88,6 +91,20 @@ export function timelineAt(
   };
 }
 
+/** Pine reports openings. Resolve the last candle's own close on the
+ * matching chart, never a nominal width for a session or a later open. */
+export function lastPineClose(
+  result: ChartScriptResult,
+  bars: readonly Bar[],
+  resolution: string,
+): number {
+  const last = result.run?.bars?.at(-1)?.t;
+  if (last == null) return NaN;
+  const candle = bars[indexAt(bars, last) - 1];
+  if (candle?.time === last && candle.closeTime !== undefined) return candle.closeTime;
+  return isSessionResolution(resolution) ? NaN : last + (resolutionMs(resolution) ?? NaN);
+}
+
 /** Metrics, warnings, equity, report trades and plot arrays belong to one engine run.
  * If even one span would have to change, withhold that run while the engine reruns
  * to the head. Never fabricate an open profit, recompute metrics or edit Pine output. */
@@ -95,10 +112,13 @@ export function runKnownAt(
   cut: InformationCut,
   result: ChartScriptResult,
   lastClosed: number | null,
+  lastEnd: number,
 ): boolean {
   if (isLive(cut)) return true;
   const last = result.run?.bars?.at(-1)?.t;
   if (lastClosed === null || last == null || !admits(cut, last) || last > lastClosed) return false;
+  const clock = cut.basis === 'tick' ? cut.until - 1 : cut.until;
+  if (!Number.isFinite(lastEnd) || lastEnd <= last || lastEnd > clock) return false;
   const strategy = result.strategy;
   if (!strategy) return true;
   if (strategy.report.equityCurve.some((p) => !admits(cut, p.time))) return false;

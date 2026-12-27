@@ -915,6 +915,35 @@ describe('C24 page effects when no replay candle has closed', () => {
     expect(p.scriptFailures().size).toBe(0);
   });
 
+  it.each([
+    ['15', '60'],
+    ['60', '15'],
+  ] as const)(
+    'sends no strategy requests for a %sm to %sm switch while older candles are held',
+    async (held, other) => {
+      const { p, replay, runOnChart } = await beforeClose(false);
+      const strategy = item('report', 'strategy');
+      const until = held === '15' ? at(10) : at(9);
+      p.resolution.set(held);
+      p.barsFor.set({ symbol: 'EURUSD', resolution: held });
+      p.bars.set([candle(at(9)), candle(at(10)), candle(at(11))]);
+      p.scriptRuns.set([{ ...onChart(strategy), resolution: held, until }]);
+      await replay.tick!.seek(at(10, 20));
+      TestBed.tick();
+      expect(p.replayHead()).toBe(until);
+      p.resolution.set(other);
+      TestBed.tick();
+      vi.advanceTimersByTime(10000);
+      expect(runOnChart).not.toHaveBeenCalled();
+      p.bars.set([candle(at(9)), candle(at(10)), candle(at(11))]);
+      p.barsFor.set({ symbol: 'EURUSD', resolution: other });
+      replay.reanchor(other === '60' ? at(9) : until);
+      TestBed.tick();
+      expect(runOnChart).toHaveBeenCalledOnce();
+      expect(optsOf(runOnChart).toMs).toBe(other === '60' ? at(10) : at(9, 15));
+    },
+  );
+
   it('reruns an existing script once at the first close without switching', async () => {
     const { p, replay, runOnChart } = await beforeClose(false);
     await replay.tick!.seek(at(11));

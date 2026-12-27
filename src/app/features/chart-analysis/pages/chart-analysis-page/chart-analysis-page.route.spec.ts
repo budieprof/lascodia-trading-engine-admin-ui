@@ -2780,6 +2780,66 @@ describe('C26 main candle selection', () => {
       expect(feed.getBars).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['15', '60'],
+      ['60', '15'],
+    ] as const)(
+      'keeps the %sm Tester cutoff while %sm candles load or fail',
+      async (held, other) => {
+        const { p, pending, feed } = jumping({
+          history: async () => ({ sources: [], message: null, truncated: false }),
+          now: () => at(14),
+          symbol: () => 'EURUSD',
+          sourceId: () => null,
+        });
+        p.resolution.set(held);
+        const initial = p.reload();
+        pending[0].resolve({ bars: stored(at(9), at(10), at(11)) });
+        await initial;
+        const replay = p.replay;
+        replay.start(1);
+        replay.setTickMode(true);
+        await replay.tick!.seek(at(10, 20));
+        const strategy = (resolution: string, time: number) => ({
+          symbol: 'EURUSD',
+          resolution,
+          until: time,
+          result: {
+            kind: 'strategy',
+            run: { bars: [{ t: time }] },
+            strategy: {
+              report: {
+                equityCurve: [{ time }],
+                trades: [{ entryTime: time, exitTime: time, isOpen: false }],
+              },
+            },
+          },
+        });
+        const old = strategy(held, held === '15' ? at(10) : at(9));
+        const replacement = strategy(other, old.until);
+        const run = signal(old);
+        Object.assign(p, {
+          strategyRun: run,
+          replayingTrade: () => false,
+          replayLimited: () => true,
+          informationCut: replay.cut,
+        });
+        expect(p['testerSuspension']()).toBeNull();
+        p.resolution.set(other);
+        const next = p.reload();
+        // Even a report whose trades and equity use the opening can
+        // contain the entire replacement candle's final price.
+        run.set(replacement);
+        expect.soft(p['testerSuspension']()).not.toBeNull();
+        pending[1].reject({ status: 500 });
+        await next;
+        expect.soft(p['testerSuspension']()).not.toBeNull();
+        run.set(old);
+        expect(p['testerSuspension']()).toBeNull();
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      },
+    );
+
     it.each(['bars', 'ticks'])(
       'keeps the original opening when switching to a shorter interval in %s',
       async (mode) => {

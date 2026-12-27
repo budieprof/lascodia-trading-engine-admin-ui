@@ -9,7 +9,12 @@ import {
   LIVE_CUT,
   ownBarEnd,
 } from '../../replay/cut/information-cut';
-import { inspectorRecordsAt, replayTradesAt, runKnownAt } from '../../replay/cut/chart-projections';
+import {
+  inspectorRecordsAt,
+  lastPineClose,
+  replayTradesAt,
+  runKnownAt,
+} from '../../replay/cut/chart-projections';
 import { passesImpact } from '../../overlays/chart-events';
 import type { ChartDisplayData } from '../../display/chart-display-layer';
 import { chartRecords } from '../../display/inspector/chart-records';
@@ -669,8 +674,16 @@ export class ChartAnalysisPageComponent {
   private readonly observedTrades = computed(() =>
     replayTradesAt(this.informationCut(), this.replay.trades()),
   );
-  private knownRun(result: ChartScriptResult): boolean {
-    return !this.replayLimited() || runKnownAt(this.informationCut(), result, this.replayHead());
+  private knownRun(result: ChartScriptResult, series?: SeriesId): boolean {
+    if (!this.replayLimited()) return true;
+    const held = this.session.barsFor();
+    if (!held || (series && !sameSeries(held, series))) return false;
+    return runKnownAt(
+      this.informationCut(),
+      result,
+      this.replayHead(),
+      lastPineClose(result, this.session.bars(), held.resolution),
+    );
   }
   private closedBars(bars: Bar[], resolution: string, symbol: string): Bar[] {
     const step = resolutionMs(resolution) ?? NaN;
@@ -1116,14 +1129,15 @@ export class ChartAnalysisPageComponent {
    * Why the Strategy Tester holds its report back: in Bar Replay the strategy's run reaches past
    * the head — its trades would be bars the chart has not reached (PC-08).
    */
-  readonly testerSuspended = computed(() => {
+  readonly testerSuspended = computed(() => this.testerSuspension());
+  private testerSuspension(): string | null {
     const run = this.strategyRun();
-    return run && (!this.knownRun(run.result) || replayLag(run, this.replayHead()) === 'ahead')
+    return run && (!this.knownRun(run.result, run) || replayLag(run, this.replayHead()) === 'ahead')
       ? this.replayingTrade()
         ? 'Trade replay uses loaded bars. The live report returns when you exit replay.'
         : REPLAY_AHEAD
       : null;
-  });
+  }
   /** Scripts with an explicit run in flight, by key, with its ticket — the engine's ({@link ChartScriptEngine}). */
   private readonly runningKeys = this.engine.runningKeys;
   readonly scriptRunning = computed(() => this.runningKeys().size > 0);
@@ -1238,8 +1252,8 @@ export class ChartAnalysisPageComponent {
   /** P1-PINE (C25): the chart's run of the script the editor shows, so an error row can jump to its bar. */
   readonly editorChartResult = computed(() => {
     const key = this.editorTarget()?.key;
-    const result = key ? this.scriptRuns().find((r) => r.item.key === key)?.result : null;
-    return result && this.knownRun(result) ? result : null;
+    const run = key ? this.scriptRuns().find((r) => r.item.key === key) : null;
+    return run && this.knownRun(run.result, run) ? run.result : null;
   });
   /** Set when the shown script was removed: the editor opens on the starter template ({@link ChartEditorState}). */
   private readonly editorCleared = this.editor.editorCleared;
@@ -1289,7 +1303,9 @@ export class ChartAnalysisPageComponent {
     currentRun: () => {
       const run =
         this.scriptRuns().find((r) => r.item.key === this.editorKey()) ?? this.strategyRun();
-      return run && this.knownRun(run.result) ? { result: run.result, values: run.values } : null;
+      return run && this.knownRun(run.result, run)
+        ? { result: run.result, values: run.values }
+        : null;
     },
     rerun: (values) =>
       new Promise((resolve) => {
@@ -1312,7 +1328,7 @@ export class ChartAnalysisPageComponent {
   readonly logsKey = this.dock.logsKey;
   readonly logsRun = computed(() => {
     const run = this.dock.logsRun();
-    return run && this.knownRun(run.result) ? run : null;
+    return run && this.knownRun(run.result, run) ? run : null;
   });
   /** P1-PINE (C25): the console's digest of the logged run's source text (undefined while it is computed). */
   private readonly logsDigest = signal<{ text: string; digest: string | null } | null>(null);
@@ -1559,7 +1575,7 @@ export class ChartAnalysisPageComponent {
       run.symbol === this.symbol() &&
       run.resolution === this.resolution() &&
       (run.chartType ?? 'standard') === this.chartBasis() &&
-      this.knownRun(run.result)
+      this.knownRun(run.result, run)
     );
   }
 
@@ -2102,7 +2118,7 @@ export class ChartAnalysisPageComponent {
       replay: replaying ? this.observedTrades() : null,
       tester: (key, n) => {
         const run = this.strategyRun();
-        if (!run || run.item.key !== key || !this.knownRun(run.result)) return null;
+        if (!run || run.item.key !== key || !this.knownRun(run.result, run)) return null;
         const trade = run.result.strategy?.trades.find((t) => t.number === n);
         return trade
           ? testerTradeFacts(run.result, trade, { series: true, precision: this.precision() })
@@ -3021,7 +3037,12 @@ export class ChartAnalysisPageComponent {
       visible.set(
         panel.id,
         (layers.get(panel.id) ?? []).filter((l) =>
-          runKnownAt(this.informationCut(), l.result, head),
+          runKnownAt(
+            this.informationCut(),
+            l.result,
+            head,
+            lastPineClose(l.result, panel.bars, panel.resolution),
+          ),
         ),
       );
     }
