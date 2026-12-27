@@ -561,7 +561,9 @@ export class ChartSessionStore {
       if (!this.acceptCoverage(result.coverage)) return;
       this.repairs.remember(result.gaps);
       this.missingLeg.set(result.waiting);
-      const live = this.reconcilePair(result);
+      // Stored minutes report exact, exclusive coverage per leg. Even
+      // an old print can still be the newest price on a quiet market.
+      const live = this.deps.recovery?.reconcileLegs?.(result);
       const tick = live?.at ?? this.lastTickAt;
       const bucket =
         tick === null
@@ -608,14 +610,6 @@ export class ChartSessionStore {
       through,
       open === null ? [] : [open],
     );
-  }
-
-  private reconcilePair(result: RecoveredLegs): JoinedPrint | null | undefined {
-    // Both replies must have landed before comparing a print with the
-    // feed clock. The request itself can take longer than a minute.
-    const recovery = this.deps.recovery;
-    const now = recovery?.feedNow?.();
-    return recovery?.reconcileLegs?.(result, now === undefined ? undefined : now - 60_000);
   }
 
   private mergeMinutes(
@@ -698,12 +692,15 @@ export class ChartSessionStore {
         : edge;
     if (since === undefined || !onScreen()) return;
 
-    // Synthetic feeds reconcile the two legs individually. Preserve the
-    // pre-read counter fallback for callers without a leg reconciler.
+    // Session bars lack closed-minute coverage. Freeze the clock before
+    // either request leaves. Apply the delay of the winning print (or
+    // each leg) separately, since it may first arrive during the read.
     const spec = signal && parseSynthetic(symbol);
-    const pairNow = spec ? this.deps.recovery?.feedNow?.() : undefined;
+    const sentAt = this.deps.recovery?.feedNow?.(0);
+    const staleBefore = sentAt === undefined ? undefined : sentAt - 60_000;
+    // Preserve the counter fallback for pairs without a leg reconciler.
     const stalePairTicks =
-      pairNow !== undefined && this.lastTickAt !== null && this.lastTickAt < pairNow - 60_000
+      spec && staleBefore !== undefined && this.lastTickAt !== null && this.lastTickAt < staleBefore
         ? this.ticksApplied
         : null;
     const cancellation: [signal?: AbortSignal, current?: () => boolean] = signal
@@ -742,7 +739,7 @@ export class ChartSessionStore {
       this.missingLeg.set(result.waiting ?? null);
       tail = result.bars;
       kept = this.withoutOmissions(result.omitted, tail, result.gaps);
-      live = this.reconcilePair(result);
+      live = this.deps.recovery?.reconcileLegs?.(result, staleBefore);
     } else {
       tail = await this.deps.feed.sessionTail(symbol, resolution, since, ...cancellation);
     }
@@ -751,7 +748,7 @@ export class ChartSessionStore {
     const ticked = this.ticksApplied !== this.tailMergedAt;
     const keepClose = spec
       ? live === undefined && ticked && this.ticksApplied !== stalePairTicks
-      : this.keepSessionClose(ticked);
+      : this.keepSessionClose(ticked, sentAt);
     this.tailMergedAt = this.ticksApplied;
     const merged = mergeSessionTail(kept ?? this.bars(), tail, keepClose);
     if (live && tail.at(-1)?.forming && isCurrentPeriod(merged.at(-1), live.at)) {
@@ -784,16 +781,14 @@ export class ChartSessionStore {
     if (this.pendingPrices && tail.length) this.restorePendingPrices(tail[tail.length - 1]);
   }
 
-  /** The engine folds closed minutes. Compare with the feed clock when
-   * the answer lands, including on ordinary polls. A current-minute push
-   * wins every read. Across the boundary it wins once, up to 60 s old. */
-  private keepSessionClose(ticked: boolean): boolean {
+  /** A push from the feed minute at send or later wins every read.
+   * Across the boundary it wins once, up to 60 s old at send. */
+  private keepSessionClose(ticked: boolean, sentAt: number | undefined): boolean {
     const at = this.lastTickAt;
-    if (at === null || !this.deps.recovery) return ticked;
-    const now = this.deps.recovery.feedNow?.(this.sessionDelayMinutes);
-    if (now === undefined) return ticked;
-    if (at >= Math.floor(now / 60_000) * 60_000) return true;
-    return ticked && at >= now - 60_000;
+    if (at === null || sentAt === undefined) return ticked;
+    const feedAtSend = sentAt - Math.max(0, this.sessionDelayMinutes ?? 0) * 60_000;
+    if (at >= Math.floor(feedAtSend / 60_000) * 60_000) return true;
+    return ticked && at >= feedAtSend - 60_000;
   }
 
   /** Only a real instrument's own prints can be replayed here. A synthetic

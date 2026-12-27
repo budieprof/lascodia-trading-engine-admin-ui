@@ -556,8 +556,25 @@ describe.each(['120', '240'] as const)('C39 real %s session close', (resolution)
     },
   );
 
-  it.each(['before poll', 'during poll', 'during catch-up', 'during page follow-up'])(
-    'takes the engine close when a print expires %s',
+  it('takes the engine close if the print expired before the poll was sent', async () => {
+    const chart = active();
+    const { store, access, feed } = chart;
+    store.applyPrice(print, access.now);
+    access.now += 60_001;
+    const read = store.syncFormingBars();
+    access.now += 61_000;
+    await read;
+    expect(store.bars().at(-1)).toMatchObject({
+      close: engine.close,
+      high: print,
+      low: engine.low,
+    });
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+    checkNext(chart);
+  });
+
+  it.each(['during poll', 'during catch-up', 'during page follow-up'])(
+    'keeps the price current at send when 61 seconds elapse %s',
     async (when) => {
       const chart = active();
       const { store, access, feed } = chart;
@@ -574,20 +591,25 @@ describe.each(['120', '240'] as const)('C39 real %s session close', (resolution)
         store.resetFormingState([current], resolution);
       }
       expect(store.bars().at(-1)?.close).toBe(print);
-      if (when === 'before poll') access.now += 60_001;
       const read = store.syncFormingBars(when === 'during catch-up');
-      if (when !== 'before poll') access.now += 60_001;
+      expect(feed.sessionTail).toHaveBeenCalledOnce();
+      access.now += 61_000;
       reply.finish([engine]);
       await read;
       expect
         .soft(store.bars().at(-1))
-        .toMatchObject({ close: engine.close, high: print, low: engine.low });
+        .toMatchObject({ close: print, high: print, low: engine.low });
       expect(feed.sessionTail).toHaveBeenCalledOnce();
+      await store.syncFormingBars();
+      expect
+        .soft(store.bars().at(-1))
+        .toMatchObject({ close: engine.close, high: print, low: engine.low });
+      expect(feed.sessionTail).toHaveBeenCalledTimes(2);
       checkNext(chart);
     },
   );
 
-  it('counts a tail restore once when the next answer is exactly 60 seconds later', async () => {
+  it('counts a tail restore once when the next request starts exactly 60 seconds later', async () => {
     const chart = await pending(previous);
     const { store, access } = chart;
     expect(store.bars().at(-1)?.close).toBe(print);
@@ -599,7 +621,7 @@ describe.each(['120', '240'] as const)('C39 real %s session close', (resolution)
     checkNext(chart);
   });
 
-  it('uses the counter when the second read crosses a minute before the push expires', async () => {
+  it('uses the minute at send even when a repeat read crosses the boundary', async () => {
     const chart = active();
     const { store, access, feed } = chart;
     access.now += 59_500;
@@ -612,8 +634,62 @@ describe.each(['120', '240'] as const)('C39 real %s session close', (resolution)
     access.now += 500;
     reply.finish([engine]);
     await read;
+    expect.soft(store.bars().at(-1)?.close).toBe(print);
+    await store.syncFormingBars();
     expect(store.bars().at(-1)?.close).toBe(engine.close);
+    expect(feed.sessionTail).toHaveBeenCalledTimes(3);
     checkNext(chart);
+  });
+
+  it('keeps a push delivered after send even when the answer trails it by 61 seconds', async () => {
+    const chart = active();
+    const { store, access, feed } = chart;
+    store.applyPrice(1.23, access.now - 65_000);
+    const read = store.syncFormingBars();
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+    access.now += 3_000;
+    store.applyPrice(print, access.now);
+    access.now += 61_000;
+    await read;
+    expect(store.bars().at(-1)).toMatchObject({ close: print, high: print, low: engine.low });
+    checkNext(chart);
+  });
+
+  it('still expires an unapplied rollover price while waiting for its opening', async () => {
+    const chart = active();
+    const { store, access, feed } = chart;
+    store.resumeHeld('EURUSD', resolution, [previous], null);
+    store.applyPrice(print, access.now);
+    const read = store.syncFormingBars();
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+    access.now += 61_000;
+    await read;
+    expect(store.bars().at(-1)).toMatchObject({
+      time: start,
+      close: engine.close,
+      high: engine.high,
+      low: engine.low,
+    });
+  });
+
+  it('uses the new price’s delay if the first delayed print lands during a slow read', async () => {
+    const chart = active();
+    const { store, access, feed } = chart;
+    let delayMinutes = 0;
+    access.now += 15 * 60_000;
+    const feedNow = vi.fn((minutes = delayMinutes) => access.now - minutes * 60_000);
+    Object.assign(store['deps'].recovery!, { feedNow, delayMinutes: () => delayMinutes });
+    const read = store.syncFormingBars();
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+    access.now += 500;
+    delayMinutes = 15;
+    store.applyPrice(print, access.now - delayMinutes * 60_000);
+    access.now += 61_000;
+    await read;
+    expect(store.bars().at(-1)).toMatchObject({ close: print, high: print, low: engine.low });
+    expect(feedNow).toHaveBeenCalledOnce();
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(engine.close);
   });
 
   it('keeps the original one-read rule without recovery', async () => {

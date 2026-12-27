@@ -533,6 +533,7 @@ describe('C26 main candle selection', () => {
       clock,
       seed,
       finish,
+      bar,
       reconnect,
       push,
       cached,
@@ -668,7 +669,122 @@ describe('C26 main candle selection', () => {
     expect(p.session.bars()[0]).toEqual(history[0]);
   });
 
-  it.each(['already stale', 'undated', 'future', 'expired by seed', 'expired by tail'])(
+  it('keeps the seeded ratio leg until covered even if the tail takes 61 seconds', async () => {
+    const { p, push, seed, reconnect, finish, clock, work, quote, original } = firstPair(
+      'RATIO',
+      '60',
+    );
+    const initial = p.reload();
+    reconnect();
+    push('EURUSD', 90, 100);
+    seed();
+    await initial;
+    expect(work).toHaveLength(2);
+    clock.now += 61_000;
+    await finish();
+    expect(p.session.bars().at(-1)?.close).toBe(22.5);
+    expect(quote()).toBe(original);
+    push('GBPUSD', 5, 50);
+    expect(p.session.bars().at(-1)?.close).toBe(18);
+  });
+
+  it.each(['SPREAD', 'RATIO'])('ages each 120 leg at send across a slow %s poll', async (kind) => {
+    const { p, push, seed, reconnect, finish, clock, work, quote, ticks } = firstPair(kind, '120');
+    const initial = p.reload();
+    reconnect();
+    seed();
+    await initial;
+    await finish();
+    // One leg is already older than 60 s at send. Only its price
+    // should yield to the answer, even if the other leg ages in flight.
+    push('GBPUSD', 3, 100);
+    clock.now += 61_000;
+    push('EURUSD', 12, 100);
+    const snapshot = quote();
+    const read = p.session.syncFormingBars();
+    expect(work).toHaveLength(4);
+    clock.now += 61_000;
+    await finish();
+    await read;
+    const expected = kind === 'SPREAD' ? 8 : 3;
+    expect(p.session.bars().at(-1)?.close).toBe(expected);
+    expect(ticks.value()).toBe(expected);
+    expect(quote()).toBe(snapshot);
+    const next = p.session.syncFormingBars();
+    await finish();
+    await next;
+    expect(work).toHaveLength(6);
+    expect(p.session.bars().at(-1)?.close).toBe(kind === 'SPREAD' ? 6 : 2.5);
+    push('EURUSD', 16, 50);
+    expect(p.session.bars().at(-1)?.close).toBe(kind === 'SPREAD' ? 12 : 4);
+  });
+
+  it.each(['1', '60'] as const)(
+    'keeps the uncovered %s spread leg through a slow read until the next minute covers it',
+    async (res) => {
+      const { p, push, seed, reconnect, finish, clock, work, quote, original, ticks, bar, start } =
+        firstPair('SPREAD', res);
+      const initial = p.reload();
+      reconnect();
+      const at = clock.now - 100;
+      push('EURUSD', 12, 100);
+      seed();
+      await initial;
+      expect(work).toHaveLength(2);
+      clock.now += 61_000;
+      await finish();
+      const minute = start + 10 * 60_000;
+      const time = res === '1' ? minute : start;
+      expect(p.session.bars().at(-1)).toMatchObject({ time, close: 8 });
+      expect(ticks.value()).toBe(8);
+      expect(p['legPrints']?.get('EURUSD')).toMatchObject({ time: at, tick: true });
+      expect(quote()).toBe(original);
+
+      const covered = p.session.syncFormingBars();
+      expect(work).toHaveLength(4);
+      for (const w of work.slice(2)) {
+        const value = w.leg === 'EURUSD' ? 11 : 4;
+        w.resolve([bar(minute, value)]);
+      }
+      await covered;
+      expect(p.session.bars().at(-1)).toMatchObject({ time, close: 7 });
+      expect(ticks.value()).toBe(7);
+      expect(p['legPrints']?.get('EURUSD')).toMatchObject({
+        time: minute + 60_000,
+        tick: false,
+        quotedAt: at,
+      });
+      expect(quote()).toBe(original);
+      push('GBPUSD', 5, 100);
+      expect(p.session.bars().at(-1)?.close).toBe(6);
+    },
+  );
+
+  it.each(['1', '60'] as const)(
+    'holds a %s print at exclusive coverage even when it predates the request by 61 seconds',
+    async (res) => {
+      const { p, push, seed, reconnect, clock, work, ticks, bar, start } = firstPair('SPREAD', res);
+      const initial = p.reload();
+      reconnect();
+      seed();
+      await initial;
+      const opening = p.session.syncFormingBars();
+      for (const w of work) w.resolve([bar(start + 8 * 60_000, w.leg === 'EURUSD' ? 10 : 4)]);
+      await opening;
+      const at = start + 10 * 60_000;
+      push('EURUSD', 12, clock.now - at);
+      clock.now = at + 61_000;
+      const read = p.session.syncFormingBars();
+      expect(work).toHaveLength(4);
+      for (const w of work.slice(2)) w.resolve([bar(at - 60_000, w.leg === 'EURUSD' ? 10 : 5)]);
+      await read;
+      expect(p.session.bars().at(-1)?.close).toBe(7);
+      expect(ticks.value()).toBe(7);
+      expect(p['legPrints']?.get('EURUSD')).toMatchObject({ time: at, tick: true });
+    },
+  );
+
+  it.each(['already stale', 'undated', 'future', 'expired by seed'])(
     'discards an unusable pending price (%s)',
     async (reason) => {
       const { p, push, seed, reconnect, finish, clock } = firstPair('RATIO', '60');
@@ -684,7 +800,6 @@ describe('C26 main candle selection', () => {
       if (reason === 'expired by seed') clock.now += 61_000;
       seed();
       await initial;
-      if (reason === 'expired by tail') clock.now += 61_000;
       await finish();
       expect(p.session.bars().at(-1)?.close).toBe(2.5);
       push('GBPUSD', 5, 50);
