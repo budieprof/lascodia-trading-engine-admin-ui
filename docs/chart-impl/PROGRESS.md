@@ -1702,9 +1702,17 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **Blocked** · The operator requires review of both the corrections and the step 5 materials. The integrator owns the combined gates. No new build, browser, visual or sustained measurements. The last reported page style size was 21,492 bytes before the recovery menu against 28 kB. HEAP measured +617,716 bytes in 20 minutes. The required 30-minute check still needs no monotonic growth across three samples and subscriptions back at baseline. The other [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including p95 frame, placement and inspector limits of 20/3/100 ms, still need combined evidence.
 
+## Turn 85 · Step 5 review materials · 27 December 2026
+
+**Done** · Corrected the [existing test list](SCRIPT-ATTACHMENTS-5.md#existing-test-impact-for-approval). The earlier list missed three calls through `returnWithStrategy`. The declarations at 4137, 4210 and 4778 in `chart-analysis-page.runs.spec.ts` cover 10, 10 and 11 cases respectively. The proposed edits are still confined to the same three fixture setup lines. No application or test changes.
+
+**Measurements** · Traced the TypeScript call sites on `939797a4` and `f86d4d72`. The shared helper reaches 41 and 44 runs test declarations respectively. The revised list matches all 44 with zero omissions and zero extra entries. Each revision also has one direct fixture in `chart-analysis-page.route.spec.ts` and one in `chart-secondary-recovery.spec.ts`. The nine-case draft still passes `git apply --check`. No draft cases were applied or executed. The source matches `f86d4d72` and the [11-spec result](READY-SCRIPT-ATTACHMENTS-46-48.md#tests) remains 2,116/2,116 from turn 84. No new Vitest, build, browser, visual or heap results.
+
+**In progress and blocked** · The operator requires review of items 46–48 and the Step 5 proposal, draft and test list before implementation. Combined acceptance checks remain with the integrator. The last heap observation covered 20 of the required 30 minutes. No new increment is ready.
+
 ## Next
 
-1. Resume on the [operator verdict](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) for `f86d4d72`, the note, local draft and affected tests. Address findings first. Do not start short turns to poll for review.
+1. Resume on the [operator verdict](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) for `f86d4d72`, the note, local draft and corrected fixture list. Address findings first. Do not start short turns to poll for review.
 2. Only after approval, check the draft against the approved revision, demonstrate the failures and implement [step 5](SCRIPT-ATTACHMENTS-5.md) in one commit. Preserve read and calculation counts, reader boundaries and the late-result protections. Report any further existing-test impact before editing.
 3. Run individual specs serially and both tsconfigs before each commit. Preserve U185. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. The integrator owns item 35 through `2d99c4f6`. Keep DONE.md absent until all P0 and P1 bars have evidence and the operator authorizes completion.
 

@@ -17,6 +17,8 @@ The corrected source passed **2,116/2,116** serial targeted tests. Local logs ar
 
 **For review together with the code** · [Step 5 proposal and existing test list](SCRIPT-ATTACHMENTS-5.md) includes the counts above. The local nine-case draft `tmp/chart83-step5-tests.patch` passes patch checks on `939797a4` and `f86d4d72`, with zero TypeScript diagnostics for the proposed runs spec in memory. The predicted failures remain untested. The three proposed fixture edits are still the only direct queue references in specs. No step 5 code or draft test was applied.
 
+The [fixture list](SCRIPT-ATTACHMENTS-5.md#existing-test-impact-for-approval) now includes all 44 runs test declarations that use the shared setup on `f86d4d72`. The earlier list missed lines 4137, 4210 and 4778 through `returnWithStrategy` (31 parameterized cases). No extra fixture edits are proposed.
+
 ## Step 4 corrections and chart Undo
 
 Review through `64126c92c71b890e114a8976da8b0c904f2a698d` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-4-corrections.md) has risks and the exact spec paths. The [operator](OPERATOR.md#review-of-script-attachments-step-4-27-december-2026) accepted step 4 with items and closed 43. All three corrections stay in the attachment set.

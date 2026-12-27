@@ -50,4 +50,13 @@ All files are under `src/app/features/chart-analysis/pages/chart-analysis-page/`
 | `chart-analysis-page.route.spec.ts` | 4851 / 5010 → same | Remove the queue assignment in `retires temporary Pine work locally on Return (%s)`. Keep the real series watcher. |
 | `chart-secondary-recovery.spec.ts` | 928 / 945 → same | Remove the queue property in `releases detached symbols and recovery when a layout replaces Focus (%s)`. Keep all cancellation checks. |
 
-For traceability the unchanged runs test declarations using the helper directly or through `unavailableReturn` and `returnWithStrategy` start at lines 913, 995, 1169, 1444, 1733, 1783, 1843, 2006, 2114, 2158, 2333, 2591, 2682, 2715, 2773, 2831, 2948, 2998, 3060, 3148, 3230, 3308, 3386, 3440, 3549, 3679, 3751, 3851, 3952, 3991, 4068, 4287, 4398, 4461, 4577, 4652, 4716, 4862, 4999, 5083 and 5131 on `f86d4d72`. No spec directly seeds `focusScripts`. Report any further impact before editing.
+The runs helper reaches 44 existing test declarations on `f86d4d72`, up from 41 on `939797a4`. The table gives the starting line of each `it` or `it.each`, before parameter expansion. Only the helper setup at 1648 would change in this spec.
+
+| Path to `focusWithScripts` | Declarations on `f86d4d72` |
+| --- | --- |
+| Direct only (36) | 913, 995, 1169, 1733, 1783, 1843, 2006, 2114, 2158, 2333, 2773, 2831, 2948, 2998, 3060, 3148, 3230, 3308, 3386, 3440, 3679, 3751, 3851, 3952, 3991, 4068, 4287, 4398, 4461, 4577, 4652, 4716, 4862, 4999, 5083, 5131 |
+| Via `unavailableReturn` at 2431 (3) | 1444, 2682, 2715 |
+| Direct and via `unavailableReturn` (1) | 2591 |
+| Via `returnWithStrategy` at 3524 (4) | 3549, 4137, 4210, 4778 |
+
+The last three strategy declarations were missing from the earlier list. They exercise a later strategy before the first result, Update of a returning strategy and the first replay close. Preserve all 31 cases, including their cancellation, layout and timing assertions. The route and secondary tests above start their `it.each` blocks at 4841 and 927 respectively. No spec directly seeds `focusScripts`. Report any further impact before editing.
