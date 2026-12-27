@@ -4,6 +4,7 @@ import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { ScriptingApiError } from '@core/services/scripting.service';
+import { NotificationService } from '@core/notifications/notification.service';
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
 import { draftKey, readDraft, writeDraft } from '@features/scripting/shared/draft-store';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
@@ -50,9 +51,15 @@ describe('ScriptEditorPanelComponent', () => {
   let fixture: ComponentFixture<ScriptEditorPanelComponent>;
   let scripts: Record<string, any>;
   let grants: string[];
+  let notice: {
+    warning: ReturnType<typeof vi.fn>;
+    success: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+  };
   let dialogs: { ask: ReturnType<typeof vi.fn>; confirm: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    notice = { warning: vi.fn(), success: vi.fn(), error: vi.fn() };
     grants = ['access.viewer', 'access.operator', 'strategies.read'];
     localStorage.clear();
     scripts = {
@@ -92,6 +99,7 @@ describe('ScriptEditorPanelComponent', () => {
       providers: [
         { provide: ChartScriptService, useValue: scripts },
         { provide: ScriptDialogService, useValue: dialogs },
+        { provide: NotificationService, useValue: notice },
         provideAuthWithPermissions(...grants),
       ],
     });
@@ -137,6 +145,75 @@ describe('ScriptEditorPanelComponent', () => {
   }
 
   const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
+
+  it.each([
+    'close',
+    'refusal',
+    'new comparison',
+    'open version',
+    'typing',
+    'rename',
+    'other script',
+    'other refusal',
+    'reader',
+  ])('reports a sent restore after %s without overwriting a later edit', async (stage) => {
+    let owned = true;
+    scripts['editorAccess'] = () => () => owned;
+    const { cmp, second, select } = mounted(false, false);
+    const reply = new Subject<unknown>();
+    scripts['version'].mockReturnValue(of({ pineSource: 'restored' }));
+    scripts['restore'].mockReturnValue(reply);
+    dialogs.ask.mockResolvedValueOnce({ choice: 'restore', text: '' });
+    await cmp.toggleHistory();
+    const pending = cmp.viewVersion(version);
+    await vi.waitFor(() => expect(reply.observed).toBe(true));
+    if (stage === 'open version') {
+      scripts['version'].mockReturnValue(of({ pineSource: 'v1' }));
+      dialogs.ask.mockResolvedValueOnce({ choice: 'open', text: '' });
+    }
+    if (stage === 'new comparison' || stage === 'open version')
+      await cmp.viewVersion({ ...version, id: 1, versionNumber: 1 });
+    if (stage === 'close' || stage === 'refusal') await cmp.toggleHistory();
+    if (stage === 'typing') cmp.onEdit('my later edit');
+    if (stage === 'rename') cmp.name.set('new name');
+    if (stage.startsWith('other')) select(second);
+    if (stage === 'reader') owned = false;
+    const refused = stage.includes('refusal');
+    if (refused) reply.error(new Error('restore refused'));
+    else reply.next({ ...SAVED, source: 'restored', latestVersion: 4 });
+    await pending;
+    expect(scripts['restore']).toHaveBeenCalledOnce();
+    const notices = [
+      ...notice.warning.mock.calls,
+      ...notice.success.mock.calls,
+      ...notice.error.mock.calls,
+    ]
+      .flat()
+      .join(' ');
+    if (stage === 'reader') {
+      expect(notices).toBe('');
+      expect(cmp.source()).toBe(SAVED.source);
+    } else if (stage.startsWith('other')) {
+      expect(cmp.bound()).toEqual(second);
+      expect(cmp.source()).toBe(second.source);
+      expect(cmp.error()).toBeNull();
+      expect(cmp.savedNote()).toBeNull();
+      expect(notices).toContain(SAVED.name);
+      expect(notices).toContain(refused ? 'refused' : 'Restored');
+    } else if (stage === 'typing' || stage === 'rename' || stage === 'open version') {
+      expect(cmp.source()).toBe(
+        stage === 'typing' ? 'my later edit' : stage === 'open version' ? 'v1' : SAVED.source,
+      );
+      expect(cmp.name()).toBe(stage === 'rename' ? 'new name' : SAVED.name);
+      expect(cmp.dirty()).toBe(true);
+      expect(notices).toContain(SAVED.name);
+    } else if (refused) expect(cmp.error()).toContain('restore refused');
+    else {
+      expect(cmp.source()).toBe('restored');
+      expect(cmp.savedNote()).toContain('Restored v2');
+      if (stage === 'close') expect(cmp.historyOpen()).toBe(false);
+    }
+  });
 
   it('never offers a strategy draft as a personal scratch script after a strategy grant is lost', () => {
     const { cmp } = mounted();

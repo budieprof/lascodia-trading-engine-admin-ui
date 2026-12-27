@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, fromEvent, takeUntil, throwIfEmpty, type Observable } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
+import { NotificationService } from '@core/notifications/notification.service';
 
 import { PineEditorComponent } from '@features/scripting/components/pine-editor/pine-editor.component';
 import type {
@@ -482,6 +483,7 @@ const ACTION_TEXT: Record<string, string> = {
 })
 export class ScriptEditorPanelComponent {
   private readonly auth = inject(AuthService);
+  private readonly notify = inject(NotificationService);
   private readonly scripts = inject(ChartScriptService);
   private readonly dialogs = inject(ScriptDialogService);
   private readonly destroyRef = inject(DestroyRef);
@@ -1156,15 +1158,37 @@ export class ScriptEditorPanelComponent {
     ) {
       return;
     }
+    if (!this.ownsHistory(request) || !this.allowWrite()) return;
+    // The history request owns the choice, not an accepted write. Once
+    // sent, always report its outcome to the original reader. Only an
+    // unchanged buffer can take the restored version automatically.
+    const owner = this.buffer?.signal;
+    const source = this.source();
+    const name = this.name();
+    const sameBuffer = () => this.ownsBuffer(owner) && this.bound()?.id === b.id;
     try {
-      if (!this.ownsHistory(request) || !this.allowWrite()) return;
       const s = await firstValueFrom(this.scripts.restore(b.id, v.id, b.revision ?? null));
-      if (!this.ownsHistory(request)) return;
+      if (this.access) {
+        if (!this.access()) return;
+        const note = `Restored v${v.versionNumber} of “${b.name}”.`;
+        if (!sameBuffer()) {
+          this.notify.success(note);
+          return;
+        }
+        if (this.source() !== source || this.name() !== name) {
+          this.notify.warning(note + ' Your newer edit is still in the editor.');
+          return;
+        }
+      }
       this.replaceBuffer(s.source);
       this.afterSave(s, `Restored v${v.versionNumber} (saved as v${s.latestVersion ?? '?'}).`);
     } catch (e) {
-      if (!this.ownsHistory(request)) return;
+      if (this.access && !this.access()) return;
       const err = toScriptingError(e, 'Restoring the version failed.');
+      if (this.access && !sameBuffer()) {
+        this.notify.error(`Could not restore v${v.versionNumber} of “${b.name}”. ${err.message}`);
+        return;
+      }
       this.error.set(
         err.isConflict
           ? 'Not restored: the script was saved elsewhere since you opened it. Reopen it from My scripts, then restore.'
