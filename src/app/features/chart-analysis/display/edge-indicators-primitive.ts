@@ -57,9 +57,12 @@ export function edgeIndicators(
           facts.distanceLabel
         : 'distance unknown';
     const kind = line.source === 'external' ? 'EXT' : 'ACCT ' + NAMES[line.kind];
-    const description =
-      (top ? '▲ ' : '▼ ') + kind + ' ' + line.price.toFixed(facts.precision) + ' · ' + distance;
-    const label = measure(description, Math.max(1, Math.min(220, pane.width - 22)));
+    const short = (top ? '▲ ' : '▼ ') + kind + ' ' + line.price.toFixed(facts.precision);
+    const description = short + ' · ' + distance;
+    const cap = Math.max(1, Math.min(220, pane.width - 22));
+    const label = measure(description, cap);
+    // Beside a wide legend only the distance may go. A price that is cut off is no label.
+    const compact = measure(short, cap);
     requests.push({
       id: 'edge:' + line.overlayId,
       line,
@@ -67,6 +70,9 @@ export function edgeIndicators(
       priority: 1,
       description,
       text: label.text,
+      ...(compact.text === short
+        ? { compact: { text: compact.text, width: compact.width + 10 } }
+        : {}),
       side: 'right',
       x: pane.width - 6,
       y: top ? HEIGHT / 2 : pane.height - HEIGHT / 2,
@@ -115,7 +121,8 @@ export function paintIndicators(
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
     ctx.fillStyle = palette.ink;
-    ctx.fillText(indicator.text, x + width / 2, y + height / 2, width - 4);
+    // The solver may have placed the short form.
+    ctx.fillText(request.text, x + width / 2, y + height / 2, width - 4);
     hits.push({ ...box, type: 'edge', indicator });
   }
   ctx.restore();

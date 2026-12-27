@@ -110,6 +110,32 @@ describe('edge indicators', () => {
     expect(hits[0]).toMatchObject({ ...placement.placed[1].box, type: 'edge' });
   });
 
+  it.each([
+    [target, '▲ ACCT TP 1.09120'],
+    [{ ...target, kind: 'stop' as const, price: 1.0412 }, '▼ ACCT SL 1.04120'],
+  ])('drops only the distance beside a wide legend: %#', (line, short) => {
+    const indicators = edgeIndicators([line], pane, scale, facts, measure);
+    const [item] = indicators;
+    expect(item.width).toBeGreaterThan(155);
+    // The legend leaves 155 px at the edge and reaches past every row the solver may use.
+    const legend = { x: 0, y: 0, width: pane.width - 6 - 155, height: pane.height };
+    const placement = placeLabels(pane, indicators, [{ ...legend, kind: 'legend' }]);
+    expect(placement.requiredOverflow).toEqual([]);
+    expect(placement.placed).toHaveLength(1);
+    const { box } = placement.placed[0];
+    expect(overlaps(box, legend)).toBe(false);
+    const context = new RecordingContext();
+    const hits = paintIndicators(context.asCtx(), { indicators, placement }, palette);
+    expect(context.texts().map((t) => t.text)).toEqual([short]);
+    expect(short.length * 6).toBeLessThanOrEqual(box.width - 4);
+    expect(hits[0].indicator.description).toContain(short + ' · ');
+  });
+
+  it('has no short form when even that would cut the price', () => {
+    const [item] = edgeIndicators([target], { ...pane, width: 100 }, scale, facts, measure);
+    expect(item.compact).toBeUndefined();
+  });
+
   it('retains overflow for keyboard access without inventing a pointer target', () => {
     const tiny = { width: 100, height: 12 };
     const indicators = edgeIndicators([target], tiny, scale, facts, measure);
