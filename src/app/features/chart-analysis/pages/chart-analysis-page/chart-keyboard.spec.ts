@@ -59,6 +59,70 @@ const editor = { tagName: 'DIV', isContentEditable: true };
 const chart = { tagName: 'DIV', isContentEditable: false };
 
 describe('chart page — keyboard shortcuts leave the Pine editor’s typing alone', () => {
+  it.each(['ctrlKey', 'metaKey'] as const)(
+    'keeps %s+Shift+K inside text fields without opening either palette',
+    (modifier) => {
+      const root = document.body.appendChild(document.createElement('div'));
+      root.innerHTML =
+        '<input><textarea></textarea><div contenteditable="true"></div><app-mode-picker><input></app-mode-picker>';
+      const editor = root.querySelector('div')!;
+      Object.defineProperty(editor, 'isContentEditable', { value: true });
+      const { kb, p } = keyed({}, undefined, { stepPane: vi.fn() });
+      root.addEventListener('keydown', (ev) => kb.onKeydown(ev));
+      const shell = vi.fn();
+      document.addEventListener('keydown', shell);
+      try {
+        for (const target of root.querySelectorAll('input, textarea, div')) {
+          const ev = new KeyboardEvent('keydown', {
+            key: 'K',
+            [modifier]: true,
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          });
+          target.dispatchEvent(ev);
+          expect(ev.defaultPrevented).toBe(false);
+        }
+        expect(p.paletteOpen()).toBe(false);
+        expect(shell).not.toHaveBeenCalled();
+        editor.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'k', [modifier]: true, bubbles: true }),
+        );
+        expect(shell).toHaveBeenCalledOnce();
+      } finally {
+        document.removeEventListener('keydown', shell);
+        root.remove();
+      }
+    },
+  );
+
+  it('respects a handled, composing or held chart palette key before opening on a fresh press', () => {
+    const { kb, p } = keyed({}, undefined, { stepPane: vi.fn() });
+    for (const state of ['handled', 'composition', 'held', 'fresh']) {
+      const ev = key('K', document.createElement('div'), {
+        ctrlKey: true,
+        shiftKey: true,
+        repeat: state === 'held',
+        isComposing: state === 'composition',
+      });
+      if (state === 'handled') ev.preventDefault();
+      const stop = vi.spyOn(ev, 'stopPropagation');
+      kb.onKeydown(ev);
+      expect(p.paletteOpen(), state).toBe(state === 'fresh');
+      expect(stop).toHaveBeenCalled();
+    }
+  });
+
+  it('keeps the legacy editor path for Ctrl+Shift+K when readability is off', () => {
+    const { kb, p } = keyed();
+    const ev = key('K', editor, { ctrlKey: true, shiftKey: true });
+    const stop = vi.spyOn(ev, 'stopPropagation');
+    kb.onKeydown(ev);
+    expect(stop).not.toHaveBeenCalled();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(p.paletteOpen()).toBe(false);
+  });
+
   it('routes Shift+Enter from a focused trade before finishing a drawing, leaving editor keys alone', () => {
     const host = {
       inspectFocusedMark: vi.fn(() => true),
