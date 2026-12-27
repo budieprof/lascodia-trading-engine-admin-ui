@@ -6073,6 +6073,11 @@ export class ChartAnalysisPageComponent {
     return {
       host,
       context,
+      runs: this.exportScriptsAllowed()
+        ? this.scriptResults()
+            .filter((s) => !s.suspended && s.display?.visible !== false)
+            .map((s) => s.result)
+        : [],
       key: JSON.stringify([
         key,
         resolution,
