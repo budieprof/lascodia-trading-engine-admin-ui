@@ -445,6 +445,8 @@ function savedSource(
   );
 }
 
+type ScriptDefinition = Pick<ChartScriptRun, 'reader' | 'item' | 'values' | 'display'>;
+
 interface HeldScript {
   readFailed?: boolean;
   confirm?: ChartScriptRun;
@@ -6753,30 +6755,37 @@ export class ChartAnalysisPageComponent {
   // slot before its first result exists. placeRun can only see results.
   private returningDefinition?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
 
+  // An accepted definition owns a layout slot even before its first
+  // result. A pending editor proposal does not own that slot yet.
+  private restoringDefinition(w: WorkspaceScript): ScriptDefinition | undefined {
+    const pending = this.pendingScripts().get(w.key);
+    const prior = (!pending?.update && pending) || this.returningDefinition?.get(w);
+    if (prior?.reader)
+      return {
+        reader: prior.reader,
+        item: prior.item,
+        values: pending?.values ?? w.values ?? {},
+        display: w.display,
+      };
+    return undefined;
+  }
+
   private replaceRestoringStrategy(replacement: ChartScriptRun): void {
     const reader = replacement.reader;
     if (!reader || reader !== this.readerIdentity()) return;
     for (const w of this.restoringScripts()) {
       if (w.kind !== 'strategy' || w.key === replacement.item.key) continue;
-      const pending = this.pendingScripts().get(w.key);
-      const prior = (!pending?.update && pending) || this.returningDefinition?.get(w);
-      if (!prior || prior.reader !== reader) continue;
-      this.offerUndoReplace(
-        {
-          reader,
-          item: prior.item,
-          values: pending?.values ?? w.values ?? {},
-          display: w.display,
-        },
-        replacement,
-      );
+      const prior = this.restoringDefinition(w);
+      if (prior?.reader !== reader) continue;
+      this.trackFocusReplacement(prior, replacement);
+      this.offerUndoReplace(prior, replacement);
       this.removeScript(w.key);
       return;
     }
   }
 
   private offerUndoReplace(
-    previous: Pick<ChartScriptRun, 'reader' | 'item' | 'values' | 'display'> & {
+    previous: ScriptDefinition & {
       result?: ChartScriptResult;
     },
     replacement: ChartScriptRun,
@@ -7957,7 +7966,12 @@ export class ChartAnalysisPageComponent {
   // chosen before leaving the original series can be removed too.
   private focusMain?: Map<
     string,
-    { reader?: string | null; removed?: boolean; replacementKey?: string }
+    {
+      reader?: string | null;
+      removed?: boolean;
+      replacementKey?: string;
+      waiting?: WorkspaceScript;
+    }
   >;
 
   private captureFocusScripts(runs: ChartScriptRun[], charts?: ComparePanel[]): void {
@@ -7971,6 +7985,13 @@ export class ChartAnalysisPageComponent {
     // Keep a removal until Return in case the same script is added
     // back after the switch. The new snapshot owns every present row.
     for (const [key, held] of main) if (!held.removed) main.delete(key);
+    // A second Focus can start before a choice made in the first one
+    // has run on these candles. Remember only layout definitions, never
+    // a speculative addition or a result from the temporary symbol.
+    for (const w of this.restoringScripts?.() ?? []) {
+      const prior = this.restoringDefinition(w);
+      if (prior) main.set(w.key, { reader: prior.reader, waiting: w });
+    }
     for (const row of runs) {
       main.set(row.item.key, { reader: row.reader });
       // A strategy added on the original candles after entering Focus
@@ -7985,7 +8006,10 @@ export class ChartAnalysisPageComponent {
 
   // Only a successful swap owns the held slot. An unrelated addition
   // inside Focus is temporary and a removal leaves no replacement.
-  private trackFocusReplacement(previous: ChartScriptRun, replacement: ChartScriptRun): void {
+  private trackFocusReplacement(
+    previous: Pick<ScriptDefinition, 'reader' | 'item'>,
+    replacement: ChartScriptRun,
+  ): void {
     if (!this.focusMain || previous.reader !== replacement.reader) return;
     for (const [key, held] of this.focusMain) {
       if (held.reader === previous.reader && (held.replacementKey ?? key) === previous.item.key)
@@ -7993,7 +8017,7 @@ export class ChartAnalysisPageComponent {
     }
   }
 
-  private stageFocusReplacement(row: ChartScriptRun): () => void {
+  private stageFocusReplacement(row: ScriptDefinition): () => void {
     const reader = row.reader!;
     const held = this.holdSavedScript(row);
     const item = held?.latest ? (refreshedItem(row.item, held.latest) ?? row.item) : row.item;
@@ -8342,9 +8366,13 @@ export class ChartAnalysisPageComponent {
         if (retained.length !== runs.length) runs = retained;
         if (resumed)
           for (const [key, held] of main ?? []) {
-            if (!held.removed && !held.replacementKey) continue;
+            if (!held.waiting && !held.removed && !held.replacementKey) continue;
             if (retained.some((row) => row.item.key === key)) continue;
-            const replacement = active.get(held.replacementKey ?? key);
+            const replacement =
+              active.get(held.replacementKey ?? key) ??
+              (held.waiting && !held.removed && this.restoringScripts().includes(held.waiting)
+                ? this.restoringDefinition(held.waiting)
+                : undefined);
             if (
               replacement?.reader &&
               replacement.reader === held.reader &&

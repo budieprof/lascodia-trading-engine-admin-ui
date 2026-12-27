@@ -1960,7 +1960,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     requests[0].next(item('mine:9', 'strategy', 'original'));
     requests[0].complete();
     TestBed.tick();
-    focusWithScripts(p);
+    const depart = focusWithScripts(p);
     TestBed.runInInjectionContext(() => p.watchScriptSeries());
     TestBed.tick();
     const chosen = {
@@ -1976,8 +1976,114 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     p.returnFromFocus();
     expect(runOnChart).not.toHaveBeenCalled();
     expect(p.workspaceScripts()).toMatchObject([{ key: chosen.key, values, display }]);
-    return { ...fixture, chosen, values, display };
+    return { ...fixture, chosen, values, display, depart };
   }
+
+  it.each([
+    'same series',
+    'landed',
+    'pending',
+    'failed',
+    'remove',
+    're-add',
+    'replace',
+    'replace before landing',
+    'edit',
+    'push',
+    'reader',
+    'grant',
+  ])(
+    'preserves a returning strategy through a second Focus before its first result (%s)',
+    (stage) => {
+      const { p, chosen, values, display, depart, runOnChart, requests, reader, permissions } =
+        returnWithStrategy();
+      const first = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(first);
+      TestBed.tick();
+      TestBed.tick();
+      expect(first.observed).toBe(true);
+      p.enterFocus();
+      const foreign = new Subject<ChartScriptResult>();
+      const replacement = item('mine:11', 'strategy', 'later');
+      const other = { len: 32 };
+      if (['pending', 'replace before landing'].includes(stage))
+        runOnChart.mockReturnValueOnce(foreign);
+      if (stage === 'failed') runOnChart.mockReturnValueOnce(of(compileError(chosen)));
+      if (stage !== 'same series') depart();
+      if (stage === 'remove' || stage === 're-add') p.removeScriptFromChart(chosen.key);
+      if (stage === 're-add') p.runScript({ ...chosen, pineSource: 'new attachment' }, other);
+      if (stage.startsWith('replace')) p.runScript(replacement, other);
+      if (stage === 'edit') {
+        p.editorKey.set(chosen.key);
+        p.onEditorAdd({ source: 'edited', kind: 'strategy', name: 'draft' });
+      }
+      if (stage === 'push') p.onChartScriptChanged({ chartScriptId: 10 });
+      if (stage === 'reader') reader.set('two');
+      if (stage === 'grant') permissions.set([]);
+      TestBed.tick();
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
+      TestBed.tick();
+      if (stage === 'grant') {
+        expect(runOnChart).not.toHaveBeenCalled();
+        permissions.set([Permission.AccessViewer]);
+        TestBed.tick();
+      }
+      first.next(ok(chosen, ' original'));
+      first.complete();
+      foreign.next(ok(chosen, ' foreign'));
+      foreign.complete();
+      if (stage === 'push' || stage === 'grant') {
+        expect(requests).toHaveLength(2);
+        requests[1].next({ ...chosen, pineSource: 'saved' });
+        requests[1].complete();
+      }
+      TestBed.tick();
+      if (stage === 'remove' || stage === 'reader') {
+        expect(p.scriptRuns()).toEqual([]);
+        expect(p.workspaceScripts()).toEqual([]);
+        expect(runOnChart).not.toHaveBeenCalled();
+        return;
+      }
+      const text =
+        stage === 'edit'
+          ? 'edited'
+          : stage.startsWith('replace')
+            ? 'later'
+            : stage === 're-add'
+              ? 'new attachment'
+              : stage === 'push' || stage === 'grant'
+                ? 'saved'
+                : 'chosen';
+      const changed = stage.startsWith('replace') || stage === 're-add';
+      const target = {
+        pineSource: text,
+        values: changed ? other : values,
+        ...(!changed ? { display } : {}),
+      };
+      expect(p.workspaceScripts()).toMatchObject([target]);
+      expect(p.scriptRuns()).toMatchObject([
+        {
+          item: {
+            pineSource: text,
+            ...(!changed && stage !== 'edit'
+              ? { strategyProperties: chosen.strategyProperties }
+              : {}),
+          },
+          values: target.values,
+          symbol: 'EURUSD',
+        },
+      ]);
+      expect(p.scriptRuns()[0].result.title).not.toContain('foreign');
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+        stage === 'same series' ? [] : [text],
+      );
+      expect(p.pendingScripts().size).toBe(0);
+      expect(p.pinePauseRows()).toEqual([]);
+    },
+  );
 
   it.each([
     'before paint',
