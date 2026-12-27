@@ -1,5 +1,6 @@
 import { computed, signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize, Subscription } from 'rxjs';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ComparePanel } from '../../compare/split-panels.controller';
@@ -45,6 +46,8 @@ type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange' | 'clea
 
 /** What the linked charts and the other charts' studies / scripts read and drive on the chart page. */
 export interface ChartLinkedChartsDeps {
+  /** Absent with readability off. Null when the panel candles are no longer authorised. */
+  readScope?: () => string | null;
   /** The split view's other charts (the split controller's `panels`). */
   visiblePanels?: () => readonly ComparePanel[];
   comparePanels: WritableSignal<ComparePanel[]>;
@@ -433,6 +436,7 @@ export class ChartLinkedCharts {
   }
 
   removePanelScript(id: string, key: string): void {
+    if (this.deps.readScope) this.panelRuns.get(`${id}|${key}`)?.subscription.unsubscribe();
     this.deps.comparePanels.update((list) =>
       list.map((p) =>
         p.id === id ? { ...p, scripts: p.scripts.filter((s) => s.item.key !== key) } : p,
@@ -460,6 +464,14 @@ export class ChartLinkedCharts {
           const item = next(s.item);
           if (!item && !byId) return s;
           touched = true;
+          if (d.readScope)
+            return {
+              item: item ?? s.item,
+              values: s.values,
+              result: null,
+              error: null,
+              ranTo: null,
+            };
           return item ? { ...s, item } : s;
         });
         if (!touched) return p;
@@ -471,7 +483,31 @@ export class ChartLinkedCharts {
   }
 
   /** Runs of the other charts' scripts in flight, by `panel|key`. */
-  private readonly panelRuns = new Set<string>();
+  private readonly panelRuns = new Map<
+    string,
+    {
+      id: string;
+      script: PanelScript;
+      reader: string | null | undefined;
+      subscription: Subscription;
+    }
+  >();
+
+  retirePanel(id: string): void {
+    for (const run of this.panelRuns.values()) {
+      if (run.id === id) run.subscription.unsubscribe();
+    }
+    this.panelLayerCache.delete(id);
+  }
+
+  private canDraw(panel: ComparePanel): boolean {
+    return (
+      !this.deps.readScope ||
+      (!!this.deps.readScope() &&
+        !!panel.bars.length &&
+        (!panel.load || panel.load.kind === 'ready'))
+    );
+  }
 
   /**
    * Run one of another chart's scripts on its series, to now. A run the main chart already has (same script, inputs
@@ -482,13 +518,35 @@ export class ChartLinkedCharts {
     const panel = d.comparePanels().find((p) => p.id === id);
     const script = panel?.scripts.find((s) => s.item.key === key);
     const last = panel?.bars.at(-1);
-    if (!panel || !script || !last) return;
+    if (!panel || !script || !last || !this.canDraw(panel)) return;
     const flight = `${id}|${key}`;
-    if (this.panelRuns.has(flight)) return;
-    this.panelRuns.add(flight);
+    const reader = d.readScope?.();
+    const previous = this.panelRuns.get(flight);
+    if (previous) {
+      if (!d.readScope || (previous.script === script && previous.reader === reader)) return;
+      previous.subscription.unsubscribe();
+    }
+    // The slot can be reused immediately. Only this script instance owns
+    // its answer, even if the panel has already returned to the same series.
+    const subscription = new Subscription();
+    const release = () => {
+      if (this.panelRuns.get(flight)?.subscription === subscription) this.panelRuns.delete(flight);
+    };
+    this.panelRuns.set(flight, { id, script, reader, subscription });
     const { symbol, resolution } = panel;
     const land = (patch: Partial<PanelScript>): void => {
-      this.panelRuns.delete(flight);
+      if (d.readScope) {
+        const active = d.comparePanels().find((p) => p.id === id);
+        if (
+          this.panelRuns.get(flight)?.subscription !== subscription ||
+          reader !== d.readScope() ||
+          !active ||
+          !this.canDraw(active) ||
+          !active.scripts.includes(script)
+        )
+          return;
+      }
+      release();
       d.comparePanels.update((list) =>
         list.map((p) =>
           p.id === id && p.symbol === symbol && p.resolution === resolution
@@ -503,20 +561,22 @@ export class ChartLinkedCharts {
       );
     };
     const bars = Math.min(Math.max(panel.bars.length, PAGE_BARS), MAX_SCRIPT_BARS);
-    d.chartScripts
-      .runOnChart(script.item, symbol, resolution, script.values, bars, { chartType: 'standard' })
-      .pipe(takeUntilDestroyed(d.destroyRef))
-      .subscribe({
-        next: (result) => land(result.error ? { error: result.error } : { result, error: null }),
-        error: (e: unknown) =>
-          land({
-            error: isBusy(e)
-              ? 'The engine is busy: it runs again at the next bar.'
-              : e instanceof Error
-                ? e.message
-                : 'The run failed.',
-          }),
-      });
+    subscription.add(
+      d.chartScripts
+        .runOnChart(script.item, symbol, resolution, script.values, bars, { chartType: 'standard' })
+        .pipe(takeUntilDestroyed(d.destroyRef), finalize(release))
+        .subscribe({
+          next: (result) => land(result.error ? { error: result.error } : { result, error: null }),
+          error: (e: unknown) =>
+            land({
+              error: isBusy(e)
+                ? 'The engine is busy: it runs again at the next bar.'
+                : e instanceof Error
+                  ? e.message
+                  : 'The run failed.',
+            }),
+        }),
+    );
   }
 
   /** Each other chart's script layers, the same array while nothing it draws changed (no redraw per tick). */
@@ -525,7 +585,9 @@ export class ChartLinkedCharts {
     const main = this.deps.scriptRuns();
     const out = new Map<string, ChartScriptLayer[]>();
     for (const p of this.deps.comparePanels()) {
-      const next = panelLayers(p.scripts, main, p.symbol, p.resolution);
+      const next = this.canDraw(p)
+        ? panelLayers(p.scripts, main, p.symbol, p.resolution)
+        : this.noLayers;
       const prev = this.panelLayerCache.get(p.id);
       const layers = prev && sameLayers(prev, next) ? prev : next;
       this.panelLayerCache.set(p.id, layers);
