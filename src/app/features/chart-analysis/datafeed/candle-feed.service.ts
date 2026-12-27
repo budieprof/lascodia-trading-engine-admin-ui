@@ -291,17 +291,35 @@ export class CandleFeedService {
         return recoveryFailure(error, signal);
       });
     const pending = this.learning.get(key);
-    if (pending && !pending.signal?.aborted && pending.current?.() !== false)
-      return receive(pending.result);
+    if (pending && !pending.signal?.aborted && pending.current?.() !== false) {
+      // The first caller owns the transport. Its finally removes the old
+      // entry before the remaining callers rejoin one replacement lookup.
+      return receive(
+        pending.result.then((value) => {
+          if (signal?.aborted || !current?.()) return null;
+          if (!value && (pending.signal?.aborted || pending.current?.() === false))
+            return this.learnSession(key, signal, current, reportDenial);
+          return value;
+        }),
+      );
+    }
     const result = firstCandleAnswer(
       this.scripting.chartBars({ symbol: key, timeframe: '1D', count: 1, includeForming: false }),
       signal,
     )
-      .then((res) => {
-        if (signal?.aborted || current?.() === false) return null;
-        if (this.reader !== undefined || reportDenial) checkInstrument(key, res.symbol);
-        return this.recordSession(key, res, '1D');
-      })
+      .then(
+        (res) => {
+          if (signal?.aborted || current?.() === false) return null;
+          if (this.reader !== undefined || reportDenial) checkInstrument(key, res.symbol);
+          return this.recordSession(key, res, '1D');
+        },
+        (error: unknown) => {
+          // takeUntil completes an aborted HTTP read without a first value.
+          // A real rejection must still reach every guarded caller.
+          if (signal?.aborted && !candleDenial(error)) return null;
+          throw error;
+        },
+      )
       .finally(() => {
         if (this.learning.get(key)?.result === result) this.learning.delete(key);
       });
