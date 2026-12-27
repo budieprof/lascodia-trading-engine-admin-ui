@@ -53,9 +53,25 @@ export class TradeLayersLoader {
   // Consumers can run before the page effect which cancels and replaces
   // requests. Invalidate their rows synchronously on scope changes. The
   // legacy loader has a constant key and keeps its explicit toggle resets.
-  private readonly scopeKey = computed(() => this.key());
-  private scoped<T>(initial: () => T) {
-    return linkedSignal({ source: this.scopeKey, computation: initial });
+  // Losing strategies.read must never withdraw an authorised account book.
+  private readonly bookScope = computed(() => {
+    const d = this.deps;
+    const identity = d.readability?.identity();
+    return identity
+      ? JSON.stringify([
+          identity,
+          d.symbol(),
+          d.accountScope.accountIdsKey(),
+          d.readability!.orders(),
+        ])
+      : '';
+  });
+  private readonly key = computed(() => {
+    const book = this.bookScope();
+    return book ? JSON.stringify([book, this.deps.readability!.paper()]) : '';
+  });
+  private scoped<T>(initial: () => T, source = this.bookScope) {
+    return linkedSignal({ source, computation: initial });
   }
 
   readonly openPositions = this.scoped<ChartPosition[]>(() => []);
@@ -64,25 +80,25 @@ export class TradeLayersLoader {
   readonly positionsReadSeq = signal(0);
   readonly ordersReadSeq = signal(0);
   readonly closedPositions = this.scoped<ChartPosition[]>(() => []);
-  readonly signalMarkers = this.scoped<ChartMarker[]>(() => []);
-  readonly rungMarkers = this.scoped<ChartMarker[]>(() => []);
+  readonly signalMarkers = this.scoped<ChartMarker[]>(() => [], this.key);
+  readonly rungMarkers = this.scoped<ChartMarker[]>(() => [], this.key);
   /** The symbol's paper trades (open and recently closed), drawn when positions or closed trades are shown. */
-  readonly paperTrades = this.scoped<PaperChartTradeDto[]>(() => []);
+  readonly paperTrades = this.scoped<PaperChartTradeDto[]>(() => [], this.key);
   /** Keep the last whole-symbol page for picker counts and immediate restore. */
   readonly isolatedPaper = this.scoped<{ rows: PaperChartTradeDto[]; received: number } | null>(
     () => null,
+    this.key,
   );
   private paperIds: number[] = [];
 
   readonly positionFeed = this.scoped<ReadState<ChartPosition>>(() => ({ kind: 'loading' }));
   readonly orderFeed = this.scoped<ReadState<OrderDto>>(() => ({ kind: 'loading' }));
-  readonly paperNotice = this.scoped(() => '');
+  readonly paperNotice = this.scoped(() => '', this.key);
   readonly closedNotice = this.scoped(() => '');
   private book = new Subscription();
   private pendingReads = 0;
   private bookDue = false;
   private paperRequest?: Subscription;
-  private context = '';
   private readonly reads?: RequestSequencer;
 
   constructor(private readonly deps: TradeLayersDeps) {
@@ -94,20 +110,6 @@ export class TradeLayersLoader {
         this.reads!.dispose();
       });
     }
-  }
-
-  private key(): string {
-    const d = this.deps;
-    const identity = d.readability?.identity();
-    return identity
-      ? JSON.stringify([
-          identity,
-          d.symbol(),
-          d.accountScope.accountIdsKey(),
-          d.readability!.orders(),
-          d.readability!.paper(),
-        ])
-      : '';
   }
 
   // Changing interval invalidates outstanding requests without erasing the
@@ -123,7 +125,8 @@ export class TradeLayersLoader {
   /** One trailing refresh if the engine changed the book while it was
    * loading. A stream of price events cannot keep cancelling the same read. */
   refreshBook(): void {
-    if (!this.reads || !this.context || this.reads.current !== this.selection(this.key())) return;
+    const key = this.key();
+    if (!this.reads || !key || this.reads.current !== this.selection(key)) return;
     if (this.pendingReads) this.bookDue = true;
     else this.readBook();
   }
@@ -143,21 +146,6 @@ export class TradeLayersLoader {
     this.book = new Subscription();
     this.bookDue = false;
     this.pendingReads = 0;
-    if (!key || key !== this.context) {
-      this.context = key;
-      this.paperRequest?.unsubscribe();
-      this.openPositions.set([]);
-      this.workingOrders.set([]);
-      this.closedPositions.set([]);
-      this.paperTrades.set([]);
-      this.isolatedPaper.set(null);
-      this.positionFeed.set({ kind: 'loading' });
-      this.orderFeed.set({ kind: 'loading' });
-      this.closedNotice.set('');
-      this.paperNotice.set('');
-      this.signalMarkers.set([]);
-      this.rungMarkers.set([]);
-    }
     if (!key || !ids.length || !access.orders()) {
       const state = !access.orders()
         ? ({ kind: 'hidden' } as const)

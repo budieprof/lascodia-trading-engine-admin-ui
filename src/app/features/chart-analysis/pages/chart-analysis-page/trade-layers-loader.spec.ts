@@ -98,6 +98,7 @@ describe('readability data independent of chart visibility', () => {
     const identity = signal('u1');
     const resolution = signal('60');
     const allowed = signal(true);
+    const strategies = signal(true);
     const orderRequests: Subject<unknown>[] = [],
       open: Subject<unknown>[] = [],
       closed: Subject<unknown>[] = [],
@@ -138,7 +139,12 @@ describe('readability data independent of chart visibility', () => {
       accountScope: { accountIdsKey: () => String(account()), accountIds: () => [account()] },
       showPositions: () => false,
       showOrders: () => false,
-      readability: { identity, resolution, orders: allowed, paper: allowed },
+      readability: {
+        identity,
+        resolution,
+        orders: allowed,
+        paper: () => allowed() && strategies(),
+      },
       positions: { list: positions },
       orders: { list: orders },
       paper: { getChartTrades },
@@ -154,6 +160,7 @@ describe('readability data independent of chart visibility', () => {
       closed,
       paper,
       allowed,
+      strategies,
       positions,
       orders,
       orderRequests,
@@ -252,6 +259,36 @@ describe('readability data independent of chart visibility', () => {
       expect(loader.ordersReadSeq()).toBe(1);
     },
   );
+
+  it('keeps authorised exposure through a paper permission change and a failed refresh', () => {
+    const { loader, strategies, paper, open, orderRequests } = readable(true);
+    loader.load();
+    open[0].next(response);
+    paper[0].next({ status: true, data: [{ id: 12, symbol: 'EURUSD' }] });
+    for (const request of orderRequests) {
+      request.next(response);
+      request.complete();
+    }
+    expect(loader.paperTrades()).toHaveLength(1);
+    strategies.set(false);
+    expect(loader.paperTrades()).toEqual([]);
+    expect(loader.positionFeed().kind).toBe('ready');
+    expect(loader.orderFeed().kind).toBe('ready');
+    loader.load();
+    expect(paper[0].observed).toBe(false);
+    expect(paper).toHaveLength(1);
+    expect(loader.paperNotice()).toContain('needs strategies.read');
+    open[1].error({ status: 500 });
+    orderRequests[4].error({ status: 503 });
+    for (const feed of [loader.positionFeed(), loader.orderFeed()])
+      expect(feed).toMatchObject({ kind: 'unavailable', previous: [{ id: 1 }] });
+    strategies.set(true);
+    loader.load();
+    expect(loader.openPositions().map((row) => row.id)).toEqual([1]);
+    expect(loader.workingOrders().map((row) => row.id)).toEqual([1]);
+    expect(loader.paperTrades()).toEqual([]);
+    expect(paper).toHaveLength(2);
+  });
 
   it('accepts the new account’s own synchronous order even when the previous request also contained it', () => {
     const { loader, account } = readable();
