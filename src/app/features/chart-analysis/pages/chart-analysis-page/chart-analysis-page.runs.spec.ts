@@ -268,6 +268,35 @@ describe('chart page — "Update on chart" runs first, swaps on success (PC-06)'
 });
 
 describe('chart page — every editor script is its own (PC-07)', () => {
+  it.each(['viewer', 'session', 'reader', 'unchanged'])(
+    'refreshes My scripts on return to the original reader (%s)',
+    (stage) => {
+      ensureTestBed();
+      try {
+        const { p } = page();
+        p.readability = true;
+        const viewer = signal(true);
+        p.chartScripts.savedReadAllowed = viewer;
+        p.chartScripts.loadSaved = vi.fn(() => of([]));
+        p.scriptAccess = p.createScriptAccess();
+        TestBed.runInInjectionContext(() => p.watchSavedLibrary());
+        TestBed.tick();
+        if (stage === 'viewer') viewer.set(false);
+        if (stage === 'session' || stage === 'reader') p.readerIdentity.set('');
+        TestBed.tick();
+        expect(p.chartScripts.loadSaved).not.toHaveBeenCalled();
+        viewer.set(true);
+        p.readerIdentity.set(stage === 'reader' ? 'second' : 'first@org');
+        TestBed.tick();
+        TestBed.tick();
+        const reload = stage === 'session' || stage === 'viewer';
+        expect(p.chartScripts.loadSaved).toHaveBeenCalledTimes(reload ? 1 : 0);
+        if (reload) expect(p.chartScripts.loadSaved).toHaveBeenCalledWith(true);
+      } finally {
+        TestBed.resetTestingModule();
+      }
+    },
+  );
   it('keeps the assistant copy on its own base revision', () => {
     const copy = { ...item('editor:1'), editorSavedId: '9', editorSavedRevision: 'r1' };
     const { p } = page([onChart(copy)]);

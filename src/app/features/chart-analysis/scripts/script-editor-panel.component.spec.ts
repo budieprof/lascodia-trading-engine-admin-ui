@@ -436,6 +436,20 @@ describe('ScriptEditorPanelComponent', () => {
       await cmp.toggleHistory();
       expect(scripts['versions']).toHaveBeenCalledExactlyOnceWith(SAVED.id);
       await cmp.save();
+      if (key === 'mine:93') {
+        // The default detail fixture returns 7. It must neither bind
+        // nor create. A confirmed replacement after deletion may create.
+        expect(scripts['latest']).toHaveBeenCalledExactlyOnceWith('93');
+        expect(scripts['saveScript']).not.toHaveBeenCalled();
+        expect(cmp.bound()).toBeNull();
+        scripts['latest'].mockReturnValueOnce(
+          throwError(() => new ScriptingApiError('gone', '-14')),
+        );
+        dialogs.confirm.mockResolvedValueOnce(true);
+        await cmp.save();
+        expect(dialogs.confirm).toHaveBeenCalledOnce();
+        expect(scripts['saveScript']).toHaveBeenCalledOnce();
+      }
       expect(scripts['saveScript'].mock.calls[0][0]).not.toHaveProperty('target');
     },
   );
@@ -479,6 +493,84 @@ describe('ScriptEditorPanelComponent', () => {
       if (stage === 'switch') expect(cmp.bound()).toEqual(second);
     },
   );
+
+  it.each([
+    'waiting',
+    'list failed',
+    'unavailable',
+    'deleted',
+    'confirm new',
+    'switch',
+    'viewer returned',
+    'session returned',
+    'older copy',
+  ])('resolves a known id before Save (%s)', async (stage) => {
+    let allowed = true;
+    scripts['editorAccess'] = () => () => allowed;
+    scripts['savedScripts'].set([]);
+    if (stage === 'session returned' || stage === 'viewer returned') {
+      const first = render(null).cmp;
+      first.scriptKey.set('mine:7');
+      first.initialSource.set(SAVED.source);
+      fixture.detectChanges();
+      first.onEdit('kept draft');
+      fixture.detectChanges();
+      allowed = false;
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      allowed = true;
+    }
+    const { cmp } = render(null);
+    cmp.scriptKey.set(stage === 'older copy' ? 'editor:copy' : 'mine:7');
+    cmp.editorSavedId.set(stage === 'older copy' ? '7' : null);
+    cmp.initialSource.set(SAVED.source);
+    cmp.initialName.set(SAVED.name);
+    fixture.detectChanges();
+    if (stage.endsWith('returned')) {
+      expect(cmp.restorable()?.source).toBe('kept draft');
+      cmp.restoreLocalDraft();
+    }
+    cmp.onEdit('plot(open)');
+    fixture.detectChanges();
+    const pending = new Subject<SavedChartScript>();
+    scripts['latest'].mockReturnValueOnce(pending);
+    if (stage === 'confirm new') dialogs.confirm.mockResolvedValueOnce(true);
+    else dialogs.confirm.mockResolvedValueOnce(false);
+    if (stage === 'list failed') scripts['savedScriptsError'] = signal('offline');
+    const saving = cmp.save();
+    expect(scripts['latest']).toHaveBeenCalledWith('7');
+    expect(scripts['saveScript']).not.toHaveBeenCalled();
+    if (stage === 'switch') {
+      cmp.scriptKey.set('editor:other');
+      cmp.initialSource.set('different');
+      fixture.detectChanges();
+    }
+    if (stage === 'deleted' || stage === 'confirm new')
+      pending.error(new ScriptingApiError('gone', '-14'));
+    else if (stage === 'unavailable') pending.error(new Error('unavailable'));
+    else
+      pending.next(stage === 'older copy' ? { ...SAVED, source: 'newer', revision: 'r5' } : SAVED);
+    await saving;
+    expect(scripts['latest']).toHaveBeenCalledOnce();
+    if (stage === 'confirm new') {
+      expect(dialogs.confirm).toHaveBeenCalledOnce();
+      expect(scripts['saveScript']).toHaveBeenCalledOnce();
+      expect(scripts['saveScript'].mock.calls[0][0].target).toBeUndefined();
+    } else if (['unavailable', 'deleted', 'switch', 'older copy'].includes(stage)) {
+      expect(scripts['saveScript']).not.toHaveBeenCalled();
+      if (stage === 'deleted')
+        expect(dialogs.confirm.mock.calls[0][0].message).toContain('deleted');
+      if (stage === 'older copy') expect(dialogs.ask).toHaveBeenCalledOnce();
+      if (stage === 'unavailable') expect(cmp.error()).toContain('unavailable');
+      if (stage !== 'switch') expect(cmp.source()).toBe('plot(open)');
+    } else {
+      expect(scripts['saveScript']).toHaveBeenCalledOnce();
+      expect(scripts['saveScript'].mock.calls[0][0].target).toMatchObject({
+        id: '7',
+        revision: 'r1',
+      });
+    }
+  });
 
   it('attaches the late first Save to a reopened copy without replacing new typing', async () => {
     const { cmp } = mounted();

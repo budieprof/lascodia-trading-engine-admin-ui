@@ -3526,6 +3526,7 @@ export class ChartAnalysisPageComponent {
 
     this.watchScriptSeries();
     if (this.readability) {
+      this.watchSavedLibrary();
       effect(() => {
         this.scriptAccess();
         this.chartScripts.strategyReadAllowed();
@@ -4181,6 +4182,22 @@ export class ChartAnalysisPageComponent {
           if ((r.chartType ?? 'standard') !== basis && this.canRestartScript(r))
             this.runScript(r.item, r.values, true);
       });
+    });
+  }
+
+  private watchSavedLibrary(): void {
+    const owner = this.readerIdentity();
+    let wasAllowed = !!this.scriptAccess()?.allowed;
+    effect(() => {
+      const access = this.scriptAccess();
+      const allowed = !!owner && access?.reader === owner && access.allowed;
+      const reload = allowed && !wasAllowed;
+      wasAllowed = allowed;
+      // Never reapply the workspace or trigger legacy uploads on a grant change.
+      if (reload)
+        untracked(() =>
+          this.chartScripts.loadSaved(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(),
+        );
     });
   }
 

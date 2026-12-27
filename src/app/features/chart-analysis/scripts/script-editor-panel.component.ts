@@ -885,12 +885,50 @@ export class ScriptEditorPanelComponent {
     const owner = this.buffer?.signal;
     this.error.set(null);
     const name = this.name().trim() || 'Untitled script';
-    const b = this.bound();
+    let b = this.bound();
     this.saving.set(true);
     try {
+      const waiting = this.waitingId();
+      let latest: SavedChartScript | undefined;
+      if (!b && waiting) {
+        // A known target is never an implicit create, even when the
+        // catalog is empty or the original list request failed.
+        const base = this.loaded().source;
+        try {
+          latest = await firstValueFrom(this.scripts.latest(waiting));
+        } catch (e) {
+          if (!this.ownsBuffer(owner)) return;
+          const err = toScriptingError(e, 'The saved script could not be read.');
+          if (!err.isNotFound) {
+            this.fail(err);
+            return;
+          }
+          const create = await this.confirm({
+            title: 'Save a new script?',
+            message:
+              '“' +
+              name +
+              '” was deleted or is no longer available. Save your local draft as a new script?',
+            confirmLabel: 'Save new script',
+          });
+          if (this.ownsBuffer(owner) && create && this.allowWrite()) await this.create(name);
+          return;
+        }
+        if (!this.ownsBuffer(owner) || !this.allowWrite()) return;
+        if (latest.id !== waiting || latest.ownedByMe === false) {
+          this.error.set(
+            'The original script cannot be updated. Your draft is still in this browser.',
+          );
+          return;
+        }
+        b = this.atCopyRevision(latest, base);
+        this.bound.set(b);
+        this.waitingId.set(null);
+        this.loaded.set({ source: latest.source, name: latest.name });
+      }
       if (b && b.ownedByMe !== false) {
         if (this.access && !b.revision && this.source() !== b.source) {
-          await this.resolveConflict(b, name);
+          await this.resolveConflict(b, name, latest);
           return;
         }
         await this.update(b, name);
@@ -1010,11 +1048,15 @@ export class ScriptEditorPanelComponent {
   }
 
   /** The saved script changed after this edit started: compare, then the operator decides. */
-  private async resolveConflict(target: SavedChartScript, name: string): Promise<void> {
+  private async resolveConflict(
+    target: SavedChartScript,
+    name: string,
+    current?: SavedChartScript,
+  ): Promise<void> {
     const owner = this.buffer?.signal;
     let theirs: SavedChartScript;
     try {
-      theirs = await firstValueFrom(this.scripts.latest(target.id));
+      theirs = current ?? (await firstValueFrom(this.scripts.latest(target.id)));
     } catch (e) {
       if (!this.ownsBuffer(owner)) return;
       this.fail(toScriptingError(e, 'The saved script changed and could not be read to compare.'));

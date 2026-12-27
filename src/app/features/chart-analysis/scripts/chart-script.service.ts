@@ -369,11 +369,11 @@ export class ChartScriptService {
    * localStorage. Never errors: a failure sets {@link savedScriptsError}, toasts once and keeps the
    * last known list (plus un-migrated local scripts, so nothing disappears from view).
    */
-  loadSaved(): Observable<SavedChartScript[]> {
+  loadSaved(readOnly = false): Observable<SavedChartScript[]> {
     const reader = this.reader();
     if (!this.owns(reader)) return of([]);
     if (this.inflight && this.inflight.reader === reader) return this.inflight.request;
-    const request = this.fetchSaved(reader).pipe(
+    const request = this.fetchSaved(reader, readOnly).pipe(
       finalize(() => {
         if (this.inflight?.request === request) this.inflight = null;
       }),
@@ -392,9 +392,9 @@ export class ChartScriptService {
     this.loadSaved().subscribe();
   }
 
-  private fetchSaved(reader: ScriptReader): Observable<SavedChartScript[]> {
+  private fetchSaved(reader: ScriptReader, readOnly: boolean): Observable<SavedChartScript[]> {
     return this.forReader(this.scripting.listChartScripts(), reader).pipe(
-      switchMap((remote) => this.migrateLegacy(remote)),
+      switchMap((remote) => this.migrateLegacy(remote, readOnly)),
       map(({ remote, leftovers }) => {
         const list = [...remote.map(fromDto), ...leftovers, ...readDrafts().map(asDraftItem)];
         this.savedScripts.set(list);
@@ -420,6 +420,7 @@ export class ChartScriptService {
    */
   private migrateLegacy(
     remote: ChartIndicatorScriptDetailDto[],
+    readOnly: boolean,
   ): Observable<{ remote: ChartIndicatorScriptDetailDto[]; leftovers: SavedChartScript[] }> {
     const legacy = readLegacy();
     if (!legacy.length) return of({ remote, leftovers: [] });
@@ -428,7 +429,7 @@ export class ChartScriptService {
       (l) => !remote.some((r) => r.name === l.name.trim() && r.pineSource === l.source),
     );
     const writer = this.writer();
-    if (!this.owns(writer))
+    if (readOnly || !this.owns(writer))
       return of({ remote, leftovers: pending.map((l) => ({ ...l, id: 'local-' + l.id })) });
     if (!pending.length) {
       clearLegacy();

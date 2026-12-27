@@ -814,6 +814,17 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
   });
   afterEach(() => select(null));
 
+  it('refreshes the returned reader’s library without migrating or writing a script', async () => {
+    const createChartScript = vi.fn(() => of(dto(9, 'New')));
+    const listChartScripts = vi.fn(() => of([dto(7, 'After return')]));
+    const { svc } = make({ listChartScripts, createChartScript }, identity);
+    appStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify([legacy('a', 'Legacy')]));
+    await firstValueFrom(svc.loadSaved(true));
+    expect(listChartScripts).toHaveBeenCalledTimes(2);
+    expect(createChartScript).not.toHaveBeenCalled();
+    expect(svc.savedScripts().map((s) => s.name)).toEqual(['After return', 'Legacy']);
+  });
+
   it('keeps the personal library, its drafts and history without strategy access', async () => {
     const permissions = signal<string[]>([Permission.AccessViewer]);
     const createChartScript = vi.fn(() => of(dto(8, 'uploaded')));
