@@ -55,7 +55,11 @@ function legacy(id: string, name: string, source = `//@version=6\nindicator("${n
 function make(
   scripting: Partial<Record<keyof ScriptingService, unknown>>,
   identity?: Signal<StorageIdentity | null>,
-  permissions = signal<string[]>([Permission.StrategiesRead]),
+  permissions = signal<string[]>([
+    Permission.AccessViewer,
+    Permission.AccessOperator,
+    Permission.StrategiesRead,
+  ]),
 ) {
   const list = vi.fn(() => of({ status: true, data: { data: [] } }));
   const notify = { error: vi.fn(), success: vi.fn(), warning: vi.fn() };
@@ -810,6 +814,129 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
   });
   afterEach(() => select(null));
 
+  it('keeps the personal library, its drafts and history without strategy access', async () => {
+    const permissions = signal<string[]>([Permission.AccessViewer]);
+    const createChartScript = vi.fn(() => of(dto(8, 'uploaded')));
+    appStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify([legacy('d', 'Local')]));
+    appStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify([legacy('draft-1', 'Draft')]));
+    const { svc, list } = make(
+      {
+        listChartScripts: () => of([dto(7, 'Mine')]),
+        createChartScript,
+        listChartScriptVersions: () => of([{ id: 3 }]),
+      },
+      identity,
+      permissions,
+    );
+    const access = svc.editorAccess();
+    expect.soft(access?.()).toBe(true);
+    const cat = await firstValueFrom(svc.listItems());
+    expect.soft(cat.mine.map((i) => i.name)).toEqual(['Mine', 'Local', 'Draft']);
+    expect.soft(cat.strategiesError).toContain('strategies.read');
+    expect.soft(list).not.toHaveBeenCalled();
+    expect.soft(createChartScript).not.toHaveBeenCalled();
+    expect.soft(appStorage.getItem(LEGACY_STORAGE_KEY)).toContain('Local');
+    await expect(firstValueFrom(svc.versions('7'))).resolves.toEqual([{ id: 3 }]);
+    permissions.set([Permission.AccessViewer, Permission.StrategiesRead]);
+    await firstValueFrom(svc.listItems());
+    expect(list).toHaveBeenCalledOnce();
+    permissions.set([Permission.AccessViewer]);
+    expect(access?.()).toBe(true);
+    expect(svc.savedScripts()[0]?.name).toBe('Mine');
+  });
+
+  it.each(['save', 'update', 'share', 'restore', 'import', 'delete', 'defaults', 'cold', 'retry'])(
+    'requires access.operator before a personal script write (%s)',
+    async (action) => {
+      const permissions = signal<string[]>([
+        Permission.AccessViewer,
+        Permission.StrategiesRead,
+        ...(['cold', 'retry'].includes(action) ? [Permission.AccessOperator] : []),
+      ]);
+      const sent = vi.fn(() => of(dto(7, 'Changed')));
+      const write = () => defer(sent);
+      const detail = new Subject<unknown>();
+      const read = vi.fn(() => (action === 'retry' ? detail : of(dto(7, 'Private'))));
+      const { svc } = make(
+        {
+          createChartScript: write,
+          updateChartScript: write,
+          setChartScriptVisibility: write,
+          deleteChartScript: write,
+          restoreChartScriptVersion: write,
+          importTradingViewScript: write,
+          getChartScript: read,
+        },
+        identity,
+        permissions,
+      );
+      const request =
+        action === 'delete'
+          ? svc.deleteScript('7')
+          : action === 'restore'
+            ? svc.restore('7', 3, 'r1')
+            : action === 'share'
+              ? svc.setVisibility('7', 'Shared')
+              : action === 'import'
+                ? svc.importFromTradingView('address')
+                : action === 'defaults' || action === 'retry'
+                  ? svc.saveDefaultInputs('7', {})
+                  : svc.saveScript({
+                      name: 'Mine',
+                      source: 'plot(low)',
+                      ...(action === 'update'
+                        ? { target: { id: '7', revision: 'r1', inputs: {} } }
+                        : {}),
+                    });
+      const drop = () => permissions.set([Permission.AccessViewer, Permission.StrategiesRead]);
+      if (action === 'cold') drop();
+      const answer = firstValueFrom<unknown>(request);
+      if (action === 'retry') {
+        drop();
+        detail.next(dto(7, 'Older'));
+      }
+      await expect.soft(answer).rejects.toThrow('access.operator');
+      expect(sent).not.toHaveBeenCalled();
+      expect(svc.editorAccess()?.()).toBe(true);
+    },
+  );
+
+  it.each(['saved', 'strategy'])('runs %s with only its own read permission', async (kind) => {
+    const permissions = signal<string[]>([
+      kind === 'saved' ? Permission.AccessViewer : Permission.StrategiesRead,
+    ]);
+    const ITEM: ChartScriptItem = {
+      key: 'mine:20',
+      source: 'mine',
+      name: 'Personal',
+      description: '',
+      kind: 'indicator',
+      pineSource: 'plot(low)',
+    };
+    const sent = vi.fn(() =>
+      of({
+        compile: {
+          success: true,
+          diagnostics: [],
+          inputs: [],
+          declaration: { kind: 'indicator', title: 'allowed' },
+        },
+      }),
+    );
+    const { svc, list } = make({ run: () => defer(sent) }, identity, permissions);
+    const strategy = { ...ITEM, key: 'strategy:20', strategyId: 20, source: 'strategy' as const };
+    await expect(
+      firstValueFrom(svc.runOnChart(kind === 'saved' ? ITEM : strategy, 'EURUSD', '60')),
+    ).resolves.toMatchObject({ title: 'allowed' });
+    await expect(
+      firstValueFrom(svc.runOnChart(kind === 'saved' ? strategy : ITEM, 'EURUSD', '60')),
+    ).rejects.toThrow();
+    expect(sent).toHaveBeenCalledOnce();
+    const menu = await firstValueFrom(svc.listItems());
+    expect(list).toHaveBeenCalledTimes(kind === 'strategy' ? 1 : 0);
+    if (kind === 'strategy') expect(menu.mineError).toContain('access.viewer');
+  });
+
   it.each([
     'versions',
     'detail',
@@ -820,9 +947,9 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     'same grant',
     'flag off',
   ])(
-    'keeps history and default writes with the original strategies.read grant (%s)',
+    'keeps history and default writes with the original viewer and operator grants (%s)',
     async (stage) => {
-      const permissions = signal<string[]>([Permission.StrategiesRead]);
+      const permissions = signal<string[]>([Permission.AccessViewer, Permission.AccessOperator]);
       const reply = new Subject<unknown>();
       const sent = vi.fn(() => reply);
       const read = () => defer(sent);
@@ -851,13 +978,13 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
       const result = firstValueFrom<unknown>(request);
       permissions.set(
         stage === 'same grant'
-          ? [Permission.StrategiesRead, Permission.OrdersRead]
+          ? [Permission.AccessViewer, Permission.AccessOperator, Permission.OrdersRead]
           : [Permission.MarketdataRead],
       );
       const allowed = stage === 'same grant' || stage === 'flag off';
       expect.soft(access?.() ?? true).toBe(allowed);
       if (stage === 'regrant') {
-        permissions.set([Permission.StrategiesRead]);
+        permissions.set([Permission.AccessViewer, Permission.AccessOperator]);
         expect.soft(access?.()).toBe(false);
         expect.soft(svc.editorAccess()?.()).toBe(true);
       }
@@ -875,7 +1002,7 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     'retires the saved catalog and its fallback without losing bundled examples (%s)',
     async (stage) => {
       const permissions = signal<string[]>(
-        stage === 'before open' ? [] : [Permission.StrategiesRead],
+        stage === 'before open' ? [] : [Permission.AccessViewer],
       );
       const old = new Subject<ChartIndicatorScriptDto[]>();
       const listChartScripts = vi
@@ -891,7 +1018,7 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
       }
       permissions.set(
         stage === 'same grant'
-          ? [Permission.StrategiesRead, Permission.MarketdataRead]
+          ? [Permission.AccessViewer, Permission.MarketdataRead]
           : [Permission.MarketdataRead],
       );
       if (stage === 'same grant') {
@@ -914,7 +1041,7 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
       expect.soft(svc.savedScriptsError()).toBeNull();
       expect.soft(notify.error).not.toHaveBeenCalled();
       if (stage === 'regrant') {
-        permissions.set([Permission.StrategiesRead]);
+        permissions.set([Permission.AccessViewer]);
         expect(svc.savedScripts()).toEqual([]);
         expect((await firstValueFrom(svc.loadSaved()))[0]?.name).toBe('New');
       }

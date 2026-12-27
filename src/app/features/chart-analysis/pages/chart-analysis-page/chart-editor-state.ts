@@ -21,6 +21,7 @@ export interface ChartEditorStateDeps<I extends EditorScriptItem, R extends Edit
   reader?: () => string | null;
   /** The dock can expose saved sources, browser drafts and version history. */
   canRead?: () => boolean;
+  canReadStrategy?: () => boolean;
   scriptRuns: () => readonly R[];
   /** Scripts whose first run failed: not on the chart yet, but the editor can show (and fix) them. */
   pendingScripts: () => ReadonlyMap<string, { item: I; reader?: string | null }>;
@@ -51,7 +52,23 @@ export class ChartEditorState<
     this.deps.canRead?.() === false ? null : this.deps.reader?.(),
   );
   private readonly owner = computed(() => ({ reader: this.reader() }));
-  readonly panels = computed(() => (this.owner().reader === null ? [] : [this.owner()]));
+  private readonly strategyOwner = computed(() => ({
+    owner: this.owner(),
+    allowed: this.deps.canReadStrategy?.() ?? true,
+  }));
+  private readonly activeOwner = computed(() => {
+    const owner = this.owner();
+    if (
+      owner.reader === null ||
+      (this.editorKey()?.startsWith('strategy:') && !this.strategyOwner().allowed)
+    )
+      return null;
+    return owner;
+  });
+  readonly panels = computed(() => {
+    const active = this.activeOwner();
+    return active ? [active] : [];
+  });
   private readonly runs = computed(() => {
     const reader = this.owner().reader;
     const runs = this.deps.scriptRuns();
@@ -67,10 +84,11 @@ export class ChartEditorState<
   readonly editorKey = linkedSignal({ source: this.owner, computation: (): string | null => null });
   /** Engine strategy sources, fetched once per id. */
   readonly strategySources = linkedSignal({
-    source: this.owner,
+    source: this.strategyOwner,
     computation: (): Record<number, string | null> => ({}),
   });
   readonly editorTarget = computed(() => {
+    if (!this.activeOwner()) return null;
     const runs = this.runs();
     const key = this.editorKey();
     const run = runs.find((r) => r.item.key === key) ?? null;
@@ -78,6 +96,7 @@ export class ChartEditorState<
     const item = run?.item ?? this.pending(key);
     if (!item) return null;
     const id = item.strategyId ?? null;
+    if (id !== null && !this.strategyOwner().allowed) return null;
     const source = item.pineSource ?? (id !== null ? (this.strategySources()[id] ?? null) : null);
     return {
       key: item.key,
@@ -96,19 +115,19 @@ export class ChartEditorState<
 
   /** The editor's current text, for the script it shows — kept here so it reads even with the tester in front. */
   readonly editorDraft = linkedSignal({
-    source: this.owner,
+    source: this.activeOwner,
     computation: (): { key: string | null; text: string } | null => null,
   });
   /** Text the assistant (or a layout, or a draft) wrote, pushed into the editor (a new seq applies it). */
   readonly assistSource = linkedSignal({
-    source: this.owner,
+    source: this.activeOwner,
     computation: (): { text: string; seq: number } | null => null,
   });
   private assistSeq = 0;
 
   /** Push text into the editor (a new seq, so the editor applies it even when the text is the same). */
   pushAssist(text: string): void {
-    if (this.reader() === null) return;
+    if (!this.activeOwner()) return;
     this.assistSource.set({ text, seq: ++this.assistSeq });
   }
 
@@ -133,12 +152,16 @@ export class ChartEditorState<
         this.deps.pendingScripts().has(target))
     )
       return;
+    const strategyOwner = this.strategyOwner();
+    if ((item?.strategyId != null || target?.startsWith('strategy:')) && !strategyOwner.allowed)
+      return;
     if (target !== null) this.editorCleared.set(false);
     this.editorKey.set(target);
     const id = item?.strategyId;
     if (id !== undefined && id !== null && !item?.pineSource && !(id in this.strategySources())) {
       this.deps.fetchStrategySource(id, (source) => {
-        if (owner === this.owner()) this.strategySources.update((m) => ({ ...m, [id]: source }));
+        if (strategyOwner === this.strategyOwner())
+          this.strategySources.update((m) => ({ ...m, [id]: source }));
       });
     }
     this.deps.dock.editorOpen.set(true);
@@ -146,13 +169,13 @@ export class ChartEditorState<
   }
 
   onEditorSource(text: string): void {
-    if (this.reader() === null) return;
+    if (!this.activeOwner()) return;
     this.editorDraft.set({ key: this.editorKey(), text });
   }
 
   /** The editor's text for the script it shows: the draft when it is that script's, else its source. */
   draftText(): string {
-    if (this.reader() === null) return '';
+    if (!this.activeOwner()) return '';
     const d = this.editorDraft();
     if (d && d.key === this.editorKey()) return d.text;
     return this.editorTarget()?.source ?? '';
@@ -160,7 +183,7 @@ export class ChartEditorState<
 
   /** The assistant writes the editor's text (opening the editor on its script first). */
   writeDraft(text: string): void {
-    if (this.reader() === null) return;
+    if (!this.activeOwner()) return;
     if (!this.deps.dock.editorOpen()) this.openScriptSource(this.editorKey());
     this.deps.dock.frontDock('editor');
     this.editorDraft.set({ key: this.editorKey(), text });

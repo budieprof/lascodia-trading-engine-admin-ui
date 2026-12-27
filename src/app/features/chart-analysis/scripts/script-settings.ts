@@ -33,6 +33,8 @@ export interface ScriptSettingsHost {
   /** Omitted on the original chart. A null reader cannot use a previous reader's run. */
   reader?: () => string | null;
   canRead?: () => boolean;
+  canReadStrategy?: () => boolean;
+  canWrite?: () => boolean;
   /** An explicit run of a script on the chart with these overrides (supersedes the one in flight). */
   run(item: ChartScriptItem, values: ScriptInputValues): void;
   /** An engine strategy's stored inputs (`GET strategy/{id}`). */
@@ -58,18 +60,23 @@ export class ScriptSettings<R extends SettingsRun> {
   // Ids repeat across organisations. Keep both the values and the in-flight
   // markers with their reader, including while the old runs are being retired.
   private readonly allowed = computed(() => this.host.canRead?.() ?? true);
+  private readonly strategies = computed(() => this.host.canReadStrategy?.() ?? this.allowed());
+  private readonly writes = computed(() => ({
+    reader: this.host.reader?.(),
+    allowed: this.allowed() && (this.host.canWrite?.() ?? true),
+    saving: signal(false),
+  }));
   private readonly state = computed(() => ({
     reader: this.host.reader?.(),
-    allowed: this.allowed(),
+    allowed: this.strategies(),
     stored: signal<Record<number, ScriptInputValues>>({}),
     reading: new Set<number>(),
-    saving: signal(false),
   }));
   private canUse(run: SettingsRun): boolean {
     const { reader, allowed } = this.state();
     return (
       ownsPanelScript(run, reader) &&
-      (allowed || (run.item.strategyId == null && savedScriptId(run.item) === null))
+      (run.item.strategyId != null ? allowed : !run.item.key.startsWith('mine:') || this.allowed())
     );
   }
   private readonly owned = computed(() => this.runs().filter((r) => this.canUse(r)));
@@ -100,7 +107,7 @@ export class ScriptSettings<R extends SettingsRun> {
     equal: (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b),
   });
   /** A "Save as default" is on its way. */
-  readonly saving = computed(() => this.state().saving());
+  readonly saving = computed(() => this.writes().saving());
   /** The script whose dialog asks for its `confirm = true` inputs, as it was just added (PC-I12). */
   private readonly confirmFor = signal<ChartScriptItem | null>(null);
   /** The open dialog asks for the script's `confirm = true` inputs: Cancel takes it off the chart. */
@@ -128,7 +135,10 @@ export class ScriptSettings<R extends SettingsRun> {
   open(key: string, confirm = false): void {
     const run = this.owned().find((r) => r.item.key === key);
     if (!run) {
-      if (!this.allowed()) this.host.notify('error', 'Saved script settings need strategies.read.');
+      if (key.startsWith('strategy:') && !this.strategies())
+        this.host.notify('error', 'Strategy settings need strategies.read.');
+      else if (!this.allowed())
+        this.host.notify('error', 'Saved script settings need access.viewer.');
       return;
     }
     if (this.item() !== run.item) this.dialogId.update((id) => id + 1);
@@ -202,7 +212,7 @@ export class ScriptSettings<R extends SettingsRun> {
 
   /** Only a script saved in the engine ("My scripts") can keep default inputs. */
   canSaveDefault(item: ChartScriptItem): boolean {
-    return this.allowed() && savedScriptId(item) !== null;
+    return this.writes().allowed && savedScriptId(item) !== null;
   }
 
   /**
@@ -239,11 +249,15 @@ export class ScriptSettings<R extends SettingsRun> {
     const run = this.owned().find((r) => r.item.key === key);
     const id = run ? savedScriptId(run.item) : null;
     if (id === null || this.saving()) return;
-    const state = this.state();
+    const state = this.writes();
+    if (!state.allowed) {
+      this.host.notify('error', 'Saving defaults needs access.operator.');
+      return;
+    }
     state.saving.set(true);
     this.host.saveDefault(id, values).subscribe({
       next: (saved) => {
-        if (state !== this.state()) return;
+        if (state !== this.writes()) return;
         state.saving.set(false);
         this.host.notify(
           'success',
@@ -253,7 +267,7 @@ export class ScriptSettings<R extends SettingsRun> {
         );
       },
       error: (e: Error) => {
-        if (state !== this.state()) return;
+        if (state !== this.writes()) return;
         state.saving.set(false);
         this.host.notify('error', e?.message || 'Saving the default inputs failed.');
       },

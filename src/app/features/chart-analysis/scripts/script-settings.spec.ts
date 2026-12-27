@@ -204,6 +204,35 @@ describe('ScriptSettings — a Pine chip’s Settings on the chart', () => {
     },
   );
 
+  it('separates default writes, personal scripts and engine strategy inputs', () => {
+    const personal = signal(true),
+      strategy = signal(false),
+      write = signal(false);
+    const saved = runOf(item('mine:7'));
+    const engine = runOf(item('strategy:7', { source: 'strategy', strategyId: 7 }));
+    const storedInputs = vi.fn(() => of({ [COLOUR]: false }));
+    const { settings, host } = make([saved, engine], {
+      canRead: personal,
+      canReadStrategy: strategy,
+      canWrite: write,
+      storedInputs,
+    });
+    settings.open(saved.item.key);
+    settings.saveDefault(saved.item.key, {});
+    expect.soft(host.saveDefault).not.toHaveBeenCalled();
+    expect.soft(settings.canSaveDefault(saved.item)).toBe(false);
+    settings.open(engine.item.key);
+    expect.soft(storedInputs).not.toHaveBeenCalled();
+    expect.soft(settings.run()).toBe(saved);
+    strategy.set(true);
+    settings.open(engine.item.key);
+    personal.set(false);
+    expect(settings.run()).toBe(engine);
+    expect(storedInputs).toHaveBeenCalledOnce();
+    strategy.set(false);
+    expect(settings.run()).toBeNull();
+  });
+
   it('discards default-save feedback on revocation and keeps bundled examples available', () => {
     const canRead = signal(true);
     const saved = { ...runOf(item('mine:7')), reader: 'u1' };

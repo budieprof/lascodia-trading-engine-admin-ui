@@ -114,7 +114,11 @@ const ACTION_TEXT: Record<string, string> = {
           }
         }
         <span class="editor__spacer"></span>
-        <button type="button" (click)="importFromTradingView()" [disabled]="importing()">
+        <button
+          type="button"
+          (click)="importFromTradingView()"
+          [disabled]="importing() || !canWrite()"
+        >
           {{ importing() ? 'Importing…' : 'Import…' }}
         </button>
         @if (bound()) {
@@ -129,7 +133,7 @@ const ACTION_TEXT: Record<string, string> = {
           @if (bound()!.ownedByMe !== false) {
             <button
               type="button"
-              [disabled]="sharing()"
+              [disabled]="sharing() || !canWrite()"
               (click)="toggleShare()"
               [title]="
                 bound()!.visibility === 'Shared'
@@ -144,7 +148,12 @@ const ACTION_TEXT: Record<string, string> = {
         <button type="button" (click)="compile()" [disabled]="compiling()">
           {{ compiling() ? 'Compiling…' : 'Compile' }}
         </button>
-        <button type="button" (click)="save()" [disabled]="saving()" [title]="saveTitle()">
+        <button
+          type="button"
+          (click)="save()"
+          [disabled]="saving()"
+          [title]="canWrite() ? saveTitle() : 'Save needs access.operator'"
+        >
           {{ saving() ? 'Saving…' : saveLabel() }}
         </button>
         <!-- The strategy editor route needs access.operator: no dead link for anyone else. -->
@@ -502,6 +511,16 @@ export class ScriptEditorPanelComponent {
     this.error.set(null);
   }
 
+  protected readonly canWrite = computed(() => !this.access || this.canOpenStrategyEditor());
+
+  private allowWrite(): boolean {
+    if (this.canWrite()) return true;
+    this.error.set(
+      'Changing My scripts needs access.operator. Your local draft stays in this browser.',
+    );
+    return false;
+  }
+
   private ask<T extends string>(options: ScriptDialogOptions<T>, owner?: AbortSignal) {
     return this.dialogs.ask(options, owner ?? this.buffer?.signal);
   }
@@ -785,7 +804,7 @@ export class ScriptEditorPanelComponent {
    * new script — asking first when the operator already has a script of that name.
    */
   async save(): Promise<void> {
-    if (!this.ownsBuffer() || this.saving()) return;
+    if (!this.ownsBuffer() || this.saving() || !this.allowWrite()) return;
     const owner = this.buffer?.signal;
     this.error.set(null);
     const name = this.name().trim() || 'Untitled script';
@@ -1057,7 +1076,7 @@ export class ScriptEditorPanelComponent {
     const choices: { id: 'open' | 'restore'; label: string; tone?: 'primary' }[] = [
       { id: 'open', label: 'Open it in the editor' },
     ];
-    if (owner && !v.isCurrent) {
+    if (owner && this.canWrite() && !v.isCurrent) {
       choices.push({ id: 'restore', label: `Restore v${v.versionNumber}`, tone: 'primary' });
     }
     const r = await this.ask(
@@ -1066,7 +1085,7 @@ export class ScriptEditorPanelComponent {
         message:
           `${this.actionText(v.action)} by ${v.createdBy || 'an unknown operator'}, ${this.when(v.createdAt)}.` +
           (v.note ? ` ${v.note}.` : '') +
-          (owner && !v.isCurrent
+          (owner && this.canWrite() && !v.isCurrent
             ? ' Restoring saves it as the next version — the current one stays in the history.'
             : ''),
         compare: {
@@ -1112,7 +1131,7 @@ export class ScriptEditorPanelComponent {
       return;
     }
     try {
-      if (!this.ownsHistory(request)) return;
+      if (!this.ownsHistory(request) || !this.allowWrite()) return;
       const s = await firstValueFrom(this.scripts.restore(b.id, v.id, b.revision ?? null));
       if (!this.ownsHistory(request)) return;
       this.replaceBuffer(s.source);
@@ -1131,7 +1150,7 @@ export class ScriptEditorPanelComponent {
   // ── Sharing (C4) ──────────────────────────────────────────────────────────
 
   async toggleShare(): Promise<void> {
-    if (!this.ownsBuffer()) return;
+    if (!this.ownsBuffer() || !this.allowWrite()) return;
     const owner = this.buffer?.signal;
     const b = this.bound();
     if (!b || b.ownedByMe === false || this.sharing()) return;
@@ -1147,7 +1166,7 @@ export class ScriptEditorPanelComponent {
     ) {
       return;
     }
-    if (!this.ownsBuffer(owner)) return;
+    if (!this.ownsBuffer(owner) || !this.allowWrite()) return;
     this.sharing.set(true);
     try {
       const s = await firstValueFrom(this.scripts.setVisibility(b.id, next));
@@ -1167,7 +1186,7 @@ export class ScriptEditorPanelComponent {
   // ── Import from TradingView (SS-I8) ───────────────────────────────────────
 
   async importFromTradingView(): Promise<void> {
-    if (!this.ownsBuffer()) return;
+    if (!this.ownsBuffer() || !this.allowWrite()) return;
     const owner = this.buffer?.signal;
     const r = await this.ask({
       title: 'Import from TradingView',
@@ -1185,7 +1204,7 @@ export class ScriptEditorPanelComponent {
       },
       choices: [{ id: 'import', label: 'Import', tone: 'primary', needsText: true }],
     });
-    if (!this.ownsBuffer(owner) || r.choice !== 'import') return;
+    if (!this.ownsBuffer(owner) || r.choice !== 'import' || !this.allowWrite()) return;
     this.importing.set(true);
     this.error.set(null);
     try {
@@ -1224,6 +1243,8 @@ export class ScriptEditorPanelComponent {
   // ── Local draft (PE-I3) ───────────────────────────────────────────────────
 
   private localKey(): string {
+    if (this.access && !this.bound() && this.loadedKey?.startsWith('strategy:'))
+      return draftKey('chart', this.loadedKey);
     return draftKey('chart', this.bound()?.id ?? null);
   }
 

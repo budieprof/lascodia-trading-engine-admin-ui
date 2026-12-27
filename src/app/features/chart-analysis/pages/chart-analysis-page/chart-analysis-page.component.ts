@@ -1010,11 +1010,33 @@ export class ChartAnalysisPageComponent {
   readonly scriptCatalog = this.createScriptCatalog();
 
   private createScriptCatalog() {
-    // A new reader has to open Studies for their own catalog. Changing
-    // identity alone must not issue a list request.
-    return linkedSignal({
-      source: this.scriptAccess,
-      computation: (): ChartScriptCatalog | null => null,
+    // Revoke only the affected group. A regrant requires a fresh lookup.
+    const source = () => ({
+      access: this.scriptAccess(),
+      strategy: this.readability && this.chartScripts.strategyReadAllowed(),
+    });
+    return linkedSignal<ReturnType<typeof source>, ChartScriptCatalog | null>({
+      source,
+      computation: (now, prev) => {
+        if (!prev?.value || prev.source.access?.reader !== now.access?.reader) return null;
+        if (
+          (now.strategy && !prev.source.strategy) ||
+          (now.access?.allowed && !prev.source.access?.allowed)
+        )
+          return null;
+        const mine = now.access?.allowed ? prev.value.mine : [];
+        const strategies = now.strategy ? prev.value.strategies : [];
+        if (!mine.length && !strategies.length && !prev.value.examples?.length) return null;
+        return {
+          ...prev.value,
+          mine,
+          strategies,
+          strategiesError: now.strategy
+            ? prev.value.strategiesError
+            : 'Engine strategies need strategies.read.',
+          mineError: now.access?.allowed ? prev.value.mineError : 'My scripts need access.viewer.',
+        };
+      },
     });
   }
   readonly dialogItems = computed<DialogItem[]>(() => {
@@ -1029,7 +1051,7 @@ export class ChartAnalysisPageComponent {
           description: it.description,
           category: it.kind === 'strategy' ? 'My scripts' : 'My scripts',
           tag: 'Pine',
-          deletable: true,
+          deletable: !this.readability || this.chartScripts.savedWriteAllowed(),
         });
       for (const it of cat.strategies)
         items.push({
@@ -1266,6 +1288,7 @@ export class ChartAnalysisPageComponent {
   readonly editor = new ChartEditorState<ChartScriptItem, ChartScriptRun>({
     reader: this.readability ? () => this.readerIdentity() || null : undefined,
     canRead: this.readability ? () => !!this.scriptAccess()?.allowed : undefined,
+    canReadStrategy: this.readability ? () => this.chartScripts.strategyReadAllowed() : undefined,
     scriptRuns: () => this.scriptRuns(),
     pendingScripts: () => this.pendingScripts(),
     dock: {
@@ -1298,7 +1321,15 @@ export class ChartAnalysisPageComponent {
   /** Point the editor at a chart script, loading an engine strategy's source when needed. */
   openScriptSource(key: string | null): void {
     if (this.readability && !this.scriptAccess()?.allowed) {
-      this.notify.error('Pine Editor needs strategies.read.');
+      this.notify.error('Pine Editor needs access.viewer.');
+      return;
+    }
+    if (
+      this.readability &&
+      key?.startsWith('strategy:') &&
+      !this.chartScripts.strategyReadAllowed()
+    ) {
+      this.notify.error('Strategy source needs strategies.read.');
       return;
     }
     this.editor.openScriptSource(key);
@@ -1387,12 +1418,11 @@ export class ChartAnalysisPageComponent {
 
   // A fresh frame of the same script must not restart a version GET or lose the comparison.
   private readonly historyKey = computed(() => {
-    const item =
-      this.readability && !this.replayLimited() && this.scriptAccess()?.allowed
-        ? this.logsRun()?.item
-        : null;
+    const item = this.readability && !this.replayLimited() ? this.logsRun()?.item : null;
     if (!item) return null;
-    if (item.strategyId != null) return item.strategyId;
+    if (item.strategyId != null)
+      return this.chartScripts.strategyReadAllowed() ? item.strategyId : null;
+    if (!this.scriptAccess()?.allowed) return null;
     return item.source === 'mine' && /^mine:[1-9]\d*$/.test(item.key) ? item.key.slice(5) : null;
   });
   readonly historyReader = computed(() => {
@@ -3203,7 +3233,7 @@ export class ChartAnalysisPageComponent {
    */
   openPineDraft(d: { name: string; source: string }): void {
     if (this.readability && !this.scriptAccess()?.allowed) {
-      this.notify.error('Pine Editor needs strategies.read.');
+      this.notify.error('Pine Editor needs access.viewer.');
       return;
     }
     this.scorecardOpen.set(false);
@@ -5272,7 +5302,14 @@ export class ChartAnalysisPageComponent {
    */
   onChartScriptChanged(e: ChartScriptChanged): void {
     const key = changedScriptKey(e);
-    if (!key || (this.readability && !this.scriptAccess()?.allowed)) return;
+    if (!key) return;
+    if (
+      this.readability &&
+      !(savedIdOfKey(key) === null
+        ? this.chartScripts.strategyReadAllowed()
+        : this.scriptAccess()?.allowed)
+    )
+      return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     if (reader === null) return;
     const attached = this.chartScriptRows().filter((row) => row.item.key === key);
@@ -5736,6 +5773,8 @@ export class ChartAnalysisPageComponent {
   readonly settings = new ScriptSettings(this.scriptRuns, {
     reader: this.readability ? () => this.readerIdentity() || null : undefined,
     canRead: this.readability ? () => !!this.scriptAccess()?.allowed : undefined,
+    canReadStrategy: this.readability ? () => this.chartScripts.strategyReadAllowed() : undefined,
+    canWrite: this.readability ? () => this.chartScripts.savedWriteAllowed() : undefined,
     run: (item, values) => this.runScript(item, values, true),
     storedInputs: (id) =>
       this.strategies.getById(id).pipe(

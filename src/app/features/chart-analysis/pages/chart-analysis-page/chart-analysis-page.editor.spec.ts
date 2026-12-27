@@ -230,7 +230,7 @@ function editing(p: Page, key: string, open = true): void {
 }
 
 describe('Pine editor across people and organisations', () => {
-  function setup(guard = true, canRead?: () => boolean) {
+  function setup(guard = true, canRead?: () => boolean, canReadStrategy?: () => boolean) {
     const reader = signal<string | null>('u1@org1');
     const key = 'strategy:7';
     const strategy = () => ({
@@ -243,6 +243,7 @@ describe('Pine editor across people and organisations', () => {
     const editor = new ChartEditorState({
       reader: guard ? reader : undefined,
       canRead: guard ? canRead : undefined,
+      canReadStrategy,
       scriptRuns: runs,
       pendingScripts: pending,
       dock: dockPageState(runs).dock,
@@ -251,6 +252,32 @@ describe('Pine editor across people and organisations', () => {
     editor.openScriptSource(key);
     return { reader, editor, replies, key, runs, strategy };
   }
+
+  it('keeps a viewer’s personal draft but blocks strategy reads and discards late strategy replies', () => {
+    const allowed = signal(false);
+    const { editor, key, replies, runs } = setup(true, () => true, allowed);
+    expect.soft(replies).toHaveLength(0);
+    expect.soft(editor.editorTarget()).toBeNull();
+    const mine = { ...run(item('mine:9')), reader: 'u1@org1' };
+    runs.update((rows) => [...rows, mine]);
+    editor.openScriptSource(mine.item.key);
+    editor.writeDraft('personal edit');
+    const first = editor.panels()[0];
+    allowed.set(true);
+    expect(editor.panels()[0]).toBe(first);
+    allowed.set(false);
+    expect(editor.draftText()).toBe('personal edit');
+    allowed.set(true);
+    editor.openScriptSource(key);
+    editor.writeDraft('strategy edit');
+    allowed.set(false);
+    expect.soft(editor.editorTarget()).toBeNull();
+    expect.soft(editor.draftText()).toBe('');
+    expect.soft(editor.assistSource()).toBeNull();
+    allowed.set(true);
+    replies.at(-1)!('private');
+    expect(editor.strategySources()).toEqual({});
+  });
 
   it.each(['loaded', 'pending', 'late refusal', 'same grant', 'flag off'])(
     'rechecks the same person’s permission before opening or keeping a strategy source (%s)',

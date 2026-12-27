@@ -486,10 +486,13 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       requests[i].next({ ...mine, pineSource: text });
       requests[i].complete();
     };
-    const permissions = signal<string[]>([Permission.StrategiesRead]);
+    const permissions = signal<string[]>([Permission.AccessViewer]);
     p.displayAuth = { hasPermission: (key: string) => permissions().includes(key) };
-    p.chartScripts.savedReadAllowed = computed(() =>
+    p.chartScripts.strategyReadAllowed = computed(() =>
       p.displayAuth.hasPermission(Permission.StrategiesRead),
+    );
+    p.chartScripts.savedReadAllowed = computed(() =>
+      p.displayAuth.hasPermission(Permission.AccessViewer),
     );
     p.scriptAccess = p.createScriptAccess();
     return { p, panels, panel, reader, read, send, requests, runOnChart, permissions };
@@ -502,7 +505,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       const id = { tenantId: 3, userKey: 'u24' };
       appStorage.setIdentity(id);
       onTestFinished(() => appStorage.setIdentity(null));
-      const permissions = signal<string[]>([Permission.StrategiesRead]);
+      const permissions = signal<string[]>([Permission.AccessViewer]);
       const auth = {
         storageIdentity: signal(id),
         hasPermission: (key: string) => permissions().includes(key),
@@ -541,10 +544,10 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       // No saved-scripts menu or editor is mounted while permission is absent.
       const kept = stage === 'same grant';
       permissions.set(
-        kept ? [Permission.StrategiesRead, Permission.MarketdataRead] : [Permission.MarketdataRead],
+        kept ? [Permission.AccessViewer, Permission.MarketdataRead] : [Permission.MarketdataRead],
       );
       expect(p.scriptAccess().allowed).toBe(kept);
-      permissions.set([Permission.StrategiesRead]);
+      permissions.set([Permission.AccessViewer]);
       expect(p.scriptAccess().allowed).toBe(true);
       versions.next([{ note: 'private' }]);
       versions.complete();
@@ -561,7 +564,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   );
 
   it.each(['pending', 'reconnect', 'push', 'same grant', 'flag off'])(
-    'checks strategies.read on a saved script refresh while candles remain readable (%s)',
+    'checks access.viewer on a saved script refresh while candles remain readable (%s)',
     (stage) => {
       const { p, send, requests, permissions, runOnChart } = refresh(stage !== 'flag off');
       p.scriptCatalog = () => ({});
@@ -569,7 +572,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       if (stage === 'pending') p.recheckSavedScripts();
       permissions.set(
         stage === 'same grant'
-          ? [Permission.StrategiesRead, Permission.MarketdataRead]
+          ? [Permission.AccessViewer, Permission.MarketdataRead]
           : [Permission.MarketdataRead],
       );
       if (stage === 'push') p.onChartScriptChanged({ chartScriptId: 9 });
@@ -645,10 +648,13 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         examples: [],
       };
       p.readability = stage !== 'flag off';
-      const permissions = signal<string[]>([Permission.StrategiesRead]);
+      const permissions = signal<string[]>([Permission.AccessViewer]);
       p.displayAuth = { hasPermission: (key: string) => permissions().includes(key) };
-      p.chartScripts.savedReadAllowed = computed(() =>
+      p.chartScripts.strategyReadAllowed = computed(() =>
         p.displayAuth.hasPermission(Permission.StrategiesRead),
+      );
+      p.chartScripts.savedReadAllowed = computed(() =>
+        p.displayAuth.hasPermission(Permission.AccessViewer),
       );
       p.readerIdentity = identity;
       p.scriptAccess = p.createScriptAccess();
@@ -663,7 +669,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       }
       if (stage === 'revoked' || stage === 'regrant') permissions.set([Permission.MarketdataRead]);
       else if (stage === 'same grant')
-        permissions.set([Permission.StrategiesRead, Permission.MarketdataRead]);
+        permissions.set([Permission.AccessViewer, Permission.MarketdataRead]);
       else identity.set('second');
       if (stage === 'flag off' || stage === 'same grant') {
         expect(p.scriptCatalog()).toBe(catalog);
@@ -676,7 +682,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         expect(p.scriptCatalog()).toBeNull();
         return;
       }
-      if (stage === 'regrant') permissions.set([Permission.StrategiesRead]);
+      if (stage === 'regrant') permissions.set([Permission.AccessViewer]);
       p.openStudiesDialog();
       old.next(catalog);
       expect(p.scriptCatalog()).toBe(fresh);

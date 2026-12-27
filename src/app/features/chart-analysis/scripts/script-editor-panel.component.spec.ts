@@ -49,9 +49,11 @@ const SAVED: SavedChartScript = {
 describe('ScriptEditorPanelComponent', () => {
   let fixture: ComponentFixture<ScriptEditorPanelComponent>;
   let scripts: Record<string, any>;
+  let grants: string[];
   let dialogs: { ask: ReturnType<typeof vi.fn>; confirm: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    grants = ['access.viewer', 'access.operator', 'strategies.read'];
     localStorage.clear();
     scripts = {
       editorAccess: () => undefined,
@@ -90,7 +92,7 @@ describe('ScriptEditorPanelComponent', () => {
       providers: [
         { provide: ChartScriptService, useValue: scripts },
         { provide: ScriptDialogService, useValue: dialogs },
-        provideAuthWithPermissions('access.operator'),
+        provideAuthWithPermissions(...grants),
       ],
     });
     TestBed.overrideComponent(ScriptEditorPanelComponent, {
@@ -134,6 +136,49 @@ describe('ScriptEditorPanelComponent', () => {
   }
 
   const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
+
+  it('never offers a strategy draft as a personal scratch script after a strategy grant is lost', () => {
+    const { cmp } = mounted();
+    cmp.scriptKey.set('strategy:13');
+    cmp.initialSource.set('plot(high)');
+    fixture.detectChanges();
+    cmp.onEdit('strategy edit');
+    fixture.detectChanges();
+    cmp.scriptKey.set(null);
+    cmp.initialSource.set(null);
+    fixture.detectChanges();
+    expect(cmp.restorable()).toBeNull();
+    expect(readDraft(draftKey('chart', null))).toBeNull();
+    cmp.scriptKey.set('strategy:13');
+    cmp.initialSource.set('plot(high)');
+    fixture.detectChanges();
+    expect(cmp.restorable()?.source).toBe('strategy edit');
+  });
+
+  it('shows a viewer their draft and history but refuses Save, share, restore and import locally', async () => {
+    grants = ['access.viewer'];
+    writeDraft(draftKey('chart', SAVED.id), {
+      source: 'plot(low)',
+      savedAt: Date.now(),
+      baseRevision: 'r1',
+    });
+    const { cmp } = mounted();
+    expect(cmp.restorable()?.source).toBe('plot(low)');
+    cmp.restoreLocalDraft();
+    await cmp.save();
+    expect.soft(cmp.error()).toContain('access.operator');
+    expect.soft(scripts['saveScript']).not.toHaveBeenCalled();
+    expect.soft(cmp.source()).toBe('plot(low)');
+    await cmp.toggleShare();
+    await cmp.importFromTradingView();
+    expect.soft(dialogs.confirm).not.toHaveBeenCalled();
+    expect.soft(dialogs.ask).not.toHaveBeenCalled();
+    scripts['version'].mockReturnValue(of({ pineSource: 'older' }));
+    await cmp.viewVersion(version);
+    expect(dialogs.ask.mock.calls.at(-1)?.[0].choices.map((c: { id: string }) => c.id)).toEqual([
+      'open',
+    ]);
+  });
 
   it.each([
     'save',

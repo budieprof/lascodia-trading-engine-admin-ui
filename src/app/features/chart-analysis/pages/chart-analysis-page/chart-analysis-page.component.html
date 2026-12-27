@@ -2398,7 +2398,9 @@
         } @empty {
           <p role="status">{{
             scriptAccess()?.reader
-              ? 'Pine Editor needs strategies.read.'
+              ? scriptAccess()?.allowed
+                ? 'Strategy source needs strategies.read.'
+                : 'Pine Editor needs access.viewer.'
               : 'Waiting for your session to open Pine Editor.'
           }}</p>
         }
