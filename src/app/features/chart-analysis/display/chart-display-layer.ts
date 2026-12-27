@@ -472,6 +472,26 @@ export class ChartDisplayLayer {
     this.hoverId = '';
   }
 
+  /** C40. An earlier paint can still be intercepting clicks. Never give
+   * those hits, suppressed marks or the inspector's hidden list to an export. */
+  paintedRecords(data: ChartDisplayData): InspectorRecord[] {
+    if (
+      data !== this.data ||
+      this.historyPending ||
+      this.host.cut() !== this.cutMs ||
+      this.opacity <= 0
+    )
+      return [];
+    const records: InspectorRecord[] = [];
+    for (const hit of this.hits.marks) {
+      for (const { mark } of hit.cluster.members) {
+        const record = data.records.get(mark.id);
+        if (record?.mark === mark && mark.timeMs < this.host.cut()) records.push(record);
+      }
+    }
+    return records;
+  }
+
   /** The first row is the one shown and announced in a keyboard preview.
    * A cluster's representative can be a different fill (usually the newest).
    * Never use a stale id after a hover, series change or filter update. */

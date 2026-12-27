@@ -197,6 +197,30 @@ afterEach(() => {
 });
 
 describe('readable price pane', () => {
+  it('exports only the painted cluster and retires it before a new filter, cut or scope paints', () => {
+    const { layer, view, draw } = setup();
+    const shown = () => layer.paintedRecords(data);
+    expect(shown().map((r) => r.mark.recordId)).toEqual(DENSE_PAPER.slice(0, 14).map((t) => t.id));
+    expect(shown().every((r) => r.mark.kind === 'entry')).toBe(true);
+    expect(layer.paintedRecords({ ...data, context: 'other' })).toEqual([]);
+    const filtered = { ...data, preferences: { strategyFilter: { ids: [999999] } } };
+    layer.update(filtered, [], 1);
+    expect(shown()).toEqual([]);
+    expect(layer.paintedRecords(filtered)).toEqual([]);
+    draw();
+    expect(layer.paintedRecords(filtered)).toEqual([]);
+    layer.update(data, [], 1);
+    expect(shown()).toEqual([]);
+    draw();
+    expect(shown()).toHaveLength(14);
+    view.cut -= 3600000;
+    expect(shown()).toEqual([]);
+    layer.update(data, [], 1);
+    draw();
+    expect(shown()).toEqual([]);
+    layer.destroy();
+  });
+
   it('shares a single obstacle pass and steps to the exact 14-member cluster before the replay cut', () => {
     const { layer, key, obstacles, container } = setup();
     expect(obstacles).toHaveBeenCalledTimes(1);
