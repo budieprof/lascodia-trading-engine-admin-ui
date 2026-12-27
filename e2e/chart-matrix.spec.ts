@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { UTCTimestamp } from 'lightweight-charts';
-import { TIMELINE } from '../src/app/features/chart-analysis/display/trade-inspector/trade-inspector.fixtures';
+import { DOSSIER, TIMELINE } from '../src/app/features/chart-analysis/display/trade-inspector/trade-inspector.fixtures';
 import type { ChartAnalysisPageComponent } from '../src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.component';
 import type { ChartHostComponent } from '../src/app/features/chart-analysis/chart/chart-host.component';
 import { normalizeOutputs } from '../src/app/shared/pine-chart/model/normalize';
@@ -417,6 +417,82 @@ test('readability C39 refreshes a pinned fill and withdraws it on a mocked permi
     const data = host.displayData()!;
     return [data.strategiesReadable, [...data.records.values()].some(r => r.mark.source === 'paper')];
   })).toEqual([false, false]);
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await verify();
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
+test('readability C39 reconciles repeated fills and intercepts a withdrawn historical link before repaint', async ({
+  page, baseURL,
+}) => {
+  const { strip, dialog, plot, errors } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const verify = await watchDisplayRequests(page);
+  const trade = { ...DENSE_PAPER[0], lotSize: 0.73 };
+  const dossierReads: string[] = [];
+  await page.route('**/paper-trading/executions/chart?*', route => {
+    expect(route.request().method()).toBe('GET');
+    return route.fulfill({ json: { status: true, data: [...DENSE_PAPER, DENSE_PAPER[1], trade] } });
+  });
+  await page.route('**/strategy-intelligence/dossier/1208?*', route => {
+    expect(route.request().method()).toBe('GET');
+    dossierReads.push(new URL(route.request().url()).searchParams.get('asOf')!);
+    return route.fulfill({ json: { status: true, data: {
+      ...DOSSIER, strategyId: 1208, name: trade.strategyName, admissions: [],
+    } } });
+  });
+  await page.route('**/strategy/1208/parity/timeline?*', route => {
+    expect(route.request().method()).toBe('GET');
+    return route.fulfill({ json: { status: true, data: {
+      ...TIMELINE, strategyId: 1208, fills: [], pairs: [],
+    } } });
+  });
+  await probe.evaluate(({ chartPage }) => {
+    (chartPage.tradeLayers as unknown as { loadPaper(): void }).loadPaper();
+  });
+  await expect.poll(() => probe.evaluate(({ chartPage, host }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return [
+      chartPage.tradeLayers.paperTrades().length,
+      chart.pickerData()?.candidates.find(c => c.id === 1208)?.paperTrades,
+      host.displayData()?.records.get('paper:paper:7001:entry')?.mark.quantity,
+    ];
+  })).toEqual([60, 10, 0.73]);
+  await plot.focus();
+  await stepToSharedCluster(page);
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('article')).toHaveCount(14);
+  const row = dialog.getByRole('article').filter({ hasText: 'Focus #7001' });
+  await expect(row).toContainText('0.73 lots');
+  await row.getByRole('button', { name: 'Focus #7001', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Open trade inspector' }).click();
+  const dock = page.getByTestId('trade-inspector-dock');
+  await expect.poll(() => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).tradeInspectorSubject()?.paper?.lotSize,
+  )).toBe(0.73);
+  await dock.getByRole('tab', { name: 'Decision' }).click();
+  const dossier = dock.getByRole('link', { name: 'Strategy dossier at entry' });
+  await expect(dossier).toBeVisible();
+  await expect.poll(() => dossierReads).toEqual([trade.entryAt]);
+  expect(await dossier.evaluate(el => new URL((el as HTMLAnchorElement).href).searchParams.get('asOf')))
+    .toBe(trade.entryAt);
+  const result = await probe.evaluate(({ chartPage }) => {
+    const anchor = document.querySelector<HTMLAnchorElement>('[data-testid="trade-inspector-dock"] [data-section="links"] a')!;
+    let forwarded = 0;
+    anchor.addEventListener('click', event => { forwarded++; event.preventDefault(); });
+    // Change only the stop, then activate the old DOM node in this same turn.
+    const trades = chartPage.tradeLayers.paperTrades as unknown as {
+      update(fn: (rows: typeof DENSE_PAPER) => typeof DENSE_PAPER): void;
+    };
+    trades.update(rows => rows.map(row => row.id === 7001 ? { ...row, stopLoss: 1.11234 } : row));
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    anchor.dispatchEvent(event);
+    return { prevented: event.defaultPrevented, forwarded };
+  });
+  expect(result).toEqual({ prevented: true, forwarded: 0 });
+  await expect(dock).toHaveCount(0);
   await expect(strip).toContainText('ACCT 1 position');
   await expect(strip).toContainText('EXT 1 on EURUSD');
   await verify();
