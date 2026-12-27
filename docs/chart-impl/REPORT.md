@@ -1,6 +1,14 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 synthetic recovery · current candidate `6318aebd`
+## 05:15 account list · current candidate `de1728aa`
+
+Pushed `de1728aaa27d9d52fce59d13a34298c7af4fd89d` to `origin/wip/feat/chart-readability`. This corrects the account dependency in `676685cb`, `5751c4d5` and `57383c5f`. **Requires the integrator's fix to `9347c2f9`.** The shared feed and its selection logic are untouched here.
+
+- `de1728aa` · `pages/chart-analysis-page/secondary-candle-reader.spec.ts` · `keeps every loaded and pending chart when the account list fills after startup (%s)`. Before, 2/3 failed on `cd138e03` with the page selector extracted unchanged. With the panel fix alone, the controller case passes for three panels (one already open), two comparisons, all six performance values (+20% each), six reads total, and the subsequent switch during Focus. Person, organisation and permission coverage also passes. **2/3 pass on this branch alone.** The shared-feed case calls the page's real `selectCandleReader()` on each account change. The first panel survives but both unfinished ones fail, comparison prices disappear and all six tile values are null. Rerun after the shared fix.
+- Private account rows · `pages/chart-analysis-page/trade-layers-loader.spec.ts` 33/33 including `withdraws the previous book on a %s change before the reload effect runs` and `cancels and clears on account, symbol, tenant and replay changes, including scheduled paper reads`. The old position, order and paper fill arrays empty immediately. Late replies cannot restore them.
+- Also passed `compare/split-panel-recovery.spec.ts` 22, `pages/chart-analysis-page/chart-analysis-page.compare.spec.ts` 18, `panels/panels.spec.ts` 31. Paths under `src/app/features/chart-analysis/`. Each ran separately with the 23:58 command.
+
+## C39 synthetic recovery · included candidate `6318aebd`
 
 Pushed `6318aebd3e75b428133d6f6f76f5b0183705dad8` to `origin/wip/feat/chart-readability`. Includes the [04:23 fixes](#operator-regressions-and-reverse-proof) and [long interruption work](#long-interruption-checks). [READY-C39-synthetic-recovery.md](READY-C39-synthetic-recovery.md) records the measurements and request costs. The operator controls `chart-readability`. No flag, keyboard, order, alert, HEAP, P2, engine, style or picture edits.
 
