@@ -557,3 +557,19 @@ Small, later, not blocking: **on 1m, the minute in which the tab is shown again 
    - Test, failing without the fix: the tab returns at 30 seconds into a minute whose stored high came earlier: after the next routine poll the bar has the stored open, high and low, and the current minute keeps its live price. Control: if that minute is never stored, reads stop after the third.
 
 Order: the 10:35 section's items first (3, 1, 2, 4, 5), then this one.
+
+## 2026-12-27 10:45 · review of d28d84d4 (do not interrupt the running turn)
+
+Independent review of `d28d84d4`, by reading, judged together with `6d6acf04` and `d58f6474`. Paths are under `src/app/features/chart-analysis/`; line numbers at `a8df0949`.
+
+**Accepted: `d28d84d4`.** 10:20 item 3 is closed, including the first-bar case. It depends on `6d6acf04` and `d58f6474`, so all three stay held until 10:35 items 1 and 2 are accepted.
+
+Add to 10:35 item 4 (switching to a longer interval):
+
+- **A script run may not reach past the replay clock.** `chart-script-engine.ts` (line 373) takes the end time from the held bar's opening plus the newly selected interval. On 15m with the clock at 10:20, a switch to 1h requests data up to 11:00. `runKnownAt` in `replay/cut/chart-projections.ts` accepts the result because it checks only the opening of the last bar, so the Strategy Tester can show it while the 1h candles load or after that load failed.
+  - Rule: in replay, no run includes a bar that closes after the replay clock, and a result counts as known only if its last bar had closed by then. Runs for the new interval wait for its candles, as in 10:35 item 2.
+  - Test, failing without the fix: 15m to 1h at 10:20 with a strategy on the chart, load pending and load failed: no request ends after 10:20 and the tester shows no trade or equity from the 10:00 hour. Control: 1h to 15m.
+
+Small, older, after the items above: **stepping during a symbol switch can mix two symbols.** `fetchIntrabar` and `tickData.symbol` in the page component use the newly selected symbol while the previous symbol's candles are held.
+  - Rule: finer bars and ticks are always read for the symbol of the held candles, or the step waits until the new candles arrive.
+  - Test, failing without the fix: switch the symbol, load pending and load failed, step forward with finer bars and with Ticks on: no request for the new symbol is folded into the old candles.
