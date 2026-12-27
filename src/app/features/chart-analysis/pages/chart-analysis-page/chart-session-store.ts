@@ -167,8 +167,9 @@ export class ChartSessionStore {
   private accepted = false;
   /** The catch-up timer finished before the current history request. */
   private catchUpOnAccept = false;
-  /** One routine M1 poll must cover the time spent on another Focus chart. */
-  private focusMinutes?: { symbol: string; reader: string };
+  /** A real M1 chart otherwise runs on ticks alone. Keep missed history
+   * due until a live read succeeds for the same symbol and reader. */
+  private pendingMinutes?: { symbol: string; reader: string };
   private pendingPrices?: MinutePrints<PendingPrice>;
   private focusSnapshot?: SeriesId & {
     restore: () => boolean;
@@ -240,10 +241,7 @@ export class ChartSessionStore {
       this.focusSnapshot = undefined;
       if (!snapshot.restore()) return false;
       if (this.deps.recovery?.live()) this.pendingPrices = snapshot.prices;
-      if (resolution === '1' && this.lastStored !== null && !parseSynthetic(symbol)) {
-        const reader = this.minuteReader();
-        if (reader) this.focusMinutes = { symbol, reader };
-      }
+      this.requireMinuteRecovery();
       return true;
     };
   }
@@ -335,7 +333,7 @@ export class ChartSessionStore {
 
   cancelRecovery(replaced = false): void {
     if (!this.deps.recovery) return;
-    this.focusMinutes = undefined;
+    this.pendingMinutes = undefined;
     this._historyPager?.cancel(replaced);
     this.cancelLiveRecovery('scope');
   }
@@ -345,19 +343,32 @@ export class ChartSessionStore {
     return recovery?.reader ? recovery.reader() : (recovery?.scope() ?? null);
   }
 
-  private focusMinuteReader(): string | null {
-    const pending = this.focusMinutes;
+  private requireMinuteRecovery(): void {
+    const symbol = this.symbol();
+    if (
+      this.resolution() !== '1' ||
+      this.lastStored === null ||
+      !sameSeries(this.barsFor(), { symbol, resolution: '1' }) ||
+      parseSynthetic(symbol)
+    )
+      return;
+    const reader = this.minuteReader();
+    if (reader) this.pendingMinutes = { symbol, reader };
+  }
+
+  private pendingMinuteReader(): string | null {
+    const pending = this.pendingMinutes;
     if (!pending) return null;
     if (this.isCurrent(pending.symbol, '1') && pending.reader === this.minuteReader())
       return pending.reader;
-    this.focusMinutes = undefined;
+    this.pendingMinutes = undefined;
     return null;
   }
 
   /** An account list update still retires the scroll-back page, but
    * the same reader's M1 recovery can finish without another read. */
   followCandleScope(): void {
-    if (this.focusMinuteReader()) this._historyPager?.cancel(false);
+    if (this.pendingMinuteReader()) this._historyPager?.cancel(false);
     else this.cancelRecovery();
   }
 
@@ -383,11 +394,11 @@ export class ChartSessionStore {
     this.rollover = new SessionRollover();
   }
 
-  private liveScope(focusMinutes = false): string | null {
+  private liveScope(pendingMinutes = false): string | null {
     const recovery = this.deps.recovery;
     if (!recovery) return `${this.symbol()}|${this.resolution()}`;
     if (!this.accepted || !recovery.live()) return null;
-    return focusMinutes ? this.focusMinuteReader() : recovery.scope();
+    return pendingMinutes ? this.pendingMinuteReader() : recovery.scope();
   }
 
   private awaitingLivePage(): boolean {
@@ -468,23 +479,24 @@ export class ChartSessionStore {
     }
     const session = isSessionResolution(this.resolution());
     const spec = this.deps.recovery && parseSynthetic(this.symbol());
-    const focusMinutes = !!this.focusMinutes;
+    if (catchUp && this.deps.recovery?.live()) this.requireMinuteRecovery();
+    const pendingMinutes = !!this.pendingMinutes;
     if (
       !session &&
       this.resolution() === '1' &&
       !catchUp &&
-      !focusMinutes &&
+      !pendingMinutes &&
       !this.missingLeg() &&
       !spec
     )
       return;
     // Preserve the original unshared M1 polling path when readability is off.
     if (!session && !this.deps.recovery) return this.fetchMinutes();
-    const series = this.liveScope(focusMinutes);
+    const series = this.liveScope(pendingMinutes);
     if (series === null) return;
     // An overdue M1 poll may run on the same wake as a catch-up. Let
-    // the settled read cover Focus too, keeping the poll due on failure.
-    if (focusMinutes && !catchUp && this.deps.recovery?.settling?.()) return;
+    // the settled read cover both, keeping the poll due on failure.
+    if (pendingMinutes && !catchUp && this.deps.recovery?.settling?.()) return;
     if (this.tailInFlight?.series === series && !(catchUp && this.deps.recovery))
       return this.tailInFlight.done;
     this.tailInFlight?.abort?.abort();
@@ -494,7 +506,7 @@ export class ChartSessionStore {
     const gap = !catchUp && spec ? repairs.next(this.bars()) : undefined;
     const abort = this.deps.recovery ? new AbortController() : undefined;
     const current = () =>
-      !abort || (!abort.signal.aborted && series === this.liveScope(focusMinutes));
+      !abort || (!abort.signal.aborted && series === this.liveScope(pendingMinutes));
     const read = session
       ? this.fetchSessionTail(current, catchUp, abort?.signal)
       : this.fetchMinutes(current, abort?.signal, catchUp);
@@ -657,9 +669,8 @@ export class ChartSessionStore {
     )
       return;
 
-    // A successful read (including a quiet market) also discharges the
-    // deferred poll if a reconnect got here first. Null/failed reads retry.
-    this.focusMinutes = undefined;
+    // A quiet market also completes recovery. Null or failed reads retry.
+    this.pendingMinutes = undefined;
     if (!minutes.length) return;
     const grid = feed.gridOf(symbol);
     if (!signal) {

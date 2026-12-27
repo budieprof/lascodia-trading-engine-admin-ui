@@ -2150,7 +2150,114 @@ describe('C26 main candle selection', () => {
       expect(p.session.bars()).toHaveLength(5003);
       expect(minutes).toHaveBeenCalledOnce();
     });
+
+    async function nextInterruption(wake: 'show' | 'trading' | 'scripting') {
+      const fixture = await returned();
+      const { p, pages, minutes, hide, hub } = fixture;
+      await advance(minute);
+      pages[0].next(answer([row(5003), row(0)]));
+      await advance(0);
+      expect(p.session.lastStoredBarTime).toBe(start + 5003 * minute);
+      if (wake === 'show') hide(true);
+      await advance(2 * minute);
+      // The Focus read succeeded. The following polls have nothing due.
+      expect(minutes).toHaveBeenCalledOnce();
+      if (wake === 'show') hide(false);
+      else hub.reconnected(wake);
+      await advance(CATCH_UP_SETTLE_MS);
+      expect(minutes.mock.calls[1][1]).toBe(start + 5003 * minute + 1);
+      p.session.applyPrice(1.27, Date.now());
+      return fixture;
+    }
+
+    it.each(['show', 'trading', 'scripting'] as const)(
+      'retries a failed %s catch-up after the original Focus gap was already filled',
+      async (wake) => {
+        const { p, pages, minutes } = await nextInterruption(wake);
+        const held = p.session.bars();
+        pages[1].error({ status: 500 });
+        await advance(minute - CATCH_UP_SETTLE_MS - 1);
+        expect(p.session.bars()).toBe(held);
+        expect(minutes).toHaveBeenCalledTimes(2);
+        await advance(1);
+        expect(minutes).toHaveBeenCalledTimes(3);
+        expect(minutes.mock.calls[2][1]).toBe(start + 5003 * minute + 1);
+        pages[2].next(answer([row(5005), row(5004), row(5003)]));
+        await advance(minute);
+        expect(p.session.bars().slice(-3)).toEqual([
+          toBar(row(5004)),
+          toBar(row(5005)),
+          held.at(-1),
+        ]);
+        expect(p.session.lastStoredBarTime).toBe(start + 5005 * minute);
+        expect(minutes).toHaveBeenCalledTimes(3);
+      },
+    );
+
+    it('keeps a reconnect read across an account update after the Focus gap was filled', async () => {
+      const { p, pages, minutes, account } = await nextInterruption('trading');
+      account.set('7,8');
+      p['followCandleScope']();
+      expect(pages[1].observed).toBe(true);
+      pages[1].next(answer([row(5005), row(5004), row(5003)]));
+      await advance(minute);
+      expect(p.session.lastStoredBarTime).toBe(start + 5005 * minute);
+      expect(p.session.bars().at(-1)?.close).toBe(1.27);
+      expect(minutes).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['quiet', 'denied', 'reload', 'reader'] as const)(
+      'does not retry a reconnect after %s',
+      async (reason) => {
+        const { p, identity, pages, minutes, listCandles } = await nextInterruption('scripting');
+        if (reason === 'quiet') pages[1].next(answer([]));
+        else if (reason === 'denied') pages[1].next(denied);
+        else {
+          pages[1].error({ status: 500 });
+          await advance(0);
+          if (reason === 'reload') {
+            listCandles.mockReturnValueOnce(of(answer([row(5005)])));
+            await p.reload();
+          } else {
+            identity.set('org2');
+            p['followCandleScope']();
+          }
+        }
+        await advance(2 * minute);
+        expect(minutes).toHaveBeenCalledTimes(2);
+        expect(p.error()).toBe(reason === 'denied' ? denied.message : null);
+      },
+    );
   });
+
+  it.each(['before', 'after'])(
+    'retries an incomplete 1m catch-up that began %s initial history without Focus',
+    async (when) => {
+      const { p, pending, feed, candle } = interruptedLoad('1');
+      const minutes = vi
+        .fn<ChartSessionFeed['minuteBarsSince']>()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue([candle(1), candle(2)]);
+      Object.assign(feed, { minuteBarsSince: minutes });
+      const initial = p.reload();
+      if (when === 'before') await p.session.syncFormingBars(true);
+      pending[0].resolve({ bars: [candle(0)] });
+      await initial;
+      if (when === 'after') {
+        await p.session.syncFormingBars();
+        expect(minutes).not.toHaveBeenCalled();
+        await p.session.syncFormingBars(true);
+      }
+      await p.session['tailInFlight']?.done;
+      expect(minutes).toHaveBeenCalledOnce();
+      expect(p.session.lastStoredBarTime).toBe(candle(0).time);
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledTimes(2);
+      expect(p.session.lastStoredBarTime).toBe(candle(2).time);
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledTimes(2);
+    },
+  );
 
   describe('C39 one-minute recovery on the poll after Return', () => {
     async function away() {
