@@ -1,5 +1,33 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 81 · script attachments
+
+[Items 33–37](OPERATOR.md#review-of-script-attachments-step-2-27-december-2026) are together in `b2d3c1a1fd1e43e96fe8c7c685a601927756e214`. All original expectations stayed intact. At `9424198b`, the added run cases failed 10/1,127 and the added route cases failed 2/450. The changed-reader control passed. One more case failed 1/1,128 during the correction when revisiting the same symbol that had produced the error.
+
+| Item | Filter and result |
+| --- | --- |
+| 33 | `retries a failed first calculation once per new series without Focus` and `retries a failed addition only when the user revisits its Focus symbol` preserve the error on Return and retry once on an actual symbol or interval change. |
+| 34 | `keeps a pending editor addition without an Update target on Return` covers indicator and strategy success and failure. The new run keeps the editor link and diagnostics. |
+| 35 | `keeps only the same reader’s definitions for Reload when Focus cannot restore candles` uses a refused history request, discarded candles and a changed reader. Two definitions retained their numbers, order, inputs, display and strategy properties, with zero results or runs until Reload accepted bars. Reload dispatched once per script. A different reader retained zero rows. |
+| 36 | `retires the Update of a first strategy before the next series` covers a later winning strategy and a lost target. Neither the first script nor its Update came back. |
+| 37 | `keeps the replacement in its slot while another layout row loads` covers an editor Update and a strategy replacement before and after the later reply. |
+
+[Step 2 corrections](READY-SCRIPT-ATTACHMENTS-2-corrections.md) passed 1,630/1,630 cases in four specs and both no-emit checks. Keep the attachment changes separate from the set through `2d99c4f6`.
+
+### Further step 3 test impact
+
+The first four approved groups are in the draft. The stronger item 32 checks failed 2/1,131 in the runs file on `b2d3c1a1`. Changing inputs ran `earlier` after `newest`. A failed main run left `first` in the pane and its input change ran `earlier`. Success passed.
+
+Reporting five more groups in `chart-analysis-page.runs.spec.ts` before changing them. All 13 remaining failures in `tmp/chart81-draft4-runs.log` expect redundant reads for one saved id within one grant. All other 1,118 cases passed, including all three item 32 cases. The proposed changes keep separate calculations, results, replay boundaries, refusal, cancellation and retry assertions.
+
+| Test | Proposed read count and reason |
+| --- | --- |
+| `shares only a fresh main result after the saved-script grant returns` | New inputs join the outstanding request. Expect one instead of two. Removal still cancels a read with no observers and the pane then starts a new one. |
+| `keeps matching panes in sync through a push during the first calculation` | Different series joins the pending push. Expect two cumulative reads instead of three. Keep the third request on a new grant. |
+| `waits for the matching first layout calculation after regrant` | Moved, inputs and removed use the verified text. Expect one instead of two. Push, retry and reconnect still require two. |
+| `keeps a saved notification with the surviving pane during a candle outage` | Changed pane and pane first share the detail after recovery. Expect prior plus one instead of prior plus two. |
+| `shares only the matching live result on exit` | Removed, different inputs and hidden on shared and shared layout use verified text. Expect one instead of two. Independent calculations must still respect the live boundary. |
+
 ## Turn 80 · release set through `2d99c4f6` and attachment steps 1 and 2 through `7835d8d5`
 
 **Done** · Seven code commits on `origin/wip/feat/chart-readability`. The first five address two Focus sessions, layout replacement, split and comparison cleanup, linked retries and editor Update fallback. The sixth and seventh start the separate [script attachment redesign](SCRIPT-ATTACHMENTS.md). All use `chart-readability`. Flag defaults, order paths, styles, workspace format, price, UTC and Pine calculation rules are unchanged.
