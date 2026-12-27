@@ -988,6 +988,74 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  it.each([
+    'changed',
+    'identical',
+    'reverted',
+    'first finished',
+    'failure',
+    'different series',
+    'new grant',
+    'push after landing',
+  ])('keeps matching panes in sync through a push during the first calculation (%s)', (stage) => {
+    const { p, requests, panels, permissions, send, trigger, runOnChart, values, display } =
+      recoveringSavedScript('shared');
+    const first = new Subject<ChartScriptResult>();
+    const original = 'plot(low)';
+    const newest =
+      stage === 'identical' ? original : stage === 'reverted' ? '// mine:9' : 'plot(high)';
+    runOnChart.mockReturnValueOnce(first);
+    send(0, original);
+    TestBed.tick();
+    expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+    const finish = () => {
+      first.next(ok(item('mine:9', 'indicator', original)));
+      first.complete();
+      TestBed.tick();
+    };
+    if (stage === 'push after landing') finish();
+    trigger('push');
+    expect(requests).toHaveLength(2);
+    if (stage === 'new grant') {
+      permissions.set([]);
+      TestBed.tick();
+      expect(first.observed).toBe(false);
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      send(1, 'stale');
+    }
+    if (stage === 'failure') first.error(new Error('interrupted'));
+    if (stage === 'first finished') finish();
+    if (stage === 'different series') {
+      panels.update(([panel]) => [{ ...panel, symbol: 'USDJPY' }]);
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+    }
+    send(stage === 'new grant' ? 2 : 1, newest);
+    TestBed.tick();
+    if (stage === 'different series') send(2, newest);
+    expect(first.observed).toBe(stage === 'identical');
+    finish();
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      stage === 'identical'
+        ? [original]
+        : stage === 'different series'
+          ? [original, newest, newest]
+          : [original, newest],
+    );
+    expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: newest }, values, display }]);
+    expect(p.projectPanels()[0].scripts[0]).toMatchObject({
+      item: { pineSource: newest },
+      error: null,
+      values,
+    });
+    expect(p.pinePauseRows()).toEqual([]);
+    const layer = p.linked.panelLayerMap().get('p')[0];
+    if (stage === 'different series') expect(layer.result).not.toBe(p.scriptRuns()[0].result);
+    else expect(layer.result).toBe(p.scriptRuns()[0].result);
+  });
+
   describe.each(['shared', 'layout'] as const)('failed first calculation on %s', (where) => {
     it.each([
       'Reload',

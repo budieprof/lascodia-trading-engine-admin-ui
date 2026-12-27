@@ -511,6 +511,11 @@ export class ChartLinkedCharts {
             return s;
           const item = next(s.item);
           if (!item && !byId) return s;
+          // The notification can straddle the first successful main run.
+          // Let the same pane follow its replacement when it lands.
+          const reader = d.readScope?.();
+          if (!byId && reader && this.sharedAfterGrant.has(s) && this.matchingMain(p, s, reader))
+            return s;
           touched = true;
           if (d.readScope)
             return {
@@ -549,6 +554,7 @@ export class ChartLinkedCharts {
   // A matching result from before the grant cannot vouch for a saved
   // source. Keep only its identity, never a copy of its plots or text.
   private readonly beforeGrant = new WeakSet<MainRun['result']>();
+  private readonly sharedAfterGrant = new WeakSet<PanelScript>();
 
   needsSavedRefresh(item: ChartScriptItem): boolean {
     return this.refreshOnResume.has(item);
@@ -624,29 +630,36 @@ export class ChartLinkedCharts {
 
   /** After a missed push the old text can differ. Recheck every other
    * sharing condition with the main chart's updated saved definition. */
-  private recoverFromMain(panel: ComparePanel, script: PanelScript, reader: string): boolean {
+  private matchingMain(panel: ComparePanel, script: PanelScript, reader: string) {
     const run = this.deps
       .scriptRuns()
       .find((r) => r.reader === reader && r.item.key === script.item.key);
-    if (!run?.item.pineSource) return false;
+    if (!run?.item.pineSource) return null;
     const item =
       refreshedItem(script.item, {
         name: run.item.name ?? script.item.name,
         pineSource: run.item.pineSource,
         kind: run.item.kind,
       }) ?? script.item;
-    if (!sharedRun([run], { item, values: script.values }, panel.symbol, panel.resolution, reader))
-      return false;
+    return sharedRun([run], { item, values: script.values }, panel.symbol, panel.resolution, reader)
+      ? { item, run }
+      : null;
+  }
+
+  private recoverFromMain(panel: ComparePanel, script: PanelScript, reader: string): boolean {
+    const matching = this.matchingMain(panel, script, reader);
+    if (!matching) return false;
+    const { item, run } = matching;
     if (this.beforeGrant.has(run.result)) return true;
     this.refreshOnResume.delete(script.item);
+    const shared = { ...script, item, error: null, result: null, ranTo: null };
+    this.sharedAfterGrant.add(shared);
     this.deps.comparePanels.update((panels) =>
       panels.map((p) =>
         p === panel
           ? {
               ...p,
-              scripts: p.scripts.map((s) =>
-                s === script ? { ...s, item, error: null, result: null, ranTo: null } : s,
-              ),
+              scripts: p.scripts.map((s) => (s === script ? shared : s)),
             }
           : p,
       ),
@@ -681,7 +694,7 @@ export class ChartLinkedCharts {
     }
     if (
       reader &&
-      this.needsSavedRefresh(script.item) &&
+      (this.needsSavedRefresh(script.item) || this.sharedAfterGrant.has(script)) &&
       this.recoverFromMain(panel, script, reader)
     )
       return;
