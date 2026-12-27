@@ -59,7 +59,11 @@ import { ExposureStripComponent } from '../../display/exposure/exposure-strip.co
 import { externalExposureFor } from '../../display/exposure/external-exposure.service';
 import { exposureSummary, type ExposureSummary } from '../../display/exposure/exposure-model';
 import { strategyCatalogueFor } from '../../display/strategy-filter/strategy-catalogue';
-import { strategyCandidates, strategyChip } from '../../display/strategy-filter/strategy-filter';
+import {
+  PAPER_CAP,
+  strategyCandidates,
+  strategyChip,
+} from '../../display/strategy-filter/strategy-filter';
 import { withGroupVisible } from '../../overlays/layer-groups';
 import type { FitMode } from '../../display/display-state';
 import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
@@ -342,6 +346,10 @@ import {
 } from '../../chart/chart-settings-dialog.component';
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
 import { ChartLayoutActions } from './chart-layout-actions';
+import { exportAccessKey, exportSource } from '../../chart/export/export-access';
+import { exportFills, type ExportTarget } from '../../chart/export/export-data';
+import { ExportReview, type ExportScope } from '../../chart/export/export-review';
+import { ExportPreviewComponent } from '../../chart/export/export-preview.component';
 import type { UndoableChart } from '../../workspace/undo-history';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
 import { ScriptingRunService } from '@shared/pine-chart/api/scripting-run.service';
@@ -529,6 +537,7 @@ export { normaliseView };
     WorkspaceStripComponent,
     WorkspaceResizerComponent,
     LayoutConflictComponent,
+    ExportPreviewComponent,
     FormsModule,
     PanelStateComponent,
     LinkedPaneStatusComponent,
@@ -1671,6 +1680,7 @@ export class ChartAnalysisPageComponent {
   private readonly candleRequests = this.readability ? new RequestSequencer() : null;
   private candleAbort?: AbortController;
   private readonly candleRefusal = signal<string | null>(null);
+  private readonly exportReader = signal('');
   private readonly liveSourceId = signal<string | null>(null);
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
@@ -4035,6 +4045,7 @@ export class ChartAnalysisPageComponent {
       // Landing after a switch, these would go on screen under the next symbol's name.
       if (!current()) return;
       this.session.acceptBars(symbol, resolution, bars);
+      if (this.readability) this.exportReader.set(this.readerIdentity());
       // US04: a synthetic's legs seed its live price; its chip says how it was built.
       const syn = parseSynthetic(symbol);
       const build = syn ? this.feed.syntheticBuildOf(symbol, resolution) : null;
@@ -5735,6 +5746,7 @@ export class ChartAnalysisPageComponent {
     const previousFilter = this.overlaySettings.previousStrategyFilter();
     const modeId = this.activeMode()?.id ?? null;
     const bars = this.bars(),
+      exportReader = this.exportReader(),
       start = this.session.historyStart(),
       runs = this.scriptRuns(),
       note = this.syntheticNote();
@@ -5797,6 +5809,7 @@ export class ChartAnalysisPageComponent {
         this.abortAllRuns('Returned from Focus.');
         this.scriptRuns.set(runs);
         this.session.resumeHeld(point.symbol, resolution, bars, start);
+        this.exportReader.set(exportReader);
         const syn = parseSynthetic(point.symbol);
         const build = syn ? this.feed.syntheticBuildOf(point.symbol, resolution) : null;
         this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
@@ -5993,6 +6006,127 @@ export class ChartAnalysisPageComponent {
     });
   }
 
+  /** Review is local to this page. Keep the legacy host, assistant and
+   * clipboard paths unchanged while chart readability is disabled. */
+  readonly exportReview = this.readability
+    ? new ExportReview(
+        () => this.exportScope(),
+        (target) => this.exportFrame(target),
+        this.notify,
+      )
+    : null;
+
+  private exportScope(): ExportScope | null {
+    const host = this.host();
+    if (!host || this.destroyRef.destroyed) return null;
+    const auth = this.displayAuth;
+    const symbol = this.symbol();
+    const resolution = this.resolution();
+    const cut = this.informationCut();
+    const key = exportAccessKey({
+      reader: this.readerIdentity(),
+      loadedBy: this.exportReader(),
+      signedIn: auth.isAuthenticated(),
+      marketData: auth.hasPermission(Permission.MarketdataRead),
+      permissions: auth.permissions(),
+      accounts: this.accountScope.accountIdsKey(),
+      loading: this.loading(),
+      refused: !!this.candleRefusal() || !!this.error(),
+      seriesMatches: sameSeries(this.barsFor(), { symbol, resolution }),
+      replay: this.replayActive(),
+      cut,
+    });
+    if (!key) return null;
+    const display = this.chartDisplay();
+    if (!display) return null;
+    const tick = cut.basis === 'tick' ? this.replay.tick : null;
+    tick?.version();
+    const context = {
+      symbol,
+      interval: this.resolutionLabel(resolution),
+      style: this.styleLabel(),
+      zone: this.timezone(),
+      cut,
+      source: exportSource(
+        cut,
+        this.feed.factsOf(symbol)?.source,
+        isLive(cut) ? this.liveSourceId() : null,
+        tick?.tape?.sourceId ?? null,
+      ),
+    };
+    const access = {
+      display,
+      accounts: this.accountScope.accountIds(),
+      tradesVisible: this.overlaySettings.layerGroupOpacity('trades') > 0,
+      closed:
+        isLive(cut) &&
+        this.showClosedTrades() &&
+        auth.hasPermission(Permission.OrdersRead) &&
+        (!this.tradeLayers.closedNotice() ||
+          this.tradeLayers.closedNotice() === 'Closed trades capped'),
+      paper:
+        isLive(cut) &&
+        (this.showClosedTrades() || this.showPositions()) &&
+        auth.hasPermission(Permission.StrategiesRead) &&
+        !this.tradeLayers.paperNotice(),
+    };
+    return {
+      host,
+      context,
+      key: JSON.stringify([
+        key,
+        resolution,
+        this.style(),
+        this.workspace.active().id,
+        display.preferences,
+        access.tradesVisible,
+        access.closed,
+        access.paper,
+        this.active(),
+        this.exportScriptsAllowed(),
+        this.scriptResults().map((s) => [s.key, s.display, !!s.suspended]),
+      ]),
+      fills: exportFills(context, access, host.paintedRecords(display)),
+    };
+  }
+
+  private exportScriptsAllowed(): boolean {
+    return (
+      this.displayAuth.hasPermission(Permission.AccessViewer) &&
+      this.displayAuth.hasPermission(Permission.StrategiesRead)
+    );
+  }
+
+  protected readonly exportNotice = computed(() => {
+    if (!this.liveSymbol()) return '';
+    const rows = this.tradeLayers.isolatedPaper()?.received ?? this.tradeLayers.paperReceived();
+    const capped = this.strategiesOnChart?.allowed() && rows >= PAPER_CAP;
+    return [
+      this.historyNotice(),
+      capped ? 'Paper history is limited to the newest ' + PAPER_CAP + ' trades.' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
+
+  private exportFrame(target: ExportTarget) {
+    const host = this.host();
+    if (
+      !host ||
+      host.symbol() !== this.symbol() ||
+      host.resolution() !== this.resolution() ||
+      host.bars() !== this.displayBars() ||
+      host.dataKey() !== this.dataKey() ||
+      host.informationCut() !== this.informationCut() ||
+      host.timezone() !== this.timezone() ||
+      host.style() !== this.style() ||
+      host.indicators() !== this.active() ||
+      host.scriptResults() !== this.scriptResults()
+    )
+      return null;
+    return host.reviewFrame(target, this.exportScriptsAllowed());
+  }
+
   readonly layoutActions = new ChartLayoutActions({
     layoutMenuOpen: this.layoutMenuOpen,
     active: this.active,
@@ -6001,6 +6135,19 @@ export class ChartAnalysisPageComponent {
     title: () =>
       `${this.symbol()} · ${this.resolutionLabel(this.resolution())} · ${this.styleLabel()}`,
     fileStem: () => `${this.symbol()}-${this.resolutionLabel(this.resolution())}`,
+    reviewExport: this.exportReview
+      ? (target) => {
+          // A context-menu action removes its own focus target before the
+          // dialog can return focus. The chart remains a keyboard destination.
+          if (
+            this.pageElement.nativeElement.ownerDocument.activeElement?.closest(
+              'app-chart-context-menus',
+            )
+          )
+            this.host()?.focusChart();
+          return this.exportReview!.start(target);
+        }
+      : undefined,
     closeContextMenu: () => this.contextMenu.set(null),
     host: () => this.host(),
     workspace: this.workspace,
