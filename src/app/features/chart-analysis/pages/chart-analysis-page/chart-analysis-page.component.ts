@@ -6038,6 +6038,17 @@ export class ChartAnalysisPageComponent {
     this.recoveryCalculations?.set(next, { ...attempt, item: verified });
   }
 
+  // Without accepted candles, an announced save owns the next lookup.
+  // Retire both a pending detail and an already verified calculation.
+  // The pause is consumed once by resumePine on the first accepted bar.
+  private waitForSavedRead(item: ChartScriptItem, reader: string): void {
+    this.permissionReads?.get(item)?.read.unsubscribe();
+    this.recoveryCalculations?.delete(item);
+    this.failedPermissionReads?.delete(item);
+    (this.permissionPauses ??= new Map()).set(item, reader);
+    this.engine.pauseForPermission(item.key, 'Waiting for the saved script.');
+  }
+
   /** Read saved script `id` as the engine has it now and run it wherever the chart shows an older source. */
   private refreshSavedScript(id: number): void {
     const key = `mine:${id}`;
@@ -6050,6 +6061,15 @@ export class ChartAnalysisPageComponent {
     const row = reads
       ? this.refreshableMainScripts().find((r) => r.item.key === key && ownsPanelScript(r, reader))
       : undefined;
+    if (row && reader && this.waitingPine) {
+      const prior = this.scriptRuns().find((r) => r.item === row.item);
+      if (prior && access?.allowed && !this.permissionPauses?.has(row.item)) {
+        (this.earlierPlots ??= new WeakMap()).set(prior.result, access);
+        this.linked.withholdMain(prior.result);
+        this.scriptRuns.update((rows) => [...rows]);
+      }
+      this.waitForSavedRead(row.item, reader);
+    }
     const calculating =
       row && this.recoveryCalculations?.has(row.item) && this.runningKeys().has(key)
         ? this.recoveryCalculations.get(row.item)?.item

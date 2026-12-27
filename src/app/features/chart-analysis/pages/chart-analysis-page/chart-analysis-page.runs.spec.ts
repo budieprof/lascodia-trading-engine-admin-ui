@@ -2233,6 +2233,76 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   describe.each(['main', 'layout'] as const)(
     'series during the first recovered %s run',
     (where) => {
+      it.each([
+        'push',
+        'reconnect',
+        'repeated',
+        'removed',
+        'reader',
+        'stale candles',
+        'failed read',
+        'no save',
+      ])(
+        'waits for accepted pair candles and checks the newest announced revision (%s)',
+        (stage) => {
+          const { p, requests, reader, send, trigger, runOnChart, values, display } =
+            recoveringSavedScript(where);
+          const second = new Subject<ChartScriptResult>();
+          runOnChart.mockReturnValueOnce(second);
+          TestBed.runInInjectionContext(() => {
+            p.watchScriptSeries();
+            p.watchLivePine();
+          });
+          TestBed.tick();
+          send(0, 'second');
+          TestBed.tick();
+          expect(second.observed).toBe(true);
+          const request = { symbol: 'EURUSD-GBPUSD', resolution: '60' };
+          p.session = { requested: request };
+          p.recoveryReader = p.navigationReader;
+          p.waitingPine = { request, grant: p.navigationReader() };
+          p.symbol.set(request.symbol);
+          TestBed.tick();
+          expect(second.observed).toBe(false);
+          runOnChart.mockClear();
+          if (stage !== 'no save') trigger(stage === 'reconnect' ? 'reconnect' : 'push');
+          if (stage === 'repeated') trigger('push');
+          if (stage === 'removed') p.removeScriptFromChart('mine:9');
+          if (stage === 'reader') reader.set('other');
+          if (stage === 'stale candles') p.session.requested = { ...request };
+          TestBed.tick();
+          expect(requests).toHaveLength(1);
+          expect(runOnChart).not.toHaveBeenCalled();
+          p.bars.set([{ time: 1000, open: 3, high: 4, low: 1, close: 2 }]);
+          TestBed.tick();
+          if (['reader', 'removed', 'stale candles'].includes(stage)) {
+            expect(runOnChart).not.toHaveBeenCalled();
+            expect(requests).toHaveLength(1);
+            return;
+          }
+          if (stage !== 'no save') {
+            expect(runOnChart).not.toHaveBeenCalled();
+            expect(requests).toHaveLength(2);
+            if (stage === 'failed read') {
+              requests[1].error(new Error('Offline'));
+              TestBed.tick();
+              expect(runOnChart).not.toHaveBeenCalled();
+              expect(p.pinePauseRows().join(' ')).toContain('Reload');
+              return;
+            }
+            send(1, 'third');
+            TestBed.tick();
+          }
+          const source = stage === 'no save' ? 'second' : 'third';
+          expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([source]);
+          expect(requests).toHaveLength(source === 'second' ? 1 : 2);
+          expect(p.scriptRuns()).toMatchObject([
+            { item: { pineSource: source }, symbol: request.symbol, values, display },
+          ]);
+          expect(p.pinePauseRows()).toEqual([]);
+        },
+      );
+
       it('does not schedule the old row again after an immediate result on the selected symbol', () => {
         const { p, runOnChart, send } = recoveringSavedScript(where);
         const first = new Subject<ChartScriptResult>();
