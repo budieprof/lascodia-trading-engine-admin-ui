@@ -1,5 +1,43 @@
 # Chart integration handoff · 27 December 2026
 
+## Step 4 corrections and chart Undo
+
+Review through `64126c92c71b890e114a8976da8b0c904f2a698d` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-4-corrections.md) has risks and the exact spec paths. The [operator](OPERATOR.md#review-of-script-attachments-step-4-27-december-2026) accepted step 4 with items and closed 43. All three corrections stay in the attachment set.
+
+| Commit and added runs tests | Reverse proof with just the tests on the prior implementation | Passing targeted checks |
+| --- | --- | --- |
+| `30461de9782f12696933f5e707760755ae8faca4` · 44 · `keeps a quiet landing behind the saved read on same-series Return`, `picking a saved script again in the dialog respects its open read` | `939797a4` · 15 failed / 1,180. One unverified pane layer, a price requested a rerun, Reload left two reads instead of three and the picker dispatched catalog text. `tmp/chart83-44red15-runs.log` | 1,811 · runs 1,180, linked 74, route 450, secondary 86, entries 21 |
+| `283250b3068f43de212e95b9be3cfb72f135f0a2` · 45 · `retires private chart history across a reader change`, `starts a new reader history without dropping the symbol drawing steps` | `30461de9` · 7 failed / 1,187. Old history retained a private id. One foreign step staged and calculated the private script. `tmp/chart83-45allred-runs.log` | 1,646 · runs 1,187, undo 9, route 450 |
+| `64126c92c71b890e114a8976da8b0c904f2a698d` · `restores the saved revision retained by chart Undo across removal`, `verifies a removed saved script before chart Undo/Redo calculates it`, two scripts, editor and strategy controls, `keeps Redo after the verified Undo result lands` | `283250b3` · 29 failed / 1,219. History text ran immediately, even after a newer answer. Two independent ids received zero reads. Three new controls passed. `tmp/chart83-undoallred-runs.log` | 2,065 · eleven files listed below |
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 450 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1219 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 74 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 9 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 21 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+All runs used `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`, serially. Green logs are in `tmp/chart83-44-*.log`, `tmp/chart83-45-*.log` and `tmp/chart83-undofinal-*.log`. Both tsconfigs passed before each commit. Scoped ESLint, two Prettier passes and diff checks passed.
+
+**44** · One save plus setup took two reads. An earlier failed confirmation and Reload brought the total to three. While waiting, no matching pane calculated or published the quiet landing. An echo released the result with zero further calculations. Changed text calculated once. Failure kept the pause through the price check and Reload added one read. Both timings around Return and the two dialog timings passed.
+
+**45** · A second reader had zero retained ids from the previous reader, zero old chart steps and zero staging, reading or calculation of that script. Returning to the first reader did not recover the prior answer. The second reader could still record and undo an edit with the drawing step intact.
+
+**Undo follow-up** · With the same verified grant, Undo took zero new reads. Missing verification after a save, reconnect or lost grant took one. A failed read kept the layout and Reload added one read. A second Undo or Redo could preserve, change or remove the pending definition. Return without candles waited for Reload. Two ids answered in reverse order and kept their numbers and order. Matching main and pane used one calculation, different inputs used two, with a single read in both cases. Editor and engine strategy controls dispatched immediately without reading. During implementation the two linked cases each calculated twice, then the two late-answer checks caught lost Redo. See `tmp/chart83-undofirst-runs.log` and `tmp/chart83-undoredo-runs.log`. The earlier isolated exploration in `tmp/chart83-undo-in-progress.patch` is superseded.
+
+No prior assertion or expected count changed. The immediate dispatch assertions in `chart-analysis-page.runs.spec.ts:2432` and `chart-undo-controller.spec.ts:94` on `283250b3` are intact. The new `chartHistory` fixture now supplies the same restore hook as the gated page.
+
+## Step 5 preparation
+
+[Design, counts, failure predictions and affected tests](SCRIPT-ATTACHMENTS-5.md) are ready for the operator. The only proposed existing edits remove three obsolete queue initializers. `tmp/chart83-step5-tests.patch` is a local draft with nine additional cases. It passed `git apply --check` on `64126c92` and an isolated index check on `939797a4`. A TypeScript program including the patch in memory returned zero syntactic or semantic diagnostics for the spec. No step 5 tests were applied or executed. No step 5 app code has been written. Await the three preparation reviews and the correction verdict before implementation.
+
 ## Step 4 and item 43
 
 Review `939797a44c1cfaa1f23ee66c0085a67039c9612a` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-4.md) lists the 15 new cases and risks. The [operator](OPERATOR.md#review-of-the-step-3-corrections-27-december-2026) closed items 40–42 at `10ba6143`. Step 4 needs review before step 5. Keep the [attachment set](SCRIPT-ATTACHMENTS.md) together and separate from the accepted releases through `2d99c4f6`.

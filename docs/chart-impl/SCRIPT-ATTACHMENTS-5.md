@@ -1,0 +1,50 @@
+# Step 5 proposal · Focus and script results
+
+[Review order](OPERATOR.md#review-of-script-attachments-step-4-27-december-2026) · The corrected step 4 baseline is `64126c92`. This is a proposal for the existing `chart-readability` gate. No workspace fields change.
+
+## Remove the second description of each script
+
+| Retire from the page | Owner after the change |
+| --- | --- |
+| `focusScripts`, `captureFocusScripts`, `belongsToMain`, held `reader` and `attachment` | The ordered main list and the visible or detached split rows own membership and numbers. Keep the detached rows available for invalidation and pruning until their split session ends. Only the list can bring a script back. A new number never inherits a suspended read or error. |
+| Held `access`, `confirm` and `withheld` | Check the current uninterrupted grant against the result. Use the row’s withheld grant, the shared recovery target and numbered pane confirmation. Preserve the same-series failure distinction and the protection for quiet landings in item 44. |
+| Held `version`, `readFailed`, `heldDetail`, `recordHeldSave` and `holdSavedScript` | One `SavedScriptEntry` per id and grant owns the cold lookup, answer, failure and request version. Notify eligible numbered rows together. A detached row can wait for its first eligible read. Use the row’s requested version, retry, definition refresh or pane execution state. Strategy replacement Undo uses the same id and grant with a requested version. Keep chart history scoped to its reader. |
+| `snapshot.afterReturn`, the captured pane set and the restart closures in `stageFocusRecovery`, `restoreFocusScripts` and `stageFocusReplacement` | Reconcile the current rows and panes synchronously into waiting, failed or reusable states. A save between Return and paint supersedes the waiting version in place. Leave the UI restoration callback in place. |
+| Pending-addition closures, the local `replacements` map and `returnedReplacements` signal | Extract the ordinary series reconciliation from `watchScriptSeries`. Invoke that same scheduler once after render through `engine.restoreSeries`, using the live rows. No queue of captured definitions. Skip matching active work, wait for newer text and dispatch once per missing result. A Return is not a later series switch for a failed addition. |
+
+Keep a session-local cache of **results only** at entry and refresh it immediately before leaving the original candles. Restore the actual candle and replay position before matching. Match the landed text and effective revision, inputs, strategy properties, symbol, interval, window, basis, reader, grant, live or replay state, closed head and full information cut including ticks. A same-text echo leaves the effective revision unchanged. A verified A → B → A changes it. Apply current display settings over an exact result, including after Undo under another number. Publication also requires the live number, current version and ticket.
+
+Drop unfinished editor Updates and preserve the accepted fallback. Keep targetless additions pending until success and preserve the incumbent strategy until replacement succeeds. End foreign work locally. Release all cached results on Return, layout replacement, reader or grant change and destruction. Pruning must still count surviving rows, detached panes, a live return point and both kinds of Undo.
+
+## Counts to preserve
+
+Reads include setup. Calculations below count the original series after Return unless stated otherwise. Every Return starts **zero** synchronous calculations.
+
+| Case | Required behaviour |
+| --- | --- |
+| One announced save, including reading, calculating, landed and failed away | 2 reads. One main calculation, one total with a matching pane, two for EURUSD length 14 and GBPUSD length 8, or one for the pane alone. A changed pane input uses the same detail. |
+| Latest result verified before departure | 2 reads and 0 further calculations for an exact match or echo. A newer save takes 3 reads total and 1 calculation. A different grant in this fixture takes 4 and 1. Exact Undo and display alone add 0 calculations. |
+| Reload while save 2 is open and calculation 1 fails | 3 reads total. One newest main calculation and at most one independent pane calculation. Zero cancelled newest requests. A failed read gets one retry on the first eligible recovery. No immediate retry loop. |
+| Quiet landing during confirmation | 2 reads, or 3 through an earlier failed confirmation and Reload. After the quiet run, 0 more calculations for an echo and 1 for changed text. Failure adds one read on Reload. No independent matching-pane calculation. |
+| Replay, cancellation and removal | 0 before first close, 1 at the first eligible close. A rewind during a later request permits 2 including the superseded one and 0 later layers. Reader change, layout retirement or removal before dispatch permits 0 old requests. |
+| History | Verified Undo adds 0 reads. An unverified id adds 1 shared read before any calculation. A failed read stays in the layout and Reload adds 1 read. Editor copies and engine strategies add 0 reads. |
+
+## Draft tests and expected failures
+
+`tmp/chart83-step5-tests.patch` adds nine cases to the runs spec only. Predictions on `939797a4` follow. The patch has not been applied or run.
+
+- **Pending addition** · With the original or a superseding save still open, the queued callback at page lines 8419–8434 can dispatch catalog text before verification. Expect zero until the latest answer and one EURUSD calculation afterwards. Removal, another reader and another layout are controls for retirement.
+- **Second Focus** · With two actual text changes ending at the original text, the comparison at lines 7962–7993 and the verification branch at 8378 can reuse the first revision. Expect one new result, then zero extra work on a second exact Return. The echo control expects zero both times.
+- **Tick rewind** · The same closed candle can have two different tick cuts. The old comparison checks only the closed head. Expect one bounded replacement after rewind and zero when the cut is unchanged.
+
+## Existing test impact for approval
+
+All files are under `src/app/features/chart-analysis/pages/chart-analysis-page/`. These are the only three proposed setup edits. No assertion, expected count, watcher, fake timer, session check or array identity check changes.
+
+| File | Lines on 939797a4 → 64126c92 | Reason |
+| --- | --- | --- |
+| `chart-analysis-page.runs.spec.ts` | `focusWithScripts` 1082 / 1086 → 1644 / 1648 | Remove the obsolete queue signal from the shared helper. No caller needs a replacement signal. |
+| `chart-analysis-page.route.spec.ts` | 4851 / 5010 → same | Remove the queue assignment in `retires temporary Pine work locally on Return (%s)`. Keep the real series watcher. |
+| `chart-secondary-recovery.spec.ts` | 928 / 945 → same | Remove the queue property in `releases detached symbols and recovery when a layout replaces Focus (%s)`. Keep all cancellation checks. |
+
+For traceability the unchanged runs test declarations using the helper directly or through `unavailableReturn` and `returnWithStrategy` start at lines 913, 995, 1169, 1444, 1733, 1783, 1843, 2006, 2114, 2158, 2333, 2591, 2682, 2715, 2773, 2831, 2948, 2998, 3060, 3148, 3230, 3308, 3386, 3440, 3549, 3679, 3751, 3851, 3952, 3991, 4068, 4287, 4398, 4461, 4577, 4652, 4716, 4862, 4999, 5083 and 5131 on `64126c92`. No spec directly seeds `focusScripts`. Report any further impact before editing.
