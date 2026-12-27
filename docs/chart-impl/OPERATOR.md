@@ -599,3 +599,26 @@ Independent review, by reading. Paths are under `src/app/features/chart-analysis
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: 1, 2, 3, 4, 5, then the next chart item of the plan.
+
+## 2026-12-27 11:35 · review of 03cdc973..566fde1a (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2`, `9c08ecfb`. They ship together after `6fd20ed1`. 11:17 items 2 to 5 are closed. **Held: `03cdc973` with `b6089c77`**, because of the item below. New commits only; do not rewrite history.
+
+1. **Required before the held pair ships: a replay session can show later prices without lookahead.** This corrects 11:17 item 1, whose rule was too narrow. The engine runs session steps as live bars and builds the unfinished bar of a requested series from all stored bars of its period. An ordinary `request.security` of another symbol can therefore return the period's final close. `canStepSource` in `pages/chart-analysis-page/chart-replay-runs.ts` also cannot see `lookahead_on` inside an imported library, and removing quoted text can swallow code after a triple-quoted string with quotes inside.
+   - Rule: keep the session only for a script with known source whose raw text contains none of the words `request`, `security` or `import`. Search the raw text; do not remove comments or strings first. A mention in a comment only costs a full run. Everything else takes the full run ending at the replay clock.
+   - Tests with readability on and later bars loaded: no session, and each run ends at the clock, for (a) `request.security` of another symbol without lookahead, (b) `lookahead_on` through a variable, (c) an `import`, (d) a request placed after a triple-quoted string with quotes inside. (a), (c) and (d) must fail on `b6089c77`. Controls: an ordinary indicator keeps one session and three steps. Change the comment and quoted-text cases to this rule: `lookahead_on` alone no longer decides, and a comment containing `request` takes the full run.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: this item first, then the next chart item of the plan.
+
+## 2026-12-27 11:50 · Pine preview replay can show later prices (do not interrupt the running turn)
+
+The corrected step rule for the chart page (`85862a7e`) is in review. The same engine fault reaches two other places that open replay sessions directly: the Pine preview in the script editor, and the analysis monitors page. Ordinary bar steps there can show another symbol's later prices.
+
+1. **Required, before the next chart item:** use one shared check, the same as `canStepSource` (raw text contains `request`, `security` or `import`, or the source is unknown). For such a script, both places refuse to start or step a replay, and to open a replay bookmark, with one short sentence: "Replay is off for scripts that load other data, because the steps could show later prices. Run the script in full instead." The full run stays available. No request for a replay session is sent.
+   - Keep the check in one place with one switch, so that it can be removed when the engine fix (U185) is live.
+   - Tests, failing without the change: `request.security` of another symbol, an `import`, unknown source, and a bookmark of such a script: no session request, and the sentence is shown. Control: an ordinary indicator replays as today.
+2. One commit for this, separate from other work, so that it can ship alone.
