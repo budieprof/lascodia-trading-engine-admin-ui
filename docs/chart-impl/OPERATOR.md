@@ -1275,3 +1275,51 @@ Undo follow-up (a restored saved script reads its newest text first):
 Order: items 44 and 45, then the Undo follow-up, then the step 5 note, draft
 tests and list of affected tests. No step 5 code before all three have been
 reviewed.
+
+## Review of the corrections after step 4 (27 December 2026)
+
+Reviewed by reading: 30461de9, 283250b3 and 64126c92. The faults described in
+items 44 and 45 and the Undo follow-up are closed, and their tests were red
+first. No existing assertion or read count changed. Correct items 46 to 48 in
+one commit before any step 5 code, each test red first on 64126c92. The step 5
+note, draft tests and list of affected tests may start now.
+
+46. Picking a script again during or after its verified calculation sticks.
+waitForDialogRead covers only a waiting read. With retry `calculate`, open or
+failed, onDialogPick runs the catalogue object. The page does not recognise it
+as the waiting script, so the engine replaces the verified calculation, and
+setRuns keeps the retry because its item differs from the landed one. Nothing
+runs any more and the row waits until Reload.
+Required: a pick on a row with a verified proposal uses that proposal, never
+the catalogue text. An open calculation continues; a failed one starts once
+again. The number and the inputs stay. A landing that does not end a wait also
+keeps the failure message of that wait.
+Tests: pick while the calculation is open and after it failed, with older and
+with equal catalogue text, main alone and with a matching pane: newest text,
+state current, no extra read, price updates run again without Reload. A pick
+while a quiet calculation is in flight, the read fails, then the quiet result
+lands: the "Reload to retry" message stays and Reload reads once.
+
+47. Undo skips a script that is just being added again.
+ownedKeys looks at run and definition only. A pending first run of the same
+reader counts as foreign, so restoreUndoable skips the key.
+Required: a pending row belongs to its reader. Undo brings back the inputs and
+display of the step, with one calculation of the newest text, and Redo stays.
+Test: remove a saved script with its own inputs, add it again, keep the first
+calculation open, Undo, then Redo. Also with an editor copy. A pending row of
+another reader is still left alone.
+
+48. Undo of inputs is lost while a save is being read.
+a) A restored script's first calculation is open, a further save is being
+   read, and another Undo changes the inputs. The old calculation is not
+   stopped, lands with the old inputs, and the newest text then uses them.
+b) A completed row with a waiting read: runScript returns before the inputs
+   of the step are stored, so Undo changes nothing.
+Required: the inputs of the step are on the row at once. A calculation with
+other inputs can no longer land. The answer starts one calculation with the
+newest text and those inputs.
+Tests: a and b, with Undo and Redo, with an answer and with a failure followed
+by Reload.
+
+Order: items 46 to 48 in one commit, then the step 5 note, draft tests and
+list of affected tests. No step 5 code before the review of both.
