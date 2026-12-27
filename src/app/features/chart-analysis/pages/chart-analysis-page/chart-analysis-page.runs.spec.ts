@@ -1816,6 +1816,60 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
     });
 
+  it.each([
+    'old reply',
+    'push',
+    'reconnect',
+    'new grant',
+    'same object',
+    'removed twice',
+    'later editor',
+  ])('distinguishes a new main attachment during the Return render (%s)', (stage) => {
+    const { p, send, runOnChart, trigger, requests, permissions } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    const original = p.scriptRuns()[0].item;
+    focusWithScripts(p);
+    trigger('push');
+    p.returnFromFocus();
+    p.removeScriptFromChart('mine:9');
+    const chosen = stage === 'same object' ? original : item('mine:9', 'indicator', 're-added');
+    p.runScript(chosen, { len: 25 });
+    runOnChart.mockClear();
+    if (stage === 'reconnect') p.recheckSavedScripts();
+    else if (stage !== 'old reply') p.onChartScriptChanged({ chartScriptId: 9 });
+    if (stage === 'new grant') permissions.set([]);
+    if (stage === 'removed twice') p.removeScriptFromChart(chosen.key);
+    if (stage === 'later editor') {
+      p.editorKey.set(chosen.key);
+      p.onEditorAdd({ source: 'plot(close)', kind: 'indicator', name: 'edit' });
+      runOnChart.mockClear();
+    }
+    send(1, 'old reply');
+    TestBed.tick();
+    expect(runOnChart).not.toHaveBeenCalled();
+    if (stage === 'new grant') {
+      expect(requests).toHaveLength(2);
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+    }
+    if (stage === 'removed twice' || stage === 'later editor' || stage === 'old reply') {
+      expect(requests).toHaveLength(2);
+      expect(p.scriptRuns().map((r: ChartScriptRun) => r.item.pineSource)).toEqual(
+        stage === 'removed twice' ? [] : [stage === 'later editor' ? 'plot(close)' : 're-added'],
+      );
+    } else {
+      expect(requests).toHaveLength(3);
+      send(2, 'third');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['third']);
+      expect(p.scriptRuns()).toMatchObject([
+        { item: { pineSource: 'third' }, values: { len: 25 } },
+      ]);
+    }
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];

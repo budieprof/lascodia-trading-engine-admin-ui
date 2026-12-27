@@ -6212,8 +6212,12 @@ export class ChartAnalysisPageComponent {
     const held = this.returningFocus && this.focusScripts?.get(key);
     if (held && reader && held.reader === reader) {
       const active = this.scriptRuns().find((r) => r.item === row?.item && r.reader === reader);
+      // Removal retires the old attachment even if the user reuses its
+      // item object. Only a new notification can stage the new row.
+      const snapshot = active && held.removed && access ? { reader, access, latest: null } : held;
+      if (snapshot !== held) this.focusScripts?.set(key, snapshot);
       if (active) this.waitForSavedRead(active.item, reader);
-      this.stageFocusRecovery(key, held, active);
+      this.stageFocusRecovery(key, snapshot, active);
       return;
     }
     if (row && reader && this.waitingPine) {
