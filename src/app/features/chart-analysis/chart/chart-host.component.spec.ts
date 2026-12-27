@@ -353,6 +353,38 @@ describe('a linked chart asks this one for a time range', () => {
       },
     );
 
+    // Recorded with a turned phone, reason unknown: the library drew every new width before the frame the page had asked
+    // for, which each new width put off again. Here a draw asks for the next one at its start, so that one comes first.
+    it.each([[[106, 112, 0, 118, 128, 138, 148]]])(
+      'keeps the zoom when the library draws every width before the page looks (0: no new width): %s',
+      async (widths) => {
+        const { c, chart, scale, resize, plot } = await narrow(60, 5);
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        let asked = 0;
+        // The price scale is measured on the canvas before the library reports its new width.
+        canvas.save = () => {
+          canvas.save = () => undefined;
+          asked++;
+          chart.applyOptions({});
+        };
+        const again = canvas.save;
+        for (const width of widths) {
+          await frames(1);
+          await new Promise((r) => setTimeout(r));
+          canvas.save = again;
+          if (width) resize(width);
+          expect(c.viewState()).toMatchObject({ barSpacing: 60, rightOffset: 5 });
+        }
+        await frames();
+        // Without these draws the test would prove nothing.
+        expect(asked).toBeGreaterThanOrEqual(widths.length - 1);
+        expect(c.viewState()).toMatchObject({ barSpacing: 60, rightOffset: 5 });
+        await plot(700);
+        expect(scale.options().barSpacing).toBeCloseTo(60, 6);
+        expect(scale.scrollPosition()).toBeCloseTo(5, 6);
+      },
+    );
+
     it('keeps the zoom when the price scale leaves no width at all', async () => {
       const { c, scale, resize, plot } = await narrow(8, 5);
       for (const width of [10, 0]) {

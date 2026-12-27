@@ -2387,6 +2387,8 @@ export class ChartHostComponent implements OnDestroy {
     scale.applyOptions({ barSpacing: view.spacing });
     scale.scrollToPosition(view.position, false);
     // Asked for after the library's own frame, so it runs once that has drawn.
+    cancelAnimationFrame(this.resizeFrame);
+    this.resizeFrame = 0;
     this.scheduleFollowWidth();
   }
 
@@ -2398,9 +2400,14 @@ export class ChartHostComponent implements OnDestroy {
       this.scheduleFollowWidth();
   }
 
+  /**
+   * One frame at a time, and never put off: the library may draw the next width before a frame asked
+   * for later, and that width would then be taken for one drawn together with the view put before.
+   */
   private scheduleFollowWidth(): void {
-    cancelAnimationFrame(this.resizeFrame);
+    if (this.resizeFrame) return;
     this.resizeFrame = requestAnimationFrame(() => {
+      this.resizeFrame = 0;
       const settled = this.settlingView;
       this.settlingView = false;
       const scale = this.chart?.timeScale();
