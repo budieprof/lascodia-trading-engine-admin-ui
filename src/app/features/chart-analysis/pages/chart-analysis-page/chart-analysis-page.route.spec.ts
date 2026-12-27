@@ -315,6 +315,45 @@ describe('C26 main candle selection', () => {
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
 
+  it('retries a failed saved-script read once when Reload accepts candles', async () => {
+    const { p, identity, pending } = controlled();
+    const item = { key: 'mine:9', name: 'Mine', pineSource: 'plot(close)', kind: 'indicator' };
+    const values = { len: 7 };
+    const first = new Subject<unknown>();
+    const latest = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(
+        of({ id: '9', name: 'Changed', source: 'plot(low)', kind: 'indicator' }),
+      );
+    const runScript = vi.fn();
+    Object.assign(p, {
+      destroyRef: { destroyed: false, onDestroy: () => () => {} },
+      scriptRuns: signal([{ reader: identity(), item, values }]),
+      pendingScripts: signal(new Map()),
+      permissionPauses: new Map([[item, identity()]]),
+      scriptAccess: signal({ reader: identity(), allowed: true }),
+      chartScripts: { latest },
+      engine: { setFailure: vi.fn(), dropFailure: vi.fn() },
+      runScript,
+    });
+    p['syncPinePermissions']();
+    expect(latest).toHaveBeenCalledExactlyOnceWith('9');
+    first.error(new Error('Unavailable'));
+    const load = p.reload();
+    expect(latest).toHaveBeenCalledOnce();
+    expect(runScript).not.toHaveBeenCalled();
+    pending[0].resolve({ bars });
+    await load;
+    expect(p.error()).toBeNull();
+    expect(latest.mock.calls).toEqual([['9'], ['9']]);
+    expect(runScript).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ key: item.key, pineSource: 'plot(low)' }),
+      values,
+      true,
+    );
+  });
+
   function interruptedLoad(resolution: string) {
     const fixture = controlled();
     const { p, feed } = fixture;

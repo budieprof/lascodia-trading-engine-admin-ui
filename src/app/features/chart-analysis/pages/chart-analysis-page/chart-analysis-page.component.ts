@@ -163,8 +163,10 @@ import type { ChartViewState } from '../../chart/chart-host.component';
 import { ChartFundamentalsLoader } from './chart-fundamentals-loader';
 import {
   auditTime,
+  defaultIfEmpty,
   defer,
   filter,
+  finalize,
   map,
   merge,
   shareReplay,
@@ -197,7 +199,7 @@ import {
   savedIdOfKey,
   type ChartScriptChanged,
 } from '../../scripts/script-changes';
-import { ScriptingService } from '@core/services/scripting.service';
+import { ScriptingService, toScriptingError } from '@core/services/scripting.service';
 import type { ScriptSessionFrame, StrategyScriptRevisionField } from '@core/api/scripting.types';
 import {
   ChartScriptAlertFormComponent,
@@ -4874,6 +4876,8 @@ export class ChartAnalysisPageComponent {
 
   private permissionPauses?: Map<ChartScriptItem, string>;
   private permissionReads?: Map<ChartScriptItem, Subscription>;
+  // A settled failure stays paused until Reload, a new grant or a saved-script notification.
+  private failedPermissionReads?: WeakSet<ChartScriptItem>;
   private savedRefresh?: WeakSet<WorkspaceScript>;
 
   // Candle suspension replaces runs with layout definitions. Remember
@@ -4914,23 +4918,28 @@ export class ChartAnalysisPageComponent {
     const reads = (this.permissionReads ??= new Map<ChartScriptItem, Subscription>());
     if (replacement) reads.get(item)?.unsubscribe();
     else if (reads.has(item)) return;
+    if (this.failedPermissionReads?.delete(item)) this.engine.dropFailure(item.key);
     const access = this.scriptAccess();
     const read = new Subscription();
     reads.set(item, read);
-    const current = () =>
+    const attached = () =>
       reads.get(item) === read &&
       access === this.scriptAccess() &&
       reader === this.readerIdentity() &&
-      this.navigationReader() &&
-      !this.waitingPine &&
       [...this.scriptRuns(), ...this.pendingScripts().values()].some(
         (row) => row.reader === reader && row.item === item,
       );
-    const failed = () => {
-      if (!current()) return;
+    const failed = (error?: unknown) => {
+      if (!attached()) return;
+      (this.failedPermissionReads ??= new WeakSet()).add(item);
+      const reason = toScriptingError(error, '');
       this.engine.setFailure(item.key, {
         kind: 'error',
-        message: 'Paused · the saved script could not be read. Reload to retry.',
+        message: reason.isNotFound
+          ? 'Paused · the saved script was deleted or is no longer shared with you.'
+          : reason.httpStatus === 403
+            ? 'Paused · the saved script is no longer shared with you.'
+            : 'Paused · the saved script could not be read. Reload to retry.',
         where: null,
         unit: null,
         callStack: [],
@@ -4938,19 +4947,27 @@ export class ChartAnalysisPageComponent {
       });
     };
     read.add(
-      (replacement ?? this.chartScripts.latest(String(id)))
-        .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      defer(() => replacement ?? this.chartScripts.latest(String(id)))
+        .pipe(
+          take(1),
+          defaultIfEmpty(null),
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => {
+            if (reads.get(item) === read) reads.delete(item);
+          }),
+        )
         .subscribe({
           next: (saved) => {
-            if (!current()) {
-              if (reads.get(item) === read) reads.delete(item);
-              return;
-            }
-            if (saved.id !== String(id) || !saved.source) {
+            if (!attached()) return;
+            if (
+              !this.navigationReader() ||
+              this.waitingPine ||
+              saved?.id !== String(id) ||
+              !saved.source
+            ) {
               failed();
               return;
             }
-            reads.delete(item);
             this.permissionPauses?.delete(item);
             const latest =
               refreshedItem(item, {
@@ -4965,7 +4982,7 @@ export class ChartAnalysisPageComponent {
     );
   }
 
-  private syncPinePermissions(): void {
+  private syncPinePermissions(retry = false): void {
     const reader = this.readerIdentity();
     if (reader && !this.scriptAccess()?.allowed && this.restoringScripts().length)
       this.markSavedRefresh(this.restoringScripts());
@@ -4974,7 +4991,7 @@ export class ChartAnalysisPageComponent {
     for (const [item, owner] of held) {
       if (owner !== reader || !rows.some((row) => row.item === item && row.reader === reader)) {
         this.permissionReads?.get(item)?.unsubscribe();
-        this.permissionReads?.delete(item);
+        this.failedPermissionReads?.delete(item);
         held.delete(item);
       }
     }
@@ -4985,7 +5002,7 @@ export class ChartAnalysisPageComponent {
       const reason = this.scriptDenial(item);
       if (reason) {
         this.permissionReads?.get(item)?.unsubscribe();
-        this.permissionReads?.delete(item);
+        if (this.failedPermissionReads?.delete(item)) this.engine.dropFailure(item.key);
         if (!held.has(item)) {
           held.set(item, reader);
           this.engine.pauseForPermission(item.key, reason);
@@ -4993,6 +5010,7 @@ export class ChartAnalysisPageComponent {
       } else if (held.has(item) && !this.waitingPine && this.navigationReader()) {
         const id = savedIdOfKey(item.key);
         if (id !== null) {
+          if (!retry && this.failedPermissionReads?.has(item)) continue;
           this.resumeSavedScript(item, id, reader, row.values);
           continue;
         }
@@ -5123,7 +5141,7 @@ export class ChartAnalysisPageComponent {
     // Pine permission may have returned while the first candle read was
     // still pending. Its effect cannot restart a row without candle access.
     if (this.pausedScriptReader === undefined && this.permissionPauses?.size) {
-      this.syncPinePermissions();
+      this.syncPinePermissions(true);
       return;
     }
     if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity()) return;

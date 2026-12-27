@@ -873,6 +873,66 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { ...fixture, trigger, values, display };
   }
 
+  describe.each(['main', 'layout'] as const)('recovering a paused %s row', (where) => {
+    it.each(['failure', 'outage', 'empty', 'invalid', 'deleted', 'unshared', 'regrant'])(
+      'retires the read after %s and waits for a reason to retry',
+      (stage) => {
+        const { p, requests, send, runOnChart, values, display, permissions } =
+          recoveringSavedScript(where);
+        let candles = stage !== 'outage';
+        p.navigationReader = () => (candles ? p.readerIdentity() : null);
+        if (stage === 'empty') requests[0].complete();
+        else if (stage === 'invalid') send(0, '');
+        else if (stage === 'deleted') requests[0].error(new ScriptingApiError('Missing', '-14'));
+        else if (stage === 'unshared')
+          requests[0].error(new ScriptingApiError('Forbidden', null, null, 403));
+        else requests[0].error(new Error('Unavailable'));
+        TestBed.tick();
+        expect.soft(p.permissionReads.size).toBe(0);
+        expect(requests[0].observed).toBe(false);
+        const message = p.pinePauseRows().join(' ');
+        expect
+          .soft(message)
+          .toContain(
+            stage === 'deleted'
+              ? 'deleted'
+              : stage === 'unshared'
+                ? 'no longer shared'
+                : 'Reload to retry',
+          );
+        // An unrelated run changing must not start a loop.
+        p.scriptRuns.update((rows: ChartScriptRun[]) => [...rows]);
+        TestBed.tick();
+        p.syncPinePermissions();
+        expect(requests).toHaveLength(1);
+        expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'deleted' || stage === 'unshared') return;
+        candles = true;
+        if (stage === 'regrant') {
+          permissions.set([]);
+          TestBed.tick();
+          permissions.set([Permission.AccessViewer]);
+        } else {
+          p.resumePine();
+          p.resumePine();
+        }
+        TestBed.tick();
+        expect(requests).toHaveLength(2);
+        expect(p.pinePauseRows().join(' ')).toContain('reading the saved script');
+        send(1, 'plot(low)');
+        TestBed.tick();
+        p.resumePine();
+        expect(p.permissionReads.size).toBe(0);
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(requests).toHaveLength(2);
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['plot(low)']);
+        expect(p.scriptRuns()).toMatchObject([
+          { item: { pineSource: 'plot(low)' }, values, display },
+        ]);
+      },
+    );
+  });
+
   describe.each(['main', 'layout', 'linked', 'both'] as const)(
     'saved script on %s during permission recovery',
     (where) => {
