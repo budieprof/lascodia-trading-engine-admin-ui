@@ -162,6 +162,40 @@ describe('C39 comparison history', () => {
     expect(refused).toHaveBeenCalledWith('ABC');
     expect(state.issue()).toContain('ABC');
   });
+  it('names the interrupted comparisons on Return after a symbol switch without starting a display read', async () => {
+    const { state, access, work, getBars } = guarded();
+    const start = state.loadBars(['ABC', 'DEF'], '60');
+    work[0].resolve({ bars: [bar(8)] });
+    await Promise.resolve();
+    const resume = state.holdForFocus();
+    access.main = 'GBPUSD';
+    const temp = state.loadBars(['XYZ'], '60');
+    access.main = 'EURUSD';
+    resume();
+    work[1].resolve({ bars: [bar(9)] });
+    work[2].resolve({ bars: [bar(10)] });
+    await Promise.all([start, temp]);
+    expect(state.bars()).toEqual({});
+    expect(getBars).toHaveBeenCalledTimes(3);
+    expect(state.issue()).toMatch(/ABC.*Focus.*DEF.*Focus/);
+    expect(state.issue()).not.toContain('XYZ');
+    const retry = state.loadBars(['ABC', 'DEF'], '60');
+    work[3].resolve({ bars: [bar(11)] });
+    work[4].resolve({ bars: [bar(11)] });
+    await retry;
+    expect(state.issue()).toBe('');
+    expect(state.bars()['DEF']).toEqual([bar(11)]);
+  });
+  it('keeps a still current comparison request through Focus without a warning', async () => {
+    const { state, work } = guarded();
+    const start = state.loadBars(['ABC'], '60');
+    state.holdForFocus()();
+    work[0].resolve({ bars: [bar(11)] });
+    await start;
+    expect(state.bars()['ABC']).toEqual([bar(11)]);
+    expect(state.issue()).toBe('');
+  });
+
   it('keeps a refusal during Focus out of the restored study and ignores new replies from Focus', async () => {
     const { state, work, loaded } = guarded();
     await loaded();
