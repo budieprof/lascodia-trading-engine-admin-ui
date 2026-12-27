@@ -542,6 +542,28 @@ export class ScriptEditorPanelComponent {
    */
   readonly scriptKey = input<string | null>(null);
   readonly editorSavedId = input<string | null>(null);
+  readonly saveCopy = input<(key: string, saved: SavedChartScript) => void>();
+  // The first Add can still be running when Save starts or finishes. A
+  // different editor buffer gets a new target, even with identical text.
+  private chartCopy: { key: string | null } = { key: null };
+  trackChartKey(key: string): void {
+    if (this.access && this.ownsBuffer() && key.startsWith('editor:')) this.chartCopy.key = key;
+  }
+  chartBinding() {
+    const editorSavedId = this.bound()?.id ?? this.waitingId();
+    return this.access?.() && editorSavedId ? { editorSavedId } : undefined;
+  }
+  private captureChartSave() {
+    const copy = this.chartCopy;
+    const saveCopy = this.saveCopy();
+    return (saved: SavedChartScript) => {
+      if (!copy.key || !this.access?.()) return;
+      // A mounted editor already reports its own save via the saved output.
+      if (!this.destroyRef.destroyed && copy === this.chartCopy && copy.key === this.scriptKey())
+        return;
+      saveCopy?.(copy.key, saved);
+    };
+  }
   private readonly waitingId = signal<string | null>(null);
   /** The chart's symbol / resolution — refine compile warnings. */
   readonly symbol = input<string | null>(null);
@@ -648,6 +670,20 @@ export class ScriptEditorPanelComponent {
       untracked(() => this.load(src, name, key));
     });
     let appliedSeq = -1;
+    if (this.access)
+      effect(() => {
+        // A first Save may finish after this copy has already reopened.
+        const id = this.editorSavedId();
+        const key = this.scriptKey();
+        if (
+          id &&
+          /^[1-9]\d*$/.test(id) &&
+          key?.startsWith('editor:') &&
+          !this.bound() &&
+          this.ownsBuffer()
+        )
+          this.waitingId.set(id);
+      });
     // A layout can open the editor before My scripts has loaded. Attach
     // the revision when it arrives, preserving any typing done meanwhile.
     if (this.access)
@@ -744,6 +780,7 @@ export class ScriptEditorPanelComponent {
       if (!name) this.name.set('My script');
     }
     this.loadedOnce = true;
+    this.chartCopy = { key: key?.startsWith('editor:') ? key : null };
     if (src !== null) this.source.set(src);
     const b = src === null ? null : this.findBinding(src, name, key, id);
     this.bound.set(b);
@@ -896,6 +933,7 @@ export class ScriptEditorPanelComponent {
 
   private async create(name: string): Promise<void> {
     const owner = this.buffer?.signal;
+    const saveCopy = this.captureChartSave();
     const o = this.origin();
     try {
       const s = await firstValueFrom(
@@ -905,6 +943,7 @@ export class ScriptEditorPanelComponent {
           origin: o ? { sourceUrl: o.sourceUrl, licence: o.licence, author: o.author } : null,
         }),
       );
+      saveCopy(s);
       if (!this.ownsBuffer(owner)) return;
       // The draft kept for the unsaved script is now the saved one.
       clearDraft(this.localKey());
@@ -926,6 +965,7 @@ export class ScriptEditorPanelComponent {
     overRevision?: string | null,
   ): Promise<void> {
     const owner = this.buffer?.signal;
+    const saveCopy = this.captureChartSave();
     try {
       const s = await firstValueFrom(
         this.scripts.saveScript({
@@ -938,6 +978,7 @@ export class ScriptEditorPanelComponent {
           },
         }),
       );
+      saveCopy(s);
       if (!this.ownsBuffer(owner)) return;
       this.afterSave(
         s,

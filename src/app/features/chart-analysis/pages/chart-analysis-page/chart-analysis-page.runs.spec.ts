@@ -268,6 +268,62 @@ describe('chart page — "Update on chart" runs first, swaps on success (PC-06)'
 });
 
 describe('chart page — every editor script is its own (PC-07)', () => {
+  it.each([
+    'saved',
+    'editor',
+    'scratch',
+    'update',
+    'first add',
+    'other script',
+    'different reader',
+  ])('keeps the first saved id through the assistant or a delayed run (%s)', (stage) => {
+    const original =
+      stage === 'saved'
+        ? item('mine:7')
+        : { ...item('editor:one'), editorSavedId: stage === 'editor' ? '7' : undefined };
+    const other = item('editor:other');
+    const isNew = ['scratch', 'first add'].includes(stage);
+    const { p, runOnChart } = page(
+      isNew ? [] : [{ ...onChart(original), reader: 'first@org' }, onChart(other)],
+    );
+    p.readability = true;
+    p.scriptAccess = () => ({ reader: p.readerIdentity(), allowed: true });
+    p.chartScripts.listItems = () => of({ mine: [], strategies: [], examples: [] });
+    p.scriptCatalog = signal(null);
+    p.editorKey.set(isNew ? null : original.key);
+    const trackChartKey = vi.fn();
+    p.scriptEditor = () => ({
+      trackChartKey,
+      chartBinding: () => (stage === 'scratch' ? { editorSavedId: '7' } : undefined),
+    });
+    if (stage === 'other script' || stage === 'different reader') {
+      p.editorKey.set(other.key);
+      if (stage === 'different reader') p.readerIdentity.set('new reader');
+      p.saveChartCopy(original.key, { id: '7' });
+      expect(p.scriptRuns()[0].item.editorSavedId).toBe(stage === 'other script' ? '7' : undefined);
+      expect(p.editorTarget().editorSavedId).toBeUndefined();
+      return;
+    }
+    const reply = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(reply);
+    if (stage === 'update' || stage === 'first add') {
+      p.onEditorAdd({ source: 'plot(low)', kind: 'indicator', name: 'Test' });
+      if (stage === 'update') p.onEditorSaved('7');
+      else {
+        const key = trackChartKey.mock.calls[0]?.[0];
+        expect(key).toBe(runOnChart.mock.calls[0][0].key);
+        p.saveChartCopy(key, { id: '7' });
+      }
+    } else p.runDraftOnChart('plot(low)', vi.fn());
+    const submitted = runOnChart.mock.calls[0][0];
+    reply.next(ok(submitted));
+    expect(p.editorTarget()).toMatchObject({ editorSavedId: '7', source: 'plot(low)' });
+    const w = p.workspaceScripts().find((s: ChartScriptItem) => s.key === submitted.key);
+    expect(w.editorSavedId).toBe('7');
+    expect(
+      p.scriptRuns().find((r: ChartScriptRun) => r.item.key === other.key)?.item.editorSavedId,
+    ).toBeUndefined();
+  });
   it('keeps the id assigned by Save while an earlier run is on its way', () => {
     const it = item('editor:one');
     const { p, answers } = page([onChart(it)]);

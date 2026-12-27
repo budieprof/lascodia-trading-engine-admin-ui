@@ -448,6 +448,53 @@ describe('ScriptEditorPanelComponent', () => {
     expect(cmp.bound()).toBeNull();
   });
 
+  it.each(['switch', 'tester', 'first add', 'reader'])(
+    'binds the original chart copy after first Save and %s',
+    async (stage) => {
+      let allowed = true;
+      scripts['editorAccess'] = () => () => allowed;
+      const { cmp, select, second } = mounted(false, false);
+      const saveCopy = vi.fn();
+      cmp.saveCopy = signal(saveCopy);
+      cmp.scriptKey.set(stage === 'first add' ? null : 'editor:original');
+      cmp.initialSource.set('plot(low)');
+      fixture.detectChanges();
+      cmp.onEdit('plot(open)');
+      if (stage === 'first add') cmp.trackChartKey('editor:original');
+      const reply = new Subject<unknown>();
+      scripts['saveScript'].mockReturnValueOnce(reply);
+      const pending = cmp.save();
+      if (stage === 'tester') fixture.destroy();
+      if (stage === 'switch' || stage === 'reader') select(second);
+      if (stage === 'reader') allowed = false;
+      reply.next({ ...SAVED, source: 'plot(open)' });
+      await pending;
+      if (stage === 'reader') expect(saveCopy).not.toHaveBeenCalled();
+      else {
+        expect(saveCopy).toHaveBeenCalledOnce();
+        expect(saveCopy.mock.calls[0][0]).toBe('editor:original');
+        expect(saveCopy.mock.calls[0][1].id).toBe(SAVED.id);
+      }
+      if (stage === 'switch') expect(cmp.bound()).toEqual(second);
+    },
+  );
+
+  it('attaches the late first Save to a reopened copy without replacing new typing', async () => {
+    const { cmp } = mounted();
+    cmp.scriptKey.set('editor:original');
+    cmp.initialSource.set('plot(low)');
+    fixture.detectChanges();
+    expect(cmp.bound()).toBeNull();
+    cmp.onEdit('plot(open)');
+    scripts['savedScripts'].set([{ ...SAVED, source: 'plot(low)' }]);
+    cmp.editorSavedId.set(SAVED.id);
+    fixture.detectChanges();
+    expect(cmp.source()).toBe('plot(open)');
+    expect(cmp.bound()?.id).toBe(SAVED.id);
+    await cmp.save();
+    expect(scripts['saveScript'].mock.calls[0][0].target.id).toBe(SAVED.id);
+  });
+
   it('keeps a dirty binding when Update on chart echoes the edited source under a fresh key', () => {
     const { cmp } = mounted();
     cmp.onEdit('plot(low)');
