@@ -37,7 +37,16 @@ export const STALE_MS = 10 * 60_000;
 /** A tick this recent while the calendar says closed: the instrument is trading outside its calendar's hours. */
 export const OUTSIDE_TICK_MS = 2 * 60_000;
 
+export interface MarketLeg {
+  symbol: string;
+  state: SessionStateDto | null | undefined;
+  /** Only a print on this leg can contradict this market's calendar. */
+  liveAt?: number;
+}
+
 export interface MarketInputs {
+  /** The guarded chart has no engine symbol for a spread or ratio. */
+  legs?: readonly [MarketLeg, MarketLeg];
   /** The engine's answer; null: not served / no calendar for the symbol; undefined: not answered yet. */
   state: SessionStateDto | null | undefined;
   /** The symbol's calendar code, for the tooltip. */
@@ -58,6 +67,7 @@ const iso = (v: string | null | undefined): number | null => {
 
 /** The view of {@link MarketInputs}. */
 export function marketView(i: MarketInputs): MarketView {
+  if (i.legs) return pairMarket(i.legs, i);
   const freshest = Math.max(i.liveAt || 0, i.lastBarEnd ?? 0);
   const cal = i.calendarCode ? ` (${i.calendarCode} calendar)` : '';
   if (i.state === undefined) {
@@ -148,6 +158,70 @@ export function marketView(i: MarketInputs): MarketView {
     nextVerb: nextOpen !== null ? 'opens' : null,
     title: `Engine session state${cal}`,
     tone: 'closed',
+  };
+}
+
+/** A price on one venue says nothing about whether the other venue is
+ * trading. An expired answer stays unknown until the watcher refreshes. */
+function pairMarket(legs: readonly MarketLeg[], input: MarketInputs): MarketView {
+  const { nowMs, liveAt, lastBarEnd } = input;
+  const markets = legs.map(({ symbol, state, liveAt: tick }) => {
+    const next = iso(state?.open ? state.nextClose : state?.nextOpen);
+    const kind =
+      typeof state?.open !== 'boolean' || (next !== null && next <= nowMs)
+        ? 'unknown'
+        : state.open
+          ? 'open'
+          : tick && nowMs - tick <= OUTSIDE_TICK_MS
+            ? 'outside'
+            : 'closed';
+    return { symbol, kind, next };
+  });
+  const closed = markets.filter((m) => m.kind === 'closed');
+  const unknown = markets.filter((m) => m.kind === 'unknown');
+  const outside = markets.filter((m) => m.kind === 'outside');
+  const names = (group: typeof markets) => group.map((m) => m.symbol).join(', ');
+  const title = markets
+    .map((m) => m.symbol + ' ' + (m.kind === 'outside' ? 'trading outside calendar hours' : m.kind))
+    .join(' · ');
+  const noChange = { nextAt: null, nextVerb: null, title };
+  if (closed.length) {
+    const nextAt = closed.length === 1 && !unknown.length ? closed[0].next : null;
+    return {
+      kind: 'closed',
+      tone: 'closed',
+      title,
+      label:
+        names(closed) + ' closed' + (unknown.length ? ' · ' + names(unknown) + ' unknown' : ''),
+      nextAt,
+      nextVerb: nextAt === null ? null : 'opens',
+    };
+  }
+  if (unknown.length)
+    return {
+      ...noChange,
+      kind: 'unknown',
+      tone: 'stale',
+      label: names(unknown) + ' market status unknown',
+    };
+  if (outside.length)
+    return {
+      ...noChange,
+      kind: 'outside',
+      tone: 'open',
+      label: names(outside) + ' trading outside calendar hours',
+    };
+  const freshest = Math.max(liveAt, lastBarEnd ?? 0);
+  if (freshest > 0 && nowMs - freshest > STALE_MS)
+    return { ...noChange, kind: 'stale', tone: 'stale', label: 'Feed stale · markets open' };
+  const close = Math.min(...markets.map((m) => m.next ?? Infinity));
+  return {
+    kind: 'regular',
+    tone: 'open',
+    label: 'Markets open',
+    title,
+    nextAt: Number.isFinite(close) ? close : null,
+    nextVerb: Number.isFinite(close) ? 'closes' : null,
   };
 }
 

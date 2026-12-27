@@ -290,6 +290,42 @@ describe('C26 main candle selection', () => {
     expect(timer).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['SPREAD(EURUSD,GBPUSD,2)', true, ['EURUSD', 'GBPUSD']],
+    ['RATIO(EURUSD,GBPUSD)', true, ['EURUSD', 'GBPUSD']],
+    ['RATIO(EURUSD,GBPUSD)', false, ['RATIO(EURUSD,GBPUSD)']],
+    ['EURUSD', true, ['EURUSD']],
+  ] as const)(
+    'watches, reads and releases only the selected calendars on %s with readability %s',
+    (symbol, readable, expected) => {
+      const { p, feed } = controlled();
+      const release = vi.fn();
+      const watch = vi.fn((name: string) => () => release(name));
+      const stateOf = vi.fn((name: string) => ({
+        open: name !== 'GBPUSD',
+        nextClose: null,
+        nextOpen: null,
+      }));
+      Object.assign(feed, { factsOf: () => null });
+      Object.assign(p, {
+        readability: readable,
+        marketSessions: { watch, stateOf },
+        observedBars: () => [],
+        sessionSpec: () => null,
+        liveAt: () => null,
+        marketClock: () => Date.now(),
+      });
+      p.symbol.set(symbol);
+      const cleanup = p['watchMarkets'](symbol);
+      const result = p['readMarketView']();
+      cleanup();
+      expect(watch.mock.calls.flat()).toEqual(expected);
+      expect(stateOf.mock.calls.flat()).toEqual(expected);
+      expect(release.mock.calls.flat()).toEqual(expected);
+      expect(result.label).toBe(expected.length === 2 ? 'GBPUSD closed' : 'Market open');
+    },
+  );
+
   it('seeds the first live ratio from the accepted answer even after a different history join', async () => {
     const { p, feed, pending } = controlled();
     p.symbol.set('RATIO(EURUSD,GBPUSD)');

@@ -2761,8 +2761,18 @@ export class ChartAnalysisPageComponent {
   private readonly marketSessions = inject(MarketSessionService);
   private readonly marketWatch = effect((onCleanup) => {
     const symbol = this.symbol();
-    onCleanup(untracked(() => this.marketSessions.watch(symbol)));
+    onCleanup(untracked(() => this.watchMarkets(symbol)));
   });
+  private watchMarkets(symbol: string): () => void {
+    const pair = this.readability && parseSynthetic(symbol);
+    if (!pair) return this.marketSessions.watch(symbol);
+    const first = this.marketSessions.watch(pair.a);
+    const second = this.marketSessions.watch(pair.b);
+    return () => {
+      first();
+      second();
+    };
+  }
   /** Re-evaluated every 30 s, so "Feed stale" and the data fallback follow the clock without a tick. */
   private readonly marketClock = (() => {
     const now = signal(Date.now());
@@ -2825,21 +2835,34 @@ export class ChartAnalysisPageComponent {
       nowMs,
     });
   });
-  readonly marketView = computed<MarketView>(() => {
+  readonly marketView = computed<MarketView>(() => this.readMarketView());
+  private readMarketView(): MarketView {
     const symbol = this.symbol();
     const bars = this.observedBars();
     const last = bars[bars.length - 1];
     const step = resolutionMs(this.resolution()) ?? 60_000;
-    const state = this.marketSessions.stateOf(symbol);
+    const pair = this.readability && parseSynthetic(symbol);
+    const state = pair ? undefined : this.marketSessions.stateOf(symbol);
+    const leg = (name: string) => {
+      const print = this.legPrints?.get(name)?.quotedAt;
+      return {
+        symbol: name,
+        state: this.marketSessions.stateOf(name),
+        liveAt: print === undefined ? undefined : print - this.serverClock.skewMs(),
+      };
+    };
     return marketView({
       state,
-      calendarCode: state?.calendarCode ?? this.feed.factsOf(symbol)?.calendarCode ?? null,
-      closures: this.sessionSpec()?.closures ?? null,
+      legs: pair ? [leg(pair.a), leg(pair.b)] : undefined,
+      calendarCode: pair
+        ? null
+        : (state?.calendarCode ?? this.feed.factsOf(symbol)?.calendarCode ?? null),
+      closures: pair ? null : (this.sessionSpec()?.closures ?? null),
       liveAt: this.liveAt() ?? 0,
       lastBarEnd: last ? (last.closeTime ?? last.time + step) : null,
       nowMs: Math.max(this.marketClock(), this.liveAt() ?? 0),
     });
-  });
+  }
   // ── UD11: continuous futures (adjusted / raw, roll markers) and equity adjustment ──
   readonly seriesAdjustments = new ChartSeriesAdjustments({
     symbol: () => this.symbol(),

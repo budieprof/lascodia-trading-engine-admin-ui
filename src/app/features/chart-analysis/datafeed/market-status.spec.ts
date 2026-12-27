@@ -102,6 +102,83 @@ describe('marketView (UD08: the engine’s session state, not a guess from bar a
     expect(marketView({ ...base, state: undefined }).kind).toBe('unknown');
   });
 
+  describe('guarded spread and ratio markets', () => {
+    const open = {
+      open: true,
+      sessionKind: null,
+      nextOpen: null,
+      nextClose: '2026-11-10T15:30:00Z',
+      tradingDay: null,
+    };
+    const closed = { ...open, open: false, nextClose: null, nextOpen: '2026-11-10T16:00:00Z' };
+    function pair(
+      a: typeof open | typeof closed | null | undefined,
+      b: typeof open | typeof closed | null | undefined,
+    ) {
+      return {
+        ...base,
+        state: null,
+        legs: [
+          { symbol: 'EURUSD', state: a },
+          { symbol: 'GBPUSD', state: b },
+        ] as const,
+      };
+    }
+    it('shows both calendars open and uses the earlier close, even after a quiet interval', () => {
+      const both = pair({ ...open, nextClose: '2026-11-10T17:00:00Z' }, open);
+      expect(nextChangeText(marketView(both), NOW)).toBe('closes in 30m 00s');
+      expect(marketView({ ...both, lastBarEnd: NOW - 3600000 })).toMatchObject({
+        kind: 'stale',
+        tone: 'stale',
+      });
+    });
+    it.each([null, undefined])(
+      'shows a missing state (%s) as unknown even with recent or very old prices',
+      (state) => {
+        for (const age of [50, 3600000, 7 * 86400000]) {
+          const view = marketView({ ...pair(open, state), lastBarEnd: NOW - age });
+          expect(view.kind).toBe('unknown');
+          expect(view.tone).not.toBe('closed');
+          expect(view.label).toMatch(/GBPUSD.*unknown/i);
+          expect(view.nextAt).toBeNull();
+        }
+      },
+    );
+    it('identifies the closed leg independently of fresh activity on the other one', () => {
+      const view = marketView({ ...pair(closed, open), liveAt: NOW });
+      expect(view.tone).toBe('closed');
+      expect(view.label).toContain('EURUSD');
+      expect(view.label).not.toContain('GBPUSD');
+      expect(nextChangeText(view, NOW)).toBe('opens in 1h 00m');
+      expect(marketView(pair(open, closed)).label).toContain('GBPUSD');
+      expect(marketView(pair(closed, closed)).label).toMatch(/EURUSD.*GBPUSD/);
+      expect(marketView(pair(closed, null)).label).toMatch(/EURUSD.*closed.*GBPUSD.*unknown/i);
+    });
+    it('does not keep showing a past close while the calendar refresh is pending', () => {
+      expect(marketView({ ...pair(open, closed), nowMs: NOW + 3600000 }).kind).toBe('unknown');
+    });
+  });
+
+  it('uses only the closed leg’s own timestamp for outside-hours trading', () => {
+    const state = {
+      open: false,
+      sessionKind: null,
+      nextOpen: null,
+      nextClose: null,
+      tradingDay: null,
+    };
+    const view = marketView({
+      ...base,
+      state: null,
+      legs: [
+        { symbol: 'EURUSD', state, liveAt: NOW - 1000 },
+        { symbol: 'GBPUSD', state: { ...state, open: true } },
+      ],
+    });
+    expect(view.kind).toBe('outside');
+    expect(view.label).toContain('EURUSD');
+  });
+
   it('countdown format', () => {
     expect(countdown(45_000)).toBe('45s');
     expect(countdown(12 * 60_000 + 5_000)).toBe('12m 05s');
