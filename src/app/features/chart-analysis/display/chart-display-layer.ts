@@ -3,7 +3,11 @@ import type { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts
 import { barContaining } from '../chart/plotted-bars';
 import type { Bar } from '../datafeed/candle-feed.service';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
-import { testerRecords, type TesterSource } from './inspector/tester-records';
+import {
+  testerSelection,
+  type TesterSelection,
+  type TesterSource,
+} from './inspector/tester-records';
 import {
   displayHitAt,
   displayMask,
@@ -65,7 +69,7 @@ interface Host {
 
 interface Inspection {
   exposureId?: string;
-  testerRows?: ReadonlyMap<string, InspectorRecord>;
+  tester?: TesterSelection;
   ids: string[];
   page: InspectorPage;
   box: Rect;
@@ -217,8 +221,8 @@ export class ChartDisplayLayer {
       const preview = this.inspection();
       if (preview && !preview.pinned && !preview.exposureId) this.close(false);
     }
-    if (this.inspection()?.testerRows && this.data?.tester?.strategy !== data.tester?.strategy)
-      this.close(false);
+    const tester = this.inspection()?.tester;
+    if (tester && !tester.current(data.tester, cutMs)) this.close(false);
     if (this.data?.preferences.strategyFilter !== data.preferences.strategyFilter)
       this.close(false);
     if (this.data?.records !== data.records) {
@@ -570,10 +574,15 @@ export class ChartDisplayLayer {
 
   private refreshHistory(): void {
     const current = this.inspection();
-    if (!current || current.exposureId || current.testerRows) return;
+    if (!current || current.exposureId) return;
     // IDs can survive a correction or a change of price precision. Replace
     // the text in place so the pin, page and keyboard focus stay put.
-    const page = inspectorPage(current.ids, this.data.records, this.context(), current.page.index);
+    const page = inspectorPage(
+      current.ids,
+      current.tester?.rows ?? this.data.records,
+      this.context(),
+      current.page.index,
+    );
     if (page.total !== current.ids.length) {
       this.close(false);
       return;
@@ -629,12 +638,7 @@ export class ChartDisplayLayer {
   }
 
   private inspectorPlacement(
-    {
-      page,
-      pinned,
-      focus,
-      testerRows,
-    }: Pick<Inspection, 'page' | 'pinned' | 'focus' | 'testerRows'>,
+    { page, pinned, focus, tester }: Pick<Inspection, 'page' | 'pinned' | 'focus' | 'tester'>,
     required: readonly PlacedLabel[],
     obstacles: readonly Obstacle[],
   ): Obstacle | null {
@@ -643,7 +647,7 @@ export class ChartDisplayLayer {
     if (!chart || !price || !page.total) return null;
     const pane = chart.paneSize(0);
     const scale = chart.timeScale();
-    const mark = focus && (testerRows ?? this.data.records).get(focus)?.mark;
+    const mark = focus && (tester?.rows ?? this.data.records).get(focus)?.mark;
     const i = mark ? barContaining(this.host.bars(), mark.timeMs, this.host.cut()) : -1;
     const bar = this.host.bars()[i];
     const w = scale.options().barSpacing;
@@ -673,12 +677,13 @@ export class ChartDisplayLayer {
   inspectTester(scriptKey: string, numbers: readonly number[], bar: number | undefined): void {
     const source = this.data.tester;
     if (!source || source.key !== scriptKey) return;
-    const rows = testerRecords(source, numbers, bar, this.host.cut());
+    const tester = testerSelection(source, numbers, bar, this.host.cut());
+    const rows = tester.rows;
     const ids = [...rows.keys()];
     if (!ids.length) return;
     this.show(inspectorPage(ids, rows, this.context()), ids, true, {
       focus: ids[0],
-      testerRows: rows,
+      tester,
     });
   }
 
@@ -698,11 +703,11 @@ export class ChartDisplayLayer {
     page: InspectorPage,
     ids: string[],
     pinned: boolean,
-    { focus, testerRows, exposureId }: Pick<Inspection, 'focus' | 'testerRows' | 'exposureId'> = {},
+    { focus, tester, exposureId }: Pick<Inspection, 'focus' | 'tester' | 'exposureId'> = {},
   ): void {
     const mark = focus && this.data.records.get(focus)?.mark;
     const box = this.inspectorPlacement(
-      { page, pinned, focus, testerRows },
+      { page, pinned, focus, tester },
       this.lastFrame?.placed ?? [],
       [],
     );
@@ -715,7 +720,7 @@ export class ChartDisplayLayer {
       pinned,
       exposureId,
       focus,
-      testerRows,
+      tester,
       box: { ...box, x: box.x + this.left() },
     });
     this.announcePage(page);
@@ -743,10 +748,10 @@ export class ChartDisplayLayer {
   }
 
   focus(id: string): void {
-    const rows = this.inspection()?.testerRows;
-    this.show(inspectorPage([id], rows ?? this.data.records, this.context()), [id], true, {
+    const tester = this.inspection()?.tester;
+    this.show(inspectorPage([id], tester?.rows ?? this.data.records, this.context()), [id], true, {
       focus: id,
-      testerRows: rows,
+      tester,
     });
   }
 
@@ -754,16 +759,16 @@ export class ChartDisplayLayer {
     const current = this.inspection();
     if (!current) return;
     this.show(
-      inspectorPage(current.ids, current.testerRows ?? this.data.records, this.context(), index),
+      inspectorPage(current.ids, current.tester?.rows ?? this.data.records, this.context(), index),
       current.ids,
       true,
-      { focus: current.focus, testerRows: current.testerRows },
+      { focus: current.focus, tester: current.tester },
     );
   }
 
   /** P1-INSP: the inspector record behind a mark id — the open Strategy Tester rows first, then the chart's records. */
   record(id: string): InspectorRecord | undefined {
-    return this.inspection()?.testerRows?.get(id) ?? this.data?.records.get(id);
+    return (this.inspection()?.tester?.rows ?? this.data?.records)?.get(id);
   }
 
   close(restore = true): void {

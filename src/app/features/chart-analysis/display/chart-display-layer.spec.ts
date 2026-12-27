@@ -5,6 +5,7 @@ import { RecordingContext } from '@shared/pine-chart/testing/recording-context';
 import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
 import { ChartDisplayLayer, type ChartDisplayData } from './chart-display-layer';
 import { chartRecords } from './inspector/chart-records';
+import type { TesterSource } from './inspector/tester-records';
 import { DENSE_EXTERNAL, DENSE_NOW, DENSE_PAPER } from '../overlays/__fixtures__/eurusd-h1-dense';
 import { externalLines } from '../overlays/trade-layer';
 import type { Bar } from '../datafeed/candle-feed.service';
@@ -149,6 +150,39 @@ function setup(
     );
   return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw, view };
 }
+function pinnedTester() {
+  const fixture = setup();
+  const { layer, view } = fixture;
+  const tester = {
+    key: 'mine:9',
+    symbol: 'EURUSD',
+    strategyId: 1208,
+    strategy: {
+      metrics: { currency: 'USD' },
+      report: {
+        trades: [
+          {
+            number: 7,
+            direction: 'long',
+            entryTime: view.cut - 3000 + 123,
+            entryPrice: 1.123456,
+            exitTime: view.cut - 1000 + 456,
+            exitPrice: 1.124567,
+            qty: 500,
+            profit: 73,
+            isOpen: false,
+          },
+        ],
+      },
+    },
+  } as unknown as TesterSource;
+  const id = 'tester:mine:9:7';
+  layer.update({ ...data, tester }, [], 1);
+  layer.inspectTester(tester.key, [7], view.cut - 3000);
+  expect(layer.inspection()?.page.rows[0].tester).toEqual({ scriptKey: tester.key, tradeIndex: 7 });
+  return { ...fixture, id, tester };
+}
+
 function clusterCentre(ctx: RecordingContext) {
   const glyph = ctx.ops.find((op) => op.op === 'fillText' && op.text === '14▲');
   if (glyph?.op !== 'fillText') throw new Error('Missing 14-entry cluster');
@@ -380,6 +414,63 @@ describe('readable price pane', () => {
     touch('pointerup', 75, 186);
     expect(edit).toHaveBeenCalledOnce();
     draw();
+    layer.destroy();
+  });
+
+  it.each([{ key: 'other script' }, { symbol: 'GBPUSD' }, { strategyId: 1209 }])(
+    'drops a Tester pin on source change %j even when the report and trade numbers match',
+    (change) => {
+      const { layer, id, tester } = pinnedTester();
+      layer.update({ ...data, tester: { ...tester, ...change } }, [], 1);
+      expect(layer.inspection()).toBeNull();
+      expect(layer.announcement()).toBe('');
+      expect(layer.record(id)).toBeUndefined();
+      layer.destroy();
+    },
+  );
+
+  it('withdraws a Tester pin on a corrected report row even within one run', () => {
+    const { layer, id, tester } = pinnedTester();
+    layer.update({ ...data, tester: { ...tester } }, [], 1);
+    expect(layer.record(id)?.pnl).toBe(73);
+    tester.strategy.report.trades[0].profit = 42;
+    layer.update({ ...data, tester }, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    layer.inspectTester(tester.key, [7], undefined);
+    expect(layer.record(id)?.pnl).toBe(42);
+    layer.update({ ...data, tester: { ...tester, strategy: { ...tester.strategy } } }, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    layer.destroy();
+  });
+
+  it('withdraws Tester detail at the exclusive exit boundary even on an entry hit', () => {
+    const { layer, id, tester, view } = pinnedTester();
+    const trade = tester.strategy.report.trades[0];
+    expect(layer.record(id)?.mark.kind).toBe('entry');
+    view.cut = trade.exitTime!;
+    layer.update({ ...data, tester }, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    layer.inspectTester(tester.key, [7], trade.entryTime!);
+    expect(layer.record(id)).toBeUndefined();
+    layer.destroy();
+  });
+
+  it('reformats a surviving Tester pin without changing Pine and clears it on permission loss', () => {
+    const { layer, id, tester, view } = pinnedTester();
+    const before = JSON.stringify(tester);
+    view.zone = 'Asia/Tokyo';
+    layer.update({ ...data, tester, units: { ...units, precision: 6 } }, [], 1);
+    expect(layer.inspection()?.page.rows[0].fields).toContainEqual({
+      name: 'Entry',
+      value: expect.stringMatching(/1\.123456 .*\.123 UTC .*Asia\/Tokyo/),
+    });
+    expect(JSON.stringify(tester)).toBe(before);
+    layer.update({ ...data, tester, strategiesReadable: false }, [], 1);
+    expect(layer.record(id)).toBeUndefined();
+    expect(layer.announcement()).toBe('');
     layer.destroy();
   });
 
