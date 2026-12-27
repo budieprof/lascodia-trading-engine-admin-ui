@@ -4311,6 +4311,7 @@ export class ChartAnalysisPageComponent {
   private readonly returnedReplacements = signal<(() => void)[]>([]);
 
   private watchScriptSeries(): void {
+    let previous: SeriesId | undefined;
     // A Pine run describes ONE symbol+timeframe; re-run on a switch rather than paint
     // another instrument's plots over this one. Its outputs leave the chart at once
     // (scriptResults); these explicit runs supersede the old series' runs still in flight.
@@ -4318,7 +4319,12 @@ export class ChartAnalysisPageComponent {
       const symbol = this.symbol();
       const resolution = this.resolution();
       const replacements = this.returnedReplacements?.();
-      if (this.returningFocus) return;
+      const same = previous?.symbol === symbol && previous.resolution === resolution;
+      const moved = !!previous && !same;
+      previous = { symbol, resolution };
+      // Clearing the Return queue also wakes this effect. That pass is
+      // not a series change and must not retry a failed first calculation.
+      if (this.returningFocus || (same && !replacements?.length)) return;
       untracked(() => {
         // A replacement made on a different series has a definition
         // but no result for this chart. Use the regular series restart
@@ -4340,15 +4346,15 @@ export class ChartAnalysisPageComponent {
         }
         // Scripts whose first run was for the series the chart left start over on this one.
         for (const p of this.pendingScripts().values()) {
-          // A different script may need a restart on Return. Its restart
-          // must not also resubmit a failed first addition.
-          if (
+          // A failed addition stays failed on Return. The next real switch
+          // can revisit the very series that produced the error.
+          const failed =
             this.readability &&
             this.engine.failedAddition(p.item.key) &&
-            !this.attachments.find(p.item.key)?.definition
-          )
-            continue;
-          if (changed(p) && this.canRestartScript(p)) this.resumeScript(p.item, p.values, p.update);
+            !this.attachments.find(p.item.key)?.definition;
+          if (failed && replacements?.length) continue;
+          if ((changed(p) || (failed && moved)) && this.canRestartScript(p))
+            this.resumeScript(p.item, p.values, p.update);
         }
       });
     });
@@ -5490,7 +5496,7 @@ export class ChartAnalysisPageComponent {
       // Each lookup's teardown remembers only its original attachments.
       for (const { read } of this.savedScriptReads.values()) read.unsubscribe();
     }
-    const scripts = this.workspaceScripts();
+    const scripts = this.acceptedScripts();
     const owner = this.attachments.waitingReader ?? this.suspendedPineReader();
     if (scripts.length) {
       // A push may already have started a detail read. Its answer is
@@ -7500,11 +7506,18 @@ export class ChartAnalysisPageComponent {
     }
   }
 
+  // The serialized layout sorts by key. Preserve the actual order on
+  // the chart while waiting for this reader's next accepted candle page.
+  private acceptedScripts(reader?: string): WorkspaceScript[] {
+    return this.attachments.rows().flatMap(({ run, definition }) => {
+      if (reader !== undefined && (run ?? definition)?.reader !== reader) return [];
+      return run ? [workspaceScriptOf(run)] : definition ? [definition.workspace] : [];
+    });
+  }
+
   /** Scripts on the chart plus restored ones still running, in a stable order. */
   private workspaceScripts(): WorkspaceScript[] {
-    const runs = this.scriptRuns().map(workspaceScriptOf);
-    const waiting = this.restoringScripts().filter((w) => !runs.some((r) => r.key === w.key));
-    return [...waiting, ...runs].sort((a, b) => a.key.localeCompare(b.key));
+    return this.acceptedScripts().sort((a, b) => a.key.localeCompare(b.key));
   }
 
   // ── Chart settings dialog (CC-I11) ───────────────────────────────────────
@@ -8408,7 +8421,7 @@ export class ChartAnalysisPageComponent {
             }
             if (
               !pending ||
-              pending.update ||
+              pending.update?.replaces ||
               (pending.reader && pending.reader !== this.readerIdentity())
             )
               continue;
@@ -8435,7 +8448,14 @@ export class ChartAnalysisPageComponent {
                 pending.reader !== this.readerIdentity()
               )
                 return;
-              this.runScript(pending.item, pending.values);
+              this.runScript(
+                pending.item,
+                pending.values,
+                false,
+                undefined,
+                undefined,
+                pending.update,
+              );
             });
           }
         this.engine.retireForFocus(switched || !resumed, runs, keep);
@@ -8460,7 +8480,11 @@ export class ChartAnalysisPageComponent {
                 ? 'Saved candles are unavailable. Reload to read this chart.'
                 : 'Candle access changed. Reload to read this chart.'),
           );
-          this.attachments.setRuns([]);
+          this.heldPinePlots.set([]);
+          const reader = this.readerIdentity();
+          const scripts = reader ? this.acceptedScripts(reader) : [];
+          this.attachments.restore(scripts, reader, true);
+          this.markSavedRefresh(scripts);
           this.syntheticNote.set(null);
         }
         // Return replaces the load. Its cancelled callback no longer owns

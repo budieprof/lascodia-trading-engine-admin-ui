@@ -1815,6 +1815,113 @@ describe('C26 main candle selection', () => {
     expect(historyLoaded).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['refusal', 'discarded candles', 'changed reader'])(
+    'keeps only the same reader’s definitions for Reload when Focus cannot restore candles (%s)',
+    async (stage) => {
+      const { p, identity, pending } = controlled();
+      prepareFocus(p);
+      const keyOrder = ['editor:trend', 'editor:average'];
+      const properties = { initialCapital: 1234, pyramiding: 2 };
+      const entries = () => p['attachments'].rows().map(({ key, attachment }) => [key, attachment]);
+      const load = async () => {
+        const request = p.reload();
+        pending.at(-1)!.resolve({ bars });
+        await request;
+      };
+      const result = (kind: ChartScriptRun['item']['kind']): ChartScriptRun['result'] => ({
+        kind,
+        title: kind,
+        overlay: true,
+        compile: null,
+        inputs: [],
+        diagnostics: [],
+        error: null,
+        errorAt: null,
+        errorUnit: null,
+        errorStack: [],
+        strategy: null,
+        run: null,
+      });
+      const runScript = vi.fn((item: ChartScriptRun['item'], values: ChartScriptRun['values']) => {
+        const display = p['attachments'].find(item.key)?.definition?.workspace.display;
+        const row = {
+          item,
+          values,
+          display,
+          reader: identity(),
+          symbol: p.symbol(),
+          resolution: p.resolution(),
+          requestedBars: 1500,
+          result: result(item.kind),
+        };
+        p['attachments'].setRuns([...p.scriptRuns(), row]);
+      });
+      Object.assign(p, {
+        runScript,
+        chartScripts: { savedScripts: () => [] },
+        scriptAccess: signal({ reader: identity(), allowed: true }),
+        holdCurrentRanges: vi.fn(),
+      });
+      await load();
+      seedScriptAttachments(
+        p,
+        keyOrder.map((key, index): ChartScriptRun => ({
+          reader: identity(),
+          symbol: p.symbol(),
+          resolution: p.resolution(),
+          requestedBars: 1500,
+          item: {
+            key,
+            kind: index ? 'indicator' : 'strategy',
+            name: key,
+            source: 'mine',
+            description: '',
+            pineSource: 'plot(close)',
+            ...(!index ? { strategyProperties: properties } : {}),
+          },
+          values: { len: 15 + index },
+          display: { precision: 3 + index },
+          result: result(index ? 'indicator' : 'strategy'),
+        })),
+      );
+      const original = entries();
+      const saved = p['workspaceScripts']();
+      p.enterFocus();
+      if (stage === 'refusal') {
+        const older = p.loadOlder();
+        pending.at(-1)!.reject({ status: 403 });
+        await older;
+        expect(p.error()).toMatch(/access/i);
+        expect(p.scriptRuns()).toEqual([]);
+      }
+      p.symbol.set('USDJPY');
+      await load();
+      expect(p.scriptRuns()).toHaveLength(2);
+      if (stage === 'discarded candles') p['session'].discardFocus();
+      if (stage === 'changed reader') identity.set('org2');
+      runScript.mockClear();
+      p.returnFromFocus();
+      TestBed.tick();
+      expect(p['session'].bars()).toEqual([]);
+      expect(p.scriptRuns()).toEqual([]);
+      expect(p['heldPinePlots']()).toEqual([]);
+      const same = stage !== 'changed reader';
+      expect.soft(entries()).toEqual(same ? original : []);
+      expect.soft(p['workspaceScripts']()).toEqual(same ? saved : []);
+      expect.soft(p['restoringScripts']().map((w) => w.key)).toEqual(same ? keyOrder : []);
+      expect(runScript).not.toHaveBeenCalled();
+      const reload = p.reload();
+      expect(runScript).not.toHaveBeenCalled();
+      pending.at(-1)!.resolve({ bars });
+      await reload;
+      TestBed.tick();
+      expect(runScript.mock.calls.map(([item]) => item.key)).toEqual(same ? keyOrder : []);
+      expect(entries()).toEqual(same ? original : []);
+      expect(p['workspaceScripts']()).toEqual(same ? saved : []);
+      if (same) expect(p.scriptRuns()[0].item.strategyProperties).toEqual(properties);
+    },
+  );
+
   it('cannot revive refused candles with the Focus return callback', async () => {
     const { p, pending, refusal } = controlled();
     const initial = p.reload();

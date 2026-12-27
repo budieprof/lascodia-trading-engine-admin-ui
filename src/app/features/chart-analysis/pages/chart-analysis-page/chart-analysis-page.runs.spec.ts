@@ -1686,6 +1686,181 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(JSON.stringify(p.workspaceScripts())).not.toContain('attachment');
   });
 
+  it('retries a failed addition only when the user revisits its Focus symbol', () => {
+    const { p, send, runOnChart } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    const depart = focusWithScripts(p, false);
+    TestBed.runInInjectionContext(() => p.watchScriptSeries());
+    TestBed.tick();
+    depart();
+    const failed = item('mine:12');
+    runOnChart.mockReturnValueOnce(of(compileError(failed)));
+    p.runScript(failed, { len: 7 });
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    TestBed.tick();
+    TestBed.tick();
+    expect(p.scriptFailures().get(failed.key)?.kind).toBe('error');
+    expect(runOnChart.mock.calls.filter(([it]) => it.key === failed.key)).toHaveLength(0);
+    p.symbol.set('USDJPY');
+    TestBed.tick();
+    const retries = runOnChart.mock.calls.filter(([it]) => it.key === failed.key);
+    expect(retries).toHaveLength(1);
+    expect(retries[0].slice(1, 4)).toEqual(['USDJPY', '60', { len: 7 }]);
+    expect(p.scriptFailures().has(failed.key)).toBe(false);
+  });
+
+  it.each(['script error', 'connection error'])(
+    'retries a failed first calculation once per new series without Focus (%s)',
+    (failure) => {
+      const { p, send, runOnChart } = recoveringSavedScript('main');
+      send(0, 'first');
+      p.removeScriptFromChart('mine:9');
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      const added = item('mine:11');
+      runOnChart.mockClear();
+      runOnChart.mockReturnValueOnce(
+        failure === 'script error'
+          ? of(compileError(added))
+          : throwError(() => new Error('Offline')),
+      );
+      p.runScript(added, { len: 18 });
+      expect(p.scriptFailures().get(added.key)?.kind).toBe('error');
+      p.symbol.set('USDJPY');
+      TestBed.tick();
+      expect.soft(p.scriptFailures().has(added.key)).toBe(false);
+      expect.soft(keys(p)).toEqual([added.key]);
+      p.resolution.set('240');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map((call) => (call as unknown[]).slice(1, 4))).toEqual([
+        ['EURUSD', '60', { len: 18 }],
+        ['USDJPY', '60', { len: 18 }],
+        ['USDJPY', '240', { len: 18 }],
+      ]);
+      expect(p.scriptFailures().size).toBe(0);
+    },
+  );
+
+  for (const kind of ['indicator', 'strategy'] as const)
+    it.each(['success', 'failure'])(
+      `keeps a pending editor addition without an Update target on Return (${kind}, %s)`,
+      (outcome) => {
+        const { p, send, runOnChart } = recoveringSavedScript('main');
+        send(0, 'first');
+        TestBed.tick();
+        const saved = p.workspaceScripts();
+        focusWithScripts(p);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        p.editorKey.set(null);
+        const foreign = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(foreign);
+        p.onEditorAdd({ source: 'new text', kind, name: 'new' });
+        const proposed = runOnChart.mock.calls.at(-1)![0];
+        const pending = p.pendingScripts().get(proposed.key);
+        expect(pending.update.replaces).toBeNull();
+        const number = p.attachments.find(proposed.key).attachment;
+        const result = new Subject<ChartScriptResult>();
+        runOnChart.mockClear();
+        runOnChart.mockReturnValueOnce(result);
+        p.returnFromFocus();
+        expect(foreign.observed).toBe(false);
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.workspaceScripts()).toEqual(saved);
+        TestBed.tick();
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(runOnChart.mock.calls[0].slice(0, 3)).toEqual([proposed, 'EURUSD', '60']);
+        expect(p.pendingScripts().get(proposed.key).update).toBe(pending.update);
+        result.next(outcome === 'success' ? ok(proposed) : compileError(proposed));
+        result.complete();
+        TestBed.tick();
+        expect(p.pendingScripts().size).toBe(0);
+        expect(p.scriptFailures().size).toBe(0);
+        if (outcome === 'success') {
+          expect(p.editorKey()).toBe(proposed.key);
+          expect(p.attachments.find(proposed.key).attachment).toBe(number);
+          expect(keys(p)).toEqual(['mine:9', proposed.key]);
+        } else {
+          expect(p.scriptEditor().showCompile).toHaveBeenCalledOnce();
+          expect(p.workspaceScripts()).toEqual(saved);
+          expect(p.attachments.find(proposed.key)).toBeUndefined();
+        }
+      },
+    );
+
+  it.each(['strategy wins', 'target lost'])(
+    'retires the Update of a first strategy before the next series (%s)',
+    (stage) => {
+      const { p, send, runOnChart } = recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      const first = item('mine:12', 'strategy');
+      const last = item('mine:13', 'strategy');
+      const adding = new Subject<ChartScriptResult>();
+      const editing = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(adding).mockReturnValueOnce(editing);
+      p.runScript(first, {});
+      p.editorKey.set(first.key);
+      p.onEditorAdd({ source: 'edited', kind: 'strategy', name: 'edit' });
+      const update = runOnChart.mock.calls.at(-1)![0];
+      expect(p.pendingScripts().get(update.key).update.replaces).toBe(first.key);
+      if (stage === 'strategy wins') {
+        p.runScript(last, {});
+        expect.soft(editing.observed).toBe(false);
+      } else {
+        p.engine.abortRun(first.key, 'retired');
+        p.engine.dropPending(first.key);
+      }
+      expect(adding.observed).toBe(false);
+      editing.next(ok(update));
+      editing.complete();
+      expect.soft(p.pendingScripts().size).toBe(0);
+      expect.soft(p.attachments.find(update.key)).toBeUndefined();
+      if (stage === 'target lost') p.runScript(last, {});
+      runOnChart.mockClear();
+      p.symbol.set('USDJPY');
+      TestBed.tick();
+      expect(keys(p)).toEqual(['mine:9', last.key]);
+      expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual(['mine:9', last.key]);
+      expect(p.attachments.rows()).toHaveLength(2);
+    },
+  );
+
+  it.each(['editor Update', 'strategy'])(
+    'keeps the replacement in its slot while another layout row loads (%s)',
+    (stage) => {
+      const { p, send, runOnChart } = recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.tick();
+      const first = item('mine:12', stage === 'strategy' ? 'strategy' : 'indicator');
+      const second = item('mine:13');
+      const loading = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(of(ok(first))).mockReturnValueOnce(loading);
+      p.restorePine([first, second]);
+      expect(keys(p)).toEqual([first.key]);
+      expect(loading.observed).toBe(true);
+      const prior = p.attachments.find(first.key).attachment;
+      if (stage === 'strategy') p.runScript(item('mine:14', 'strategy'), {});
+      else {
+        p.editorKey.set(first.key);
+        p.onEditorAdd({ source: 'new text', kind: 'indicator', name: 'edited' });
+      }
+      const replacement = runOnChart.mock.calls.at(-1)![0];
+      expect(replacement.key).not.toBe(first.key);
+      expect(p.attachments.find(replacement.key).attachment).not.toBe(prior);
+      expect
+        .soft(p.attachments.rows().map((r: { key: string }) => r.key))
+        .toEqual([replacement.key, second.key]);
+      loading.next(ok(second));
+      loading.complete();
+      expect(keys(p)).toEqual([replacement.key, second.key]);
+    },
+  );
+
   it.each(['inputs', 'properties', 'both pending', 'addition after failure'])(
     'matches the inputs and properties of the actual result when Focus leaves (%s)',
     (stage) => {

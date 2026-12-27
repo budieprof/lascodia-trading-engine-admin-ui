@@ -451,13 +451,19 @@ export class ChartScriptEngine {
       this.clearRunning(key, ticket);
       this.clearWaiting(key);
       this.clearUpdatesBy(key);
-      return (
-        this.runScheduler.isCurrent(key, ticket) &&
-        (!this.host.readability ||
-          (this.host.attachments.find(key)?.attachment === owner &&
-            (!update?.replaces ||
-              this.host.attachments.find(update.replaces)?.attachment === target)))
-      );
+      if (!this.runScheduler.isCurrent(key, ticket)) return false;
+      if (!this.host.readability) return true;
+      if (this.host.attachments.find(key)?.attachment !== owner) return false;
+      if (
+        update?.replaces &&
+        (target === undefined || this.host.attachments.find(update.replaces)?.attachment !== target)
+      ) {
+        // Only this ticket's proposal can be removed here. A new owner of
+        // the same key must not inherit it or lose its own first run.
+        this.dropPending(key);
+        return false;
+      }
+      return true;
     };
     // A retry is still the original request, including its saved source
     // and inputs. A response may beat the page's reader-change effect.
@@ -755,7 +761,8 @@ export class ChartScriptEngine {
     // One strategy at a time (its tester owns the bottom panel), in place for a re-run.
     const placed = placeRun(runs, entry, update?.replaces ?? null);
     this.host.finishSavedRecovery?.(item);
-    this.host.attachments.setRuns(placed.runs, update?.replaces === key ? key : undefined);
+    const replaced = update?.replaces ?? placed.replaced[0]?.item.key;
+    this.host.attachments.setRuns(placed.runs, replaced ? { from: replaced, to: key } : undefined);
     // A strategy this one replaced is off the chart: its run in flight and its quiet re-runs go
     // with it — one landing late would put it back in place of this one.
     for (const r of placed.replaced) {
@@ -1133,6 +1140,7 @@ export class ChartScriptEngine {
       if (!request.addingStrategy || request.ticket >= ticket) continue;
       const pending = this.pendingScripts().get(key);
       if (!pending || pending.reader !== reader) continue;
+      this.retireUpdatesOf(key);
       this.runScheduler.cancel(key);
       this.abortRun(key, SUPERSEDED);
       this.dropPending(key);
@@ -1142,7 +1150,7 @@ export class ChartScriptEngine {
   // Two submissions for a saved target can have different editor keys.
   // The older one must not replace a later edit or a new strategy. The
   // target's own first result may already have cleared its busy marker.
-  private retireUpdatesOf(target: string, except: string): void {
+  private retireUpdatesOf(target: string, except?: string): void {
     for (const [key, row] of this.pendingScripts()) {
       if (key === target || key === except || row.update?.replaces !== target) continue;
       this.runScheduler.cancel(key);

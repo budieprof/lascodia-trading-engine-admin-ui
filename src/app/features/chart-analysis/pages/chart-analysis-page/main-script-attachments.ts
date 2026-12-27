@@ -90,8 +90,9 @@ export class MainScriptAttachments {
 
   /** Reconcile an ordered result set while retaining first runs and their definitions.
    * A successful editor replacement gets a fresh number even for a same-key Update. */
-  setRuns(runs: ChartScriptRun[], replaced?: string): void {
+  setRuns(runs: ChartScriptRun[], replacement?: { from: string; to: string }): void {
     this.entries.update((rows) => {
+      const replaced = replacement?.from === replacement?.to ? replacement?.from : undefined;
       const byKey = new Map(rows.map((row) => [row.key, row]));
       const live = runs.map((run) => {
         const key = run.item.key;
@@ -107,7 +108,11 @@ export class MainScriptAttachments {
       if (!rows.some((row) => row.definition)) return next;
       const surviving = new Map(next.map((row) => [row.key, row]));
       const ordered: MainScript[] = [];
-      for (const { key } of rows) {
+      for (const row of rows) {
+        // The incoming key may already have its own pending slot.
+        if (replacement && row.key === replacement.to && replacement.from !== replacement.to)
+          continue;
+        const key = row.key === replacement?.from ? replacement.to : row.key;
         const current = surviving.get(key);
         if (current) {
           ordered.push(current);
