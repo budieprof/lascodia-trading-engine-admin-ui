@@ -1144,6 +1144,111 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       if (where !== 'main') expect(panels()[0].scripts[0].item.pineSource).toBe('third');
     });
 
+  it.each([
+    'pending',
+    'answered',
+    'push',
+    'reconnect',
+    'while undoing',
+    'remove',
+    'different reader',
+    'regrant',
+    'outage',
+    'interrupted',
+    'replaced twice',
+  ])('keeps one current saved lookup for the strategy restored by Undo (%s)', (stage) => {
+    const {
+      p,
+      requests,
+      reader,
+      permissions,
+      runOnChart,
+      trigger,
+      values,
+      display,
+      candles,
+      suspend,
+      resume,
+    } = candleGap('main', true);
+    const key = 'mine:9';
+    const answer = (index: number, text: string) => {
+      requests[index].next(item(key, 'strategy', text));
+      requests[index].complete();
+      TestBed.tick();
+    };
+    answer(0, 'first');
+    const properties = { initialCapital: 9000, pyramiding: 3 };
+    restartSettings(p).applyProperties(key, properties);
+    trigger('push');
+    expect(requests).toHaveLength(2);
+    p.runScript(item('mine:10', 'strategy'), {});
+    TestBed.tick();
+    runOnChart.mockClear();
+    if (stage === 'answered') answer(1, 'second');
+    if (stage === 'push' || stage === 'reconnect') {
+      trigger(stage);
+      answer(1, 'late second');
+    }
+    if (stage === 'different reader') reader.set('other');
+    if (stage === 'regrant') {
+      permissions.set([]);
+      TestBed.tick();
+    }
+    if (stage === 'outage') candles.set(false);
+    p.undoReplace();
+    TestBed.tick();
+    if (stage === 'answered') {
+      expect(requests).toHaveLength(2);
+    } else {
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'different reader') {
+        answer(1, 'late second');
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(requests).toHaveLength(2);
+        return;
+      }
+      if (stage === 'remove' || stage === 'replaced twice') {
+        p.removeScriptFromChart(key);
+        if (stage === 'replaced twice') p.runScript(item(key, 'strategy', 'another'), { len: 20 });
+        TestBed.tick();
+        for (let n = 1; n < requests.length; n++) answer(n, 'late second');
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          stage === 'remove' ? [] : ['another'],
+        );
+        return;
+      }
+      if (stage === 'while undoing') trigger('push');
+      if (stage === 'interrupted') suspend();
+      if (stage === 'outage' || stage === 'regrant' || stage === 'interrupted') {
+        expect(requests).toHaveLength(2);
+        answer(1, 'late second');
+        expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'regrant') {
+          permissions.set([Permission.AccessViewer]);
+          TestBed.tick();
+        } else resume();
+      }
+      const index = stage === 'reconnect' ? 3 : stage === 'pending' ? 1 : 2;
+      expect(requests).toHaveLength(index + 1);
+      if (stage === 'while undoing') answer(1, 'late second');
+      expect(runOnChart).not.toHaveBeenCalled();
+      answer(index, stage === 'pending' ? 'second' : 'third');
+    }
+    expect(runOnChart).toHaveBeenCalledTimes(1);
+    expect(p.scriptRuns()).toMatchObject([
+      {
+        item: {
+          key,
+          pineSource: ['pending', 'answered'].includes(stage) ? 'second' : 'third',
+          strategyProperties: properties,
+        },
+        values,
+        display,
+      },
+    ]);
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
