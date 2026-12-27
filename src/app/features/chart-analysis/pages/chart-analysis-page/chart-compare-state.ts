@@ -164,7 +164,10 @@ export class ChartCompareState {
     const held = this.bars(),
       request = this.request;
     const generation = this.generation;
-    const warnings = this.warnings();
+    const warnings = { ...this.warnings() };
+    // Initial answers land as a group. Even a leg that already answered
+    // can still be absent from the held snapshot when a switch cancels it.
+    const pending = [...this.reads.keys()].filter((symbol) => !held[symbol] && !warnings[symbol]);
     const selection = this.selection;
     const refused = (this.focusRefusals = new Set<string>());
     return () => {
@@ -175,6 +178,10 @@ export class ChartCompareState {
       this.cancelReads();
       this.selection = selection;
       this.bars.set(held);
+      for (const symbol of pending)
+        warnings[symbol] = refused.has(symbol)
+          ? symbol + ' comparison access is unavailable.'
+          : symbol + ' comparison stopped during Focus. Remove and add the comparison to retry.';
       this.warnings.set(warnings);
       for (const symbol of refused) this.deny(symbol);
     };
