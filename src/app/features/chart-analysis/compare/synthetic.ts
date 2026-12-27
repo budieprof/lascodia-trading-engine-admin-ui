@@ -93,6 +93,8 @@ export function asOfJoin<T extends { time: number }>(
 /** What a synthetic series is built from, for the chart's notice. */
 export interface SyntheticBuild {
   bars: Bar[];
+  /** Earliest eligible push on each leg of a guarded first page. */
+  seedThrough?: readonly [number, number];
   /** Earliest open bucket still awaiting a price on the guarded live chart. */
   waiting?: { symbol: string; time: number };
   /** Missing openings followed by real prices on both instruments. */

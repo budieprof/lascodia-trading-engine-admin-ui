@@ -590,6 +590,7 @@ describe('C39 first synthetic load', () => {
       expect.soft(store.bars()).toEqual([bar(at - step, 5)]);
       expect.soft(store.waitingForLeg()).toContain('GBPUSD');
       expect.soft(store.lastStoredBarTime).toBe(at - step);
+      expect.soft(first.synthetic?.seedThrough).toEqual([at + step, at]);
       expect.soft(first.synthetic?.lastB).toBeNull();
       expect.soft(first.synthetic?.carriedB).toBe(0);
       vi.setSystemTime(at + step + 5000);

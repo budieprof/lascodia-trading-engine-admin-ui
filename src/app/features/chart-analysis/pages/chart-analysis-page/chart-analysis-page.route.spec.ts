@@ -5,7 +5,9 @@ import { convertToParamMap } from '@angular/router';
 import { Subject } from 'rxjs';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
-import { SyntheticTicks } from '../../compare/synthetic';
+import { parseSynthetic, SyntheticTicks } from '../../compare/synthetic';
+import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
+import { checkedSyntheticBars, type RecoveredLegs } from '../../datafeed/synthetic-recovery';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
@@ -239,8 +241,8 @@ describe('chart page — one load per symbol switch', () => {
 });
 
 describe('C26 main candle selection', () => {
-  function controlled() {
-    const { p, feed } = setup({}, true);
+  function controlled(readable = true) {
+    const { p, feed } = setup({}, readable);
     const account = signal('7');
     const identity = signal('org1');
     const requests = new RequestSequencer();
@@ -253,11 +255,11 @@ describe('C26 main candle selection', () => {
     );
     p.resolution.set('240');
     Object.assign(p, {
-      readability: true,
+      readability: readable,
       destroyRef: { destroyed: false },
       displayAuth: { isAuthenticated: () => true, hasPermission: () => true },
       candleAccessVersion: 0,
-      candleRequests: requests,
+      candleRequests: readable ? requests : null,
       accountScope: { accountIdsKey: account },
       readerIdentity: identity,
       exportReader: signal(''),
@@ -433,6 +435,433 @@ describe('C26 main candle selection', () => {
       expect(stateOf.mock.calls.flat()).toEqual(expected);
       expect(release.mock.calls.flat()).toEqual(expected);
       expect(result.label).toBe(expected.length === 2 ? 'GBPUSD closed' : 'Market open');
+    },
+  );
+
+  function firstPair(kind = 'SPREAD', resolution: '1' | '60' | '120' = '60', readable = true) {
+    const fixture = controlled(readable);
+    const { p, feed, pending } = fixture;
+    const symbol = kind + '(EURUSD,GBPUSD)';
+    const H = 3_600_000,
+      M = 60_000,
+      start = Date.UTC(2026, 8, 18, 10);
+    const clock = { now: start + 10 * M + 500 };
+    const ticks = new SyntheticTicks();
+    const quote = signal({ bid: 71, ask: 72, at: start });
+    const original = quote();
+    p.symbol.set(symbol);
+    p.resolution.set(resolution);
+    Object.assign(p, {
+      synthetic: () => parseSynthetic(p.symbol()),
+      syntheticTicks: ticks,
+      serverClock: { now: () => clock.now, skewMs: () => 0 },
+      liveAt: signal(null),
+      liveQuote: quote,
+      liveSourceId: signal(null),
+      quoteDelay: signal(null),
+      warmSessions: { all: () => [] },
+      tradeLayers: { loadPaper: vi.fn() },
+    });
+    if (readable)
+      Object.assign(p.session['deps'].recovery!, {
+        feedNow: () => clock.now,
+        reconcileLegs: (legs: RecoveredLegs, before?: number) => p['reconcileLegs'](legs, before),
+      });
+    const work: {
+      leg: string;
+      since: number;
+      signal: AbortSignal;
+      resolve: (bars: Bar[]) => void;
+      reject: (e: unknown) => void;
+    }[] = [];
+    const wait = (leg: string, since: number, signal: AbortSignal) =>
+      new Promise<Bar[]>((resolve, reject) => work.push({ leg, since, signal, resolve, reject }));
+    const cached = vi.fn(() => ({ lastA: 91, lastB: 41 }));
+    Object.assign(feed, {
+      gridOf: () => ({ kind: 'epoch' }),
+      minuteBarsSince: wait,
+      sessionTail: (leg: string, _: string, since: number, signal: AbortSignal) =>
+        wait(leg, since, signal),
+      syntheticBuildOf: cached,
+    });
+    const bar = (time: number, n: number): Bar => ({
+      time,
+      open: n,
+      close: n,
+      high: n,
+      low: n,
+      volume: 0,
+    });
+    const period = (time: number, n: number, forming = false): SessionBar => ({
+      ...bar(time, n),
+      forming,
+      closeTime: time + 2 * H,
+    });
+    const seed = (index = 0, time = start - H) => {
+      const row = (n: number) => (resolution === '120' ? period(start - 2 * H, n) : bar(time, n));
+      const synthetic = checkedSyntheticBars(
+        p['feed'],
+        parseSynthetic(symbol)!,
+        resolution,
+        [row(10)],
+        [row(2)],
+      );
+      pending[index].resolve({ bars: synthetic.bars, synthetic });
+      return synthetic.bars;
+    };
+    const finish = async () => {
+      for (const w of work) {
+        const price = w.leg === 'EURUSD' ? 10 : 4;
+        w.resolve(
+          resolution === '120'
+            ? [period(start - 2 * H, price), period(start, price, true)]
+            : [bar(start, price), bar(start + 9 * M, price)],
+        );
+      }
+      await p.session.syncFormingBars();
+    };
+    const reconnect = () => p['runCatchUp'](new Set(['trading-reconnected']), vi.fn());
+    const push = (leg: string, bid: number, ago: number) =>
+      p['applyTick']({ symbol: leg, bid, timeUtc: clock.now - ago });
+    return {
+      ...fixture,
+      ticks,
+      quote,
+      original,
+      work,
+      start,
+      clock,
+      seed,
+      finish,
+      reconnect,
+      push,
+      cached,
+    };
+  }
+
+  const grids = ['1', '60', '120'] as const;
+  it.each(['SPREAD', 'RATIO'].flatMap((kind) => grids.map((res) => [kind, res] as const)))(
+    'recovers independent %s prints on %s when both arrive before the first page',
+    async (kind, res) => {
+      const { p, clock, start, push, seed, reconnect, work, finish, quote, original, cached } =
+        firstPair(kind, res);
+      const initial = p.reload();
+      push('EURUSD', 12, 100);
+      reconnect();
+      push('gbpusd', 3, 300);
+      push('GBPUSD', 1, 301);
+      push('EURUSD', 81, 101);
+      expect(work).toHaveLength(0);
+      seed();
+      await initial;
+      expect(work.map((w) => w.leg)).toEqual(['EURUSD', 'GBPUSD']);
+      await finish();
+      expect(p.session.bars().at(-1)).toMatchObject({
+        time: res === '1' ? start + 600_000 : start,
+        close: kind === 'SPREAD' ? 9 : 4,
+      });
+      expect(p.feedAge.ageMs(clock.now)).toBe(300);
+      expect(p.feedAge.olderLeg).toBe('GBPUSD');
+      expect(quote()).toBe(original);
+      expect(cached).not.toHaveBeenCalled();
+      push('EURUSD', 90, 101);
+      push('GBPUSD', 4, 250);
+      expect(p.session.bars().at(-1)?.close).toBe(kind === 'SPREAD' ? 8 : 3);
+      expect(quote().at).toBe(clock.now - 100);
+      expect(p.feedAge.ageMs(clock.now)).toBe(250);
+    },
+  );
+
+  it.each(grids)(
+    'keeps the first leg across the %s seed until the other leg ticks',
+    async (res) => {
+      const { p, clock, push, seed, reconnect, finish } = firstPair('RATIO', res);
+      const initial = p.reload();
+      reconnect();
+      push('EURUSD', 12, 100);
+      seed();
+      await initial;
+      push('GBPUSD', 3, 300);
+      await finish();
+      expect(p.session.bars().at(-1)?.close).toBe(4);
+      expect(p.feedAge.ageMs(clock.now)).toBe(300);
+      expect(p['legPrints']?.get('EURUSD')?.quotedAt).toBe(clock.now - 100);
+      expect(p['legPrints']?.get('GBPUSD')?.quotedAt).toBe(clock.now - 300);
+    },
+  );
+
+  it('does not join a pending leg with the previous pair or publish a quote from history', async () => {
+    const { p, ticks, quote, original, push, seed, reconnect, finish } = firstPair();
+    ticks.reset(parseSynthetic('RATIO(EURUSD,USDJPY)'), 91, 41);
+    p['exportReader'].set('org1');
+    const initial = p.reload();
+    reconnect();
+    push('EURUSD', 12, 200);
+    push('USDJPY', 5, 100);
+    expect(quote()).toBe(original);
+    seed();
+    await initial;
+    await finish();
+    expect(p.session.bars().at(-1)).toMatchObject({ open: 6, low: 6, high: 8, close: 8 });
+    expect(p.feedAge.olderLeg).toBe('GBPUSD');
+    expect(quote()).toBe(original);
+  });
+
+  it.each([true, false])(
+    'holds both legs if the page beats reconnect settlement on 2h: %s',
+    async (early) => {
+      const { p, push, seed, reconnect, work, finish } = firstPair('SPREAD', '120');
+      const initial = p.reload();
+      push('EURUSD', 12, 200);
+      p.session.cancelLiveRecovery('reconnect');
+      push('GBPUSD', 3, 300);
+      if (!early) reconnect();
+      seed();
+      await initial;
+      if (early) reconnect();
+      expect(work).toHaveLength(2);
+      await finish();
+      expect(p.session.bars().at(-1)?.close).toBe(9);
+    },
+  );
+
+  it.each(['only A', 'B covered'])(
+    'opens M1 with the recovered opposite price (%s) and no spurious range',
+    async (mode) => {
+      const { p, push, seed, reconnect, finish, clock, start, quote, original } = firstPair(
+        'RATIO',
+        '1',
+      );
+      const initial = p.reload();
+      reconnect();
+      push('EURUSD', 12, 100);
+      if (mode === 'B covered') push('GBPUSD', 1, 600);
+      seed();
+      await initial;
+      await finish();
+      expect(p.session.bars().at(-1)).toMatchObject({
+        time: start + 600_000,
+        open: 3,
+        close: 3,
+        low: 3,
+        high: 3,
+      });
+      expect(quote()).toBe(original);
+      push('GBPUSD', 8, 599);
+      expect(quote()).toBe(original);
+      push('GBPUSD', 6, 200);
+      expect(p.session.bars().at(-1)?.close).toBe(2);
+      expect(p.feedAge.ageMs(clock.now)).toBe(200);
+    },
+  );
+
+  it('ignores a pre-seed price belonging to the last closed M1 even before recovery lands', async () => {
+    const { p, push, seed, reconnect, finish, start } = firstPair('RATIO', '1');
+    const initial = p.reload();
+    reconnect();
+    push('GBPUSD', 1, 600);
+    const history = seed(0, start + 540_000);
+    await initial;
+    push('EURUSD', 12, 100);
+    expect(p.session.bars().at(-1)).toMatchObject({ open: 6, close: 6, high: 6, low: 6 });
+    await finish();
+    expect(p.session.bars()[0]).toEqual(history[0]);
+  });
+
+  it.each(['already stale', 'undated', 'future', 'expired by seed', 'expired by tail'])(
+    'discards an unusable pending price (%s)',
+    async (reason) => {
+      const { p, push, seed, reconnect, finish, clock } = firstPair('RATIO', '60');
+      const initial = p.reload();
+      reconnect();
+      if (reason === 'undated') p['applyTick']({ symbol: 'EURUSD', bid: 90 });
+      else
+        push(
+          'EURUSD',
+          90,
+          reason === 'already stale' ? 60_001 : reason === 'future' ? -10_000 : 100,
+        );
+      if (reason === 'expired by seed') clock.now += 61_000;
+      seed();
+      await initial;
+      if (reason === 'expired by tail') clock.now += 61_000;
+      await finish();
+      expect(p.session.bars().at(-1)?.close).toBe(2.5);
+      push('GBPUSD', 5, 50);
+      expect(p.session.bars().at(-1)?.close).toBe(2);
+    },
+  );
+
+  it.each(['reader', 'refresh', 'replay', 'hidden', 'denied'])(
+    'retires pending legs on %s before the main answer',
+    async (reason) => {
+      const { p, identity, push, pending, seed, reconnect, finish, work, quote, original } =
+        firstPair('RATIO', '120');
+      const initial = p.reload();
+      reconnect();
+      push('EURUSD', 90, 100);
+      if (reason === 'reader') identity.set('org2');
+      if (reason === 'replay') Object.assign(p, { replayActive: () => true });
+      if (reason === 'hidden') p.session.cancelLiveRecovery();
+      if (reason === 'reader' || reason === 'refresh') {
+        const next = p.reload();
+        reconnect();
+        push('GBPUSD', 5, 200);
+        seed(1);
+        await next;
+        pending[0].reject({ status: 403 });
+        await initial;
+        await finish();
+        expect(p.session.bars().at(-1)?.close).toBe(2);
+        expect(p.error()).toBeNull();
+      } else {
+        if (reason === 'denied') pending[0].reject({ status: 403 });
+        else seed();
+        await initial;
+        expect(work).toHaveLength(0);
+        expect(p['legPrints']).toBeUndefined();
+        expect(p['syntheticTicks'].value()).toBe(reason === 'denied' ? null : 5);
+      }
+      expect(quote()).toBe(original);
+    },
+  );
+
+  it.each([0, 1])(
+    'revokes the first join and releases its sibling on refusal of leg %i',
+    async (i) => {
+      const { p, push, seed, reconnect, work, quote, original } = firstPair();
+      const initial = p.reload();
+      reconnect();
+      push('EURUSD', 90, 100);
+      seed();
+      await initial;
+      const pending = p.session.syncFormingBars();
+      work[i].reject({ status: 403 });
+      await pending;
+      expect(work[1 - i].signal.aborted).toBe(true);
+      expect(p['syntheticTicks'].value()).toBeNull();
+      expect(p.feedAge.olderLeg).toBeNull();
+      expect(p['exportReader']()).toBe('');
+      expect(p.error()).toContain('access');
+      push('GBPUSD', 3, 100);
+      expect(quote()).toBe(original);
+    },
+  );
+
+  it('leaves a pending flag-off pair on the legacy seed and session request path', async () => {
+    const { p, push, seed, work, feed, cached, quote, original } = firstPair('RATIO', '120', false);
+    const initial = p.reload();
+    push('EURUSD', 90, 100);
+    await p.session.syncFormingBars(true);
+    seed();
+    await initial;
+    expect(feed.getBars).toHaveBeenCalledWith(p.symbol(), '120', 0, expect.any(Number), 1500);
+    expect(cached).toHaveBeenCalledOnce();
+    expect(work).toHaveLength(0);
+    expect(p['syntheticTicks'].value()).toBe(91 / 41);
+    expect(quote()).toBe(original);
+  });
+
+  it('replaces an M1 opening made with a covered pending leg when the opposite leg ticks during recovery', async () => {
+    const { p, push, seed, reconnect, finish } = firstPair('RATIO', '1');
+    const initial = p.reload();
+    reconnect();
+    push('GBPUSD', 1, 600);
+    seed();
+    await initial;
+    push('EURUSD', 12, 100);
+    await finish();
+    expect(p.session.bars().at(-1)).toMatchObject({ open: 3, close: 3, high: 3, low: 3 });
+  });
+
+  it('refuses a repeated closed-minute price on either side of the M1 seed', async () => {
+    const { p, push, seed, reconnect, start, quote, original, work } = firstPair('RATIO', '1');
+    const initial = p.reload();
+    reconnect();
+    push('GBPUSD', 1, 600);
+    seed(0, start + 540_000);
+    await initial;
+    push('GBPUSD', 1, 600);
+    expect(quote()).toBe(original);
+    push('EURUSD', 12, 100);
+    expect(p.session.bars().at(-1)?.close).toBe(6);
+    const pendingRead = p.session.syncFormingBars();
+    work.forEach((w) => w.resolve([]));
+    await pendingRead;
+  });
+
+  it('keeps an explicitly delayed fresh leg at its actual UTC minute', async () => {
+    const { p, clock, seed, reconnect, finish, quote, original } = firstPair('SPREAD', '60');
+    const initial = p.reload();
+    reconnect();
+    clock.now += 15 * 60_000;
+    p['applyTick']({ symbol: 'EURUSD', bid: 12, timeUtc: clock.now - 900_100, delayedMinutes: 15 });
+    seed();
+    await initial;
+    await finish();
+    expect(p.session.bars().at(-1)?.close).toBe(8);
+    expect(quote()).toBe(original);
+    expect(p['legPrints']?.get('EURUSD')?.quotedAt).toBe(clock.now - 900_100);
+  });
+
+  it('waits for a valid denominator after a zero pending leg', async () => {
+    const { p, push, seed, reconnect, finish, quote, original } = firstPair('RATIO', '60');
+    const initial = p.reload();
+    reconnect();
+    push('EURUSD', 12, 300);
+    push('GBPUSD', 0, 200);
+    seed();
+    await initial;
+    expect(p['syntheticTicks'].value()).toBeNull();
+    await finish();
+    expect(quote()).toBe(original);
+    expect(p.session.bars().every((b) => Number.isFinite(b.close))).toBe(true);
+    push('GBPUSD', 6, 100);
+    expect(p.session.bars().at(-1)?.close).toBe(2);
+  });
+
+  it.each(['1', '60'] as const)(
+    'keeps two fresh pushes on %s when neither market returns new closed minutes',
+    async (resolution) => {
+      const { p, push, seed, reconnect, work, quote, original, start } = firstPair(
+        'SPREAD',
+        resolution,
+      );
+      const initial = p.reload();
+      reconnect();
+      push('GBPUSD', 3, 200);
+      push('EURUSD', 12, 100);
+      seed();
+      await initial;
+      const read = p.session.syncFormingBars();
+      work.forEach((w) => w.resolve([]));
+      await read;
+      expect(p.session.bars().at(-1)).toMatchObject({
+        time: resolution === '1' ? start + 600_000 : start,
+        open: 9,
+        high: 9,
+        low: 9,
+        close: 9,
+      });
+      expect(quote()).toBe(original);
+      expect(work).toHaveLength(2);
+    },
+  );
+
+  it.each(['EURUSD', 'GBPUSD'])(
+    'recomputes the whole tick-only M1 range when %s survives the first join',
+    async (survivor) => {
+      const { p, push, seed, reconnect, finish } = firstPair('RATIO', '1');
+      const initial = p.reload();
+      reconnect();
+      const numerator = survivor === 'EURUSD';
+      push(numerator ? 'GBPUSD' : 'EURUSD', 1, 600);
+      seed();
+      await initial;
+      for (const [i, price] of [4, 5, 2, 10 / 3].entries())
+        push(survivor, numerator ? price * 4 : 10 / price, 400 - i * 50);
+      await finish();
+      expect(p.session.bars().at(-1)).toMatchObject({ open: 4, high: 5, low: 2, close: 10 / 3 });
     },
   );
 

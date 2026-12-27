@@ -112,7 +112,7 @@ import {
   resolutionMs,
   type TvResolution,
 } from '../../datafeed/resolution';
-import { currentDayBars } from '../../datafeed/session-bars';
+import { currentDayBars, isCurrentPeriod } from '../../datafeed/session-bars';
 import { TradingCalendar, type SessionSpec } from '../../datafeed/session-calendar';
 import {
   quoteClientMs,
@@ -459,7 +459,12 @@ import {
   type StyleChoice,
 } from './chart-page.config';
 import { ChartSessionStore } from './chart-session-store';
-import type { JoinedPrint, RecoveredLegs } from '../../datafeed/synthetic-recovery';
+import {
+  legMinute,
+  rejoinMinute,
+  type JoinedPrint,
+  type RecoveredLegs,
+} from '../../datafeed/synthetic-recovery';
 import { ChartTimeNavigator } from './chart-time-navigator';
 import { ChartOverlaySettings } from './chart-overlay-settings';
 import { ChartDrawingTools } from './chart-drawing-tools';
@@ -1727,7 +1732,10 @@ export class ChartAnalysisPageComponent {
   private readonly liveSourceId = signal<string | null>(null);
   private latestPrint?: number;
   // The order cutoff may include closed minutes. Only a real push dates a quote.
-  private legPrints?: Map<string, { time: number; tick: boolean; quotedAt?: number }>;
+  private legPrints?: Map<
+    string,
+    { time: number; tick: boolean; quotedAt?: number; delayMs?: number; minute?: Bar }
+  >;
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
   private readonly externalAccounts = this.readability
@@ -3434,8 +3442,9 @@ export class ChartAnalysisPageComponent {
       (reasons) => this.runCatchUp(reasons, rerunScripts),
       this.readability
         ? () => {
-            this.session.cancelLiveRecovery();
-            if (typeof document !== 'undefined' && document.hidden) this.interruptSecondary();
+            const hidden = typeof document !== 'undefined' && document.hidden;
+            this.session.cancelLiveRecovery(hidden ? undefined : 'reconnect');
+            if (hidden) this.interruptSecondary();
           }
         : undefined,
     );
@@ -4206,6 +4215,7 @@ export class ChartAnalysisPageComponent {
       if (ticket && (synthetic?.waiting || synthetic?.gaps?.length))
         this.session.resetFormingState(bars, resolution, synthetic.waiting, synthetic.gaps);
       else this.session.resetFormingState(bars, resolution);
+      if (ticket && syn) this.restorePendingLegs(syn, synthetic?.seedThrough);
       // After the bars, so the calendar window matches what is on screen.
       this.loadEvents();
       if (bars.length === 0 && !(ticket && synthetic?.waiting)) {
@@ -4316,7 +4326,7 @@ export class ChartAnalysisPageComponent {
     for (const [i, symbol] of [spec.a, spec.b].entries()) {
       const seen = prints.get(symbol);
       const through = legs.coverage[i];
-      if (seen?.tick && seen.time >= through && seen.time >= staleBefore) {
+      if (seen?.tick && seen.time >= through && seen.time + (seen.delayMs ?? 0) >= staleBefore) {
         at = Math.max(at, seen.time);
       } else {
         this.syntheticTicks.price(symbol, legs.prices[i]);
@@ -4330,9 +4340,10 @@ export class ChartAnalysisPageComponent {
       }
     }
     const price = this.syntheticTicks.value();
-    return price !== null && Number.isFinite(at)
-      ? { price, at, corrected: price !== before }
-      : null;
+    if (price === null || !Number.isFinite(at)) return null;
+    const corrected = price !== before;
+    const minute = rejoinMinute(spec, prints.get(spec.a)?.minute, prints.get(spec.b)?.minute, legs);
+    return { price, at, corrected, minute };
   }
 
   private recordPairAge(spec: SyntheticSpec): void {
@@ -4343,6 +4354,44 @@ export class ChartAnalysisPageComponent {
       b,
       this.legPrints?.get(b)?.quotedAt,
     );
+  }
+
+  private restorePendingLegs(spec: SyntheticSpec, through?: readonly [number, number]): void {
+    const legs = this.session.takeLegs();
+    if (!legs?.size) return;
+    const now = this.serverClock.now();
+    const current: number[] = [];
+    const prints = (this.legPrints ??= new Map());
+    for (const [i, symbol] of [spec.a, spec.b].entries()) {
+      const print = legs.get(symbol);
+      const cutoff = through?.[i] ?? -Infinity;
+      if (!print || print.at < cutoff || print.at < now - print.delayMs - 60_000) {
+        if (Number.isFinite(cutoff)) prints.set(symbol, { time: cutoff, tick: false });
+        continue;
+      }
+      this.syntheticTicks.price(symbol, print.price);
+      prints.set(symbol, {
+        time: print.at,
+        tick: true,
+        quotedAt: print.at,
+        delayMs: print.delayMs,
+        minute: print.minute,
+      });
+      if (Math.floor(print.at / 60_000) === Math.floor((now - print.delayMs) / 60_000))
+        current.push(print.at);
+    }
+    this.recordPairAge(spec);
+    // No new M1 rows may exist yet. Two current, independent pushes
+    // suffice, but never estimate a session boundary or fill a gap.
+    if (current.length !== 2 || this.session.waitingForLeg()) return;
+    const at = Math.max(...current);
+    const price = this.syntheticTicks.value();
+    if (
+      price === null ||
+      (isSessionResolution(this.resolution()) && !isCurrentPeriod(this.session.bars().at(-1), at))
+    )
+      return;
+    this.session.applyPrice(price, at);
   }
 
   private holdSyntheticTicks(): () => void {
@@ -4409,9 +4458,32 @@ export class ChartAnalysisPageComponent {
     return this.session.loadOlder();
   }
 
+  private legDelayMs(tick: PriceTick): number {
+    return tick.delayedMinutes && Number.isFinite(tick.delayedMinutes)
+      ? Math.max(0, tick.delayedMinutes) * 60_000
+      : 0;
+  }
+
   private applyTick(tick: PriceTick): void {
     if (!tick?.symbol) return;
     const spec = this.synthetic();
+    if (spec && this.candleRequests && this.session.awaitingHistory) {
+      const symbol = tick.symbol.toUpperCase();
+      if (
+        (symbol !== spec.a && symbol !== spec.b) ||
+        this.destroyRef.destroyed ||
+        this.candleRequests.current !== this.candleScope() ||
+        !this.canReadCandles()
+      )
+        return;
+      const now = this.serverClock.now();
+      const at = quoteClientMs(tick, 0, now);
+      const delay = this.legDelayMs(tick);
+      const price = tickPrice(tick);
+      if (at !== undefined && at >= now - delay - 60_000 && price !== null)
+        this.session.stageLeg(symbol, price, at, delay);
+      return;
+    }
     const syntheticLeg = spec && this.syntheticTicks.isLeg(tick.symbol);
     if (!syntheticLeg && tick.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
     // Selection signals may have changed before the cancellation effect runs.
@@ -4436,7 +4508,17 @@ export class ChartAnalysisPageComponent {
         // The two clocks advance independently. Only this leg's previous
         // print can rule it out, and the join belongs to the later instant.
         const prints = (this.legPrints ??= new Map());
-        prints.set(legKey, { time: observed, tick: true, quotedAt: observed });
+        const minute =
+          this.candleRequests && this.resolution() === '1'
+            ? legMinute(prints.get(legKey)?.minute, observed, leg)
+            : undefined;
+        prints.set(legKey, {
+          time: observed,
+          tick: true,
+          quotedAt: observed,
+          delayMs: this.legDelayMs(tick),
+          minute,
+        });
         for (const print of prints.values())
           if (print.tick) observed = Math.max(observed, print.time);
       } else if (this.readability) {

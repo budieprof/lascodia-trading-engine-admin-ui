@@ -1,5 +1,5 @@
 import { syntheticBars, type SyntheticBuild, type SyntheticSpec } from '../compare/synthetic';
-import { bucketStartFor, foldBars, type BarGrid } from './aggregate';
+import { bucketStartFor, foldBars, lastCompleteBarTime, type BarGrid } from './aggregate';
 import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
 import { isSessionResolution, resolutionMs, type TvResolution } from './resolution';
 import { TradingCalendar, tradingMsBetween } from './session-calendar';
@@ -20,6 +20,38 @@ export interface JoinedPrint {
   price: number;
   at: number;
   corrected: boolean;
+  minute?: Bar;
+}
+
+/** Keep one raw M1 per instrument. A composite high or low cannot be
+ * unpicked if we later learn that its other price was already obsolete. */
+export function legMinute(previous: Bar | undefined, at: number, price: number): Bar {
+  const time = Math.floor(at / 60_000) * 60_000;
+  return previous?.time === time
+    ? {
+        ...previous,
+        high: Math.max(previous.high, price),
+        low: Math.min(previous.low, price),
+        close: price,
+      }
+    : { time, open: price, high: price, low: price, close: price, volume: 0 };
+}
+
+/** Only one leg has a live minute. Join it to the recovered opposite
+ * close with the same ratio and zero-divisor rules as the chart. */
+export function rejoinMinute(
+  spec: SyntheticSpec,
+  first: Bar | undefined,
+  second: Bar | undefined,
+  legs: RecoveredLegs,
+): Bar | undefined {
+  if (first && second) return undefined;
+  const opposite = first ? 1 : 0;
+  const price = legs.prices[opposite];
+  const minute = first ?? second;
+  if (!minute || price === null || legs.coverage[opposite] > minute.time) return undefined;
+  const flat = legMinute(undefined, minute.time, price);
+  return syntheticBars(spec, [first ?? flat], [second ?? flat]).bars[0];
 }
 
 function sessionThrough(bar: SessionBar): number {
@@ -155,6 +187,17 @@ export function checkedSyntheticBars(
   if (gaps.length) build.gaps = gaps;
   if (behind[0]) build.lastA = null;
   if (behind[1]) build.lastB = null;
+  // A late leg can leave the joined series a bar behind the faster
+  // leg. Compare each buffered push with its own history. A session
+  // or aggregated last bar may still be forming.
+  function through(bars: readonly Bar[], grid: BarGrid): number {
+    const last = bars.at(-1);
+    if (!last) return -Infinity;
+    return lastCompleteBarTime(bars, resolution) === last.time
+      ? (barEnd(last, grid, resolution) ?? last.time)
+      : last.time;
+  }
+  build.seedThrough = [through(a, legs[0].grid), through(b, legs[1].grid)];
   return build;
 }
 
@@ -274,6 +317,10 @@ export function rejoinClose(merged: Bar[], recovered: Bar[], live: JoinedPrint):
   const last = merged.at(-1);
   if (!last || last.close === live.price) return;
   const fresh = recovered.at(-1);
+  if (live.corrected && live.minute?.time === last.time && fresh && fresh.time < last.time) {
+    merged[merged.length - 1] = live.minute;
+    return;
+  }
   const base = live.corrected && fresh?.time === last.time ? fresh : last;
   merged[merged.length - 1] = {
     ...last,

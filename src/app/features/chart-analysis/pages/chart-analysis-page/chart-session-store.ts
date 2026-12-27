@@ -5,6 +5,7 @@ import { parseSynthetic } from '../../compare/synthetic';
 import { SyntheticRepairs } from '../../datafeed/synthetic-repairs';
 import {
   syntheticGrid,
+  legMinute,
   syntheticMinuteTail,
   syntheticSessionTail,
   rejoinClose,
@@ -159,6 +160,7 @@ export class ChartSessionStore {
    * pass the page's selection and permission checks before acceptance. */
   private catchUpOnAccept = false;
   private pendingPrices?: MinutePrints;
+  private pendingLegs?: Map<string, { price: number; at: number; delayMs: number; minute?: Bar }>;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
   private rollover = new SessionRollover(() => Date.now());
 
@@ -271,10 +273,13 @@ export class ChartSessionStore {
     this.cancelLiveRecovery();
   }
 
-  cancelLiveRecovery(): void {
+  cancelLiveRecovery(reason?: 'reconnect'): void {
     if (!this.deps.recovery) return;
     this.catchUpOnAccept = false;
     this.pendingPrices = undefined;
+    // Reconnecting either hub retires in-flight reads. The first page
+    // and its own leg prices still belong to the same visible request.
+    if (reason !== 'reconnect') this.pendingLegs = undefined;
     this.repairAbort?.abort();
     this.repairAbort = undefined;
     this.tailInFlight?.abort?.abort();
@@ -297,6 +302,30 @@ export class ChartSessionStore {
       this.isCurrent(request.symbol, request.resolution) &&
       !!this.deps.recovery?.live()
     );
+  }
+
+  /** Only the requested pair is eligible while the previous chart can
+   * still be on screen. Don't push either leg through the previous join. */
+  get awaitingHistory(): boolean {
+    return !this.accepted && this.loading();
+  }
+
+  stageLeg(symbol: string, price: number, at: number, delayMs: number): void {
+    if (!this.awaitingHistory || !this.awaitingLivePage()) return;
+    const legs = (this.pendingLegs ??= new Map());
+    const previous = legs.get(symbol);
+    if (previous && previous.at > at) return;
+    const minute = this.resolution() === '1' ? legMinute(previous?.minute, at, price) : undefined;
+    legs.set(symbol, { price, at, delayMs, minute });
+  }
+
+  /** Consume only after the initial page passed its reader and ticket
+   * checks. The feed timestamps, not the time the history landed, apply. */
+  takeLegs() {
+    const legs = this.pendingLegs;
+    this.pendingLegs = undefined;
+    // The main page can land on either side of the hub's settle timer.
+    return legs && this.liveScope() ? legs : undefined;
   }
 
   /** Built on first use. */
@@ -486,7 +515,7 @@ export class ChartSessionStore {
       if (!this.acceptCoverage(result.coverage)) return;
       this.repairs.remember(result.gaps);
       this.missingLeg.set(result.waiting);
-      const live = this.deps.recovery?.reconcileLegs?.(result);
+      const live = this.reconcilePair(result);
       const tick = live?.at ?? this.lastTickAt;
       const bucket =
         tick === null
@@ -535,6 +564,14 @@ export class ChartSessionStore {
     );
   }
 
+  private reconcilePair(result: RecoveredLegs): JoinedPrint | null | undefined {
+    // Both replies must have landed before comparing a print with the
+    // feed clock. The request itself can take longer than a minute.
+    const recovery = this.deps.recovery;
+    const now = recovery?.feedNow?.();
+    return recovery?.reconcileLegs?.(result, now === undefined ? undefined : now - 60_000);
+  }
+
   private mergeMinutes(
     stored: number,
     tickBefore: number | null,
@@ -554,16 +591,22 @@ export class ChartSessionStore {
       tick !== null &&
       (tick >= through || (tick !== tickBefore && bucket !== null && open.includes(bucket)));
     const merged = mergeForming(held, folded, stored, newer ? bucket : null);
-    if (
-      live &&
-      live.at >= through &&
-      bucket !== null &&
-      bucket !== this.missingLeg()?.time &&
-      bucket === merged.at(-1)?.time &&
-      bucket > stored
-    ) {
-      rejoinClose(merged, folded, live);
-      this.lastTickAt = live.at;
+    const last = merged.at(-1);
+    if (live && live.at >= through && last && bucket !== null && bucket > stored) {
+      if (bucket === last.time && bucket !== this.missingLeg()?.time) {
+        rejoinClose(merged, folded, live);
+        this.lastTickAt = live.at;
+      } else if (bucket > last.time && !this.missingLeg() && bucket !== this.omittedFrom) {
+        // A buffered push had no bar to move. Its bucket can start
+        // after the newest closed minute returned by the two markets.
+        const price = live.price;
+        merged.push(
+          live.minute?.time === bucket
+            ? live.minute
+            : { time: bucket, open: price, high: price, low: price, close: price, volume: 0 },
+        );
+        this.lastTickAt = live.at;
+      }
     }
     // A successor or the minute ending at the bucket boundary confirms a
     // fold. Stop before a held, tick-only bar absent from the M1 response.
@@ -656,10 +699,7 @@ export class ChartSessionStore {
       this.missingLeg.set(result.waiting ?? null);
       tail = result.bars;
       kept = this.withoutOmissions(result.omitted, tail, result.gaps);
-      live = this.deps.recovery?.reconcileLegs?.(
-        result,
-        now === undefined ? undefined : now - 60_000,
-      );
+      live = this.reconcilePair(result);
     } else {
       tail = await this.deps.feed.sessionTail(symbol, resolution, since, ...cancellation);
     }
