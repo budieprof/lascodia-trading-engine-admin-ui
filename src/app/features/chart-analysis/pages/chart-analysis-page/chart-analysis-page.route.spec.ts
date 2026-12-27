@@ -20,6 +20,7 @@ type Page = ChartAnalysisPageComponent & Record<string, any>;
 
 function setup(url: { tf?: string } = {}, readable = false) {
   const feed = {
+    selectReader: vi.fn(),
     invalidate: vi.fn(),
     getBars: vi.fn(() => new Promise(() => undefined)),
     // 1m … 1h charts ask the symbol's session once (a one-bar `scripting/chart-bars`), not a load.
@@ -250,6 +251,7 @@ describe('C26 main candle selection', () => {
       displayAuth: { isAuthenticated: () => true, hasPermission: () => true },
       candleAccessVersion: 0,
       candleRequests: requests,
+      accountScope: { accountIdsKey: account },
       readerIdentity: identity,
       exportReader: signal(''),
       candleScope: () => JSON.stringify([identity(), account(), p.symbol(), p.resolution()]),
@@ -262,6 +264,28 @@ describe('C26 main candle selection', () => {
     return { p, feed, pending, account, identity, refusal, historyLoaded, requests };
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
+
+  it('selects the actual candle reader before any request, retires it on refusal and leaves the flag-off path alone', async () => {
+    const { p, pending, feed, account, identity } = controlled();
+    const initial = p.reload();
+    expect(feed.selectReader).toHaveBeenCalledExactlyOnceWith('org1', '7');
+    expect(feed.selectReader.mock.invocationCallOrder[0]).toBeLessThan(
+      feed.getBars.mock.invocationCallOrder[0],
+    );
+    pending[0].resolve({ bars });
+    await initial;
+    account.set('8');
+    identity.set('org2');
+    const next = p.reload();
+    expect(feed.selectReader).toHaveBeenLastCalledWith('org2', '8');
+    pending[1].reject({ status: 403 });
+    await next;
+    expect(feed.selectReader).toHaveBeenLastCalledWith(null);
+    expect(feed.getBars).toHaveBeenCalledTimes(2);
+    const old = setup();
+    void old.p.reload();
+    expect(old.feed.selectReader).not.toHaveBeenCalled();
+  });
 
   it.each(['history', 'session', 'minute'])(
     'blocks review after a current %s denial through retry until fresh bars arrive',

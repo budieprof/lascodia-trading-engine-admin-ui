@@ -4029,6 +4029,7 @@ export class ChartAnalysisPageComponent {
     requests?.select(this.candleScope());
     const ticket = requests?.begin('bars');
     if (ticket) {
+      this.selectCandleReader();
       this.candleAbort?.abort();
       this.candleAbort = new AbortController();
       this.candleRefusal.set(null);
@@ -4111,6 +4112,7 @@ export class ChartAnalysisPageComponent {
   private followCandleScope(): boolean {
     const scope = this.candleScope();
     if (!this.candleRequests?.current || this.candleRequests.current === scope) return false;
+    this.selectCandleReader();
     // A pending history page shares the busy bit, but only a pending
     // main load needs to be reissued for the new selection.
     this.session.cancelRecovery();
@@ -4163,7 +4165,12 @@ export class ChartAnalysisPageComponent {
     return true;
   }
 
+  private selectCandleReader(): void {
+    this.feed.selectReader(this.readerIdentity(), this.accountScope.accountIdsKey());
+  }
+
   private revokeCandleAccess(entitlement: string | null = null): void {
+    this.feed.selectReader(null);
     this.candleAccessVersion++;
     this.exportReader.set('');
     this.candleRefusal.set(entitlement);
