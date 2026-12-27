@@ -1,6 +1,8 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '@core/api/api.service';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { chartStorageReader } from '../workspace/chart-storage-reader';
 import type { ChartWatchlist, WatchQuote, WatchlistSettings } from './watchlist.model';
 
 /** The quote read's extras (contract C7). */
@@ -57,6 +59,9 @@ const SAVE_DEBOUNCE_MS = 600;
 @Injectable({ providedIn: 'root' })
 export class WatchlistService {
   private readonly api = inject(ApiService);
+  private readonly readability =
+    inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false;
+  private readonly reader = chartStorageReader(this.readability);
 
   readonly lists = signal<ChartWatchlist[]>([]);
   readonly loaded = signal(false);
@@ -72,16 +77,36 @@ export class WatchlistService {
   private creating: Promise<ChartWatchlist> | null = null;
 
   async load(): Promise<void> {
+    if (!this.reader.current()) return;
+    // Reopening the panel during session recovery must not replace local
+    // changes with a list fetched before their save.
+    const pending = new Set(this.saveTimers.keys());
+    if (this.creating) pending.add(0);
     try {
       const lists = await firstValueFrom(
         this.api.getEnvelope<ChartWatchlist[]>('/chart-watchlist', SILENT),
       );
-      this.lists.set(lists ?? []);
+      if (!this.reader.current()) return;
+      if (this.readability) {
+        for (const id of this.saveTimers.keys()) pending.add(id);
+        if (this.creating) pending.add(0);
+        const local = this.lists();
+        // A list read can see the assigned id before the create callback
+        // adopts it. Only that callback can reconcile edits to the seed.
+        if (pending.has(0) && (!local.some((l) => l.id === 0) || !lists?.some((l) => l.id === 0)))
+          return;
+        this.lists.set(
+          (lists ?? []).map((l) =>
+            pending.has(l.id) ? (local.find((current) => current.id === l.id) ?? l) : l,
+          ),
+        );
+      } else this.lists.set(lists ?? []);
       this.error.set(null);
     } catch (err) {
+      if (!this.reader.current()) return;
       this.error.set(err instanceof Error ? err.message : 'Watchlists are unavailable.');
     } finally {
-      this.loaded.set(true);
+      if (this.reader.current()) this.loaded.set(true);
     }
   }
 
@@ -91,22 +116,30 @@ export class WatchlistService {
    */
   quotes(symbols: string[], opts: QuoteOptions = {}): Promise<WatchQuote[]> {
     if (!symbols.length) return Promise.resolve([]);
+    if (!this.reader.current()) return Promise.reject(new Error('Watchlist session changed'));
     const qs = new URLSearchParams({ symbols: symbols.slice(0, MAX_QUOTE_SYMBOLS).join(',') });
     if (opts.sparkline) qs.set('sparkline', 'true');
     if (opts.ranges) qs.set('ranges', 'true');
     return firstValueFrom(
       this.api.getEnvelope<WatchQuote[]>(`/market-data/watchlist-quotes?${qs}`, SILENT),
-    ).then((q) => q ?? []);
+    ).then((q) => {
+      if (!this.reader.current()) throw new Error('Watchlist session changed');
+      return q ?? [];
+    });
   }
 
   /** A server-side hotlist over the engine's active pairs. */
   hotlist(kind: HotlistKind, take = 20): Promise<Hotlist> {
+    if (!this.reader.current()) return Promise.reject(new Error('Watchlist session changed'));
     return firstValueFrom(
       this.api.getEnvelope<Hotlist>(
         `/market-data/watchlist-hotlist?kind=${kind}&take=${take}`,
         SILENT,
       ),
-    );
+    ).then((hot) => {
+      if (!this.reader.current()) throw new Error('Watchlist session changed');
+      return hot;
+    });
   }
 
   /** Save a list's columns / sort (SP-I6). */
@@ -117,16 +150,12 @@ export class WatchlistService {
 
   /** Replace a list locally and schedule its write. */
   update(next: ChartWatchlist): void {
+    if (!this.reader.current()) return;
     this.lists.update((all) => all.map((l) => (l.id === next.id ? next : l)));
     const prev = this.saveTimers.get(next.id);
     if (prev) clearTimeout(prev);
-    this.saveTimers.set(
-      next.id,
-      setTimeout(() => {
-        this.saveTimers.delete(next.id);
-        void this.persist(next.id);
-      }, SAVE_DEBOUNCE_MS),
-    );
+    const timer = setTimeout(() => this.saveWhenReady(next.id, timer), SAVE_DEBOUNCE_MS);
+    this.saveTimers.set(next.id, timer);
   }
 
   /** Create a list (optionally from another's sections and settings); it becomes the chart's active list unless told not to. */
@@ -139,7 +168,7 @@ export class WatchlistService {
     const created = await this.write(() =>
       this.api.postEnvelope<ChartWatchlist>('/chart-watchlist', body, SILENT),
     );
-    if (!created) return null;
+    if (!created || !this.reader.current()) return null;
     this.lists.update((all) => [...all, created]);
     if (opts.activate !== false) await this.activate(created.id);
     return created;
@@ -151,11 +180,13 @@ export class WatchlistService {
   }
 
   async activate(id: number): Promise<void> {
+    if (!this.reader.current()) return;
     this.lists.update((all) => all.map((l) => ({ ...l, isActive: l.id === id })));
     if (id !== 0) this.update(this.lists().find((l) => l.id === id)!);
   }
 
   async remove(id: number): Promise<void> {
+    if (!this.reader.current()) return;
     if (id !== 0)
       await this.write(() => this.api.deleteEnvelope<unknown>(`/chart-watchlist/${id}`, SILENT));
     // The engine reseeds a default when the last list goes, so re-read rather than guess.
@@ -166,9 +197,17 @@ export class WatchlistService {
   flush(): void {
     for (const [id, t] of this.saveTimers) {
       clearTimeout(t);
-      void this.persist(id);
+      this.saveWhenReady(id, t);
     }
-    this.saveTimers.clear();
+  }
+
+  private saveWhenReady(id: number, timer: ReturnType<typeof setTimeout>): void {
+    this.reader.whenCurrent(() => {
+      // A timer, a panel close and another edit can all span the gap.
+      if (this.saveTimers.get(id) !== timer) return;
+      this.saveTimers.delete(id);
+      void this.persist(id);
+    });
   }
 
   private async persist(id: number): Promise<void> {
@@ -186,17 +225,22 @@ export class WatchlistService {
         );
         try {
           const created = await this.creating;
-          // Keep whatever the operator did meanwhile; only adopt the id.
-          const latest = this.lists().find((l) => l.id === 0) ?? draft;
-          this.lists.update((all) =>
-            all.map((l) => (l.id === 0 ? { ...latest, id: created.id, isActive: true } : l)),
-          );
-          if (latest !== draft) this.update({ ...latest, id: created.id, isActive: true });
-          this.error.set(null);
+          this.reader.whenCurrent(() => {
+            this.creating = null;
+            // Keep the latest edit and adopt only the real id.
+            const latest = this.lists().find((l) => l.id === 0) ?? draft;
+            this.lists.update((all) =>
+              all.map((l) => (l.id === 0 ? { ...latest, id: created.id, isActive: true } : l)),
+            );
+            if (latest !== draft) this.update({ ...latest, id: created.id, isActive: true });
+            this.error.set(null);
+          });
         } catch (err) {
-          this.error.set(err instanceof Error ? err.message : 'The watchlist could not be saved.');
-        } finally {
           this.creating = null;
+          if (this.reader.current())
+            this.error.set(
+              err instanceof Error ? err.message : 'The watchlist could not be saved.',
+            );
         }
       }
       return;
@@ -220,12 +264,15 @@ export class WatchlistService {
   }
 
   private async write<T>(call: () => import('rxjs').Observable<T>): Promise<T | null> {
+    if (!this.reader.current()) return null;
     this.saving.set(true);
     try {
       const r = await firstValueFrom(call());
+      if (!this.reader.current()) return null;
       this.error.set(null);
       return r;
     } catch (err) {
+      if (!this.reader.current()) return null;
       this.error.set(err instanceof Error ? err.message : 'The watchlist could not be saved.');
       return null;
     } finally {
