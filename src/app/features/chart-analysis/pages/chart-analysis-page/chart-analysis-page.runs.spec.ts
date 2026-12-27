@@ -974,6 +974,70 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     }
   });
 
+  it.each([
+    'before open',
+    'no permission',
+    'opening',
+    'open refused',
+    'stepping',
+    'step refused',
+    'permission lost',
+    'after fold',
+    'retired',
+    'retired late open',
+    'same reader',
+    'flag off',
+  ])('keeps a Pine replay session with its candle reader (%s)', async (stage) => {
+    vi.useFakeTimers();
+    const m = item('average', 'indicator', 'plot(close)');
+    const { p, api, frame, result, runOnChart } = incremental(m, 20, true);
+    const reader = signal<string | null>('user@first');
+    p.readability = stage !== 'flag off';
+    if (p.readability) p.runReader = reader;
+    p.replayScripts = new ReplayScriptSessions(api, p.runReader);
+    p.scriptRuns.set([{ ...p.scriptRuns()[0], reader: reader() }]);
+    const open = new Subject<{ sessionId: string; frame: ReturnType<typeof frame> }>();
+    const step = new Subject<ReturnType<typeof frame>>();
+    const opening = ['opening', 'open refused', 'retired late open'].includes(stage);
+    const before = stage === 'before open' || stage === 'no permission';
+    const retired = stage.startsWith('retired');
+    const loseReader = () => reader.set(stage.includes('permission') ? null : 'user@other');
+    if (opening) api.startReplay.mockReturnValueOnce(open);
+    else if (!before) api.stepReplay.mockReturnValueOnce(step);
+    if (before) loseReader();
+    const ticket = p.runScheduler.begin(m.key);
+    p.rerunQuietly(m.key, ticket);
+    await Promise.resolve();
+    if (!before) {
+      expect(opening ? open.observed : step.observed).toBe(true);
+      if (retired) p.engine.suspendForAccess();
+      if (stage === 'after fold') {
+        step.next(frame(10, 2, 7));
+        await Promise.resolve();
+      }
+      if (stage !== 'same reader') loseReader();
+      if (stage === 'open refused') open.error(new Error('no access'));
+      else if (opening) open.next({ sessionId: 'old', frame: frame(0, 10) });
+      else if (stage === 'step refused') step.error(new Error('retired'));
+      else if (stage !== 'after fold') step.next(frame(10, 2, 7));
+    }
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect.soft(api.startReplay).toHaveBeenCalledTimes(before ? 0 : 1);
+    expect.soft(api.stepReplay).toHaveBeenCalledTimes(before || opening ? 0 : 1);
+    expect.soft(runOnChart).not.toHaveBeenCalled();
+    expect.soft(p.runScheduler.isCurrent(m.key, ticket)).toBe(false);
+    const accepted = stage === 'same reader' || stage === 'flag off';
+    const current = p.scriptRuns()[0];
+    if (accepted) {
+      expect(current.until).toBe(T0 + 11 * H);
+      expect(current.result.run.outputs.plots[0].values.at(-1)).toBe(7);
+    } else expect.soft(current.result).toBe(result);
+    p.engine.replayRuns.stopAll();
+    p.engine.disposeRuns();
+    expect.soft(api.stopReplay).toHaveBeenCalledTimes(Number(accepted));
+    expect(p.replayScripts.has(m.key)).toBe(false);
+  });
+
   it.each(['open', 'step', 'step refusal', 'next trade', 'hidden', 'flag off'])(
     'releases the live script on exit without a late replay fallback (%s)',
     async (stage) => {

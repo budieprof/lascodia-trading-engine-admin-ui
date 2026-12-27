@@ -263,6 +263,16 @@ export class ChartScriptEngine {
    */
   rerunQuietly(key: string, ticket: number): void {
     const run = this.host.scriptRuns().find((r) => r.item.key === key);
+    if (
+      run &&
+      this.host.readability &&
+      this.host.runReader &&
+      (!run.reader || run.reader !== this.host.runReader())
+    ) {
+      // The scheduler may fire before the page retires the old runs.
+      if (this.runScheduler.isCurrent(key, ticket)) this.runScheduler.cancel(key);
+      return;
+    }
     const chart = { symbol: this.host.symbol(), resolution: this.host.resolution() };
     if (!run || !sameSeries(run, chart) || this.host.replayingTrade?.()) {
       this.runScheduler.settle(key, ticket);

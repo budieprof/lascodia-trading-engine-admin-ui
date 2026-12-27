@@ -121,6 +121,29 @@ describe('ReplayScriptSessions', () => {
     expect(s.has('mine:1')).toBe(true);
   });
 
+  it.each(['held', 'detached', 'returned'])(
+    'does not send a previous reader’s session id on reuse (%s)',
+    async (stage) => {
+      const a = api();
+      let reader = 'first';
+      const s = new ReplayScriptSessions(a, () => reader);
+      const initial = await s.step(plan(), result());
+      expect(initial).not.toBeNull();
+      if (stage !== 'held') s.stopAll(true);
+      reader = stage === 'returned' ? 'first' : 'second';
+      a.startReplay.mockReturnValueOnce(of({ sessionId: 's2', frame: frame(0, 12) }));
+      a.stepReplay.mockReturnValueOnce(of(frame(12, 1)));
+      const next = await s.step(
+        plan({ startBar: 11, fromTime: 11 * H, toTime: 12 * H, steps: 1 }),
+        initial!,
+      );
+      expect(next?.run?.bars.at(-1)?.t).toBe(12 * H);
+      expect.soft(a.stepReplay).toHaveBeenLastCalledWith('s2', { bars: 1 });
+      s.stopAll();
+      expect(a.stopReplay.mock.calls).toEqual(stage === 'returned' ? [['s1'], ['s2']] : [['s2']]);
+    },
+  );
+
   it('refuses moves the step endpoint does not take', () => {
     const s = new ReplayScriptSessions(api());
     expect(s.usable('sig', 0)).toBe(false);

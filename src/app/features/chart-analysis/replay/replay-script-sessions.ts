@@ -34,6 +34,7 @@ export interface ReplayStepPlan {
 
 interface Held {
   sessionId: string;
+  reader?: string;
   signature: string;
   /** The open of the bar the session stands on. */
   atTime: number;
@@ -48,11 +49,14 @@ export class ReplayScriptSessions {
   private readonly pending = new Map<string, symbol>();
   /** Return from Focus is local. Hold only session ids until the next
    * script operation or teardown, including opens that answer late. */
-  private retired: Set<string> | null = null;
+  private retired: Map<string, string | undefined> | null = null;
   /** Signatures whose engine window did not line up with the chart's: full runs for them. */
   private readonly unaligned = new Set<string>();
 
-  constructor(private readonly api: ReplayApi) {}
+  constructor(
+    private readonly api: ReplayApi,
+    private readonly readScope?: () => string | null,
+  ) {}
 
   /** Whether a step for this script is worth trying (not known to misalign, a forward move the endpoint takes). */
   usable(signature: string, steps: number): boolean {
@@ -66,9 +70,14 @@ export class ReplayScriptSessions {
    */
   async step(plan: ReplayStepPlan, result: ChartScriptResult): Promise<ChartScriptResult | null> {
     if (!this.usable(plan.signature, plan.steps) || !result.run?.outputs) return null;
+    const reader = this.readScope?.();
+    if (reader === null) return null;
     this.releaseRetired();
     let held = this.held.get(plan.key);
-    if (held && (held.signature !== plan.signature || held.atTime !== plan.fromTime)) {
+    if (
+      held &&
+      (held.reader !== reader || held.signature !== plan.signature || held.atTime !== plan.fromTime)
+    ) {
       this.stop(plan.key);
       held = undefined;
     }
@@ -80,8 +89,8 @@ export class ReplayScriptSessions {
         const start = await firstValueFrom(
           this.api.startReplay({ ...plan.request, startBar: plan.startBar }),
         );
-        if (!current()) {
-          this.release(start.sessionId);
+        if (!current() || reader !== this.readScope?.()) {
+          this.release(start.sessionId, reader);
           return null;
         }
         const bars = start.frame.bars;
@@ -91,15 +100,20 @@ export class ReplayScriptSessions {
           bars[bars.length - 1]?.t === plan.fromTime;
         if (!aligned) {
           this.unaligned.add(plan.signature);
-          this.release(start.sessionId);
+          this.release(start.sessionId, reader);
           return null;
         }
-        held = { sessionId: start.sessionId, signature: plan.signature, atTime: plan.fromTime };
+        held = {
+          sessionId: start.sessionId,
+          reader,
+          signature: plan.signature,
+          atTime: plan.fromTime,
+        };
         this.held.set(plan.key, held);
       }
       const frame = await firstValueFrom(this.api.stepReplay(held.sessionId, { bars: plan.steps }));
       if (!current()) return null;
-      if (frame.bars.at(-1)?.t !== plan.toTime) {
+      if (reader !== this.readScope?.() || frame.bars.at(-1)?.t !== plan.toTime) {
         this.stop(plan.key);
         return null;
       }
@@ -125,24 +139,27 @@ export class ReplayScriptSessions {
     const held = this.held.get(key);
     if (!held) return;
     this.held.delete(key);
-    this.release(held.sessionId);
+    this.release(held.sessionId, held.reader);
   }
 
-  private release(id: string): void {
-    if (this.retired) this.retired.add(id);
-    else this.api.stopReplay(id).subscribe({ error: () => undefined });
+  private release(id: string, reader: string | undefined): void {
+    // After an identity change the session must expire on the server.
+    // Never send its id under another reader's credentials.
+    if (this.retired) this.retired.set(id, reader);
+    else if (reader === this.readScope?.())
+      this.api.stopReplay(id).subscribe({ error: () => undefined });
   }
 
   releaseRetired(): void {
     if (!this.retired) return;
     const retired = this.retired;
     this.retired = null;
-    for (const id of retired) this.release(id);
+    for (const [id, reader] of retired) this.release(id, reader);
   }
 
   /** End every session (replay ended, the series changed). */
   stopAll(local = false): void {
-    if (local) this.retired ??= new Set();
+    if (local) this.retired ??= new Map();
     else this.releaseRetired();
     this.pending.clear();
     for (const key of [...this.held.keys()]) this.stop(key);

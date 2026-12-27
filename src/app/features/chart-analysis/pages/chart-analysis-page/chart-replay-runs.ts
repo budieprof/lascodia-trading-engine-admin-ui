@@ -16,6 +16,7 @@ export type ReplayRunsHost = Pick<
   | 'bars'
   | 'barsFor'
   | 'readability'
+  | 'runReader'
   | 'replay'
   | 'replayActive'
   | 'replayClosedHead'
@@ -132,6 +133,12 @@ export class ChartReplayRuns {
         if (this.stepping.get(key) === ticket) this.stepping.delete(key);
         if (!this.runner.scheduler().isCurrent(key, ticket)) {
           this.runner.scheduler().settle(key, ticket);
+          return;
+        }
+        // Access can change after a frame was folded, or while a failed
+        // step was waiting to fall back to a full run.
+        if (this.host.readability && this.host.runReader && run.reader !== this.host.runReader()) {
+          this.runner.scheduler().cancel(key);
           return;
         }
         const held = this.host.scriptRuns().find((r) => r.item.key === key);

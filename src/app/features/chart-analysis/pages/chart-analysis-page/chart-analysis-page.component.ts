@@ -2651,7 +2651,10 @@ export class ChartAnalysisPageComponent {
     captureLinkedViews: this.readability ? () => this.captureLinkedViews() : undefined,
   });
   /** The indicators' engine replay sessions: a head moving forward executes only the new bars (CC-I4). */
-  private readonly replayScripts = new ReplayScriptSessions(inject(ScriptingRunService));
+  private readonly replayScripts = new ReplayScriptSessions(
+    inject(ScriptingRunService),
+    this.readability ? () => this.secondaryReader() : undefined,
+  );
   /** US02b: the drawing-tool state (armed tool, magnet, stay-in-drawing, the rail's families and flyouts). */
   private readonly recentTools = this.readability ? inject(RecentDrawingTools) : null;
   readonly drawingTools = new ChartDrawingTools({
