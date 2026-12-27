@@ -3,6 +3,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   input,
   linkedSignal,
@@ -105,6 +106,10 @@ export class ChartOverlaysMenuComponent {
   });
   readonly pickerStyles = input<Readonly<Record<string, string>> | null>(null);
   readonly overlayCount = input.required<number>();
+  /** The button shows the count, so its name says it too (WCAG 2.5.3, label in name). */
+  protected readonly buttonName = computed(() =>
+    this.overlayCount() > 0 ? `Chart overlays, ${this.overlayCount()} on` : 'Chart overlays',
+  );
   readonly showVolume = model.required<boolean>();
   readonly sessionBreaks = model.required<boolean>();
   readonly showTradeTimeline = model.required<boolean>();

@@ -100,6 +100,15 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     expect(toggled[0]).toBeInstanceOf(MouseEvent);
   });
 
+  it('says the count on the button in its name too', async () => {
+    const { fixture } = await openMenu();
+    const name = () =>
+      (fixture.componentInstance as unknown as { buttonName(): string }).buttonName();
+    expect(name()).toBe('Chart overlays');
+    fixture.componentRef.setInput('overlayCount', 3);
+    expect(name()).toBe('Chart overlays, 3 on');
+  });
+
   async function openMenu() {
     await resolveJitResources({ 'chart-overlays-menu.component.html': TEMPLATE });
     const overlays = new ChartOverlaySettings();

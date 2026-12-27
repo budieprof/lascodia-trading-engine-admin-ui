@@ -150,7 +150,7 @@ describe('C11 chart toolbar', () => {
       "readability ? 'Alert' : null",
     );
     const layers = find('data-testid', 'overlays-button', overlays);
-    expect(attr(layers, 'aria-label')).toBe("strategyPicker() ? 'Chart overlays' : null");
+    expect(attr(layers, 'aria-label')).toBe('strategyPicker() ? buttonName() : null');
     expect(attr(layers, 'aria-expanded')).toBe('strategyPicker() ? open() : null');
   });
 

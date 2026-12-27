@@ -1895,7 +1895,7 @@ test('readability C11 toolbar groups and favourites at both width transitions', 
       });
     }), 'Overlapping or clipped buttons at ' + width).toEqual([]);
     for (const name of ['Symbol EURUSD', 'Interval 1h', 'Candles', 'Indicators', 'Indicator templates',
-      'Chart overlays', 'Alert', 'Analyse', 'Trade', 'Replay', 'Select layout']) {
+      'Chart overlays, 3 on', 'Alert', 'Analyse', 'Trade', 'Replay', 'Select layout']) {
       await expect(button(name)).toBeInViewport({ ratio: 1 });
     }
     await expect(toolbar.locator('.tb-layout-name')).toBeInViewport({ ratio: 1 });
@@ -2498,7 +2498,7 @@ test('readability C11 toolbar buttons give Escape to their open menu, then to th
   expect(before).toHaveLength(1);
   const toolbar = page.locator('app-chart-analysis-page header.toolbar');
   const popup = toolbar.locator('.menu, .tb-menu, .layout-menu');
-  const triggers = ['Symbol EURUSD', 'Interval 1h', 'Indicator templates', 'Chart overlays', 'Alert',
+  const triggers = ['Symbol EURUSD', 'Interval 1h', 'Indicator templates', 'Chart overlays, 3 on', 'Alert',
     'Undo history', 'Select layout'].map(name => [name, toolbar.getByRole('button', { name, exact: true })] as const);
   const escapes = async (name: string, trigger: Locator) => {
     await select();
