@@ -1533,11 +1533,52 @@ For 26, a save after re-adding a script required one read. A prior attachment’
 
 **Blocked** · The integrator owns the combined checks. No combined result or owner approval is recorded for this candidate. No build, browser or visual run was started here. The last reported chart page size was 21,492 bytes before the recovery menu against 28 kB. No SCSS changed this turn. HEAP’s previous +617,716 bytes over 20 minutes leaves the 30-minute run with no monotonic growth and subscriptions back at baseline outstanding. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GET requests, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must be 100%, price, UTC and Pine hashes unchanged, and p95 frame, placement and inspector times ≤20/3/100 ms.
 
+## Turn 80 · C24, C25 and C39 · 27 December 2026
+
+**Done** · Six code commits on `origin/wip/feat/chart-readability`. The first five address two Focus sessions, layout replacement, split and comparison cleanup, linked retries and editor Update fallback. The sixth starts the separate [script attachment redesign](SCRIPT-ATTACHMENTS.md). All use `chart-readability`. Flag defaults, order paths, styles, workspace format, price, UTC and Pine calculation rules are unchanged.
+
+**Release boundary** · The [operator review](OPERATOR.md#review-of-the-design-note-and-three-commits-27-december-2026) closed items 26–31 across the reviews and accepted all 38 code commits after `31f863cf` through `2d99c4f6` in branch order as one set for the release after next. The [step 1 review](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) accepted `1ca20f67` for the separate attachment set. Ship neither set piecemeal.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Keep a waiting strategy across two Focus sessions](READY-C25-C39-second-focus.md) | `94a2cf319ff93223c53f3054dfef5dde3f1fab5a` | 1522/1522 in 4 files |
+| [Discard the old Focus work when applying a layout](READY-C25-C39-retire-focus-layout.md) | `f4c9311bd9f512b11bdc9327ba2a8f46916de26f` | 1680/1680 in 4 files |
+| [Release detached symbols after a layout change](READY-C39-discard-held-panes.md) | `fda1f8c77a9615e047e7c99e0dcee7bfe0deb218` | 1567/1567 in 4 files |
+| [Share a linked retry across two Focus sessions](READY-C25-C39-second-focus-retry.md) | `246e1c81cfecb57df2400686f38566b4bb576b06` | 1578/1578 in 3 files |
+| [31 · Restore a loaded editor copy after a failed Update](READY-C25-loaded-editor-fallback.md) | `2d99c4f6b48dd2964b8c10a0b7a3e41b1a6c2bc6` | 1582/1582 in 4 files |
+| [Number linked scripts and keep confirmations on their rows](READY-SCRIPT-ATTACHMENTS-1.md) | `1ca20f67ff1de57f5b59691ef4458ad2500a052c` | 1607/1607 in 4 files |
+
+`e06012fa574efe0718203186679591d6a4fdce3c` · Tests only. `keeps detached retry ownership on one numbered row without scheduling work` covers failure, success and a superseding save during a second Focus. Setting or clearing the confirmation or retry produced zero extra reads and zero calculations. Copying the item retained the retry, reusing it on another row did not. `keeps panelStates source and inputs with A across a %s switch` still asserts the exact layout with a number and retry supplied to the writer. Four fixture rows now use numbers. All existing expectations stayed intact.
+
+The original design `a07598c1` and [correction](SCRIPT-ATTACHMENTS.md) `bb996ae60e7d22f456d001c70839cf93c0ed29f9` record the single-list migration, the changed Return expectations, result reuse by calculation inputs and the number check for late replies.
+
+**2,029/2,029 passed** across 10 distinct targeted files, counting the latest run of each file this turn. The per-commit totals overlap. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 instruction. App and spec `tsc --noEmit` checks passed before each commit.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1087 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 132 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 72 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/secondary-candle-reader.spec.ts` | 3 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+**Measurements** · The covered Return paths made zero synchronous Pine calls. The layout switch released GBPUSD and kept USDJPY. Delayed replies could not restore the retired layout. A failed first Update resumed the original accepted text and settings on both indicator and strategy loads. Linked retry tests expected three reads through Reload, four with the superseding save, and zero duplicate calculations.
+
+**In progress** · Steps 2–5 remain. In local exploratory tests, 12 of 13 new main-number cases failed before step 2 (12/1,097 failures in the runs file). Three new detached retry state cases failed before step 3 (3/1,087). These drafts are outside the committed suite and the passing totals. The operator assigned [item 32](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) to step 3. No isolated fix was retained. The changed-inputs and failed-main reproductions are still required. See [regression evidence](REPORT.md#turn-80-reverse-proof).
+
+**Blocked** · The integrator owns the combined checks. No build, browser or visual runs here. The chart page was last measured at 21,492 bytes before the recovery menu against 28 kB. HEAP last recorded +617,716 bytes over 20 minutes. The 30-minute check still needs no monotonic growth and subscription counts back at baseline. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must reach 100%, price, UTC and Pine hashes stay unchanged, and p95 frame, placement and inspector times stay within 20/3/100 ms.
+
 ## Next
 
-1. Check [operator notes](OPERATOR.md) and combined results for `aeec99df`. Address review findings in order with failing tests first, separate commits and both no-emit checks before each commit.
-2. Check C24/C25/C39 across two successive Focus sessions and a layout change while a replacement or a linked retry is pending. Cover the same key under a new attachment, a changed viewer, a grant interruption and a replay rewind. Verify one definition per surviving strategy, no stale pane retry, no resurrected draft and no result from the former layout or a later bar.
-3. Carry [turn 79 checks](REPORT.md#turn-79-checks) and earlier filters forward. Keep the single-file test rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every acceptance bar has evidence and the operator authorizes completion.
+1. Read [operator notes](OPERATOR.md), review feedback on `bb996ae6` and the combined results. Keep the two release sets separate. Use one new commit per step, one spec file at a time and both no-emit checks before each commit.
+2. Implement [step 2](SCRIPT-ATTACHMENTS.md) as one change. Use one list with read-only projections for main scripts, remove `focusMain`, migrate direct test setup with one helper and preserve the named Undo and replay checks. Exercise retained additions, edits to inputs, display and properties, a pending strategy’s success and failure, changed access, and zero synchronous Return calls. Report additional expectation changes before editing them.
+3. In step 3 first prove item 32 with an input change while main still calculates after a newer save during the second Focus. Cover a failed main run too. Share one saved entry for all main and linked rows including detached panes. Finish steps 4 and 5 in order. No more standalone Focus fixes.
+4. Carry the [turn 80 checks](REPORT.md#turn-80-checks) forward. Preserve U185 and leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until all P0 and P1 acceptance bars have evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

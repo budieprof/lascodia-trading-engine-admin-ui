@@ -1,5 +1,58 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 80 · release set through `2d99c4f6` and attachment step 1 through `e06012fa`
+
+**Done** · Six code commits on `origin/wip/feat/chart-readability`. The first five address two Focus sessions, layout replacement, split and comparison cleanup, linked retries and editor Update fallback. The sixth starts the separate [script attachment redesign](SCRIPT-ATTACHMENTS.md). All use `chart-readability`. Flag defaults, order paths, styles, workspace format, price, UTC and Pine calculation rules are unchanged.
+
+**Release boundary** · The [operator review](OPERATOR.md#review-of-the-design-note-and-three-commits-27-december-2026) closed items 26–31 across the reviews and accepted all 38 code commits after `31f863cf` through `2d99c4f6` in branch order as one set for the release after next. The [step 1 review](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) accepted `1ca20f67` for the separate attachment set. Ship neither set piecemeal.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Keep a waiting strategy across two Focus sessions](READY-C25-C39-second-focus.md) | `94a2cf319ff93223c53f3054dfef5dde3f1fab5a` | 1522/1522 in 4 files |
+| [Discard the old Focus work when applying a layout](READY-C25-C39-retire-focus-layout.md) | `f4c9311bd9f512b11bdc9327ba2a8f46916de26f` | 1680/1680 in 4 files |
+| [Release detached symbols after a layout change](READY-C39-discard-held-panes.md) | `fda1f8c77a9615e047e7c99e0dcee7bfe0deb218` | 1567/1567 in 4 files |
+| [Share a linked retry across two Focus sessions](READY-C25-C39-second-focus-retry.md) | `246e1c81cfecb57df2400686f38566b4bb576b06` | 1578/1578 in 3 files |
+| [31 · Restore a loaded editor copy after a failed Update](READY-C25-loaded-editor-fallback.md) | `2d99c4f6b48dd2964b8c10a0b7a3e41b1a6c2bc6` | 1582/1582 in 4 files |
+| [Number linked scripts and keep confirmations on their rows](READY-SCRIPT-ATTACHMENTS-1.md) | `1ca20f67ff1de57f5b59691ef4458ad2500a052c` | 1607/1607 in 4 files |
+
+`e06012fa574efe0718203186679591d6a4fdce3c` · Tests only. `keeps detached retry ownership on one numbered row without scheduling work` covers failure, success and a superseding save during a second Focus. Setting or clearing the confirmation or retry produced zero extra reads and zero calculations. Copying the item retained the retry, reusing it on another row did not. `keeps panelStates source and inputs with A across a %s switch` still asserts the exact layout with a number and retry supplied to the writer. Four fixture rows now use numbers. All existing expectations stayed intact.
+
+The original design `a07598c1` and [correction](SCRIPT-ATTACHMENTS.md) `bb996ae60e7d22f456d001c70839cf93c0ed29f9` record the single-list migration, the changed Return expectations, result reuse by calculation inputs and the number check for late replies.
+
+### Turn 80 reverse proof
+
+- `94a2cf31` · `preserves a returning strategy through a second Focus before its first result`. At `f19034b4`, `chart-analysis-page.runs.spec.ts` failed 9/1,023 cases. A strategy still calculating after the first Return could vanish on the next Return or stay in the layout without a running calculation.
+- `f4c9311b` · `retires the Focus return point and old lookups when applying the next layout`. At `94a2cf31`, `chart-analysis-page.runs.spec.ts` failed 6/1,031 cases. In the page fixture, applying a layout could leave a previous pane, draft, render or detail request alive. A late answer could run the retired text on the new layout.
+- `fda1f8c7` · `releases detached symbols and recovery when a layout replaces Focus`. At `f4c9311b`, `chart-secondary-recovery.spec.ts` failed 4/86 cases. GBPUSD stayed subscribed after the layout changed to USDJPY, the retired recovery request stayed live and an old callback could replace a newer pane.
+- `246e1c81` · `checks one linked retry across a second Focus on the same series`. At `fda1f8c7`, `chart-analysis-page.runs.spec.ts` failed 10/1,061 cases. An early error could leave the main row paused and the linked row waiting. A different pane series could request a duplicate read and miss the answer to the original one.
+- `2d99c4f6` · `copy as fallback until Update succeeds`. At `330f1c7c`, `chart-analysis-page.runs.spec.ts` failed 12/1,083 cases. The indicator and strategy fixtures each failed on rejection, a connection error, rejection of a second edit and three Focus switch cases.
+- `1ca20f67` · `numbers each linked attachment once across key reuse`, `keeps a returning pane confirmation with its number across an item copy and a layout load`. At `a07598c1`, `chart-analysis-page.runs.spec.ts` failed 1/1,084 cases on a copied item and restored identity. With the prior linked implementation, `chart-linked-charts.spec.ts` failed 1/72 cases on numbered attachments. The new linked fixture was corrected to pass the reader in the dependency argument and rerun against the old implementation.
+
+**In progress** · Steps 2–5 remain. In local exploratory tests, 12 of 13 new main-number cases failed before step 2 (12/1,097 failures in the runs file). Three new detached retry state cases failed before step 3 (3/1,087). These drafts are outside the committed suite and the passing totals. The operator assigned [item 32](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) to step 3. No isolated fix was retained. The changed-inputs and failed-main reproductions are still required.
+
+### Turn 80 checks
+
+**2,029/2,029 passed** across 10 distinct targeted files, counting the latest run of each file this turn. The per-commit totals overlap. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 instruction. App and spec `tsc --noEmit` checks passed before each commit.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1087 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 132 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 72 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/secondary-candle-reader.spec.ts` | 3 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+**Measurements** · The covered Return paths made zero synchronous Pine calls. The layout switch released GBPUSD and kept USDJPY. Delayed replies could not restore the retired layout. A failed first Update resumed the original accepted text and settings on both indicator and strategy loads. Linked retry tests expected three reads through Reload, four with the superseding save, and zero duplicate calculations.
+
+For the combined run include the [turn 79 filters](#turn-79-checks), replay information cut, linked recovery, editor, route, workspace sync, flag-off and mocked browser cases. Keep the U185 replay-source guard. The operator owns release and shipping.
+
+**Blocked** · The integrator owns the combined checks. No build, browser or visual runs here. The chart page was last measured at 21,492 bytes before the recovery menu against 28 kB. HEAP last recorded +617,716 bytes over 20 minutes. The 30-minute check still needs no monotonic growth and subscription counts back at baseline. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must reach 100%, price, UTC and Pine hashes stay unchanged, and p95 frame, placement and inspector times stay within 20/3/100 ms.
+
 ## Turn 79 · current candidate `aeec99df`
 
 **Done** · Nine code commits through `aeec99dfe158f27b6208be6a8e6f50126f393cf9` on `origin/wip/feat/chart-readability`. C24, C25 and C39 now keep a single strategy and its inputs through Focus Return, competing replies, editor Updates, Undo and the first replay close. After a symbol switch, Return discards an unfinished calculation from the temporary symbol. A successful replacement keeps the user’s chosen definition on the original series. Same-series failures leave a working main indicator live and give a waiting linked copy a retry. All changes use `chart-readability`. Flag defaults, live order paths, styles, layout schema, recorded prices, UTC and Pine calculation rules are unchanged.
