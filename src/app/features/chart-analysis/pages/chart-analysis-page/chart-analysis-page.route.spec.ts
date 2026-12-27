@@ -2844,6 +2844,61 @@ describe('C26 main candle selection', () => {
       return { ...fixture, loading, clock, replay, history };
     }
 
+    it.each(['pending', 'failed', 'flag off'])(
+      'prices a paper trade from the held candles during a symbol switch (%s)',
+      async (state) => {
+        const { p, pending, feed } = controlled(state !== 'flag off');
+        Object.assign(feed, { minuteBarsSince: vi.fn(async () => []) });
+        const jpy = { precision: 3, distanceUnit: 0.01, valuePerPrice: 100_000 };
+        const eur = { precision: 5, distanceUnit: 0.0001, valuePerPrice: 100_000 };
+        const facts = () => (p.symbol() === 'EURUSD' ? eur : jpy);
+        Object.assign(p, {
+          bars: p.session.bars,
+          facts,
+          precision: () => facts().precision,
+          symbols: () => [],
+        });
+        const replay = p['createReplay']();
+        Object.assign(p, {
+          replay,
+          replayActive: replay.active,
+          replayHead: () => replay.closedHead()?.time ?? null,
+        });
+        p.resolution.set('60');
+        const initial = p.reload();
+        pending[0].resolve({
+          bars: stored(at(9), at(10)).map((bar) => ({ ...bar, close: 1.25, spreadPoints: 12 })),
+        });
+        await initial;
+        replay.intrabar.set(false);
+        replay.start(1);
+        expect(replay.place('buy', 1, 10, 20)).toBeNull();
+        const first = replay.openRows()[0];
+        expect(first.entry).toBeCloseTo(1.25012, 8);
+        p.symbol.set('USDJPY');
+        const loading = p.reload();
+        if (state === 'failed') {
+          pending[1].reject({ status: 500 });
+          await loading;
+        }
+        expect(p.session.barsFor()?.symbol).toBe('EURUSD');
+        expect(replay.place('buy', 1, 10, 20)).toBeNull();
+        const [existing, placed] = replay.openRows();
+        if (state === 'flag off') {
+          expect(placed.entry).toBeCloseTo(1.262, 8);
+          expect(placed.stop).toBeCloseTo(1.162, 8);
+        } else {
+          expect.soft(existing).toEqual(first);
+          expect.soft(placed.entry).toBeCloseTo(1.25012, 8);
+          expect.soft(placed.stop).toBeCloseTo(1.24912, 8);
+          expect.soft(placed.target).toBeCloseTo(1.25212, 8);
+          expect.soft(placed.pips).toBeCloseTo(-1.2, 8);
+          expect.soft(placed.money).toBeCloseTo(-12, 8);
+        }
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      },
+    );
+
     it.each([
       ['minutes', 'pending'],
       ['minutes', 'failed'],

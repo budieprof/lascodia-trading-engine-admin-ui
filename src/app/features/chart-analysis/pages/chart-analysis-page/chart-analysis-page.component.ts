@@ -2553,15 +2553,33 @@ export class ChartAnalysisPageComponent {
     // Both replay feeds must follow the series they will be folded into.
     const replaySymbol = () =>
       (this.readability ? this.session.barsFor()?.symbol : undefined) ?? this.symbol();
+    // Keep the main chart's precision and distance hints for a held
+    // instrument. Never take them from the incoming symbol's ticket.
+    const heldFacts = computed(() => {
+      const symbol = replaySymbol();
+      if (symbol === this.symbol()) return null;
+      return instrumentFacts(symbol, {
+        pair:
+          this.symbols().find((p) => (p.symbol ?? '').toUpperCase() === symbol.toUpperCase()) ??
+          null,
+        refPrice: () => this.bars().at(-1)?.close ?? null,
+        digitsHint: () =>
+          decimalsOfPrices(
+            this.bars()
+              .slice(-50)
+              .map((b) => b.close),
+          ),
+      });
+    });
     return new ReplayController({
       readability: this.readability,
       bars: () => this.bars(),
       heldResolution: () => this.session.barsFor()?.resolution,
       resolution: () => this.resolution(),
-      digits: () => this.precision(),
+      digits: () => heldFacts()?.precision ?? this.precision(),
       // UI03: the instrument's own money — 100 000 per FX lot as always, tick value ÷ tick off FX, inverse in the coin.
       symbolFacts: () => {
-        const f = this.facts();
+        const f = heldFacts() ?? this.facts();
         return {
           pipSize: f.distanceUnit,
           unitLabel: f.distanceLabel,
