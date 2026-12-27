@@ -924,6 +924,68 @@ describe('C39 secondary recovery at the live reconnect boundary', () => {
       closeTime: T + 8 * H,
     });
   });
+  it.each(['idle', 'recovering', 'new Focus', 'new reader'])(
+    'releases detached symbols and recovery when a layout replaces Focus (%s)',
+    async (stage) => {
+      const { p, reader, main, work, split, compare, catchUp, detach, panel } = panes();
+      await compare.loadBars(['GBPUSD'], '60');
+      const old = detach();
+      main.set('EURJPY');
+      await compare.loadBars(['USDJPY'], '60');
+      split.panels.set([panel('p', 'USDJPY')]);
+      expect(split.focusSymbols()).toEqual(['GBPUSD']);
+      expect(compare.focusSymbols()).toEqual(['GBPUSD']);
+      if (stage === 'recovering') {
+        catchUp();
+        expect(work.map((w) => w.symbol).sort()).toEqual(['GBPUSD', 'USDJPY']);
+      }
+      Object.assign(p, {
+        session: { ...p['session'], discardFocus: vi.fn() },
+        focusSession: { active: () => true, keep: vi.fn() },
+        returnedReplacements: signal([]),
+      });
+      p['retireLayoutWork']();
+      p['secondaryRecovery']!.prune();
+      expect.soft(split.focusSymbols()).toEqual([]);
+      expect.soft(compare.focusSymbols()).toEqual([]);
+      if (stage === 'recovering') {
+        expect.soft(work.find((w) => w.symbol === 'GBPUSD')!.signal.aborted).toBe(true);
+        expect(work.find((w) => w.symbol === 'USDJPY')!.signal.aborted).toBe(false);
+      }
+      if (stage === 'new reader') {
+        reader.set('another');
+        split.syncScope();
+        compare.syncScope();
+        split.panels.set([panel('p', 'USDJPY')]);
+        await compare.loadBars(['USDJPY'], '60');
+      }
+      const restore = stage === 'new Focus' ? detach() : null;
+      if (restore) {
+        main.set('AUDUSD');
+        await compare.loadBars(['AUDUSD'], '60');
+      }
+      old();
+      if (restore) {
+        expect.soft(split.focusSymbols()).toEqual(['USDJPY']);
+        expect.soft(compare.focusSymbols()).toEqual(['USDJPY']);
+        main.set('EURJPY');
+        restore();
+      }
+      for (const w of work) w.resolve(minutes());
+      await flush();
+      expect(split.panels().map((c) => c.symbol)).toEqual(['USDJPY']);
+      expect(Object.keys(compare.bars())).toEqual(['USDJPY']);
+      expect(split.focusSymbols()).toEqual([]);
+      expect(compare.focusSymbols()).toEqual([]);
+      if (stage !== 'recovering') {
+        catchUp();
+        expect(work.map((w) => w.symbol)).toEqual(['USDJPY']);
+      }
+      expect(split.recoverySeries().map((r) => r.symbol)).toEqual(['USDJPY']);
+      expect(compare.recoverySeries().map((r) => r.symbol)).toEqual(['USDJPY']);
+    },
+  );
+
   it('recovers a detached overlay on its original interval even with a temporary pane of the same id', async () => {
     const { main, interval, feed, work, split, compare, catchUp, detach, tick, panel } = panes();
     await compare.loadBars(['GBPUSD'], '60');

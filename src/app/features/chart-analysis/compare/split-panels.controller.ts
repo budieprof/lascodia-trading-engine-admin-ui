@@ -127,6 +127,12 @@ export class SplitPanelsController {
       .map((p) => p.symbol.toUpperCase()),
   );
 
+  /** A superseded layout no longer subscribes to its detached symbols. */
+  discardFocus(): void {
+    this.focusRefusals = undefined;
+    this.heldPanels.set([]);
+  }
+
   /** Focus detaches the hosts. Neither a pending scroll nor a temporary
    * pane reusing an id may publish into their replacements on Return. */
   holdForFocus(): () => void {
@@ -137,11 +143,11 @@ export class SplitPanelsController {
     if (this.deps.readScope && this.scope !== null) this.heldPanels.set(charts);
     this.cancelReads();
     return () => {
+      if (this.focusRefusals !== refused) return;
       this.syncScope();
       this.cancelReads();
-      this.focusRefusals = undefined;
       const held = this.heldPanels();
-      this.heldPanels.set([]);
+      this.discardFocus();
       this.panels.set(
         (held.length ? held : charts).map((c) => {
           if (generation !== this.generation || this.scope === null || refused.has(c.symbol))

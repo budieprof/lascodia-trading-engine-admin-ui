@@ -8244,6 +8244,8 @@ export class ChartAnalysisPageComponent {
   private retireLayoutWork(): void {
     if (this.focusSession.active()) {
       this.session.discardFocus();
+      this.split.discardFocus();
+      this.compareState.discardFocus();
       this.focusSession.keep();
     }
     this.resumeFocus = null;

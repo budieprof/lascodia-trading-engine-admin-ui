@@ -189,6 +189,13 @@ export class ChartCompareState {
     this.series.update((l) => l.filter((c) => c.id !== id));
   }
 
+  /** The layout was replaced. The old comparisons no longer own ticks or recovery. */
+  discardFocus(): void {
+    this.held = undefined;
+    this.focusSymbols.set([]);
+    this.focusRefusals = undefined;
+  }
+
   /** Discard reads started in Focus before reinstating the held series. */
   holdForFocus(): () => void {
     this.syncScope();
@@ -212,10 +219,9 @@ export class ChartCompareState {
     }
     const refused = (this.focusRefusals = new Set<string>());
     return () => {
+      if (this.focusRefusals !== refused) return;
       this.syncScope();
-      this.held = undefined;
-      this.focusSymbols.set([]);
-      this.focusRefusals = undefined;
+      this.discardFocus();
       // Keep ticks and pending reads on an unchanged series.
       if (this.request === request || this.generation !== generation) return;
       this.cancelReads();

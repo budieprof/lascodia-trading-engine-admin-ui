@@ -917,10 +917,11 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       overlaySettings: { previousStrategyFilter: signal(null) },
       eventsState: hold,
       tradeLayers: hold,
-      compareState: hold,
+      compareState: { ...hold, discardFocus: vi.fn() },
       fundamentalPanes: hold,
       split: {
         currentReader: p.readerIdentity,
+        discardFocus: vi.fn(),
         holdForFocus: () => {
           const charts = p.comparePanels();
           return () => p.comparePanels.set(charts);
