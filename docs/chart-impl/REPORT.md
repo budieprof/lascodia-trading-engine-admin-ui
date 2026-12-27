@@ -1,6 +1,26 @@
 # Chart integration handoff · 27 December 2026
 
-## Chart shortcut help and text entry · current candidate `fc6b7ab3`
+## Toolbar controls and interval shortcuts · current candidate `24a6959e`
+
+Pushed `24a6959ed36d033a9b21098e38f30c5e8a91bc5a` to `origin/wip/feat/chart-readability`. The new work follows `fc6b7ab3`, uses `chart-readability` and leaves rollout settings to the operator. See [READY-C11-toolbar.md](READY-C11-toolbar.md).
+
+### C11 toolbar checks
+
+Paths below are relative to `src/app/features/chart-analysis/pages/chart-analysis-page/`. The operator’s 23:58 command was run separately for each file, `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`.
+
+| Commit | Test | Evidence before the change |
+| --- | --- | --- |
+| `a3af0c31` | `chart-keyboard.spec.ts` · `leaves toolbar activation, editing and Escape to the focused control and its popup` and `keeps the chart palette available from a toolbar trigger but out of its popup` | On `d5deaae5`, 2 failed and 40 passed. Enter on the symbol button finished a drawing. Cmd+Shift+K opened the palette inside a picker. |
+| `6586f51d` | `chart-toolbar.template.spec.ts` · `gives folded actions a stable name independent of their text span or count badge` and `distinguishes every chart arrangement, including the two pairs` | All four initial template cases failed on `a3af0c31`. Selected and expanded states were missing. The horizontal and vertical pairs both read “2 chart(s)”. |
+| `52a7f3f9` | `chart-toolbar.template.spec.ts` · `keeps all starred intervals in the picker when the shortcut row runs out of room` and `chart-interval-shortcuts.directive.spec.ts` · `returns focus only when the focused shortcut is about to disappear` | On `6586f51d`, 1 failed and 4 passed. Eighteen non-shrinking buttons consumed at least 612 px. There was no fallback group for favourites. |
+| `98446f37` | `chart-toolbar.template.spec.ts` · `groups the primary and workspace commands without changing their tab order` | On `52a7f3f9`, 1 failed and 5 passed. Zero of five named groups existed. Both paths now render the same action templates in the original order. |
+| `24a6959e` | `chart-toolbar.template.spec.ts` · `marks the current favourite without relying on colour in the row or picker` | On `98446f37`, 1 failed and 6 passed. Active blue on dark measured 3.91:1 and orange on white 1.94:1 from the source colours. Active favourites now have an underline and use the chart text colour. |
+
+**61/61 targeted units** · `chart-keyboard.spec.ts` 42, `chart-toolbar.template.spec.ts` 7, `chart-interval-shortcuts.directive.spec.ts` 2, `chart-overlays-menu.template.spec.ts` 2 and `chart-analysis-page.split.spec.ts` 8. Reverse check on the final template spec with only its template directory pointed at the two HTML files from `d5deaae5` gave **7 failures out of 7**. Each template parsed without errors on the new revision.
+
+**For the integrator** · Use `e2e/chart-matrix.spec.ts -g 'readability (C11 toolbar|C11 keyboard shortcuts|C13 tool search)'` under the isolated mocked `playwright.chart.config.ts`. The two new cases cover both flag states. The enabled case seeds all 18 favourites in memory and checks toolbar content widths 1540, 1180, 1179, 910, 909 and 768 px, keyboard focus, menu roles, exposure, the request and ticket guard, unchanged bars and Pine results, and zero serious or critical axe findings. The interval panel is checked in both themes. Keep the 390 px shortcut case, both C13 cases, the [earlier component and combined checks](#c11-shortcut-checks) and the [layout filters](#first-layout-checks). Browser, compiled budget and zero-difference visual results await the combined gate. No baselines changed.
+
+## Chart shortcut help and text entry · included candidate `fc6b7ab3`
 
 Pushed `fc6b7ab3c4377b25794d2d6029d0e0135a364bf2` to `origin/wip/feat/chart-readability`. The C11 commits follow the [first layout fixes](#first-layout-checks) and can be reviewed separately. All three use `chart-readability`. See [READY-C11-shortcuts.md](READY-C11-shortcuts.md).
 
