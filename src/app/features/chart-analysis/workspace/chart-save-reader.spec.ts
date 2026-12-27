@@ -227,6 +227,37 @@ describe('C15 and C39 · chart saves between a reader change and navigation', ()
     },
   );
 
+  it.each(
+    [a, b].flatMap((next) =>
+      ['list', 'error', 'push', 'alias'].map((kind) => [next, kind] as const),
+    ),
+  )('reloads drawings only for the returning reader %j after a dropped %s', (next, kind) => {
+    const { store, remote, pushes } = make();
+    const reply = new Subject<unknown>();
+    if (kind === 'push') {
+      store.setScope('EURUSD', '60');
+      remote.list.mockClear();
+      pushes.next({ symbols: ['EURUSD'] });
+    }
+    remote.list.mockReturnValueOnce(reply);
+    const symbol = kind === 'alias' ? 'ESZ6' : 'EURUSD';
+    if (kind !== 'push') store.setScope(symbol, '60');
+    vi.advanceTimersByTime(300);
+    const key = remote.list.mock.calls[0][0];
+    const calls = () => remote.list.mock.calls.filter(([id]) => id === key).length;
+    expect(reply.observed).toBe(true);
+    appStorage.setIdentity(null);
+    if (kind === 'error') reply.error(new Error('offline'));
+    else reply.next({ status: true, data: [] });
+    reply.complete();
+    vi.advanceTimersByTime(4000);
+    expect(calls()).toBe(1);
+    appStorage.setIdentity(next);
+    vi.advanceTimersByTime(65000);
+    expect(calls()).toBe(next === a ? 2 : 1);
+    if (next === a && kind !== 'alias') expect(store.symbolDrawings()[0].id).toBe('line');
+  });
+
   it.each(['list', 'alias', 'push', 'acknowledgement', 'conflict'])(
     'discards a deferred drawing %s after a reader change',
     (stage) => {

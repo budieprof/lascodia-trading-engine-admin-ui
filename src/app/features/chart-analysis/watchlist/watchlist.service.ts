@@ -73,6 +73,7 @@ export class WatchlistService {
   });
 
   private saveTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private readonly recovering = new Set<number>();
   /** A seeded list (id 0) being created; later edits wait for its real id. */
   private creating: Promise<ChartWatchlist> | null = null;
 
@@ -80,7 +81,7 @@ export class WatchlistService {
     if (!this.reader.current()) return;
     // Reopening the panel during session recovery must not replace local
     // changes with a list fetched before their save.
-    const pending = new Set(this.saveTimers.keys());
+    const pending = new Set([...this.saveTimers.keys(), ...this.recovering]);
     if (this.creating) pending.add(0);
     try {
       const lists = await firstValueFrom(
@@ -89,6 +90,7 @@ export class WatchlistService {
       if (!this.reader.current()) return;
       if (this.readability) {
         for (const id of this.saveTimers.keys()) pending.add(id);
+        for (const id of this.recovering) pending.add(id);
         if (this.creating) pending.add(0);
         const local = this.lists();
         // A list read can see the assigned id before the create callback
@@ -210,7 +212,22 @@ export class WatchlistService {
     });
   }
 
-  private async persist(id: number): Promise<void> {
+  // A newer edit already has its own timer. Do not replay a previous
+  // snapshot or retry more than once if the next attempt also fails.
+  private failedDuringGap(list: ChartWatchlist, retried: boolean, err: unknown): void {
+    const id = list.id;
+    if (this.saveTimers.has(id) || this.lists().find((l) => l.id === id) !== list) return;
+    this.recovering.add(id);
+    this.reader.whenCurrent(() => {
+      this.recovering.delete(id);
+      if (this.saveTimers.has(id) || this.lists().find((l) => l.id === id) !== list) return;
+      if (retried)
+        this.error.set(err instanceof Error ? err.message : 'The watchlist could not be saved.');
+      else void this.persist(id, true);
+    });
+  }
+
+  private async persist(id: number, retried = false): Promise<void> {
     if (id === 0) {
       // The seeded default is not stored yet: the first edit creates it.
       if (!this.creating) {
@@ -237,6 +254,7 @@ export class WatchlistService {
           });
         } catch (err) {
           this.creating = null;
+          if (!this.reader.current()) this.failedDuringGap(draft, retried, err);
           if (this.reader.current())
             this.error.set(
               err instanceof Error ? err.message : 'The watchlist could not be saved.',
@@ -247,23 +265,28 @@ export class WatchlistService {
     }
     const list = this.lists().find((l) => l.id === id);
     if (!list) return;
-    await this.write(() =>
-      this.api.putEnvelope<ChartWatchlist>(
-        `/chart-watchlist/${id}`,
-        {
-          name: list.name,
-          sections: list.sections,
-          isActive: list.isActive,
-          sortOrder: list.sortOrder,
-          // Null leaves the stored settings alone (a list never customised).
-          settings: list.settings ?? null,
-        },
-        SILENT,
-      ),
+    await this.write(
+      () =>
+        this.api.putEnvelope<ChartWatchlist>(
+          `/chart-watchlist/${id}`,
+          {
+            name: list.name,
+            sections: list.sections,
+            isActive: list.isActive,
+            sortOrder: list.sortOrder,
+            // Null leaves the stored settings alone (a list never customised).
+            settings: list.settings ?? null,
+          },
+          SILENT,
+        ),
+      (err) => this.failedDuringGap(list, retried, err),
     );
   }
 
-  private async write<T>(call: () => import('rxjs').Observable<T>): Promise<T | null> {
+  private async write<T>(
+    call: () => import('rxjs').Observable<T>,
+    interrupted?: (err: unknown) => void,
+  ): Promise<T | null> {
     if (!this.reader.current()) return null;
     this.saving.set(true);
     try {
@@ -272,7 +295,10 @@ export class WatchlistService {
       this.error.set(null);
       return r;
     } catch (err) {
-      if (!this.reader.current()) return null;
+      if (!this.reader.current()) {
+        interrupted?.(err);
+        return null;
+      }
       this.error.set(err instanceof Error ? err.message : 'The watchlist could not be saved.');
       return null;
     } finally {

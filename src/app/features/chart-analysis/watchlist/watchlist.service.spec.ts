@@ -1,6 +1,6 @@
 import { Injector } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ApiService } from '@core/api/api.service';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { appStorage } from '@core/storage/app-storage';
@@ -82,6 +82,35 @@ describe('C12 and C39 · pending watchlist saves belong to the original reader',
     }
     expect(api.deleteEnvelope).not.toHaveBeenCalled();
   });
+  it.each(
+    [0, 7].flatMap((id) =>
+      ['same', 'other', 'failed again', 'edit', 'reopen'].map((stage) => [id, stage] as const),
+    ),
+  )('retries a failed gap write once for the original list %i (%s)', async (id, stage) => {
+    const { service, api } = make(id);
+    const request = id === 0 ? api.postEnvelope : api.putEnvelope;
+    const pending = new Subject<unknown>();
+    request.mockReturnValueOnce(pending);
+    service.update(row(id, 'original change'));
+    service.flush();
+    if (stage === 'edit') service.update(row(id, 'latest'));
+    appStorage.setIdentity(null);
+    pending.error(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(request).toHaveBeenCalledOnce();
+    expect(service.error()).toBeNull();
+    if (stage === 'failed again')
+      request.mockReturnValueOnce(throwError(() => new Error('still offline')));
+    appStorage.setIdentity(stage === 'other' ? b : a);
+    if (stage === 'reopen') await service.load();
+    await vi.advanceTimersByTimeAsync(65000);
+    expect(request).toHaveBeenCalledTimes(stage === 'other' ? 1 : 2);
+    if (stage === 'other') return;
+    expect(request.mock.calls[1][1].name).toBe(stage === 'edit' ? 'latest' : 'original change');
+    if (stage === 'failed again') expect(service.error()).toContain('still offline');
+    else expect(service.active()?.id).toBe(id || 19);
+  });
+
   it.each(['create', 'delete', 'activate', 'edit', 'load', 'quotes', 'hotlist'])(
     'drops old-panel %s after the organisation switch',
     async (action) => {

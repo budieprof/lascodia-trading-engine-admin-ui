@@ -229,7 +229,10 @@ export class DrawingStore {
    * that spelling, which move to the key (US07).
    */
   ensureSymbol(chartSymbol: string): void {
-    if (!this.sameReader()) return;
+    if (!this.sameReader()) {
+      this.reader.whenCurrent(() => this.ensureSymbol(chartSymbol));
+      return;
+    }
     const symbol = this.keyOf(chartSymbol);
     const alias = (chartSymbol ?? '').trim().toUpperCase();
     if (symbol && alias && alias !== symbol && !this.hydrated.has(`alias:${alias}`)) {
@@ -241,6 +244,15 @@ export class DrawingStore {
     this.load(symbol);
   }
 
+  // Reopen the symbol for a fresh list. If another panel loads it first,
+  // ensureSymbol sees that and does not start a duplicate request.
+  private retryList(key: string, symbol: string): boolean {
+    if (this.sameReader()) return false;
+    this.hydrated.delete(key);
+    this.reader.whenCurrent(() => this.ensureSymbol(symbol));
+    return true;
+  }
+
   /**
    * US07: the engine's drawings under an older key move to `key` — each a new drawing under the key and a delete of
    * the old row (the engine never moves a drawing between symbols). A row whose delete is already queued (moved in
@@ -250,7 +262,8 @@ export class DrawingStore {
     const confirmed = new Set<string>();
     this.readList(alias, confirmed).subscribe({
       next: (res) => {
-        if (!this.sameReader() || !res?.status || !Array.isArray(res.data)) return;
+        if (this.retryList(`alias:${alias}`, alias) || !res?.status || !Array.isArray(res.data))
+          return;
         const rows: Drawing[] = [];
         for (const row of res.data) {
           const d = fromDto(row);
@@ -271,7 +284,9 @@ export class DrawingStore {
         this.queueMoves(moved);
       },
       // Unreachable: asked again next session.
-      error: () => this.hydrated.delete(`alias:${alias}`),
+      error: () => {
+        if (!this.retryList(`alias:${alias}`, alias)) this.hydrated.delete(`alias:${alias}`);
+      },
     });
   }
 
@@ -297,11 +312,11 @@ export class DrawingStore {
    * than one showing slightly stale ones.
    */
   private load(symbol: string): void {
-    if (!this.sameReader()) return;
+    if (this.retryList(symbol, symbol)) return;
     const confirmed = new Set<string>();
     this.readList(symbol, confirmed).subscribe({
       next: (res) => {
-        if (!this.sameReader()) return;
+        if (this.retryList(symbol, symbol)) return;
         if (!res?.status || !Array.isArray(res.data)) {
           this.syncState.set('offline');
           return;
@@ -315,6 +330,7 @@ export class DrawingStore {
           this.syncState.set(this.outbox.size ? 'saving' : 'idle');
       },
       error: () => {
+        if (this.retryList(symbol, symbol)) return;
         // Allow a later retry rather than marking this symbol permanently done.
         this.hydrated.delete(symbol);
         this.syncState.set('offline');
