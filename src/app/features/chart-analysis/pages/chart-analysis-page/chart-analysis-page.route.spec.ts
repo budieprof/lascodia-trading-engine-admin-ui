@@ -566,6 +566,7 @@ describe('C26 main candle selection', () => {
       const symbol = p.symbol();
       if (known) await answer(0);
       const hold = { holdForFocus: () => vi.fn() };
+      const resumeSplit = vi.fn();
       Object.assign(p, {
         restored: true,
         pageElement: { nativeElement: document.createElement('div') },
@@ -591,6 +592,7 @@ describe('C26 main candle selection', () => {
         eventsState: hold,
         tradeLayers: hold,
         compareState: hold,
+        split: { holdForFocus: () => resumeSplit },
         fundamentalPanes: hold,
         captureState: () => ({}),
         activeMode: () => null,
@@ -613,6 +615,7 @@ describe('C26 main candle selection', () => {
       void p.reload();
       expect(chartBars).toHaveBeenCalledTimes(2);
       p.returnFromFocus();
+      expect(resumeSplit).toHaveBeenCalledTimes(1);
       expect(p.symbol()).toBe(symbol);
       expect(p['session'].bars()).toEqual(bars);
       expect(chartBars).toHaveBeenCalledTimes(known ? 2 : 3);
