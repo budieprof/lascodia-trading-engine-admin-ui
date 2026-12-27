@@ -909,6 +909,137 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { ...fixture, trigger, values, display };
   }
 
+  for (const where of ['main', 'shared', 'Reload'] as const)
+    it.each(['failed', 'changed', 'unchanged', ...(where === 'Reload' ? [] : ['before paint'])])(
+      `keeps a quiet landing behind the saved read on same-series Return (${where}, %s)`,
+      (answer) => {
+        const { p, requests, send, trigger, runOnChart, values } = recoveringSavedScript(
+          where === 'main' ? 'main' : 'shared',
+        );
+        send(0, 'first');
+        TestBed.tick();
+        const key = 'mine:9';
+        const number = p.attachments.find(key).attachment;
+        const layers = () => p.linked.panelLayerMap().get('p');
+        focusWithScripts(p, false);
+        trigger('push');
+        const reload = where === 'Reload';
+        if (reload) {
+          p.returnFromFocus();
+          TestBed.tick();
+          requests[1].error(new Error('First lookup failed'));
+          TestBed.tick();
+          expect(p.projectPanels()[0].scripts[0].error).toContain('Reload');
+        }
+
+        const quiet = new Subject<ChartScriptResult>();
+        const original = p.scriptRuns()[0].item;
+        runOnChart.mockClear();
+        runOnChart.mockReturnValueOnce(quiet);
+        p.runScript(original, values, true, undefined, p.runScheduler.begin(key));
+        expect(quiet.observed).toBe(true);
+        if (reload) p.resumePine();
+        else p.returnFromFocus();
+        if (answer !== 'before paint') TestBed.tick();
+        const index = reload ? 2 : 1;
+        expect(requests).toHaveLength(index + 1);
+        expect(requests[index].observed).toBe(true);
+        expect(quiet.observed).toBe(true);
+        quiet.next(ok(original, ' quiet'));
+        quiet.complete();
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(1);
+        expect(p.scriptRuns()[0].result.title).toBe('mine:9 quiet');
+        expect.soft(p.attachments.find(key)).toMatchObject({
+          attachment: number,
+          state: 'reading',
+          retry: { kind: 'read' },
+        });
+        expect.soft(p.canRestartScript(p.scriptRuns()[0])).toBe(false);
+        if (where !== 'main') expect.soft(layers()).toEqual([]);
+
+        const failed = answer === 'failed';
+        const text = answer === 'unchanged' ? 'first' : 'newest';
+        if (failed) {
+          requests[index].error(new Error('Offline'));
+          TestBed.tick();
+          expect.soft(p.pinePauseRows().join(' ')).toContain('Reload');
+          expect.soft(p.canRestartScript(p.scriptRuns()[0])).toBe(false);
+          if (where !== 'main') expect.soft(layers()).toEqual([]);
+          const price = vi.spyOn(p.runScheduler, 'request');
+          p.rerunScripts(() => true);
+          expect.soft(price).not.toHaveBeenCalled();
+          expect(requests).toHaveLength(index + 1);
+          p.resumePine();
+          TestBed.tick();
+          expect(requests).toHaveLength(index + 2);
+          expect(runOnChart).toHaveBeenCalledTimes(1);
+        }
+        send(failed ? index + 1 : index, text);
+        TestBed.tick();
+        expect(requests).toHaveLength(index + (failed ? 2 : 1));
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          answer === 'unchanged' ? ['first'] : ['first', text],
+        );
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(p.attachments.find(key)).toMatchObject({
+          attachment: number,
+          state: 'current',
+          run: { item: { pineSource: text }, values },
+        });
+        if (where !== 'main') expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
+      },
+    );
+
+  for (const when of ['before Return', 'after Return'] as const)
+    it.each(['success', 'failure'])(
+      `picking a saved script again in the dialog respects its open read (${when}, %s)`,
+      (answer) => {
+        const { p, requests, send, trigger, runOnChart, values } = recoveringSavedScript('shared');
+        send(0, 'first');
+        TestBed.tick();
+        const key = 'mine:9';
+        const number = p.attachments.find(key).attachment;
+        focusWithScripts(p, false);
+        trigger('push');
+        runOnChart.mockClear();
+        const pick = () => {
+          p.indicatorMenuOpen = signal(true);
+          p.scriptCatalog = () => ({
+            mine: [item(key, 'indicator', 'catalog')],
+            strategies: [],
+            examples: [],
+          });
+          p.onDialogPick({ kind: 'script', id: key });
+          expect(p.indicatorMenuOpen()).toBe(false);
+        };
+        if (when === 'before Return') pick();
+        p.returnFromFocus();
+        TestBed.tick();
+        if (when === 'after Return') pick();
+        TestBed.tick();
+        expect.soft(runOnChart).not.toHaveBeenCalled();
+        expect.soft(p.attachments.find(key).attachment).toBe(number);
+        expect.soft(p.linked.panelLayerMap().get('p')).toEqual([]);
+        expect(requests).toHaveLength(2);
+        if (answer === 'failure') {
+          requests[1].error(new Error('Unavailable'));
+          TestBed.tick();
+          expect.soft(p.pinePauseRows().join(' ')).toContain('Reload');
+          p.resumePine();
+          TestBed.tick();
+          expect(requests).toHaveLength(3);
+        }
+        send(requests.length - 1, 'newest');
+        TestBed.tick();
+        expect(requests).toHaveLength(answer === 'failure' ? 3 : 2);
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['newest']);
+        expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: 'newest' }, values }]);
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+      },
+    );
+
   it.each(['main', 'both'] as const)(
     'gives Reload sole ownership of the main calculation when save two is still being read (%s)',
     (where) => {

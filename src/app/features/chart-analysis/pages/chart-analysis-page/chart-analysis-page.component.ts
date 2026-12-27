@@ -5331,9 +5331,9 @@ export class ChartAnalysisPageComponent {
       const row = attached();
       if (!row) return;
       if (
-        confirm &&
+        target.confirm &&
         'result' in row &&
-        row.result === confirm.result &&
+        row.result === target.confirm.result &&
         this.navigationReader() &&
         !this.waitingPine
       ) {
@@ -5405,14 +5405,18 @@ export class ChartAnalysisPageComponent {
             const detail = { name: saved.name, pineSource: saved.source, kind: saved.kind };
             this.recordHeldSave(row.item.key, entry.version);
             const latest = refreshedItem(row.item, detail) ?? row.item;
-            // A pending save can be an echo. Only an unchanged row at
-            // the same replay boundary can release the existing result.
+            // A quiet result can land while the detail is open. An echo
+            // can also confirm that result if the effective settings and
+            // the replay boundary still match the confirmed definition.
+            const confirm = target.confirm;
             if (
               confirm &&
               'result' in row &&
-              row.result === confirm.result &&
               latest === confirm.item &&
-              row.values === confirm.values &&
+              (row.result === confirm.result
+                ? row.values === confirm.values
+                : this.sameRunSettings(row, confirm) &&
+                  sameInputValues(row.values, confirm.values)) &&
               sameSeries(row, { symbol: this.symbol(), resolution: this.resolution() }) &&
               (row.chartType ?? 'standard') === (this.chartBasis() ?? 'standard') &&
               (row.until ?? null) === this.scriptRunLimit()
@@ -5972,7 +5976,7 @@ export class ChartAnalysisPageComponent {
     if (item.kind === 'strategy' || item.kind === 'script') {
       const script = this.scriptItemByKey(item.id);
       // A saved script starts with its default inputs; one already on the chart keeps its own.
-      if (script)
+      if (script && !this.waitForDialogRead(script))
         this.runScript(
           script,
           this.scriptRuns().find((r) => r.item.key === script.key)?.values ??
@@ -5989,6 +5993,29 @@ export class ChartAnalysisPageComponent {
       return;
     }
     this.addIndicator(item.id);
+  }
+
+  /** Picking an attached script again keeps its inputs and number. A
+   * catalog copy cannot take precedence over a save already being read. */
+  private waitForDialogRead(script: ChartScriptItem): boolean {
+    if (!this.readability) return false;
+    const id = savedIdOfKey(script.key);
+    if (id === null) return false;
+    const row = this.attachments.find(script.key);
+    if (!row || (row.retry?.kind !== 'read' && row.requestedVersion === undefined)) return false;
+    const current = row.run ?? row.pending;
+    if (!current) return false;
+    const reader = current.reader;
+    if (!reader || reader !== this.readerIdentity()) return true;
+    const recovery = this.recoveryFor(current.item);
+    // This explicit request must leave a retry on failure, even if
+    // the previous result could have continued on a missed push.
+    if (recovery) recovery.confirm = undefined;
+    else if (this.entries?.get(id)?.reading && !this.waitingPine && this.navigationReader()) {
+      if (row.run) this.attachments.withhold(row.key, row.run.result, this.scriptAccess());
+      this.resumeSavedScript(current.item, id, reader);
+    }
+    return true;
   }
 
   // ── U13 (fu-ui): the script-run engine is ChartScriptEngine ({@link engine}); these delegate to it. ──
@@ -8143,6 +8170,7 @@ export class ChartAnalysisPageComponent {
     if (
       !row &&
       confirm &&
+      !this.engine.runsInFlight.has(key) &&
       !this.comparePanels().some((panel) =>
         panel.scripts.some((s) => s.reader === reader && s.item.key === key),
       )
@@ -8197,7 +8225,10 @@ export class ChartAnalysisPageComponent {
         row &&
         this.belongsToMain(key, snapshot) &&
         this.scriptRuns().find(
-          (r) => r.reader === reader && r.item.key === key && r.result === row.result,
+          (r) =>
+            r.reader === reader &&
+            r.item.key === key &&
+            (r.result === row.result || this.attachments.retry(r.item)?.kind === 'read'),
         );
       if (active && !this.waitingPine && this.navigationReader())
         this.resumeSavedScript(active.item, id, reader, source, trusted ? confirm : undefined);
