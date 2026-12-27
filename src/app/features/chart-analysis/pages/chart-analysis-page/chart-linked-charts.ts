@@ -469,6 +469,7 @@ export class ChartLinkedCharts {
     key: string,
     next: (item: ChartScriptItem) => ChartScriptItem | null,
     byId = false,
+    stillAttached?: (panel: ComparePanel, script: PanelScript) => boolean,
   ): void {
     const d = this.deps;
     const due: string[] = [];
@@ -476,7 +477,7 @@ export class ChartLinkedCharts {
       list.map((p) => {
         let touched = false;
         const scripts = p.scripts.map((s) => {
-          if (s.item.key !== key) return s;
+          if (s.item.key !== key || (stillAttached && !stillAttached(p, s))) return s;
           const item = next(s.item);
           if (!item && !byId) return s;
           touched = true;
