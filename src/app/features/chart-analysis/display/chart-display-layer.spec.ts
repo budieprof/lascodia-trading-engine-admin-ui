@@ -121,6 +121,20 @@ function setup(
     Object.defineProperty(event, 'pointerId', { value: 2 });
     return container.dispatchEvent(event);
   };
+  const touch = (type: string, x: number, y: number, id = 17, primary = true) =>
+    container.dispatchEvent(
+      new PointerEvent(type, {
+        pointerType: 'touch',
+        pointerId: id,
+        isPrimary: primary,
+        clientX: x + 34,
+        clientY: y,
+        button: 0,
+        buttons: type === 'pointerup' || type === 'pointercancel' ? 0 : 1,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
   const key = (code: string, shiftKey = false) =>
     container.dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -132,7 +146,7 @@ function setup(
         altKey: code.startsWith('Bracket'),
       }),
     );
-  return { layer, key, pointer, ctx, fitOrders, container, obstacles, draw };
+  return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw };
 }
 afterEach(() => {
   document.body.replaceChildren();
@@ -221,6 +235,45 @@ describe('readable price pane', () => {
     layer.destroy();
     pointer('pointerdown', 75, 180);
     expect(order).toHaveBeenCalledOnce();
+  });
+
+  it('never pins a touch drag that returns to the external line, but still inspects a hold', () => {
+    vi.useFakeTimers();
+    const { layer, touch, pointer, container } = setup([{ ...external, price: entry }]);
+    const editable = vi.fn();
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click', 'contextmenu'])
+      container.addEventListener(type, editable, true);
+    touch('pointerdown', 90, 180);
+    touch('pointermove', 96, 180);
+    touch('pointermove', 90, 180);
+    touch('pointerup', 90, 180);
+    pointer('click', 90, 180);
+    expect(layer.inspection()).toBeNull();
+    touch('pointerdown', 90, 180);
+    vi.advanceTimersByTime(800);
+    pointer('contextmenu', 90, 180);
+    touch('pointermove', 93, 184);
+    touch('pointerup', 93, 184);
+    expect(layer.inspection()?.pinned).toBe(true);
+    expect(layer.inspection()?.page.rows[0].recordId).toBe('9002');
+    expect(editable).not.toHaveBeenCalled();
+    layer.destroy();
+  });
+
+  it('does not fit orders on a cancelled or returning edge drag, then accepts one tap', () => {
+    const { layer, touch, fitOrders } = setup([
+      { ...account, overlayId: 'tp', kind: 'target', price: entry + 0.4 },
+    ]);
+    touch('pointerdown', 820, 9);
+    touch('pointercancel', 820, 9);
+    touch('pointerdown', 820, 9);
+    touch('pointermove', 821, 50);
+    touch('pointerup', 820, 9);
+    expect(fitOrders).not.toHaveBeenCalled();
+    touch('pointerdown', 820, 9);
+    touch('pointerup', 820, 9);
+    expect(fitOrders).toHaveBeenCalledOnce();
+    layer.destroy();
   });
 
   it('delays hover, drops a departed context and keeps the temporary orders fit out of preferences', () => {
