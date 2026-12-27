@@ -1,10 +1,11 @@
-import type { MainScriptAttachments } from './main-script-attachments';
 import { computed, type WritableSignal } from '@angular/core';
 
 import type { ScriptInputValues } from '@core/api/scripting.types';
+import { sameInputValues } from '@features/scripting/pine/pine-inputs';
 import type { DrawingStore } from '../../drawings/drawing-store.service';
 import type { ActiveIndicator } from '../../chart/chart-host.component';
 import type { ChartScriptItem } from '../../scripts/chart-script.service';
+import { savedIdOfKey } from '../../scripts/script-changes';
 import {
   UndoHistory,
   describeChange,
@@ -19,6 +20,7 @@ import {
   type ChartWorkspaceState,
   type WorkspaceScript,
 } from '../../workspace/workspace-state';
+import type { MainScriptAttachments } from './main-script-attachments';
 
 /** What the chart's one undo history reads and drives on the chart page. */
 export interface ChartUndoDeps {
@@ -39,6 +41,8 @@ export interface ChartUndoDeps {
   removeScriptFromChart: (key: string) => void;
   attachments: MainScriptAttachments;
   readerIdentity?: () => string;
+  /** Rejoin the current reader's shared source when history brings a saved row back. */
+  restoreSavedScript?: (script: WorkspaceScript) => void;
 
   runScript: (item: ChartScriptItem, values: ScriptInputValues, replace: boolean) => void;
   savedScripts: () => Parameters<typeof restoredScriptItem>[1];
@@ -175,6 +179,23 @@ export class ChartUndoController {
     return e.kind === 'drawing' ? 'drawing' : e.label;
   }
 
+  // The source behind a saved id is resolved again when restored. A
+  // verification landing on its own must not create a step and erase
+  // Redo. Keep the full definitions in both snapshots for the layout.
+  private sameEdit(a: UndoableChart, b: UndoableChart): boolean {
+    if (!this.deps.restoreSavedScript) return sameUndoable(a, b);
+    const scripts = a.scripts.map((w, index) => {
+      const next = b.scripts[index];
+      return savedIdOfKey(w.key) !== null &&
+        next?.key === w.key &&
+        sameInputValues(w.values, next.values) &&
+        JSON.stringify(w.display ?? {}) === JSON.stringify(next.display ?? {})
+        ? next
+        : w;
+    });
+    return sameUndoable({ ...a, scripts }, b);
+  }
+
   /** The undoable chart changed: a new step once the burst settles (not while a layout or an undo is applied). */
   noteUndoable(now: UndoableChart): void {
     this.syncReader();
@@ -186,7 +207,10 @@ export class ChartUndoController {
       this.undoBaseline = now;
       return;
     }
-    if (sameUndoable(now, this.undoBaseline)) return;
+    if (this.sameEdit(this.undoBaseline, now)) {
+      this.undoBaseline = now;
+      return;
+    }
     this.undoPending ??= this.undoBaseline;
     this.undoBaseline = now;
     clearTimeout(this.undoTimer);
@@ -199,7 +223,7 @@ export class ChartUndoController {
     const before = this.undoPending;
     const after = this.undoBaseline;
     this.undoPending = null;
-    if (!before || !after || sameUndoable(before, after)) return;
+    if (!before || !after || this.sameEdit(before, after)) return;
     this.undoHistory.record({
       kind: 'chart',
       before,
@@ -289,6 +313,28 @@ export class ChartUndoController {
                 r === run ? { ...r, display: w.display ? { ...w.display } : undefined } : r,
               ),
             );
+          continue;
+        }
+        // The catalogue and the history snapshot can both predate an
+        // announced save. The new number must join its detail before
+        // running, even if the old attachment was removed mid-read.
+        if (!run && d.restoreSavedScript && savedIdOfKey(w.key) !== null) {
+          const row = d.attachments.find(w.key);
+          const reader = d.readerIdentity?.();
+          // Another step may only change chart style or script display.
+          // Leave the accepted definition and in-flight work together.
+          if (
+            row?.pending &&
+            row.definition &&
+            row.definition.reader === reader &&
+            sameInputValues(row.pending.values, w.values)
+          ) {
+            d.attachments.updateWaitingDisplay(row.definition.workspace, w.display);
+            continue;
+          }
+          d.attachments.stage(w, reader);
+          d.attachments.updateDefinition(w, { refresh: true });
+          d.restoreSavedScript(w);
           continue;
         }
         const item = run?.item ?? restoredScriptItem(w, d.savedScripts());

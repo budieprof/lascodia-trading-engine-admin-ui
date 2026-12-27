@@ -1212,6 +1212,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
 
   function chartHistory(p: Page) {
     const undo = new ChartUndoController({
+      restoreSavedScript: (w) => p.restoreUndoScript(w),
       captureState: () => ({ v: 1, scripts: p.workspaceScripts() }),
       symbol: p.symbol,
       drawings: { undo: vi.fn(), redo: vi.fn(), canUndo: signal(false), canRedo: signal(false) },
@@ -1325,6 +1326,320 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(runOnChart).not.toHaveBeenCalled();
     expect(requests).toHaveLength(1);
   });
+
+  it.each([
+    'answer first',
+    'Undo first',
+    'new save after Undo',
+    'new save while removed',
+    'same version',
+    'another Undo during read',
+    'another Undo during calculation',
+    'another Undo changes inputs',
+    'another Undo changes display',
+    'Redo during read',
+    'removed again',
+    'permission loss',
+    'changed reader',
+  ] as const)('restores the saved revision retained by chart Undo across removal (%s)', (order) => {
+    const { p, send, trigger, requests, runOnChart, reader, values, display, permissions } =
+      recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    const key = 'mine:9';
+    const original = p.attachments.find(key).attachment;
+    const undo = chartHistory(p);
+    const another = order.startsWith('another Undo');
+    const restoredValues = order === 'another Undo changes inputs' ? { len: 22 } : values;
+    const restoredDisplay = order === 'another Undo changes display' ? { precision: 5 } : display;
+    if (another) {
+      const after = undo.undoableState();
+      undo.undoHistory.record({
+        kind: 'chart',
+        before: {
+          ...after,
+          settings: { ...after.settings, style: 'bars' },
+          scripts: [{ ...after.scripts[0], values: restoredValues, display: restoredDisplay }],
+        },
+        after,
+        label: 'chart style',
+      });
+    }
+    const open = order !== 'same version' && order !== 'new save while removed';
+    if (open) trigger('push');
+    expect(requests).toHaveLength(open ? 2 : 1);
+    const entry = p.savedEntries.get(9);
+    p.removeScriptFromChart(key);
+    undo.noteUndoable(undo.undoableState());
+    undo.commitUndoStep();
+    TestBed.tick();
+    expect(p.savedEntries.get(9)).toBe(entry);
+    if (open) expect(requests[1].observed).toBe(true);
+    runOnChart.mockClear();
+    if (order === 'answer first') send(1, 'newest');
+    const calculation = new Subject<ChartScriptResult>();
+    const calculating =
+      order === 'another Undo during calculation' || order === 'another Undo changes display';
+    if (calculating) runOnChart.mockReturnValueOnce(calculation);
+    if (order === 'new save while removed') {
+      trigger('push');
+      expect(requests).toHaveLength(1);
+    }
+    undo.undo();
+    TestBed.tick();
+    expect(p.attachments.find(key).attachment).not.toBe(original);
+    if (order !== 'answer first' && order !== 'same version') {
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      if (order === 'new save after Undo') trigger('push');
+      if (order === 'permission loss') permissions.set([]);
+      if (order === 'changed reader') reader.set('other');
+      if (order === 'removed again') p.removeScriptFromChart(key);
+      if (order === 'Redo during read') undo.redo();
+      if (another && !calculating) {
+        undo.undo();
+        expect.soft(runOnChart).not.toHaveBeenCalled();
+      }
+      TestBed.tick();
+      if (order === 'new save after Undo') {
+        expect(requests[1].observed).toBe(false);
+        send(1, 'late');
+      }
+      expect(requests).toHaveLength(order === 'new save after Undo' ? 3 : 2);
+      send(requests.length - 1, 'newest');
+      TestBed.tick();
+      if (calculating) {
+        expect(calculation.observed).toBe(true);
+        undo.undo();
+        expect.soft(calculation.observed).toBe(true);
+        calculation.next(ok(item(key, 'indicator', 'newest')));
+        calculation.complete();
+        TestBed.tick();
+      }
+    }
+    if (
+      ['removed again', 'Redo during read', 'permission loss', 'changed reader'].includes(order)
+    ) {
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(p.scriptRuns()).toEqual([]);
+      return;
+    }
+    const text = order === 'same version' ? 'first' : 'newest';
+    expect(requests).toHaveLength(
+      order === 'same version' ? 1 : order === 'new save after Undo' ? 3 : 2,
+    );
+    expect(p.savedEntries.get(9).latest.source).toBe(text);
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([text]);
+    expect(runOnChart.mock.calls[0].at(3)).toEqual(restoredValues);
+    expect(p.scriptRuns()).toMatchObject([
+      {
+        item: { pineSource: text },
+        reader: reader(),
+        values: restoredValues,
+        display: restoredDisplay,
+      },
+    ]);
+  });
+
+  for (const direction of ['Undo', 'Redo'] as const)
+    it.each(['save', 'reconnect', 'grant', 'failure', 'linked', 'no candles', 'reverse'])(
+      `verifies a removed saved script before chart ${direction} calculates it (%s)`,
+      async (stage) => {
+        const linked = stage === 'linked';
+        const { p, send, requests, trigger, permissions, runOnChart, values, display } =
+          recoveringSavedScript(linked ? 'shared' : 'main');
+        send(0, 'first');
+        TestBed.tick();
+        const key = 'mine:9';
+        const original = p.attachments.find(key).attachment;
+        const undo = chartHistory(p);
+        const before = undo.undoableState();
+        if (direction === 'Undo') {
+          p.removeScriptFromChart(key);
+          undo.noteUndoable(undo.undoableState());
+          undo.commitUndoStep();
+        } else {
+          undo.undoHistory.record({
+            kind: 'chart',
+            before: { ...before, scripts: [] },
+            after: before,
+            label: 'add script',
+          });
+          undo.undo();
+          await Promise.resolve();
+        }
+        TestBed.tick();
+        expect(p.workspaceScripts()).toEqual([]);
+        expect(undo.retainedScriptKeys()).toEqual(new Set([key]));
+        runOnChart.mockClear();
+        if (stage === 'grant') {
+          permissions.set([]);
+          TestBed.tick();
+          permissions.set([Permission.AccessViewer]);
+          TestBed.tick();
+        } else trigger(stage === 'reconnect' ? 'reconnect' : 'push');
+        expect(requests).toHaveLength(linked ? 2 : 1);
+        const back = stage === 'no candles' ? unavailableReturn(p) : null;
+        if (direction === 'Undo') undo.undo();
+        else undo.redo();
+        await Promise.resolve();
+        TestBed.tick();
+        const number = p.attachments.find(key).attachment;
+        expect(number).not.toBe(original);
+        expect(p.workspaceScripts()).toEqual(before.scripts);
+        expect.soft(runOnChart).not.toHaveBeenCalled();
+        expect(requests).toHaveLength(2);
+        expect(requests[1].observed).toBe(true);
+        if (stage === 'reverse') {
+          if (direction === 'Undo') undo.redo();
+          else undo.undo();
+          await Promise.resolve();
+          send(1, 'late');
+          TestBed.tick();
+          expect(p.workspaceScripts()).toEqual([]);
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        if (stage === 'failure') {
+          requests[1].error(new Error('Offline'));
+          TestBed.tick();
+          expect(p.workspaceScripts()).toEqual(before.scripts);
+          expect(p.pinePauseRows().join(' ')).toContain('Reload');
+          expect(requests).toHaveLength(2);
+          p.resumePine();
+          TestBed.tick();
+          expect(requests).toHaveLength(3);
+        }
+        const reload = back?.();
+        send(requests.length - 1, 'newest');
+        TestBed.tick();
+        if (reload) {
+          expect(runOnChart).not.toHaveBeenCalled();
+          expect(p.workspaceScripts()).toEqual(before.scripts);
+          reload();
+        }
+        expect(requests).toHaveLength(stage === 'failure' ? 3 : 2);
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['newest']);
+        expect(p.attachments.find(key)).toMatchObject({
+          attachment: number,
+          state: 'current',
+          run: { item: { pineSource: 'newest' }, values, display, symbol: 'EURUSD' },
+        });
+        expect(p.pinePauseRows()).toEqual([]);
+        if (linked)
+          expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+      },
+    );
+
+  it('restores two saved scripts in one chart step even when the second answers first', () => {
+    const { p, send, requests, trigger, runOnChart, values, display } =
+      recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    p.runScript(item('mine:12'), { len: 8 });
+    TestBed.tick();
+    const undo = chartHistory(p);
+    const before = undo.undoableState();
+    const order = before.scripts.map((w) => w.key);
+    expect(order).toEqual(['mine:12', 'mine:9']);
+    for (const key of order) p.removeScriptFromChart(key);
+    undo.noteUndoable(undo.undoableState());
+    undo.commitUndoStep();
+    TestBed.tick();
+    trigger('reconnect');
+    runOnChart.mockClear();
+    const get = vi.spyOn(p.scriptingApi, 'getChartScript');
+    undo.undo();
+    TestBed.tick();
+    expect.soft(runOnChart).not.toHaveBeenCalled();
+    expect(get.mock.calls.map(([id]) => id)).toEqual([12, 9]);
+    const numbers = p.attachments.rows().map((r: { attachment: number }) => r.attachment);
+    send(2, 'latest nine');
+    TestBed.tick();
+    expect(p.workspaceScripts().map((w: { key: string }) => w.key)).toEqual(order);
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { pineSource: 'latest nine' }, values, display },
+    ]);
+    requests[1].next(item('mine:12', 'indicator', 'latest twelve'));
+    requests[1].complete();
+    TestBed.tick();
+    expect(requests).toHaveLength(3);
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([
+      'latest nine',
+      'latest twelve',
+    ]);
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { key: 'mine:12', pineSource: 'latest twelve' }, values: { len: 8 } },
+      { item: { key: 'mine:9', pineSource: 'latest nine' }, values, display },
+    ]);
+    expect(p.attachments.rows().map((r: { attachment: number }) => r.attachment)).toEqual(numbers);
+  });
+
+  it.each(['editor', 'strategy'])('restores an %s copy without a saved-script lookup', (kind) => {
+    const { p, send, runOnChart, requests, permissions } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    p.removeScriptFromChart('mine:9');
+    permissions.set([Permission.AccessViewer, Permission.StrategiesRead]);
+    TestBed.tick();
+    const chosen =
+      kind === 'editor'
+        ? { ...item('editor:mine:9'), editorSavedId: '9' }
+        : { ...item('strategy:3', 'strategy'), source: 'strategy' as const, strategyId: 3 };
+    p.runScript(chosen, { len: 23 });
+    TestBed.tick();
+    const undo = chartHistory(p);
+    p.removeScriptFromChart(chosen.key);
+    undo.noteUndoable(undo.undoableState());
+    undo.commitUndoStep();
+    TestBed.tick();
+    runOnChart.mockClear();
+    undo.undo();
+    expect(runOnChart).toHaveBeenCalledTimes(1);
+    TestBed.tick();
+    expect(p.scriptRuns()).toMatchObject([{ item: { key: chosen.key }, values: { len: 23 } }]);
+    expect(requests).toHaveLength(1);
+    expect(runOnChart).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['shared', 'both'] as const)(
+    'keeps Redo after the verified Undo result lands alongside a %s pane',
+    async (where) => {
+      const { p, trigger, runOnChart, requests, send, panels } = recoveringSavedScript(where);
+      send(0, 'first');
+      TestBed.tick();
+      const key = 'mine:9';
+      const undo = chartHistory(p);
+      p.removeScriptFromChart(key);
+      undo.noteUndoable(undo.undoableState());
+      undo.commitUndoStep();
+      TestBed.tick();
+      trigger('push');
+      runOnChart.mockClear();
+      undo.undo();
+      await Promise.resolve();
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      send(1, 'newest');
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      const sources = runOnChart.mock.calls.map((c) => [c[0].pineSource, c.at(1), c.at(3)]);
+      const main = ['newest', 'EURUSD', { len: 14 }];
+      const other = ['newest', 'GBPUSD', { len: 8 }];
+      expect(sources).toHaveLength(where === 'shared' ? 1 : 2);
+      expect(sources).toContainEqual(main);
+      if (where === 'both') expect(sources).toContainEqual(other);
+      expect(panels()[0].scripts[0].item.pineSource).toBe('newest');
+      undo.noteUndoable(undo.undoableState());
+      undo.commitUndoStep();
+      expect(undo.canRedo()).toBe(true);
+      undo.redo();
+      await Promise.resolve();
+      TestBed.tick();
+      expect(p.workspaceScripts()).toEqual([]);
+      expect(requests).toHaveLength(2);
+    },
+  );
 
   function focusWithScripts(p: Page, switchSeries = true, candlesAvailable = true) {
     let capture: () => void;

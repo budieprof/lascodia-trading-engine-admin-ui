@@ -154,6 +154,16 @@ export class MainScriptAttachments {
     this.put({ ...row, definition: { ...row.definition, ...patch } });
   }
 
+  updateWaitingDisplay(workspace: WorkspaceScript, display: WorkspaceScript['display']): void {
+    const row = this.find(workspace.key);
+    if (!row?.definition || row.definition.workspace !== workspace) return;
+    if (JSON.stringify(workspace.display ?? {}) === JSON.stringify(display ?? {})) return;
+    this.put({
+      ...row,
+      definition: { ...row.definition, workspace: { ...workspace, display } },
+    });
+  }
+
   hold(runs: ChartScriptRun[]): void {
     if (!runs.length && !this.held().length) return;
     this.entries.update((rows) =>

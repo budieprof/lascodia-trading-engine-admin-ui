@@ -6422,7 +6422,7 @@ export class ChartAnalysisPageComponent {
                   // result while this newer saved version was being read.
                   (c.recovering
                     ? c.attachment !== undefined && this.linked.followsMain(s)
-                    : c.item === s.item) &&
+                    : c.item === s.item && !this.linked.needsSavedRefresh(s)) &&
                   (c.attachment !== undefined
                     ? c.attachment === s.attachment
                     : c.values === s.values),
@@ -7734,9 +7734,26 @@ export class ChartAnalysisPageComponent {
 
   // ── One undo history (CC-I11) ────────────────────────────────────────────
 
+  private restoreUndoScript(w: WorkspaceScript): void {
+    this.startDefinitions([w]);
+    const pending = this.pendingScripts().get(w.key);
+    if (!pending?.reader || !this.recoveryFor(pending.item)) return;
+    // Undo can join a notification that started with just a pane.
+    // Equivalent panes now follow the restored main calculation. The
+    // original notification still serves independent inputs and series.
+    const matching = new Set(
+      this.comparePanels().flatMap((panel) =>
+        panel.scripts.filter((s) => s.item.key === w.key && this.waitsForMainRun(panel, s)),
+      ),
+    );
+    if (matching.size)
+      this.linked.deferSavedRefresh(pending.reader, w.key, { attached: (s) => matching.has(s) });
+  }
+
   /** b10-ui: the undo history, undo / redo and their titles ({@link ChartUndoController}); the template reads `chartUndo`. */
   readonly chartUndo = new ChartUndoController({
     readerIdentity: this.readability ? this.readerIdentity : undefined,
+    restoreSavedScript: this.readability ? (w) => this.restoreUndoScript(w) : undefined,
     captureState: () => this.captureState(),
     symbol: () => this.symbol(),
     drawings: this.drawings,
