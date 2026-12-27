@@ -64,7 +64,6 @@ function page(runs: ChartScriptRun[] = []) {
     runningKeys: signal(new Map()),
     runScheduler: new LiveRerunScheduler(vi.fn()),
     scriptError: signal(null),
-    scriptFailures: signal(new Map()),
 
     waitingScripts: signal(new Map()),
 

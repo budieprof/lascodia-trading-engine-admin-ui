@@ -121,7 +121,6 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
     },
     active: signal([]),
     ...seedScriptAttachments(p),
-    heldPinePlots: signal([]),
 
     replacedNotice: signal(null),
     engine: { suspendForAccess: vi.fn() },
@@ -334,12 +333,12 @@ describe('C26 main candle selection', () => {
       ]),
       chartBasis: signal('standard'),
 
-      permissionPauses: new Map([[item, identity()]]),
       scriptAccess: signal({ reader: identity(), allowed: true }),
       chartScripts: { latest },
       engine: { setFailure: vi.fn(), dropFailure: vi.fn() },
       runScript,
     });
+    p.attachments.read(item as ChartScriptRun['item']);
     p['syncPinePermissions']();
     expect(latest).toHaveBeenCalledExactlyOnceWith('9');
     first.error(new Error('Unavailable'));

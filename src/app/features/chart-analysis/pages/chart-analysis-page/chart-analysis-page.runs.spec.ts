@@ -158,7 +158,6 @@ function page(
     replayClosedHead: computed(() => (replayActive() ? (displayBars().at(-1) ?? null) : null)),
     replayHead: computed(() => (replayActive() ? (displayBars().at(-1)?.time ?? null) : null)),
     scriptRuns,
-    heldPinePlots: signal([]),
     readerIdentity: signal('first@org'),
 
     runsInFlight: new Map(),
@@ -168,7 +167,6 @@ function page(
       schedule ? (key, ticket) => p.rerunQuietly(key, ticket) : vi.fn(),
     ),
     scriptError: signal(null),
-    scriptFailures: signal(new Map()),
     pendingScripts,
     waitingScripts: signal(new Map()),
 
@@ -492,6 +490,20 @@ describe('chart page — failures are the script’s own (PC-05, PC-13, PC-I7)',
     expect(p.scriptFailures().get('mine:5')).toMatchObject({ kind: 'error', where: null });
   });
 
+  it('drops the failure with the numbered row even when the next layout uses the identical item', () => {
+    const script = item('mine:42');
+    const { p, answers } = page([onChart(script)]);
+    const first = p.attachments.find(script.key)!.attachment;
+    answers.set(script.key, [() => of(runtimeError(script))]);
+    p.runScript(script, {}, true);
+    expect(p.scriptFailures().get(script.key)?.message).toBe('Stopped by runtime.error()');
+
+    p.attachments.restore([]);
+    seedScriptAttachments(p, [onChart(script)]);
+    expect(p.attachments.find(script.key)!.attachment).not.toBe(first);
+    expect(p.scriptFailures().has(script.key)).toBe(false);
+  });
+
   it('two scripts fail on their own: one’s error never overwrites the other’s', () => {
     const a = item('mine:1');
     const b = item('mine:2');
@@ -797,6 +809,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const linked = new ChartLinkedCharts({
       comparePanels: panels,
       scriptRuns: p.scriptRuns,
+      attachments: p.attachments,
       panelHosts: () => [],
       readScope: readable ? () => p.secondaryReader() : undefined,
       replayActive: readable ? p.replayActive : undefined,
@@ -895,6 +908,176 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
     return { ...fixture, trigger, values, display };
   }
+
+  it.each(['main', 'both'] as const)(
+    'gives Reload sole ownership of the main calculation when save two is still being read (%s)',
+    (where) => {
+      const { p, panels, runOnChart, trigger, requests, send, values } =
+        recoveringSavedScript(where);
+      if (where === 'both') panels.update(([panel]) => [{ ...panel, symbol: 'EURUSD' }]);
+      send(0, 'initial');
+      TestBed.tick();
+      const first = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(first);
+      trigger('push');
+      send(1, 'save one');
+      TestBed.tick();
+      expect(first.observed).toBe(true);
+      const row = () => p.attachments.find('mine:9');
+      const number = row().attachment;
+      expect(row().state).toBe('calculating');
+      trigger('push');
+      expect(requests).toHaveLength(3);
+      expect(requests[2].observed).toBe(true);
+      const version = p.savedEntries.get(9).version;
+      expect(row().requestedVersion).toBe(version);
+      first.error(new Error('Calculation failed'));
+      TestBed.tick();
+      expect(p.scriptFailures().get('mine:9')?.message).toContain('Calculation failed');
+      expect(row().state).toBe('failed');
+      runOnChart.mockClear();
+      const open: Subject<ChartScriptResult>[] = [];
+      runOnChart.mockImplementation(() => {
+        const response = new Subject<ChartScriptResult>();
+        open.push(response);
+        return response;
+      });
+      p.resumePine();
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      expect(requests[2].observed).toBe(true);
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(row().state).toBe('reading');
+      expect(row().requestedVersion).toBeUndefined();
+      send(2, 'newest');
+      TestBed.tick();
+      expect(row().state).toBe('calculating');
+      const requested = runOnChart.mock.calls.map((c) => [c[0].pineSource, (c as unknown[])[3]]);
+      expect
+        .soft(requested.filter(([, v]) => (v as ScriptInputValues)['len'] === 14))
+        .toEqual([['newest', values]]);
+      expect
+        .soft(requested.filter(([, v]) => (v as ScriptInputValues)['len'] === 8))
+        .toEqual(where === 'both' ? [['newest', { len: 8 }]] : []);
+      expect.soft(open.every((response) => response.observed)).toBe(true);
+      expect(open).toHaveLength(where === 'both' ? 2 : 1);
+      for (const [i, response] of open.entries()) {
+        response.next(ok(runOnChart.mock.calls[i][0]));
+        response.complete();
+      }
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      expect(runOnChart).toHaveBeenCalledTimes(open.length);
+      expect(row()).toMatchObject({
+        attachment: number,
+        state: 'current',
+        run: { savedVersion: version },
+      });
+      expect(row().failure).toBeUndefined();
+      expect(row().retry).toBeUndefined();
+      expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: 'newest' }, values }]);
+      if (where === 'both') {
+        const pane = panels()[0].scripts[0];
+        expect(pane).toMatchObject({ item: { pineSource: 'newest' }, values: { len: 8 } });
+        expect(pane.result).toBeTruthy();
+        expect(pane.result).not.toBe(p.scriptRuns()[0].result);
+      }
+    },
+  );
+
+  it.each(['main', 'linked', 'both'] as const)(
+    'forgets verified text when its last attachment leaves and reads anew on re-addition (%s)',
+    (where) => {
+      const { p, reader, requests, send, runOnChart, panels } = recoveringSavedScript(where);
+      send(0, 'private version');
+      TestBed.tick();
+      expect(requests).toHaveLength(1);
+      const retained = p.savedEntries.get(9);
+      expect(retained.latest.source).toBe('private version');
+      if (where !== 'linked') p.removeScriptFromChart('mine:9');
+      TestBed.tick();
+      if (where === 'both') expect(p.savedEntries.get(9)).toBe(retained);
+      if (where !== 'main') p.linked.removePanelScript('p', 'mine:9');
+      TestBed.tick();
+      expect(p.savedEntries.get(9)).toBeUndefined();
+      expect(retained.latest).toBeUndefined();
+      expect(panels().flatMap((panel) => panel.scripts)).toEqual([]);
+      runOnChart.mockClear();
+      const chosen = item('mine:9', 'indicator', 'chosen');
+      seedScriptAttachments(p, [{ ...onChart(chosen), reader: reader() }]);
+      p.attachments.read(chosen);
+      p.syncPinePermissions();
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      send(1, 'fresh');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([script]) => script.pineSource)).toEqual(['fresh']);
+    },
+  );
+
+  it.each(['main', 'linked', 'both'] as const)(
+    'cancels the open detail and ignores delivery after the last row leaves (%s)',
+    (where) => {
+      const { p, send, requests, runOnChart } = recoveringSavedScript(where);
+      expect(requests[0].observed).toBe(true);
+      if (where !== 'linked') p.removeScriptFromChart('mine:9');
+      TestBed.tick();
+      if (where === 'both') expect(requests[0].observed).toBe(true);
+      if (where !== 'main') p.linked.removePanelScript('p', 'mine:9');
+      TestBed.tick();
+      expect(requests[0].observed).toBe(false);
+      send(0, 'too late');
+      TestBed.tick();
+      expect(p.savedEntries.get(9)).toBeUndefined();
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(p.attachments.rows()).toEqual([]);
+    },
+  );
+
+  it.each(['main', 'linked'] as const)(
+    'keeps the entry for an open Focus return point until its final user leaves (%s)',
+    (where) => {
+      const { p, send, panels } = recoveringSavedScript(where);
+      send(0, 'held');
+      TestBed.tick();
+      const entry = p.savedEntries.get(9);
+      focusWithScripts(p);
+      if (where === 'main') p.removeScriptFromChart('mine:9');
+      TestBed.tick();
+      expect(panels()).toEqual([]);
+      expect(p.attachments.rows()).toEqual([]);
+      expect(p.savedEntries.get(9)).toBe(entry);
+      expect(entry.latest.source).toBe('held');
+      p.returnFromFocus();
+      TestBed.tick();
+      if (where === 'linked') {
+        expect(p.savedEntries.get(9)).toBe(entry);
+        p.linked.removePanelScript('p', 'mine:9');
+        TestBed.tick();
+      }
+      expect(p.savedEntries.get(9)).toBeUndefined();
+      expect(entry.latest).toBeUndefined();
+    },
+  );
+
+  it('releases the previous strategy revision when the last Undo notice is dismissed', () => {
+    const { p, requests } = recoveringSavedScript('main', false, true);
+    requests[0].next(item('mine:9', 'strategy', 'accepted'));
+    requests[0].complete();
+    TestBed.tick();
+    const entry = p.savedEntries.get(9);
+    p.runScript(item('mine:10', 'strategy'), {});
+    TestBed.tick();
+    expect(p.attachments.find('mine:9')).toBeUndefined();
+    expect(p.replacedNotice().previous.item.key).toBe('mine:9');
+    expect(p.savedEntries.get(9)).toBe(entry);
+    expect(entry.latest.source).toBe('accepted');
+    p.replacedNotice.set(null);
+    TestBed.tick();
+    expect(p.savedEntries.get(9)).toBeUndefined();
+    expect(entry.latest).toBeUndefined();
+  });
 
   function focusWithScripts(p: Page, switchSeries = true, candlesAvailable = true) {
     let capture: () => void;
@@ -8418,6 +8601,7 @@ describe('C24 linked Pine through the page effect', () => {
       chartScripts: p.chartScripts,
       destroyRef: p.destroyRef,
       scriptRuns: p.scriptRuns,
+      attachments: p.attachments,
     } as never);
     p.linked = linked;
     p.chartScripts.savedReadAllowed = signal(true);

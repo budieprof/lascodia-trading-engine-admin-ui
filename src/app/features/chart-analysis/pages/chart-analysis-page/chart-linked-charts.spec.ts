@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import type { ChartScriptResult } from '../../scripts/chart-script.model';
+import { nextScriptAttachment } from '../../scripts/script-attachment';
 import type { ChartScriptItem } from '../../scripts/chart-script.service';
 import type { MainRun, PanelScript } from '../../workspace/chart-panels';
 
@@ -240,6 +241,7 @@ describe('C39 · linked Pine runs', () => {
         ...(enabled ? { readScope: reader } : {}),
         scriptDenial,
         scriptRuns: mainRuns,
+        attachments: main.attachments,
         chartScripts: { runOnChart, latest },
       },
     );
@@ -365,6 +367,22 @@ describe('C39 · linked Pine runs', () => {
     expect(script().result?.title).toBe('resumed');
   });
 
+  it('does not transfer a pending refresh to a new pane row reusing the item', () => {
+    const denial = signal<string | null>('Paused · needs access.viewer');
+    const { linked, split, panel, script, latest, run } = runs(true, denial);
+    linked.pauseDeniedScripts();
+    const held = script();
+    expect(held.attachment).toBeDefined();
+    denial.set(null);
+    const replacement = { ...held, attachment: nextScriptAttachment(), error: null };
+    split.panels.set([{ ...panel(), scripts: [replacement] }]);
+    run();
+    expect(latest).not.toHaveBeenCalled();
+    split.panels.set([{ ...panel(), scripts: [held] }]);
+    run();
+    expect(latest).toHaveBeenCalledOnce();
+  });
+
   it('does not release a sibling pane with the same catalogue item when one pane recovers', () => {
     const denial = signal<string | null>('Paused · needs access.viewer');
     const { linked, split, panel, script, latest, requests, runOnChart } = runs(true, denial);
@@ -376,7 +394,7 @@ describe('C39 · linked Pine runs', () => {
     denial.set(null);
     linked.runPanelScript('a', key);
     requests[0].next(result('first'));
-    expect(linked.needsSavedRefresh(split.panels()[1].scripts[0].item)).toBe(true);
+    expect(linked.needsSavedRefresh(split.panels()[1].scripts[0])).toBe(true);
     linked.runPanelScript('b', key);
     expect(latest).toHaveBeenCalledTimes(2);
     expect(runOnChart).toHaveBeenCalledTimes(2);
@@ -386,6 +404,37 @@ describe('C39 · linked Pine runs', () => {
       'plot(open)',
     ]);
     expect(split.panels().map((p) => p.scripts[0].result?.title)).toEqual(['first', 'second']);
+  });
+
+  it('keeps the calculation state and live result context on its numbered pane row', () => {
+    const { linked, requests, script, reader, panel, run, layers, split } = runs();
+    const attachment = script().attachment;
+    linked.deferSavedRefresh(reader()!, key);
+    expect(script().execution).toMatchObject({ attachment, state: 'reading' });
+    run();
+    expect(script().execution).toMatchObject({ attachment, state: 'calculating' });
+    requests[0].error(new Error('Failed run'));
+    expect(script().execution).toMatchObject({ attachment, state: 'failed' });
+    expect(script().error).toContain('Failed run');
+    run();
+    requests[1].next(result('live'));
+    expect(script().execution).toMatchObject({
+      attachment,
+      state: 'current',
+      landed: { symbol: 'GBPUSD', resolution: '60', inputs: {}, reader: reader() },
+    });
+    expect(layers().map((layer) => layer.result.title)).toEqual(['live']);
+    const original = panel();
+    for (const changed of [
+      { symbol: 'USDJPY' },
+      { resolution: '15' as const },
+      { scripts: [{ ...script(), values: { len: 42 } }] },
+      { scripts: [{ ...script(), attachment: nextScriptAttachment() }] },
+    ]) {
+      split.panels.set([{ ...original, ...changed }]);
+      expect(layers()).toEqual([]);
+    }
+    expect(requests).toHaveLength(2);
   });
 
   it('reads a linked saved script again after a missed push before running it', () => {
@@ -564,7 +613,6 @@ describe('C39 · linked Pine runs', () => {
         candleRefusal: signal(null),
         loading: () => false,
         engine: { suspendForAccess },
-        heldPinePlots: signal([]),
         ...main,
         replacedNotice: signal(null),
       });

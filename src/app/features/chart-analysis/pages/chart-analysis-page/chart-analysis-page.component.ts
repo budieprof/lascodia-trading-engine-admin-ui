@@ -459,6 +459,8 @@ interface HeldScript {
 
 /** A Pine script's latest run on the chart. */
 export interface ChartScriptRun {
+  /** In-memory revision of the verified saved text at dispatch. */
+  savedVersion?: number;
   item: ChartScriptItem;
   /** Reader at request time. Kept in memory only. */
   reader?: string | null;
@@ -1129,7 +1131,7 @@ export class ChartAnalysisPageComponent {
   private readonly restoringScripts = this.attachments.restoring;
   /** An older page can be refused while the current window is still
    * displayed. Its plots are read-only, never shared or scheduled. */
-  private readonly heldPinePlots = signal<ChartScriptRun[]>([]);
+  private readonly heldPinePlots = this.attachments.held;
   /**
    * U13 (fu-ui): which panel the dock shows (editor / tester / Pine Logs) and the tester / logs actions. The page's
    * members of the same names below are aliases of its signals.
@@ -1178,7 +1180,11 @@ export class ChartAnalysisPageComponent {
     // A note changes only the status line. Suspending the layer would erase the plot.
     for (const layer of layers) {
       if (reader) layer.note = PAUSED_PINE;
-      else if (this.readability && !layer.suspended && this.earlierPlots?.has(layer.result))
+      else if (
+        this.readability &&
+        !layer.suspended &&
+        this.attachments.withheld(layer.key, layer.result)?.grant
+      )
         layer.note = [BEFORE_SAVE, layer.note].filter(Boolean).join(' ');
     }
     return !this.replayLimited()
@@ -3206,7 +3212,7 @@ export class ChartAnalysisPageComponent {
     return panels.map((panel) => {
       const scripts = panelScriptRows(panel.scripts, reader, (item, script) => {
         const reason = this.scriptDenial(item);
-        if (reason || !this.linked?.needsSavedRefresh?.(item)) return reason;
+        if (reason || !this.linked?.needsSavedRefresh?.(script)) return reason;
         if (this.failedFocusMain(script))
           return 'Paused · the saved script could not be read. Reload to retry.';
         return (
@@ -4082,7 +4088,7 @@ export class ChartAnalysisPageComponent {
       : this.scriptRuns().find((r) => r.item.key === script.item.key);
     const row = pending ?? active;
     if (!row || pending?.update) return false;
-    if (!this.permissionPauses?.has(row.item)) {
+    if (!this.attachments.retry(row.item)) {
       // On replay exit only visible indicators and strategies are
       // scheduled back to live. A hidden main indicator cannot supply it.
       if (
@@ -4137,7 +4143,7 @@ export class ChartAnalysisPageComponent {
           if (last === undefined) continue;
           for (const s of p.scripts) {
             if (this.scriptDenial(s.item) || s.ranTo === last) continue;
-            if (this.readability && this.linked.needsSavedRefresh(s.item)) {
+            if (this.readability && this.linked.needsSavedRefresh(s)) {
               if (this.waitsForMainRun(p, s)) continue;
               // The failed bar is already marked ranTo. Retry just once
               // on the next bar, including when two panes share the id.
@@ -4187,7 +4193,7 @@ export class ChartAnalysisPageComponent {
             !this.recoveryReader()
           )
             return;
-          if (this.attachments.waitingReader !== undefined || this.permissionPauses?.size) {
+          if (this.attachments.waitingReader !== undefined || this.attachments.hasRetries) {
             this.resumePine();
             return;
           }
@@ -4279,7 +4285,7 @@ export class ChartAnalysisPageComponent {
     return (
       ownsPanelScript(row, this.scriptAccess?.()?.reader) &&
       !this.scriptDenial(row.item) &&
-      !this.permissionPauses?.has(row.item)
+      !this.attachments.retry(row.item)
     );
   }
 
@@ -4649,7 +4655,7 @@ export class ChartAnalysisPageComponent {
       this.selectCandleReader();
       this.candleAbort?.abort();
       this.candleAbort = new AbortController();
-      if (this.candleRefusal()) this.heldPinePlots.set([]);
+      if (this.candleRefusal()) this.attachments.hold([]);
       this.candleRefusal.set(null);
     }
     const selected = () =>
@@ -4727,7 +4733,7 @@ export class ChartAnalysisPageComponent {
         const grant =
           !bars.length &&
           synthetic?.waiting &&
-          (this.attachments.waitingReader || this.permissionPauses?.size)
+          (this.attachments.waitingReader || this.attachments.hasRetries)
             ? this.navigationReader()
             : null;
         this.waitingPine = grant && load ? { request: load, grant } : undefined;
@@ -4833,7 +4839,7 @@ export class ChartAnalysisPageComponent {
     this.split.deny(this.symbol(), denial.entitlement ?? undefined);
     this.compareState.deny(this.symbol());
     this.revokeCandleAccess(denial.entitlement);
-    if (plots?.length) this.heldPinePlots.set(plots);
+    if (plots?.length) this.attachments.hold(plots);
     return true;
   }
 
@@ -4993,7 +4999,9 @@ export class ChartAnalysisPageComponent {
     const target = update?.replaces ?? item.key;
     const prior = this.attachments.find(target)?.definition;
     if (prior && update?.replaces) {
-      this.attachments.stage({ ...prior.workspace, values }, reader).proposal = item;
+      const workspace = { ...prior.workspace, values };
+      this.attachments.stage(workspace, reader);
+      this.attachments.updateDefinition(workspace, { proposal: item });
       return;
     }
     const requested = workspaceScriptOf({ item, values, display: prior?.workspace.display });
@@ -5015,16 +5023,14 @@ export class ChartAnalysisPageComponent {
   // A save leaves its last successful plots readable only under the
   // uninterrupted grant that received the change. This never authorises
   // a quiet rerun, a shared layer or a report after a permission change.
-  private earlierPlots?: WeakMap<ChartScriptResult, object>;
-
   private beforeSave(run: ChartScriptRun): boolean {
-    if (!this.readability || !this.permissionPauses?.has(run.item)) return false;
+    if (!this.readability || !this.attachments.retry(run.item)) return false;
     const access = this.scriptAccess();
     return (
       !!access?.allowed &&
       run.reader === access.reader &&
       !this.scriptDenial(run.item) &&
-      this.earlierPlots?.get(run.result) === access
+      this.attachments.withheld(run.item.key, run.result)?.grant === access
     );
   }
 
@@ -5032,15 +5038,22 @@ export class ChartAnalysisPageComponent {
     const failure = this.scriptFailures().get(item.key);
     if (!failure) return BEFORE_SAVE;
     const advice = failure.scriptError ? 'Correct and save the script.' : 'Reload to retry.';
-    return [BEFORE_SAVE, failure.message, this.recoveryCalculations?.has(item) ? advice : '']
+    return [BEFORE_SAVE, failure.message, this.attachments.calculation(item) ? advice : '']
       .join(' ')
       .trim();
   }
 
-  private permissionPauses?: Map<ChartScriptItem, string>;
   private entries?: SavedScriptEntries;
   private get savedEntries(): SavedScriptEntries {
     return (this.entries ??= new SavedScriptEntries(() => this.scriptAccess?.()));
+  }
+
+  private savedVersion(item: ChartScriptItem): number | undefined {
+    const id = savedIdOfKey(item.key);
+    if (id === null) return;
+    const entry = this.entries?.get(id);
+    if (entry?.latest && entry.latest.source === item.pineSource) return entry.version;
+    return;
   }
 
   private savedEntry(id: number) {
@@ -5050,7 +5063,9 @@ export class ChartAnalysisPageComponent {
   private recoveryFor(item: ChartScriptItem) {
     const id = savedIdOfKey(item.key);
     const target = id === null ? undefined : this.entries?.get(id)?.recovery;
-    return target?.item === item ? target : undefined;
+    return target && target.attachment === this.attachments.find(item.key)?.attachment
+      ? target
+      : undefined;
   }
 
   private paneConfirmation(script: ComparePanel['scripts'][number]) {
@@ -5078,24 +5093,10 @@ export class ChartAnalysisPageComponent {
       if (!this.comparePanels().some((panel) => panel.scripts.includes(script))) return;
       return this.savedEntries.freshForAttachment(id, this.chartScripts.latest(String(id)));
     }
-    if (this.paneConfirmation(script) || this.linked.needsSavedRefresh(script.item))
+    if (this.paneConfirmation(script) || this.linked.needsSavedRefresh(script))
       return this.savedEntry(id).source;
     return;
   }
-
-  // A settled failure stays paused until Reload, a new grant or a saved-script notification.
-  private failedPermissionReads?: WeakSet<ChartScriptItem>;
-  // A detail response only verifies the source. Until its calculation
-  // lands, the main row can still hold a result from before the grant.
-  private recoveryCalculations?: WeakMap<
-    ChartScriptItem,
-    {
-      item: ChartScriptItem;
-      series: SeriesId | null;
-      basis: ScriptBasis;
-      until: number | null | undefined;
-    }
-  >;
 
   // While candles are unavailable the layout owns these definitions.
   // Keep missed grants and save notifications with that exact attachment.
@@ -5104,13 +5105,17 @@ export class ChartAnalysisPageComponent {
     const access = this.scriptAccess?.();
     if (!access || access.reader !== (this.attachments.waitingReader ?? this.readerIdentity()))
       return;
-    const pausedKeys = new Set(Array.from(this.permissionPauses?.keys() ?? [], (item) => item.key));
     for (const w of scripts) {
       const id = savedIdOfKey(w.key);
       const definition = this.attachments.definition(w);
       if (id === null || !definition) continue;
-      if (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
-        definition.refresh = true;
+      if (
+        !access.allowed ||
+        changed === 'all' ||
+        changed === w.key ||
+        this.attachments.find(w.key)?.retry
+      )
+        this.attachments.updateDefinition(w, { refresh: true });
     }
   }
 
@@ -5124,19 +5129,44 @@ export class ChartAnalysisPageComponent {
       const id = savedIdOfKey(w.key);
       const definition = this.attachments.definition(w);
       if (id === null || !definition) continue;
-      const target = this.entries?.get(id)?.notification?.attachment;
-      if (target?.main && !target.removed && target.main === definition.item) {
-        target.removed = true;
-        definition.refresh = true;
-      }
       // A save can have failed before Return discarded the original
       // candles. A reload must check it before running the older text.
       const snapshot = this.focusScripts?.get(w.key);
-      if (snapshot?.readFailed && this.belongsToMain(w.key, snapshot)) definition.refresh = true;
+      if (snapshot?.readFailed && this.belongsToMain(w.key, snapshot))
+        this.attachments.updateDefinition(w, { refresh: true });
     }
   }
 
+  private liveScriptKeys(): string[] {
+    const keys = this.attachments.rows().map((row) => row.key);
+    for (const panel of this.comparePanels?.() ?? [])
+      for (const script of panel.scripts) keys.push(script.item.key);
+    return keys;
+  }
+
+  // An entry may outlive a main chip while another pane, Undo or the
+  // active Focus return point still needs it. Only retain those ids.
+  private pruneSavedEntries(live = this.liveScriptKeys()): void {
+    const ids = new Set<number>();
+    const retain = (key: string) => {
+      const id = savedIdOfKey(key);
+      if (id !== null) ids.add(id);
+    };
+    for (const key of live) retain(key);
+    for (const key of this.focusScripts?.keys() ?? []) retain(key);
+    const undo = this.replacedNotice?.()?.previous;
+    if (undo) retain(undo.item.key);
+    for (const key of this.chartUndo?.retainedScriptKeys?.() ?? []) retain(key);
+    untracked(() => this.entries?.clear(ids));
+  }
+
   private watchPinePermissions(): void {
+    // Prices and run transitions can replace rows without changing
+    // membership. Only a membership or Undo change needs a history scan.
+    const live = computed(() => this.liveScriptKeys(), {
+      equal: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]),
+    });
+    effect(() => this.pruneSavedEntries(live()));
     effect(() => {
       this.scriptAccess();
       this.chartScripts.strategyReadAllowed();
@@ -5149,7 +5179,7 @@ export class ChartAnalysisPageComponent {
   private retryMovedRecovery(item: ChartScriptItem, until: number | null): boolean {
     if (
       !this.readability ||
-      !this.permissionPauses?.size ||
+      !this.attachments.hasRetries ||
       this.returningFocus ||
       this.replayingTrade?.()
     )
@@ -5158,27 +5188,17 @@ export class ChartAnalysisPageComponent {
       this.scriptRuns().find((run) => run.item.key === item.key) ??
       this.pendingScripts().get(item.key);
     if (!row?.reader || row.reader !== this.readerIdentity()) return false;
-    const attempt = this.recoveryCalculations?.get(row.item);
+    const attempt = this.attachments.calculation(row.item);
     if (attempt?.item !== item) return false;
     // A busy retry takes the head again when it sends the request.
-    attempt.until = until;
+    if (attempt.until !== until) this.attachments.calculate(row.item, { ...attempt, until });
     return this.moveSavedCalculation(row.item, row.reader, row.values);
-  }
-
-  private finishSavedRecovery(item: ChartScriptItem): void {
-    if (!this.permissionPauses?.size) return;
-    for (const held of this.permissionPauses.keys()) {
-      if (held.key !== item.key || this.recoveryCalculations?.get(held)?.item !== item) continue;
-      this.recoveryCalculations?.delete(held);
-      this.failedPermissionReads?.delete(held);
-      this.permissionPauses.delete(held);
-    }
   }
 
   // The displayed row can still describe the chart before an A → B → A
   // switch. A first layout run has no completed row to compare at all.
   private moveSavedCalculations(): void {
-    if (!this.readability || !this.permissionPauses?.size) return;
+    if (!this.readability || !this.attachments.hasRetries) return;
     const reader = this.readerIdentity();
     if (!reader) return;
     for (const row of [...this.scriptRuns(), ...this.pendingScripts().values()]) {
@@ -5192,7 +5212,7 @@ export class ChartAnalysisPageComponent {
     reader: string,
     values: ScriptInputValues,
   ): boolean {
-    const attempt = this.recoveryCalculations?.get(item);
+    const attempt = this.attachments.calculation(item);
     if (!attempt) return false;
     const head = this.scriptRunLimit();
     // Forward playback can finish the shorter run and catch up through
@@ -5209,16 +5229,11 @@ export class ChartAnalysisPageComponent {
     // and let that same lookup supply the new series and replay head.
     const id = savedIdOfKey(item.key);
     const entry = id === null ? undefined : this.entries?.get(id);
-    const pending = entry?.notification;
     if (
       id !== null &&
-      pending &&
       entry &&
-      !pending.attachment.removed &&
-      pending.attachment.main === item &&
-      pending.attachment.calculating === attempt.item
+      this.attachments.find(item.key)?.requestedVersion === entry.version
     ) {
-      pending.attachment.removed = true;
       this.waitForSavedRead(item, reader);
       if (!this.waitingPine && this.navigationReader())
         this.resumeSavedScript(item, id, reader, entry.source);
@@ -5227,7 +5242,7 @@ export class ChartAnalysisPageComponent {
     if (this.waitingPine || !this.navigationReader()) {
       if (attempt.series)
         this.engine.pauseForPermission(item.key, 'Waiting for the selected candles.');
-      attempt.series = null;
+      if (attempt.series) this.attachments.calculate(item, { ...attempt, series: null });
     } else this.calculateSavedScript(item, attempt.item, reader, values);
     return true;
   }
@@ -5238,31 +5253,24 @@ export class ChartAnalysisPageComponent {
     reader: string,
     values: ScriptInputValues,
   ): void {
-    // A first layout run replaces the pending definition immediately.
-    // An existing run keeps the original row until a result lands.
-    const held = this.pendingScripts().get(item.key)?.item === item ? latest : item;
-    if (held !== item) {
-      this.permissionPauses?.delete(item);
-      this.recoveryCalculations?.delete(item);
-    }
-    // A normal save can also supersede the source of a completed row.
-    // Keep the last result separate from the verified text to run next,
-    // including after a failure. Quiet work must never revive that row.
-    const first = !this.permissionPauses?.has(held);
-    (this.permissionPauses ??= new Map()).set(held, reader);
-    (this.recoveryCalculations ??= new WeakMap()).set(held, {
+    // Commit the verified proposal to this occurrence before dispatch.
+    // A first run will adopt its item. An existing row keeps its last plots.
+    const first = !this.attachments.retry(item);
+    this.attachments.calculate(item, {
       item: latest,
       series: { symbol: this.symbol(), resolution: this.resolution() },
       basis: this.chartBasis() ?? 'standard',
       until: this.scriptRunLimit(),
     });
     if (first) {
-      const previous = this.scriptRuns().find((r) => r.item === held);
+      const previous = this.scriptRuns().find((r) => r.item === item);
       if (previous) {
         const access = this.scriptAccess();
-        if (access?.allowed && access.reader === reader)
-          (this.earlierPlots ??= new WeakMap()).set(previous.result, access);
-        this.linked.withholdMain(previous.result);
+        this.attachments.withhold(
+          item.key,
+          previous.result,
+          access?.allowed && access.reader === reader ? access : undefined,
+        );
         // Invalidate the main and linked projections of the old row.
         this.attachments.invalidate();
       }
@@ -5287,29 +5295,38 @@ export class ChartAnalysisPageComponent {
       // Join its read or take its answer. A failed calculation, however,
       // asks for a fresh check of the source it actually calculated.
       this.entries?.retryFailed(id);
-      if (this.recoveryCalculations?.has(item) && !this.entries?.get(id)?.reading)
+      if (this.attachments.calculation(item) && !this.entries?.get(id)?.reading)
         this.entries?.discard(id);
     }
+    const attachment = this.attachments.find(item.key)?.attachment;
+    if (attachment === undefined || this.attachments.owner(item) !== reader) return;
     const entry = this.savedEntry(id);
     const previous = entry.recovery;
     if (previous) {
-      if (!replacement && previous.item === item) return;
-      if (previous.item === item) confirm ??= previous.confirm;
+      if (!replacement && previous.attachment === attachment) return;
+      if (previous.attachment === attachment) confirm ??= previous.confirm;
       previous.read.unsubscribe();
     }
-    if (this.failedPermissionReads?.delete(item) || this.recoveryCalculations?.delete(item))
-      this.engine.dropFailure(item.key);
+    // Recovery takes the main row's place in an open notification.
+    // Other panes still receive that same answer, once each.
+    this.attachments.read(item);
     const source = replacement ?? entry.source;
-    const target = { item, read: new Subscription(), confirm };
+    const target = { read: new Subscription(), confirm, attachment };
     entry.recovery = target;
-    const attached = () =>
-      entry.recovery === target &&
-      access === this.scriptAccess() &&
-      this.entries?.get(id) === entry &&
-      reader === this.readerIdentity() &&
-      [...this.scriptRuns(), ...this.pendingScripts().values()].find(
-        (row) => row.reader === reader && row.item === target.item,
-      );
+    const attached = () => {
+      const live = this.attachments.find(item.key);
+      const row = live?.run ?? live?.pending;
+      if (
+        entry.recovery === target &&
+        live?.attachment === attachment &&
+        access === this.scriptAccess() &&
+        this.entries?.get(id) === entry &&
+        reader === this.readerIdentity() &&
+        row?.reader === reader
+      )
+        return row;
+      return;
+    };
     const failed = (error?: unknown) => {
       const row = attached();
       if (!row) return;
@@ -5337,18 +5354,17 @@ export class ChartAnalysisPageComponent {
               held &&
               script.item.key === item.key &&
               script.reader === reader &&
-              this.linked.needsSavedRefresh(script.item)
+              this.linked.needsSavedRefresh(script)
             )
               held.retry = row.item;
           }
         }
-        this.permissionPauses?.delete(row.item);
-        this.earlierPlots?.delete(row.result);
+        this.attachments.finishRetry(row.item);
+        this.attachments.confirm(row.item.key, row.result);
         this.attachments.invalidate();
         this.comparePanels.update((panels) => [...panels]);
         return;
       }
-      (this.failedPermissionReads ??= new WeakSet()).add(target.item);
       const reason = toScriptingError(error, '');
       this.engine.setFailure(item.key, {
         kind: 'error',
@@ -5401,9 +5417,8 @@ export class ChartAnalysisPageComponent {
               (row.chartType ?? 'standard') === (this.chartBasis() ?? 'standard') &&
               (row.until ?? null) === this.scriptRunLimit()
             ) {
-              this.permissionPauses?.delete(row.item);
-              this.earlierPlots?.delete(row.result);
-              this.linked.confirmMain(row.result);
+              this.attachments.finishRetry(row.item);
+              this.attachments.confirm(row.item.key, row.result);
               this.attachments.invalidate();
               return;
             }
@@ -5419,44 +5434,32 @@ export class ChartAnalysisPageComponent {
     const reader = this.readerIdentity();
     if (reader && !this.scriptAccess()?.allowed && this.restoringScripts().length)
       this.markSavedRefresh(this.restoringScripts());
-    const held = (this.permissionPauses ??= new Map<ChartScriptItem, string>());
     const rows = [...this.scriptRuns(), ...this.pendingScripts().values()];
-    for (const [item, owner] of held) {
-      if (owner !== reader || !rows.some((row) => row.item === item && row.reader === reader)) {
-        this.recoveryFor(item)?.read.unsubscribe();
-        this.recoveryCalculations?.delete(item);
-        this.failedPermissionReads?.delete(item);
-        held.delete(item);
-      }
-    }
     if (!reader) return;
     for (const row of rows) {
       if (row.reader !== reader) continue;
       const item = row.item;
       const reason = this.scriptDenial(item);
+      const proposal = this.attachments.retry(item);
+      const failedRead =
+        proposal?.kind === 'read' && this.attachments.find(item.key)?.state === 'failed';
       if (reason) {
         this.recoveryFor(item)?.read.unsubscribe();
-        if (this.failedPermissionReads?.delete(item)) this.engine.dropFailure(item.key);
-        if (this.recoveryCalculations?.delete(item) || !held.has(item)) {
-          held.set(item, reader);
+        if (failedRead || proposal?.kind !== 'read') {
+          this.attachments.read(item);
           this.engine.pauseForPermission(item.key, reason);
         }
-      } else if (
-        held.has(item) &&
-        !this.returningFocus &&
-        !this.waitingPine &&
-        this.navigationReader()
-      ) {
+      } else if (proposal && !this.returningFocus && !this.waitingPine && this.navigationReader()) {
         const id = savedIdOfKey(item.key);
         if (id !== null) {
           if (retry && this.moveSavedCalculation(item, reader, row.values)) continue;
-          if (this.recoveryCalculations?.has(item) && (!retry || this.runningKeys().has(item.key)))
+          if (this.attachments.calculation(item) && (!retry || this.runningKeys().has(item.key)))
             continue;
-          if (!retry && this.failedPermissionReads?.has(item)) continue;
+          if (!retry && failedRead) continue;
           this.resumeSavedScript(item, id, reader);
           continue;
         }
-        held.delete(item);
+        this.attachments.finishRetry(item);
         this.resumeScript(item, row.values, 'update' in row ? row.update : undefined);
       }
     }
@@ -5469,9 +5472,9 @@ export class ChartAnalysisPageComponent {
       if (!this.scriptAccess?.()) return [];
       return [...this.scriptRuns(), ...this.pendingScripts().values()].flatMap((row) => {
         let reason = this.scriptDenial(row.item);
-        if (!reason && this.permissionPauses?.has(row.item)) {
+        if (!reason && this.attachments.retry(row.item)) {
           const failure = this.scriptFailures().get(row.item.key);
-          const attempt = this.recoveryCalculations?.get(row.item);
+          const attempt = this.attachments.calculation(row.item);
           if ('result' in row && this.beforeSave(row)) reason = this.earlierResultMessage(row.item);
           else if (attempt?.series === null) reason = 'Paused · waiting for the selected candles.';
           else if (attempt)
@@ -5511,7 +5514,7 @@ export class ChartAnalysisPageComponent {
   }
 
   private suspendPine(): void {
-    this.heldPinePlots.set([]);
+    this.attachments.hold([]);
     const scripts = this.acceptedScripts();
     const owner = this.attachments.waitingReader ?? this.suspendedPineReader();
     if (scripts.length) {
@@ -5520,7 +5523,7 @@ export class ChartAnalysisPageComponent {
       for (const { reader, item, update } of pending?.values() ?? []) {
         if (reader !== owner || !update?.rejected || !update.replaces) continue;
         const target = this.attachments.find(update.replaces)?.definition;
-        if (target) target.proposal = item;
+        if (target) this.attachments.updateDefinition(target.workspace, { proposal: item });
       }
     }
     // A refused symbol does not revoke the reader's other panes. Record
@@ -5534,12 +5537,12 @@ export class ChartAnalysisPageComponent {
     scripts: WorkspaceScript[],
     proposals?: ReadonlyMap<string, ChartScriptItem>,
   ): void {
-    if (this.readability) this.heldPinePlots.set([]);
+    if (this.readability) this.attachments.hold([]);
     const reader = this.readability ? this.readerIdentity() : undefined;
     this.attachments.restore(scripts, reader);
     for (const [key, proposal] of proposals ?? []) {
       const definition = this.attachments.find(key)?.definition;
-      if (definition) definition.proposal = proposal;
+      if (definition) this.attachments.updateDefinition(definition.workspace, { proposal });
     }
     this.startDefinitions(scripts);
   }
@@ -5554,7 +5557,7 @@ export class ChartAnalysisPageComponent {
     for (const w of scripts) {
       const definition = this.attachments.definition(w);
       const edit = definition?.proposal;
-      if (definition) delete definition.proposal;
+      if (edit) this.attachments.updateDefinition(w, { proposal: undefined });
       this.restorePineScript(w, edit);
     }
   }
@@ -5594,8 +5597,7 @@ export class ChartAnalysisPageComponent {
       definition.item?.strategyProperties
     )
       accepted.strategyProperties = definition.item.strategyProperties;
-    definition.item = accepted;
-    definition.reader = reader;
+    this.attachments.updateDefinition(w, { item: accepted, reader });
     const item = edit ?? accepted;
     const update = edit ? this.updateRestoringScript(w, reader) : undefined;
     const refresh = !edit && definition.refresh ? savedIdOfKey(w.key) : null;
@@ -5603,11 +5605,11 @@ export class ChartAnalysisPageComponent {
     if (reader && (denied || refresh !== null)) {
       // Keep a first run even if the grant returns before the permission
       // effect runs. An Update still has to replace or restore its target.
-      (this.permissionPauses ??= new Map()).set(item, reader);
       this.attachments.request(
         { reader, item, values, update, symbol: this.symbol(), resolution: this.resolution() },
         update?.replaces,
       );
+      this.attachments.read(item);
       if (!denied && refresh !== null) {
         if (!this.waitingPine && this.navigationReader())
           this.resumeSavedScript(item, refresh, reader, pending);
@@ -5646,7 +5648,7 @@ export class ChartAnalysisPageComponent {
     }
     // Pine permission may have returned while the first candle read was
     // still pending. Its effect cannot restart a row without candle access.
-    if (this.attachments.waitingReader === undefined && this.permissionPauses?.size) {
+    if (this.attachments.waitingReader === undefined && this.attachments.hasRetries) {
       this.syncPinePermissions(true);
       return;
     }
@@ -6023,7 +6025,7 @@ export class ChartAnalysisPageComponent {
         ? () => (this.navigationReader() ? this.readerIdentity() : null)
         : undefined,
       sessionReader: this.readability ? () => this.secondaryReader() : undefined,
-      finishSavedRecovery: this.readability ? (item) => this.finishSavedRecovery(item) : undefined,
+      savedVersion: this.readability ? (item) => this.savedVersion(item) : undefined,
       retryMovedRecovery: this.readability
         ? (item, until) => this.retryMovedRecovery(item, until)
         : undefined,
@@ -6216,17 +6218,12 @@ export class ChartAnalysisPageComponent {
   private savedPropertiesChanged(previous: ChartScriptItem, next: ChartScriptItem): void {
     const id = savedIdOfKey(previous.key);
     if (id === null) return;
-    const attachment = this.entries?.get(id)?.notification?.attachment;
-    if (attachment?.main === previous) attachment.main = next;
-    if (attachment?.calculating === previous) attachment.calculating = next;
-    const owner = this.permissionPauses?.get(previous);
-    if (!owner || owner !== this.readerIdentity()) return;
-    this.permissionPauses?.delete(previous);
-    this.permissionPauses?.set(next, owner);
-    const pending = this.recoveryFor(previous);
-    if (pending) pending.item = next;
-    if (this.failedPermissionReads?.delete(previous)) this.failedPermissionReads.add(next);
-    const attempt = this.recoveryCalculations?.get(previous);
+    if (
+      !this.attachments.retry(previous) ||
+      this.attachments.owner(previous) !== this.readerIdentity()
+    )
+      return;
+    const attempt = this.attachments.calculation(previous);
     if (!attempt) return;
     const { strategyProperties: _old, ...source } = attempt.item;
     // An identical response reuses the held item. Keep the edited
@@ -6237,9 +6234,7 @@ export class ChartAnalysisPageComponent {
         : next.strategyProperties
           ? { ...source, strategyProperties: next.strategyProperties }
           : source;
-    if (attachment?.calculating === attempt.item) attachment.calculating = verified;
-    this.recoveryCalculations?.delete(previous);
-    this.recoveryCalculations?.set(next, { ...attempt, item: verified });
+    this.attachments.calculate(previous, { ...attempt, item: verified });
   }
 
   // Without accepted candles, an announced save owns the next lookup.
@@ -6247,9 +6242,8 @@ export class ChartAnalysisPageComponent {
   // The pause is consumed once by resumePine on the first accepted bar.
   private waitForSavedRead(item: ChartScriptItem, reader: string): void {
     this.recoveryFor(item)?.read.unsubscribe();
-    this.recoveryCalculations?.delete(item);
-    this.failedPermissionReads?.delete(item);
-    (this.permissionPauses ??= new Map()).set(item, reader);
+    if (this.attachments.owner(item) !== reader) return;
+    this.attachments.read(item);
     this.engine.pauseForPermission(item.key, 'Waiting for the saved script.');
   }
 
@@ -6284,14 +6278,16 @@ export class ChartAnalysisPageComponent {
     }
     if (row && reader && this.waitingPine) {
       const prior = this.scriptRuns().find((r) => r.item === row.item);
-      if (prior && access?.allowed && !this.permissionPauses?.has(row.item)) {
-        (this.earlierPlots ??= new WeakMap()).set(prior.result, access);
-        this.linked.withholdMain(prior.result);
+      if (prior && access?.allowed && !this.attachments.retry(row.item)) {
+        this.attachments.withhold(key, prior.result, access);
         this.attachments.invalidate();
       }
       this.waitForSavedRead(row.item, reader);
     }
-    let confirm = previous && previous.item === row?.item ? previous.confirm : undefined;
+    let confirm =
+      previous && previous.attachment === this.attachments.find(key)?.attachment
+        ? previous.confirm
+        : undefined;
     if (row && reader && access) {
       for (const panel of this.comparePanels())
         for (const script of panel.scripts) {
@@ -6301,19 +6297,15 @@ export class ChartAnalysisPageComponent {
           delete script.confirmation!.retry;
         }
       if (confirm) {
-        (this.permissionPauses ??= new Map()).set(confirm.item, reader);
-        (this.earlierPlots ??= new WeakMap()).set(confirm.result, access);
-        this.linked.withholdMain(confirm.result);
+        this.attachments.read(confirm.item);
+        this.attachments.withhold(key, confirm.result, access);
         this.attachments.invalidate();
       }
     }
     const calculating =
-      row && this.recoveryCalculations?.has(row.item) && this.runningKeys().has(key)
-        ? this.recoveryCalculations.get(row.item)?.item
-        : undefined;
-    const recovering = row && this.permissionPauses?.has(row.item) && !calculating;
+      row && this.attachments.calculation(row.item) && this.runningKeys().has(key);
+    const recovering = row && this.attachments.retry(row.item) && !calculating;
     const main = recovering ? null : row?.item;
-    const attachment = { removed: false, main, calculating };
     // Finishing or retrying a candle load replaces the panel's load
     // state. The same attached script still needs the newly saved source.
     const copies = reads
@@ -6321,7 +6313,7 @@ export class ChartAnalysisPageComponent {
           panel.scripts
             .filter((s) => s.item.key === key && ownsPanelScript(s, reader))
             .map((s) => {
-              const recovering = this.linked.needsSavedRefresh(s.item);
+              const recovering = this.linked.needsSavedRefresh(s);
               return {
                 id: panel.id,
                 item: s.item,
@@ -6351,6 +6343,9 @@ export class ChartAnalysisPageComponent {
           this.linked.runPanelScript(copy.id, key, entry.source);
     }
     if (reads && !main && !copies?.some((copy) => !copy.recovering)) return;
+    if (main && entry) this.attachments.awaitSave(key, entry.version);
+    const ownsMain = () =>
+      !!entry && this.attachments.find(key)?.requestedVersion === entry.version;
     const shared = entry
       ? entry.source.pipe(
           map((saved) => ({ name: saved.name, pineSource: saved.source, kind: saved.kind })),
@@ -6370,17 +6365,11 @@ export class ChartAnalysisPageComponent {
           return;
         const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
         if (entry) this.recordHeldSave(key, entry.version);
-        const { main, calculating } = attachment;
         for (const r of this.refreshableMainScripts()) {
-          if (
-            r.item.key !== key ||
-            (reads &&
-              (attachment.removed ||
-                (r.item !== main && r.item !== calculating) ||
-                !ownsPanelScript(r, reader)))
-          )
+          if (r.item.key !== key || (reads && (!ownsMain() || !ownsPanelScript(r, reader))))
             continue;
-          if (calculating && reader && this.permissionPauses?.has(r.item)) {
+          const calculating = reader && this.attachments.calculation(r.item)?.item;
+          if (calculating && reader) {
             const next = refreshedItem(calculating, latest);
             if (next || !this.runningKeys().has(key))
               this.calculateSavedScript(r.item, next ?? calculating, reader, r.values);
@@ -6404,7 +6393,7 @@ export class ChartAnalysisPageComponent {
                   // A matching pane may have accepted the first main
                   // result while this newer saved version was being read.
                   (c.recovering
-                    ? c.attachment !== undefined && this.linked.followsMain(s.item)
+                    ? c.attachment !== undefined && this.linked.followsMain(s)
                     : c.item === s.item) &&
                   (c.attachment !== undefined
                     ? c.attachment === s.attachment
@@ -6417,10 +6406,12 @@ export class ChartAnalysisPageComponent {
       error: unread,
       complete: unread,
     });
-    if (entry && !read.closed) {
-      entry.notification = { read, attachment };
+    if (entry) {
+      entry.notification = read;
       read.add(() => {
-        if (entry.notification?.read === read) entry.notification = undefined;
+        if (entry.notification === read) entry.notification = undefined;
+        const active = ownsMain();
+        if (active) this.attachments.finishSave(key, entry.version);
         if (
           !this.destroyRef.destroyed &&
           reader &&
@@ -6429,8 +6420,7 @@ export class ChartAnalysisPageComponent {
         ) {
           this.deferSavedChange(
             key,
-            (item) =>
-              !attachment.removed && (item === attachment.main || item === attachment.calculating),
+            () => active,
             (script) =>
               !!copies?.some((copy) =>
                 copy.attachment !== undefined
@@ -6457,14 +6447,14 @@ export class ChartAnalysisPageComponent {
     if (
       this.readability &&
       !update &&
-      this.permissionPauses?.has(item) &&
+      this.attachments.retry(item) &&
       savedIdOfKey(item.key) !== null
     ) {
-      const verified = this.recoveryCalculations?.get(item);
+      const verified = this.attachments.calculation(item);
       if (
         !verified ||
         quiet !== undefined ||
-        this.permissionPauses.get(item) !== this.readerIdentity()
+        this.attachments.owner(item) !== this.readerIdentity()
       ) {
         if (quiet !== undefined) this.runScheduler.cancel(item.key);
         done?.({ error: 'Paused · waiting for the saved script.' });
@@ -6673,15 +6663,9 @@ export class ChartAnalysisPageComponent {
 
   removeScript(key: string): void {
     const id = savedIdOfKey(key);
-    const lookup = id === null ? undefined : this.entries?.get(id)?.notification;
-    if (lookup) lookup.attachment.removed = true;
-    for (const held of this.permissionPauses?.keys() ?? []) {
-      if (held.key !== key) continue;
-      this.recoveryFor(held)?.read.unsubscribe();
-      this.recoveryCalculations?.delete(held);
-      this.failedPermissionReads?.delete(held);
-      this.permissionPauses?.delete(held);
-    }
+    const recovery = id === null ? undefined : this.entries?.get(id)?.recovery;
+    if (recovery?.attachment === this.attachments.find(key)?.attachment)
+      recovery?.read.unsubscribe();
     // Its run in flight must not bring it back, nor a re-run waiting to start — nor an edit of it
     // still on its way ("Update on chart").
     // A grant change can retire the running request before its chip is
@@ -6704,14 +6688,13 @@ export class ChartAnalysisPageComponent {
     const update = pending.get(key)?.update;
     const original = update?.rejected ? update.replaces : null;
     if (original && original !== key) this.attachments.remove(original);
-    if (this.readability)
-      this.heldPinePlots.update((runs) => runs.filter((r) => r.item.key !== key));
     this.dropPending(key);
     this.dropFailure(key);
     this.clearWaiting(key);
     // Its Pine Logs close with it (added back later, it does not reopen them).
     if (this.logsKey() === key) this.closeLogs();
     this.attachments.remove(key);
+    if (this.readability) this.pruneSavedEntries();
   }
 
   /**
@@ -6782,8 +6765,7 @@ export class ChartAnalysisPageComponent {
     const id = savedIdOfKey(item.key);
     if (id === null) return;
     const entry = this.entries?.get(id);
-    const attachment = entry?.notification?.attachment;
-    if (attachment?.main === item && !attachment.removed) return entry?.source;
+    if (entry?.notification) return entry.source;
     return;
   }
 
@@ -6791,17 +6773,21 @@ export class ChartAnalysisPageComponent {
   undoReplace(): void {
     const notice = this.replacedNotice();
     if (!notice) return;
-    this.replacedNotice.set(null);
     const { reader, item, values, display, held } = notice.previous;
-    if (this.readability && reader && reader !== this.readerIdentity()) return;
+    if (this.readability && reader && reader !== this.readerIdentity()) {
+      this.replacedNotice.set(null);
+      return;
+    }
+    // Undo owns the previous revision through removal of the replacement.
     this.removeScript(notice.replacementKey);
+    this.replacedNotice.set(null);
     if (this.readability && reader) {
       const latest = held && this.heldDetail(item.key, held);
       const next = latest ? (refreshedItem(item, latest) ?? item) : item;
       const w = workspaceScriptOf({ item: next, values, display });
-      const definition = this.attachments.stage(w, reader, next, true);
+      this.attachments.stage(w, reader, next, true);
       if (latest === null) {
-        definition.refresh = true;
+        this.attachments.updateDefinition(w, { refresh: true });
         this.restorePineScript(w, undefined, this.pendingSavedSource(item));
       } else this.runScript(next, values, true);
       return;
@@ -7308,6 +7294,9 @@ export class ChartAnalysisPageComponent {
   // ── Linked charts and the other charts' studies / scripts (CC-I5) ──────────
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
+    attachments: this.attachments,
+    scriptRemoved: this.readability ? () => this.pruneSavedEntries() : undefined,
+    savedVersion: this.readability ? (item) => this.savedVersion(item) : undefined,
     returningSource: this.readability ? (script) => this.returningPaneSource(script) : undefined,
     scriptDenial: this.readability ? (item) => this.scriptDenial(item) : undefined,
     readScope: this.readability ? () => this.split.currentReader() : undefined,
@@ -7954,7 +7943,7 @@ export class ChartAnalysisPageComponent {
       if (!charts && saved.has(row.item.key)) continue;
       const snapshot = this.holdSavedScript(row);
       if (!snapshot) continue;
-      snapshot.withheld = this.permissionPauses?.has(row.item) && !this.beforeSave(row);
+      snapshot.withheld = !!this.attachments.retry(row.item) && !this.beforeSave(row);
       saved.set(row.item.key, snapshot);
     }
   }
@@ -8012,13 +8001,14 @@ export class ChartAnalysisPageComponent {
     // Save the definition immediately. A result computed for the other
     // symbol must never become the original chart's plots or report.
     const w = workspaceScriptOf({ item, values: row.values, display: row.display });
-    const definition = this.attachments.stage(w, reader, item);
+    this.attachments.stage(w, reader, item);
     const pending = detail === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {
       if (this.readerIdentity() !== reader || !this.restoringScripts().includes(w)) return;
       // An Update on this same key can already own the first run, or
       // be waiting for candle access with its fallback intact.
-      if (this.pendingScripts().has(w.key) || definition.proposal) return;
+      const definition = this.attachments.definition(w);
+      if (!definition || this.pendingScripts().has(w.key) || definition.proposal) return;
       // A new save or permission change since Return supersedes the
       // captured read, even if it answered before the series watcher.
       const request = this.engine.runsInFlight.get(w.key);
@@ -8026,15 +8016,15 @@ export class ChartAnalysisPageComponent {
         return;
       const sameGrant = held?.access === this.scriptAccess?.();
       const source = sameGrant && !definition.refresh ? pending : undefined;
-      if (held && (!sameGrant || held.version === null)) definition.refresh = true;
+      const refresh = definition.refresh || (held && (!sameGrant || held.version === null));
+      if (refresh) this.attachments.updateDefinition(w, { refresh: true });
       if (!this.navigationReader()) {
         const id = savedIdOfKey(w.key);
         if (id !== null) this.entries?.discard(id);
         this.markSavedRefresh([w]);
         return;
       }
-      if (definition.refresh || this.scriptDenial(item))
-        this.restorePineScript(w, undefined, source);
+      if (refresh || this.scriptDenial(item)) this.restorePineScript(w, undefined, source);
       else this.runScript(item, row.values, true);
     };
   }
@@ -8044,8 +8034,9 @@ export class ChartAnalysisPageComponent {
     const id = savedIdOfKey(row.item.key);
     if (!access?.reader || access.reader !== row.reader || id === null) return;
     const entry = this.entries?.get(id);
-    const lookup = entry?.notification;
-    const unread = (lookup && !lookup.attachment.removed) || this.recoveryFor(row.item);
+    const unread =
+      (entry && this.attachments.find(row.item.key)?.requestedVersion === entry.version) ||
+      this.recoveryFor(row.item);
     return {
       reader: access.reader,
       access,
@@ -8053,9 +8044,9 @@ export class ChartAnalysisPageComponent {
       version:
         unread || !access.allowed
           ? null
-          : this.recoveryCalculations?.has(row.item)
+          : this.attachments.calculation(row.item)
             ? (entry?.version ?? null)
-            : this.permissionPauses?.has(row.item)
+            : this.attachments.retry(row.item)
               ? null
               : undefined,
     };
@@ -8120,6 +8111,7 @@ export class ChartAnalysisPageComponent {
     return () => {
       this.focusScripts = undefined;
       for (const snapshot of held?.values() ?? []) snapshot.afterReturn?.();
+      this.pruneSavedEntries();
     };
   }
 
@@ -8132,7 +8124,6 @@ export class ChartAnalysisPageComponent {
     // A result held under a different grant must be verified afresh on
     // this chart. A read still in progress on the new grant can be shared.
     if (!sameGrant && this.entries?.get(id)?.latest) this.entries.discard(id);
-    const pending = this.entries?.get(id)?.notification;
     const latest = this.heldDetail(key, snapshot);
     // On a same-series Return the original read may still be pending.
     // Its answer must either release the shared result or give both
@@ -8159,14 +8150,13 @@ export class ChartAnalysisPageComponent {
       return;
     row ??= confirm;
     if (row) {
-      if (pending) pending.attachment.removed = true;
       this.recoveryFor(row.item)?.read.unsubscribe();
-      this.recoveryCalculations?.delete(row.item);
-      this.failedPermissionReads?.delete(row.item);
-      (this.permissionPauses ??= new Map()).set(row.item, reader);
-      this.linked.withholdMain(row.result);
-      if (sameGrant && access.allowed && !snapshot.withheld)
-        (this.earlierPlots ??= new WeakMap()).set(row.result, access);
+      this.attachments.read(row.item);
+      this.attachments.withhold(
+        key,
+        row.result,
+        sameGrant && access.allowed && !snapshot.withheld ? access : undefined,
+      );
     }
     // When Focus stayed on the same chart, its current main result
     // may already cover a returning pane. Do not withhold that result.
@@ -8187,12 +8177,13 @@ export class ChartAnalysisPageComponent {
     const attached = new Set<number>();
     for (const panel of this.comparePanels()) {
       const script = panel.scripts.find((s) => s.reader === reader && s.item.key === key);
-      if (!script || !this.linked.needsSavedRefresh(script.item)) continue;
+      if (!script || !this.linked.needsSavedRefresh(script)) continue;
       if (script.attachment === undefined) continue;
       attached.add(script.attachment);
       if (row && sameGrant)
         script.confirmation = {
           access,
+          original: script.item,
           attachment: script.attachment,
         };
     }
@@ -8212,11 +8203,7 @@ export class ChartAnalysisPageComponent {
         this.resumeSavedScript(active.item, id, reader, source, trusted ? confirm : undefined);
       for (const panel of this.comparePanels()) {
         const script = panel.scripts.find((s) => s.item.key === key && s.reader === reader);
-        if (
-          script &&
-          this.linked.needsSavedRefresh(script.item) &&
-          !this.waitsForMainRun(panel, script)
-        )
+        if (script && this.linked.needsSavedRefresh(script) && !this.waitsForMainRun(panel, script))
           this.linked.runPanelScript(
             panel.id,
             key,
@@ -8250,7 +8237,6 @@ export class ChartAnalysisPageComponent {
     this.focusScripts = undefined;
     if (this.returnedReplacements().length) this.returnedReplacements.set([]);
     this.entries?.clear();
-    this.permissionPauses?.clear();
   }
 
   /** A temporary, single-chart view. Hold the original data in memory. Applying a saved layout here
@@ -8469,7 +8455,7 @@ export class ChartAnalysisPageComponent {
                 ? 'Saved candles are unavailable. Reload to read this chart.'
                 : 'Candle access changed. Reload to read this chart.'),
           );
-          this.heldPinePlots.set([]);
+          this.attachments.hold([]);
           const reader = this.readerIdentity();
           const scripts = reader ? this.acceptedScripts(reader) : [];
           this.waitForCandles(scripts, reader);

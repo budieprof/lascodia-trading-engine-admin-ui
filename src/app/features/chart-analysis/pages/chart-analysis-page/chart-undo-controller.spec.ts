@@ -98,6 +98,25 @@ describe('chart page — one undo history (CC-I11)', () => {
     );
   });
 
+  it('keeps saved scripts through a pending removal, Undo and Redo until history is rebased', async () => {
+    const { u, scripts, note } = setup();
+    scripts.set([trend]);
+    u.rebase();
+    scripts.set([]);
+    note();
+    expect(u.retainedScriptKeys()).toEqual(new Set([trend.key]));
+    u.commitUndoStep();
+    expect(u.retainedScriptKeys()).toEqual(new Set([trend.key]));
+    u.undo();
+    await Promise.resolve();
+    expect(u.retainedScriptKeys()).toEqual(new Set([trend.key]));
+    u.redo();
+    await Promise.resolve();
+    expect(u.retainedScriptKeys()).toEqual(new Set([trend.key]));
+    u.rebase();
+    expect(u.retainedScriptKeys().size).toBe(0);
+  });
+
   it('a drawing step is the drawing store’s to undo — this symbol’s only', () => {
     const { u, drawings } = setup();
     u.undoHistory.record({ kind: 'drawing', symbol: 'GBPUSD' });

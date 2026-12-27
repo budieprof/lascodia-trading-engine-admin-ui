@@ -57,7 +57,6 @@ function page(runs: ChartScriptRun[]): Page {
     ...editorState,
     runScript: vi.fn(),
     pendingScripts,
-    scriptFailures: signal(new Map()),
     waitingScripts: signal(new Map()),
 
     chartScripts: {

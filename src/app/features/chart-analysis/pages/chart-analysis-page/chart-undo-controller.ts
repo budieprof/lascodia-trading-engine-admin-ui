@@ -162,6 +162,27 @@ export class ChartUndoController {
     });
   }
 
+  // The outstanding burst and both sides of the chart history can
+  // still restore removed scripts. Read the stack only when it changes.
+  private readonly historyScripts = computed(() => {
+    this.undoHistory.revision();
+    const { done, undone } = this.undoHistory.timeline();
+    const keys = new Set<string>();
+    for (const entry of [...done, ...undone]) {
+      if (entry.kind !== 'chart') continue;
+      for (const state of [entry.before, entry.after])
+        for (const script of state.scripts) keys.add(script.key);
+    }
+    return keys;
+  });
+
+  retainedScriptKeys(): Set<string> {
+    const keys = new Set(this.historyScripts());
+    for (const state of [this.undoPending, this.undoBaseline])
+      for (const script of state?.scripts ?? []) keys.add(script.key);
+    return keys;
+  }
+
   /** Ctrl+Z, the toolbar and the context menu: the newest step that applies to this chart goes back. */
   undo(): void {
     this.commitUndoStep();

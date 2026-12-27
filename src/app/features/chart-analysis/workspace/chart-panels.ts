@@ -1,7 +1,7 @@
 import type { ActiveIndicator } from '../chart/chart-host.component';
 import type { ScriptInputValues } from '@core/api/scripting.types';
 import type { ChartScriptItem } from '../scripts/chart-script.service';
-import type { PaneConfirmation } from '../scripts/script-attachment';
+import type { PaneConfirmation, ScriptState } from '../scripts/script-attachment';
 import type { ChartScriptResult } from '../scripts/chart-script.model';
 import type { ChartScriptLayer } from '../scripts/script-layers';
 import { defaultParams, type IndicatorDef } from '../indicators/registry';
@@ -16,6 +16,19 @@ export interface PanelScript {
   /** Session identity survives input changes. A new addition gets a fresh identity. */
   attachment?: number;
   confirmation?: PaneConfirmation;
+  /** Session only. Pane calculations always use standard bars through live. */
+  execution?: {
+    readonly attachment: number;
+    readonly source?: 'refresh' | 'main';
+    readonly state: ScriptState;
+    readonly landed?: {
+      readonly symbol: string;
+      readonly resolution: string;
+      readonly savedVersion?: number;
+      readonly inputs: ScriptInputValues;
+      readonly reader: string;
+    };
+  };
   item: ChartScriptItem;
   /** In memory only. A candle retry must never adopt another reader's source or inputs. */
   reader?: string | null;
@@ -136,12 +149,21 @@ export function panelLayers(
   symbol: string,
   resolution: string,
   reader?: string | null,
-  denial?: (item: ChartScriptItem) => string | null,
+  denial?: (item: ChartScriptItem, script: PanelScript) => string | null,
 ): ChartScriptLayer[] {
   const out: ChartScriptLayer[] = [];
   for (const s of scripts) {
-    if (!ownsPanelScript(s, reader) || denial?.(s.item)) continue;
-    const result = sharedRun(main, s, symbol, resolution, reader)?.result ?? s.result;
+    if (!ownsPanelScript(s, reader) || denial?.(s.item, s)) continue;
+    const own = s.execution?.landed;
+    const matches =
+      !own ||
+      (s.execution?.attachment === s.attachment &&
+        own.symbol === symbol &&
+        own.resolution === resolution &&
+        own.reader === reader &&
+        (own.inputs === s.values || JSON.stringify(own.inputs) === JSON.stringify(s.values)));
+    const result =
+      sharedRun(main, s, symbol, resolution, reader)?.result ?? (matches ? s.result : null);
     if (result) out.push({ key: s.item.key, result });
   }
   return out;

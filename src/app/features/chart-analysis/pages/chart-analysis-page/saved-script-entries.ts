@@ -17,7 +17,6 @@ import {
   throwError,
   throwIfEmpty,
 } from 'rxjs';
-import type { ChartScriptItem } from '../../scripts/chart-script.service';
 import type { SavedSource } from '../../scripts/script-attachment';
 import type { ChartScriptRun } from './chart-analysis-page.component';
 
@@ -36,11 +35,12 @@ export class SavedScriptEntry {
 
   // The ordinary notification can also serve panes when the main row
   // is paused. Neither target owns the HTTP read or a copy of its answer.
-  notification?: {
+  notification?: Subscription;
+  recovery?: {
+    readonly attachment: number;
     read: Subscription;
-    attachment: { removed: boolean; main?: ChartScriptItem | null; calculating?: ChartScriptItem };
+    confirm?: ChartScriptRun;
   };
-  recovery?: { item: ChartScriptItem; read: Subscription; confirm?: ChartScriptRun };
 
   constructor(
     readonly id: number,
@@ -91,7 +91,7 @@ export class SavedScriptEntry {
   }
 
   retire(): void {
-    this.notification?.read.unsubscribe();
+    this.notification?.unsubscribe();
     this.recovery?.read.unsubscribe();
     this.answer = undefined;
     this.retired.next();

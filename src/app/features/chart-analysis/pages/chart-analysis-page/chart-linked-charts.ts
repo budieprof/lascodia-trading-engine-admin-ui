@@ -2,6 +2,7 @@ import { computed, signal, type DestroyRef, type WritableSignal } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, finalize, map, type Observable, of, Subscription, switchMap, take } from 'rxjs';
 import { refreshedItem, savedIdOfKey, type LatestChartScript } from '../../scripts/script-changes';
+import type { MainScriptAttachments } from './main-script-attachments';
 import { nextScriptAttachment } from '../../scripts/script-attachment';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
@@ -86,6 +87,9 @@ export interface ChartLinkedChartsDeps {
   warning?: (message: string) => void;
   /** The main chart's script runs — a panel draws a run the main chart already has from there. */
   scriptRuns: () => readonly MainRun[];
+  attachments?: MainScriptAttachments;
+  scriptRemoved?: () => void;
+  savedVersion?: (item: ChartScriptItem) => number | undefined;
   chartScripts: Pick<ChartScriptService, 'runOnChart' | 'latest'>;
   destroyRef: DestroyRef;
   /** C14: the main chart's bar opens (UTC), for its gap words when another chart moves the crosshair. */
@@ -488,6 +492,7 @@ export class ChartLinkedCharts {
         p.id === id ? { ...p, scripts: p.scripts.filter((s) => s.item.key !== key) } : p,
       ),
     );
+    this.deps.scriptRemoved?.();
   }
 
   /**
@@ -518,7 +523,6 @@ export class ChartLinkedCharts {
           // Remember the revision immediately, even while this pane can
           // wait for the main result. A series or input change may force
           // it to calculate independently before that result arrives.
-          if (item && this.sharedAfterGrant.has(s.item)) this.sharedAfterGrant.add(item);
           touched = true;
           if (d.readScope)
             return {
@@ -553,27 +557,17 @@ export class ChartLinkedCharts {
     for (const run of this.panelRuns.values()) run.subscription.unsubscribe();
   }
 
-  private readonly refreshOnResume = new WeakSet<ChartScriptItem>();
-  // A matching result from before the grant cannot vouch for a saved
-  // source. Keep only its identity, never a copy of its plots or text.
-  private readonly superseded = new WeakSet<MainRun['result']>();
-  // A Settings change copies the row, retaining its attached item.
-  private readonly sharedAfterGrant = new WeakSet<ChartScriptItem>();
-
-  withholdMain(result: MainRun['result']): void {
-    this.superseded.add(result);
+  followsMain(script: PanelScript): boolean {
+    return script.execution?.source === 'main' && script.execution.attachment === script.attachment;
   }
 
-  confirmMain(result: MainRun['result']): void {
-    this.superseded.delete(result);
-  }
-
-  followsMain(item: ChartScriptItem): boolean {
-    return this.sharedAfterGrant.has(item);
-  }
-
-  needsSavedRefresh(item: ChartScriptItem): boolean {
-    return this.refreshOnResume.has(item);
+  needsSavedRefresh(script: PanelScript): boolean {
+    if (script.execution && script.execution.attachment === script.attachment)
+      return script.execution.source === 'refresh';
+    // A replacement owns its supplied definition. Copying an unverified
+    // Focus item to a new number instead requires an independent read.
+    const held = script.confirmation;
+    return !!held && held.attachment !== script.attachment && held.original === script.item;
   }
 
   pauseDeniedScripts(): void {
@@ -627,23 +621,19 @@ export class ChartLinkedCharts {
           if (!reason) return script;
           // Keep the verified definition even if main's calculation
           // fails. A later Settings change can run it independently.
-          let item = latest ? (refreshedItem(script.item, latest) ?? script.item) : script.item;
-          if (savedIdOfKey(item.key) !== null) {
+          const item = latest ? (refreshedItem(script.item, latest) ?? script.item) : script.item;
+          const saved = savedIdOfKey(item.key) !== null;
+          if (saved) {
             for (const run of main)
               if (
                 run.result !== current &&
                 run.item.key === item.key &&
                 run.reader === script.reader
               )
-                this.withholdMain(run.result);
-            // The catalogue can give several panes the same object. A
-            // successful read should release only this pane's pause.
-            if (!this.refreshOnResume.has(item)) {
-              item = { ...item };
-              this.refreshOnResume.add(item);
-            }
+                this.deps.attachments?.withhold(run.item.key, run.result);
           }
           if (
+            (!saved || this.needsSavedRefresh(script)) &&
             item === script.item &&
             script.error === reason &&
             !script.result &&
@@ -651,7 +641,12 @@ export class ChartLinkedCharts {
           )
             return script;
           touched = changed = true;
-          return { ...script, item, error: reason, result: null, ranTo: null };
+          const next: PanelScript = { ...script, item, error: reason, result: null, ranTo: null };
+          if (saved) {
+            next.attachment ??= nextScriptAttachment();
+            next.execution = { attachment: next.attachment, source: 'refresh', state: 'reading' };
+          }
+          return next;
         });
         return touched ? { ...panel, scripts } : panel;
       });
@@ -705,14 +700,15 @@ export class ChartLinkedCharts {
   }
 
   private recoverFromMain(panel: ComparePanel, script: PanelScript, reader: string): boolean {
+    if (script.confirmation && script.confirmation.attachment !== script.attachment) return false;
     const matching = this.matchingMain(panel, script, reader);
     if (!matching) return false;
     const { item, run } = matching;
-    if (this.superseded.has(run.result)) return true;
-    this.refreshOnResume.delete(script.item);
-    const shared = { ...script, item: { ...item }, error: null, result: null, ranTo: null };
+    if (this.deps.attachments?.withheld(run.item.key, run.result)) return true;
+    const shared: PanelScript = { ...script, item, error: null, result: null, ranTo: null };
     delete shared.confirmation;
-    this.sharedAfterGrant.add(shared.item);
+    shared.attachment ??= nextScriptAttachment();
+    shared.execution = { attachment: shared.attachment, source: 'main', state: 'current' };
     this.deps.comparePanels.update((panels) =>
       panels.map((p) =>
         p === panel
@@ -759,15 +755,40 @@ export class ChartLinkedCharts {
     if (
       reader &&
       !independent &&
-      (this.needsSavedRefresh(script.item) || this.sharedAfterGrant.has(script.item)) &&
+      (this.needsSavedRefresh(script) || this.followsMain(script)) &&
       this.recoverFromMain(panel, script, reader)
     )
       return;
     // The slot can be reused immediately. Only this script instance owns
     // its answer, even if the panel has already returned to the same series.
     const subscription = new Subscription();
+    const savedId = this.needsSavedRefresh(script) ? savedIdOfKey(key) : null;
+    const attachment = reader ? (script.attachment ??= nextScriptAttachment()) : undefined;
+    const previousState = script.execution;
+    // Like a pane confirmation, an in-flight transition must not schedule
+    // a second request. Publish a new pane row only when the result lands.
+    const execution =
+      attachment === undefined
+        ? undefined
+        : {
+            attachment,
+            source:
+              savedId !== null
+                ? ('refresh' as const)
+                : this.followsMain(script)
+                  ? ('main' as const)
+                  : undefined,
+            landed:
+              script.result && previousState?.attachment === attachment
+                ? previousState.landed
+                : undefined,
+          };
+    if (execution)
+      script.execution = { ...execution, state: savedId === null ? 'calculating' : 'reading' };
     const release = () => {
-      if (this.panelRuns.get(flight)?.subscription === subscription) this.panelRuns.delete(flight);
+      if (this.panelRuns.get(flight)?.subscription !== subscription) return;
+      this.panelRuns.delete(flight);
+      if (execution) script.execution = previousState;
     };
     this.panelRuns.set(flight, { id, script, reader, subscription });
     const { symbol, resolution } = panel;
@@ -780,6 +801,7 @@ export class ChartLinkedCharts {
           reader !== d.readScope() ||
           !active ||
           !this.canDraw(active) ||
+          script.attachment !== attachment ||
           !active.scripts.includes(script)
         )
           return false;
@@ -788,6 +810,7 @@ export class ChartLinkedCharts {
     };
     const land = (patch: Partial<PanelScript>): void => {
       if (!current()) return;
+      if (execution && !patch.execution) patch.execution = { ...execution, state: 'failed' };
       release();
       d.comparePanels.update((list) =>
         list.map((p) =>
@@ -803,7 +826,6 @@ export class ChartLinkedCharts {
       );
     };
     const bars = Math.min(Math.max(panel.bars.length, PAGE_BARS), MAX_SCRIPT_BARS);
-    const savedId = this.refreshOnResume.has(script.item) ? savedIdOfKey(key) : null;
     const source =
       savedId === null
         ? of(script.item)
@@ -829,27 +851,38 @@ export class ChartLinkedCharts {
     subscription.add(
       source
         .pipe(
-          switchMap((item) =>
-            current()
-              ? d.chartScripts
-                  .runOnChart(item, symbol, resolution, script.values, bars, {
-                    chartType: 'standard',
-                    // Recovery starts only after leaving replay. Never carry
-                    // the main calculation's historical cut into the pane.
-                    ...(savedId !== null ? { toMs: null } : {}),
-                  })
-                  .pipe(map((result) => ({ item, result })))
-              : EMPTY,
-          ),
+          switchMap((item) => {
+            if (!current()) return EMPTY;
+            if (execution) script.execution = { ...execution, state: 'calculating' };
+            const savedVersion = d.savedVersion?.(item);
+            return d.chartScripts
+              .runOnChart(item, symbol, resolution, script.values, bars, {
+                chartType: 'standard',
+                // Recovery starts only after leaving replay. Never carry
+                // the main calculation's historical cut into the pane.
+                ...(savedId !== null ? { toMs: null } : {}),
+              })
+              .pipe(map((result) => ({ item, result, savedVersion })));
+          }),
           takeUntilDestroyed(d.destroyRef),
           finalize(release),
         )
         .subscribe({
-          next: ({ item, result }) => {
+          next: ({ item, result, savedVersion }) => {
             if (!current()) return;
-            this.refreshOnResume.delete(script.item);
-            if (script.confirmation) delete script.confirmation;
-            land(result.error ? { item, error: result.error } : { item, result, error: null });
+            const patch: Partial<PanelScript> = result.error
+              ? { item, error: result.error }
+              : { item, result, error: null };
+            if (savedId !== null) patch.confirmation = undefined;
+            if (execution && reader)
+              patch.execution = {
+                attachment: execution.attachment,
+                state: result.error ? 'failed' : 'current',
+                landed: result.error
+                  ? execution.landed
+                  : { symbol, resolution, reader, inputs: script.values, savedVersion },
+              };
+            land(patch);
           },
           error: (e: unknown) =>
             land({
@@ -866,7 +899,9 @@ export class ChartLinkedCharts {
   /** Each other chart's script layers, the same array while nothing it draws changed (no redraw per tick). */
   private readonly panelLayerCache = new Map<string, ChartScriptLayer[]>();
   readonly panelLayerMap = computed(() => {
-    const main = this.deps.scriptRuns().filter((run) => !this.superseded.has(run.result));
+    const main = this.deps
+      .scriptRuns()
+      .filter((run) => !this.deps.attachments?.withheld(run.item.key, run.result));
     const out = new Map<string, ChartScriptLayer[]>();
     for (const p of this.deps.comparePanels()) {
       const next = this.canDraw(p)
@@ -876,9 +911,9 @@ export class ChartLinkedCharts {
             p.symbol,
             p.resolution,
             this.deps.readScope?.(),
-            (item) =>
+            (item, script) =>
               this.deps.scriptDenial?.(item) ??
-              (this.needsSavedRefresh(item) ? 'Paused · waiting for the saved script.' : null),
+              (this.needsSavedRefresh(script) ? 'Paused · waiting for the saved script.' : null),
           )
         : this.noLayers;
       const prev = this.panelLayerCache.get(p.id);

@@ -7,6 +7,8 @@ export function nextScriptAttachment(): number {
   return ++lastAttachment;
 }
 
+export type ScriptState = 'current' | 'reading' | 'calculating' | 'failed';
+
 export type SavedSource = Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>;
 
 /** A pane can need the main read after an input change. A copied row
@@ -14,5 +16,7 @@ export type SavedSource = Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kin
 export interface PaneConfirmation {
   readonly attachment: number;
   readonly access: object;
+  /** Detect an unverified definition copied onto a different number. Never grants access. */
+  readonly original?: ChartScriptItem;
   retry?: ChartScriptItem;
 }
