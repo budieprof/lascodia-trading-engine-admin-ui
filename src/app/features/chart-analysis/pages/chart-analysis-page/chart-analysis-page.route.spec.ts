@@ -273,6 +273,116 @@ describe('C26 main candle selection', () => {
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
 
+  function interruptedLoad(resolution: string) {
+    const fixture = controlled();
+    const { p, feed } = fixture;
+    const start = Date.UTC(2026, 8, 18, 8);
+    const width = Number(resolution) * 60_000;
+    const session = resolution === '120';
+    const candle = (i: number) => ({
+      ...bars[0],
+      time: start + width * i,
+      open: 10 + i,
+      high: 10 + i,
+      low: 10 + i,
+      close: 10 + i,
+      ...(session ? { closeTime: start + width * (i + 1) } : {}),
+    });
+    const minuteBarsSince = vi.fn(async () => [candle(1), candle(2)]);
+    const sessionTail = vi.fn(async () =>
+      [0, 1, 2].map((i) => ({ ...candle(i), forming: i === 2 })),
+    );
+    Object.assign(feed, { minuteBarsSince, sessionTail, gridOf: () => ({ kind: 'epoch' }) });
+    Object.assign(p, {
+      warmSessions: { all: () => [] },
+      tradeLayers: { loadPaper: vi.fn() },
+      instruments: { lookupState: () => 'missing' },
+      resolutionLabel: () => resolution,
+    });
+    p.resolution.set(resolution);
+    return { ...fixture, start, candle, minuteBarsSince, sessionTail };
+  }
+
+  it.each(['1', '60', '120'])(
+    'recovers the missed %s bars once when a reconnect beats the main page',
+    async (resolution) => {
+      const { p, feed, pending, start, candle, minuteBarsSince, sessionTail } =
+        interruptedLoad(resolution);
+      const load = p.reload();
+      p['runCatchUp'](new Set(['trading-reconnected']), vi.fn());
+      p['runCatchUp'](new Set(['visible']), vi.fn());
+      expect(minuteBarsSince).not.toHaveBeenCalled();
+      expect(sessionTail).not.toHaveBeenCalled();
+      pending[0].resolve({ bars: [candle(0)] });
+      await load;
+      await Promise.resolve();
+      expect(feed.getBars).toHaveBeenCalledTimes(1);
+      if (resolution === '120') {
+        expect(sessionTail).toHaveBeenCalledExactlyOnceWith(
+          'EURUSD',
+          '120',
+          start,
+          expect.any(AbortSignal),
+          expect.any(Function),
+        );
+        expect(minuteBarsSince).not.toHaveBeenCalled();
+      } else {
+        expect(minuteBarsSince).toHaveBeenCalledExactlyOnceWith(
+          'EURUSD',
+          start + 1,
+          expect.any(AbortSignal),
+        );
+        expect(sessionTail).not.toHaveBeenCalled();
+      }
+      expect(p.session.bars()).toEqual([candle(0), candle(1), candle(2)]);
+    },
+  );
+
+  it.each(['refresh', 'reader', 'cancel', 'replay', 'denial', 'normal', 'empty', 'destroy'])(
+    'does not carry the initial catch-up past %s',
+    async (change) => {
+      const { p, pending, identity, candle, minuteBarsSince, sessionTail } = interruptedLoad('1');
+      const first = p.reload();
+      await p.session.syncFormingBars(change !== 'normal');
+      if (change === 'cancel') p.session.cancelLiveRecovery();
+      if (change === 'replay')
+        Object.assign(p, { replayActive: () => true, replayHead: () => null });
+      if (change === 'destroy') Object.assign(p['destroyRef'], { destroyed: true });
+      if (change === 'reader') identity.set('org2');
+      if (change === 'refresh' || change === 'reader') {
+        const next = p.reload();
+        pending[1].resolve({ bars: [candle(2)] });
+        await next;
+      }
+      if (change === 'denial') pending[0].reject({ status: 403 });
+      else pending[0].resolve({ bars: change === 'empty' ? [] : [candle(0)] });
+      await first;
+      expect(minuteBarsSince).not.toHaveBeenCalled();
+      expect(sessionTail).not.toHaveBeenCalled();
+      if (change === 'refresh' || change === 'reader')
+        expect(p.session.bars()).toEqual([candle(2)]);
+      if (change === 'empty') expect(p.error()).not.toContain('Could not load candles');
+    },
+  );
+
+  it('keeps a normal M1 load quiet without a catch-up or with readability off', async () => {
+    for (const readable of [true, false]) {
+      const { p, feed } = setup({}, readable);
+      const start = Date.UTC(2026, 8, 18, 8);
+      const minuteBarsSince = vi.fn(async () => []);
+      Object.assign(feed, { minuteBarsSince });
+      const session = p.session;
+      session.resolution.set('1');
+      session.beginLoad('EURUSD', '1');
+      if (!readable) await session.syncFormingBars(true);
+      const input = [{ ...bars[0], time: start }];
+      session.acceptBars('EURUSD', '1', input);
+      session.resetFormingState(input, '1');
+      expect(minuteBarsSince).not.toHaveBeenCalled();
+      expect(session.bars()).toBe(input);
+    }
+  });
+
   it('shows the pending leg instead of a no-data error when the first join is empty', async () => {
     const { p, pending } = controlled();
     p.symbol.set('RATIO(EURUSD,GBPUSD)');
