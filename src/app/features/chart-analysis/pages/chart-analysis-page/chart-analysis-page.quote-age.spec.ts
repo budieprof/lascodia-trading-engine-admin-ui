@@ -41,6 +41,46 @@ describe('live quote age (P1-E review 2 M5)', () => {
     expect((p.liveQuote() as { at?: number }).at).toBeUndefined();
   });
 
+  it.each([true, false])('never goes back to an older price (readability %s)', (readability) => {
+    const p = page(0);
+    Object.assign(p, { readability, liveSourceId: signal(null), quoteDelay: signal(null) });
+    const now = Date.now();
+    const push = (bid: number, age: number) =>
+      p.applyTick({ symbol: 'EURUSD', bid, ask: bid + 0.0001, timeUtc: now - age });
+    push(1.1, 1_000);
+    push(1.2, 1_001);
+    expect(p.liveQuote().bid).toBe(1.1);
+    // The same instant: the one that arrived last.
+    push(1.3, 1_000);
+    expect(p.liveQuote().bid).toBe(1.3);
+    push(1.4, 500);
+    expect(p.liveQuote()).toMatchObject({ bid: 1.4, at: now - 500 });
+    // Another symbol: its first price counts, however old.
+    p.liveQuote.set(null);
+    push(1.5, 30_000);
+    expect(p.liveQuote().bid).toBe(1.5);
+  });
+
+  it('orders pushes by the feed’s time, not by a clock estimate that moved between them', () => {
+    const p = page(0);
+    const now = Date.now();
+    p.applyTick({ symbol: 'EURUSD', bid: 1.1, timeUtc: now - 1_000 });
+    p.serverClock = { now: () => now + 5_000, skewMs: () => 5_000 };
+    p.applyTick({ symbol: 'EURUSD', bid: 1.2, timeUtc: now - 900 });
+    expect(p.liveQuote().bid).toBe(1.2);
+  });
+
+  it('a price without a time replaces only a quote that is itself old', () => {
+    const p = page(0);
+    const now = Date.now();
+    p.applyTick({ symbol: 'EURUSD', bid: 1.1, timeUtc: now - 1_000 });
+    p.applyTick({ symbol: 'EURUSD', bid: 1.2 });
+    expect(p.liveQuote().bid).toBe(1.1);
+    p.serverClock = { now: () => now + 10_000, skewMs: () => 0 };
+    p.applyTick({ symbol: 'EURUSD', bid: 1.3 });
+    expect(p.liveQuote()).toMatchObject({ bid: 1.3, at: undefined });
+  });
+
   it('never clamps an old tick to now', () => {
     expect(quoteClientMs({ symbol: 'X', bid: 1, timeUtc: 1_000 } as never, 0)).toBe(1_000);
     expect(

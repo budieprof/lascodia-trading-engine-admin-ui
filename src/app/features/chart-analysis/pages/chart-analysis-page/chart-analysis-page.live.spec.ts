@@ -139,7 +139,7 @@ describe('C39 push delivery', () => {
     return { p, session, now };
   }
 
-  it('rejects an older push before a clock fallback can promote it to now, preserving the order quote boundary', () => {
+  it('rejects an older push before a clock fallback can promote it to now, and keeps the newer quote', () => {
     const { p, session, now } = readable();
     p.applyTick({ symbol: 'EURUSD', bid: 1.1829, timeUtc: now - 100, sourceId: 'A' });
     const age = p.feedAge.ageMs(now);
@@ -155,7 +155,7 @@ describe('C39 push delivery', () => {
     expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(1.1829, now - 100, null);
     expect(p.liveSourceId()).toBe('A');
     expect(p.feedAge.ageMs(now)).toBe(age);
-    expect(p.liveQuote()).toEqual({ bid: 1.16, ask: 1.17, at: now - 90000 });
+    expect(p.liveQuote()).toEqual({ bid: 1.1829, ask: null, at: now - 100 });
   });
 
   it('uses an explicitly delayed print’s UTC instant and leaves an unlabelled stale print off the latest candle', () => {

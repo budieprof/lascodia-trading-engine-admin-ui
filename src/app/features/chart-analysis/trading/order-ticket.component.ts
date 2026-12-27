@@ -50,6 +50,7 @@ import {
   ticketRequest,
   type TicketState,
 } from './ticket-model';
+import { QUOTE_MAX_AGE_MS, quoteAgeMs } from './live-order-edit';
 import { roundPrice } from './trade-lines';
 
 /** How long after the last change the ticket asks the engine for a new preview. */
@@ -142,6 +143,9 @@ const PREVIEW_REFRESH_MS = 10_000;
           Sell {{ quote()?.bid | number: digitsFormat() }}
         </button>
       </div>
+      @if (quoteWarning(); as old) {
+        <p class="ticket-warn" role="status" data-testid="ticket-quote-old">{{ old }}</p>
+      }
 
       <div class="ticket-row">
         <span>Entry</span>
@@ -701,7 +705,27 @@ export class OrderTicketComponent {
 
   readonly digitsFormat = computed(() => `1.${this.precision()}-${this.precision()}`);
   readonly step = computed(() => 10 ** -Math.max(0, this.precision()));
-  private readonly entry = computed(() => ticketEntry(this.state(), this.quote()));
+  /** Moves the age of the quote on when no new one arrives. */
+  private readonly clock = signal(Date.now());
+  /**
+   * Why the prices on Buy and Sell are not the market now, or null. Said, never a block: the engine prices and checks the
+   * ticket on its own quote. Such a quote sets no entry, stop or target.
+   */
+  readonly quoteWarning = computed(() => {
+    const q = this.quote();
+    if (!q) return null;
+    const age = quoteAgeMs(q, this.clock());
+    if (age === null) return 'The prices above carry no time: they may be old.';
+    return age > QUOTE_MAX_AGE_MS
+      ? `The prices above are ${Math.round(age / 1000)} s old. The engine uses its own price.`
+      : null;
+  });
+  /** The entry on the chart's quote; at market on an old quote, the engine's (null until it has checked the ticket). */
+  private readonly entry = computed(() =>
+    this.state().atMarket && this.quoteWarning()
+      ? (this.currentPreview()?.entry ?? null)
+      : ticketEntry(this.state(), this.quote()),
+  );
 
   /** The guard, as the chart applies it before asking (the engine applies it again). */
   readonly guardProblem = computed(() => {
@@ -785,8 +809,10 @@ export class OrderTicketComponent {
     const refresh = setInterval(() => {
       if (!this.submitting() && !this.confirmLive()) this.runPreview();
     }, PREVIEW_REFRESH_MS);
+    const age = setInterval(() => this.clock.set(Date.now()), 1_000);
     this.destroyRef.onDestroy(() => {
       clearInterval(refresh);
+      clearInterval(age);
       clearTimeout(timer);
     });
   }

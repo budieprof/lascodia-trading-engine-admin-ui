@@ -121,6 +121,7 @@ import {
   tickTimeMs,
   type PriceTick,
 } from '../../datafeed/live-tick';
+import { QUOTE_MAX_AGE_MS } from '../../trading/live-order-edit';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ServerClock } from '@core/time/server-clock';
 import { tradingDateLabel } from '../../chart/trading-date';
@@ -1876,6 +1877,8 @@ export class ChartAnalysisPageComponent {
   });
   /** The chart symbol's live quote (bid and ask), for the open positions' P&L at the exit side. */
   protected readonly liveQuote = signal<LiveQuote | null>(null);
+  /** The feed's own UTC time of {@link liveQuote}: what a later push is ordered by. */
+  private liveQuoteUtc?: number;
 
   /** The account scope, as a filter: only the selected account's positions and orders are drawn. */
   private inTradeScope(): (accountId: number | null | undefined) => boolean {
@@ -4297,7 +4300,7 @@ export class ChartAnalysisPageComponent {
     // Selection signals may have changed before the cancellation effect runs.
     if (syntheticLeg && this.candleRequests && !this.recoveryScope()) return;
     // Compare the engine's UTC instants before the broker clock fallback can
-    // make an old quote look current. The order quote still sees the push.
+    // make an old quote look current.
     const now = this.serverClock.now();
     let observed = this.readability ? quoteClientMs(tick, 0, now) : undefined;
     const legKey = syntheticLeg ? tick.symbol.toUpperCase() : null;
@@ -4345,7 +4348,17 @@ export class ChartAnalysisPageComponent {
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;
     // P1-E review 2 M5: the quote's age is the tick's own time (server clock), moved onto this browser's clock — not
     // when it arrived. No time on the tick = no age: live editing treats that quote as stale.
-    this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
+    // The prices orders are judged on never go back in time: a push that happened before the quote shown is dropped, at
+    // the same instant the one that arrived last counts. One without a time only replaces a quote that is itself old.
+    const utc = quoteClientMs(tick, 0, now);
+    const shown = !legKey && this.liveQuote() ? this.liveQuoteUtc : undefined;
+    if (
+      shown === undefined ||
+      (utc === undefined ? now - shown > QUOTE_MAX_AGE_MS : utc >= shown)
+    ) {
+      this.liveQuoteUtc = utc;
+      this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
+    }
 
     // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.
     if (late || stale) return;

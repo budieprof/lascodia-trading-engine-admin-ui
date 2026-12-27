@@ -650,6 +650,47 @@ describe('OrderTicketComponent (SP-I4)', () => {
     });
   });
 
+  describe('an old chart price', () => {
+    const quoteOf = (bid: number, at?: number) => {
+      fixture.componentRef.setInput('quote', { bid, ask: bid + 0.0001, at });
+      fixture.detectChanges();
+    };
+    const old = () => byId('ticket-quote-old')?.textContent ?? '';
+
+    it('is said over 5 s, and without a time; the ticket can still be sent', () => {
+      render({ accountId: 17, stop: 1.0971, target: 1.1061 });
+      quoteOf(1.1, Date.now());
+      expect(old()).toBe('');
+      vi.advanceTimersByTime(5_000);
+      fixture.detectChanges();
+      expect(old()).toBe('');
+      vi.advanceTimersByTime(1_000);
+      fixture.detectChanges();
+      expect(old()).toContain('6 s old');
+      http.expectOne(`${BASE}/trade-signal/preview`).flush(ok(preview()));
+      fixture.detectChanges();
+      expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(false);
+      quoteOf(1.1);
+      expect(old()).toContain('carry no time');
+      expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(false);
+    });
+
+    it('sets no entry, stop or target: the engine’s price does', () => {
+      render({ accountId: 17, stop: 1.0971, target: 1.1061 });
+      quoteOf(1.2, Date.now() - 60_000);
+      answerPreview(preview());
+      expect(byId('ticket-guard')).toBeNull();
+      const ticket = fixture.componentInstance;
+      // Mirrored around the engine's 1.1001, not the chart's old 1.2.
+      ticket.setDirection('Sell');
+      expect(ticket.state()).toMatchObject({ stop: 1.1031, target: 1.0941 });
+      ticket.setDirection('Buy');
+      // The engine has not checked this edit yet, so no price is filled in.
+      ticket.setAtMarket(false);
+      expect(ticket.state().entry).toBeNull();
+    });
+  });
+
   it('a four-eyes hold (-202-approval) is not a refusal: no error, and the ticket resets', () => {
     render({ accountId: 17, stop: 1.0971, target: 1.1061 });
     answerPreview(preview());

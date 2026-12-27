@@ -114,6 +114,14 @@ export const QUOTE_MAX_AGE_MS = 5_000;
 /** A quote time further ahead of now than this counts as no time. */
 export const QUOTE_FUTURE_MS = 2_000;
 
+/** How old a quote is in ms, on this browser's clock; null when it carries no usable time. */
+export function quoteAgeMs(quote: LiveQuote, now: number): number | null {
+  const at = quote.at;
+  return at == null || !Number.isFinite(at) || at - now > QUOTE_FUTURE_MS
+    ? null
+    : Math.max(0, now - at);
+}
+
 /**
  * Every reason the edit cannot be offered, in the operator's words; empty when it passes. The engine checks again
  * (the ATR stop guard, the EA, the account); these are the checks the chart can make itself.
