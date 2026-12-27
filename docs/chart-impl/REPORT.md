@@ -1,6 +1,60 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 62 · current candidate `32a8423c`
+## Turn 63 · current candidate `9c08ecfb`
+
+Eight commits are on `origin/wip/feat/chart-readability` under `chart-readability`. No changes to flag defaults, order paths, storage or styles.
+
+**Review status** · The [11:17 decision](OPERATOR.md) lifts the hold on `6d6acf04`, `d58f6474` and `d28d84d4`. These ship only with all eight turn 62 changes and `6fd20ed1`. Keep `b5835298` with `b04df4a0`. **Hold `03cdc973`** pending review of its correction `b6089c77`. The intermediate change treated ordinary Pine prefetch as execution and forced a full run per step. The correction restores incremental replay when the source is known and excludes `lookahead_on`. The linked pause and remaining 11:17 changes await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C24 · Linked candle close at the tick clock](READY-C24-linked-tick-close.md) | `6fd20ed199801009386fd00ff18cfc505236fc82` | 421/421 in 6 files |
+| [C24 · Bound Pine session reads in replay (held)](READY-C24-pine-session-window.md) | `03cdc9738ce9cea8633377d512e16cdfec187a4c` | 155/155 in 9 files |
+| [C24 · Pause linked live scripts in replay](READY-C24-linked-pine-pause.md) | `4415804c455c43a8f9bf64bcc32fc51bb6797e09` | 561/561 in 8 files |
+| [C24 · Reuse Pine sessions without lookahead](READY-C24-pine-safe-steps.md) | `b6089c77fd010a6bb8e7ad2ee590b406abe9e34b` | 146/146 in 6 files |
+| [C24 · Keep the latest close on an interval switch](READY-C24-repeat-interval.md) | `d7bb9342988fd13768840383cb2f06f33b2a8230` | 390/390 in 4 files |
+| [C24 · Explain why a Pine script is waiting](READY-C24-pine-wait-message.md) | `27717b1055e8b02d91a7f430caa292ff58e10d2a` | 95/95 in 4 files |
+| [C24 · Price paper trades on the held symbol](READY-C24-held-paper-facts.md) | `3bc42ae2ca5f3d0d30d9509fadad170806a43c51` | 403/403 in 4 files |
+| [C24 and C39 · Page wiring for tab return and linked Pine](READY-C24-C39-page-coverage.md) | `9c08ecfb716f22a6e99b0afecc87ee99a19d98da` | 530/530 in 6 files |
+
+### Turn 63 reverse proof
+
+Route and runs refer to `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` and `pages/chart-analysis-page/chart-analysis-page.runs.spec.ts`. All times are UTC.
+
+| Commit | Spec and filter | Failure before the change |
+| --- | --- | --- |
+| `6fd20ed1` | `replay/cut/information-cut.spec.ts` · `waits until the tick clock reaches the %s close for a candle and its indicator` and `does not fold the last unfinished minute into a linked candle at the preceding tick` | At `fc62c6d6`, 3/24 failed. Normal and session candles and indicators appeared 1 ms early. Changing the next minute changed the current linked fold. |
+| `03cdc973` | runs · `bounds the incremental Pine window at the replay close (%s)` | At `6fd20ed1`, 3/58 failed. A 12:00 head prefetched through 20:00 and two mismatches started sessions. The mismatches must stay blocked. Under the 11:17 decision only the lookahead or unknown-source window needs bounding. The advance case now uses a real lookahead request. |
+| `4415804c` | runs · `defers a live linked script during replay (%s)`, `retires a live linked answer %s the replay effect runs`, `preserves the linked live run during flag-off replay` | At `03cdc973` with the original effect extracted, 6/65 failed. Four replay cases still sent live runs and answers on both sides of the effect still landed. The flag-off control already passed. |
+| `b6089c77` | runs · `chooses the Pine replay path for three steps with later history (%s)` | At `4415804c`, 3/72 failed. Ordinary source, a quoted token and a comment each produced three full runs and zero session steps. Lookahead, absent, blank and by-ID sources still take the bounded path. |
+| `d7bb9342` | route · `selects the latest closed quarter hour when switching to a shorter interval in %s`, `honours a rewind in %s while the replacement candles are loading`, `keeps the 10:00 close across repeated 1h and 15m switches` | At `b6089c77`, 5/364 failed. Both shorter-interval clocks fell to 09:15, both rewinds to 08:15, and a page beginning at 09:45 triggered an unnecessary history read. The revised expectations follow the 11:17 decision. |
+| `27717b10` | runs · `explains a pending %s switch on both script chips`, `waits for the selected candles even when the previous series closes during loading` | At `d7bb9342`, 3/74 failed. Both chips reported a missing first close while waiting for a symbol or interval. The reason also stayed stale after a held candle closed. |
+| `3bc42ae2` | route · `prices a paper trade from the held candles during a symbol switch (%s)` | At `27717b10`, 2/367 failed with both candle transports mocked. While pending and after failure the old trade changed and a new simulated buy entered at 1.262 with stop 1.162 and target 1.462. The flag-off control passed. |
+| `9c08ecfb` | route · `captures the tab return in the page before the settle delay crosses a minute` and runs · `withholds a linked Pine result until its last bar closes at the replay clock` | Test-only request. The page supplies its own wake callback and linked projections. Both behaviours already existed, with no product failure claimed. |
+
+### Turn 63 checks
+
+29 additional tests. Each file counts once at its latest successful run across the eight commits. The READY notes give the tests for each SHA.
+
+**747/747** targeted tests passed in 25 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each code commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `compare/` · `split-panels.spec.ts` 5.
+- `datafeed/` · `instrument-facts.spec.ts` 16.
+- `pages/chart-analysis-page/` · `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 368, `chart-analysis-page.runs.spec.ts` 75, `chart-analysis-page.strategy.spec.ts` 5, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 45, `chart-page-sections.spec.ts` 40, `chart-trade-timeline.spec.ts` 7.
+- `replay/cut/` · `chart-projections.spec.ts` 9, `information-cut.spec.ts` 24.
+- `replay/` · `paper-broker.spec.ts` 12, `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `tick-replay.spec.ts` 8.
+- `scripts/` · `live-bar.spec.ts` 27, `script-run-state.spec.ts` 6, `script-status.spec.ts` 5.
+- `workspace/` · `chart-panels.spec.ts` 4.
+
+**Measurements** · A tick one millisecond before a close now shows the earlier minute at 1.1 with volume 10 whether the future close is 1.2 or 7.5. Linked layers went 1 → 2 → 1 through the exact close and rewind with zero new script requests. Two late live responses were discarded. Each ordinary three-step replay used one session, three one-bar steps and zero full runs. Four lookahead or unknown-source cases each used zero sessions and full runs ending at 11:00, 12:00 and 13:00 UTC, with exactly 11, 12 and 13 bars.
+
+A 1h → 15m → 1h round trip held 10:00 UTC in three reads including the initial load. Rewinding during loading kept 09:00. Pending and failed USDJPY reads kept the EURUSD paper entry at 1.25012 and P&L at −1.2 pips. The flag-off control retained 1.262. A tab return at 59.900 s captured the feed minute once before the 300 ms settle delay. One read recovered minute 5005 and two further minutes added no reads.
+
+**In progress and blocked** · Combined evidence and operator approval are outstanding. The integrator owns the build, components, mocked browsers, visuals, accessibility and timings. No new combined measurements. Require zero future marks, writes from display controls, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the last recorded +617,716 bytes over 20 minutes against no monotonic growth. No P0/P1 completion marker.
+
+Retain all earlier combined filters. In the mocked linked layout verify the replay tooltip, live pause and late responses on both sides of replay entry. Compare script outputs and step latency at identical heads with later history loaded. Check the two switch directions, pending and failed symbol loads, first-bar and selected-chart messages, paper values and delayed feed minute on return. Preserve all request and exposure guards.
+
+## Turn 62 · included through `32a8423c`
 
 All eight commits are on `origin/wip/feat/chart-readability` under `chart-readability`. The 10:35 work followed item 3 in `d28d84d4` with items 1, 2, 4 (including the 10:45 Pine case) and 5. The 10:36 recovery and 10:45 symbol follow-ups came next. The final commit covers a successful load when replay changed during the request. No changes to flag defaults, order paths, storage, styles or lab implementation.
 

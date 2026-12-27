@@ -906,11 +906,46 @@ At return, storage restored minute 5006 including its 1.05206 high and the 5007 
 
 **In progress and blocked** · The operator accepted `d28d84d4` at 10:45. It remains held with `6d6acf04` and `d58f6474` until review of the first-close limits and script resumption. The 10:36 approval of `b5835298` with `b04df4a0` applies only to the pair. The new changes await review. No new combined measurements. The integrator owns the build, component tests, mocked browsers, Pine output hashes, axe, visuals and performance. The combined gates still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC and Pine output, zero future marks, unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns +617,716 bytes over 20 minutes against no monotonic growth. P0 and P1 combined evidence and approval remain open.
 
+## Turn 63 · C24 linked replay, Pine steps and C39 page coverage · 27 December 2026
+
+**Done** · Pushed through `9c08ecfb716f22a6e99b0afecc87ee99a19d98da` on `origin/wip/feat/chart-readability`. The linked replay checks and the five 11:17 items have targeted evidence. See [reverse proof](REPORT.md#turn-63-reverse-proof) and [checks](REPORT.md#turn-63-checks). All changes use `chart-readability`. Flag defaults, live order paths, storage and styles are unchanged.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C24 · Linked candle close at the tick clock](READY-C24-linked-tick-close.md) | `6fd20ed199801009386fd00ff18cfc505236fc82` | 421/421 in 6 files |
+| [C24 · Bound Pine session reads in replay (held)](READY-C24-pine-session-window.md) | `03cdc9738ce9cea8633377d512e16cdfec187a4c` | 155/155 in 9 files |
+| [C24 · Pause linked live scripts in replay](READY-C24-linked-pine-pause.md) | `4415804c455c43a8f9bf64bcc32fc51bb6797e09` | 561/561 in 8 files |
+| [C24 · Reuse Pine sessions without lookahead](READY-C24-pine-safe-steps.md) | `b6089c77fd010a6bb8e7ad2ee590b406abe9e34b` | 146/146 in 6 files |
+| [C24 · Keep the latest close on an interval switch](READY-C24-repeat-interval.md) | `d7bb9342988fd13768840383cb2f06f33b2a8230` | 390/390 in 4 files |
+| [C24 · Explain why a Pine script is waiting](READY-C24-pine-wait-message.md) | `27717b1055e8b02d91a7f430caa292ff58e10d2a` | 95/95 in 4 files |
+| [C24 · Price paper trades on the held symbol](READY-C24-held-paper-facts.md) | `3bc42ae2ca5f3d0d30d9509fadad170806a43c51` | 403/403 in 4 files |
+| [C24 and C39 · Page wiring for tab return and linked Pine](READY-C24-C39-page-coverage.md) | `9c08ecfb716f22a6e99b0afecc87ee99a19d98da` | 530/530 in 6 files |
+
+**Tests** · Added 29 cases. Each file counts once at its latest successful run across the eight commits. Each READY note lists its own checks.
+
+**747/747** targeted tests passed in 25 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each code commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `compare/` · `split-panels.spec.ts` 5.
+- `datafeed/` · `instrument-facts.spec.ts` 16.
+- `pages/chart-analysis-page/` · `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 368, `chart-analysis-page.runs.spec.ts` 75, `chart-analysis-page.strategy.spec.ts` 5, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 45, `chart-page-sections.spec.ts` 40, `chart-trade-timeline.spec.ts` 7.
+- `replay/cut/` · `chart-projections.spec.ts` 9, `information-cut.spec.ts` 24.
+- `replay/` · `paper-broker.spec.ts` 12, `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `tick-replay.spec.ts` 8.
+- `scripts/` · `live-bar.spec.ts` 27, `script-run-state.spec.ts` 6, `script-status.spec.ts` 5.
+- `workspace/` · `chart-panels.spec.ts` 4.
+
+**Measurements** · A tick one millisecond before a close now shows the earlier minute at 1.1 with volume 10 whether the future close is 1.2 or 7.5. Linked layers went 1 → 2 → 1 through the exact close and rewind with zero new script requests. Two late live responses were discarded. Each ordinary three-step replay used one session, three one-bar steps and zero full runs. Four lookahead or unknown-source cases each used zero sessions and full runs ending at 11:00, 12:00 and 13:00 UTC, with exactly 11, 12 and 13 bars.
+
+A 1h → 15m → 1h round trip held 10:00 UTC in three reads including the initial load. Rewinding during loading kept 09:00. Pending and failed USDJPY reads kept the EURUSD paper entry at 1.25012 and P&L at −1.2 pips. The flag-off control retained 1.262. A tab return at 59.900 s captured the feed minute once before the 300 ms settle delay. One read recovered minute 5005 and two further minutes added no reads.
+
+**Review status** · The [11:17 decision](OPERATOR.md) lifts the hold on `6d6acf04`, `d58f6474` and `d28d84d4`. These ship only with all eight turn 62 changes and `6fd20ed1`. Keep `b5835298` with `b04df4a0`. **Hold `03cdc973`** pending review of its correction `b6089c77`. The intermediate change treated ordinary Pine prefetch as execution and forced a full run per step. The correction restores incremental replay when the source is known and excludes `lookahead_on`. The linked pause and remaining 11:17 changes await review.
+
+**In progress and blocked** · Combined evidence and operator approval are outstanding. The integrator owns the build, components, mocked browsers, visuals, accessibility and timings. No new combined measurements. Require zero future marks, writes from display controls, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the last recorded +617,716 bytes over 20 minutes against no monotonic growth. No P0/P1 completion marker.
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. Retain [turn 46–62 filters](REPORT.md). Check review of `b6284728` and `199352bb` first. Keep `6d6acf04`, `d58f6474` and `d28d84d4` held together until the operator clears both 10:35 findings. Review the clock, Pine cutoff, paper step and symbol changes together through `32a8423c`. For 1m, keep the accepted pair `b5835298` and `b04df4a0` together and check review of `e02422a6`.
-3. Follow up on the integrator's combined results, especially the replay clock and script counts across failed and successful switches, the two bar-jump bindings, held recordings and the three-read limit on delayed feeds. New fixes need separate commits with failing proofs. No candle reads from display actions.
+2. Retain [turn 46–63 filters](REPORT.md). Check the operator's review of `03cdc973` with `b6089c77` first. Keep the twelve accepted changes together and follow the 11:17 grouping above. Check `4415804c` and the interval, chip, paper and page changes through `9c08ecfb`. Give any routed fix its own commit and failing proof.
+3. Continue the P1 integration checks in plan order. For C24 and C25 verify script eligibility across replay entry and exit, switching with history still loading, and returns from Focus with a queued Pine step. Compare the latest closed bar and output hashes with the integrator’s mocked replay and linked-pane results. For C39 check the visibility and reconnect counts on delayed feeds. Keep display actions free of candle reads and writes.
 4. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and new P2 features untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
