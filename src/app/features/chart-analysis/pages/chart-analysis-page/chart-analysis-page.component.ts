@@ -7960,12 +7960,27 @@ export class ChartAnalysisPageComponent {
     { reader?: string | null; removed?: boolean; replacementKey?: string }
   >;
 
-  private captureFocusMain(runs: ChartScriptRun[]): void {
+  private captureFocusScripts(runs: ChartScriptRun[], charts?: ComparePanel[]): void {
+    const saved = (this.focusScripts ??= new Map<string, HeldScript>());
+    if (charts)
+      for (const row of charts.flatMap((c) => c.scripts)) {
+        const snapshot = this.holdSavedScript(row);
+        if (snapshot) saved.set(row.item.key, snapshot);
+      }
     const main = (this.focusMain ??= new Map());
     // Keep a removal until Return in case the same script is added
     // back after the switch. The new snapshot owns every present row.
     for (const [key, held] of main) if (!held.removed) main.delete(key);
-    for (const row of runs) main.set(row.item.key, { reader: row.reader });
+    for (const row of runs) {
+      main.set(row.item.key, { reader: row.reader });
+      // A strategy added on the original candles after entering Focus
+      // is now part of the snapshot. Follow its saves while away too.
+      if (!charts && saved.has(row.item.key)) continue;
+      const snapshot = this.holdSavedScript(row);
+      if (!snapshot) continue;
+      snapshot.withheld = this.permissionPauses?.has(row.item) && !this.beforeSave(row);
+      saved.set(row.item.key, snapshot);
+    }
   }
 
   // Only a successful swap owns the held slot. An unrelated addition
@@ -8068,20 +8083,6 @@ export class ChartAnalysisPageComponent {
     }
   }
 
-  private holdFocusScripts(runs: ChartScriptRun[], charts: ComparePanel[]): void {
-    const held = (this.focusScripts = new Map<string, HeldScript>());
-    for (const row of charts.flatMap((c) => c.scripts)) {
-      const snapshot = this.holdSavedScript(row);
-      if (snapshot) held.set(row.item.key, snapshot);
-    }
-    for (const row of runs) {
-      const snapshot = this.holdSavedScript(row);
-      if (!snapshot) continue;
-      snapshot.withheld = this.permissionPauses?.has(row.item) && !this.beforeSave(row);
-      held.set(row.item.key, snapshot);
-    }
-  }
-
   /** Invalidate stale projections before the first render. Only the
    * follow-up after Return can start a read or calculation. */
   private restoreFocusScripts(runs: ChartScriptRun[]): () => void {
@@ -8089,7 +8090,11 @@ export class ChartAnalysisPageComponent {
     for (const [key, snapshot] of held ?? []) {
       if (snapshot.reader !== this.readerIdentity()) continue;
       if (snapshot.access === this.scriptAccess() && snapshot.latest === undefined) continue;
-      const row = runs.find((r) => r.item.key === key && r.reader === snapshot.reader);
+      // Removal can precede the final candle snapshot. Its old read
+      // still belongs to a pane, never to a newly captured main row.
+      const row = snapshot.removed
+        ? undefined
+        : runs.find((r) => r.item.key === key && r.reader === snapshot.reader);
       // The candle snapshot is refreshed just before leaving the
       // original series. A save can already have landed on those bars.
       // Let returning panes share that result as on a same-series Return.
@@ -8248,13 +8253,12 @@ export class ChartAnalysisPageComponent {
     let restoreTicks = this.holdSyntheticTicks();
     let runs = this.scriptRuns(),
       note = this.syntheticNote();
-    this.holdFocusScripts(runs, charts);
-    this.captureFocusMain(runs);
+    this.captureFocusScripts(runs, charts);
     const resumeCandles = this.session.holdForFocus(() => {
       // Replay can move and a spread can refresh inside Focus. Keep the
       // results that went with these bars so Return never has to run Pine.
       runs = this.scriptRuns();
-      this.captureFocusMain(runs);
+      this.captureFocusScripts(runs);
       note = this.syntheticNote();
       restoreReplay = this.replay.holdForFocus();
       // Snapshot both prices and their clocks alongside the departing

@@ -2824,6 +2824,138 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       },
     );
 
+  it.each([
+    'before leaving',
+    'reading',
+    'running',
+    'landed',
+    'failed',
+    'echo',
+    'removed',
+    'new grant',
+    'newer',
+    'original pending',
+    'no save',
+  ])('remembers the saved strategy that joined the original series during Focus (%s)', (stage) => {
+    const { p, requests, runOnChart, permissions } = recoveringSavedScript('main', false, true);
+    const key = 'mine:10';
+    const strategy = (s: string) => item(key, 'strategy', s);
+    const answer = (index: number, text: string) => {
+      requests[index].next(strategy(text));
+      requests[index].complete();
+      TestBed.tick();
+    };
+    requests[0].next(item('mine:9', 'strategy', 'original'));
+    requests[0].complete();
+    TestBed.tick();
+    const depart = focusWithScripts(p, false);
+    TestBed.runInInjectionContext(() => p.watchScriptSeries());
+    TestBed.tick();
+    const values = { len: 28 };
+    p.runScript(strategy('choice'), values);
+    TestBed.tick();
+    const push = () => p.onChartScriptChanged({ chartScriptId: 10 });
+    if (stage === 'before leaving' || stage === 'original pending') push();
+    if (stage === 'before leaving') answer(1, 'second');
+    depart();
+    const later = new Subject<ChartScriptResult>();
+    if (!['before leaving', 'original pending', 'no save'].includes(stage)) push();
+    if (stage === 'running') runOnChart.mockReturnValueOnce(later);
+    if (stage === 'failed') runOnChart.mockReturnValueOnce(of(compileError(strategy('second'))));
+    if (['running', 'landed', 'failed', 'newer', 'removed', 'new grant', 'echo'].includes(stage))
+      answer(1, stage === 'echo' ? 'choice' : 'second');
+    if (stage === 'newer') push();
+    if (stage === 'removed') p.removeScriptFromChart(key);
+    if (stage === 'new grant') permissions.set([]);
+    TestBed.tick();
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    expect(runOnChart).not.toHaveBeenCalled();
+    TestBed.tick();
+    TestBed.tick();
+    if (stage === 'new grant') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+    }
+    if (['reading', 'original pending'].includes(stage)) answer(1, 'second');
+    if (stage === 'newer' || stage === 'new grant') {
+      expect(requests).toHaveLength(3);
+      answer(2, 'third');
+    }
+    later.next(ok(strategy('second'), ' foreign'));
+    later.complete();
+    TestBed.tick();
+    if (stage === 'removed') {
+      expect(p.workspaceScripts()).toEqual([]);
+      expect(p.scriptRuns()).toEqual([]);
+      return;
+    }
+    const text = ['echo', 'no save'].includes(stage)
+      ? 'choice'
+      : ['newer', 'new grant'].includes(stage)
+        ? 'third'
+        : 'second';
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { key, pineSource: text }, symbol: 'EURUSD', values },
+    ]);
+    expect(p.workspaceScripts()).toMatchObject([{ key, pineSource: text, values }]);
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      ['echo', 'no save', 'before leaving'].includes(stage) ? [] : [text],
+    );
+    expect(requests).toHaveLength(stage === 'no save' ? 1 : text === 'third' ? 3 : 2);
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
+  for (const where of ['main', 'shared'] as const)
+    it.each(['pending', 'already read', 'same item', 'new push', 'read failed', 'removed again'])(
+      `leaves a pre-switch reattachment independent of a retired save (${where}, %s)`,
+      (stage) => {
+        const { p, send, requests, values, trigger, runOnChart } = recoveringSavedScript(where);
+        send(0, 'first');
+        TestBed.tick();
+        const previous = p.scriptRuns()[0].item;
+        const depart = focusWithScripts(p, false);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        trigger('push');
+        if (stage === 'already read') {
+          send(1, 'old save');
+          TestBed.tick();
+        }
+        p.removeScriptFromChart(previous.key);
+        const chosen = stage === 'same item' ? previous : item('mine:9', 'indicator', 'chosen');
+        p.runScript(chosen, values);
+        TestBed.tick();
+        const held = p.scriptRuns()[0].result;
+        depart();
+        if (stage === 'new push') trigger('push');
+        if (stage === 'removed again') p.removeScriptFromChart(previous.key);
+        runOnChart.mockClear();
+        p.returnFromFocus();
+        TestBed.tick();
+        if (stage === 'read failed') requests[1].error(new Error('offline'));
+        else if (stage !== 'already read') send(1, 'old save');
+        if (stage === 'new push') send(2, 'new save');
+        TestBed.tick();
+        const source = stage === 'new push' ? 'new save' : chosen.pineSource;
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(p.scriptRuns().map((r: ChartScriptRun) => r.item.pineSource)).toEqual(
+          stage === 'removed again' ? [] : [source],
+        );
+        expect(p.workspaceScripts().map((w: { pineSource: string }) => w.pineSource)).toEqual(
+          stage === 'removed again' ? [] : [source],
+        );
+        if (!['removed again', 'new push'].includes(stage))
+          expect(p.scriptRuns()[0].result).toBe(held);
+        if (where === 'shared' && stage !== 'read failed')
+          expect(p.comparePanels()[0].scripts[0].item.pineSource).toBe(
+            stage === 'new push' ? 'new save' : 'old save',
+          );
+        expect(requests).toHaveLength(stage === 'new push' ? 3 : 2);
+      },
+    );
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
