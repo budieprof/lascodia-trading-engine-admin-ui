@@ -207,7 +207,10 @@ export class ChartScriptEngine {
   readonly scriptFailures: WritableSignal<ReadonlyMap<string, ScriptFailure>>;
   /** Explicit scripts waiting for a closed bar on the selected series. A first
    * run may have no chart entry yet, or a replacement may have new inputs. */
-  private readonly awaitingClose = new Map<string, Pick<PendingScript, 'item' | 'values'>>();
+  private readonly awaitingClose = new Map<
+    string,
+    Pick<PendingScript, 'item' | 'values' | 'reader'>
+  >();
   /**
    * Scripts asked onto the chart whose first run has not landed — on its way, or failed (a dialog
    * pick, a restored layout): their chips show it, with the way to open or remove them.
@@ -322,7 +325,15 @@ export class ChartScriptEngine {
     const resumed = new Set(this.awaitingClose.keys());
     for (const key of resumed) {
       const pending = this.awaitingClose.get(key);
-      if (pending) this.runScript(pending.item, pending.values, true);
+      // Replay can move before the page has processed a reader or grant
+      // change. Only the original reader can release this deferred run.
+      if (
+        !pending ||
+        pending.reader !== this.host.runReader?.() ||
+        this.host.scriptDenial?.(pending.item)
+      )
+        continue;
+      this.runScript(pending.item, pending.values, true);
     }
     return resumed;
   }
@@ -473,7 +484,7 @@ export class ChartScriptEngine {
           if (update) this.host.notify.error(message);
           else {
             this.runScheduler.cancel(key);
-            this.awaitingClose.set(key, { item, values });
+            this.awaitingClose.set(key, { item, values, reader });
           }
         }
         done?.({ error: current ? message : SUPERSEDED });
@@ -1086,6 +1097,9 @@ export class ChartScriptEngine {
 
   /** Retire one script locally, leaving other scripts and their sessions intact. */
   pauseForPermission(key: string, reason: string): void {
+    // Permission recovery now owns the restart and may need a fresh
+    // source. The original pending row still holds the script and inputs.
+    this.awaitingClose.delete(key);
     this.runScheduler.cancel(key);
     this.replayRuns.stop(key, true);
     this.cancelRequest(key, reason);

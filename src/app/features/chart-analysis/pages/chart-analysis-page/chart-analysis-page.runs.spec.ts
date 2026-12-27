@@ -3067,6 +3067,63 @@ describe('C24 page effects when no replay candle has closed', () => {
     },
   );
 
+  describe.each(['first close', 'exit'])('reader change before replay %s', (when) => {
+    it.each(['person', 'organisation', 'revoked', 'regranted', 'same reader'])(
+      'keeps a deferred saved script with its original reader and permission (%s)',
+      async (stage) => {
+        const { p, replay, runOnChart } = await beforeClose(false);
+        p.scriptRuns.set([]);
+        const viewer = signal(true);
+        p.runReader = p.navigationReader = () => p.readerIdentity();
+        p.chartScripts.savedReadAllowed = viewer;
+        p.chartScripts.strategyReadAllowed = signal(true);
+        p.scriptAccess = p.createScriptAccess();
+        const fresh = new Subject<SavedChartScript>();
+        p.chartScripts.latest.mockReturnValue(fresh);
+        TestBed.runInInjectionContext(() => p.watchPinePermissions());
+        const mine = item('mine:9');
+        p.runScript(mine, { len: 3 });
+        TestBed.tick();
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.pendingScripts().get(mine.key)?.reader).toBe('first@org');
+        if (stage === 'regranted') {
+          viewer.set(false);
+          TestBed.tick();
+        }
+        if (when === 'exit') replay.exit();
+        else await replay.tick!.seek(at(11));
+        if (stage === 'person') p.readerIdentity.set('second@org');
+        if (stage === 'organisation') p.readerIdentity.set('first@other');
+        if (stage === 'revoked') viewer.set(false);
+        if (stage === 'regranted') viewer.set(true);
+        TestBed.tick();
+        if (stage === 'regranted') {
+          expect(p.chartScripts.latest).toHaveBeenCalledExactlyOnceWith('9');
+          expect(runOnChart).not.toHaveBeenCalled();
+          fresh.next({
+            id: '9',
+            name: 'Newest',
+            source: 'plot(close)',
+            kind: 'indicator',
+            updatedAt: 1,
+          });
+        } else expect(p.chartScripts.latest).not.toHaveBeenCalled();
+        TestBed.tick();
+        vi.advanceTimersByTime(10000);
+        const accepted = stage === 'same reader' || stage === 'regranted';
+        expect(runOnChart).toHaveBeenCalledTimes(accepted ? 1 : 0);
+        expect(p.notify.error).not.toHaveBeenCalled();
+        if (accepted) {
+          expect(runOnChart.mock.calls[0][0].pineSource).toBe(
+            stage === 'regranted' ? 'plot(close)' : mine.pineSource,
+          );
+          expect(optsOf(runOnChart).toMs).toBe(when === 'exit' ? null : at(11));
+          expect(p.scriptRuns()[0].values).toEqual({ len: 3 });
+        }
+      },
+    );
+  });
+
   it('reruns an existing script once at the first close without switching', async () => {
     const { p, replay, runOnChart } = await beforeClose(false);
     await replay.tick!.seek(at(11));
