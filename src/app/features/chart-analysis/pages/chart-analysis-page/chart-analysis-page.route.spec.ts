@@ -13,6 +13,10 @@ import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ReplayController, type ReplayDeps } from '../../replay/replay-controller';
 import { ChartTimeNavigator } from './chart-time-navigator';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
+import { buildSelection } from '../../lab/selection/selection';
+import { cutOf, resultMarks, resultsTrialOf } from '../../lab/results/results-model';
+import { readWindow } from '../../lab/overlays/overlay-geometry';
+import { editorErrorBar, tradeJump } from '../../scripts/diagnostics/bar-jump';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { Permission } from '@core/auth/permissions.generated';
 import type { CandleDto, PagerRequest } from '@core/api/api.types';
@@ -3351,6 +3355,88 @@ describe('C26 main candle selection', () => {
       expect(replay.tick!.tape).toBeNull();
       expect(replay.view()).toEqual([original[0]]);
       expect(replay.closedHead()).toBe(original[0]);
+    });
+
+    it.each(['pending', 'failed', 'empty', 'tick'])(
+      'limits selections, results and overlays to the first tick clock (%s)',
+      async (state) => {
+        const { p, replay, settle } = await inFirst(state);
+        Object.assign(p['overlaySettings'], { paperStrategyIds: () => [] });
+        const port = p['createLabPort']();
+        const window = { fromMs: first, toMs: head + 1 };
+        const trial = (fromMs: number) =>
+          resultsTrialOf({
+            symbol: 'EURUSD',
+            fromUtc: new Date(fromMs).toISOString(),
+            toUtc: new Date(at(11)).toISOString(),
+          });
+        const marks = () =>
+          resultMarks({
+            attribution: null,
+            trials: [trial(first), trial(head + 1)],
+            chartSymbol: port.symbol(),
+            cutMs: cutOf(port.replayHeadMs(), null, false),
+          });
+        expect
+          .soft(buildSelection(port, window, at(13)))
+          .toMatchObject({ ok: false, problem: expect.stringContaining('information cut') });
+        expect
+          .soft(buildSelection(port, { ...window, toMs: head }, at(13)))
+          .toMatchObject({ ok: true, draft: { clockCutoffMs: head } });
+        expect.soft(marks().trialBands.map((b) => b.toMs)).toEqual([head]);
+        expect.soft(readWindow(window, port.replayHeadMs())).toEqual({ ...window, toMs: head });
+        expect.soft(readWindow({ fromMs: head + 1, toMs: at(11) }, port.replayHeadMs())).toBeNull();
+        expect(p.replayHead()).toBeNull();
+        await settle();
+        expect.soft(port.replayHeadMs()).toBe(head);
+        await replay.tick!.seek(at(11));
+        expect(port.replayHeadMs()).toBe(first);
+        replay.exit();
+        expect(port.replayHeadMs()).toBeNull();
+        expect(buildSelection(port, window, at(13))).toMatchObject({
+          ok: true,
+          draft: { clockCutoffMs: at(13) },
+        });
+        expect(marks().trialBands.map((b) => b.toMs)).toEqual([at(11), at(11)]);
+        expect(readWindow(window, port.replayHeadMs())).toEqual(window);
+      },
+    );
+
+    it('withholds editor error and Tester trade jumps until their first bar closes', async () => {
+      const { p, replay } = await inFirst('tick');
+      const result = {
+        diagnostics: [],
+        run: { runtimeError: { line: 1, barIndex: 0 }, bars: [{ t: first }] },
+      } as unknown as ChartScriptRun['result'];
+      const trade = { number: 1, entryTime: first / 1000, isOpen: true } as Parameters<
+        typeof tradeJump
+      >[0];
+      const jumps = () => [
+        editorErrorBar(result, 1, p.replayBarLimitMs())?.state,
+        tradeJump(trade, result, p.replayBarLimitMs()).entry.state,
+      ];
+      expect.soft(jumps()).toEqual(['after-head', 'after-head']);
+      await replay.tick!.seek(at(11));
+      expect(p.replayBarLimitMs()).toBe(first);
+      expect(jumps()).toEqual(['ok', 'ok']);
+      replay.exit();
+      expect(p.replayBarLimitMs()).toBeNull();
+      expect(jumps()).toEqual(['ok', 'ok']);
+    });
+
+    it('keeps the port closed to future windows when the replay series is empty', async () => {
+      const { p, replay } = await inFirst('empty');
+      const port = p['createLabPort']();
+      replay.exit();
+      p.session.acceptBars('EURUSD', '60', []);
+      replay.start(0);
+      expect(Number.isFinite(port.replayHeadMs())).toBe(true);
+      expect(buildSelection(port, { fromMs: first, toMs: head }, at(13))).toMatchObject({
+        ok: false,
+        problem: expect.stringContaining('information cut'),
+      });
+      replay.exit();
+      expect(port.replayHeadMs()).toBeNull();
     });
 
     it('keeps the ordinary minimum of one closed bar outside tick mode', async () => {

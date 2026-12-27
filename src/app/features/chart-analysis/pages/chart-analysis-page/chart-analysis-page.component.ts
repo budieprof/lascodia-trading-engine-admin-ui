@@ -629,16 +629,34 @@ export class ChartAnalysisPageComponent {
   /** P2 (plan docs/chart-impl/P2-PLAN.md): the laboratory entry point, behind `chart-lab` (default off). */
   readonly chartLab = inject(FeatureFlagsService).isOn(CHART_LAB_FLAG);
   /** P2: the page as the lab tabs see it — reads and `goTo` only (`lab/chart-lab-port.ts`). */
-  readonly labPort = chartLabPort({
-    host: () => this.host(),
-    symbol: () => this.symbol(),
-    resolution: () => this.resolution(),
-    timezone: () => this.timezone(),
-    replayHeadMs: () => (this.replayActive() ? this.replayHead() : null),
-    isolatedStrategyIds: () => this.overlaySettings.paperStrategyIds(),
-    selectSymbol: (s) => this.selectSymbol(s),
-    selectResolution: (r) => this.selectResolution(r),
-  });
+  readonly labPort = this.createLabPort();
+  private createLabPort() {
+    return chartLabPort({
+      host: () => this.host(),
+      symbol: () => this.symbol(),
+      resolution: () => this.resolution(),
+      timezone: () => this.timezone(),
+      replayHeadMs: () => {
+        if (!this.replayActive()) return null;
+        const closed = this.replayHead();
+        if (!this.readability || closed !== null) return closed;
+        // The port takes an inclusive instant and treats null as live.
+        // With no candles or tick clock, admit nothing. Its refusal
+        // formats a UTC date, so use the earliest representable Date.
+        return this.replay.tickHead() ?? -8_640_000_000_000_000;
+      },
+      isolatedStrategyIds: () => this.overlaySettings.paperStrategyIds(),
+      selectSymbol: (s) => this.selectSymbol(s),
+      selectResolution: (r) => this.selectResolution(r),
+    });
+  }
+
+  /** Editor and Tester jumps need a closed bar. Null disables their limit. */
+  replayBarLimitMs(): number | null {
+    const head = this.replayHead();
+    return this.readability && this.replayActive() ? (head ?? Number.MIN_SAFE_INTEGER) : head;
+  }
+
   /** One exclusive UTC boundary, including within a forming bar. Legacy paths keep their old cuts. */
   readonly informationCut = computed(() => (this.readability ? this.replay.cut() : LIVE_CUT));
   readonly replayLimited = computed(() => !isLive(this.informationCut()));
