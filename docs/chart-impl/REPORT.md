@@ -1,5 +1,63 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 72 · current candidate `6146dff0`
+
+**Done** · Eight commits through `6146dff05b32f78f3860a0e75a351f079b57a80e` on `origin/wip/feat/chart-readability`. The first seven address the [14:35 and 14:47 reviews](OPERATOR.md) in order. A follow-up covers a layout that first opens without the grant for a saved script, editor copy or strategy. Changes use `chart-readability`. No changes to flag defaults, styles, price or UTC calculations, Pine output calculations, live quotes or order paths.
+
+**Release dependencies** · The operator accepted turns 70 and 71 by reading. Keep `b1ba3bc3` with `10b175fe` and subsequent release candidates. Include `e08575b5` before shipping `3bf678a7` or `ea07006d`. The new commits await review. The combined gate is still pending.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Separate Pine read and write permissions](READY-C25-C39-pine-permissions.md) | `b1ba3bc3b1d214b27cbc3bc12eb7182015c225a1` | 891/891 in 7 files |
+| [Keep confirmed drawings ahead of older lists](READY-C13-confirmed-drawings.md) | `156be3b93f419eecd27aa8ff5fcf135b3be92dbf` | 113/113 in 3 files |
+| [Recover interrupted drawing reads and watchlist saves](READY-C12-C13-session-recovery.md) | `4ffb41e12f2dfa57b730ec8f54694a8f9421663f` | 161/161 in 4 files |
+| [Pause affected Pine scripts on grant loss](READY-C25-C39-pine-pause.md) | `962870138d0edde2f03a1f1c8cbd660ea64e0f02` | 872/872 in 6 files |
+| [Carry the saved script id through chart updates and reload](READY-C25-C39-editor-saved-id.md) | `e08575b5498c5d5738c3764e9d971b58d542daae` | 627/627 in 7 files |
+| [Report a confirmed Pine restore when History changes](READY-C25-C39-confirmed-restore.md) | `c81f262a563d571badee36b49f730744aee6223b` | 178/178 in 3 files |
+| [Report a refused Save after switching Pine scripts](READY-C25-C39-save-refusal.md) | `6032a64747bc0f837e23bd86eda6f13139f28d8d` | 185/185 in 3 files |
+| [Pause a layout script when its first run lacks permission](READY-C25-C39-layout-permission.md) | `6146dff05b32f78f3860a0e75a351f079b57a80e` | 743/743 in 4 files |
+
+### Turn 72 reverse proof
+
+- `b1ba3bc3` · At `5d8bb1b7` the revised permission fixtures and new checks failed 23/91 in `chart-script.service.spec.ts`, 3/212 in `chart-analysis-page.runs.spec.ts`, 1/44 in `chart-analysis-page.editor.spec.ts`, 1/29 in `script-settings.spec.ts` and 1/65 in `script-editor-panel.component.spec.ts`. A further test failed 1/66 when the strategy draft was offered to a personal scratch editor. The final viewer checks recorded zero write subscriptions, including delayed subscriptions and loss of the operator grant before a default update.
+- `156be3b9` · At `b1ba3bc3`, `chart-save-reader.spec.ts` failed 4/52. Deletion, edit, an omitted row and conflict resolution could all be overwritten by an earlier list. The next edit now uses the acknowledged `baseUpdatedAt`. An unrelated row still loads and a confirmed deletion produces zero follow-up upserts.
+- `4ffb41e1` · At `156be3b9`, `chart-save-reader.spec.ts` failed 4/60 and `watchlist.service.spec.ts` failed 6/49. Fake timers cover 4 seconds signed out and 65 seconds after the next identity appears. The original reader sees a second list or write attempt. A different reader gets zero follow-up requests. Tests cover both the default list and an existing id.
+- `96287013` · At `4ffb41e1`, `chart-analysis-page.runs.spec.ts` failed 5/218 with stale Logs, scheduling and a live request after revocation. Follow-up checks for linked retirement and a pending replay start failed 1/62 and 1/11 respectively. The final checks show no run for the revoked item on the next candle and one run on regrant. The independent item still schedules.
+- `e08575b5` · At `96287013`, `script-editor-panel.component.spec.ts` failed 6/71, `chart-analysis-page.editor.spec.ts` failed 2/46 and `workspace-state.spec.ts` failed 1/25. With the first fix `chart-analysis-page.runs.spec.ts` failed 1/219 when an in-flight run replaced a newly assigned id. Both Save calls now use the same id and the second uses the newer revision, with zero creates in the saved-script cases. A different explicit key with identical text stays unbound.
+- `c81f262a` · At `e08575b5`, `script-editor-panel.component.spec.ts` failed 8/80. Closing History lost both success and refusal. Comparing or opening another version lost the result, typing and renaming could be overwritten, and a different script got no notice. The passing cases observe one restore request and no notice after a reader change.
+- `6032a647` · At `c81f262a`, `script-editor-panel.component.spec.ts` failed 3/85. A refused version, a conflict and a refused create all lacked a notice. The passing cases keep the original draft and the new edit, with one Save, zero lookups and zero conflict prompts. `chart-script.service.spec.ts` also checks a change of person and a change of organisation during the write. Both invalidate the original editor’s notice.
+- `6146dff0` · At `6032a647`, `chart-analysis-page.runs.spec.ts` failed 7/226. The chart displayed a transient error and never scheduled the script on regrant. The passing cases cover a saved script, an engine strategy, an editor copy, removal, a different reader, candle recovery before Pine access and a grant arriving before the first permission check. There are zero requests for the denied script, one on a valid regrant and zero after removal or a reader change.
+
+### Turn 72 checks
+
+**1,357/1,357 passed** in 17 distinct files at their latest tested revisions. The increment totals overlap. The 15 unit files passed 1,265 cases and the 2 jsdom component files passed 92. Each file ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Component files also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` checks passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/dialog/indicators-dialog.delete.spec.ts` | Unit | 3 |
+| `src/app/features/chart-analysis/drawings/drawing-infra.spec.ts` | Unit | 44 |
+| `src/app/features/chart-analysis/drawings/drawing-panes.spec.ts` | Unit | 17 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 46 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 446 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 226 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 62 |
+| `src/app/features/chart-analysis/replay/replay-script-sessions.spec.ts` | Unit | 11 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 93 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 85 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 29 |
+| `src/app/features/chart-analysis/watchlist/watchlist.service.spec.ts` | Unit | 49 |
+| `src/app/features/chart-analysis/workspace/chart-prefs.service.spec.ts` | Unit | 8 |
+| `src/app/features/chart-analysis/workspace/chart-save-reader.spec.ts` | Unit | 60 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 25 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | Unit | 146 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+**Measurements** · The viewer tests saw zero unauthorized writes. A revoked script sent zero runs on the next candle and ran once after regrant to the same reader. A different reader or removal produced zero resumes. A confirmed deletion produced zero further upserts from the old list. An interrupted watchlist save retried once for its reader and zero times for a different reader. A stale Save conflict after a script switch sent zero follow-up requests. These are mocked unit and component observations.
+
+**In progress and blocked** · The integrator owns the build, mocked browser journeys, network guard, keyboard checks, axe, Linux comparisons and performance measurements. No combined result for this candidate is recorded. Targets remain zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, matching price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP retains its earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion approval remain open.
+
+**Combined run** · Retain [turn 71 checks](#turn-71-checks) and earlier filters. With the mocked engine, run each grant change separately with My scripts, History, Logs, Settings and linked panes open. Verify the pause reason, no source in Logs after revocation, one eligible resume, no old-reader request and the initial layout restore. Repeat Save → Add → Update → Save across the tester and a hard reload, including identical text with different ids and a delayed library. Close History, switch scripts, type or rename while replies are outstanding. Verify drafts, notices and the absence of follow-up writes. Deliver an old drawing list after a successful edit or deletion. Test a failed watchlist save during a session gap with both the original reader and a replacement. Retain the strict network guard, replay cut, held history, exposure, hidden hub, keyboard and preview checks.
+
 ## Turn 71 · current candidate `ea07006d`
 
 **Done** · Five increments through `ea07006dcc939812ef19bf8f548fd9eb0619cf47` on `origin/wip/feat/chart-readability` cover Pine history, revision comparison, Settings point picks and editor actions across script changes within one signed-in session. They use `chart-readability`. No flag defaults, live order paths, styles, storage keys or Pine calculations changed.

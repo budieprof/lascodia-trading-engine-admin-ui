@@ -1229,13 +1229,56 @@ See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined fil
 
 **In progress and blocked** · The integrator owns the combined build, mocked browser journeys, network guard, keyboard checks, Linux comparisons, axe and timing measurements. No combined result for this candidate is recorded. Targets remain zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, matching price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP still has the earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion authority remain open.
 
+## Turn 72 · C12, C13, C25 and C39 · 27 December 2026
+
+**Done** · Eight commits through `6146dff05b32f78f3860a0e75a351f079b57a80e` on `origin/wip/feat/chart-readability`. The first seven address the [14:35 and 14:47 reviews](OPERATOR.md) in order. A follow-up covers a layout that first opens without the grant for a saved script, editor copy or strategy. Changes use `chart-readability`. No changes to flag defaults, styles, price or UTC calculations, Pine output calculations, live quotes or order paths.
+
+**Release dependencies** · The operator accepted turns 70 and 71 by reading. Keep `b1ba3bc3` with `10b175fe` and subsequent release candidates. Include `e08575b5` before shipping `3bf678a7` or `ea07006d`. The new commits await review. The combined gate is still pending.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Separate Pine read and write permissions](READY-C25-C39-pine-permissions.md) | `b1ba3bc3b1d214b27cbc3bc12eb7182015c225a1` | 891/891 in 7 files |
+| [Keep confirmed drawings ahead of older lists](READY-C13-confirmed-drawings.md) | `156be3b93f419eecd27aa8ff5fcf135b3be92dbf` | 113/113 in 3 files |
+| [Recover interrupted drawing reads and watchlist saves](READY-C12-C13-session-recovery.md) | `4ffb41e12f2dfa57b730ec8f54694a8f9421663f` | 161/161 in 4 files |
+| [Pause affected Pine scripts on grant loss](READY-C25-C39-pine-pause.md) | `962870138d0edde2f03a1f1c8cbd660ea64e0f02` | 872/872 in 6 files |
+| [Carry the saved script id through chart updates and reload](READY-C25-C39-editor-saved-id.md) | `e08575b5498c5d5738c3764e9d971b58d542daae` | 627/627 in 7 files |
+| [Report a confirmed Pine restore when History changes](READY-C25-C39-confirmed-restore.md) | `c81f262a563d571badee36b49f730744aee6223b` | 178/178 in 3 files |
+| [Report a refused Save after switching Pine scripts](READY-C25-C39-save-refusal.md) | `6032a64747bc0f837e23bd86eda6f13139f28d8d` | 185/185 in 3 files |
+| [Pause a layout script when its first run lacks permission](READY-C25-C39-layout-permission.md) | `6146dff05b32f78f3860a0e75a351f079b57a80e` | 743/743 in 4 files |
+
+**1,357/1,357 passed** in 17 distinct files at their latest tested revisions. The increment totals overlap. The 15 unit files passed 1,265 cases and the 2 jsdom component files passed 92. Each file ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Component files also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` checks passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/dialog/indicators-dialog.delete.spec.ts` | Unit | 3 |
+| `src/app/features/chart-analysis/drawings/drawing-infra.spec.ts` | Unit | 44 |
+| `src/app/features/chart-analysis/drawings/drawing-panes.spec.ts` | Unit | 17 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 46 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 446 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 226 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 62 |
+| `src/app/features/chart-analysis/replay/replay-script-sessions.spec.ts` | Unit | 11 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 93 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 85 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 29 |
+| `src/app/features/chart-analysis/watchlist/watchlist.service.spec.ts` | Unit | 49 |
+| `src/app/features/chart-analysis/workspace/chart-prefs.service.spec.ts` | Unit | 8 |
+| `src/app/features/chart-analysis/workspace/chart-save-reader.spec.ts` | Unit | 60 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 25 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | Unit | 146 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+[Pre-fix failures and integration filters](REPORT.md#turn-72-reverse-proof) cover all eight increments. The strategy editor now separates new drafts from personal scratch drafts. Older unlabelled drafts and layouts without a recorded saved id remain unchanged.
+
+**Measurements** · The viewer tests saw zero unauthorized writes. A revoked script sent zero runs on the next candle and ran once after regrant to the same reader. A different reader or removal produced zero resumes. A confirmed deletion produced zero further upserts from the old list. An interrupted watchlist save retried once for its reader and zero times for a different reader. A stale Save conflict after a script switch sent zero follow-up requests. These are mocked unit and component observations.
+
+**In progress and blocked** · The integrator owns the build, mocked browser journeys, network guard, keyboard checks, axe, Linux comparisons and performance measurements. No combined result for this candidate is recorded. Targets remain zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, matching price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP retains its earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion approval remain open.
+
 ## Next
 
-1. Follow the [14:35 review](OPERATOR.md) in order, checking for newer notes and integrator results first. Write failing tests before each item and make one new commit per item with both no-emit checks. First correct Pine permissions before `10b175fe` ships. Use `access.viewer` for My scripts, versions and the editor, `access.operator` for save, share, restore, delete and import, and `strategies.read` for engine strategy source, stored inputs and runs by id. Verify independent revocations and a viewer’s draft and Save refusal.
-2. Keep drawing edits and deletions confirmed after a list request safe from that older list, including the next edit.
-3. Resume a drawing list dropped in a session gap and retry a gap-failed watchlist save once for the same reader only.
-4. With Pine Logs open, remove inaccessible source, pause affected scripts with the missing grant named, send no run on the next candle and resume once on regrant.
-5. Preserve [turn 71 filters](REPORT.md#turn-71-checks), earlier filters and the 23:58 one-file rule. The combined run should include the new history and Settings changes, delayed saves and the previous safety checks. Keep the U185 replay-source guard until operator clearance. Leave P1-E, liveQuote, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipment to their owners. No DONE.md until all bars have evidence and the operator authorizes it.
+1. Check [operator notes](OPERATOR.md) and the integrator’s results for `6146dff0` first. Fix any review findings in order, with failing tests first, one commit per item and app and spec no-emit checks before every commit.
+2. Follow the remaining C25/C39 recovery paths. Verify an explicit Update held during a candle outage when its Pine grant also changes, including rejection of the edit and removal before recovery. Check a pending layout restore during a series switch. Keep the original draft, inputs and display settings. Resume only for the same reader.
+3. Retain the [turn 72 filters](REPORT.md#turn-72-checks) and prior filters for the integrator’s combined run. Keep the 23:58 one-file rule and the U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. No DONE.md until all bars have evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
