@@ -4374,12 +4374,22 @@ export class ChartAnalysisPageComponent {
           this.runScript(r.item, r.values, true);
     }
     for (const p of this.pendingScripts().values()) {
-      const failed =
-        this.readability &&
-        this.engine.failedAddition(p.item.key) &&
-        !this.attachments.find(p.item.key)?.definition;
-      if (returning && (failed || this.engine.runsInFlight.has(p.item.key))) continue;
-      if ((changed(p) || (failed && moved)) && this.canRestartScript(p)) {
+      const row = this.attachments.find(p.item.key);
+      const failed = this.readability && this.engine.failedAddition(p.item.key);
+      // A reselected series can already match while its candle load is
+      // pending. Return retires that load and its old first-close wait.
+      if (
+        returning &&
+        (failed ||
+          row?.close ||
+          row?.requestedVersion !== undefined ||
+          this.engine.runsInFlight.has(p.item.key))
+      )
+        continue;
+      if (
+        (returning || changed(p) || (failed && moved && !row?.definition)) &&
+        this.canRestartScript(p)
+      ) {
         if (returning) this.runScript(p.item, p.values, false, undefined, undefined, p.update);
         else this.resumeScript(p.item, p.values, p.update);
       }
@@ -5168,7 +5178,7 @@ export class ChartAnalysisPageComponent {
     };
     for (const key of live) retain(key);
     for (const run of this.focusResults ?? []) retain(run.item.key);
-    for (const panel of this.detachedPanels ?? [])
+    for (const panel of this.split?.focusPanels?.() ?? [])
       for (const script of panel.scripts) retain(script.item.key);
     const undo = this.replacedNotice?.()?.previous;
     if (undo) retain(undo.item.key);
@@ -5361,7 +5371,7 @@ export class ChartAnalysisPageComponent {
       ) {
         // A second Focus may have detached the pane that requested
         // this confirmation. Its own number still owns the failure.
-        for (const panel of [...this.comparePanels(), ...(this.detachedPanels ?? [])]) {
+        for (const panel of [...this.comparePanels(), ...(this.split?.focusPanels?.() ?? [])]) {
           for (const script of panel.scripts) {
             const held = this.paneConfirmation(script);
             if (
@@ -5467,7 +5477,7 @@ export class ChartAnalysisPageComponent {
           this.attachments.read(item);
           this.engine.pauseForPermission(item.key, reason);
         }
-      } else if (proposal && !this.returningFocus && !this.waitingPine && this.navigationReader()) {
+      } else if (proposal && !this.returningFocus && this.canResumeSavedRead()) {
         const id = savedIdOfKey(item.key);
         if (id !== null) {
           if (retry && this.moveSavedCalculation(item, reader, row.values)) continue;
@@ -6036,15 +6046,24 @@ export class ChartAnalysisPageComponent {
     return true;
   }
 
+  // The reader can still own the previous window during a same-series
+  // refresh. Only the accepted page can release a pending verification.
+  private canResumeSavedRead(): boolean {
+    return !this.waitingPine && !this.session?.awaitingHistory && !!this.navigationReader();
+  }
+
   private joinSavedRead(item: ChartScriptItem, id: number, reader: string): void {
     const recovery = this.recoveryFor(item);
     // This explicit request must leave a retry on failure, even if
     // the previous result could have continued on a missed push.
     if (recovery) recovery.confirm = undefined;
-    else if (this.entries?.get(id)?.reading && !this.waitingPine && this.navigationReader()) {
+    else if (this.entries?.get(id)?.reading) {
       const run = this.attachments.find(item.key)?.run;
       if (run) this.attachments.withhold(item.key, run.result, this.scriptAccess());
-      this.resumeSavedScript(item, id, reader);
+      // Hand the row off from the notification even during Reload. Once
+      // candles arrive, resumePine joins the read or uses its verified answer.
+      if (this.canResumeSavedRead()) this.resumeSavedScript(item, id, reader);
+      else this.attachments.read(item);
     }
   }
 
@@ -6405,7 +6424,7 @@ export class ChartAnalysisPageComponent {
     );
     if (entry && row) entry.notifiedMain = this.attachments.find(key)?.attachment;
     if (entry && needsRecovery) {
-      if (recovering && reader && !this.waitingPine && this.navigationReader())
+      if (recovering && reader && this.canResumeSavedRead())
         this.resumeSavedScript(row.item, id, reader, entry.source, confirm);
       for (const copy of copies ?? [])
         if (copy.recovering && !copy.waiting)
@@ -8020,10 +8039,9 @@ export class ChartAnalysisPageComponent {
   readonly focusSession = new FocusSession();
   private readonly focusMode = signal<string | null>(null);
   private readonly pageInjector = inject(Injector);
-  // Only results travel with the candle snapshot. Detached panes are
-  // the actual split rows, kept reachable for notifications and pruning.
+  // Only results travel with the candle snapshot. The split controller
+  // owns the current detached panes, including replacements after a refusal.
   private focusResults?: ChartScriptRun[];
-  private detachedPanels?: ComparePanel[];
 
   private strategySource(row: ScriptDefinition): StrategySource | undefined {
     const grant = this.scriptAccess?.();
@@ -8056,7 +8074,7 @@ export class ChartAnalysisPageComponent {
       (!key || previous.item.key === key)
     )
       previous.source.version = null;
-    for (const panel of this.detachedPanels ?? []) {
+    for (const panel of this.split?.focusPanels?.() ?? []) {
       for (const script of panel.scripts) {
         if (
           script.reader !== access.reader ||
@@ -8338,7 +8356,6 @@ export class ChartAnalysisPageComponent {
     this.focusRender = undefined;
     this.returningFocus = false;
     this.focusResults = undefined;
-    this.detachedPanels = undefined;
     this.entries?.clear();
   }
 
@@ -8377,7 +8394,6 @@ export class ChartAnalysisPageComponent {
     const pair = this.synthetic();
     let restoreReplay = this.replay.holdForFocus();
     let restoreTicks = this.holdSyntheticTicks();
-    this.detachedPanels = charts;
     this.focusResults = this.scriptRuns();
     let note = this.syntheticNote();
     let grant = this.scriptAccess?.();
@@ -8446,7 +8462,6 @@ export class ChartAnalysisPageComponent {
       const foreign = !sameSeries(this.barsFor(), series);
       const runs = this.focusResults ?? [];
       this.focusResults = undefined;
-      this.detachedPanels = undefined;
       if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
@@ -8491,7 +8506,11 @@ export class ChartAnalysisPageComponent {
               (pending.reader && pending.reader !== this.readerIdentity())
             )
               continue;
+            // Only an interrupted rerun can resume an accepted result.
+            // A re-addition must first succeed in its own right, even
+            // when its inputs match a removed occurrence exactly.
             if (
+              pending.rerun &&
               held &&
               !entry.retry &&
               !this.unconfirmedSave(key) &&

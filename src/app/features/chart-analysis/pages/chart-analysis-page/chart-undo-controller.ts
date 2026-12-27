@@ -314,9 +314,10 @@ export class ChartUndoController {
             : JSON.stringify(run.values) === JSON.stringify(w.values);
           const sameDisplay = JSON.stringify(run.display ?? {}) === JSON.stringify(w.display ?? {});
           if (sameInputs && sameDisplay) continue;
-          // A pending read consumes the live inputs when it answers.
-          // Store the step before the engine can defer or dispatch it.
-          if (sameInputs || restoreSaved)
+          // The reader-aware history takes its baseline in a microtask.
+          // Every script must already have the step's settings by then,
+          // including editor copies and strategies that need no lookup.
+          if (sameInputs || d.restoreSavedScript)
             d.attachments.updateRuns((list) =>
               list.map((r) =>
                 r === run

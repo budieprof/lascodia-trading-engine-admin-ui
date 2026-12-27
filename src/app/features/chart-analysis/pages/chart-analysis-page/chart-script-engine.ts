@@ -94,6 +94,9 @@ export interface RunInFlight extends SeriesId {
 /** A script asked onto the chart whose first run has not landed (on its way, or failed). */
 export interface PendingScript {
   reader?: string | null;
+  /** An interrupted rerun may reuse an accepted result from the original
+   * series. A new addition keeps its identity through series changes. */
+  rerun?: boolean;
   /** Retain the replacement target and rejection path across a paused first run. */
   update?: ScriptUpdate;
   item: ChartScriptItem;
@@ -410,18 +413,21 @@ export class ChartScriptEngine {
     const ticket = quiet ?? this.runScheduler.begin(key);
     if (explicit) {
       this.runningKeys.update((m) => new Map(m).set(key, ticket));
-      if (!this.host.scriptRuns().some((r) => r.item.key === key))
+      if (!this.host.scriptRuns().some((r) => r.item.key === key)) {
+        const prior = this.pendingScripts().get(key);
         this.host.attachments.request(
           {
             item,
             values,
             symbol,
             resolution,
+            ...(this.host.readability && replace && (!prior || prior.rerun) ? { rerun: true } : {}),
             ...(reader !== undefined ? { reader } : {}),
             ...(this.host.readability && update ? { update } : {}),
           },
           update?.replaces,
         );
+      }
     }
     this.host.attachments.begin(key);
     const revision = this.host.savedVersion?.(item);

@@ -115,6 +115,8 @@ export class SplitPanelsController {
   // Keep the existing rooms and prices while the hosts are detached.
   // A temporary layout can reuse a pane id, so never merge by id on Return.
   private readonly heldPanels = signal<ComparePanel[]>([]);
+  /** A refusal can replace a detached pane before the next saved-script notification. */
+  readonly focusPanels = this.heldPanels.asReadonly();
   readonly recoveryIssue = computed(() =>
     this.panels()
       .map((p) => p.recoveryIssue)
