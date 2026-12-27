@@ -1,4 +1,4 @@
-import { signal, type DestroyRef } from '@angular/core';
+import { computed, linkedSignal, signal, type DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, Subscription, throwError } from 'rxjs';
 import { onlyCurrent, RequestSequencer } from '../../datafeed/quality/request-sequencer';
@@ -49,24 +49,34 @@ export interface TradeLayersDeps {
  * them, and the signal and martingale-rung markers.
  */
 export class TradeLayersLoader {
-  readonly openPositions = signal<ChartPosition[]>([]);
-  readonly workingOrders = signal<OrderDto[]>([]);
+  // Consumers can run before the page effect which cancels and replaces
+  // requests. Invalidate their rows synchronously on scope changes. The
+  // legacy loader has a constant key and keeps its explicit toggle resets.
+  private readonly scopeKey = computed(() => this.key());
+  private scoped<T>(initial: () => T) {
+    return linkedSignal({ source: this.scopeKey, computation: initial });
+  }
+
+  readonly openPositions = this.scoped<ChartPosition[]>(() => []);
+  readonly workingOrders = this.scoped<OrderDto[]>(() => []);
   /** P1-E: completed reads of the open positions / working orders (a successful answer applied), counted. */
   readonly positionsReadSeq = signal(0);
   readonly ordersReadSeq = signal(0);
-  readonly closedPositions = signal<ChartPosition[]>([]);
-  readonly signalMarkers = signal<ChartMarker[]>([]);
-  readonly rungMarkers = signal<ChartMarker[]>([]);
+  readonly closedPositions = this.scoped<ChartPosition[]>(() => []);
+  readonly signalMarkers = this.scoped<ChartMarker[]>(() => []);
+  readonly rungMarkers = this.scoped<ChartMarker[]>(() => []);
   /** The symbol's paper trades (open and recently closed), drawn when positions or closed trades are shown. */
-  readonly paperTrades = signal<PaperChartTradeDto[]>([]);
+  readonly paperTrades = this.scoped<PaperChartTradeDto[]>(() => []);
   /** Keep the last whole-symbol page for picker counts and immediate restore. */
-  readonly isolatedPaper = signal<{ rows: PaperChartTradeDto[]; received: number } | null>(null);
+  readonly isolatedPaper = this.scoped<{ rows: PaperChartTradeDto[]; received: number } | null>(
+    () => null,
+  );
   private paperIds: number[] = [];
 
-  readonly positionFeed = signal<ReadState<ChartPosition>>({ kind: 'loading' });
-  readonly orderFeed = signal<ReadState<OrderDto>>({ kind: 'loading' });
-  readonly paperNotice = signal('');
-  readonly closedNotice = signal('');
+  readonly positionFeed = this.scoped<ReadState<ChartPosition>>(() => ({ kind: 'loading' }));
+  readonly orderFeed = this.scoped<ReadState<OrderDto>>(() => ({ kind: 'loading' }));
+  readonly paperNotice = this.scoped(() => '');
+  readonly closedNotice = this.scoped(() => '');
   private book = new Subscription();
   private pendingReads = 0;
   private bookDue = false;
