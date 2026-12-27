@@ -975,11 +975,41 @@ The preview guard refused seven starts and seven bookmark opens with zero sessio
 
 **In progress and blocked** · The integrator owns the combined build, components, mocked browser runs, visual comparisons, accessibility and timing measurements. The three new cases in `src/app/shared/pine-chart/replay/pine-replay.component.spec.ts` are type-checked and pending that run. The inline template parsed with zero errors. Operator approval and combined evidence are outstanding. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
 
+## Turn 65 · C24 and C25 Pine history and C39 reconnects and Focus · 27 December 2026
+
+**Done** · Seven code commits through `fbae73a56cc9add909ff3286ed613f00a8d529b4` are on `origin/wip/feat/chart-readability`. These fixes use `chart-readability`. Flag defaults, live order paths, storage and styles are unchanged. See [reverse proof](REPORT.md#turn-65-reverse-proof) and [checks](REPORT.md#turn-65-checks).
+
+**Review status** · Under the [11:35 and 11:50 instructions](OPERATOR.md), keep `03cdc973` and `b6089c77` on hold pending review of `85862a7e`. Review the independent preview guard `fa4c8e6c` separately. Keep the 11:17 group of twelve together, then `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2` and `9c08ecfb` together after `6fd20ed1`. Preserve the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C24 and C25 · Cover history loaded during a Pine run](READY-C24-C25-pine-history.md) | `898fc21f78c600e4d5459e510fdb9ce6eb83307d` | 558/558 in 5 files |
+| [C25 and C39 · Preserve newer Pine frames across reconnects](READY-C25-C39-warm-read.md) | `1f9377c0caf2d137e3cbd485da54b6f43b218594` | 175/175 in 5 files |
+| [C39 · Recover both sides of the delayed minute boundary](READY-C39-staggered-wake.md) | `b44b0a4b8e0d3f442c92a49dc60b9187138b7fd8` | 450/450 in 5 files |
+| [C24 and C25 · Extend available scripts independently](READY-C24-C25-independent-history.md) | `657948eb04cab6ce886b8bad94178953e2c52ed5` | 593/593 in 5 files |
+| [C25 and C39 · Keep warm frames with their Pine calculation](READY-C25-C39-focus-reselection.md) | `6a0b3f95998def91f7fb99eaa118286238c4deb8` | 582/582 in 6 files |
+| [C25 and C39 · Cancel pending Pine work when Return loses candle access](READY-C25-C39-focus-pine-access.md) | `cb32cec71370d28eec187d17cda8545667f6c8b5` | 621/621 in 7 files |
+| [C25 and C39 · Keep Pine retries on the restored series](READY-C25-C39-focus-pine-retries.md) | `fbae73a56cc9add909ff3286ed613f00a8d529b4` | 627/627 in 7 files |
+
+**671/671** targeted tests passed in 12 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 421, `chart-analysis-page.runs.spec.ts` 123, `chart-catch-up.spec.ts` 9, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9.
+- `src/app/features/chart-analysis/scripts/` · `live-bar.spec.ts` 27, `realtime-truth.spec.ts` 9, `script-settings.spec.ts` 14, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Measurements** · A prepend during a slow run extended once to 2,300 bars through 11:00 UTC with length 14. Continuous ticks allowed the 1,800-bar extension at 600 ms. With two scripts, the first extended while the second still showed length 7. The second reached 1,702 bars with length 14 at the same close. After a refusal, an unrelated late result reached 2,100 bars. Across four Focus controls no temporary history extension fired in five seconds. The next deliberate prepend extended once.
+
+Late warm replies preserved sequence 5, close 3 and plot value 3. A valid catch-up to sequence 7 produced close and plot value 9. At a three-minute delay, visibility and reconnects at 59.900 and 0.050 s shared one settled read. A reconnect after 450 ms replaced a pending read once. Stored minutes 5006 and 5007 both recovered with the newer 5008 close still 1.37. Three unchanged reads stopped recovery when the earlier minute never arrived.
+
+After Return, four replacement warm sessions with pending or failed candle loads caused zero added candle reads, full runs, ends or hub unsubscribes over ten simulated seconds. Cleanup waits for a later full run or page disposal. Eight reader-change and licence-refusal cases left zero candles, results or pending requests. Six temporary-series cases preserved the saved results without retrying the old series. Four same-reader controls, including account list changes, retained the requested retry on the original series. Each case used three candle reads.
+
+**In progress and blocked** · Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. Keep the [turn 46–64 filters](REPORT.md) and review groups above. Check operator review of the held pair with `85862a7e`, then `fa4c8e6c` and the other turn 64 changes. Give each routed correction its own commit and failing proof. Keep U185 protection enabled.
-3. For C24 and C25 follow the first run and any input retry across a pending or failed series load and a subsequent history prepend. Check that the 600 ms history timer cannot extend a temporary Focus chart after Return. Verify late replay frames and warm reconnects cannot modify the restored run. Compare the latest close and diagnostics with the integrator’s replay and linked-pane hashes. For C39 check staggered visibility and hub reconnects on opposite sides of a delayed minute boundary.
+2. Retain the [turn 46–65 filters](REPORT.md) and review groups above. Check for operator findings on the held pair with `85862a7e`, the independent preview guard `fa4c8e6c` and the remaining changes through `fbae73a5`. Give each routed correction its own commit and failing proof. Keep U185 protection enabled.
+3. For C24, C25 and C39 check pending Pine results, busy retries and history extensions outside Focus when the reader changes or a history read is refused. Cover the main chart and linked panes. Confirm an account list refresh under the same reader preserves valid work. Check delayed recovery when access changes between a visibility event and reconnect. Compare close times and diagnostics with the integrator’s replay and linked-pane hashes.
 4. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and new P2 features untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open

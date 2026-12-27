@@ -1,6 +1,54 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 64 · current candidate `fa4c8e6c`
+## Turn 65 · current candidate `fbae73a5`
+
+Seven code commits through `fbae73a56cc9add909ff3286ed613f00a8d529b4` are on `origin/wip/feat/chart-readability`. These fixes use `chart-readability`. Flag defaults, live order paths, storage and styles are unchanged.
+
+**Review status** · Under the [11:35 and 11:50 instructions](OPERATOR.md), keep `03cdc973` and `b6089c77` on hold pending review of `85862a7e`. Review the independent preview guard `fa4c8e6c` separately. Keep the 11:17 group of twelve together, then `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2` and `9c08ecfb` together after `6fd20ed1`. Preserve the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C24 and C25 · Cover history loaded during a Pine run](READY-C24-C25-pine-history.md) | `898fc21f78c600e4d5459e510fdb9ce6eb83307d` | 558/558 in 5 files |
+| [C25 and C39 · Preserve newer Pine frames across reconnects](READY-C25-C39-warm-read.md) | `1f9377c0caf2d137e3cbd485da54b6f43b218594` | 175/175 in 5 files |
+| [C39 · Recover both sides of the delayed minute boundary](READY-C39-staggered-wake.md) | `b44b0a4b8e0d3f442c92a49dc60b9187138b7fd8` | 450/450 in 5 files |
+| [C24 and C25 · Extend available scripts independently](READY-C24-C25-independent-history.md) | `657948eb04cab6ce886b8bad94178953e2c52ed5` | 593/593 in 5 files |
+| [C25 and C39 · Keep warm frames with their Pine calculation](READY-C25-C39-focus-reselection.md) | `6a0b3f95998def91f7fb99eaa118286238c4deb8` | 582/582 in 6 files |
+| [C25 and C39 · Cancel pending Pine work when Return loses candle access](READY-C25-C39-focus-pine-access.md) | `cb32cec71370d28eec187d17cda8545667f6c8b5` | 621/621 in 7 files |
+| [C25 and C39 · Keep Pine retries on the restored series](READY-C25-C39-focus-pine-retries.md) | `fbae73a56cc9add909ff3286ed613f00a8d529b4` | 627/627 in 7 files |
+
+### Turn 65 reverse proof
+
+Runs and Route refer to `chart-analysis-page.runs.spec.ts` and `chart-analysis-page.route.spec.ts`. Counts below are from the failing runs.
+
+| Commit | Spec and filter | Before the fix |
+| --- | --- | --- |
+| `898fc21f` | Runs · `covers history prepended during a slow Pine run (%s)` and `extends once during continuous last-bar updates without extending on a display edit` | At `8307e8d1` with the existing effect extracted intact, 4/106 failed. A first run, a switch and a busy retry lost the prepend. Six price updates 100 ms apart postponed the extension. Route · `drops a temporary history extension on Focus Return (%s)` adds four controls. |
+| `1f9377c0` | Runs · `reconciles a late warm read with a newer Pine push (%s)` | At `898fc21f`, 5/114 failed. A stale, duplicate or foreign frame replaced a newer plot. An empty reply or foreign reset ended the active session. |
+| `b44b0a4b` | Route · `recovers both delayed minutes across staggered wake events (%s)` | At `1f9377c0`, 5/399 failed. With a three-minute delay the cursor skipped from 5005 to 5007 while 5006 was still missing. |
+| `657948eb` | Runs · `extends a first script while a separate input run waits (%s)` and `extends a late first result even if another script refused the same history size` | At `b44b0a4b`, 6/122 failed. One script waiting on inputs blocked the other after symbol and interval changes. The first correction failed 1/123 when a late script needed the same window another script had failed to extend. |
+| `6a0b3f95` | Route · `retires temporary Pine work locally on Return (%s)` | At `657948eb`, 4/403 failed. When a recalculation landed before the candles, a late reset after Return sent one full run, one end and one hub unsubscribe, with the candle load pending or failed. |
+| `cb32cec7` | Route · `keeps only an authorised Pine request on Focus reselection (%s)` | At `6a0b3f95`, 8/415 failed. Pending responses and busy retries survived a reader change or licence refusal, even though the candles and saved results were discarded. |
+| `fbae73a5` | Route · `keeps only an authorised Pine request on Focus reselection (%s)` | At `cb32cec7`, 6/421 failed. Return before the series effect kept an old request subscribed, retried the temporary series or left a first run pending with no plot. |
+
+### Turn 65 checks
+
+Count each file once at its latest tested revision. Per-commit totals overlap. Keep all [turn 64 checks](#turn-64-checks) and prior filters.
+
+**671/671** targeted tests passed in 12 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 421, `chart-analysis-page.runs.spec.ts` 123, `chart-catch-up.spec.ts` 9, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9.
+- `src/app/features/chart-analysis/scripts/` · `live-bar.spec.ts` 27, `realtime-truth.spec.ts` 9, `script-settings.spec.ts` 14, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Measurements** · A prepend during a slow run extended once to 2,300 bars through 11:00 UTC with length 14. Continuous ticks allowed the 1,800-bar extension at 600 ms. With two scripts, the first extended while the second still showed length 7. The second reached 1,702 bars with length 14 at the same close. After a refusal, an unrelated late result reached 2,100 bars. Across four Focus controls no temporary history extension fired in five seconds. The next deliberate prepend extended once.
+
+Late warm replies preserved sequence 5, close 3 and plot value 3. A valid catch-up to sequence 7 produced close and plot value 9. At a three-minute delay, visibility and reconnects at 59.900 and 0.050 s shared one settled read. A reconnect after 450 ms replaced a pending read once. Stored minutes 5006 and 5007 both recovered with the newer 5008 close still 1.37. Three unchanged reads stopped recovery when the earlier minute never arrived.
+
+After Return, four replacement warm sessions with pending or failed candle loads caused zero added candle reads, full runs, ends or hub unsubscribes over ten simulated seconds. Cleanup waits for a later full run or page disposal. Eight reader-change and licence-refusal cases left zero candles, results or pending requests. Six temporary-series cases preserved the saved results without retrying the old series. Four same-reader controls, including account list changes, retained the requested retry on the original series. Each case used three candle reads.
+
+**In progress and blocked** · Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
+## Turn 64 · included through `fa4c8e6c`
 
 Seven code commits on `origin/wip/feat/chart-readability`. The chart still uses `chart-readability`. Editor and monitor previews share the source guard independently of chart flags. No flag default, order, storage or style changes.
 
