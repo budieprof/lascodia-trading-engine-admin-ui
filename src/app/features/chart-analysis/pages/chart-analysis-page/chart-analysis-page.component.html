@@ -808,6 +808,7 @@
         @if (openMenu() === 'history') {
           <div class="tb-menu tb-right history-list" appClickBoundary>
             <app-undo-list
+              [appChartToolbarReturn]="readability ? 'history' : null"
               [view]="chartUndo.undoList()"
               (jump)="chartUndo.jumpTo($event)"
               (dismissed)="openMenu.set(null)"
@@ -1286,7 +1287,9 @@
             role="menuitem"
             class="tb-menu-item"
             [attr.data-tb-action]="readability ? 'settings' : null"
-            (click)="chartSettingsOpen.set(true); openMenu.set(null)"
+            (click)="
+              readability && moreButton.focus(); chartSettingsOpen.set(true); openMenu.set(null)
+            "
           >
             <app-chart-icon name="settings" [size]="28" /> Chart settings
           </button>
@@ -1295,7 +1298,7 @@
             role="menuitem"
             class="tb-menu-item"
             [attr.data-tb-action]="readability ? 'compare' : null"
-            (click)="compareOpen.set(true); openMenu.set(null)"
+            (click)="readability && moreButton.focus(); compareOpen.set(true); openMenu.set(null)"
           >
             <app-chart-icon name="plus" [size]="28" /> Compare
           </button>
@@ -2177,6 +2180,7 @@
   <!-- Compare overlays and synthetic series (CC-I12). -->
   @if (compareOpen()) {
     <app-compare-dialog
+      [appChartToolbarReturn]="readability ? 'compare' : null"
       [series]="compareSeries()"
       [symbols]="compareSymbolNames()"
       [chartSymbol]="symbol()"
@@ -2190,6 +2194,7 @@
   <!-- The chart's command palette (CC-I11): ⌘⇧K, or the context menu. -->
   @if (paletteOpen()) {
     <app-chart-palette
+      [appChartToolbarReturn]="readability ? 'settings' : null"
       (click)="readability && $event.stopPropagation()"
       [readability]="readability"
       [actions]="paletteActions()"
@@ -2202,6 +2207,7 @@
   <!-- The chart's Settings (CC-I11): applied as they are edited; Cancel puts them back. -->
   @if (chartSettingsOpen()) {
     <app-chart-settings-dialog
+      [appChartToolbarReturn]="readability ? 'settings' : null"
       [settings]="chartSettings()"
       [timezones]="timezones"
       (changed)="applySettingsFromDialog($event)"

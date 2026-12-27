@@ -311,6 +311,7 @@ import { ChartPanelStripComponent } from './chart-panel-strip.component';
 import { ChartLegendComponent } from './chart-legend.component';
 import { ChartIntervalShortcutsDirective } from './chart-interval-shortcuts.directive';
 import { ChartToolbarFocusDirective } from './chart-toolbar-focus.directive';
+import { ChartToolbarReturnDirective } from './chart-toolbar-return.directive';
 import { ChartOverlaysMenuComponent } from './chart-overlays-menu.component';
 import { ChartContextMenusComponent } from './chart-context-menus.component';
 import { ChartSidePaneComponent } from './chart-side-pane.component';
@@ -565,6 +566,7 @@ export { normaliseView };
     ChartOverlaysMenuComponent,
     ChartIntervalShortcutsDirective,
     ChartToolbarFocusDirective,
+    ChartToolbarReturnDirective,
     ExposureStripComponent,
     ChartDrawingRailComponent,
     ChartPanelStripComponent,

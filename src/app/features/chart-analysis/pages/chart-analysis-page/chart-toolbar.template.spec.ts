@@ -46,6 +46,16 @@ const find = (name: string, value: string, items = toolbar) => {
 };
 
 describe('C11 chart toolbar', () => {
+  it('provides a visible return target for dialogs launched from a folding toolbar action', () => {
+    const dialogs = toolbar.filter((el) => attr(el, 'appChartToolbarReturn') !== undefined);
+    expect(dialogs.map((el) => [el.name, attr(el, 'appChartToolbarReturn')])).toEqual([
+      ['app-undo-list', "readability ? 'history' : null"],
+      ['app-compare-dialog', "readability ? 'compare' : null"],
+      ['app-chart-palette', "readability ? 'settings' : null"],
+      ['app-chart-settings-dialog', "readability ? 'settings' : null"],
+    ]);
+  });
+
   it('anchors all four mixed pickers to the wrapped toolbar with the existing dismissal boundary', () => {
     const menus = toolbar.filter((el) => attr(el, 'role') === "readability ? 'group' : 'menu'");
     expect(menus).toHaveLength(4);
