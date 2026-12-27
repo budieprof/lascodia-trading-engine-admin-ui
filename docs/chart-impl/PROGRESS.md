@@ -1274,11 +1274,50 @@ See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined fil
 
 **In progress and blocked** · The integrator owns the build, mocked browser journeys, network guard, keyboard checks, axe, Linux comparisons and performance measurements. No combined result for this candidate is recorded. Targets remain zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, matching price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP retains its earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion approval remain open.
 
+## Turn 73 · C24, C25 and C39 · 27 December 2026
+
+**Done** · Ten code commits through `41642f788db6fa771dc154e69d0363adae582ffa` on `origin/wip/feat/chart-readability`. The first three cover the held Update, series switches and automatic reruns from turn 72’s Next. The next five address [operator items 8–12](OPERATOR.md#review-of-turn-72-27-december-2026) in order. The last two cover replay and overlapping candle and viewer outages. All changes use `chart-readability`. No flag defaults, global or component styles, price or time calculations, Pine calculations, order quotes, tickets, ladders or order lines changed.
+
+**Review and release dependencies** · The operator accepted turn 72 by reading and closed items 1–4 and 6. Items 5 and 7 were partial. Keep `3bf678a7`, `ea07006d` and `e08575b5` held for review of items 8–10. Keep `10b175fe` with `b1ba3bc3` under the same hold. Pair `29947306` with `eae20607` to preserve exact symbol matching with the flag off. The ten changes below await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Keep an Update through candle and Pine permission loss](READY-C25-C39-held-update.md) | `5ea5c64c286f7b9a4628f1c429f9340321ba2d2a` | 817/817 in 5 files |
+| [Keep pending Pine updates on the selected series](READY-C25-C39-series-update.md) | `29947306ea97fec0b98b1790190e39144ea0af29` | 772/772 in 4 files |
+| [Recheck Pine ownership on automatic reruns](READY-C25-C39-automatic-reruns.md) | `eae2060727cbf55d2fa9c33f6683cb98d807fbb9` | 819/819 in 4 files |
+| [8 · Keep the saved id on assistant runs and delayed saves](READY-C25-C39-assistant-save.md) | `f73c9e8ef50eafc3e8873b21d983a0574eb10047` | 526/526 in 5 files |
+| [9 · Compare older chart copies with the saved version](READY-C25-C39-copy-revision.md) | `c64a50c536d31fe20a72134ed68e8fbb9b0cf509` | 534/534 in 5 files |
+| [10 · Resolve a known script before Save](READY-C25-C39-known-script-save.md) | `72fcc499cf5f1c346263a5007d21290eda87caba` | 522/522 in 4 files |
+| [11 · Read the current saved source before resuming Pine](READY-C25-C39-resume-source.md) | `cc795f0bcefd443252352759066107b0d8b49508` | 934/934 in 5 files |
+| [12 · Report late conflict and restore outcomes](READY-C25-C39-late-pine-answers.md) | `2c23ca54bc8defaabd527835fe32fc276888ff5a` | 215/215 in 3 files |
+| [Protect deferred Pine runs at the first replay close](READY-C24-C25-C39-replay-reader.md) | `5db54c32bb40e46035e091c375bbe7879246de64` | 751/751 in 3 files |
+| [Refresh saved scripts across candle and viewer outages](READY-C25-C39-overlapping-grants.md) | `41642f788db6fa771dc154e69d0363adae582ffa` | 774/774 in 3 files |
+
+**1,110/1,110 passed** across nine distinct files at their latest tested revisions. The increment totals overlap. Seven unit files passed 994 cases and two jsdom component files passed 116. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. The two component files used `--config vitest.components.config.mts`. App and spec `tsc --noEmit` passed before every code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 446 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 302 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 63 |
+| `src/app/features/chart-analysis/replay/replay-script-sessions.spec.ts` | Unit | 11 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 99 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 109 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+**Measurements** · In the mocked tests, known-script Saves produced zero duplicate creates. A stale revision prompted comparison and an unknown base with different text required comparison before writing. A conflict lookup already in flight produced zero additional requests after switching. A sent restore returned its real result to the continuing viewer without another history read. The first eligible replay close or exit produced one run for the original reader and zero for another person or organisation. Access recovery used the latest saved source and the original inputs and display settings. Editor copies made zero recovery detail requests.
+
+**In progress** · The console integrator owns the combined build, mocked browser journeys, request guard, keyboard and axe checks, Linux comparisons and performance measurements. This turn used only isolated tests and no-emit TypeScript checks under the operator’s 23:58 rule.
+
+**Blocked** · No combined results for this candidate or operator completion approval yet. The last reported page size was 21,492 bytes before the recovery menu, against the 28 kB component budget. HEAP previously measured +617,716 bytes over 20 minutes. The required 30-minute run with subscriptions back at baseline and no monotonic growth remains unverified here. Keep all [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes, and p95 frame, placement and inspector times ≤20/3/100 ms.
+
 ## Next
 
-1. Check [operator notes](OPERATOR.md) and the integrator’s results for `6146dff0` first. Fix any review findings in order, with failing tests first, one commit per item and app and spec no-emit checks before every commit.
-2. Follow the remaining C25/C39 recovery paths. Verify an explicit Update held during a candle outage when its Pine grant also changes, including rejection of the edit and removal before recovery. Check a pending layout restore during a series switch. Keep the original draft, inputs and display settings. Resume only for the same reader.
-3. Retain the [turn 72 filters](REPORT.md#turn-72-checks) and prior filters for the integrator’s combined run. Keep the 23:58 one-file rule and the U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. No DONE.md until all bars have evidence and the operator authorizes completion.
+1. Read [operator notes](OPERATOR.md) and the combined results for `41642f78`. Fix review findings in order, with failing tests first, one commit per item and both no-emit checks before each commit.
+2. Check C25/C39 when a newer saved-script push or reconnect arrives during the permission recovery read, including a pending layout row and a linked pane. Verify that a late detail reply cannot replace the newer source, run twice or revive a removed row. Keep editor copies on their submitted text and retain inputs and display settings.
+3. Carry [turn 73 checks](REPORT.md#turn-73-checks) and earlier filters into the combined run. Keep the 23:58 single-file rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every bar has evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
