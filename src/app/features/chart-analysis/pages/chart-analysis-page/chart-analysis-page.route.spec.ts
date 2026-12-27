@@ -2933,12 +2933,20 @@ describe('C26 main candle selection', () => {
         if (mode === 'ticks') await replay.tick!.seek(at(9));
         else await replay.step(-1);
         expect(replay.closedHead()?.time).toBe(at(8));
-        const replacement = stored(at(8), at(8, 15), at(9), at(9, 15), at(10));
+        const replacement = stored(
+          at(8),
+          at(8, 15),
+          at(8, 30),
+          at(8, 45),
+          at(9),
+          at(9, 15),
+          at(10),
+        );
         pending[1].resolve({ bars: replacement });
         await loading;
-        expect.soft(p.replayHead()).toBe(at(8));
-        expect.soft(replay.view()).toEqual([replacement[0]]);
-        expect(replay.cut()).toEqual({ basis: 'bar', until: at(8, 15) });
+        expect.soft(p.replayHead()).toBe(at(8, 45));
+        expect.soft(replay.view()).toEqual(replacement.slice(0, 4));
+        expect(replay.cut()).toEqual({ basis: 'bar', until: at(9) });
         expect(feed.getBars).toHaveBeenCalledTimes(2);
       },
     );
@@ -3072,16 +3080,46 @@ describe('C26 main candle selection', () => {
     );
 
     it.each(['bars', 'ticks'])(
-      'keeps the original opening when switching to a shorter interval in %s',
+      'selects the latest closed quarter hour when switching to a shorter interval in %s',
       async (mode) => {
-        const { p, replay, pending, loading, feed } = await changeInterval(mode, true);
-        pending[1].resolve({ bars: stored(at(8), at(9), at(9, 15), at(10), at(10, 15)) });
+        const { p, replay, pending, loading, feed, clock } = await changeInterval(mode, true);
+        const quarters = stored(
+          at(8),
+          at(9),
+          at(9, 15),
+          at(9, 30),
+          at(9, 45),
+          at(10),
+          at(10, 15),
+          at(10, 30),
+        );
+        pending[1].resolve({ bars: quarters });
         await loading;
-        expect(p.replayHead()).toBe(at(9));
-        expect(replay.cut()).toEqual({ basis: 'bar', until: at(9, 15) });
+        expect(clock).toBe(mode === 'bars' ? at(10) : at(10, 30));
+        expect.soft(p.replayHead()).toBe(clock - 15 * 60_000);
+        expect.soft(replay.view()).toEqual(quarters.filter((bar) => bar.time < clock));
+        expect(replay.cut()).toEqual({ basis: 'bar', until: clock });
         expect(feed.getBars).toHaveBeenCalledTimes(2);
       },
     );
+
+    it('keeps the 10:00 close across repeated 1h and 15m switches', async () => {
+      const { p, replay, pending, loading, feed } = await changeInterval('bars', true);
+      // No earlier quarters are needed when the new page already contains the last close.
+      const quarters = stored(at(9, 45), at(10), at(10, 15));
+      pending[1].resolve({ bars: quarters });
+      await loading;
+      expect.soft(p.replayHead()).toBe(at(9, 45));
+      expect.soft(replay.cut()).toEqual({ basis: 'bar', until: at(10) });
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      p.resolution.set('60');
+      const back = p.reload();
+      pending[2].resolve({ bars: stored(at(8), at(9), at(10)) });
+      await back;
+      expect(p.replayHead()).toBe(at(9));
+      expect(replay.cut()).toEqual({ basis: 'bar', until: at(10) });
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+    });
 
     it.each(['older', 'exhausted', 'failed', 'exit', 'reader'])(
       'withholds the unfinished first hour until older bars arrive (%s)',

@@ -264,7 +264,7 @@ export class ChartTimeNavigator {
       return;
     }
     if (clock !== undefined) {
-      await this.reanchorClosed(anchor, clock);
+      await this.reanchorClosed(clock);
       return;
     }
     d.replay.reanchor(anchor);
@@ -276,15 +276,15 @@ export class ChartTimeNavigator {
     }
   }
 
-  /** Use the old opening when its new candle is complete. Otherwise find
-   * the preceding close. Until then even the first bar can be in the future. */
-  private async reanchorClosed(anchor: number, clock: number): Promise<void> {
+  /** The old opening can be many shorter bars behind the clock. Keep
+   * the latest close available at that clock, even across repeated switches. */
+  private async reanchorClosed(clock: number): Promise<void> {
     const d = this.deps;
     const resolution = d.resolution();
     const closed = () => {
       const bars = d.bars();
-      if (!bars.length || bars[0].time > anchor) return null;
-      for (let i = indexAt(bars, anchor) - 1; i >= 0; i--)
+      if (!bars.length || bars[0].time > clock) return null;
+      for (let i = indexAt(bars, clock) - 1; i >= 0; i--)
         if (barCloseMs(bars[i], resolution) <= clock) return bars[i].time;
       return null;
     };
