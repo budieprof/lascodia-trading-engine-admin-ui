@@ -143,7 +143,7 @@ export class TickTape {
 
 /**
  * The bar forming at the head, folded from the tape's bid ticks in [bar open, head]: open = first tick, high / low,
- * close = last tick. Null when the tape has no tick in that span (the caller shows the stored bar's open only).
+ * close = last tick. Null when the tape has no tick in that span.
  */
 export function formingBarFromTicks(bar: Bar, tape: TickTape, head: number): Bar | null {
   const i0 = tape.ticksBefore(bar.time);
@@ -216,6 +216,7 @@ export function tickReplayView(
   head: number,
   barEnd: (i: number) => number,
   tape: TickTape | null,
+  allowEmpty = false,
 ): Bar[] {
   let lo = 0;
   let hi = bars.length;
@@ -225,14 +226,14 @@ export function tickReplayView(
     else hi = mid;
   }
   const containing = lo - 1;
-  if (containing < 0) return bars.slice(0, 1);
+  if (containing < 0) return allowEmpty ? [] : bars.slice(0, 1);
   if (barEnd(containing) <= head) return bars.slice(0, containing + 1);
   const shown = bars.slice(0, containing);
   const bar = bars[containing];
   const forming = tape ? formingBarFromTicks(bar, tape, head) : null;
   // No tick yet in the bar: nothing of it is known at the head (even its open is the first tick's price).
   if (forming) shown.push(forming);
-  return shown.length ? shown : bars.slice(0, 1);
+  return shown.length || allowEmpty ? shown : bars.slice(0, 1);
 }
 
 export class TickReplay {
@@ -263,20 +264,24 @@ export class TickReplay {
 
   /** Keep a loaded recording at the published tick. Restoring a view
    * never calls start/seek, which could request another history window. */
-  holdForFocus(): (() => void) | null {
+  holdForFocus(keepClock = false): (() => void) | null {
     const head = this.head(),
       tape = this.tape,
       note = this.note();
-    if (head === null || !tape) return null;
-    return () => {
-      this.stop();
-      this.inFlight = null;
-      this.clock = head;
-      this.tape = tape;
-      this.note.set(note);
-      this.version.update((v) => v + 1);
-      this.publish(true);
-    };
+    if (head === null || (!tape && !keepClock)) return null;
+    const reason = tape || note ? note : 'Recording interrupted. Jump to a time to load it again.';
+    return () => this.restore(head, tape, reason);
+  }
+
+  /** A paused clock can precede all stored closes, even without a tape. */
+  restore(head: number, tape: TickTape | null, note: string | null): void {
+    this.stop();
+    this.inFlight = null;
+    this.clock = head;
+    this.tape = tape;
+    this.note.set(note);
+    this.version.update((v) => v + 1);
+    this.publish(true);
   }
 
   /** Start at `t` (a fresh tape from there). */

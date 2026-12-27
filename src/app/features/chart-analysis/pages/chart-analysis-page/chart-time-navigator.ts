@@ -256,9 +256,13 @@ export class ChartTimeNavigator {
   }
 
   /** The series changed in replay: history back to the head's instant, and the head on its bar there. */
-  async reanchorReplay(anchor: number): Promise<void> {
+  async reanchorReplay(anchor: number, beforeFirstClose = false): Promise<void> {
     const d = this.deps;
     d.stopReplayRuns();
+    if (beforeFirstClose) {
+      d.replay.reanchorTick(anchor);
+      return;
+    }
     d.replay.reanchor(anchor);
     if ((d.bars()[0]?.time ?? anchor) > anchor) {
       const current = d.captureHistoryScope?.();

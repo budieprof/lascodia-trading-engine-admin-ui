@@ -10,7 +10,7 @@ import { resolutionMs, type TvResolution } from '../datafeed/resolution';
  * minutes), and the bar is then closed.
  */
 export interface ReplayCursor {
-  /** Whole bars shown (≥ 1). The last one, `bars[index - 1]`, is the last CLOSED bar of the replay. */
+  /** Whole bars shown. Zero before the first close in tick replay. */
   index: number;
   /**
    * Intrabar bars of `bars[index]` revealed (1 … n − 1) — that bar forms at the head; null: none, the head is the

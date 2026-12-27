@@ -2513,6 +2513,7 @@ export class ChartAnalysisPageComponent {
   // legend, drawings — follows the plotted bars, so they rewind for free and an indicator cannot
   // see bars from the future. Its paper trades stay in this tab (`replay/paper-broker.ts`).
   readonly replay = new ReplayController({
+    readability: this.readability,
     bars: () => this.bars(),
     resolution: () => this.resolution(),
     digits: () => this.precision(),
@@ -2554,10 +2555,10 @@ export class ChartAnalysisPageComponent {
   readonly displayBars = this.replay.view;
 
   readonly replayAtEnd = this.replay.atEnd;
-  /** The last closed bar at the replay head (a bar forming from intrabar steps is not closed); null outside replay. */
+  /** The last closed bar, null outside replay and before the first close. */
   readonly replayClosedHead = this.replay.closedHead;
   /**
-   * Bar Replay's head: the open (Unix ms) of the last closed bar the chart shows; null outside replay. The
+   * Bar Replay's head: the open (Unix ms) of the last closed bar, if any. The
    * scripts run to it (PC-08, PC-I8) — never a bar past it, nor the bar forming from intrabar steps.
    */
   readonly replayHead = computed(() => this.replayClosedHead()?.time ?? null);
@@ -4168,6 +4169,10 @@ export class ChartAnalysisPageComponent {
     const resolution = this.resolution();
     // Bar Replay stays at its instant across a symbol or timeframe switch (CC-I4).
     const replayAnchor = this.replayHead();
+    const firstTick =
+      this.readability && this.replayActive()
+        ? this.replay.firstTickTime(this.session.barsFor()?.resolution)
+        : null;
     // A series comparison alone admits a late A after A → B → A, or
     // an older refresh of A. Guard successes, refusals and loading cleanup.
     const requests = this.candleRequests;
@@ -4232,8 +4237,10 @@ export class ChartAnalysisPageComponent {
       this.legPrints = undefined;
       if (this.readability && syn) this.feedAge.reset();
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);
-      if (this.replayActive() && replayAnchor !== null)
-        void this.timeNav.reanchorReplay(replayAnchor);
+      if (this.replayActive()) {
+        if (firstTick !== null) void this.timeNav.reanchorReplay(firstTick, true);
+        else if (replayAnchor !== null) void this.timeNav.reanchorReplay(replayAnchor);
+      }
       if (ticket && (synthetic?.waiting || synthetic?.gaps?.length))
         this.session.resetFormingState(bars, resolution, synthetic.waiting, synthetic.gaps);
       else this.session.resetFormingState(bars, resolution);

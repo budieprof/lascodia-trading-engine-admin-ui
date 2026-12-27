@@ -45,6 +45,8 @@ import {
 
 /** What the controller reads from the page. */
 export interface ReplayDeps {
+  /** C24 admits no stored candle before the first close. */
+  readability?: boolean;
   /** The chart's loaded bars, ascending (the full series; replay shows a prefix of them). */
   bars: () => readonly Bar[];
   resolution: () => TvResolution;
@@ -158,7 +160,17 @@ export class ReplayController {
     const res = heldResolution ?? this.deps.resolution();
     let n = 0;
     while (n < bars.length && barEndMs(bars, n, res) <= head) n++;
+    if (this.deps.readability) return { index: n, sub: null };
     return clampCursor({ index: n, sub: null }, bars.length);
+  }
+
+  /** The tick clock is the only anchor when no loaded bar has closed.
+   * The page may have already selected the destination interval. */
+  firstTickTime(resolution?: TvResolution): number | null {
+    const head = this.tickHead();
+    return this.deps.readability && head !== null && this.cursorAt(resolution).index === 0
+      ? head
+      : null;
   }
 
   /** What the chart plots: the full series, or the replay's closed bars and the bar forming at its head. */
@@ -169,12 +181,18 @@ export class ReplayController {
     if (head !== null) {
       this.tick!.version();
       const res = this.deps.resolution();
-      return tickReplayView(bars, head, (i) => barEndMs(bars, i, res), this.tick!.tape);
+      return tickReplayView(
+        bars,
+        head,
+        (i) => barEndMs(bars, i, res),
+        this.tick!.tape,
+        this.deps.readability,
+      );
     }
     return replayView(bars, this.cursor(), this.lookup);
   });
 
-  /** The last CLOSED bar at the head (scripts run to it); null outside replay. */
+  /** The last CLOSED bar at the head, null outside replay or before the first close. */
   readonly closedHead = computed<Bar | null>(() => {
     if (!this.active()) return null;
     return this.deps.bars()[this.cursor().index - 1] ?? null;
@@ -279,8 +297,13 @@ export class ReplayController {
   /** The trade being replayed ({@link replayTrade}); `passed`: its exit is behind the head. */
   readonly tradeFocus = signal<(ReplayTradeSelection & { passed: boolean }) | null>(null);
 
-  /** Why the last jump went nowhere (fixed words), or null. */
-  readonly jumpNote = signal<string | null>(null);
+  private readonly targetNote = signal<string | null>(null);
+  private readonly waitingForBarStep = signal(false);
+  readonly jumpNote = computed(() =>
+    this.waitingForBarStep() && this.cursor().index === 0
+      ? 'No closed bar yet. Step forward to switch to bars at the first close, or press Ticks again to stay here.'
+      : this.targetNote(),
+  );
 
   constructor(private readonly deps: ReplayDeps) {
     const td = deps.tickData;
@@ -324,15 +347,28 @@ export class ReplayController {
       void this.tick.start(start);
     } else {
       const closed = this.cursor().index;
-      this.tick.stop();
-      this.tickMode.set(false);
-      this.index.set(closed);
-      this.sub.set(null);
+      // Bar mode starts with at least one whole bar. A mode toggle
+      // alone cannot advance the replay clock to that first close.
+      if (!closed) {
+        this.targetNote.set(null);
+        this.waitingForBarStep.update((pending) => !pending);
+        return;
+      }
+      this.leaveTicks(closed);
     }
+  }
+
+  private leaveTicks(closed: number): void {
+    this.waitingForBarStep.set(false);
+    this.tick?.stop();
+    this.tickMode.set(false);
+    this.index.set(closed);
+    this.sub.set(null);
   }
 
   /** The tick head moved: the paper trades see every tick revealed (forward) or forget what was undone (back). */
   private tickMoved(from: number, to: number): void {
+    this.waitingForBarStep.set(false);
     this.followTrade(to + 1);
     const tape = this.tick?.tape;
     if (!tape || !this.book.trades().length) return;
@@ -364,7 +400,8 @@ export class ReplayController {
     }
     this.selecting.set(false);
     this.tradeFocus.set(trade ? { ...trade, passed: false } : null);
-    this.jumpNote.set(null);
+    this.waitingForBarStep.set(false);
+    this.targetNote.set(null);
     this.book.clear();
     this.bumpPaper();
     this.index.set(Math.max(1, Math.min(Math.trunc(index), this.deps.bars().length)));
@@ -386,7 +423,8 @@ export class ReplayController {
     this.active.set(false);
     this.sub.set(null);
     this.tradeFocus.set(null);
-    this.jumpNote.set(null);
+    this.waitingForBarStep.set(false);
+    this.targetNote.set(null);
     this.book.clear();
     this.bumpPaper();
   }
@@ -436,6 +474,7 @@ export class ReplayController {
     if (timeMs < bars[0].time) return 'before-history';
     this.pause();
     if (this.tickMode() && this.tick) {
+      this.waitingForBarStep.set(false);
       void this.tick.seek(timeMs);
       return 'moved';
     }
@@ -462,11 +501,12 @@ export class ReplayController {
               : { bars: this.deps.bars(), headIndex: this.cursor().index },
           );
     if (t === null) {
-      this.jumpNote.set(noTargetWords(kind, dir));
+      this.waitingForBarStep.set(false);
+      this.targetNote.set(noTargetWords(kind, dir));
       return null;
     }
     const moved = this.jumpToTime(t);
-    this.jumpNote.set(
+    this.targetNote.set(
       moved === 'before-history'
         ? 'That moment is before the loaded history: scroll the chart back to load it, then jump again.'
         : null,
@@ -503,6 +543,13 @@ export class ReplayController {
   /** One step forward or back — with intrabar steps, after loading the next bar's intrabar bars when needed. */
   async step(dir: 1 | -1): Promise<void> {
     if (this.tickMode() && this.tick) {
+      if (this.waitingForBarStep()) {
+        this.waitingForBarStep.set(false);
+        if (dir === 1 && this.cursor().index === 0 && this.deps.bars().length) {
+          this.leaveTicks(1);
+          return;
+        }
+      }
       this.tick.step(dir);
       return;
     }
@@ -532,6 +579,7 @@ export class ReplayController {
   setIndex(index: number): void {
     if (!Number.isFinite(index)) return;
     if (this.tickMode() && this.tick) {
+      this.waitingForBarStep.set(false);
       const bars = this.deps.bars();
       const i = Math.max(1, Math.min(Math.trunc(index), bars.length));
       void this.tick.seek(barEndMs(bars, i - 1, this.deps.resolution()));
@@ -604,15 +652,30 @@ export class ReplayController {
     this.prefetch();
   }
 
+  /** Switch series before the first close. Keep the exact cut but never
+   * carry prices, book events or outstanding reads to a different chart. */
+  reanchorTick(head: number): void {
+    if (!this.tick || !this.active()) return;
+    this.pause();
+    this.resetSeries(head);
+    this.tick.restore(
+      head,
+      null,
+      'Recording changed. Jump to a time to load ticks for this chart.',
+    );
+    this.tickMode.set(true);
+  }
+
   /** The other chart can have a different interval or more history to
    * the left. Hold the UTC opening and only the partial fold in view.
    * A replay started on the temporary chart brings its own anchor. */
   holdForFocus(heldResolution?: TvResolution): (fallback: number | null) => void {
     const { index, sub } = this.cursorAt(heldResolution);
     const closed = this.active() ? this.deps.bars()[index - 1] : null;
+    const first = index === 0 ? this.deps.bars()[0] : null;
     const forming = closed && sub !== null ? this.deps.bars()[index] : null;
     const minutes = forming && this.lookup(forming.time);
-    const ticks = this.tickMode() ? this.tick?.holdForFocus() : null;
+    const ticks = this.tickMode() ? this.tick?.holdForFocus(!!first) : null;
     return (fallback) => {
       // Invalidate the other chart's minute reads even if replay has
       // since ended. Return never prefetches candles or restarts replay.
@@ -620,7 +683,9 @@ export class ReplayController {
       this.resetSeries(closed?.time ?? fallback ?? 0);
       this.steps = { busy: false, inFlight: new Map() };
       this.loadingIntrabar.set(false);
-      if (!closed || this.closedHead() !== closed) return;
+      // A refusal discards the candles. It must also discard their recording.
+      if (!this.active()) return;
+      if (first ? this.deps.bars()[0] !== first : !closed || this.closedHead() !== closed) return;
       if (ticks) {
         ticks();
         this.tickMode.set(true);
@@ -633,6 +698,7 @@ export class ReplayController {
   }
 
   private resetSeries(anchorMs: number): void {
+    this.waitingForBarStep.set(false);
     this.tradeFocus.set(null);
     if (this.tickMode()) {
       this.tick?.stop();

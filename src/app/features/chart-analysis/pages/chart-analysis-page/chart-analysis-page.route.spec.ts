@@ -64,6 +64,7 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
   const facts = signal({ resolving: false, assetClass: 'Fx' });
   const fetchIntrabar = vi.fn(async (): Promise<Bar[]> => []);
   const replay = new ReplayController({
+    readability: readable,
     bars: session.bars,
     resolution: session.resolution,
     digits: () => 5,
@@ -2903,6 +2904,269 @@ describe('C26 main candle selection', () => {
       expect(fetchIntrabar).not.toHaveBeenCalled();
     },
   );
+
+  describe('C24 tick replay before the first candle closes', () => {
+    const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
+    const head = at(10, 40);
+    const first = at(10);
+    const candle = (time: number, price: number) => ({
+      time,
+      open: price,
+      high: price,
+      low: price,
+      close: price,
+      volume: 99,
+    });
+    const partial = { time: first, open: 1.23, high: 1.23, low: 1.23, close: 1.23, volume: 1 };
+    const recording = (future: number, atHead: boolean) => ({
+      sources: [
+        {
+          sourceId: 'spot',
+          ticks: {
+            t: [atHead ? head : head + 1, head + 2],
+            b: [1.23, future],
+            a: [1.24, future + 1],
+          },
+        },
+      ],
+      message: null,
+      truncated: false,
+    });
+
+    async function inFirst(state: string, future = 90, readable = true) {
+      let finish!: () => void;
+      const pendingTape = new Promise<ReturnType<typeof recording>>((resolve) => {
+        finish = () => resolve(recording(future, true));
+      });
+      const history = vi.fn(async ({ from }: { from: number }) => {
+        if (from === head && state === 'pending') return pendingTape;
+        if (from === head && state === 'failed') throw new Error('No recording');
+        if (from === head && state === 'empty')
+          return { sources: [], message: null, truncated: false };
+        return recording(future, state === 'tick');
+      });
+      const fixture = controlled(readable, {
+        history,
+        now: () => at(13),
+        symbol: () => 'EURUSD',
+        sourceId: () => null,
+      });
+      const { p, pending } = fixture;
+      const replay = p.replay;
+      prepareFocus(p);
+      Object.assign(fixture.feed, { minuteBarsSince: vi.fn(async () => []) });
+      Object.assign(p, {
+        informationCut: replay.cut,
+        replayLimited: () => readable && replay.active(),
+        timeNav: new ChartTimeNavigator({
+          replay,
+          bars: p.session.bars,
+          historyComplete: p.session.historyComplete,
+          resolution: p.resolution,
+          timezone: () => 'UTC',
+          host: () => p['host'](),
+          loadOlder: () => p.session.loadOlder(),
+          selectResolution: vi.fn(),
+          stopReplayRuns: vi.fn(),
+          barTimeLabel: (bar) => String(bar.time),
+          formatTime: String,
+          notify: { warning: vi.fn() },
+        }),
+      });
+      p.resolution.set('60');
+      const original = [candle(first, future), candle(at(11), future + 1)];
+      const initial = p.reload();
+      pending[0].resolve({ bars: original });
+      await initial;
+      replay.start(1);
+      replay.setTickMode(true);
+      const seek = replay.tick!.seek(head);
+      if (state !== 'pending') await seek;
+      const switchAway = async (change: string) => {
+        p.enterFocus();
+        if (change === 'symbol') p.symbol.set('USDJPY');
+        else p.resolution.set('15');
+        const next = p.reload();
+        const temporary = [at(9), at(10), at(10, 15), at(10, 30), at(11)].map((t) => candle(t, 70));
+        pending[1].resolve({ bars: temporary });
+        await next;
+        expect(p.session.bars()).toBe(temporary);
+      };
+      return {
+        ...fixture,
+        replay,
+        original,
+        history,
+        switchAway,
+        settle: async () => {
+          finish();
+          await seek;
+        },
+      };
+    }
+
+    it.each(['pending', 'failed', 'empty', 'future', 'tick'])(
+      'ignores the stored first bar and future ticks with the recording %s',
+      async (state) => {
+        for (const future of [90, 900]) {
+          const { p, replay, settle, original } = await inFirst(state, future);
+          expect(replay.view()).toEqual(state === 'tick' ? [partial] : []);
+          expect(replay.cursor()).toEqual({ index: 0, sub: null });
+          expect(replay.closedHead()).toBeNull();
+          expect(p.replayHead()).toBeNull();
+          expect(replay.cut()).toEqual({ until: head + 1, basis: 'tick' });
+          expect(replay.status()).toMatchObject({
+            lastClosedMs: null,
+            clockMs: head,
+            badge: 'SIMULATION',
+          });
+          const run = { run: { bars: [{ t: first }] } } as ChartScriptRun['result'];
+          expect(p['knownRun'](run)).toBe(false);
+          await settle();
+          if (state === 'pending') expect(replay.view()).toEqual([partial]);
+          await replay.tick!.seek(at(11));
+          expect(replay.closedHead()).toBe(original[0]);
+          expect(p.replayHead()).toBe(first);
+          expect(p['knownRun'](run)).toBe(true);
+        }
+      },
+    );
+
+    it.each(['pending', 'failed', 'empty', 'future', 'tick'])(
+      'requires a forward step to leave Ticks before the first close (%s)',
+      async (state) => {
+        const { p, replay, settle, history } = await inFirst(state);
+        replay.setTickMode(false);
+        expect(replay.closedHead()).toBeNull();
+        expect(replay.cut().until).toBe(head + 1);
+        expect(replay.view()).toEqual(state === 'tick' ? [partial] : []);
+        expect(p.replayHead()).toBeNull();
+        expect(replay.jumpNote()).toMatch(/closed bar/i);
+        expect(history).toHaveBeenCalledTimes(2);
+        await settle();
+        expect(replay.closedHead()).toBeNull();
+        await replay.step(1);
+        expect(replay.tickMode()).toBe(false);
+        expect(replay.jumpNote()).toBeNull();
+        expect(replay.cursor().index).toBe(1);
+        expect(p.replayHead()).toBe(first);
+        expect(replay.cut()).toEqual({ until: at(11), basis: 'bar' });
+        expect(history).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each(['second press', 'back step'])(
+      'cancels the pending switch with a %s',
+      async (action) => {
+        const { replay } = await inFirst('tick');
+        replay.setTickMode(false);
+        expect(replay.jumpNote()).toMatch(/closed bar/i);
+        if (action === 'second press') replay.setTickMode(false);
+        else await replay.step(-1);
+        expect(replay.jumpNote()).toBeNull();
+        expect(replay.view()).toEqual([partial]);
+        await replay.step(1);
+        expect(replay.tickMode()).toBe(true);
+        expect(replay.tickHead()).toBe(head + 2);
+        expect(replay.closedHead()).toBeNull();
+      },
+    );
+
+    it('ignores a late recording after a forward step confirmed the switch to bars', async () => {
+      const { replay, settle, original } = await inFirst('pending');
+      replay.setTickMode(false);
+      await replay.step(1);
+      await settle();
+      expect(replay.tickMode()).toBe(false);
+      expect(replay.tick!.tape).toBeNull();
+      expect(replay.view()).toEqual([original[0]]);
+      expect(replay.closedHead()).toBe(original[0]);
+    });
+
+    it('keeps the ordinary minimum of one closed bar outside tick mode', async () => {
+      const { replay, original } = await inFirst('empty');
+      replay.exit();
+      replay.start(0);
+      await replay.step(-1);
+      expect(replay.cursor()).toEqual({ index: 1, sub: null });
+      expect(replay.view()).toEqual([original[0]]);
+      expect(replay.closedHead()).toBe(original[0]);
+    });
+
+    it('keeps the flag-off one-bar fallback and original Pine head', async () => {
+      const { p, replay, original } = await inFirst('failed', 90, false);
+      expect(replay.cursor().index).toBe(1);
+      expect(replay.view()).toEqual([original[0]]);
+      expect(p.replayHead()).toBe(first);
+    });
+
+    it.each(['bookmark', 'decision', 'fill'])(
+      'a %s jump to the first opening cancels a pending switch to bars',
+      async (via) => {
+        const { replay } = await inFirst('tick');
+        replay.setTickMode(false);
+        if (via === 'bookmark') expect(replay.jumpToTime(first)).toBe('moved');
+        else
+          expect(
+            replay.jump(via === 'decision' ? 'decision' : 'fill', -1, {
+              decisions: [first],
+              fills: [first],
+            }),
+          ).toBe(first);
+        expect(replay.tickHead()).toBe(first);
+        expect(replay.jumpNote()).toBeNull();
+        expect(replay.closedHead()).toBeNull();
+        expect(replay.view()).toEqual([]);
+        await replay.step(1);
+        expect(replay.tickMode()).toBe(true);
+        expect(replay.closedHead()).toBeNull();
+      },
+    );
+
+    describe.each(['symbol', 'interval'])('Focus %s switch', (change) => {
+      it.each(['pending', 'failed', 'empty', 'future', 'tick'])(
+        'restores the first tick clock without revealing the full bar or rereading history (%s)',
+        async (state) => {
+          const { p, replay, original, feed, fetchIntrabar, history, settle, switchAway } =
+            await inFirst(state);
+          const tape = replay.tick!.tape;
+          await switchAway(change);
+          expect(replay.tick!.tape).toBeNull();
+          expect(replay.cut()).toEqual({ until: head + 1, basis: 'tick' });
+          p.returnFromFocus();
+          expect(p.session.bars()).toBe(original);
+          expect(replay.cut()).toEqual({ until: head + 1, basis: 'tick' });
+          expect(replay.view()).toEqual(state === 'tick' ? [partial] : []);
+          expect(p.replayHead()).toBeNull();
+          expect(p['knownRun']({ run: { bars: [{ t: first }] } } as ChartScriptRun['result'])).toBe(
+            false,
+          );
+          expect(replay.status()?.lastClosedMs).toBeNull();
+          expect(replay.tick!.tape).toBe(tape);
+          expect(replay.tick!.loading()).toBe(false);
+          if (state === 'pending') expect(replay.tick!.note()).toMatch(/interrupted/i);
+          if (state === 'failed') expect(replay.tick!.note()).toMatch(/could not be read/);
+          await settle();
+          expect(replay.tick!.tape).toBe(tape);
+          expect(replay.view()).toEqual(state === 'tick' ? [partial] : []);
+          expect(history).toHaveBeenCalledTimes(2);
+          expect(feed.getBars).toHaveBeenCalledTimes(2);
+          expect(fetchIntrabar).not.toHaveBeenCalled();
+        },
+      );
+
+      it('discards the held tape if candle permission is lost', async () => {
+        const { p, replay, switchAway, history } = await inFirst('tick');
+        await switchAway(change);
+        p['revokeCandleAccess']();
+        p.returnFromFocus();
+        expect(replay.tick!.tape).toBeNull();
+        expect(replay.view()).toEqual([]);
+        expect(replay.closedHead()).toBeNull();
+        expect(history).toHaveBeenCalledTimes(2);
+      });
+    });
+  });
 
   describe.each(['symbol', 'interval'])('C39 scroll-back across a Focus %s switch', (change) => {
     const start = Date.UTC(2026, 8, 18);
