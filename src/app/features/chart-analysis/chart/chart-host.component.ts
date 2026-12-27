@@ -209,6 +209,8 @@ import { digitsFormat, studyDigits } from '../indicators/study-format';
 import type { ExchangeSessions } from '../indicators/exchange-sessions';
 import type { VolumeKind } from '../datafeed/chart-facts';
 import { paintLegend, paintTable, placeTable, stackTables, type LegendRun } from './snapshot';
+import { plottedFrame, visibleOutputs } from './export/export-plots';
+import type { ExportTarget, PriceFrame } from './export/export-data';
 import { ValueProviders, type DataWindowSection, type ValueProvider } from './value-providers';
 import type { UpcomingEconomicEvent } from '@core/services/economic-calendar.service';
 import { ProfileRenderer } from '../profiles/profile-renderer';
@@ -3043,6 +3045,79 @@ export class ChartHostComponent implements OnDestroy {
       ...b,
       time: b.time + timezoneOffsetMinutes(zone, b.time) * 60_000,
     }));
+  }
+
+  paintedRecords(data: ChartDisplayData): InspectorRecord[] {
+    return this.readable()?.paintedRecords(data) ?? [];
+  }
+
+  /** C40. Capture a consistent plotted frame. A pending input update may
+   * still leave the previous series in the renderer. Do not export it. */
+  reviewFrame(target: ExportTarget, allowScripts: boolean): PriceFrame | null {
+    if (
+      !this.chart ||
+      !this.readable() ||
+      this.plotter.raw !== this.bars() ||
+      this.plottedUtc.length !== this.plotted.length
+    )
+      return null;
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    const cut = this.informationCut();
+    if (target !== 'csv') return plottedFrame(target, cut, this.plottedUtc, range, () => []);
+
+    // Take the series actually drawn. The legacy data-window provider also
+    // includes individual plots switched off in Style or Visibility.
+    const studies = this.indicators().flatMap((item) => {
+      if (!item.visible || !isShownOn({ visibleOn: item.visibleOn }, this.resolution())) return [];
+      const def = indicatorById(item.defId);
+      const held = this.indicatorSeries.find((s) => s.uid === item.uid);
+      if (
+        !def ||
+        !held ||
+        held.paramsKey !== JSON.stringify(item.params) ||
+        held.styleKey !== this.styleKeyOf(item, def)
+      )
+        return [];
+      return [{ id: 'study:' + item.uid, title: def.name, plots: held.series }];
+    });
+    const scripts = allowScripts
+      ? this.scriptResults().flatMap((layer) => {
+          const r = this.scriptLayers.get(layer.key);
+          if (
+            layer.suspended ||
+            !r?.drawn() ||
+            !r.aligned() ||
+            !r.renderModel ||
+            r.current !== layer.result ||
+            (layer.display && JSON.stringify(layer.display) !== JSON.stringify(r.settings))
+          )
+            return [];
+          return [{ id: 'script:' + layer.key, renderer: r, model: visibleOutputs(r.renderModel) }];
+        })
+      : [];
+    return plottedFrame(target, cut, this.plottedUtc, range, (index) => [
+      ...studies.map((s) => ({
+        id: s.id,
+        title: s.title,
+        rows: s.plots.map((p) => ({ label: p.title, value: '', raw: p.values[index] ?? null })),
+      })),
+      ...scripts.flatMap((s) => {
+        const logical = s.renderer.runLogical(index);
+        return logical === null || logical < 0 || logical >= s.model.timeline.length
+          ? []
+          : [
+              {
+                id: s.id,
+                title: 'Pine',
+                rows: outputRowsAt(s.model, logical).map(({ raw }) => ({
+                  label: '',
+                  value: '',
+                  raw,
+                })),
+              },
+            ];
+      }),
+    ]);
   }
 
   /**
