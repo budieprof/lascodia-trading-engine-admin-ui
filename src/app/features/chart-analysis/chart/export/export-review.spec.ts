@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_CUT, cutAt } from '../../replay/cut/information-cut';
 import { ExportReview, type ExportScope } from './export-review';
 import { IMAGE_FILL_LIMIT } from './export-image';
+import type { PriceFrame } from './export-data';
 
 const time = 1700000000123;
 function setup() {
@@ -31,6 +32,7 @@ function setup() {
   const scope: ExportScope = {
     key: 'org:8:user:7:accounts:71',
     host: {},
+    runs: [],
     context: {
       symbol: 'EURUSD',
       interval: '1h',
@@ -56,7 +58,7 @@ function setup() {
   };
   const read = signal<ExportScope | null>(scope);
   const blocked = vi.fn(() => false);
-  const capture = vi.fn(() => ({
+  const capture = vi.fn((): PriceFrame => ({
     bars: [{ time, open: 1.1, low: 1.1, high: 1.2, close: 1.19, volume: 83, values: [] }],
     columns: [],
   }));
@@ -88,6 +90,38 @@ afterEach(() => {
 });
 
 describe('C39/C40 · a write needs a current review', () => {
+  it.each([true, false])(
+    'retires an old Pine column when the same layer key gets a new result (included %s)',
+    async (included) => {
+      const { review, scope, read, capture, click } = setup();
+      read.set({ ...scope, runs: [{ title: 'unchanged' }] });
+      capture.mockReturnValue({
+        bars: [{ time, open: 2, high: 3, low: 1, close: 2, volume: 2, values: [0.123456789] }],
+        columns: [{ name: 'Pine plot 1', script: true }],
+      });
+      review.start('csv');
+      if (included) review.change(review.preview()!, 'scripts');
+      const shown = review.preview()!;
+      expect(shown.content.includes('0.123456789')).toBe(included);
+      read.set({ ...scope, runs: [{ title: 'unchanged' }] });
+      expect(review.preview()).toBeNull();
+      await review.confirm(shown);
+      expect(click).not.toHaveBeenCalled();
+    },
+  );
+
+  it('expires before presenting a preview if access changes while capturing the frame', () => {
+    const { review, read, encode, click } = setup();
+    encode.mockImplementation(() => {
+      read.set(null);
+      return 'data:image/png;base64,AQID';
+    });
+    expect(review.start('png').ok).toBe(false);
+    expect(review.preview()).toBeNull();
+    expect(review.open()).toBe(false);
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it('refuses missing access before reading any chart surface', () => {
     const { review, read, capture, click, create } = setup();
     read.set(null);

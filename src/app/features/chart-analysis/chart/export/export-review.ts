@@ -19,6 +19,7 @@ export interface ExportScope {
   /** Private guard values. Never spread this object into the document. */
   key: string;
   host: object;
+  runs: readonly object[];
   context: ExportContext;
   fills: readonly ExportFill[];
 }
@@ -39,11 +40,14 @@ interface Session {
   preview: ExportPreview;
 }
 
-function matches(a: ExportScope, b: ExportScope | null): boolean {
+function matches(a: ExportScope, b: ExportScope | null, hasScripts: boolean): boolean {
   return (
     !!b &&
     a.host === b.host &&
     a.key === b.key &&
+    // A fresh run can reuse the title and key while withdrawing a plot.
+    (!hasScripts ||
+      (a.runs.length === b.runs.length && a.runs.every((run, i) => run === b.runs[i]))) &&
     structuralEqual(a.context, b.context) &&
     structuralEqual(a.fills, b.fills)
   );
@@ -89,7 +93,7 @@ export class ExportReview {
     source: () => (this.open() ? this.read() : null),
     computation: (scope, previous) => {
       const active = previous?.value;
-      return active && matches(active.scope, scope) ? active : null;
+      return active && matches(active.scope, scope, active.preview.hasScripts) ? active : null;
     },
   });
   readonly preview = computed(() => this.session()?.preview ?? null);
@@ -109,7 +113,7 @@ export class ExportReview {
       if (!frame?.bars.length) return this.refuse('There are no plotted bars available to export.');
       const report = { ...frame, context: scope.context, fills: scope.fills };
       const prepared = preview(report, target, PRIVATE_DEFAULTS);
-      if (!matches(scope, this.read())) return this.refuse(expired);
+      if (!matches(scope, this.read(), prepared.hasScripts)) return this.refuse(expired);
       this.open.set(true);
       this.session.set({ scope, report, preview: prepared });
       return { ok: true, message: 'Export preview opened. Review it before saving.' };
@@ -131,7 +135,9 @@ export class ExportReview {
 
   private current(shown: ExportPreview): Session | null {
     const session = this.session();
-    return session && session.preview === shown && matches(session.scope, this.read())
+    return session &&
+      session.preview === shown &&
+      matches(session.scope, this.read(), shown.hasScripts)
       ? session
       : null;
   }
