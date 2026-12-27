@@ -112,6 +112,35 @@ export class SplitPanelsController {
 
   constructor(private readonly deps: SplitPanelsDeps) {}
 
+  private focusRefusals?: Set<string>;
+
+  /** Focus detaches the hosts. Neither a pending scroll nor a temporary
+   * pane reusing an id may publish into their replacements on Return. */
+  holdForFocus(): () => void {
+    this.syncScope();
+    const charts = this.panels();
+    const generation = this.generation;
+    const refused = (this.focusRefusals = new Set<string>());
+    this.cancelReads();
+    return () => {
+      this.syncScope();
+      this.cancelReads();
+      this.focusRefusals = undefined;
+      this.panels.set(
+        charts.map((c) => {
+          if (generation !== this.generation || this.scope === null || refused.has(c.symbol))
+            return this.unavailable(
+              c,
+              'Candle access changed during Focus. Retry to load candles.',
+            );
+          if (c.load?.kind === 'loading')
+            return this.unavailable(c, 'Loading stopped during Focus. Retry to load candles.');
+          return c;
+        }),
+      );
+    };
+  }
+
   private readonly series = new Map<string, AbortController>();
   private readonly pages = new Map<string, { abort: AbortController; finish: () => void }>();
   private scope?: string | null;
@@ -270,11 +299,15 @@ export class SplitPanelsController {
   }
 
   private refused(id: string, error: unknown): void {
-    this.retire(id);
     const panel = this.panels().find((p) => p.id === id);
-    if (panel) this.deps.feed.invalidate?.(panel.symbol);
+    if (!panel) return;
+    this.deps.feed.invalidate?.(panel.symbol);
+    this.focusRefusals?.add(panel.symbol);
+    for (const p of this.panels()) if (p.symbol === panel.symbol) this.retire(p.id);
     const message = candleDenial(error)?.entitlement ?? 'Candle access is unavailable.';
-    this.panels.update((list) => list.map((p) => (p.id === id ? this.unavailable(p, message) : p)));
+    this.panels.update((list) =>
+      list.map((p) => (p.symbol === panel.symbol ? this.unavailable(p, message) : p)),
+    );
   }
 
   /**
