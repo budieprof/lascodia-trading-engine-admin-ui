@@ -152,6 +152,48 @@ describe('trade inspector loader', () => {
     expect(loader.evidence().signal.state).toBe('ok');
   });
 
+  it('keeps a separate inspector timeline read in the same scope and counts each partial fill once', () => {
+    const [intended, actual] = TIMELINE.fills;
+    const outside = { ...actual, id: 'other', accountId: 18 };
+    const partial = { ...actual, id: 'partial', lots: 0.1 };
+    const rows = {
+      ...TIMELINE,
+      fills: [intended, actual, outside, partial, { ...partial }],
+      pairs: [TIMELINE.pairs[0], { ...TIMELINE.pairs[0], toFillId: 'other' }],
+    };
+    const reads = fakeReads({ timeline: () => of(ok(rows)) });
+    const loader = setup(reads);
+    const subject = {
+      source: 'account' as const,
+      symbol: 'EURUSD',
+      positionId: 501,
+      accountId: 17,
+    };
+    loader.open(subject, NOW);
+    expect(loader.evidence().timeline).toMatchObject({
+      state: 'ok',
+      data: { fills: [intended, actual, partial], pairs: [TIMELINE.pairs[0]] },
+    });
+    loader.open(
+      { source: 'paper', symbol: 'EURUSD', strategyId: 77, signalId: 4401, timelineAccounts: [] },
+      NOW,
+    );
+    expect(loader.evidence().timeline).toMatchObject({
+      state: 'ok',
+      data: { fills: [intended], pairs: [] },
+    });
+  });
+
+  it.each([{ symbol: 'GBPUSD' }, { strategyId: 91 }])(
+    'rejects a mismatched trade timeline %j',
+    (patch) => {
+      const reads = fakeReads({ timeline: () => of(ok({ ...TIMELINE, ...patch })) });
+      const loader = setup(reads);
+      loader.open({ source: 'account', symbol: 'EURUSD', positionId: 501, accountId: 17 }, NOW);
+      expect(loader.evidence().timeline).toMatchObject({ state: 'unavailable', reason: 'hidden' });
+    },
+  );
+
   it('asks the engine nothing for a Strategy Tester or replay trade', () => {
     const reads = fakeReads();
     const loader = setup(reads);
