@@ -281,23 +281,31 @@ export class CandleFeedService {
     const key = symbol.toUpperCase();
     const known = this.sessionOf(key);
     if (known) return Promise.resolve(known);
+    // The panel only asks for optional metadata. A simultaneous chart
+    // load must still see a refusal, whichever caller initiated the read.
+    const receive = (answer: Promise<SessionSpec | null>) =>
+      answer.catch((error: unknown) => {
+        if (!reportDenial || signal?.aborted || !current?.()) return null;
+        if (error instanceof CandleInstrumentMismatch) throw error;
+        return recoveryFailure(error, signal);
+      });
     const pending = this.learning.get(key);
-    if (pending && !pending.signal?.aborted && pending.current?.() !== false) return pending.result;
+    if (pending && !pending.signal?.aborted && pending.current?.() !== false)
+      return receive(pending.result);
     const result = firstCandleAnswer(
       this.scripting.chartBars({ symbol: key, timeframe: '1D', count: 1, includeForming: false }),
       signal,
     )
-      .then((res) =>
-        signal?.aborted || current?.() === false ? null : this.recordSession(key, res, '1D'),
-      )
-      .catch((error: unknown) =>
-        reportDenial && current?.() ? recoveryFailure(error, signal) : null,
-      )
+      .then((res) => {
+        if (signal?.aborted || current?.() === false) return null;
+        if (this.reader !== undefined || reportDenial) checkInstrument(key, res.symbol);
+        return this.recordSession(key, res, '1D');
+      })
       .finally(() => {
         if (this.learning.get(key)?.result === result) this.learning.delete(key);
       });
     this.learning.set(key, { result, signal, current });
-    return result;
+    return receive(result);
   }
 
   /** Keep what a `scripting/chart-bars` answer reports for `symbol`: its session + closures, and its C1 facts. */
@@ -548,6 +556,10 @@ export class CandleFeedService {
       throw new Error(res?.message || 'the engine refused the candle request');
 
     const page = res.data.data ?? [];
+    if (signal || this.reader !== undefined) {
+      const key = symbol.toUpperCase();
+      for (const row of page) checkInstrument(key, row.symbol);
+    }
     const bars = normaliseRows(page, resolution, this.gridOf(symbol));
     if (bars.length === 0) return { bars: [], noData: true };
 
@@ -671,8 +683,7 @@ export class CandleFeedService {
       signal,
     );
     checkSelection(signal, current);
-    if (signal && res.symbol && res.symbol.toUpperCase() !== symbol.toUpperCase())
-      throw new Error('Session bars belong to a different instrument.');
+    if (signal || this.reader !== undefined) checkInstrument(symbol.toUpperCase(), res.symbol);
     this.recordSession(symbol, res, resolution);
     return res.bars.map(toSessionBar);
   }
@@ -832,6 +843,13 @@ function addRecoveryMinutes(
 function checkSelection(signal?: AbortSignal, current?: () => boolean): void {
   signal?.throwIfAborted();
   if (current?.() === false) throw new DOMException('The candle selection changed.', 'AbortError');
+}
+
+class CandleInstrumentMismatch extends Error {}
+
+function checkInstrument(key: string, actual?: string | null): void {
+  if (actual && actual.toUpperCase() !== key)
+    throw new CandleInstrumentMismatch('The candle reply belongs to a different instrument.');
 }
 
 function recoveryFailure(error: unknown, signal?: AbortSignal): null {

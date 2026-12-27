@@ -433,6 +433,48 @@ describe('C39 reading two venue calendars', () => {
     await expect(main()).rejects.toBe(denial);
     expect(listCandles).not.toHaveBeenCalled();
   });
+  it.each(['panel', 'chart'])(
+    'keeps refusal handling local to each caller when the %s requests the calendar first',
+    async (first) => {
+      const { main, chartBars, listCandles, feed } = venue();
+      const waiting = new Subject<unknown>();
+      chartBars.mockReturnValueOnce(waiting);
+      const panel = () => feed.learnSession('EURUSD');
+      const reads = first === 'panel' ? [panel(), main()] : [main(), panel()];
+      waiting.error(denial);
+      const results = await Promise.allSettled(reads);
+      expect(results[first === 'panel' ? 0 : 1]).toEqual({ status: 'fulfilled', value: null });
+      expect(results[first === 'panel' ? 1 : 0]).toEqual({ status: 'rejected', reason: denial });
+      expect(chartBars.mock.calls.map(([r]) => r.symbol)).toEqual(['EURUSD', 'GBPUSD']);
+      expect(feed.sessionOf('EURUSD')).toBeNull();
+      expect(listCandles).not.toHaveBeenCalled();
+    },
+  );
+  it('refuses a shared calendar for a different instrument before learning facts or reading bars', async () => {
+    const { main, chartBars, listCandles, feed } = venue();
+    chartBars.mockReturnValueOnce(of({ ...answer('USDJPY', []), firstBarMs: T }));
+    const panel = feed.learnSession('EURUSD');
+    await expect(main()).rejects.toThrow('different instrument');
+    expect(await panel).toBeNull();
+    expect(feed.sessionOf('EURUSD')).toBeNull();
+    expect(feed.firstBarOf('EURUSD', '1D')).toBeUndefined();
+    expect(listCandles).not.toHaveBeenCalled();
+  });
+  it('rejects a different instrument anywhere in the initial stored leg before caching it', async () => {
+    const { main, feed, listCandles, reply } = venue();
+    const wrong = reply('EURUSD');
+    wrong.data.data[1].symbol = 'USDJPY';
+    listCandles.mockReturnValueOnce(of(wrong));
+    await expect(main()).rejects.toThrow('different instrument');
+    expect(feed.syntheticBuildOf(spread, '60')).toBeNull();
+    expect(feed.cachedSeries()).toBe(1);
+  });
+  it('retains the unguarded calendar behaviour without a reader', async () => {
+    const { feed, chartBars } = stored(spread, '60', false);
+    chartBars.mockReturnValueOnce(of(answer('USDJPY', [])));
+    expect(await feed.learnSession('EURUSD')).toMatchObject({ timeZone: 'Etc/UTC' });
+    expect(chartBars).toHaveBeenCalledTimes(1);
+  });
   it('abandons calendar answers after the selection changes before starting either stored leg', async () => {
     const { main, feed, listCandles } = venue();
     let current = true;
