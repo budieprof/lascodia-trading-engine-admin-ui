@@ -1459,6 +1459,64 @@ next assignment is written here.
 
 Order: item 51 alone, then 49, 50, 52 and 53 in one commit, then the review.
 
+## Closing review of the script attachments (27 December 2026)
+
+Reviewed by reading: 9b6c871f, 31900ff7, 2e238f74, the saved logs and the
+order of the commands. No tests were run for it.
+
+**Accepted: 9b6c871f and 31900ff7. Items 49 to 53 are closed, and with them
+the attachment work.** The red runs are valid: item 51 on the code of 3e63a9de
+(4 failed, 2 controls passed), the others on 9b6c871f (32 failed, 10 new
+controls and all 1,292 older cases passed). No existing assertion changed.
+
+The set is these 15 code commits after 2d99c4f6, in branch order, all or none:
+1ca20f67 e06012fa 7835d8d5 b2d3c1a1 0af27ebd e26ff95c 10ba6143 939797a4
+30461de9 283250b3 64126c92 f86d4d72 3e63a9de 9b6c871f 31900ff7
+It ships separately from the 38 commits through 2d99c4f6.
+
+**First, one documents commit: bring SCRIPT-ATTACHMENTS.md up to date.**
+- Describe the code as it is now, not as a plan. Remove "Open evidence" points
+  that are closed, and name the test that closed each one.
+- The list of commits above.
+- What stayed outside the row and why: the wait for candles, the replay
+  session, the results held for Focus, and the held panes in the split
+  controller.
+- Open risks: (a) an interrupted rerun and a new addition can have the same
+  key and inputs, and only the `rerun` mark tells them apart; (b) if a Reload
+  fails while an Undo waits for a saved script, the script stays paused until
+  the next successful Reload, and its text still says that it is reading;
+  (c) U185 is still open in the engine, so the replay restriction stays;
+  (d) no browser, picture or long memory run covers this set yet.
+- The list for the combined run below.
+
+**Then one commit with tests only:**
+
+59. Spread and ratio after a refused Return and Reload. By reading the code is
+right, but no test covers the Reload. Spread and ratio, both legs with live
+prices, Focus on another symbol, candle access lost and regained, Return: both
+leg prices are empty and a push draws nothing. Reload: pushes during the load
+wait, the first price comes from the new candles and fresh pushes only, and
+neither a price nor an age from before Focus returns. Control: a successful
+Return keeps both prices and their times. If a case is red, stop and report it.
+
+**Then start the next assignment with item 54.** Its order and its review
+stops stay as written. 58 still waits for console-9.
+
+**For the integrator, the combined run on 31900ff7 or later:**
+- Build, both type checks and the full unit run. The 13 spec files in
+  READY-SCRIPT-ATTACHMENTS-49-50-52-53.md must be included, and also
+  chart-analysis-page.dock.spec.ts, which this set changed but the last
+  targeted run left out.
+- Browser, with mocked engine traffic: add, change, remove, Undo and Redo a
+  script; the same in Focus on another symbol, then Return; a save from a
+  second tab during Focus and during Reload; candle access lost in Focus,
+  Return, Reload, with bar replay and tick replay; two linked charts sharing a
+  script, one of them refused; a spread through the same path.
+- In each: one calculation per change, no candle and no Pine request after the
+  replay position, no order request.
+- Keyboard and accessibility check, the chart pictures, page size, and the
+  switch `chart-readability` off.
+
 ## Next assignment after the attachment work (27 December 2026)
 
 Start only when the review of items 49, 50, 52 and 53 has closed the attachment
