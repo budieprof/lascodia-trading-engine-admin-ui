@@ -1,6 +1,32 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 52 · current candidate `648efbc2`
+## Turn 53 · current candidate `e3355896`
+
+Pushed in order to `origin/wip/feat/chart-readability`. The first commit implements the 08:05 instruction and supersedes the 07:26 answer-time policy. The second fixes a separate conflict between the displayed candle and a valid leg price. Earlier gate filters still apply.
+
+1. `50c7eb4516897f7c6c731d7820d386f150da0089` · 509/509 in 16 files.
+2. `e3355896382c7d1fc08985865e96e282cc166a3c` · 624/624 in 21 files.
+
+| Item | Commit | Test name and reverse proof |
+| --- | --- | --- |
+| 08:05 item 1 · [Real session timing](READY-C39-slow-responses.md) | `50c7eb45` | `chart-candle-recovery.spec.ts` · `keeps the price current at send when 61 seconds elapse %s` now covers **during poll**, **during catch-up** and **during page follow-up**. `uses the minute at send even when a repeat read crosses the boundary`, `keeps a push delivered after send even when the answer trails it by 61 seconds` and `uses the new price’s delay if the first delayed print lands during a slow read` cover the other races. On `5f7d20d7`, 12/131 failed on 120 and 240. The old answer replaced 1.283741 with 1.169347. |
+| 08:05 item 1 · Expired before send | `50c7eb45` | `chart-candle-recovery.spec.ts` · `takes the engine close if the print expired before the poll was sent` retains the former **before poll** control. Removing the expiry condition alone failed 3/131, including both 60,001 ms controls. `still expires an unapplied rollover price while waiting for its opening` protects the pending buffer. |
+| 08:05 item 1 · Session pairs | `50c7eb45` | `chart-analysis-page.route.spec.ts` · `ages each 120 leg at send across a slow %s poll`. On `5f7d20d7` the spread and ratio lost the newer leg to an answer 61 s later. These two and the five stored cases below failed 7/104 together. |
+| 08:05 item 1 · Stored pairs | `50c7eb45` | `chart-analysis-page.route.spec.ts` · The former **expired by tail** case in `discards an unusable pending price (%s)` is now `keeps the seeded ratio leg until covered even if the tail takes 61 seconds`. **Expired by seed** remains a rejection. `keeps the uncovered %s spread leg through a slow read until the next minute covers it` and `holds a %s print at exclusive coverage even when it predates the request by 61 seconds` exercise 1 and 60. On `5f7d20d7`, the ratio fell to 2.5 instead of 22.5 and both intervals lost prices still outside confirmed history. |
+| [Open hour with unequal coverage](READY-C39-unequal-coverage.md) | `e3355896` | `chart-analysis-page.route.spec.ts` · `keeps the open %s hour in sync when %s has one fewer closed minute`, `accepts the first uncovered print after an uneven hourly merge (covered opposite push = %s)`. On `50c7eb45`, 6/111 failed. The candle kept a spread of 6 or a ratio of 2.5 despite the newer price on the slower market. Preserving the superseded opposite timestamp still rejected one valid delivery. |
+
+**Final checks** · 19 additional cases across the two changed files. The runs overlap. See the READY notes for the filters per commit.
+
+**624/624** targeted tests passed in 21 files. Ran `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Paths are relative to `src/app/features/chart-analysis/`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the commit.
+
+- `pages/chart-analysis-page/` · `chart-candle-recovery.spec.ts` 131, `chart-analysis-page.route.spec.ts` 111, `chart-analysis-page.live.spec.ts` 30, `chart-synthetic-recovery.spec.ts` 93, `chart-session-store.spec.ts` 9, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.history.spec.ts` 4, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.compare.spec.ts` 20.
+- `datafeed/` · `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `minute-prints.spec.ts` 3, `candle-recovery-pages.spec.ts` 16, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `session-calendar.spec.ts` 20, `candle-reader.spec.ts` 21.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `compare/` · `synthetic.spec.ts` 7.
+
+In the combined mocked gate, interrupt a 120 and 240 read for 61 seconds, including the first delayed price and a hub reconnect. Check the next read and push. On 1 and 60, advance each market’s closed minutes separately and together. Confirm the chart agrees with the leg prices, late answers respect access and replay, and history never writes an order quote. Include both flag states. No new requests, order paths, Pine changes, storage or styles.
+
+## Turn 52 · included candidate `648efbc2`
 
 Pushed to `origin/wip/feat/chart-readability` in order. Review together behind `chart-readability`. The 08:05 note accepted the turn 50 and 51 group and assigned the slow-response correction to turn 53. These three commits cover the main chart when a real session opens in Focus.
 

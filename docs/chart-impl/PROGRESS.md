@@ -679,10 +679,28 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 **In progress and blocked** · The 08:05 operator note accepts the turn 50 and 51 group together behind `110ec0a7`. Turn 52 awaits review. The slow-response correction belongs to turn 53. No new combined gate measurements. The integrator owns builds, component tests, mocked browsers, accessibility, visuals, hashes and timing. Both flags still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page size was 21,492 bytes against 28 kB before the recovery menu. HEAP owns the outstanding +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence remains open.
 
+## Turn 53 · C39 slow reads and unequal market coverage · 27 December 2026
+
+**Done for review** · Pushed through `e3355896382c7d1fc08985865e96e282cc166a3c` on `origin/wip/feat/chart-readability`. Recovery stays behind `chart-readability`. No changes to defaults, the flag-off path, liveQuote, ticket, ladder, order lines, endpoints, Pine, storage or styles. [REPORT](REPORT.md) names the changed timing tests, including the four cases from the 08:05 note.
+
+1. [Slow responses](READY-C39-slow-responses.md) · `50c7eb45` implements 08:05 item 1 in its own commit. Real and synthetic session reads now use request time. A stored pair compares each price with that market’s own closed minutes. Both pending restore limits stay at 60 s. Before the change, 12/131 candle tests and 7/104 page tests failed. Removing the session expiry check by itself failed 3/131.
+2. [Unequal coverage](READY-C39-unequal-coverage.md) · `e3355896` preserves a valid price on the slower market when the other market has confirmed one more minute of an open interval. The faster market’s superseded timestamp no longer blocks the next valid delivery. Removing the change failed 6/111 page cases.
+
+**Tests** · 624/624 targeted cases in 21 files, with 19 additional cases. The first commit’s 509 passes overlap this set. Each test file ran alone under the 23:58 rule. Both TypeScript configs passed before each code commit.
+
+- `pages/chart-analysis-page/` · `chart-candle-recovery.spec.ts` 131, `chart-analysis-page.route.spec.ts` 111, `chart-analysis-page.live.spec.ts` 30, `chart-synthetic-recovery.spec.ts` 93, `chart-session-store.spec.ts` 9, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.history.spec.ts` 4, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.compare.spec.ts` 20.
+- `datafeed/` · `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `minute-prints.spec.ts` 3, `candle-recovery-pages.spec.ts` 16, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `session-calendar.spec.ts` 20, `candle-reader.spec.ts` 21.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `compare/` · `synthetic.spec.ts` 7.
+
+**Measurements** · On 120 and 240 a 61 s response retained 1.283741 with low 0.93. A price already 60,001 ms old at request time yielded to 1.169347. The next push moved to 1.142857. On 120 only the expired leg gave way, leaving the spread at 8 and the ratio at 3. On 1 and 60 a push survived past 61 s until its own history covered it, moving the spread from 8 to 7. An uneven hourly response preserved the slower leg on either side of the pair, while a completed 1m bar stayed unchanged.
+
+**In progress and blocked** · Turn 52 and 53 candidates await operator review. The integrator owns combined builds, component tests, mocked browsers, accessibility, visuals, hashes and performance. No new measurements for those gates. Both flags still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement of 21,492 bytes against 28 kB predates the recovery menu. HEAP owns the outstanding growth check after +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence and approval remain open.
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. **Turn 53 first** · Follow [OPERATOR.md](OPERATOR.md) at 08:05, item 1, in its own commit with failing tests first. Use the feed clock at request start for real and synthetic session closes. On 1m–1h pairs compare coverage alone. Keep both pending restore limits. Exercise the 61 s responses and already expired control. Update and name the “during poll”, “during catch-up”, “during page follow-up” and “expired by tail” cases in REPORT. Carry the [turn 46–52 filters](REPORT.md) forward. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched.
+2. Carry the [turn 46–53 filters](REPORT.md) into the combined gate. Unless the operator routes a new failure, continue C39 with unequal market coverage across interval boundaries. Check a 15m and 1h pair crossing into a new bucket, different venue opens, a late leg after Focus and a missing or closed market. Verify prior candles, the first new price and quote isolation. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched.
 3. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
