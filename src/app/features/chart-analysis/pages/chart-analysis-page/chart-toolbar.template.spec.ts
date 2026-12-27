@@ -46,6 +46,16 @@ const find = (name: string, value: string, items = toolbar) => {
 };
 
 describe('C11 chart toolbar', () => {
+  it('keeps all starred intervals in the picker when the shortcut row runs out of room', () => {
+    const row = find('appChartIntervalShortcuts', 'favouriteIntervals()');
+    expect(attr(row, 'returnFocus')).toBe('intervalButton');
+    const list = find('aria-label', 'Favourite intervals');
+    const option = list.sourceSpan.toString();
+    expect(option).toContain('of favouriteIntervals()');
+    expect(option).toContain('selectResolution(r)');
+    expect(option).not.toContain('toggleFavourite');
+  });
+
   it('gives folded actions a stable name independent of their text span or count badge', () => {
     for (const [id, name] of [
       ['open-analysis', 'Analyse'],
