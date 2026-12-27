@@ -166,7 +166,7 @@ export class ChartSessionStore {
   /** The catch-up timer finished before the current history request. */
   private catchUpOnAccept = false;
   private pendingPrices?: MinutePrints<PendingPrice>;
-  private focusOpening?: SeriesId & {
+  private focusSnapshot?: SeriesId & {
     restore: () => boolean;
     capturedAtSwitch: boolean;
     prices?: MinutePrints<PendingPrice>;
@@ -187,8 +187,8 @@ export class ChartSessionStore {
    */
   beginLoad(symbol: string, resolution: TvResolution): void {
     // Focus leaves the main series live until the first replacement load.
-    // Save that last accepted state before cancelling its rollover read.
-    const held = this.focusOpening;
+    // Keep its last accepted candles and timestamps before cancelling reads.
+    const held = this.focusSnapshot;
     if (held && !held.capturedAtSwitch && this.accepted && sameSeries(this.barsFor(), held)) {
       held.restore = this.holdBars(held.symbol, held.resolution);
       held.capturedAtSwitch = true;
@@ -229,29 +229,27 @@ export class ChartSessionStore {
     // the failed request's pending prices until an accepted load replaces it.
     const restore = this.holdBars(symbol, resolution);
     if (!this.deps.recovery) return restore;
-    const pair = parseSynthetic(symbol);
-    if (!pair && !isSessionResolution(resolution)) return restore;
     const held = {
       symbol,
       resolution,
       restore,
       capturedAtSwitch: false,
-      holdLegs: pair ? holdLegs : undefined,
+      holdLegs: parseSynthetic(symbol) ? holdLegs : undefined,
     };
-    this.focusOpening = held;
+    this.focusSnapshot = held;
     return () => {
-      const opening = this.focusOpening;
-      if (opening !== held) return false;
-      this.focusOpening = undefined;
-      if (!opening.restore()) return false;
-      if (this.deps.recovery?.live()) this.pendingPrices = opening.prices;
+      const snapshot = this.focusSnapshot;
+      if (snapshot !== held) return false;
+      this.focusSnapshot = undefined;
+      if (!snapshot.restore()) return false;
+      if (this.deps.recovery?.live()) this.pendingPrices = snapshot.prices;
       return true;
     };
   }
 
   /** A different layout won, or Return left the original series in place. */
   discardFocus(): void {
-    this.focusOpening = undefined;
+    this.focusSnapshot = undefined;
   }
 
   private holdBars(symbol: string, resolution: TvResolution): () => boolean {
@@ -336,7 +334,7 @@ export class ChartSessionStore {
     if (!this.deps.recovery) return;
     // Replay and hiding the tab also retire prices for the chart held in
     // Focus. A symbol or account switch only cancels the active series.
-    if (!reason && this.focusOpening) this.focusOpening.prices = undefined;
+    if (!reason && this.focusSnapshot) this.focusSnapshot.prices = undefined;
     // A visible reconnect retires reads, but prices still belong to the
     // current history request or to the session opening it is waiting for.
     this.catchUpOnAccept = false;

@@ -1253,6 +1253,22 @@ describe('C39 Focus recovery', () => {
     expect(feed.minuteBarsSince.mock.calls.at(-1)?.[1]).toBe(4 * H + 1);
   });
 
+  it('keeps a replacement hourly layout when an obsolete Focus callback runs', () => {
+    const { store, feed } = setup();
+    const resume = store.holdForFocus();
+    store.resolution.set('15');
+    store.resumeHeld('EURUSD', '15', [bar(5)], null);
+    store.discardFocus();
+    const replacement = [bar(8)];
+    store.resolution.set('60');
+    store.resumeHeld('EURUSD', '60', replacement, null);
+    resume();
+    expect(store.bars()).toBe(replacement);
+    expect(store.lastStoredBarTime).toBe(8 * H);
+    expect(feed.getBars).not.toHaveBeenCalled();
+    expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+  });
+
   it('keeps the most recent print and its priority on a restored session bar', async () => {
     const { store, feed, access } = sessionGrid();
     store.applyPrice(1.146997, access.now);

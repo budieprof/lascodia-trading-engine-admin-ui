@@ -1691,6 +1691,68 @@ describe('C26 main candle selection', () => {
     expect(work).toHaveLength(2);
   });
 
+  it.each(['1', '15', '60'] as const)(
+    'keeps the last %sm candles, confirmed cursor and print received before leaving the Focus symbol',
+    async (resolution) => {
+      const { p, feed, pending, candle, sessionTail } = interruptedLoad(resolution);
+      prepareFocus(p);
+      const minutes = vi.fn<ChartSessionFeed['minuteBarsSince']>().mockResolvedValue([]);
+      Object.assign(feed, { minuteBarsSince: minutes });
+      const at = candle(2).time + 61_000;
+      const quote = signal<unknown>(null);
+      Object.assign(p, {
+        serverClock: { now: () => at, skewMs: () => 0 },
+        liveAt: signal(null),
+        liveSourceId: signal(null),
+        liveQuote: quote,
+        quoteDelay: signal(null),
+      });
+      const initial = p.reload();
+      pending[0].resolve({ bars: [candle(0)] });
+      await initial;
+      await p.session.syncFormingBars();
+      p.enterFocus();
+      const rows = [candle(1), candle(2)];
+      if (resolution !== '1') rows.splice(1, 0, { ...candle(1), time: candle(2).time - 60_000 });
+      minutes.mockResolvedValueOnce(rows);
+      await p.session.syncFormingBars(true);
+      const confirmed = resolution === '1' ? candle(2).time : candle(1).time;
+      expect(p.session.lastStoredBarTime).toBe(confirmed);
+      p['applyTick']({ symbol: 'EURUSD', bid: 13.25, timeUtc: at });
+      const latest = p.session.bars();
+      expect(latest.at(-1)?.close).toBe(13.25);
+
+      let finish!: (rows: Bar[]) => void;
+      minutes.mockReturnValueOnce(new Promise<Bar[]>((resolve) => (finish = resolve)));
+      const stale = p.session.syncFormingBars(true);
+      const reads = minutes.mock.calls.length;
+      p.symbol.set('USDJPY');
+      p.resolution.set('240');
+      const other = p.reload();
+      pending[1].resolve({ bars: [{ ...candle(2), close: 100, high: 100 }] });
+      await other;
+      expect(minutes.mock.calls.at(-1)?.[2]?.aborted).toBe(true);
+      quote.set(null);
+      p['latestPrint'] = undefined;
+      p.returnFromFocus();
+      finish([{ ...candle(2), close: 99, high: 99 }]);
+      await stale;
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(minutes).toHaveBeenCalledTimes(reads);
+      expect(sessionTail).not.toHaveBeenCalled();
+      expect(quote()).toBeNull();
+      expect(p.session.barsFor()).toEqual({ symbol: 'EURUSD', resolution });
+      expect(p.session.bars()).toBe(latest);
+      expect(p.session.lastStoredBarTime).toBe(confirmed);
+      p.session.applyPrice(80, at - 1);
+      expect(p.session.bars()).toBe(latest);
+      p.session.applyPrice(13.5, at + 1);
+      expect(p.session.bars().at(-1)?.close).toBe(13.5);
+      await p.session.syncFormingBars(true);
+      expect(minutes.mock.calls.at(-1)?.slice(0, 2)).toEqual(['EURUSD', confirmed + 1]);
+    },
+  );
+
   describe('C39 main session opening on Return', () => {
     async function away(resolution: '120' | '240' = '240', delayedMinutes = 0, open = false) {
       const fixture = controlled();
