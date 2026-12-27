@@ -27,6 +27,8 @@ export class ResizeView {
   /** The view the time scale has when nobody but the width touched it since. */
   private last: TimeView | null = null;
   private width = 0;
+  /** The library has yet to draw the view that was put. */
+  private pending = false;
 
   /** The view last set, whatever the width shows of it. */
   get view(): TimeView | null {
@@ -45,7 +47,9 @@ export class ResizeView {
   resized(width: number, bars: number): void {
     if (width <= 0) return;
     this.width = width;
-    if (this.last) this.last = viewAtWidth(this.last, width, bars);
+    // A draw takes the new width first and then the view put before it, so nothing was cut from that yet.
+    const from = this.pending ? this.wanted : this.last;
+    if (from) this.last = viewAtWidth(from, width, bars);
   }
 
   /**
@@ -56,11 +60,13 @@ export class ResizeView {
     // It keeps the width it had while it is given none.
     if (width > 0) this.width = width;
     this.wanted = view;
+    this.pending = true;
     this.last = this.width > 0 ? viewAtWidth(view, this.width, bars) : view;
   }
 
   /** The view on screen, after a change. Returns the one to put back, if the width allows more of it. */
   changed(now: TimeView, width: number, bars: number): TimeView | null {
+    this.pending = false;
     // The library leaves its view alone at width 0, still cut from the width before.
     if (width <= 0) return null;
     this.width = width;

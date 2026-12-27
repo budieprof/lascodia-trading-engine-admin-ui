@@ -327,6 +327,32 @@ describe('a linked chart asks this one for a time range', () => {
       expect(c.viewState()).toMatchObject({ barSpacing: 8, rightOffset: before.rightOffset });
     });
 
+    // Two frames a width leave time to put the zoom back, but not for the library to draw it before the next width.
+    it.each(
+      [1, 2, 3].flatMap((every): [number, number, number, number[]][] => [
+        [every, 200, 0, [100, 150, 200, 300, 500]],
+        [every, 8, 5, [2, 10, 20, 30, 40, 50, 100]],
+        [every, 200, 0, [150, 0, 200, 300, 500]],
+      ]),
+    )(
+      'grows every %s frame(s) and keeps %s px a bar and a scroll of %s: %s',
+      async (every, barSpacing, rightOffset, widths) => {
+        const { c, scale, resize, plot } = await narrow(barSpacing, rightOffset);
+        for (const width of widths) {
+          // The page sets a new width after the frame's own callbacks, as its resize observer does.
+          await frames(every);
+          await new Promise((r) => setTimeout(r));
+          resize(width);
+          expect(c.viewState()).toMatchObject({ barSpacing, rightOffset });
+        }
+        await frames();
+        expect(c.viewState()).toMatchObject({ barSpacing, rightOffset });
+        await plot(700);
+        expect(scale.options().barSpacing).toBeCloseTo(barSpacing, 6);
+        expect(scale.scrollPosition()).toBeCloseTo(rightOffset, 6);
+      },
+    );
+
     it('keeps the zoom when the price scale leaves no width at all', async () => {
       const { c, scale, resize, plot } = await narrow(8, 5);
       for (const width of [10, 0]) {
@@ -370,6 +396,19 @@ describe('a linked chart asks this one for a time range', () => {
       // Two bars must stay on screen, so here the scroll is cut too; the layout keeps it.
       expect(scale.options().barSpacing).toBeCloseTo(200, 6);
       expect(c.viewState()).toMatchObject({ barSpacing: 200, rightOffset: 5 });
+    });
+
+    it('keeps a layout opened while the chart gets another width', async () => {
+      const { c, scale, resize, plot } = await narrow(8, 5, 182);
+      // Both before the library's next draw, which takes the width first and then the view.
+      c.applyViewState({ barSpacing: 200, rightOffset: 5, paneHeights: [] });
+      resize(300);
+      await frames();
+      expect(scale.width()).toBeGreaterThan(200);
+      expect(c.viewState()).toMatchObject({ barSpacing: 200, rightOffset: 5 });
+      await plot(1500);
+      expect(scale.options().barSpacing).toBeCloseTo(200, 6);
+      expect(scale.scrollPosition()).toBeCloseTo(5, 6);
     });
 
     it('takes a scroll, and a zoom, made on the narrow chart', async () => {
