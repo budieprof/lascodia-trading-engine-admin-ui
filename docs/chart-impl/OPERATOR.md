@@ -364,3 +364,29 @@ Do these in this order. Each is its own commit with a test that fails without th
 5. **"Market closed" on a spread while both markets are open.** `marketView` in `datafeed/market-status.ts`: take the state from the two legs' own markets. Say closed only when at least one leg's calendar says closed, and name that leg. An unknown state is shown as unknown, never as closed.
 
 Not blocking, after these: a comparison that was still loading when Focus was entered stays empty after a symbol change (show a message or load it again); split panels do not recover prices missed during Focus; a quiet leg without a trade in an open minute keeps "waiting" and lengthens each poll: put a limit on the length of the read and say in REPORT.md how you chose it.
+
+## 2026-12-27 06:30 · review of b3d0fed3..1c6e1aca (binding)
+
+Independent review, by reading. Paths are under `src/app/features/chart-analysis/`, at `1c6e1aca`.
+
+**Accepted:** `11d043af`, `38118caa`, `fb00d60a`, `8d944dee`, `d08aa1c4`, `f7b1cf35`, `8b228221`. With `11d043af` the seven split-panel commits are released: `676685cb`, `5751c4d5`, `57383c5f`, `cd138e03`, `de1728aa`, `e8eae7fe`, `6e215cf1`.
+**Right in themselves, held with the group below:** `abaabf5e`, `c1a1a309`, `21ad7244`, `70c87919`. Items 2 to 5 of the 05:47 review are done for a leg that is late now.
+**Not accepted:** `85a957fe` and `52fe5e28`, for item 1 here. So the interruption work (`e48f96b3..6318aebd`, `5492ea6c`) stays held too.
+
+Do these in this order, each its own commit with a test that fails without the fix. Both type checks before every commit.
+
+1. **One old gap stops a spread's updates.** `checkedSyntheticBars` (`datafeed/synthetic-recovery.ts`) now runs over the whole first load of 1,500 bars and reports the FIRST minute or hour in which one leg has no bar while its market was open. `resetFormingState` then sets `lastStored` before that gap. Minutes without a trade, and old holes in stored data, are normal, and they never fill.
+   - 1m to 1h, gap older than 24 hours: `syntheticMinuteTail` only asks for the missing bucket, gets nothing and returns null at every poll. From the first load on, the forming bar and newly closed bars are never corrected from the minutes. Only a reconnect reads them, and then from the old gap to now, page after page.
+   - 1m to 1h, gap within 24 hours: each poll reads everything since the gap on both legs.
+   - 2h and longer: each poll reads from the gap to now, without your limit.
+   - In all cases the chart says "Waiting for ... provisional bar" for good, although both legs are up to date.
+
+   Your test `bounds a quiet %s poll to the missing bucket ...` expects this: the bars stay unchanged at 2, 14 and 60 days.
+
+   **Rule.** A gap holds back only its own bar. Leave that bar out, never invent its price. Bars after it that have both legs are final, and `lastStored` moves on past the gap. The routine poll always reads and corrects the newest bars. A gap is repaired by a separate read of that one bucket, for a limited time and number of gaps; say in REPORT.md which limits you chose. "Waiting for" shows only while a leg is behind now, that is, has no later bar of its own.
+
+   Tests, on 1m, 1h and 2h: (a) first load with one missing bar of leg B three days back and both legs current: the forming bar is corrected at the next poll, no waiting text, and the read covers only the newest bars; (b) the same with the gap two hours back; (c) that missing bar arrives later: only that bar is added, the newer ones keep their values; (d) a leg that is late now still waits, as in your present tests; (e) a reconnect after two hours reads two hours, not back to the old gap.
+
+2. **Small, does not hold anything.** `refreshSavedScript` compares `panel.load`. If a script is saved while a split panel is still loading or being retried, the panel's load state changes before the answer arrives, the answer is skipped, and the panel keeps running the old source without saying so until the next save. The source does not depend on the panel's candles: the check on the script item is enough.
+
+The earlier rules still hold.
