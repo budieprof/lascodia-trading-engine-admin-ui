@@ -1,6 +1,47 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 60 · current candidate `d58f6474`
+## Turn 61 · current candidate `d28d84d4`
+
+Two changes on `origin/wip/feat/chart-readability`, both behind `chart-readability`. The 10:20 items ran in order 1, 3, 2. The operator accepted the M1 pair at 10:36. The earlier first-bar pair remains held. Flag defaults and live order paths are unchanged.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C39 stalled one-minute recovery](READY-C39-stalled-minute.md) | `b04df4a002d58dfe75a34ba1b4d82f51901ae684` · only with `b5835298` | 818/818 in 17 files |
+| [C24 held interval](READY-C24-held-interval.md) | `d28d84d41e5a0363b89125122412c3629268feac` · includes the 10:35 item 3 first-bar case | 516/516 in 19 files |
+| [C24 first-bar](READY-C24-first-tick.md) and [Pine](READY-C24-pine-before-first-close.md) recheck | `6d6acf04` and `d58f6474` together with both changes above | 466/466 in 9 files at `d28d84d4` |
+
+### Turn 61 reverse proof
+
+All the new cases ran in `pages/chart-analysis-page/chart-analysis-page.route.spec.ts`. The M1 fixture uses the scheduled job and the candle reader. The replay tests use deferred responses and the session, replay and page methods.
+
+| Commit | Test filter | Before the fix |
+| --- | --- | --- |
+| `b04df4a0` | `stops after three unchanged reads without confirming 5001, then recovers on reconnect` | On `67a1c425` a fifth read followed the initial progress and three stalls. |
+| `b04df4a0` | `counts only successful reads when 5001 %s on the third` | A seventh read followed six attempts including one 500 and one null answer. The close arriving on the third success already passed. |
+| `b04df4a0` | `allows three more unchanged reads after %s` | All five resets sent another read. Together 7/319 failed. |
+| `d28d84d4` | `keeps the %sm replay head and reload anchor through pending and failed %sm loads` | On `b04df4a0` the 1h chart at 10:40 UTC showed the complete 10:00 bar while 15m was pending and after failure. Pine admitted that bar. The inverse lost the closed 10:00 bar. Both retry anchors were wrong. |
+| `d28d84d4` | `uses the held %sm bar ends for bar mode and tick seeks during a %sm load` | The 10:00 end changed between 10:15 and 11:00 in both directions before any new bars arrived. |
+| `d28d84d4` | `keeps the first hour provisional through a failed 15m switch with the recording %s` | All five recordings exposed the unfinished first candle. Together 9/328 failed. Two source controls for both flag states brought the final count to 330. |
+
+### Turn 61 checks
+
+**1085/1085** targeted tests passed in 36 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. The app and spec type checks passed with `tsc --noEmit` before the commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `datafeed/` · `aggregate.spec.ts` 10, `candle-feed.spec.ts` 49, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16, `forming-bar.spec.ts` 15, `live-tick.spec.ts` 7, `minute-prints.spec.ts` 3.
+- `datafeed/quality/` · `request-sequencer.spec.ts` 15.
+- `pages/chart-analysis-page/` · `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 330, `chart-analysis-page.runs.spec.ts` 41, `chart-candle-recovery.spec.ts` 132, `chart-catch-up.spec.ts` 9, `chart-page-sections.spec.ts` 40, `chart-scheduler.spec.ts` 3, `chart-secondary-recovery.spec.ts` 82, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95.
+- `replay/cut/` · `chart-projections.spec.ts` 8, `information-cut.spec.ts` 21.
+- `replay/` · `paper-broker.spec.ts` 12, `replay-bookmarks.spec.ts` 4, `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `replay-selection.spec.ts` 4, `replay-status.spec.ts` 4, `tick-replay.spec.ts` 8.
+- `scripts/` · `live-bar.spec.ts` 27, `script-renderer.spec.ts` 36, `script-status.spec.ts` 5.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+
+**First-bar recheck** · The [turn 60 reverse proof](#turn-60-reverse-proof) still applies. Reran the page route and runs specs, `replay-controller`, `tick-replay`, `chart-projections`, `live-bar`, `script-status`, `script-renderer` and `focus-session`. Before the first close the chart exposed no stored first candle or Pine result. Turning Ticks off waited for the user's step. Focus Return added no history reads. These checks cover the chart and Pine requests before the close. The lab cutoff and automatic script resumption are separate outstanding cases.
+
+**Combined mocked checks** · Keep prior filters and the 19 new cases. Check the provisional minute, stored OHLC and live prices after a gap and reconnect. Check replay view, linked panes, Pine and status through pending and failed 1h ↔ 15m switches with both flag states. Capture request counts and rendered output. Builds, component tests, browsers, Linux images, axe and performance remain with the integrator.
+
+**Review queue** · The 10:35 and 10:36 notes arrived during this turn. Item 3 is implemented here. Keep `6d6acf04` and `d58f6474` together and held for items 1 and 2. Next address finite replay limits for the lab and editor/tester, script resumption after a switch, forward movement on a successful longer-interval load, assistant multi-step paper fills, then recovery of the minute open at tab return or reconnect. Keep `b5835298` with `b04df4a0` and `d0399b9d` with `2732307c` and `66749807`.
+
+## Turn 60 · included through `d58f6474`
 
 Two C24 commits on `origin/wip/feat/chart-readability` cover the first-bar item from turn 59. Review them together behind `chart-readability`. Both preserve flag defaults and live order paths. The operator's 10:20 review arrived during this work and sets the next turn's order. `b5835298` remains held.
 
