@@ -749,6 +749,8 @@ export class ScriptSettingsDialogComponent implements OnDestroy {
   });
   /** The input being picked on the chart: the dialog steps aside meanwhile. */
   readonly picking = signal<InputPick | null>(null);
+  private readonly lifetime = new AbortController();
+  readonly pickLifetime = this.lifetime.signal;
   /** "Save as template…" asks for a name. */
   readonly naming = signal(false);
   protected readonly maxName = MAX_TEMPLATE_NAME;
@@ -1051,6 +1053,7 @@ export class ScriptSettingsDialogComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.lifetime.abort();
     // Closed from outside (the script left the chart, the layout was replaced): an edit still
     // waiting is dropped — its script may not be the one on the chart any more.
     this.clearTimer();

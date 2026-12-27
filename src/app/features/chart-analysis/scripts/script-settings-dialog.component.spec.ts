@@ -399,6 +399,19 @@ describe('ScriptSettingsDialogComponent', () => {
       expect(changed).toHaveBeenCalledTimes(1);
     });
 
+    it('retires the chart selection when the dialog leaves', () => {
+      render(
+        {},
+        { inputs: PICKABLE, before: () => fixture.componentRef.setInput('pickEnabled', true) },
+      );
+      cmp.startPick({ inputId: 'level', kind: 'price' });
+      const lifetime = cmp.pickLifetime;
+      expect(lifetime.aborted).toBe(false);
+      fixture.destroy();
+      expect(lifetime.aborted).toBe(true);
+      expect(changed).not.toHaveBeenCalled();
+    });
+
     it('does not pick without a chart to pick on', () => {
       const picks: InputPick[] = [];
       render(

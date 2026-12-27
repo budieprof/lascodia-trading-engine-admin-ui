@@ -91,6 +91,136 @@ function page(runs: ChartScriptRun[]): Page {
   return p;
 }
 
+describe('Pine Settings chart picks', () => {
+  const point = { price: 1.234567, time: 1754678999999 };
+  function picking(readability = true, kind: 'price' | 'time' = 'price') {
+    const a = item('mine:1');
+    const b = item('mine:2');
+    const p = page([run(a), run(b)]);
+    const req = { inputId: 'at', kind };
+    const first = {
+      picking: signal(req),
+      finishPick: vi.fn(),
+      pickLifetime: new AbortController().signal,
+    };
+    const second = { ...first, finishPick: vi.fn() };
+    const dialog = signal(first);
+    let resolve!: (value: typeof point | null) => void;
+    const result = new Promise<typeof point | null>((done) => (resolve = done));
+    const reply = { resolve };
+    const host = signal({ pickPoint: vi.fn(() => result), dataKey: signal('EURUSD|60') });
+    const scope = signal({ reader: 'A', allowed: true });
+    const key = signal('EURUSD|60');
+    Object.assign(p, {
+      readability,
+      host,
+      settingsDialog: dialog,
+      scriptAccess: scope,
+      dataKey: key,
+      symbol: signal('EURUSD'),
+      resolution: signal('60'),
+    });
+    p.settings.open(a.key);
+    const start = () => p.onScriptPick(req, dialog() as any, p.settings.dialogId());
+    return { p, a, b, req, first, second, dialog, reply, host, scope, key, start };
+  }
+
+  it.each(['replacement', 'closed', 'reopened', 'other script', 'round trip', 'next request'])(
+    'ignores a late click after %s',
+    async (change) => {
+      const { p, a, b, req, first, second, dialog, reply, start } = picking();
+      const pending = start();
+      switch (change) {
+        case 'replacement':
+          dialog.set(second);
+          break;
+        case 'closed':
+          p.settings.close();
+          break;
+        case 'reopened':
+          p.settings.close();
+          p.settings.open(a.key);
+          break;
+        case 'other script':
+          p.settings.open(b.key);
+          break;
+        case 'round trip':
+          p.settings.open(b.key);
+          p.settings.open(a.key);
+          break;
+        case 'next request':
+          first.picking.set({ ...req });
+          break;
+      }
+      reply.resolve(point);
+      await pending;
+      expect(first.finishPick).not.toHaveBeenCalled();
+      expect(second.finishPick).not.toHaveBeenCalled();
+      expect(p.runScript).not.toHaveBeenCalled();
+    },
+  );
+
+  it('never delivers the first Escape to the next dialog', async () => {
+    const { first, second, dialog, reply, start } = picking();
+    const pending = start();
+    dialog.set(second);
+    reply.resolve(null);
+    await pending;
+    expect(first.finishPick).not.toHaveBeenCalled();
+    expect(second.finishPick).not.toHaveBeenCalled();
+  });
+
+  it.each(['host', 'chart', 'host candles', 'symbol', 'interval', 'grant', 'reader'])(
+    'cancels a pick when its %s changes in the same dialog',
+    async (change) => {
+      const { p, first, reply, host, key, scope, start } = picking();
+      const pending = start();
+      if (change === 'chart') key.set('GBPUSD|60');
+      if (change === 'host candles') host().dataKey.set('GBPUSD|60');
+      if (change === 'symbol') p.symbol.set('GBPUSD');
+      if (change === 'interval') p.resolution.set('15');
+      if (change === 'host') host.set({ ...host() });
+      if (change === 'grant') scope.set({ reader: 'A', allowed: false });
+      if (change === 'reader') scope.set({ reader: 'B', allowed: true });
+      reply.resolve(point);
+      await pending;
+      expect(first.finishPick).toHaveBeenCalledExactlyOnceWith(null);
+    },
+  );
+
+  it.each(['price', 'time'] as const)(
+    'keeps the exact %s across a live rerun of this item',
+    async (kind) => {
+      const { p, a, first, reply, start } = picking(true, kind);
+      const pending = start();
+      p.scriptRuns.set([run(a)]);
+      reply.resolve(point);
+      await pending;
+      expect(first.finishPick).toHaveBeenCalledExactlyOnceWith(point[kind]);
+    },
+  );
+
+  it('skips the click while the old candles are still on screen', async () => {
+    const { p, host, reply, start, first } = picking();
+    p.symbol.set('GBPUSD');
+    reply.resolve(point);
+    await start();
+    expect(host().pickPoint).not.toHaveBeenCalled();
+    expect(first.finishPick).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('keeps the original chart handoff with readability off', async () => {
+    const { first, second, dialog, reply, host, start } = picking(false);
+    const pending = start();
+    dialog.set(second);
+    reply.resolve(point);
+    await pending;
+    expect(host().pickPoint).toHaveBeenCalledExactlyOnceWith('price');
+    expect(first.finishPick).not.toHaveBeenCalled();
+    expect(second.finishPick).toHaveBeenCalledExactlyOnceWith(point.price);
+  });
+});
+
 /** The editor showing a script, with unsaved edits and text the assistant wrote. */
 function editing(p: Page, key: string, open = true): void {
   p.openScriptSource(key);

@@ -85,6 +85,8 @@ export class ScriptSettings<R extends SettingsRun> {
       return item && runs.some((r) => r.item === item) ? item : null;
     },
   });
+  /** Distinguishes openings even when the same item is closed and reopened before render. */
+  readonly dialogId = signal(0);
   /** The open dialog's run. */
   readonly run = computed(() => {
     const item = this.item();
@@ -129,6 +131,7 @@ export class ScriptSettings<R extends SettingsRun> {
       if (!this.allowed()) this.host.notify('error', 'Saved script settings need strategies.read.');
       return;
     }
+    if (this.item() !== run.item) this.dialogId.update((id) => id + 1);
     this.item.set(run.item);
     this.confirmFor.set(confirm ? run.item : null);
     if (this.host.prefs) this.templateStore.set(readTemplates(this.host.prefs));

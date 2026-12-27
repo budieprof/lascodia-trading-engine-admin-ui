@@ -4955,7 +4955,8 @@ export class ChartHostComponent implements OnDestroy {
    * the scripts' own click handling never see it. The crosshair keeps moving meanwhile, so the
    * operator sees the bar and the price the click will take.
    */
-  pickPoint(kind: 'time' | 'price'): Promise<ChartPick | null> {
+  pickPoint(kind: 'time' | 'price', owner?: AbortSignal): Promise<ChartPick | null> {
+    if (owner?.aborted) return Promise.resolve(null);
     this.cancelPick();
     if (!this.chart || !this.price) return Promise.resolve(null);
     const el = this.container().nativeElement;
@@ -4982,7 +4983,10 @@ export class ChartHostComponent implements OnDestroy {
       for (const type of swallowed)
         el.addEventListener(type, swallow, { capture: true, passive: false });
       document.addEventListener('keydown', key, true);
+      const cancel = () => this.endPick(null);
+      owner?.addEventListener('abort', cancel, { once: true });
       this.pickOff = () => {
+        owner?.removeEventListener('abort', cancel);
         el.removeEventListener('pointerdown', down, true);
         for (const type of swallowed) el.removeEventListener(type, swallow, true);
         document.removeEventListener('keydown', key, true);

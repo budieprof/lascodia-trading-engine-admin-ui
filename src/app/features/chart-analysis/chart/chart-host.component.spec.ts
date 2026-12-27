@@ -94,6 +94,31 @@ describe('a linked chart asks this one for a time range', () => {
     return { c, set, chart, older, moved, saved, el: fixture.nativeElement as HTMLElement };
   }
 
+  it('releases a pending chart click with its Settings dialog', async () => {
+    const { c } = await host(hourly(150));
+    const owner = new AbortController();
+    const pending = c.pickPoint('price', owner.signal);
+    expect(c.picking()).toBe('price');
+    owner.abort();
+    expect(c.picking()).toBeNull();
+    await expect(pending).resolves.toBeNull();
+  });
+
+  it('leaves another tool picking after the previous owner is gone', async () => {
+    const { c } = await host(hourly(150));
+    const owner = new AbortController();
+    const old = c.pickPoint('price', owner.signal);
+    const active = c.pickPoint('time');
+    owner.abort();
+    expect(c.picking()).toBe('time');
+    await expect(old).resolves.toBeNull();
+    const stale = c.pickPoint('price', owner.signal);
+    expect(c.picking()).toBe('time');
+    await expect(stale).resolves.toBeNull();
+    c.cancelPick();
+    await expect(active).resolves.toBeNull();
+  });
+
   it('rematches a stationary linked cursor when history arrives and when a bar disappears', async () => {
     const all = hourly(150);
     const time = all[40].time;

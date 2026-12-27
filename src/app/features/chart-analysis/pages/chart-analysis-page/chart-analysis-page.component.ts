@@ -3552,11 +3552,13 @@ export class ChartAnalysisPageComponent {
 
     this.watchReplayRuns();
 
-    // A pick on its way for a Settings dialog that closed (its script left the chart): the chart
-    // stops waiting for the click (PC-I12).
-    effect(() => {
-      if (this.settings.run() === null) untracked(() => this.host()?.cancelPick());
-    });
+    // The enhanced dialog cancels only its own click on destroy. Keep the
+    // original page-wide cancellation for the original chart.
+    if (!this.readability) {
+      effect(() => {
+        if (this.settings.run() === null) untracked(() => this.host()?.cancelPick());
+      });
+    }
 
     // Tell the assistant what this page is showing, and what it may do to it.
     //
@@ -5763,11 +5765,40 @@ export class ChartAnalysisPageComponent {
    * chart takes the next click (Esc cancels) and the dialog the value — the bar's open for a time,
    * the price for a price.
    */
-  async onScriptPick(req: InputPick): Promise<void> {
+  async onScriptPick(
+    req: InputPick,
+    dialog: ScriptSettingsDialogComponent,
+    opening: number,
+  ): Promise<void> {
     const host = this.host();
-    const point = host ? await host.pickPoint(req.kind) : null;
-    this.settingsDialog()?.finishPick(
-      point === null ? null : req.kind === 'price' ? point.price : point.time,
+    if (!this.readability) {
+      const point = host ? await host.pickPoint(req.kind) : null;
+      this.settingsDialog()?.finishPick(
+        point === null ? null : req.kind === 'price' ? point.price : point.time,
+      );
+      return;
+    }
+    const item = this.settings.run()?.item;
+    const ownsPick = () =>
+      opening === this.settings.dialogId() &&
+      item === this.settings.run()?.item &&
+      !dialog.pickLifetime.aborted &&
+      dialog.picking() === req;
+    if (!item || !ownsPick()) return;
+    const access = this.scriptAccess();
+    const chart = this.dataKey();
+    // During a switch the selection, loaded bars and rendered host can
+    // each refer to a different series. Never apply a point from that gap.
+    const current = () =>
+      host === this.host() &&
+      chart === host?.dataKey() &&
+      chart === this.dataKey() &&
+      chart === this.symbol() + '|' + this.resolution() &&
+      access === this.scriptAccess();
+    const point = host && current() ? await host.pickPoint(req.kind, dialog.pickLifetime) : null;
+    if (!ownsPick() || dialog !== this.settingsDialog()) return;
+    dialog.finishPick(
+      current() && point ? (req.kind === 'price' ? point.price : point.time) : null,
     );
   }
 

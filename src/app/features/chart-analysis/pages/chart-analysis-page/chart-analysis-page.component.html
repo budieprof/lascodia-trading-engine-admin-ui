@@ -2243,30 +2243,33 @@
   }
   <!-- A Pine script's Settings: its inputs, applied live; Ok keeps them, Cancel puts them back. -->
   @if (settings.run(); as run) {
-    <app-script-settings-dialog
-      [title]="run.result.title || run.item.name"
-      [inputs]="settings.inputs()"
-      [values]="run.values"
-      [canSaveDefault]="settings.canSaveDefault(run.item)"
-      [savingDefault]="settings.saving()"
-      [display]="settingsDisplay()"
-      [styleOutputs]="settingsOutputs()"
-      [scriptKind]="run.result.kind"
-      [overlay]="run.result.overlay"
-      [hasTables]="settingsHasTables()"
-      [symbols]="scriptSymbols()"
-      [pickEnabled]="canPickOnChart()"
-      [confirm]="settings.confirming()"
-      [templates]="settings.templates()"
-      (changed)="settings.apply(run.item.key, $event)"
-      (displayChange)="setScriptDisplay(run.item.key, $event)"
-      (saveDefault)="settings.saveDefault(run.item.key, $event)"
-      (pickOnChart)="onScriptPick($event)"
-      (confirmCancelled)="removeScriptFromChart(run.item.key)"
-      (saveTemplate)="settings.saveTemplate(run.item.key, $event.name, $event.values)"
-      (deleteTemplate)="settings.deleteTemplate(run.item.key, $event)"
-      (closed)="settings.close()"
-    />
+    @for (opening of [readability ? settings.dialogId() : 0]; track opening) {
+      <app-script-settings-dialog
+        #scriptSettings
+        [title]="run.result.title || run.item.name"
+        [inputs]="settings.inputs()"
+        [values]="run.values"
+        [canSaveDefault]="settings.canSaveDefault(run.item)"
+        [savingDefault]="settings.saving()"
+        [display]="settingsDisplay()"
+        [styleOutputs]="settingsOutputs()"
+        [scriptKind]="run.result.kind"
+        [overlay]="run.result.overlay"
+        [hasTables]="settingsHasTables()"
+        [symbols]="scriptSymbols()"
+        [pickEnabled]="canPickOnChart()"
+        [confirm]="settings.confirming()"
+        [templates]="settings.templates()"
+        (changed)="settings.apply(run.item.key, $event)"
+        (displayChange)="setScriptDisplay(run.item.key, $event)"
+        (saveDefault)="settings.saveDefault(run.item.key, $event)"
+        (pickOnChart)="onScriptPick($event, scriptSettings, opening)"
+        (confirmCancelled)="removeScriptFromChart(run.item.key)"
+        (saveTemplate)="settings.saveTemplate(run.item.key, $event.name, $event.values)"
+        (deleteTemplate)="settings.deleteTemplate(run.item.key, $event)"
+        (closed)="settings.close()"
+      />
+    }
   }
   @if (dockTab(); as tab) {
     <section class="bottom-panel" [class.folded]="foldTester()" [attr.data-mode]="dockMode()">
