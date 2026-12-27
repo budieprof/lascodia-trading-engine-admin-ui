@@ -8455,6 +8455,13 @@ export class ChartAnalysisPageComponent {
         const interrupted = this.loading();
         const allowed = restoreReader();
         const resumed = allowed && resumeCandles();
+        if (!resumed) {
+          // Replay resolves its anchor against the installed bars. A refused
+          // snapshot must never take an index from the temporary series.
+          this.exportReader.set('');
+          this.session.discardFocus();
+          this.session.resumeHeld(point.symbol, resolution, [], null);
+        }
         if (foreign || !resumed) restoreReplay(replayAnchor);
         restoreTicks();
         const head = this.scriptRunLimit();
@@ -8510,11 +8517,6 @@ export class ChartAnalysisPageComponent {
           if (switched) this.relearnSession();
           this.syntheticNote.set(note);
         } else {
-          // A discarded snapshot must never leave the other symbol's
-          // candles on these axes, even when the reader is unchanged.
-          this.exportReader.set('');
-          this.session.discardFocus();
-          this.session.resumeHeld(point.symbol, resolution, [], null);
           this.error.set(
             this.candleRefusal() ??
               (allowed

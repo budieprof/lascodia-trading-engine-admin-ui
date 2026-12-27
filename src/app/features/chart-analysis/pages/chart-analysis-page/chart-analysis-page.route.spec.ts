@@ -12,6 +12,7 @@ import { TradingCalendar } from '../../datafeed/session-calendar';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ReplayController, type ReplayDeps } from '../../replay/replay-controller';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
+import type { ChartScriptService } from '../../scripts/chart-script.service';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
 import type {
   PineReplayFrame,
@@ -4302,6 +4303,115 @@ describe('C26 main candle selection', () => {
       expect(fetchIntrabar).not.toHaveBeenCalled();
     },
   );
+
+  for (const mode of ['bar', 'tick'])
+    it.each(['refused', 'refused during load', 'accepted'])(
+      `keeps ${mode} replay and Pine within the original close across Focus Return (%s)`,
+      async (stage) => {
+        const at = (minute: number) => Date.UTC(2026, 8, 18, 8, minute);
+        const clock = at(125);
+        const { p, pending } = controlled(true, {
+          history: async () => ({
+            sources: [{ sourceId: 'spot', ticks: { t: [clock], b: [1.23], a: [1.24] } }],
+            message: null,
+            truncated: false,
+          }),
+          now: () => at(480),
+          symbol: () => 'EURUSD',
+          sourceId: () => null,
+        });
+        prepareFocus(p);
+        const replay = p.replay;
+        Object.assign(p, {
+          timeNav: { reanchorReplay: (anchor: number) => replay.reanchor(anchor) },
+        });
+        const load = async (minutes: number, count: number) => {
+          const request = p.reload();
+          const rows = Array.from({ length: count }, (_, i) => ({
+            ...bars[0],
+            time: at(i * minutes),
+          }));
+          pending.at(-1)!.resolve({ bars: rows });
+          await request;
+        };
+        p.resolution.set('60');
+        await load(60, 7);
+        replay.start(2);
+        if (mode === 'tick') {
+          replay.setTickMode(true);
+          await replay.tick!.seek(clock);
+          expect(replay.tick!.tape).not.toBeNull();
+        }
+        const cut = replay.cut();
+        const visible = replay.view();
+        expect(p.replayHead()).toBe(at(60));
+        p.enterFocus();
+        p.symbol.set('USDJPY');
+        p.resolution.set('15');
+        await load(15, 28);
+        expect(replay.index()).toBeGreaterThan(2);
+        if (stage !== 'accepted') {
+          let allowed = false;
+          Object.assign(p, { canReadCandles: () => allowed });
+          await p.reload();
+          allowed = true;
+          await load(15, 28);
+        }
+        const open = stage === 'refused during load' ? p.reload() : null;
+        p.returnFromFocus();
+        expect(p.symbol()).toBe('EURUSD');
+        expect(p.resolution()).toBe('60');
+        if (open) {
+          pending.at(-1)!.resolve({ bars: [{ ...bars[0], time: at(300) }] });
+          await open;
+        }
+        if (stage === 'accepted') {
+          expect(replay.cut()).toEqual(cut);
+          expect(replay.tickHead()).toBe(mode === 'tick' ? clock : null);
+          expect(p.replayHead()).toBe(at(60));
+        } else {
+          expect(replay.view()).toEqual([]);
+          expect(replay.tick!.tape).toBeNull();
+          expect(p.replayHead()).toBeNull();
+          await load(60, 7);
+        }
+        expect(replay.active()).toBe(true);
+        expect.soft(p.replayHead()).toBeLessThanOrEqual(at(60));
+        expect.soft(replay.cut().until).toBeLessThanOrEqual(cut.until!);
+        expect.soft(replay.view()).toEqual(visible.slice(0, replay.view().length));
+
+        // Exercise the engine's actual upper bound on the recovered series.
+        const runOnChart = vi.fn<ChartScriptService['runOnChart']>(
+          () => new Subject<ChartScriptRun['result']>(),
+        );
+        Object.assign(p, {
+          ...realtimePageState(),
+          chartBasis: () => 'standard',
+          bars: p.session.bars,
+          replayClosedHead: replay.closedHead,
+          chartScripts: { runOnChart },
+          destroyRef: { destroyed: false, onDestroy: () => () => undefined },
+        });
+        const { engine } = attachScriptEngine(p);
+        engine.runScript(
+          {
+            key: 'editor:test',
+            source: 'mine',
+            kind: 'indicator',
+            name: 'Test',
+            description: '',
+            pineSource: 'plot(close)',
+          },
+          {},
+        );
+        expect(runOnChart).toHaveBeenCalledOnce();
+        const options = runOnChart.mock.calls[0][5]!;
+        expect(options.liveBar).toBeNull();
+        expect.soft(options.toMs).toBeLessThanOrEqual(at(120));
+        expect(options.toMs).toBe(p.replayHead()! + 3_600_000);
+        engine.disposeRuns();
+      },
+    );
 
   describe('C24 tick replay before the first candle closes', () => {
     const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
