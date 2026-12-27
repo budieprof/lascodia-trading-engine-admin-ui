@@ -1,6 +1,62 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 61 · current candidate `d28d84d4`
+## Turn 62 · current candidate `32a8423c`
+
+All eight commits are on `origin/wip/feat/chart-readability` under `chart-readability`. The 10:35 work followed item 3 in `d28d84d4` with items 1, 2, 4 (including the 10:45 Pine case) and 5. The 10:36 recovery and 10:45 symbol follow-ups came next. The final commit covers a successful load when replay changed during the request. No changes to flag defaults, order paths, storage, styles or lab implementation.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C24 first-close limits](READY-C24-first-clock-limits.md) | `b62847283eaf46bbf6725adfdcf1fa646feafd60` | 450/450 in 8 files |
+| [C24 resume Pine](READY-C24-resume-pine.md) | `199352bbb5dbfe83b948b25505b0d8c57625c54b` | 482/482 in 11 files |
+| [C24 interval switch](READY-C24-replay-switch-clock.md) | `3844202a843f57ddd874fc228d1b64e23e252754` | 403/403 in 9 files |
+| [C24 Pine report cutoff](READY-C24-pine-close-boundary.md) | `6f5a861e20f89ec3d354364938ccb182caf977f1` | 478/478 in 8 files |
+| [C24 assistant paper step](READY-C24-paper-step.md) | `e276732fc8d82d58c40b59b392e5e61b125f87d6` | 478/478 in 7 files |
+| [C39 minute open at return](READY-C39-open-minute.md) | `e02422a67349129910573c2d65acc0bbfcf8b820` | 664/664 in 9 files |
+| [C24 held symbol](READY-C24-held-symbol.md) | `d556c67443902c8f87fec62be460943d72ea8c85` | 398/398 in 7 files |
+| [C24 replay during a load](READY-C24-replay-during-load.md) | `32a8423cf6df2cd4775a4263fe05bca3a90e128f` | 476/476 in 11 files |
+
+### Turn 62 reverse proof
+
+The route and runs filters are in `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` and `pages/chart-analysis-page/chart-analysis-page.runs.spec.ts`. Where the page's callbacks had to be exposed to the test fixture, the failing run used the original callbacks extracted unchanged. All times are UTC.
+
+| Commit | Spec and filter | Failure before the change |
+| --- | --- | --- |
+| `b6284728` | route · `limits selections, results and overlays to the first tick clock (%s)` and `withholds editor error and Tester trade jumps until their first bar closes` | At `a8df0949` 5/335 failed. Four recording states admitted a selection beyond 10:40 and trial bands through 11:00. Both jump helpers allowed the first unfinished hour. Added an empty-history control. |
+| `199352bb` | runs · `resumes each stopped script once %s` and `resumes a first run without a switch and never restarts a removed script` | At `b6284728` 7/49 failed. Six symbol or interval changes sent zero of two expected requests. Without a switch the initial run stayed stopped. Three more controls check replacement, supersession and delayed responses. |
+| `3844202a` | route · `selects a closed hour on a longer interval in %s` and `withholds the unfinished first hour until older bars arrive (%s)` | At `199352bb` 7/345 failed. Both 15m → 1h cases advanced 10:30 to 11:00. In five cases the first full hour appeared with no earlier read. The shorter-interval controls kept their opening. |
+| `6f5a861e` | route · `keeps the %sm Tester cutoff while %sm candles load or fail` and `replay/cut/chart-projections.spec.ts` · `requires the last Pine candle to have closed at the tick clock, including session ends` | At `3844202a` 2/347 route cases showed the replacement report during loading and after failure. 1/9 projection cases admitted a late close. The request controls in runs · `sends no strategy requests for a %sm to %sm switch while older candles are held` already passed with `199352bb`. |
+| `e276732f` | route · `refuses multi-bar assistant steps without filling an open tick trade from a future bar` and `chart-commands.spec.ts` · `reports a refused tick step instead of claiming a successful bar move` | At `6f5a861e` 1/348 route cases closed the paper trade at 91 in the 11:00 candle while the clock stayed at 10:40. 1/61 command cases reported success despite refusal. |
+| `e02422a6` | route · `recovers the minute open on %s at %i ms with %i minutes of feed delay` and `bounds an unstored wake minute even with later closes (tick %s)` | At `e276732f` 7/355 failed. Recovery ended after two reads, omitting the third read needed to recover the stored minute. The boundary fixture sends the next live price 500 ms into minute 5007 even if the settle delay crossed the boundary. |
+| `d556c674` | route · `reads %s for the held symbol while the replacement is %s` | At `e02422a6` 4/359 failed. USDJPY supplied the minute bars and tick tape for held EURUSD candles while pending and after failure. A stepped bid was 150.01 and the selected EURUSD source was missing. |
+| `32a8423c` | route · `honours a rewind in %s while the replacement candles are loading` and `drops the %s recording when replay starts during a symbol load` | At `d556c674` 4/363 failed. The replacement used the pre-rewind 09:00 opening instead of 08:00. A loaded or outstanding EURUSD tape reached the new USDJPY view if replay started after dispatch. |
+
+### Turn 62 checks
+
+48 additional cases. The counts below use the most recent successful run for each file across the eight commits. The individual READY notes identify which files ran on each revision. Both app and spec type checks passed before each code commit.
+
+**1024/1024** targeted tests passed in 33 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before the commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `./` · `chart-commands.spec.ts` 61.
+- `datafeed/` · `candle-recovery-pages.spec.ts` 16, `forming-bar.spec.ts` 15.
+- `lab/overlays/` · `overlay-geometry.spec.ts` 7.
+- `lab/results/` · `results-model.spec.ts` 11.
+- `lab/selection/` · `selection.spec.ts` 10.
+- `pages/chart-analysis-page/` · `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 363, `chart-analysis-page.runs.spec.ts` 54, `chart-analysis-page.strategy.spec.ts` 5, `chart-candle-recovery.spec.ts` 132, `chart-catch-up.spec.ts` 9, `chart-page-sections.spec.ts` 40, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95.
+- `replay/cut/` · `chart-projections.spec.ts` 9, `information-cut.spec.ts` 21.
+- `replay/` · `paper-broker.spec.ts` 12, `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `tick-replay.spec.ts` 8.
+- `scripts/diagnostics/` · `bar-jump.spec.ts` 17.
+- `scripts/` · `live-bar.spec.ts` 27, `script-run-state.spec.ts` 6, `script-status.spec.ts` 5.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Measurements** · At 10:40 UTC with zero closed bars, 4/4 recording states refused a later selection. The first editor and Tester bar jumps waited for 11:00. Six symbol and interval cases resumed exactly two scripts once each, with zero early requests. While switching from 15m to 1h at 10:20, zero replacement reports were eligible and zero strategy reads ran on held candles. At 10:30 the last closed hour opened at 09:00. The shorter-interval control kept the original opening. When history cannot provide a predecessor the chart pauses without a made-up close. In tick mode both directions of a two-bar assistant step were refused. The open paper trade filled only on the next recorded tick, 2 ms later.
+
+At return, storage restored minute 5006 including its 1.05206 high and the 5007 live close stayed 1.37. Missing storage stopped after three unchanged successful reads. EURUSD replay advanced from 1.25 to 1.26 with zero USDJPY ticks or finer candles on held bars. No EURUSD recording crossed the successful USDJPY load, even when replay started during it. A rewind to 09:00 during a shorter-interval load preserved the 08:00 opening and ended at 08:15.
+
+**In progress and blocked** · The operator accepted `d28d84d4` at 10:45. It remains held with `6d6acf04` and `d58f6474` until review of the first-close limits and script resumption. The 10:36 approval of `b5835298` with `b04df4a0` applies only to the pair. The new changes await review. No new combined measurements. The integrator owns the build, component tests, mocked browsers, Pine output hashes, axe, visuals and performance. The combined gates still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC and Pine output, zero future marks, unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns +617,716 bytes over 20 minutes against no monotonic growth. P0 and P1 combined evidence and approval remain open.
+
+Retain the earlier combined filters. In the mocked browser run, check editor and Tester bar jumps before the first close, stopped script messages and request counts through both switch directions, an older page that never supplies a closed bar, assistant refusal with an open paper trade, and 1m return near a delayed quote boundary. Confirm that a symbol load cannot mix ticks or finer bars in either direction and that no display control sends a write.
+
+## Turn 61 · included through `d28d84d4`
 
 Two changes on `origin/wip/feat/chart-readability`, both behind `chart-readability`. The 10:20 items ran in order 1, 3, 2. The operator accepted the M1 pair at 10:36. The earlier first-bar pair remains held. Flag defaults and live order paths are unchanged.
 
