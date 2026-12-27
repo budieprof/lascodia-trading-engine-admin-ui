@@ -11,6 +11,7 @@
 >
   <!-- Top toolbar — symbol, timeframes, style, studies. -->
   <header
+    #toolbar="appChartToolbarFocus"
     class="toolbar"
     [appChartToolbarFocus]="readability"
     (moreHidden)="openMenu() === 'more' && openMenu.set(null)"
@@ -148,7 +149,7 @@
     <div class="tb-sep"></div>
 
     <!-- Interval -->
-    <div class="tb-menu-anchor">
+    <div class="tb-menu-anchor" [style.position]="toolbar.pickerStyles() ? 'static' : null">
       <button
         #intervalButton
         type="button"
@@ -165,6 +166,7 @@
       @if (openMenu() === 'interval') {
         <div
           class="tb-menu"
+          [style]="toolbar.pickerStyles()"
           [attr.role]="readability ? 'group' : 'menu'"
           [attr.aria-label]="readability ? 'Chart interval' : null"
           appClickBoundary
@@ -287,7 +289,7 @@
     <div class="tb-sep"></div>
 
     <!-- Chart type -->
-    <div class="tb-menu-anchor">
+    <div class="tb-menu-anchor" [style.position]="toolbar.pickerStyles() ? 'static' : null">
       <button
         type="button"
         class="tb-btn"
@@ -303,6 +305,7 @@
       @if (openMenu() === 'style') {
         <div
           class="tb-menu tb-style-menu"
+          [style]="toolbar.pickerStyles()"
           [attr.role]="readability ? 'group' : 'menu'"
           [attr.aria-label]="readability ? 'Price style' : null"
           appClickBoundary
@@ -555,7 +558,7 @@
     }
 
     <!-- Study templates -->
-    <div class="tb-menu-anchor">
+    <div class="tb-menu-anchor" [style.position]="toolbar.pickerStyles() ? 'static' : null">
       <button
         type="button"
         class="tb-btn"
@@ -570,6 +573,7 @@
       @if (openMenu() === 'templates') {
         <div
           class="tb-menu"
+          [style]="toolbar.pickerStyles()"
           [attr.role]="readability ? 'group' : 'menu'"
           [attr.aria-label]="readability ? 'Indicator templates' : null"
           appClickBoundary
@@ -836,7 +840,7 @@
 
   <ng-template #workspaceTools>
     <!-- Multi-chart layout -->
-    <div class="tb-menu-anchor">
+    <div class="tb-menu-anchor" [style.position]="toolbar.pickerStyles() ? 'static' : null">
       <button
         type="button"
         class="tb-btn"
@@ -851,6 +855,7 @@
       @if (openMenu() === 'split') {
         <div
           class="tb-menu tb-split-menu tb-right"
+          [style]="toolbar.pickerStyles()"
           [attr.role]="readability ? 'group' : 'menu'"
           [attr.aria-label]="readability ? 'Chart layout and links' : null"
           [style.width.px]="readability && comparePanels().length ? 220 : null"

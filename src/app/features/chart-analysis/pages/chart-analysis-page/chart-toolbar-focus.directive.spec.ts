@@ -70,6 +70,7 @@ describe('C11 toolbar focus when More folds and unfolds', () => {
       root.remove();
     };
     return {
+      focus,
       toolbar,
       interval,
       zoom,
@@ -162,5 +163,33 @@ describe('C11 toolbar focus when More folds and unfolds', () => {
     expect(s.observe).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(s.zoom);
     expect(s.closed).not.toHaveBeenCalled();
+  });
+
+  it('fits pickers below the wrapped toolbar and releases their insets when it unfolds', () => {
+    const s = setup();
+    s.toolbar.style.flexWrap = 'nowrap';
+    s.fold(true);
+    expect(s.focus.pickerStyles()).toBeNull();
+    s.interval.focus();
+    s.toolbar.style.flexWrap = 'wrap';
+    s.fold(true);
+    expect(s.focus.pickerStyles()).toMatchObject({
+      left: '4px',
+      right: '4px',
+      'max-width': 'calc(100% - 8px)',
+      'max-height': 'min(480px, 58dvh)',
+    });
+    s.toolbar.style.flexWrap = 'nowrap';
+    s.fold(true);
+    expect(s.focus.pickerStyles()).toBeNull();
+    expect(document.activeElement).toBe(s.interval);
+    expect(s.closed).not.toHaveBeenCalled();
+  });
+
+  it('keeps the original picker positioning when the flag is off', () => {
+    const s = setup(false);
+    s.toolbar.style.flexWrap = 'wrap';
+    s.fold(true);
+    expect(s.focus.pickerStyles()).toBeNull();
   });
 });
