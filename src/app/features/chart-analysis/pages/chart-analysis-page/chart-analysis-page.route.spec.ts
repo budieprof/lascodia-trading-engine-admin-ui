@@ -50,6 +50,7 @@ function setup(url: { tf?: string } = {}, readable = false) {
       ? {
           scope: () => p['recoveryScope'](),
           reader: () => p['recoveryReader'](),
+          navigationReader: () => p['navigationReader'](),
           live: () => !p.replayActive(),
           failed: (error: unknown) => p['recoveryFailed'](error),
         }
@@ -2492,6 +2493,212 @@ describe('C26 main candle selection', () => {
     },
   );
 
+  describe('C39 date and replay navigation during candle loads', () => {
+    const day = Date.UTC(2026, 8, 18);
+    const hour = 3_600_000;
+    const candle = (at: number) => ({
+      ...bars[0],
+      time: day + at * hour,
+      closeTime: day + (at + 4) * hour,
+    });
+    const series = [-248, -4, 0, 4, 8].map(candle);
+
+    function jumping() {
+      const fixture = controlled();
+      const { p } = fixture;
+      const host = {
+        historyLoaded: vi.fn(),
+        fitContent: vi.fn(),
+        pickPoint: vi.fn(),
+        setVisibleRange: vi.fn(),
+        cancelPick: vi.fn(),
+      };
+      Object.assign(p, { host: () => host });
+      const warning = vi.fn();
+      const nav = new ChartTimeNavigator({
+        bars: p.session.bars,
+        historyComplete: p.session.historyComplete,
+        resolution: p.resolution,
+        timezone: () => 'UTC',
+        host: () => host,
+        loadOlder: (current) => p.session.loadOlder(current),
+        captureHistoryScope: () => p.session.captureHistoryScope(),
+        historyReady: () =>
+          p.session.barsFor()?.symbol === p.symbol() &&
+          p.session.barsFor()?.resolution === p.resolution(),
+        selectResolution: vi.fn(),
+        replay: p.replay,
+        stopReplayRuns: vi.fn(),
+        barTimeLabel: (bar) => String(bar.time),
+        formatTime: String,
+        notify: { warning },
+      });
+      Object.assign(p, { timeNav: nav });
+      const jump = (action: string) =>
+        action === 'date' ? nav.goToDate('2026-09-18') : nav.startReplayAtMs(day);
+      return { ...fixture, host, warning, nav, jump };
+    }
+
+    it.each(['date', 'replay'])(
+      'uses retained candles for %s after a 500 refresh',
+      async (action) => {
+        const { p, pending, feed, host, warning, jump } = jumping();
+        const first = p.reload();
+        pending[0].resolve({ bars: series });
+        await first;
+        const refresh = p.reload();
+        pending[1].reject({ status: 500 });
+        await refresh;
+        expect(p.error()).toMatch(/could not load/i);
+        expect(p['recoveryScope']()).toBeNull();
+        await jump(action);
+        expect(host.setVisibleRange).toHaveBeenCalledOnce();
+        expect(p.replay.closedHead()).toBe(action === 'replay' ? series[2] : null);
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+        expect(warning).not.toHaveBeenCalled();
+        expect(p['recoveryScope']()).toBeNull();
+      },
+    );
+
+    it.each(['date', 'replay'])(
+      'applies a queued %s once the first candles arrive',
+      async (action) => {
+        const { p, nav, jump, host, feed, pending } = jumping();
+        const first = p.reload();
+        await jump(action);
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+        pending[0].resolve({ bars: series });
+        await first;
+        nav.flushPendingRange();
+        await Promise.resolve();
+        nav.flushPendingRange();
+        expect(host.setVisibleRange).toHaveBeenCalledOnce();
+        expect(p.replay.closedHead()).toBe(action === 'replay' ? series[2] : null);
+        expect(feed.getBars).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each(['before load', 'account retry'])('keeps the first date across %s', async (when) => {
+      const { p, nav, jump, account, host, pending } = jumping();
+      if (when === 'before load') await jump('date');
+      const first = p.reload();
+      if (when === 'account retry') {
+        await jump('date');
+        account.set('7,8');
+        expect(p['followCandleScope']()).toBe(true);
+        pending[0].resolve({ bars: [candle(4)] });
+        await first;
+        nav.flushPendingRange();
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+      }
+      pending.at(-1)!.resolve({ bars: series });
+      await first;
+      nav.flushPendingRange();
+      expect(host.setVisibleRange).toHaveBeenCalledExactlyOnceWith(
+        day - 240 * hour,
+        day + 240 * hour,
+      );
+    });
+
+    it.each(['date', 'replay'])(
+      'continues %s paging when the account list fills and warns at the oldest bar',
+      async (action) => {
+        const { p, feed, pending, account, jump, host, warning } = jumping();
+        const first = p.reload();
+        pending[0].resolve({ bars: [candle(600)] });
+        await first;
+        const job = jump(action);
+        expect(pending).toHaveLength(2);
+        account.set('7,8');
+        expect(p['followCandleScope']()).toBe(false);
+        expect(p.loading()).toBe(true);
+        feed.getBars.mockResolvedValue({ bars: [] });
+        pending[1].resolve({ bars: [candle(500)] });
+        await job;
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+        expect(p.session.historyComplete()).toBe(true);
+        expect(p.session.bars()[0]).toEqual(candle(500));
+        expect(host.setVisibleRange).toHaveBeenCalledOnce();
+        const [left, right] = host.setVisibleRange.mock.calls[0];
+        expect(left).toBeLessThanOrEqual(candle(500).time);
+        expect(right).toBeGreaterThanOrEqual(candle(500).time);
+        expect(warning).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/oldest/i));
+        if (action === 'replay') expect(p.replay.closedHead()).toEqual(candle(500));
+      },
+    );
+
+    it.each(['date', 'replay'])(
+      'does not use the previous symbol while %s waits',
+      async (action) => {
+        const { p, pending, nav, jump, host, feed } = jumping();
+        const first = p.reload();
+        pending[0].resolve({ bars: series });
+        await first;
+        p.symbol.set('USDJPY');
+        const next = p.reload();
+        await jump(action);
+        nav.flushPendingRange();
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+        expect(p.replay.active()).toBe(false);
+        const replacement = [candle(-4), candle(0), candle(4)];
+        pending[1].resolve({ bars: replacement });
+        await next;
+        nav.flushPendingRange();
+        await Promise.resolve();
+        expect(host.setVisibleRange).toHaveBeenCalledOnce();
+        expect(p.replay.closedHead()).toBe(action === 'replay' ? replacement[1] : null);
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each(['reader', 'permission', 'refusal'])(
+      'stops paging on %s loss despite an account update',
+      async (reason) => {
+        const { p, pending, identity, account, jump, host, feed, warning } = jumping();
+        const first = p.reload();
+        const held = [candle(600)];
+        pending[0].resolve({ bars: held });
+        await first;
+        const job = jump('replay');
+        account.set('7,8');
+        p['followCandleScope']();
+        if (reason === 'reader') identity.set('org2');
+        if (reason === 'permission') p['displayAuth'].hasPermission = () => false;
+        if (reason === 'refusal') pending[1].reject({ status: 403 });
+        else pending[1].resolve({ bars: series });
+        await job;
+        expect(p.session.bars()).toBe(held);
+        expect(p.replay.active()).toBe(false);
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+        expect(warning).not.toHaveBeenCalled();
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+        if (reason === 'refusal') expect(p.error()).toMatch(/access/i);
+      },
+    );
+
+    it.each(['replacement', 'reader', 'permission', 'denial', 'destroy'])(
+      'discards a deferred date after %s before the view is ready',
+      async (change) => {
+        const { p, pending, nav, host, jump, identity } = jumping();
+        const first = p.reload();
+        await jump('date');
+        pending[0].resolve({ bars: series });
+        await first;
+        if (change === 'replacement') {
+          const next = p.reload();
+          pending[1].resolve({ bars: series });
+          await next;
+        }
+        if (change === 'reader') identity.set('org2');
+        if (change === 'permission') p['displayAuth'].hasPermission = () => false;
+        if (change === 'denial') p['revokeCandleAccess']();
+        if (change === 'destroy') Object.assign(p['destroyRef'], { destroyed: true });
+        nav.flushPendingRange();
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe.each(['symbol', 'interval'])('C39 scroll-back across a Focus %s switch', (change) => {
     const start = Date.UTC(2026, 8, 18);
     const candle = (hour: number, width = 2) => ({
@@ -2554,8 +2761,11 @@ describe('C26 main candle selection', () => {
         resolution: p.resolution,
         timezone: () => 'UTC',
         host: () => host,
-        loadOlder: () => p.loadOlder(),
+        loadOlder: (current) => p.session.loadOlder(current),
         captureHistoryScope: () => p.session.captureHistoryScope(),
+        historyReady: () =>
+          p.session.barsFor()?.symbol === p.symbol() &&
+          p.session.barsFor()?.resolution === p.resolution(),
         selectResolution: vi.fn(),
         replay,
         stopReplayRuns: vi.fn(),

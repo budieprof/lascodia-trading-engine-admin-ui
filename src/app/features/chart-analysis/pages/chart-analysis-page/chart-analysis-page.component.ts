@@ -921,6 +921,7 @@ export class ChartAnalysisPageComponent {
       ? {
           scope: () => this.recoveryScope(),
           reader: () => this.recoveryReader(),
+          navigationReader: () => this.navigationReader(),
           live: () => !this.replayActive() && !document.hidden,
           settling: () => this.catchUp?.settling ?? false,
           delayMinutes: () => this.quoteDelay() ?? 0,
@@ -2567,8 +2568,10 @@ export class ChartAnalysisPageComponent {
     resolution: () => this.resolution(),
     timezone: () => this.timezone(),
     host: () => this.host(),
-    loadOlder: () => this.loadOlder(),
+    loadOlder: (current) => this.session.loadOlder(current),
     captureHistoryScope: this.readability ? () => this.session.captureHistoryScope() : undefined,
+    historyReady: () =>
+      sameSeries(this.session.barsFor(), { symbol: this.symbol(), resolution: this.resolution() }),
     selectResolution: (r) => this.selectResolution(r),
     replay: this.replay,
     stopReplayRuns: () => this.engine.replayRuns.stopAll(),
@@ -4155,7 +4158,7 @@ export class ChartAnalysisPageComponent {
     void this.reload();
   }
 
-  async reload(): Promise<void> {
+  async reload(accountRetry = false): Promise<void> {
     const symbol = this.symbol();
     const resolution = this.resolution();
     // Bar Replay stays at its instant across a symbol or timeframe switch (CC-I4).
@@ -4182,7 +4185,7 @@ export class ChartAnalysisPageComponent {
     const signal = this.candleAbort?.signal;
     const cancellation = (valid: () => boolean): [signal?: AbortSignal, current?: () => boolean] =>
       signal ? [signal, () => valid() && this.canReadCandles()] : [];
-    this.session.beginLoad(symbol, resolution);
+    this.session.beginLoad(symbol, resolution, accountRetry);
     // Returning to held bars starts a new load even when the selection
     // key matches. Only the hours lookup can outlive that replacement.
     const load = this.session.requested;
@@ -4268,9 +4271,9 @@ export class ChartAnalysisPageComponent {
     this.selectCandleReader();
     // A pending history page shares the busy bit, but only a pending
     // main load needs to be reissued for the new selection.
-    this.session.followCandleScope();
-    if (this.loading()) {
-      void this.reload();
+    const navigating = this.session.followCandleScope();
+    if (this.loading() && !navigating) {
+      void this.reload(true);
       return true;
     }
     this.candleRequests.select(scope);
@@ -4467,6 +4470,21 @@ export class ChartAnalysisPageComponent {
       this.exportReader.set(allowed ? reader : '');
       return allowed;
     };
+  }
+
+  /** A jump can wait for the first candles or use retained candles after
+   * a failed refresh. It cannot cross a denial or a change of reader. */
+  private navigationReader(): string | null {
+    const reader = this.secondaryReader();
+    if (
+      !reader ||
+      this.destroyRef.destroyed ||
+      this.candleRefusal() ||
+      (this.session.requested && !this.candleRequests?.current) ||
+      (this.session.bars().length && reader !== this.exportReader())
+    )
+      return null;
+    return JSON.stringify([reader, this.candleAccessVersion]);
   }
 
   /** A market read can outlive the account list filling. It still needs

@@ -42,12 +42,17 @@ export interface ChartHistoryPagerDeps {
  */
 export class ChartHistoryPager {
   constructor(private readonly deps: ChartHistoryPagerDeps) {}
-  private pending?: AbortController;
+  private pending?: { controller: AbortController; navigation?: () => boolean };
+
+  /** A date or replay read is owned by the candle reader across account changes. */
+  get navigating(): boolean {
+    return this.pending?.navigation?.() ?? false;
+  }
 
   /** A replacement load takes ownership of the busy indicator and host acknowledgement. */
   cancel(replaced: boolean): void {
     if (!this.pending) return;
-    this.pending.abort();
+    this.pending.controller.abort();
     this.pending = undefined;
     if (!replaced) {
       this.deps.loading.set(false);
@@ -67,22 +72,23 @@ export class ChartHistoryPager {
    * page between the two halves of the bar before, which then joined the chart
    * half-built.
    */
-  async loadOlder(): Promise<void> {
+  async loadOlder(navigation?: () => boolean): Promise<void> {
     const d = this.deps;
     const series: SeriesId = { symbol: d.symbol(), resolution: d.resolution() };
     const held = d.bars();
     // Nothing to extend, a load under way, or the bars on screen are not this series' yet.
-    const scope = d.recovery?.scope();
-    if (scope === null || held.length === 0 || d.loading() || !sameSeries(d.barsFor(), series)) {
+    const scope = navigation ? undefined : d.recovery?.scope();
+    const eligible = navigation ?? (() => scope !== null && scope === d.recovery?.scope());
+    if (!eligible() || held.length === 0 || d.loading() || !sameSeries(d.barsFor(), series)) {
       d.host()?.historyLoaded();
       return;
     }
     const oldest = held[0].time;
-    const request = d.recovery ? new AbortController() : undefined;
+    const request = d.recovery ? { controller: new AbortController(), navigation } : undefined;
     this.pending = request;
-    const current = () => !request || (request === this.pending && scope === d.recovery?.scope());
+    const current = () => !request || (request === this.pending && eligible());
     const cancellation: [signal?: AbortSignal, current?: () => boolean] = request
-      ? [request.signal, current]
+      ? [request.controller.signal, current]
       : [];
     d.loading.set(true);
     try {

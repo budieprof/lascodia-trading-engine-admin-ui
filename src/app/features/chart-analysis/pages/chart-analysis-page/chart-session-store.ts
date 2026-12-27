@@ -66,6 +66,8 @@ export interface ChartSessionStoreDeps {
   recovery?: CandleRecovery & {
     /** Market history belongs to the signed-in reader across account changes. */
     reader?: () => string | null;
+    /** Reader and access version, available before the first bars and after a transient error. */
+    navigationReader?: () => string | null;
     settling?: () => boolean;
     feedNow?: (delayMinutes?: number) => number;
     delayMinutes?: () => number;
@@ -139,6 +141,7 @@ export class ChartSessionStore {
 
   /** The series the newest load started for (or loaded). */
   requested: SeriesId | null = null;
+  private historyGeneration = 0;
 
   /**
    * Time of the newest bar that is known to be COMPLETE in stored history. Every bar after it is
@@ -189,7 +192,7 @@ export class ChartSessionStore {
    * The start of a load of the chart's current series: it becomes the requested one, the feed's
    * cache of it is dropped and the session rollover forgets the previous series' bar.
    */
-  beginLoad(symbol: string, resolution: TvResolution): void {
+  beginLoad(symbol: string, resolution: TvResolution, accountRetry = false): void {
     // A refresh can load the held series again inside Focus. Save its
     // latest accepted state before each replacement. A failed or pending
     // refresh leaves the previous snapshot intact.
@@ -202,6 +205,10 @@ export class ChartSessionStore {
     this.cancelRecovery(true);
     this.sessionDelayMinutes = undefined;
     this.accepted = false;
+    // A date can be chosen before the first request. Reissuing that
+    // request as the account list fills is still the same chart load.
+    if (this.requested && (!accountRetry || !sameSeries(this.requested, { symbol, resolution })))
+      this.historyGeneration++;
     this.requested = { symbol, resolution };
     this.loading.set(true);
     this.error.set(null);
@@ -319,16 +326,23 @@ export class ChartSessionStore {
   }
 
   /** Scroll-back paging (CC-11, CC-14) — {@link ChartHistoryPager}. */
-  loadOlder(): Promise<void> {
-    return this.historyPager.loadOlder();
+  loadOlder(navigation?: () => boolean): Promise<void> {
+    return this.historyPager.loadOlder(navigation);
   }
 
   /** A date or replay jump can span several pages. A new main load (even
    * back to the same symbol) or loss of the reader retires the whole jump. */
   captureHistoryScope(): () => boolean {
-    const load = this.requested;
-    const scope = this.deps.recovery?.scope();
-    return () => !!scope && this.requested === load && this.deps.recovery?.scope() === scope;
+    const generation = this.historyGeneration;
+    const symbol = this.symbol(),
+      resolution = this.resolution();
+    const reader = this.deps.recovery?.navigationReader ?? this.deps.recovery?.scope;
+    const scope = reader?.();
+    return () =>
+      !!scope &&
+      generation === this.historyGeneration &&
+      this.isCurrent(symbol, resolution) &&
+      reader?.() === scope;
   }
 
   cancelRecovery(replaced = false): void {
@@ -365,11 +379,13 @@ export class ChartSessionStore {
     return null;
   }
 
-  /** An account list update still retires the scroll-back page, but
-   * the same reader's M1 recovery can finish without another read. */
-  followCandleScope(): void {
-    if (this.pendingMinuteReader()) this._historyPager?.cancel(false);
-    else this.cancelRecovery();
+  /** A jump can still own the busy indicator when the account list fills.
+   * Keep its page and the same reader's M1 recovery independent. */
+  followCandleScope(): boolean {
+    const navigating = this._historyPager?.navigating ?? false;
+    if (!navigating) this._historyPager?.cancel(false);
+    if (!this.pendingMinuteReader()) this.cancelLiveRecovery('scope');
+    return navigating;
   }
 
   cancelLiveRecovery(reason?: 'reconnect' | 'scope'): void {

@@ -24,9 +24,10 @@ export interface ChartTimeNavigatorDeps {
   /** Take a snapshot of the other panes when the main live view is saved. */
   captureLinkedViews?: () => (() => void) | null;
   /** One page of scroll-back history. */
-  loadOlder: () => Promise<void>;
+  loadOlder: (navigation?: () => boolean) => Promise<void>;
   /** Check that a multi-page jump still belongs to this load and reader. */
   captureHistoryScope?: () => () => boolean;
+  historyReady?: () => boolean;
   selectResolution: (r: TvResolution) => void;
   replay: ReplayController;
   /** The engine's replay sessions of the chart's scripts. */
@@ -47,12 +48,26 @@ export class ChartTimeNavigator {
 
   readonly rangePresets = RANGE_PRESETS;
   /** A preset waiting for its interval's bars to load before the window is applied. */
-  private pendingRange: { fromMs: number; toMs: number } | 'all' | null = null;
+  private pendingRange: { fromMs: number; toMs: number; current?: () => boolean } | 'all' | null =
+    null;
+  private pendingJump?: { current: () => boolean; resume: () => Promise<void> };
+
+  /** The previous series can still be on screen while the first page loads. */
+  private deferJump(current: (() => boolean) | undefined, resume: () => Promise<void>): boolean {
+    if (!current) return false;
+    if (!current()) return true;
+    this.pendingJump = undefined;
+    this.pendingRange = null;
+    if (this.deps.bars().length && this.deps.historyReady?.() !== false) return false;
+    this.pendingJump = { current, resume };
+    return true;
+  }
 
   applyRangePreset(id: string): void {
     const d = this.deps;
     const p = RANGE_PRESETS.find((r) => r.id === id);
     if (!p) return;
+    this.pendingJump = undefined;
     const now = Date.now();
     this.pendingRange =
       p.spanMs === 'all'
@@ -83,30 +98,44 @@ export class ChartTimeNavigator {
     const span = Math.max((resolutionMs(d.resolution()) ?? DAY) * 120, DAY);
     const from = t - span / 2;
     const current = d.captureHistoryScope?.();
-    if (current && !current()) return;
+    if (this.deferJump(current, () => this.goToDate(value))) return;
     for (let page = 0; page < GO_TO_DATE_PAGES; page++) {
       const held = d.bars();
-      if (!held.length || held[0].time <= from || d.historyComplete()) break;
-      await d.loadOlder();
+      // A loaded date is usable even after a failed refresh. It needs no
+      // earlier page just to pad the left half of the visible window.
+      if (!held.length || held[0].time <= (current ? t : from) || d.historyComplete()) break;
+      await d.loadOlder(current);
       if (current && !current()) return;
       if (d.bars()[0]?.time === held[0].time) break; // nothing older came back
     }
     const oldest = d.bars()[0]?.time;
-    if (oldest !== undefined && oldest > t && !d.historyComplete())
+    if (oldest !== undefined && oldest > t && (current || !d.historyComplete()))
       d.notify.warning(
-        `History before ${d.barTimeLabel(d.bars()[0])} is not loaded: showing the oldest bars.`,
+        d.historyComplete()
+          ? `History starts at ${d.barTimeLabel(d.bars()[0])}. Showing the oldest bars.`
+          : `History before ${d.barTimeLabel(d.bars()[0])} is not loaded: showing the oldest bars.`,
       );
-    this.pendingRange = { fromMs: from, toMs: t + span / 2 };
+    const center = current && oldest !== undefined ? Math.max(t, oldest) : t;
+    this.pendingRange = { fromMs: center - span / 2, toMs: center + span / 2, current };
     this.flushPendingRange();
   }
 
   /** Apply a waiting preset / date window once the chart has bars (the page calls this as they arrive). */
   flushPendingRange(): void {
+    const jump = this.pendingJump;
+    if (jump) {
+      if (!jump.current()) this.pendingJump = undefined;
+      else if (this.deps.bars().length && this.deps.historyReady?.() !== false) {
+        this.pendingJump = undefined;
+        void jump.resume();
+      }
+      return;
+    }
     const host = this.deps.host();
     const r = this.pendingRange;
     if (!host || !r || !this.deps.bars().length) return;
     if (r === 'all') host.fitContent();
-    else host.setVisibleRange(r.fromMs, r.toMs);
+    else if (!r.current || r.current()) host.setVisibleRange(r.fromMs, r.toMs);
     this.pendingRange = null;
   }
 
@@ -184,15 +213,17 @@ export class ChartTimeNavigator {
       return;
     }
     const current = d.captureHistoryScope?.();
-    if (current && !current()) return;
+    if (this.deferJump(current, () => this.startReplayAtMs(t))) return;
     d.host()?.cancelPick();
     await this.loadBackTo(t, current);
     if (current && !current()) return;
     const oldest = d.bars()[0];
     if (!oldest) return;
-    if (oldest.time > t && !d.historyComplete())
+    if (oldest.time > t && (current || !d.historyComplete()))
       d.notify.warning(
-        `History before ${d.barTimeLabel(oldest)} is not loaded: replay starts at the oldest bar.`,
+        d.historyComplete()
+          ? `History starts at ${d.barTimeLabel(oldest)}. Replay starts at the oldest bar.`
+          : `History before ${d.barTimeLabel(oldest)} is not loaded: replay starts at the oldest bar.`,
       );
     if (!d.replay.active()) {
       this.rememberLiveViewport();
@@ -200,7 +231,8 @@ export class ChartTimeNavigator {
     }
     d.replay.startAt(t);
     const span = Math.max((resolutionMs(d.resolution()) ?? DAY) * 120, DAY);
-    this.pendingRange = { fromMs: t - span * 0.8, toMs: t + span * 0.2 };
+    const center = current ? Math.max(t, oldest.time) : t;
+    this.pendingRange = { fromMs: center - span * 0.8, toMs: center + span * 0.2, current };
     this.flushPendingRange();
   }
 
@@ -210,7 +242,7 @@ export class ChartTimeNavigator {
     for (let page = 0; page < GO_TO_DATE_PAGES; page++) {
       const held = d.bars();
       if (!held.length || held[0].time <= t || d.historyComplete()) break;
-      await d.loadOlder();
+      await d.loadOlder(current);
       if (current && !current()) return;
       if (d.bars()[0]?.time === held[0].time) break; // nothing older came back
     }
