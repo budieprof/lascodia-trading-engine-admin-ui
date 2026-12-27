@@ -387,6 +387,16 @@ test('readability C39 refreshes a pinned fill and withdraws it on a mocked permi
   await focus.click();
   await expect(dialog.getByRole('article')).toHaveCount(1);
   await expect(dialog).toContainText('0.73 lots');
+  const dock = page.getByTestId('trade-inspector-dock');
+  await dialog.getByRole('button', { name: 'Open trade inspector' }).click();
+  await expect(dock).toBeVisible();
+  expect(await probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).tradeInspectorSubject()?.paper?.lotSize,
+  )).toBe(0.73);
+  await plot.focus();
+  await stepToSharedCluster(page);
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('article')).toHaveCount(14);
   denyPermission('strategies.read');
   await probe.evaluate(async ({ chartPage, settle }) => {
     const { displayAuth } = chartPage as unknown as { displayAuth: { refreshSession(): Promise<unknown> } };
@@ -394,11 +404,13 @@ test('readability C39 refreshes a pinned fill and withdraws it on a mocked permi
     await settle();
   });
   await expect(dialog).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
   await expect(announcement).toHaveText('');
   await plot.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+Enter');
   await expect(dialog).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
   expect(await probe.evaluate(({ host }) => {
     const data = host.displayData()!;
     return [data.strategiesReadable, [...data.records.values()].some(r => r.mark.source === 'paper')];

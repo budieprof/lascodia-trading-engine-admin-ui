@@ -19,7 +19,7 @@ import { CHART_LAB_FLAG } from '../../lab/chart-lab.contracts';
 import { ChartLabPanelComponent } from '../../lab/chart-lab-panel.component';
 import { chartLabPort } from '../../lab/chart-lab-port';
 import { subjectFromRecord } from '../../display/trade-inspector/trade-inspector-subject';
-import type { TradeInspectorSubject } from '../../display/trade-inspector/trade-inspector.types';
+import { tradeInspectorSelection } from '../../display/trade-inspector/trade-inspector-selection';
 import { testerTradeFacts } from '../../scripts/trade-detail';
 import { RecentDrawingTools } from '../../drawings/search/recent-tools.service';
 import { UndoListComponent } from '../../workspace/undo-list/undo-list.component';
@@ -1919,7 +1919,18 @@ export class ChartAnalysisPageComponent {
       strategy,
     };
   });
-  readonly inspectorDetail = signal<{ run: ChartScriptRun; trade: ChartTrade } | null>(null);
+  private readonly inspectorSelection = tradeInspectorSelection<ChartScriptRun>(() => {
+    const display = this.chartDisplay();
+    if (!display) return null;
+    return {
+      // Replay intentionally has no live identity in the display context.
+      context: JSON.stringify([display.context, this.readerIdentity(), this.informationCut()]),
+      permissions: this.displayAuth.permissions(),
+      records: display.records,
+      run: display.tester ? this.strategyRun() : null,
+    };
+  });
+  readonly inspectorDetail = this.inspectorSelection.detail;
   readonly activeInspectorDetail = computed(() => {
     const detail = this.inspectorDetail();
     return detail && detail.run === this.strategyRun() && this.inspectorSource() ? detail : null;
@@ -1976,21 +1987,14 @@ export class ChartAnalysisPageComponent {
   };
 
   /** P1-INSP (C16–C18): the trade the full inspector explains; null closes it. Only behind chart-readability. */
-  readonly tradeInspectorSubject = signal<TradeInspectorSubject | null>(null);
-  private readonly tradeInspectorReset = effect(() => {
-    // A symbol, account-scope or organisation change closes it: the subject belongs to the old chart.
-    this.symbol();
-    this.accountScope.accountIdsKey();
-    this.informationCut();
-    untracked(() => {
-      this.tradeInspectorSubject.set(null);
-      if (this.readability) this.inspectorDetail.set(null);
-    });
-  });
+  readonly tradeInspectorSubject = this.inspectorSelection.subject;
 
   /** The host's "Open trade inspector": a subject from the record's ids, or the P0 popover stays all there is. */
   openTradeInspector(record: InspectorRecord): void {
     if (!this.readability) return;
+    if (record.tester) {
+      if (this.inspectorSource()?.key !== record.tester.scriptKey) return;
+    } else if (this.displayRecords().get(record.mark.id) !== record) return;
     const replaying = this.replayActive();
     const cut = this.informationCut();
     const until = cut.until;
