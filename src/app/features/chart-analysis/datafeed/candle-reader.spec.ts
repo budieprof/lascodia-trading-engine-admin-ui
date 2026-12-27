@@ -9,6 +9,7 @@ import type { ScaleMode } from '../chart/chart-host.component';
 import { SplitPanelsController, type SplitPanelsDeps } from '../compare/split-panels.controller';
 import { ChartCompareState } from '../pages/chart-analysis-page/chart-compare-state';
 import { CandleFeedService } from './candle-feed.service';
+import { bucketStartFor } from './aggregate';
 
 const t = Date.UTC(2026, 8, 18, 10);
 const ratio = 'RATIO(EURUSD,GBPUSD)';
@@ -165,6 +166,66 @@ describe('C39 reader changes on cached charts', () => {
     feed.selectReader(B);
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(feed.syntheticBuildOf(ratio, '60')).toBeNull();
+  });
+
+  it.each(['abort', 'selection'])(
+    'retries the main chart’s shared trading hours after panel %s and keeps the 14:30 open',
+    async (kind) => {
+      const { feed, chartBars } = fixture();
+      feed.selectReader(A);
+      const first = new Subject<unknown>();
+      const venue = {
+        symbol: 'EURUSD',
+        session: '0930-1600:23456',
+        timeZone: 'Etc/UTC',
+        source: { id: 'venue', kind: 'venue', label: 'Venue' },
+        bars: [],
+      };
+      chartBars.mockReturnValueOnce(first).mockReturnValueOnce(of(venue));
+      const panel = new AbortController();
+      let active = true;
+      const old = feed.learnSession('EURUSD', panel.signal, () => active);
+      const main = feed.learnSession('EURUSD', new AbortController().signal, () => true);
+      const other = feed.learnSession('eurusd', new AbortController().signal, () => true);
+      expect(chartBars).toHaveBeenCalledTimes(1);
+      if (kind === 'abort') panel.abort();
+      else {
+        active = false;
+        first.next(venue);
+      }
+      expect(await old).toBeNull();
+      const [a, b] = await Promise.all([main, other]);
+      expect(a).toMatchObject({ session: venue.session });
+      expect(b).toBe(a);
+      expect(chartBars).toHaveBeenCalledTimes(2);
+      expect(bucketStartFor('60', Date.UTC(2026, 8, 18, 14, 46), feed.gridOf('EURUSD'))).toBe(
+        Date.UTC(2026, 8, 18, 14, 30),
+      );
+    },
+  );
+
+  it('drops just the cancelled waiter, and sends no retry after a reader change', async () => {
+    const { feed, chartBars } = fixture();
+    feed.selectReader(A);
+    const first = new Subject<unknown>();
+    chartBars.mockReturnValueOnce(first);
+    const owner = feed.learnSession('EURUSD');
+    const panel = new AbortController();
+    const follower = feed.learnSession('EURUSD', panel.signal);
+    panel.abort();
+    expect(first.observed).toBe(true);
+    first.next({ session: '0930-1600:23456', timeZone: 'Etc/UTC' });
+    expect(await owner).not.toBeNull();
+    expect(await follower).toBeNull();
+    const next = new Subject<unknown>();
+    chartBars.mockReturnValueOnce(next);
+    const abort = new AbortController();
+    const other = feed.learnSession('GBPUSD', abort.signal);
+    const joined = feed.learnSession('GBPUSD', new AbortController().signal);
+    feed.selectReader(B);
+    abort.abort();
+    expect(await Promise.all([other, joined])).toEqual([null, null]);
+    expect(chartBars).toHaveBeenCalledTimes(2);
   });
 
   it('drops an old calendar lookup and gives the new scope its own lookup', async () => {

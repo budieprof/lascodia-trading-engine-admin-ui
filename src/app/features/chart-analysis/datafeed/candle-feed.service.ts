@@ -277,7 +277,14 @@ export class CandleFeedService {
     const known = this.sessionOf(key);
     if (known) return Promise.resolve(known);
     const pending = this.learning.get(key);
-    if (pending && !pending.signal?.aborted && pending.current?.() !== false) return pending.result;
+    if (pending && !pending.signal?.aborted && pending.current?.() !== false)
+      // The first caller owns the request. When that caller moves away, the others ask once more together.
+      return pending.result.then((value) => {
+        if (signal?.aborted || !current?.()) return null;
+        if (!value && (pending.signal?.aborted || pending.current?.() === false))
+          return this.learnSession(key, signal, current);
+        return value;
+      });
     const result = firstCandleAnswer(
       this.scripting.chartBars({ symbol: key, timeframe: '1D', count: 1, includeForming: false }),
       signal,
