@@ -625,8 +625,17 @@ export class TradeLayersLoader {
             )
               executions.set(row.id, row);
           const rows = [...executions.values()];
-          if (ids.length) this.isolatedPaper.set({ rows, received: res.data.length });
-          else {
+          if (ids.length) {
+            this.isolatedPaper.set({ rows, received: res.data.length });
+            // Show all restores this page while its GET is pending. Keep
+            // corrections to existing executions without importing older ones.
+            this.paperTrades.update((page) =>
+              page.map((row) => {
+                const updated = executions.get(row.id);
+                return updated && updated.strategyId === row.strategyId ? updated : row;
+              }),
+            );
+          } else {
             this.paperTrades.set(rows);
             this.paperReceived.set(res.data.length);
           }

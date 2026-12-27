@@ -548,6 +548,27 @@ describe('readability data independent of chart visibility', () => {
     expect(loader.isolatedPaper()?.received).toBe(300);
   });
 
+  it('keeps an isolated correction on restore without adding older fills to the original page', () => {
+    const { loader, paper, orders } = readable();
+    const [original, other] = DENSE_PAPER;
+    const correction = { ...original, lotSize: 0.73, entryPrice: 1.14038 };
+    const older = { ...original, id: 117 };
+    loader.load();
+    paper[0].next({ status: true, data: [original, other] });
+    loader.selectPaper([1208]);
+    paper[1].next({ status: true, data: [original, correction, older] });
+    expect(loader.isolatedPaper()?.rows).toEqual([correction, older]);
+    loader.selectPaper([]);
+    expect(loader.paperTrades()).toEqual([correction, other]);
+    expect(recordsFor(loader).get('paper:paper:7001:entry')?.mark.quantity).toBe(0.73);
+    paper[1].next({ status: true, data: [original] });
+    paper[2].error({ status: 503 });
+    expect(loader.paperTrades()).toEqual([correction, other]);
+    expect(loader.paperReceived()).toBe(2);
+    expect(loader.paperNotice()).toContain('unavailable');
+    expect(orders).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps the original page for restore and isolates locally when the engine ignores IDs', () => {
     const { loader, paper, getChartTrades, orders } = readable();
     loader.load();
