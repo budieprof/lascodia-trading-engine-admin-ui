@@ -32,6 +32,11 @@ describe('chart overlays menu split (U13, US02b)', () => {
     expect(menu).toContain('data-testid="overlays-button"');
   });
 
+  it('tracks focus inside the scrollable menu only with the readable strategy picker', () => {
+    const popup = menu.match(/<div\s+class="tb-menu tb-overlays-menu"[^>]*>/)?.[0];
+    expect(popup).toContain('[appChartOverlayMenuFocus]="!!strategyPicker()"');
+  });
+
   it('uses the wrapped toolbar insets for Chart overlays and keeps its dismissal boundary', () => {
     const host = pageHtml.match(/<app-chart-overlays-menu\b[^>]*>/)?.[0];
     expect(host).toContain('[pickerStyles]="toolbar.pickerStyles()"');

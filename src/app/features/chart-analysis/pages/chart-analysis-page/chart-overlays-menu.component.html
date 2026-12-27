@@ -20,6 +20,7 @@
     <div
       class="tb-menu tb-overlays-menu"
       [style]="pickerStyles()"
+      [appChartOverlayMenuFocus]="!!strategyPicker()"
       [attr.role]="strategyPicker() ? 'dialog' : 'menu'"
       aria-label="Chart overlays"
       appClickBoundary
