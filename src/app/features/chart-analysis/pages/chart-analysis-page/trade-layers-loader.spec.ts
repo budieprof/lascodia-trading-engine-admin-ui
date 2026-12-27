@@ -286,6 +286,31 @@ describe('readability data independent of chart visibility', () => {
     expect(loader.paperNotice()).toContain('strategies.read');
   });
 
+  it('withdraws working orders on one denied status without waiting for pending siblings', () => {
+    const { loader, orderRequests } = readable(true);
+    loader.load();
+    for (const request of orderRequests) {
+      request.next(response);
+      request.complete();
+    }
+    expect(loader.workingOrders()).toHaveLength(1);
+    loader.load();
+    orderRequests[4].next({ status: false, responseCode: '-403' });
+    expect(loader.orderFeed()).toEqual({ kind: 'hidden' });
+    expect(loader.workingOrders()).toEqual([]);
+    expect(orderRequests.slice(3).every((request) => !request.observed)).toBe(true);
+    orderRequests[3].error({ status: 503 });
+    expect(loader.orderFeed().kind).toBe('hidden');
+    expect(loader.ordersReadSeq()).toBe(1);
+    loader.load();
+    for (const request of orderRequests.slice(6)) {
+      request.next(response);
+      request.complete();
+    }
+    expect(loader.orderFeed()).toMatchObject({ kind: 'ready', rows: [{ id: 1 }] });
+    expect(loader.ordersReadSeq()).toBe(2);
+  });
+
   it('retires pending interval reads without dropping the last confirmed exposure', () => {
     const { loader, open, paper, resolution, orderRequests } = readable(true);
     loader.load();
