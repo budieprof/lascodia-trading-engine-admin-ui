@@ -1,8 +1,8 @@
 import { syntheticBars, type SyntheticBuild, type SyntheticSpec } from '../compare/synthetic';
 import { bucketStartFor, foldBars, type BarGrid } from './aggregate';
 import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
-import type { TvResolution } from './resolution';
-import { TradingCalendar } from './session-calendar';
+import { isSessionResolution, resolutionMs, type TvResolution } from './resolution';
+import { TradingCalendar, tradingMsBetween } from './session-calendar';
 
 /** Exclusive end of each leg's confirmed coverage. On a forming session
  * bar only the opening instant is known. */
@@ -78,6 +78,19 @@ export interface MissingLeg {
   time: number;
 }
 
+/** The engine owns session closes. A stored venue bucket can also be
+ * cut short by a break or early close, without moving its grid anchor. */
+function barEnd(bar: Bar, grid: BarGrid, resolution: TvResolution): number | null {
+  if (bar.closeTime !== undefined) return bar.closeTime;
+  const width = resolutionMs(resolution);
+  if (isSessionResolution(resolution) || !width) return null;
+  if (grid.kind === 'epoch') return bar.time + width;
+  const period = grid.calendar.periodAt(bar.time);
+  if (!period) return null;
+  const slot = Math.floor((bar.time - period.anchor) / width);
+  return Math.min(period.close, period.anchor + (slot + 1) * width);
+}
+
 /** A flat carry is safe only inside the other leg's own bar, or when
  * that exchange was shut. A skipped row is neither a price nor a bad
  * divisor. Keep the first gap so a later joined row cannot seal it. */
@@ -88,19 +101,25 @@ export function checkedSyntheticBars(
   a: readonly Bar[],
   b: readonly Bar[],
   onDrop?: (time: number) => void,
+  after = -Infinity,
 ): SyntheticBuild {
   const legs = [spec.a, spec.b].map((symbol) => {
     const grid = feed.gridOf(symbol);
     const session = feed.sessionOf(symbol);
     const calendar =
-      grid.kind === 'session' ? grid.calendar : session ? new TradingCalendar(session) : null;
+      grid.kind === 'session' && grid.calendar instanceof TradingCalendar
+        ? grid.calendar
+        : session
+          ? new TradingCalendar(session)
+          : null;
     return { symbol, grid, calendar };
   });
   let waiting: MissingLeg | undefined;
   if (!a.length && b.length) waiting = { symbol: spec.a, time: b[0].time };
   if (!b.length && a.length) waiting = { symbol: spec.b, time: a[0].time };
   const behind = [false, false];
-  const build = syntheticBars(spec, a, b, onDrop, (row) => {
+  const build = syntheticBars(spec, a, b, onDrop, (row, nextTime) => {
+    if (row.time <= after) return false;
     const i = row.carried[0] ? 0 : row.carried[1] ? 1 : -1;
     if (i < 0) return true;
     const { symbol, grid, calendar } = legs[i];
@@ -111,7 +130,16 @@ export function checkedSyntheticBars(
         : previous.time === bucketStartFor(resolution, row.time, grid)
     )
       return true;
-    if (calendar && !calendar.periodAt(row.time)) return true;
+    // The carry ends when a real bar takes over. A market can open
+    // and close entirely between this row and the next.
+    const end = barEnd(row.legs[1 - i], legs[1 - i].grid, resolution);
+    if (
+      calendar &&
+      end !== null &&
+      end > row.time &&
+      tradingMsBetween(calendar, row.time, Math.min(end, nextTime ?? end)) === 0
+    )
+      return true;
     waiting ??= { symbol, time: row.time };
     if (previous === (i === 0 ? a : b).at(-1)) behind[i] = true;
     return false;
@@ -180,46 +208,23 @@ export async function syntheticMinuteTail(
     const first = leg.bars.find((bar) => bar.time > stored && bar.time < start);
     if (first) return { waiting: { symbol: leg === left ? spec.b : spec.a, time: first.time } };
   }
-  // A carry on the other venue's grid is legitimate when this venue
-  // has a covering bar (e.g. :00 versus :30) or was closed. Silence
-  // alone never confirms a close, even if a later bucket has arrived.
-  const missing = new Map<number, string>();
-  function check(leg: typeof left, other: typeof right) {
-    const starts = new Set(leg.bars.map((bar) => bar.time));
-    const session = feed.sessionOf(leg.symbol);
-    const calendar =
-      leg.grid.kind === 'session'
-        ? leg.grid.calendar
-        : session
-          ? new TradingCalendar(session)
-          : null;
-    for (const { time } of other.bars) {
-      if (time <= stored || starts.has(time)) continue;
-      const own = bucketStartFor(resolution, time, leg.grid);
-      if (own !== null && starts.has(own)) continue;
-      if (calendar && !calendar.periodAt(time)) continue;
-      missing.set(time, leg.symbol);
-    }
-  }
-  check(left, right);
-  check(right, left);
-  let waiting: MissingLeg | null = null;
-  for (const [time, symbol] of missing)
-    if (!waiting || time < waiting.time) waiting = { symbol, time };
   const omitted = new Set<number>();
-  const folded = syntheticBars(spec, left.bars, right.bars, (time) => {
-    if (time > stored && !missing.has(time)) omitted.add(time);
-  }).bars.filter((bar) => bar.time > stored && !missing.has(bar.time));
-  if (!folded.length && !omitted.size && !waiting) return null;
+  const build = checkedSyntheticBars(
+    feed,
+    spec,
+    resolution,
+    left.bars,
+    right.bars,
+    (time) => omitted.add(time),
+    stored,
+  );
+  if (!build.bars.length && !omitted.size && !build.waiting) return null;
   return {
-    waiting,
+    waiting: build.waiting ?? null,
     omitted,
-    folded,
+    folded: build.bars,
     coverage: [left.through, right.through],
-    prices: [
-      missing.get(right.bars.at(-1)!.time) === left.symbol ? null : left.bars.at(-1)!.close,
-      missing.get(left.bars.at(-1)!.time) === right.symbol ? null : right.bars.at(-1)!.close,
-    ],
+    prices: [build.lastA, build.lastB],
     open,
   };
 }

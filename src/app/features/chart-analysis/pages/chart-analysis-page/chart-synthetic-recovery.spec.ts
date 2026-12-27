@@ -563,6 +563,76 @@ describe('C39 synthetic minute recovery', () => {
     ]);
     expect(store.lastStoredBarTime).toBe(T + H);
   });
+  it.each(['0930-0945:23456', '0959-1000:23456'])(
+    'waits for %s trading entirely inside the other hour on first load and resync',
+    async (session) => {
+      const { store, a, b, feed, chartBars } = stored(ratio);
+      chartBars.mockImplementation((r) =>
+        of({ ...answer(r.symbol, []), session: r.symbol === 'GBPUSD' ? session : '24x7' }),
+      );
+      a.splice(0, a.length, bar(T, 12), bar(T + H, 16));
+      b.splice(0, b.length, bar(T, 2));
+      const first = await feed.getBars(
+        ratio,
+        '60',
+        0,
+        Date.now(),
+        1500,
+        new AbortController().signal,
+        () => true,
+      );
+      expect.soft(first.synthetic?.waiting).toEqual({ symbol: 'GBPUSD', time: T + H });
+      a.push(bar(T + 2 * H - M, 16));
+      await store.syncFormingBars(true);
+      expect.soft(store.lastStoredBarTime).toBe(T);
+      expect.soft(store.waitingForLeg()).toContain('09:00');
+      expect.soft(store.bars()).toEqual([bar(T, 6)]);
+      b.push(bar(T + (session.startsWith('0930') ? 90 : 119) * M, 4));
+      await store.syncFormingBars();
+      expect(store.bars().at(-1)).toEqual(bar(T + H, 4));
+      expect(store.waitingForLeg()).toBeNull();
+    },
+  );
+  it('holds through the exact right boundary or a closure covering the entire mid-hour session', async () => {
+    for (const closed of [false, true]) {
+      const { store, a, b, feed, chartBars } = stored(ratio);
+      chartBars.mockReturnValueOnce(
+        of({
+          ...answer('GBPUSD', []),
+          session: closed ? '0930-0945:23456' : '1000-1100:23456',
+          closures: closed
+            ? [{ fromMs: T + 90 * M, toMs: T + 105 * M, kind: 'Break', label: 'Break' }]
+            : [],
+        }),
+      );
+      await feed.learnSession('GBPUSD');
+      a.splice(0, a.length, bar(T, 12), bar(T + 2 * H - M, 16));
+      b.splice(0, b.length, bar(T, 2));
+      await store.syncFormingBars(true);
+      expect(store.lastStoredBarTime).toBe(T + H);
+      expect(store.bars().at(-1)).toEqual(bar(T + H, 8));
+      expect(store.waitingForLeg()).toBeNull();
+    }
+  });
+  it('tests the engine close of the two-hour bar and carries only until the other venue actually opens', async () => {
+    const { store, chartBars, a, b } = setup(ratio);
+    a.pop();
+    b.pop();
+    chartBars.mockImplementation((r) =>
+      of({
+        ...answer(r.symbol, r.symbol === 'EURUSD' ? a : b),
+        session: r.symbol === 'GBPUSD' ? '1100-1600:23456' : '24x7',
+      }),
+    );
+    await store.syncFormingBars();
+    expect.soft(store.waitingForLeg()).toContain('10:00');
+    expect.soft(store.bars().length).toBe(1);
+    b.push(period(T + 3 * H, 5));
+    await store.syncFormingBars();
+    expect(store.bars().map((b) => b.close)).toEqual([13 / 4, 15 / 4, 15 / 6]);
+    expect(store.waitingForLeg()).toBeNull();
+  });
+
   it('uses a venue leg’s 09:30 anchor and keeps the other market on the hour', async () => {
     const { store, a, b, chartBars, feed } = stored();
     chartBars.mockReturnValueOnce(

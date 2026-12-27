@@ -122,15 +122,16 @@ export function syntheticBars(
   a: readonly Bar[],
   b: readonly Bar[],
   onDrop?: (time: number) => void,
-  include?: (row: AsOfRow<Bar>) => boolean,
+  include?: (row: AsOfRow<Bar>, nextTime: number | undefined) => boolean,
 ): SyntheticBuild {
   const rows = asOfJoin([a, b]);
   const bars: Bar[] = [];
   let carriedA = 0;
   let carriedB = 0;
   let dropped = 0;
-  for (const r of rows) {
-    if (include && !include(r)) continue;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (include && !include(r, rows[i + 1]?.time)) continue;
     const [oa, ha, la, ca] = legPrices(r.legs[0], r.carried[0]);
     const [ob, hb, lb, cb] = legPrices(r.legs[1], r.carried[1]);
     const open = combine(spec, oa, ob);
