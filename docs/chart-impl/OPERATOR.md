@@ -1394,3 +1394,67 @@ Tests: Undo and Redo during a Reload of the same series, read answered before
 and after the candles, with the same and with changed text.
 
 Order: step 5, its review, then items 49 and 50 in one commit.
+
+## Review of script attachments step 5 (27 December 2026)
+
+Reviewed by reading: 3e63a9de, 554d14d1 and the saved logs. No tests were run
+for it.
+
+**Accepted: 3e63a9de, with item 51 to be corrected first.** The three binding
+points are met. The red list on f86d4d72 is as required, 6 of 22 new cases, and
+the controls passed. Only the three approved setup lines left existing tests.
+It ships only with the attachment set, and not without item 51.
+
+51. Replay position after a Return without candles. Own commit, first.
+3e63a9de moved restoreReplay before the branch that empties the session. If
+the held candles are refused, `resetSeries` now looks up the anchor in the
+other symbol's bars. The bars are then emptied, so Reload has no replay head
+to anchor to and keeps that index. The replay can stand after its original
+head and show later candles. On f86d4d72 the session was emptied first and
+the index became 1.
+Required: without accepted candles, the replay position never comes from
+another series. Empty the session before restoring replay in that branch. The
+order for a successful Return stays as it is now.
+Tests, red first on 3e63a9de: replay near the start of the original series, in
+Focus another symbol with a different interval whose index for that time is
+higher, candle access lost and regained, that symbol loaded again, Return,
+Reload. No bar after the original head is shown and no Pine request ends after
+it. Bar replay and tick replay; also with the other symbol's load still open.
+Control: a successful Return keeps the exact head and tick position.
+
+**Then go for items 49 and 50**, in one commit as described above, together
+with these two:
+
+52. A save is lost for a linked chart whose candles were refused in Focus.
+`detachedPanels` keeps the panes from entry. `deny` replaces the held pane and
+copies its scripts, so announceSave marks objects that no longer return.
+Required: mark the panes the split controller currently holds. Do not keep a
+second list of them on the page.
+Tests: pane symbol refused during Focus, then a save or a reconnect, Return,
+Retry of the pane: one read, one calculation with the newest text, none with
+the older text. Control: save first, then the refusal.
+
+53. A script added in replay can stay on "calculating". Older than step 5.
+In Focus with replay active, the original series is selected again and still
+loading. An added script waits for its first closed candle. Return clears that
+wait through clearFailures, and reconcileSeries skips the row because its
+symbol and interval already match.
+Required: at Return, an addition that is neither running, failed nor waiting
+for a read or a close starts once, whatever series it was requested on.
+Before the first close it keeps waiting.
+Tests: indicator and strategy, replay after and before the first close: one
+calculation ending at the restored head, or none until the first close. A
+failed addition still does not run again.
+
+Each new case red first, controls named. No existing assertion or count
+changes; report any that would have to. Leave the order quote (`liveQuote`),
+ticket, ladder and order lines untouched. New commits only.
+
+**After that:** report for review and stop. That review closes the attachment
+work. Then bring SCRIPT-ATTACHMENTS.md up to date, with the final list of its
+code commits after 2d99c4f6 in branch order, the open risks and the specs for
+the combined run. The integrator then does the combined build, the full unit
+run, the browser checks and the pictures. Start no other chart work until the
+next assignment is written here.
+
+Order: item 51 alone, then 49, 50, 52 and 53 in one commit, then the review.
