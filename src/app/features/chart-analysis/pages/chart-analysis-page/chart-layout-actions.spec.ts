@@ -54,6 +54,46 @@ function make(over: Partial<ChartLayoutActionsDeps> = {}, confirm = true) {
   return { actions: new ChartLayoutActions(deps), deps, applied };
 }
 
+describe('ChartLayoutActions · C39/C40 export boundary', () => {
+  it.each(['takeSnapshot', 'copySnapshot', 'exportChartData'] as const)(
+    '%s opens review before touching the legacy host or any write surface',
+    async (action) => {
+      const host = vi.fn(() => undefined);
+      const reviewExport = vi.fn(() => ({ ok: true, message: 'Review the preview.' }));
+      const { actions, deps } = make({ host, reviewExport });
+      const result = await actions[action]();
+      expect(deps.closeContextMenu).toHaveBeenCalledOnce();
+      expect(host).not.toHaveBeenCalled();
+      expect(reviewExport).toHaveBeenCalledExactlyOnceWith(
+        action === 'takeSnapshot' ? 'png' : action === 'copySnapshot' ? 'copy' : 'csv',
+      );
+      if (action === 'takeSnapshot')
+        expect(result).toEqual({ ok: true, message: 'Review the preview.' });
+    },
+  );
+
+  it('reports a refused snapshot to the assistant and never falls back to a screenshot', () => {
+    const host = vi.fn(() => undefined);
+    const refused = { ok: false, message: 'Access changed.' };
+    const { actions } = make({ host, reviewExport: () => refused });
+    expect(actions.takeSnapshot()).toEqual(refused);
+    expect(host).not.toHaveBeenCalled();
+  });
+
+  it('keeps the flag-off screenshot, clipboard and CSV host calls', async () => {
+    const snapshotCanvas = vi.fn(() => null);
+    const exportRows = vi.fn(() => []);
+    const { actions, deps } = make({ host: () => ({ snapshotCanvas, exportRows }) });
+    expect(actions.takeSnapshot().ok).toBe(false);
+    await actions.copySnapshot();
+    actions.exportChartData();
+    expect(snapshotCanvas).toHaveBeenCalledTimes(2);
+    expect(snapshotCanvas).toHaveBeenCalledWith('EURUSD');
+    expect(exportRows).toHaveBeenCalledOnce();
+    expect(deps.notify.error).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('ChartLayoutActions · C15 reset and restore', () => {
   afterEach(() => localStorage.clear());
 

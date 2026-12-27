@@ -51,6 +51,8 @@ export interface ChartLayoutActionsDeps {
   fileStem: () => string;
   closeContextMenu: () => void;
   host: () => Pick<ChartHostComponent, 'snapshotCanvas' | 'exportRows'> | undefined;
+  /** Present only on the readability chart. A refusal is final, including for assistant commands. */
+  reviewExport?: (target: 'png' | 'copy' | 'csv') => { ok: boolean; message: string };
   workspace: Pick<
     ChartWorkspaceSync,
     'newLayout' | 'rename' | 'duplicate' | 'switchTo' | 'remove' | 'layouts' | 'active'
@@ -391,6 +393,7 @@ export class ChartLayoutActions {
   takeSnapshot(): { ok: boolean; message: string } {
     const d = this.deps;
     d.closeContextMenu();
+    if (d.reviewExport) return d.reviewExport('png');
     const canvas = d.host()?.snapshotCanvas(d.title());
     let data: string | null = null;
     try {
@@ -416,6 +419,10 @@ export class ChartLayoutActions {
   async copySnapshot(): Promise<void> {
     const d = this.deps;
     d.closeContextMenu();
+    if (d.reviewExport) {
+      d.reviewExport('copy');
+      return;
+    }
     const canvas = d.host()?.snapshotCanvas(d.title());
     const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
     if (!canvas) {
@@ -443,6 +450,10 @@ export class ChartLayoutActions {
   exportChartData(): void {
     const d = this.deps;
     d.closeContextMenu();
+    if (d.reviewExport) {
+      d.reviewExport('csv');
+      return;
+    }
     const rows = d.host()?.exportRows() ?? [];
     if (rows.length < 2) {
       d.notify.error('There are no bars to export yet.');
