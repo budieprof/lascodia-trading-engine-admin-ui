@@ -4900,6 +4900,23 @@ export class ChartAnalysisPageComponent {
     for (const w of scripts) {
       const edit = edits?.get(w.key);
       const original = restoredScriptItem(w, this.chartScripts.savedScripts());
+      if (!edit && this.scriptDenial(original)) {
+        // An already denied first run has no chip for the permission
+        // effect to pause. Keep the layout's pending row and its owner
+        // even if access returns before that effect first runs.
+        const reader = this.readerIdentity();
+        (this.permissionPauses ??= new Map()).set(original, reader);
+        this.pendingScripts.update((rows) =>
+          new Map(rows).set(w.key, {
+            reader,
+            item: original,
+            values: w.values ?? {},
+            symbol: this.symbol(),
+            resolution: this.resolution(),
+          }),
+        );
+        continue;
+      }
       if (!edit) this.runScript(original, w.values ?? {}, true);
       else {
         const reader = this.readerIdentity();

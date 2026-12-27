@@ -455,6 +455,69 @@ const optsOf = (runOnChart: ReturnType<typeof page>['runOnChart'], call = 0) =>
   };
 
 describe('chart page — runs on the bars the chart draws (PC-09)', () => {
+  it.each([
+    'saved',
+    'strategy',
+    'editor copy',
+    'removed',
+    'changed reader',
+    'candles first',
+    'quick grant',
+  ])(
+    'holds a layout script that starts without its grant and resumes it only once (%s)',
+    (stage) => {
+      const { p, runOnChart } = page();
+      p.readability = true;
+      p.runReader = () => p.readerIdentity();
+      const candles = signal(stage !== 'candles first');
+      p.navigationReader = () => (candles() ? p.readerIdentity() : null);
+      const allowed = signal(false);
+      const strategy = stage === 'strategy';
+      p.chartScripts.savedReadAllowed = strategy ? signal(true) : allowed;
+      p.chartScripts.strategyReadAllowed = strategy ? allowed : signal(true);
+      p.scriptAccess = p.createScriptAccess();
+      const held = strategy
+        ? { ...item('strategy:3', 'strategy'), strategyId: 3, source: 'strategy' }
+        : stage === 'editor copy'
+          ? { ...item('editor:2'), editorSavedId: '9' }
+          : item('mine:9');
+      const row = { ...held, values: { len: 7 }, display: { visible: false } };
+      const other = { ...item('example:1'), source: 'example', values: {} };
+      p.restorePine([row, other]);
+      if (!candles()) {
+        expect(runOnChart).not.toHaveBeenCalled();
+        candles.set(true);
+        p.resumePine();
+      }
+      if (stage !== 'quick grant') p.syncPinePermissions();
+      expect
+        .soft(p.pinePauseRows().join(' '))
+        .toContain(strategy ? 'strategies.read' : 'access.viewer');
+      expect.soft(p.notify.error).not.toHaveBeenCalled();
+      expect.soft(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([other.key]);
+      expect
+        .soft(p.workspaceScripts().find((w: ChartScriptItem) => w.key === held.key))
+        .toMatchObject(row);
+      if (stage === 'removed') p.removeScriptFromChart(held.key);
+      if (stage === 'changed reader') p.readerIdentity.set('second');
+      allowed.set(true);
+      p.syncPinePermissions();
+      p.syncPinePermissions();
+      const resume = stage !== 'changed reader' && stage !== 'removed';
+      expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual(
+        resume ? [other.key, held.key] : [other.key],
+      );
+      if (resume) {
+        expect(p.scriptRuns().find((r: ChartScriptRun) => r.item.key === held.key)).toMatchObject({
+          item: held,
+          values: row.values,
+          display: row.display,
+        });
+        expect(p.pinePauseRows()).toEqual([]);
+      }
+    },
+  );
+
   it.each(['saved', 'strategy', 'other reader', 'in flight', 'removed', 'flag off'])(
     'pauses only the affected Pine run and drops open Logs on permission loss (%s)',
     (stage) => {
