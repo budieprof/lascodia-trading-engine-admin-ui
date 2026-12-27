@@ -12,6 +12,8 @@
   <!-- Top toolbar — symbol, timeframes, style, studies. -->
   <header
     class="toolbar"
+    [appChartToolbarFocus]="readability"
+    (moreHidden)="openMenu() === 'more' && openMenu.set(null)"
     [attr.role]="readability ? 'group' : null"
     [attr.aria-label]="readability ? 'Chart controls' : null"
     [style.position]="readability && openMenu() === 'more' ? 'relative' : null"
@@ -532,6 +534,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'compare' : null"
       (click)="compareOpen.set(true)"
       [class.active]="compareSeries().length > 0"
       [attr.aria-label]="readability ? 'Compare' : null"
@@ -761,6 +764,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'undo' : null"
       (click)="chartUndo.undo()"
       [disabled]="!chartUndo.canUndo()"
       [title]="chartUndo.undoTitle()"
@@ -771,6 +775,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'redo' : null"
       (click)="chartUndo.redo()"
       [disabled]="!chartUndo.canRedo()"
       [title]="chartUndo.redoTitle()"
@@ -785,6 +790,7 @@
           type="button"
           class="tb-btn tb-wide"
           style="width: 18px; min-width: 18px; padding: 0"
+          [attr.data-tb-action]="readability ? 'history' : null"
           (click)="toggleMenu('history', $event)"
           [class.open]="openMenu() === 'history'"
           title="Undo history"
@@ -809,6 +815,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'zoom-in' : null"
       (click)="zoomChart(0.7)"
       title="Zoom in"
       aria-label="Zoom in"
@@ -818,6 +825,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'zoom-out' : null"
       (click)="zoomChart(1 / 0.7)"
       title="Zoom out"
       aria-label="Zoom out"
@@ -1134,6 +1142,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'fullscreen' : null"
       (click)="layoutActions.toggleFullscreen()"
       [class.active]="isFullscreen()"
       title="Fullscreen"
@@ -1144,6 +1153,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'snapshot' : null"
       (click)="layoutActions.takeSnapshot()"
       title="Take a snapshot (PNG)"
       aria-label="Take a snapshot (PNG)"
@@ -1153,6 +1163,7 @@
     <button
       type="button"
       class="tb-btn tb-wide"
+      [attr.data-tb-action]="readability ? 'settings' : null"
       (click)="chartSettingsOpen.set(true)"
       title="Chart settings"
       aria-label="Chart settings"
@@ -1202,6 +1213,7 @@
               role="menuitem"
               class="tb-menu-item"
               aria-haspopup="dialog"
+              [attr.data-tb-action]="readability ? 'history' : null"
               (click)="moreButton.focus(); toggleMenu('history', $event)"
             >
               <app-chart-icon name="undo" [size]="28" /> Undo history
@@ -1211,6 +1223,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'undo' : null"
             (click)="chartUndo.undo(); openMenu.set(null)"
             [disabled]="!chartUndo.canUndo()"
           >
@@ -1220,6 +1233,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'redo' : null"
             (click)="chartUndo.redo(); openMenu.set(null)"
             [disabled]="!chartUndo.canRedo()"
           >
@@ -1229,6 +1243,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'zoom-in' : null"
             (click)="zoomChart(0.7); openMenu.set(null)"
           >
             <app-chart-icon name="zoom-in" [size]="28" /> Zoom in
@@ -1237,6 +1252,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'zoom-out' : null"
             (click)="zoomChart(1 / 0.7); openMenu.set(null)"
           >
             <app-chart-icon name="zoom-out" [size]="28" /> Zoom out
@@ -1246,6 +1262,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'fullscreen' : null"
             (click)="layoutActions.toggleFullscreen(); openMenu.set(null)"
           >
             <app-chart-icon name="fullscreen" [size]="28" /> Fullscreen
@@ -1254,6 +1271,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'snapshot' : null"
             (click)="layoutActions.takeSnapshot(); openMenu.set(null)"
           >
             <app-chart-icon name="camera" [size]="28" /> Take a snapshot
@@ -1262,6 +1280,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'settings' : null"
             (click)="chartSettingsOpen.set(true); openMenu.set(null)"
           >
             <app-chart-icon name="settings" [size]="28" /> Chart settings
@@ -1270,6 +1289,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
+            [attr.data-tb-action]="readability ? 'compare' : null"
             (click)="compareOpen.set(true); openMenu.set(null)"
           >
             <app-chart-icon name="plus" [size]="28" /> Compare

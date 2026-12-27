@@ -310,6 +310,7 @@ import { ChartDrawingRailComponent } from './chart-drawing-rail.component';
 import { ChartPanelStripComponent } from './chart-panel-strip.component';
 import { ChartLegendComponent } from './chart-legend.component';
 import { ChartIntervalShortcutsDirective } from './chart-interval-shortcuts.directive';
+import { ChartToolbarFocusDirective } from './chart-toolbar-focus.directive';
 import { ChartOverlaysMenuComponent } from './chart-overlays-menu.component';
 import { ChartContextMenusComponent } from './chart-context-menus.component';
 import { ChartSidePaneComponent } from './chart-side-pane.component';
@@ -563,6 +564,7 @@ export { normaliseView };
     CompareDialogComponent,
     ChartOverlaysMenuComponent,
     ChartIntervalShortcutsDirective,
+    ChartToolbarFocusDirective,
     ExposureStripComponent,
     ChartDrawingRailComponent,
     ChartPanelStripComponent,
