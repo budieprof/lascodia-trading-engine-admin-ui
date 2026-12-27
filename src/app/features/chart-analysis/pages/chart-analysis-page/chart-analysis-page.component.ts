@@ -4841,7 +4841,9 @@ export class ChartAnalysisPageComponent {
     if (prior && update?.replaces) {
       // PC-06 keeps the saved script until the edited source has compiled.
       (this.pausedEdits ??= new Map()).set(target, item);
-      this.restoringScripts.set(scripts.map((w) => (w === prior ? { ...w, values } : w)));
+      const original = { ...prior, values };
+      if (this.savedRefresh?.has(prior)) this.savedRefresh.add(original);
+      this.restoringScripts.set(scripts.map((w) => (w === prior ? original : w)));
       return;
     }
     const requested = workspaceScriptOf({ item, values, display: prior?.display });
@@ -4862,6 +4864,22 @@ export class ChartAnalysisPageComponent {
 
   private permissionPauses?: Map<ChartScriptItem, string>;
   private permissionReads?: Map<ChartScriptItem, Subscription>;
+  private savedRefresh?: WeakSet<WorkspaceScript>;
+
+  // Candle suspension replaces runs with layout definitions. Remember
+  // which definitions missed a viewer grant, even when it returns before
+  // the next accepted candle page. Nothing is written into the layout.
+  private markSavedRefresh(scripts: WorkspaceScript[]): void {
+    const access = this.scriptAccess?.();
+    if (!access || access.reader !== (this.pausedScriptReader ?? this.readerIdentity())) return;
+    const pausedKeys = access.allowed
+      ? new Set(Array.from(this.permissionPauses?.keys() ?? [], (item) => item.key))
+      : null;
+    for (const w of scripts) {
+      if (savedIdOfKey(w.key) !== null && (!pausedKeys || pausedKeys.has(w.key)))
+        (this.savedRefresh ??= new WeakSet()).add(w);
+    }
+  }
 
   private watchPinePermissions(): void {
     effect(() => {
@@ -4938,6 +4956,8 @@ export class ChartAnalysisPageComponent {
 
   private syncPinePermissions(): void {
     const reader = this.readerIdentity();
+    if (reader && !this.scriptAccess()?.allowed && this.restoringScripts().length)
+      this.markSavedRefresh(this.restoringScripts());
     const held = (this.permissionPauses ??= new Map<ChartScriptItem, string>());
     const rows = [...this.scriptRuns(), ...this.pendingScripts().values()];
     for (const [item, owner] of held) {
@@ -4999,6 +5019,7 @@ export class ChartAnalysisPageComponent {
     const scripts = this.workspaceScripts();
     if (scripts.length) {
       this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
+      this.markSavedRefresh(scripts);
       this.restoringScripts.set(scripts);
     }
     // A second outage can interrupt an Update that was already waiting
@@ -5024,10 +5045,14 @@ export class ChartAnalysisPageComponent {
     // refused. Only its definitions should resume after a successful read.
     if (this.readability && scripts.length && !this.navigationReader()) {
       this.pausedScriptReader = this.readerIdentity();
+      this.markSavedRefresh(scripts);
       this.pausedEdits = edits;
       return;
     }
     this.pausedScriptReader = undefined;
+    // A denied Update may run and fail after viewer access returns.
+    // Its saved fallback needs the fresh source too.
+    if (edits?.size) this.markSavedRefresh(scripts);
     for (const w of scripts) this.restorePineScript(w, edits?.get(w.key));
   }
 
@@ -5049,7 +5074,9 @@ export class ChartAnalysisPageComponent {
           },
         }
       : undefined;
-    if (reader && this.scriptDenial(item)) {
+    const refresh = !edit && this.savedRefresh?.has(w) ? savedIdOfKey(w.key) : null;
+    const denied = reader && this.scriptDenial(item);
+    if (reader && (denied || refresh !== null)) {
       // Keep a first run even if the grant returns before the permission
       // effect runs. An Update still has to replace or restore its target.
       (this.permissionPauses ??= new Map()).set(item, reader);
@@ -5063,6 +5090,8 @@ export class ChartAnalysisPageComponent {
           resolution: this.resolution(),
         }),
       );
+      if (!denied && refresh !== null && !this.waitingPine)
+        this.resumeSavedScript(item, refresh, reader, values);
       return;
     }
     this.resumeScript(item, values, update);

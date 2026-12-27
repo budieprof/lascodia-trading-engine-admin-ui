@@ -1328,6 +1328,129 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { ...fixture, candles, viewer, original, run };
   }
 
+  it.each([
+    'layout',
+    'candles first',
+    'viewer first',
+    'during detail',
+    'other reader',
+    'editor copy',
+    'rejected edit',
+  ])('refreshes a saved source when viewer access returns before candles (%s)', (stage) => {
+    ensureTestBed();
+    try {
+      const saved = item('mine:9');
+      const original =
+        stage === 'editor copy' ? { ...item('editor:copy'), editorSavedId: '9' } : saved;
+      const values = { len: 12 };
+      const display = { precision: 4 };
+      const { p, runOnChart } = page(
+        stage === 'layout' ? [] : [{ ...onChart(original, values), reader: 'first@org', display }],
+      );
+      p.readability = true;
+      const candles = signal(stage !== 'layout');
+      const viewer = signal(stage !== 'layout');
+      p.runReader = p.navigationReader = () => (candles() ? p.readerIdentity() : null);
+      p.chartScripts.savedReadAllowed = viewer;
+      p.chartScripts.strategyReadAllowed = signal(true);
+      p.scriptAccess = p.createScriptAccess();
+      const late = new Subject<SavedChartScript>();
+      if (stage === 'during detail') p.chartScripts.latest.mockReturnValueOnce(late);
+      p.chartScripts.latest.mockReturnValue(
+        of({
+          id: '9',
+          name: 'After gap',
+          source: 'plot(low)',
+          kind: 'indicator',
+          updatedAt: 2,
+        }),
+      );
+      TestBed.runInInjectionContext(() => p.watchPinePermissions());
+      TestBed.tick();
+      if (stage === 'layout') p.restorePine([{ ...saved, values, display }]);
+      else {
+        if (stage === 'viewer first' || stage === 'during detail') {
+          viewer.set(false);
+          TestBed.tick();
+          if (stage === 'during detail') {
+            viewer.set(true);
+            TestBed.tick();
+            expect(late.observed).toBe(true);
+          }
+        }
+        candles.set(false);
+        p.suspendPine();
+        if (stage === 'rejected edit') {
+          p.editorKey.set(saved.key);
+          p.onEditorAdd({
+            source: 'plot(high)',
+            name: 'Edit',
+            kind: 'indicator',
+            editorSavedId: '9',
+          });
+          runOnChart.mockImplementationOnce((it) => of(compileError(it)));
+        }
+        TestBed.tick();
+        if (stage !== 'during detail') viewer.set(false);
+        TestBed.tick();
+      }
+      if (stage === 'other reader') p.readerIdentity.set('other');
+      viewer.set(true);
+      TestBed.tick();
+      expect(late.observed).toBe(false);
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(p.chartScripts.latest).toHaveBeenCalledTimes(stage === 'during detail' ? 1 : 0);
+      candles.set(true);
+      p.resumePine();
+      TestBed.tick();
+      TestBed.tick();
+      if (stage === 'other reader') {
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.chartScripts.latest).not.toHaveBeenCalled();
+        return;
+      }
+      const source = stage === 'editor copy' ? original.pineSource : 'plot(low)';
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+        stage === 'rejected edit' ? ['plot(high)', source] : [source],
+      );
+      expect(p.chartScripts.latest).toHaveBeenCalledTimes(
+        stage === 'editor copy' ? 0 : stage === 'during detail' ? 2 : 1,
+      );
+      expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: source }, values, display }]);
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('reads the saved fallback after candles return before a denied Update can run', () => {
+    const { p, runOnChart, viewer, candles, run } = heldEditorUpdate();
+    p.chartScripts.latest.mockReturnValue(
+      of({
+        id: '9',
+        name: 'Changed',
+        source: 'plot(low)',
+        kind: 'indicator',
+        updatedAt: 2,
+      }),
+    );
+    runOnChart.mockImplementationOnce((it) => of(compileError(it)));
+    viewer.set(false);
+    candles.set(true);
+    p.resumePine();
+    p.syncPinePermissions();
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.chartScripts.latest).not.toHaveBeenCalled();
+    viewer.set(true);
+    p.syncPinePermissions();
+    p.syncPinePermissions();
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['plot(high)', 'plot(low)']);
+    expect(p.chartScripts.latest).toHaveBeenCalledExactlyOnceWith('9');
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { key: 'mine:9' }, values: run.values, display: run.display },
+    ]);
+    expect(p.editorDraft()?.text).toBe('plot(high)');
+  });
+
   it('checks the original strategy grant separately after rejecting a paused editor copy', () => {
     const { p, runOnChart } = page();
     const grant = signal(false);
