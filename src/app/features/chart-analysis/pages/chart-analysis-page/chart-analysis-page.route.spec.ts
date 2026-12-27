@@ -1703,6 +1703,16 @@ describe('C26 main candle selection', () => {
     await final;
     expect(review()?.context.symbol).toBe(p.symbol());
     expect(p['exportReader']()).toBe('org3');
+    for (const reader of ['org2', 'org3']) {
+      identity.set(reader);
+      p['followCandleScope']();
+      expect(review()).toBeNull();
+    }
+    const fresh = p.reload();
+    expect(review()).toBeNull();
+    pending.at(-1)!.resolve({ bars });
+    await fresh;
+    expect(review()?.context.symbol).toBe(p.symbol());
     market.set(false);
     expect(review()).toBeNull();
   });
@@ -2739,6 +2749,52 @@ describe('C26 main candle selection', () => {
         expect(p.session.bars().slice(-3)).toEqual([toBar(row(5006)), toBar(row(5007)), live]);
       }
     });
+
+    it.each(['reader', 'reader round trip', 'permission', 'refusal', 'retry rejected'])(
+      'drops delayed recovery when access changes between visibility and reconnect (%s)',
+      async (change) => {
+        const { p, pages, identity, hide, hub, listCandles, minutes } = await returned();
+        await advance(minute);
+        pages[0].next(answer([row(5003), row(0)]));
+        await advance(0);
+        const held = p.session.bars();
+        p.session['deps'].recovery!.feedNow = () => Date.now() - 3 * minute;
+        hide(true);
+        await advance(5 * minute + 59_900);
+        hide(false);
+        await advance(150);
+        if (change === 'permission') p['revokeCandleAccess']();
+        else if (change === 'refusal') p['recoveryFailed']({ status: 403 });
+        else {
+          identity.set('org2');
+          p['followCandleScope']();
+          if (change !== 'reader') {
+            identity.set('org1');
+            p['followCandleScope']();
+          }
+        }
+        hub.reconnected('trading');
+        hub.reconnected('scripting');
+        await advance(CATCH_UP_SETTLE_MS);
+        if (change === 'retry rejected') {
+          listCandles.mockReturnValueOnce(of(denied));
+          await p.reload();
+        }
+        await advance(4 * minute);
+        expect.soft(minutes).toHaveBeenCalledOnce();
+        expect.soft(listCandles).toHaveBeenCalledTimes(change === 'retry rejected' ? 4 : 3);
+        expect.soft(p['recoveryReader']()).toBeNull();
+        expect.soft(p['navigationReader']()).toBeNull();
+        expect.soft(p['engineHost']().runReader?.()).toBeNull();
+        expect(p.session.bars()).toBe(held);
+        expect(p.session.lastStoredBarTime).toBe(start + 5003 * minute);
+        listCandles.mockReturnValueOnce(of(answer([row(5012)])));
+        await p.reload();
+        expect(p['recoveryReader']()).toBe(identity());
+        expect(p['engineHost']().runReader?.()).toBe(identity());
+        expect(p.session.lastStoredBarTime).toBe(start + 5012 * minute);
+      },
+    );
 
     async function nextInterruption(wake: 'show' | 'trading' | 'scripting') {
       const fixture = await returned();

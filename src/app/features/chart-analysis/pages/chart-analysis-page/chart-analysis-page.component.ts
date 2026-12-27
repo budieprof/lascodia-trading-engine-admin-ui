@@ -4509,6 +4509,9 @@ export class ChartAnalysisPageComponent {
     // return point. The account list can change under the same reader.
     if (this.selectedCandleReader !== undefined && this.selectedCandleReader !== reader) {
       this.candleAccessVersion++;
+      // A → B → A without an accepted B page still holds A's original
+      // bars. Their old grant cannot authorise recovery or export again.
+      if (this.exportReader() === reader) this.exportReader.set('');
       this.suspendPine();
     }
     this.selectedCandleReader = reader;
