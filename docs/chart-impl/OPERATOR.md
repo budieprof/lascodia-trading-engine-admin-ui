@@ -408,3 +408,20 @@ Independent review, by reading, at `427f67e2`. Paths are under `src/app/features
 2. **Small, own commit.** Two split panels on the same symbol and interval can hold the same `Bar` object, because `serveFromCache` returns the cached objects. They then share one clock. In `sessionRecovery().merge` the first panel clears `clock.pending`, so on 2h and longer the second panel does not get the price that arrived during the read; it stays on the engine's close until the next tick. Compute the pending price once for all owners of a read, and clear it after the last one. Test with two panels whose last bar is the same object.
 
 The earlier rules still hold.
+
+## 2026-12-27 07:26 · review of 530f9b01, ad7052b5, 62b0864a, 110ec0a7, cbd123a7 (binding for turn 51; do not interrupt turn 50)
+
+Independent review, by reading, at `cbd123a7`. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** `530f9b01`, `ad7052b5`, `62b0864a`, `110ec0a7`, and with them `427f67e2`. Both items of the 07:00 section are closed. They go into the console build after console-8, behind the interruption group and `f0d343ff`.
+
+**`cbd123a7` waits for item 1.** Symbol, interval, reader, replay and stored-candle guards are right. On 1m to 1h the follow-up read compares times and corrects the close. On the session grid (2h and longer) it does not.
+
+1. **Required: on 2h and longer, the newer price must win by its time, not by a counter.** In `ChartSessionStore.fetchSessionTail` the held close wins when `ticksApplied !== tailMergedAt`. Two faults follow:
+   - After `restorePendingPrices(tail.at(-1))` the new line `this.tailMergedAt = this.ticksApplied` marks the restored price as already merged. If the minute timer or another catch-up reads again before the next push, the engine's older closed-M1 close replaces the newer real price. An ordinary push already has the same fault when two reads follow it within one minute.
+   - A print restored in `resetFormingState` counts as new for the follow-up read even if it belongs to an earlier minute that the engine has since closed. On an ordinary read there is no age check at all for a real instrument.
+   - Rule, only with `recovery` present and for a real instrument: a held price from the current feed minute (`lastTickAt` at or after the start of the minute of `feedNow()` when the answer lands) always keeps the close, however many reads have landed. A held price more than 60 s behind `feedNow()` never keeps it, on ordinary reads too. Between the two, keep today's counter rule, and let a restored price count as a tick. High and low still widen as now. Do not change synthetic series or the path with the flag off.
+   - Tests on 120 and 240, each failing without the fix: (a) a pending price is restored by a tail, a second tail with the same older close lands in the same minute, the restored price stays; (b) the same with an ordinary push and two reads; (c) a price older than 60 s, then an ordinary read with a newer close, the engine's close wins; (d) the next push after each case still moves the close.
+2. **Small: equal times.** A kept print with the same `timeUtc` as a price already applied must not replace it, because the applied one was delivered later. In `restorePendingPrices` skip prints at or before the `lastTickAt` held when the restore starts. Prints of the same buffer with equal times keep their present order. One test.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
