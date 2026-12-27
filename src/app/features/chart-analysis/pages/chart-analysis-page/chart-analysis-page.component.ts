@@ -4847,8 +4847,9 @@ export class ChartAnalysisPageComponent {
           held.set(item, reader);
           this.engine.pauseForPermission(item.key, reason);
         }
-      } else if (held.delete(item) && this.navigationReader()) {
-        this.runScript(item, row.values, true);
+      } else if (held.has(item) && this.navigationReader()) {
+        held.delete(item);
+        this.resumeScript(item, row.values, 'update' in row ? row.update : undefined);
       }
     }
   }
@@ -4878,7 +4879,15 @@ export class ChartAnalysisPageComponent {
       this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
       this.restoringScripts.set(scripts);
     }
-    this.engine.suspendForAccess();
+    // A second outage can interrupt an Update that was already waiting
+    // for its first result. The layout still holds the original script.
+    const pending = this.engine.suspendForAccess();
+    if (pending && this.pausedScriptReader) {
+      for (const { reader, item, update } of pending.values()) {
+        if (reader === this.pausedScriptReader && update?.rejected && update.replaces)
+          (this.pausedEdits ??= new Map()).set(update.replaces, item);
+      }
+    }
     this.scriptRuns.set([]);
     this.replacedNotice.set(null);
   }
@@ -4897,42 +4906,53 @@ export class ChartAnalysisPageComponent {
       return;
     }
     this.pausedScriptReader = undefined;
-    for (const w of scripts) {
-      const edit = edits?.get(w.key);
-      const original = restoredScriptItem(w, this.chartScripts.savedScripts());
-      if (!edit && this.scriptDenial(original)) {
-        // An already denied first run has no chip for the permission
-        // effect to pause. Keep the layout's pending row and its owner
-        // even if access returns before that effect first runs.
-        const reader = this.readerIdentity();
-        (this.permissionPauses ??= new Map()).set(original, reader);
-        this.pendingScripts.update((rows) =>
-          new Map(rows).set(w.key, {
-            reader,
-            item: original,
-            values: w.values ?? {},
-            symbol: this.symbol(),
-            resolution: this.resolution(),
-          }),
-        );
-        continue;
-      }
-      if (!edit) this.runScript(original, w.values ?? {}, true);
-      else {
-        const reader = this.readerIdentity();
-        this.runScript(edit, w.values, true, undefined, undefined, {
+    for (const w of scripts) this.restorePineScript(w, edits?.get(w.key));
+  }
+
+  private restorePineScript(w: WorkspaceScript, edit?: ChartScriptItem): void {
+    const item = edit ?? restoredScriptItem(w, this.chartScripts.savedScripts());
+    const values = w.values ?? {};
+    const reader = this.readability ? this.readerIdentity() : undefined;
+    const update: ScriptUpdate | undefined = edit
+      ? {
           replaces: w.key,
           rejected: () => {
+            // The original can need a different permission from the edit.
             if (
               this.readerIdentity() === reader &&
               this.navigationReader() &&
               this.restoringScripts().includes(w)
             )
-              this.runScript(original, w.values, true);
+              this.restorePineScript(w);
           },
-        });
-      }
+        }
+      : undefined;
+    if (reader && this.scriptDenial(item)) {
+      // Keep a first run even if the grant returns before the permission
+      // effect runs. An Update still has to replace or restore its target.
+      (this.permissionPauses ??= new Map()).set(item, reader);
+      this.pendingScripts.update((rows) =>
+        new Map(rows).set(item.key, {
+          reader,
+          item,
+          values,
+          update,
+          symbol: this.symbol(),
+          resolution: this.resolution(),
+        }),
+      );
+      return;
     }
+    this.resumeScript(item, values, update);
+  }
+
+  private resumeScript(
+    item: ChartScriptItem,
+    values: ScriptInputValues,
+    update?: ScriptUpdate,
+  ): void {
+    if (update) this.runScript(item, values, true, undefined, undefined, update);
+    else this.runScript(item, values, true);
   }
 
   /** Only an accepted candle page for the same reader can resume a layout.
@@ -5701,8 +5721,15 @@ export class ChartAnalysisPageComponent {
   removeScript(key: string): void {
     // Its run in flight must not bring it back, nor a re-run waiting to start — nor an edit of it
     // still on its way ("Update on chart").
-    const edit = this.scriptUpdates().get(key);
-    if (edit) {
+    // A grant change can retire the running request before its chip is
+    // removed. In that case the pending edit still knows its target.
+    const pending = this.pendingScripts();
+    const edit =
+      this.scriptUpdates().get(key) ??
+      (this.readability
+        ? [...pending.values()].find((row) => row.update?.replaces === key)?.item.key
+        : undefined);
+    if (edit && edit !== key) {
       this.abortRun(edit, 'The script it updates was removed from the chart.');
       this.runScheduler.cancel(edit);
       this.dropPending(edit);
@@ -5712,7 +5739,9 @@ export class ChartAnalysisPageComponent {
     this.releaseWarm(key);
     this.forgetTruth(key);
     this.pausedEdits?.delete(key);
-    this.restoringScripts.update((l) => l.filter((w) => w.key !== key));
+    const update = pending.get(key)?.update;
+    const original = update?.rejected ? update.replaces : null;
+    this.restoringScripts.update((l) => l.filter((w) => w.key !== key && w.key !== original));
     if (this.readability)
       this.heldPinePlots.update((runs) => runs.filter((r) => r.item.key !== key));
     this.dropPending(key);

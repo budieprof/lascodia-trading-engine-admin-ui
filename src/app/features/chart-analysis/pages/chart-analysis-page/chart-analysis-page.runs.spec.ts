@@ -943,6 +943,144 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     } else expect(done).toHaveBeenCalledWith({ error: 'Candle access changed. Reload the chart.' });
   });
 
+  function heldEditorUpdate(sameKey = false) {
+    const original = sameKey ? { ...item('editor:copy'), editorSavedId: '9' } : item('mine:9');
+    const run = {
+      ...onChart(original, { len: 12 }),
+      reader: 'first@org',
+      display: { precision: 4 },
+    };
+    const fixture = page([run]);
+    const { p } = fixture;
+    const candles = signal(false),
+      viewer = signal(true);
+    p.readability = true;
+    p.runReader = p.navigationReader = () => (candles() ? p.readerIdentity() : null);
+    p.chartScripts.savedReadAllowed = viewer;
+    p.chartScripts.strategyReadAllowed = signal(true);
+    p.scriptAccess = p.createScriptAccess();
+    p.editorKey.set(original.key);
+    p.editorDraft.set({ key: original.key, text: 'plot(high)' });
+    p.onEditorAdd({ source: 'plot(high)', name: 'Edit', kind: 'indicator', editorSavedId: '9' });
+    expect(fixture.runOnChart).not.toHaveBeenCalled();
+    expect(p.workspaceScripts()).toMatchObject([
+      {
+        key: original.key,
+        values: run.values,
+        display: run.display,
+        pineSource: original.pineSource,
+      },
+    ]);
+    p.notify.error.mockClear();
+    return { ...fixture, candles, viewer, original, run };
+  }
+
+  it('checks the original strategy grant separately after rejecting a paused editor copy', () => {
+    const { p, runOnChart } = page();
+    const grant = signal(false);
+    p.readability = true;
+    p.runReader = p.navigationReader = () => p.readerIdentity();
+    p.chartScripts.strategyReadAllowed = grant;
+    p.chartScripts.savedReadAllowed = signal(true);
+    p.scriptAccess = p.createScriptAccess();
+    const original = {
+      ...item('strategy:4', 'strategy'),
+      strategyId: 4,
+      source: 'strategy',
+      values: { len: 3 },
+      display: { precision: 2 },
+    };
+    const edit = { ...item('editor:4', 'strategy', 'plot(high)'), editorSavedId: '9' };
+    runOnChart.mockReturnValueOnce(of(compileError(edit)));
+    p.restorePine([original], new Map([[original.key, edit]]));
+    expect(runOnChart).toHaveBeenCalledOnce();
+    expect(p.pinePauseRows().join(' ')).toContain('strategies.read');
+    expect(p.notify.error).not.toHaveBeenCalled();
+    grant.set(true);
+    p.syncPinePermissions();
+    p.syncPinePermissions();
+    expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([edit.key, original.key]);
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { key: original.key }, values: original.values, display: original.display },
+    ]);
+  });
+
+  it.each([
+    'accept',
+    'reject',
+    'same key',
+    'same key rejected',
+    'removed',
+    'removed by edit key',
+    'other reader',
+    'second candle outage',
+    'revoked in flight',
+    'late refusal',
+    'remove in flight',
+  ])('keeps a held Update attached to its original through Pine grant loss (%s)', (stage) => {
+    const { p, runOnChart, showCompile, original, run, viewer, candles } = heldEditorUpdate(
+      stage.startsWith('same key'),
+    );
+    const slow = new Subject<ChartScriptResult>();
+    const flight = stage.includes('flight') || stage === 'late refusal';
+    const rejected = stage.includes('reject') || stage === 'late refusal';
+    if (flight) runOnChart.mockImplementationOnce(() => slow);
+    runOnChart.mockImplementation((it) =>
+      of(rejected && it.pineSource === 'plot(high)' ? compileError(it) : ok(it)),
+    );
+    if (!flight) viewer.set(false);
+    candles.set(true);
+    p.resumePine();
+    if (flight) {
+      expect(slow.observed).toBe(true);
+      viewer.set(false);
+      runOnChart.mockClear();
+      if (stage === 'late refusal') slow.error(new Error('reader changed'));
+    }
+    p.syncPinePermissions();
+    expect.soft(slow.observed).toBe(false);
+    expect.soft(p.pinePauseRows().join(' ')).toContain('access.viewer');
+    expect.soft(p.notify.error).not.toHaveBeenCalled();
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.workspaceScripts().map((s: ChartScriptItem) => s.key)).toEqual([original.key]);
+    if (stage === 'second candle outage') {
+      candles.set(false);
+      p.suspendPine();
+      candles.set(true);
+      p.resumePine();
+    }
+    const removed = stage.startsWith('remove');
+    if (removed)
+      p.removeScriptFromChart(
+        stage === 'removed by edit key' ? [...p.pendingScripts().keys()][0] : original.key,
+      );
+    if (stage === 'other reader') p.readerIdentity.set('second@org');
+    viewer.set(true);
+    p.syncPinePermissions();
+    p.syncPinePermissions();
+    if (removed || stage === 'other reader') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (removed) expect(p.workspaceScripts()).toEqual([]);
+      return;
+    }
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      rejected ? ['plot(high)', original.pineSource] : ['plot(high)'],
+    );
+    expect(p.scriptRuns()).toHaveLength(1);
+    const landed = p.scriptRuns()[0];
+    expect(landed).toMatchObject({
+      values: run.values,
+      display: run.display,
+      item: { pineSource: rejected ? original.pineSource : 'plot(high)' },
+    });
+    expect(p.editorDraft()).toEqual({ key: landed.item.key, text: 'plot(high)' });
+    expect(p.editorKey()).toBe(landed.item.key);
+    expect(showCompile).toHaveBeenCalledTimes(rejected ? 1 : 0);
+    expect(p.workspaceScripts()).toHaveLength(1);
+    expect(p.pendingScripts().size).toBe(0);
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
   it.each([
     'add',
     'editor add',

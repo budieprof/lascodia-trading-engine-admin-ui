@@ -92,6 +92,8 @@ export interface RunInFlight extends SeriesId {
 /** A script asked onto the chart whose first run has not landed (on its way, or failed). */
 export interface PendingScript {
   reader?: string | null;
+  /** Retain the replacement target and rejection path across a paused first run. */
+  update?: ScriptUpdate;
   item: ChartScriptItem;
   values: ScriptInputValues;
   symbol: string;
@@ -398,6 +400,7 @@ export class ChartScriptEngine {
             symbol,
             resolution,
             ...(reader !== undefined ? { reader } : {}),
+            ...(this.host.readability && update ? { update } : {}),
           }),
         );
       const target = update?.replaces;
@@ -1079,8 +1082,10 @@ export class ChartScriptEngine {
     this.setWarmKey(key, false);
   }
 
-  /** Access loss retires local state without sending session commands. */
-  suspendForAccess(): void {
+  /** Access loss retires local state without sending session commands.
+   * Return any pending first runs so the page can retain its paused edits. */
+  suspendForAccess(): ReadonlyMap<string, PendingScript> | undefined {
+    const pending = this.pendingScripts();
     this.resetRuns(ACCESS_CHANGED, true);
     // A reader switch can also occur in a hidden tab, where the clock
     // sleeps. Drop all foreign rooms locally, including earlier retirements.
@@ -1092,6 +1097,7 @@ export class ChartScriptEngine {
         this.retiredWarm.delete(id);
       }
     }
+    return pending.size ? pending : undefined;
   }
 
   /** Discard the temporary chart's work without sending a request from Return. */
