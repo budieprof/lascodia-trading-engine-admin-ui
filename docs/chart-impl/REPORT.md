@@ -1,6 +1,38 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 55 · current candidate `eeaa71e7`
+## Turn 56 · current candidate `5594dc41`
+
+Pushed in order to `origin/wip/feat/chart-readability`. Review the replay changes together. The last commit covers steps and play timers that were already running. The 09:15 operator note accepted the turn 55 group and schedules two independent fixes for turn 57.
+
+1. `8eabd6b1be1c6369a11db47db4da62d8096c9fda` · 483/483 in 8 files.
+2. `d0399b9d9f2f3b417e2e4e184d44f7a125947914` · 584/584 in 14 files.
+3. `a267357abdb5a089f7f6c8c51b1bd2ab2acbf307` · 715/715 in 22 files.
+4. `5594dc4104636cf2276651cab2025d2209212de1` · 318/318 in 14 files.
+
+| Finding | Commit | Test name and reverse proof |
+| --- | --- | --- |
+| [Host acknowledgement](READY-C39-focus-scroll.md) | `8eabd6b1` | `chart-analysis-page.route.spec.ts` · `releases the host on Return during a temporary history page (%s reader)`. On `27cbe02f`, 4/153 failed. Zero callbacks for both reader states after both kinds of switch. Both late original-page controls passed. |
+| [Jump paging](READY-C39-focus-navigation.md) | `d0399b9d` | `chart-analysis-page.route.spec.ts` · `abandons %s and its follow-up reads when Return cancels the temporary page`. On `8eabd6b1`, date, replay start and replay re-anchor each made a fourth candle read on both switches. |
+| Same series after Return | `d0399b9d` | `chart-analysis-page.route.spec.ts` · `ignores a pending replay start after the same selection and reader come back`. Both late original responses started replay. |
+| Reader loss | `d0399b9d` | `chart-analysis-page.route.spec.ts` · `abandons a date on reader loss even before the next load`. Both moved the viewport. Together 10/165 failed on `8eabd6b1`. Both valid two-page jumps already passed. |
+| [Replay position](READY-C39-focus-replay.md) | `a267357a` | `chart-analysis-page.route.spec.ts` · `restores the completed history and replay cut by UTC after both charts prepend bars`. On `d0399b9d`, the 04:00 UTC bar moved to 10:00 after a symbol switch and 06:00 after an interval switch. |
+| Partial replay | `a267357a` | `chart-analysis-page.route.spec.ts` · `restores the partial replay bar held at departure without a finer read`. Both lost the 06:01 cutoff. With the preceding cases, 4/169 failed on `d0399b9d`. |
+| Recorded replay | `a267357a` | `replay/tick-replay.spec.ts` · `returns to the recorded tick and book without a history read after a Focus switch`. With only the bar and partial restores applied, 1/8 failed. The recorded tick became a whole bar. |
+| [Delayed replay step](READY-C39-focus-step.md) | `5594dc41` | `chart-analysis-page.route.spec.ts` · `retires a step waiting for temporary minutes before it can advance the returned chart`. On `a267357a`, the old response advanced the cutoff from 06:00 to 08:00 after both switches. |
+| New step | `5594dc41` | `chart-analysis-page.route.spec.ts` · `allows a fresh step before the cancelled Focus step finishes`. Both fresh steps were ignored until the stale request finished. |
+| Matching opening | `5594dc41` | `chart-analysis-page.route.spec.ts` · `keeps a new minute request registered when the retired request has the same opening`. Both requests sharing the new opening lost their registration and a third read started. |
+| Play timer | `5594dc41` | `chart-analysis-page.route.spec.ts` · `stops the temporary play timer before it can read minutes after Return`. Both requested minutes within one simulated second. Together 8/183 failed on `a267357a`. |
+
+**Checks** · 37 new cases, 36 in the page and one in tick replay. The runs overlap. The latest run for each of 22 files gives **723/723** across the turn. The 14 files repeated on the final change passed 318/318. The READY notes give each commit’s exact filters. All paths below are relative to `src/app/features/chart-analysis/`. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before each code commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 183, `chart-candle-recovery.spec.ts` 132, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `chart-analysis-page.history.spec.ts` 4, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-page-sections.spec.ts` 40, `chart-analysis-page.runs.spec.ts` 37, `chart-analysis-page.live.spec.ts` 30.
+- `datafeed/` · `quality/request-sequencer.spec.ts` 15.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `replay/` · `replay-controller.spec.ts` 8, `replay-controller.c23.spec.ts` 10, `replay-cursor.spec.ts` 10, `replay-navigation.spec.ts` 6, `replay-isolation.spec.ts` 1, `tick-replay.spec.ts` 8, `cut/information-cut.spec.ts` 21, `cut/chart-projections.spec.ts` 8, `paper-broker.spec.ts` 12, `replay-status.spec.ts` 4.
+
+**Combined gate** · Retain the earlier filters. On a 120 chart, prepend a page and reach the empty history boundary. In Focus change the symbol or interval, prepend bars again and Return. Verify the original UTC cutoff, partial candle, visible overlays and Pine hashes with different data after the cutoff. Repeat with a pending date jump, reader change, a running replay and slow minutes. Count requests through the next frame and timer interval. Expect no new candle, recording or Pine requests from Return. Check that another drag works where the history boundary remains open. Verify exposure and the flag-off path.
+
+## Turn 55 · included through `eeaa71e7`
 
 Pushed in order to `origin/wip/feat/chart-readability`. The 08:45 item is isolated in the first commit for review with `d746e299`, `1374d1b7`, `648efbc2`, `50c7eb45` and `e3355896`. The next two commits address separate Focus failures. Earlier combined filters still apply.
 
