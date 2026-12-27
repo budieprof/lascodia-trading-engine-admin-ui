@@ -141,7 +141,9 @@ export class ChartDisplayLayer {
       'mouseup',
       'contextmenu',
       'touchstart',
+      'touchmove',
       'touchend',
+      'touchcancel',
     ] as const)
       host.element.addEventListener(
         type,
@@ -360,6 +362,14 @@ export class ChartDisplayLayer {
 
   private pointer(ev: PointerEvent): void {
     if (!this.host.container.contains(ev.target as Node)) return;
+    // Only the first finger can begin an inspection or placement. A pinch
+    // over a mark cancels its tap but keeps the mark's capture until release.
+    // On bare chart space leave the native touch stream to Lightweight Charts.
+    if (ev.pointerType === 'touch' && !ev.isPrimary) {
+      if (this.press && 'hit' in this.press) this.press.hit = null;
+      ev.stopImmediatePropagation();
+      return;
+    }
     if (ev.type === 'pointerdown') {
       this.swallowClick = false;
       // A tool can snap directly over an order or a historical mark. Keep
