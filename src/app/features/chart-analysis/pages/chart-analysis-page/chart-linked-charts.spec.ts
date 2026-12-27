@@ -52,6 +52,7 @@ function setup(
   const runOnChart = vi.fn(() => of({ title: 'run', error: null }));
   const selectSymbol = vi.fn();
   const selectResolution = vi.fn();
+  const warning = vi.fn();
   const scriptCatalog = signal({
     mine: [
       {
@@ -105,6 +106,7 @@ function setup(
     setPanelSymbol: (id, s, propagate) => split.setSymbol(id, s, propagate),
     setPanelResolution: (id, r, propagate) => split.setResolution(id, r, propagate),
     scriptCatalog: () => scriptCatalog() as never,
+    warning,
     scriptRuns: () => [],
     chartScripts: { runOnChart } as never,
     destroyRef: { destroyed: false, onDestroy: () => () => undefined } as never,
@@ -115,6 +117,8 @@ function setup(
     linked,
     split,
     mainLink,
+    scriptCatalog,
+    warning,
     chartSync,
     main,
     hosts,
@@ -238,6 +242,43 @@ describe('C39 · linked Pine runs', () => {
       shared,
     };
   }
+
+  it.each(['reader', 'organisation', 'same reader', 'flag off'])(
+    'explains how to add the same script over a paused linked row (%s)',
+    async (change) => {
+      const { linked, split, reader, scriptCatalog, warning, script, add, panel, run, requests } =
+        runs(change !== 'flag off');
+      split.panels.set([{ ...panel(), scripts: [{ ...script(), values: { len: 27 } }] }]);
+      const before = script();
+      if (change !== 'same reader')
+        reader.set(change === 'organisation' ? 'person@another' : 'new@org');
+      split.syncScope();
+      const next = { ...scriptCatalog().mine[0], name: 'New', pineSource: 'plot(high)' };
+      scriptCatalog.update((cat) => ({ ...cat, mine: [next] }));
+      add();
+      expect(panel().scripts).toHaveLength(1);
+      expect(script().item).toBe(before.item);
+      expect(script().values).toEqual({ len: 27 });
+      expect(requests).toHaveLength(0);
+      if (change === 'flag off' || change === 'same reader') {
+        expect(warning).not.toHaveBeenCalled();
+        return;
+      }
+      expect
+        .soft(warning)
+        .toHaveBeenCalledExactlyOnceWith(
+          'Remove the paused script from this pane before adding it for this reader.',
+        );
+      linked.removePanelScript('a', key);
+      add();
+      await split.load('a');
+      run();
+      expect(script()).toMatchObject({ item: next, reader: reader(), values: {} });
+      expect(requests).toHaveLength(1);
+      requests[0].next(result('new reader'));
+      expect(script().result?.title).toBe('new reader');
+    },
+  );
 
   it.each(['symbol', 'interval', 'remove and add', 'retry'])(
     'releases the old %s request even if the same pane and key come straight back',

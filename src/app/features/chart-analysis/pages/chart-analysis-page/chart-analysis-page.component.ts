@@ -86,6 +86,7 @@ import {
   inject,
   isDevMode,
   signal,
+  linkedSignal,
   untracked,
   viewChild,
   viewChildren,
@@ -992,7 +993,16 @@ export class ChartAnalysisPageComponent {
   readonly dialogTab = signal<DialogTab>('indicators');
 
   /** Pine scripts + strategies the dialog can add; fetched when the dialog first opens. */
-  readonly scriptCatalog = signal<ChartScriptCatalog | null>(null);
+  readonly scriptCatalog = this.createScriptCatalog();
+
+  private createScriptCatalog() {
+    // A new reader has to open Studies for their own catalog. Changing
+    // identity alone must not issue a list request.
+    return linkedSignal({
+      source: () => (this.readability ? this.readerIdentity() : undefined),
+      computation: (): ChartScriptCatalog | null => null,
+    });
+  }
   readonly dialogItems = computed<DialogItem[]>(() => {
     const items = studyDialogItems(this.paneScope());
     const cat = this.scriptCatalog();
@@ -5074,12 +5084,7 @@ export class ChartAnalysisPageComponent {
   openStudiesDialog(tab: DialogTab = 'indicators'): void {
     this.dialogTab.set(tab);
     this.indicatorMenuOpen.set(true);
-    if (!this.scriptCatalog()) {
-      this.chartScripts
-        .listItems()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((cat) => this.scriptCatalog.set(cat));
-    }
+    if (!this.scriptCatalog()) this.onEditorSaved();
   }
 
   private scriptItemByKey(key: string): ChartScriptItem | null {
@@ -5737,10 +5742,13 @@ export class ChartAnalysisPageComponent {
 
   onEditorSaved(): void {
     // Refresh "My scripts" in the dialog.
+    const reader = this.readability ? this.readerIdentity() : undefined;
     this.chartScripts
       .listItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((cat) => this.scriptCatalog.set(cat));
+      .subscribe((cat) => {
+        if (!this.readability || reader === this.readerIdentity()) this.scriptCatalog.set(cat);
+      });
   }
 
   /** Add a study; `params` override its defaults. The same study with the same inputs is not added twice. */
@@ -6011,6 +6019,7 @@ export class ChartAnalysisPageComponent {
     setPanelSymbol: (id, symbol, propagate) => this.setPanelSymbol(id, symbol, propagate),
     setPanelResolution: (id, r, propagate) => this.setPanelResolution(id, r, propagate),
     scriptCatalog: () => this.scriptCatalog(),
+    warning: (message) => this.notify.warning(message),
     scriptRuns: () => this.scriptRuns(),
     chartScripts: this.chartScripts,
     destroyRef: this.destroyRef,

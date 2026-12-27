@@ -75,6 +75,7 @@ export interface ChartLinkedChartsDeps {
   setPanelSymbol: (id: string, symbol: string, propagate: boolean) => void;
   setPanelResolution: (id: string, resolution: string, propagate: boolean) => void;
   scriptCatalog: () => ChartScriptCatalog | null;
+  warning?: (message: string) => void;
   /** The main chart's script runs — a panel draws a run the main chart already has from there. */
   scriptRuns: () => readonly MainRun[];
   chartScripts: Pick<ChartScriptService, 'runOnChart'>;
@@ -435,6 +436,14 @@ export class ChartLinkedCharts {
       const item = this.panelScriptChoices().find((i) => i.key === choice.slice(7));
       if (!item) return;
       const reader = d.readerIdentity?.() ?? d.readScope?.();
+      const existing = d
+        .comparePanels()
+        .find((p) => p.id === id)
+        ?.scripts.find((s) => s.item.key === item.key);
+      if (existing && !ownsPanelScript(existing, reader)) {
+        d.warning?.('Remove the paused script from this pane before adding it for this reader.');
+        return;
+      }
       d.comparePanels.update((list) =>
         list.map((p) =>
           p.id === id && !p.scripts.some((s) => s.item.key === item.key)

@@ -529,6 +529,43 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(runOnChart).toHaveBeenCalledTimes(2);
     },
   );
+  it.each(['loaded', 'pending', 'flag off'])(
+    'does not offer a stale script catalog after a reader switch (%s)',
+    (stage) => {
+      const { p } = page();
+      const identity = signal('first');
+      const old = new Subject<unknown>();
+      const catalog = { mine: [item('mine:9')] };
+      const fresh = {
+        mine: [item('mine:9', 'indicator', 'plot(high)')],
+        strategies: [],
+        examples: [],
+      };
+      p.readability = stage !== 'flag off';
+      p.readerIdentity = identity;
+      p.scriptCatalog = p.createScriptCatalog();
+      p.dialogTab = signal('indicators');
+      p.indicatorMenuOpen = signal(false);
+      p.chartScripts.listItems = vi.fn().mockReturnValueOnce(old).mockReturnValueOnce(of(fresh));
+      p.openStudiesDialog();
+      if (stage !== 'pending') {
+        old.next(catalog);
+        expect(p.scriptCatalog()).toBe(catalog);
+      }
+      identity.set('second');
+      if (stage === 'flag off') {
+        expect(p.scriptCatalog()).toBe(catalog);
+        return;
+      }
+      expect(p.scriptCatalog()).toBeNull();
+      expect(p.chartScripts.listItems).toHaveBeenCalledOnce();
+      p.openStudiesDialog();
+      old.next(catalog);
+      expect(p.scriptCatalog()).toBe(fresh);
+      expect(p.scriptItemByKey('mine:9').pineSource).toBe('plot(high)');
+    },
+  );
+
   it('retires an older source lookup so it cannot undo a newer saved script on either pane', () => {
     const { p, panels, read, send, requests, runOnChart } = refresh();
     read();
