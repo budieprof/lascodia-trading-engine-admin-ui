@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Injector } from '@angular/core';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { Injector, signal, type Signal } from '@angular/core';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { AuthService } from '@core/auth/auth.service';
+import { appStorage, type StorageIdentity } from '@core/storage/app-storage';
+import { firstValueFrom, of, throwError, Subject } from 'rxjs';
 
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import { StrategiesService } from '@core/services/strategies.service';
@@ -42,7 +45,10 @@ function legacy(id: string, name: string, source = `//@version=6\nindicator("${n
   return { id, name, source, kind: 'indicator', updatedAt: 1 };
 }
 
-function make(scripting: Partial<Record<keyof ScriptingService, unknown>>) {
+function make(
+  scripting: Partial<Record<keyof ScriptingService, unknown>>,
+  identity?: Signal<StorageIdentity | null>,
+) {
   const notify = { error: vi.fn(), success: vi.fn(), warning: vi.fn() };
   const theme = { current: 'light' as Theme };
   const injector = Injector.create({
@@ -54,6 +60,15 @@ function make(scripting: Partial<Record<keyof ScriptingService, unknown>>) {
       },
       { provide: NotificationService, useValue: notify },
       { provide: ThemeService, useValue: { theme: () => theme.current } },
+      ...(identity
+        ? [
+            {
+              provide: FeatureFlagsService,
+              useValue: { isOn: (flag: string) => flag === 'chart-readability' },
+            },
+            { provide: AuthService, useValue: { storageIdentity: identity } },
+          ]
+        : []),
       { provide: ChartScriptService, useClass: ChartScriptService },
     ],
   });
@@ -678,5 +693,116 @@ describe('ChartScriptService — overrides made for an earlier version of the sc
       'must be a string',
     );
     expect(sent(run)).toEqual([undefined]);
+  });
+});
+
+describe('ChartScriptService · boundaries of the saved script catalog', () => {
+  const first = { userKey: 'u14', tenantId: 3 };
+  const other = { userKey: 'u14', tenantId: 4 };
+  const identity = signal<StorageIdentity | null>(null);
+  function select(next: StorageIdentity | null) {
+    appStorage.setIdentity(next);
+    identity.set(next);
+  }
+  beforeEach(() => {
+    select(other);
+    appStorage.clear();
+    select(first);
+    appStorage.clear();
+  });
+  afterEach(() => select(null));
+
+  it.each(['loaded', 'pending', 'failure', 'signed out', 'same reader'])(
+    'keeps catalog requests and fallback sources with their reader (%s)',
+    async (stage) => {
+      const old = new Subject<ChartIndicatorScriptDto[]>();
+      const listChartScripts = vi
+        .fn()
+        .mockReturnValueOnce(old)
+        .mockReturnValue(
+          stage === 'failure'
+            ? throwError(() => new Error('offline'))
+            : of([dto(7, 'Second', 'plot(high)')]),
+        );
+      const { svc } = make({ listChartScripts }, identity);
+      const answer = () => {
+        old.next([dto(7, 'First', 'plot(low)', { len: 27 })]);
+        old.complete();
+      };
+      if (stage !== 'pending' && stage !== 'same reader') answer();
+      select(stage === 'same reader' ? { ...first } : stage === 'signed out' ? null : other);
+      expect.soft(svc.savedScripts()).toEqual([]);
+      const next = firstValueFrom(svc.listItems());
+      if (stage === 'pending' || stage === 'same reader') answer();
+      const response = await next;
+      const expected =
+        stage === 'same reader'
+          ? ['plot(low)']
+          : stage === 'failure' || stage === 'signed out'
+            ? []
+            : ['plot(high)'];
+      expect.soft(response.mine.map((x) => x.pineSource)).toEqual(expected);
+      expect.soft(svc.savedScripts().map((x) => x.source)).toEqual(expected);
+      expect(listChartScripts).toHaveBeenCalledTimes(
+        stage === 'same reader' || stage === 'signed out' ? 1 : 2,
+      );
+    },
+  );
+
+  it('does not replay a completed catalog to a late subscriber under a different reader', async () => {
+    const listChartScripts = vi.fn(() => of([dto(7, 'First', 'plot(low)')]));
+    const { svc } = make({ listChartScripts }, identity);
+    const completed = svc.loadSaved();
+    expect((await firstValueFrom(completed))[0].source).toBe('plot(low)');
+    select(other);
+    expect(await firstValueFrom(completed)).toEqual([]);
+    expect(listChartScripts).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops a legacy upload between definitions without touching either reader’s storage', () => {
+    const legacyA = JSON.stringify([legacy('a', 'First'), legacy('b', 'Another')]);
+    appStorage.setItem(LEGACY_STORAGE_KEY, legacyA);
+    const pending = new Subject<ChartIndicatorScriptDto>();
+    const createChartScript = vi
+      .fn()
+      .mockReturnValueOnce(pending)
+      .mockReturnValue(of(dto(2, 'Another')));
+    const { svc } = make({ createChartScript }, identity);
+    select(other);
+    const legacyB = JSON.stringify([legacy('c', 'Other')]);
+    appStorage.setItem(LEGACY_STORAGE_KEY, legacyB);
+    pending.next(dto(1, 'First'));
+    pending.complete();
+    expect.soft(createChartScript).toHaveBeenCalledOnce();
+    expect.soft(svc.savedScripts()).toEqual([]);
+    expect.soft(appStorage.getItem(LEGACY_STORAGE_KEY)).toBe(legacyB);
+    select(first);
+    expect(appStorage.getItem(LEGACY_STORAGE_KEY)).toBe(legacyA);
+  });
+
+  it('does not update defaults from an old reader’s pending detail request', async () => {
+    const reply = new Subject<ChartIndicatorScriptDto>();
+    const updateChartScript = vi.fn(() => of(dto(7, 'First')));
+    const { svc } = make({ getChartScript: () => reply, updateChartScript }, identity);
+    const save = firstValueFrom(svc.saveDefaultInputs('7', { len: 27 }));
+    select(other);
+    reply.next(dto(7, 'First'));
+    reply.complete();
+    expect.soft(updateChartScript).not.toHaveBeenCalled();
+    await expect(save).rejects.toThrow('reader changed');
+  });
+
+  it('ignores a late save without retiring the next reader’s same-named draft', async () => {
+    const pending = new Subject<ChartIndicatorScriptDto>();
+    const { svc } = make({ createChartScript: () => pending }, identity);
+    const save = firstValueFrom(svc.saveScript({ name: 'Shared', source: 'plot(low)' }));
+    select(other);
+    const drafts = JSON.stringify([legacy('draft-new', 'Shared')]);
+    appStorage.setItem(DRAFTS_STORAGE_KEY, drafts);
+    pending.next(dto(9, 'Shared'));
+    pending.complete();
+    expect.soft(appStorage.getItem(DRAFTS_STORAGE_KEY)).toBe(drafts);
+    expect.soft(svc.savedScripts()).toEqual([]);
+    await expect(save).rejects.toThrow('reader changed');
   });
 });

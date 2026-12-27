@@ -1,8 +1,9 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, linkedSignal } from '@angular/core';
 import {
   Observable,
   catchError,
   concatMap,
+  defer,
   finalize,
   forkJoin,
   from,
@@ -45,7 +46,11 @@ import {
   type ChartScriptResult,
   type ScriptBasis,
 } from './chart-script.model';
-import { appStorage } from '@core/storage/app-storage';
+import { appStorage, storageNamespace } from '@core/storage/app-storage';
+import { AuthService } from '@core/auth/auth.service';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+
+type ScriptReader = string | null | undefined;
 
 export { detectScriptKind } from './chart-script.model';
 
@@ -189,13 +194,61 @@ export class ChartScriptService {
   private readonly notify = inject(NotificationService);
   private readonly theme = inject(ThemeService);
 
+  // This service survives a page change. Never share requests, remembered
+  // scripts or fallback copies between people or organisations.
+  private readonly auth = inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability')
+    ? inject(AuthService)
+    : null;
+  private readonly reader = computed<ScriptReader>(() => {
+    if (!this.auth) return undefined;
+    const id = this.auth.storageIdentity();
+    return id ? storageNamespace(id) : null;
+  });
+
+  private owns(reader: ScriptReader): boolean {
+    return (
+      reader === undefined ||
+      (!!reader && this.reader() === reader && reader === appStorage.namespace)
+    );
+  }
+
+  private checkReader(reader: ScriptReader): void {
+    if (!this.owns(reader))
+      throw new ScriptingApiError('The script reader changed. Reload the chart.');
+  }
+
+  // Check cold requests both at subscription and before a reply or a
+  // refusal can change the catalog, start another request or retry a save.
+  private forReader<T>(request: Observable<T>, reader = this.reader()): Observable<T> {
+    if (reader === undefined) return request;
+    return defer(() => {
+      const check = () => this.checkReader(reader);
+      check();
+      return request.pipe(tap({ next: check, error: check }));
+    });
+  }
+
   /** The operator's saved scripts (engine-backed; local leftovers that failed to migrate included). */
-  readonly savedScripts = signal<SavedChartScript[]>([]);
+  readonly savedScripts = linkedSignal({
+    source: this.reader,
+    computation: (): SavedChartScript[] => [],
+  });
   /** Set when "My scripts" could not be loaded or migrated. */
-  readonly savedScriptsError = signal<string | null>(null);
+  readonly savedScriptsError = linkedSignal({
+    source: this.reader,
+    computation: (): string | null => null,
+  });
 
   /** Everything the dialog can list, grouped. Never errors: a failed group is reported, not thrown. */
   listItems(): Observable<ChartScriptCatalog> {
+    const reader = this.reader();
+    const empty: ChartScriptCatalog = {
+      mine: [],
+      strategies: [],
+      examples: [],
+      strategiesError: null,
+    };
+    if (!this.owns(reader)) return of(empty);
     const strategies$ = this.strategies
       .list({ currentPage: 1, itemCountPerPage: 500, sortBy: 'name', sortDirection: 'asc' })
       .pipe(
@@ -208,20 +261,24 @@ export class ChartScriptService {
         ),
       );
     return forkJoin({ s: strategies$, mine: this.loadSaved() }).pipe(
-      map(({ s, mine }) => ({
-        mine: mine.map(savedItem),
-        strategies: s.items,
-        examples: EXAMPLE_STRATEGIES.map((e) => ({
-          key: `example:${e.id}`,
-          source: 'example' as const,
-          name: e.name,
-          description: e.description,
-          kind: 'strategy' as const,
-          pineSource: e.source,
-        })),
-        strategiesError: s.error,
-        mineError: this.savedScriptsError(),
-      })),
+      map(({ s, mine }) =>
+        this.owns(reader)
+          ? {
+              mine: mine.map(savedItem),
+              strategies: s.items,
+              examples: EXAMPLE_STRATEGIES.map((e) => ({
+                key: `example:${e.id}`,
+                source: 'example' as const,
+                name: e.name,
+                description: e.description,
+                kind: 'strategy' as const,
+                pineSource: e.source,
+              })),
+              strategiesError: s.error,
+              mineError: this.savedScriptsError(),
+            }
+          : empty,
+      ),
     );
   }
 
@@ -231,24 +288,31 @@ export class ChartScriptService {
    * last known list (plus un-migrated local scripts, so nothing disappears from view).
    */
   loadSaved(): Observable<SavedChartScript[]> {
-    // One load at a time: two overlapping loads would both upload the same localStorage scripts.
-    this.inflight ??= this.fetchSaved().pipe(
-      finalize(() => (this.inflight = null)),
+    const reader = this.reader();
+    if (!this.owns(reader)) return of([]);
+    if (this.inflight && this.inflight.reader === reader) return this.inflight.request;
+    const request = this.fetchSaved(reader).pipe(
+      finalize(() => {
+        if (this.inflight?.request === request) this.inflight = null;
+      }),
       shareReplay({ bufferSize: 1, refCount: false }),
+      // A late subscriber may still hold this completed observable.
+      map((list) => (this.owns(reader) ? list : [])),
     );
-    return this.inflight;
+    this.inflight = { reader, request };
+    return request;
   }
 
-  private inflight: Observable<SavedChartScript[]> | null = null;
+  private inflight: { reader: ScriptReader; request: Observable<SavedChartScript[]> } | null = null;
 
   constructor() {
     // "My scripts" are ready (and any localStorage leftovers migrated) before the dialog opens.
     this.loadSaved().subscribe();
   }
 
-  private fetchSaved(): Observable<SavedChartScript[]> {
-    return this.scripting.listChartScripts().pipe(
-      switchMap((remote) => this.migrateLegacy(remote)),
+  private fetchSaved(reader: ScriptReader): Observable<SavedChartScript[]> {
+    return this.forReader(this.scripting.listChartScripts(), reader).pipe(
+      switchMap((remote) => this.migrateLegacy(remote, reader)),
       map(({ remote, leftovers }) => {
         const list = [...remote.map(fromDto), ...leftovers, ...readDrafts().map(asDraftItem)];
         this.savedScripts.set(list);
@@ -256,6 +320,7 @@ export class ChartScriptService {
         return list;
       }),
       catchError((err: Error) => {
+        if (!this.owns(reader)) return of([]);
         const message = err?.message || 'Your scripts could not be loaded.';
         this.savedScriptsError.set(message);
         this.notify.error(message);
@@ -273,6 +338,7 @@ export class ChartScriptService {
    */
   private migrateLegacy(
     remote: ChartIndicatorScriptDetailDto[],
+    reader: ScriptReader,
   ): Observable<{ remote: ChartIndicatorScriptDetailDto[]; leftovers: SavedChartScript[] }> {
     const legacy = readLegacy();
     if (!legacy.length) return of({ remote, leftovers: [] });
@@ -300,6 +366,9 @@ export class ChartScriptService {
             ),
           ),
       ),
+      // A previous upload may have spanned the switch. Stop concatMap
+      // before it starts the next upload or edits either legacy store.
+      tap(() => this.checkReader(reader)),
       toArray(),
       map((results) => {
         const uploaded = results.flatMap((r) => (r.ok ? [r.dto] : []));
@@ -496,7 +565,7 @@ export class ChartScriptService {
       };
       call$ = this.scripting.createChartScript(body);
     }
-    return call$.pipe(
+    return this.forReader(call$).pipe(
       map(fromDto),
       tap(() => {
         // Saving a draft's name for real retires the draft.
@@ -540,7 +609,7 @@ export class ChartScriptService {
 
   /** A saved script as the engine has it now (and remembered in the list). */
   latest(id: string): Observable<SavedChartScript> {
-    return this.scripting.getChartScript(Number(id)).pipe(
+    return this.forReader(this.scripting.getChartScript(Number(id))).pipe(
       map(fromDto),
       tap((s) => this.remember(s)),
     );
@@ -562,7 +631,9 @@ export class ChartScriptService {
     versionId: number,
     expectedRevision: string | null,
   ): Observable<SavedChartScript> {
-    return this.scripting.restoreChartScriptVersion(Number(id), versionId, expectedRevision).pipe(
+    return this.forReader(
+      this.scripting.restoreChartScriptVersion(Number(id), versionId, expectedRevision),
+    ).pipe(
       map(fromDto),
       tap((s) => this.remember(s)),
     );
@@ -570,7 +641,7 @@ export class ChartScriptService {
 
   /** Shares a script with every operator, or makes it private again (owner only). */
   setVisibility(id: string, visibility: ScriptLibraryVisibility): Observable<SavedChartScript> {
-    return this.scripting.setChartScriptVisibility(Number(id), visibility).pipe(
+    return this.forReader(this.scripting.setChartScriptVisibility(Number(id), visibility)).pipe(
       map(fromDto),
       tap((s) => this.remember(s)),
     );
@@ -598,8 +669,9 @@ export class ChartScriptService {
         () => new ScriptingApiError('Only a script saved in the engine can keep default inputs.'),
       );
     }
+    const reader = this.reader();
     const attempt = (retry: boolean): Observable<ChartIndicatorScriptDetailDto> =>
-      this.scripting.getChartScript(Number(id)).pipe(
+      this.forReader(this.scripting.getChartScript(Number(id)), reader).pipe(
         switchMap((latest) =>
           this.scripting.updateChartScript(Number(id), {
             name: latest.name,
@@ -609,12 +681,12 @@ export class ChartScriptService {
           }),
         ),
         catchError((err: unknown) =>
-          retry && err instanceof ScriptingApiError && err.isConflict
+          retry && this.owns(reader) && err instanceof ScriptingApiError && err.isConflict
             ? attempt(false)
             : throwError(() => err),
         ),
       );
-    return attempt(true).pipe(
+    return this.forReader(attempt(true), reader).pipe(
       map(fromDto),
       tap((saved) =>
         this.savedScripts.update((list) => list.map((s) => (s.id === saved.id ? saved : s))),
@@ -636,7 +708,7 @@ export class ChartScriptService {
       drop();
       return of(undefined);
     }
-    return this.scripting.deleteChartScript(Number(id)).pipe(tap(drop));
+    return this.forReader(this.scripting.deleteChartScript(Number(id))).pipe(tap(drop));
   }
 }
 
