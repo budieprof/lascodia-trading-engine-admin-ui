@@ -25,6 +25,7 @@ import {
   type RuleCatalogue,
   type RuleDesign,
   type RuleLockKind,
+  type SdCampaignReportWire,
   type SideBySideRow,
 } from '../types/sd.types';
 
@@ -442,7 +443,9 @@ export function replayable(c: Pick<CampaignView, 'status' | 'outcome'>): boolean
  * for a reason that lets the question be asked again: nothing is then said about a second search.
  */
 export function notFullySearched(
-  c: Pick<CampaignView, 'outcome' | 'outcomeReason' | 'progress'>,
+  c: Pick<CampaignView, 'outcome' | 'outcomeReason'> & {
+    progress: Pick<CampaignView['progress'], 'attempts'>;
+  },
 ): { text: string; reason: string | null } | null {
   if (c.outcome !== 'Interrupted') return null;
   return {
@@ -452,6 +455,24 @@ export function notFullySearched(
         : 'The campaign ended before its first attempt. This is not a scientific result.',
     reason: c.outcomeReason,
   };
+}
+
+/**
+ * What the result page says in place of the engine's "resume or fork" for a campaign that has already ended as Interrupted:
+ * it cannot be resumed, and a fork would be a second search. Any other recommendation is shown as the engine sends it.
+ */
+export function endedInsteadOfResume(
+  r: Pick<
+    SdCampaignReportWire,
+    'outcome' | 'outcomeReason' | 'recommendedAction' | 'attemptsTotal'
+  >,
+): string | null {
+  if (r.recommendedAction !== 'Resume') return null;
+  const { outcome, outcomeReason } = r;
+  return (
+    notFullySearched({ outcome, outcomeReason, progress: { attempts: r.attemptsTotal } })?.text ??
+    null
+  );
 }
 
 /** What a person holding (or not) `sd.campaign` may do to a campaign in its state. */
@@ -468,6 +489,8 @@ export function campaignActions(
     : null;
   const s = c.status;
   const terminal = TERMINAL.includes(s);
+  // The status stays Interrupted after the end; the engine then refuses both resume and cancel.
+  const ended = s === 'Interrupted' && c.outcome === 'Interrupted';
   return {
     // Stopping is always allowed (plan §5.16: pause / cancel are allowed for every role).
     pause:
@@ -477,17 +500,18 @@ export function campaignActions(
             allowed: false,
             why: `Only an active campaign can be paused (this one is ${s.toLowerCase()}).`,
           },
-    resume:
-      s === 'Interrupted' && c.outcome === 'Interrupted'
-        ? { allowed: false, why: 'The campaign has ended and cannot be resumed.' }
-        : s === 'Paused' || s === 'Interrupted'
-          ? offWhy
-            ? { allowed: false, why: offWhy }
-            : { allowed: true, why: null }
-          : { allowed: false, why: 'Only a paused or interrupted campaign can be resumed.' },
-    cancel: terminal
-      ? { allowed: false, why: `The campaign is already ${s.toLowerCase()}.` }
-      : { allowed: true, why: null },
+    resume: ended
+      ? { allowed: false, why: 'The campaign has ended and cannot be resumed.' }
+      : s === 'Paused' || s === 'Interrupted'
+        ? offWhy
+          ? { allowed: false, why: offWhy }
+          : { allowed: true, why: null }
+        : { allowed: false, why: 'Only a paused or interrupted campaign can be resumed.' },
+    cancel: ended
+      ? { allowed: false, why: 'The campaign has ended and cannot be cancelled.' }
+      : terminal
+        ? { allowed: false, why: `The campaign is already ${s.toLowerCase()}.` }
+        : { allowed: true, why: null },
     fork: offWhy ? { allowed: false, why: offWhy } : { allowed: true, why: null },
     replay: offWhy
       ? { allowed: false, why: offWhy }

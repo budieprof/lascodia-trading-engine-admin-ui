@@ -141,15 +141,20 @@ describe('campaign actions', () => {
     expect(done.cancel.allowed).toBe(false);
     expect(done.fork.allowed).toBe(true);
   });
-  it('interrupted: resumable until the campaign has ended, although the status stays the same', () => {
+  it('interrupted: can be resumed or cancelled until the campaign has ended, although the status stays the same', () => {
     const on = sdSettingsOn();
     const waiting = sdCampaign({ status: 'Interrupted' });
     expect(campaignActions(waiting, true, on).resume.allowed).toBe(true);
+    expect(campaignActions(waiting, true, on).cancel.allowed).toBe(true);
     expect(notFullySearched(waiting)).toBeNull();
     const ended = sdCampaign({ status: 'Interrupted', outcome: 'Interrupted' });
     expect(campaignActions(ended, true, on).resume).toEqual({
       allowed: false,
       why: 'The campaign has ended and cannot be resumed.',
+    });
+    expect(campaignActions(ended, true, on).cancel).toEqual({
+      allowed: false,
+      why: 'The campaign has ended and cannot be cancelled.',
     });
     expect(notFullySearched(ended)!.text).toContain('no right to a second search');
   });

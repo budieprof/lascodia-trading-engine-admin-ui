@@ -68,6 +68,44 @@ describe('SdResultTabComponent', () => {
     expect(s.q('sd-export-cost')).toBeNull();
   });
 
+  it.each([
+    { name: 'ended', outcome: 'Interrupted', code: 'Resume', attempts: 60, replaced: true },
+    { name: 'no attempt', outcome: 'Interrupted', code: 'Resume', attempts: 0, replaced: true },
+    { name: 'new advice', outcome: 'Interrupted', code: 'Stop', attempts: 60, replaced: false },
+    { name: 'only paused', outcome: 'None', code: 'Resume', attempts: 60, replaced: false },
+  ])(
+    'an ended campaign is never told to resume or fork ($name)',
+    async ({ outcome, code, attempts, replaced }) => {
+      s = setupSd(SdResultTabComponent, { campaignId: 7, stubCharts: true });
+      TestBed.inject(SdCampaignContext).state.set({
+        status: 'ready',
+        data: sdCampaign({ status: 'Interrupted', outcome }),
+        message: null,
+      });
+      s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettingsOn()));
+      s.http.expectOne(`${SD_URL}/campaigns/7/report`).flush(
+        ok(
+          sdReport({
+            status: 'Interrupted',
+            outcome,
+            outcomeReason: 'made-up engine reason',
+            recommendedAction: code,
+            recommendation: 'Made-up advice: resume or fork the campaign.',
+            attemptsTotal: attempts,
+            finalistDesignId: null,
+          }),
+        ),
+      );
+      s.http.expectOne(`${SD_URL}/campaigns/7/shortlist`).flush(ok(sdShortlist()));
+      await s.render();
+      const text = s.q('sd-result-action')!.textContent!;
+      expect(text).toContain('made-up engine reason');
+      expect(/resume|fork/i.test(text)).toBe(!replaced);
+      expect(text.includes('Not fully searched')).toBe(replaced);
+      expect(text.includes('no right to a second search')).toBe(replaced && attempts > 0);
+    },
+  );
+
   it('confirmation and handoff records are read and shown', async () => {
     s = setupSd(SdResultTabComponent, {
       campaignId: 7,

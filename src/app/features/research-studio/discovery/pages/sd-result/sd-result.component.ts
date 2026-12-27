@@ -41,6 +41,7 @@ import {
   attemptState,
   confirmationNeedsCapture,
   confirmationState,
+  endedInsteadOfResume,
   insufficientEvidenceOf,
   outcomeState,
   spacedAction,
@@ -87,12 +88,19 @@ import type {
       <rk-skeleton shape="facts" [count]="6" label="Loading the result…" />
     } @else if (rep()!.data; as r) {
       <rk-section title="Recommended action" tone="info" testId="sd-result-action">
-        <p class="big" data-testid="sd-result-recommended">{{ action(r.recommendedAction) }}</p>
-        <p class="m0">{{ r.recommendation }}</p>
+        @if (endedText(r); as text) {
+          <p class="big" data-testid="sd-result-recommended">Not fully searched</p>
+          <p class="m0">{{ text }}</p>
+        } @else {
+          <p class="big" data-testid="sd-result-recommended">{{ action(r.recommendedAction) }}</p>
+          <p class="m0">{{ r.recommendation }}</p>
+        }
         <div class="chips" style="margin-top: 6px">
           <rk-chip [state]="outcome(r.outcome)" size="sm" />
           <rk-chip kind="fact" size="sm" [label]="'Stage ' + r.stage + ' · ' + r.status" />
-          <rk-chip kind="fact" [mono]="true" size="sm" [label]="r.recommendedAction" />
+          @if (!endedText(r)) {
+            <rk-chip kind="fact" [mono]="true" size="sm" [label]="r.recommendedAction" />
+          }
         </div>
         @if (evidenceOf(r.outcome, r.outcomeReason); as ev) {
           <div data-testid="sd-result-insufficient">
@@ -673,6 +681,7 @@ export class SdResultTabComponent implements OnInit {
     });
   }
 
+  readonly endedText = endedInsteadOfResume;
   action(a: string): string {
     return spacedAction(a);
   }
