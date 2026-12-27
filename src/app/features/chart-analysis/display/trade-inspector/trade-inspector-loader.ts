@@ -309,9 +309,14 @@ class Flow {
     this.run(
       'timeline',
       timeline.pipe(
-        map((answer) =>
-          answer.state === 'ok' ? ok(scopedTimeline(answer.data, accounts)) : answer,
-        ),
+        map((answer) => {
+          if (answer.state !== 'ok') return answer;
+          const scoped = scopedTimeline(answer.data, accounts);
+          // The comparison follows a graph keyed only by raw fill ID.
+          return scoped.ambiguous
+            ? unavailable('failed', 'Timeline comparison unavailable · ambiguous fill IDs')
+            : ok(scoped.timeline);
+        }),
       ),
     );
   }

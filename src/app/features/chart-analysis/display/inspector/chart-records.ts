@@ -252,6 +252,9 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
         (row.source !== 'broker' || inScope(row.accountId)),
     );
     const marks = timelineMarkers({ ...timeline, fills }, symbol);
+    const owners = new Map<string, number>();
+    for (const fill of fills)
+      if (fill.source === 'broker') owners.set(fill.id, (owners.get(fill.id) ?? 0) + 1);
     // timelineMarkers sorts by time, stably retaining source order on ties.
     fills.sort((a, b) => Date.parse(a.timeUtc) - Date.parse(b.timeUtc));
     fills.forEach((fill, i) => {
@@ -269,7 +272,13 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
         marks[i],
         kind,
         fill.price,
-        {},
+        {
+          timelineSource: fill.source,
+          accountId: fill.source === 'broker' ? (fill.accountId ?? undefined) : undefined,
+        },
+        fill.source === 'broker' && owners.get(fill.id)! > 1
+          ? (fill.accountId ?? undefined)
+          : undefined,
       );
     });
   }

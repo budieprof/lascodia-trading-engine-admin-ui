@@ -122,6 +122,46 @@ describe('readability trade timeline', () => {
     },
   );
 
+  it('keeps a reused fill number distinct across classes, legs and accounts without guessing pairs', () => {
+    const { chart, pending, accountIds } = setup();
+    accountIds.set([17, 18]);
+    TestBed.tick();
+    const fills = [
+      { ...first, id: actual.id },
+      actual,
+      { ...actual, kind: 'exit', orderId: 9050 },
+      { ...other, lots: 0.25 },
+      partial,
+    ];
+    pending.at(-1)!.next({
+      status: true,
+      data: { ...TIMELINE, fills, pairs: [{ ...TIMELINE.pairs[0], fromFillId: partial.id }] },
+    });
+    const timeline = chart.data()!;
+    expect(timeline.fills).toEqual(fills);
+    expect(timeline.pairs).toEqual([]);
+    expect(chart.info()).toContain('ambiguous');
+    const records = chartRecords({
+      symbol: 'EURUSD',
+      paper: [],
+      closed: [],
+      timeline,
+      replay: null,
+      inScope: () => true,
+      currencyOf: () => 'USD',
+      units: { distanceUnit: 0.0001, distanceLabel: 'pips', quantityDecimals: 2 },
+    });
+    expect(records.size).toBe(5);
+    const subjects = [...records.values()].map((row) => subjectFromRecord(row, { timeline }));
+    expect(subjects.map((s) => [s?.source, s?.accountId, s?.orderId])).toEqual([
+      ['simulation', undefined, undefined],
+      ['account', 17, 9001],
+      ['account', 17, 9050],
+      ['account', 18, 1001],
+      ['account', 17, 9001],
+    ]);
+  });
+
   it('keeps the original timeline and markers on the legacy path', () => {
     const { chart, pending, strategies, accountIds } = setup(false);
     pending[0].next(reply);

@@ -79,7 +79,13 @@ export function subjectFromRecord(
           };
     }
     case 'timeline': {
-      const fill = sources.timeline?.fills.find((f) => f.id === String(mark.recordId));
+      const fill = sources.timeline?.fills.find(
+        (f) =>
+          f.id === String(mark.recordId) &&
+          (!record.timelineSource ||
+            (f.source === record.timelineSource && f.kind === mark.kind)) &&
+          (record.accountId == null || f.accountId === record.accountId),
+      );
       if (!fill) return null;
       const accountId = fill.accountId ?? null;
       const common = {
