@@ -3047,15 +3047,17 @@ export class ChartAnalysisPageComponent {
   readonly splitLayout = this.split.layout;
   readonly comparePanels = this.split.panels;
   // Keep the controller's complete history intact for paging, swaps and return to live.
-  readonly visiblePanels = computed(() => {
+  readonly visiblePanels = computed(() => this.projectPanels());
+  private projectPanels() {
     const panels = this.comparePanels();
     if (!this.replayLimited()) return panels;
     return panels.map((panel) => ({
       ...panel,
       bars: this.closedBars(panel.bars, panel.resolution, panel.symbol),
     }));
-  });
-  readonly visiblePanelLayers = computed(() => {
+  }
+  readonly visiblePanelLayers = computed(() => this.projectPanelLayers());
+  private projectPanelLayers() {
     const layers = this.linked.panelLayerMap();
     if (!this.replayLimited()) return layers;
     const visible = new Map<string, ChartScriptLayer[]>();
@@ -3074,7 +3076,7 @@ export class ChartAnalysisPageComponent {
       );
     }
     return visible;
-  });
+  }
   readonly splitLayouts = SPLIT_LAYOUTS;
 
   /**
@@ -3461,18 +3463,7 @@ export class ChartAnalysisPageComponent {
     // Chart live v2: a hub reconnect or the tab showing again catches the chart up at once — the forming bar (and, on
     // 1m, the minutes closed meanwhile), every warm session's state, the scripts the hub does not keep current, the
     // paper trades, and after a trading-hub reconnect the trade layers whose events may have been missed.
-    this.catchUp = new ChartCatchUp(
-      browserCatchUpEnv(),
-      (reasons) => this.runCatchUp(reasons, rerunScripts),
-      this.readability
-        ? () => {
-            const hidden = typeof document !== 'undefined' && document.hidden;
-            this.session.cancelLiveRecovery(hidden ? undefined : 'reconnect');
-            if (hidden) this.interruptSecondary();
-          }
-        : undefined,
-      this.readability ? () => this.session.captureWakeMinute() : undefined,
-    );
+    this.catchUp = this.createCatchUp(rerunScripts);
     this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 
     // Scroll-back paging prepends history; a run only covers the bars it asked for, so its plots
@@ -4073,6 +4064,24 @@ export class ChartAnalysisPageComponent {
         this.rerunScripts((r) => !resumed?.has(r.item.key) && (r.until ?? null) !== head);
       });
     });
+  }
+
+  private createCatchUp(
+    rerunScripts: (filter: (r: ChartScriptRun) => boolean) => void,
+    env = browserCatchUpEnv(),
+  ): ChartCatchUp {
+    return new ChartCatchUp(
+      env,
+      (reasons) => this.runCatchUp(reasons, rerunScripts),
+      this.readability
+        ? () => {
+            const hidden = env.hidden();
+            this.session.cancelLiveRecovery(hidden ? undefined : 'reconnect');
+            if (hidden) this.interruptSecondary();
+          }
+        : undefined,
+      this.readability ? () => this.session.captureWakeMinute() : undefined,
+    );
   }
 
   /** What a catch-up does ({@link ChartCatchUp}); `rerunScripts` is the constructor's quiet re-run of scripts. */

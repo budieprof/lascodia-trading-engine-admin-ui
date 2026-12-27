@@ -951,6 +951,50 @@ describe('C24 linked Pine through the page effect', () => {
     return { p, linked, reader, replies, runOnChart, mine, script, advance };
   }
 
+  it('withholds a linked Pine result until its last bar closes at the replay clock', () => {
+    const { p, mine, linked, runOnChart } = splitScripts();
+    const start = Date.UTC(2026, 8, 18, 10);
+    const hour = 3_600_000;
+    const end = start + hour;
+    const clock = signal(end - 1);
+    const earlier = item('earlier');
+    const result = (script: ChartScriptItem, t: number) => ({
+      ...ok(script),
+      run: { bars: [{ t, o: 1, h: 1, l: 1, c: 1, v: 1 }] },
+    });
+    const late = result(mine, start);
+    const previous = result(earlier, start - hour);
+    const panel = p.comparePanels()[0];
+    p.comparePanels.set([
+      {
+        ...panel,
+        bars: [start - hour, start].map((time) => ({ time })),
+        scripts: [
+          { ...panel.scripts[0], item: earlier, result: previous, ranTo: start - hour },
+          { ...panel.scripts[0], result: late, ranTo: start },
+        ],
+      },
+    ]);
+    Object.assign(p, {
+      informationCut: () => ({ basis: 'tick', until: clock() + 1 }),
+      feed: { gridOf: () => ({ kind: 'epoch' }) },
+      visiblePanels: computed(() => p.projectPanels()),
+      visiblePanelLayers: computed(() => p.projectPanelLayers()),
+    });
+    TestBed.tick();
+    const held = linked.panelLayerMap().get('p')!;
+    expect(held.map((layer) => layer.result)).toEqual([previous, late]);
+    expect(p.visiblePanels()[0].bars).toHaveLength(1);
+    expect(p.visiblePanelLayers().get('p')).toEqual([held[0]]);
+    clock.set(end);
+    expect(p.visiblePanels()[0].bars).toHaveLength(2);
+    expect(p.visiblePanelLayers().get('p')[1].result).toBe(late);
+    clock.set(end - 1);
+    expect(p.visiblePanelLayers().get('p')).toEqual([held[0]]);
+    expect(linked.panelLayerMap().get('p')).toBe(held);
+    expect(runOnChart).not.toHaveBeenCalled();
+  });
+
   it.each(['loaded', 'changed source', 'removed', 'lost reader'])(
     'defers a live linked script during replay (%s)',
     (state) => {

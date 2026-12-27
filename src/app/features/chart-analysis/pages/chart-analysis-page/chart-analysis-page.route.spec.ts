@@ -26,7 +26,7 @@ import { CandleFeedService, toBar } from '../../datafeed/candle-feed.service';
 import { FocusSession } from '../../workspace/modes/focus-session';
 import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
-import { browserCatchUpEnv, CATCH_UP_SETTLE_MS, ChartCatchUp } from './chart-catch-up';
+import { browserCatchUpEnv, CATCH_UP_SETTLE_MS } from './chart-catch-up';
 import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
 
 // The page's symbol switch and its URL follower, run against just the state they touch (as the
@@ -1940,12 +1940,7 @@ describe('C26 main candle selection', () => {
         },
       };
       const scheduler = new ChartScheduler({ ...browserSchedulerEnv(), ...visibility });
-      const hub = new ChartCatchUp(
-        { ...browserCatchUpEnv(), ...visibility },
-        (reasons) => p['runCatchUp'](reasons, vi.fn()),
-        () => p.session.cancelLiveRecovery(hidden ? undefined : 'reconnect'),
-        () => p.session.captureWakeMinute(),
-      );
+      const hub = p['createCatchUp'](vi.fn(), { ...browserCatchUpEnv(), ...visibility });
       deps.recovery!.live = () => !hidden && !p.replayActive();
       deps.recovery!.settling = () => hub.settling;
       scheduler.every('forming-resync', minute, () => void p.session.syncFormingBars());
@@ -2350,6 +2345,24 @@ describe('C26 main candle selection', () => {
         expect(p.session.lastStoredBarTime).toBe(cursor);
       },
     );
+
+    it('captures the tab return in the page before the settle delay crosses a minute', async () => {
+      const { p, hide, minutes, pages } = await returned();
+      const capture = vi.spyOn(p.session, 'captureWakeMinute');
+      hide(true);
+      await advance(2 * minute + 59900);
+      expect(capture).not.toHaveBeenCalled();
+      hide(false);
+      expect(capture).toHaveBeenCalledOnce();
+      expect(minutes).not.toHaveBeenCalled();
+      await advance(CATCH_UP_SETTLE_MS);
+      expect(capture).toHaveBeenCalledOnce();
+      expect(minutes).toHaveBeenCalledOnce();
+      pages[0].next(answer([row(5005), row(5004), row(5003), row(0)]));
+      await advance(2 * minute);
+      expect(p.session.lastStoredBarTime).toBe(start + 5005 * minute);
+      expect(minutes).toHaveBeenCalledOnce();
+    });
 
     async function wakeInMinute(
       wake: 'show' | 'trading' | 'scripting',
