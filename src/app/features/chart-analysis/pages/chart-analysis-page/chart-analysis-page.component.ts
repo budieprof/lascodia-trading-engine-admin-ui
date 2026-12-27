@@ -6522,7 +6522,7 @@ export class ChartAnalysisPageComponent {
         }
         // A reselected chart can still hold the temporary replay's
         // candles, queued steps and inputs until its replacement lands.
-        this.engine.retireForFocus(switched);
+        this.engine.retireForFocus(switched, runs);
         const interrupted = this.loading();
         const allowed = restoreReader();
         const resumed = allowed && resumeCandles();

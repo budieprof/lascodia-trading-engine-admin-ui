@@ -4265,12 +4265,15 @@ describe('C26 main candle selection', () => {
       'failed reselect',
       'warm',
       'warm reselect',
+      'warm landed',
+      'warm failed reload',
     ])('retires temporary Pine work locally on Return (%s)', async (stage) => {
       vi.useFakeTimers();
       onTestFinished(() => {
         vi.useRealTimers();
       });
       const warm = stage.startsWith('warm');
+      const landed = stage === 'warm landed' || stage === 'warm failed reload';
       const fixture = await focused((p) => {
         if (!warm) p.replay.start(3);
         p.scriptRuns.set(pineAtHead(p));
@@ -4310,6 +4313,8 @@ describe('C26 main candle selection', () => {
       };
       const response = new Subject();
       const runOnChart = vi.fn(() => response);
+      const resync = new Subject();
+      const sessionFrame = vi.fn(() => resync);
       const endSession = vi.fn(() => of(undefined));
       const unsubscribe = vi.fn(async () => undefined);
       Object.assign(p, {
@@ -4321,8 +4326,9 @@ describe('C26 main candle selection', () => {
         replayClosedHead: replay.closedHead,
         replayScripts: new ReplayScriptSessions(api),
         chartScripts: { runOnChart },
-        scriptingApi: { endSession },
-        scriptHub: { unsubscribe, usable: () => true },
+        scriptingApi: { endSession, sessionFrame },
+        scriptHub: { unsubscribe, usable: () => true, subscribe: async () => ({ seq: 2 }) },
+        restoringScripts: signal([]),
         destroyRef: { destroyed: false, onDestroy: () => () => undefined },
       });
       const { engine } = attachScriptEngine(p);
@@ -4370,20 +4376,17 @@ describe('C26 main candle selection', () => {
           },
         },
       ]);
+      const session = {
+        warm: true,
+        id: 'temporary',
+        delta: false,
+        fromBar: 0,
+        seq: 2,
+        barIndex: 1,
+        lastBarForming: true,
+      };
       if (warm) {
-        engine.warmSessions.attach(
-          key,
-          {
-            warm: true,
-            id: 'temporary',
-            delta: false,
-            fromBar: 0,
-            seq: 2,
-            barIndex: 1,
-            lastBarForming: true,
-          },
-          Date.now(),
-        );
+        if (!landed) engine.warmSessions.attach(key, session, Date.now());
       } else if (stage === 'queued') {
         scheduler.settle(key, scheduler.begin(key));
         scheduler.request(key);
@@ -4392,13 +4395,26 @@ describe('C26 main candle selection', () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(stage === 'opening' ? opening.observed : stepping.observed).toBe(true);
       }
-      if (['queued', 'reselected', 'failed reselect', 'warm reselect'].includes(stage)) {
+      if (landed || ['queued', 'reselected', 'failed reselect', 'warm reselect'].includes(stage)) {
         p.symbol.set(series.symbol);
         p.resolution.set(series.resolution);
         const reload = p.reload();
-        if (stage === 'failed reselect') {
+        if (stage === 'failed reselect' || stage === 'warm failed reload') {
           pending.at(-1)!.reject({ status: 500 });
           await reload;
+        }
+        if (landed) {
+          // The recalculation beat the candle reload. Its frames are
+          // relative to the new inputs, even on the original symbol.
+          const run = p.scriptRuns()[0];
+          engine.runScript(run.item, run.values, true);
+          response.next({ ...run.result, session });
+          response.complete();
+          expect(p.scriptRuns()[0]).toMatchObject({ ...series, values: { len: 12 } });
+          expect(saved[0].values).toEqual({});
+          engine.resyncWarm(key);
+          expect(resync.observed).toBe(true);
+          runOnChart.mockClear();
         }
         if (stage === 'warm reselect') {
           // The new request is for the restored series, but the warm
@@ -4415,6 +4431,13 @@ describe('C26 main candle selection', () => {
       TestBed.tick();
       expect(p.session.bars()).toBe(original);
       expect(p.scriptRuns()).toBe(saved);
+      if (landed) {
+        expect.soft(resync.observed).toBe(false);
+        resync.next({ sessionId: 'temporary', reset: true, seq: 3 });
+        resync.complete();
+        engine.resyncWarm(key);
+        expect(sessionFrame).toHaveBeenCalledOnce();
+      }
       if (stage === 'opening') opening.next(opened);
       if (stepping.observed) stepping.next(frame(n - 1, n));
       await vi.advanceTimersByTimeAsync(10000);

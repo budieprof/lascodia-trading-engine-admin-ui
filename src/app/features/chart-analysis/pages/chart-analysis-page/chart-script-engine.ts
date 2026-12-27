@@ -951,17 +951,22 @@ export class ChartScriptEngine {
   }
 
   /** Discard the temporary chart's work without sending a request from Return. */
-  retireForFocus(switched: boolean): void {
+  retireForFocus(switched: boolean, saved: readonly ChartScriptRun[]): void {
     if (switched || this.host.replayActive()) {
       this.resetRuns('Returned from Focus.', true);
       return;
     }
-    // A live reselection can already have a valid request in flight
-    // for the restored chart. Disconnect only the old series' frames.
+    // A live reselection can already have a valid request in flight.
+    // Warm deltas, however, require the exact result they were built on,
+    // even when the symbol and interval match the restored chart.
     const restored = { symbol: this.host.symbol(), resolution: this.host.resolution() };
     for (const run of this.host.scriptRuns()) {
-      if (sameSeries(run, restored)) continue;
       const key = run.item.key;
+      if (
+        sameSeries(run, restored) &&
+        saved.some((r) => r.item.key === key && r.result === run.result)
+      )
+        continue;
       this.releaseWarm(key, true);
       this.forgetTruth(key);
       if (!this.runsInFlight.has(key)) this.runScheduler.cancel(key);
