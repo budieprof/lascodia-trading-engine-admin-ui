@@ -1,6 +1,35 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 56 · current candidate `5594dc41`
+## Turn 57 · current candidate `5a97bd36`
+
+Both items in the operator’s 09:15 review are ready for review on `origin/wip/feat/chart-readability`. The earlier combined filters still apply.
+
+1. [Refresh inside Focus](READY-C39-focus-refreshed-series.md) · `17464d0e04c23f5c76dea1f43d592e8ce70358a0` · 564/564 across 15 files.
+2. [1m after Return](READY-C39-focus-minute-poll.md) · `5a97bd36a1cff69c9c59cb6aed7b06ba72783140` · 776/776 across 25 files, including the preceding set.
+
+| Finding | Commit | Test name in `chart-analysis-page.route.spec.ts` and reverse proof |
+| --- | --- | --- |
+| 09:15 item 1 · Real candles | `17464d0e` | `restores the last accepted candles, cursor and print (refresh %s)`. On `371ba7db` the 1m, 1h and 4h accepted cases returned the older array. The failed and pending controls passed. |
+| Spread legs | `17464d0e` | `restores both spread legs and their independent clocks (refresh %s)`. The accepted refresh returned the pre-refresh spread. Both controls passed. |
+| Repeated refreshes | `17464d0e` | `holds the latest replay head and history boundary through repeated refreshes and a final 500`. A switch of symbol or interval returned a 06:00 UTC cutoff instead of 10:00. Together 6/197 failed on `371ba7db`. |
+| 09:15 item 2 · Missed minutes | `5a97bd36` | `fills the three missed minutes from the confirmed cursor once and keeps the newer live close`. On `17464d0e` the first routine poll sent zero reads from 08:00:00.001. |
+| Retry | `5a97bd36` | `retries failed and incomplete reads at the same cursor and shares overlapping polls`. The first two polls never reached the reader. |
+| Account list | `5a97bd36` | `keeps the same reader’s minutes when the account list fills %s`. Neither the before nor during case read minutes. With the first fix, the before-effects case still left the cursor at 08:00 instead of 08:03, failing 1/212. |
+| Repeated Return | `5a97bd36` | `ignores an interrupted poll even after a second Return to the same symbol`. The first read never started. Together 5/207 failed on `17464d0e`. |
+
+**Checks** · 29 new page cases, including 14 for item 1 and 15 for item 2. Controls cover a changed reader, permission loss, page destruction, replay, reconnect, a quiet market, a new load and a changed symbol. The two READY notes list each commit’s exact filters.
+
+**776/776** targeted tests in 25 files passed. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Paths are relative to `src/app/features/chart-analysis/`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 212, `chart-candle-recovery.spec.ts` 132, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.history.spec.ts` 4, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.compare.spec.ts` 20.
+- `datafeed/` · `aggregate.spec.ts` 10, `quality/request-sequencer.spec.ts` 15, `session-bars.spec.ts` 32, `minute-prints.spec.ts` 3, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16, `forming-bar.spec.ts` 15, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `session-calendar.spec.ts` 20.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `compare/` · `synthetic.spec.ts` 7.
+- `replay/` · `replay-controller.spec.ts` 8, `replay-controller.c23.spec.ts` 10.
+
+**Combined gate** · Refresh EURUSD inside Focus, let a newer price arrive, switch to USDJPY and Return. Repeat after failure, with a spread, and after two successful refreshes followed by a 500 in replay. Verify the latest accepted bars, leg clocks, history boundary, UTC cutoff, exposure, price and Pine hashes. On 1m, allow three minutes to pass while away. Push a fresh price on Return. Verify no new candle read on Return, one recovery at the next poll and none at the following poll. Include account loading, revoked access, interrupted transport and both flag states. Retain the independent trading-hours check.
+
+## Turn 56 · included through `5594dc41`
 
 Pushed in order to `origin/wip/feat/chart-readability`. Review the replay changes together. The last commit covers steps and play timers that were already running. The 09:15 operator note accepted the turn 55 group and schedules two independent fixes for turn 57.
 
