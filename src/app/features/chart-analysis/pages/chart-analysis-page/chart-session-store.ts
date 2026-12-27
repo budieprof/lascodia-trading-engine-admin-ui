@@ -174,7 +174,8 @@ export class ChartSessionStore {
   private catchUpOnAccept = false;
   /** A real M1 chart otherwise runs on ticks alone. Each interruption
    * starts a fresh recovery for the same symbol and reader. */
-  private pendingMinutes?: { symbol: string; reader: string; stalled: number };
+  private pendingMinutes?: { symbol: string; reader: string; stalled: number; wake?: number };
+  private wakeMinute?: number;
   private pendingPrices?: MinutePrints<PendingPrice>;
   private focusSnapshot?: SeriesId & {
     restore: () => boolean;
@@ -359,7 +360,17 @@ export class ChartSessionStore {
     return recovery?.reader ? recovery.reader() : (recovery?.scope() ?? null);
   }
 
-  private requireMinuteRecovery(): void {
+  /** A real M1 bar opened partway through the hidden period can lack
+   * earlier extremes. Use the feed's clock, including any quote delay. */
+  captureWakeMinute(): void {
+    const recovery = this.deps.recovery;
+    if (!recovery?.live() || this.resolution() !== '1' || parseSynthetic(this.symbol())) return;
+    const now = recovery.feedNow?.();
+    if (now !== undefined && Number.isFinite(now))
+      this.wakeMinute = Math.floor(now / 60_000) * 60_000;
+  }
+
+  private requireMinuteRecovery(wake?: number): void {
     const symbol = this.symbol();
     if (
       this.resolution() !== '1' ||
@@ -369,7 +380,7 @@ export class ChartSessionStore {
     )
       return;
     const reader = this.minuteReader();
-    if (reader) this.pendingMinutes = { symbol, reader, stalled: 0 };
+    if (reader) this.pendingMinutes = { symbol, reader, stalled: 0, wake };
   }
 
   private pendingMinuteReader(): string | null {
@@ -398,6 +409,7 @@ export class ChartSessionStore {
     // A visible reconnect retires reads, but prices still belong to the
     // current history request or to the session opening it is waiting for.
     this.catchUpOnAccept = false;
+    this.wakeMinute = undefined;
     if (reason !== 'reconnect') {
       this.pendingPrices = undefined;
       this.pendingLegs = undefined;
@@ -497,7 +509,10 @@ export class ChartSessionStore {
     }
     const session = isSessionResolution(this.resolution());
     const spec = this.deps.recovery && parseSynthetic(this.symbol());
-    if (catchUp && this.deps.recovery?.live()) this.requireMinuteRecovery();
+    if (catchUp && this.deps.recovery?.live()) {
+      this.requireMinuteRecovery(this.wakeMinute);
+      this.wakeMinute = undefined;
+    }
     const pendingMinutes = !!this.pendingMinutes;
     if (
       !session &&
@@ -717,7 +732,8 @@ export class ChartSessionStore {
   private finishMinuteRecovery(stored: number): void {
     const pending = this.pendingMinutes;
     if (!pending || this.lastStored === null) return;
-    if (this.minuteThrough <= this.lastStored + 60_000) this.pendingMinutes = undefined;
+    const covered = pending.wake === undefined || this.lastStored >= pending.wake;
+    if (covered && this.minuteThrough <= this.lastStored + 60_000) this.pendingMinutes = undefined;
     else if (this.lastStored !== stored) pending.stalled = 0;
     else if (++pending.stalled >= MAX_STALLED_MINUTE_READS) this.pendingMinutes = undefined;
   }
@@ -796,8 +812,12 @@ export class ChartSessionStore {
     // The next read must cover that bar and the entire open bucket again.
     let next = merged.length;
     while (next > 0 && merged[next - 1].time > stored) next--;
+    const wake = this.pendingMinutes?.wake;
     for (const bar of folded) {
       if (bar.time <= stored) continue;
+      // There may be no local tick to hold the cursor back. A later
+      // stored minute alone does not confirm the one open at return.
+      if (wake !== undefined && (this.lastStored ?? stored) < wake && bar.time > wake) break;
       if (
         bar.time >= (waiting ?? Infinity) ||
         open.includes(bar.time) ||

@@ -3468,6 +3468,7 @@ export class ChartAnalysisPageComponent {
             if (hidden) this.interruptSecondary();
           }
         : undefined,
+      this.readability ? () => this.session.captureWakeMinute() : undefined,
     );
     this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 

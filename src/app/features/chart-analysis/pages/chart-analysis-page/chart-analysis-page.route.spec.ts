@@ -1944,6 +1944,7 @@ describe('C26 main candle selection', () => {
         { ...browserCatchUpEnv(), ...visibility },
         (reasons) => p['runCatchUp'](reasons, vi.fn()),
         () => p.session.cancelLiveRecovery(hidden ? undefined : 'reconnect'),
+        () => p.session.captureWakeMinute(),
       );
       deps.recovery!.live = () => !hidden && !p.replayActive();
       deps.recovery!.settling = () => hub.settling;
@@ -2347,6 +2348,82 @@ describe('C26 main candle selection', () => {
         await advance(3 * minute);
         expect(minutes).toHaveBeenCalledTimes(reset === 'progress' ? 7 : 6);
         expect(p.session.lastStoredBarTime).toBe(cursor);
+      },
+    );
+
+    async function wakeInMinute(
+      wake: 'show' | 'trading' | 'scripting',
+      elapsed: number,
+      delay = 0,
+      withTick = true,
+    ) {
+      const fixture = await returned();
+      const { p, hub, hide, pages, minutes } = fixture;
+      await advance(minute);
+      pages[0].next(answer([row(5003), row(0)]));
+      await advance(0);
+      const feedNow = () => Date.now() - delay * minute;
+      p.session['deps'].recovery!.feedNow = feedNow;
+      if (wake === 'show') hide(true);
+      await advance((2 + delay) * minute + elapsed);
+      expect(minutes).toHaveBeenCalledOnce();
+      if (wake === 'show') hide(false);
+      else hub.reconnected(wake);
+      // The stored high predates the return. Only a later, lower
+      // price is visible from the resumed tick stream.
+      if (withTick) p.session.applyPrice(1.051, feedNow());
+      await advance(CATCH_UP_SETTLE_MS);
+      expect(minutes).toHaveBeenCalledTimes(2);
+      pages[1].next(answer([row(5005), row(5004), row(5003)]));
+      await advance(0);
+      expect(p.session.lastStoredBarTime).toBe(start + 5005 * minute);
+      if (withTick)
+        expect(p.session.bars().at(-1)).toMatchObject({ time: start + 5006 * minute, high: 1.051 });
+      return { ...fixture, feedNow };
+    }
+
+    it.each([
+      ['show', 30000, 0],
+      ['trading', 30000, 0],
+      ['scripting', 30000, 0],
+      ['show', 59900, 0],
+      ['show', 30000, 3],
+    ] as const)(
+      'recovers the minute open on %s at %i ms with %i minutes of feed delay',
+      async (wake, elapsed, delay) => {
+        const { p, pages, minutes, feedNow } = await wakeInMinute(wake, elapsed, delay);
+        // The settle interval can cross into 5007. Send the new price
+        // in that minute in every case, before answering the next poll.
+        const toPrint = start + 5007 * minute + 500 - feedNow();
+        await advance(toPrint);
+        p.session.applyPrice(1.37, feedNow());
+        const live = p.session.bars().at(-1);
+        await advance(minute - toPrint);
+        expect(minutes).toHaveBeenCalledTimes(3);
+        expect(minutes.mock.calls[2][1]).toBe(start + 5005 * minute + 1);
+        pages[2].next(answer([row(5006), row(5005)]));
+        await advance(3 * minute);
+        expect(p.session.bars().slice(-2)).toEqual([toBar(row(5006)), live]);
+        expect(live).toMatchObject({ time: start + 5007 * minute, close: 1.37 });
+        expect(p.session.lastStoredBarTime).toBe(start + 5006 * minute);
+        expect(minutes).toHaveBeenCalledTimes(3);
+      },
+    );
+    it.each([true, false])(
+      'bounds an unstored wake minute even with later closes (tick %s)',
+      async (withTick) => {
+        const fixture = await wakeInMinute('show', 30000, 0, withTick);
+        const { p, minutes } = fixture;
+        await stalledPoll(fixture, []);
+        await stalledPoll(fixture, [5007]);
+        await stalledPoll(fixture, [5008, 5007]);
+        await advance(5 * minute);
+        expect(minutes).toHaveBeenCalledTimes(5);
+        expect(p.session.lastStoredBarTime).toBe(start + 5005 * minute);
+        expect(p.session.bars().slice(-2)).toEqual([toBar(row(5007)), toBar(row(5008))]);
+        const provisional = p.session.bars().find((b) => b.time === start + 5006 * minute);
+        if (withTick) expect(provisional?.close).toBe(1.051);
+        else expect(provisional).toBeUndefined();
       },
     );
 

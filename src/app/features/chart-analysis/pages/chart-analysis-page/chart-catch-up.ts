@@ -46,6 +46,8 @@ export class ChartCatchUp {
     private readonly env: CatchUpEnv,
     private readonly run: (reasons: ReadonlySet<CatchUpReason>) => void,
     private readonly interrupt?: () => void,
+    /** Capture feed time on the event, before the settle delay can cross a minute. */
+    private readonly wake?: () => void,
   ) {
     this.wasHidden = env.hidden();
     this.unsubscribe = env.onVisibility(() => this.onVisibility());
@@ -94,6 +96,7 @@ export class ChartCatchUp {
       this.wasHidden = true;
       return;
     }
+    this.wake?.();
     this.arm();
   }
 
