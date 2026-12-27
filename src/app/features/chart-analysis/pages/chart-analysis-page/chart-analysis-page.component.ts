@@ -449,6 +449,7 @@ interface HeldScript {
   access: { allowed: boolean };
   withheld?: boolean;
   removed?: boolean;
+  replacementKey?: string;
   afterReturn?: () => void;
   // No change, announced but unread, or verified for this reader.
   latest?: LatestChartScript | null;
@@ -4303,6 +4304,8 @@ export class ChartAnalysisPageComponent {
     });
   }
 
+  private readonly returnedReplacements = signal<(() => void)[]>([]);
+
   private watchScriptSeries(): void {
     // A Pine run describes ONE symbol+timeframe; re-run on a switch rather than paint
     // another instrument's plots over this one. Its outputs leave the chart at once
@@ -4310,8 +4313,16 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const symbol = this.symbol();
       const resolution = this.resolution();
+      const replacements = this.returnedReplacements?.();
       if (this.returningFocus) return;
       untracked(() => {
+        // A replacement made on a different series has a definition
+        // but no result for this chart. Use the regular series restart
+        // only after the original candles and replay head are restored.
+        if (replacements?.length) {
+          this.returnedReplacements.set([]);
+          for (const restore of replacements) restore();
+        }
         const changed = (row: SeriesId) => row.symbol !== symbol || row.resolution !== resolution;
         this.moveSavedCalculations();
         // A synchronous recovery can already have replaced the old row.
@@ -5991,6 +6002,9 @@ export class ChartAnalysisPageComponent {
       },
       frontDock: (which) => page.frontDock(which),
       offerUndoReplace: (previous, replacement) => page.offerUndoReplace(previous, replacement),
+      trackFocusReplacement: this.readability
+        ? (previous, replacement) => page.trackFocusReplacement(previous, replacement)
+        : undefined,
     };
   }
 
@@ -6012,7 +6026,7 @@ export class ChartAnalysisPageComponent {
     const key = changedScriptKey(e);
     if (!key) return;
     this.recordHeldSave(key);
-    if (this.readability && this.pausedScriptReader)
+    if (this.readability && (this.pausedScriptReader || this.returningFocus))
       this.markSavedRefresh(this.restoringScripts(), key);
     if (
       this.readability &&
@@ -6086,7 +6100,7 @@ export class ChartAnalysisPageComponent {
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
   private recheckSavedScripts(): void {
     this.recordHeldSave();
-    if (this.readability && this.pausedScriptReader)
+    if (this.readability && (this.pausedScriptReader || this.returningFocus))
       this.markSavedRefresh(this.restoringScripts(), 'all');
     if (this.readability && !this.scriptAccess()?.allowed) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
@@ -7770,6 +7784,43 @@ export class ChartAnalysisPageComponent {
   // save. A newly attached script of the same id never inherits this state.
   private focusScripts?: Map<string, HeldScript>;
 
+  // Only a successful swap owns the held slot. An unrelated addition
+  // inside Focus is temporary and a removal leaves no replacement.
+  private trackFocusReplacement(previous: ChartScriptRun, replacement: ChartScriptRun): void {
+    if (!this.focusScripts || previous.reader !== replacement.reader) return;
+    for (const [key, held] of this.focusScripts) {
+      if (
+        !held.removed &&
+        held.reader === previous.reader &&
+        (held.replacementKey ?? key) === previous.item.key
+      )
+        held.replacementKey = replacement.item.key;
+    }
+  }
+
+  private stageFocusReplacement(row: ChartScriptRun): () => void {
+    const reader = row.reader!;
+    const held = this.holdSavedScript(row);
+    const item = held?.latest ? (refreshedItem(row.item, held.latest) ?? row.item) : row.item;
+    // Save the definition immediately. A result computed for the other
+    // symbol must never become the original chart's plots or report.
+    const w = workspaceScriptOf({ item, values: row.values, display: row.display });
+    this.holdStrategyProperties(w, item, reader);
+    this.restoringScripts.update((rows) => [...rows.filter((s) => s.key !== w.key), w]);
+    if (held?.latest === null) (this.savedRefresh ??= new WeakSet()).add(w);
+    return () => {
+      if (this.readerIdentity() !== reader || !this.restoringScripts().includes(w)) return;
+      if (!this.navigationReader()) {
+        this.pausedScriptReader ??= reader;
+        this.markSavedRefresh([w]);
+        return;
+      }
+      if (held && held.access !== this.scriptAccess()) (this.savedRefresh ??= new WeakSet()).add(w);
+      if (this.savedRefresh?.has(w) || this.scriptDenial(item)) this.restorePineScript(w);
+      else this.runScript(item, row.values, true);
+    };
+  }
+
   private holdSavedScript(row: Pick<ChartScriptRun, 'reader' | 'item'>): HeldScript | undefined {
     const access = this.scriptAccess?.();
     const id = savedIdOfKey(row.item.key);
@@ -8031,6 +8082,7 @@ export class ChartAnalysisPageComponent {
       // Until that load succeeds, the previous candles are still visible.
       const foreign = !sameSeries(this.barsFor(), series);
       let restored: ChartScriptRun[] = [];
+      const replacements = new Map<string, () => void>();
       if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
@@ -8043,13 +8095,19 @@ export class ChartAnalysisPageComponent {
         // the old saved attachment. Otherwise keep the exact snapshot.
         const retained = runs.filter((r) => {
           const held = this.focusScripts?.get(r.item.key);
-          return (
-            !held ||
-            (!held.removed &&
-              this.scriptRuns().some(
-                (active) => active.reader === r.reader && active.item.key === r.item.key,
-              ))
-          );
+          if (!held) return true;
+          if (held.removed) return false;
+          const active = this.scriptRuns().filter((row) => row.reader === r.reader);
+          if (active.some((row) => row.item.key === r.item.key)) return true;
+          const replacement = active.find((row) => row.item.key === held.replacementKey);
+          if (
+            resumed &&
+            replacement &&
+            replacement.reader === this.readerIdentity() &&
+            !replacements.has(replacement.item.key)
+          )
+            replacements.set(replacement.item.key, this.stageFocusReplacement(replacement));
+          return false;
         });
         if (retained.length !== runs.length) runs = retained;
         // A pending live calculation can only survive reselection if
@@ -8108,6 +8166,7 @@ export class ChartAnalysisPageComponent {
           }
           this.returningFocus = false;
           resumeScripts();
+          if (replacements.size) this.returnedReplacements.set([...replacements.values()]);
         },
         { injector: this.pageInjector },
       );

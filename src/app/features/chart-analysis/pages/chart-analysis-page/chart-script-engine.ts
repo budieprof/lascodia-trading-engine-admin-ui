@@ -162,6 +162,7 @@ export interface ScriptEngineHost {
   frontDock(which: 'editor' | 'tester'): void;
   /** Another strategy took this one's place: the "replaced … Undo" notice. */
   offerUndoReplace(previous: ChartScriptRun, replacement: ChartScriptRun): void;
+  trackFocusReplacement?(previous: ChartScriptRun, replacement: ChartScriptRun): void;
 }
 
 /**
@@ -725,9 +726,11 @@ export class ChartScriptEngine {
     const placed = placeRun(runs, entry, update?.replaces ?? null);
     this.host.finishSavedRecovery?.(item);
     this.host.scriptRuns.set(placed.runs);
+    if (placed.swapped) this.host.trackFocusReplacement?.(placed.swapped, entry);
     // A strategy this one replaced is off the chart: its run in flight and its quiet re-runs go
     // with it — one landing late would put it back in place of this one.
     for (const r of placed.replaced) {
+      this.host.trackFocusReplacement?.(r, entry);
       this.abortRun(r.item.key, 'Another strategy took its place on the chart.');
       this.runScheduler.cancel(r.item.key);
       this.releaseWarm(r.item.key);

@@ -898,6 +898,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const charts = p.comparePanels();
     const hold = { holdForFocus: () => vi.fn() };
     Object.assign(p, {
+      returnedReplacements: signal([]),
       restored: true,
       pageElement: { nativeElement: document.createElement('div') },
       pageInjector: TestBed.inject(Injector),
@@ -1571,6 +1572,86 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       });
       expect(p.pinePauseRows()).toEqual([]);
     });
+
+  for (const switched of [false, true])
+    it.each([
+      'strategy',
+      'editor',
+      'remove',
+      'remove replacement',
+      'replace twice',
+      'unrelated addition',
+      'failure',
+      'undo',
+    ])(
+      `retains the chosen script and its layout after Focus (switched=${switched}, %s)`,
+      (stage) => {
+        const { p, requests, runOnChart, values } = recoveringSavedScript('main', false, true);
+        const first = item('mine:9', 'strategy', 'original');
+        requests[0].next(first);
+        requests[0].complete();
+        TestBed.tick();
+        focusWithScripts(p, switched);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        const second = item('mine:10', 'strategy', 'chosen');
+        const next = { len: 21 };
+        if (stage === 'editor') {
+          p.editorKey.set(first.key);
+          p.onEditorAdd({ source: 'strategy("edited")', kind: 'strategy', name: 'edited' });
+        } else if (stage === 'remove') p.removeScriptFromChart(first.key);
+        else if (stage === 'unrelated addition')
+          p.runScript(item('mine:11', 'indicator', 'temporary'), {});
+        else {
+          if (stage === 'failure') runOnChart.mockReturnValueOnce(of(compileError(second)));
+          p.runScript(second, next);
+          if (stage === 'remove replacement') p.removeScriptFromChart(second.key);
+          if (stage === 'replace twice')
+            p.runScript(item('mine:12', 'strategy', 'last'), { len: 8 });
+          if (stage === 'undo') p.undoReplace();
+        }
+        TestBed.tick();
+        const chosen = p.scriptRuns().find((r: ChartScriptRun) => r.item.kind === 'strategy') as
+          ChartScriptRun | undefined;
+        const empty = stage === 'remove' || stage === 'remove replacement';
+        expect(!!chosen).toBe(!empty);
+        if (stage === 'editor') expect(chosen?.item.pineSource).toBe('strategy("edited")');
+        if (stage === 'strategy') expect(chosen).toMatchObject({ item: second, values: next });
+        if (stage === 'undo') expect(chosen).toMatchObject({ item: { key: first.key }, values });
+        const expected = p
+          .workspaceScripts()
+          .filter((w: { key: string }) => w.key === chosen?.item.key);
+        runOnChart.mockClear();
+        p.returnFromFocus();
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect
+          .soft(p.workspaceScripts().filter((w: { key: string }) => w.key !== 'mine:11'))
+          .toEqual(expected);
+        TestBed.tick();
+        TestBed.tick();
+        const rows = p.scriptRuns().filter((r: ChartScriptRun) => r.item.kind === 'strategy');
+        if (empty) expect(rows).toEqual([]);
+        else
+          expect(rows).toMatchObject([
+            { item: chosen!.item, values: chosen!.values, symbol: 'EURUSD', resolution: '60' },
+          ]);
+        expect(p.workspaceScripts().filter((w: { key: string }) => w.key !== 'mine:11')).toEqual(
+          expected,
+        );
+        expect(
+          p
+            .workspaceScripts()
+            .map((w: { key: string }) => w.key)
+            .sort(),
+        ).toEqual(keys(p).sort());
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          switched && ['strategy', 'editor', 'replace twice'].includes(stage)
+            ? [chosen!.item.pineSource]
+            : [],
+        );
+        expect(requests).toHaveLength(1);
+      },
+    );
 
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
