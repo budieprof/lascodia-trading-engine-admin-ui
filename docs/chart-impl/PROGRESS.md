@@ -1148,11 +1148,57 @@ See [the failures before each fix](REPORT.md#turn-69-reverse-proof) and [combine
 
 **In progress and blocked** · No combined result for this candidate is recorded. The integrator owns the combined build, component runner, mocked browser safety, accessibility, Linux visual comparison and performance checks. The new component assertions were type-checked only. Require zero future data, disallowed requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, identical price, UTC and Pine hashes and p95 frame, placement and inspector ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. No stylesheet changed. HEAP retains the prior +617,716 bytes over 20 minutes against no monotonic growth. Operator sign-off is open. No new combined measurement or completion marker.
 
+## Turn 70 · C12, C13, C15, C25 and C39 · 27 December 2026
+
+**Done** · Seven increments through `83044ee0cf02bae1b625500f51195e38776f1b79` on `origin/wip/feat/chart-readability`. The first two cover C39 after `strategies.read` changes without a change of person. The [14:09 review](OPERATOR.md) then ran in the requested order of 4, 1, 2 and 3. The final change makes the page observe the chart service’s permission check while the Pine editor is closed. Everything is behind `chart-readability`. No flag defaults, order paths, price or timestamp calculations, Pine rendering, storage keys or styles changed.
+
+**Review order** · The operator accepted turn 69. `2a00dc90` and `3114c6ab` go early with `2fb81610`. After `b0dc74d7` follow `11142b13`, `18b1082f`, `90c131a3`, `0724021f`, `abb6c6ee` and `cadddc95` in order. The operator closed turn 66 item 1 and turn 68 items 1–3. The seven increments below await review. Keep the Pine changes together and apply the shared retry helper before the watchlist change.
+
+| Increment | Code SHA | Targeted unit checks |
+| --- | --- | --- |
+| [C25 and C39 · Retire saved Pine requests on permission loss](READY-C25-C39-history-grant.md) | `10b175fe0cd276bc61884efb0eac8cba2c0e5529` | 128/128 in 4 files |
+| [C25 and C39 · Pine editor and Settings after a permission refresh](READY-C25-C39-script-access.md) | `2851471562653461ac7fb7cd28ae9555c9efa696` | 783/783 in 6 files |
+| [C13 · Keep a pending drawing deletion off the chart](READY-C13-delete-merge.md) | `b9e1179d3fd5476930cc3e6bf492915e561244ab` | 86/86 in 3 files |
+| [C25 and C39 · Preserve the last local edit during a switch](READY-C25-C39-draft-key.md) | `9f0cd20ce570c8f60786b224479e7e3a47c8848f` | 95/95 in 3 files |
+| [C13 and C15 · Resume drawing and preference saves after a session gap](READY-C13-C15-save-gap.md) | `55f16f148d0db3bae7ebc0926050586347b71f6a` | 126/126 in 6 files |
+| [C12 and C39 · Guard watchlist timers and panel close](READY-C12-C39-watchlist-reader.md) | `59bd6b4dc60eb3aa07a2dcc3bf6c96da5deb6e9b` | 132/132 in 5 files |
+| [C25 and C39 · Share the saved script permission check with the page](READY-C25-C39-shared-grant.md) | `83044ee0cf02bae1b625500f51195e38776f1b79` | 790/790 in 5 files |
+
+**1226/1226** across 24 files, counting each file at its latest tested revision. The table counts overlap. **1196/1196** are unit cases in 22 files and **30/30** are component cases in 2 files. Each unit file ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Both app and spec `tsc --noEmit` checks passed before each code commit.
+
+- `src/app/core/storage/` · `app-storage.spec.ts` 11.
+- `src/app/features/chart-analysis/dialog/` · `indicators-dialog.delete.spec.ts` 3.
+- `src/app/features/chart-analysis/drawings/` · `drawing-infra.spec.ts` 44, `drawing-panes.spec.ts` 17.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.dock.spec.ts` 11, `chart-analysis-page.editor.spec.ts` 25, `chart-analysis-page.route.spec.ts` 446, `chart-analysis-page.runs.spec.ts` 212.
+- `src/app/features/chart-analysis/scripts/` · `chart-script.service.spec.ts` 79, `script-input-templates.spec.ts` 5, `script-settings.spec.ts` 28.
+- `src/app/features/chart-analysis/scripts/diagnostics/` · `revision-compare.spec.ts` 14.
+- `src/app/features/chart-analysis/watchlist/` · `watchlist-columns.spec.ts` 11, `watchlist-view-prefs.spec.ts` 18, `watchlist.model.spec.ts` 17, `watchlist.service.spec.ts` 39.
+- `src/app/features/chart-analysis/workspace/` · `chart-prefs.service.spec.ts` 8, `chart-save-reader.spec.ts` 47, `tenant-switch.spec.ts` 3, `workspace-sync.service.spec.ts` 146.
+- `src/app/features/chart-analysis/workspace/modes/` · `mode-store.service.spec.ts` 7.
+- `src/app/features/scripting/shared/` · `draft-store.spec.ts` 5.
+
+The two component files requested in the 14:09 review passed individually at `83044ee0` in jsdom. The command was `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file> --config vitest.components.config.mts`.
+
+- `src/app/features/chart-analysis/scripts/` · `script-editor-panel.component.spec.ts` 24.
+- `src/app/features/scripting/shared/` · `script-choice-dialog.component.spec.ts` 6.
+
+At `83044ee0` the additional workspace sync, chart save, watchlist service, dock and input-template checks passed 248/248. Angular parsed all three edited templates with zero errors. No build or browser was run.
+
+**Measurements** · The page and real chart service rejected the stale history reply and dropped the old fallback after a permission loss and regrant. An unchanged grant kept the cached script and delivered one reply. The editor uses the existing Pine Logs permission because it can reopen private drafts and saved history. Losing market data alone does not remove editor access.
+
+The mock recorded zero cross-reader drawing, preference or watchlist writes. A waiting drawing delete produced zero upserts after the next list. The first reader kept the final scheduled Pine edit with zero remote saves and the other reader’s two drafts stayed byte-identical. Checks covered drawing timers through a five-second interruption and preferences through a 17-second interruption. Each resumed once for the same reader. A delayed drawing acknowledgement did not send the batch again. An old preference list arriving after save preserved the newer local choice. The watchlist default was created once, with one follow-up update for a second edit to the assigned id.
+
+**Limits** · Session recovery checks the local namespace after 1.5 seconds, then doubles the delay up to 30 seconds. A different signed-in reader ends the wait. The stores rely on full navigation to change people or organisations. A request already sent may still finish at the server. Unsaved watchlist edits remain in memory. Browser draft quota and size limits still apply.
+
+See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined filters](REPORT.md#turn-70-checks).
+
+**In progress and blocked** · The integrator has not recorded a combined result for this candidate. The combined build, mocked browser safety and keyboard journeys, Linux comparisons, axe, timing and sustained checks remain open. Require zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, identical price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP still has the earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion authority remain open.
+
 ## Next
 
-1. Check [OPERATOR.md](OPERATOR.md) and the integrator’s results. The 13:46 group has targeted evidence in `2a00dc90`, `3114c6ab` and `cadddc95`. Preserve [turn 69 filters](REPORT.md#turn-69-checks) and earlier filters. Address findings in new commits with regression evidence.
-2. Verify reader switches during editor prompts and draft flush, the old document’s layout, preferences and drawing saves before navigation, and the strict network guard on a session gap. Include the previous paused-strip, held history, exposure, hidden hub and preview checks. Keep the U185 replay-source guard until operator clearance.
-3. Continue C39 by checking editor history and Settings after a permission refresh with the same identity. Keep the 23:58 one-file rule and both no-emit checks before every commit. Leave P1-E, liveQuote, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipment to their owners. No DONE.md until all bars have evidence and the operator authorizes it.
+1. Check [OPERATOR.md](OPERATOR.md) and the integrator’s results. The 14:09 items have regression evidence in `b9e1179d`, `9f0cd20c`, `55f16f14` and `59bd6b4d`. Preserve [turn 70 filters](REPORT.md#turn-70-checks) and the earlier filters. Address findings in new commits with both no-emit checks.
+2. Have the combined run exercise permission loss with the editor both open and closed, draft flush and dialog dismissal, delayed drawing deletion, session recovery and the first watchlist edit across panel close. Keep the strict network guard, paused-strip, held history, exposure, hidden hub and preview checks. Keep the U185 replay-source guard until operator clearance.
+3. Continue C39 by checking delayed Pine history and comparison replies across a script change within the same reader and grant. Check the Settings chart-point picker when the dialog owner changes during a pick. Keep the 23:58 one-file rule. Leave P1-E, liveQuote, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipment to their owners. No DONE.md until all acceptance bars have evidence and the operator authorizes it.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
