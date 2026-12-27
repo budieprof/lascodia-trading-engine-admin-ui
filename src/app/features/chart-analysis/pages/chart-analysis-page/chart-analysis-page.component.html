@@ -2431,6 +2431,11 @@
       }
     </section>
   }
+  @if (exportReview; as review) {
+    @if (review.open()) {
+      <app-chart-export-preview [review]="review" [notice]="exportNotice()" />
+    }
+  }
 </div>
 
 @if (!replayLimited() && calendarEvent(); as ev) {
