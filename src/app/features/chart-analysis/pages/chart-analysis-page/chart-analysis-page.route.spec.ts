@@ -3,6 +3,8 @@ import { signal } from '@angular/core';
 import { convertToParamMap } from '@angular/router';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
+import { LIVE_CUT } from '../../replay/cut/information-cut';
+import { Permission } from '@core/auth/permissions.generated';
 import { ScriptingApiError } from '@core/services/scripting.service';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
@@ -235,6 +237,8 @@ describe('C26 main candle selection', () => {
     Object.assign(p, {
       readability: true,
       candleRequests: requests,
+      readerIdentity: identity,
+      exportReader: signal(''),
       candleScope: () => JSON.stringify([identity(), account(), p.symbol(), p.resolution()]),
       candleRefusal: refusal,
       host: () => ({ historyLoaded }),
@@ -260,15 +264,75 @@ describe('C26 main candle selection', () => {
     pending[1].reject(new Error('old selection'));
     await Promise.all([a, b]);
     expect(p['session'].bars()).toEqual([]);
+    expect(p['exportReader']()).toBe('');
     expect(p.error()).toBeNull();
     expect(p.loading()).toBe(true);
     expect(historyLoaded).not.toHaveBeenCalled();
     pending[2].resolve({ bars });
     await latest;
     expect(p['session'].bars()).toEqual(bars);
+    expect(p['exportReader']()).toBe('org1');
+    expect(p.error()).toBeNull();
     expect(p.loading()).toBe(false);
     expect(historyLoaded).toHaveBeenCalledOnce();
     expect(p['loadEvents']).toHaveBeenCalledOnce();
+  });
+
+  it('requires a fresh candle response for the new reader before reviewing the same series', async () => {
+    const { p, pending, identity, account, feed } = controlled();
+    const market = signal(true);
+    const host = { historyLoaded: vi.fn(), paintedRecords: vi.fn(() => []) };
+    Object.assign(feed, {
+      factsOf: () => ({ source: { id: 'venue', kind: 'venue', label: 'Market feed' } }),
+    });
+    Object.assign(p, {
+      host: () => host,
+      destroyRef: { destroyed: false },
+      barsFor: p['session'].barsFor,
+      accountScope: { accountIdsKey: account, accountIds: () => [Number(account())] },
+      displayAuth: {
+        isAuthenticated: () => true,
+        hasPermission: (key: string) => key === Permission.MarketdataRead && market(),
+        permissions: () => (market() ? [Permission.MarketdataRead] : []),
+      },
+      informationCut: () => LIVE_CUT,
+      resolutionLabel: () => '4h',
+      style: () => 'candles',
+      styleLabel: () => 'Candles',
+      timezone: () => 'UTC',
+      liveSourceId: () => null,
+      chartDisplay: () => ({ preferences: {} }),
+      overlaySettings: { layerGroupOpacity: () => 1 },
+      showClosedTrades: () => false,
+      showPositions: () => false,
+      workspace: { active: () => ({ id: 1 }) },
+      scriptResults: () => [],
+    });
+    const review = () => p['exportScope']();
+    const first = p.reload();
+    expect(review()).toBeNull();
+    pending[0].resolve({ bars });
+    await first;
+    const initial = review();
+    expect(initial?.context.source).toBe('Market feed');
+    account.set('8');
+    expect(review()?.key).not.toEqual(initial!.key);
+    expect(review()).not.toBeNull();
+    identity.set('org2');
+    expect(review()).toBeNull();
+    const next = p.reload();
+    identity.set('org3');
+    pending[1].resolve({ bars });
+    await next;
+    expect(p['exportReader']()).toBe('org1');
+    expect(review()).toBeNull();
+    const final = p.reload();
+    pending[2].resolve({ bars });
+    await final;
+    expect(review()?.context.symbol).toBe(p.symbol());
+    expect(p['exportReader']()).toBe('org3');
+    market.set(false);
+    expect(review()).toBeNull();
   });
 
   it('only reports an entitlement refusal for the newest refresh, and clears it on retry', async () => {
