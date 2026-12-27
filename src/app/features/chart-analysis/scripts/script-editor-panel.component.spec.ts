@@ -111,6 +111,122 @@ describe('ScriptEditorPanelComponent', () => {
     return { cmp, emitted, host: fixture.nativeElement as HTMLElement };
   }
 
+  // The same reader, with an editor that stays mounted across script changes.
+  function mounted(sameText = false, enabled = true) {
+    if (enabled) scripts['editorAccess'] = () => () => true;
+    const second = {
+      ...SAVED,
+      id: '8',
+      name: 'Second',
+      source: sameText ? SAVED.source : 'plot(high)',
+      revision: 'r8',
+    };
+    scripts['savedScripts'].set([SAVED, second]);
+    const { cmp } = render(SAVED.source);
+    const select = (script: SavedChartScript) => {
+      cmp.scriptKey.set('mine:' + script.id);
+      cmp.initialName.set(script.name);
+      cmp.initialSource.set(script.source);
+      fixture.detectChanges();
+    };
+    select(SAVED);
+    return { cmp, second, select };
+  }
+
+  const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
+
+  it.each([
+    'list',
+    'list error',
+    'detail',
+    'detail error',
+    'return',
+    'identical source',
+    'reopen',
+    'destroy',
+    'flag off',
+  ])(
+    'binds outstanding history reads to the script and opening that requested them (%s)',
+    async (stage) => {
+      const { cmp, second, select } = mounted(stage === 'identical source', stage !== 'flag off');
+      const old = new Subject<unknown>();
+      const current = new Subject<unknown>();
+      scripts['versions'].mockReturnValueOnce(old).mockReturnValueOnce(current);
+      scripts['version'].mockReturnValueOnce(old);
+      const detail = stage.startsWith('detail');
+      const first = detail ? cmp.viewVersion(version) : cmp.toggleHistory();
+      expect(old.observed).toBe(true);
+      if (stage === 'destroy') fixture.destroy();
+      else if (stage === 'reopen') await cmp.toggleHistory();
+      else select(second);
+      if (stage === 'flag off') {
+        old.next([version]);
+        await first;
+        expect(cmp.versions()).toEqual([version]);
+        return;
+      }
+      if (stage === 'return') select(SAVED);
+      if (stage === 'identical source') expect.soft(cmp.bound()?.id).toBe(second.id);
+      expect.soft(old.observed).toBe(false);
+      const newer = detail || stage === 'destroy' ? null : cmp.toggleHistory();
+      if (stage.endsWith('error')) old.error(new Error('old failure'));
+      else old.next(detail ? { pineSource: 'old text' } : [version]);
+      await first;
+      expect.soft(cmp.versions()).toBeNull();
+      expect.soft(cmp.historyError()).toBeNull();
+      expect.soft(dialogs.ask).not.toHaveBeenCalled();
+      if (newer) {
+        expect.soft(cmp.historyLoading()).toBe(true);
+        current.next([{ ...version, id: 5 }]);
+        await newer;
+        expect(cmp.versions()?.[0].id).toBe(5);
+        expect(cmp.historyLoading()).toBe(false);
+      }
+    },
+  );
+
+  it.each(['open', 'restore', 'confirm', 'late success', 'late failure'])(
+    'cannot open or restore a comparison into another script (%s)',
+    async (stage) => {
+      const { cmp, select, second } = mounted();
+      scripts['version'].mockReturnValue(of({ pineSource: 'old version' }));
+      scripts['restore'].mockImplementation(() => {
+        select(second);
+        return stage === 'late failure'
+          ? throwError(() => new Error('old failure'))
+          : of({ ...SAVED, source: 'old version' });
+      });
+      if (stage === 'confirm') cmp.onEdit('dirty');
+      dialogs.ask.mockImplementationOnce(async () => {
+        if (stage === 'open' || stage === 'restore') select(second);
+        return { choice: stage === 'open' ? 'open' : 'restore', text: '' };
+      });
+      dialogs.confirm.mockImplementationOnce(async () => {
+        select(second);
+        return true;
+      });
+      await cmp.viewVersion(version);
+      expect(dialogs.ask).toHaveBeenCalledOnce();
+      expect.soft(scripts['restore']).toHaveBeenCalledTimes(stage.startsWith('late') ? 1 : 0);
+      expect.soft(cmp.bound()?.id).toBe(second.id);
+      expect.soft(cmp.error()).toBeNull();
+      expect.soft(cmp.savedNote()).toBeNull();
+      expect(cmp.source()).toBe(second.source);
+    },
+  );
+
+  it('drops the superseded detail even when both versions belong to the same saved script', async () => {
+    const { cmp } = mounted();
+    const old = new Subject<unknown>();
+    scripts['version'].mockReturnValueOnce(old).mockReturnValueOnce(of({ pineSource: 'new' }));
+    const first = cmp.viewVersion(version);
+    await cmp.viewVersion({ ...version, id: 3, versionNumber: 3 });
+    old.next({ pineSource: 'old' });
+    await first;
+    expect(dialogs.ask).toHaveBeenCalledOnce();
+    expect(dialogs.ask.mock.calls[0][0].compare.before).toBe('new');
+  });
+
   it.each(['versions', 'refusal', 'detail'])(
     'keeps late history out of a revoked editor (%s)',
     async (stage) => {

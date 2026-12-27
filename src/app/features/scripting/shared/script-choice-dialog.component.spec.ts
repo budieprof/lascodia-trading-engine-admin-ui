@@ -54,6 +54,21 @@ describe('ScriptDialogService — questions from anywhere', () => {
     expect(dialogEl()).toBeNull();
   });
 
+  it('retires a comparison while its editor stays mounted', async () => {
+    const owner = new AbortController();
+    const prompt = { title: 'Old script', message: 'Restore?', confirmLabel: 'Restore' };
+    const other = service.ask({ title: 'Other', message: 'Continue?', choices: [] });
+    const answer = service.confirm(prompt, owner.signal);
+    expect(document.body.textContent).toContain('Old script');
+    owner.abort();
+    expect(document.body.textContent).not.toContain('Old script');
+    expect(await answer).toBe(false);
+    expect(await service.confirm(prompt, owner.signal)).toBe(false);
+    button('Cancel').click();
+    expect((await other).choice).toBeNull();
+    expect(service.isOpen).toBe(false);
+  });
+
   it('cancels only the detached editor’s dialog and cannot open it again', async () => {
     const injector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     const owner = injector.get(DestroyRef);

@@ -14,6 +14,9 @@ import {
   type ScriptDialogTone,
 } from './script-choice-dialog.component';
 
+/** A mounted editor can retire a script before the component itself leaves. */
+type DialogOwner = DestroyRef | AbortSignal;
+
 export type {
   ScriptDialogChoice,
   ScriptDialogCompare,
@@ -45,9 +48,10 @@ export class ScriptDialogService {
 
   ask<T extends string>(
     options: ScriptDialogOptions<T>,
-    owner?: DestroyRef,
+    owner?: DialogOwner,
   ): Promise<ScriptDialogResult<T>> {
-    if (owner?.destroyed) return Promise.resolve({ choice: null, text: '' });
+    if (owner && ('aborted' in owner ? owner.aborted : owner.destroyed))
+      return Promise.resolve({ choice: null, text: '' });
     const ref = createComponent(ScriptChoiceDialogComponent, {
       environmentInjector: this.injector,
     });
@@ -59,9 +63,14 @@ export class ScriptDialogService {
     return new Promise<ScriptDialogResult<T>>((resolve) => {
       // A chart editor can be replaced while its comparison is attached to
       // the body. Close only its own dialogs, as a cancellation.
-      const unregister = owner?.onDestroy(() => ref.instance.choose(null));
+      const cancel = () => ref.instance.choose(null);
+      const signal = owner && 'aborted' in owner ? owner : undefined;
+      const lifetime = owner && 'onDestroy' in owner ? owner : undefined;
+      const unregister = lifetime?.onDestroy(cancel);
+      signal?.addEventListener('abort', cancel, { once: true });
       const sub = ref.instance.closed.subscribe((result) => {
-        if (!owner?.destroyed) unregister?.();
+        if (!lifetime?.destroyed) unregister?.();
+        signal?.removeEventListener('abort', cancel);
         sub.unsubscribe();
         this.open--;
         this.appRef.detachView(ref.hostView);
@@ -83,7 +92,7 @@ export class ScriptDialogService {
       cancelLabel?: string;
       tone?: ScriptDialogTone;
     },
-    owner?: DestroyRef,
+    owner?: DialogOwner,
   ): Promise<boolean> {
     const tone = options.tone ?? 'primary';
     const r = await this.ask(

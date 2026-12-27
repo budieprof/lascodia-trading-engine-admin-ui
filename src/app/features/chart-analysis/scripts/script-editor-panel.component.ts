@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, fromEvent, takeUntil, throwIfEmpty, type Observable } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 
@@ -485,12 +485,12 @@ export class ScriptEditorPanelComponent {
     return !this.access || (!this.destroyRef.destroyed && this.access());
   }
 
-  private ask<T extends string>(options: ScriptDialogOptions<T>) {
-    return this.dialogs.ask(options, this.access ? this.destroyRef : undefined);
+  private ask<T extends string>(options: ScriptDialogOptions<T>, owner?: AbortSignal) {
+    return this.dialogs.ask(options, owner ?? (this.access ? this.destroyRef : undefined));
   }
 
-  private confirm(options: Parameters<ScriptDialogService['confirm']>[0]) {
-    return this.dialogs.confirm(options, this.access ? this.destroyRef : undefined);
+  private confirm(options: Parameters<ScriptDialogService['confirm']>[0], owner?: AbortSignal) {
+    return this.dialogs.confirm(options, owner ?? (this.access ? this.destroyRef : undefined));
   }
   private readonly editorRef = viewChild(PineEditorComponent);
 
@@ -642,6 +642,7 @@ export class ScriptEditorPanelComponent {
       });
     });
     this.destroyRef.onDestroy(() => this.autosaver.flush());
+    if (this.access) this.destroyRef.onDestroy(() => this.cancelHistory());
     warnBeforeUnload(() => this.dirty(), this.destroyRef);
   }
 
@@ -654,7 +655,14 @@ export class ScriptEditorPanelComponent {
    */
   private load(src: string | null, name: string | null, key: string | null): void {
     if (!this.ownsBuffer()) return;
-    if (this.loadedOnce && src !== null && src === this.source()) return;
+    // Two saved scripts may have byte-identical source. Only keep a
+    // binding for an echo of this script, never for a different saved id.
+    const changedId = this.access && key?.startsWith('mine:') && key !== 'mine:' + this.bound()?.id;
+    if (this.loadedOnce && src !== null && src === this.source() && !changedId) return;
+    if (this.access) {
+      this.autosaver.flush();
+      this.cancelHistory();
+    }
     this.loadedOnce = true;
     if (src !== null) this.source.set(src);
     const b = src === null ? null : this.findBinding(src, name, key);
@@ -894,6 +902,7 @@ export class ScriptEditorPanelComponent {
 
   private bindTo(s: SavedChartScript): void {
     if (!this.ownsBuffer()) return;
+    if (this.access) this.cancelHistory();
     this.autosaver.cancel();
     clearDraft(this.localKey());
     this.bound.set(s);
@@ -917,29 +926,62 @@ export class ScriptEditorPanelComponent {
 
   // ── History (C4) ──────────────────────────────────────────────────────────
 
+  private historyRequest?: AbortController;
+
+  private cancelHistory(): void {
+    this.historyRequest?.abort();
+    this.historyRequest = undefined;
+    this.historyLoading.set(false);
+    this.historyError.set(null);
+    this.versions.set(null);
+  }
+
+  // A new comparison supersedes the previous one, even on the same script.
+  // Aborting closes the detached prompt and unsubscribes pending GETs.
+  private beginHistory(): AbortSignal | undefined {
+    if (!this.access) return undefined;
+    this.historyRequest?.abort();
+    this.historyRequest = new AbortController();
+    return this.historyRequest.signal;
+  }
+
+  private readHistory<T>(request: Observable<T>, owner?: AbortSignal): Promise<T | null> {
+    if (!owner) return firstValueFrom(request);
+    // An aborted read completes normally. A genuinely empty response still fails.
+    return firstValueFrom(request.pipe(throwIfEmpty(), takeUntil(fromEvent(owner, 'abort'))), {
+      defaultValue: null,
+    });
+  }
+
+  private ownsHistory(owner?: AbortSignal): boolean {
+    return !owner?.aborted && this.ownsBuffer();
+  }
+
   async toggleHistory(): Promise<void> {
     if (!this.ownsBuffer()) return;
     const open = !this.historyOpen();
     this.historyOpen.set(open);
     if (open) await this.loadHistory();
+    else if (this.access) this.cancelHistory();
   }
 
   private async loadHistory(): Promise<void> {
     if (!this.ownsBuffer()) return;
     const b = this.bound();
     if (!b) return;
+    const request = this.beginHistory();
     this.historyLoading.set(true);
     this.historyError.set(null);
     try {
-      const versions = await firstValueFrom(this.scripts.versions(b.id));
-      if (this.ownsBuffer()) this.versions.set(versions);
+      const versions = await this.readHistory(this.scripts.versions(b.id), request);
+      if (this.ownsHistory(request)) this.versions.set(versions);
     } catch (e) {
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsHistory(request)) return;
       this.historyError.set(
         toScriptingError(e, 'The version history could not be loaded.').message,
       );
     } finally {
-      if (this.ownsBuffer()) this.historyLoading.set(false);
+      if (this.ownsHistory(request)) this.historyLoading.set(false);
     }
   }
 
@@ -948,15 +990,16 @@ export class ScriptEditorPanelComponent {
     if (!this.ownsBuffer()) return;
     const b = this.bound();
     if (!b) return;
+    const request = this.beginHistory();
     let detail;
     try {
-      detail = await firstValueFrom(this.scripts.version(b.id, v.id));
+      detail = await this.readHistory(this.scripts.version(b.id, v.id), request);
     } catch (e) {
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsHistory(request)) return;
       this.historyError.set(toScriptingError(e, 'The version could not be loaded.').message);
       return;
     }
-    if (!this.ownsBuffer()) return;
+    if (!detail || !this.ownsHistory(request)) return;
     const owner = b.ownedByMe !== false;
     const choices: { id: 'open' | 'restore'; label: string; tone?: 'primary' }[] = [
       { id: 'open', label: 'Open it in the editor' },
@@ -964,58 +1007,65 @@ export class ScriptEditorPanelComponent {
     if (owner && !v.isCurrent) {
       choices.push({ id: 'restore', label: `Restore v${v.versionNumber}`, tone: 'primary' });
     }
-    const r = await this.ask({
-      title: `v${v.versionNumber} of “${b.name}”`,
-      message:
-        `${this.actionText(v.action)} by ${v.createdBy || 'an unknown operator'}, ${this.when(v.createdAt)}.` +
-        (v.note ? ` ${v.note}.` : '') +
-        (owner && !v.isCurrent
-          ? ' Restoring saves it as the next version — the current one stays in the history.'
-          : ''),
-      compare: {
-        before: detail.pineSource,
-        after: this.source(),
-        beforeLabel: `v${v.versionNumber}`,
-        afterLabel: 'Editor now',
-        beforeName: detail.name,
-        afterName: this.name(),
+    const r = await this.ask(
+      {
+        title: `v${v.versionNumber} of “${b.name}”`,
+        message:
+          `${this.actionText(v.action)} by ${v.createdBy || 'an unknown operator'}, ${this.when(v.createdAt)}.` +
+          (v.note ? ` ${v.note}.` : '') +
+          (owner && !v.isCurrent
+            ? ' Restoring saves it as the next version — the current one stays in the history.'
+            : ''),
+        compare: {
+          before: detail.pineSource,
+          after: this.source(),
+          beforeLabel: `v${v.versionNumber}`,
+          afterLabel: 'Editor now',
+          beforeName: detail.name,
+          afterName: this.name(),
+        },
+        choices,
+        cancelLabel: 'Close',
       },
-      choices,
-      cancelLabel: 'Close',
-    });
-    if (!this.ownsBuffer()) return;
+      request,
+    );
+    if (!this.ownsHistory(request)) return;
     if (r.choice === 'open') {
       this.replaceBuffer(detail.pineSource);
       this.savedNote.set(
         `Opened v${v.versionNumber} in the editor (not saved). Save makes it the next version; Ctrl/Cmd-Z undoes.`,
       );
     } else if (r.choice === 'restore') {
-      await this.restoreVersion(v);
+      await this.restoreVersion(v, request);
     }
   }
 
-  private async restoreVersion(v: ChartScriptVersionDto): Promise<void> {
+  private async restoreVersion(v: ChartScriptVersionDto, request?: AbortSignal): Promise<void> {
     const b = this.bound();
     if (!b) return;
     if (
       this.dirty() &&
-      !(await this.confirm({
-        title: `Restore v${v.versionNumber}?`,
-        message: 'The editor has an unsaved edit; restoring replaces it with the restored version.',
-        confirmLabel: 'Restore',
-        tone: 'danger',
-      }))
+      !(await this.confirm(
+        {
+          title: `Restore v${v.versionNumber}?`,
+          message:
+            'The editor has an unsaved edit; restoring replaces it with the restored version.',
+          confirmLabel: 'Restore',
+          tone: 'danger',
+        },
+        request,
+      ))
     ) {
       return;
     }
     try {
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsHistory(request)) return;
       const s = await firstValueFrom(this.scripts.restore(b.id, v.id, b.revision ?? null));
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsHistory(request)) return;
       this.replaceBuffer(s.source);
       this.afterSave(s, `Restored v${v.versionNumber} (saved as v${s.latestVersion ?? '?'}).`);
     } catch (e) {
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsHistory(request)) return;
       const err = toScriptingError(e, 'Restoring the version failed.');
       this.error.set(
         err.isConflict
@@ -1092,6 +1142,7 @@ export class ScriptEditorPanelComponent {
       }
       // Whatever was unsaved stays in this browser (autosave); the import starts a new script.
       this.autosaver.flush();
+      if (this.access) this.cancelHistory();
       this.bound.set(null);
       this.historyOpen.set(false);
       this.replaceBuffer(d.pineSource.replace(/\r\n?/g, '\n'));
