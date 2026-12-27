@@ -25,9 +25,10 @@ function scale(start: TimeView, startWidth = 940) {
   const frame = () => {
     const back = view.changed(now, width, BARS);
     if (!back) return;
-    const wanted = view.held ?? back;
-    now = viewAtWidth(back, width, BARS);
-    view.put(wanted, now, width, BARS);
+    view.put(view.view!, width, BARS);
+    now = back;
+    shown = '';
+    report();
   };
   report();
   return {
@@ -41,8 +42,11 @@ function scale(start: TimeView, startWidth = 940) {
     resize: (next: number, frames = true) => {
       width = next;
       view.resized(width, BARS);
-      now = viewAtWidth(now, width, BARS);
-      report();
+      // The library ignores width 0 and keeps its view as it was.
+      if (width > 0) {
+        now = viewAtWidth(now, width, BARS);
+        report();
+      }
       if (frames) frame();
     },
   };
@@ -76,6 +80,22 @@ describe('the view of a chart that is too narrow for a moment', () => {
       expect(s.view.held).toBeNull();
     },
   );
+
+  it.each([
+    [[10, 0], true],
+    [[10, 0], false],
+    [[2, 0, 40], true],
+    [[2, 0, 40], false],
+  ])('comes back after no width at all: %s, a frame each: %s', (widths, frames) => {
+    const s = scale(VIEW);
+    for (const width of widths) {
+      s.resize(width, frames);
+      expect(s.view.held).toEqual(VIEW);
+    }
+    s.resize(400);
+    expect(s.now()).toEqual(VIEW);
+    expect(s.view.held).toBeNull();
+  });
 
   it('keeps the widest zoom, whose range a narrower chart does not change', () => {
     const widest = { spacing: 470, position: 0 };
@@ -120,14 +140,20 @@ describe('the view of a chart that is too narrow for a moment', () => {
   it('keeps a saved view that never fitted', () => {
     const s = scale(VIEW, 182);
     const saved = { spacing: 200, position: 5 };
-    s.view.put(saved, viewAtWidth(saved, 182, BARS), 182, BARS);
+    s.view.put(saved, 182, BARS);
+    expect(s.view.held).toEqual(saved);
+    s.set(saved);
+    expect(s.now()).toEqual({ spacing: 91, position: 0 });
     expect(s.view.held).toEqual(saved);
   });
 
   it('gives up a saved scroll the bars do not reach', () => {
     const s = scale(VIEW);
-    s.view.put({ spacing: 8, position: -900 }, { spacing: 8, position: -398 }, 940, BARS);
+    s.view.put({ spacing: 8, position: -900 }, 940, BARS);
+    // What the library makes of it.
+    s.set({ spacing: 8, position: -398 });
     expect(s.view.held).toBeNull();
+    expect(s.view.view).toEqual({ spacing: 8, position: -398 });
   });
 
   it('leaves an ordinary resize alone', () => {

@@ -26,6 +26,12 @@ export class ResizeView {
   private wanted: TimeView | null = null;
   /** The view the time scale has when nobody but the width touched it since. */
   private last: TimeView | null = null;
+  private width = 0;
+
+  /** The view last set, whatever the width shows of it. */
+  get view(): TimeView | null {
+    return this.wanted;
+  }
 
   /** The view to save instead of the one on screen; null when they are the same. */
   get held(): TimeView | null {
@@ -37,22 +43,30 @@ export class ResizeView {
    * changes, and a view cut twice can show the same two bars.
    */
   resized(width: number, bars: number): void {
-    if (this.last && width > 0) this.last = viewAtWidth(this.last, width, bars);
+    if (width <= 0) return;
+    this.width = width;
+    if (this.last) this.last = viewAtWidth(this.last, width, bars);
   }
 
-  /** The page put a view on the chart: what the width cuts from it is still wanted. */
-  put(view: TimeView, now: TimeView, width: number, bars: number): void {
-    // Cut for another reason (a scroll to before the oldest bar): what is on screen counts.
-    const fits = width <= 0 || same(now, viewAtWidth(view, width, bars));
-    this.wanted = fits ? view : now;
-    this.last = now;
+  /**
+   * The page puts a view on the chart: what the width cuts from it is still wanted. The library takes
+   * it on its next draw, so this says what will be there; {@link changed} then sees whether it is.
+   */
+  put(view: TimeView, width: number, bars: number): void {
+    // It keeps the width it had while it is given none.
+    if (width > 0) this.width = width;
+    this.wanted = view;
+    this.last = this.width > 0 ? viewAtWidth(view, this.width, bars) : view;
   }
 
   /** The view on screen, after a change. Returns the one to put back, if the width allows more of it. */
   changed(now: TimeView, width: number, bars: number): TimeView | null {
+    // The library leaves its view alone at width 0, still cut from the width before.
+    if (width <= 0) return null;
+    this.width = width;
     const { wanted, last } = this;
     this.last = now;
-    if (!wanted || !last || width <= 0) {
+    if (!wanted || !last) {
       this.wanted = now;
       return null;
     }

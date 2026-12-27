@@ -2369,27 +2369,31 @@ export class ChartHostComponent implements OnDestroy {
 
   private readonly resizeView = new ResizeView();
   private resizeFrame = 0;
-  private restoringView = false;
+  private settlingView = false;
 
   private timeView(scale: ITimeScaleApi<Time>): TimeView {
     return { spacing: scale.options().barSpacing, position: scale.scrollPosition() };
   }
 
-  /** Sets zoom and scroll in one go: the ranges reported in between are nobody's view. */
-  private putView(view: TimeView, wanted = view): void {
+  /**
+   * Sets zoom and scroll in one go. The library applies them one after the other on its next draw;
+   * the ranges it reports until then are nobody's view.
+   */
+  private putView(view: TimeView): void {
     const scale = this.chart?.timeScale();
     if (!scale) return;
-    this.restoringView = true;
+    this.settlingView = true;
+    this.resizeView.put(view, scale.width(), this.plotted.length);
     scale.applyOptions({ barSpacing: view.spacing });
     scale.scrollToPosition(view.position, false);
-    this.restoringView = false;
-    this.resizeView.put(wanted, this.timeView(scale), scale.width(), this.plotted.length);
+    // Asked for after the library's own frame, so it runs once that has drawn.
+    this.scheduleFollowWidth();
   }
 
   /** Puts back the zoom and scroll a narrower chart cut, once there is room for them again. */
   private followWidth(): void {
     const scale = this.chart?.timeScale();
-    if (!scale || this.restoringView || this.plotted.length === 0) return;
+    if (!scale || this.settlingView || this.plotted.length === 0) return;
     if (this.resizeView.changed(this.timeView(scale), scale.width(), this.plotted.length))
       this.scheduleFollowWidth();
   }
@@ -2397,14 +2401,15 @@ export class ChartHostComponent implements OnDestroy {
   private scheduleFollowWidth(): void {
     cancelAnimationFrame(this.resizeFrame);
     this.resizeFrame = requestAnimationFrame(() => {
+      const settled = this.settlingView;
+      this.settlingView = false;
       const scale = this.chart?.timeScale();
       if (!scale || this.plotted.length === 0) return;
-      const back = this.resizeView.changed(
-        this.timeView(scale),
-        scale.width(),
-        this.plotted.length,
-      );
-      if (back) this.putView(back, this.resizeView.held ?? back);
+      const now = this.timeView(scale);
+      const back = this.resizeView.changed(now, scale.width(), this.plotted.length);
+      if (back) this.putView(this.resizeView.view ?? back);
+      // The ranges reported meanwhile were passed over; the script margin follows the new zoom.
+      else if (settled) this.scheduleMarginSync();
     });
   }
 
@@ -2426,7 +2431,7 @@ export class ChartHostComponent implements OnDestroy {
     // Sitting at the live edge of a margin the scripts opened saves as the default live edge: the
     // margin is theirs, not a scroll the operator chose (syncScriptMargin).
     // A chart too narrow for the operator's zoom shows less of it; a layout saves the zoom itself.
-    const held = this.resizeView.held;
+    const held = this.settlingView ? this.resizeView.view : this.resizeView.held;
     const position = savedRightOffset(
       held?.position ?? scale.scrollPosition(),
       options.rightOffset,
@@ -2448,7 +2453,7 @@ export class ChartHostComponent implements OnDestroy {
     const zoomed = Number.isFinite(v.barSpacing) && v.barSpacing > 0;
     const scrolled = Number.isFinite(v.rightOffset);
     if (zoomed || scrolled) {
-      const now = this.resizeView.held ?? this.timeView(scale);
+      const now = this.resizeView.view ?? this.timeView(scale);
       this.putView({
         spacing: zoomed ? v.barSpacing : now.spacing,
         position: scrolled
@@ -3039,7 +3044,7 @@ export class ChartHostComponent implements OnDestroy {
     // frame of a drag, and without it one flick queues dozens of fetches.
     this.chart.timeScale().subscribeSizeChange((width) => {
       this.resizeView.resized(width, this.plotted.length);
-      this.scheduleFollowWidth();
+      if (width > 0) this.scheduleFollowWidth();
     });
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;

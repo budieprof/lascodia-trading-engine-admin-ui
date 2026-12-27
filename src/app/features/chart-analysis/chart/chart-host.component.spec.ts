@@ -291,14 +291,15 @@ describe('a linked chart asks this one for a time range', () => {
     async function narrow(barSpacing: number, rightOffset: number, start = 700) {
       const made = await host(hourly(400));
       const scale = made.chart.timeScale();
+      let axis = 800 - scale.width();
+      const resize = (width: number) => made.chart.resize(width + axis, 400);
       /** The time scale at exactly this width: the price scale takes its part of the chart's. */
       const plot = async (width: number, n = 4) => {
-        made.chart.resize(width + 800 - scale.width(), 400);
-        // Three passes: the library may need another width for its price labels.
         for (let i = 0; i < 3; i++) {
+          resize(width);
           await frames(1);
-          const chartWidth = made.chart.options().width;
-          if (scale.width() !== width) made.chart.resize(chartWidth + width - scale.width(), 400);
+          // The price labels may need another width at another zoom.
+          axis += width - scale.width();
         }
         await frames(n);
         expect(scale.width()).toBe(width);
@@ -306,16 +307,16 @@ describe('a linked chart asks this one for a time range', () => {
       await plot(start);
       made.c.applyViewState({ barSpacing, rightOffset, paneHeights: [] });
       await frames();
-      return { ...made, scale, plot, axis: made.chart.options().width - scale.width() };
+      return { ...made, scale, plot, resize };
     }
     const spacing = (c: ChartHostComponent) => c.viewState()!.barSpacing;
 
     it('keeps and saves the zoom through 10, 2, 40 and 400 px', async () => {
-      const { c, chart, scale, axis, plot } = await narrow(8, 5);
+      const { c, scale, resize, plot } = await narrow(8, 5);
       const before = c.viewState()!;
       for (const width of [10, 2, 40]) {
         // One frame: as fast as the sidebar slides.
-        chart.resize(width + axis, 400);
+        resize(width);
         await frames(1);
         expect(c.viewState()).toMatchObject({ barSpacing: 8, rightOffset: before.rightOffset });
       }
@@ -324,6 +325,19 @@ describe('a linked chart asks this one for a time range', () => {
       expect(scale.options().barSpacing).toBeCloseTo(8, 6);
       expect(scale.scrollPosition()).toBeCloseTo(5, 6);
       expect(c.viewState()).toMatchObject({ barSpacing: 8, rightOffset: before.rightOffset });
+    });
+
+    it('keeps the zoom when the price scale leaves no width at all', async () => {
+      const { c, scale, resize, plot } = await narrow(8, 5);
+      for (const width of [10, 0]) {
+        resize(width);
+        await frames(3);
+        expect(spacing(c)).toBeCloseTo(8, 6);
+      }
+      expect(scale.width()).toBe(0);
+      await plot(400);
+      expect(scale.options().barSpacing).toBeCloseTo(8, 6);
+      expect(scale.scrollPosition()).toBeCloseTo(5, 6);
     });
 
     it('keeps the widest zoom', async () => {
