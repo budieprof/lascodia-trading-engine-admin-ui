@@ -1,8 +1,8 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 80 · release set through `2d99c4f6` and attachment step 1 through `e06012fa`
+## Turn 80 · release set through `2d99c4f6` and attachment steps 1 and 2 through `7835d8d5`
 
-**Done** · Six code commits on `origin/wip/feat/chart-readability`. The first five address two Focus sessions, layout replacement, split and comparison cleanup, linked retries and editor Update fallback. The sixth starts the separate [script attachment redesign](SCRIPT-ATTACHMENTS.md). All use `chart-readability`. Flag defaults, order paths, styles, workspace format, price, UTC and Pine calculation rules are unchanged.
+**Done** · Seven code commits on `origin/wip/feat/chart-readability`. The first five address two Focus sessions, layout replacement, split and comparison cleanup, linked retries and editor Update fallback. The sixth and seventh start the separate [script attachment redesign](SCRIPT-ATTACHMENTS.md). All use `chart-readability`. Flag defaults, order paths, styles, workspace format, price, UTC and Pine calculation rules are unchanged.
 
 **Release boundary** · The [operator review](OPERATOR.md#review-of-the-design-note-and-three-commits-27-december-2026) closed items 26–31 across the reviews and accepted all 38 code commits after `31f863cf` through `2d99c4f6` in branch order as one set for the release after next. The [step 1 review](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) accepted `1ca20f67` for the separate attachment set. Ship neither set piecemeal.
 
@@ -14,10 +14,13 @@
 | [Share a linked retry across two Focus sessions](READY-C25-C39-second-focus-retry.md) | `246e1c81cfecb57df2400686f38566b4bb576b06` | 1578/1578 in 3 files |
 | [31 · Restore a loaded editor copy after a failed Update](READY-C25-loaded-editor-fallback.md) | `2d99c4f6b48dd2964b8c10a0b7a3e41b1a6c2bc6` | 1582/1582 in 4 files |
 | [Number linked scripts and keep confirmations on their rows](READY-SCRIPT-ATTACHMENTS-1.md) | `1ca20f67ff1de57f5b59691ef4458ad2500a052c` | 1607/1607 in 4 files |
+| [Give main scripts one ordered list](READY-SCRIPT-ATTACHMENTS-2.md) | `7835d8d53aa7466a410abf874717fe80ca0a041f` | 1956/1956 in 10 files |
 
 `e06012fa574efe0718203186679591d6a4fdce3c` · Tests only. `keeps detached retry ownership on one numbered row without scheduling work` covers failure, success and a superseding save during a second Focus. Setting or clearing the confirmation or retry produced zero extra reads and zero calculations. Copying the item retained the retry, reusing it on another row did not. `keeps panelStates source and inputs with A across a %s switch` still asserts the exact layout with a number and retry supplied to the writer. Four fixture rows now use numbers. All existing expectations stayed intact.
 
 The original design `a07598c1` and [correction](SCRIPT-ATTACHMENTS.md) `bb996ae60e7d22f456d001c70839cf93c0ed29f9` record the single-list migration, the changed Return expectations, result reuse by calculation inputs and the number check for late replies.
+
+**Step 2** · The [review before step 2](OPERATOR.md#review-of-the-corrected-note-and-the-tests-before-step-2-27-december-2026) accepted `e06012fa`. The [updated design](SCRIPT-ATTACHMENTS.md) in `d98dae45f931719d84d8e5815e1c954f1df09d2d` includes those corrections. In `7835d8d53aa7466a410abf874717fe80ca0a041f`, one numbered main list supplies all three read-only projections. Return retains accepted definitions in order including changed inputs, display and session properties. A pending addition calculates once on the restored series. A failed one keeps its error. A pending Update leaves the accepted definition and the editor text intact. An earlier reply cannot replace a later choice. The saved layout still contains only accepted definitions. The [step 2 handoff](READY-SCRIPT-ATTACHMENTS-2.md) covers 1,956 passing cases in ten files.
 
 ### Turn 80 reverse proof
 
@@ -27,23 +30,40 @@ The original design `a07598c1` and [correction](SCRIPT-ATTACHMENTS.md) `bb996ae6
 - `246e1c81` · `checks one linked retry across a second Focus on the same series`. At `fda1f8c7`, `chart-analysis-page.runs.spec.ts` failed 10/1,061 cases. An early error could leave the main row paused and the linked row waiting. A different pane series could request a duplicate read and miss the answer to the original one.
 - `2d99c4f6` · `copy as fallback until Update succeeds`. At `330f1c7c`, `chart-analysis-page.runs.spec.ts` failed 12/1,083 cases. The indicator and strategy fixtures each failed on rejection, a connection error, rejection of a second edit and three Focus switch cases.
 - `1ca20f67` · `numbers each linked attachment once across key reuse`, `keeps a returning pane confirmation with its number across an item copy and a layout load`. At `a07598c1`, `chart-analysis-page.runs.spec.ts` failed 1/1,084 cases on a copied item and restored identity. With the prior linked implementation, `chart-linked-charts.spec.ts` failed 1/72 cases on numbered attachments. The new linked fixture was corrected to pass the reader in the dependency argument and rerun against the old implementation.
+- `7835d8d5` · `keeps one main attachment number across a run`, `uses the surviving definition and matching original result on Return`, `matches the inputs and properties of the actual result when Focus leaves`, `keeps the indicator order and calculation owner through Return`, `handles competing first runs still pending at Focus Return`, `retires temporary Pine work locally on Return`. At `d98dae45`, the new and newly specified Return cases failed 19/1,095 in `chart-analysis-page.runs.spec.ts`. The old implementation lost additions, settings and error chips. During migration 3/1,113 failed on indicator order and 3/1,117 failed on changed properties and an unintended retry of a failed addition alongside another restart. The final suite includes these cases.
 
-**In progress** · Steps 2–5 remain. In local exploratory tests, 12 of 13 new main-number cases failed before step 2 (12/1,097 failures in the runs file). Three new detached retry state cases failed before step 3 (3/1,087). These drafts are outside the committed suite and the passing totals. The operator assigned [item 32](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) to step 3. No isolated fix was retained. The changed-inputs and failed-main reproductions are still required.
+**In progress** · Steps 3–5 remain. [Item 32](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026) reproduced at `7835d8d5`. The changed-inputs case ran `newest` on main followed by `earlier` in the pane and left that earlier text on the pane after main completed. The failed-main and successful-main controls passed. The local three-case probe produced 1 failure and 1,119 passes in the runs file. Keep it for step 3. No isolated fix or failing test was committed.
+
+### Step 3 test impact
+
+Reapply the local draft `tmp/chart80-step3-item32.patch` at `7835d8d5` or recreate `never runs a superseded detached answer after the second Return` in `chart-analysis-page.runs.spec.ts`. Use the shared pane at length 14. Start a save read, Return, detach again and resolve the read with `earlier`. Push a newer save, return `newest` and hold its main calculation. Return, change the pane to length 24 and require both calculations to use `newest` with three reads in total including setup. Repeat with main failing or succeeding instead of changing inputs. Never expose the earlier result. The local log is `tmp/chart80-item32-runs.log`.
+
+The following existing tests in that file rely on two detail requests for the same saved id on one grant. This conflicts with the mandatory shared read in step 3. Reporting the affected checks here before editing any expectation.
+
+- `restores the latest saved script on Return from Focus`, `takes the newest notification between Return and first render` and `checks one linked retry across a second Focus on the same series` currently supply two initial answers in the `both` setup. Supply one and assert one read. In the denied `both` case after permission returns, replace `prior + 2` reads with exactly `prior + 1` and keep both calculations.
+- `keeps the independent Focus pane retryable when its shared detail fails` starts with two reads. Under one shared entry its cumulative read counts become 2 after failure, 3 on retry and 4 after another failure and retry. Preserve all symbol, value, error and no-loop assertions.
+- `shares one replacement read across independently recovering panes` resolves one of two reads to make only main or only the pane finish. Hold the other calculation instead. Require one read, two independent calculations, only one finished result before the push, cancellation on replacement and the same final outcomes.
+- `retires the read after %s and waits for a reason to retry` inspects `permissionReads.size` twice. Move both zero checks to the shared entry’s active read count. Retain every existing rejection, cancellation and request limit. Keep the detached retry and copy assertions even after replacing the pane’s local source.
+
+Earlier exploratory probes were separate from the totals. Before step 2, 12 of 13 new number probes failed (12/1,097 in the file). The committed cases now inspect the list’s number directly. Three initial draft checks of detached confirmation state failed (3/1,087). The item 32 probe above measures the user-visible consequence.
 
 ### Turn 80 checks
 
-**2,029/2,029 passed** across 10 distinct targeted files, counting the latest run of each file this turn. The per-commit totals overlap. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 instruction. App and spec `tsc --noEmit` checks passed before each commit.
+**2,109/2,109 passed** across 13 distinct targeted files, counting the latest run of each file this turn. The per-commit totals overlap. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 instruction. App and spec `tsc --noEmit` checks passed before each commit.
 
 | Spec | Passed |
 | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.dock.spec.ts` | 11 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 447 |
-| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1087 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1117 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 132 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 72 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 8 |
 | `src/app/features/chart-analysis/pages/chart-analysis-page/secondary-candle-reader.spec.ts` | 3 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | 31 |
 | `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
 | `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
 
