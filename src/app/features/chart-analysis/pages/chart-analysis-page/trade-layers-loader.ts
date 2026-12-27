@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, Subscription, tap, throwError } from 'rxjs';
 import { onlyCurrent, RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import type { ReadState } from '../../display/exposure/exposure-model';
+import { deniedReadCode, deniedReadError } from '../../display/exposure/read-access';
 import { ApiError, type OrderDto } from '@core/api/api.types';
 import type { PositionsService } from '@core/services/positions.service';
 import type { OrdersService } from '@core/services/orders.service';
@@ -218,8 +219,8 @@ export class TradeLayersLoader {
         .subscribe({
           next: (res) => {
             if (!this.current(key)) return;
-            if (!res?.status || !Array.isArray(res.data?.data))
-              return failedPositions(res?.responseCode === '-403');
+            if (deniedReadCode(res?.responseCode)) return failedPositions(true);
+            if (!res?.status || !Array.isArray(res.data?.data)) return failedPositions(false);
             const rows = res.data.data.filter(valid);
             this.openPositions.set(rows);
             this.positionsReadSeq.update((n) => n + 1);
@@ -229,7 +230,7 @@ export class TradeLayersLoader {
               capped: res.data.pager?.totalItemCount > res.data.data.length,
             });
           },
-          error: (err) => failedPositions(err?.status === 403),
+          error: (err) => failedPositions(deniedReadError(err)),
         }),
     );
     track(
@@ -247,7 +248,7 @@ export class TradeLayersLoader {
               // A refusal for one status withdraws the entire book now. Waiting
               // for forkJoin lets a slow sibling delay or mask the denial.
               tap((res) => {
-                if (res?.responseCode === '-403')
+                if (deniedReadCode(res?.responseCode))
                   throw new ApiError(res.responseCode, 'Order read denied', res);
               }),
             ),
@@ -271,7 +272,7 @@ export class TradeLayersLoader {
             this.ordersReadSeq.update((n) => n + 1);
             this.orderFeed.set({ kind: 'ready', rows, capped });
           },
-          error: (err) => failedOrders(err?.status === 403 || err?.code === '-403'),
+          error: (err) => failedOrders(deniedReadError(err)),
         }),
     );
     const closedFailed = (denied: boolean) => {
@@ -294,14 +295,14 @@ export class TradeLayersLoader {
         .subscribe({
           next: (res) => {
             if (!this.current(key)) return;
-            if (!res?.status || !Array.isArray(res.data?.data))
-              return closedFailed(res?.responseCode === '-403');
+            if (deniedReadCode(res?.responseCode)) return closedFailed(true);
+            if (!res?.status || !Array.isArray(res.data?.data)) return closedFailed(false);
             this.closedPositions.set(res.data.data.filter(valid));
             this.closedNotice.set(
               res.data.pager?.totalItemCount > res.data.data.length ? 'Closed trades capped' : '',
             );
           },
-          error: (err) => closedFailed(err?.status === 403),
+          error: (err) => closedFailed(deniedReadError(err)),
         }),
     );
   }
@@ -617,7 +618,8 @@ export class TradeLayersLoader {
       this.paperRequest = read.pipe(onlyCurrent(reads, ticket)).subscribe({
         next: (res) => {
           if (!this.current(key) || ids !== this.paperIds) return;
-          if (!res?.status || !Array.isArray(res.data)) return failed(res?.responseCode === '-403');
+          if (deniedReadCode(res?.responseCode)) return failed(true);
+          if (!res?.status || !Array.isArray(res.data)) return failed(false);
           const rows = res.data.filter((row) => row.symbol?.toUpperCase() === symbol.toUpperCase());
           // A rolled-back engine can ignore strategyIds. Always apply the
           // selected IDs locally too, including while the new read is pending.
@@ -629,7 +631,7 @@ export class TradeLayersLoader {
           else this.paperTrades.set(rows);
           this.paperNotice.set('');
         },
-        error: (error) => failed(error?.status === 403, error?.status === 404),
+        error: (error) => failed(deniedReadError(error), error?.status === 404),
       });
       return;
     }
