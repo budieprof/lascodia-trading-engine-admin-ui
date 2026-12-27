@@ -24,7 +24,7 @@ import {
 import type { MdFrame } from '@core/realtime/marketdata.types';
 import { LiveDepthService } from '../orderflow/live-depth.service';
 import type { OrderBookSnapshot } from '../panels/side/chart-panels.types';
-import { LadderArmingService, ONE_CLICK_AVAILABLE } from './ladder-arming.service';
+import { LadderArmingService } from './ladder-arming.service';
 import { LadderPanelComponent } from './ladder-panel.component';
 import { VenueTicketBus } from '../trading/venue-ticket-bus.service';
 import { setInstrumentCatalogue } from '@core/instruments/instrument-math';
@@ -200,7 +200,6 @@ describe('LadderPanelComponent (price ladder + trading)', () => {
       imports: [LadderPanelComponent],
       providers: [
         provideAuthWithPermissions(...permissions),
-        { provide: ONE_CLICK_AVAILABLE, useValue: true },
         { provide: RUNTIME_CONFIG, useValue: OLD_LADDER },
         { provide: MarketDataStreamService, useValue: mdStream },
         { provide: LiveDepthService, useValue: liveDepth },

@@ -121,7 +121,7 @@ interface Options {
   groups?: OcoGroup[];
   /** Replaces the ladder's own rule in the config (`null` = the key is missing). */
   rule?: unknown;
-  /** False: one-click trading as shipped, which cannot be armed. */
+  /** False: one-click trading switched off for everyone, so that it cannot be armed. */
   oneClick?: boolean;
 }
 
@@ -168,7 +168,7 @@ function setup(o: Options = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideAuthWithPermissions(...(o.permissions ?? ALL)),
-      ...(o.oneClick === false ? [] : [{ provide: ONE_CLICK_AVAILABLE, useValue: true }]),
+      ...(o.oneClick === false ? [{ provide: ONE_CLICK_AVAILABLE, useValue: false }] : []),
       {
         provide: RUNTIME_CONFIG,
         useValue: {
@@ -1005,8 +1005,8 @@ describe('LadderPanelComponent moves and cancels', () => {
       ['Demo', 17, false],
       ['Real', 27, true],
       ['Real', 27, false],
-    ])('one-click as shipped, on a %s account (#%s, safety switch %s)', (type, account, on) => {
-      const shipped = () => live({ on, account, type, oneClick: false });
+    ])('one-click switched off, on a %s account (#%s, safety switch %s)', (type, account, on) => {
+      const switchedOff = () => live({ on, account, type, oneClick: false });
       /** The arming dialog, opened past its button, and its own confirm button. */
       const confirmArming = async () => {
         const ctx = (t.c as unknown as { context(): never }).context();
@@ -1025,7 +1025,7 @@ describe('LadderPanelComponent moves and cancels', () => {
       };
 
       it('cannot be armed, and says why below the rows', async () => {
-        await shipped();
+        await switchedOff();
         const button = t.byId('ladder-arm') as HTMLButtonElement;
         expect(button.disabled).toBe(true);
         expect(button.title).toBe(ONE_CLICK_OFF_TEXT);
@@ -1049,7 +1049,7 @@ describe('LadderPanelComponent moves and cancels', () => {
       });
 
       it('an arming that is there anyway sends nothing: every order, pair, cancel and move asks', async () => {
-        await shipped();
+        await switchedOff();
         await forced();
         expect(t.byId('ladder-armed')).toBeNull();
         const asked = async (label: string) => {

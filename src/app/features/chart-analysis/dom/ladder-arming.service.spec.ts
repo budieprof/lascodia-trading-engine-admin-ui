@@ -22,9 +22,6 @@ describe('LadderArmingService (UF05)', () => {
     vi.useFakeTimers();
     vi.setSystemTime(T);
     appStorage.removeItem(ARM_IDLE_STORAGE_KEY);
-    TestBed.configureTestingModule({
-      providers: [{ provide: ONE_CLICK_AVAILABLE, useValue: true }],
-    });
   });
 
   afterEach(() => {
@@ -32,9 +29,10 @@ describe('LadderArmingService (UF05)', () => {
     vi.useRealTimers();
   });
 
-  it('as shipped nothing arms, and an arming that is there anyway does not count', () => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({});
+  it('switched off, nothing arms, and an arming that is there anyway does not count', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ONE_CLICK_AVAILABLE, useValue: false }],
+    });
     const s = TestBed.inject(LadderArmingService);
     s.arm(17, 'EURUSD');
     expect(s.arming()).toBeNull();

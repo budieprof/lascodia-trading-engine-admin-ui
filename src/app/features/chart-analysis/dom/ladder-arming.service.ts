@@ -4,13 +4,13 @@ import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from
 import { appStorage } from '@core/storage/app-storage';
 
 /**
- * Whether one-click trading can be armed at all. OFF, on every account: the ladder's rows can move under a resting
- * pointer, and an armed click then sent another price, or cancelled another order, than the one aimed at. A constant on
- * purpose, not a setting: nothing in the browser, the config file or another tab can switch it on. Tests provide true.
+ * Whether one-click trading can be armed at all. It was off while the ladder's rows could move under a resting pointer
+ * and an armed click then took another price or order than the one aimed at; `LadderAim` now refuses such a click. A
+ * constant on purpose, not a setting: nothing in the browser, the config file or another tab can change it.
  */
 export const ONE_CLICK_AVAILABLE = new InjectionToken<boolean>('ladder one-click trading', {
   providedIn: 'root',
-  factory: () => false,
+  factory: () => true,
 });
 export const ONE_CLICK_OFF_TEXT =
   'One-click trading is switched off while a fault is being repaired. Every order asks first.';
