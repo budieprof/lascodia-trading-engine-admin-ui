@@ -685,9 +685,10 @@ export class ChartSessionStore {
     )
       return;
 
-    // A quiet market also completes recovery. Null or failed reads retry.
-    this.pendingMinutes = undefined;
-    if (!minutes.length) return;
+    if (!minutes.length) {
+      this.finishMinuteRecovery();
+      return;
+    }
     const grid = feed.gridOf(symbol);
     if (!signal) {
       this.bars.set(mergeForming(this.bars(), foldBars(minutes, resolution, grid), stored));
@@ -705,6 +706,19 @@ export class ChartSessionStore {
       through,
       open === null ? [] : [open],
     );
+    this.finishMinuteRecovery();
+  }
+
+  /** On real M1, a later close can arrive before the history of a
+   * tick-only bar. Keep polling from the confirmed opening until it
+   * catches up. A quiet response with no known gap still finishes. */
+  private finishMinuteRecovery(): void {
+    if (
+      this.pendingMinutes &&
+      this.lastStored !== null &&
+      this.minuteThrough <= this.lastStored + 60_000
+    )
+      this.pendingMinutes = undefined;
   }
 
   private mergeMinutes(

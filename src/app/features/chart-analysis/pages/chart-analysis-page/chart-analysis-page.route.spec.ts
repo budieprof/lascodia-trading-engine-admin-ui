@@ -2153,6 +2153,86 @@ describe('C26 main candle selection', () => {
       expect(minutes).toHaveBeenCalledOnce();
     });
 
+    async function delayedClose() {
+      const fixture = await returned();
+      const { p, pages, minutes } = fixture;
+      p.session.applyPrice(1.28, start + 5001 * minute + 100);
+      p.session.applyPrice(1.29, start + 5003 * minute + 100);
+      await advance(minute);
+      expect(minutes).toHaveBeenCalledOnce();
+      // The read is successful, but 5001 only has a price so far.
+      pages[0].next(answer([row(5002), row(5000), row(0)]));
+      await advance(0);
+      expect(p.session.lastStoredBarTime).toBe(start + 5000 * minute);
+      expect(p.session.bars().slice(-3)).toEqual([
+        expect.objectContaining({ time: start + 5001 * minute, close: 1.28 }),
+        toBar(row(5002)),
+        expect.objectContaining({ time: start + 5003 * minute, close: 1.29 }),
+      ]);
+      return fixture;
+    }
+
+    it.each(['timer', 'replay', 'empty response', 'older response', 'reconnect'] as const)(
+      'recovers a missing tick-only minute after a later close arrived first (%s)',
+      async (when) => {
+        const { p, minutes, pages, hub } = await delayedClose();
+        if (when === 'replay') {
+          p.replay.start(1);
+          p.session.cancelLiveRecovery();
+          await advance(2 * minute);
+          expect(minutes).toHaveBeenCalledOnce();
+          p.replay.exit();
+        }
+        if (when === 'reconnect') {
+          await advance(minute - 100);
+          hub.reconnected('trading');
+          await advance(CATCH_UP_SETTLE_MS - 1);
+          expect(minutes).toHaveBeenCalledOnce();
+          await advance(1);
+        } else await advance(minute);
+        expect(minutes).toHaveBeenCalledTimes(2);
+        const cursor = start + 5000 * minute + 1;
+        expect(minutes.mock.calls[1][1]).toBe(cursor);
+        if (when === 'empty response' || when === 'older response' || when === 'reconnect') {
+          const rows = when === 'empty response' ? [] : [row(when === 'reconnect' ? 5002 : 5001)];
+          pages[1].next(answer(rows));
+          await advance(minute);
+          expect(p.session.lastStoredBarTime).toBe(start + 5000 * minute);
+          expect(minutes).toHaveBeenCalledTimes(3);
+          expect(minutes.mock.calls[2][1]).toBe(cursor);
+        }
+        p.session.applyPrice(1.31, Date.now());
+        const live = p.session.bars().at(-1);
+        expect(live?.close).toBe(1.31);
+        const count = minutes.mock.calls.length;
+        pages.at(-1)!.next(answer([row(5003), row(5002), row(5001), row(5000)]));
+        await advance(2 * minute);
+        expect(minutes).toHaveBeenCalledTimes(count);
+        expect(p.session.lastStoredBarTime).toBe(start + 5003 * minute);
+        expect(p.session.bars()).toEqual([
+          ...[0, 5000, 5001, 5002, 5003].map((i) => toBar(row(i))),
+          live,
+        ]);
+      },
+    );
+
+    it.each(['reader', 'permission', 'replacement'])(
+      'retires a delayed one-minute close on %s change',
+      async (why) => {
+        const { p, identity, minutes, listCandles } = await delayedClose();
+        if (why === 'reader') {
+          identity.set('org2');
+          p['followCandleScope']();
+        } else if (why === 'permission') p['revokeCandleAccess']();
+        else {
+          listCandles.mockReturnValueOnce(of(answer([row(5003)])));
+          await p.reload();
+        }
+        await advance(2 * minute);
+        expect(minutes).toHaveBeenCalledOnce();
+      },
+    );
+
     async function nextInterruption(wake: 'show' | 'trading' | 'scripting') {
       const fixture = await returned();
       const { p, pages, minutes, hide, hub } = fixture;
