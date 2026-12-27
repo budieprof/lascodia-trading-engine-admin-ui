@@ -3154,6 +3154,7 @@ export class ChartAnalysisPageComponent {
         // The account can change before the first candles arrive. Replace
         // only that pending load. An already loaded chart needs no new POST.
         if (this.candleRequests?.current && this.candleRequests.current !== scope) {
+          untracked(() => this.selectCandleReader());
           // A pending history page shares the busy bit, but only a pending
           // main load needs to be reissued for the new selection.
           untracked(() => this.session.cancelRecovery());
@@ -4042,6 +4043,7 @@ export class ChartAnalysisPageComponent {
     requests?.select(this.candleScope());
     const ticket = requests?.begin('bars');
     if (ticket) {
+      this.selectCandleReader();
       this.candleAbort?.abort();
       this.candleAbort = new AbortController();
       this.candleRefusal.set(null);
@@ -4132,7 +4134,12 @@ export class ChartAnalysisPageComponent {
     return true;
   }
 
+  private selectCandleReader(): void {
+    this.feed.selectReader(this.readerIdentity(), this.accountScope.accountIdsKey());
+  }
+
   private revokeCandleAccess(entitlement: string | null = null): void {
+    this.feed.selectReader(null);
     this.candleAccessVersion++;
     this.exportReader.set('');
     this.candleRefusal.set(entitlement);

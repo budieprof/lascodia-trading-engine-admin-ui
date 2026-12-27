@@ -134,6 +134,36 @@ export class CandleFeedService {
    * pan is the other half of the same cost.
    */
   private readonly cache = new Map<string, CachedSeries>();
+  private reader?: string | null;
+  private accounts = '';
+  private readerVersion = 0;
+
+  /** Clear the previous selection's candle data, including both legs of
+   * synthetic series. Account-only changes keep the reader's confirmed
+   * venue calendar so held bars continue to use the same trading grid. */
+  selectReader(reader: string | null, accounts = ''): boolean {
+    if (this.reader === reader && this.accounts === accounts) return false;
+    if (this.reader !== reader) {
+      this.sessions.set(new Map());
+      this.factsState.set(new Map());
+      this.firstBars.set(new Map());
+      this.gridCalendars.clear();
+    }
+    this.reader = reader;
+    this.accounts = accounts;
+    this.readerVersion++;
+    this.cache.clear();
+    this.syntheticBuilds.clear();
+    this.learning.clear();
+    return true;
+  }
+
+  /** Includes ordinary compare and study requests that have no main-chart
+   * ticket. A → B → A still invalidates the first A. */
+  private withinReader(current?: () => boolean): () => boolean {
+    const version = this.readerVersion;
+    return () => version === this.readerVersion && current?.() !== false;
+  }
 
   /**
    * `symbol|resolution|source`: the candle source the engine reads the symbol's bars from (C1 `source.id`, once an
@@ -239,6 +269,7 @@ export class CandleFeedService {
     signal?: AbortSignal,
     current?: () => boolean,
   ): Promise<SessionSpec | null> {
+    current = this.withinReader(current);
     const key = symbol.toUpperCase();
     const known = this.sessionOf(key);
     if (known) return Promise.resolve(known);
@@ -329,6 +360,7 @@ export class CandleFeedService {
     signal?: AbortSignal,
   ): Promise<Bar[] | null> {
     const now = Date.now();
+    const reader = this.readerVersion;
     const needed = Math.ceil((now - sinceMs) / 60_000) + 2;
     if (needed <= 0) return [];
     if (!Number.isFinite(needed) || (needed > MAX_PAGE && !signal)) return null;
@@ -348,7 +380,7 @@ export class CandleFeedService {
       ).catch((error: unknown) => recoveryFailure(error, signal));
     if (!signal) {
       const res = await read(now);
-      if (!res?.status || !res.data) return null;
+      if (reader !== this.readerVersion || !res?.status || !res.data) return null;
       const all = (res.data.data ?? []).map(toBar).filter((b) => Number.isFinite(b.time));
       if (all.length >= rows && all.every((b) => b.time > sinceMs)) return null;
       return all.filter((b) => b.time >= sinceMs).sort((a, b) => a.time - b.time);
@@ -358,7 +390,7 @@ export class CandleFeedService {
     let to = now;
     while (!signal.aborted) {
       const res = await read(to);
-      if (signal.aborted) return null;
+      if (signal.aborted || reader !== this.readerVersion) return null;
       if (candleDenial(res)) throw res;
       if (!res?.status || !res.data) return null;
       const page = res.data.data ?? [];
@@ -397,11 +429,12 @@ export class CandleFeedService {
     current?: () => boolean,
   ): Promise<BarsResult> {
     const guard: [() => boolean] | [] = current ? [current] : [];
+    const selected = this.withinReader(current);
     const [a, b] = await Promise.all([
       this.getBars(spec.a, resolution, fromMs, toMs, countBack, signal, ...guard),
       this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal, ...guard),
     ]);
-    checkSelection(signal, current);
+    checkSelection(signal, selected);
     const build = syntheticBars(spec, a.bars, b.bars);
     this.syntheticBuilds.set(`${symbol.toUpperCase()}|${resolution}`, build);
     return { bars: build.bars, noData: a.noData || b.noData };
@@ -440,6 +473,7 @@ export class CandleFeedService {
         signal,
         current,
       );
+    current = this.withinReader(current);
     if (isSessionResolution(resolution)) {
       return this.getSessionBars(symbol, resolution, fromMs, toMs, countBack, signal, current);
     }
@@ -556,6 +590,7 @@ export class CandleFeedService {
     current?: () => boolean,
   ): Promise<SessionBar[] | null> {
     if (!isSessionResolution(resolution)) return null;
+    current = this.withinReader(current);
     const bars = await this.fetchSession(
       symbol,
       resolution,
