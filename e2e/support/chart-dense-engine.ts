@@ -219,7 +219,8 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       return route.abort();
     return route.continue();
   });
-  await signIn(page);
+  const denied: string[] = [];
+  await signIn(page, denied);
   if (options.enabled || options.syntheticFeed) {
     // Finish the local SignalR handshake so its retry loop doesn't mask a
     // display-triggered POST. The socket has no upstream connection.
@@ -480,6 +481,7 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     requests,
     paperQueries,
     errors,
+    denyPermission: (key: string) => denied.push(key),
     pushEvent: (target: string, payload: unknown) => {
       if (!publish) throw new Error('The local feed has not connected');
       publish(JSON.stringify({ type: 1, target, arguments: [payload] }) + '\x1e');
