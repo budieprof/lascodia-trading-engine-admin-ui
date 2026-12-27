@@ -66,6 +66,7 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
   const replay = new ReplayController({
     readability: readable,
     bars: session.bars,
+    heldResolution: () => session.barsFor()?.resolution,
     resolution: session.resolution,
     digits: () => 5,
     symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
@@ -3016,6 +3017,132 @@ describe('C26 main candle selection', () => {
     },
   );
 
+  it.each([
+    ['60', '15', 2],
+    ['15', '60', 3],
+  ] as const)(
+    'keeps the %sm replay head and reload anchor through pending and failed %sm loads',
+    async (held, other, closed) => {
+      const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
+      const head = at(10, 40);
+      // Sparse stored bars, no closeTime. The 10:00 bar only closed by
+      // 10:40 on the 15m chart. Neither neighbour supplies the answer.
+      const original = [8, 9, 10, 11].map((hour) => ({ ...bars[0], time: at(hour) }));
+      const expected = original.slice(0, closed);
+      const last = original[closed - 1];
+      const history = vi.fn(async () => {
+        throw new Error('No recording');
+      });
+      const { p, pending, feed, fetchIntrabar } = controlled(true, {
+        history,
+        now: () => at(14),
+        symbol: () => 'EURUSD',
+        sourceId: () => null,
+      });
+      const replay = p.replay;
+      const reanchorReplay = vi.fn((anchor: number) => replay.reanchor(anchor));
+      Object.assign(p, {
+        timeNav: { reanchorReplay },
+        informationCut: replay.cut,
+        replayLimited: () => true,
+      });
+      p.resolution.set(held);
+      const initial = p.reload();
+      pending[0].resolve({ bars: original });
+      await initial;
+      replay.start(2);
+      replay.setTickMode(true);
+      await replay.tick!.seek(head);
+      expect(replay.tick!.tape).toBeNull();
+      const check = () => {
+        expect(p.session.bars()).toBe(original);
+        expect(p.session.barsFor()?.resolution).toBe(held);
+        expect.soft(replay.view()).toEqual(expected);
+        expect.soft(replay.cursor()).toEqual({ index: closed, sub: null });
+        expect.soft(replay.closedHead()).toBe(last);
+        expect.soft(p.replayHead()).toBe(last.time);
+        expect
+          .soft(p['knownRun']({ run: { bars: [{ t: at(10) }] } } as ChartScriptRun['result']))
+          .toBe(held === '15');
+        expect.soft(replay.status()).toMatchObject({ lastClosedMs: last.time, clockMs: head });
+        expect(replay.cut()).toEqual({ until: head + 1, basis: 'tick' });
+      };
+      check();
+      p.resolution.set(other);
+      const next = p.reload();
+      check();
+      pending[1].reject({ status: 500 });
+      await next;
+      check();
+      expect(reanchorReplay).not.toHaveBeenCalled();
+      const retry = p.reload();
+      pending[2].resolve({ bars: original.map((b) => ({ ...b })) });
+      await retry;
+      expect(p.session.barsFor()?.resolution).toBe(other);
+      expect(reanchorReplay).toHaveBeenCalledExactlyOnceWith(last.time);
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+      expect(history).toHaveBeenCalledTimes(2);
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['60', '15'],
+    ['15', '60'],
+  ] as const)(
+    'uses the held %sm bar ends for bar mode and tick seeks during a %sm load',
+    async (held, other) => {
+      const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
+      const original = [8, 9, 10, 11].map((hour) => ({ ...bars[0], time: at(hour) }));
+      const end = at(10, Number(held));
+      const { p, pending } = controlled(true, {
+        history: async () => ({ sources: [], message: null, truncated: false }),
+        now: () => at(14),
+        symbol: () => 'EURUSD',
+        sourceId: () => null,
+      });
+      const replay = p.replay;
+      p.resolution.set(held);
+      const initial = p.reload();
+      pending[0].resolve({ bars: original });
+      await initial;
+      replay.start(3);
+      p.resolution.set(other);
+      const next = p.reload();
+      expect.soft(replay.cut()).toEqual({ until: end, basis: 'bar' });
+      replay.setTickMode(true);
+      expect.soft(replay.tickHead()).toBe(end);
+      pending[1].reject({ status: 500 });
+      await next;
+      replay.setIndex(2);
+      expect(replay.tickHead()).toBe(at(9, Number(held)));
+      replay.setTickMode(false);
+      expect(replay.cut()).toEqual({ until: at(9, Number(held)), basis: 'bar' });
+    },
+  );
+
+  it.each([true, false])(
+    'chooses the intrabar source during a switch with readability %s',
+    async (readable) => {
+      const { p, fetchIntrabar } = controlled(readable);
+      const original = [0, 1, 2].map((i) => ({ ...bars[0], time: Date.UTC(2026, 8, 18, 10, i) }));
+      p.resolution.set('1');
+      p.session.acceptBars('EURUSD', '1', original);
+      const replay = p.replay;
+      replay.intrabar.set(true);
+      replay.start(1);
+      p.resolution.set('60');
+      expect(replay.intrabarSource()).toBe(readable ? null : '1');
+      expect(replay.status()?.source).toBe(readable ? 'bars' : 'reconstructed');
+      if (readable) {
+        await replay.step(1);
+        expect(replay.closedHead()).toBe(original[1]);
+        expect(replay.cut().until).toBe(original[2].time);
+      }
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+    },
+  );
+
   describe('C24 tick replay before the first candle closes', () => {
     const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
     const head = at(10, 40);
@@ -3115,6 +3242,38 @@ describe('C26 main candle selection', () => {
         },
       };
     }
+
+    it.each(['pending', 'failed', 'empty', 'future', 'tick'])(
+      'keeps the first hour provisional through a failed 15m switch with the recording %s',
+      async (state) => {
+        const { p, replay, pending, settle, history, fetchIntrabar, feed } = await inFirst(state);
+        const expected = state === 'tick' ? [partial] : [];
+        p.resolution.set('15');
+        const next = p.reload();
+        expect.soft(replay.view()).toEqual(expected);
+        expect.soft(replay.cursor()).toEqual({ index: 0, sub: null });
+        expect.soft(p.replayHead()).toBeNull();
+        pending[1].reject({ status: 500 });
+        await next;
+        expect.soft(replay.view()).toEqual(expected);
+        expect.soft(replay.closedHead()).toBeNull();
+        replay.setTickMode(false);
+        expect(replay.tickHead()).toBe(head);
+        expect(replay.jumpNote()).toMatch(/closed bar/i);
+        expect(p['knownRun']({ run: { bars: [{ t: first }] } } as ChartScriptRun['result'])).toBe(
+          false,
+        );
+        await settle();
+        expect(replay.view()).toEqual(state === 'pending' ? [partial] : expected);
+        expect(p.replayHead()).toBeNull();
+        await replay.step(1);
+        expect(replay.cut()).toEqual({ until: at(11), basis: 'bar' });
+        expect(p.replayHead()).toBe(first);
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+        expect(history).toHaveBeenCalledTimes(2);
+        expect(fetchIntrabar).not.toHaveBeenCalled();
+      },
+    );
 
     it.each(['pending', 'failed', 'empty', 'future', 'tick'])(
       'ignores the stored first bar and future ticks with the recording %s',

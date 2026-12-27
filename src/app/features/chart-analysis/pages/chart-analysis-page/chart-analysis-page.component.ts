@@ -2515,6 +2515,7 @@ export class ChartAnalysisPageComponent {
   readonly replay = new ReplayController({
     readability: this.readability,
     bars: () => this.bars(),
+    heldResolution: () => this.session.barsFor()?.resolution,
     resolution: () => this.resolution(),
     digits: () => this.precision(),
     // UI03: the instrument's own money — 100 000 per FX lot as always, tick value ÷ tick off FX, inverse in the coin.
@@ -4169,10 +4170,7 @@ export class ChartAnalysisPageComponent {
     const resolution = this.resolution();
     // Bar Replay stays at its instant across a symbol or timeframe switch (CC-I4).
     const replayAnchor = this.replayHead();
-    const firstTick =
-      this.readability && this.replayActive()
-        ? this.replay.firstTickTime(this.session.barsFor()?.resolution)
-        : null;
+    const firstTick = this.readability && this.replayActive() ? this.replay.firstTickTime() : null;
     // A series comparison alone admits a late A after A → B → A, or
     // an older refresh of A. Guard successes, refusals and loading cleanup.
     const requests = this.candleRequests;
@@ -6293,7 +6291,7 @@ export class ChartAnalysisPageComponent {
     const modeId = this.activeMode()?.id ?? null;
     const tracker = this.syntheticTicks;
     const pair = this.synthetic();
-    let restoreReplay = this.replay.holdForFocus(resolution);
+    let restoreReplay = this.replay.holdForFocus();
     let restoreTicks = this.holdSyntheticTicks();
     let runs = this.scriptRuns(),
       note = this.syntheticNote();
@@ -6302,7 +6300,7 @@ export class ChartAnalysisPageComponent {
       // results that went with these bars so Return never has to run Pine.
       runs = this.scriptRuns();
       note = this.syntheticNote();
-      restoreReplay = this.replay.holdForFocus(resolution);
+      restoreReplay = this.replay.holdForFocus();
       // Snapshot both prices and their clocks alongside the departing
       // bars. A change of account or reader invalidates the old tracker.
       if (pair && this.syntheticTicks === tracker) restoreTicks = this.holdSyntheticTicks();

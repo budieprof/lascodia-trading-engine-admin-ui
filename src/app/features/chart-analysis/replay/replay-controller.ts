@@ -49,6 +49,8 @@ export interface ReplayDeps {
   readability?: boolean;
   /** The chart's loaded bars, ascending (the full series; replay shows a prefix of them). */
   bars: () => readonly Bar[];
+  /** Interval of the loaded bars while another selection is pending or has failed. */
+  heldResolution?: () => TvResolution | undefined;
   resolution: () => TvResolution;
   /** The symbol's price digits (MT5 points are 10^-digits). */
   digits: () => number;
@@ -149,28 +151,27 @@ export class ReplayController {
     this.tickHead() !== null ? this.tick!.playing() : this.playing(),
   );
 
-  readonly cursor = computed<ReplayCursor>(() => this.cursorAt());
+  private barResolution(): TvResolution {
+    const held = this.deps.readability ? this.deps.heldResolution?.() : undefined;
+    return held ?? this.deps.resolution();
+  }
 
-  /** At a tick head only whole bars that ended by that time are closed.
-   * During a switch the held bars still belong to the previous interval. */
-  private cursorAt(heldResolution?: TvResolution): ReplayCursor {
+  /** At a tick head only whole bars that ended by that time are closed. */
+  readonly cursor = computed<ReplayCursor>(() => {
     const head = this.tickHead();
     const bars = this.deps.bars();
     if (head === null) return clampCursor({ index: this.index(), sub: this.sub() }, bars.length);
-    const res = heldResolution ?? this.deps.resolution();
+    const res = this.barResolution();
     let n = 0;
     while (n < bars.length && barEndMs(bars, n, res) <= head) n++;
     if (this.deps.readability) return { index: n, sub: null };
     return clampCursor({ index: n, sub: null }, bars.length);
-  }
+  });
 
-  /** The tick clock is the only anchor when no loaded bar has closed.
-   * The page may have already selected the destination interval. */
-  firstTickTime(resolution?: TvResolution): number | null {
+  /** The tick clock is the only anchor when no loaded bar has closed. */
+  firstTickTime(): number | null {
     const head = this.tickHead();
-    return this.deps.readability && head !== null && this.cursorAt(resolution).index === 0
-      ? head
-      : null;
+    return this.deps.readability && head !== null && this.cursor().index === 0 ? head : null;
   }
 
   /** What the chart plots: the full series, or the replay's closed bars and the bar forming at its head. */
@@ -180,7 +181,7 @@ export class ReplayController {
     const head = this.tickHead();
     if (head !== null) {
       this.tick!.version();
-      const res = this.deps.resolution();
+      const res = this.barResolution();
       return tickReplayView(
         bars,
         head,
@@ -236,7 +237,7 @@ export class ReplayController {
   );
 
   /** The intrabar resolution steps come from on this chart (null: a 1m chart). */
-  readonly intrabarSource = computed(() => intrabarResolution(this.deps.resolution()));
+  readonly intrabarSource = computed(() => intrabarResolution(this.barResolution()));
 
   // ── The information cut (C24) and what replay always shows (C23) ────────────────────────────────
 
@@ -251,7 +252,7 @@ export class ReplayController {
     if (head !== null) return cutAt(head + 1, 'tick');
     const bars = this.deps.bars();
     const c = this.cursor();
-    const resMs = resolutionMs(this.deps.resolution()) ?? 60_000;
+    const resMs = resolutionMs(this.barResolution()) ?? 60_000;
     if (c.sub !== null) {
       const forming = bars[c.index];
       const m = forming ? this.lookup(forming.time) : null;
@@ -279,7 +280,7 @@ export class ReplayController {
     return replayStatus({
       tickMode: tick !== null,
       tickSourceId: tick?.tape?.sourceId ?? null,
-      resolution: this.deps.resolution(),
+      resolution: this.barResolution(),
       intrabarSource: this.intrabarSource(),
       intrabarOn: this.useIntrabar(),
       intrabarNote: this.intrabarNote(),
@@ -341,7 +342,7 @@ export class ReplayController {
       const bars = this.deps.bars();
       const c = this.cursor();
       const start =
-        c.index > 0 ? barEndMs(bars, c.index - 1, this.deps.resolution()) : (bars[0]?.time ?? 0);
+        c.index > 0 ? barEndMs(bars, c.index - 1, this.barResolution()) : (bars[0]?.time ?? 0);
       this.sub.set(null);
       this.tickMode.set(true);
       void this.tick.start(start);
@@ -582,7 +583,7 @@ export class ReplayController {
       this.waitingForBarStep.set(false);
       const bars = this.deps.bars();
       const i = Math.max(1, Math.min(Math.trunc(index), bars.length));
-      void this.tick.seek(barEndMs(bars, i - 1, this.deps.resolution()));
+      void this.tick.seek(barEndMs(bars, i - 1, this.barResolution()));
       return;
     }
     this.moveTo({ index: Math.trunc(index), sub: null });
@@ -669,8 +670,8 @@ export class ReplayController {
   /** The other chart can have a different interval or more history to
    * the left. Hold the UTC opening and only the partial fold in view.
    * A replay started on the temporary chart brings its own anchor. */
-  holdForFocus(heldResolution?: TvResolution): (fallback: number | null) => void {
-    const { index, sub } = this.cursorAt(heldResolution);
+  holdForFocus(): (fallback: number | null) => void {
+    const { index, sub } = this.cursor();
     const closed = this.active() ? this.deps.bars()[index - 1] : null;
     const first = index === 0 ? this.deps.bars()[0] : null;
     const forming = closed && sub !== null ? this.deps.bars()[index] : null;
@@ -733,7 +734,7 @@ export class ReplayController {
     const { inFlight } = this.steps;
     const pending = inFlight.get(bars[i].time);
     if (pending) return pending;
-    const resolution = this.deps.resolution();
+    const resolution = this.barResolution();
     const sourceMs = source === '1' ? 60_000 : 3_600_000;
     // The bars this request covers: from bar i while the intrabar count stays inside a page.
     let j = i;
