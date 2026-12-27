@@ -8,6 +8,8 @@ import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 
 import { TradeInspectorReads, fromEnvelope } from './trade-inspector-reads.service';
+import { inspectorLinks } from './trade-inspector-links';
+import { ACCOUNT_SUBJECT, fullEvidence } from './trade-inspector.fixtures';
 
 ensureTestBed();
 
@@ -78,6 +80,22 @@ describe('trade inspector reads', () => {
     });
     expect(await firstValueFrom(reads.chain(9001))).toMatchObject({ text: 'Needs smx.read' });
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    env(null, { status: false, responseCode: '401' }),
+    env(null, { status: false, responseCode: '-401' }),
+    new HttpErrorResponse({ status: 401 }),
+  ])('withdraws the historical position link on an expired session %j', async (answer) => {
+    const { reads } = setup(answer);
+    const position = await firstValueFrom(reads.position(501).pipe(last()));
+    const links = inspectorLinks(ACCOUNT_SUBJECT, fullEvidence({ position }), {
+      hasPermission: () => true,
+      bff: false,
+      platformStaff: false,
+    });
+    expect(links.find((l) => l.id === 'position')?.url).toBeNull();
+    expect(position).toMatchObject({ state: 'unavailable', reason: 'not-entitled' });
   });
 
   it('starts loading, then lands the record', async () => {
