@@ -175,7 +175,9 @@ interface AccountOption {
                         (click)="toggleEnabled(row)"
                       >
                         <span class="knob" aria-hidden="true"></span>
-                        <span class="switch-text">{{ row.isEnabled ? 'Enabled' : 'Paused' }}</span>
+                        <span class="switch-text" aria-hidden="true">{{
+                          row.isEnabled ? 'Enabled' : 'Paused'
+                        }}</span>
                       </button>
                     </td>
                     <td class="actions">

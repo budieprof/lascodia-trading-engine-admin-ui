@@ -3203,7 +3203,11 @@
                       type="button"
                       class="link small"
                       (click)="copyText(r.contentHash, 'rev-' + r.id)"
-                      [attr.aria-label]="'Copy the content hash of revision ' + r.revisionNumber"
+                      [attr.aria-label]="
+                        (copiedKey() === 'rev-' + r.id ? 'Copied' : 'Copy') +
+                        ' the content hash of revision ' +
+                        r.revisionNumber
+                      "
                     >
                       {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}
                     </button>
@@ -3268,7 +3272,9 @@
                             class="link small"
                             (click)="copyText(r.contentHash, 'rev-' + r.id)"
                             [attr.aria-label]="
-                              'Copy the content hash of revision ' + r.revisionNumber
+                              (copiedKey() === 'rev-' + r.id ? 'Copied' : 'Copy') +
+                              ' the content hash of revision ' +
+                              r.revisionNumber
                             "
                           >
                             {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}

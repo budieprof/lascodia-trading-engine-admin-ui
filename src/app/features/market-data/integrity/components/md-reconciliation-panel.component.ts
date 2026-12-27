@@ -118,7 +118,9 @@ const MAX_POLLS = 400;
                   type="button"
                   class="btn btn-sm btn-ghost"
                   (click)="showViolations.emit(sev)"
-                  [attr.aria-label]="'Show the ' + sev + ' violations'"
+                  [attr.aria-label]="
+                    sev + ' ' + o.openViolationsBySeverity[sev] + ': show these violations'
+                  "
                 >
                   <span class="chip" [class]="'chip ' + sevTone(sev)"
                     >{{ sev }} {{ o.openViolationsBySeverity[sev] }}</span
@@ -316,7 +318,9 @@ const MAX_POLLS = 400;
                       class="btn btn-sm btn-ghost"
                       [attr.aria-pressed]="selected() === r.id"
                       (click)="select(r.id)"
-                      [attr.aria-label]="'Show the checks of run ' + r.id"
+                      [attr.aria-label]="
+                        (selected() === r.id ? 'Hide the checks' : 'Checks') + ' of run ' + r.id
+                      "
                     >
                       {{ selected() === r.id ? 'Hide' : 'Checks' }}
                     </button>

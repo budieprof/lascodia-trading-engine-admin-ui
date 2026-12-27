@@ -133,7 +133,9 @@ describe('MdReconciliationPanelComponent', () => {
     await setup(READ);
     let shown: string | null = null;
     fixture.componentInstance.showViolations.subscribe((s) => (shown = s));
-    el.querySelector<HTMLButtonElement>('[aria-label="Show the Critical violations"]')!.click();
+    el.querySelector<HTMLButtonElement>(
+      '[aria-label^="Critical "][aria-label$=": show these violations"]',
+    )!.click();
     expect(shown).toBe('Critical');
   });
 
@@ -185,7 +187,7 @@ describe('MdReconciliationPanelComponent', () => {
 
   it('opens one run’s checks from the history', async () => {
     await setup(READ);
-    el.querySelector<HTMLButtonElement>('[aria-label="Show the checks of run 41"]')!.click();
+    el.querySelector<HTMLButtonElement>('[aria-label="Checks of run 41"]')!.click();
     fixture.detectChanges();
     http.expectOne(`${BASE}/runs/41`).flush(ok({ run: run(), symbols: OVERVIEW.symbols }));
     await settle();

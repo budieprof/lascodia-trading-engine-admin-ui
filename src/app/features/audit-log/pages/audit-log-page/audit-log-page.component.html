@@ -11,12 +11,12 @@
       [title]="badge().detail"
       [disabled]="verifying()"
       (click)="verifyAll()"
-      aria-label="Verify the whole audit chain"
+      [attr.aria-label]="badge().label + ': verify the whole audit chain'"
     >
       <span class="dot" aria-hidden="true"></span>
       {{ badge().label }}
       @if (verifying() && verifyProgress() > 0) {
-        <span class="muted">· {{ verifyProgress() | number }} checked</span>
+        <span class="muted" aria-hidden="true">· {{ verifyProgress() | number }} checked</span>
       }
     </button>
     <button
