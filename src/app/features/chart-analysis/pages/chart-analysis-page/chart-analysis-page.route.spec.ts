@@ -46,6 +46,7 @@ function setup(url: { tf?: string } = {}, readable = false) {
     recovery: readable
       ? {
           scope: () => p['recoveryScope'](),
+          reader: () => p['recoveryReader'](),
           live: () => !p.replayActive(),
           failed: (error: unknown) => p['recoveryFailed'](error),
         }
@@ -1832,6 +1833,176 @@ describe('C26 main candle selection', () => {
         expect(p.session.bars().at(-1)?.close).toBe(accepted ? 14 : 17);
       },
     );
+  });
+
+  describe('C39 one-minute recovery on the poll after Return', () => {
+    async function away() {
+      const fixture = interruptedLoad('1');
+      const { p, feed, pending, candle } = fixture;
+      prepareFocus(p);
+      const rows = [candle(1), { ...candle(2), volume: 7.5, spreadPoints: 2 }, candle(3)];
+      const minutes = vi.fn<ChartSessionFeed['minuteBarsSince']>().mockResolvedValue(rows);
+      Object.assign(feed, { minuteBarsSince: minutes });
+      const initial = p.reload();
+      pending[0].resolve({ bars: [candle(0)] });
+      await initial;
+      // The next minute has opened but has not been confirmed by history.
+      p.session.applyPrice(11.25, candle(1).time + 500);
+      const held = p.session.bars();
+      p.enterFocus();
+      p.symbol.set('USDJPY');
+      const other = p.reload();
+      pending[1].resolve({ bars: [candle(90)] });
+      await other;
+      p.returnFromFocus();
+      expect(p.session.bars()).toBe(held);
+      expect(p.session.lastStoredBarTime).toBe(candle(0).time);
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(minutes).not.toHaveBeenCalled();
+      return { ...fixture, rows, minutes };
+    }
+
+    it('fills the three missed minutes from the confirmed cursor once and keeps the newer live close', async () => {
+      const { p, feed, candle, minutes, rows } = await away();
+      const now = candle(4).time + 500;
+      Object.assign(p, {
+        serverClock: { now: () => now, skewMs: () => 0 },
+        liveAt: signal(null),
+        liveSourceId: signal(null),
+        liveQuote: signal(null),
+        quoteDelay: signal(null),
+      });
+      p['applyTick']({ symbol: 'EURUSD', bid: 14.25, timeUtc: now });
+      const live = p.session.bars().at(-1);
+      expect(live).toMatchObject({ time: candle(4).time, close: 14.25 });
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledExactlyOnceWith(
+        'EURUSD',
+        candle(0).time + 1,
+        expect.any(AbortSignal),
+      );
+      expect(p.session.bars()).toEqual([candle(0), ...rows, live]);
+      expect(p.session.lastStoredBarTime).toBe(candle(3).time);
+      p.session.applyPrice(80, now - 1);
+      expect(p.session.bars().at(-1)?.close).toBe(14.25);
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledOnce();
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries failed and incomplete reads at the same cursor and shares overlapping polls', async () => {
+      const { p, candle, minutes } = await away();
+      const held = p.session.bars();
+      minutes.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(null);
+      await p.session.syncFormingBars();
+      await p.session.syncFormingBars();
+      expect(p.session.bars()).toBe(held);
+      expect(minutes).toHaveBeenCalledTimes(2);
+      await Promise.all([p.session.syncFormingBars(), p.session.syncFormingBars()]);
+      expect(p.session.lastStoredBarTime).toBe(candle(3).time);
+      await p.session.syncFormingBars();
+      expect(minutes.mock.calls.map((args) => args[1])).toEqual(Array(3).fill(candle(0).time + 1));
+    });
+
+    it('waits through replay and lets a successful reconnect satisfy the pending poll', async () => {
+      const { p, minutes, candle } = await away();
+      p.replay.start(1);
+      p.session.cancelLiveRecovery();
+      await p.session.syncFormingBars();
+      expect(minutes).not.toHaveBeenCalled();
+      p.replay.exit();
+      await p.session.syncFormingBars(true);
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledOnce();
+      expect(p.session.lastStoredBarTime).toBe(candle(3).time);
+    });
+
+    it.each(['refresh', 'symbol', 'reader round trip', 'permission loss'])(
+      'retires the pending read on %s',
+      async (change) => {
+        const { p, pending, identity, candle, minutes } = await away();
+        if (change === 'reader round trip') {
+          for (const reader of ['org2', 'org1']) {
+            identity.set(reader);
+            p['followCandleScope']();
+          }
+        } else if (change === 'permission loss') {
+          p['revokeCandleAccess']();
+        } else {
+          if (change === 'symbol') p.symbol.set('GBPUSD');
+          const next = p.reload();
+          pending[2].resolve({ bars: [candle(8)] });
+          await next;
+        }
+        await p.session.syncFormingBars();
+        expect(minutes).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['before the poll', 'during the poll', 'before effects flush'])(
+      'keeps the same reader’s minutes when the account list fills %s',
+      async (when) => {
+        const { p, minutes, account, candle } = await away();
+        const read = when === 'before the poll' ? null : p.session.syncFormingBars();
+        account.set('7,8');
+        if (when !== 'before effects flush') p['followCandleScope']();
+        await (read ?? p.session.syncFormingBars());
+        if (when === 'before effects flush') p['followCandleScope']();
+        expect(minutes).toHaveBeenCalledOnce();
+        expect(minutes.mock.calls[0][2]?.aborted).toBe(false);
+        expect(p.session.lastStoredBarTime).toBe(candle(3).time);
+        await p.session.syncFormingBars();
+        expect(minutes).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each(['reader', 'permission', 'destroy'])(
+      'drops a minute answer on %s change before effects flush',
+      async (change) => {
+        const { p, identity, minutes } = await away();
+        const before = p.session.bars();
+        const read = p.session.syncFormingBars();
+        if (change === 'reader') identity.set('org2');
+        if (change === 'permission') p['displayAuth'].hasPermission = () => false;
+        if (change === 'destroy') Object.assign(p['destroyRef'], { destroyed: true });
+        await read;
+        expect(minutes).toHaveBeenCalledOnce();
+        expect(p.session.bars()).toBe(before);
+      },
+    );
+
+    it('finishes after a successful empty minute read on a quiet market', async () => {
+      const { p, minutes } = await away();
+      const before = p.session.bars();
+      minutes.mockResolvedValueOnce([]);
+      await p.session.syncFormingBars();
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledOnce();
+      expect(p.session.bars()).toBe(before);
+    });
+
+    it('ignores an interrupted poll even after a second Return to the same symbol', async () => {
+      const { p, pending, candle, minutes } = await away();
+      let finish!: (bars: Bar[]) => void;
+      minutes.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      const old = p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledOnce();
+      TestBed.tick();
+      p.enterFocus();
+      p.symbol.set('USDJPY');
+      const next = p.reload();
+      pending[2].resolve({ bars: [candle(90)] });
+      await next;
+      p.returnFromFocus();
+      expect(minutes.mock.calls[0][2]?.aborted).toBe(true);
+      finish([candle(50)]);
+      await old;
+      expect(p.session.lastStoredBarTime).toBe(candle(0).time);
+      await p.session.syncFormingBars();
+      expect(minutes).toHaveBeenCalledTimes(2);
+      expect(p.session.lastStoredBarTime).toBe(candle(3).time);
+      expect(p.session.bars().at(-1)).toEqual(candle(3));
+    });
   });
 
   it.each(['1', '15', '60'] as const)(

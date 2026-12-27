@@ -920,6 +920,7 @@ export class ChartAnalysisPageComponent {
     recovery: this.readability
       ? {
           scope: () => this.recoveryScope(),
+          reader: () => this.recoveryReader(),
           live: () => !this.replayActive() && !document.hidden,
           settling: () => this.catchUp?.settling ?? false,
           delayMinutes: () => this.quoteDelay() ?? 0,
@@ -4267,7 +4268,7 @@ export class ChartAnalysisPageComponent {
     this.selectCandleReader();
     // A pending history page shares the busy bit, but only a pending
     // main load needs to be reissued for the new selection.
-    this.session.cancelRecovery();
+    this.session.followCandleScope();
     if (this.loading()) {
       void this.reload();
       return true;
@@ -4468,18 +4469,23 @@ export class ChartAnalysisPageComponent {
     };
   }
 
-  private recoveryScope(): string | null {
-    const reader = this.readerIdentity();
-    const scope = this.candleScope();
+  /** A market read can outlive the account list filling. It still needs
+   * the same signed-in reader and permission as the displayed candles. */
+  private recoveryReader(): string | null {
+    const reader = this.secondaryReader();
     return !this.destroyRef.destroyed &&
       reader &&
       reader === this.exportReader() &&
-      this.canReadCandles() &&
       !this.candleRefusal() &&
       !this.error() &&
-      this.candleRequests?.current === scope
-      ? scope
+      this.candleRequests?.current
+      ? reader
       : null;
+  }
+
+  private recoveryScope(): string | null {
+    const scope = this.candleScope();
+    return this.candleRequests?.current === scope && this.recoveryReader() ? scope : null;
   }
 
   /** Scroll-back paging (CC-11, CC-14) — {@link ChartSessionStore.loadOlder}. */
