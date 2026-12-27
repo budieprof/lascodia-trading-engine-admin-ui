@@ -346,3 +346,21 @@ Eight type errors reached accepted commits so far. Before every commit, run the 
 `origin/wip/next/console-7-reader` is now `c474eda4` and has passed review. It holds the four fixes from the section above plus one more: after a return from Focus the chart asks again for the symbol's trading hours. Cherry-pick `c474eda4` after `87dc8009`. Where your commits touch the same lines, keep the behaviour of `c474eda4`.
 
 Still to do on your side: the required change to the interruption work (`e48f96b3..6318aebd`), and the corrections to `676685cb` and `5751c4d5`.
+
+## 2026-12-27 05:47 · review of 676685cb..b3d0fed3 (binding)
+
+Independent review, by reading. Paths are under `src/app/features/chart-analysis/`, at `b3d0fed3`.
+
+**Accepted:** `269fc6ed` (export focus), and your copies of the integrator's fixes. The account-list correction is complete. The quote age is right.
+**Held for item 1 only:** `676685cb`, `57383c5f`, `5751c4d5`, `cd138e03`, `de1728aa`, `e8eae7fe`, `6e215cf1`.
+**Held for items 2 to 5:** `e48f96b3..6318aebd`, `5492ea6c`, `70c87919`.
+
+Do these in this order. Each is its own commit with a test that fails without the fix. Run both type checks before every commit.
+
+1. **First, small, releases seven commits.** `datafeed/candle-feed.service.ts`, `learnSession`: a split panel and the main chart share one trading-hours lookup. If the panel asked first and then changes symbol, its cancel also ends the lookup for the main chart, which then uses UTC hours until a reload (a bar opens at 14:00 instead of 14:30). Rule: one caller's cancel never ends the lookup for another. A caller that is still current asks again. Hand this over on its own as soon as it is done, without waiting for items 2 to 5.
+2. **First load, late leg.** `getSyntheticBars` and `resetFormingState`: a 1h ratio loads at 11:00:03, A's 10:00 bar is stored and B's arrives two seconds later. The bar is built with B at its previous close and counted as final. It must stay provisional, and be read again, until both legs have arrived or the calendar says that B was closed. The same on 1m.
+3. **2h and longer.** `syntheticSessionTail` and `fetchSessionTail`: a leg whose data stops while its market is open gets no "waiting" state, and only the last three bars are read again. The same rule must hold on every interval, and the re-read must start at the first provisional bar.
+4. **A market that opens partway through a bar.** `check` in `syntheticMinuteTail` tests only the first instant of the bar. Test whether any trading period overlaps the whole bar.
+5. **"Market closed" on a spread while both markets are open.** `marketView` in `datafeed/market-status.ts`: take the state from the two legs' own markets. Say closed only when at least one leg's calendar says closed, and name that leg. An unknown state is shown as unknown, never as closed.
+
+Not blocking, after these: a comparison that was still loading when Focus was entered stays empty after a symbol change (show a message or load it again); split panels do not recover prices missed during Focus; a quiet leg without a trade in an open minute keeps "waiting" and lengthens each poll: put a limit on the length of the read and say in REPORT.md how you chose it.
