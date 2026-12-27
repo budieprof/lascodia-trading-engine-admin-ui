@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import type { ChartScriptResult } from '../../scripts/chart-script.model';
+import type { ChartScriptItem } from '../../scripts/chart-script.service';
 import type { MainRun, PanelScript } from '../../workspace/chart-panels';
 
 import type { Bar } from '../../datafeed/candle-feed.service';
@@ -184,7 +185,7 @@ describe('chart page — the other charts’ studies and scripts (CC-I5)', () =>
 describe('C39 · linked Pine runs', () => {
   const key = 'mine:7';
   const result = (title: string) => ({ title, error: null }) as ChartScriptResult;
-  function runs(enabled = true, scriptDenial?: () => string | null) {
+  function runs(enabled = true, scriptDenial?: (item: ChartScriptItem) => string | null) {
     const latest = vi.fn(() =>
       of({
         id: '7',
@@ -253,6 +254,66 @@ describe('C39 · linked Pine runs', () => {
       shared,
     };
   }
+
+  it.each(['own', 'shared', 'shared after pause', 'strategy', 'editor copy', 'flag off'])(
+    'removes only denied private rows and results from the linked view (%s)',
+    (stage) => {
+      const enabled = stage !== 'flag off';
+      const grant = signal(true);
+      const permission = stage === 'strategy' ? 'strategies.read' : 'access.viewer';
+      const denied = (it: ChartScriptItem) =>
+        enabled && !grant() && it.key !== 'example:1' ? 'Paused · needs ' + permission : null;
+      const { linked, shared, layers, script, panel, split, reader, mainRuns, runOnChart } = runs(
+        enabled,
+        enabled ? denied : undefined,
+      );
+      const mine: PanelScript = {
+        ...script(),
+        item: {
+          ...script().item,
+          name: 'Private',
+          pineSource: 'plot(open)',
+          ...(stage === 'strategy' ? { key: 'strategy:9', strategyId: 9 } : {}),
+          ...(stage === 'editor copy' ? { key: 'editor:3', editorSavedId: '7' } : {}),
+        },
+        values: { len: 12 },
+        result: result('private result'),
+      };
+      const example: PanelScript = {
+        ...script(),
+        item: { ...script().item, key: 'example:1' },
+        result: result('sample'),
+      };
+      split.panels.set([{ ...panel(), scripts: [mine, example] }]);
+      if (stage.startsWith('shared')) mainRuns.set([shared(mine)]);
+      const page = Object.assign(Object.create(ChartAnalysisPageComponent.prototype), {
+        readability: enabled,
+        readerIdentity: reader,
+        comparePanels: split.panels,
+        replayLimited: () => false,
+        scriptDenial: denied,
+      });
+      expect(layers()).toHaveLength(2);
+      expect(page.projectPanels()[0].scripts[0]).toBe(mine);
+      grant.set(false);
+      if (stage === 'shared after pause') linked.pauseDeniedScripts();
+      const rows = page.projectPanels()[0].scripts;
+      expect
+        .soft(layers().map((l) => l.key))
+        .toEqual(enabled ? [example.item.key] : [mine.item.key, example.item.key]);
+      expect(rows[1]).toBe(example);
+      if (enabled) {
+        expect.soft(rows[0].item.name).toBe('Script paused');
+        expect.soft(rows[0].item.pineSource).toBeUndefined();
+        expect.soft(rows[0].values).toEqual({});
+        expect.soft(rows[0].result).toBeNull();
+        expect.soft(rows[0].error).toContain(permission);
+      } else expect(rows[0]).toBe(mine);
+      expect(script().item.pineSource).toBe('plot(open)');
+      expect(script().values).toEqual({ len: 12 });
+      expect(runOnChart).not.toHaveBeenCalled();
+    },
+  );
 
   it('retires a linked request and releases it once after regrant', () => {
     const denial = signal<string | null>(null);

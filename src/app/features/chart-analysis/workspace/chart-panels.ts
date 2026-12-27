@@ -31,21 +31,31 @@ export function ownsPanelScript(
   return reader === undefined || (!!reader && script.reader === reader);
 }
 
-/** Keep the original definition for its owner, without projecting its
- * name, source, inputs, result or diagnostics into a different reader's panel. */
-export function panelScriptRows(scripts: PanelScript[], reader?: string): PanelScript[] {
-  if (reader === undefined || scripts.every((s) => ownsPanelScript(s, reader))) return scripts;
-  return scripts.map((s) => {
-    if (ownsPanelScript(s, reader)) return s;
+/** Keep the definition for its owner. The linked view must lose access
+ * immediately, even before the effect that stops an active run. */
+export function panelScriptRows(
+  scripts: PanelScript[],
+  reader?: string,
+  denial?: (item: ChartScriptItem) => string | null,
+): PanelScript[] {
+  if (reader === undefined) return scripts;
+  let rows: PanelScript[] | undefined;
+  for (const [index, s] of scripts.entries()) {
+    const reason = ownsPanelScript(s, reader)
+      ? denial?.(s.item)
+      : 'The chart reader changed. Open a layout for this reader.';
+    if (!reason) continue;
     const { key, source, kind } = s.item;
-    return {
+    rows ??= [...scripts];
+    rows[index] = {
       item: { key, source, kind, name: 'Script paused', description: '' },
       values: {},
       result: null,
       ranTo: null,
-      error: 'The chart reader changed. Open a layout for this reader.',
+      error: reason,
     };
-  });
+  }
+  return rows ?? scripts;
 }
 
 /** A chart's studies with `def` added at its defaults. */
@@ -122,10 +132,11 @@ export function panelLayers(
   symbol: string,
   resolution: string,
   reader?: string | null,
+  denial?: (item: ChartScriptItem) => string | null,
 ): ChartScriptLayer[] {
   const out: ChartScriptLayer[] = [];
   for (const s of scripts) {
-    if (!ownsPanelScript(s, reader)) continue;
+    if (!ownsPanelScript(s, reader) || denial?.(s.item)) continue;
     const result = sharedRun(main, s, symbol, resolution, reader)?.result ?? s.result;
     if (result) out.push({ key: s.item.key, result });
   }

@@ -3144,7 +3144,7 @@ export class ChartAnalysisPageComponent {
     if (!limited && (!this.readability || !panels.some((p) => p.scripts.length))) return panels;
     const reader = this.readability ? this.readerIdentity() : undefined;
     return panels.map((panel) => {
-      const scripts = panelScriptRows(panel.scripts, reader);
+      const scripts = panelScriptRows(panel.scripts, reader, (item) => this.scriptDenial(item));
       if (!limited && scripts === panel.scripts) return panel;
       return {
         ...panel,
