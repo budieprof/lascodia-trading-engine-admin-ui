@@ -104,6 +104,46 @@ describe('C39 independent split reads', () => {
     expect(split.panels()[1]).toMatchObject({ bars: [], load: { kind: 'error' } });
     expect(work[0].signal?.aborted).toBe(true);
   });
+  it('keeps both held charts live through a Focus switch without reading candles on Return', () => {
+    const { split, config, getBars, first } = setup();
+    const restore = split.holdForFocus();
+    split.panels.set([]);
+    split.applyTick({ symbol: 'ABC', bid: 13, high: 14, low: 8, timeUtc: T + H / 2 });
+    config.now = () => T + H + 5000;
+    split.panels.set([panel('p', 'XYZ')]);
+    split.applyTick({ symbol: 'ABC', bid: 12, timeUtc: T + H + 4000 });
+    split.applyTick({ symbol: 'DEF', bid: 17, timeUtc: T + H + 3000 });
+    split.applyTick({ symbol: 'XYZ', bid: 99, timeUtc: T + H + 3000 });
+    restore();
+    expect(split.focusSymbols()).toEqual([]);
+    expect(first().bars).toEqual([
+      { ...bar(0), high: 14, low: 8, close: 13 },
+      { ...bar(1, 12), volume: 0 },
+    ]);
+    expect(split.panels()[1].bars.at(-1)?.close).toBe(17);
+    split.applyTick({ symbol: 'ABC', bid: 55, timeUtc: T + H + 3000 });
+    expect(first().bars.at(-1)?.close).toBe(12);
+    expect(getBars).not.toHaveBeenCalled();
+  });
+
+  it('releases detached price subscriptions on refusal, reader change, and Return', () => {
+    const { split, access } = setup();
+    const restore = split.holdForFocus();
+    split.panels.set([]);
+    expect(split.focusSymbols()).toEqual(['ABC', 'DEF']);
+    split.deny('ABC');
+    expect(split.focusSymbols()).toEqual(['DEF']);
+    split.applyTick({ symbol: 'ABC', bid: 42 });
+    access.user = '2';
+    split.syncScope();
+    expect(split.focusSymbols()).toEqual([]);
+    restore();
+    expect(split.panels().every((p) => !p.bars.length)).toBe(true);
+    const legacy = setup(false);
+    legacy.split.holdForFocus();
+    expect(legacy.split.focusSymbols()).toEqual([]);
+  });
+
   it('keeps confirmed panels on Return and releases an interrupted history host exactly once', async () => {
     const { split, work, hosts, getBars, first } = setup();
     const old = split.loadOlder('p');
