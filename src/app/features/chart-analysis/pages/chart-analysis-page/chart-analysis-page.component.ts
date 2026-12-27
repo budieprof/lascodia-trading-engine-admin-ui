@@ -161,7 +161,7 @@ import { FxFundamentalsService } from '../../panels/fx-fundamentals.service';
 import { DailyBarsService } from '../../panels/daily-bars.service';
 import type { ChartViewState } from '../../chart/chart-host.component';
 import { ChartFundamentalsLoader } from './chart-fundamentals-loader';
-import { auditTime, filter, map, merge, type Observable, type Subscription } from 'rxjs';
+import { auditTime, filter, map, merge, take, type Observable, Subscription } from 'rxjs';
 import {
   ChartScriptService,
   editorRunKey,
@@ -3527,13 +3527,7 @@ export class ChartAnalysisPageComponent {
     this.watchScriptSeries();
     if (this.readability) {
       this.watchSavedLibrary();
-      effect(() => {
-        this.scriptAccess();
-        this.chartScripts.strategyReadAllowed();
-        this.scriptRuns();
-        this.pendingScripts();
-        untracked(() => this.syncPinePermissions());
-      });
+      this.watchPinePermissions();
     }
 
     this.watchScriptBasis();
@@ -4867,14 +4861,91 @@ export class ChartAnalysisPageComponent {
   }
 
   private permissionPauses?: Map<ChartScriptItem, string>;
+  private permissionReads?: Map<ChartScriptItem, Subscription>;
+
+  private watchPinePermissions(): void {
+    effect(() => {
+      this.scriptAccess();
+      this.chartScripts.strategyReadAllowed();
+      this.scriptRuns();
+      this.pendingScripts();
+      untracked(() => this.syncPinePermissions());
+    });
+  }
+
+  // A private script can have changed while push notifications were
+  // inaccessible. Keep the row paused through the detail read. A chart
+  // copy intentionally runs its submitted text and never comes here.
+  private resumeSavedScript(
+    item: ChartScriptItem,
+    id: number,
+    reader: string,
+    values: ScriptInputValues,
+  ): void {
+    const reads = (this.permissionReads ??= new Map<ChartScriptItem, Subscription>());
+    if (reads.has(item)) return;
+    const access = this.scriptAccess();
+    const read = new Subscription();
+    reads.set(item, read);
+    const current = () =>
+      reads.get(item) === read &&
+      access === this.scriptAccess() &&
+      reader === this.readerIdentity() &&
+      this.navigationReader() &&
+      !this.waitingPine &&
+      [...this.scriptRuns(), ...this.pendingScripts().values()].some(
+        (row) => row.reader === reader && row.item === item,
+      );
+    const failed = () => {
+      if (!current()) return;
+      this.engine.setFailure(item.key, {
+        kind: 'error',
+        message: 'Paused · the saved script could not be read. Reload to retry.',
+        where: null,
+        unit: null,
+        callStack: [],
+        atMs: Date.now(),
+      });
+    };
+    read.add(
+      this.chartScripts
+        .latest(String(id))
+        .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (saved) => {
+            if (!current()) {
+              if (reads.get(item) === read) reads.delete(item);
+              return;
+            }
+            if (saved.id !== String(id) || !saved.source) {
+              failed();
+              return;
+            }
+            reads.delete(item);
+            this.permissionPauses?.delete(item);
+            const latest =
+              refreshedItem(item, {
+                name: saved.name,
+                pineSource: saved.source,
+                kind: saved.kind,
+              }) ?? item;
+            this.runScript(latest, values, true);
+          },
+          error: failed,
+        }),
+    );
+  }
 
   private syncPinePermissions(): void {
     const reader = this.readerIdentity();
     const held = (this.permissionPauses ??= new Map<ChartScriptItem, string>());
     const rows = [...this.scriptRuns(), ...this.pendingScripts().values()];
     for (const [item, owner] of held) {
-      if (owner !== reader || !rows.some((row) => row.item === item && row.reader === reader))
+      if (owner !== reader || !rows.some((row) => row.item === item && row.reader === reader)) {
+        this.permissionReads?.get(item)?.unsubscribe();
+        this.permissionReads?.delete(item);
         held.delete(item);
+      }
     }
     if (!reader) return;
     for (const row of rows) {
@@ -4882,11 +4953,18 @@ export class ChartAnalysisPageComponent {
       const item = row.item;
       const reason = this.scriptDenial(item);
       if (reason) {
+        this.permissionReads?.get(item)?.unsubscribe();
+        this.permissionReads?.delete(item);
         if (!held.has(item)) {
           held.set(item, reader);
           this.engine.pauseForPermission(item.key, reason);
         }
       } else if (held.has(item) && !this.waitingPine && this.navigationReader()) {
+        const id = savedIdOfKey(item.key);
+        if (id !== null) {
+          this.resumeSavedScript(item, id, reader, row.values);
+          continue;
+        }
         held.delete(item);
         this.resumeScript(item, row.values, 'update' in row ? row.update : undefined);
       }
@@ -4899,7 +4977,12 @@ export class ChartAnalysisPageComponent {
     if (this.pausedScriptReader === undefined || !scripts.length) {
       if (!this.scriptAccess?.()) return [];
       return [...this.scriptRuns(), ...this.pendingScripts().values()].flatMap((row) => {
-        const reason = this.scriptDenial(row.item);
+        const reason =
+          this.scriptDenial(row.item) ??
+          (this.permissionPauses?.has(row.item)
+            ? (this.scriptFailures().get(row.item.key)?.message ??
+              'Paused · reading the saved script.')
+            : null);
         return reason && row.reader && row.reader === this.readerIdentity()
           ? [row.item.name + ' · ' + reason]
           : [];

@@ -177,6 +177,12 @@ function page(
     serverClock: { now: () => Date.now() },
     chartScripts: {
       runOnChart,
+      latest: vi.fn((id: string) => {
+        const key = 'mine:' + id;
+        const it =
+          scriptRuns().find((r) => r.item.key === key)?.item ?? pendingScripts().get(key)?.item;
+        return of({ id, name: it.name, kind: it.kind, source: it.pineSource });
+      }),
       savedScripts: () => saved,
       itemForSource: (source: string, kind: 'indicator' | 'strategy', name: string, key: string) =>
         ({
@@ -551,6 +557,68 @@ const optsOf = (runOnChart: ReturnType<typeof page>['runOnChart'], call = 0) =>
   };
 
 describe('chart page — runs on the bars the chart draws (PC-09)', () => {
+  it.each(['push', 'layout', 'remove', 'reader', 'revoke', 'unreadable', 'editor copy'])(
+    'the permission effect refreshes the source before resuming (%s)',
+    (stage) => {
+      ensureTestBed();
+      try {
+        const mine =
+          stage === 'editor copy' ? { ...item('editor:copy'), editorSavedId: '9' } : item('mine:9');
+        const initial = { ...onChart(mine, { len: 7 }), reader: 'first@org' };
+        const { p, runOnChart } = page(stage === 'layout' ? [] : [initial]);
+        const viewer = signal(stage !== 'layout');
+        p.readability = true;
+        p.runReader = p.navigationReader = () => p.readerIdentity();
+        p.chartScripts.savedReadAllowed = viewer;
+        p.chartScripts.strategyReadAllowed = signal(true);
+        p.scriptAccess = p.createScriptAccess();
+        const read = new Subject<SavedChartScript>();
+        p.chartScripts.latest.mockReturnValue(read);
+        TestBed.runInInjectionContext(() => p.watchPinePermissions());
+        TestBed.tick();
+        viewer.set(false);
+        if (stage === 'layout') p.restorePine([{ ...mine, values: initial.values }]);
+        TestBed.tick();
+        if (stage === 'push') p.onChartScriptChanged({ chartScriptId: 9 });
+        expect(p.chartScripts.latest).not.toHaveBeenCalled();
+        viewer.set(true);
+        TestBed.tick();
+        TestBed.tick();
+        if (stage === 'editor copy') {
+          expect(p.chartScripts.latest).not.toHaveBeenCalled();
+          expect(runOnChart).toHaveBeenCalledOnce();
+          expect(runOnChart.mock.calls[0][0].pineSource).toBe(mine.pineSource);
+          return;
+        }
+        expect(p.chartScripts.latest).toHaveBeenCalledExactlyOnceWith('9');
+        expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'remove') p.removeScriptFromChart(mine.key);
+        if (stage === 'reader') p.readerIdentity.set('other');
+        if (stage === 'revoke') viewer.set(false);
+        if (stage === 'unreadable') read.error(new Error('not shared'));
+        else
+          read.next({
+            id: '9',
+            name: 'Updated',
+            source: 'plot(open)',
+            kind: 'indicator',
+            updatedAt: 1,
+          });
+        TestBed.tick();
+        TestBed.tick();
+        if (stage === 'push' || stage === 'layout') {
+          expect(runOnChart).toHaveBeenCalledOnce();
+          expect(p.scriptRuns()).toMatchObject([
+            { item: { key: mine.key, pineSource: 'plot(open)' }, values: initial.values },
+          ]);
+        } else expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'unreadable')
+          expect(p.pinePauseRows().join(' ')).toContain('could not be read');
+      } finally {
+        TestBed.resetTestingModule();
+      }
+    },
+  );
   it.each([
     'saved',
     'strategy',

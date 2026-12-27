@@ -185,6 +185,15 @@ describe('C39 · linked Pine runs', () => {
   const key = 'mine:7';
   const result = (title: string) => ({ title, error: null }) as ChartScriptResult;
   function runs(enabled = true, scriptDenial?: () => string | null) {
+    const latest = vi.fn(() =>
+      of({
+        id: '7',
+        name: 'Newest',
+        source: 'plot(open)',
+        kind: 'indicator' as const,
+        updatedAt: 1,
+      }),
+    );
     const reader = signal<string | null>('person@org');
     const mainRuns = signal<MainRun[]>([]);
     const requests: Subject<ChartScriptResult>[] = [];
@@ -199,7 +208,7 @@ describe('C39 · linked Pine runs', () => {
         ...(enabled ? { readScope: reader } : {}),
         scriptDenial,
         scriptRuns: mainRuns,
-        chartScripts: { runOnChart },
+        chartScripts: { runOnChart, latest },
       },
     );
     const { linked, split } = state;
@@ -235,6 +244,7 @@ describe('C39 · linked Pine runs', () => {
       mainRuns,
       requests,
       runOnChart,
+      latest,
       add,
       run,
       panel,
@@ -260,6 +270,19 @@ describe('C39 · linked Pine runs', () => {
     expect(requests).toHaveLength(2);
     requests[1].next(result('resumed'));
     expect(script().result?.title).toBe('resumed');
+  });
+
+  it('reads a linked saved script again after a missed push before running it', () => {
+    const denial = signal<string | null>('Paused · needs access.viewer');
+    const { linked, run, latest, runOnChart, requests, script } = runs(true, denial);
+    linked.pauseDeniedScripts();
+    denial.set(null);
+    run();
+    run();
+    expect(latest).toHaveBeenCalledExactlyOnceWith('7');
+    expect(runOnChart).toHaveBeenCalledOnce();
+    requests[0].next(result('new'));
+    expect(script().item.pineSource).toBe('plot(open)');
   });
 
   it.each(['reader', 'organisation', 'same reader', 'flag off'])(

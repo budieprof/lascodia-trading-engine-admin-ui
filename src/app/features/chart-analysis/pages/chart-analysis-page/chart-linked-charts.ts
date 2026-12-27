@@ -1,6 +1,7 @@
 import { computed, signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize, Subscription } from 'rxjs';
+import { EMPTY, finalize, map, of, Subscription, switchMap, take } from 'rxjs';
+import { refreshedItem, savedIdOfKey } from '../../scripts/script-changes';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ComparePanel } from '../../compare/split-panels.controller';
@@ -79,7 +80,7 @@ export interface ChartLinkedChartsDeps {
   warning?: (message: string) => void;
   /** The main chart's script runs — a panel draws a run the main chart already has from there. */
   scriptRuns: () => readonly MainRun[];
-  chartScripts: Pick<ChartScriptService, 'runOnChart'>;
+  chartScripts: Pick<ChartScriptService, 'runOnChart' | 'latest'>;
   destroyRef: DestroyRef;
   /** C14: the main chart's bar opens (UTC), for its gap words when another chart moves the crosshair. */
   mainBars?: () => ReadonlyArray<{ time: number }>;
@@ -542,6 +543,8 @@ export class ChartLinkedCharts {
     for (const run of this.panelRuns.values()) run.subscription.unsubscribe();
   }
 
+  private readonly refreshOnResume = new WeakSet<ChartScriptItem>();
+
   pauseDeniedScripts(): void {
     const denied = this.deps.scriptDenial;
     if (!denied) return;
@@ -553,6 +556,8 @@ export class ChartLinkedCharts {
         let touched = false;
         const scripts = panel.scripts.map((script) => {
           const reason = denied(script.item);
+          if (reason && savedIdOfKey(script.item.key) !== null)
+            this.refreshOnResume.add(script.item);
           if (!reason || (script.error === reason && !script.result && script.ranTo === null))
             return script;
           touched = changed = true;
@@ -620,9 +625,8 @@ export class ChartLinkedCharts {
     };
     this.panelRuns.set(flight, { id, script, reader, subscription });
     const { symbol, resolution } = panel;
-    const land = (patch: Partial<PanelScript>): void => {
-      if (d.scriptDenial?.(script.item)) return;
-      if (d.replayActive?.()) return;
+    const current = (): boolean => {
+      if (d.scriptDenial?.(script.item) || d.replayActive?.()) return false;
       if (d.readScope) {
         const active = d.comparePanels().find((p) => p.id === id);
         if (
@@ -632,8 +636,12 @@ export class ChartLinkedCharts {
           !this.canDraw(active) ||
           !active.scripts.includes(script)
         )
-          return;
+          return false;
       }
+      return true;
+    };
+    const land = (patch: Partial<PanelScript>): void => {
+      if (!current()) return;
       release();
       d.comparePanels.update((list) =>
         list.map((p) =>
@@ -649,12 +657,45 @@ export class ChartLinkedCharts {
       );
     };
     const bars = Math.min(Math.max(panel.bars.length, PAGE_BARS), MAX_SCRIPT_BARS);
+    const savedId = this.refreshOnResume.has(script.item) ? savedIdOfKey(key) : null;
+    const source =
+      savedId === null
+        ? of(script.item)
+        : d.chartScripts.latest(String(savedId)).pipe(
+            take(1),
+            map((saved) => {
+              if (saved.id !== String(savedId) || !saved.source)
+                throw new Error('The saved script could not be read.');
+              return (
+                refreshedItem(script.item, {
+                  name: saved.name,
+                  pineSource: saved.source,
+                  kind: saved.kind,
+                }) ?? script.item
+              );
+            }),
+          );
     subscription.add(
-      d.chartScripts
-        .runOnChart(script.item, symbol, resolution, script.values, bars, { chartType: 'standard' })
-        .pipe(takeUntilDestroyed(d.destroyRef), finalize(release))
+      source
+        .pipe(
+          switchMap((item) =>
+            current()
+              ? d.chartScripts
+                  .runOnChart(item, symbol, resolution, script.values, bars, {
+                    chartType: 'standard',
+                  })
+                  .pipe(map((result) => ({ item, result })))
+              : EMPTY,
+          ),
+          takeUntilDestroyed(d.destroyRef),
+          finalize(release),
+        )
         .subscribe({
-          next: (result) => land(result.error ? { error: result.error } : { result, error: null }),
+          next: ({ item, result }) => {
+            if (!current()) return;
+            this.refreshOnResume.delete(script.item);
+            land(result.error ? { item, error: result.error } : { item, result, error: null });
+          },
           error: (e: unknown) =>
             land({
               error: isBusy(e)
