@@ -170,7 +170,7 @@ export class ChartSessionStore {
     restore: () => boolean;
     capturedAtSwitch: boolean;
     prices?: MinutePrints<PendingPrice>;
-    holdLegs?: () => void;
+    onCapture?: () => void;
   };
   private pendingLegs?: Map<string, { price: number; at: number; delayMs: number; minute?: Bar }>;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
@@ -193,7 +193,7 @@ export class ChartSessionStore {
       held.restore = this.holdBars(held.symbol, held.resolution);
       held.capturedAtSwitch = true;
       held.prices = this.pendingPrices;
-      held.holdLegs?.();
+      held.onCapture?.();
     }
     this.cancelRecovery(true);
     this.sessionDelayMinutes = undefined;
@@ -221,7 +221,7 @@ export class ChartSessionStore {
 
   /** The held array can end with a tick or a partial fold. Restore the
    * corresponding recovery state along with it, without re-reading bars. */
-  holdForFocus(holdLegs?: () => void): () => boolean {
+  holdForFocus(onCapture?: () => void): () => boolean {
     const symbol = this.symbol(),
       resolution = this.resolution();
     // A failed refresh leaves the displayed series in place but cannot
@@ -234,7 +234,7 @@ export class ChartSessionStore {
       resolution,
       restore,
       capturedAtSwitch: false,
-      holdLegs: parseSynthetic(symbol) ? holdLegs : undefined,
+      onCapture,
     };
     this.focusSnapshot = held;
     return () => {

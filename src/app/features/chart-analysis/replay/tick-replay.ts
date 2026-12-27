@@ -261,6 +261,24 @@ export class TickReplay {
     return this.clock !== null;
   }
 
+  /** Keep a loaded recording at the published tick. Restoring a view
+   * never calls start/seek, which could request another history window. */
+  holdForFocus(): (() => void) | null {
+    const head = this.head(),
+      tape = this.tape,
+      note = this.note();
+    if (head === null || !tape) return null;
+    return () => {
+      this.stop();
+      this.inFlight = null;
+      this.clock = head;
+      this.tape = tape;
+      this.note.set(note);
+      this.version.update((v) => v + 1);
+      this.publish(true);
+    };
+  }
+
   /** Start at `t` (a fresh tape from there). */
   async start(t: number): Promise<void> {
     this.pause();

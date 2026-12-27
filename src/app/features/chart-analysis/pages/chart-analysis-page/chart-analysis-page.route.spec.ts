@@ -52,17 +52,27 @@ function setup(url: { tf?: string } = {}, readable = false) {
       : undefined,
     feed: feed as unknown as ChartSessionFeed,
     host: () => (readable ? p['host']() : null),
-    replay: () => ({ shift: () => undefined }),
+    replay: () => p.replay,
     loadEvents: () => undefined,
     extendCompareBars: () => Promise.resolve(),
   });
   const facts = signal({ resolving: false, assetClass: 'Fx' });
+  const fetchIntrabar = vi.fn(async (): Promise<Bar[]> => []);
+  const replay = new ReplayController({
+    bars: session.bars,
+    resolution: session.resolution,
+    digits: () => 5,
+    symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
+    fetchIntrabar,
+  });
+  replay.intrabar.set(false);
   Object.assign(p, {
     session,
     symbol: session.symbol,
     resolution: session.resolution,
-    replayActive: signal(false),
-    replayHead: signal(null),
+    replay,
+    replayActive: replay.active,
+    replayHead: () => replay.closedHead()?.time ?? null,
     // Layout memory per symbol (CC-I11): off unless a spec turns it on.
     rememberPerSymbol: signal(false),
     symbolMemory: signal({}),
@@ -98,7 +108,7 @@ function setup(url: { tf?: string } = {}, readable = false) {
     p['followRoute'](convertToParamMap(params));
   /** The symbols the history requests were for, in order. */
   const loads = (): string[] => feed.getBars.mock.calls.map((c: unknown[]) => c[0] as string);
-  return { p, feed, router, follow, loads, facts };
+  return { p, feed, router, follow, loads, facts, fetchIntrabar };
 }
 
 describe('chart page — per-asset-class defaults (US07)', () => {
@@ -245,7 +255,7 @@ describe('chart page — one load per symbol switch', () => {
 
 describe('C26 main candle selection', () => {
   function controlled(readable = true) {
-    const { p, feed } = setup({}, readable);
+    const { p, feed, fetchIntrabar } = setup({}, readable);
     const account = signal('7');
     const identity = signal('org1');
     const requests = new RequestSequencer();
@@ -274,7 +284,7 @@ describe('C26 main candle selection', () => {
       syntheticNote: signal(null),
       loadEvents: vi.fn(),
     });
-    return { p, feed, pending, account, identity, refusal, historyLoaded, requests };
+    return { p, feed, pending, account, identity, refusal, historyLoaded, requests, fetchIntrabar };
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
 
@@ -1808,17 +1818,8 @@ describe('C26 main candle selection', () => {
       return { ...fixture, host, switchSeries, lastRequest };
     }
 
-    function navigation({ p, host }: Awaited<ReturnType<typeof focused>>) {
-      const fetchIntrabar = vi.fn(async (): Promise<Bar[]> => []);
-      const replay = new ReplayController({
-        bars: p.session.bars,
-        resolution: p.resolution,
-        digits: () => 5,
-        symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
-        fetchIntrabar,
-      });
-      replay.intrabar.set(false);
-      Object.assign(p.session['deps'], { replay: () => replay });
+    function navigation({ p, host, fetchIntrabar }: Awaited<ReturnType<typeof focused>>) {
+      const replay = p.replay;
       const warning = vi.fn();
       const nav = new ChartTimeNavigator({
         bars: p.session.bars,
@@ -1835,14 +1836,105 @@ describe('C26 main candle selection', () => {
         formatTime: String,
         notify: { warning },
       });
-      Object.assign(p, {
-        replay,
-        replayActive: replay.active,
-        replayHead: () => replay.closedHead()?.time ?? null,
-        timeNav: nav,
-      });
+      Object.assign(p, { timeNav: nav });
       return { nav, replay, warning, fetchIntrabar };
     }
+
+    it('restores the completed history and replay cut by UTC after both charts prepend bars', async () => {
+      const fixture = await focused();
+      const { p, pending, feed, switchSeries, lastRequest } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.start(2);
+      const cut = replay.cut();
+      const page = p.loadOlder();
+      pending[1].resolve({ bars: [candle(0), candle(0), candle(2)] });
+      await page;
+      expect(replay.closedHead()).toBe(original[1]);
+      expect(replay.index()).toBe(3);
+      const end = p.loadOlder();
+      expect(lastRequest()[3]).toBe(start - 1);
+      pending[2].resolve({ bars: [] });
+      await end;
+      expect(p.session.historyComplete()).toBe(true);
+      const held = p.session.bars();
+      await switchSeries();
+      const older = p.loadOlder();
+      pending[4].resolve({ bars: [candle(-8, 4), candle(-4, 4)] });
+      await older;
+      expect(p.session.historyComplete()).toBe(false);
+      replay.intrabar.set(true);
+      p.returnFromFocus();
+      expect(p.session.bars()).toBe(held);
+      expect(held[0].time).toBe(start);
+      expect(p.session.historyComplete()).toBe(true);
+      expect(p.loading()).toBe(false);
+      expect(replay.closedHead()).toBe(original[1]);
+      expect(replay.cut()).toEqual(cut);
+      expect(replay.view()).toEqual([candle(0), ...original.slice(0, 2)]);
+      expect(feed.getBars).toHaveBeenCalledTimes(5);
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+    });
+
+    it('restores the partial replay bar held at departure without a finer read', async () => {
+      const fixture = await focused();
+      const { p, feed, switchSeries } = fixture;
+      const { replay, fetchIntrabar } = navigation(fixture);
+      replay.intrabar.set(true);
+      const minutes = [0, 1].map((minute) => ({
+        ...bars[0],
+        time: candle(6).time + minute * 60_000,
+        close: 1.5 + minute,
+      }));
+      fetchIntrabar.mockResolvedValueOnce(minutes);
+      replay.start(2);
+      await replay.step(1);
+      const cut = replay.cut();
+      const shown = replay.view();
+      expect(cut.basis).toBe('intrabar');
+      await switchSeries();
+      fetchIntrabar.mockClear();
+      p.returnFromFocus();
+      expect(replay.cut()).toEqual(cut);
+      expect(replay.view()).toEqual(shown);
+      expect(replay.closedHead()).toBe(original[1]);
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['exit', 'reader change', 'no switch'])(
+      'keeps partial bars with their original replay and reader (%s)',
+      async (action) => {
+        const fixture = await focused();
+        const { p, feed, switchSeries, identity } = fixture;
+        const { replay, fetchIntrabar } = navigation(fixture);
+        replay.intrabar.set(true);
+        const first = candle(6).time;
+        fetchIntrabar.mockResolvedValueOnce(
+          [0, 1].map((minute) => ({
+            ...bars[0],
+            time: first + minute * 60_000,
+          })),
+        );
+        replay.start(2);
+        await replay.step(1);
+        expect(replay.cut().basis).toBe('intrabar');
+        if (action !== 'no switch') await switchSeries();
+        if (action === 'exit') replay.exit();
+        if (action === 'reader change') identity.set('org2');
+        fetchIntrabar.mockClear();
+        p.returnFromFocus();
+        expect(replay.active()).toBe(action !== 'exit');
+        if (action === 'no switch') expect(replay.cut().basis).toBe('intrabar');
+        else expect(replay.lookup(first)).toBeNull();
+        if (action === 'reader change') {
+          expect(replay.view()).toEqual([]);
+          expect(replay.closedHead()).toBeNull();
+          expect(p['recoveryScope']()).toBeNull();
+        }
+        expect(fetchIntrabar).not.toHaveBeenCalled();
+        expect(feed.getBars).toHaveBeenCalledTimes(action === 'no switch' ? 1 : 2);
+      },
+    );
 
     it.each(['go to date', 'start replay', 'reanchor replay'])(
       'abandons %s and its follow-up reads when Return cancels the temporary page',

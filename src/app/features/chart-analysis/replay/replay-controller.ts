@@ -602,6 +602,37 @@ export class ReplayController {
    * series containing `anchorMs` (the old head's instant), and the intrabar bars held are another series'.
    */
   reanchor(anchorMs: number): void {
+    this.resetSeries(anchorMs);
+    this.prefetch();
+  }
+
+  /** The other chart can have a different interval or more history to
+   * the left. Hold the UTC opening and only the partial fold in view.
+   * A replay started on the temporary chart brings its own anchor. */
+  holdForFocus(): (fallback: number | null) => void {
+    const closed = this.closedHead();
+    const { index, sub } = this.cursor();
+    const forming = closed && sub !== null ? this.deps.bars()[index] : null;
+    const minutes = forming && this.lookup(forming.time);
+    const ticks = this.tickMode() ? this.tick?.holdForFocus() : null;
+    return (fallback) => {
+      // Invalidate the other chart's minute reads even if replay has
+      // since ended. Return never prefetches candles or restarts replay.
+      this.resetSeries(closed?.time ?? fallback ?? 0);
+      this.loadingIntrabar.set(false);
+      if (!closed || this.closedHead() !== closed) return;
+      if (ticks) {
+        ticks();
+        this.tickMode.set(true);
+        return;
+      }
+      if (!forming || !minutes || this.deps.bars()[this.index()] !== forming) return;
+      this.minutes.set(new Map([[forming.time, minutes]]));
+      this.sub.set(sub);
+    };
+  }
+
+  private resetSeries(anchorMs: number): void {
     this.tradeFocus.set(null);
     if (this.tickMode()) {
       this.tick?.stop();
@@ -618,7 +649,6 @@ export class ReplayController {
       this.book.clear();
       this.bumpPaper();
     }
-    this.prefetch();
   }
 
   private clearTimer(): void {

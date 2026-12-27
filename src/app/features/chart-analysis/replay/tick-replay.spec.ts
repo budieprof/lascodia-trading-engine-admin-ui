@@ -234,7 +234,7 @@ describe('TickReplay', () => {
 });
 
 describe('ReplayController tick mode', () => {
-  it('moves the head through ticks, folds the forming bar, and fills paper trades on the recorded bid / ask', async () => {
+  function controller() {
     const calls: MdHistoryRequest[] = [];
     // Bars: 10 s bars around the recording (only their times matter; the head bar is folded from ticks).
     const bars: Bar[] = Array.from({ length: 6 }, (_, i) => ({
@@ -261,6 +261,34 @@ describe('ReplayController tick mode', () => {
         now: () => T1 + 1,
       },
     });
+    return { rc, calls, bars };
+  }
+
+  it('returns to the recorded tick and book without a history read after a Focus switch', async () => {
+    const { rc, calls } = controller();
+    rc.start(1);
+    rc.setTickMode(true);
+    await flush();
+    rc.tick!.step(1);
+    const cut = rc.cut();
+    const view = rc.view();
+    const tape = rc.tick!.tape;
+    expect(cut.basis).toBe('tick');
+    expect(tape).toBeTruthy();
+    const resume = rc.holdForFocus();
+    rc.reanchor(T0 + 20_000);
+    expect(rc.tickMode()).toBe(false);
+    resume(T0 + 20_000);
+    expect(rc.cut()).toEqual(cut);
+    expect(rc.tick!.tape).toBe(tape);
+    expect(rc.view()).toEqual(view);
+    expect(calls).toHaveLength(1);
+    rc.tick!.step(1);
+    expect(rc.cut().until).toBeGreaterThan(cut.until);
+  });
+
+  it('moves the head through ticks, folds the forming bar, and fills paper trades on the recorded bid / ask', async () => {
+    const { rc, calls } = controller();
     rc.start(1);
     rc.setTickMode(true);
     await flush();

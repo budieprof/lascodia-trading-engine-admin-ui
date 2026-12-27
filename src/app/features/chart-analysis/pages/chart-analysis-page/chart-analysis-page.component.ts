@@ -3546,6 +3546,9 @@ export class ChartAnalysisPageComponent {
         // suspends future results while the original live runs remain intact.
         if (this.replayingTrade() || head === replayedTo) return;
         replayedTo = head;
+        // Return restores the held runs with the candles. A display
+        // action must not schedule a fresh Pine run at the restored head.
+        if (this.returningFocus) return;
         rerunScripts((r) => (r.until ?? null) !== head);
       });
     });
@@ -6252,11 +6255,14 @@ export class ChartAnalysisPageComponent {
     const previousFilter = this.overlaySettings.previousStrategyFilter();
     const modeId = this.activeMode()?.id ?? null;
     const tracker = this.syntheticTicks;
+    const pair = this.synthetic();
+    let restoreReplay = this.replay.holdForFocus();
     let restoreTicks = this.holdSyntheticTicks();
     const resumeCandles = this.session.holdForFocus(() => {
+      restoreReplay = this.replay.holdForFocus();
       // Snapshot both prices and their clocks alongside the departing
       // bars. A change of account or reader invalidates the old tracker.
-      if (this.syntheticTicks === tracker) restoreTicks = this.holdSyntheticTicks();
+      if (pair && this.syntheticTicks === tracker) restoreTicks = this.holdSyntheticTicks();
     });
     const restoreReader = this.holdCandleReader(),
       runs = this.scriptRuns(),
@@ -6285,6 +6291,7 @@ export class ChartAnalysisPageComponent {
       if (!point) return;
       this.returningFocus = true;
       const switched = this.symbol() !== point.symbol || this.resolution() !== resolution;
+      const replayAnchor = this.replayHead();
       this.symbol.set(point.symbol);
       this.resolution.set(resolution);
       this.applyChartSettings(saved);
@@ -6310,7 +6317,8 @@ export class ChartAnalysisPageComponent {
       this.viewSnapshot.set(view);
       // The user can select the original series again before Return.
       // Until that load succeeds, the previous candles are still visible.
-      if (switched || !sameSeries(this.barsFor(), series)) {
+      const foreign = !sameSeries(this.barsFor(), series);
+      if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
           this.candleRequests?.select(this.candleScope());
@@ -6318,7 +6326,8 @@ export class ChartAnalysisPageComponent {
         }
         const interrupted = this.loading();
         const allowed = restoreReader();
-        if (allowed && resumeCandles()) {
+        const resumed = allowed && resumeCandles();
+        if (resumed) {
           this.candleRefusal.set(null);
           if (switched) {
             this.scriptRuns.set(runs);
@@ -6343,6 +6352,7 @@ export class ChartAnalysisPageComponent {
         // Return replaces the load. Its cancelled callback no longer owns
         // the host's left-edge latch, and no new page will release it.
         if (interrupted) this.host()?.historyLoaded();
+        if (foreign || !resumed) restoreReplay(replayAnchor);
         restoreTicks();
         if (switched) {
           this.drawings.setScope(point.symbol, resolution);
