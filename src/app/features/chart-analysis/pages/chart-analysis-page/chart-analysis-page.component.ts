@@ -6280,7 +6280,7 @@ export class ChartAnalysisPageComponent {
     const modeId = this.activeMode()?.id ?? null;
     const tracker = this.syntheticTicks;
     const pair = this.synthetic();
-    let restoreReplay = this.replay.holdForFocus();
+    let restoreReplay = this.replay.holdForFocus(resolution);
     let restoreTicks = this.holdSyntheticTicks();
     let runs = this.scriptRuns(),
       note = this.syntheticNote();
@@ -6289,7 +6289,7 @@ export class ChartAnalysisPageComponent {
       // results that went with these bars so Return never has to run Pine.
       runs = this.scriptRuns();
       note = this.syntheticNote();
-      restoreReplay = this.replay.holdForFocus();
+      restoreReplay = this.replay.holdForFocus(resolution);
       // Snapshot both prices and their clocks alongside the departing
       // bars. A change of account or reader invalidates the old tracker.
       if (pair && this.syntheticTicks === tracker) restoreTicks = this.holdSyntheticTicks();

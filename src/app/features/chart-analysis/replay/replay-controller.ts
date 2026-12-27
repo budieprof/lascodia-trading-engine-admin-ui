@@ -147,22 +147,19 @@ export class ReplayController {
     this.tickHead() !== null ? this.tick!.playing() : this.playing(),
   );
 
-  /** Whole bars that ENDED by the tick head. */
-  private readonly tickClosed = computed(() => {
+  readonly cursor = computed<ReplayCursor>(() => this.cursorAt());
+
+  /** At a tick head only whole bars that ended by that time are closed.
+   * During a switch the held bars still belong to the previous interval. */
+  private cursorAt(heldResolution?: TvResolution): ReplayCursor {
     const head = this.tickHead();
-    if (head === null) return null;
     const bars = this.deps.bars();
-    const res = this.deps.resolution();
+    if (head === null) return clampCursor({ index: this.index(), sub: this.sub() }, bars.length);
+    const res = heldResolution ?? this.deps.resolution();
     let n = 0;
     while (n < bars.length && barEndMs(bars, n, res) <= head) n++;
-    return Math.max(1, n);
-  });
-
-  readonly cursor = computed<ReplayCursor>(() => {
-    const closed = this.tickClosed();
-    if (closed !== null) return clampCursor({ index: closed, sub: null }, this.deps.bars().length);
-    return clampCursor({ index: this.index(), sub: this.sub() }, this.deps.bars().length);
-  });
+    return clampCursor({ index: n, sub: null }, bars.length);
+  }
 
   /** What the chart plots: the full series, or the replay's closed bars and the bar forming at its head. */
   readonly view = computed<Bar[]>(() => {
@@ -610,9 +607,9 @@ export class ReplayController {
   /** The other chart can have a different interval or more history to
    * the left. Hold the UTC opening and only the partial fold in view.
    * A replay started on the temporary chart brings its own anchor. */
-  holdForFocus(): (fallback: number | null) => void {
-    const closed = this.closedHead();
-    const { index, sub } = this.cursor();
+  holdForFocus(heldResolution?: TvResolution): (fallback: number | null) => void {
+    const { index, sub } = this.cursorAt(heldResolution);
+    const closed = this.active() ? this.deps.bars()[index - 1] : null;
     const forming = closed && sub !== null ? this.deps.bars()[index] : null;
     const minutes = forming && this.lookup(forming.time);
     const ticks = this.tickMode() ? this.tick?.holdForFocus() : null;

@@ -10,7 +10,7 @@ import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
 import { checkedSyntheticBars, type RecoveredLegs } from '../../datafeed/synthetic-recovery';
 import { TradingCalendar } from '../../datafeed/session-calendar';
 import { FeedAgeClock } from '../../datafeed/feed-age';
-import { ReplayController } from '../../replay/replay-controller';
+import { ReplayController, type ReplayDeps } from '../../replay/replay-controller';
 import { ChartTimeNavigator } from './chart-time-navigator';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
@@ -33,7 +33,7 @@ ensureTestBed();
 
 type Page = ChartAnalysisPageComponent & Record<string, any>;
 
-function setup(url: { tf?: string } = {}, readable = false) {
+function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDeps['tickData']) {
   const feed = {
     selectReader: vi.fn(),
     invalidate: vi.fn(),
@@ -69,6 +69,7 @@ function setup(url: { tf?: string } = {}, readable = false) {
     digits: () => 5,
     symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
     fetchIntrabar,
+    tickData,
   });
   replay.intrabar.set(false);
   Object.assign(p, {
@@ -259,8 +260,8 @@ describe('chart page — one load per symbol switch', () => {
 });
 
 describe('C26 main candle selection', () => {
-  function controlled(readable = true) {
-    const { p, feed, fetchIntrabar } = setup({}, readable);
+  function controlled(readable = true, tickData?: ReplayDeps['tickData']) {
+    const { p, feed, fetchIntrabar } = setup({}, readable, tickData);
     const account = signal('7');
     const identity = signal('org1');
     const requests = new RequestSequencer();
@@ -2726,6 +2727,75 @@ describe('C26 main candle selection', () => {
     expect(p.syntheticNote()).toBe(note);
     expect(feed.getBars).toHaveBeenCalledTimes(4);
   });
+
+  it.each([
+    ['loading', '60', '15'],
+    ['failed', '60', '15'],
+    ['loading', '15', '60'],
+    ['failed', '15', '60'],
+  ] as const)(
+    'with the recording %s restores only closed bars from %sm after visiting %sm',
+    async (state, held, other) => {
+      const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
+      const candle = (time: number) => ({ ...bars[0], time });
+      // No closeTime on stored bars. Only the held interval can say
+      // whether the last 10:00 candle was finished at 10:40.
+      const original = [at(8), at(9), at(10), at(11)].map(candle);
+      const expected = original.slice(0, held === '60' ? 2 : 3);
+      let fail!: () => void;
+      const recording = new Promise<never>((_, reject) => {
+        fail = () => reject(new Error('Recording unavailable'));
+      });
+      const history = vi.fn(() => recording);
+      const { p, pending, feed, fetchIntrabar } = controlled(true, {
+        history,
+        now: () => at(14),
+        symbol: () => 'EURUSD',
+        sourceId: () => null,
+      });
+      prepareFocus(p);
+      const replay = p.replay;
+      Object.assign(p, {
+        timeNav: { reanchorReplay: (anchor: number) => replay.reanchor(anchor) },
+      });
+      p.resolution.set(held);
+      const first = p.reload();
+      pending[0].resolve({ bars: original });
+      await first;
+      replay.start(2);
+      replay.setTickMode(true);
+      const seek = replay.tick!.seek(at(10, 40));
+      if (state === 'failed') {
+        fail();
+        await seek;
+        expect(replay.tick!.note()).toMatch(/could not be read/);
+      }
+      expect(replay.tick!.loading()).toBe(state === 'loading');
+      expect(replay.tick!.tape).toBeNull();
+      expect(replay.tickHead()).toBe(at(10, 40));
+      expect(replay.view()).toEqual(expected);
+      p.enterFocus();
+      p.resolution.set(other);
+      const next = p.reload();
+      const temporary = [at(8), at(9), at(10), at(10, 15), at(10, 30)].map(candle);
+      pending[1].resolve({ bars: temporary });
+      await next;
+      expect(p.session.bars()).toBe(temporary);
+      p.returnFromFocus();
+      expect(p.session.bars()).toBe(original);
+      expect(p.resolution()).toBe(held);
+      expect(replay.view()).toEqual(expected);
+      expect(replay.closedHead()).toBe(expected.at(-1));
+      expect(replay.cut().until).toBe(at(10, held === '60' ? 0 : 15));
+      fail();
+      await seek;
+      expect(replay.view()).toEqual(expected);
+      expect(replay.tick!.note()).toBeNull();
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(history).toHaveBeenCalledTimes(2);
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+    },
+  );
 
   describe.each(['symbol', 'interval'])('C39 scroll-back across a Focus %s switch', (change) => {
     const start = Date.UTC(2026, 8, 18);
