@@ -34,6 +34,7 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
 
 /** The page's members the store calls back into (accessors, so it can be built before the page's fields). */
 export interface ChartSessionStoreDeps {
+  recovery?: ChartHistoryPagerDeps['recovery'];
   feed: ChartSessionFeed;
   host: ChartHistoryPagerDeps['host'];
   replay: ChartHistoryPagerDeps['replay'];
@@ -122,6 +123,7 @@ export class ChartSessionStore {
    * cache of it is dropped and the session rollover forgets the previous series' bar.
    */
   beginLoad(symbol: string, resolution: TvResolution): void {
+    this.cancelRecovery(true);
     this.requested = { symbol, resolution };
     this.loading.set(true);
     this.error.set(null);
@@ -160,11 +162,17 @@ export class ChartSessionStore {
     return this.historyPager.loadOlder();
   }
 
+  cancelRecovery(replaced = false): void {
+    if (!this.deps.recovery) return;
+    this._historyPager?.cancel(replaced);
+  }
+
   /** Built on first use. */
   private _historyPager?: ChartHistoryPager;
   private get historyPager(): ChartHistoryPager {
     const d = this.deps;
     return (this._historyPager ??= new ChartHistoryPager({
+      recovery: d.recovery,
       symbol: () => this.symbol(),
       resolution: () => this.resolution(),
       bars: this.bars,
