@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
-import { Subscription, type Observable } from 'rxjs';
+import { map, Subscription, type Observable } from 'rxjs';
 
 import type { OrderDto, PositionDto, TradeSignalDto } from '@core/api/api.types';
 
@@ -14,6 +14,21 @@ import {
 } from './trade-inspector.types';
 
 const DAY = 86_400_000;
+
+/** Check the returned identity before publishing evidence or following a
+ * link from it. A mismatched record must never become a new source of IDs. */
+function matching<T>(
+  read: Observable<ReadState<T>>,
+  belongs: (data: T) => boolean,
+): Observable<ReadState<T>> {
+  return read.pipe(
+    map((answer) =>
+      answer.state === 'ok' && !belongs(answer.data)
+        ? unavailable('hidden', 'Record unavailable for this trade')
+        : answer,
+    ),
+  );
+}
 
 /**
  * Loads the evidence for one subject, read by read, into `evidence` — each read lands as it answers, so a slow or
@@ -138,7 +153,17 @@ class Flow {
     }
     // An engine position or order.
     if (s.positionId != null)
-      this.run('position', this.reads.position(s.positionId), (p) => this.afterPosition(p));
+      this.run(
+        'position',
+        matching(
+          this.reads.position(s.positionId),
+          (p) =>
+            p.id === s.positionId &&
+            p.symbol?.toUpperCase() === s.symbol.toUpperCase() &&
+            (s.accountId == null || p.tradingAccountId === s.accountId),
+        ),
+        (p) => this.afterPosition(p),
+      );
     else {
       this.none(['position', 'lifecycle'], 'not-linked', 'no position is linked to this fill');
       this.afterPosition(null);
@@ -158,10 +183,35 @@ class Flow {
       this.signalStage(s.signalId ?? null, null, entry, exit);
       return;
     }
-    this.run('orderTiming', this.reads.orderTiming(orderId));
-    this.run('chain', this.reads.chain(orderId));
-    this.run('order', this.reads.order(orderId), (o) =>
-      this.signalStage(o?.tradeSignalId ?? s.signalId ?? null, o, entry ?? msOf(o?.filledAt), exit),
+    const account = s.accountId ?? p?.tradingAccountId;
+    this.run(
+      'orderTiming',
+      matching(this.reads.orderTiming(orderId), (timing) => timing.orderId === orderId),
+    );
+    this.run(
+      'chain',
+      matching(
+        this.reads.chain(orderId),
+        ({ chain }) =>
+          chain?.orderId === orderId && (account == null || chain.tradingAccountId === account),
+      ),
+    );
+    this.run(
+      'order',
+      matching(
+        this.reads.order(orderId),
+        (order) =>
+          order.id === orderId &&
+          order.symbol?.toUpperCase() === s.symbol.toUpperCase() &&
+          (account == null || order.tradingAccountId === account),
+      ),
+      (o) =>
+        this.signalStage(
+          o?.tradeSignalId ?? s.signalId ?? null,
+          o,
+          entry ?? msOf(o?.filledAt),
+          exit,
+        ),
     );
   }
 
