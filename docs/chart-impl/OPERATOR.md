@@ -520,3 +520,40 @@ Independent review of 686af3c0..52faffdc, by reading. Paths are under `src/app/f
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: item 1, then 3, then 2.
+
+## 2026-12-27 · review of 52faffdc..67a1c425 (added 10:35; binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. Paths are under `src/app/features/chart-analysis/`; line numbers at `67a1c425`.
+
+**Not accepted yet: `6d6acf04` and `d58f6474`**, because of items 1 and 2 below. They ship together or not at all. The first-bar work on the chart itself is right: candle, closed head, Pine requests, Ticks off, Focus and Return. **`b5835298` stays held** until its bound is reviewed. Items 1 and 3 of the 10:20 section were not part of this turn and stay binding. New commits only; do not rewrite history.
+
+1. **Required: the lab reads "no closed bar yet" as live.** `replayHeadMs` in `pages/chart-analysis-page/chart-analysis-page.component.ts` (line 637) is null before the first close, and null means "not in replay" to its readers. `lab/selection/selection.ts` (line 66) then takes the current time as the cutoff; `lab/results/results-model.ts` (line 365) and `lab/overlays/overlay-geometry.ts` (line 33) drop the limit.
+   - Rule: while replay is active the lab always gets a finite limit, never later than the replay clock. Null only outside replay. Check the script editor and Strategy Tester inputs (`replayHeadMs` in the page template) for the same meaning of null.
+   - Tests, failing without the fix: tick head at 10:40 inside the first 1h bar: a selection ending after 10:40 is refused; result marks and overlay windows end at or before 10:40. Control: outside replay nothing changes.
+
+2. **Required: scripts can stay stopped after a symbol or interval switch before the first close.** The switch effect (page component, lines 3394-3402) runs the scripts while the old bars are held; `chart-script-engine.ts` (line 341) ends them as failed. `rerunScripts` (line 3444) then skips them, because their last result belongs to the old series, so neither the first close nor leaving replay starts them again.
+   - Rule: a script stopped only because no bar has closed runs once for the current symbol and interval as soon as a bar closes or replay ends, without a click. This includes scripts whose first run has not landed. No request before that.
+   - Tests through the page's own effects, failing without the fix: head inside the first bar, switch the symbol, then (a) the new series has a closed bar at the clock, (b) the clock reaches the first close, (c) replay ends: exactly one run per script for the new series, with the right end time, and the message clears. The same for an interval switch. Control: no switch, same bar: one run at the first close.
+
+3. **Still open from 10:20 item 3: the future is shown while another interval loads.** `cursorAt` (line 160) and `view` (line 183) in `replay/replay-controller.ts` still use the new interval for the held bars. This also undoes the first-bar work during a switch: 1h at 10:40 with 10:00 as the first bar, switch to 15m: the full 10:00 bar is shown until the 15m bars arrive. The 10:20 rule and tests apply; add this first-bar case, asserted while the load is pending and after it failed.
+
+4. **Switching to a longer interval moves replay forward.** Older than these commits. `resetSeries` in `replay/replay-controller.ts` (line 712) selects the new bar that contains the old head. On 15m with the clock at 10:30, a switch to 1h shows the complete 10:00 bar, up to 11:00.
+   - Rule: after a switch, no bar may close later than the replay clock before the switch. If the containing bar does, use the one before it, loading older history if needed. A switch to a shorter interval stays as it is.
+   - Test, failing without the fix: 15m to 1h at 10:30, in bar mode and in tick mode: the last closed bar is 09:00. Control: 1h to 15m.
+
+5. **Small, older: the assistant can fill paper trades from future bars.** `stepReplay` in `pages/chart-analysis-page/chart-time-navigator.ts` (line 317) calls `moveTo` for steps larger than one, also in tick mode. The tick clock does not move, but the paper trades are advanced through the later bars.
+   - Rule: in tick mode a larger step must move the tick clock or be refused; paper trades never see data after the clock. One test with an open paper trade.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: 10:20 item 1 if it is not finished, then 3, 1, 2, 4, 5.
+
+## 2026-12-27 10:36 · review of b04df4a0 with b5835298 (do not interrupt the running turn)
+
+Independent review of `b04df4a0`, by reading, judged together with `b5835298`. **Both accepted; the hold on `b5835298` is lifted. They ship only together.** 10:20 item 1 is closed.
+
+Small, later, not blocking: **on 1m, the minute in which the tab is shown again can stay incomplete.** Prices are ignored while the tab is hidden, so that minute's bar starts at the first price after the return. `finishMinuteRecovery` in `pages/chart-analysis-page/chart-session-store.ts` (line 720) ends as soon as the minutes before it are confirmed, so its stored open, high and low are never read.
+   - Rule: after a tab return or reconnect, recovery is complete only when the minute that was open at that moment has been read from storage. The limit of three unchanged reads still applies. No new timer.
+   - Test, failing without the fix: the tab returns at 30 seconds into a minute whose stored high came earlier: after the next routine poll the bar has the stored open, high and low, and the current minute keeps its live price. Control: if that minute is never stored, reads stop after the third.
+
+Order: the 10:35 section's items first (3, 1, 2, 4, 5), then this one.
