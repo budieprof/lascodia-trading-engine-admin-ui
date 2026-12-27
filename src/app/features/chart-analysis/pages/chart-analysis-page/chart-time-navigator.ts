@@ -25,6 +25,8 @@ export interface ChartTimeNavigatorDeps {
   captureLinkedViews?: () => (() => void) | null;
   /** One page of scroll-back history. */
   loadOlder: () => Promise<void>;
+  /** Check that a multi-page jump still belongs to this load and reader. */
+  captureHistoryScope?: () => () => boolean;
   selectResolution: (r: TvResolution) => void;
   replay: ReplayController;
   /** The engine's replay sessions of the chart's scripts. */
@@ -80,10 +82,13 @@ export class ChartTimeNavigator {
     // Centre the day: a window the width of what is on screen, around the date.
     const span = Math.max((resolutionMs(d.resolution()) ?? DAY) * 120, DAY);
     const from = t - span / 2;
+    const current = d.captureHistoryScope?.();
+    if (current && !current()) return;
     for (let page = 0; page < GO_TO_DATE_PAGES; page++) {
       const held = d.bars();
       if (!held.length || held[0].time <= from || d.historyComplete()) break;
       await d.loadOlder();
+      if (current && !current()) return;
       if (d.bars()[0]?.time === held[0].time) break; // nothing older came back
     }
     const oldest = d.bars()[0]?.time;
@@ -178,8 +183,11 @@ export class ChartTimeNavigator {
       d.host()?.setVisibleRange(bars[Math.max(0, head - 119)].time, bars[head].time);
       return;
     }
+    const current = d.captureHistoryScope?.();
+    if (current && !current()) return;
     d.host()?.cancelPick();
-    await this.loadBackTo(t);
+    await this.loadBackTo(t, current);
+    if (current && !current()) return;
     const oldest = d.bars()[0];
     if (!oldest) return;
     if (oldest.time > t && !d.historyComplete())
@@ -197,12 +205,13 @@ export class ChartTimeNavigator {
   }
 
   /** Load history pages until the bars reach back to `t` (at most {@link GO_TO_DATE_PAGES} pages). */
-  private async loadBackTo(t: number): Promise<void> {
+  private async loadBackTo(t: number, current?: () => boolean): Promise<void> {
     const d = this.deps;
     for (let page = 0; page < GO_TO_DATE_PAGES; page++) {
       const held = d.bars();
       if (!held.length || held[0].time <= t || d.historyComplete()) break;
       await d.loadOlder();
+      if (current && !current()) return;
       if (d.bars()[0]?.time === held[0].time) break; // nothing older came back
     }
   }
@@ -213,8 +222,10 @@ export class ChartTimeNavigator {
     d.stopReplayRuns();
     d.replay.reanchor(anchor);
     if ((d.bars()[0]?.time ?? anchor) > anchor) {
-      await this.loadBackTo(anchor);
-      if (d.replay.active()) d.replay.reanchor(anchor);
+      const current = d.captureHistoryScope?.();
+      if (current && !current()) return;
+      await this.loadBackTo(anchor, current);
+      if ((!current || current()) && d.replay.active()) d.replay.reanchor(anchor);
     }
   }
 

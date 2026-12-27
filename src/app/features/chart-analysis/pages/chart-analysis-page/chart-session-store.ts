@@ -324,6 +324,14 @@ export class ChartSessionStore {
     return this.historyPager.loadOlder();
   }
 
+  /** A date or replay jump can span several pages. A new main load (even
+   * back to the same symbol) or loss of the reader retires the whole jump. */
+  captureHistoryScope(): () => boolean {
+    const load = this.requested;
+    const scope = this.deps.recovery?.scope();
+    return () => !!scope && this.requested === load && this.deps.recovery?.scope() === scope;
+  }
+
   cancelRecovery(replaced = false): void {
     if (!this.deps.recovery) return;
     this._historyPager?.cancel(replaced);

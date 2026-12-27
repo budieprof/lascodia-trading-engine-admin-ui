@@ -10,6 +10,8 @@ import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
 import { checkedSyntheticBars, type RecoveredLegs } from '../../datafeed/synthetic-recovery';
 import { TradingCalendar } from '../../datafeed/session-calendar';
 import { FeedAgeClock } from '../../datafeed/feed-age';
+import { ReplayController } from '../../replay/replay-controller';
+import { ChartTimeNavigator } from './chart-time-navigator';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { Permission } from '@core/auth/permissions.generated';
@@ -1773,6 +1775,8 @@ describe('C26 main candle selection', () => {
       const host = {
         ...p['host']()!,
         historyLoaded: vi.fn(),
+        fitContent: vi.fn(),
+        pickPoint: vi.fn(),
         setVisibleRange: vi.fn(),
         cancelPick: vi.fn(),
       };
@@ -1803,6 +1807,116 @@ describe('C26 main candle selection', () => {
         ];
       return { ...fixture, host, switchSeries, lastRequest };
     }
+
+    function navigation({ p, host }: Awaited<ReturnType<typeof focused>>) {
+      const fetchIntrabar = vi.fn(async (): Promise<Bar[]> => []);
+      const replay = new ReplayController({
+        bars: p.session.bars,
+        resolution: p.resolution,
+        digits: () => 5,
+        symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
+        fetchIntrabar,
+      });
+      replay.intrabar.set(false);
+      Object.assign(p.session['deps'], { replay: () => replay });
+      const warning = vi.fn();
+      const nav = new ChartTimeNavigator({
+        bars: p.session.bars,
+        historyComplete: p.session.historyComplete,
+        resolution: p.resolution,
+        timezone: () => 'UTC',
+        host: () => host,
+        loadOlder: () => p.loadOlder(),
+        captureHistoryScope: () => p.session.captureHistoryScope(),
+        selectResolution: vi.fn(),
+        replay,
+        stopReplayRuns: vi.fn(),
+        barTimeLabel: (bar) => String(bar.time),
+        formatTime: String,
+        notify: { warning },
+      });
+      Object.assign(p, {
+        replay,
+        replayActive: replay.active,
+        replayHead: () => replay.closedHead()?.time ?? null,
+        timeNav: nav,
+      });
+      return { nav, replay, warning, fetchIntrabar };
+    }
+
+    it.each(['go to date', 'start replay', 'reanchor replay'])(
+      'abandons %s and its follow-up reads when Return cancels the temporary page',
+      async (action) => {
+        const fixture = await focused();
+        const { p, feed, pending, host, switchSeries } = fixture;
+        const { nav, replay, warning } = navigation(fixture);
+        await switchSeries();
+        const before = candle(-24).time;
+        if (action === 'reanchor replay') replay.start(2);
+        const job =
+          action === 'go to date'
+            ? nav.goToDate('2026-09-17')
+            : action === 'start replay'
+              ? nav.startReplayAtMs(before)
+              : nav.reanchorReplay(before);
+        expect(p.loading()).toBe(true);
+        p.returnFromFocus();
+        const head = p.replayHead();
+        feed.getBars.mockResolvedValue({ bars: [] });
+        pending[2].resolve({ bars: [candle(-24)] });
+        await job;
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+        expect(p.session.bars()).toBe(original);
+        expect(p.session.historyComplete()).toBe(false);
+        expect(p.replayHead()).toBe(head);
+        expect(replay.active()).toBe(action === 'reanchor replay');
+        expect(host.setVisibleRange).not.toHaveBeenCalled();
+        expect(warning).not.toHaveBeenCalled();
+        expect(p.loading()).toBe(false);
+      },
+    );
+
+    it('ignores a pending replay start after the same selection and reader come back', async () => {
+      const fixture = await focused();
+      const { p, feed, pending, host, switchSeries } = fixture;
+      const { nav, replay, warning } = navigation(fixture);
+      const job = nav.startReplayAtMs(start);
+      await switchSeries();
+      p.returnFromFocus();
+      pending[1].resolve({ bars: [candle(0)] });
+      await job;
+      expect(replay.active()).toBe(false);
+      expect(host.setVisibleRange).not.toHaveBeenCalled();
+      expect(warning).not.toHaveBeenCalled();
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+    });
+
+    it('abandons a date on reader loss even before the next load', async () => {
+      const fixture = await focused();
+      const { pending, identity, host } = fixture;
+      const { nav, warning } = navigation(fixture);
+      const job = nav.goToDate('2026-09-17');
+      identity.set('org2');
+      pending[1].resolve({ bars: [candle(-24)] });
+      await job;
+      expect(host.setVisibleRange).not.toHaveBeenCalled();
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('continues to the requested replay bar over two pages on the same chart', async () => {
+      const fixture = await focused();
+      const { feed, pending, host } = fixture;
+      const { nav, replay, warning } = navigation(fixture);
+      const job = nav.startReplayAtMs(candle(-2).time);
+      pending[1].resolve({ bars: [candle(0)] });
+      await vi.waitFor(() => expect(pending).toHaveLength(3));
+      pending[2].resolve({ bars: [candle(-2)] });
+      await job;
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+      expect(replay.closedHead()).toEqual(candle(-2));
+      expect(host.setVisibleRange).toHaveBeenCalledOnce();
+      expect(warning).not.toHaveBeenCalled();
+    });
 
     it.each(['same', 'different'])(
       'releases the host on Return during a temporary history page (%s reader)',

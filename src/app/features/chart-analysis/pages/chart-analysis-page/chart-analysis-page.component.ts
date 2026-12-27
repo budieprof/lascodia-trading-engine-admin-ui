@@ -2567,6 +2567,7 @@ export class ChartAnalysisPageComponent {
     timezone: () => this.timezone(),
     host: () => this.host(),
     loadOlder: () => this.loadOlder(),
+    captureHistoryScope: this.readability ? () => this.session.captureHistoryScope() : undefined,
     selectResolution: (r) => this.selectResolution(r),
     replay: this.replay,
     stopReplayRuns: () => this.engine.replayRuns.stopAll(),
