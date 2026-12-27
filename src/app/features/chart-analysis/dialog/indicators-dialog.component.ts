@@ -151,7 +151,7 @@ function loadFavourites(): Set<string> {
           }
         </ul>
       </div>
-      <footer class="description">{{ hovered()?.description ?? '' }}</footer>
+      <footer class="description">{{ scriptNotice() ?? hovered()?.description ?? '' }}</footer>
     </div>
   `,
   styles: `
@@ -369,6 +369,7 @@ export class IndicatorsDialogComponent {
   readonly initialTab = input<DialogTab>('indicators');
   /** Scripts/strategies are still being fetched. */
   readonly loading = input(false);
+  readonly scriptNotice = input<string | null>(null);
   readonly picked = output<DialogItem>();
   readonly closed = output<void>();
   /** A deletable item the operator confirmed deleting; the page deletes it and refreshes `items`. */

@@ -19,6 +19,8 @@ export interface EditorScriptRun<I extends EditorScriptItem = EditorScriptItem> 
 /** What the editor reads on the chart page (accessors, so it can be built before the page's fields). */
 export interface ChartEditorStateDeps<I extends EditorScriptItem, R extends EditorScriptRun<I>> {
   reader?: () => string | null;
+  /** The dock can expose saved sources, browser drafts and version history. */
+  canRead?: () => boolean;
   scriptRuns: () => readonly R[];
   /** Scripts whose first run failed: not on the chart yet, but the editor can show (and fix) them. */
   pendingScripts: () => ReadonlyMap<string, { item: I; reader?: string | null }>;
@@ -45,7 +47,10 @@ export class ChartEditorState<
 
   // A fresh owner also gives the dock a new editor instance, including
   // its private undo history. Ordinary updates keep the mounted editor.
-  private readonly owner = computed(() => ({ reader: this.deps.reader?.() }));
+  private readonly reader = computed(() =>
+    this.deps.canRead?.() === false ? null : this.deps.reader?.(),
+  );
+  private readonly owner = computed(() => ({ reader: this.reader() }));
   readonly panels = computed(() => (this.owner().reader === null ? [] : [this.owner()]));
   private readonly runs = computed(() => {
     const reader = this.owner().reader;
@@ -103,6 +108,7 @@ export class ChartEditorState<
 
   /** Push text into the editor (a new seq, so the editor applies it even when the text is the same). */
   pushAssist(text: string): void {
+    if (this.reader() === null) return;
     this.assistSource.set({ text, seq: ++this.assistSeq });
   }
 
@@ -140,11 +146,13 @@ export class ChartEditorState<
   }
 
   onEditorSource(text: string): void {
+    if (this.reader() === null) return;
     this.editorDraft.set({ key: this.editorKey(), text });
   }
 
   /** The editor's text for the script it shows: the draft when it is that script's, else its source. */
   draftText(): string {
+    if (this.reader() === null) return '';
     const d = this.editorDraft();
     if (d && d.key === this.editorKey()) return d.text;
     return this.editorTarget()?.source ?? '';
@@ -152,6 +160,7 @@ export class ChartEditorState<
 
   /** The assistant writes the editor's text (opening the editor on its script first). */
   writeDraft(text: string): void {
+    if (this.reader() === null) return;
     if (!this.deps.dock.editorOpen()) this.openScriptSource(this.editorKey());
     this.deps.dock.frontDock('editor');
     this.editorDraft.set({ key: this.editorKey(), text });

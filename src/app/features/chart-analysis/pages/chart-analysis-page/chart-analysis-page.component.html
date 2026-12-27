@@ -551,6 +551,11 @@
         [items]="dialogItems()"
         [initialTab]="dialogTab()"
         [loading]="!scriptCatalog()"
+        [scriptNotice]="
+          readability
+            ? (scriptCatalog()?.strategiesError ?? scriptCatalog()?.mineError ?? null)
+            : null
+        "
         (picked)="onDialogPick($event)"
         (deleteRequested)="onDialogDelete($event)"
         (closed)="indicatorMenuOpen.set(false)"
@@ -2387,6 +2392,12 @@
             (saved)="onEditorSaved()"
             (closed)="editorOpen.set(false)"
           />
+        } @empty {
+          <p role="status">{{
+            scriptAccess()?.reader
+              ? 'Pine Editor needs strategies.read.'
+              : 'Waiting for your session to open Pine Editor.'
+          }}</p>
         }
       } @else if (strategyRun(); as run) {
         <app-strategy-tester-panel

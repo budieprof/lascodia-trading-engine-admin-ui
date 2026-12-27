@@ -100,7 +100,7 @@ function editing(p: Page, key: string, open = true): void {
 }
 
 describe('Pine editor across people and organisations', () => {
-  function setup(guard = true) {
+  function setup(guard = true, canRead?: () => boolean) {
     const reader = signal<string | null>('u1@org1');
     const key = 'strategy:7';
     const strategy = () => ({
@@ -112,6 +112,7 @@ describe('Pine editor across people and organisations', () => {
     const replies: ((source: string) => void)[] = [];
     const editor = new ChartEditorState({
       reader: guard ? reader : undefined,
+      canRead: guard ? canRead : undefined,
       scriptRuns: runs,
       pendingScripts: pending,
       dock: dockPageState(runs).dock,
@@ -120,6 +121,46 @@ describe('Pine editor across people and organisations', () => {
     editor.openScriptSource(key);
     return { reader, editor, replies, key, runs, strategy };
   }
+
+  it.each(['loaded', 'pending', 'late refusal', 'same grant', 'flag off'])(
+    'rechecks the same person’s permission before opening or keeping a strategy source (%s)',
+    (stage) => {
+      const permissions = signal(['strategies.read']);
+      const { editor, replies, key, runs } = setup(stage !== 'flag off', () =>
+        permissions().includes('strategies.read'),
+      );
+      const first = editor.panels()[0];
+      if (stage !== 'pending') replies[0]('plot(low)');
+      editor.writeDraft('private edit');
+      permissions.set(
+        stage === 'same grant' ? ['strategies.read', 'marketdata.read'] : ['marketdata.read'],
+      );
+      if (stage === 'same grant' || stage === 'flag off') {
+        expect(editor.panels()[0]).toBe(first);
+        expect(editor.draftText()).toBe('private edit');
+        return;
+      }
+      expect.soft(editor.panels()).toEqual([]);
+      expect.soft(editor.editorTarget()).toBeNull();
+      expect.soft(editor.assistSource()).toBeNull();
+      expect.soft(editor.strategySources()).toEqual({});
+      const row = runs();
+      runs.set([]);
+      editor.openScriptSource(key);
+      editor.onEditorSource('late source change');
+      editor.writeDraft('late assistant edit');
+      expect.soft(editor.draftText()).toBe('');
+      expect.soft(replies).toHaveLength(1);
+      permissions.set(['strategies.read']);
+      expect.soft(editor.panels()[0]).not.toBe(first);
+      runs.set(row);
+      editor.openScriptSource(key);
+      expect.soft(replies).toHaveLength(2);
+      replies[1]?.('plot(high)');
+      replies[0](stage === 'late refusal' ? '' : 'plot(low)');
+      expect(editor.draftText()).toBe('plot(high)');
+    },
+  );
 
   it.each(['loaded', 'late', 'late failure', 'second read failed', 'round trip'])(
     'does not reuse another reader’s strategy source or draft for the same id (%s)',

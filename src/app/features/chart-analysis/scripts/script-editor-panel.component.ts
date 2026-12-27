@@ -148,7 +148,7 @@ const ACTION_TEXT: Record<string, string> = {
           {{ saving() ? 'Saving…' : saveLabel() }}
         </button>
         <!-- The strategy editor route needs access.operator: no dead link for anyone else. -->
-        @if (strategyId() !== null && canOpenStrategyEditor) {
+        @if (strategyId() !== null && canOpenStrategyEditor()) {
           <a
             class="editor__link"
             [href]="'/strategies/' + strategyId() + '/edit'"
@@ -471,13 +471,14 @@ const ACTION_TEXT: Record<string, string> = {
   ],
 })
 export class ScriptEditorPanelComponent {
-  protected readonly canOpenStrategyEditor = inject(AuthService).hasPermission(
-    Permission.AccessOperator,
-  );
+  private readonly auth = inject(AuthService);
   private readonly scripts = inject(ChartScriptService);
   private readonly dialogs = inject(ScriptDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly access = this.scripts.editorAccess();
+  protected readonly canOpenStrategyEditor = this.access
+    ? computed(() => this.access!() && this.auth.hasPermission(Permission.AccessOperator))
+    : signal(this.auth.hasPermission(Permission.AccessOperator));
   private readonly autosaver = new DraftAutosaver(undefined, this.access);
 
   private ownsBuffer(): boolean {
@@ -917,6 +918,7 @@ export class ScriptEditorPanelComponent {
   // ── History (C4) ──────────────────────────────────────────────────────────
 
   async toggleHistory(): Promise<void> {
+    if (!this.ownsBuffer()) return;
     const open = !this.historyOpen();
     this.historyOpen.set(open);
     if (open) await this.loadHistory();
@@ -929,13 +931,15 @@ export class ScriptEditorPanelComponent {
     this.historyLoading.set(true);
     this.historyError.set(null);
     try {
-      this.versions.set(await firstValueFrom(this.scripts.versions(b.id)));
+      const versions = await firstValueFrom(this.scripts.versions(b.id));
+      if (this.ownsBuffer()) this.versions.set(versions);
     } catch (e) {
+      if (!this.ownsBuffer()) return;
       this.historyError.set(
         toScriptingError(e, 'The version history could not be loaded.').message,
       );
     } finally {
-      this.historyLoading.set(false);
+      if (this.ownsBuffer()) this.historyLoading.set(false);
     }
   }
 
@@ -948,6 +952,7 @@ export class ScriptEditorPanelComponent {
     try {
       detail = await firstValueFrom(this.scripts.version(b.id, v.id));
     } catch (e) {
+      if (!this.ownsBuffer()) return;
       this.historyError.set(toScriptingError(e, 'The version could not be loaded.').message);
       return;
     }
@@ -1010,6 +1015,7 @@ export class ScriptEditorPanelComponent {
       this.replaceBuffer(s.source);
       this.afterSave(s, `Restored v${v.versionNumber} (saved as v${s.latestVersion ?? '?'}).`);
     } catch (e) {
+      if (!this.ownsBuffer()) return;
       const err = toScriptingError(e, 'Restoring the version failed.');
       this.error.set(
         err.isConflict

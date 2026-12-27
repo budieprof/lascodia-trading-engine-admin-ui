@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ScriptingApiError } from '@core/services/scripting.service';
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
@@ -110,6 +110,33 @@ describe('ScriptEditorPanelComponent', () => {
     fixture.detectChanges();
     return { cmp, emitted, host: fixture.nativeElement as HTMLElement };
   }
+
+  it.each(['versions', 'refusal', 'detail'])(
+    'keeps late history out of a revoked editor (%s)',
+    async (stage) => {
+      const allowed = signal(true);
+      scripts['editorAccess'] = () => allowed;
+      const response = new Subject<unknown>();
+      scripts['versions'].mockReturnValue(response);
+      scripts['version'].mockReturnValue(response);
+      const { cmp } = render(SAVED.source);
+      const request =
+        stage === 'detail' ? cmp.viewVersion({ id: 2, versionNumber: 2 }) : cmp.toggleHistory();
+      allowed.set(false);
+      if (stage === 'refusal') response.error(new Error('private error'));
+      else
+        response.next(
+          stage === 'detail'
+            ? { pineSource: 'private source' }
+            : [{ id: 2, note: 'private history' }],
+        );
+      await request;
+      expect(cmp.versions()).toBeNull();
+      expect(cmp.historyError()).toBeNull();
+      expect(dialogs.ask).not.toHaveBeenCalled();
+      expect(cmp.canOpenStrategyEditor()).toBe(false);
+    },
+  );
 
   it('neither clears nor flushes an old panel’s buffer into another reader’s draft', () => {
     let owned = true;

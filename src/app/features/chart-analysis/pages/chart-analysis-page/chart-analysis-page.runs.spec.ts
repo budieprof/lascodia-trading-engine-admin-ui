@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { computed, signal, Injector, runInInjectionContext } from '@angular/core';
 import { HubConnectionState } from '@microsoft/signalr';
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { ScriptingRealtimeService } from '@core/realtime/scripting-realtime.service';
 import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
@@ -476,8 +477,33 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       requests[i].next({ ...mine, pineSource: text });
       requests[i].complete();
     };
-    return { p, panels, panel, reader, read, send, requests, runOnChart };
+    const permissions = signal<string[]>([Permission.StrategiesRead]);
+    p.displayAuth = { hasPermission: (key: string) => permissions().includes(key) };
+    p.scriptAccess = p.createScriptAccess();
+    return { p, panels, panel, reader, read, send, requests, runOnChart, permissions };
   }
+
+  it.each(['pending', 'reconnect', 'push', 'same grant', 'flag off'])(
+    'checks strategies.read on a saved script refresh while candles remain readable (%s)',
+    (stage) => {
+      const { p, send, requests, permissions, runOnChart } = refresh(stage !== 'flag off');
+      p.scriptCatalog = () => ({});
+      p.onEditorSaved = vi.fn();
+      if (stage === 'pending') p.recheckSavedScripts();
+      permissions.set(
+        stage === 'same grant'
+          ? [Permission.StrategiesRead, Permission.MarketdataRead]
+          : [Permission.MarketdataRead],
+      );
+      if (stage === 'push') p.onChartScriptChanged({ chartScriptId: 9 });
+      else if (stage !== 'pending') p.recheckSavedScripts();
+      const allowed = stage === 'same grant' || stage === 'flag off';
+      expect.soft(requests).toHaveLength(allowed || stage === 'pending' ? 1 : 0);
+      if (requests.length) send(0, 'plot(private)');
+      expect.soft(p.onEditorSaved).not.toHaveBeenCalled();
+      expect(runOnChart).toHaveBeenCalledTimes(allowed ? 2 : 0);
+    },
+  );
   it.each(
     ['reconnect', 'push'].flatMap((trigger) =>
       ['linked', 'main', 'mixed', 'same reader', 'no permission', 'flag off'].map(
@@ -529,7 +555,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(runOnChart).toHaveBeenCalledTimes(2);
     },
   );
-  it.each(['loaded', 'pending', 'flag off'])(
+  it.each(['loaded', 'pending', 'flag off', 'revoked', 'regrant', 'same grant'])(
     'does not offer a stale script catalog after a reader switch (%s)',
     (stage) => {
       const { p } = page();
@@ -542,7 +568,10 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         examples: [],
       };
       p.readability = stage !== 'flag off';
+      const permissions = signal<string[]>([Permission.StrategiesRead]);
+      p.displayAuth = { hasPermission: (key: string) => permissions().includes(key) };
       p.readerIdentity = identity;
+      p.scriptAccess = p.createScriptAccess();
       p.scriptCatalog = p.createScriptCatalog();
       p.dialogTab = signal('indicators');
       p.indicatorMenuOpen = signal(false);
@@ -552,13 +581,22 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         old.next(catalog);
         expect(p.scriptCatalog()).toBe(catalog);
       }
-      identity.set('second');
-      if (stage === 'flag off') {
+      if (stage === 'revoked' || stage === 'regrant') permissions.set([Permission.MarketdataRead]);
+      else if (stage === 'same grant')
+        permissions.set([Permission.StrategiesRead, Permission.MarketdataRead]);
+      else identity.set('second');
+      if (stage === 'flag off' || stage === 'same grant') {
         expect(p.scriptCatalog()).toBe(catalog);
         return;
       }
       expect(p.scriptCatalog()).toBeNull();
       expect(p.chartScripts.listItems).toHaveBeenCalledOnce();
+      if (stage === 'revoked') {
+        old.next(catalog);
+        expect(p.scriptCatalog()).toBeNull();
+        return;
+      }
+      if (stage === 'regrant') permissions.set([Permission.StrategiesRead]);
       p.openStudiesDialog();
       old.next(catalog);
       expect(p.scriptCatalog()).toBe(fresh);

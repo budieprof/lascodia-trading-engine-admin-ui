@@ -158,6 +158,77 @@ describe('ScriptSettings — a Pine chip’s Settings on the chart', () => {
     },
   );
 
+  it.each(['cached', 'pending', 'late failure', 'same grant', 'flag off'])(
+    'keeps strategy inputs only while the same grant lasts (%s)',
+    (stage) => {
+      const permissions = signal(['strategies.read']);
+      const strategy = {
+        ...runOf(item('strategy:7', { strategyId: 7, kind: 'strategy' })),
+        reader: 'u1',
+      };
+      const old = new Subject<ScriptInputValues>();
+      const storedInputs = vi
+        .fn()
+        .mockReturnValueOnce(old)
+        .mockReturnValue(of({ [COLOUR]: true }));
+      const { settings, host } = make([strategy], {
+        reader: () => 'u1',
+        canRead: stage === 'flag off' ? undefined : () => permissions().includes('strategies.read'),
+        storedInputs,
+      });
+      settings.open('strategy:7');
+      if (stage !== 'pending') old.next({ [COLOUR]: false });
+      permissions.set(
+        stage === 'same grant' ? ['strategies.read', 'orders.read'] : ['marketdata.read'],
+      );
+      if (stage === 'same grant' || stage === 'flag off') {
+        expect(settings.run()).toBe(strategy);
+        expect(inputDefault(settings.inputs()![0])).toBe(false);
+        return;
+      }
+      expect.soft(settings.run()).toBeNull();
+      expect.soft(settings.inputsOf(strategy)).toBeNull();
+      settings.open('strategy:7');
+      settings.apply('strategy:7', { x: 4 });
+      settings.loadStoredInputs(strategy.item);
+      settings.applyProperties('strategy:7', {});
+      expect.soft(host.run).not.toHaveBeenCalled();
+      expect.soft(storedInputs).toHaveBeenCalledOnce();
+      permissions.set(['strategies.read']);
+      expect.soft(settings.run()).toBeNull();
+      settings.open('strategy:7');
+      if (stage === 'late failure') old.error(new Error('old'));
+      else old.next({ [COLOUR]: false });
+      expect.soft(storedInputs).toHaveBeenCalledTimes(2);
+      expect(inputDefault(settings.inputs()![0])).toBe(true);
+    },
+  );
+
+  it('discards default-save feedback on revocation and keeps bundled examples available', () => {
+    const canRead = signal(true);
+    const saved = { ...runOf(item('mine:7')), reader: 'u1' };
+    const example = { ...runOf(item('example:1', { source: 'example' })), reader: 'u1' };
+    const reply = new Subject<SavedChartScript>();
+    const { host, settings } = make([saved, example], {
+      reader: () => 'u1',
+      canRead,
+      saveDefault: vi.fn(() => reply),
+    });
+    settings.open('mine:7');
+    settings.saveDefault('mine:7', {});
+    canRead.set(false);
+    expect.soft(settings.run()).toBeNull();
+    expect.soft(settings.saving()).toBe(false);
+    reply.error(new Error('private refusal'));
+    settings.saveDefault('mine:7', {});
+    expect.soft(host.saveDefault).toHaveBeenCalledOnce();
+    expect.soft(host.notify).not.toHaveBeenCalledWith('error', 'private refusal');
+    settings.open('example:1');
+    expect(settings.run()).toBe(example);
+    settings.apply('example:1', {});
+    expect(host.run).toHaveBeenCalledOnce();
+  });
+
   it('ignores dialog actions on the previous reader’s run before the page retires it', () => {
     const reader = signal<string | null>('u1@org1');
     const old = { ...runOf(item('mine:7', { kind: 'strategy' })), reader: reader() };

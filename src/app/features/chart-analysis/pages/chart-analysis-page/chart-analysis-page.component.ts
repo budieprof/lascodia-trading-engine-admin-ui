@@ -989,7 +989,20 @@ export class ChartAnalysisPageComponent {
   readonly error = this.session.error;
   readonly active = signal<ActiveIndicator[]>([]);
   readonly legend = signal<LegendSnapshot | null>(null);
-  readonly indicatorMenuOpen = signal(false);
+  private createScriptAccess() {
+    // The catalog, editor and Settings follow the same grant as Pine Logs.
+    // Keep candle access separate so losing it alone still allows paused edits.
+    const allowed = computed(() => this.displayAuth.hasPermission(Permission.StrategiesRead));
+    return computed(() =>
+      this.readability ? { reader: this.readerIdentity(), allowed: allowed() } : undefined,
+    );
+  }
+  protected readonly scriptAccess = this.createScriptAccess();
+  // Retire hovered descriptions and pending Delete confirmations with the catalog.
+  readonly indicatorMenuOpen = linkedSignal({
+    source: this.scriptAccess,
+    computation: (): boolean => false,
+  });
   readonly dialogTab = signal<DialogTab>('indicators');
 
   /** Pine scripts + strategies the dialog can add; fetched when the dialog first opens. */
@@ -999,7 +1012,7 @@ export class ChartAnalysisPageComponent {
     // A new reader has to open Studies for their own catalog. Changing
     // identity alone must not issue a list request.
     return linkedSignal({
-      source: () => (this.readability ? this.readerIdentity() : undefined),
+      source: this.scriptAccess,
       computation: (): ChartScriptCatalog | null => null,
     });
   }
@@ -1251,6 +1264,7 @@ export class ChartAnalysisPageComponent {
    */
   readonly editor = new ChartEditorState<ChartScriptItem, ChartScriptRun>({
     reader: this.readability ? () => this.readerIdentity() || null : undefined,
+    canRead: this.readability ? () => !!this.scriptAccess()?.allowed : undefined,
     scriptRuns: () => this.scriptRuns(),
     pendingScripts: () => this.pendingScripts(),
     dock: {
@@ -1282,6 +1296,10 @@ export class ChartAnalysisPageComponent {
 
   /** Point the editor at a chart script, loading an engine strategy's source when needed. */
   openScriptSource(key: string | null): void {
+    if (this.readability && !this.scriptAccess()?.allowed) {
+      this.notify.error('Pine Editor needs strategies.read.');
+      return;
+    }
     this.editor.openScriptSource(key);
   }
   // ── The assistant's view of the Pine Editor (`pine.*` / `strategy.*` page commands) ──
@@ -3185,6 +3203,10 @@ export class ChartAnalysisPageComponent {
    * added to the chart or run until the operator does it.
    */
   openPineDraft(d: { name: string; source: string }): void {
+    if (this.readability && !this.scriptAccess()?.allowed) {
+      this.notify.error('Pine Editor needs strategies.read.');
+      return;
+    }
     this.scorecardOpen.set(false);
     this.assistSource.set(null);
     this.editorKey.set(null);
@@ -5249,7 +5271,7 @@ export class ChartAnalysisPageComponent {
    */
   onChartScriptChanged(e: ChartScriptChanged): void {
     const key = changedScriptKey(e);
-    if (!key) return;
+    if (!key || (this.readability && !this.scriptAccess()?.allowed)) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     if (reader === null) return;
     const attached = this.chartScriptRows().filter((row) => row.item.key === key);
@@ -5274,6 +5296,7 @@ export class ChartAnalysisPageComponent {
 
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
   private recheckSavedScripts(): void {
+    if (this.readability && !this.scriptAccess()?.allowed) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     const ids = new Set<number>();
     for (const row of this.chartScriptRows()) {
@@ -5293,6 +5316,8 @@ export class ChartAnalysisPageComponent {
       ? (this.savedScriptReads ??= new Map<number, Subscription>())
       : null;
     reads?.get(id)?.unsubscribe();
+    const access = reads ? this.scriptAccess() : undefined;
+    if (reads && !access?.allowed) return;
     const reader = reads ? this.secondaryReader() : undefined;
     if (reader === null) return;
     const main = reads
@@ -5317,7 +5342,11 @@ export class ChartAnalysisPageComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (dto) => {
-          if (!dto?.pineSource || (reads && reader !== this.secondaryReader())) return;
+          if (
+            !dto?.pineSource ||
+            (reads && (reader !== this.secondaryReader() || access !== this.scriptAccess()))
+          )
+            return;
           const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
           for (const r of this.scriptRuns()) {
             if (r.item.key !== key || (reads && (r.item !== main || !ownsPanelScript(r, reader))))
@@ -5705,6 +5734,7 @@ export class ChartAnalysisPageComponent {
   /** A Pine script's Settings dialog (TradingView's study Settings): its inputs, applied live. */
   readonly settings = new ScriptSettings(this.scriptRuns, {
     reader: this.readability ? () => this.readerIdentity() || null : undefined,
+    canRead: this.readability ? () => !!this.scriptAccess()?.allowed : undefined,
     run: (item, values) => this.runScript(item, values, true),
     storedInputs: (id) =>
       this.strategies.getById(id).pipe(
@@ -5744,12 +5774,12 @@ export class ChartAnalysisPageComponent {
 
   onEditorSaved(): void {
     // Refresh "My scripts" in the dialog.
-    const reader = this.readability ? this.readerIdentity() : undefined;
+    const access = this.readability ? this.scriptAccess() : undefined;
     this.chartScripts
       .listItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((cat) => {
-        if (!this.readability || reader === this.readerIdentity()) this.scriptCatalog.set(cat);
+        if (!this.readability || access === this.scriptAccess()) this.scriptCatalog.set(cat);
       });
   }
 

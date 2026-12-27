@@ -32,6 +32,7 @@ export interface SettingsRun {
 export interface ScriptSettingsHost {
   /** Omitted on the original chart. A null reader cannot use a previous reader's run. */
   reader?: () => string | null;
+  canRead?: () => boolean;
   /** An explicit run of a script on the chart with these overrides (supersedes the one in flight). */
   run(item: ChartScriptItem, values: ScriptInputValues): void;
   /** An engine strategy's stored inputs (`GET strategy/{id}`). */
@@ -56,18 +57,22 @@ export interface ScriptSettingsHost {
 export class ScriptSettings<R extends SettingsRun> {
   // Ids repeat across organisations. Keep both the values and the in-flight
   // markers with their reader, including while the old runs are being retired.
+  private readonly allowed = computed(() => this.host.canRead?.() ?? true);
   private readonly state = computed(() => ({
     reader: this.host.reader?.(),
+    allowed: this.allowed(),
     stored: signal<Record<number, ScriptInputValues>>({}),
     reading: new Set<number>(),
     saving: signal(false),
   }));
-  private readonly owned = computed(() => {
-    const reader = this.state().reader;
-    return reader === undefined
-      ? this.runs()
-      : this.runs().filter((r) => ownsPanelScript(r, reader));
-  });
+  private canUse(run: SettingsRun): boolean {
+    const { reader, allowed } = this.state();
+    return (
+      ownsPanelScript(run, reader) &&
+      (allowed || (run.item.strategyId == null && savedScriptId(run.item) === null))
+    );
+  }
+  private readonly owned = computed(() => this.runs().filter((r) => this.canUse(r)));
   /**
    * The script whose dialog is open, by its item: an edited copy replacing it, or another layout's
    * script under the same key, is another script. Once its run leaves the chart the dialog is over,
@@ -120,7 +125,10 @@ export class ScriptSettings<R extends SettingsRun> {
    */
   open(key: string, confirm = false): void {
     const run = this.owned().find((r) => r.item.key === key);
-    if (!run) return;
+    if (!run) {
+      if (!this.allowed()) this.host.notify('error', 'Saved script settings need strategies.read.');
+      return;
+    }
     this.item.set(run.item);
     this.confirmFor.set(confirm ? run.item : null);
     if (this.host.prefs) this.templateStore.set(readTemplates(this.host.prefs));
@@ -158,7 +166,7 @@ export class ScriptSettings<R extends SettingsRun> {
    * defaults meanwhile would show values the strategy does not run with.
    */
   inputsOf(run: SettingsRun | null): readonly ScriptInputDto[] | null {
-    if (!run || !ownsPanelScript(run, this.state().reader)) return null;
+    if (!run || !this.canUse(run)) return null;
     const id = run.item.strategyId;
     if (id === undefined || id === null) return run.result.inputs;
     const stored = this.state().stored();
@@ -169,7 +177,7 @@ export class ScriptSettings<R extends SettingsRun> {
   loadStoredInputs(item: ChartScriptItem): void {
     const id = item.strategyId;
     const state = this.state();
-    if (id == null || id in state.stored() || state.reading.has(id)) return;
+    if (!state.allowed || id == null || id in state.stored() || state.reading.has(id)) return;
     if (state.reader !== undefined && !this.owned().some((run) => run.item === item)) return;
     state.reading.add(id);
     const finish = (inputs: ScriptInputValues) => {
@@ -191,7 +199,7 @@ export class ScriptSettings<R extends SettingsRun> {
 
   /** Only a script saved in the engine ("My scripts") can keep default inputs. */
   canSaveDefault(item: ChartScriptItem): boolean {
-    return savedScriptId(item) !== null;
+    return this.allowed() && savedScriptId(item) !== null;
   }
 
   /**
