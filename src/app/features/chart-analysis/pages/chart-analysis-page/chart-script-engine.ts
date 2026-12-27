@@ -110,6 +110,7 @@ export interface ScriptEngineHost {
   readonly runReader?: () => string | null;
   scriptDenial?(item: ChartScriptItem): string | null;
   finishSavedRecovery?(item: ChartScriptItem): void;
+  retryMovedRecovery?(item: ChartScriptItem, until: number | null): boolean;
   canRestartScript?(run: ChartScriptRun): boolean;
   pauseRun?(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void;
   /** Session cleanup can outlive the chart's navigation grant. */
@@ -526,6 +527,12 @@ export class ChartScriptEngine {
             try {
               // A newer run of this script, or its removal, superseded this one.
               if (!current) {
+                done?.({ error: SUPERSEDED });
+                return;
+              }
+              // A saved result may beat the page's style and replay effects.
+              // Check before it changes plots, diagnostics or warm sessions.
+              if (this.host.retryMovedRecovery?.(item, until)) {
                 done?.({ error: SUPERSEDED });
                 return;
               }

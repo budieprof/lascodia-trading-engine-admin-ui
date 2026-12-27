@@ -1156,6 +1156,61 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   describe.each(['main', 'layout'] as const)(
     'replay during the first recovered %s run',
     (where) => {
+      it.each(['before close', 'entry', 'rewind', 'exit', 'style', 'trade', 'focus', 'revoked'])(
+        'checks a response that beats the page effects (%s)',
+        (stage) => {
+          const { p, runOnChart, select, requests, permissions, send, bars } =
+            recoveringReplay(where);
+          if (stage === 'rewind' || stage === 'exit') {
+            select(4);
+            TestBed.tick();
+          }
+          const first = new Subject<ChartScriptResult>();
+          const next = new Subject<ChartScriptResult>();
+          runOnChart.mockReturnValueOnce(first).mockReturnValueOnce(next);
+          send(0, 'plot(low)');
+          TestBed.tick();
+          if (stage === 'trade') p.replayingTrade.set(true);
+          if (stage === 'focus') p.returningFocus = true;
+          if (stage === 'revoked') permissions.set([]);
+          if (stage === 'style') p.chartBasis.set('heikinashi');
+          else select(stage === 'before close' ? 0 : stage === 'exit' ? null : 2);
+          const stale = ok(item('mine:9', 'indicator', 'plot(low)'));
+          first.next(stale);
+          first.complete();
+          TestBed.tick();
+          if (stage === 'trade' || stage === 'focus') {
+            expect(runOnChart).toHaveBeenCalledOnce();
+            return;
+          }
+          expect.soft(p.pinePauseRows()).toHaveLength(1);
+          expect
+            .soft(p.scriptRuns().some((r: ChartScriptRun) => r.item.pineSource === 'plot(low)'))
+            .toBe(false);
+          if (stage === 'revoked') {
+            expect(runOnChart).toHaveBeenCalledOnce();
+            return;
+          }
+          if (stage === 'before close') {
+            expect(runOnChart).toHaveBeenCalledOnce();
+            select(2);
+            TestBed.tick();
+          }
+          expect(next.observed).toBe(true);
+          expect(optsOf(runOnChart, 1)).toMatchObject({
+            chartType: p.chartBasis(),
+            toMs: stage === 'exit' || stage === 'style' ? null : bars[2].time,
+          });
+          next.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+          next.complete();
+          TestBed.tick();
+          expect(requests).toHaveLength(1);
+          expect(runOnChart).toHaveBeenCalledTimes(2);
+          expect(p.pinePauseRows()).toEqual([]);
+          expect(p.scriptRuns()[0].item.pineSource).toBe('plot(low)');
+        },
+      );
+
       it('lets forward playback finish the shorter run and queues one catch-up', () => {
         vi.useFakeTimers();
         const { p, select, send, runOnChart, requests, bars } = recoveringReplay(where);

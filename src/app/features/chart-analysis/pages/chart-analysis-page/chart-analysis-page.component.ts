@@ -4959,6 +4959,25 @@ export class ChartAnalysisPageComponent {
     });
   }
 
+  private retryMovedRecovery(item: ChartScriptItem, until: number | null): boolean {
+    if (
+      !this.readability ||
+      !this.permissionPauses?.size ||
+      this.returningFocus ||
+      this.replayingTrade?.()
+    )
+      return false;
+    const row =
+      this.scriptRuns().find((run) => run.item.key === item.key) ??
+      this.pendingScripts().get(item.key);
+    if (!row?.reader || row.reader !== this.readerIdentity()) return false;
+    const attempt = this.recoveryCalculations?.get(row.item);
+    if (attempt?.item !== item) return false;
+    // A busy retry takes the head again when it sends the request.
+    attempt.until = until;
+    return this.moveSavedCalculation(row.item, row.reader, row.values);
+  }
+
   private finishSavedRecovery(item: ChartScriptItem): void {
     if (!this.permissionPauses?.size) return;
     for (const held of this.permissionPauses.keys()) {
@@ -5661,6 +5680,9 @@ export class ChartAnalysisPageComponent {
         : undefined,
       sessionReader: this.readability ? () => this.secondaryReader() : undefined,
       finishSavedRecovery: this.readability ? (item) => this.finishSavedRecovery(item) : undefined,
+      retryMovedRecovery: this.readability
+        ? (item, until) => this.retryMovedRecovery(item, until)
+        : undefined,
       canRestartScript: this.readability ? (run) => this.canRestartScript(run) : undefined,
       scriptDenial: this.readability ? (item) => this.scriptDenial(item) : undefined,
       pauseRun: (item, values, update) => this.pauseRun(item, values, update),
