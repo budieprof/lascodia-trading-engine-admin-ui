@@ -3047,8 +3047,8 @@ export class ChartHostComponent implements OnDestroy {
     }));
   }
 
-  paintedRecords(data: ChartDisplayData): InspectorRecord[] {
-    return this.readable()?.paintedRecords(data) ?? [];
+  paintedRecords(data: ChartDisplayData): InspectorRecord[] | null {
+    return this.readable()?.exportRecords(data) ?? null;
   }
 
   /** C40. Capture a consistent plotted frame. A pending input update may

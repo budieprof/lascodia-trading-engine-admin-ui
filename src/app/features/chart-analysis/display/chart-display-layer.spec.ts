@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
+import { ExportReview } from '../chart/export/export-review';
+import { exportFills } from '../chart/export/export-data';
+import { LIVE_CUT } from '../replay/cut/information-cut';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { RecordingContext } from '@shared/pine-chart/testing/recording-context';
@@ -197,6 +201,100 @@ afterEach(() => {
 });
 
 describe('readable price pane', () => {
+  function paperReview() {
+    const { layer, draw } = setup();
+    const display = signal(data);
+    const context = {
+      symbol: 'EURUSD',
+      interval: '1h',
+      zone: 'UTC',
+      style: 'Candles',
+      source: 'MT5',
+      cut: LIVE_CUT,
+    };
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const review = new ExportReview(
+      () => {
+        const next = display();
+        const painted = layer.exportRecords(next);
+        const access = {
+          display: next,
+          accounts: [],
+          tradesVisible: true,
+          paper: true,
+          closed: false,
+        };
+        return {
+          key: next.context,
+          host: layer,
+          context,
+          runs: [],
+          paintPending: painted === null,
+          fills: exportFills(context, access, painted ?? []),
+        };
+      },
+      () => ({
+        bars: [{ time: DENSE_NOW, open: 1, low: 1, high: 1, close: 1, volume: 1, values: [] }],
+        columns: [],
+      }),
+      { success: vi.fn(), error: vi.fn() },
+    );
+    expect(review.start('csv').ok).toBe(true);
+    expect(review.preview()!.fills).toBe(14);
+    review.change(review.preview()!, 'fills');
+    const shown = review.preview()!;
+    const poll = (result: 'same' | 'changed' | 'empty') => {
+      const paper = result === 'empty' ? [] : DENSE_PAPER.slice(0, 14).map((t) => ({ ...t }));
+      if (result === 'changed') paper[0].entryPrice += 0.00001;
+      const records = chartRecords({
+        symbol: 'EURUSD',
+        paper,
+        closed: [],
+        timeline: null,
+        replay: null,
+        units,
+        inScope: () => true,
+        currencyOf: () => null,
+      });
+      const next = { ...data, records };
+      display.set(next);
+      return () => layer.update(next, [], 1);
+    };
+    return { review, shown, draw, poll, click };
+  }
+
+  it('keeps a reviewed CSV across an identical paper poll and waits for the real marks paint before download', async () => {
+    const { review, shown, draw, poll, click } = paperReview();
+    const update = poll('same');
+    expect(review.preview()).toBe(shown);
+    update();
+    expect(review.preview()).toBe(shown);
+    await review.confirm(shown);
+    expect(click).not.toHaveBeenCalled();
+    expect(review.preview()).toBe(shown);
+    draw();
+    expect(review.preview()).toBe(shown);
+    expect(review.preview()!.options.fills).toBe(true);
+    await review.confirm(shown);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['changed', 'empty'] as const)(
+    'retires %s paper fills on repaint without another input notification',
+    async (result) => {
+      const { review, shown, draw, poll, click } = paperReview();
+      poll(result)();
+      expect(review.preview()).toBe(shown);
+      draw();
+      expect(review.preview()).toBeNull();
+      poll('same')();
+      draw();
+      expect(review.preview()).toBeNull();
+      await review.confirm(shown);
+      expect(click).not.toHaveBeenCalled();
+    },
+  );
+
   it('exports only the painted cluster and retires it before a new filter, cut or scope paints', () => {
     const { layer, view, draw } = setup();
     const shown = () => layer.paintedRecords(data);
