@@ -880,3 +880,30 @@ Independent review, by reading; no builds or tests were run for it. Range `07bee
     - Tests: strategy in the main chart and a linked pane, same series, save announced during Focus. Read returns the same text: the pane shows the result without a new price. Read fails: the pane does not keep waiting silently.
 
 Order: 23, 24, 25, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+## Review of turn 78 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Range `e7bb74f4..219ec1ae`. Items 23, 24 and 25 are closed for the cases they describe. Line numbers are at `219ec1ae`. "Page" is `chart-analysis-page.component.ts`.
+
+**Accepted for the release after next**, as one set with turn 76 from `24fd0fd8` on and turn 77: `64b9b9bb`, `51e1e42c`, `a7b2d97e`, `3d25a0d8`, `1e028dfd`, `66d24f74`, `0c6d0a34`, `a79f4992`, `56e18cd0`. The set ships only with the fixes for 26 and 27, and with `872de315` once that is reviewed. 28 may follow later.
+
+26. **A script removed and added again during Focus can stay paused after Return, and its save is missed.** (page:7958-7976, 8009-8016)
+    - **How it goes wrong:** stay on the same series in Focus. Remove a saved script and add it again. A save is announced, and Return comes before its text has been read. `confirm` finds the new row by its key, pauses it, labels it "Showing the version before the last save." and retires its pending read. The follow-up then starts nothing, because `snapshot.removed` still belongs to the old attachment. If no other script changes the rows, for example with one script or a closed market, it stays like this until Reload or the next save.
+    - **Since when:** `0c6d0a34`. Before it, the pending read updated the new row. `a79f4992` covers only a script added again after Return.
+    - **What the fix must do:** the state of a removed attachment must not pause a new one or retire its read. The new row either keeps its own read or gets exactly one follow-up.
+    - Tests: same series; remove, add again, save announced, Return before the answer: one read, the newest text, no label left. The same with a linked pane, with the same item object, and with a failed read.
+
+27. **After Focus on another symbol, a script added again is lost, and a removed one can come back.** (page:8149-8170, 6581-6583)
+    - **How it goes wrong, lost:** remove a saved script in Focus and add it again, before or after selecting another symbol. At Return, `held.removed` is checked before the active rows, so the script is dropped from the chart and the layout.
+    - **How it goes wrong, back again:** replace strategy A with B while still on the original series, then select another symbol and remove B. B is in the captured rows but has no held entry, so `if (!held) return true` brings it back. The same happens to any script without a held entry, such as an unsaved editor script.
+    - **Since when:** the loss since `678af465`; the return of a removed script is older.
+    - **What the fix must do:** removal belongs to one attachment, not to the key. A script added again stays with its text and inputs. A script whose last action was removal stays away, whether it is saved or not. Other additions on the other symbol stay temporary, as today.
+    - Tests: remove and add again, before and after the symbol switch. A replaced by B on the original series, then B removed on the other symbol. An unsaved editor script removed on the other symbol. Check the rows and the saved layout.
+
+28. **A failed read at Return stops a main script that was running correctly.** (page:7958-7976, 5289-5305)
+    - **How it goes wrong:** Focus stays on the same series and a save is announced, but its read fails before or after Return. The main row is now paused until Reload, even with no linked pane. Its plots stay visible with the label, but new prices no longer update it. Outside Focus, the same failed read leaves the script running. Low severity, because the pause is visible.
+    - **Since when:** `0c6d0a34`.
+    - **What the fix must do:** without a linked pane that needs the answer, leave the main script and its pending read alone. With such a pane, a failed read must show the failure in the pane and let the main script go on as it does outside Focus.
+    - Tests: main script only, same series, read fails before and after Return: it still updates on the next price. The same with a linked pane: the pane shows the failure and a retry.
+
+Order: 26, 27, 28, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
