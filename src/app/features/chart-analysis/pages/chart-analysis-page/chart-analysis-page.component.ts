@@ -6246,9 +6246,14 @@ export class ChartAnalysisPageComponent {
     const view = this.viewSnapshot();
     const previousFilter = this.overlaySettings.previousStrategyFilter();
     const modeId = this.activeMode()?.id ?? null;
-    const resumeCandles = this.session.holdForFocus(),
-      restoreReader = this.holdCandleReader(),
-      restoreTicks = this.holdSyntheticTicks(),
+    const tracker = this.syntheticTicks;
+    let restoreTicks = this.holdSyntheticTicks();
+    const resumeCandles = this.session.holdForFocus(() => {
+      // Snapshot both prices and their clocks alongside the departing
+      // bars. A change of account or reader invalidates the old tracker.
+      if (this.syntheticTicks === tracker) restoreTicks = this.holdSyntheticTicks();
+    });
+    const restoreReader = this.holdCandleReader(),
       runs = this.scriptRuns(),
       note = this.syntheticNote();
     const resumeEvents = this.eventsState.holdForFocus(),

@@ -166,7 +166,11 @@ export class ChartSessionStore {
   /** The catch-up timer finished before the current history request. */
   private catchUpOnAccept = false;
   private pendingPrices?: MinutePrints<PendingPrice>;
-  private focusOpening?: SeriesId & { restore?: () => void; prices?: MinutePrints<PendingPrice> };
+  private focusOpening?: SeriesId & {
+    restore?: () => void;
+    prices?: MinutePrints<PendingPrice>;
+    holdLegs?: () => void;
+  };
   private pendingLegs?: Map<string, { price: number; at: number; delayMs: number; minute?: Bar }>;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
   private rollover = new SessionRollover(() => Date.now());
@@ -187,6 +191,7 @@ export class ChartSessionStore {
     if (held && !held.restore && this.accepted && sameSeries(this.barsFor(), held)) {
       held.restore = this.holdBars(held.symbol, held.resolution);
       held.prices = this.pendingPrices;
+      held.holdLegs?.();
     }
     this.cancelRecovery(true);
     this.sessionDelayMinutes = undefined;
@@ -214,12 +219,16 @@ export class ChartSessionStore {
 
   /** The held array can end with a tick or a partial fold. Restore the
    * corresponding recovery state along with it, without re-reading bars. */
-  holdForFocus(): () => void {
+  holdForFocus(holdLegs?: () => void): () => void {
     const symbol = this.symbol(),
       resolution = this.resolution();
-    if (!this.deps.recovery || !isSessionResolution(resolution) || parseSynthetic(symbol))
+    if (!this.deps.recovery) return this.holdBars(symbol, resolution);
+    const pair = parseSynthetic(symbol);
+    // Only an accepted pair can advance between Focus and the switch.
+    // Keep the displayed snapshot if its last refresh already failed.
+    if (pair ? !this.accepted : !isSessionResolution(resolution))
       return this.holdBars(symbol, resolution);
-    const held = { symbol, resolution };
+    const held = { symbol, resolution, holdLegs: pair ? holdLegs : undefined };
     this.focusOpening = held;
     return () => {
       const opening = this.focusOpening;

@@ -1526,6 +1526,171 @@ describe('C26 main candle selection', () => {
     return resumeSplit;
   }
 
+  it.each([
+    ['15', 'before switch'],
+    ['60', 'before switch'],
+    ['15', 'after Return'],
+    ['60', 'after Return'],
+  ] as const)(
+    'returns to the latest %sm spread when the slower leg ticks %s',
+    async (res, when) => {
+      const { p, feed, pending, start, bar, clock, work, quote, seed, push } = firstPair(
+        'SPREAD',
+        res,
+      );
+      prepareFocus(p);
+      const width = Number(res) * 60_000;
+      const next = start + width;
+      const initial = p.reload();
+      seed(0, start - width);
+      await initial;
+      const read = p.session.syncFormingBars();
+      p.enterFocus();
+      clock.now = next + 60_500;
+      work[0].resolve([bar(start, 10), bar(next - 60_000, 10), bar(next, 14)]);
+      work[1].resolve([bar(start, 4), bar(next - 60_000, 4)]);
+      await read;
+      if (when === 'before switch') push('GBPUSD', 3, 15_500);
+      const shown = p.session.bars();
+      const retired = p.session.syncFormingBars(true);
+      p.symbol.set('USDJPY');
+      p.resolution.set('240');
+      const other = p.reload();
+      pending[1].resolve({ bars: [bar(next, 80)] });
+      await other;
+      expect(work.slice(2).map((w) => w.signal.aborted)).toEqual([true, true]);
+      const lastQuote = quote();
+      p.returnFromFocus();
+      work[2].resolve([bar(next, 70)]);
+      work[3].resolve([bar(next, 15)]);
+      await retired;
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(feed.learnSession).not.toHaveBeenCalled();
+      expect(work).toHaveLength(4);
+      expect(quote()).toBe(lastQuote);
+      expect(p.session.bars()).toBe(shown);
+      expect(p.session.lastStoredBarTime).toBe(start);
+      expect(p.session.waitingForLeg()).toContain('GBPUSD');
+      push('EURUSD', 100, 15_500);
+      expect(quote()).toBe(lastQuote);
+      if (when === 'after Return') {
+        expect(p['syntheticTicks'].value()).toBeNull();
+        push('GBPUSD', 3, 15_500);
+      }
+      expect(p['syntheticTicks'].value()).toBe(11);
+      expect(p.session.bars().at(-1)).toMatchObject({ time: next, close: 11 });
+      push('GBPUSD', 100, 15_501);
+      expect(p.session.bars().at(-1)?.close).toBe(11);
+      push('EURUSD', 15, 100);
+      expect(p.session.bars().at(-1)?.close).toBe(12);
+      expect(work).toHaveLength(4);
+    },
+  );
+
+  it.each(['1', '120'] as const)(
+    'keeps the latest %sm ratio and both print clocks across Focus',
+    async (res) => {
+      const { p, feed, pending, start, bar, clock, work, quote, seed, push, finish, reconnect } =
+        firstPair('RATIO', res);
+      prepareFocus(p);
+      const initial = p.reload();
+      reconnect();
+      seed();
+      await initial;
+      p.enterFocus();
+      await finish();
+      push('GBPUSD', 5, 350);
+      push('EURUSD', 15, 100);
+      const latest = p.session.bars();
+      expect(latest.at(-1)?.close).toBe(3);
+      p.symbol.set('USDJPY');
+      p.resolution.set('240');
+      const other = p.reload();
+      pending[1].resolve({ bars: [bar(start, 80)] });
+      await other;
+      p.feedAge.reset();
+      const lastQuote = quote();
+      p.returnFromFocus();
+      expect(p.session.bars()).toBe(latest);
+      expect(p['syntheticTicks'].value()).toBe(3);
+      expect(p.feedAge.olderLeg).toBe('GBPUSD');
+      expect(p.feedAge.ageMs(clock.now)).toBe(350);
+      push('EURUSD', 20, 101);
+      push('GBPUSD', 1, 351);
+      expect(quote()).toBe(lastQuote);
+      push('GBPUSD', 3, 50);
+      expect(p.session.bars().at(-1)?.close).toBe(5);
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(work).toHaveLength(2);
+    },
+  );
+
+  it.each(['account', 'reader'])(
+    'rechecks the %s before resuming a spread after Focus',
+    async (change) => {
+      const { p, feed, pending, start, bar, work, quote, seed, push, finish, account, identity } =
+        firstPair();
+      prepareFocus(p);
+      const initial = p.reload();
+      seed();
+      await initial;
+      p.enterFocus();
+      await finish();
+      push('EURUSD', 13, 300);
+      const latest = p.session.bars();
+      expect(latest.at(-1)?.close).toBe(9);
+      if (change === 'account') account.set('8');
+      else identity.set('org2');
+      feed.selectReader.mockReturnValueOnce(true);
+      p.symbol.set('USDJPY');
+      p.resolution.set('240');
+      const other = p.reload();
+      pending[1].resolve({ bars: [bar(start, 80)] });
+      await other;
+      const lastQuote = quote();
+      p.returnFromFocus();
+      expect(p['syntheticTicks'].value()).toBeNull();
+      expect(p['legPrints']).toBeUndefined();
+      push('GBPUSD', 3, 200);
+      expect(quote()).toBe(lastQuote);
+      if (change === 'account') {
+        expect(p.session.bars()).toBe(latest);
+        push('EURUSD', 15, 100);
+        expect(p.session.bars().at(-1)?.close).toBe(12);
+      } else {
+        expect(p.session.bars()).toEqual([]);
+        expect(p['recoveryScope']()).toBeNull();
+      }
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(work).toHaveLength(2);
+    },
+  );
+
+  it('keeps the displayed spread on Return if its refresh had already failed', async () => {
+    const { p, feed, pending, start, bar, work, seed, finish } = firstPair();
+    prepareFocus(p);
+    const initial = p.reload();
+    seed();
+    await initial;
+    await finish();
+    const latest = p.session.bars();
+    const refresh = p.reload();
+    pending[1].reject(new Error('Offline'));
+    await refresh;
+    expect(p.error()).toBe('Could not load candles: Offline');
+    p.enterFocus();
+    p.symbol.set('USDJPY');
+    p.resolution.set('240');
+    const other = p.reload();
+    pending[2].resolve({ bars: [bar(start, 80)] });
+    await other;
+    p.returnFromFocus();
+    expect(p.session.barsFor()).toEqual({ symbol: 'SPREAD(EURUSD,GBPUSD)', resolution: '60' });
+    expect(p.session.bars()).toBe(latest);
+    expect(feed.getBars).toHaveBeenCalledTimes(3);
+    expect(work).toHaveLength(2);
+  });
+
   describe('C39 main session opening on Return', () => {
     async function away(resolution: '120' | '240' = '240', delayedMinutes = 0, open = false) {
       const fixture = controlled();
