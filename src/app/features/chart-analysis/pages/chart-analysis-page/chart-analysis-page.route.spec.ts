@@ -2471,6 +2471,69 @@ describe('C26 main candle selection', () => {
       },
     );
 
+    it.each([
+      'visible',
+      'trading',
+      'scripting',
+      'second read',
+      'first stored',
+      'both stored',
+      'missing',
+    ])('recovers both delayed minutes across staggered wake events (%s)', async (state) => {
+      const { p, pages, minutes, hide, hub } = await returned();
+      await advance(minute);
+      pages[0].next(answer([row(5003), row(0)]));
+      await advance(0);
+      const now = () => Date.now() - 3 * minute;
+      p.session['deps'].recovery!.feedNow = now;
+      const show = state !== 'trading' && state !== 'scripting';
+      if (show) hide(true);
+      await advance(5 * minute + 59_900);
+      expect(now()).toBe(start + 5007 * minute - 100);
+      if (show) hide(false);
+      else hub.reconnected(state);
+      // No push arrives in 5006. Only the wake tells the chart that
+      // the cursor must not skip this minute if 5007 is stored first.
+      const separate = state === 'second read';
+      const stagger = separate ? 450 : 150;
+      await advance(stagger);
+      expect(minutes).toHaveBeenCalledTimes(separate ? 2 : 1);
+      hub.reconnected(state === 'trading' ? 'scripting' : 'trading');
+      if (show) hub.reconnected('scripting');
+      if (separate) expect(pages[1].observed).toBe(false);
+      await advance(CATCH_UP_SETTLE_MS - (separate ? 0 : stagger));
+      const settled = separate ? 2 : 1;
+      expect(minutes).toHaveBeenCalledTimes(settled + 1);
+      pages[settled].next(answer([row(5005), row(5004), row(5003)]));
+      await advance(minute);
+      expect(minutes).toHaveBeenCalledTimes(settled + 2);
+      const reply =
+        state === 'first stored' ? [5006] : state === 'both stored' ? [5007, 5006] : [5007];
+      p.session.applyPrice(1.37, now());
+      const live = p.session.bars().at(-1);
+      expect(live).toMatchObject({ time: start + 5008 * minute, close: 1.37 });
+      pages[settled + 1].next(answer(reply.map((i) => row(i))));
+      await advance(0);
+      const cursor = state === 'both stored' ? 5007 : state === 'first stored' ? 5006 : 5005;
+      expect(p.session.lastStoredBarTime).toBe(start + cursor * minute);
+      const retries = state === 'missing' ? 2 : state === 'both stored' ? 0 : 1;
+      for (let n = 0; n < retries; n++) {
+        await advance(minute);
+        expect(minutes.mock.calls.at(-1)?.[1]).toBe(start + cursor * minute + 1);
+        pages[settled + 2 + n].next(
+          answer(state === 'missing' ? [row(5007)] : [row(5007), row(5006)]),
+        );
+      }
+      await advance(4 * minute);
+      expect(minutes).toHaveBeenCalledTimes(settled + 2 + retries);
+      expect(p.session.lastStoredBarTime).toBe(
+        start + (state === 'missing' ? 5005 : 5007) * minute,
+      );
+      if (state !== 'missing') {
+        expect(p.session.bars().slice(-3)).toEqual([toBar(row(5006)), toBar(row(5007)), live]);
+      }
+    });
+
     async function nextInterruption(wake: 'show' | 'trading' | 'scripting') {
       const fixture = await returned();
       const { p, pages, minutes, hide, hub } = fixture;
