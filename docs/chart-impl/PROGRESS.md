@@ -777,9 +777,9 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 ## Next
 
+1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
 2. Retain the [turn 46–57 filters](REPORT.md) in the combined gate. Unless a new operator review routes a failure, continue C39 with the interaction between the deferred 1m poll and the live scheduler. Check a hidden tab, reconnect settling and a delayed or denied multi-page response with the real candle reader over mocked services. Verify that interrupted reads cannot consume a newer Return, and that no candle request originates from the display action. Preserve the independent trading-hours lookup and the 08:45 fallback.
 3. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
-4. Retain the [turn 46–56 filters](REPORT.md) in the combined gate. Preserve the hours lookup and 08:45 fallback. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
