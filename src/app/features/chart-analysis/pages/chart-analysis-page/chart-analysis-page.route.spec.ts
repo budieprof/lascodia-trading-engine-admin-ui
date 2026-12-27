@@ -2374,7 +2374,7 @@ describe('C26 main candle selection', () => {
     });
 
     async function wakeInMinute(
-      wake: 'show' | 'trading' | 'scripting',
+      wake: 'show' | 'trading' | 'scripting' | 'show and both hubs' | 'hubs while hidden',
       elapsed: number,
       delay = 0,
       withTick = true,
@@ -2386,16 +2386,27 @@ describe('C26 main candle selection', () => {
       await advance(0);
       const feedNow = () => Date.now() - delay * minute;
       p.session['deps'].recovery!.feedNow = feedNow;
-      if (wake === 'show') hide(true);
+      const show = wake !== 'trading' && wake !== 'scripting';
+      if (show) hide(true);
       await advance((2 + delay) * minute + elapsed);
       expect(minutes).toHaveBeenCalledOnce();
-      if (wake === 'show') hide(false);
+      const reconnectBoth = () => {
+        hub.reconnected('trading');
+        hub.reconnected('scripting');
+      };
+      if (wake === 'hubs while hidden') reconnectBoth();
+      if (show) hide(false);
       else hub.reconnected(wake);
+      if (wake === 'show and both hubs') reconnectBoth();
       // The stored high predates the return. Only a later, lower
       // price is visible from the resumed tick stream.
       if (withTick) p.session.applyPrice(1.051, feedNow());
-      await advance(CATCH_UP_SETTLE_MS);
+      await advance(CATCH_UP_SETTLE_MS - 1);
+      expect(minutes).toHaveBeenCalledOnce();
+      await advance(1);
       expect(minutes).toHaveBeenCalledTimes(2);
+      expect(minutes.mock.calls[1][1]).toBe(start + 5003 * minute + 1);
+      expect(fixture.listCandles).toHaveBeenCalledTimes(4);
       pages[1].next(answer([row(5005), row(5004), row(5003)]));
       await advance(0);
       expect(p.session.lastStoredBarTime).toBe(start + 5005 * minute);
@@ -2410,10 +2421,20 @@ describe('C26 main candle selection', () => {
       ['scripting', 30000, 0],
       ['show', 59900, 0],
       ['show', 30000, 3],
+      ['trading', 30000, 3],
+      ['scripting', 30000, 3],
+      ['trading', 59900, 3],
+      ['scripting', 59900, 3],
+      ['show and both hubs', 59900, 3],
+      ['hubs while hidden', 59900, 3],
     ] as const)(
       'recovers the minute open on %s at %i ms with %i minutes of feed delay',
       async (wake, elapsed, delay) => {
-        const { p, pages, minutes, feedNow } = await wakeInMinute(wake, elapsed, delay);
+        const { p, pages, minutes, feedNow, listCandles } = await wakeInMinute(
+          wake,
+          elapsed,
+          delay,
+        );
         // The settle interval can cross into 5007. Send the new price
         // in that minute in every case, before answering the next poll.
         const toPrint = start + 5007 * minute + 500 - feedNow();
@@ -2429,6 +2450,7 @@ describe('C26 main candle selection', () => {
         expect(live).toMatchObject({ time: start + 5007 * minute, close: 1.37 });
         expect(p.session.lastStoredBarTime).toBe(start + 5006 * minute);
         expect(minutes).toHaveBeenCalledTimes(3);
+        expect(listCandles).toHaveBeenCalledTimes(5);
       },
     );
     it.each([true, false])(
