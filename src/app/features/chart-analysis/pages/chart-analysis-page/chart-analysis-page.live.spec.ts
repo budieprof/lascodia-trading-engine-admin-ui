@@ -242,6 +242,102 @@ describe('C39 push delivery', () => {
     expect(session.applyPrice).toHaveBeenLastCalledWith(4.5, now - 100, null);
   });
 
+  function scopedSpread() {
+    const { p, session, now } = readable();
+    const symbol = 'SPREAD(EURUSD,GBPUSD)';
+    const selected = signal('7');
+    const reader = signal('org1');
+    const key = () => JSON.stringify([reader(), selected(), symbol, '60']);
+    const feed = {
+      selectReader: vi.fn(() => true),
+      syntheticBuildOf: vi.fn(() => ({ lastA: 90, lastB: 20 })),
+    };
+    const requests = { current: key(), dispose: vi.fn() };
+    Object.assign(p, {
+      feed,
+      symbol: () => symbol,
+      resolution: () => '60',
+      synthetic: () => parseSynthetic(symbol),
+      syntheticTicks: new SyntheticTicks(),
+      candleRequests: requests,
+      candleScope: key,
+      readerIdentity: reader,
+      accountScope: { accountIdsKey: selected },
+      exportReader: signal(reader()),
+      candleRefusal: signal(null),
+      candleAccessVersion: 0,
+      canReadCandles: () => true,
+      loading: () => false,
+      destroyRef: { destroyed: false },
+      error: signal(null),
+    });
+    Object.assign(session, { cancelRecovery: vi.fn() });
+    p.syntheticTicks.reset(parseSynthetic(symbol), 3, 2);
+    const accept = () => {
+      p.selectCandleReader();
+      requests.current = key();
+      p.exportReader.set(reader());
+    };
+    const leg = (symbol: string, bid: number, ago: number) =>
+      p.applyTick({ symbol, bid, timeUtc: now - ago });
+    return { p, now, session, selected, reader, feed, accept, leg };
+  }
+
+  it.each(['account', 'organisation'])(
+    'waits for both fresh spread legs across a change of %s',
+    (kind) => {
+      const { session, selected, reader, accept, now, leg } = scopedSpread();
+      leg('GBPUSD', 4, 200);
+      session.applyPrice.mockClear();
+      if (kind === 'account') selected.set('8');
+      else reader.set('org2');
+      leg('EURUSD', 15, 50);
+      expect(session.applyPrice).not.toHaveBeenCalled();
+      accept();
+      leg('EURUSD', 7, 100);
+      expect(session.applyPrice).not.toHaveBeenCalled();
+      leg('GBPUSD', 3, 300);
+      expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(4, now - 100, null);
+    },
+  );
+
+  it('does not join a new leg with a cached close after a candle refusal', () => {
+    const { p, leg, session } = scopedSpread();
+    p.revokeCandleAccess();
+    leg('EURUSD', 5, 100);
+    leg('GBPUSD', 4, 90);
+    expect(session.applyPrice).not.toHaveBeenCalled();
+  });
+
+  it('restores the live spread and both UTC clocks after Focus even if older history replaced the cached build', () => {
+    const { p, now, leg, feed, session } = scopedSpread();
+    leg('EURUSD', 7, 100);
+    leg('GBPUSD', 4, 200);
+    const restore = p.holdSyntheticTicks();
+    p.syntheticTicks.reset(null);
+    p.legPrints = undefined;
+    session.applyPrice.mockClear();
+    restore();
+    leg('EURUSD', 11, 101);
+    leg('GBPUSD', 5, 190);
+    expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(2, now - 100, null);
+    expect(feed.syntheticBuildOf).not.toHaveBeenCalled();
+  });
+
+  it('does not restore held legs after A → B → A during Focus', () => {
+    const { p, selected, accept, leg, now, session } = scopedSpread();
+    const restore = p.holdSyntheticTicks();
+    selected.set('8');
+    accept();
+    selected.set('7');
+    accept();
+    restore();
+    leg('EURUSD', 7, 100);
+    expect(session.applyPrice).not.toHaveBeenCalled();
+    leg('GBPUSD', 3, 200);
+    expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(4, now - 100, null);
+  });
+
   it('keeps the original leg timestamps with readability disabled', () => {
     const { p, session, now } = readable();
     const symbol = 'SPREAD(EURUSD,GBPUSD)';

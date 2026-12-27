@@ -213,6 +213,13 @@ export class SyntheticTicks {
     this.b = lastB;
   }
 
+  /** A history page can replace the feed's last build. Keep the two live
+   * prices that actually went with the held chart instead. */
+  holdForFocus(): () => void {
+    const { spec, a, b } = this;
+    return () => this.reset(spec, a, b);
+  }
+
   /** Whether `symbol` is a leg of the current synthetic. */
   isLeg(symbol: string): boolean {
     const s = this.spec;
