@@ -3,6 +3,8 @@ import { DENSE_PAPER, DENSE_SHARED_IDS } from '../../overlays/__fixtures__/eurus
 import type { ChartPosition } from '../../overlays/trade-layer';
 import type { ScriptParityTimeline } from '@features/scripting/api/scripting-api.types';
 import { chartRecords } from './chart-records';
+import { inspectorPage } from './inspector-model';
+import { subjectFromRecord } from '../trade-inspector/trade-inspector-subject';
 import { includesMark } from '../strategy-filter/strategy-filter';
 
 const rows: Parameters<typeof chartRecords>[0] = {
@@ -83,6 +85,70 @@ describe('chart record adapter', () => {
     expect(records.size).toBe(4);
     expect(records.get('closed:broker:2:exit')?.mark.quantity).toBe(0.5);
     expect(records.get('closed:paper:2:exit')?.pnl).toBeUndefined();
+  });
+
+  it('replaces both closed legs together while retaining distinct partial fills on the same candle', () => {
+    const first = {
+      id: 7,
+      tradingAccountId: 71,
+      symbol: 'EURUSD',
+      direction: 'Long',
+      openedAt: '2026-01-01T12:05:00.001Z',
+      closedAt: '2026-01-02T02:00:00.002Z',
+      averageEntryPrice: 1.11237,
+      closePrice: 1.1251,
+      tradedLots: 0.07,
+      isPaper: false,
+    } as ChartPosition;
+    const corrected = { ...first, tradedLots: 0.03, closedAt: null, closePrice: null };
+    const partial = { ...first, id: 8 };
+    const closed = [first, partial, { ...partial }, corrected, { ...first, tradingAccountId: 72 }];
+    const before = structuredClone(closed);
+    const records = chartRecords({ ...rows, paper: [], closed });
+    expect(records.has('closed:broker:7:exit')).toBe(false);
+    expect(records.size).toBe(3);
+    expect(records.get('closed:broker:7:entry')?.mark).toMatchObject({
+      quantity: 0.03,
+      price: 1.11237,
+      timeMs: Date.parse(first.openedAt),
+    });
+    expect(records.get('closed:broker:8:exit')?.mark.quantity).toBe(0.07);
+    expect(closed).toEqual(before);
+  });
+
+  it('keeps equal position numbers on two scoped accounts distinct through both inspectors', () => {
+    const first = {
+      id: 7,
+      tradingAccountId: 71,
+      symbol: 'EURUSD',
+      direction: 'Long',
+      openedAt: '2026-01-01T12:05:00Z',
+      closedAt: '2026-01-02T02:00:00Z',
+      averageEntryPrice: 1.11237,
+      closePrice: 1.1251,
+      tradedLots: 0.07,
+      isPaper: false,
+    } as ChartPosition;
+    const closed = [first, { ...first, tradingAccountId: 72, tradedLots: 0.03 }];
+    const records = chartRecords({ ...rows, paper: [], closed, inScope: () => true });
+    expect(records.size).toBe(4);
+    const page = inspectorPage([...records.keys()], records, {
+      nowMs: 0,
+      zone: 'UTC',
+      strategiesReadable: true,
+    });
+    for (const row of page.rows) {
+      const accountId = row.summary.includes('0.07') ? 71 : 72;
+      expect(row.fields).toContainEqual({ name: 'Account', value: String(accountId) });
+      expect(subjectFromRecord(records.get(row.id)!)).toMatchObject({ positionId: 7, accountId });
+    }
+    const reversed = chartRecords({
+      ...rows,
+      paper: [],
+      closed: [...closed].reverse(),
+      inScope: () => true,
+    });
+    expect(reversed).toEqual(records);
   });
 
   it('matches unsorted timeline fills to their own time and colour and excludes other accounts', () => {

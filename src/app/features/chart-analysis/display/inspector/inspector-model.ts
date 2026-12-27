@@ -18,6 +18,7 @@ export interface InspectorRecord {
   readonly pips?: number;
   readonly pnl?: number;
   readonly currency?: string;
+  readonly accountId?: number;
   readonly reason?: string;
   readonly tester?: { readonly scriptKey: string; readonly tradeIndex: number };
 }
@@ -131,6 +132,7 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
       fields,
     };
   }
+  if (record.accountId != null) fields.push({ name: 'Account', value: String(record.accountId) });
   const quantity = Number.isFinite(mark.quantity)
     ? mark.quantity + ' ' + (mark.quantityUnit || 'unit unknown')
     : 'quantity unknown';
