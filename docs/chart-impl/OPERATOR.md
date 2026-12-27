@@ -823,3 +823,34 @@ Line numbers are at `29891d98`. The item below holds no commit.
     - Tests: r2 calculating, then new inputs, another symbol, another interval and another candle style: one result, with r2's text and the new setting. r2 fails, then a tick: the failure stays and r1 does not run. Paused while reading, while calculating and after a failure, then new inputs: no run of the old text, and one run of the verified text with the new inputs. A linked pane never takes the old text's result.
 
 Order: 19, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+
+## Review of turn 76 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Item 17 stays closed with the new mechanism, and item 18 is unchanged. The three faults described in item 19 are closed; finding 20 is a remaining path to the same result.
+
+**Accepted for the list of the release after next:** `bd4f7f44`, `9c8a8241`, `24fd0fd8`, `3b521dd0`, `76913a6e`, `5fdc4f1c`, `47d86134`, in branch order. `24fd0fd8` and everything after it ship only together with the fixes for 20 and 21. The list for the combined release stays closed at `31f863cf`.
+
+Line numbers are at `07bee0e1`, in `pages/chart-analysis-page/chart-analysis-page.component.ts`.
+
+20. **A script brought back from memory returns with its old text, or stays paused with nothing running.** (`:7461`, `:7530`, `:7533`, `:4263`, `:5187`; Undo: `:6293`, `:6305`)
+    - **How it goes wrong, 1:** the chart shows r1. The reader enters Focus and selects another symbol, and the script is saved as r2. r2 lands there, which ends the pause. Return puts back the rows held from before, with the r1 item and the r1 result. Nothing marks them as old, and the next quiet run calculates r1 again.
+    - **How it goes wrong, 2:** the same, but r2 is still calculating at Return. `retireForFocus` cancels that run. The held r1 row is still paused, and its attempt belongs to the other symbol. The series effect skips its work while `returningFocus` is true, and `syncPinePermissions` skips a row that has an attempt. The row says "calculating the saved script" but nothing runs until Reload, a switch or another save.
+    - **How it goes wrong, 3:** another strategy replaces a strategy whose r2 is calculating or has failed. Undo starts the r1 item kept in the notice. The pause and the verified text were already cleared with the row.
+    - **Since when:** 1 and 3 are older than this turn. 2 existed for permission recovery; since `24fd0fd8` it also happens after an ordinary save.
+    - **What the fix must do:** a row that comes back from Focus or Undo uses the newest saved text this page has verified for the same reader, with the row's own inputs, properties and display. If a save was announced while the row was away and its text was not read, read it first. If only the old result is available, do not present it as current. Return itself may stay free of Pine runs, but one recovery run must follow once it has finished. Linked panes held during Focus follow the same rule. A removed script, another reader or an editor Update is not affected.
+    - Tests: Focus, another symbol, r2 saved; Return before the read answers, while r2 calculates, after it lands and after it fails: no r1 run, one r2 run on the original series, no row left paused without a run or a failure. The same with a linked pane. A strategy replaced while r2 calculates and after r2 failed, then Undo: r2 runs with the previous inputs and properties.
+
+21. **An ordinary save empties the main chart, and a failed one leaves it empty.** (`:1124`, `:5059`, `:5069`, `:5212`; Strategy Tester: `:1196`)
+    - **How it goes wrong:** an ordinary saved update now uses the same pause as a returned permission. `pineLayers` removes every paused row, so the plots disappear at each save until the new result lands. If r2 has an error, they stay away, and the row says "Reload to retry", although Reload cannot repair an error in the text. The Strategy Tester does not check the pause: it keeps showing r1's report without saying that it belongs to the older version.
+    - **Since when:** `24fd0fd8`. Before it, the last plots stayed until the new result landed.
+    - **What the fix must do:** separate the two reasons for a pause. After an ordinary save, with permission intact, keep the last result on the main chart and in the Strategy Tester, and say in both places that it is from the version before the last save. Keep the failure visible beside it. No quiet run of the old text, and no linked pane takes the old result. For an error in the script itself, tell the reader to correct and save the script; offer Reload only where it can help. During a permission pause the plots stay hidden, as now, and the Strategy Tester must not show the withheld report as current.
+    - Tests: ordinary save while r2 calculates: r1's plots and report stay, both marked as the earlier version. r2 lands: only r2, no mark. r2 fails with a script error and with a connection error: r1 stays marked, the failure stays, the advice fits the cause, and a tick starts nothing. Permission removed and returned: no old plots, and no old report shown as current.
+
+22. **A save is missed while a pair chart waits for its first price.** (`:5035`, `:5038`, `:5938`, `:5943`)
+    - **How it goes wrong:** r2 has been read and is waiting for candles, so its attempt has `series: null`. This needs a pair whose first price has not arrived and a change of series, style or replay position during the wait. r3 is saved now. `refreshSavedScript` cannot start a read while `waitingPine` is set, and it does not remember the notification. When the candles arrive, the held r2 runs, and r3 is missing until the next save or reconnect. This is rare.
+    - **Since when:** older than this turn.
+    - **What the fix must do:** remember that a newer save was announced, and read the saved text again before the waiting calculation starts. Do not start a run before the candles are accepted.
+    - Tests: r2 waiting for candles, r3 announced, candles arrive: one read and one run, with r3. The same on a first layout run. Reader changed or script removed meanwhile: nothing runs.
+
+Order: 21, 20, 22, then the next chart item of the plan. Commits `aaa5e465`, `d5552fde` and `30180719` of turn 77 extend item 19 to candle outages; they are reviewed with turn 77. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
