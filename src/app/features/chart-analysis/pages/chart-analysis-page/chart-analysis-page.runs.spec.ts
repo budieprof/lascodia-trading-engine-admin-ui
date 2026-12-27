@@ -141,6 +141,7 @@ function page(
     replayHead: computed(() => (replayActive() ? (displayBars().at(-1)?.time ?? null) : null)),
     scriptRuns,
     heldPinePlots: signal([]),
+    readerIdentity: signal('first@org'),
     restoringScripts: signal([]),
     runsInFlight: new Map(),
     runningKeys,
@@ -596,6 +597,91 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(done).toHaveBeenCalledWith(ok(mine));
       expect(p.scriptRuns()[0].reader).toBe(p.readability ? 'first@org' : undefined);
     } else expect(done).toHaveBeenCalledWith({ error: 'Candle access changed. Reload the chart.' });
+  });
+
+  it.each([
+    'add',
+    'editor add',
+    'inputs',
+    'edit',
+    'edit after refusal',
+    'failed edit',
+    'quiet',
+    'other reader',
+    'layout change',
+  ])('keeps an explicit Pine request paused without candle access (%s)', (action) => {
+    const original = item('mine:9');
+    const edit = ['edit', 'edit after refusal', 'failed edit'].includes(action);
+    const run = { ...onChart(original, { len: 3 }), reader: 'first', display: { precision: 4 } };
+    const { p, runOnChart, showCompile } = page(edit || action === 'inputs' ? [run] : []);
+    const identity = signal('first');
+    const access = signal<string | null>(null);
+    Object.assign(p, {
+      readability: true,
+      readerIdentity: identity,
+      runReader: access,
+      navigationReader: access,
+    });
+    const added = item('mine:10');
+    if (edit) {
+      p.editorKey.set(original.key);
+      if (action === 'edit after refusal') p.suspendPine();
+      p.onEditorAdd({ source: 'plot(high)', kind: 'indicator', name: 'Changed' });
+    } else if (action === 'editor add') {
+      p.onEditorAdd({ source: 'plot(low)', kind: 'indicator', name: 'New' });
+    } else if (action === 'inputs') {
+      p.settings = new ScriptSettings<ChartScriptRun>(p.scriptRuns, {
+        run: (script, values) => p.runScript(script, values, true),
+        storedInputs: vi.fn(),
+        saveDefault: vi.fn(),
+        notify: vi.fn(),
+      });
+      p.settings.apply(original.key, { len: 27 });
+    } else if (action === 'quiet') {
+      p.runScript(added, {}, true, undefined, p.runScheduler.begin(added.key));
+    } else p.runScript(added, { len: 14 });
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.pendingScripts().size).toBe(0);
+    if (action === 'quiet') {
+      expect(p.notify.error).not.toHaveBeenCalled();
+      expect(p.workspaceScripts()).toEqual([]);
+      return;
+    }
+    expect.soft(p.notify.error).toHaveBeenCalledWith('Candle access changed. Reload the chart.');
+    expect.soft(p.scriptRuns()).toEqual([]);
+    expect.soft(p.pinePauseRows()).toHaveLength(1);
+    if (action === 'inputs')
+      expect(p.workspaceScripts()[0]).toMatchObject({ values: { len: 27 }, display: run.display });
+    if (action === 'add')
+      expect(p.workspaceScripts()[0]).toMatchObject({ key: added.key, values: { len: 14 } });
+    if (action === 'layout change') p.restorePine([]);
+    if (action === 'other reader') identity.set('other');
+    if (action === 'failed edit')
+      runOnChart.mockImplementation((it) =>
+        of(it.pineSource === 'plot(high)' ? compileError(it) : ok(it)),
+      );
+    access.set(identity());
+    p.resumePine();
+    p.resumePine();
+    if (action === 'other reader' || action === 'layout change') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    expect(p.pinePauseRows()).toEqual([]);
+    expect(p.scriptRuns()).toHaveLength(1);
+    const landed = p.scriptRuns()[0];
+    if (edit) {
+      expect(landed).toMatchObject({ values: { len: 3 }, display: run.display });
+      expect(landed.item.pineSource).toBe(
+        action === 'failed edit' ? original.pineSource : 'plot(high)',
+      );
+      expect(p.editorKey()).toBe(landed.item.key);
+      expect(showCompile).toHaveBeenCalledTimes(action === 'failed edit' ? 1 : 0);
+    } else {
+      expect(runOnChart).toHaveBeenCalledTimes(1);
+      if (action === 'inputs') expect(landed.values).toEqual({ len: 27 });
+      if (action === 'editor add') expect(landed.item.pineSource).toBe('plot(low)');
+    }
   });
 
   it('under Heikin-Ashi candles a run is made on the Heikin-Ashi bars, and says so', () => {

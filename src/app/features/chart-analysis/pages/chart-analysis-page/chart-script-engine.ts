@@ -77,6 +77,8 @@ function replayWaitMessage(hasClosedBar: boolean): string {
 export interface ScriptUpdate {
   /** The script on the chart it replaces once it lands; null for a new script. */
   replaces: string | null;
+  /** A paused edit has no previous plot. Restore its original only on an actual run failure. */
+  rejected?: () => void;
 }
 
 /** A script run in flight: a newer run, or removing the script, aborts its request (or the busy retry it waits for). */
@@ -102,6 +104,7 @@ export interface ScriptEngineHost {
   /** C25 captures diagnostic bar and input metadata only with chart-readability enabled. */
   readonly diagnostics?: boolean;
   readonly runReader?: () => string | null;
+  pauseRun?(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void;
   /** Session cleanup can outlive the chart's navigation grant. */
   readonly sessionReader?: () => string | null;
   /** The Pine runs on the chart — the engine lands, folds and retires runs here. */
@@ -341,6 +344,10 @@ export class ChartScriptEngine {
     const reader = this.host.runReader?.();
     if (this.host.readability && reader === null) {
       if (quiet !== undefined) this.runScheduler.cancel(key);
+      else {
+        this.host.notify.error(ACCESS_CHANGED);
+        this.host.pauseRun?.(item, values, update);
+      }
       done?.({ error: ACCESS_CHANGED });
       return;
     }
@@ -606,7 +613,9 @@ export class ChartScriptEngine {
     const display =
       runs.find((r) => r.item.key === key)?.display ??
       (update?.replaces ? runs.find((r) => r.item.key === update.replaces)?.display : undefined) ??
-      this.host.restoringScripts().find((w) => w.key === key)?.display;
+      this.host
+        .restoringScripts()
+        .find((w) => w.key === key || (update?.rejected && w.key === update.replaces))?.display;
     const entry: ChartScriptRun = {
       item,
       ...(on.reader !== undefined ? { reader: on.reader } : {}),
@@ -915,6 +924,7 @@ export class ChartScriptEngine {
   ): void {
     if (update) {
       if (update.replaces === null || update.replaces !== key) this.dropPending(key);
+      update.rejected?.();
       return;
     }
     if (explicit) {

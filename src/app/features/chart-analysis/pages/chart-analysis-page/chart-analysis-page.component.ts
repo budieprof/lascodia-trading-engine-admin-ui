@@ -4673,6 +4673,28 @@ export class ChartAnalysisPageComponent {
   // Keep the layout's source, inputs and display settings, without the
   // calculations, diagnostics or subscriptions for the previous candles.
   private pausedScriptReader?: string;
+  private pausedEdits?: Map<string, ChartScriptItem>;
+
+  private pauseRun(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void {
+    // An input change can beat the reader-change effect. Retire the old
+    // work first, but keep any plots already held for an older-history refusal.
+    if (this.scriptRuns().length) this.suspendPine();
+    const reader = this.readerIdentity();
+    this.pausedScriptReader ??= reader;
+    if (this.pausedScriptReader !== reader) return;
+    const target = update?.replaces ?? item.key;
+    const scripts = this.restoringScripts();
+    const prior = scripts.find((w) => w.key === target);
+    if (prior && update?.replaces) {
+      // PC-06 keeps the saved script until the edited source has compiled.
+      (this.pausedEdits ??= new Map()).set(target, item);
+      this.restoringScripts.set(scripts.map((w) => (w === prior ? { ...w, values } : w)));
+      return;
+    }
+    const requested = workspaceScriptOf({ item, values, display: prior?.display });
+    this.restoringScripts.set([...scripts.filter((w) => w.key !== item.key), requested]);
+    if (update && this.editorKey() === null) this.editorKey.set(item.key);
+  }
 
   readonly pausedScripts = computed(() => this.pinePauseRows());
 
@@ -4683,7 +4705,7 @@ export class ChartAnalysisPageComponent {
     // Never show a previous reader's script names to the next reader.
     if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity())
       return ['Scripts paused. Return to the original reader and select Reload.'];
-    return scripts.map((w) => w.name + ' · ' + PAUSED_PINE);
+    return scripts.map((w) => (this.pausedEdits?.get(w.key)?.name ?? w.name) + ' · ' + PAUSED_PINE);
   }
 
   private suspendPine(): void {
@@ -4698,7 +4720,8 @@ export class ChartAnalysisPageComponent {
     this.replacedNotice.set(null);
   }
 
-  private restorePine(scripts: WorkspaceScript[]): void {
+  private restorePine(scripts: WorkspaceScript[], edits?: Map<string, ChartScriptItem>): void {
+    this.pausedEdits = undefined;
     if (this.readability) this.heldPinePlots.set([]);
     // A successful retry can resume exactly the same definitions. Refresh
     // the rows immediately, even if the first calculation is still pending.
@@ -4707,18 +4730,36 @@ export class ChartAnalysisPageComponent {
     // refused. Only its definitions should resume after a successful read.
     if (this.readability && scripts.length && !this.navigationReader()) {
       this.pausedScriptReader = this.readerIdentity();
+      this.pausedEdits = edits;
       return;
     }
     this.pausedScriptReader = undefined;
-    for (const w of scripts)
-      this.runScript(restoredScriptItem(w, this.chartScripts.savedScripts()), w.values ?? {}, true);
+    for (const w of scripts) {
+      const edit = edits?.get(w.key);
+      const original = restoredScriptItem(w, this.chartScripts.savedScripts());
+      if (!edit) this.runScript(original, w.values ?? {}, true);
+      else {
+        const reader = this.readerIdentity();
+        this.runScript(edit, w.values, true, undefined, undefined, {
+          replaces: w.key,
+          rejected: () => {
+            if (
+              this.readerIdentity() === reader &&
+              this.navigationReader() &&
+              this.restoringScripts().includes(w)
+            )
+              this.runScript(original, w.values, true);
+          },
+        });
+      }
+    }
   }
 
   /** Only an accepted candle page for the same reader can resume a layout.
    * A retry that is pending or failed must not replay an old calculation. */
   private resumePine(): void {
     if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity()) return;
-    this.restorePine(this.restoringScripts());
+    this.restorePine(this.restoringScripts(), this.pausedEdits);
   }
 
   // A refusal while in Focus also invalidates the reader of the held bars,
@@ -5041,6 +5082,7 @@ export class ChartAnalysisPageComponent {
         this.runScript(
           script,
           this.scriptRuns().find((r) => r.item.key === script.key)?.values ??
+            this.pausedDefinition(script.key)?.values ??
             startingValues(script, this.chartScripts.savedScripts()),
         );
       this.indicatorMenuOpen.set(false);
@@ -5088,6 +5130,7 @@ export class ChartAnalysisPageComponent {
         ? () => (this.navigationReader() ? this.readerIdentity() : null)
         : undefined,
       sessionReader: this.readability ? () => this.secondaryReader() : undefined,
+      pauseRun: (item, values, update) => this.pauseRun(item, values, update),
       get replayActive() {
         return page.replayActive;
       },
@@ -5465,6 +5508,7 @@ export class ChartAnalysisPageComponent {
     this.runScheduler.cancel(key);
     this.releaseWarm(key);
     this.forgetTruth(key);
+    this.pausedEdits?.delete(key);
     this.restoringScripts.update((l) => l.filter((w) => w.key !== key));
     if (this.readability)
       this.heldPinePlots.update((runs) => runs.filter((r) => r.item.key !== key));
@@ -5527,11 +5571,22 @@ export class ChartAnalysisPageComponent {
     this.editorCleared.set(true);
   }
 
+  private pausedDefinition(key: string | null | undefined): WorkspaceScript | null {
+    if (
+      !this.readability ||
+      !this.pausedScriptReader ||
+      this.pausedScriptReader !== this.readerIdentity()
+    )
+      return null;
+    return this.restoringScripts().find((w) => w.key === key) ?? null;
+  }
+
   /** A script's input overrides on the chart, or on its way there (none when it is neither). */
   private scriptValues(key: string | null | undefined): ScriptInputValues {
     return (
       this.scriptRuns().find((r) => r.item.key === key)?.values ??
       (key ? this.pendingScripts().get(key)?.values : undefined) ??
+      this.pausedDefinition(key)?.values ??
       {}
     );
   }
@@ -5546,7 +5601,7 @@ export class ChartAnalysisPageComponent {
    * exactly what is saved.
    */
   onEditorAdd(submit: ScriptEditorSubmit): void {
-    const target = this.editorTarget();
+    const target = this.editorTarget() ?? this.pausedDefinition(this.editorKey());
     const values = this.scriptValues(target?.key);
     const key = editorRunKey(target, submit.source, this.chartScripts.savedScripts());
     const item = this.chartScripts.itemForSource(submit.source, submit.kind, submit.name, key);
@@ -5559,7 +5614,7 @@ export class ChartAnalysisPageComponent {
    * editor shows once it lands, keeps its inputs, and the editor follows it.
    */
   private runDraftOnChart(source: string, done: (r: RunOutcome) => void): void {
-    const target = this.editorTarget();
+    const target = this.editorTarget() ?? this.pausedDefinition(this.editorKey());
     const values = this.scriptValues(target?.key);
     const key = editorRunKey(target, source, this.chartScripts.savedScripts());
     const item = this.chartScripts.itemForSource(
