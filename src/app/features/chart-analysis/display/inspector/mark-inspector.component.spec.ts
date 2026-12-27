@@ -99,18 +99,24 @@ describe('MarkInspectorComponent', () => {
     inspector.showAll.subscribe(all);
     const events = [
       'pointerdown',
+      'pointermove',
       'pointerup',
+      'pointercancel',
       'mousedown',
       'mouseup',
       'touchstart',
+      'touchmove',
       'touchend',
+      'touchcancel',
       'click',
       'dblclick',
       'wheel',
     ];
     for (const name of events) {
       root.parentElement!.addEventListener(name, leaked);
-      root.querySelector('article')!.dispatchEvent(new Event(name, { bubbles: true }));
+      const event = new Event(name, { bubbles: true, cancelable: true });
+      root.querySelector('article')!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
     }
     expect(buttons().map((b) => b.textContent?.trim())).toEqual([
       'Close',
