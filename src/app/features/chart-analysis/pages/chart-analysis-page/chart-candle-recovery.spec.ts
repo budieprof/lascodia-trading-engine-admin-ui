@@ -1011,6 +1011,143 @@ describe('C39 confirmed history after a gap', () => {
   });
 });
 
+describe.each(['120', '240'] as const)('C39 Focus at the %s session opening', (resolution) => {
+  const start = 8 * H;
+  const width = Number(resolution) * 60_000;
+  const previous = { ...period(6), time: start - width, closeTime: start, forming: false };
+  const opening = { ...period(8), closeTime: start + width };
+  const displayed = {
+    time: start,
+    closeTime: start + width,
+    open: opening.open,
+    high: 1.2,
+    low: 1,
+    close: 1.11,
+    volume: 7.25,
+  };
+
+  function crossing() {
+    const { store, access, feed } = setup();
+    store.resolution.set(resolution);
+    store.resumeHeld('EURUSD', resolution, [previous], null);
+    access.now = start + 500;
+    const old = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(old.promise).mockResolvedValue([opening]);
+    const push = () => {
+      store.applyPrice(1.33, start + 300, { high: 9, low: 0 });
+      store.applyPrice(1.26, start + 400, { high: 1.27, low: 0.93 });
+      return store.syncFormingBars();
+    };
+    const leave = () => {
+      store.symbol.set('USDJPY');
+      store.resumeHeld('USDJPY', resolution, [previous], null);
+    };
+    return { store, access, feed, old, push, leave };
+  }
+
+  it.each(['before', 'during'])(
+    'keeps prices from %s Focus until the first matching poll after Return',
+    async (when) => {
+      const { store, feed, old, push, leave } = crossing();
+      const before = when === 'before' ? push() : undefined;
+      const resume = store.holdForFocus();
+      const retired = before ?? push();
+      leave();
+      expect(feed.sessionTail.mock.calls[0][3]?.aborted).toBe(true);
+      store.applyPrice(99, start + 450);
+      store.symbol.set('EURUSD');
+      resume();
+      expect(feed.getBars).not.toHaveBeenCalled();
+      expect(feed.sessionTail).toHaveBeenCalledTimes(2);
+      expect(feed.sessionTail.mock.calls[1][0]).toBe('USDJPY');
+      expect(store.bars()).toEqual([previous]);
+      const late = async () => {
+        old.finish([{ ...opening, high: 7, close: 7 }]);
+        await retired;
+      };
+      if (before) await late();
+      expect(store.bars()).toEqual([previous]);
+      await store.syncFormingBars();
+      if (!before) await late();
+      expect(feed.sessionTail).toHaveBeenCalledTimes(3);
+      expect(feed.sessionTail.mock.calls[2].slice(0, 3)).toEqual([
+        'EURUSD',
+        resolution,
+        previous.time,
+      ]);
+      expect(store.bars().at(-1)).toEqual({ ...displayed, high: 1.33, low: 0.93, close: 1.26 });
+      store.applyPrice(1.24, start + 500);
+      expect(store.bars().at(-1)?.close).toBe(1.24);
+    },
+  );
+
+  it('returns to the live opening completed before switching away', async () => {
+    const { store, feed, old, push, leave } = crossing();
+    const resume = store.holdForFocus();
+    const read = push();
+    old.finish([opening]);
+    await read;
+    const live = store.bars();
+    expect(live.at(-1)?.close).toBe(1.26);
+    leave();
+    store.symbol.set('EURUSD');
+    resume();
+    expect(store.bars()).toBe(live);
+    expect(feed.sessionTail).toHaveBeenCalledTimes(1);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(1.26);
+  });
+
+  it('does not revive the held opening after an incoming layout replaces Focus', async () => {
+    const { store, old, push, leave } = crossing();
+    const read = push();
+    const resume = store.holdForFocus();
+    leave();
+    store.discardFocus();
+    store.symbol.set('EURUSD');
+    const replacement = [{ ...opening, high: 1.51, close: 1.51 }];
+    store.resumeHeld('EURUSD', resolution, replacement, null);
+    resume();
+    old.finish([opening]);
+    await read;
+    expect(store.bars()).toBe(replacement);
+  });
+
+  it('leaves the in-flight opening alone on Return without a switch', async () => {
+    const { store, feed, old, push } = crossing();
+    const read = push();
+    store.holdForFocus();
+    store.discardFocus();
+    expect(feed.sessionTail.mock.calls[0][3]?.aborted).toBe(false);
+    old.finish([opening]);
+    await read;
+    expect(store.bars().at(-1)).toEqual({ ...displayed, high: 1.33, low: 0.93, close: 1.26 });
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+  });
+
+  it.each(['hidden', 'replay', 'expired'])(
+    'drops pending prices if %s while away',
+    async (reason) => {
+      const { store, access, old, push, leave } = crossing();
+      const read = push();
+      const resume = store.holdForFocus();
+      leave();
+      if (reason === 'expired') access.now += 60_001;
+      else {
+        access.replay = reason === 'replay';
+        store.cancelLiveRecovery();
+        access.replay = false;
+      }
+      old.finish([opening]);
+      await read;
+      store.symbol.set('EURUSD');
+      resume();
+      await store.syncFormingBars();
+      expect(store.bars().at(-1)).toEqual(displayed);
+    },
+  );
+});
+
 describe('C39 Focus recovery', () => {
   it('restores the open H1 bar as forming and preserves its last recovered minute without a read', async () => {
     const { store, feed } = setup();

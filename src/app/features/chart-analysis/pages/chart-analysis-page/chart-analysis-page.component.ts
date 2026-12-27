@@ -3283,6 +3283,7 @@ export class ChartAnalysisPageComponent {
           if (this.readability) {
             // The server's new layout supersedes the return point, including on a conflict choice.
             this.resumeFocus = null;
+            this.session.discardFocus();
             this.focusSession.keep();
             if (this.shell.on()) this.toggleImmersive();
           }
@@ -6291,7 +6292,7 @@ export class ChartAnalysisPageComponent {
         this.syntheticNote.set(note);
         this.drawings.setScope(point.symbol, resolution);
         resumeBook();
-      }
+      } else this.session.discardFocus();
       resumeEvents();
       resumeCompare();
       resumePanes();
