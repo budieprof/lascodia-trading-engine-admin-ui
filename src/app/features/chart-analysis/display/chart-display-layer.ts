@@ -83,6 +83,8 @@ export class ChartDisplayLayer {
   private readonly label = (text: string, cap?: number) => this.metrics.label(MARK_FONT, text, cap);
   private hits: DisplayHits = emptyHits();
   private historyPending = true;
+  private cutMs?: number;
+  private zone?: string;
   private data!: ChartDisplayData;
   private lines: readonly PriceOverlay[] = [];
   private opacity = 1;
@@ -168,6 +170,13 @@ export class ChartDisplayLayer {
   }
 
   update(data: ChartDisplayData, lines: readonly PriceOverlay[], opacity: number): void {
+    const cutMs = this.host.cut();
+    const zone = this.host.zone();
+    const refreshRows =
+      this.data?.records !== data.records ||
+      this.data?.units.precision !== data.units.precision ||
+      this.cutMs !== cutMs ||
+      this.zone !== zone;
     if (
       this.data?.context !== data.context ||
       this.data.strategiesReadable !== data.strategiesReadable
@@ -184,6 +193,7 @@ export class ChartDisplayLayer {
     }
     if (
       this.data?.records !== data.records ||
+      this.cutMs !== cutMs ||
       this.data?.preferences !== data.preferences ||
       this.data?.eventOpacity !== data.eventOpacity ||
       this.data?.unavailable !== data.unavailable ||
@@ -195,9 +205,6 @@ export class ChartDisplayLayer {
       this.navigation = undefined;
       this.lastFrame = null;
       this.cancelHover();
-      const current = this.inspection();
-      if (!current?.testerRows && current?.ids.some((id) => !data.records.has(id)))
-        this.close(false);
     }
     if (this.inspection()?.testerRows && this.data?.tester?.strategy !== data.tester?.strategy)
       this.close(false);
@@ -214,8 +221,11 @@ export class ChartDisplayLayer {
     )
       this.frame.setState(data.preferences, opacity, data.unavailable, data.eventOpacity);
     this.data = data;
+    this.cutMs = cutMs;
+    this.zone = zone;
     this.lines = lines;
     this.opacity = opacity;
+    if (refreshRows) this.refreshHistory();
     this.refreshExposure();
     this.host.overlay.setFitMode(data.fit);
     this.lastKey = '';
@@ -544,6 +554,20 @@ export class ChartDisplayLayer {
     return hit.type !== 'exposure' || !!this.liveLine(hit.line.overlayId);
   }
 
+  private refreshHistory(): void {
+    const current = this.inspection();
+    if (!current || current.exposureId || current.testerRows) return;
+    // IDs can survive a correction or a change of price precision. Replace
+    // the text in place so the pin, page and keyboard focus stay put.
+    const page = inspectorPage(current.ids, this.data.records, this.context(), current.page.index);
+    if (page.total !== current.ids.length) {
+      this.close(false);
+      return;
+    }
+    this.inspection.set({ ...current, page });
+    this.announcePage(page);
+  }
+
   private refreshExposure(): void {
     if (this.press && 'hit' in this.press && this.press.hit && !this.currentHit(this.press.hit))
       this.press.hit = null;
@@ -735,7 +759,7 @@ export class ChartDisplayLayer {
     this.hoverId = '';
     this.keyboardId = '';
     this.navigation = undefined;
-    if (this.edgePreview || this.inspection()?.exposureId) this.announcement.set('');
+    if (this.edgePreview || this.inspection()) this.announcement.set('');
     this.edgePreview = undefined;
     if (this.inspection()) {
       this.inspection.set(null);

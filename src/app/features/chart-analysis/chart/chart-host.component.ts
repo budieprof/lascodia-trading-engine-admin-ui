@@ -901,6 +901,10 @@ export class ChartHostComponent implements OnDestroy {
   readonly isolateStrategy = output<number>();
   readonly clearFilter = output<void>();
   protected readonly readable = signal<ChartDisplayLayer | null>(null);
+  // A live tick inside the same bar doesn't change what the inspector can show.
+  private readonly displayCut = computed(() =>
+    isLive(this.informationCut()) ? this.lastBarEnd() : this.informationCut().until,
+  );
   readonly hiddenMarks = computed(() => this.readable()?.hiddenCount() ?? 0);
   readonly requiredOverflow = computed(() => this.readable()?.overflowCount() ?? 0);
   inspectHidden(): void {
@@ -1509,6 +1513,8 @@ export class ChartHostComponent implements OnDestroy {
       if (this.highlight && data?.context !== this.highlight.context)
         untracked(() => this.clearHighlight());
       if (!data) return;
+      this.displayCut();
+      this.timezone();
       const lines = this.overlays();
       const opacity = effectiveOpacity(this.layerGroups(), 'trades');
       const container = this.container().nativeElement;
@@ -1526,8 +1532,7 @@ export class ChartHostComponent implements OnDestroy {
             chart: () => this.chart,
             price: () => this.price,
             bars: () => this.plottedUtc,
-            cut: () =>
-              isLive(this.informationCut()) ? this.lastBarEnd() : this.informationCut().until,
+            cut: this.displayCut,
             zone: () => this.timezone(),
             side: () => this.scaleSide(),
             palette: () => {
