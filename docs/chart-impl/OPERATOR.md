@@ -1089,3 +1089,80 @@ For all five groups: only the read counts change. The number of calculations, th
 It came with `1374d1b7`, so it is also in the set closed at `31f863cf` and in the one closed at `2d99c4f6`. The console integrator writes a separate small fix for those sets. Nothing to do here; the attachment set already has its own solution.
 
 Order: step 3 with 38 and 39, then steps 4 and 5. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
+
+## Review of script attachments step 3 (27 December 2026)
+
+Reviewed by reading: 0af27ebd and e26ff95c. Items 32, 38 and 39 are closed.
+The shared entry and the changed tests are accepted, including the extra
+outage case and the checks on toMs and the replay result.
+
+Correct items 40 to 42 in one new commit before step 4. Write each test
+first and show it red on e26ff95c. No existing read count or check may
+change. If one must, report it before editing.
+
+40. A candle refusal discards an open save read too early.
+suspendPine clears all entries when navigationReader() is null, before the
+loop that collects `missed`. When the reader and candle permission are still
+valid (a refusal from the server for this symbol, or suspendMainCandles after
+a panel refusal), the read's teardown does not defer the save either. The
+waiting definition gets no refresh mark and Reload calculates the old text.
+A linked pane on another readable symbol loses the same read and keeps its
+old text.
+Required: record the waiting definitions before anything is cleared. A main
+candle refusal alone must not end a read that a readable pane still needs.
+Loss of the reader or grant still ends it at once.
+Tests, with secondaryReader() valid and navigationReader() null:
+a) push, refusal while the read is open, Reload: one calculation with the
+   newest text and none with the old text. Answer once before and once after
+   Reload.
+b) the same with a linked pane on another symbol: the pane reaches the newest
+   text without a Reload of the main chart.
+
+41. A failed read is replayed to later consumers.
+A failed entry stays in the list and request() returns it again. Only
+resumeSavedScript discards it, and only for an item already marked as failed.
+Required: consumers waiting at the moment of failure share that one failure.
+A later reason to read starts one new shared read: the next bar of a pane,
+Return, or Reload. No immediate loop. The case with a failed same-series
+confirmation still waits for Reload or a new save, as now.
+Tests:
+a) a pane without a main script, read fails, next bar: exactly one new read,
+   then one calculation. Several updates within the same bar: no new read.
+b) read fails during Focus on another symbol, then Return: one new read.
+c) an open read at a Return without candles fails before Reload: the first
+   Reload starts one new read.
+d) read fails during Focus, then Return without candles, then Reload: one new
+   read, and the old text is never calculated without that check.
+
+42. A save of another script drops an open answer.
+recordHeldSave calls markSavedRefresh for one key, but the new block from
+item 38 runs for every definition. It sets target.removed on a script whose
+first calculation is still open. Its answer is then ignored, and the refresh
+mark disappears when the old calculation lands.
+Required: hand a read over to a waiting definition only when its calculation
+is really being stopped (suspendPine or a refused Return). A notification for
+one script must not change the target of another.
+Test: layout with X, whose first calculation failed, and Y, whose first
+calculation is open. Save Y, keep its read open, then save Z, which is not on
+the chart. Finish Y's calculation and read in both orders. Y ends on the
+newest text both times, with one read for Y.
+
+Carry into step 4, not blocking: discard an entry when the last main, linked
+or detached row that uses it is removed. Undo and an open Focus return point
+count as users. Test that the text is gone after the last removal and that
+adding the script again never uses it.
+
+The attachment set stays separate. Step 4 starts after this correction has
+been reviewed.
+
+### Step 4 test impact, answer
+
+The fixture changes in 58825add are approved for step 4, after items 40 to 42 are reviewed:
+
+- Moving failures and held plots into `seedScriptAttachments`, and passing the same list to the linked fixtures.
+- Requesting a fresh read on the row in `retries a failed saved-script read once when Reload accepts candles`.
+- Checking `needsSavedRefresh` with the whole row.
+
+Condition: only the setup and that argument change. Every existing assertion and expected value stays as it is. If one must change, report it before editing.
+
+If step 4 code has already been started, keep it uncommitted and out of the correction commit. The driver may pause after this turn for a measurement on this computer; continue with items 40 to 42 when it resumes.
