@@ -5517,6 +5517,24 @@ export class ChartAnalysisPageComponent {
     for (const w of scripts) this.restorePineScript(w, edits?.get(w.key));
   }
 
+  private updateRestoringScript(
+    w: WorkspaceScript,
+    reader: string | null | undefined,
+  ): ScriptUpdate {
+    return {
+      replaces: w.key,
+      rejected: () => {
+        // The original can need a different permission from the edit.
+        if (
+          this.readerIdentity() === reader &&
+          this.navigationReader() &&
+          this.restoringScripts().includes(w)
+        )
+          this.restorePineScript(w);
+      },
+    };
+  }
+
   private restorePineScript(
     w: WorkspaceScript,
     edit?: ChartScriptItem,
@@ -5528,20 +5546,7 @@ export class ChartAnalysisPageComponent {
     const held = this.pausedProperties?.get(w);
     if (!edit && reader && held?.reader === reader && item.kind === 'strategy')
       item.strategyProperties = held.properties;
-    const update: ScriptUpdate | undefined = edit
-      ? {
-          replaces: w.key,
-          rejected: () => {
-            // The original can need a different permission from the edit.
-            if (
-              this.readerIdentity() === reader &&
-              this.navigationReader() &&
-              this.restoringScripts().includes(w)
-            )
-              this.restorePineScript(w);
-          },
-        }
-      : undefined;
+    const update = edit ? this.updateRestoringScript(w, reader) : undefined;
     const refresh = !edit && this.savedRefresh?.has(w) ? savedIdOfKey(w.key) : null;
     const denied = reader && this.scriptDenial(item);
     if (reader && (denied || refresh !== null)) {
@@ -6386,6 +6391,12 @@ export class ChartAnalysisPageComponent {
       }
       item = verified.item;
     }
+    // A same-key Update supersedes the first calculation of an editor
+    // copy. Keep the last successful definition as its rejection path.
+    if (this.readability && update?.replaces === item.key && !update.rejected) {
+      const w = this.pausedDefinition(item.key);
+      if (w) update = this.updateRestoringScript(w, this.readerIdentity());
+    }
     this.engine.runScript(item, values, replace, done, quiet, update);
   }
 
@@ -6648,7 +6659,7 @@ export class ChartAnalysisPageComponent {
     for (const w of this.restoringScripts()) {
       if (w.kind !== 'strategy' || w.key === replacement.item.key) continue;
       const pending = this.pendingScripts().get(w.key);
-      const prior = pending ?? this.returningDefinition?.get(w);
+      const prior = (!pending?.update && pending) || this.returningDefinition?.get(w);
       if (!prior || prior.reader !== reader) continue;
       this.offerUndoReplace(
         {
@@ -7868,6 +7879,9 @@ export class ChartAnalysisPageComponent {
     const pending = held?.latest === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {
       if (this.readerIdentity() !== reader || !this.restoringScripts().includes(w)) return;
+      // An Update on this same key can already own the first run, or
+      // be waiting for candle access with its fallback intact.
+      if (this.pendingScripts().has(w.key) || this.pausedEdits?.has(w.key)) return;
       // A new save or permission change since Return supersedes the
       // captured read, even if it answered before the series watcher.
       const sameGrant = held?.access === this.scriptAccess();

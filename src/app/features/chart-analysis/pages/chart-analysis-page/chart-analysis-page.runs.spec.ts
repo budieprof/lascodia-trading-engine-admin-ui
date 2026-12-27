@@ -2128,6 +2128,117 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     }
   });
 
+  for (const before of [true, false])
+    it.each([
+      'accepted',
+      'rejected',
+      'connection',
+      'removed',
+      'new edit',
+      'reject second',
+      'strategy',
+      'undo',
+      'candle outage',
+      'reader',
+    ])(
+      `keeps the last successful editor copy until its next Update succeeds (before paint=${before}, %s)`,
+      (stage) => {
+        const { p, requests, runOnChart, values, display, reader } = recoveringSavedScript(
+          'main',
+          false,
+          true,
+        );
+        requests[0].next(item('mine:9', 'strategy', 'original'));
+        requests[0].complete();
+        TestBed.tick();
+        focusWithScripts(p);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        p.editorKey.set('mine:9');
+        const submit = (source: string) =>
+          p.onEditorAdd({ source, kind: 'strategy', name: 'copy' });
+        submit('first copy');
+        const chosen = p.scriptRuns()[0].item;
+        expect(chosen.key).toMatch(/^editor:/);
+        const stored = p.workspaceScripts();
+        expect(stored).toMatchObject([
+          { key: chosen.key, pineSource: 'first copy', values, display },
+        ]);
+        runOnChart.mockClear();
+        p.returnFromFocus();
+        const first = new Subject<ChartScriptResult>();
+        if (!before) {
+          runOnChart.mockReturnValueOnce(first);
+          TestBed.tick();
+          TestBed.tick();
+          expect(first.observed).toBe(true);
+        }
+        const reply = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(reply);
+        submit('proposed');
+        const edit = runOnChart.mock.calls.at(-1)![0];
+        expect(edit.key).toBe(chosen.key);
+        expect(p.workspaceScripts()).toEqual(stored);
+        if (stage === 'removed') p.removeScriptFromChart(edit.key);
+        if (stage === 'reader') reader.set('other');
+        if (stage === 'strategy' || stage === 'undo') {
+          p.runScript(item('mine:11', 'strategy', 'last'), { len: 8 });
+          if (stage === 'undo') p.undoReplace();
+        }
+        if (stage === 'new edit' || stage === 'reject second') {
+          if (stage === 'reject second') runOnChart.mockReturnValueOnce(of(compileError(edit)));
+          submit('final');
+        }
+        const candles = p.navigationReader;
+        if (stage === 'candle outage') {
+          p.navigationReader = () => null;
+          p.suspendPine();
+        }
+        TestBed.tick();
+        TestBed.tick();
+        if (stage === 'candle outage') {
+          p.navigationReader = candles;
+          p.resumePine();
+          TestBed.tick();
+        }
+        first.next(ok(chosen));
+        first.complete();
+        if (stage === 'connection') reply.error(new Error('failed'));
+        else {
+          reply.next(stage === 'rejected' ? compileError(edit) : ok(edit));
+          reply.complete();
+        }
+        TestBed.tick();
+        if (stage === 'reader' || stage === 'removed') {
+          expect(p.scriptRuns()).toEqual([]);
+          if (stage === 'removed') expect(p.workspaceScripts()).toEqual([]);
+          return;
+        }
+        if (stage === 'strategy') {
+          expect(keys(p)).toEqual(['mine:11']);
+          return;
+        }
+        const source =
+          stage === 'new edit'
+            ? 'final'
+            : ['accepted', 'candle outage'].includes(stage)
+              ? 'proposed'
+              : 'first copy';
+        expect(p.scriptRuns()).toMatchObject([
+          { item: { key: chosen.key, pineSource: source }, values, display, symbol: 'EURUSD' },
+        ]);
+        expect(p.workspaceScripts()).toMatchObject([
+          { key: chosen.key, pineSource: source, values, display },
+        ]);
+        expect(p.pendingScripts().size).toBe(0);
+        expect(p.pinePauseRows()).toEqual([]);
+        if (stage === 'accepted')
+          expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+            before ? ['proposed'] : ['first copy', 'proposed'],
+          );
+      },
+    );
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
