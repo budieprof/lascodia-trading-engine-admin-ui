@@ -1,6 +1,7 @@
 import { signal, untracked } from '@angular/core';
 
 import type { Bar } from '../datafeed/candle-feed.service';
+import { candleDenial } from '../datafeed/candle-access';
 import type { TvResolution } from '../datafeed/resolution';
 import type { TradingCalendar } from '../datafeed/session-calendar';
 import type { BarGrid } from '../datafeed/aggregate';
@@ -59,6 +60,8 @@ export const SPLIT_LAYOUTS: ReadonlyArray<{
 const PAGE = 1500;
 
 export interface SplitPanelsDeps {
+  /** Absent on the legacy path. Null when market data is unavailable. */
+  readScope?: () => string | null;
   feed: {
     getBars(
       symbol: string,
@@ -66,8 +69,11 @@ export interface SplitPanelsDeps {
       from: number,
       to: number,
       count: number,
+      signal?: AbortSignal,
+      current?: () => boolean,
     ): Promise<{ bars: Bar[] }>;
-    learnSession(symbol: string): Promise<unknown>;
+    learnSession(symbol: string, signal?: AbortSignal, current?: () => boolean): Promise<unknown>;
+    invalidate?(symbol?: string): void;
     gridOf(symbol: string): BarGrid;
   };
   /** Whether a timeframe is on the engine's session grid (its bars carry their session). */
@@ -106,6 +112,72 @@ export class SplitPanelsController {
 
   constructor(private readonly deps: SplitPanelsDeps) {}
 
+  private readonly series = new Map<string, AbortController>();
+  private readonly pages = new Map<string, { abort: AbortController; finish: () => void }>();
+  private scope?: string | null;
+  private generation = 0;
+
+  private retire(id: string): void {
+    this.series.get(id)?.abort();
+    this.series.delete(id);
+    const page = this.pages.get(id);
+    if (page) {
+      page.abort.abort();
+      page.finish();
+    }
+    if (this.legends()[id]) {
+      const rest = { ...this.legends() };
+      delete rest[id];
+      this.legends.set(rest);
+    }
+  }
+
+  /** A layout replacement can reuse ids. Retire its reads before attaching the new hosts. */
+  cancelReads(): void {
+    if (!this.deps.readScope) return;
+    for (const id of new Set([...this.series.keys(), ...this.pages.keys()])) this.retire(id);
+    this.legends.set({});
+  }
+
+  private unavailable(p: ComparePanel, message: string): ComparePanel {
+    return {
+      ...p,
+      bars: [],
+      scripts: freshRuns(p.scripts),
+      historyComplete: false,
+      load: { kind: 'error', message },
+    };
+  }
+
+  /** Resets readers without fetching anything from a display or permission change. */
+  syncScope(): void {
+    if (!this.deps.readScope) return;
+    const scope = this.deps.readScope();
+    if (scope === this.scope) return;
+    const initial = this.scope === undefined;
+    this.scope = scope;
+    if (initial && scope !== null) return;
+    this.generation++;
+    this.cancelReads();
+    this.calendars.set({});
+    const message =
+      scope === null
+        ? 'Candle access is unavailable. Requires marketdata.read.'
+        : 'The account or reader changed. Retry to load candles.';
+    this.panels.update((list) => list.map((p) => this.unavailable(p, message)));
+  }
+
+  private current(panel: ComparePanel, abort: AbortController): boolean {
+    return (
+      !abort.signal.aborted &&
+      this.scope !== null &&
+      this.scope === this.deps.readScope?.() &&
+      this.panels().some(
+        (p) => p.id === panel.id && p.symbol === panel.symbol && p.resolution === panel.resolution,
+      )
+    );
+  }
+
   setLayout(id: SplitLayoutId): void {
     this.layout.set(id);
     const wanted = SPLIT_LAYOUTS.find((l) => l.id === id)?.panels ?? 0;
@@ -113,6 +185,7 @@ export class SplitPanelsController {
     if (current.length === wanted) return;
 
     if (current.length > wanted) {
+      if (this.deps.readScope) for (const p of current.slice(wanted)) this.retire(p.id);
       this.panels.set(current.slice(0, wanted));
       return;
     }
@@ -143,6 +216,7 @@ export class SplitPanelsController {
    * meanwhile is dropped.
    */
   async load(id: string): Promise<void> {
+    this.syncScope();
     const panel = this.panels().find((p) => p.id === id);
     if (!panel) return;
     const { symbol, resolution } = panel;
@@ -154,11 +228,31 @@ export class SplitPanelsController {
             : p,
         ),
       );
-    land({ load: { kind: 'loading' } });
+    let guard: [AbortSignal, () => boolean] | [] = [];
+    if (this.deps.readScope) {
+      this.retire(id);
+      if (this.scope === null) {
+        land(this.unavailable(panel, 'Candle access is unavailable.'));
+        return;
+      }
+      const abort = new AbortController();
+      this.series.set(id, abort);
+      guard = [abort.signal, () => this.current(panel, abort)];
+      land({ bars: [], historyComplete: false, load: { kind: 'loading' } });
+    } else land({ load: { kind: 'loading' } });
     // As on the main chart: the stored grid's candles carry no session (nor the C1 facts), so they are asked for once.
-    if (!this.deps.isSessionResolution(resolution)) void this.deps.feed.learnSession(symbol);
+    if (!this.deps.isSessionResolution(resolution))
+      void this.deps.feed.learnSession(symbol, ...guard);
     try {
-      const { bars } = await this.deps.feed.getBars(symbol, resolution, 0, Date.now(), PAGE);
+      const { bars } = await this.deps.feed.getBars(
+        symbol,
+        resolution,
+        0,
+        Date.now(),
+        PAGE,
+        ...guard,
+      );
+      if (guard[1]?.() === false) return;
       land({
         bars,
         load: bars.length
@@ -166,8 +260,21 @@ export class SplitPanelsController {
           : { kind: 'empty', message: this.deps.noDataMessage(symbol, resolution) },
       });
     } catch (e) {
+      if (guard[1]?.() === false) return;
+      if (this.deps.readScope && candleDenial(e)) {
+        this.refused(id, e);
+        return;
+      }
       land({ bars: [], load: { kind: 'error', message: panelLoadError(e) } });
     }
+  }
+
+  private refused(id: string, error: unknown): void {
+    this.retire(id);
+    const panel = this.panels().find((p) => p.id === id);
+    if (panel) this.deps.feed.invalidate?.(panel.symbol);
+    const message = candleDenial(error)?.entitlement ?? 'Candle access is unavailable.';
+    this.panels.update((list) => list.map((p) => (p.id === id ? this.unavailable(p, message) : p)));
   }
 
   /**
@@ -175,14 +282,34 @@ export class SplitPanelsController {
    * the page before its oldest bar, prepended; an empty page is the start of its history.
    */
   async loadOlder(id: string): Promise<void> {
+    this.syncScope();
+    if (this.pages.has(id)) return;
     const index = this.panels().findIndex((p) => p.id === id);
     const panel = this.panels()[index];
     const host = () => this.deps.hostAt(index);
-    if (!panel?.bars.length || panel.historyComplete) {
+    if (!panel?.bars.length || panel.historyComplete || this.scope === null) {
       host()?.historyLoaded();
       return;
     }
     const oldest = panel.bars[0].time;
+    let guard: [AbortSignal, () => boolean] | [] = [];
+    let finish = () => host()?.historyLoaded();
+    if (this.deps.readScope) {
+      const abort = new AbortController();
+      const owner = host();
+      finish = () => {
+        if (this.pages.get(id)?.abort !== abort) return;
+        this.pages.delete(id);
+        owner?.historyLoaded();
+      };
+      this.pages.set(id, { abort, finish });
+      guard = [
+        abort.signal,
+        () =>
+          this.current(panel, abort) &&
+          this.panels().find((p) => p.id === id)?.bars[0]?.time === oldest,
+      ];
+    }
     try {
       const { bars } = await this.deps.feed.getBars(
         panel.symbol,
@@ -190,7 +317,9 @@ export class SplitPanelsController {
         0,
         oldest - 1,
         PAGE,
+        ...guard,
       );
+      if (guard[1]?.() === false) return;
       const older = bars.filter((b) => b.time < oldest);
       this.panels.update((list) =>
         list.map((p) => {
@@ -202,14 +331,21 @@ export class SplitPanelsController {
             : { ...p, historyComplete: true };
         }),
       );
-    } catch {
+    } catch (error) {
+      if (guard[1]?.() && candleDenial(error)) this.refused(id, error);
       // Unreachable: the panel keeps what it has, and the next scroll to the edge asks again.
     } finally {
-      host()?.historyLoaded();
+      finish();
     }
   }
 
   onLegend(id: string, snapshot: LegendSnapshot): void {
+    if (
+      this.deps.readScope &&
+      (this.scope !== this.deps.readScope() ||
+        !this.panels().some((p) => p.id === id && p.bars.length))
+    )
+      return;
     this.legends.update((all) => ({ ...all, [id]: snapshot }));
   }
 
@@ -293,19 +429,23 @@ export class SplitPanelsController {
 
   /** Load the calendars the panels' symbols need, once per code (the page runs this in an effect). */
   loadCalendars(): void {
+    if (this.deps.readScope?.() === null) return;
     const codes = new Set<string>();
     for (const p of this.panels()) {
       const code = this.deps.calendarCodeOf(p.symbol);
       if (code) codes.add(code);
     }
     untracked(() => {
+      const generation = this.generation;
+      const scope = this.deps.readScope?.();
       const have = this.calendars();
       for (const code of codes) {
         if (code in have) continue;
         this.calendars.update((all) => ({ ...all, [code]: null }));
-        void this.deps
-          .loadCalendar(code)
-          .then((cal) => this.calendars.update((all) => ({ ...all, [code]: cal })));
+        void this.deps.loadCalendar(code).then((cal) => {
+          if (generation === this.generation && scope === this.deps.readScope?.())
+            this.calendars.update((all) => ({ ...all, [code]: cal }));
+        });
       }
     });
   }

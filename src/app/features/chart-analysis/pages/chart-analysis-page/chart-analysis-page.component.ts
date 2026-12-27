@@ -1688,6 +1688,15 @@ export class ChartAnalysisPageComponent {
     ]),
   );
   private readonly candleRequests = this.readability ? new RequestSequencer() : null;
+  /** Split panes have their own series. Changing the main symbol alone must not cancel them. */
+  private readonly secondaryScope = this.readability
+    ? computed(() => {
+        const reader = this.readerIdentity();
+        return reader && this.canReadCandles()
+          ? JSON.stringify([reader, this.accountScope.accountIdsKey()])
+          : null;
+      })
+    : undefined;
   private candleAbort?: AbortController;
   private readonly candleRefusal = signal<string | null>(null);
   private readonly exportReader = signal('');
@@ -2885,6 +2894,7 @@ export class ChartAnalysisPageComponent {
   // per symbol+timeframe, so each panel renders only its own.
   /** US02: the split view's other charts ({@link SplitPanelsController}); the page keeps their ties to the main chart. */
   readonly split = new SplitPanelsController({
+    readScope: this.secondaryScope,
     feed: this.feed,
     isSessionResolution: (r) => isSessionResolution(r),
     noDataMessage: (symbol, r) =>
@@ -3122,6 +3132,8 @@ export class ChartAnalysisPageComponent {
     // Restore only the latest choice, with the newest saved scripts available.
     const seenSeq = this.workspace.incoming()?.seq ?? 0;
     const scriptsReady = signal(!this.readability);
+    // A saved arrangement can ask for candles before the main series' first reload.
+    if (this.secondaryScope?.()) this.selectCandleReader();
     this.chartScripts
       .loadSaved()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -3172,12 +3184,17 @@ export class ChartAnalysisPageComponent {
     });
     if (this.readability) {
       effect(() => {
+        this.secondaryScope?.();
+        untracked(() => this.split.syncScope());
+      });
+      effect(() => {
         if (!this.canReadCandles()) untracked(() => this.revokeCandleAccess());
       });
       effect(() => {
         if (this.replayActive()) untracked(() => this.session.cancelLiveRecovery());
       });
       this.destroyRef.onDestroy(() => {
+        this.split.cancelReads();
         this.session.cancelRecovery(true);
         this.candleRequests?.dispose();
         this.candleAbort?.abort();
@@ -5372,6 +5389,7 @@ export class ChartAnalysisPageComponent {
         ranTo: null,
       })),
     }));
+    if (this.readability) this.split.cancelReads();
     this.comparePanels.set(saved);
     // The arrangement; a layout saved with fewer panels than it shows gets the rest as new ones.
     this.setSplitLayout(layout);
