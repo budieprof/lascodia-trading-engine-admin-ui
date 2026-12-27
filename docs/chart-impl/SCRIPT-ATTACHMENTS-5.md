@@ -1,20 +1,19 @@
-# Step 5 proposal · Focus and script results
+# Step 5 · Focus and script results
 
-[Review order](OPERATOR.md#review-of-the-corrections-after-step-4-27-december-2026) · The corrected step 4 baseline is `f86d4d72`. This is a proposal for the existing `chart-readability` gate. No workspace fields change.
+The [operator review](OPERATOR.md#review-of-items-46-to-48-and-the-step-5-design-27-december-2026) approved the design and three fixture edits on `f86d4d72`. The existing `chart-readability` gate and layout format stay unchanged.
 
-## Remove the second description of each script
+## State on Return
 
-| Retire from the page | Owner after the change |
+| Removed | Where the state lives |
 | --- | --- |
-| `focusScripts`, `captureFocusScripts`, `belongsToMain`, held `reader` and `attachment` | The ordered main list and the visible or detached split rows own membership and numbers. Keep the detached rows available for invalidation and pruning until their split session ends. Only the list can bring a script back. A new number never inherits a suspended read or error. |
-| Held `access`, `confirm` and `withheld` | Check the current uninterrupted grant against the result. Use the row’s withheld grant, the shared recovery target and numbered pane confirmation. Preserve the same-series failure distinction and the protections for open reads and failed waits in items 44 and 46. An unrelated landing cannot clear a failure or publish a withheld result. |
-| Held `version`, `readFailed`, `heldDetail`, `recordHeldSave` and `holdSavedScript` | One `SavedScriptEntry` per id and grant owns the cold lookup, answer, failure and request version. Notify eligible numbered rows together. A detached row can wait for its first eligible read. Use the row’s requested version, retry, definition refresh or pane execution state. Strategy replacement Undo uses the same id and grant with a requested version. Keep chart history scoped to its reader, including pending additions. Use the current inputs and display from the row when a read answers. Retire a superseded calculation without cancelling the read. |
-| `snapshot.afterReturn`, the captured pane set and the restart closures in `stageFocusRecovery`, `restoreFocusScripts` and `stageFocusReplacement` | Reconcile the current rows and panes synchronously into waiting, failed or reusable states. A save between Return and paint supersedes the waiting version in place. Leave the UI restoration callback in place. |
-| Pending-addition closures, the local `replacements` map and `returnedReplacements` signal | Extract the ordinary series reconciliation from `watchScriptSeries`. Invoke that same scheduler once after render through `engine.restoreSeries`, using the live rows. No queue of captured definitions. Skip matching active work, wait for newer text and dispatch once per missing result. A Return is not a later series switch for a failed addition. |
+| `focusScripts`, `captureFocusScripts`, `belongsToMain` and held attachment numbers | The ordered main list and the actual visible or detached split rows own membership. The Focus cache holds results at entry and refreshes them just before leaving the original candles. It cannot bring a removed row back. |
+| Held access, failure, confirmation and save details | The main row’s request, retry and withheld grant, the shared saved entry and numbered pane execution and confirmation decide which results are safe. A notification marks a detached pane for verification without scheduling any work. |
+| `heldDetail`, `recordHeldSave` and `holdSavedScript` | The shared entry distinguishes the number of a request from the revision of its text. An echo preserves the revision, including after an interrupted request. A verified A → B → A changes it. The replacement Undo notice keeps its grant and whether a save or reconnect requires verification, even with no entry. |
+| `snapshot.afterReturn`, `stageFocusRecovery`, `restoreFocusScripts`, `stageFocusReplacement`, the replacement map and `returnedReplacements` | Return stages accepted definitions and withholds unconfirmed results before paint. After render the live rows rejoin their reads. The restored series triggers the ordinary series and history watchers. The scheduler checks the current inputs, number, reader and work in flight. No callback holds a script to restart. |
 
-Keep a session-local cache of **results only** at entry and refresh it immediately before leaving the original candles. Restore the actual candle and replay position before matching. Match the landed text and effective revision, inputs, strategy properties, symbol, interval, window, basis, reader, grant, live or replay state, closed head and full information cut including ticks. A same-text echo leaves the effective revision unchanged. A verified A → B → A changes it. Apply current display settings over an exact result, including after Undo under another number. Publication also requires the live number, current version and ticket.
+Match the actual inputs, strategy properties, text revision, symbol, interval, chart basis, reader, uninterrupted grant, live or replay state and last closed candle. Apply the current display over an exact match. A replay request ends at the last closed candle’s close with no live bar. The chart still uses its full information cut for visibility. A shorter result can be reused while the history watcher extends it. A different grant may leave an inaccessible row awaiting verification. It cannot authorize reuse.
 
-Drop unfinished editor Updates and preserve the accepted fallback. Keep targetless additions pending until success and preserve the incumbent strategy until replacement succeeds. End foreign work locally. Release all cached results on Return, layout replacement, reader or grant change and destruction. Pruning must still count surviving rows, detached panes, a live return point and both kinds of Undo.
+Unfinished editor Updates fall back to the accepted definition. Additions enter the layout on success. The incumbent strategy remains until a replacement succeeds. Foreign work retires locally. Return, layout replacement and destruction drop the cache. Entry pruning includes the return point, detached panes and both kinds of Undo.
 
 ## Counts to preserve
 
@@ -31,18 +30,19 @@ Reads include setup. Calculations below count the original series after Return u
 | Dialog pick during verification | Preserve the verified item and number. The pick adds 0 reads, 0 calculations if open or 1 retry if failed. A late quiet result keeps the failed read paused. Reload adds 1 read. |
 | Undo over a pending addition | Preserve the current reader’s number. Use the verified revision or join the open read, then calculate once. Redo removes it. A different reader gets 0 cancellations and 0 calculations. |
 | Undo or Redo of inputs during a read | Change inputs and display immediately. Cancel the earlier calculation. In the restoration fixture, 3 reads including setup or 4 with Reload, 0 early calculations and 1 on the answer, even on an echo when inputs changed. |
+| Tick playback and rewind | Same closed candle, including a tick rewind, reuses the identical result with 0 calculations. An earlier close hides the later result immediately and starts 1 bounded calculation. Replay before the first close cannot reuse a live result. |
+| Older history loaded before departure | Reuse 1,500 bars. Return and the history watcher together start exactly 1 calculation for 2,100 bars. |
+| Replacement Undo with no prior detail | No notification adds 0 reads and 1 calculation. A save during an outage or a reconnect adds 1 read first and then 1 calculation of the latest text. Same counts after Return. |
 
-## Draft tests and expected failures
+## Checks on the prior source
 
-`tmp/chart83-step5-tests.patch` adds nine cases to the runs spec only. Predictions on `939797a4` follow. Patch checks passed on `939797a4` and `f86d4d72`. TypeScript reported zero diagnostics for the patched spec in memory on `f86d4d72`. The patch remains outside the worktree files under test and the draft cases have not run.
+The corrected local draft `tmp/chart86-step5-tests.patch` added 17 runs cases. The three expected failures and the additional history failure are recorded in [REPORT](REPORT.md#step-5--focus-and-script-results). The six named controls, earlier-close rewind and six replacement Undo cases passed. The earlier nine-case proposal is superseded.
 
-- **Pending addition** · With the original or a superseding save still open, the queued callback at page lines 8419–8434 can dispatch catalog text before verification. Expect zero until the latest answer and one EURUSD calculation afterwards. Removal, another reader and another layout are controls for retirement.
-- **Second Focus** · With two actual text changes ending at the original text, the comparison at lines 7962–7993 and the verification branch at 8378 can reuse the first revision. Expect one new result, then zero extra work on a second exact Return. The echo control expects zero both times.
-- **Tick rewind** · The same closed candle can have two different tick cuts. The old comparison checks only the closed head. Expect one bounded replacement after rewind and zero when the cut is unchanged.
+The complete additions in `tmp/chart86-step5-all-tests.patch` include five more cases. Two more failed on `f86d4d72`, covering initially unread text changing twice and a pending re-addition matching a cached result. The initial echo, superseded echo and replay before the first close are controls. Across the 22 additions, 6 failed and 16 passed on that source.
 
-## Existing test impact for approval
+## Approved existing test impact
 
-All files are under `src/app/features/chart-analysis/pages/chart-analysis-page/`. These are the only three proposed setup edits. No assertion, expected count, watcher, fake timer, session check or array identity check changes.
+All files are under `src/app/features/chart-analysis/pages/chart-analysis-page/`. These are the only three existing setup edits. No assertion, expected count, watcher, fake timer, session check or array identity check changes.
 
 | File | Lines on 939797a4 → f86d4d72 | Reason |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ All files are under `src/app/features/chart-analysis/pages/chart-analysis-page/`
 | `chart-analysis-page.route.spec.ts` | 4851 / 5010 → same | Remove the queue assignment in `retires temporary Pine work locally on Return (%s)`. Keep the real series watcher. |
 | `chart-secondary-recovery.spec.ts` | 928 / 945 → same | Remove the queue property in `releases detached symbols and recovery when a layout replaces Focus (%s)`. Keep all cancellation checks. |
 
-The runs helper reaches 44 existing test declarations on `f86d4d72`, up from 41 on `939797a4`. The table gives the starting line of each `it` or `it.each`, before parameter expansion. Only the helper setup at 1648 would change in this spec.
+The runs helper reaches 44 existing test declarations on `f86d4d72`, up from 41 on `939797a4`. The table gives the starting line of each `it` or `it.each`, before parameter expansion. The only existing line changed in this spec was the helper setup at 1648.
 
 | Path to `focusWithScripts` | Declarations on `f86d4d72` |
 | --- | --- |

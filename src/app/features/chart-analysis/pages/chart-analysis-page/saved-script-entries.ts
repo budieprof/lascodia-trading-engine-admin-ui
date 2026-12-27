@@ -22,6 +22,8 @@ import type { ChartScriptRun } from './chart-analysis-page.component';
 
 type Grant = { allowed: boolean };
 type Fetch = () => Observable<SavedSource>;
+/** Undefined revision identifies the original text before any change. */
+type VerifiedText = { source: string; revision?: number };
 
 /** One requested version. A consumer holds a subscription only for as
  * long as its own attachment is waiting. The last departure cancels HTTP. */
@@ -36,6 +38,11 @@ export class SavedScriptEntry {
   // The ordinary notification can also serve panes when the main row
   // is paused. Neither target owns the HTTP read or a copy of its answer.
   notification?: Subscription;
+  /** Which occurrence received this notification, including a failed lookup. */
+  notifiedMain?: number;
+  /** A same-text notification changes the request number but not the result revision. */
+  revision?: number;
+  private prior?: VerifiedText;
   recovery?: {
     readonly attachment: number;
     read: Subscription;
@@ -47,7 +54,10 @@ export class SavedScriptEntry {
     readonly version: number,
     private readonly current: () => boolean,
     fetch: Fetch,
+    prior?: VerifiedText,
   ) {
+    this.revision = version;
+    this.prior = prior;
     const shared = defer(() => {
       this.reading = true;
       return fetch();
@@ -62,7 +72,10 @@ export class SavedScriptEntry {
       takeUntil(this.retired),
       tap({
         next: (saved) => {
-          if (current()) this.answer = saved;
+          if (!current()) return;
+          if (this.prior?.source === saved.source) this.revision = this.prior.revision;
+          this.prior = undefined;
+          this.answer = saved;
         },
         error: () => {
           this.failed = true;
@@ -86,6 +99,13 @@ export class SavedScriptEntry {
     return defer(() => (this.reading ? this.settled.pipe(take(1)) : of(undefined)));
   }
 
+  // A newer save can interrupt a read. Compare echoes against the
+  // last confirmed text, never the superseded request number.
+  get verifiedText(): VerifiedText | undefined {
+    if (!this.current()) return;
+    return this.answer ? { source: this.answer.source, revision: this.revision } : this.prior;
+  }
+
   get latest(): SavedSource | undefined {
     return this.current() ? this.answer : undefined;
   }
@@ -94,6 +114,7 @@ export class SavedScriptEntry {
     this.notification?.unsubscribe();
     this.recovery?.read.unsubscribe();
     this.answer = undefined;
+    this.prior = undefined;
     this.retired.next();
     this.retired.complete();
   }
@@ -122,14 +143,14 @@ export class SavedScriptEntries {
     return this.entries.get(id);
   }
 
-  request(id: number, fetch: Fetch): SavedScriptEntry {
+  request(id: number, fetch: Fetch, prior?: VerifiedText): SavedScriptEntry {
     this.sync();
     const grant = this.grant;
     const existing = this.entries.get(id);
     if (existing) return existing;
     const current = (): boolean =>
       !!grant?.allowed && grant === this.access() && this.entries.get(id) === entry;
-    const entry = new SavedScriptEntry(id, ++this.version, current, fetch);
+    const entry = new SavedScriptEntry(id, ++this.version, current, fetch, prior);
     if (grant?.allowed) this.entries.set(id, entry);
     return entry;
   }

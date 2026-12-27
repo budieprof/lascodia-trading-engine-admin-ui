@@ -1645,7 +1645,6 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     let capture: () => void;
     const hold = { holdForFocus: () => vi.fn() };
     Object.assign(p, {
-      returnedReplacements: signal([]),
       restored: true,
       pageElement: { nativeElement: document.createElement('div') },
       pageInjector: TestBed.inject(Injector),
@@ -1728,6 +1727,392 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     if (switchSeries) depart();
     return depart;
   }
+
+  it.each(['open', 'new save', 'removed', 'reader', 'layout'])(
+    'reconciles a pending saved addition with the live list at Return (%s)',
+    async (stage) => {
+      const { p, send, requests, runOnChart, reader } = recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.tick();
+      const depart = focusWithScripts(p, false);
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      depart();
+      const copy = item('mine:10', 'indicator', 'catalog');
+      const foreign = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(foreign);
+      p.runScript(copy, { len: 22 });
+      TestBed.tick();
+      const number = p.attachments.find(copy.key).attachment;
+      const push = () => p.onChartScriptChanged({ chartScriptId: 10 });
+      push();
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      expect(requests[1].observed).toBe(true);
+      expect(foreign.observed).toBe(true);
+      const saved = p.workspaceScripts();
+      expect(saved.map((w: { key: string }) => w.key)).toEqual(['mine:9']);
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'removed') p.removeScriptFromChart(copy.key);
+      if (stage === 'reader') reader.set('other');
+      if (stage === 'layout') replaceFocusedLayout(p);
+      if (stage === 'new save') push();
+      await Promise.resolve();
+      TestBed.tick();
+      TestBed.tick();
+      expect(foreign.observed).toBe(false);
+      foreign.next(ok(copy, 'late foreign result'));
+      foreign.complete();
+      const answer = (i: number, text: string) => {
+        requests[i].next({ ...copy, pineSource: text });
+        requests[i].complete();
+        TestBed.tick();
+      };
+      if (stage === 'layout' || stage === 'reader' || stage === 'removed') {
+        expect(requests[1].observed).toBe(false);
+        answer(1, 'late');
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          stage === 'layout' ? ['other layout'] : [],
+        );
+        expect(keys(p)).not.toContain(copy.key);
+        return;
+      }
+      const newest = stage === 'new save' ? 2 : 1;
+      if (newest === 2) {
+        expect(requests[1].observed).toBe(false);
+        answer(1, 'obsolete');
+      }
+      expect(requests).toHaveLength(newest + 1);
+      expect(requests[newest].observed).toBe(true);
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect.soft(p.workspaceScripts()).toEqual(saved);
+      const result = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(result);
+      answer(newest, 'newest');
+      expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, ...c.slice(1, 4)])).toEqual([
+        ['newest', 'EURUSD', '60', { len: 22 }],
+      ]);
+      expect(p.workspaceScripts()).toEqual(saved);
+      result.next(ok({ ...copy, pineSource: 'newest' }));
+      result.complete();
+      TestBed.tick();
+      expect(p.attachments.find(copy.key)).toMatchObject({
+        attachment: number,
+        state: 'current',
+        run: { item: { pineSource: 'newest' }, values: { len: 22 }, symbol: 'EURUSD' },
+      });
+      expect(p.workspaceScripts()).toContainEqual(
+        expect.objectContaining({ key: copy.key, pineSource: 'newest' }),
+      );
+      expect(requests).toHaveLength(newest + 1);
+      expect(runOnChart).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['echo', 'changed twice'])(
+    'matches the effective saved revision across two Focus sessions (%s)',
+    (stage) => {
+      const { p, trigger, send, requests, runOnChart } = recoveringSavedScript('main');
+      send(0, 'alpha');
+      TestBed.tick();
+      const first = p.scriptRuns()[0];
+      const depart = focusWithScripts(p, false);
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      depart();
+      const changed = stage === 'changed twice';
+      if (changed) {
+        trigger('push');
+        send(1, 'beta');
+        TestBed.tick();
+        expect(p.scriptRuns()[0].item.pineSource).toBe('beta');
+      }
+      trigger('push');
+      send(changed ? 2 : 1, 'alpha');
+      TestBed.tick();
+      const version = p.savedEntries.get(9).version;
+      if (changed) {
+        expect(version).not.toBe(first.savedVersion);
+        expect(p.scriptRuns()[0].savedVersion).toBe(version);
+      }
+      p.setScriptDisplay('mine:9', { precision: 5 });
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
+      TestBed.tick();
+      const current = p.scriptRuns()[0];
+      expect(requests).toHaveLength(changed ? 3 : 2);
+      expect(current).toMatchObject({ symbol: 'EURUSD', display: { precision: 5 } });
+      if (changed) {
+        expect.soft(current.savedVersion).toBe(version);
+        expect.soft(current.result).not.toBe(first.result);
+        expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, ...c.slice(1, 3)])).toEqual([
+          ['alpha', 'EURUSD', '60'],
+        ]);
+      } else {
+        expect(current.result).toBe(first.result);
+        expect(runOnChart).not.toHaveBeenCalled();
+      }
+      p.enterFocus();
+      depart();
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
+      TestBed.tick();
+      expect(p.scriptRuns()[0].result).toBe(current.result);
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(changed ? 3 : 2);
+    },
+  );
+
+  it.each(['same tick', 'rewound tick', 'earlier close'])(
+    'matches the last closed candle on Focus Return during tick replay (%s)',
+    (stage) => {
+      const { p, send, requests, runOnChart } = recoveringSavedScript('main');
+      const head = Date.UTC(2026, 8, 1);
+      const cut = signal({ basis: 'tick', until: head + 3_609_000 });
+      p.informationCut = cut;
+      p.replayActive.set(true);
+      p.displayBars.set([{ time: head }]);
+      p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
+      send(0, 'first');
+      TestBed.tick();
+      const first = p.scriptRuns()[0];
+      expect(first.until).toBe(head);
+      const depart = focusWithScripts(p, false);
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      // Pine receives closed candles only, even when the chart shows ticks.
+      if (stage === 'rewound tick') cut.set({ basis: 'tick', until: head + 3_601_000 });
+      const earlier = stage === 'earlier close';
+      const closed = earlier ? head - 3_600_000 : head;
+      if (earlier) {
+        cut.set({ basis: 'tick', until: head + 1_000 });
+        p.displayBars.set([{ time: closed }]);
+      }
+      const expected = cut();
+      depart();
+      runOnChart.mockClear();
+      const pending = new Subject<ChartScriptResult>();
+      if (earlier) runOnChart.mockReturnValueOnce(pending);
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (earlier) expect(p.scriptRuns()).toEqual([]);
+      TestBed.tick();
+      TestBed.tick();
+      expect(requests).toHaveLength(1);
+      expect(cut()).toEqual(expected);
+      expect(p.replayHead()).toBe(closed);
+      if (!earlier) {
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.scriptRuns()[0].result).toBe(first.result);
+      } else {
+        expect(p.scriptRuns()).toEqual([]);
+        expect(runOnChart).toHaveBeenCalledTimes(1);
+        // A run stores the open of its last closed H1 bar. The request ends at its close.
+        expect(optsOf(runOnChart)).toMatchObject({ toMs: closed + 3_600_000, liveBar: null });
+        pending.next(ok(first.item, ' earlier'));
+        pending.complete();
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(1);
+        expect(p.scriptRuns()[0].result).not.toBe(first.result);
+        expect(p.scriptRuns()[0].until).toBe(closed);
+      }
+    },
+  );
+
+  it('reuses the shorter result at Return and extends the restored history once', () => {
+    vi.useFakeTimers();
+    const { p, send, requests, runOnChart } = recoveringSavedScript('main');
+    const bars = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ time: Date.UTC(2026, 8, 1, i - count) }));
+    p.replayingTrade = signal(false);
+    p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
+    p.bars.set(bars(1500));
+    send(0, 'first');
+    TestBed.tick();
+    const first = p.scriptRuns()[0];
+    expect(first.requestedBars).toBe(1500);
+    TestBed.runInInjectionContext(() => {
+      p.watchScriptHistory();
+      p.watchScriptSeries();
+    });
+    TestBed.tick();
+    p.bars.set(bars(2100));
+    TestBed.tick();
+    focusWithScripts(p);
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    expect(runOnChart).not.toHaveBeenCalled();
+    TestBed.tick();
+    TestBed.tick();
+    expect(p.scriptRuns()[0].result).toBe(first.result);
+    expect(runOnChart).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    TestBed.tick();
+    expect(runOnChart).toHaveBeenCalledTimes(1);
+    expect(p.scriptRuns()[0]).toMatchObject({ symbol: 'EURUSD', requestedBars: 2100 });
+    vi.advanceTimersByTime(1200);
+    TestBed.tick();
+    expect(runOnChart).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveLength(1);
+  });
+
+  for (const focus of [false, true])
+    it.each(['unchanged', 'save', 'reconnect'])(
+      `remembers a possible save for replacement Undo without a detail (Focus=${focus}, %s)`,
+      (stage) => {
+        const { p, send, requests, runOnChart, candles, values, display } = candleGap();
+        send(0, 'first');
+        TestBed.tick();
+        p.removeScriptFromChart('mine:9');
+        const old = item('mine:11', 'strategy', 'accepted');
+        p.runScript(old, values);
+        p.setScriptDisplay(old.key, display);
+        TestBed.tick();
+        expect(p.savedEntries.get(11)).toBeUndefined();
+        if (focus) {
+          const depart = focusWithScripts(p, false);
+          TestBed.runInInjectionContext(() => p.watchScriptSeries());
+          TestBed.tick();
+          depart();
+        }
+        p.runScript(item('editor:other', 'strategy', 'replacement'), {});
+        TestBed.tick();
+        expect(p.replacedNotice().previous.item.key).toBe(old.key);
+        candles.set(false);
+        if (stage === 'save') p.onChartScriptChanged({ chartScriptId: 11 });
+        if (stage === 'reconnect') p.recheckSavedScripts();
+        TestBed.tick();
+        candles.set(true);
+        if (focus) p.returnFromFocus();
+        TestBed.tick();
+        TestBed.tick();
+        expect(requests).toHaveLength(1);
+        runOnChart.mockClear();
+        p.undoReplace();
+        TestBed.tick();
+        const changed = stage !== 'unchanged';
+        if (changed) {
+          expect(runOnChart).not.toHaveBeenCalled();
+          expect(requests).toHaveLength(2);
+          requests[1].next({ ...old, pineSource: 'newest' });
+          requests[1].complete();
+          TestBed.tick();
+        }
+        expect(requests).toHaveLength(changed ? 2 : 1);
+        expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, ...c.slice(1, 4)])).toEqual([
+          [changed ? 'newest' : 'accepted', 'EURUSD', '60', values],
+        ]);
+        expect(p.scriptRuns()).toMatchObject([{ item: { key: old.key }, values, display }]);
+      },
+    );
+
+  it.each(['echo', 'changed twice', 'superseded echo'])(
+    'matches an initially unread saved result across Focus notifications (%s)',
+    (stage) => {
+      const { p, send, requests, runOnChart } = recoveringSavedScript('main');
+      send(0, 'setup');
+      TestBed.tick();
+      p.removeScriptFromChart('mine:9');
+      const old = item('mine:10', 'indicator', 'alpha');
+      p.runScript(old, { len: 19 });
+      TestBed.tick();
+      const first = p.scriptRuns()[0];
+      expect(first.savedVersion).toBeUndefined();
+      const depart = focusWithScripts(p, false);
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      depart();
+      const push = () => p.onChartScriptChanged({ chartScriptId: 10 });
+      const answer = (text: string) => {
+        requests.at(-1)!.next({ ...old, pineSource: text });
+        requests.at(-1)!.complete();
+        TestBed.tick();
+      };
+      push();
+      if (stage === 'changed twice') {
+        answer('beta');
+        expect(p.scriptRuns()[0].item.pineSource).toBe('beta');
+        push();
+      } else if (stage === 'superseded echo') {
+        push();
+        expect(requests[1].observed).toBe(false);
+      }
+      answer('alpha');
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
+      TestBed.tick();
+      expect(requests).toHaveLength(stage === 'echo' ? 2 : 3);
+      if (stage === 'changed twice') {
+        expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, ...c.slice(1, 4)])).toEqual([
+          ['alpha', 'EURUSD', '60', { len: 19 }],
+        ]);
+        expect(p.scriptRuns()[0].result).not.toBe(first.result);
+      } else {
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.scriptRuns()[0].result).toBe(first.result);
+      }
+    },
+  );
+
+  it('waits for a save before committing a pending re-addition matching a cached result', () => {
+    const { p, send, requests, trigger, runOnChart, values } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    const first = p.scriptRuns()[0];
+    const depart = focusWithScripts(p, false);
+    TestBed.runInInjectionContext(() => p.watchScriptSeries());
+    TestBed.tick();
+    depart();
+    p.removeScriptFromChart(first.item.key);
+    const pending = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(pending);
+    p.runScript(first.item, values);
+    TestBed.tick();
+    trigger('push');
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    expect(p.workspaceScripts()).toEqual([]);
+    TestBed.tick();
+    TestBed.tick();
+    expect(pending.observed).toBe(false);
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.workspaceScripts()).toEqual([]);
+    expect(requests).toHaveLength(2);
+    send(1, 'second');
+    TestBed.tick();
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second']);
+    expect(p.workspaceScripts()).toMatchObject([
+      { key: first.item.key, pineSource: 'second', values },
+    ]);
+  });
+
+  it('does not reuse a live result for replay before the first candle closes at Return', () => {
+    const { p, send, runOnChart } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    const depart = focusWithScripts(p, false);
+    TestBed.runInInjectionContext(() => p.watchScriptSeries());
+    TestBed.tick();
+    p.replayActive.set(true);
+    p.displayBars.set([]);
+    depart();
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    expect(p.scriptRuns()).toEqual([]);
+    TestBed.tick();
+    TestBed.tick();
+    expect(p.scriptRuns()).toEqual([]);
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.workspaceScripts()).toMatchObject([{ key: 'mine:9' }]);
+  });
 
   for (const where of ['main', 'shared', 'both', 'linked'] as const)
     it.each(['reading', 'running', 'landed', 'failed'])(

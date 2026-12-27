@@ -5007,7 +5007,6 @@ describe('C26 main candle selection', () => {
       }
       const before = p.scriptRuns()[0];
       const restart = !landed && stage !== 'warm reselect';
-      Object.assign(p, { returnedReplacements: signal([]) });
       TestBed.runInInjectionContext(() => p['watchScriptSeries']());
       const checkReturn = () => {
         if (landed) {

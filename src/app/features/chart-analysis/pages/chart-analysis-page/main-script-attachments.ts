@@ -26,7 +26,8 @@ export interface SavedCalculation {
 }
 
 type Retry =
-  { readonly kind: 'read' } | { readonly kind: 'calculate'; readonly request: SavedCalculation };
+  | { readonly kind: 'read'; readonly confirm?: ChartScriptRun }
+  | { readonly kind: 'calculate'; readonly request: SavedCalculation };
 
 interface FirstClose {
   readonly replace: boolean;
@@ -86,6 +87,8 @@ function sameRows<T>(a: T[], b: T[]): boolean {
 export class MainScriptAttachments {
   private readonly entries = signal<readonly MainScript[]>([]);
   readonly rows = this.entries.asReadonly();
+  /** Recheck the live rows after the candle and replay restoration has rendered. */
+  readonly restoredSeries = signal(0);
   private readonly results = computed(
     () => this.rows().flatMap((row) => (row.run ? [row.run] : [])),
     { equal: sameRows },
@@ -212,13 +215,13 @@ export class MainScriptAttachments {
     this.put({ ...next, state: row.state === 'reading' ? settled(next) : row.state });
   }
 
-  read(item: ChartScriptItem): void {
+  read(item: ChartScriptItem, confirm?: ChartScriptRun): void {
     const row = this.find(item.key);
     if (!row || (row.run ?? row.pending)?.item !== item) return;
     this.put({
       ...row,
       state: 'reading',
-      retry: { kind: 'read' },
+      retry: { kind: 'read', confirm },
       requestedVersion: undefined,
       failure: undefined,
       close: undefined,

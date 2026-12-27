@@ -10,7 +10,7 @@ The row owns accepted text and version, inputs, display, strategy properties, re
 
 An editor script without a target is an addition, not an Update. On Return, drop an unfinished editor Update, keep the accepted definition and leave the editor text intact. Calculate a pending addition once on the original series. A failed addition keeps its own error until dismissed, with no retry on Return. An accepted script whose last calculation failed on the other symbol gets one original-series calculation.
 
-**Result reuse** requires matching definition and text version, effective inputs, strategy properties, symbol, interval, chart basis, replay position including the information cut, reader and uninterrupted grant. Undo can reuse an exact match under a new number. Preserve current display settings over that result. Never reuse a result from later bars or a different grant. **Late publication** requires the live attachment number, current requested text version and request generation as well as the same calculation context.
+**Result reuse** requires matching definition and effective text revision, inputs, strategy properties, symbol, interval, chart basis, live or replay state, last closed candle, reader and uninterrupted grant. A tick rewind within that candle boundary preserves the result. The chart still limits visibility to the full information cut. The history watcher extends a short window once. Undo can reuse an exact match under a new number. Preserve current display settings over that result. Never reuse a result from later bars or a different grant. **Late publication** requires the live attachment number, current requested text version and request generation as well as the same calculation context.
 
 ## Commit order
 

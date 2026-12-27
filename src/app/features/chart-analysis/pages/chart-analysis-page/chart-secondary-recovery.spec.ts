@@ -942,7 +942,6 @@ describe('C39 secondary recovery at the live reconnect boundary', () => {
       Object.assign(p, {
         session: { ...p['session'], discardFocus: vi.fn() },
         focusSession: { active: () => true, keep: vi.fn() },
-        returnedReplacements: signal([]),
       });
       p['retireLayoutWork']();
       p['secondaryRecovery']!.prune();
