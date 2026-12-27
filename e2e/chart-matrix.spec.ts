@@ -2264,6 +2264,44 @@ for (const [name, size, doubled] of [
   });
 }
 
+// Lightweight Charts cuts the zoom of a chart that is too narrow for it, and the sidebar leaves the chart 2 px wide for a
+// moment when a window is made phone-sized. Only a person's own zoom or scroll may change the stored layout.
+for (const [name, start, sizes, spacing] of [
+  ['a window made phone-sized', { width: 1440, height: 900 }, [{ width: 390, height: 700 }, { width: 1440, height: 900 }], 8],
+  ['a window made narrow and tall', { width: 1440, height: 900 }, [{ width: 390, height: 1200 }, { width: 1440, height: 900 }], 8],
+  ['a turned phone', { width: 390, height: 844 }, [{ width: 844, height: 390 }, { width: 390, height: 844 }], 8],
+  ['a phone turned with a wide zoom', { width: 844, height: 390 }, [{ width: 390, height: 844 }, { width: 844, height: 390 }], 60],
+] as const) {
+  test('readability zoom and stored layout survive ' + name, async ({ page, baseURL }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize(start);
+    const { errors } = await openReadableChart(page, baseURL!);
+    const probe = await instrumentChart(page);
+    const view = () => probe.evaluate(({ host }) => {
+      const scale = host.chart.timeScale();
+      return { spacing: Math.round(scale.options().barSpacing * 100) / 100, offset: Math.round(scale.scrollPosition() * 100) / 100 };
+    });
+    if (spacing !== 8) {
+      // This zoom is the person's own and is saved.
+      const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().includes('/chart/layouts/'));
+      await probe.evaluate(({ host }, barSpacing) => host.chart.timeScale().applyOptions({ barSpacing }), spacing);
+      expect((await saved).postDataJSON().state.view.barSpacing).toBe(spacing);
+    }
+    const before = await view();
+    expect(before.spacing).toBe(spacing);
+    const guard = await watchDisplayRequests(page);
+    for (const [i, size] of sizes.entries()) {
+      await page.setViewportSize(size);
+      // The sidebar slides for 300 ms; the view is saved 400 ms after the last move.
+      await page.waitForTimeout(1200);
+      if (spacing === 8 || i) expect(await view()).toEqual(before);
+    }
+    await guard();
+    expect(errors).toEqual([]);
+    await probe.dispose();
+  });
+}
+
 // The bottom bar wraps where it is narrow. The last three are widths of the bar itself, just under the one it has at
 // 1280 x 720; there the window is made to fit.
 for (const [name, touch, size, barWidth] of [

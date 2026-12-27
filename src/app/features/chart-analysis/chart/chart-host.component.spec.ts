@@ -287,6 +287,33 @@ describe('a linked chart asks this one for a time range', () => {
     expect(saved).toHaveBeenCalledOnce();
   });
 
+  it('neither keeps nor saves the zoom of a chart that was too narrow for a moment', async () => {
+    const { c, chart } = await host(hourly(400));
+    const scale = chart.timeScale();
+    scale.applyOptions({ barSpacing: 8 });
+    scale.scrollToPosition(5, false);
+    await frames();
+    const before = c.viewState()!;
+    // The price scale takes its part of these.
+    for (let width = 760; width > 0 && scale.options().barSpacing === 8; width -= 1) {
+      chart.resize(width, 400);
+      await frames(1);
+    }
+    expect(scale.options().barSpacing).toBeLessThan(8);
+    expect(c.viewState()).toMatchObject({
+      barSpacing: before.barSpacing,
+      rightOffset: before.rightOffset,
+    });
+    chart.resize(400, 400);
+    await frames(6);
+    expect(scale.options().barSpacing).toBeCloseTo(8, 6);
+    expect(scale.scrollPosition()).toBeCloseTo(5, 6);
+    // The operator's own zoom still counts.
+    scale.applyOptions({ barSpacing: 12 });
+    await frames();
+    expect(c.viewState()!.barSpacing).toBeCloseTo(12, 6);
+  });
+
   it('names its instrument and interval', async () => {
     const { el, set } = await host(hourly(50));
     const chart = el.querySelector('.chart-host')!;

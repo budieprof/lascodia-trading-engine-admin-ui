@@ -66,6 +66,7 @@ import {
   type DeepPartial,
   type AutoscaleInfo,
   type IChartApi,
+  type ITimeScaleApi,
   type IPaneApi,
   type ISeriesApi,
   type Logical,
@@ -246,6 +247,7 @@ import {
   savedRightOffset,
   scriptRightOffset,
 } from '../scripts/run-on-host';
+import { ResizeView, type TimeView } from './resize-view';
 import {
   PineTableOverlayComponent,
   type KeyedTable,
@@ -1843,6 +1845,7 @@ export class ChartHostComponent implements OnDestroy {
     this.readable()?.destroy();
     cancelAnimationFrame(this.rangeSyncFrame);
     cancelAnimationFrame(this.rangeSyncHold);
+    cancelAnimationFrame(this.resizeFrame);
     clearInterval(this.countdownTimer);
     clearInterval(this.feedAgeTimer);
     clearTimeout(this.marginTimer);
@@ -2364,6 +2367,31 @@ export class ChartHostComponent implements OnDestroy {
     }, 120);
   }
 
+  private readonly resizeView = new ResizeView();
+  private resizeFrame = 0;
+  private restoringView = false;
+
+  private timeView(scale: ITimeScaleApi<Time>): TimeView {
+    return { spacing: scale.options().barSpacing, position: scale.scrollPosition() };
+  }
+
+  /** Puts back the zoom and scroll a narrower chart cut, once there is room for them again. */
+  private followWidth(): void {
+    const scale = this.chart?.timeScale();
+    if (!scale || this.restoringView) return;
+    const back = this.resizeView.changed(this.timeView(scale), scale.width(), this.plotted.length);
+    cancelAnimationFrame(this.resizeFrame);
+    if (!back) return;
+    this.resizeFrame = requestAnimationFrame(() => {
+      if (!this.chart) return;
+      this.restoringView = true;
+      scale.applyOptions({ barSpacing: back.spacing });
+      scale.scrollToPosition(back.position, false);
+      this.restoringView = false;
+      this.followWidth();
+    });
+  }
+
   private viewTimer: ReturnType<typeof setTimeout> | undefined;
   private scheduleViewChanged(): void {
     clearTimeout(this.viewTimer);
@@ -2381,9 +2409,14 @@ export class ChartHostComponent implements OnDestroy {
     const options = scale.options();
     // Sitting at the live edge of a margin the scripts opened saves as the default live edge: the
     // margin is theirs, not a scroll the operator chose (syncScriptMargin).
-    const position = savedRightOffset(scale.scrollPosition(), options.rightOffset);
+    // A chart too narrow for the operator's zoom shows less of it; a layout saves the zoom itself.
+    const held = this.resizeView.held;
+    const position = savedRightOffset(
+      held?.position ?? scale.scrollPosition(),
+      options.rightOffset,
+    );
     return {
-      barSpacing: options.barSpacing,
+      barSpacing: held?.spacing ?? options.barSpacing,
       rightOffset: Math.round(position * 100) / 100,
       paneHeights: this.chart.panes().map((p) => p.getHeight()),
     };
@@ -2398,11 +2431,12 @@ export class ChartHostComponent implements OnDestroy {
     const scale = this.chart.timeScale();
     if (Number.isFinite(v.barSpacing) && v.barSpacing > 0)
       scale.applyOptions({ barSpacing: v.barSpacing });
-    if (Number.isFinite(v.rightOffset))
-      scale.scrollToPosition(
-        restoredRightOffset(v.rightOffset, scale.options().rightOffset),
-        false,
-      );
+    if (Number.isFinite(v.rightOffset)) {
+      const position = restoredRightOffset(v.rightOffset, scale.options().rightOffset);
+      scale.scrollToPosition(position, false);
+      if (Number.isFinite(v.barSpacing) && v.barSpacing > 0)
+        this.resizeView.want({ spacing: v.barSpacing, position });
+    }
     if (this.displayData()) {
       const heights = v.paneHeights;
       this.pendingSizes =
@@ -2986,6 +3020,7 @@ export class ChartHostComponent implements OnDestroy {
     // frame of a drag, and without it one flick queues dozens of fetches.
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;
+      this.followWidth();
       if (!this.rangeFromSync) this.syncedRange = null;
       if (
         this.passiveRangeFrame === null &&
@@ -5135,6 +5170,8 @@ export class ChartHostComponent implements OnDestroy {
   private scheduleMarginSync(): void {
     const spacing = this.chart?.timeScale().options().barSpacing;
     if (!this.scriptLayers.size || spacing === undefined || spacing === this.marginSpacing) return;
+    // Not the operator's zoom: the margin would be fitted to it, and would move the view.
+    if (this.resizeView.held) return;
     clearTimeout(this.marginTimer);
     this.marginTimer = setTimeout(() => this.syncScriptMargin(), 150);
   }
