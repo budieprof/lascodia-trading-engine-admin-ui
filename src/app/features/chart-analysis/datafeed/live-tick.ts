@@ -203,12 +203,25 @@ export function quoteClientMs(
   skewMs: number,
   nowClientMs: number = Date.now(),
 ): number | undefined {
+  const at = clientMs(tick, skewMs);
+  return at === undefined || at > nowClientMs + TICK_TIME_FUTURE_MS ? undefined : at;
+}
+
+/** {@link quoteClientMs} gives no time because the tick's is too far ahead of our clock, not because it has none. */
+export function quoteTimeAhead(
+  tick: PriceTick | null | undefined,
+  skewMs: number,
+  nowClientMs: number = Date.now(),
+): boolean {
+  const at = clientMs(tick, skewMs);
+  return at !== undefined && at > nowClientMs + TICK_TIME_FUTURE_MS;
+}
+
+function clientMs(tick: PriceTick | null | undefined, skewMs: number): number | undefined {
   const raw = tick?.timeUtc;
   const t =
     typeof raw === 'number' ? raw : typeof raw === 'string' && raw ? parseUtc(raw) : Number.NaN;
-  if (!Number.isFinite(t)) return undefined;
-  const at = t - (Number.isFinite(skewMs) ? skewMs : 0);
-  return at > nowClientMs + TICK_TIME_FUTURE_MS ? undefined : at;
+  return Number.isFinite(t) ? t - (Number.isFinite(skewMs) ? skewMs : 0) : undefined;
 }
 
 /** When a price happened by its feed's own clock (UTC; undefined = no usable time), and which feed sent it. */

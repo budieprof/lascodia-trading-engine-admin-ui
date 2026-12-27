@@ -189,7 +189,10 @@ describe('live order editing: checks (P1-E)', () => {
     // A future-dated quote never ages: more than 2 s ahead it counts as having no time.
     expect(stop(1.0975, { quote: { ...QUOTE, at: now + 1_500 }, now })).toEqual([]);
     expect(stop(1.0975, { quote: { ...QUOTE, at: now + 2_500 }, now })).toEqual([
-      expect.stringContaining('carries no usable time'),
+      expect.stringContaining('ahead of our clock'),
+    ]);
+    expect(stop(1.0975, { quote: { ...QUOTE, ahead: true }, now })).toEqual([
+      expect.stringContaining('ahead of our clock'),
     ]);
   });
 
@@ -234,7 +237,7 @@ describe('live order editing: staleness (P1-E)', () => {
     expect(note(now - 10_000)).toBeNull();
     expect(note(now - 10_001)).toBe('price over 10 s old');
     expect(note()).toBe('price time unknown');
-    expect(note(now + 2_001)).toBe('price time unknown');
+    expect(note(now + 2_001)).toBe('price time ahead of our clock');
     expect(pnlPriceNote(null, now)).toBeNull();
   });
 

@@ -93,7 +93,7 @@ import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { MarketDataStreamService, type MdWatch } from '@core/realtime/marketdata-stream.service';
 import { LiveDepthService, type LiveDepth } from '../orderflow/live-depth.service';
 import { pickBookStream } from '../orderflow/stream-depth';
-import { quoteClientMs } from '../datafeed/live-tick';
+import { quoteClientMs, quoteTimeAhead } from '../datafeed/live-tick';
 import { parseDepth } from '../panels/side/depth';
 import { routeBadge, type InstrumentFacts } from '../datafeed/instrument-facts';
 import { VenuesApiService } from '@features/venues/venues-api.service';
@@ -2746,6 +2746,8 @@ export class LadderPanelComponent {
       return 'Nothing was sent: the ladder has no live prices.';
     const now = this.serverClock.now();
     const at = quoteClientMs({ timeUtc: quoteAt }, 0, now);
+    if (quoteTimeAhead({ timeUtc: quoteAt }, 0, now))
+      return 'Nothing was sent: the time of the ladder’s prices is ahead of our clock, so their age is not known. Try again in a moment; if it stays, a clock needs repair.';
     if (at === undefined)
       return 'Nothing was sent: the ladder’s prices carry no usable time, so their age is not known.';
     if (now - at <= LADDER_PRICE_MAX_AGE_MS) return null;

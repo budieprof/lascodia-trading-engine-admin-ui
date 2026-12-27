@@ -117,6 +117,7 @@ import { TradingCalendar, type SessionSpec } from '../../datafeed/session-calend
 import {
   priceStamp,
   quoteClientMs,
+  quoteTimeAhead,
   replacesPrice,
   tickPrice,
   tickRange,
@@ -4375,7 +4376,13 @@ export class ChartAnalysisPageComponent {
     const shown = !legKey && this.liveQuote() ? this.liveQuoteStamp : undefined;
     if (replacesPrice(shown, stamp, now, QUOTE_MAX_AGE_MS)) {
       this.liveQuoteStamp = stamp;
-      this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
+      const skew = this.serverClock.skewMs();
+      this.liveQuote.set({
+        bid,
+        ask,
+        at: quoteClientMs(tick, skew),
+        ...(quoteTimeAhead(tick, skew) ? { ahead: true } : {}),
+      });
     }
 
     // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.

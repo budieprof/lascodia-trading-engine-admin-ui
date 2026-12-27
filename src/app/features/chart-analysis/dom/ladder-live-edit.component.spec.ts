@@ -1102,12 +1102,12 @@ describe('LadderPanelComponent moves and cancels', () => {
       );
     });
 
-    it('prices without a usable time start no new order', async () => {
+    it('prices with a time ahead of our clock start no new order, and the message says so', async () => {
       await live();
       t.bookAged(-60);
       await t.settle();
       await cell(1.09985, 'bid');
-      expect(t.byId('ladder-hint')!.textContent).toContain('no usable time');
+      expect(t.byId('ladder-hint')!.textContent).toContain('ahead of our clock');
       expect(previews()).toEqual([]);
     });
 

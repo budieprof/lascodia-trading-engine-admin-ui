@@ -32,6 +32,8 @@ export interface LiveQuote {
   ask: number | null;
   /** When the page received it (ms); absent on older callers. P1-E live editing treats a quote over 5 s old as stale. */
   at?: number;
+  /** No `at` because the price's time is ahead of our clock (one of the two clocks is wrong). */
+  ahead?: boolean;
 }
 
 /**

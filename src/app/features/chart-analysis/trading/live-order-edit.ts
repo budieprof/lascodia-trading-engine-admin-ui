@@ -122,9 +122,16 @@ export function quoteAgeMs(quote: LiveQuote, now: number): number | null {
     : Math.max(0, now - at);
 }
 
+/** The quote has no usable time because it is ahead of our clock. */
+export function quoteIsAhead(quote: LiveQuote, now: number): boolean {
+  return quote.ahead === true || (quote.at != null && quote.at - now > QUOTE_FUTURE_MS);
+}
+
 /** Why a quote cannot decide the side of the market (older than {@link QUOTE_MAX_AGE_MS}, or no time), or null. */
 export function oldQuoteProblem(quote: LiveQuote, now: number): string | null {
   const age = quoteAgeMs(quote, now);
+  if (age === null && quoteIsAhead(quote, now))
+    return 'The live quote’s time is ahead of our clock, so its age is not known and the side of the market cannot be checked.';
   if (age === null)
     return 'The live quote carries no usable time, so the side of the market cannot be checked.';
   return age > QUOTE_MAX_AGE_MS
@@ -139,7 +146,8 @@ export const PNL_PRICE_MAX_AGE_MS = 10_000;
 export function pnlPriceNote(quote: LiveQuote | null, now: number): string | null {
   if (!quote) return null;
   const age = quoteAgeMs(quote, now);
-  if (age === null) return 'price time unknown';
+  if (age === null)
+    return quoteIsAhead(quote, now) ? 'price time ahead of our clock' : 'price time unknown';
   return age > PNL_PRICE_MAX_AGE_MS ? `price over ${PNL_PRICE_MAX_AGE_MS / 1000} s old` : null;
 }
 

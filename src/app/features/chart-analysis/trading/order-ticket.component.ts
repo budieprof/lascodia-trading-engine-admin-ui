@@ -50,7 +50,7 @@ import {
   ticketRequest,
   type TicketState,
 } from './ticket-model';
-import { QUOTE_MAX_AGE_MS, quoteAgeMs } from './live-order-edit';
+import { QUOTE_MAX_AGE_MS, quoteAgeMs, quoteIsAhead } from './live-order-edit';
 import { roundPrice } from './trade-lines';
 
 /** How long after the last change the ticket asks the engine for a new preview. */
@@ -716,7 +716,10 @@ export class OrderTicketComponent {
     if (!q) return null;
     this.clock();
     // Not the clock's value: it may lag a quote that just arrived.
-    const age = quoteAgeMs(q, Date.now());
+    const now = Date.now();
+    const age = quoteAgeMs(q, now);
+    if (age === null && quoteIsAhead(q, now))
+      return 'The time of the prices above is ahead of our clock: their age is not known. The engine uses its own price.';
     if (age === null) return 'The prices above carry no time: they may be old.';
     return age > QUOTE_MAX_AGE_MS
       ? `The prices above are ${Math.round(age / 1000)} s old. The engine uses its own price.`

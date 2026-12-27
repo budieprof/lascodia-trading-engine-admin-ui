@@ -43,6 +43,15 @@ describe('live quote age (P1-E review 2 M5)', () => {
     expect((p.liveQuote() as { at?: number }).at).toBeUndefined();
   });
 
+  it('keeps apart a tick without a time and one whose time is ahead of our clock', () => {
+    const p = page(0);
+    p.applyTick({ symbol: 'EURUSD', bid: 1.1, ask: 1.1001 });
+    expect(p.liveQuote().ahead).toBeUndefined();
+    p.applyTick({ symbol: 'EURUSD', bid: 1.2, ask: 1.2001, timeUtc: Date.now() + 60_000 });
+    expect(p.liveQuote()).toMatchObject({ bid: 1.2, ahead: true });
+    expect(p.liveQuote().at).toBeUndefined();
+  });
+
   it.each([true, false])('never goes back to an older price (readability %s)', (readability) => {
     const p = page(0);
     Object.assign(p, { readability, liveSourceId: signal(null), quoteDelay: signal(null) });
