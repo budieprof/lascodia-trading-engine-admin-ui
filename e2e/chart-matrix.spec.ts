@@ -21,6 +21,7 @@ import {
   watchDisplayRequests,
 } from './support/chart-readability';
 import { anchors, instrumentChart, snapshot } from './support/chart-matrix';
+import { chartTouchPoints, gesture, scrollMarkDetails } from './support/chart-touch';
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
 
@@ -447,6 +448,167 @@ test('readability preserves the strip and exposure on a 390 px phone', async ({
     await expect(strip).toContainText('stale');
   }
   expect(errors).toEqual([]);
+});
+
+test.describe('readability C37 touch inspection', () => {
+  test.use({ hasTouch: true });
+
+  for (const enabled of [true, false]) {
+    test('keeps surface pinch, drag and hold available with the flag ' + (enabled ? 'on' : 'off'), async ({
+      page, baseURL,
+    }) => {
+      await page.setViewportSize({ width: 768, height: 1024 });
+      const mock = await chartDenseEngine(page, baseURL!, { enabled, syntheticFeed: !enabled });
+      await page.goto('/chart-analysis');
+      const plot = page.locator('app-chart-host .chart-host').first();
+      await expect(plot).toBeVisible({ timeout: 20000 });
+      await expect.poll(() => mock.requests.filter(r => r === 'POST scripting/run').length)
+        .toBeGreaterThanOrEqual(2);
+      const probe = await instrumentChart(page);
+      const guard = await watchDisplayRequests(page);
+      const session = await page.context().newCDPSession(page);
+      try {
+        expect(await probe.evaluate(({ host }) => !!host.readable())).toBe(enabled);
+        const { first, second } = await chartTouchPoints(probe);
+        const start = await probe.evaluate(({ host }) => {
+          const scale = host.chart.timeScale();
+          return { spacing: scale.options().barSpacing, offset: scale.scrollPosition() };
+        });
+        // A deliberate change in zoom or offset normally edits the layout.
+        // Complete each round trip under the same guard, including the save debounce.
+        const finish = () => probe.evaluate(async ({ host, settle }, original) => {
+          const scale = host.chart.timeScale();
+          await settle();
+          const changed = { spacing: scale.options().barSpacing, offset: scale.scrollPosition() };
+          scale.applyOptions({ barSpacing: original.spacing });
+          scale.scrollToPosition(original.offset, false);
+          await settle();
+          return { changed, spacing: scale.options().barSpacing, offset: scale.scrollPosition() };
+        }, start);
+        await gesture(session, [first, second], [8, 16, 24].map(dx => [
+          { x: first.x - dx, y: first.y }, { x: second.x + dx, y: second.y },
+        ]));
+        const pinch = await finish();
+        expect(pinch.changed.spacing).toBeGreaterThan(start.spacing);
+        await gesture(session, [first], [12, 24, 36, 48, 60, 72].map(dx =>
+          [{ x: first.x + dx, y: first.y }]), 120);
+        const pan = await finish();
+        expect(Math.abs(pan.changed.offset - start.offset)).toBeGreaterThan(1);
+        for (const result of [pinch, pan]) {
+          expect(result.spacing).toBeCloseTo(start.spacing, 4);
+          expect(result.offset).toBeCloseTo(start.offset, 4);
+        }
+        await gesture(session, [first], [], 800);
+        await expect(page.locator('app-mark-inspector')).toHaveCount(0);
+        await expect(page.getByTestId('exposure-strip')).toHaveCount(enabled ? 1 : 0);
+        if (enabled) {
+          await expect(page.getByTestId('exposure-strip')).toContainText('ACCT 1 position');
+          await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+        }
+        await guard();
+        expect(mock.errors).toEqual([]);
+      } finally {
+        await session.detach();
+        await probe.dispose();
+      }
+    });
+  }
+
+  for (const size of [{ width: 390, height: 700 }, { width: 768, height: 1024 }]) {
+    test('keeps gestures on the external tag and cluster read-only at ' + size.width + ' px', async ({
+      page, baseURL,
+    }) => {
+      test.setTimeout(90000);
+      await page.setViewportSize(size);
+      const { strip, plot, dialog, errors } = await openReadableChart(page, baseURL!);
+      await paintedLabels(page);
+      const probe = await instrumentChart(page, true);
+      await probe.evaluate(({ host }) =>
+        host.chart.timeScale().applyOptions({ barSpacing: 8, rightOffset: 5 }),
+      );
+      const guard = await watchDisplayRequests(page);
+      const session = await page.context().newCDPSession(page);
+      const records = () => probe.evaluate(({ host }) => JSON.stringify([
+        [...host.displayData()!.records], host.overlays(), host.price.data(),
+        host.scriptResults().map(layer => layer.result),
+      ]));
+      const before = await records();
+      const geometry = async () => {
+        const frame = await snapshot(probe);
+        expect(frame.errors).toEqual([]);
+        expect(frame.recovered).toEqual(frame.expected);
+        expect(frame.prices).toEqual([1.1468, 1.14832, 1.14845, 1.14849, 1.16645]);
+        expect(frame.spacing).toBeCloseTo(8, 3);
+        await expect(strip).toBeInViewport({ ratio: 1 });
+        await expect(strip).toContainText('ACCT 1 position');
+        await expect(strip).toContainText('1 pending');
+        await expect(strip).toContainText('EXT 1 on EURUSD');
+        await expect(strip).toContainText('1 external on other symbols');
+        return frame;
+      };
+      const close = dialog.getByRole('button', { name: 'Close', exact: true });
+      // The chart's editable listener is on the container in capture phase.
+      // Check for even a transient press there and for touch moves bubbling out of the list.
+      const leaks = await plot.evaluateHandle(el => {
+        const events: string[] = [];
+        const controller = new AbortController();
+        const { signal } = controller;
+        el.addEventListener('pointerdown', e => events.push(e.type), { capture: true, signal });
+        for (const type of ['pointercancel', 'touchmove', 'touchcancel']) {
+          el.parentElement!.addEventListener(type, e => {
+            if ((e.target as Element).closest('app-mark-inspector')) events.push(e.type);
+          }, { signal });
+        }
+        return () => { controller.abort(); return events; };
+      });
+      try {
+        await geometry();
+        const { external, first } = await chartTouchPoints(probe);
+        expect(external).toBeDefined();
+        const tag = external!;
+        // A second finger outside the mark must neither take it over nor start a line edit.
+        await gesture(session, [tag, first], [[tag, { ...first, x: first.x + 24 }]]);
+        await expect(dialog).toHaveCount(0);
+        await gesture(session, [tag], [[{ ...tag, x: tag.x - 36 }], [tag]]);
+        await expect(dialog).toHaveCount(0);
+        await gesture(session, [tag], [], 800);
+        await expect(dialog).toContainText('External · not engine-managed');
+        await expect(dialog).toContainText('Not reported');
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await geometry();
+        await close.tap();
+        await expect(plot).toBeFocused();
+        const { point } = await geometry();
+        expect(point).toBeTruthy();
+        await page.touchscreen.tap(point!.x, point!.y);
+        await expect(dialog.getByRole('article')).toHaveCount(14);
+        await expect(close).toBeFocused();
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect((await geometry()).pinned).toBe(true);
+        const report = await new AxeBuilder({ page }).analyze();
+        expect(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+          .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])])).toEqual([]);
+        await scrollMarkDetails(session, dialog);
+        await dialog.getByRole('button', { name: 'Focus #7014' }).tap();
+        await expect(dialog.getByRole('article')).toHaveCount(1);
+        await expect(dialog).toContainText('#7014');
+        await expect(close).toBeFocused();
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect((await geometry()).selected).toBe('paper:paper:7014:entry');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(plot).toBeFocused();
+        expect(await leaks.evaluate(stop => stop())).toEqual([]);
+        await guard();
+        expect(await records()).toBe(before);
+        expect(errors).toEqual([]);
+      } finally {
+        await leaks.dispose();
+        await session.detach();
+        await probe.dispose();
+      }
+    });
+  }
 });
 
 test('readability isolates from the cluster marker in two actions and restores in one', async ({
