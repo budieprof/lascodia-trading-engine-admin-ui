@@ -350,6 +350,7 @@ describe('C26 main candle selection', () => {
           'EURUSD',
           start + 1,
           expect.any(AbortSignal),
+          expect.any(Function),
         );
         expect(sessionTail).not.toHaveBeenCalled();
       }
@@ -1978,6 +1979,7 @@ describe('C26 main candle selection', () => {
           'EURUSD',
           start + 1,
           expect.any(AbortSignal),
+          expect.any(Function),
         );
         pages[0].next(answer([row(5002), row(1), row(0)]));
         await advance(minute);
@@ -2109,6 +2111,45 @@ describe('C26 main candle selection', () => {
         expect(pages).toHaveLength(2);
       },
     );
+
+    it.each(['reader', 'permission', 'destroy', 'replay', 'symbol', 'interval'] as const)(
+      'sends no second minute page if %s changes before the cancellation effect runs',
+      async (change) => {
+        const { p, identity, pages, listCandles } = await returned();
+        const held = p.session.bars();
+        await advance(minute);
+        expect(pages).toHaveLength(1);
+        pages[0].next(firstPage());
+        // The response is on its way to the feed. No effect has yet
+        // changed the reader version or aborted this load.
+        if (change === 'reader') identity.set('org2');
+        if (change === 'permission') p['displayAuth'].hasPermission = () => false;
+        if (change === 'destroy') Object.assign(p['destroyRef'], { destroyed: true });
+        if (change === 'replay') p.replay.start(0);
+        if (change === 'symbol') p.symbol.set('GBPUSD');
+        if (change === 'interval') p.resolution.set('60');
+        await advance(0);
+        expect(listCandles).toHaveBeenCalledTimes(3);
+        expect(pages).toHaveLength(1);
+        expect(p.session.bars()).toBe(held);
+        expect(p.session.lastStoredBarTime).toBe(start);
+      },
+    );
+
+    it('finishes both pages when the account list fills before effects run', async () => {
+      const { p, account, pages, minutes } = await returned();
+      await advance(minute);
+      pages[0].next(firstPage());
+      account.set('7,8');
+      await advance(0);
+      expect(pages).toHaveLength(2);
+      p['followCandleScope']();
+      pages[1].next(lastPage());
+      await advance(minute);
+      expect(p.session.lastStoredBarTime).toBe(start + 5002 * minute);
+      expect(p.session.bars()).toHaveLength(5003);
+      expect(minutes).toHaveBeenCalledOnce();
+    });
   });
 
   describe('C39 one-minute recovery on the poll after Return', () => {
@@ -2156,6 +2197,7 @@ describe('C26 main candle selection', () => {
         'EURUSD',
         candle(0).time + 1,
         expect.any(AbortSignal),
+        expect.any(Function),
       );
       expect(p.session.bars()).toEqual([candle(0), ...rows, live]);
       expect(p.session.lastStoredBarTime).toBe(candle(3).time);

@@ -644,8 +644,9 @@ export class ChartSessionStore {
       );
       return;
     }
-    const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
-    const minutes = await feed.minuteBarsSince(symbol, stored + 1, ...cancellation);
+    const minutes = signal
+      ? await feed.minuteBarsSince(symbol, stored + 1, signal, current)
+      : await feed.minuteBarsSince(symbol, stored + 1);
     if (!current() || !minutes) return;
     // The operator may have switched symbol or timeframe while the request was in flight.
     if (

@@ -1,6 +1,9 @@
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
+import { Subject } from 'rxjs';
+import { MarketDataService } from '@core/services/market-data.service';
+import { ScriptingService } from '@core/services/scripting.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
+import { CandleFeedService, type Bar, type SessionBar } from '../../datafeed/candle-feed.service';
 import { EPOCH_GRID } from '../../datafeed/aggregate';
 import { SecondaryRecovery } from '../../datafeed/secondary-recovery';
 import { isSessionResolution } from '../../datafeed/resolution';
@@ -1017,6 +1020,64 @@ describe('C39 secondary recovery at the live reconnect boundary', () => {
     expect(split.panels()[0].bars).toEqual([]);
     expect(compare.bars()).toEqual({});
   });
+  it.each(['permission', 'reader', 'both owners', 'one owner'])(
+    'rechecks the split and comparison before paging again after a change of %s',
+    async (change) => {
+      const { p, reader, split, compare, catchUp } = panes('1');
+      await compare.loadBars(['GBPUSD'], '1');
+      const replies: Subject<unknown>[] = [];
+      const listCandles = vi.fn(() => {
+        const reply = new Subject<unknown>();
+        replies.push(reply);
+        return reply;
+      });
+      const injector = Injector.create({
+        providers: [
+          { provide: MarketDataService, useValue: { listCandles } },
+          { provide: ScriptingService, useValue: {} },
+          { provide: CandleFeedService, useClass: CandleFeedService },
+        ],
+      });
+      Object.assign(p, { feed: injector.get(CandleFeedService) });
+      vi.setSystemTime(T + 5004 * M);
+      const row = (i: number) => ({
+        symbol: 'GBPUSD',
+        timeframe: 'M1',
+        timestamp: new Date(T + i * M).toISOString(),
+        open: i,
+        high: i,
+        low: i,
+        close: i,
+        volume: 1,
+        isClosed: true,
+      });
+      try {
+        catchUp();
+        expect(listCandles).toHaveBeenCalledOnce();
+        replies[0].next({
+          status: true,
+          data: { data: Array.from({ length: 5000 }, (_, i) => row(5002 - i)) },
+        });
+        if (change === 'permission') reader.set(null);
+        else if (change === 'reader') reader.set('org2/person');
+        else {
+          split.panels.set([]);
+          if (change === 'both owners') await compare.loadBars([], '1');
+        }
+        await flush();
+        if (change === 'one owner') {
+          expect(listCandles).toHaveBeenCalledTimes(2);
+          replies[1].next({ status: true, data: { data: [row(3), row(2), row(1)] } });
+          await flush();
+          expect(compare.bars()['GBPUSD'].at(-1)?.close).toBe(5002);
+        } else expect(listCandles).toHaveBeenCalledOnce();
+      } finally {
+        p['secondaryRecovery']?.cancel();
+        injector.destroy();
+      }
+    },
+  );
+
   it('rejects a late success before the cancellation effect runs', async () => {
     const { reader, work, split, compare, catchUp } = panes();
     await compare.loadBars(['GBPUSD'], '60');

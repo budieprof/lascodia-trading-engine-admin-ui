@@ -396,8 +396,12 @@ export class CandleFeedService {
     symbol: string,
     sinceMs: number,
     signal?: AbortSignal,
-    join?: { current: () => boolean; now: number; singlePage?: boolean },
+    selection?: (() => boolean) | { current: () => boolean; now: number; singlePage?: boolean },
   ): Promise<Bar[] | null> {
+    // A real instrument just supplies the live selection check. A pair
+    // also shares a cutoff and needs one preceding minute for the join.
+    const join = typeof selection === 'function' ? undefined : selection;
+    const current = typeof selection === 'function' ? selection : selection?.current;
     const now = join?.now ?? Date.now();
     const reader = this.readerVersion;
     const needed = Math.ceil((now - sinceMs) / 60_000) + 2;
@@ -429,7 +433,9 @@ export class CandleFeedService {
     let to = now;
     while (!signal.aborted) {
       const res = await read(to);
-      if (signal.aborted || reader !== this.readerVersion || join?.current() === false) return null;
+      // Permission and selection signals can change before the effect
+      // that aborts the transport. Never request the next page then.
+      if (signal.aborted || reader !== this.readerVersion || current?.() === false) return null;
       if (candleDenial(res)) throw res;
       if (!res?.status || !res.data) return null;
       const page = res.data.data ?? [];

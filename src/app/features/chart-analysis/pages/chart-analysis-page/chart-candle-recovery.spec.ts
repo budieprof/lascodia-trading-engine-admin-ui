@@ -850,6 +850,7 @@ describe('C39 forming candles', () => {
       'EURUSD',
       3 * H + 1,
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(store.bars().map((b) => b.time)).toEqual([2 * H, 3 * H, 4 * H]);
   });

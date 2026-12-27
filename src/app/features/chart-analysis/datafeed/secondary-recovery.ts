@@ -333,7 +333,7 @@ async function recoverTail(
         ),
     };
   }
-  const minutes = await feed.minuteBarsSince(symbol, since, signal);
+  const minutes = await feed.minuteBarsSince(symbol, since, signal, current);
   if (!current() || !minutes) return null;
   if (!minutes.length) return 'quiet';
   const grid = feed.gridOf(symbol);
