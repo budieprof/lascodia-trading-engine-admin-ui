@@ -624,27 +624,28 @@ export class ChartSessionStore {
     held = this.bars(),
   ): void {
     if (newestThrough < this.minuteThrough) return;
-    // The page checks pushes against their own leg's coverage. Where
-    // both legs contribute to the last open bucket, the faster market
-    // cannot close the other one's minute. Keep the full cutoff for
-    // completed bars, missing legs and callers without per-leg checks.
-    const edge = folded.at(-1);
+    // The page rejects covered pushes per leg. The slower market may
+    // first trade just as the other opens a bucket, even on a different
+    // venue grid. Never extend that allowance into the preceding bar.
+    const waiting = this.missingLeg()?.time;
+    const edge = waiting ?? folded.at(-1)?.time;
     let through = newestThrough;
     if (
       live !== undefined &&
       this.legCoverage &&
-      edge &&
-      open.includes(edge.time) &&
-      !this.missingLeg()
+      edge !== undefined &&
+      open.includes(edge) &&
+      edge !== this.omittedFrom
     ) {
-      const shared = Math.min(...this.legCoverage.through);
-      if (shared > edge.time && shared < newestThrough) {
-        through = shared;
-        // A superseded push on the faster leg must not impose its
-        // timestamp on the slower leg's next independent delivery.
-        if (!live && this.lastTickAt !== null && this.lastTickAt < newestThrough)
-          this.lastTickAt = null;
-      }
+      through = Math.max(edge, Math.min(...this.legCoverage.through));
+      // A covered push on the faster leg no longer sets the clock.
+      if (
+        through < newestThrough &&
+        !live &&
+        this.lastTickAt !== null &&
+        this.lastTickAt < newestThrough
+      )
+        this.lastTickAt = null;
     }
     this.minuteThrough = through;
     // A tick arriving during the poll can still move the open bucket.
@@ -655,11 +656,21 @@ export class ChartSessionStore {
       (tick >= through || (tick !== tickBefore && bucket !== null && open.includes(bucket)));
     const merged = mergeForming(held, folded, stored, newer ? bucket : null);
     const last = merged.at(-1);
-    if (live && live.at >= through && last && bucket !== null && bucket > stored) {
-      if (bucket === last.time && bucket !== this.missingLeg()?.time) {
+    // A real price on the trailing leg can move its provisional bar.
+    // Only a later history response can confirm it and clear the wait.
+    if (
+      live &&
+      live.at >= through &&
+      last &&
+      bucket !== null &&
+      bucket > stored &&
+      (waiting === undefined || (bucket === waiting && open.includes(bucket))) &&
+      bucket !== this.omittedFrom
+    ) {
+      if (bucket === last.time) {
         rejoinClose(merged, folded, live);
         this.lastTickAt = live.at;
-      } else if (bucket > last.time && !this.missingLeg() && bucket !== this.omittedFrom) {
+      } else if (bucket > last.time) {
         // A buffered push had no bar to move. Its bucket can start
         // after the newest closed minute returned by the two markets.
         const price = live.price;
@@ -675,11 +686,15 @@ export class ChartSessionStore {
     // fold. Stop before a held, tick-only bar absent from the M1 response.
     // The next read must cover that bar and the entire open bucket again.
     let next = merged.length;
-    const waiting = this.missingLeg()?.time ?? Infinity;
     while (next > 0 && merged[next - 1].time > stored) next--;
     for (const bar of folded) {
       if (bar.time <= stored) continue;
-      if (bar.time >= waiting || open.includes(bar.time) || merged[next]?.time !== bar.time) break;
+      if (
+        bar.time >= (waiting ?? Infinity) ||
+        open.includes(bar.time) ||
+        merged[next]?.time !== bar.time
+      )
+        break;
       this.lastStored = bar.time;
       next++;
     }

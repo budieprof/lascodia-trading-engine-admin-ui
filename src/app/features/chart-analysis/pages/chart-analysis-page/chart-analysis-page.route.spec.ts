@@ -8,6 +8,7 @@ import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { parseSynthetic, SyntheticTicks } from '../../compare/synthetic';
 import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
 import { checkedSyntheticBars, type RecoveredLegs } from '../../datafeed/synthetic-recovery';
+import { TradingCalendar } from '../../datafeed/session-calendar';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
@@ -438,7 +439,11 @@ describe('C26 main candle selection', () => {
     },
   );
 
-  function firstPair(kind = 'SPREAD', resolution: '1' | '60' | '120' = '60', readable = true) {
+  function firstPair(
+    kind = 'SPREAD',
+    resolution: '1' | '15' | '60' | '120' = '60',
+    readable = true,
+  ) {
     const fixture = controlled(readable);
     const { p, feed, pending } = fixture;
     const symbol = kind + '(EURUSD,GBPUSD)';
@@ -875,6 +880,129 @@ describe('C26 main candle selection', () => {
       });
     },
   );
+
+  it.each([
+    ['15', 'during load'],
+    ['15', 'before reply'],
+    ['15', 'after reply'],
+    ['60', 'during load'],
+    ['60', 'before reply'],
+    ['60', 'after reply'],
+  ] as const)('opens a %sm spread with the late leg arriving %s', async (res, when) => {
+    const { p, push, seed, clock, work, bar, start, quote, original, ticks } = firstPair(
+      'SPREAD',
+      res,
+    );
+    const width = Number(res) * 60_000;
+    const next = start + width;
+    const initial = p.reload();
+    clock.now = next + 60_500;
+    if (when === 'during load') push('GBPUSD', 3, 15_500);
+    seed(0, start - width);
+    await initial;
+    const read = p.session.syncFormingBars();
+    if (when === 'before reply') push('GBPUSD', 3, 15_500);
+    const lastQuote = quote();
+    work[0].resolve([bar(start, 10), bar(next - 60_000, 10), bar(next, 14)]);
+    work[1].resolve([bar(start, 4), bar(next - 60_000, 4)]);
+    await read;
+    expect(quote()).toBe(lastQuote);
+    expect(p.session.lastStoredBarTime).toBe(start);
+    expect(p.session.waitingForLeg()).toContain('GBPUSD');
+    push('EURUSD', 100, 15_500);
+    expect(quote()).toBe(lastQuote);
+    if (when === 'during load') expect(quote()).toBe(original);
+    if (when === 'after reply') {
+      expect(quote()).toBe(original);
+      expect(ticks.value()).toBeNull();
+      // A price from just before the new opening belongs to the old bar.
+      p['applyTick']({ symbol: 'GBPUSD', bid: 77, timeUtc: next - 1, delayedMinutes: 1 });
+      expect(quote()).toBe(original);
+      expect(p.session.bars().at(-1)).toMatchObject({ time: start, close: 6 });
+      push('GBPUSD', 3, 15_500);
+    }
+    expect(ticks.value()).toBe(11);
+    expect(p.session.bars().slice(-2)).toMatchObject([
+      { time: start, open: 6, close: 6, high: 6, low: 6 },
+      { time: next, close: 11 },
+    ]);
+    expect(p.session.waitingForLeg()).toContain('GBPUSD');
+    push('GBPUSD', 5, 10_500);
+    expect(p.session.bars().at(-1)?.close).toBe(9);
+    const latest = quote();
+    // The routine retry limits its history window against the wall clock.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(clock.now);
+    try {
+      const covered = p.session.syncFormingBars();
+      expect(work.slice(2).map((w) => w.since)).toEqual([start + 1, start + 1]);
+      work[2].resolve([bar(next, 14)]);
+      work[3].resolve([bar(next, 6)]);
+      await covered;
+    } finally {
+      now.mockRestore();
+    }
+    expect(p.session.waitingForLeg()).toBeNull();
+    expect(p.session.bars().slice(-2)).toMatchObject([
+      { time: start, close: 6 },
+      { time: next, open: 8, close: 8, high: 8, low: 8 },
+    ]);
+    expect(quote()).toBe(latest);
+    expect(work).toHaveLength(4);
+  });
+
+  it('joins a late hourly ratio price at the other venue’s half-hour opening', async () => {
+    const { p, feed, push, seed, clock, work, bar, start, quote, original } = firstPair('RATIO');
+    const calendar = new TradingCalendar({ session: '0930-1600:23456', timeZone: 'Etc/UTC' });
+    Object.assign(feed, {
+      gridOf: (leg: string) =>
+        leg === 'GBPUSD' ? { kind: 'session', calendar } : { kind: 'epoch' },
+    });
+    const next = start + 30 * 60_000;
+    const initial = p.reload();
+    seed(0, start - 30 * 60_000);
+    await initial;
+    const read = p.session.syncFormingBars();
+    clock.now = next + 60_500;
+    work[0].resolve([bar(start, 10), bar(next - 60_000, 10)]);
+    work[1].resolve([bar(start, 4), bar(next, 5)]);
+    await read;
+    expect(p.session.waitingForLeg()).toBeNull();
+    expect(p.session.bars().slice(-2)).toMatchObject([
+      { time: start, close: 2.5 },
+      { time: next, close: 2 },
+    ]);
+    push('GBPUSD', 100, 15_500);
+    expect(quote()).toBe(original);
+    push('EURUSD', 15, 15_500);
+    expect(p.session.bars().slice(-2)).toMatchObject([
+      { time: start, close: 2.5 },
+      { time: next, open: 2, close: 3, high: 3, low: 2 },
+    ]);
+    expect(work).toHaveLength(2);
+  });
+
+  it('confirms the next spread hour only when the silent market is closed by its calendar', async () => {
+    const { p, feed, seed, work, bar, start, quote, original } = firstPair();
+    Object.assign(feed, {
+      sessionOf: (leg: string) =>
+        leg === 'GBPUSD' ? { session: '0800-1100:23456', timeZone: 'Etc/UTC' } : null,
+    });
+    const next = start + 60 * 60_000;
+    const initial = p.reload();
+    seed();
+    await initial;
+    const read = p.session.syncFormingBars();
+    work[0].resolve([bar(start, 10), bar(next, 14), bar(next + 59 * 60_000, 15)]);
+    work[1].resolve([bar(start, 4), bar(next - 60_000, 4)]);
+    await read;
+    expect(p.session.waitingForLeg()).toBeNull();
+    expect(p.session.lastStoredBarTime).toBe(next);
+    expect(p.session.bars().slice(-2)).toMatchObject([
+      { time: start, close: 6 },
+      { time: next, open: 10, close: 11 },
+    ]);
+    expect(quote()).toBe(original);
+  });
 
   it('withdraws an unbounded hourly ratio even while the numerator is late', async () => {
     const { p, push, seed, clock, work, bar, start, quote } = firstPair('RATIO');
