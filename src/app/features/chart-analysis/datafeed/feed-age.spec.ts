@@ -6,6 +6,25 @@ import { FeedAgeClock, feedAgeColors, feedAgeLabel, feedAgeText } from './feed-a
 describe('FeedAgeClock', () => {
   const t0 = Date.parse('2026-12-05T10:00:00Z');
 
+  it('uses the older engine instant without carrying a leg into another symbol', () => {
+    const clock = new FeedAgeClock();
+    clock.recordPair('A', t0, 'B', t0 - 900);
+    expect(clock.ageMs(t0 - 100, 200)).toBe(1000);
+    expect(clock.olderLeg).toBe('B');
+    clock.recordPair('A', t0, 'B', t0);
+    expect(clock.olderLeg).toBeNull();
+    expect(clock.ageMs(t0 + 50)).toBe(50);
+    clock.recordPair('A', undefined, 'B', t0);
+    expect(clock.olderLeg).toBe('A');
+    expect(clock.ageMs(t0 + 50)).toBeNull();
+    clock.record({ timeUtc: t0 }, t0);
+    expect(clock.olderLeg).toBeNull();
+    clock.recordPair('A', t0, 'B', t0 + 100);
+    clock.reset();
+    expect(clock.olderLeg).toBeNull();
+    expect(clock.ageMs(t0 + 500)).toBeNull();
+  });
+
   it('ages the last price from its own time on the engine clock learnt from serverUtc', () => {
     const clock = new FeedAgeClock();
     // The browser runs 2 s behind the engine: the push left at t0 + 50 and arrived at (browser) t0 - 1_900.

@@ -17,7 +17,7 @@ export const FEED_AGE_REFRESH_MS = 250;
 /** Skew samples kept: the largest (the push with the least network delay) is the estimate. */
 const SKEW_SAMPLES = 16;
 
-export type FeedAgeTone = 'fresh' | 'amber' | 'red' | 'closed';
+export type FeedAgeTone = 'fresh' | 'amber' | 'red' | 'closed' | 'waiting';
 
 export interface FeedAgeLabel {
   text: string;
@@ -33,13 +33,31 @@ const toMs = (v: string | number | null | undefined): number | null => {
 export class FeedAgeClock {
   /** When the last price happened, on the engine's clock (UTC ms); null before the first. */
   private tickAt: number | null = null;
+  private behind: string | null = null;
   private readonly skews: number[] = [];
+
+  /** A joined price can only be as fresh as its older quote. A candle seed
+   * or a recovery boundary supplies no live timestamp for that leg. */
+  recordPair(a: string, atA: number | undefined, b: string, atB: number | undefined): void {
+    if (atA === undefined || atB === undefined) {
+      this.tickAt = null;
+      this.behind = atA === atB ? null : atA === undefined ? a : b;
+      return;
+    }
+    this.tickAt = Math.min(atA, atB);
+    this.behind = atA === atB ? null : atA < atB ? a : b;
+  }
+
+  get olderLeg(): string | null {
+    return this.behind;
+  }
 
   /**
    * A price of the chart's symbol arrived at `receivedMs` (browser clock). `fallbackSkewMs`: engine − browser from
    * elsewhere (the HTTP `Date` header), used when the push carries no `serverUtc`.
    */
   record(tick: PriceTick, receivedMs: number, fallbackSkewMs = 0): void {
+    this.behind = null;
     const server = toMs(tick.serverUtc);
     if (server !== null) {
       // serverUtc − arrival = skew − network delay: the largest sample has the least delay in it.
@@ -64,6 +82,7 @@ export class FeedAgeClock {
   /** A switch of symbol: the previous symbol's price says nothing about this one (the skew stays). */
   reset(): void {
     this.tickAt = null;
+    this.behind = null;
   }
 }
 

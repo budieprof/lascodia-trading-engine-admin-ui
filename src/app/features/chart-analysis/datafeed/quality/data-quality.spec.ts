@@ -173,6 +173,30 @@ describe('dataQuality — feed states', () => {
 });
 
 describe('dataQuality — quote age', () => {
+  it('names the slower leg at the same thresholds on the axis, in details and on the chip', () => {
+    const olderLeg = 'EURUSD';
+    expect(qualityAgeLabel(2999, 'live', olderLeg)?.text).toBe('3.0 s ago');
+    for (const [feedAgeMs, age, tone] of [
+      [3000, '3.0 s ago', 'warn'],
+      [15000, '15 s ago', 'bad'],
+    ] as const) {
+      const q = dataQuality(inputs({ feedAgeMs, olderLeg }));
+      expect(qualityAgeLabel(feedAgeMs, 'live', olderLeg)?.text).toBe('EURUSD ' + age);
+      expect(row(q, 'quote')).toMatchObject({ tone, value: 'EURUSD ' + age });
+      expect(q.chipText).toBe('EURUSD ' + age);
+    }
+    const waiting = dataQuality(inputs({ feedAgeMs: null, olderLeg }));
+    expect(row(waiting, 'quote')).toMatchObject({ tone: 'unknown', value: 'Waiting for EURUSD' });
+    expect(qualityAgeLabel(null, 'live', olderLeg)?.text).toBe('Waiting for EURUSD');
+    expect(qualityAgeLabel(15000, 'replay', olderLeg)).toBeNull();
+    expect(qualityAgeLabel(15000, 'closed', olderLeg)).toEqual({
+      tone: 'closed',
+      text: 'market closed',
+    });
+    expect(
+      row(dataQuality(inputs({ feedAgeMs: 15000, olderLeg, replay: true })), 'quote').value,
+    ).not.toContain(olderLeg);
+  });
   it('evaluates the model on the fast axis clock without inheriting the worst row', () => {
     const quality = dataQuality(inputs({ notEntitled: 'Denied', feedAgeMs: 10 }));
     expect(quality.tone).toBe('bad');

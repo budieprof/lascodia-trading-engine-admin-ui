@@ -1371,7 +1371,7 @@ export class ChartHostComponent implements OnDestroy {
     const label =
       clock && shown
         ? state
-          ? qualityAgeLabel(age, state)
+          ? qualityAgeLabel(age, state, clock.olderLeg)
           : feedAgeLabel(age, this.marketClosed())
         : null;
     const colors = feedAgeColors(label?.tone ?? 'fresh', this.theme.theme() === 'dark');

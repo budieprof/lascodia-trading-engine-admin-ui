@@ -1719,7 +1719,8 @@ export class ChartAnalysisPageComponent {
   private candleAccessVersion = 0;
   private readonly liveSourceId = signal<string | null>(null);
   private latestPrint?: number;
-  private legPrints?: Map<string, { time: number; tick: boolean }>;
+  // The order cutoff may include closed minutes. Only a real push dates a quote.
+  private legPrints?: Map<string, { time: number; tick: boolean; quotedAt?: number }>;
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
   private readonly externalAccounts = this.readability
@@ -2803,6 +2804,7 @@ export class ChartAnalysisPageComponent {
       volumeKind: facts?.volumeKind ?? null,
       market: this.marketView(),
       feedAgeMs: this.feedAge.ageMs(nowMs, this.serverClock.skewMs()),
+      olderLeg: this.feedAge.olderLeg,
       replay: replaying,
       gaps: this.gapsMemo.read({
         bars,
@@ -3283,7 +3285,7 @@ export class ChartAnalysisPageComponent {
         this.liveAt.set(null);
         if (this.readability) this.overlaySettings.temporaryFit.set(null);
         this.liveQuote.set(null);
-        this.feedAge.reset();
+        if (!(this.readability && this.returningFocus && this.synthetic())) this.feedAge.reset();
       });
     });
     // Leaving the page (route change) saves what is pending.
@@ -4116,6 +4118,7 @@ export class ChartAnalysisPageComponent {
           : null;
       this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
       this.legPrints = undefined;
+      if (this.readability && syn) this.feedAge.reset();
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);
       if (this.replayActive() && replayAnchor !== null)
         void this.timeNav.reanchorReplay(replayAnchor);
@@ -4236,13 +4239,27 @@ export class ChartAnalysisPageComponent {
         this.syntheticTicks.price(symbol, legs.prices[i]);
         // An exclusive cutoff rejects older pushes, but is not a quote
         // timestamp and must never advance the other leg's print.
-        prints.set(symbol, { time: Math.max(seen?.time ?? -Infinity, through), tick: false });
+        prints.set(symbol, {
+          time: Math.max(seen?.time ?? -Infinity, through),
+          tick: false,
+          quotedAt: seen?.quotedAt,
+        });
       }
     }
     const price = this.syntheticTicks.value();
     return price !== null && Number.isFinite(at)
       ? { price, at, corrected: price !== before }
       : null;
+  }
+
+  private recordPairAge(spec: SyntheticSpec): void {
+    const { a, b } = spec;
+    this.feedAge.recordPair(
+      a,
+      this.legPrints?.get(a)?.quotedAt,
+      b,
+      this.legPrints?.get(b)?.quotedAt,
+    );
   }
 
   private holdSyntheticTicks(): () => void {
@@ -4254,16 +4271,20 @@ export class ChartAnalysisPageComponent {
       if (this.syntheticTicks !== ticks || !this.recoveryScope()) {
         this.syntheticTicks.reset(parseSynthetic(this.symbol()));
         this.legPrints = undefined;
+        this.feedAge.reset();
         return;
       }
       resume();
       this.legPrints = prints;
+      const spec = this.synthetic();
+      if (spec) this.recordPairAge(spec);
     };
   }
 
   private revokeCandleAccess(entitlement: string | null = null): void {
     this.feed.selectReader(null);
     this.syntheticTicks = new SyntheticTicks();
+    if (this.legPrints) this.feedAge.reset();
     this.legPrints = undefined;
     this.candleAccessVersion++;
     this.exportReader.set('');
@@ -4307,7 +4328,8 @@ export class ChartAnalysisPageComponent {
 
   private applyTick(tick: PriceTick): void {
     if (!tick?.symbol) return;
-    const syntheticLeg = this.synthetic() && this.syntheticTicks.isLeg(tick.symbol);
+    const spec = this.synthetic();
+    const syntheticLeg = spec && this.syntheticTicks.isLeg(tick.symbol);
     if (!syntheticLeg && tick.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
     // Selection signals may have changed before the cancellation effect runs.
     if (syntheticLeg && this.candleRequests && !this.recoveryScope()) return;
@@ -4331,9 +4353,12 @@ export class ChartAnalysisPageComponent {
         // The two clocks advance independently. Only this leg's previous
         // print can rule it out, and the join belongs to the later instant.
         const prints = (this.legPrints ??= new Map());
-        prints.set(legKey, { time: observed, tick: true });
+        prints.set(legKey, { time: observed, tick: true, quotedAt: observed });
         for (const print of prints.values())
           if (print.tick) observed = Math.max(observed, print.time);
+      } else if (this.readability) {
+        const previousPrint = this.legPrints?.get(legKey);
+        if (previousPrint) this.legPrints?.set(legKey, { ...previousPrint, quotedAt: undefined });
       }
       const price = this.syntheticTicks.price(tick.symbol, leg);
       if (price === null) return;
@@ -4346,11 +4371,13 @@ export class ChartAnalysisPageComponent {
     if (!late) {
       if (!legKey && observed !== undefined) this.latestPrint = observed;
       this.liveAt.set(stale ? at - this.serverClock.skewMs() : Date.now());
-      this.feedAge.record(
-        observed === undefined ? tick : { ...tick, timeUtc: observed },
-        Date.now(),
-        this.serverClock.skewMs(),
-      );
+      if (legKey && spec && this.readability) this.recordPairAge(spec);
+      else
+        this.feedAge.record(
+          observed === undefined ? tick : { ...tick, timeUtc: observed },
+          Date.now(),
+          this.serverClock.skewMs(),
+        );
     }
     if (this.readability && !late) {
       this.liveSourceId.set(tick.sourceId?.trim() || null);

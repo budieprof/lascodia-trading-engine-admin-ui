@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { SyntheticTicks } from '../../compare/synthetic';
+import { FeedAgeClock } from '../../datafeed/feed-age';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { Permission } from '@core/auth/permissions.generated';
@@ -264,6 +265,7 @@ describe('C26 main candle selection', () => {
       candleRefusal: refusal,
       host: () => ({ historyLoaded }),
       syntheticTicks: { reset: vi.fn() },
+      feedAge: new FeedAgeClock(),
       syntheticNote: signal(null),
       loadEvents: vi.fn(),
     });
@@ -274,6 +276,7 @@ describe('C26 main candle selection', () => {
   it('seeds the first live ratio from the accepted answer even after a different history join', async () => {
     const { p, feed, pending } = controlled();
     p.symbol.set('RATIO(EURUSD,GBPUSD)');
+    p.feedAge.recordPair('EURUSD', 800, 'GBPUSD', 900);
     const ticks = new SyntheticTicks();
     Object.assign(p, { syntheticTicks: ticks });
     const synthetic = { bars, lastA: 4, lastB: 2, carriedA: 0, carriedB: 0, dropped: 0 };
@@ -283,6 +286,8 @@ describe('C26 main candle selection', () => {
     pending[0].resolve({ bars, synthetic });
     await main;
     expect(ticks.price('EURUSD', 6)).toBe(3);
+    expect(p.feedAge.ageMs(1000)).toBeNull();
+    expect(p.feedAge.olderLeg).toBeNull();
     expect(p['syntheticNote']()).not.toContain('3 bars');
     expect(otherBuild).not.toHaveBeenCalled();
   });

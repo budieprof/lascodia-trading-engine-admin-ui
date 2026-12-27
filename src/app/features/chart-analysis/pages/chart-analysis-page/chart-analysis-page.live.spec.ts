@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 
 import { FeedAgeClock } from '../../datafeed/feed-age';
+import { qualityAgeLabel } from '../../datafeed/quality/data-quality';
 import { SyntheticTicks, parseSynthetic } from '../../compare/synthetic';
 import { EPOCH_GRID } from '../../datafeed/aggregate';
 import { ChartSessionStore } from './chart-session-store';
@@ -214,7 +215,8 @@ describe('C39 push delivery', () => {
     p.applyTick({ symbol: 'GBPUSD', bid: 3, timeUtc: now - 300 });
     expect(store.bars().at(-1)?.close).toBe(2);
     expect(applied).toHaveBeenLastCalledWith(2, now - 100, null);
-    expect(p.feedAge.ageMs(now)).toBe(100);
+    expect(p.feedAge.ageMs(now)).toBe(300);
+    expect(p.liveQuote().at).toBe(now - 100);
     p.applyTick({ symbol: 'gbpusd', bid: 1, timeUtc: now - 301 });
     p.applyTick({ symbol: 'EURUSD', bid: 6, timeUtc: now - 90 });
     expect(applied.mock.calls).toEqual([
@@ -238,8 +240,11 @@ describe('C39 push delivery', () => {
     p.applyTick({ symbol: 'GBPUSD', bid: 2, timeUtc: now - 100 });
     p.applyTick({ symbol: 'EURUSD', bid: 8, timeUtc: now - 500 });
     expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(4, now - 100, null);
+    expect(p.feedAge.ageMs(now)).toBe(500);
+    expect(p.feedAge.olderLeg).toBe('EURUSD');
     p.applyTick({ symbol: 'EURUSD', bid: 9, timeUtc: now - 400 });
     expect(session.applyPrice).toHaveBeenLastCalledWith(4.5, now - 100, null);
+    expect(p.feedAge.ageMs(now)).toBe(400);
   });
 
   function scopedSpread() {
@@ -410,7 +415,59 @@ describe('C39 push delivery', () => {
     push('GBPUSD', 1, 301);
     push('EURUSD', 13, 90);
     expect(store.bars().at(-1)?.close).toBe(8);
-    expect(p.feedAge.ageMs(now)).toBe(90);
+    expect(p.feedAge.ageMs(now)).toBe(300);
+    expect(p.liveQuote().at).toBe(now - 90);
+  });
+
+  it('ages the spread by the slower leg while the faster leg keeps moving its price', () => {
+    const { p, now, session, leg } = scopedSpread();
+    const label = (after: number) =>
+      qualityAgeLabel(p.feedAge.ageMs(now + after), 'live', p.feedAge.olderLeg);
+    leg('gbpusd', 4, 500);
+    leg('EURUSD', 11, 100);
+    expect(label(0)).toEqual({ tone: 'fresh', text: '0.5 s ago' });
+    expect(label(2500)).toEqual({ tone: 'amber', text: 'GBPUSD 3.0 s ago' });
+    p.serverClock.now = () => now + 15_000;
+    leg('EURUSD', 12, -14_950);
+    leg('GBPUSD', 2, 501);
+    expect(label(15_000)).toEqual({ tone: 'red', text: 'GBPUSD 15 s ago' });
+    expect(session.applyPrice).toHaveBeenLastCalledWith(8, now + 14_950, null);
+    leg('GBPUSD', 5, -14_980);
+    expect(label(15_000)).toEqual({ tone: 'fresh', text: '0.1 s ago' });
+    expect(label(30_000)).toEqual({ tone: 'red', text: 'EURUSD 15 s ago' });
+    expect(session.applyPrice).toHaveBeenLastCalledWith(7, now + 14_980, null);
+  });
+
+  it('never dates a leg from a recovery cutoff or an undated price', () => {
+    const { p, now, leg, session } = scopedSpread();
+    leg('GBPUSD', 3, 18000);
+    leg('EURUSD', 11, 500);
+    p.reconcileLegs({ prices: [10, 4], coverage: [now - 1000, now - 1000], omitted: new Set() });
+    leg('EURUSD', 12, 400);
+    expect(session.applyPrice).toHaveBeenLastCalledWith(8, now - 400, null);
+    expect(p.feedAge.ageMs(now)).toBe(18000);
+    expect(p.feedAge.olderLeg).toBe('GBPUSD');
+    p.applyTick({ symbol: 'GBPUSD', bid: 5 });
+    expect(p.feedAge.ageMs(now)).toBeNull();
+    expect(p.feedAge.olderLeg).toBe('GBPUSD');
+    leg('GBPUSD', 4, 1500);
+    expect(p.feedAge.ageMs(now)).toBeNull();
+    leg('GBPUSD', 4, 200);
+    expect(p.feedAge.ageMs(now)).toBe(400);
+    expect(p.feedAge.olderLeg).toBe('EURUSD');
+  });
+
+  it('never dates a cached seed from the other leg’s first or subsequent push', () => {
+    const { p, now, leg } = scopedSpread();
+    leg('EURUSD', 11, 400);
+    leg('EURUSD', 12, 150);
+    expect(p.feedAge.ageMs(now)).toBeNull();
+    expect(qualityAgeLabel(null, 'live', p.feedAge.olderLeg)?.text).toBe('Waiting for GBPUSD');
+    leg('GBPUSD', 4, 200);
+    expect(p.feedAge.ageMs(now)).toBe(200);
+    p.revokeCandleAccess();
+    expect(p.feedAge.ageMs(now)).toBeNull();
+    expect(p.feedAge.olderLeg).toBeNull();
   });
 
   it.each(['account', 'organisation'])(
@@ -445,9 +502,12 @@ describe('C39 push delivery', () => {
     leg('GBPUSD', 4, 200);
     const restore = p.holdSyntheticTicks();
     p.syntheticTicks.reset(null);
+    p.feedAge.reset();
     p.legPrints = undefined;
     session.applyPrice.mockClear();
     restore();
+    expect(p.feedAge.ageMs(now)).toBe(200);
+    expect(p.feedAge.olderLeg).toBe('GBPUSD');
     leg('EURUSD', 11, 101);
     leg('GBPUSD', 5, 190);
     expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(2, now - 100, null);
@@ -485,6 +545,8 @@ describe('C39 push delivery', () => {
       [3, now - 100, null],
       [2, now - 300, null],
     ]);
+    expect(p.feedAge.ageMs(now)).toBe(300);
+    expect(p.feedAge.olderLeg).toBeFalsy();
   });
 
   it('does not seed a synthetic leg with an out-of-order price', () => {

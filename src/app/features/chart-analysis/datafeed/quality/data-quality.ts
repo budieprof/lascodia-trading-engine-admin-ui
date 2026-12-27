@@ -53,8 +53,12 @@ export type QuoteState = 'live' | 'closed' | 'replay';
 
 /** Both the details and the fast axis clock use the quote row's policy.
  * Other warnings (gaps, precision, etc.) never make a fresh price stale. */
-export function qualityAgeLabel(ageMs: number | null, state: QuoteState) {
-  return state === 'replay' ? null : feedAgeLabel(ageMs, state === 'closed');
+export function qualityAgeLabel(ageMs: number | null, state: QuoteState, olderLeg?: string | null) {
+  if (state === 'replay') return null;
+  const label = feedAgeLabel(ageMs, state === 'closed');
+  if (!olderLeg || state === 'closed' || label?.tone === 'fresh') return label;
+  if (!label) return { tone: 'waiting' as const, text: 'Waiting for ' + olderLeg };
+  return { ...label, text: olderLeg + ' ' + label.text };
 }
 
 export interface DataQuality {
@@ -109,6 +113,7 @@ export interface DataQualityInputs {
   market: MarketView | null;
   /** `FeedAgeClock.ageMs(now, skew)`: null before the first live price. */
   feedAgeMs: number | null;
+  olderLeg?: string | null;
   /** In Bar Replay the live quote is not the chart's subject. */
   replay?: boolean;
   /** `missingIntervals(…)`; null: not scanned. */
@@ -287,6 +292,7 @@ function quoteRow(i: DataQualityInputs, state: QuoteState): QualityRow {
       short: 'Replay',
     };
   const closed = state === 'closed';
+  const label = qualityAgeLabel(i.feedAgeMs, state, i.olderLeg);
   const rule = `Amber after ${FEED_AGE_AMBER_MS / 1000} s, red after ${FEED_AGE_RED_MS / 1000} s, on the engine's clock.`;
   if (i.feedAgeMs === null)
     return closed
@@ -299,10 +305,10 @@ function quoteRow(i: DataQualityInputs, state: QuoteState): QualityRow {
         }
       : {
           ...base,
-          value: 'No live price since the chart opened',
+          value: label?.text ?? 'No live price since the chart opened',
           tone: 'unknown',
           detail: rule,
-          short: 'No live price',
+          short: label?.text ?? 'No live price',
         };
   const text = feedAgeText(i.feedAgeMs);
   if (closed)
@@ -313,8 +319,9 @@ function quoteRow(i: DataQualityInputs, state: QuoteState): QualityRow {
       detail: 'A closed market sends no prices, so the age is expected to grow.',
       short: `Quote ${text}`,
     };
-  const label = qualityAgeLabel(i.feedAgeMs, state)!;
-  const tone: QualityTone = label.tone === 'red' ? 'bad' : label.tone === 'amber' ? 'warn' : 'ok';
+  const tone: QualityTone = label?.tone === 'red' ? 'bad' : label?.tone === 'amber' ? 'warn' : 'ok';
+  if (i.olderLeg && label && tone !== 'ok')
+    return { ...base, value: label.text, tone, detail: rule, short: label.text };
   return { ...base, value: `Last price ${text}`, tone, detail: rule, short: `Quote ${text}` };
 }
 
