@@ -1013,3 +1013,47 @@ Independent review, by reading; no builds or tests were run for it.
 6. **Setup:** the shared helper also replaces fixtures that supply their own `scriptRuns`, `pendingScripts` or `restoringScripts` for the page. Fixtures of other classes may stay.
 
 Order: correct the note with these points, then step 2. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
+
+## Review of script attachments, step 2 (27 December 2026)
+
+Reviewed by reading: `7835d8d5`, `d98dae45`, `ad3919ef`. No tests were run for this review.
+
+**Step 2 is right in its core and needs one correction commit before step 3.** One numbered list is the only source. Nothing else writes `scriptRuns`, `pendingScripts`, `restoringScripts` or `scriptUpdates`. `focusMain`, `pausedEdits` and the `removed` mark on `focusScripts` are gone. Result reuse compares content, and late answers are checked by number. All changed expectations are listed in the note. `d98dae45` contains the six points.
+
+### Correct before step 3, in one commit
+
+33. **A failed first calculation is not tried again on another symbol (normal use, new).** `watchScriptSeries` skips every pending row with `failedAddition` and no definition. The guard was meant for the pass that handles Return, but it runs on every symbol and interval change. Before step 2 the script was calculated for the new series. Now it keeps the old error.
+    - Apply the skip only in the pass that handles Return's restarts. A later symbol or interval change calculates the script once.
+    - Test without Focus: a first run fails with a script error and with a connection error, then the symbol changes, then the interval. Expect one calculation each and no old error after success. Keep `addition after failure`.
+
+34. **A new script from the editor is lost on Return.** `onEditorAdd` and `runDraftOnChart` pass `{ replaces: null }` for a new script. Return skips every row with `pending.update`, so this addition is dropped.
+    - Only an Update with a target is a proposal. Treat `replaces: null` as an addition: keep it and calculate it once on the original series.
+    - Restart it with its `update`, so that the editor link and the rule for failed editor scripts stay as they are.
+    - Test an indicator and a strategy, each with success and failure. Add this sentence to the note: an editor script without a target is an addition, not an Update.
+
+35. **Return after refused candles empties the list (older than step 2).** Case: candles are refused during Focus, another symbol then loads, the reader is unchanged. `restoreReader()` returns false and Return calls `setRuns([])`. All calculated rows leave the chart and the next saved layout, and Reload has nothing to resume.
+    - When the original candles cannot be resumed, keep the accepted definitions as waiting rows, in order and with their numbers, inputs, display and properties. Remove the results. Do not calculate before an accepted Reload.
+    - A changed reader still gets no scripts of the previous reader.
+    - Test: refusal, another symbol loads, Return, check list and layout, Reload, one calculation per script. Repeat with a discarded return point.
+
+36. **An Update of a retired addition stays as a dead entry (normal use, rare).** Strategy A is still on its first run, the editor updates A, then strategy B is added and finishes first. `retireEarlierChoices` removes A but not its Update. The Update's answer is rejected because its target number is gone, but its row stays. A later symbol change runs it again and it can replace B.
+    - Retire the Updates of an addition together with it. A run rejected because its target is gone must also remove its own pending row.
+    - Test the order above, then change the symbol. B stays and no entry is left over.
+
+37. **Place on the chart (normal use, small).** While any row still has a waiting definition, `setRuns` orders by the old keys. A replacement with a new key goes behind the waiting rows instead of taking the place of the script it replaces.
+    - Let the new row take the place of the replaced row, for an editor Update and for a strategy.
+    - Test with one finished and one still loading script.
+
+`refresh`, `proposal`, `item` and `reader` of a waiting definition are changed in place by the page. This causes no fault now. Move these writes into the list in step 4.
+
+### Step 3
+
+The four groups of test changes in "Step 3 test impact" are approved, under these conditions:
+- `both` set-up: one initial read. In the denied case exactly `prior + 1`. Both calculations stay.
+- `keeps the independent Focus pane retryable when its shared detail fails`: 2, 3 and 4 reads. All value, error and no-loop checks stay.
+- `shares one replacement read across independently recovering panes`: one read, two independent calculations, only one finished before the push.
+- `retires the read after %s and waits for a reason to retry`: the zero check moves to the shared entry's active reads. The check that the request is no longer observed stays.
+
+Item 32: the changed-inputs case is reproduced and must pass after step 3. In the failed-main case also check that the pane has the newest text, then change the pane inputs and expect one calculation with the newest text. The absence of the older text is not enough.
+
+Order: the correction commit (33 to 37), then step 3. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
