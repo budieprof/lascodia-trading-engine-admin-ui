@@ -1,4 +1,5 @@
 import type { ScriptInputValues } from '@core/api/scripting.types';
+import { sameInputValues } from '@features/scripting/pine/pine-inputs';
 import type { PineRunRequest } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ChartScriptItem } from '../../scripts/chart-script.service';
 import { runTimeframeFor } from '../../scripts/chart-script.model';
@@ -84,6 +85,10 @@ export class ChartReplayRuns {
     const held = this.host.readability ? this.host.barsFor() : null;
     if (held && !sameSeries(held, run)) return false;
     if (this.host.readability && !canStepSource(run.item)) return false;
+    // Settings stores new overrides before their run succeeds. A delta
+    // must never append the new calculation to the last successful one.
+    if (this.host.readability && run.landedInputs && !sameInputValues(run.landedInputs, run.values))
+      return false;
     const bars = this.host.bars();
     const untilIdx = bars.findIndex((b) => b.time === until);
     const headIdx = this.host.replay.cursor().index - 1;

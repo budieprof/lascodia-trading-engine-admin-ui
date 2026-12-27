@@ -10,6 +10,7 @@ import type { ChartScriptItem, SavedChartScript } from '../../scripts/chart-scri
 import type { ChartScriptResult } from '../../scripts/chart-script.model';
 import { LiveRerunScheduler } from '../../scripts/live-bar';
 import { MAX_BUSY_RETRIES } from '../../scripts/script-run-state';
+import { ScriptSettings } from '../../scripts/script-settings';
 import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysis-page.component';
 import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { dockPageState } from './chart-analysis-page.dock.testing';
@@ -713,14 +714,14 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
 
   function incremental(m: ChartScriptItem, count = 20, schedule = false) {
     const bar = (k: number) => ({ t: T0 + k * H, o: 1, h: 1, l: 1, c: 1, v: 1 });
-    const frame = (from: number, count: number) => {
+    const frame = (from: number, count: number, value = 1) => {
       const bars = Array.from({ length: count }, (_, i) => bar(i + from));
       return {
         bars,
         barIndex: from + count - 1,
         outputsDelta: normalizeOutputs({
           bars: { firstIndex: from, times: bars.map((b) => b.t) },
-          plots: [{ id: 'p', values: bars.map((b) => b.c) }],
+          plots: [{ id: 'p', values: bars.map(() => value) }],
         }),
       };
     };
@@ -872,6 +873,75 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
       expect(stepped.result.run).toEqual(control.p.scriptRuns()[0].result.run);
       expect(stepped.result.run.bars).toHaveLength(12);
       expect(api.stopReplay).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['new length', 'reset', 'failed again', 'same inputs', 'flag off'])(
+    'keeps a single set of inputs across the replay plot after an input failure (%s)',
+    async (stage) => {
+      const m = item('length', 'indicator', 'len = input.int(1)\nplot(len)');
+      const { p, api, advance, runOnChart, frame, answers, result } = incremental(m);
+      p.readability = p.diagnostics = stage !== 'flag off';
+      p.displayBars.set(hours(10));
+      const previous = { len: 1 };
+      const value = stage === 'reset' || stage === 'same inputs' ? 1 : 14;
+      const next: ScriptInputValues = stage === 'reset' ? {} : { len: value };
+      const prior = p.scriptRuns()[0];
+      p.scriptRuns.set([{ ...prior, values: previous, landedInputs: { ...previous } }]);
+      const settings = new ScriptSettings<ChartScriptRun>(p.scriptRuns, {
+        run: (it, values) => p.runScript(it, values, true),
+        storedInputs: vi.fn(),
+        saveDefault: vi.fn(),
+        notify: vi.fn(),
+      });
+      const fresh = frame(0, 12, value);
+      const replacement = {
+        ...result,
+        run: { ...result.run!, bars: fresh.bars, outputs: fresh.outputsDelta },
+      };
+      answers.set(m.key, [
+        () => of(runtimeError(m)),
+        () => of(stage === 'failed again' ? runtimeError(m) : replacement),
+      ]);
+      settings.apply(m.key, next);
+      expect(runOnChart).toHaveBeenCalledOnce();
+      expect(p.scriptFailures().has(m.key)).toBe(true);
+      expect(p.scriptRuns()[0].result).toBe(result);
+      expect(p.scriptRuns()[0].values).toEqual(next);
+      expect(p.scriptRuns()[0].landedInputs).toEqual(previous);
+      runOnChart.mockClear();
+
+      api.stepReplay.mockReturnValue(of(frame(10, 2, value)));
+      await advance(12);
+      const run = p.scriptRuns()[0];
+      if (stage === 'same inputs' || stage === 'flag off') {
+        expect(api.stepReplay).toHaveBeenCalledOnce();
+        expect(runOnChart).not.toHaveBeenCalled();
+        return;
+      }
+      expect.soft(api.startReplay).not.toHaveBeenCalled();
+      expect.soft(api.stepReplay).not.toHaveBeenCalled();
+      expect
+        .soft(runOnChart)
+        .toHaveBeenCalledExactlyOnceWith(
+          m,
+          'EURUSD',
+          '60',
+          next,
+          1500,
+          expect.objectContaining({ toMs: T0 + 12 * H }),
+        );
+      if (stage === 'failed again') {
+        expect(run.result).toBe(result);
+        expect(run.until).toBe(T0 + 9 * H);
+        expect(run.landedInputs).toEqual(previous);
+        expect(p.scriptFailures().has(m.key)).toBe(true);
+        return;
+      }
+      expect(run.result.run.outputs.plots[0].values).toEqual(Array(12).fill(value));
+      expect(run.landedInputs).toEqual(next);
+      expect(run.until).toBe(T0 + 11 * H);
+      expect(p.scriptFailures().size).toBe(0);
     },
   );
 
