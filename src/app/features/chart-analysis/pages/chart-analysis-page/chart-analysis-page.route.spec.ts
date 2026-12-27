@@ -330,6 +330,7 @@ describe('C26 main candle selection', () => {
     Object.assign(p, {
       destroyRef: { destroyed: false, onDestroy: () => () => {} },
       scriptRuns: signal([{ reader: identity(), item, values }]),
+      chartBasis: signal('standard'),
       pendingScripts: signal(new Map()),
       permissionPauses: new Map([[item, identity()]]),
       scriptAccess: signal({ reader: identity(), allowed: true }),

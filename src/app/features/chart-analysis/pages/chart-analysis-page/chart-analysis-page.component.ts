@@ -4216,6 +4216,7 @@ export class ChartAnalysisPageComponent {
       const basis = this.chartBasis();
       if (this.returningFocus || basis === null) return;
       untracked(() => {
+        this.moveSavedCalculations();
         for (const r of this.scriptRuns())
           if ((r.chartType ?? 'standard') !== basis && this.canRestartScript(r))
             this.runScript(r.item, r.values, true);
@@ -4249,14 +4250,7 @@ export class ChartAnalysisPageComponent {
       if (this.returningFocus) return;
       untracked(() => {
         const changed = (row: SeriesId) => row.symbol !== symbol || row.resolution !== resolution;
-        // The displayed row can still describe the chart before an
-        // A → B → A switch. Compare the actual recovery request too.
-        if (this.readability && this.permissionPauses?.size) {
-          for (const row of [...this.scriptRuns(), ...this.pendingScripts().values()]) {
-            if (row.reader && row.reader === this.readerIdentity() && !this.scriptDenial(row.item))
-              this.moveSavedCalculation(row.item, row.reader, row.values);
-          }
-        }
+        this.moveSavedCalculations();
         // A synchronous recovery can already have replaced the old row.
         const runs = this.scriptRuns();
         if (runs.some(changed)) {
@@ -4923,7 +4917,7 @@ export class ChartAnalysisPageComponent {
   // lands, the main row can still hold a result from before the grant.
   private recoveryCalculations?: WeakMap<
     ChartScriptItem,
-    { item: ChartScriptItem; series: SeriesId | null }
+    { item: ChartScriptItem; series: SeriesId | null; basis: ScriptBasis }
   >;
   private savedRefresh?: WeakSet<WorkspaceScript>;
 
@@ -4962,6 +4956,18 @@ export class ChartAnalysisPageComponent {
     }
   }
 
+  // The displayed row can still describe the chart before an A → B → A
+  // switch. A first layout run has no completed row to compare at all.
+  private moveSavedCalculations(): void {
+    if (!this.readability || !this.permissionPauses?.size) return;
+    const reader = this.readerIdentity();
+    if (!reader) return;
+    for (const row of [...this.scriptRuns(), ...this.pendingScripts().values()]) {
+      if (row.reader === reader && !this.scriptDenial(row.item))
+        this.moveSavedCalculation(row.item, reader, row.values);
+    }
+  }
+
   private moveSavedCalculation(
     item: ChartScriptItem,
     reader: string,
@@ -4970,7 +4976,9 @@ export class ChartAnalysisPageComponent {
     const attempt = this.recoveryCalculations?.get(item);
     if (
       !attempt ||
-      (attempt.series?.symbol === this.symbol() && attempt.series.resolution === this.resolution())
+      (attempt.series?.symbol === this.symbol() &&
+        attempt.series.resolution === this.resolution() &&
+        attempt.basis === (this.chartBasis() ?? 'standard'))
     )
       return false;
     if (this.waitingPine || !this.navigationReader()) {
@@ -4998,6 +5006,7 @@ export class ChartAnalysisPageComponent {
     (this.recoveryCalculations ??= new WeakMap()).set(held, {
       item: latest,
       series: { symbol: this.symbol(), resolution: this.resolution() },
+      basis: this.chartBasis() ?? 'standard',
     });
     this.runScript(latest, values, true);
   }

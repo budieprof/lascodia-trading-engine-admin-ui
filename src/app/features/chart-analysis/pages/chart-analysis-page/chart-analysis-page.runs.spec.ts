@@ -1127,6 +1127,93 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   });
 
   describe.each(['main', 'layout'] as const)(
+    'candle basis during the first recovered %s run',
+    (where) => {
+      it.each([
+        'changed',
+        'return',
+        'instant',
+        'same basis',
+        'reader',
+        'revoke',
+        'removed',
+        'unavailable',
+        'symbol',
+      ])('runs the verified source only on the selected basis (%s)', (stage) => {
+        const { p, requests, reader, permissions, send, runOnChart, values, display } =
+          recoveringSavedScript(where);
+        const first = new Subject<ChartScriptResult>();
+        const second = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(first);
+        if (stage !== 'instant') runOnChart.mockReturnValueOnce(second);
+        TestBed.runInInjectionContext(() => {
+          p.watchScriptSeries();
+          p.watchScriptBasis();
+        });
+        TestBed.tick();
+        send(0, 'plot(low)');
+        TestBed.tick();
+        expect(first.observed).toBe(true);
+        if (stage === 'reader') reader.set('other');
+        if (stage === 'revoke') permissions.set([]);
+        if (stage === 'removed') p.removeScriptFromChart('mine:9');
+        if (stage === 'symbol') p.symbol.set('USDJPY');
+        if (stage === 'unavailable') {
+          p.chartBasis.set(null);
+          TestBed.tick();
+          expect(runOnChart).toHaveBeenCalledOnce();
+        }
+        p.chartBasis.set(stage === 'same basis' ? 'standard' : 'heikinashi');
+        TestBed.tick();
+        if (
+          stage === 'same basis' ||
+          stage === 'reader' ||
+          stage === 'revoke' ||
+          stage === 'removed'
+        ) {
+          first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+          first.complete();
+          TestBed.tick();
+          expect(runOnChart).toHaveBeenCalledOnce();
+          expect(requests).toHaveLength(1);
+          expect(
+            p.scriptRuns().some((run: ChartScriptRun) => run.item.pineSource === 'plot(low)'),
+          ).toBe(stage === 'same basis');
+          return;
+        }
+        expect.soft(first.observed).toBe(false);
+        if (stage === 'return') {
+          p.chartBasis.set('standard');
+          TestBed.tick();
+          expect(second.observed).toBe(false);
+        }
+        second.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+        second.complete();
+        first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+        first.complete();
+        TestBed.tick();
+        expect(requests).toHaveLength(1);
+        const expected =
+          stage === 'return' ? ['standard', 'heikinashi', 'standard'] : ['standard', 'heikinashi'];
+        expect(runOnChart.mock.calls.map((_, i) => optsOf(runOnChart, i).chartType)).toEqual(
+          expected,
+        );
+        expect(runOnChart.mock.calls.every(([it]) => it.pineSource === 'plot(low)')).toBe(true);
+        expect(p.scriptRuns()).toMatchObject([
+          {
+            item: { pineSource: 'plot(low)' },
+            symbol: p.symbol(),
+            chartType: p.chartBasis(),
+            values,
+            display,
+          },
+        ]);
+        expect(p.pinePauseRows()).toEqual([]);
+      });
+    },
+  );
+
+  describe.each(['main', 'layout'] as const)(
     'series during the first recovered %s run',
     (where) => {
       it('does not schedule the old row again after an immediate result on the selected symbol', () => {
