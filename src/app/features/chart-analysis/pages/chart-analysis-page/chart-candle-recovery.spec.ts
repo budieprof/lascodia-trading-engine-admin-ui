@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { EPOCH_GRID, type BarGrid } from '../../datafeed/aggregate';
 import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
+import { CATCH_UP_SETTLE_MS, ChartCatchUp } from './chart-catch-up';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 
 const H = 3_600_000;
@@ -233,6 +234,130 @@ describe('C39 prices delivered before the main history page', () => {
       expect(store.bars()).toEqual([last]);
     },
   );
+});
+
+describe('C39 real prices across hub settlement', () => {
+  function reconnect(store: ChartSessionStore) {
+    let fire: (() => void) | undefined;
+    let read: Promise<void> | undefined;
+    const hub = new ChartCatchUp(
+      {
+        hidden: () => false,
+        onVisibility: () => () => {},
+        setTimeout: (fn, ms) => {
+          expect(ms).toBe(CATCH_UP_SETTLE_MS);
+          fire = fn;
+          return 1;
+        },
+        clearTimeout: () => {
+          fire = undefined;
+        },
+      },
+      () => {
+        read = store.syncFormingBars(true);
+      },
+      () => store.cancelLiveRecovery('reconnect'),
+    );
+    return {
+      hub,
+      async settle() {
+        expect(fire).toBeDefined();
+        fire!();
+        await read;
+        hub.dispose();
+      },
+    };
+  }
+
+  describe.each(['1', '60', '120', '240'] as const)('%s', (resolution) => {
+    it.each(['before', 'after'])(
+      'keeps the real price when the page lands %s the hubs settle',
+      async (timing) => {
+        const { store, access, feed } = setup();
+        store.resolution.set(resolution);
+        store.beginLoad('EURUSD', resolution);
+        const session = Number(resolution) >= 120;
+        const width = Number(resolution) * 60_000;
+        const start = 8 * H;
+        const page = [{ ...bar(7), time: start - width, ...(session ? { closeTime: start } : {}) }];
+        const tail = { ...period(8), closeTime: start + width };
+        feed.sessionTail.mockResolvedValue([tail]);
+        feed.minuteBarsSince.mockResolvedValue([]);
+        access.now = start + 10_000;
+
+        const { hub, settle } = reconnect(store);
+        store.applyPrice(1.36, access.now - 300);
+        hub.reconnected('trading');
+        store.applyPrice(0.9, access.now - 200);
+        hub.reconnected('scripting');
+        store.applyPrice(1.29, access.now - 100);
+        if (timing === 'after') await settle();
+        expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+        expect(feed.sessionTail).not.toHaveBeenCalled();
+        store.acceptBars('EURUSD', resolution, page);
+        store.resetFormingState(page, resolution);
+        if (timing === 'before') {
+          expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+          expect(feed.sessionTail).not.toHaveBeenCalled();
+          await settle();
+        } else await store.syncFormingBars();
+        expect(store.bars().at(-1)).toMatchObject({
+          time: start,
+          high: 1.36,
+          low: 0.9,
+          close: 1.29,
+        });
+        expect(feed.sessionTail).toHaveBeenCalledTimes(session ? 1 : 0);
+        expect(feed.minuteBarsSince).toHaveBeenCalledTimes(session ? 0 : 1);
+        store.applyPrice(1.18, access.now);
+        expect(store.bars().at(-1)?.close).toBe(1.18);
+      },
+    );
+  });
+
+  it.each(['hidden', 'reader', 'denied', 'replay', 'expired', 'closed', 'flag off'])(
+    'drops ineligible prices during hub settlement on %s',
+    async (why) => {
+      const { store, feed, access } = setup(why !== 'flag off');
+      store.resolution.set('1');
+      store.beginLoad('EURUSD', '1');
+      access.now = 4 * H + 500;
+      const { hub, settle } = reconnect(store);
+      store.applyPrice(9, access.now);
+      hub.reconnected('trading');
+      if (why === 'reader') {
+        access.reader = 'user@org2';
+        store.beginLoad('EURUSD', '1');
+      }
+      if (why === 'hidden') store.cancelLiveRecovery();
+      if (why === 'denied') access.allowed = false;
+      if (why === 'replay') access.replay = true;
+      if (why === 'expired') access.now += 60_001;
+      const page = [bar(why === 'closed' ? 4 : 3)];
+      store.acceptBars('EURUSD', '1', page);
+      store.resetFormingState(page, '1');
+      await settle();
+      expect(store.bars()).toEqual(page);
+      if (why === 'replay' || why === 'denied') expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a fresh rollover price when a reconnect retires its first session read', async () => {
+    const { store, access, feed } = sessionGrid();
+    access.now = 4 * H + 500;
+    const old = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(old.promise).mockResolvedValueOnce([period(4)]);
+    store.applyPrice(1.34, access.now);
+    const retired = store.syncFormingBars();
+    const { hub, settle } = reconnect(store);
+    hub.reconnected('trading');
+    expect(feed.sessionTail.mock.calls[0][3]?.aborted).toBe(true);
+    await settle();
+    old.finish([{ ...period(4), high: 9, close: 9 }]);
+    await retired;
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, high: 1.34, close: 1.34 });
+    expect(feed.sessionTail).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('C39 unconfirmed main session opening', () => {
