@@ -4169,9 +4169,10 @@ export class ChartAnalysisPageComponent {
     return false;
   }
 
-  /** The abort also cancels a pending lookup of the main symbol's session, and
-   * nothing else on the stored grid asks for it. The session does not depend on
-   * the account, only on the reader. The feed sends nothing if it is known. */
+  /** After an account change or a return from Focus. Both cancel a pending
+   * lookup of the main symbol's session, and nothing else on the stored grid
+   * asks for it. The session does not depend on the account, only on the
+   * reader. The feed sends nothing if it is known. */
   private relearnSession(): void {
     const symbol = this.symbol();
     const resolution = this.resolution();
@@ -6054,6 +6055,7 @@ export class ChartAnalysisPageComponent {
         this.scriptRuns.set(runs);
         resumeCandles();
         restoreReader();
+        this.relearnSession();
         restoreTicks();
         this.syntheticNote.set(note);
         this.drawings.setScope(point.symbol, resolution);
