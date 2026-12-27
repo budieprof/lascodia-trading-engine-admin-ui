@@ -1283,6 +1283,12 @@ test('readability C11 toolbar groups and favourites at both width transitions', 
     if (label === 'Chart interval') {
       const pinned = group.getByRole('group', { name: 'Favourite intervals' });
       await expect(pinned.getByRole('button')).toHaveText(favourites);
+      const selected = pinned.getByRole('button', { name: '1h', exact: true, pressed: true });
+      await expect(selected).toHaveCSS('text-decoration-line', 'underline');
+      await probe.evaluate(async ({ chartPage, settle }) => { chartPage.theme.setTheme('dark'); await settle(); });
+      await expect(selected).toHaveCSS('text-decoration-line', 'underline');
+      await scan('Favourite intervals, dark');
+      await probe.evaluate(async ({ chartPage, settle }) => { chartPage.theme.setTheme('light'); await settle(); });
       await expect(group.getByRole('button', { name: /^1 hour\b/, pressed: true })).toHaveCount(1);
       await expect(group.getByRole('button', { name: 'Favourite 1 hour', pressed: true })).toHaveCount(1);
       await group.getByRole('textbox', { name: 'Interval' }).press('Control+Shift+K');
