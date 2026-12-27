@@ -1,6 +1,49 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 inspector refresh · current candidate `2975c555`
+## C39 exposure refresh · current candidate `50f35c54`
+
+Pushed `50f35c5468c78d6ccbb97d2ed779e05cc318a242` to `origin/wip/feat/chart-readability` after `ce5b8b55`. See [READY-C39-exposure.md](READY-C39-exposure.md). The existing `chart-readability` flag gates the changes. There are no flag configuration, live order handler, alert, style, engine or baseline edits.
+
+### C39 exposure checks
+
+Model, feed, loader and live below refer to the first four files in the results table. Reverse results are from before each fix.
+
+| Commit | Finding and regression | Reverse evidence |
+| --- | --- | --- |
+| `84312bb1` | Duplicate tickets. Model · `counts each external account and ticket once across the strip, entry lines and details` and `keeps distinct long ticket strings and flags conflicting repeats without inventing a fill` | On `ce5b8b55`, 2 failed and 6 passed. Four tickets on EURUSD and four elsewhere appeared instead of two each, and the hidden count was five instead of three. A conflicting repeat produced a third row. |
+| `69bde247` | Reused private snapshots. Feed · `requires a fresh answer on return from %s even when the scope key repeats` and `drops last known rows on denial %s` | On `84312bb1`, 6 failed and 2 passed. Permission restoration, replay exit and return from an empty scope showed the old answer. Codes -14, 403 and 401 retained rows. The A to B to A cancellation and -403 controls already passed. |
+| `55a9ac4c` | Late broker data. Feed · `rejects an older snapshot per account while another advances and keeps one price through details`, `uses the newest duplicate account page row in either order and ignores unselected accounts` and `keeps the last known line visibly stale through failure and a late poll but never across a missing account` | On `69bde247`, 3 failed and 8 passed. Older empty rows erased reported entries, page order decided the winner and a failed poll left a fresh-looking line. |
+| `664109a1` | Reconnect gap. Live · `catches up external exposure and the full book once after a trading reconnect with layers hidden` and `leaves tab visibility to the external poller and reconnects to the legacy path with readability off`. Feed · `supersedes a pending poll on reconnect and keeps the visibility and permission gates` | On `55a9ac4c`, live 2 failed and 5 passed, feed 1 failed and 11 passed. No immediate external refresh, two paper reads and no feed refresh method. |
+| `87d289be` | Previous book before reload. Loader · `withdraws the previous book on a %s change before the reload effect runs` | On `664109a1`, 5 failed and 16 passed. The old account still answered ready after account, symbol, identity, permission and replay changes. |
+| `2a6640d9` | Delayed working-order refusal. Loader · `withdraws working orders on one denied status without waiting for pending siblings` | On `87d289be`, 1 failed and 21 passed. A -403 response left order 1 visible while two other statuses were pending. |
+| `c9819108` | Denied book and paper pages. Loader · `removes denied positions, orders and both paper pages without fallback on %s` | On `2a6640d9`, 5 failed and 22 passed. -14, -401, 401, 403 and HTTP 401 left the previous position in the unavailable feed. After the fix both paper pages clear and the same three paper calls suffice. |
+| `5a7ce946` | Mocked browser coverage · `readability C39 keeps the external strip, line and pin on the newest scoped snapshot` | Written for the combined run. No local browser result. The unit reversals in `84312bb1` and `55a9ac4c` cover duplicate and delayed input. |
+| `6daf06ec` | False zero. Model · `never reports an empty stale or undated snapshot as flat (%j)` | On `5a7ce946`, 4 failed and 8 passed. A 61-second age, a stale flag, timestamp zero and a future timestamp each returned zero. The fresh control still returns zero. |
+| `50f35c54` | Strategies permission cleared an authorised book. Loader · `keeps authorised exposure through a paper permission change and a failed refresh` | On `6daf06ec`, 1 failed and 27 passed. The position feed went to loading when only strategies.read changed. The account rows now survive a 500 and a 503 while revoked paper rows stay absent. |
+
+**144/144 targeted unit cases passed** on `50f35c54`. Each file ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 rule.
+
+| Spec under `src/app/features/chart-analysis/` | Passed |
+| --- | ---: |
+| `display/exposure/exposure-model.spec.ts` | 12 |
+| `display/exposure/external-exposure.service.spec.ts` | 12 |
+| `pages/chart-analysis-page/trade-layers-loader.spec.ts` | 28 |
+| `pages/chart-analysis-page/chart-analysis-page.live.spec.ts` | 7 |
+| `pages/chart-analysis-page/chart-catch-up.spec.ts` | 7 |
+| `overlays/trade-layer.spec.ts` | 16 |
+| `display/inspector/inspector-model.spec.ts` | 10 |
+| `display/chart-display-layer.spec.ts` | 37 |
+| `datafeed/quality/request-sequencer.spec.ts` | 15 |
+
+Pointing each final spec’s implementation import alone at its `ce5b8b55` source gave model 6 failed / 6 passed, feed 10 failed / 2 passed and loader 12 failed / 16 passed. Two feed cases reached a missing field or method first. The delayed page had removed the row and the original feed lacked refresh. All other reverse failures were assertion mismatches. No temporary copies remain in source. All 11 changed TypeScript files parsed, scoped formatting and `git diff --check` passed. No build, component, browser or visual job ran locally.
+
+**Integrator filters**
+
+- Include `src/app/features/chart-analysis/display/exposure/exposure-strip.component.spec.ts` (5 cases), page and chart-host component checks, and the nine files above.
+- With isolated mocks in `playwright.chart.config.ts`, run `e2e/chart-matrix.spec.ts -g 'readability C39|readability refreshes scoped exposure|readability preserves the strip'`. C39 now includes three cases. In the new case pin external ticket 9002 and check 0.15 → 0.07 → 0.07 stale → 0.15 lots, unchanged 1.14849, the reported age, one external line, one other-symbol ticket and the account book throughout. Keep the request and transient ticket guards.
+- Include `e2e/chart-dense.spec.ts -g 'readability .*external|readability discards the previous symbol'` and `e2e/order-safety.spec.ts -g 'chart readability order safety'`. Recheck stale within 15,000 ms, no grabs or tickets and no forbidden requests. Include the [inspector filters](#c39-inspector-checks) and earlier combined checks for both flag states, zero serious or critical axe findings, budgets, exact visuals and performance. Do not re-record.
+
+## C39 inspector refresh · included candidate `2975c555`
 
 Pushed `2975c555155b3936613ed9ea865ebc3941677f74` to `origin/wip/feat/chart-readability` after `b69982c8`. See [READY-C39-inspector.md](READY-C39-inspector.md). All production changes use the existing `chart-readability` gate. The live order flag, trading handlers, alert code, styles and snapshots are unchanged.
 
