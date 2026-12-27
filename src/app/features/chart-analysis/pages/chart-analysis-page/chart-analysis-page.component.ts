@@ -5949,6 +5949,7 @@ export class ChartAnalysisPageComponent {
     const resumeEvents = this.eventsState.holdForFocus(),
       resumeBook = this.tradeLayers.holdForFocus();
     const resumeCompare = this.compareState.holdForFocus(),
+      resumeSplit = this.split.holdForFocus(),
       resumePanes = this.fundamentalPanes.holdForFocus();
     this.holdDisplayRanges();
     this.focusMode.set(modeId);
@@ -5969,7 +5970,6 @@ export class ChartAnalysisPageComponent {
       if (!point) return;
       this.returningFocus = true;
       const switched = this.symbol() !== point.symbol || this.resolution() !== resolution;
-      const current = this.comparePanels();
       this.symbol.set(point.symbol);
       this.resolution.set(resolution);
       this.applyChartSettings(saved);
@@ -5987,12 +5987,7 @@ export class ChartAnalysisPageComponent {
       this.symbolMemory.set(remembered);
       this.rememberPerSymbol.set(saved.symbolMemory?.on === true);
       this.splitLayout.set(layout);
-      this.comparePanels.set(
-        charts.map((c) => {
-          const live = current.find((x) => x.id === c.id && sameSeries(x, c));
-          return live ? { ...c, bars: live.bars } : c;
-        }),
-      );
+      resumeSplit();
       this.mainLink.set(mainLink);
       this.chartSync.set(sync);
       this.pendingView = null;

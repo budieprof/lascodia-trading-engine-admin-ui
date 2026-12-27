@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Bar } from '../datafeed/candle-feed.service';
-import {
-  SplitPanelsController,
-  type ComparePanel,
-  type SplitPanelsDeps,
-} from './split-panels.controller';
+import { SplitPanelsController, type ComparePanel } from './split-panels.controller';
 
 const H = 3_600_000;
 const T = Date.UTC(2026, 8, 18, 10);
@@ -65,13 +61,96 @@ function setup(readable = true) {
     linkSymbol: vi.fn(),
     linkInterval: vi.fn(),
   };
-  const split = new SplitPanelsController(config as SplitPanelsDeps);
+  const split = new SplitPanelsController(config);
+  split.syncScope();
   split.panels.set([panel(), panel('q', 'DEF')]);
   const first = () => split.panels()[0];
   return { access, work, hosts, getBars, learnSession, config, first, split };
 }
 
 describe('C39 independent split reads', () => {
+  it('retires other intervals for the refused instrument, including an in-flight success', async () => {
+    const { split, work, first } = setup();
+    split.panels.set([panel(), { ...panel('q'), resolution: '120' }]);
+    const other = split.load('q');
+    const history = split.loadOlder('p');
+    work[1].reject({ status: 403 });
+    await history;
+    work[0].resolve({ bars: [bar(1)] });
+    await other;
+    expect(first().bars).toEqual([]);
+    expect(split.panels()[1]).toMatchObject({ bars: [], load: { kind: 'error' } });
+    expect(work[0].signal?.aborted).toBe(true);
+  });
+  it('keeps confirmed panels on Return and releases an interrupted history host exactly once', async () => {
+    const { split, work, hosts, getBars, first } = setup();
+    const old = split.loadOlder('p');
+    const before = first();
+    const restore = split.holdForFocus();
+    split.panels.set([]);
+    restore();
+    work[0].resolve({ bars: [bar(-1)] });
+    await old;
+    expect(first()).toBe(before);
+    expect(hosts[0].historyLoaded).toHaveBeenCalledTimes(1);
+    expect(getBars).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Retry on Return if the first load was interrupted instead of staying on Loading', async () => {
+    const { split, work, first, getBars } = setup();
+    const original = split.load('p');
+    const restore = split.holdForFocus();
+    split.panels.set([]);
+    work[0].resolve({ bars: [bar(0)] });
+    await original;
+    restore();
+    expect(first().load).toMatchObject({
+      kind: 'error',
+      message: expect.stringContaining('Retry'),
+    });
+    const retry = split.load('p');
+    work[1].resolve({ bars: [bar(1)] });
+    await retry;
+    expect(first().bars).toEqual([bar(1)]);
+    expect(getBars).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not land a temporary Focus result on a restored panel with the same id', async () => {
+    const { split, work, first } = setup();
+    const restore = split.holdForFocus();
+    split.panels.set([panel()]);
+    const temporary = split.load('p');
+    restore();
+    work[0].resolve({ bars: [bar(5)] });
+    await temporary;
+    expect(first().bars).toEqual([bar(0)]);
+    expect(work[0].signal?.aborted).toBe(true);
+  });
+
+  it('does not reinstate refused prices when returning from Focus', async () => {
+    const { split, work, first } = setup();
+    const restore = split.holdForFocus();
+    split.panels.set([panel('temporary', 'ABC')]);
+    const temp = split.load('temporary');
+    work[0].reject({ status: 403 });
+    await temp;
+    restore();
+    expect(first()).toMatchObject({ bars: [], load: { kind: 'error' } });
+    expect(split.panels()[1].bars).toEqual([bar(0)]);
+  });
+
+  it('does not reinstate a previous reader’s panels through Focus, even on A → B → A', () => {
+    const { split, access, first, getBars } = setup();
+    const restore = split.holdForFocus();
+    split.panels.set([]);
+    access.account = '8';
+    split.syncScope();
+    access.account = '7';
+    split.syncScope();
+    restore();
+    expect(first()).toMatchObject({ bars: [], load: { kind: 'error' } });
+    expect(getBars).not.toHaveBeenCalled();
+  });
   it.each(['success', 'refusal'])('rejects the first A %s after A → B → A', async (result) => {
     const { split, work, first } = setup();
     const old = split.load('p');
