@@ -165,6 +165,7 @@ import {
   auditTime,
   defaultIfEmpty,
   defer,
+  EMPTY,
   filter,
   finalize,
   map,
@@ -445,6 +446,8 @@ function savedSource(
 }
 
 interface HeldScript {
+  readFailed?: boolean;
+  confirm?: ChartScriptRun;
   reader: string;
   access: { allowed: boolean };
   withheld?: boolean;
@@ -3200,6 +3203,8 @@ export class ChartAnalysisPageComponent {
       const scripts = panelScriptRows(panel.scripts, reader, (item, script) => {
         const reason = this.scriptDenial(item);
         if (reason || !this.linked?.needsSavedRefresh?.(item)) return reason;
+        if (this.failedFocusMain(script))
+          return 'Paused · the saved script could not be read. Reload to retry.';
         return (
           (script.ranTo !== null ? script.error : this.scriptFailures().get(item.key)?.message) ??
           'Paused · waiting for the saved script.'
@@ -4073,6 +4078,7 @@ export class ChartAnalysisPageComponent {
   // a live result to share. Wait only for an equivalent main calculation.
   // The completed result must still pass the full sharing checks.
   private waitsForMainRun(panel: ComparePanel, script: ComparePanel['scripts'][number]): boolean {
+    if (this.failedFocusMain(script)) return true;
     const pending = this.pendingScripts().get(script.item.key);
     const active = pending
       ? undefined
@@ -5038,15 +5044,42 @@ export class ChartAnalysisPageComponent {
   }
 
   private permissionPauses?: Map<ChartScriptItem, string>;
-  private permissionReads?: Map<ChartScriptItem, { item: ChartScriptItem; read: Subscription }>;
+  private permissionReads?: Map<
+    ChartScriptItem,
+    {
+      item: ChartScriptItem;
+      read: Subscription;
+      access: object;
+      confirm?: ChartScriptRun;
+    }
+  >;
 
   // A pane held in Focus may stop matching while the main calculation
   // is pending. Share only the saved source for this exact pane and
   // uninterrupted grant. The pane still calculates with its own inputs.
   private returningPanes?: WeakMap<
     ChartScriptItem,
-    { access: object; attachment?: symbol; source?: Observable<SavedSource> }
+    {
+      access: object;
+      attachment?: symbol;
+      source?: Observable<SavedSource>;
+      retry?: ChartScriptItem;
+    }
   >;
+
+  // A failed same-series confirmation belongs to the waiting pane.
+  // The main indicator can keep receiving prices. Its next result is
+  // still the unverified revision and cannot release the pane.
+  private failedFocusMain(script: ComparePanel['scripts'][number]): ChartScriptRun | undefined {
+    const held = this.returningPanes?.get(script.item);
+    if (
+      !held?.retry ||
+      held.access !== this.scriptAccess() ||
+      held.attachment !== script.attachment
+    )
+      return;
+    return this.scriptRuns().find((r) => r.item === held.retry && r.reader === script.reader);
+  }
 
   private returningPaneSource(
     script: ComparePanel['scripts'][number],
@@ -5258,16 +5291,21 @@ export class ChartAnalysisPageComponent {
     replacement?: Observable<SavedSource>,
     confirm?: ChartScriptRun,
   ): void {
-    const reads = (this.permissionReads ??= new Map<
-      ChartScriptItem,
-      { item: ChartScriptItem; read: Subscription }
-    >());
-    if (replacement) reads.get(item)?.read.unsubscribe();
-    else if (reads.has(item)) return;
+    const access = this.scriptAccess();
+    if (!access?.allowed || access.reader !== reader) return;
+    this.permissionReads ??= new Map();
+    const reads = this.permissionReads;
+    const previous = reads.get(item);
+    if (previous) {
+      if (!replacement) return;
+      // A later notification replaces the lookup, not the live result
+      // that its answer needs to confirm for the original viewer.
+      if (previous.access === access) confirm ??= previous.confirm;
+      previous.read.unsubscribe();
+    }
     if (this.failedPermissionReads?.delete(item) || this.recoveryCalculations?.delete(item))
       this.engine.dropFailure(item.key);
-    const access = this.scriptAccess();
-    const target = { item, read: new Subscription() };
+    const target = { item, read: new Subscription(), access, confirm };
     reads.set(item, target);
     const attached = () =>
       reads.get(target.item) === target &&
@@ -5277,7 +5315,35 @@ export class ChartAnalysisPageComponent {
         (row) => row.reader === reader && row.item === target.item,
       );
     const failed = (error?: unknown) => {
-      if (!attached()) return;
+      const row = attached();
+      if (!row) return;
+      if (
+        confirm &&
+        'result' in row &&
+        row.result === confirm.result &&
+        this.navigationReader() &&
+        !this.waitingPine
+      ) {
+        for (const panel of this.comparePanels()) {
+          for (const script of panel.scripts) {
+            const held = this.returningPanes?.get(script.item);
+            if (
+              held &&
+              held.access === access &&
+              held.attachment === script.attachment &&
+              script.item.key === item.key &&
+              script.reader === reader &&
+              this.linked.needsSavedRefresh(script.item)
+            )
+              held.retry = row.item;
+          }
+        }
+        this.permissionPauses?.delete(row.item);
+        this.earlierPlots?.delete(row.result);
+        this.scriptRuns.update((rows) => [...rows]);
+        this.comparePanels.update((panels) => [...panels]);
+        return;
+      }
       (this.failedPermissionReads ??= new WeakSet()).add(target.item);
       const reason = toScriptingError(error, '');
       this.engine.setFailure(item.key, {
@@ -5581,6 +5647,15 @@ export class ChartAnalysisPageComponent {
   /** Only an accepted candle page for the same reader can resume a layout.
    * A retry that is pending or failed must not replay an old calculation. */
   private resumePine(): void {
+    if (this.returningPanes && this.pausedScriptReader === undefined && this.navigationReader()) {
+      const retry = new Set<number>();
+      for (const panel of this.comparePanels())
+        for (const script of panel.scripts) {
+          const id = savedIdOfKey(script.item.key);
+          if (id !== null && this.failedFocusMain(script)) retry.add(id);
+        }
+      for (const id of retry) this.refreshSavedScript(id);
+    }
     // Pine permission may have returned while the first candle read was
     // still pending. Its effect cannot restart a row without candle access.
     if (this.pausedScriptReader === undefined && this.permissionPauses?.size) {
@@ -6232,6 +6307,22 @@ export class ChartAnalysisPageComponent {
       }
       this.waitForSavedRead(row.item, reader);
     }
+    let confirm: ChartScriptRun | undefined;
+    if (row && reader && access && this.returningPanes) {
+      for (const panel of this.comparePanels())
+        for (const script of panel.scripts) {
+          const failed = this.failedFocusMain(script);
+          if (!failed || failed.item !== row.item) continue;
+          confirm = failed;
+          delete this.returningPanes.get(script.item)!.retry;
+        }
+      if (confirm) {
+        (this.permissionPauses ??= new Map()).set(confirm.item, reader);
+        (this.earlierPlots ??= new WeakMap()).set(confirm.result, access);
+        this.linked.withholdMain(confirm.result);
+        this.scriptRuns.update((rows) => [...rows]);
+      }
+    }
     const calculating =
       row && this.recoveryCalculations?.has(row.item) && this.runningKeys().has(key)
         ? this.recoveryCalculations.get(row.item)?.item
@@ -6270,7 +6361,7 @@ export class ChartAnalysisPageComponent {
     if (recovery) {
       this.shareReturningSource(key, recovery);
       if (recovering && reader && !this.waitingPine && this.navigationReader())
-        this.resumeSavedScript(row.item, id, reader, recovery);
+        this.resumeSavedScript(row.item, id, reader, recovery, confirm);
       for (const copy of copies ?? [])
         if (copy.recovering && !copy.waiting) this.linked.runPanelScript(copy.id, key, recovery);
     }
@@ -6282,6 +6373,11 @@ export class ChartAnalysisPageComponent {
         )
       : this.scriptingApi.getChartScript(id);
     const shared = reads ? source.pipe(shareReplay({ bufferSize: 1, refCount: true })) : source;
+    const saved = this.focusScripts?.get(key);
+    const unread = () => {
+      if (saved && saved.access === this.scriptAccess() && saved.latest === null)
+        saved.readFailed = true;
+    };
     const read = shared.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (dto) => {
         if (
@@ -6335,7 +6431,8 @@ export class ChartAnalysisPageComponent {
         } else this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
       },
       // Unreadable now (deleted, unshared, the engine away): the chart keeps the state it runs.
-      error: () => undefined,
+      error: unread,
+      complete: unread,
     });
     if (reads && access && !read.closed) {
       reads.set(id, { read, attachment, source: shared, access });
@@ -7955,6 +8052,7 @@ export class ChartAnalysisPageComponent {
     const record = (held: HeldScript | undefined) => {
       if (!held || held.reader !== access.reader) return;
       held.latest = latest;
+      held.readFailed = false;
     };
     for (const [id, held] of this.focusScripts ?? []) if (!key || key === id) record(held);
     const previous = this.replacedNotice?.()?.previous;
@@ -8020,12 +8118,20 @@ export class ChartAnalysisPageComponent {
     // On a same-series Return the original read may still be pending.
     // Its answer must either release the shared result or give both
     // charts a failure and retry path, even when there is no next tick.
+    if (!row && sameGrant && !snapshot.removed && !snapshot.withheld && snapshot.latest === null)
+      snapshot.confirm = this.scriptRuns().find(
+        (r) => r.reader === reader && r.item.key === key && this.canRestartScript(r),
+      );
     const confirm =
-      !row && sameGrant && !snapshot.removed && !snapshot.withheld && snapshot.latest === null
-        ? this.scriptRuns().find(
-            (r) => r.reader === reader && r.item.key === key && this.canRestartScript(r),
-          )
-        : undefined;
+      sameGrant && (!row || row.result === snapshot.confirm?.result) ? snapshot.confirm : undefined;
+    if (
+      !row &&
+      confirm &&
+      !this.comparePanels().some((panel) =>
+        panel.scripts.some((s) => s.reader === reader && s.item.key === key),
+      )
+    )
+      return;
     row ??= confirm;
     if (row) {
       if (pending) pending.attachment.removed = true;
@@ -8067,9 +8173,11 @@ export class ChartAnalysisPageComponent {
       const latest = trusted && snapshot.latest;
       const detail = latest ? of(latest) : trusted && pending?.source;
       const source = (
-        detail
-          ? savedSource(id, detail, row?.item.kind)
-          : defer(() => this.chartScripts.latest(String(id)))
+        confirm && trusted && snapshot.readFailed
+          ? EMPTY
+          : detail
+            ? savedSource(id, detail, row?.item.kind)
+            : defer(() => this.chartScripts.latest(String(id)))
       ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
       const active =
         row &&

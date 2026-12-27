@@ -2412,6 +2412,208 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  for (const where of ['main', 'shared'] as const)
+    it.each([
+      'failure before',
+      'failure before paint',
+      'failure after',
+      'empty before',
+      'empty after',
+      'retry same',
+      'later save',
+      'revoked',
+      'removed',
+    ])(
+      `keeps a live indicator running after an unread same-series Focus save (${where}, %s)`,
+      (stage) => {
+        vi.useFakeTimers();
+        const { p, requests, runOnChart, trigger, send, permissions } = recoveringSavedScript(
+          where,
+          true,
+        );
+        send(0, 'first');
+        TestBed.tick();
+        TestBed.runInInjectionContext(() => p.watchLivePine());
+        TestBed.tick();
+        focusWithScripts(p, false);
+        trigger('push');
+        runOnChart.mockClear();
+        const fail = () =>
+          stage.startsWith('empty')
+            ? requests[1].complete()
+            : requests[1].error(new Error('offline'));
+        if (stage.endsWith('before')) fail();
+        p.returnFromFocus();
+        if (stage === 'failure before paint') fail();
+        TestBed.tick();
+        if (!stage.includes('before')) fail();
+        TestBed.tick();
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect.soft(requests).toHaveLength(2);
+        const error = () => p.projectPanels()[0].scripts[0].error;
+        if (where === 'shared') expect.soft(error()).toContain('Reload');
+        if (stage === 'removed') p.removeScriptFromChart('mine:9');
+        if (stage === 'revoked') permissions.set([]);
+        TestBed.tick();
+        p.bars.set([{ time: 1000, open: 1, low: 1, high: 2, close: 2 }]);
+        TestBed.tick();
+        vi.advanceTimersByTime(6000);
+        TestBed.tick();
+        if (stage === 'removed' || stage === 'revoked') {
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first']);
+        expect(p.canRestartScript(p.scriptRuns()[0])).toBe(true);
+        if (where === 'shared') {
+          expect(error()).toContain('Reload');
+          expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+        }
+        if (stage === 'later save') trigger('push');
+        else if (where === 'shared') p.resumePine();
+        else return;
+        TestBed.tick();
+        expect(requests).toHaveLength(3);
+        const same = stage === 'retry same';
+        send(2, same ? 'first' : 'second');
+        TestBed.tick();
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          same ? ['first'] : ['first', 'second'],
+        );
+        if (where === 'shared') {
+          expect(error()).toBeNull();
+          expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+        }
+      },
+    );
+
+  it.each(['early', 'late', 'empty', 'retry', 'second failure', 'changed inputs', 'push'])(
+    'keeps the independent Focus pane retryable when its shared detail fails (%s)',
+    (stage) => {
+      vi.useFakeTimers();
+      const { p, requests, send, trigger, runOnChart, panels } = recoveringSavedScript(
+        'both',
+        true,
+      );
+      p.replayLimited = p.replayActive;
+      send(0, 'first');
+      send(1, 'first');
+      TestBed.tick();
+      TestBed.runInInjectionContext(() => p.watchLivePine());
+      focusWithScripts(p, false);
+      trigger('push');
+      runOnChart.mockClear();
+      if (stage === 'early') requests[2].error(new Error('offline'));
+      p.returnFromFocus();
+      TestBed.tick();
+      if (stage === 'empty') requests[2].complete();
+      else if (stage !== 'early') requests[2].error(new Error('offline'));
+      TestBed.tick();
+      if (stage === 'changed inputs')
+        panels.update((list) =>
+          list.map((panel) => ({
+            ...panel,
+            scripts: panel.scripts.map((s) => ({ ...s, values: { len: 7 } })),
+          })),
+        );
+      p.bars.set([{ time: 1000, open: 1, high: 2, low: 1, close: 2 }]);
+      TestBed.tick();
+      vi.advanceTimersByTime(6000);
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first']);
+      expect(requests).toHaveLength(3);
+      const error = () => p.projectPanels()[0].scripts[0].error;
+      expect(error()).toContain('Reload');
+      if (stage === 'push') trigger('push');
+      else p.resumePine();
+      expect(requests).toHaveLength(4);
+      if (stage === 'second failure') {
+        requests[3].error(new Error('offline'));
+        TestBed.tick();
+        expect(error()).toContain('Reload');
+        expect(p.pinePauseRows()).toEqual([]);
+        p.resumePine();
+        expect(requests).toHaveLength(5);
+      }
+      send(requests.length - 1, 'latest');
+      TestBed.tick();
+      expect(error()).toBeNull();
+      expect(
+        runOnChart.mock.calls
+          .slice(1)
+          .map((c) => [c[0].pineSource, (c as unknown[])[1], (c as unknown[])[3]])
+          .sort(),
+      ).toEqual([
+        ['latest', 'EURUSD', { len: 14 }],
+        ['latest', 'GBPUSD', { len: stage === 'changed inputs' ? 7 : 8 }],
+      ]);
+    },
+  );
+
+  for (const where of ['main', 'shared'] as const)
+    it.each([
+      'save before paint',
+      'save after paint',
+      'reconnect after paint',
+      'confirm newer',
+      'first price',
+      'changed grant',
+    ])(
+      `checks only the newest same-series save across the Return render (${where}, %s)`,
+      (stage) => {
+        vi.useFakeTimers();
+        const { p, runOnChart, send, requests, permissions } = recoveringSavedScript(where, true);
+        send(0, 'first');
+        TestBed.tick();
+        TestBed.runInInjectionContext(() => p.watchLivePine());
+        focusWithScripts(p, false);
+        const push = () => p.onChartScriptChanged({ chartScriptId: 9 });
+        push();
+        runOnChart.mockClear();
+        p.returnFromFocus();
+        if (stage !== 'save before paint') TestBed.tick();
+        if (stage === 'reconnect after paint') p.recheckSavedScripts();
+        else if (stage !== 'first price') push();
+        TestBed.tick();
+        const tick = () => {
+          p.bars.set([{ time: 2000, open: 1, low: 1, high: 2, close: 2 }]);
+          TestBed.tick();
+          vi.advanceTimersByTime(6000);
+          TestBed.tick();
+        };
+        if (stage === 'first price') {
+          tick();
+          if (where === 'main')
+            expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first']);
+          send(1, 'second');
+          TestBed.tick();
+          expect(p.scriptRuns()[0].item.pineSource).toBe('second');
+          return;
+        }
+        if (stage === 'changed grant') permissions.set([]);
+        send(1, 'stale');
+        TestBed.tick();
+        expect(requests).toHaveLength(3);
+        if (stage === 'confirm newer') send(2, 'first');
+        else requests[2].error(new Error('offline'));
+        TestBed.tick();
+        expect(runOnChart).not.toHaveBeenCalled();
+        tick();
+        if (stage === 'changed grant') {
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first']);
+        if (where === 'shared') {
+          const error = p.projectPanels()[0].scripts[0].error;
+          if (stage === 'confirm newer') expect(error).toBeNull();
+          else expect(error).toContain('Reload');
+        }
+      },
+    );
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
