@@ -46,6 +46,24 @@ const find = (name: string, value: string, items = toolbar) => {
 };
 
 describe('C11 chart toolbar', () => {
+  it('anchors all four mixed pickers to the wrapped toolbar with the existing dismissal boundary', () => {
+    const menus = toolbar.filter((el) => attr(el, 'role') === "readability ? 'group' : 'menu'");
+    expect(menus).toHaveLength(4);
+    for (const menu of menus) {
+      expect(attr(menu, 'style')).toBe('toolbar.pickerStyles()');
+      expect(attr(menu, 'appClickBoundary')).toBe('');
+      expect(attr(menu, 'appModalA11y')).toBe('');
+      expect(attr(menu, 'appModalA11yTrap')).toBe('false');
+      const anchor = toolbar.find(
+        (el) =>
+          attr(el, 'class') === 'tb-menu-anchor' &&
+          el.sourceSpan.start.offset < menu.sourceSpan.start.offset &&
+          el.sourceSpan.end.offset > menu.sourceSpan.end.offset,
+      );
+      expect(attr(anchor!, 'position')).toBe("toolbar.pickerStyles() ? 'static' : null");
+    }
+  });
+
   it('pairs every wide action with its More item only on the readable toolbar', () => {
     const bar = find('class', 'toolbar');
     expect(attr(bar, 'appChartToolbarFocus')).toBe('readability');

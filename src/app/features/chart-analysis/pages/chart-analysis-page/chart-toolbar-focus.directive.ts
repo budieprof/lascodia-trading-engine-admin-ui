@@ -6,13 +6,25 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 
+// Match the saved-layout popup. The phone toolbar is a positioned container,
+// so both insets are relative to the bar even if the trigger wraps to row two.
+const WRAPPED_PICKER = {
+  left: '4px',
+  right: '4px',
+  'min-width': '0',
+  'max-width': 'calc(100% - 8px)',
+  'max-height': 'min(480px, 58dvh)',
+};
+
 /** Follow the toolbar's container query, including when the sidebar changes width. */
-@Directive({ selector: '[appChartToolbarFocus]' })
+@Directive({ selector: '[appChartToolbarFocus]', exportAs: 'appChartToolbarFocus' })
 export class ChartToolbarFocusDirective implements AfterViewInit {
   readonly appChartToolbarFocus = input.required<boolean>();
   readonly moreHidden = output<void>();
+  readonly pickerStyles = signal<typeof WRAPPED_PICKER | null>(null);
   private readonly bar = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly destroy = inject(DestroyRef);
 
@@ -41,6 +53,7 @@ export class ChartToolbarFocusDirective implements AfterViewInit {
       lost = null;
       const more = bar.querySelector<HTMLButtonElement>('button.tb-more');
       if (!more || !bar.getClientRects().length) return;
+      this.pickerStyles.set(getComputedStyle(bar).flexWrap === 'wrap' ? WRAPPED_PICKER : null);
       const button = active instanceof HTMLButtonElement && bar.contains(active) ? active : null;
       if (more.getClientRects().length) {
         if (button?.matches('.tb-wide') && !button.getClientRects().length) {

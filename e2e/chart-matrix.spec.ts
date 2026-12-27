@@ -1369,6 +1369,58 @@ test('readability C11 toolbar preserves the original buttons and menus with the 
   await probe.dispose();
 });
 
+test('readability C11 toolbar pickers fit under wrapped rows at 390 px', async ({ page, baseURL }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { strip, errors } = await openReadableChart(page, baseURL!);
+  const toolbar = page.locator('app-chart-analysis-page header.toolbar');
+  const guard = await watchDisplayRequests(page);
+  const probe = await instrumentChart(page);
+  const state = () => probe.evaluate(({ chartPage, host }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return JSON.stringify([chart.symbol(), chart.resolution(), chart.style(), chart.splitLayout(),
+      chart.bars(), host.scriptResults().map(layer => layer.result)]);
+  });
+  const before = await state();
+  const pickers = [
+    [toolbar.getByTestId('interval-button'), 'Chart interval'],
+    [toolbar.getByTestId('style-button'), 'Price style'],
+    [toolbar.getByRole('button', { name: 'Indicator templates', exact: true }), 'Indicator templates'],
+    [toolbar.getByRole('button', { name: 'Select layout', exact: true }), 'Chart layout and links'],
+  ] as const;
+  for (const [trigger, name] of pickers) {
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    await trigger.press('Enter');
+    const popup = toolbar.getByRole('group', { name, exact: true });
+    await expect(popup).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => popup.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    const placement = await popup.evaluate(el => {
+      const bar = el.closest('header.toolbar')!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return {
+        below: box.top >= bar.bottom,
+        inside: box.left >= bar.left && box.right <= bar.right,
+        clipped: el.scrollWidth > el.clientWidth,
+        receivesPointer: el.contains(hit),
+      };
+    });
+    expect(placement, name).toEqual({ below: true, inside: true, clipped: false, receivesPointer: true });
+    const report = await new AxeBuilder({ page }).analyze();
+    expect(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+      .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])]), name).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(popup).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(strip).toContainText('ACCT 1 position');
+    await expect(strip).toContainText('EXT 1 on EURUSD');
+  }
+  await guard();
+  expect(await state()).toBe(before);
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
 test('readability C11 keyboard shortcuts stay inside the chart palette at 390 px', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { plot, requests, errors } = await openReadableChart(page, baseURL!);
