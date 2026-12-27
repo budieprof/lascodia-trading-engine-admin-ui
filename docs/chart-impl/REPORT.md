@@ -1,5 +1,59 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 77 · current candidate `e7bb74f4`
+
+**Done** · Eight code commits through `e7bb74f409be2dcc2b7cc9c37e1af6656a9e0187` on `origin/wip/feat/chart-readability`. C25 and C39 now keep Pine changes with the right reader and attachment through candle outages, layout suspension, Focus, Undo and the first accepted pair price. Ordinary saves keep the earlier result labelled on the main chart and in the Strategy Tester. Failed calculations retain the error and distinguish script corrections from connection retries. Permission pauses withhold the earlier result. All changes use `chart-readability`. No flag default, live order path, component style, workspace schema, price, UTC or Pine calculation rule changed.
+
+**Operator review** · The [turn 76 review](OPERATOR.md#review-of-turn-76-27-december-2026) arrived during this turn. The operator accepted turn 76 for the release after next. Keep `24fd0fd8` and later commits together with fixes 21 and 20. Those fixes are `e439b584` and `678af465`, followed by 22 in `2cb32a2f`. Turn 77 awaits review. The combined release list remains closed at `31f863cf`.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Remember missed saves during candle outages](READY-C25-C39-saved-outage.md) | `aaa5e465135c7a9c36a14924d61fdfa1402c6d7e` | 1049/1049 in 3 files |
+| [Keep strategy properties for the suspended chart session](READY-C25-C39-strategy-outage.md) | `d5552fde5a9c1fa9bb523a8a99f52de8c990779c` | 1094/1094 in 4 files |
+| [Refresh the surviving linked pane after candle access returns](READY-C25-C39-linked-outage.md) | `30180719f607f7db1ae464ff8a702455fc9ed0f7` | 1129/1129 in 5 files |
+| [Keep suspended Pine scripts with the original reader](READY-C25-C39-suspended-reader.md) | `23a77d0ec56088736dd35cfd758dffe885896857` | 1083/1083 in 3 files |
+| [21 · Label the version before the last save](READY-C25-C39-earlier-version.md) | `e439b584c6b931e08f793ba659c7f6a2e2b8c5ed` | 1167/1167 in 5 files |
+| [20 · Recover saved scripts after Focus or Undo](READY-C25-C39-return-saved.md) | `678af465ee1575a5fd46a9ec57a72fb2ff3a65a7` | 1219/1219 in 5 files |
+| [22 · Recheck a save after the pair’s first accepted candle](READY-C25-C39-waiting-pair-save.md) | `2cb32a2f558e05d678b0b1fd4ede9424cd8a2433` | 1183/1183 in 3 files |
+| [Keep a save that arrives just before candle suspension](READY-C25-C39-pre-suspension-save.md) | `e7bb74f409be2dcc2b7cc9c37e1af6656a9e0187` | 1191/1191 in 3 files |
+
+### Turn 77 reverse proof
+
+- `aaa5e465` · `remembers saved changes across a candle outage`. At `07bee0e1`, `chart-analysis-page.runs.spec.ts` failed 7/576 cases. A push or reconnect during an outage, or an interrupted lookup, could run the layout’s stale text. During development 14/447 route tests caught an unnecessary scan of pending rows without an outstanding read.
+- `d5552fde` · `keeps session-only strategy properties and inputs through a candle outage`. At `aaa5e465`, `chart-analysis-page.runs.spec.ts` failed 10/590 cases. After candle recovery the Strategy Tester lost both initial capital and pyramiding overrides.
+- `30180719` · `keeps a saved notification with the surviving pane during a candle outage`. At `d5552fde`, `chart-analysis-page.runs.spec.ts` failed 7/602 cases. A pane could calculate the original source before or instead of the new revision. The passing set adds a pending lookup with no main row.
+- `23a77d0e` · `keeps the suspended definition with the reader that owns the Pine row`. At `30180719`, `chart-analysis-page.runs.spec.ts` failed 4/609 cases. A person or organisation change before suspension could expose a script name and run the previous reader’s source. A further test covers mixed ownership.
+- `e439b584` · `labels the previous save on the main plot and Strategy Tester only`, `keeps the earlier version notice beside the report until the new result lands`. At `23a77d0e`, `chart-analysis-page.runs.spec.ts` failed 11/621 cases and `strategy-tester-panel.component.spec.ts` failed 1/23. The ordinary save removed main layers and the report had no earlier-version notice.
+- `678af465` · `restores the latest saved script on Return from Focus`, `checks the held attachment and grant on Return`, `keeps a withheld result hidden on Return during a verified permission recovery`, `restores verified strategy text and settings on Undo`. At `e439b584`, `chart-analysis-page.runs.spec.ts` failed 19/642 cases. Return could lose a save or leave a cancelled calculation paused. Undo ran an old strategy, even for a different reader. Further tests caught 3/649 attachment and sharing failures, then 1/650 withheld result. During development `chart-analysis-page.route.spec.ts` caught 30/447 changed snapshot identities. Unchanged returns now reuse the original array.
+- `2cb32a2f` · `waits for accepted pair candles and checks the newest announced revision`. At `678af465`, `chart-analysis-page.runs.spec.ts` failed 8/666 cases. For an existing chart and a first layout run, a push, reconnect, repeated push or failed lookup could calculate the previous verified revision when the candles arrived.
+- `e7bb74f4` · `keeps only the original attachments when a save beats candle suspension`. At `2cb32a2f`, `chart-analysis-page.runs.spec.ts` failed 5/674 cases. The push, reconnect, late reply, refusal and replacement-pane cases could resume an older source or transfer a lookup to a different attachment.
+
+### Turn 77 checks
+
+**1,338/1,338 passed** across 11 distinct files at their latest tested revisions. Counts by increment overlap. Each file ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 operator rule. The component spec also used `--config vitest.components.config.mts`. App and spec `tsc --noEmit` passed before every code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/compare/split-panels.spec.ts` | Unit | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 674 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | Unit | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/script-run-state.spec.ts` | Unit | 6 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 31 |
+| `src/app/features/chart-analysis/scripts/strategy-tester-panel.component.spec.ts` | jsdom component | 23 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | Unit | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+
+**Measurements** · The mocked outage tests kept the suspended strategy’s inputs, initial capital and pyramiding without new layout fields. Repeated notifications caused one fresh detail read on recovery. A replacement pane kept its own source. An ordinary save retained the earlier main result and report with a version notice. After a script error, a tick started zero old runs. Permission loss withheld both results. Across the four save stages, Return started zero synchronous runs and the follow-up calculated the verified text once on the original main series. A matching pane shared it. Undo restored the strategy’s own settings. For both a completed script and a first layout calculation, a newer save while waiting for a pair caused zero runs before accepted candles and one read and one run afterward. Removal and reader changes caused zero restarts.
+
+**Combined run** · Carry [turn 76 checks](#turn-76-checks), earlier filters and the U185 replay-source guard forward. Use the mocked engine with the display request guard and check both flag states. Refuse candles during a saved revision and again during recovery. Deliver pushes, a reconnect and a late detail on both sides of suspension. Edit inputs and properties, change a pane’s series, remove and replace a pane, switch readers and retry. Confirm the latest permitted source and the saved inputs on every surviving attachment.
+
+For 21, inspect both earlier-version notices and the failure beside the report. Exercise compilation, runtime and connection errors, a tick, permission loss and regrant. For 20, switch symbols in Focus and Return before the read answers, during calculation, after success and after failure. Include a shared pane and a pane with different inputs. Check that Return itself sends no non-GET, the later recovery runs only once per distinct calculation and the replay boundary is intact. Replace and Undo a strategy during and after a failed save, then repeat after a new push. For 22, delay the pair’s first joined price and send two saves before it arrives. Cover a first layout run, superseded candles, reader change and removal.
+
+**Blocked** · The integrator owns combined checks. No combined result or completion approval is recorded for this candidate. The last reported chart page size was 21,492 bytes before the recovery menu against 28 kB. No SCSS changed this turn. HEAP’s previous +617,716 bytes over 20 minutes does not establish the required 30 minutes with no monotonic growth and subscriptions back at baseline. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GET requests, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must be 100%, price, UTC and Pine hashes unchanged, and p95 frame, placement and inspector times ≤20/3/100 ms. The operator reviews and ships.
+
 ## Turn 76 · current candidate `47d86134`
 
 **Done** · Seven commits through `47d8613439e253f84bf9798c20c900c2a316d57d` on `origin/wip/feat/chart-readability`. Main and restored Pine scripts now follow the selected candle style and replay boundary during their first verified calculation. Input changes, strategy properties and quiet refreshes no longer bring back superseded text. Linked panes wait for a matching live result and keep the latest saved revision if they need their own calculation. The changes use `chart-readability`. Flag defaults, component styles, price and time data, Pine calculation rules and order paths are unchanged.
