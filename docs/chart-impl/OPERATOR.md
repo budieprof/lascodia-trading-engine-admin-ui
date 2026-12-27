@@ -1458,3 +1458,129 @@ run, the browser checks and the pictures. Start no other chart work until the
 next assignment is written here.
 
 Order: item 51 alone, then 49, 50, 52 and 53 in one commit, then the review.
+
+## Next assignment after the attachment work (27 December 2026)
+
+Start only when the review of items 49, 50, 52 and 53 has closed the attachment
+work and SCRIPT-ATTACHMENTS.md is up to date. Found by reading f075b16e, not
+reproduced. If a red test shows that a fault does not exist, record that and
+drop the item. Paths are under src/app/features/chart-analysis/.
+
+One commit per item, in this order.
+
+54. A watchlist change that could not be saved disappears without a word.
+In watchlist/watchlist.service.ts a failed save only sets `error`. The panel
+shows `error` only when there is no list at all (watchlist-panel.component.html,
+line 258). There is no retry while the same reader stays signed in. The change
+stays on screen until the panel is opened again; `load` then replaces it with
+the engine's older list. A change made less than one debounce before the tab
+closes is not sent, because `flush` runs only when the panel is destroyed.
+Required:
+- While a change is unsaved, the panel says so in one plain sentence, with a
+  "Try again" button. The sentence goes away after a successful save.
+- An unsaved change is never replaced by a list read, also after the panel is
+  closed and opened again.
+- No answer or a server error: retry with the waiting times of
+  chart-storage-reader.ts (1.5 s, doubling to 30 s), one retry at a time per
+  list. A newer edit replaces the waiting one. A refusal is not repeated by
+  itself; it shows the sentence and the button.
+- The first save of the default list creates a record. Never repeat it blindly
+  after a lost answer: read the lists first and adopt the stored one if it
+  exists.
+- When the page closes, a waiting change to a stored list is sent once with
+  `sendOnUnload`.
+Tests, red first: failed save, close and open the panel, the change is still
+there and the sentence shows; connection returns, one save with the newest
+text and the sentence is gone; refusal, no second request until the button;
+default list with a lost answer, no second list; page close inside the
+debounce, one request. Controls: a normal save shows no sentence; another
+reader gets neither the change nor the sentence; flag off as today.
+Component test: the sentence and the button can be reached by keyboard.
+
+55. Favourites and templates changed without a connection are lost on reload.
+In workspace/chart-prefs.service.ts unsent changes exist only in memory. After
+a reload `doHydrate` writes the engine's older value over the browser's copy.
+This covers study, drawing and script input templates, favourites and the
+other keys in SYNCED_PREF_KEYS. Between a failed save and its retry 15 s later
+the key is not in `pending`, so closing the page sends nothing.
+`flushOnUnload` also runs when the tab is only hidden, and it empties
+`pending` without knowing whether the request arrived.
+Required:
+- An unsent change is marked in the reader's own browser storage, together
+  with the engine value it was based on. The mark goes only when the engine
+  has confirmed that same value.
+- On load: if the engine still holds the value the change was based on, the
+  browser's value stays and is sent once. If the engine's value differs from
+  both, the engine wins as today, and one message names the setting that was
+  not kept. If the base is unknown, treat it as different.
+- Hiding the tab does not clear the mark. After it is shown again, an
+  unconfirmed change is sent again.
+- Staged chart modes keep their present rule: not sent before an ordinary
+  layout save.
+- If browser storage is full, the page works as today and throws nothing.
+Tests, red first: save fails, new service, the older engine value is read, the
+template is still there and is sent once; the same with the page closed during
+the 15 s; tab hidden while offline, then shown; changed on another machine
+meanwhile, engine value and one message. Controls: the existing hydrate and
+staged-mode cases unchanged; another reader sees no mark; a removed preference
+(null) follows the same rules.
+
+56. Delete in one chart can remove a drawing in another.
+All charts share one selection in the drawing store. Select a drawing on the
+main chart, press F6 to a chart with another symbol, press Delete: the main
+chart's drawing goes. The other way round as well. In addition, arrow keys do
+nothing for a selected drawing that only a linked chart shows, because the
+page always asks the main chart's host.
+Required:
+- When the active chart changes, drawings that cannot be edited in the new
+  chart leave the selection. A drawing that both charts show as editable may
+  stay selected.
+- A selection made by the same click that activates the chart survives.
+  Shift or Ctrl click in another chart never mixes two symbols.
+- Arrow keys move the selected drawing in the chart that shows it.
+- Paste, "/", digits and the Alt keys stay on the main chart, as the text in
+  the pane says.
+- Do not edit chart-keyboard.ts: console-7 changes it. Work in the page, the
+  linked charts and the drawing controller. If that is not possible, report it
+  and go on with 57.
+Tests, red first, with the real drawing store: F6 in both directions and
+Delete, both drawings remain; a click on a drawing in another chart, then
+Delete, only that one goes; Shift click across two symbols; arrow keys on a
+linked chart's own drawing. Controls: one chart alone; same symbol in two
+charts with sync off; read-only copies stay untouched; locked drawings stay.
+
+57. A drawing deleted or moved in a linked chart cannot be undone there.
+The step is recorded under the linked chart's symbol, but `undoApplies` in
+chart-undo-controller.ts accepts only the main chart's symbol, and the store's
+`undo` works only on that symbol. Ctrl+Z then takes back an older step of the
+main chart instead.
+Required: Undo, Redo and the undo list cover drawing steps of every symbol
+that a visible chart shows as editable, newest first. Undo changes only the
+symbol of that step. Steps of a symbol that is no longer visible are skipped,
+kept, and available again when it is shown.
+Tests, red first: main and linked chart with different symbols, delete in the
+linked chart, Ctrl+Z restores it and the main chart's drawings and scripts are
+unchanged; Redo; mixed steps in both charts, undone in the right order; linked
+chart closed, step skipped, shown again, step available; Focus hides the
+linked chart. Controls: one chart alone; read-only copies; items 45 to 50.
+
+58. NOT YET: start only when a later note here says that console-9 is on this
+branch. Opening a script panel through the assistant, a legend menu on the
+chart, or a jump to a line does not bring the panel into view (tracker U222).
+Console-9 adds `revealDock` for the buttons.
+Required: every deliberate way to open the editor, the tester or the logs
+brings the panel into view once. Restoring a layout, a reload, Return from
+Focus and new results never scroll the page.
+Tests: each way of opening, one scroll; each automatic change, none. Add one
+browser case at 1280 x 720 for the integrator to run.
+
+Rules for all five: each new case red first, controls named, no existing
+assertion or count changed (report any that would have to). No engine change.
+Leave the order quote (`liveQuote`), ticket, ladder and order lines, P1-E, P2,
+the memory work and shipping alone. No builds or browser runs. New commits
+only. The repository is public: made-up names and numbers in tests.
+
+These commits are a set of their own, after the attachment set. Report for
+review after 54 and 55, and again after 56 and 57. The wait for the first
+review does not hold up 56. After 57, stop: there is no further chart work for
+this branch until a new note is written here.
