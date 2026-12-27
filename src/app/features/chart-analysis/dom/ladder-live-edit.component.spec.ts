@@ -157,6 +157,11 @@ function setup(o: Options = {}) {
     stream.lastFrameAt = Date.now();
     bookVersion.update((v) => v + 1);
   };
+  /** The market's own price, which the rows follow. */
+  const market = (bid: number, ask: number) => {
+    stream.book.apply({ t: Date.now(), k: 'S', b: [[bid, 1e6]], a: [[ask, 1e6]] });
+    bookAged(0);
+  };
   TestBed.configureTestingModule({
     imports: [LadderPanelComponent],
     providers: [
@@ -334,6 +339,7 @@ function setup(o: Options = {}) {
     set,
     quoteNow,
     bookAged,
+    market,
     byId,
     settle,
     advance,
@@ -1068,6 +1074,308 @@ describe('LadderPanelComponent moves and cancels', () => {
         t.previewOf();
         await t.settle();
         await asked('move');
+      });
+    });
+
+    describe.each([true, false])('the rows move under the pointer, switch %s', (on) => {
+      let top: number;
+      let under: Element | null;
+      const el = (id: string) => t.byId(id)!;
+      const bid = (price: number) => el(`bid-${Math.round(price * 1e5)}`);
+      const event = (type: string, on: Element, x: number, y: number, pointerType = 'mouse') => {
+        const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, detail: 1 });
+        Object.defineProperty(e, 'pointerType', { value: pointerType });
+        on.dispatchEvent(e);
+      };
+      /** The person moves the pointer onto `target`. */
+      const aimAt = (target: Element, x = 950, y = 700) => {
+        under = target;
+        event('pointermove', target, x, y);
+      };
+      /** Press and click where the pointer rests: on whatever lies there. */
+      const press = async (pointerType = 'mouse', x = 950, y = 700) => {
+        event('pointerdown', under!, x, y, pointerType);
+        event('click', under!, x, y, pointerType);
+        await t.settle();
+        await answerPreviews();
+      };
+      /** A notice above the page: the rows go down by `by` px and `to` lies under the pointer. */
+      const shift = async (to: Element, by = 40.5) => {
+        top += by;
+        under = to;
+        event('pointermove', to, 950, 700);
+        await t.settle();
+      };
+      const begin = async (armed: boolean, o: Options = {}) => {
+        await live({ on, ...o });
+        top = 500;
+        el('ladder-grid').getBoundingClientRect = () => ({ top, left: 900 }) as DOMRect;
+        (document as unknown as { elementFromPoint: unknown }).elementFromPoint = () => under;
+        if (armed) await arm();
+        // The ATR is there before the first click.
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        t.c.closeAction();
+        await t.settle();
+        submit.mockClear();
+      };
+      const nothingSent = () => {
+        expect(submit).not.toHaveBeenCalled();
+        expect(t.writes()).toEqual([]);
+      };
+
+      it('armed: an aimed row is sent, once', async () => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await press();
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(submit.mock.calls[0][0]).toMatchObject({ entryPrice: 1.09985 });
+      });
+
+      it.each([-2_000, 2_000])(
+        'armed: a system clock that jumps by %s ms does not touch the wait after a shift',
+        async (by) => {
+          await begin(true);
+          aimAt(bid(1.09985));
+          await shift(bid(1.09987));
+          aimAt(bid(1.09986), 950, 740);
+          // From here on the clock is wrong, for the click and for the one after the wait.
+          vi.setSystemTime(Date.now() + by);
+          await press('mouse', 950, 740);
+          nothingSent();
+          await t.advance(2);
+          await press('mouse', 950, 740);
+          expect(submit).toHaveBeenCalledTimes(1);
+          expect(submit.mock.calls[0][0]).toMatchObject({ entryPrice: 1.09986 });
+        },
+      );
+
+      it.each([0, 5])('armed: another row after %s s is not sent, and is named', async (s) => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await shift(bid(1.09987));
+        await t.advance(s);
+        await press();
+        nothingSent();
+        expect(el('ladder-hint').textContent).toContain('bid 1.09987');
+        expect(t.byId('ladder-dialog')).toBeNull();
+      });
+
+      it('armed: 1 px is no new aim; a row away is one', async () => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await shift(bid(1.09987));
+        await t.advance(5);
+        aimAt(bid(1.09987), 951, 700);
+        await press('mouse', 951, 700);
+        nothingSent();
+        aimAt(bid(1.09986), 951, 720);
+        await press('mouse', 951, 720);
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(submit.mock.calls[0][0]).toMatchObject({ entryPrice: 1.09986 });
+      });
+
+      it('armed: a second click on the row the refusal named is sent, a double click is not', async () => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await shift(bid(1.09987));
+        await t.advance(5);
+        await press();
+        await press();
+        nothingSent();
+        await t.advance(2);
+        await press();
+        expect(submit).toHaveBeenCalledTimes(1);
+      });
+
+      it('armed: touch waits a second after a shift', async () => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await shift(bid(1.09987));
+        await press('touch');
+        nothingSent();
+        await t.advance(2);
+        await press('touch');
+        expect(submit).toHaveBeenCalledTimes(1);
+      });
+
+      it('armed: the market buttons', async () => {
+        await begin(true);
+        aimAt(el('ladder-sell-mkt'));
+        await t.advance(2);
+        await shift(el('ladder-buy-mkt'));
+        await t.advance(5);
+        await press();
+        nothingSent();
+        expect(el('ladder-hint').textContent).toContain('Buy at market');
+      });
+
+      it('armed: a cross that was not aimed at cancels nothing', async () => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await shift(t.el.querySelector('.chip .x')!);
+        await t.advance(5);
+        await press();
+        nothingSent();
+        expect(el('ladder-hint').textContent).toContain('cancel order 601');
+      });
+
+      it('a dialog for another row than the aimed one says so, for the aimed one it does not', async () => {
+        await begin(false);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await press();
+        expect(el('ladder-dialog').textContent).toContain('1.09985');
+        expect(t.byId('ladder-dialog-surprise')).toBeNull();
+        t.c.closeAction();
+        await t.settle();
+        aimAt(bid(1.09985), 950, 640);
+        await t.advance(2);
+        under = bid(1.09987);
+        top += 40.5;
+        await press('mouse', 950, 640);
+        const said = el('ladder-dialog-surprise').textContent;
+        expect(said).toContain('This is for bid 1.09987');
+        expect(said).toContain('not for bid 1.09985');
+        nothingSent();
+      });
+
+      it.each([true, false])(
+        'the rows wait while the pointer is over them (armed %s)',
+        async (armed) => {
+          await begin(armed);
+          aimAt(bid(1.09985));
+          await t.settle();
+          const first = t.c.rows()[0].index;
+          t.market(1.1003, 1.10032);
+          await t.settle();
+          expect(t.c.rows()[0].index).toBe(first);
+          expect(t.byId('ladder-away')).not.toBeNull();
+          t.c.recentre();
+          await t.settle();
+          expect(t.c.rows()[0].index).toBe(first + 30);
+          expect(t.byId('ladder-away')).toBeNull();
+        },
+      );
+
+      it('armed: the second leg of a pair', async () => {
+        await begin(true);
+        el('ladder-oco').click();
+        await t.settle();
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await press();
+        const ask = (price: number) => el(`ask-${Math.round(price * 1e5)}`);
+        aimAt(ask(1.1001), 950, 640);
+        await t.advance(2);
+        top += 40.5;
+        under = ask(1.10012);
+        await press('mouse', 950, 640);
+        expect(ocoPosts()).toEqual([]);
+        nothingSent();
+        expect(el('ladder-hint').textContent).toContain('ask 1.10012');
+      });
+
+      it('a pair started unarmed is dropped by arming: its second leg sends nothing', async () => {
+        await begin(false);
+        el('ladder-oco').click();
+        await t.settle();
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        await press();
+        expect(t.c.ocoFirst()).not.toBeNull();
+        const ctx = (t.c as unknown as { context(): never }).context();
+        t.c.action.set({ type: 'arm', ctx });
+        await t.c.confirm();
+        await t.settle();
+        expect(t.byId('ladder-armed')).not.toBeNull();
+        const told = t.byId('ladder-hint')?.textContent;
+        aimAt(el('ask-110010'), 950, 640);
+        await t.advance(2);
+        await press('mouse', 950, 640);
+        expect(ocoPosts()).toEqual([]);
+        nothingSent();
+        expect(told).toContain('OCO pair was dropped');
+      });
+
+      it('armed: the person scrolls the rows, and the next click waits too', async () => {
+        await begin(true);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        t.c.onWheel(new WheelEvent('wheel', { deltaY: 1 }));
+        await t.settle();
+        under = bid(1.09983);
+        await press();
+        nothingSent();
+        await t.advance(2);
+        await press();
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(submit.mock.calls[0][0]).toMatchObject({ entryPrice: 1.09983 });
+      });
+
+      it('the cancel dialog for another order than the aimed one says so', async () => {
+        await begin(false);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        top += 40.5;
+        under = t.el.querySelector('.chip .x')!;
+        await press();
+        expect(el('ladder-dialog-surprise').textContent).toContain('cancel order 601');
+        nothingSent();
+      });
+
+      it('armed, a drop: only on the row the pointer was moved to', async () => {
+        await begin(true);
+        const chip = t.el.querySelector('.chip')!;
+        aimAt(chip, 900, 640);
+        await t.advance(2);
+        event('pointerdown', chip, 900, 640);
+        aimAt(bid(1.09985));
+        await t.advance(2);
+        top += 40.5;
+        under = bid(1.09983);
+        event('pointerup', under, 950, 700);
+        await t.settle();
+        if (on) {
+          // Always a dialog with this switch, armed or not; it names the price.
+          expect(el('ladder-dialog').textContent).toContain('1.09983');
+          t.previewOf();
+          await t.settle();
+        } else expect(el('ladder-hint').textContent).toContain('row 1.09983');
+        nothingSent();
+      });
+
+      it('a message above the rows takes no place of its own', async () => {
+        await begin(false);
+        const say = el('ladder-say');
+        const lines = say.parentElement!.children.length;
+        t.c.hint.set('A message.');
+        await t.settle();
+        expect(say.contains(el('ladder-hint'))).toBe(true);
+        expect(say.parentElement!.children.length).toBe(lines);
+      });
+
+      it('keys: the focused cell keeps its price when the rows shift, and Enter sends that price', async () => {
+        await begin(true);
+        const cellEl = bid(1.09985);
+        cellEl.focus();
+        const first = t.c.rows()[0].index;
+        t.market(1.10003, 1.10005);
+        t.c.recentre();
+        await t.settle();
+        expect(t.c.rows()[0].index).toBe(first + 3);
+        expect(document.activeElement).toBe(cellEl);
+        expect(cellEl.getAttribute('data-testid')).toBe('bid-109985');
+        cellEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await t.settle();
+        await answerPreviews();
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(submit.mock.calls[0][0]).toMatchObject({ entryPrice: 1.09985 });
       });
     });
 
