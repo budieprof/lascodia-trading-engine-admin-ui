@@ -4235,15 +4235,7 @@ export class ChartAnalysisPageComponent {
   async reload(accountRetry = false): Promise<void> {
     const symbol = this.symbol();
     const resolution = this.resolution();
-    // Bar Replay stays at its instant across a symbol or timeframe switch (CC-I4).
-    const replayAnchor = this.replayHead();
-    const firstTick = this.readability && this.replayActive() ? this.replay.firstTickTime() : null;
-    // The opening identifies the old candle. Its clock separately limits
-    // how much of a wider replacement candle can be known.
-    const replayClock =
-      this.readability && replayAnchor !== null
-        ? (this.replay.tickHead() ?? this.replay.cut().until)
-        : null;
+    const legacyAnchor = this.readability ? null : this.replayHead();
     // A series comparison alone admits a late A after A → B → A, or
     // an older refresh of A. Guard successes, refusals and loading cleanup.
     const requests = this.candleRequests;
@@ -4295,6 +4287,16 @@ export class ChartAnalysisPageComponent {
         this.revokeCandleAccess();
         return;
       }
+      // Replay can start or move while the request waits. Capture the
+      // opening and the clock just before replacing the held series so
+      // a rewind survives and an old recording cannot cross symbols.
+      const replayAnchor = this.readability ? this.replayHead() : legacyAnchor;
+      const firstTick =
+        this.readability && this.replayActive() ? this.replay.firstTickTime() : null;
+      const replayClock =
+        this.readability && replayAnchor !== null
+          ? (this.replay.tickHead() ?? this.replay.cut().until)
+          : null;
       this.session.acceptBars(symbol, resolution, bars);
       if (this.readability) this.exportReader.set(this.readerIdentity());
       // US04: a synthetic's legs seed its live price; its chip says how it was built.

@@ -2926,6 +2926,78 @@ describe('C26 main candle selection', () => {
       expect(replay.view().at(-1)?.close).toBe(kind === 'ticks' ? 1.26 : 1.25);
     });
 
+    it.each(['bars', 'ticks'])(
+      'honours a rewind in %s while the replacement candles are loading',
+      async (mode) => {
+        const { p, replay, pending, loading, feed } = await changeInterval(mode, true);
+        if (mode === 'ticks') await replay.tick!.seek(at(9));
+        else await replay.step(-1);
+        expect(replay.closedHead()?.time).toBe(at(8));
+        const replacement = stored(at(8), at(8, 15), at(9), at(9, 15), at(10));
+        pending[1].resolve({ bars: replacement });
+        await loading;
+        expect.soft(p.replayHead()).toBe(at(8));
+        expect.soft(replay.view()).toEqual([replacement[0]]);
+        expect(replay.cut()).toEqual({ basis: 'bar', until: at(8, 15) });
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each(['ready', 'pending'])(
+      'drops the %s recording when replay starts during a symbol load',
+      async (state) => {
+        const tape = {
+          sources: [{ sourceId: 'spot', ticks: { t: [at(10)], b: [1.25], a: [1.26] } }],
+          message: null,
+          truncated: false,
+        };
+        let settle!: () => void;
+        const answer = new Promise<typeof tape>((resolve) => {
+          settle = () => resolve(tape);
+        });
+        const history = vi.fn(() => answer);
+        const { p, pending, feed } = jumping({
+          history,
+          now: () => at(14),
+          symbol: () => 'EURUSD',
+          sourceId: () => null,
+        });
+        p.resolution.set('60');
+        const initial = p.reload();
+        pending[0].resolve({ bars: stored(at(9), at(10), at(11)) });
+        await initial;
+        p.symbol.set('USDJPY');
+        const next = p.reload();
+        // Replay was off at dispatch. The held recording can arrive
+        // on either side of the symbol change.
+        const replay = p.replay;
+        replay.start(1);
+        replay.setTickMode(true);
+        if (state === 'ready') {
+          settle();
+          await vi.waitFor(() => expect(replay.tick!.loading()).toBe(false));
+          expect(replay.view().at(-1)?.close).toBe(1.25);
+        }
+        const replacement = stored(at(8), at(9), at(10)).map((bar) => ({
+          ...bar,
+          open: 150,
+          high: 151,
+          low: 149,
+          close: 150,
+        }));
+        pending[1].resolve({ bars: replacement });
+        await next;
+        settle();
+        await vi.waitFor(() => expect(replay.tick!.loading()).toBe(false));
+        expect(p.session.barsFor()?.symbol).toBe('USDJPY');
+        expect.soft(replay.view()).toEqual(replacement.slice(0, 2));
+        expect.soft(replay.tick!.tape).toBeNull();
+        expect(replay.cut()).toEqual({ basis: 'bar', until: at(10) });
+        expect(history).toHaveBeenCalledOnce();
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      },
+    );
+
     it.each(['bars', 'ticks'])('selects a closed hour on a longer interval in %s', async (mode) => {
       const { p, replay, pending, loading, clock, feed } = await changeInterval(mode);
       expect(clock).toBe(at(10, 30));
