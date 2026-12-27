@@ -4,7 +4,12 @@ import { barContaining } from '../chart/plotted-bars';
 import type { Bar } from '../datafeed/candle-feed.service';
 import type { InstrumentFacts } from '../datafeed/instrument-facts';
 import { testerRecords, type TesterSource } from './inspector/tester-records';
-import { displayHitAt, type DisplayHitRegion, type DisplayHits } from '../overlays/overlay-hits';
+import {
+  displayHitAt,
+  displayMask,
+  type DisplayHitRegion,
+  type DisplayHits,
+} from '../overlays/overlay-hits';
 import type { OverlayRenderer, PriceOverlay } from '../overlays/overlay-renderer';
 import { ageAlpha } from './fade';
 import { densityFor, type DensityReading } from './density';
@@ -82,6 +87,7 @@ export class ChartDisplayLayer {
   private readonly measure = (font: string, text: string) => this.metrics.width(font, text);
   private readonly label = (text: string, cap?: number) => this.metrics.label(MARK_FONT, text, cap);
   private hits: DisplayHits = emptyHits();
+  private retired?: (x: number, y: number) => boolean;
   private historyPending = true;
   private cutMs?: number;
   private zone?: string;
@@ -118,6 +124,7 @@ export class ChartDisplayLayer {
       (marks) => {
         if (this.historyPending && marks.length) this.navigation = undefined;
         this.historyPending = false;
+        this.retired = undefined;
         this.hits = { ...this.hits, marks };
       },
     );
@@ -182,8 +189,10 @@ export class ChartDisplayLayer {
       this.data.strategiesReadable !== data.strategiesReadable
     ) {
       this.close(false);
-      this.press = undefined;
-      this.swallowClick = false;
+      if (this.press && 'hit' in this.press) this.press.hit = null;
+      this.retired ??= displayMask(this.hits);
+      this.indicators = [];
+      this.historyPending = true;
       this.announcement.set('');
       this.hiddenCount.set(0);
       this.overflowCount.set(0);
@@ -362,15 +371,14 @@ export class ChartDisplayLayer {
     return index < 0 ? 1 : ageAlpha(bars.length - 1 - index, event);
   }
 
-  private hit(clientX: number, clientY: number): DisplayHitRegion | null {
+  private hit(clientX: number, clientY: number): DisplayHitRegion | 'retired' | null {
     const pane = this.host.chart()?.paneSize(0);
     if (!pane) return null;
     const rect = this.host.container.getBoundingClientRect();
     const x = clientX - rect.left - this.left(),
       y = clientY - rect.top;
-    return x < 0 || y < 0 || x > pane.width || y > pane.height
-      ? null
-      : displayHitAt(this.hits, x, y);
+    if (x < 0 || y < 0 || x > pane.width || y > pane.height) return null;
+    return this.retired?.(x, y) ? 'retired' : displayHitAt(this.hits, x, y);
   }
 
   private consume(ev: Event): void {
@@ -411,7 +419,7 @@ export class ChartDisplayLayer {
         id: ev.pointerId,
         x: ev.clientX,
         y: ev.clientY,
-        hit: this.currentHit(hit) ? hit : null,
+        hit: hit !== 'retired' && this.currentHit(hit) ? hit : null,
       };
       this.host.container.setPointerCapture?.(ev.pointerId);
       return;
@@ -440,10 +448,10 @@ export class ChartDisplayLayer {
       return;
     }
     const hit = this.hit(ev.clientX, ev.clientY);
-    const id = hit && this.currentHit(hit) && this.id(hit);
+    const id = hit && hit !== 'retired' && this.currentHit(hit) && this.id(hit);
     if (id && this.hoverId === id) return;
     this.cancelHover();
-    if (!hit || !id) return;
+    if (!hit || hit === 'retired' || !id) return;
     this.hoverId = id;
     this.hoverTimer = setTimeout(() => this.open(hit, false), 150);
   }

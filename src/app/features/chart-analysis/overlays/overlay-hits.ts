@@ -164,6 +164,26 @@ function contains(box: Rect, x: number, y: number): boolean {
   return x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height;
 }
 
+/** On a scope change discard identifiers, labels and fills immediately. Until
+ * the next paint only the old read-only geometry still owns pointer events. */
+export function displayMask(hits: DisplayHits): (x: number, y: number) => boolean {
+  const boxes: Rect[] = [];
+  const add = ({ x, y, width, height }: Rect) => boxes.push({ x, y, width, height });
+  hits.marks.forEach(add);
+  hits.edges.forEach(add);
+  for (const { box, line, y } of hits.lines) {
+    if (box) add(box);
+    if (line.source === 'external')
+      boxes.push({
+        x: 0,
+        width: Infinity,
+        y: y - TRADE_GRAB_TOLERANCE_PX,
+        height: 2 * TRADE_GRAB_TOLERANCE_PX,
+      });
+  }
+  return (x, y) => boxes.some((box) => contains(box, x, y));
+}
+
 /** Pane coordinates only. Check this *before* the order-line pointer listener.
  * Read-only lines must win against a coincident actionable level across the
  * whole grab band, even when their own label is elsewhere or in overflow. */

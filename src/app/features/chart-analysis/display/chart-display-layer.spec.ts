@@ -324,6 +324,65 @@ describe('readable price pane', () => {
     },
   );
 
+  it('keeps capture through a permission loss and ignores withdrawn pixels until repaint', () => {
+    vi.useFakeTimers();
+    const { layer, draw, key, pointer, touch, ctx, container } = setup();
+    const { x, y } = clusterCentre(ctx);
+    const edit = vi.fn();
+    for (const event of ['pointerdown', 'pointerup', 'click'])
+      container.addEventListener(event, edit, true);
+    key('BracketRight');
+    touch('pointerdown', x, y);
+    layer.update({ ...data, strategiesReadable: false, records: new Map() }, [], 1);
+    expect(layer.announcement()).toBe('');
+    expect(layer.focusedTrade()).toBeUndefined();
+    touch('pointerup', x, y);
+    pointer('click', x, y);
+    expect(edit).not.toHaveBeenCalled();
+    // Another scope change before paint must not discard the read-only region.
+    layer.update({ ...data, context: 'other account', records: new Map() }, [], 1);
+    touch('pointerdown', x, y);
+    touch('pointerup', x, y);
+    pointer('pointermove', x, y);
+    key('Enter');
+    draw();
+    vi.advanceTimersByTime(150);
+    expect(edit).not.toHaveBeenCalled();
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    touch('pointerdown', x, y);
+    touch('pointerup', x, y);
+    expect(edit).toHaveBeenCalledTimes(2);
+    layer.destroy();
+  });
+
+  it('protects the old external grab band and fit chip while switching to replay', () => {
+    const target = { ...account, overlayId: 'tp', price: entry + 0.4 };
+    const { layer, touch, draw, container, fitOrders } = setup([
+      { ...external, price: entry },
+      target,
+    ]);
+    const edit = vi.fn();
+    container.addEventListener('pointerdown', edit, true);
+    layer.update({ ...data, context: 'replay', records: new Map() }, [], 1);
+    for (const [x, y] of [
+      [75, 175],
+      [75, 185],
+      [820, 9],
+    ]) {
+      touch('pointerdown', x, y);
+      touch('pointerup', x, y);
+    }
+    expect(edit).not.toHaveBeenCalled();
+    expect(fitOrders).not.toHaveBeenCalled();
+    expect(layer.inspection()).toBeNull();
+    touch('pointerdown', 75, 186);
+    touch('pointerup', 75, 186);
+    expect(edit).toHaveBeenCalledOnce();
+    draw();
+    layer.destroy();
+  });
+
   it('keeps drawing previews over exposure and account lines out of both the inspector and editable listeners', () => {
     vi.useFakeTimers();
     let armed = true;
