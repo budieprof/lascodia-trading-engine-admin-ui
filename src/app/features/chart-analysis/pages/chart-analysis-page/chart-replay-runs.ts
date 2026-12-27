@@ -7,17 +7,14 @@ import type { ChartScriptRun } from './chart-analysis-page.component';
 import { MAX_SCRIPT_BARS } from './chart-page.config';
 import type { RunOutcome, ScriptEngineHost } from './chart-script-engine';
 
-/** A replay session executes chart bars only up to the head, but a
- * lookahead request can see other series through the session window.
- * A run by id uses the engine's source, even if a local copy exists. */
+/** Session steps can read the final close of another series' unfinished
+ * period, even without lookahead. Scan the raw source conservatively:
+ * comments and strings can cost a full run, never a missed request.
+ * Imported code and the engine's source for a run by id are unknown. */
 function canStepSource(item: ChartScriptItem): boolean {
-  if (item.strategyId !== undefined || !item.pineSource) return false;
-  // Ignore line comments and quoted text, including escaped quotes.
-  const code = item.pineSource.replace(
-    /\/\/[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g,
-    ' ',
-  );
-  return code.trim().length > 0 && !/\blookahead_on\b/.test(code);
+  const source = item.pineSource;
+  if (item.strategyId !== undefined || !source?.trim()) return false;
+  return !/\b(?:request|security|import)\b/.test(source);
 }
 
 /** What Bar Replay's script runs read on the chart page (a part of the engine's host, by the page's names). */

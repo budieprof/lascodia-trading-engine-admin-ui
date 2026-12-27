@@ -794,17 +794,43 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     },
   );
 
-  it.each(['ordinary', 'quoted', 'comment', 'lookahead', 'no source', 'blank', 'by id'])(
+  const ordinary = 'indicator("Test")\nplot(close)';
+  it.each([
+    ['ordinary', ordinary, true],
+    ['quoted', "indicator('lookahead_on')\nplot(close)", true],
+    ['comment', ordinary + ' // barmerge.lookahead_on', true],
+    ['lookahead name only', 'mode = barmerge.lookahead_on\nplot(close)', true],
+    ['longer identifiers', 'requestCount = 1\nplot(requestCount)', true],
+    ['comment with request', ordinary + ' // request another price later', false],
+    ['quoted security', 'indicator("security")\nplot(close)', false],
+    ['security without namespace', 'plot(security("GBPUSD", "60", close))', false],
+    ['another symbol', 'plot(request.security("GBPUSD", "60", close))', false],
+    [
+      'lookahead',
+      'plot(request.security("GBPUSD","60",high,lookahead=barmerge.lookahead_on))',
+      false,
+    ],
+    [
+      'lookahead variable',
+      'mode = barmerge.lookahead_on\nplot(request.security("GBPUSD","60",high,lookahead=mode))',
+      false,
+    ],
+    ['import', 'import example/OtherPrices/1 as prices\nplot(prices.last())', false],
+    [
+      'request after triple quotes',
+      `string label = """She said "go"\nUSD at 3" today"""
+plot(request.security('GBPUSD', '60', high, lookahead=barmerge.lookahead_on))
+plot(close, "current")`,
+      false,
+    ],
+    ['no source', null, false],
+    ['blank', '  ', false],
+    ['by id', ordinary, false],
+  ] as const)(
     'chooses the Pine replay path for three steps with later history (%s)',
-    async (kind) => {
-      const m = item('rolling', 'indicator', 'indicator("Test")\nplot(close)');
-      if (kind === 'quoted') m.pineSource = "indicator('lookahead_on')\nplot(close)";
-      if (kind === 'comment') m.pineSource += ' // barmerge.lookahead_on';
-      if (kind === 'lookahead')
-        m.pineSource +=
-          '\nplot(request.security("GBPUSD","60",high,lookahead=barmerge.lookahead_on))';
-      if (kind === 'no source') delete m.pineSource;
-      if (kind === 'blank') m.pineSource = '  ';
+    async (kind, source, step) => {
+      const m = item('rolling', 'indicator', source ?? '');
+      if (source === null) delete m.pineSource;
       if (kind === 'by id') m.strategyId = 17;
       const { p, api, advance, runOnChart, frame, answers } = incremental(m);
       let next = 10;
@@ -825,7 +851,7 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
         expect(p.scriptRuns()[0].until).toBe(T0 + (n - 1) * H);
         expect(p.scriptRuns()[0].result.run.bars).toHaveLength(n);
       }
-      if (['ordinary', 'comment', 'quoted'].includes(kind)) {
+      if (step) {
         expect
           .soft(api.startReplay)
           .toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ lastBars: 20, startBar: 9 }));
