@@ -25,6 +25,7 @@ export type ReplayRunsHost = Pick<
   | 'barsFor'
   | 'readability'
   | 'replay'
+  | 'replayActive'
   | 'replayClosedHead'
   | 'replayHead'
   | 'serverClock'
@@ -33,7 +34,7 @@ export type ReplayRunsHost = Pick<
 
 /** What it needs of the script engine: its scheduler (tickets) and a full run when a step cannot be taken. */
 export interface ReplayRunner {
-  scheduler: () => Pick<LiveRerunScheduler, 'isCurrent' | 'settle' | 'request'>;
+  scheduler: () => Pick<LiveRerunScheduler, 'isCurrent' | 'settle' | 'request' | 'cancel'>;
   runScript: (
     item: ChartScriptItem,
     values: ScriptInputValues,
@@ -50,6 +51,9 @@ export interface ReplayRunner {
  * page's `ReplayScriptSessions` (read through the host, so a spec can hand its own).
  */
 export class ChartReplayRuns {
+  /** Includes opens that have not returned a session id yet. */
+  private readonly stepping = new Map<string, number>();
+
   constructor(
     private readonly host: ReplayRunsHost,
     private readonly runner: ReplayRunner,
@@ -113,6 +117,7 @@ export class ChartReplayRuns {
       ...(Object.keys(run.values).length ? { inputs: run.values } : {}),
     };
     const key = run.item.key;
+    if (this.host.readability) this.stepping.set(key, ticket);
     void this.host.replayScripts
       .step(
         {
@@ -128,6 +133,7 @@ export class ChartReplayRuns {
         run.result,
       )
       .then((result) => {
+        if (this.stepping.get(key) === ticket) this.stepping.delete(key);
         if (!this.runner.scheduler().isCurrent(key, ticket)) {
           this.runner.scheduler().settle(key, ticket);
           return;
@@ -164,11 +170,26 @@ export class ChartReplayRuns {
 
   /** Its replay session follows the run on the chart; an explicit run, or removing it, ends it. */
   stop(key: string): void {
+    this.stepping.delete(key);
     this.host.replayScripts.stop(key);
   }
 
   /** Replay ended, the series changed, or the page goes: every replay session ends. */
   stopAll(): void {
+    // On exit the head effect owns the live refresh. A stopped step may
+    // answer late or never answer. Release only its own scheduler ticket
+    // so it cannot block that refresh or start a second run on failure.
+    if (this.stepping.size) {
+      const scheduler = this.runner.scheduler();
+      const exiting = !this.host.replayActive();
+      for (const [key, ticket] of this.stepping) {
+        if (scheduler.isCurrent(key, ticket)) {
+          if (!exiting) continue; // a same-series reload still needs its fallback
+          scheduler.cancel(key);
+        }
+        this.stepping.delete(key);
+      }
+    }
     this.host.replayScripts.stopAll();
   }
 }

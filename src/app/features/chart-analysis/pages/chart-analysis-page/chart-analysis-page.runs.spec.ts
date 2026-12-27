@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
@@ -711,7 +711,7 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     ]);
   });
 
-  function incremental(m: ChartScriptItem, count = 20) {
+  function incremental(m: ChartScriptItem, count = 20, schedule = false) {
     const bar = (k: number) => ({ t: T0 + k * H, o: 1, h: 1, l: 1, c: 1, v: 1 });
     const frame = (from: number, count: number) => {
       const bars = Array.from({ length: count }, (_, i) => bar(i + from));
@@ -729,7 +729,11 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
       ...ok(m),
       run: { bars: prior.bars, outputs: prior.outputsDelta },
     } as unknown as ChartScriptResult;
-    const { p, runOnChart, answers } = page([{ ...onChart(m), until: T0 + 9 * H, result }]);
+    const { p, runOnChart, answers } = page(
+      [{ ...onChart(m), until: T0 + 9 * H, result }],
+      [],
+      schedule,
+    );
     const api = {
       startReplay: vi.fn((_req: { toUtc?: string }) => of({ sessionId: 's', frame: prior })),
       stepReplay: vi.fn(() => of(frame(10, 2))),
@@ -759,6 +763,83 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     };
     return { p, api, result, advance, runOnChart, frame, answers };
   }
+
+  it.each(['open', 'step', 'step refusal', 'next trade', 'hidden', 'flag off'])(
+    'releases the live script on exit without a late replay fallback (%s)',
+    async (stage) => {
+      vi.useFakeTimers();
+      ensureTestBed();
+      onTestFinished(() => {
+        TestBed.resetTestingModule();
+      });
+      const m = item('rolling', 'indicator', 'plot(close)');
+      const { p, api, frame, runOnChart, result } = incremental(m, 20, true);
+      const opening = new Subject<{ sessionId: string; frame: ReturnType<typeof frame> }>();
+      const stepping = new Subject<ReturnType<typeof frame>>();
+      if (stage === 'open') api.startReplay.mockReturnValueOnce(opening);
+      else api.stepReplay.mockReturnValueOnce(stepping);
+      p.readability = stage !== 'flag off';
+      p.replayingTrade = signal(false);
+      TestBed.runInInjectionContext(() => p.watchReplayRuns());
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stage === 'open' ? opening.observed : stepping.observed).toBe(true);
+      if (stage === 'hidden') p.toggleScriptVisible(m.key);
+      // Same order as the page's exitReplay. A lost replay answer
+      // must not keep the next live run behind a busy scheduler ticket.
+      p.replayActive.set(false);
+      p.engine.replayRuns.stopAll();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(4000);
+      if (stage === 'flag off') {
+        expect(runOnChart).not.toHaveBeenCalled();
+        p.abortAllRuns('finished');
+        stepping.complete();
+        return;
+      }
+      const expected = stage === 'hidden' ? 0 : 1;
+      expect.soft(runOnChart).toHaveBeenCalledTimes(expected);
+      const live = p.scriptRuns()[0].result;
+      if (stage === 'next trade') {
+        p.replayingTrade.set(true);
+        p.replayActive.set(true);
+        TestBed.tick();
+      }
+      if (stage === 'open') opening.next({ sessionId: 'late', frame: frame(0, 10) });
+      else if (stage === 'step refusal') stepping.error(new Error('ended'));
+      else stepping.next(frame(10, 2));
+      await vi.advanceTimersByTimeAsync(30000);
+      expect.soft(runOnChart).toHaveBeenCalledTimes(expected);
+      if (expected) expect.soft(optsOf(runOnChart).toMs).toBeNull();
+      expect(p.scriptRuns()[0].result).toBe(expected ? live : result);
+      expect(api.stopReplay).toHaveBeenCalledExactlyOnceWith(stage === 'open' ? 'late' : 's');
+      expect(api.stepReplay).toHaveBeenCalledTimes(stage === 'open' ? 0 : 1);
+    },
+  );
+
+  it('forgets a step on layout replacement and leaves its reused key alone on exit', async () => {
+    const m = item('rolling', 'indicator', 'plot(close)');
+    const { p, api, frame, runOnChart, answers, advance } = incremental(m);
+    const stepping = new Subject<ReturnType<typeof frame>>();
+    api.stepReplay.mockReturnValueOnce(stepping);
+    await advance(12);
+    expect(stepping.observed).toBe(true);
+    p.abortAllRuns('new layout');
+    expect(p.engine.replayRuns.stepping.size).toBe(0);
+    const newest = item(m.key, 'indicator', 'plot(high)');
+    const reply = new Subject<ChartScriptResult>();
+    answers.set(m.key, [() => reply]);
+    p.runScript(newest, {}, true);
+    p.replayActive.set(false);
+    p.engine.replayRuns.stopAll();
+    stepping.next(frame(10, 2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reply.observed).toBe(true);
+    reply.next(ok(newest));
+    expect(p.scriptRuns()[0].item).toBe(newest);
+    expect(runOnChart).toHaveBeenCalledOnce();
+    p.abortAllRuns('finished');
+  });
 
   it.each(['style', 'hide', 'flag off'])(
     'keeps a replay step and the latest display settings without a full run (%s)',
