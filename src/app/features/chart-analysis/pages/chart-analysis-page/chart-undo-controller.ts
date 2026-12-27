@@ -1,3 +1,4 @@
+import type { MainScriptAttachments } from './main-script-attachments';
 import { computed, type WritableSignal } from '@angular/core';
 
 import type { ScriptInputValues } from '@core/api/scripting.types';
@@ -18,7 +19,6 @@ import {
   type ChartWorkspaceState,
   type WorkspaceScript,
 } from '../../workspace/workspace-state';
-import type { ChartScriptRun } from './chart-analysis-page.component';
 
 /** What the chart's one undo history reads and drives on the chart page. */
 export interface ChartUndoDeps {
@@ -37,9 +37,8 @@ export interface ChartUndoDeps {
   /** The scripts as a layout saves them. */
   workspaceScripts: () => WorkspaceScript[];
   removeScriptFromChart: (key: string) => void;
-  scriptRuns: WritableSignal<ChartScriptRun[]>;
-  /** Restored scripts whose run has not come back yet — still part of the layout. */
-  restoringScripts: WritableSignal<WorkspaceScript[]>;
+  attachments: MainScriptAttachments;
+
   runScript: (item: ChartScriptItem, values: ScriptInputValues, replace: boolean) => void;
   savedScripts: () => Parameters<typeof restoredScriptItem>[1];
 }
@@ -209,17 +208,17 @@ export class ChartUndoController {
       const target = new Map(u.scripts.map((w) => [w.key, w]));
       for (const w of d.workspaceScripts()) if (!target.has(w.key)) d.removeScriptFromChart(w.key);
       for (const w of u.scripts) {
-        const run = d.scriptRuns().find((r) => r.item.key === w.key);
+        const run = d.attachments.runs().find((r) => r.item.key === w.key);
         if (run && JSON.stringify(run.values) === JSON.stringify(w.values)) {
           if (JSON.stringify(run.display ?? {}) !== JSON.stringify(w.display ?? {}))
-            d.scriptRuns.update((list) =>
+            d.attachments.updateRuns((list) =>
               list.map((r) =>
                 r === run ? { ...r, display: w.display ? { ...w.display } : undefined } : r,
               ),
             );
           continue;
         }
-        if (!run) d.restoringScripts.update((l) => [...l.filter((x) => x.key !== w.key), w]);
+        if (!run) d.attachments.stage(w);
         d.runScript(run?.item ?? restoredScriptItem(w, d.savedScripts()), { ...w.values }, true);
       }
     } finally {

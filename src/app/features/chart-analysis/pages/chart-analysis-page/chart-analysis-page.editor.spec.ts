@@ -11,7 +11,7 @@ import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { dockPageState } from './chart-analysis-page.dock.testing';
 import { editorPageState } from './chart-analysis-page.editor.testing';
 import { ChartEditorState } from './chart-editor-state';
-import { attachScriptEngine } from './chart-analysis-page.engine.testing';
+import { seedScriptAttachments, attachScriptEngine } from './chart-analysis-page.engine.testing';
 
 // The page's own methods, run against just the state they touch: the component's prototype with
 // the editor's, the runs' and the settings' signals — no template, no chart, no engine. runScript
@@ -39,10 +39,9 @@ type Page = ChartAnalysisPageComponent & Record<string, any>;
 
 function page(runs: ChartScriptRun[]): Page {
   const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
-  const scriptRuns = signal(runs);
+  const { scriptRuns, pendingScripts } = seedScriptAttachments(p, runs);
   // The dock (U13 fu-ui: ChartDockState): the editor starts closed, the tester has no strategy to show.
   const dockState = dockPageState(scriptRuns);
-  const pendingScripts = signal(new Map());
   // The Pine Editor's link to the chart (U13 fu-ui: ChartEditorState), as the page derives it.
   const editorState = editorPageState(scriptRuns, pendingScripts, dockState.dock);
   Object.assign(p, {
@@ -51,7 +50,7 @@ function page(runs: ChartScriptRun[]): Page {
     // The dock, its Pine Logs (PC-I6) closed.
     ...dockState,
     scriptRuns,
-    restoringScripts: signal([]),
+
     runsInFlight: new Map(),
     runningKeys: signal(new Map()),
     runScheduler: { cancel: vi.fn() },
@@ -60,7 +59,7 @@ function page(runs: ChartScriptRun[]): Page {
     pendingScripts,
     scriptFailures: signal(new Map()),
     waitingScripts: signal(new Map()),
-    scriptUpdates: signal(new Map()),
+
     chartScripts: {
       itemForSource: (
         source: string,
@@ -80,7 +79,7 @@ function page(runs: ChartScriptRun[]): Page {
     },
   });
   Object.assign(p, {
-    settings: new ScriptSettings(scriptRuns, {
+    settings: new ScriptSettings<ChartScriptRun>(p.attachments, {
       run: vi.fn(),
       storedInputs: () => of({}),
       saveDefault: () => of(),
@@ -113,7 +112,7 @@ describe('explicit Pine editor binding', () => {
       editorSavedRevision: 'r1',
     });
     const it = vi.mocked(p.runScript).mock.calls[0][0];
-    p.scriptRuns.set([run(it)]);
+    seedScriptAttachments(p, [run(it)]);
     p.openScriptSource(it.key);
     p.onEditorSaved('7');
     p.editorOpen.set(false);
@@ -130,7 +129,7 @@ describe('explicit Pine editor binding', () => {
     p.onEditorAdd({ source: 'plot(low)', kind: 'indicator', name: 'Saved', editorSavedId: '7' });
     const chartItem = vi.mocked(p.runScript).mock.calls[0][0];
     expect(chartItem.editorSavedId).toBe('7');
-    p.scriptRuns.set([run(chartItem)]);
+    seedScriptAttachments(p, [run(chartItem)]);
     p.openScriptSource(chartItem.key);
     p.editorOpen.set(false);
     p.openScriptSource(chartItem.key);
@@ -259,7 +258,7 @@ describe('Pine Settings chart picks', () => {
     async (kind) => {
       const { p, a, first, reply, start } = picking(true, kind);
       const pending = start();
-      p.scriptRuns.set([run(a)]);
+      seedScriptAttachments(p, [run(a)]);
       reply.resolve(point);
       await pending;
       expect(first.finishPick).toHaveBeenCalledExactlyOnceWith(point[kind]);

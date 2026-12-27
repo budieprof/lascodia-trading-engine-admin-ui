@@ -17,7 +17,7 @@ import type {
   PineReplayFrame,
   PineReplayStartResponse,
 } from '@shared/pine-chart/model/pine-outputs.types';
-import { attachScriptEngine } from './chart-analysis-page.engine.testing';
+import { seedScriptAttachments, attachScriptEngine } from './chart-analysis-page.engine.testing';
 import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { ChartTimeNavigator } from './chart-time-navigator';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
@@ -120,9 +120,9 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
       instantiate: vi.fn(() => [{ uid: 'rsi-x', defId: 'rsi', params: {}, visible: true }]),
     },
     active: signal([]),
-    scriptRuns: signal([]),
+    ...seedScriptAttachments(p),
     heldPinePlots: signal([]),
-    restoringScripts: signal([]),
+
     replacedNotice: signal(null),
     engine: { suspendForAccess: vi.fn() },
     split: { deny: vi.fn() },
@@ -329,9 +329,11 @@ describe('C26 main candle selection', () => {
     const runScript = vi.fn();
     Object.assign(p, {
       destroyRef: { destroyed: false, onDestroy: () => () => {} },
-      scriptRuns: signal([{ reader: identity(), item, values }]),
+      ...seedScriptAttachments(p, [
+        { reader: identity(), item, values } as unknown as ChartScriptRun,
+      ]),
       chartBasis: signal('standard'),
-      pendingScripts: signal(new Map()),
+
       permissionPauses: new Map([[item, identity()]]),
       scriptAccess: signal({ reader: identity(), allowed: true }),
       chartScripts: { latest },
@@ -647,17 +649,19 @@ describe('C26 main candle selection', () => {
         rerunScripts,
         destroyRef: { destroyed: false, onDestroy: () => () => undefined },
       });
-      p['pausedScriptReader'] = identity();
-      p['restoringScripts'].set([
-        {
-          key: 'mine:9',
-          source: 'mine',
-          kind: 'indicator',
-          name: 'Length',
-          values: { len: 14 },
-          pineSource: 'plot(close)',
-        },
-      ]);
+      p.attachments.restore(
+        [
+          {
+            key: 'mine:9',
+            source: 'mine',
+            kind: 'indicator',
+            name: 'Length',
+            values: { len: 14 },
+            pineSource: 'plot(close)',
+          },
+        ],
+        identity(),
+      );
       TestBed.runInInjectionContext(() => p['watchLivePine']());
       const load = p.reload();
       const waiting = { symbol: 'GBPUSD', time: sessionGrid ? start - 7_200_000 : start };
@@ -1558,8 +1562,8 @@ describe('C26 main candle selection', () => {
       ...realtimePageState(),
       scriptHub: { usable: () => true, unsubscribe, forget },
       scriptingApi: { endSession, sessionFrame: () => resync },
-      scriptRuns: signal([run]),
-      restoringScripts: signal([]),
+      ...seedScriptAttachments(p, [run]),
+
       replacedNotice: signal(null),
       chartBasis: () => 'standard',
       replayingTrade: () => false,
@@ -1973,7 +1977,7 @@ describe('C26 main candle selection', () => {
     const signals = { layoutMenuOpen: false, comparePanels: [], splitLayout: '1', mainLink: 0 };
     for (const [name, value] of Object.entries({
       ...signals,
-      ...{ chartSync: {}, watchlistOpen: false, scriptRuns: [], focusMode: null },
+      ...{ chartSync: {}, watchlistOpen: false, focusMode: null },
       ...{ dockWidth: 300, calendarAll: false, calendarMinImpact: 'Low', sidePane: 'none' },
     }))
       Object.assign(p, { [name]: signal<unknown>(value) });
@@ -4691,7 +4695,7 @@ describe('C26 main candle selection', () => {
       async (action) => {
         const fixture = await focused((p) => {
           if (action !== 'start') p.replay.start(3);
-          p.scriptRuns.set(pineAtHead(p));
+          seedScriptAttachments(p, pineAtHead(p));
         });
         const { p, feed, pending, switchSeries } = fixture;
         const { replay, fetchIntrabar } = navigation(fixture);
@@ -4702,12 +4706,12 @@ describe('C26 main candle selection', () => {
         else await replay.step(action === 'back' ? -1 : 1);
         const cut = replay.cut();
         const landed = pineAtHead(p);
-        p.scriptRuns.set(landed);
+        seedScriptAttachments(p, landed);
         expect(landed[0].until).toBe(
           candle(action === 'back' ? 4 : action === 'start' ? 6 : 8).time,
         );
         await switchSeries();
-        p.scriptRuns.set(pineAtHead(p));
+        seedScriptAttachments(p, pineAtHead(p));
         if (action === 'reselect') {
           p.symbol.set(landed[0].symbol);
           p.resolution.set(landed[0].resolution);
@@ -4719,7 +4723,8 @@ describe('C26 main candle selection', () => {
         p.returnFromFocus();
         expect(replay.cut()).toEqual(cut);
         expect(p.scriptRuns()[0].until).toBe(p.replayHead());
-        expect(p.scriptRuns()).toBe(landed);
+        expect(p.scriptRuns()).toEqual(landed);
+        expect(p.scriptRuns()[0].result).toBe(landed[0].result);
         expect(request).not.toHaveBeenCalled();
         expect(runOnChart).not.toHaveBeenCalled();
         expect(fetchIntrabar).not.toHaveBeenCalled();
@@ -4746,7 +4751,7 @@ describe('C26 main candle selection', () => {
       const landed = stage === 'warm landed' || stage === 'warm failed reload';
       const fixture = await focused((p) => {
         if (!warm) p.replay.start(3);
-        p.scriptRuns.set(pineAtHead(p));
+        seedScriptAttachments(p, pineAtHead(p));
       });
       const { p, pending, feed, switchSeries } = fixture;
       const { replay } = navigation(fixture);
@@ -4798,7 +4803,7 @@ describe('C26 main candle selection', () => {
         chartScripts: { runOnChart },
         scriptingApi: { endSession, sessionFrame },
         scriptHub: { unsubscribe, usable: () => true, subscribe: async () => ({ seq: 2 }) },
-        restoringScripts: signal([]),
+
         destroyRef: { destroyed: false, onDestroy: () => () => undefined },
       });
       const { engine } = attachScriptEngine(p);
@@ -4808,7 +4813,7 @@ describe('C26 main candle selection', () => {
         abortAllRuns: (why: string) => engine.abortAllRuns(why),
       });
       const key = 'average';
-      p.scriptRuns.set([
+      seedScriptAttachments(p, [
         {
           ...pineAtHead(p)[0],
           item: {
@@ -4894,13 +4899,30 @@ describe('C26 main candle selection', () => {
           runOnChart.mockClear();
         }
       }
+      const before = p.scriptRuns()[0];
+      const restart = !landed && stage !== 'warm reselect';
+      Object.assign(p, { returnedReplacements: signal([]) });
+      TestBed.runInInjectionContext(() => p['watchScriptSeries']());
+      const checkReturn = () => {
+        if (landed) {
+          expect(p.scriptRuns()).toEqual([before]);
+          expect(p.scriptRuns()[0].result).toBe(before.result);
+        } else {
+          expect(p.scriptRuns()).toEqual([]);
+          expect(p['workspaceScripts']()).toMatchObject([
+            { key, values: { len: 12 }, pineSource: 'plot(close)' },
+          ]);
+        }
+      };
       const reads = feed.getBars.mock.calls.length;
       const starts = api.startReplay.mock.calls.length;
       const steps = api.stepReplay.mock.calls.length;
       p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
       TestBed.tick();
       expect(p.session.bars()).toBe(original);
-      expect(p.scriptRuns()).toBe(saved);
+      checkReturn();
       if (landed) {
         expect.soft(resync.observed).toBe(false);
         resync.next({ sessionId: 'temporary', reset: true, seq: 3 });
@@ -4911,20 +4933,27 @@ describe('C26 main candle selection', () => {
       if (stage === 'opening') opening.next(opened);
       if (stepping.observed) stepping.next(frame(n - 1, n));
       await vi.advanceTimersByTimeAsync(10000);
-      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect.soft(runOnChart).toHaveBeenCalledTimes(restart ? 1 : 0);
+      if (restart)
+        expect((runOnChart.mock.calls[0] as unknown[]).slice(0, 4)).toEqual([
+          before.item,
+          series.symbol,
+          series.resolution,
+          { len: 12 },
+        ]);
       expect.soft(api.startReplay).toHaveBeenCalledTimes(starts);
       expect.soft(api.stepReplay).toHaveBeenCalledTimes(steps);
       expect.soft(api.stopReplay).not.toHaveBeenCalled();
       expect.soft(endSession).not.toHaveBeenCalled();
       expect.soft(unsubscribe).not.toHaveBeenCalled();
       if (stage === 'warm reselect') expect(response.observed).toBe(true);
-      expect(p.scriptRuns()).toBe(saved);
+      checkReturn();
       expect(engine.warmSessions.all()).toEqual([]);
       expect(feed.getBars).toHaveBeenCalledTimes(reads);
       if (stage === 'warm' || stage === 'stepping') {
         // A subsequent explicit run can release the detached session.
-        engine.runScript(p.scriptRuns()[0].item, {}, true);
-        expect(runOnChart).toHaveBeenCalledOnce();
+        engine.runScript(before.item, {}, true);
+        expect(runOnChart).toHaveBeenCalledTimes(2);
         expect(api.stopReplay).toHaveBeenCalledTimes(starts);
         expect(endSession).toHaveBeenCalledTimes(warm ? 1 : 0);
       }
@@ -4951,7 +4980,7 @@ describe('C26 main candle selection', () => {
         vi.useRealTimers();
       });
       const { p, feed, identity, account, pending, switchSeries } = await focused((p) => {
-        p.scriptRuns.set(pineAtHead(p));
+        seedScriptAttachments(p, pineAtHead(p));
       });
       const saved = p.scriptRuns();
       await switchSeries();
@@ -4970,7 +4999,7 @@ describe('C26 main candle selection', () => {
       const { engine } = attachScriptEngine(p);
       const run = pineAtHead(p)[0];
       const other = state.includes('other series');
-      p.scriptRuns.set(state.endsWith('first run') ? [] : [run]);
+      seedScriptAttachments(p, state.endsWith('first run') ? [] : [run]);
       const reselect = () => {
         p.symbol.set(saved[0].symbol);
         p.resolution.set(saved[0].resolution);
@@ -5025,7 +5054,7 @@ describe('C26 main candle selection', () => {
           vi.useRealTimers();
         });
         const { p, feed, switchSeries } = await focused((p) => {
-          p.scriptRuns.set(pineAtHead(p));
+          seedScriptAttachments(p, pineAtHead(p));
         });
         const saved = p.scriptRuns();
         const runScript = vi.fn();
@@ -5041,7 +5070,7 @@ describe('C26 main candle selection', () => {
         TestBed.tick();
         await switchSeries();
         const run = pineAtHead(p)[0];
-        p.scriptRuns.set([{ ...run, requestedBars: 1 }]);
+        seedScriptAttachments(p, [{ ...run, requestedBars: 1 }]);
         TestBed.tick();
         if (state === 'waiting for a run') {
           inFlight.set(run.item.key, {});
@@ -5055,7 +5084,8 @@ describe('C26 main candle selection', () => {
         await vi.advanceTimersByTimeAsync(5000);
         expect(runScript).not.toHaveBeenCalled();
         expect(feed.getBars).toHaveBeenCalledTimes(reads);
-        expect(p.scriptRuns()).toBe(saved);
+        expect(p.scriptRuns()).toEqual(saved);
+        expect(p.scriptRuns()[0].result).toBe(saved[0].result);
         expect(p.session.bars()).toBe(original);
         p.session.bars.set([candle(0), ...original]);
         TestBed.tick();

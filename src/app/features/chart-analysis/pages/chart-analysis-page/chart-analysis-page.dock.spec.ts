@@ -1,3 +1,4 @@
+import { seedScriptAttachments } from './chart-analysis-page.engine.testing';
 import { describe, expect, it } from 'vitest';
 import { signal } from '@angular/core';
 
@@ -13,7 +14,7 @@ type Page = ChartAnalysisPageComponent & Record<string, any>;
 
 function page(runs: unknown[] = []): Page {
   const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
-  const scriptRuns = signal(runs as ChartScriptRun[]);
+  const { scriptRuns } = seedScriptAttachments(p, runs as ChartScriptRun[]);
   // U13 (fu-ui): the dock is ChartDockState — the real class, where this spec used to re-derive dockTab.
   Object.assign(p, { scriptRuns, ...dockPageState(scriptRuns) });
   return p;
@@ -50,7 +51,7 @@ describe('chart page — the Strategy Tester tab with no strategy on the chart',
   it('a strategy added while it is open shows its report in place', () => {
     const p = page();
     p.toggleTester();
-    p.scriptRuns.set([strategy as unknown as ChartScriptRun]);
+    seedScriptAttachments(p, [strategy as unknown as ChartScriptRun]);
     expect(p.dockTab()).toBe('tester');
     expect(p.strategyRun()).not.toBeNull();
   });
@@ -85,17 +86,17 @@ describe('chart page — the Strategy Tester tab with a strategy on the chart (u
     p.toggleTester();
     p.toggleTester(); // closed, then opened again with the strategy on the chart
     expect(p.dockTab()).toBe('tester');
-    p.scriptRuns.set([]);
+    seedScriptAttachments(p, []);
     expect(p.dockTab()).toBeNull();
   });
 
   it('the report’s close button also forgets an earlier empty-state open', () => {
     const p = page();
     p.toggleTester();
-    p.scriptRuns.set([strategy as unknown as ChartScriptRun]);
+    seedScriptAttachments(p, [strategy as unknown as ChartScriptRun]);
     p.closeTester();
     p.testerOpen.set(true); // e.g. a later strategy auto-opens the tester
-    p.scriptRuns.set([]);
+    seedScriptAttachments(p, []);
     expect(p.dockTab()).toBeNull();
   });
 });
@@ -123,7 +124,7 @@ describe('chart page — Pine Logs in the dock (PC-I6)', () => {
     expect(p.dockTab()).toBe('logs');
     p.logsFront.set(false);
     expect(p.dockTab()).toBe('logs');
-    p.scriptRuns.set([]);
+    seedScriptAttachments(p, []);
     expect(p.dockTab()).toBeNull();
   });
 

@@ -1,3 +1,4 @@
+import { MainScriptAttachments } from './main-script-attachments';
 import { describe, expect, it, vi } from 'vitest';
 import { computed, signal } from '@angular/core';
 
@@ -47,8 +48,7 @@ function setup() {
     active,
     workspaceScripts: () => scripts(),
     removeScriptFromChart,
-    scriptRuns: signal<any[]>([]),
-    restoringScripts: signal<WorkspaceScript[]>([]),
+    attachments: new MainScriptAttachments(),
     runScript,
     savedScripts: () => [],
   });

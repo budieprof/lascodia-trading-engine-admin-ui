@@ -1,3 +1,4 @@
+import { MainScriptAttachments } from './main-script-attachments';
 import {
   admits,
   cutBars,
@@ -233,7 +234,7 @@ import { firstValueFrom } from 'rxjs';
 import { MarketDataService } from '@core/services/market-data.service';
 import { AssistantDockService } from '@core/assistant/assistant-dock.service';
 import type { ScriptInputValues } from '@core/api/scripting.types';
-import { parseSavedInputs } from '@features/scripting/pine/pine-inputs';
+import { parseSavedInputs, sameInputValues } from '@features/scripting/pine/pine-inputs';
 import { ScriptSettings } from '../../scripts/script-settings';
 import {
   StrategyTesterPanelComponent,
@@ -452,7 +453,7 @@ interface HeldScript {
   reader: string;
   access: { allowed: boolean };
   withheld?: boolean;
-  removed?: boolean;
+  attachment?: number;
   afterReturn?: () => void;
   // No change, announced but unread, or verified for this reader.
   latest?: LatestChartScript | null;
@@ -471,6 +472,8 @@ export interface ChartScriptRun {
   values: ScriptInputValues;
   /** Inputs that produced the result, even while a settings change is pending. */
   landedInputs?: ScriptInputValues;
+  /** A null value denotes engine defaults, even if Settings changed during the run. */
+  landedProperties?: ChartScriptItem['strategyProperties'] | null;
   /** The series the run was computed over. */
   symbol: string;
   resolution: TvResolution;
@@ -1123,7 +1126,9 @@ export class ChartAnalysisPageComponent {
   });
 
   /** Pine runs on the chart (indicators and at most one strategy, like TradingView). */
-  readonly scriptRuns = signal<ChartScriptRun[]>([]);
+  readonly attachments = new MainScriptAttachments();
+  readonly scriptRuns = this.attachments.runs;
+  private readonly restoringScripts = this.attachments.restoring;
   /** An older page can be refused while the current window is still
    * displayed. Its plots are read-only, never shared or scheduled. */
   private readonly heldPinePlots = signal<ChartScriptRun[]>([]);
@@ -4176,7 +4181,7 @@ export class ChartAnalysisPageComponent {
             !this.recoveryReader()
           )
             return;
-          if (this.pausedScriptReader !== undefined || this.permissionPauses?.size) {
+          if (this.attachments.waitingReader !== undefined || this.permissionPauses?.size) {
             this.resumePine();
             return;
           }
@@ -4320,7 +4325,9 @@ export class ChartAnalysisPageComponent {
         // only after the original candles and replay head are restored.
         if (replacements?.length) {
           this.returnedReplacements.set([]);
-          for (const restore of replacements) restore();
+          this.engine.restoreSeries(() => {
+            for (const restore of replacements) restore();
+          });
         }
         const changed = (row: SeriesId) => row.symbol !== symbol || row.resolution !== resolution;
         this.moveSavedCalculations();
@@ -4332,8 +4339,17 @@ export class ChartAnalysisPageComponent {
               this.runScript(r.item, r.values, true);
         }
         // Scripts whose first run was for the series the chart left start over on this one.
-        for (const p of this.pendingScripts().values())
+        for (const p of this.pendingScripts().values()) {
+          // A different script may need a restart on Return. Its restart
+          // must not also resubmit a failed first addition.
+          if (
+            this.readability &&
+            this.engine.failedAddition(p.item.key) &&
+            !this.attachments.find(p.item.key)?.definition
+          )
+            continue;
           if (changed(p) && this.canRestartScript(p)) this.resumeScript(p.item, p.values, p.update);
+        }
       });
     });
   }
@@ -4699,7 +4715,7 @@ export class ChartAnalysisPageComponent {
         const grant =
           !bars.length &&
           synthetic?.waiting &&
-          (this.pausedScriptReader || this.permissionPauses?.size)
+          (this.attachments.waitingReader || this.permissionPauses?.size)
             ? this.navigationReader()
             : null;
         this.waitingPine = grant && load ? { request: load, grant } : undefined;
@@ -4953,51 +4969,23 @@ export class ChartAnalysisPageComponent {
 
   // Keep the layout's source, inputs and display settings, without the
   // calculations, diagnostics or subscriptions for the previous candles.
-  private pausedScriptReader?: string;
   private waitingPine?: { request: SeriesId; grant: string };
-  private pausedEdits?: Map<string, ChartScriptItem>;
-  // PC-I5 properties belong to this chart session only. Keep them off
-  // the workspace payload and tie them to the suspended definition.
-  private pausedProperties?: WeakMap<
-    WorkspaceScript,
-    {
-      reader: string;
-      properties: NonNullable<ChartScriptItem['strategyProperties']>;
-    }
-  >;
-
-  private holdStrategyProperties(w: WorkspaceScript, item: ChartScriptItem, reader: string): void {
-    if (item.kind === 'strategy' && item.strategyProperties)
-      (this.pausedProperties ??= new WeakMap()).set(w, {
-        reader,
-        properties: item.strategyProperties,
-      });
-  }
 
   private pauseRun(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void {
     // An input change can beat the reader-change effect. Retire the old
     // work first, but keep any plots already held for an older-history refusal.
     if (this.scriptRuns().length) this.suspendPine();
     const reader = this.readerIdentity();
-    this.pausedScriptReader ??= reader;
-    if (this.pausedScriptReader !== reader) return;
+    const owner = this.attachments.waitingReader;
+    if (owner !== undefined && owner !== reader) return;
     const target = update?.replaces ?? item.key;
-    const scripts = this.restoringScripts();
-    const prior = scripts.find((w) => w.key === target);
+    const prior = this.attachments.find(target)?.definition;
     if (prior && update?.replaces) {
-      // PC-06 keeps the saved script until the edited source has compiled.
-      (this.pausedEdits ??= new Map()).set(target, item);
-      const original = { ...prior, values };
-      if (this.savedRefresh?.has(prior)) this.savedRefresh.add(original);
-      const held = this.pausedProperties?.get(prior);
-      if (held) this.pausedProperties?.set(original, held);
-      this.restoringScripts.set(scripts.map((w) => (w === prior ? original : w)));
+      this.attachments.stage({ ...prior.workspace, values }, reader).proposal = item;
       return;
     }
-    const requested = workspaceScriptOf({ item, values, display: prior?.display });
-    if (prior && this.savedRefresh?.has(prior)) this.savedRefresh.add(requested);
-    this.holdStrategyProperties(requested, item, reader);
-    this.restoringScripts.set([...scripts.filter((w) => w.key !== item.key), requested]);
+    const requested = workspaceScriptOf({ item, values, display: prior?.workspace.display });
+    this.attachments.stage(requested, reader, item);
     if (update && this.editorKey() === null) this.editorKey.set(item.key);
   }
 
@@ -5098,21 +5086,23 @@ export class ChartAnalysisPageComponent {
       until: number | null | undefined;
     }
   >;
-  private savedRefresh?: WeakSet<WorkspaceScript>;
 
   // While candles are unavailable the layout owns these definitions.
   // Keep missed grants and save notifications with that exact attachment.
   // A reconnect can have missed any save. No private text is stored here.
   private markSavedRefresh(scripts: WorkspaceScript[], changed?: string): void {
     const access = this.scriptAccess?.();
-    if (!access || access.reader !== (this.pausedScriptReader ?? this.readerIdentity())) return;
+    if (!access || access.reader !== (this.attachments.waitingReader ?? this.readerIdentity()))
+      return;
     const pausedKeys = new Set(Array.from(this.permissionPauses?.keys() ?? [], (item) => item.key));
     for (const w of scripts) {
       if (
         savedIdOfKey(w.key) !== null &&
         (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
-      )
-        (this.savedRefresh ??= new WeakSet()).add(w);
+      ) {
+        const definition = this.attachments.definition(w);
+        if (definition) definition.refresh = true;
+      }
     }
   }
 
@@ -5248,7 +5238,7 @@ export class ChartAnalysisPageComponent {
           (this.earlierPlots ??= new WeakMap()).set(previous.result, access);
         this.linked.withholdMain(previous.result);
         // Invalidate the main and linked projections of the old row.
-        this.scriptRuns.update((rows) => [...rows]);
+        this.attachments.invalidate();
       }
     }
     this.runScript(latest, values, true);
@@ -5303,7 +5293,12 @@ export class ChartAnalysisPageComponent {
         // A second Focus may have detached the pane that requested
         // this retry. Keep the failure with its original return point.
         const held = this.focusScripts?.get(item.key);
-        if (held && !held.removed && held.access === access && held.latest === null)
+        if (
+          held &&
+          this.belongsToMain(item.key, held) &&
+          held.access === access &&
+          held.latest === null
+        )
           held.readFailed = true;
         for (const panel of this.comparePanels()) {
           for (const script of panel.scripts) {
@@ -5319,7 +5314,7 @@ export class ChartAnalysisPageComponent {
         }
         this.permissionPauses?.delete(row.item);
         this.earlierPlots?.delete(row.result);
-        this.scriptRuns.update((rows) => [...rows]);
+        this.attachments.invalidate();
         this.comparePanels.update((panels) => [...panels]);
         return;
       }
@@ -5381,7 +5376,7 @@ export class ChartAnalysisPageComponent {
               this.permissionPauses?.delete(row.item);
               this.earlierPlots?.delete(row.result);
               this.linked.confirmMain(row.result);
-              this.scriptRuns.update((rows) => [...rows]);
+              this.attachments.invalidate();
               return;
             }
             this.calculateSavedScript(row.item, latest, reader, row.values);
@@ -5441,7 +5436,7 @@ export class ChartAnalysisPageComponent {
   private pinePauseRows(): string[] {
     if (!this.readability) return [];
     const scripts = this.restoringScripts();
-    if (this.pausedScriptReader === undefined || !scripts.length) {
+    if (this.attachments.waitingReader === undefined || !scripts.length) {
       if (!this.scriptAccess?.()) return [];
       return [...this.scriptRuns(), ...this.pendingScripts().values()].flatMap((row) => {
         let reason = this.scriptDenial(row.item);
@@ -5464,9 +5459,11 @@ export class ChartAnalysisPageComponent {
       });
     }
     // Never show a previous reader's script names to the next reader.
-    if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity())
+    if (!this.attachments.waitingReader || this.attachments.waitingReader !== this.readerIdentity())
       return ['Scripts paused. Return to the original reader and select Reload.'];
-    return scripts.map((w) => (this.pausedEdits?.get(w.key)?.name ?? w.name) + ' · ' + PAUSED_PINE);
+    return scripts.map(
+      (w) => (this.attachments.definition(w)?.proposal?.name ?? w.name) + ' · ' + PAUSED_PINE,
+    );
   }
 
   private suspendedPineReader(): string {
@@ -5494,68 +5491,62 @@ export class ChartAnalysisPageComponent {
       for (const { read } of this.savedScriptReads.values()) read.unsubscribe();
     }
     const scripts = this.workspaceScripts();
+    const owner = this.attachments.waitingReader ?? this.suspendedPineReader();
     if (scripts.length) {
-      this.pausedScriptReader ??= this.suspendedPineReader();
-      this.markSavedRefresh(scripts);
-      // Only completed rows become new workspace objects. A pending
-      // first calculation keeps the same definition across outages.
-      if (this.readability && this.pausedScriptReader) {
-        for (const row of this.scriptRuns()) {
-          if (row.reader !== this.pausedScriptReader || !row.item.strategyProperties) continue;
-          const w = scripts.find((script) => script.key === row.item.key);
-          if (w) this.holdStrategyProperties(w, row.item, this.pausedScriptReader);
-        }
-      }
       // A push may already have started a detail read. Its answer is
       // tied to the retired row and cannot update a restored definition.
+      const missed: string[] = [];
       if (this.savedScriptReads?.size) {
         for (const row of this.refreshableMainScripts()) {
           const id = savedIdOfKey(row.item.key);
           const target = id === null ? undefined : this.savedScriptReads.get(id)?.attachment;
-          if (
-            target?.main === row.item &&
-            !target.removed &&
-            row.reader === this.pausedScriptReader
-          ) {
+          if (target?.main === row.item && !target.removed && row.reader === owner) {
             target.removed = true;
-            this.markSavedRefresh(scripts, row.item.key);
+            missed.push(row.item.key);
           }
         }
       }
-      this.restoringScripts.set(scripts);
-    }
-    // A second outage can interrupt an Update that was already waiting
-    // for its first result. The layout still holds the original script.
-    const pending = this.engine.suspendForAccess();
-    if (pending && this.pausedScriptReader) {
-      for (const { reader, item, update } of pending.values()) {
-        if (reader === this.pausedScriptReader && update?.rejected && update.replaces)
-          (this.pausedEdits ??= new Map()).set(update.replaces, item);
+      const pending = this.pendingScripts?.();
+      this.attachments.restore(scripts, owner, true);
+      for (const { reader, item, update } of pending?.values() ?? []) {
+        if (reader !== owner || !update?.rejected || !update.replaces) continue;
+        const target = this.attachments.find(update.replaces)?.definition;
+        if (target) target.proposal = item;
       }
+      this.markSavedRefresh(scripts);
+      for (const key of missed) this.markSavedRefresh(scripts, key);
     }
-    this.scriptRuns.set([]);
+    this.engine.suspendForAccess();
     this.replacedNotice.set(null);
   }
 
-  private restorePine(scripts: WorkspaceScript[], edits?: Map<string, ChartScriptItem>): void {
-    this.pausedEdits = undefined;
+  private restorePine(
+    scripts: WorkspaceScript[],
+    proposals?: ReadonlyMap<string, ChartScriptItem>,
+  ): void {
     if (this.readability) this.heldPinePlots.set([]);
-    // A successful retry can resume exactly the same definitions. Refresh
-    // the rows immediately, even if the first calculation is still pending.
-    this.restoringScripts.set(this.readability ? [...scripts] : scripts);
-    // A different layout can be opened while the old candles are
-    // refused. Only its definitions should resume after a successful read.
+    const reader = this.readability ? this.readerIdentity() : undefined;
+    this.attachments.restore(scripts, reader);
+    for (const [key, proposal] of proposals ?? []) {
+      const definition = this.attachments.find(key)?.definition;
+      if (definition) definition.proposal = proposal;
+    }
+    this.startDefinitions(scripts);
+  }
+
+  private startDefinitions(scripts: WorkspaceScript[]): void {
     if (this.readability && scripts.length && !this.navigationReader()) {
-      this.pausedScriptReader = this.readerIdentity();
       this.markSavedRefresh(scripts);
-      this.pausedEdits = edits;
       return;
     }
-    this.pausedScriptReader = undefined;
-    // A denied Update may run and fail after viewer access returns.
-    // Its saved fallback needs the fresh source too.
-    if (edits?.size) this.markSavedRefresh(scripts);
-    for (const w of scripts) this.restorePineScript(w, edits?.get(w.key));
+    if (scripts.some((w) => this.attachments.definition(w)?.proposal))
+      this.markSavedRefresh(scripts);
+    for (const w of scripts) {
+      const definition = this.attachments.definition(w);
+      const edit = definition?.proposal;
+      if (definition) delete definition.proposal;
+      this.restorePineScript(w, edit);
+    }
   }
 
   private updateRestoringScript(
@@ -5584,27 +5575,28 @@ export class ChartAnalysisPageComponent {
     const accepted = restoredScriptItem(w, this.chartScripts.savedScripts());
     const values = w.values ?? {};
     const reader = this.readability ? this.readerIdentity() : undefined;
-    const held = this.pausedProperties?.get(w);
-    if (reader && held?.reader === reader && accepted.kind === 'strategy')
-      accepted.strategyProperties = held.properties;
-    if (reader) (this.acceptedDefinition ??= new WeakMap()).set(w, { reader, item: accepted });
+    const definition = this.attachments.definition(w);
+    if (!definition) return;
+    if (
+      reader &&
+      reader === definition.reader &&
+      accepted.kind === 'strategy' &&
+      definition.item?.strategyProperties
+    )
+      accepted.strategyProperties = definition.item.strategyProperties;
+    definition.item = accepted;
+    definition.reader = reader;
     const item = edit ?? accepted;
     const update = edit ? this.updateRestoringScript(w, reader) : undefined;
-    const refresh = !edit && this.savedRefresh?.has(w) ? savedIdOfKey(w.key) : null;
+    const refresh = !edit && definition.refresh ? savedIdOfKey(w.key) : null;
     const denied = reader && this.scriptDenial(item);
     if (reader && (denied || refresh !== null)) {
       // Keep a first run even if the grant returns before the permission
       // effect runs. An Update still has to replace or restore its target.
       (this.permissionPauses ??= new Map()).set(item, reader);
-      this.pendingScripts.update((rows) =>
-        new Map(rows).set(item.key, {
-          reader,
-          item,
-          values,
-          update,
-          symbol: this.symbol(),
-          resolution: this.resolution(),
-        }),
+      this.attachments.request(
+        { reader, item, values, update, symbol: this.symbol(), resolution: this.resolution() },
+        update?.replaces,
       );
       if (!denied && refresh !== null && !this.waitingPine && this.navigationReader())
         this.resumeSavedScript(item, refresh, reader, pending);
@@ -5627,7 +5619,7 @@ export class ChartAnalysisPageComponent {
   private resumePine(): void {
     if (
       this.readability &&
-      this.pausedScriptReader === undefined &&
+      this.attachments.waitingReader === undefined &&
       this.comparePanels?.().length &&
       this.navigationReader()
     ) {
@@ -5641,12 +5633,13 @@ export class ChartAnalysisPageComponent {
     }
     // Pine permission may have returned while the first candle read was
     // still pending. Its effect cannot restart a row without candle access.
-    if (this.pausedScriptReader === undefined && this.permissionPauses?.size) {
+    if (this.attachments.waitingReader === undefined && this.permissionPauses?.size) {
       this.syncPinePermissions(true);
       return;
     }
-    if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity()) return;
-    this.restorePine(this.restoringScripts(), this.pausedEdits);
+    if (!this.attachments.waitingReader || this.attachments.waitingReader !== this.readerIdentity())
+      return;
+    this.startDefinitions(this.restoringScripts());
   }
 
   // A refusal while in Focus also invalidates the reader of the held bars,
@@ -5989,6 +5982,7 @@ export class ChartAnalysisPageComponent {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const page = this;
     return {
+      attachments: this.attachments,
       get scriptRuns() {
         return page.scriptRuns;
       },
@@ -6084,9 +6078,6 @@ export class ChartAnalysisPageComponent {
       frontDock: (which) => page.frontDock(which),
       offerUndoReplace: (previous, replacement) => page.offerUndoReplace(previous, replacement),
       replaceRestoringStrategy: (replacement) => page.replaceRestoringStrategy(replacement),
-      trackFocusReplacement: this.readability
-        ? (previous, replacement) => page.trackFocusReplacement(previous, replacement)
-        : undefined,
     };
   }
 
@@ -6273,7 +6264,10 @@ export class ChartAnalysisPageComponent {
       const active = this.scriptRuns().find((r) => r.item === row?.item && r.reader === reader);
       // Removal retires the old attachment even if the user reuses its
       // item object. Only a new notification can stage the new row.
-      const snapshot = active && held.removed && access ? { reader, access, latest: null } : held;
+      const snapshot =
+        active && !this.belongsToMain(key, held) && access
+          ? { reader, access, latest: null, attachment: this.attachments.find(key)?.attachment }
+          : held;
       if (snapshot !== held) this.focusScripts?.set(key, snapshot);
       if (this.returningFocus) {
         if (active) this.waitForSavedRead(active.item, reader);
@@ -6286,7 +6280,7 @@ export class ChartAnalysisPageComponent {
       if (prior && access?.allowed && !this.permissionPauses?.has(row.item)) {
         (this.earlierPlots ??= new WeakMap()).set(prior.result, access);
         this.linked.withholdMain(prior.result);
-        this.scriptRuns.update((rows) => [...rows]);
+        this.attachments.invalidate();
       }
       this.waitForSavedRead(row.item, reader);
     }
@@ -6303,7 +6297,7 @@ export class ChartAnalysisPageComponent {
         (this.permissionPauses ??= new Map()).set(confirm.item, reader);
         (this.earlierPlots ??= new WeakMap()).set(confirm.result, access);
         this.linked.withholdMain(confirm.result);
-        this.scriptRuns.update((rows) => [...rows]);
+        this.attachments.invalidate();
       }
     }
     const calculating =
@@ -6589,7 +6583,7 @@ export class ChartAnalysisPageComponent {
    * the client to its render model — no re-run — and saved with the layout (PC-01, PC-13).
    */
   setScriptDisplay(key: string, patch: Partial<ScriptDisplaySettings>): void {
-    this.scriptRuns.update((runs) =>
+    this.attachments.updateRuns((runs) =>
       runs.map((r) =>
         r.item.key !== key
           ? r
@@ -6672,10 +6666,6 @@ export class ChartAnalysisPageComponent {
   });
 
   removeScript(key: string): void {
-    const main = this.focusMain?.get(key);
-    if (main) main.removed = true;
-    const held = this.focusScripts?.get(key);
-    if (held) held.removed = true;
     const id = savedIdOfKey(key);
     const lookup = id === null ? undefined : this.savedScriptReads?.get(id);
     if (lookup) lookup.attachment.removed = true;
@@ -6705,10 +6695,9 @@ export class ChartAnalysisPageComponent {
     this.runScheduler.cancel(key);
     this.releaseWarm(key);
     this.forgetTruth(key);
-    this.pausedEdits?.delete(key);
     const update = pending.get(key)?.update;
     const original = update?.rejected ? update.replaces : null;
-    this.restoringScripts.update((l) => l.filter((w) => w.key !== key && w.key !== original));
+    if (original && original !== key) this.attachments.remove(original);
     if (this.readability)
       this.heldPinePlots.update((runs) => runs.filter((r) => r.item.key !== key));
     this.dropPending(key);
@@ -6716,7 +6705,7 @@ export class ChartAnalysisPageComponent {
     this.clearWaiting(key);
     // Its Pine Logs close with it (added back later, it does not reopen them).
     if (this.logsKey() === key) this.closeLogs();
-    this.scriptRuns.update((runs) => runs.filter((r) => r.item.key !== key));
+    this.attachments.remove(key);
   }
 
   /**
@@ -6732,16 +6721,12 @@ export class ChartAnalysisPageComponent {
     replacementKey: string;
   } | null>(null);
 
-  // A loaded definition owns its layout slot before the first result
-  // exists. The pending run may already contain a proposed edit.
-  private acceptedDefinition?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
-
   // An accepted definition owns a layout slot even before its first
   // result. A pending editor proposal does not own that slot yet.
   private restoringDefinition(w: WorkspaceScript): ScriptDefinition | undefined {
     const pending = this.pendingScripts().get(w.key);
-    const prior = (!pending?.update && pending) || this.acceptedDefinition?.get(w);
-    if (prior?.reader)
+    const prior = (!pending?.update && pending) || this.attachments.definition(w);
+    if (prior?.reader && prior.item)
       return {
         reader: prior.reader,
         item: prior.item,
@@ -6758,7 +6743,6 @@ export class ChartAnalysisPageComponent {
       if (w.kind !== 'strategy' || w.key === replacement.item.key) continue;
       const prior = this.restoringDefinition(w);
       if (prior?.reader !== reader) continue;
-      this.trackFocusReplacement(prior, replacement);
       this.offerUndoReplace(prior, replacement);
       this.removeScript(w.key);
       return;
@@ -6814,11 +6798,9 @@ export class ChartAnalysisPageComponent {
       const latest = held && (held.access === this.scriptAccess() ? held.latest : null);
       const next = latest ? (refreshedItem(item, latest) ?? item) : item;
       const w = workspaceScriptOf({ item: next, values, display });
-      (this.acceptedDefinition ??= new WeakMap()).set(w, { reader, item: next });
-      this.restoringScripts.update((rows) => [...rows.filter((row) => row.key !== item.key), w]);
+      const definition = this.attachments.stage(w, reader, next, true);
       if (latest === null) {
-        (this.savedRefresh ??= new WeakSet()).add(w);
-        this.holdStrategyProperties(w, item, reader);
+        definition.refresh = true;
         this.restorePineScript(w, undefined, this.pendingSavedSource(item));
       } else this.runScript(next, values, true);
       return;
@@ -6849,13 +6831,12 @@ export class ChartAnalysisPageComponent {
   }
 
   private pausedDefinition(key: string | null | undefined): WorkspaceScript | null {
-    if (!this.readability || !key || (!this.pausedScriptReader && !this.acceptedDefinition))
-      return null;
+    if (!this.readability || !key) return null;
     const w = this.restoringScripts().find((w) => w.key === key);
     if (!w) return null;
     // The editor can submit between Return and the series watcher's
     // first run. Its target and inputs already belong to this layout.
-    const owner = this.acceptedDefinition?.get(w)?.reader ?? this.pausedScriptReader;
+    const owner = this.attachments.definition(w)?.reader ?? this.attachments.waitingReader;
     return owner && owner === this.readerIdentity() ? w : null;
   }
 
@@ -6948,7 +6929,7 @@ export class ChartAnalysisPageComponent {
   });
 
   /** A Pine script's Settings dialog (TradingView's study Settings): its inputs, applied live. */
-  readonly settings = new ScriptSettings(this.scriptRuns, {
+  readonly settings = new ScriptSettings(this.attachments, {
     propertiesChanged: this.readability
       ? (previous, next) => this.savedPropertiesChanged(previous, next)
       : undefined,
@@ -7046,7 +7027,7 @@ export class ChartAnalysisPageComponent {
               ? item.editorSavedRevision
               : undefined,
       });
-      this.scriptRuns.update((rows) =>
+      this.attachments.updateRuns((rows) =>
         rows.map((row) =>
           row.item.key === key && (!row.reader || row.reader === access.reader)
             ? { ...row, item: bind(row.item) }
@@ -7055,8 +7036,9 @@ export class ChartAnalysisPageComponent {
       );
       const pending = this.pendingScripts().get(key);
       if (pending && (!pending.reader || pending.reader === access.reader))
-        this.pendingScripts.update((rows) =>
-          new Map(rows).set(key, { ...pending, item: bind(pending.item) }),
+        this.attachments.request(
+          { ...pending, item: bind(pending.item) },
+          pending.update?.replaces,
         );
     }
   }
@@ -7724,7 +7706,6 @@ export class ChartAnalysisPageComponent {
   /** Set once the saved state (or the defaults) has been applied; nothing saves before. */
   private restored = false;
   /** Restored scripts whose run has not come back yet — still part of the layout. */
-  private readonly restoringScripts = signal<WorkspaceScript[]>([]);
 
   // ── One undo history (CC-I11) ────────────────────────────────────────────
 
@@ -7740,8 +7721,7 @@ export class ChartAnalysisPageComponent {
     active: this.active,
     workspaceScripts: () => this.workspaceScripts(),
     removeScriptFromChart: (key) => this.removeScriptFromChart(key),
-    scriptRuns: this.scriptRuns,
-    restoringScripts: this.restoringScripts,
+    attachments: this.attachments,
     runScript: (item, values, replace) => this.runScript(item, values, replace),
     savedScripts: () => this.chartScripts.savedScripts(),
   });
@@ -7793,7 +7773,6 @@ export class ChartAnalysisPageComponent {
       // layout being replaced that are still in flight must not land on this one, nor an Undo for
       // a strategy it replaced.
       this.abortAllRuns('The chart layout was replaced.');
-      this.scriptRuns.set([]);
       this.replacedNotice.set(null);
       this.restorePine(s.scripts ?? []);
       this.applyDock(restoredDock(s.dock));
@@ -7949,18 +7928,9 @@ export class ChartAnalysisPageComponent {
   // save. A newly attached script of the same id never inherits this state.
   private focusScripts?: Map<string, HeldScript>;
 
-  // Saved-revision tracking also covers linked panes. Keep the main
-  // chart's attachment history separately so drafts and strategies
-  // chosen before leaving the original series can be removed too.
-  private focusMain?: Map<
-    string,
-    {
-      reader?: string | null;
-      removed?: boolean;
-      replacementKey?: string;
-      waiting?: WorkspaceScript;
-    }
-  >;
+  private belongsToMain(key: string, snapshot: HeldScript): boolean {
+    return snapshot.attachment === this.attachments.find(key)?.attachment;
+  }
 
   private captureFocusScripts(runs: ChartScriptRun[], charts?: ComparePanel[]): void {
     const saved = (this.focusScripts ??= new Map<string, HeldScript>());
@@ -7969,19 +7939,7 @@ export class ChartAnalysisPageComponent {
         const snapshot = this.holdSavedScript(row);
         if (snapshot) saved.set(row.item.key, snapshot);
       }
-    const main = (this.focusMain ??= new Map());
-    // Keep a removal until Return in case the same script is added
-    // back after the switch. The new snapshot owns every present row.
-    for (const [key, held] of main) if (!held.removed) main.delete(key);
-    // A second Focus can start before a choice made in the first one
-    // has run on these candles. Remember only layout definitions, never
-    // a speculative addition or a result from the temporary symbol.
-    for (const w of this.restoringScripts?.() ?? []) {
-      const prior = this.restoringDefinition(w);
-      if (prior) main.set(w.key, { reader: prior.reader, waiting: w });
-    }
     for (const row of runs) {
-      main.set(row.item.key, { reader: row.reader });
       // A strategy added on the original candles after entering Focus
       // is now part of the snapshot. Follow its saves while away too.
       if (!charts && saved.has(row.item.key)) continue;
@@ -7992,47 +7950,78 @@ export class ChartAnalysisPageComponent {
     }
   }
 
-  // Only a successful swap owns the held slot. An unrelated addition
-  // inside Focus is temporary and a removal leaves no replacement.
-  private trackFocusReplacement(
-    previous: Pick<ScriptDefinition, 'reader' | 'item'>,
-    replacement: ChartScriptRun,
-  ): void {
-    if (!this.focusMain || previous.reader !== replacement.reader) return;
-    for (const [key, held] of this.focusMain) {
-      if (held.reader === previous.reader && (held.replacementKey ?? key) === previous.item.key)
-        held.replacementKey = replacement.item.key;
-    }
+  private sameRunSettings(prior: ChartScriptRun, run: ChartScriptRun): boolean {
+    const properties =
+      prior.landedProperties === undefined ? prior.item.strategyProperties : prior.landedProperties;
+    return (
+      sameInputValues(prior.landedInputs ?? prior.values, run.values) &&
+      sameInputValues({ ...properties }, { ...run.item.strategyProperties })
+    );
+  }
+
+  // Compare the actual inputs of the result. Settings may already have
+  // changed on the active definition while its new run is in flight.
+  private focusResult(
+    run: ChartScriptRun,
+    prior: ChartScriptRun | undefined,
+    head: number | null,
+    grant: unknown,
+    failed: boolean,
+  ): ChartScriptRun | undefined {
+    if (!prior || failed || prior.reader !== run.reader || grant !== this.scriptAccess?.()) return;
+    if (
+      prior.symbol !== this.symbol() ||
+      prior.resolution !== this.resolution() ||
+      (prior.until ?? null) !== head ||
+      (prior.chartType ?? 'standard') !== (this.chartBasis?.() ?? 'standard')
+    )
+      return;
+    if (
+      prior.item.pineSource !== run.item.pineSource ||
+      prior.item.kind !== run.item.kind ||
+      prior.item.source !== run.item.source ||
+      prior.item.strategyId !== run.item.strategyId ||
+      prior.item.editorSavedId !== run.item.editorSavedId ||
+      prior.item.editorSavedRevision !== run.item.editorSavedRevision ||
+      !this.sameRunSettings(prior, run)
+    )
+      return;
+    if (
+      prior.display === run.display &&
+      JSON.stringify(prior.item) === JSON.stringify(run.item) &&
+      JSON.stringify(prior.values) === JSON.stringify(run.values)
+    )
+      return prior;
+    return { ...prior, item: run.item, values: run.values, display: run.display };
   }
 
   private stageFocusReplacement(row: ScriptDefinition): () => void {
-    const reader = row.reader!;
+    const reader = row.reader ?? this.readerIdentity();
     const held = this.holdSavedScript(row);
     const item = held?.latest ? (refreshedItem(row.item, held.latest) ?? row.item) : row.item;
     // Save the definition immediately. A result computed for the other
     // symbol must never become the original chart's plots or report.
     const w = workspaceScriptOf({ item, values: row.values, display: row.display });
-    this.holdStrategyProperties(w, item, reader);
-    (this.acceptedDefinition ??= new WeakMap()).set(w, { reader, item });
-    this.restoringScripts.update((rows) => [...rows.filter((s) => s.key !== w.key), w]);
+    const definition = this.attachments.stage(w, reader, item);
     const pending = held?.latest === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {
       if (this.readerIdentity() !== reader || !this.restoringScripts().includes(w)) return;
       // An Update on this same key can already own the first run, or
       // be waiting for candle access with its fallback intact.
-      if (this.pendingScripts().has(w.key) || this.pausedEdits?.has(w.key)) return;
+      if (this.pendingScripts().has(w.key) || definition.proposal) return;
       // A new save or permission change since Return supersedes the
       // captured read, even if it answered before the series watcher.
-      const sameGrant = held?.access === this.scriptAccess();
-      const source = sameGrant && !this.savedRefresh?.has(w) ? pending : undefined;
-      if (held && (!sameGrant || held.latest === null))
-        (this.savedRefresh ??= new WeakSet()).add(w);
+      const request = this.engine.runsInFlight.get(w.key);
+      if (request && sameSeries(request, { symbol: this.symbol(), resolution: this.resolution() }))
+        return;
+      const sameGrant = held?.access === this.scriptAccess?.();
+      const source = sameGrant && !definition.refresh ? pending : undefined;
+      if (held && (!sameGrant || held.latest === null)) definition.refresh = true;
       if (!this.navigationReader()) {
-        this.pausedScriptReader ??= reader;
         this.markSavedRefresh([w]);
         return;
       }
-      if (this.savedRefresh?.has(w) || this.scriptDenial(item))
+      if (definition.refresh || this.scriptDenial(item))
         this.restorePineScript(w, undefined, source);
       else this.runScript(item, row.values, true);
     };
@@ -8049,6 +8038,7 @@ export class ChartAnalysisPageComponent {
     return {
       reader: access.reader,
       access,
+      attachment: this.attachments.find(row.item.key)?.attachment,
       latest:
         unread || !access.allowed
           ? null
@@ -8064,7 +8054,9 @@ export class ChartAnalysisPageComponent {
     if (!this.readability) return;
     if (
       !latest &&
-      (this.pausedScriptReader || this.returningFocus || this.returnedReplacements?.().length)
+      (this.attachments.waitingReader ||
+        this.returningFocus ||
+        this.returnedReplacements?.().length)
     )
       this.markSavedRefresh(this.restoringScripts(), key ?? 'all');
     const access = this.scriptAccess?.();
@@ -8099,7 +8091,7 @@ export class ChartAnalysisPageComponent {
       if (snapshot.access === this.scriptAccess() && snapshot.latest === undefined) continue;
       // Removal can precede the final candle snapshot. Its old read
       // still belongs to a pane, never to a newly captured main row.
-      const row = snapshot.removed
+      const row = !this.belongsToMain(key, snapshot)
         ? undefined
         : runs.find((r) => r.item.key === key && r.reader === snapshot.reader);
       // The candle snapshot is refreshed just before leaving the
@@ -8130,7 +8122,13 @@ export class ChartAnalysisPageComponent {
     // On a same-series Return the original read may still be pending.
     // Its answer must either release the shared result or give both
     // charts a failure and retry path, even when there is no next tick.
-    if (!row && sameGrant && !snapshot.removed && !snapshot.withheld && snapshot.latest === null)
+    if (
+      !row &&
+      sameGrant &&
+      this.belongsToMain(key, snapshot) &&
+      !snapshot.withheld &&
+      snapshot.latest === null
+    )
       snapshot.confirm = this.scriptRuns().find(
         (r) => r.reader === reader && r.item.key === key && this.canRestartScript(r),
       );
@@ -8158,7 +8156,7 @@ export class ChartAnalysisPageComponent {
     // When Focus stayed on the same chart, its current main result
     // may already cover a returning pane. Do not withhold that result.
     const current =
-      !row && sameGrant && !snapshot.removed && snapshot.latest
+      !row && sameGrant && this.belongsToMain(key, snapshot) && snapshot.latest
         ? this.scriptRuns().find(
             (r) =>
               r.reader === reader &&
@@ -8188,7 +8186,7 @@ export class ChartAnalysisPageComponent {
       // The first Return can already be confirming a save when the
       // pane is detached again. Rejoin that exact read if still live.
       const ongoing =
-        !row && trusted && !snapshot.removed && !latest
+        !row && trusted && this.belongsToMain(key, snapshot) && !latest
           ? this.scriptRuns().find((r) => r.reader === reader && r.item.key === key)
           : undefined;
       const reading = ongoing && this.permissionReads?.get(ongoing.item);
@@ -8203,7 +8201,7 @@ export class ChartAnalysisPageComponent {
       ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
       const active =
         row &&
-        !snapshot.removed &&
+        this.belongsToMain(key, snapshot) &&
         this.scriptRuns().find(
           (r) => r.reader === reader && r.item.key === key && r.result === row.result,
         );
@@ -8222,7 +8220,7 @@ export class ChartAnalysisPageComponent {
             script.attachment !== undefined && attached.has(script.attachment) ? source : undefined,
             // A detail requested before the main row was removed
             // still belongs to its original linked copy alone.
-            snapshot.removed,
+            !this.belongsToMain(key, snapshot),
           );
       }
     };
@@ -8246,7 +8244,6 @@ export class ChartAnalysisPageComponent {
     this.focusRender?.destroy();
     this.focusRender = undefined;
     this.returningFocus = false;
-    this.focusMain = undefined;
     this.focusScripts = undefined;
     if (this.returnedReplacements().length) this.returnedReplacements.set([]);
     for (const { read } of this.savedScriptReads?.values() ?? []) read.unsubscribe();
@@ -8291,11 +8288,15 @@ export class ChartAnalysisPageComponent {
     let restoreTicks = this.holdSyntheticTicks();
     let runs = this.scriptRuns(),
       note = this.syntheticNote();
+    let grant = this.scriptAccess?.();
+    let head = this.replayHead();
     this.captureFocusScripts(runs, charts);
     const resumeCandles = this.session.holdForFocus(() => {
       // Replay can move and a spread can refresh inside Focus. Keep the
       // results that went with these bars so Return never has to run Pine.
       runs = this.scriptRuns();
+      grant = this.scriptAccess?.();
+      head = this.replayHead();
       this.captureFocusScripts(runs);
       note = this.syntheticNote();
       restoreReplay = this.replay.holdForFocus();
@@ -8357,8 +8358,6 @@ export class ChartAnalysisPageComponent {
       const foreign = !sameSeries(this.barsFor(), series);
       let restored: ChartScriptRun[] = [];
       const replacements = new Map<string, () => void>();
-      const main = this.focusMain;
-      this.focusMain = undefined;
       if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
@@ -8367,40 +8366,85 @@ export class ChartAnalysisPageComponent {
         const interrupted = this.loading();
         const allowed = restoreReader();
         const resumed = allowed && resumeCandles();
-        // Keep the original result only for a surviving attachment.
-        // Undo can put the original key back without removing it first.
-        const active = new Map(this.scriptRuns().map((row) => [row.item.key, row]));
-        const retained = runs.filter((r) => {
-          const key = r.item.key;
-          const held = main?.get(key);
-          if (held?.removed || held?.replacementKey === key) return false;
-          if (!held?.replacementKey && !this.focusScripts?.has(key)) return true;
-          return active.has(key) && active.get(key)?.reader === r.reader;
-        });
-        if (retained.length !== runs.length) runs = retained;
+        // The list at Return decides membership. A held result is evidence
+        // for a calculation, never authority to add or replace a script.
+        const retained: ChartScriptRun[] = [];
+        const waiting: ScriptDefinition[] = [];
+        const keep = new Set<string>();
         if (resumed)
-          for (const [key, held] of main ?? []) {
-            if (!held.waiting && !held.removed && !held.replacementKey) continue;
-            if (retained.some((row) => row.item.key === key)) continue;
-            const replacement =
-              active.get(held.replacementKey ?? key) ??
-              (held.waiting && !held.removed && this.restoringScripts().includes(held.waiting)
-                ? this.restoringDefinition(held.waiting)
-                : undefined);
+          for (const entry of this.attachments.rows()) {
+            const { key, run, definition, pending, attachment } = entry;
+            const failure = this.scriptFailures?.().get(key);
+            const held = runs.find((r) => r.item.key === key);
+            if (run) {
+              const snapshot = this.focusScripts?.get(key);
+              // Saved text still being confirmed uses the existing recovery
+              // path. Its held result stays inaccessible until verified.
+              const verifying =
+                snapshot &&
+                this.belongsToMain(key, snapshot) &&
+                (snapshot.latest !== undefined || snapshot.access !== this.scriptAccess?.());
+              const matching =
+                this.focusResult(run, held, head, grant, !!failure) ??
+                (run !== held ? this.focusResult(run, run, head, grant, !!failure) : undefined);
+              if (
+                verifying &&
+                held &&
+                (held.until ?? null) === head &&
+                (held.chartType ?? 'standard') === (this.chartBasis?.() ?? 'standard') &&
+                this.sameRunSettings(held, run)
+              )
+                retained.push(
+                  held.display === run.display ? held : { ...held, display: run.display },
+                );
+              else if (matching) retained.push(matching);
+              else if (!run.reader || run.reader === this.readerIdentity()) waiting.push(run);
+              continue;
+            }
+            if (definition) {
+              const original = this.restoringDefinition(definition.workspace);
+              if (original?.reader === this.readerIdentity()) waiting.push(original);
+              continue;
+            }
             if (
-              replacement?.reader &&
-              replacement.reader === held.reader &&
-              replacement.reader === this.readerIdentity() &&
-              !replacements.has(replacement.item.key)
+              !pending ||
+              pending.update ||
+              (pending.reader && pending.reader !== this.readerIdentity())
             )
-              replacements.set(replacement.item.key, this.stageFocusReplacement(replacement));
+              continue;
+            if (
+              held &&
+              this.focusResult(
+                { ...held, item: pending.item, values: pending.values, reader: pending.reader },
+                held,
+                head,
+                grant,
+                !!failure,
+              )
+            ) {
+              retained.push(held);
+              continue;
+            }
+            keep.add(key);
+            if (this.engine.failedAddition(key) || (!switched && sameSeries(pending, series)))
+              continue;
+            replacements.set(key, () => {
+              if (
+                this.attachments.find(key)?.attachment !== attachment ||
+                this.pendingScripts().get(key) !== pending ||
+                pending.reader !== this.readerIdentity()
+              )
+                return;
+              this.runScript(pending.item, pending.values);
+            });
           }
-        // A pending live calculation can only survive reselection if
-        // the reader is still allowed to resume the original candles.
-        this.engine.retireForFocus(switched || !resumed, runs);
+        this.engine.retireForFocus(switched || !resumed, runs, keep);
         if (resumed) {
           this.candleRefusal.set(null);
-          this.scriptRuns.set(runs);
+          for (const row of waiting)
+            replacements.set(row.item.key, this.stageFocusReplacement(row));
+          this.attachments.setRuns(retained);
+          runs = retained;
           restored = runs;
           if (switched) this.relearnSession();
           this.syntheticNote.set(note);
@@ -8416,7 +8460,7 @@ export class ChartAnalysisPageComponent {
                 ? 'Saved candles are unavailable. Reload to read this chart.'
                 : 'Candle access changed. Reload to read this chart.'),
           );
-          this.scriptRuns.set([]);
+          this.attachments.setRuns([]);
           this.syntheticNote.set(null);
         }
         // Return replaces the load. Its cancelled callback no longer owns

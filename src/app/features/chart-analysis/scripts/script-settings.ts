@@ -1,4 +1,4 @@
-import { computed, linkedSignal, signal, type WritableSignal } from '@angular/core';
+import { computed, linkedSignal, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { Observable } from 'rxjs';
 
 import type {
@@ -130,10 +130,16 @@ export class ScriptSettings<R extends SettingsRun> {
     return run ? (this.templateStore()[this.scopeOf(run)] ?? []) : [];
   });
 
+  private readonly runs: Signal<R[]>;
+  private readonly updateRuns: (fn: (runs: R[]) => R[]) => void;
   constructor(
-    private readonly runs: WritableSignal<R[]>,
+    source: WritableSignal<R[]> | { runs: Signal<R[]>; updateRuns(fn: (runs: R[]) => R[]): void },
     private readonly host: ScriptSettingsHost,
-  ) {}
+  ) {
+    this.runs = typeof source === 'function' ? source : source.runs;
+    this.updateRuns =
+      typeof source === 'function' ? (fn) => source.update(fn) : (fn) => source.updateRuns(fn);
+  }
 
   /**
    * The gear on a Pine chip (or a double-click on its name). `confirm`: the script was just added
@@ -231,7 +237,7 @@ export class ScriptSettings<R extends SettingsRun> {
     const run = this.owned().find((r) => r.item.key === key);
     if (!run) return;
     if (!sameInputValues(run.values, values))
-      this.runs.update((runs) => runs.map((r) => (r === run ? { ...r, values } : r)));
+      this.updateRuns((runs) => runs.map((r) => (r === run ? { ...r, values } : r)));
     this.host.run(run.item, values);
   }
 
@@ -248,7 +254,7 @@ export class ScriptSettings<R extends SettingsRun> {
       ? { ...rest, strategyProperties: { ...properties } }
       : rest;
     this.host.propertiesChanged?.(run.item, item);
-    this.runs.update((runs) => runs.map((r) => (r === run ? { ...r, item } : r)));
+    this.updateRuns((runs) => runs.map((r) => (r === run ? { ...r, item } : r)));
     this.host.run(item, run.values);
   }
 

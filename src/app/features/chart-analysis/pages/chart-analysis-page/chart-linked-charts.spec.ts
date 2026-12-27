@@ -1,3 +1,5 @@
+import { seedScriptAttachments } from './chart-analysis-page.engine.testing';
+import type { ChartScriptRun } from './chart-analysis-page.component';
 import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
@@ -222,7 +224,10 @@ describe('C39 · linked Pine runs', () => {
       }),
     );
     const reader = signal<string | null>('person@org');
-    const mainRuns = signal<MainRun[]>([]);
+    const main = seedScriptAttachments({});
+    const mainRuns = Object.assign(() => main.scriptRuns(), {
+      set: (rows: MainRun[]) => seedScriptAttachments(main, rows as ChartScriptRun[]),
+    });
     const requests: Subject<ChartScriptResult>[] = [];
     const runOnChart = vi.fn(() => {
       const reply = new Subject<ChartScriptResult>();
@@ -269,6 +274,7 @@ describe('C39 · linked Pine runs', () => {
       ...state,
       reader,
       mainRuns,
+      main,
       requests,
       runOnChart,
       latest,
@@ -531,7 +537,7 @@ describe('C39 · linked Pine runs', () => {
   it.each(['main', 'panel', 'compare', 'other symbol', 'held in Focus', 'network'])(
     'isolates linked Pine calculations on a candle refusal from %s',
     async (source) => {
-      const { split, shared, requests, run, mainRuns, panel, layers, linked } = runs();
+      const { split, shared, requests, run, mainRuns, main, panel, layers, linked } = runs();
       const other = source === 'other symbol' || source === 'held in Focus';
       const symbol = panel().symbol;
       const primary = other ? 'EURUSD' : symbol;
@@ -559,8 +565,7 @@ describe('C39 · linked Pine runs', () => {
         loading: () => false,
         engine: { suspendForAccess },
         heldPinePlots: signal([]),
-        scriptRuns: mainRuns,
-        restoringScripts: signal([]),
+        ...main,
         replacedNotice: signal(null),
       });
       split['deps'].refused = (s) => page['secondaryRefusal'](s, 'panel');

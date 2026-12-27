@@ -1,4 +1,5 @@
-import { signal, type DestroyRef, type WritableSignal } from '@angular/core';
+import type { MainScriptAttachments } from './main-script-attachments';
+import { signal, type Signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
 
@@ -119,7 +120,8 @@ export interface ScriptEngineHost {
   readonly scheduler?: Pick<ChartScheduler, 'every'>;
   readonly returningFocus?: boolean;
   /** The Pine runs on the chart — the engine lands, folds and retires runs here. */
-  readonly scriptRuns: WritableSignal<ChartScriptRun[]>;
+  readonly attachments: MainScriptAttachments;
+  readonly scriptRuns: Signal<ChartScriptRun[]>;
   readonly symbol: () => string;
   readonly resolution: () => TvResolution;
   /** The bars scripts compute on (null: not drawn on this chart type). */
@@ -150,7 +152,7 @@ export interface ScriptEngineHost {
   readonly scriptEditor: () => Pick<ScriptEditorPanelComponent, 'showCompile'> | undefined;
   readonly notify: Pick<NotificationService, 'error'>;
   /** A restored layout's scripts still on their way (their display is kept for the run that lands). */
-  readonly restoringScripts: WritableSignal<WorkspaceScript[]>;
+  readonly restoringScripts: Signal<WorkspaceScript[]>;
   readonly settings: Pick<
     ScriptSettings<ChartScriptRun>,
     'open' | 'loadStoredInputs' | 'run' | 'close'
@@ -164,10 +166,6 @@ export interface ScriptEngineHost {
   /** Another strategy took this one's place: the "replaced … Undo" notice. */
   offerUndoReplace(previous: ChartScriptRun, replacement: ChartScriptRun): void;
   replaceRestoringStrategy?(replacement: ChartScriptRun): void;
-  trackFocusReplacement?(
-    previous: Pick<ChartScriptRun, 'reader' | 'item'>,
-    replacement: ChartScriptRun,
-  ): void;
 }
 
 /**
@@ -180,9 +178,7 @@ export interface ScriptEngineState {
   runsInFlight: Map<string, RunInFlight>;
   runningKeys: WritableSignal<ReadonlyMap<string, number>>;
   scriptFailures: WritableSignal<ReadonlyMap<string, ScriptFailure>>;
-  pendingScripts: WritableSignal<ReadonlyMap<string, PendingScript>>;
   waitingScripts: WritableSignal<ReadonlyMap<string, number>>;
-  scriptUpdates: WritableSignal<ReadonlyMap<string, string>>;
   warmSessions: WarmSessionBook;
   warmKeys: WritableSignal<ReadonlySet<string>>;
   scriptRepaints: WritableSignal<ReadonlyMap<string, string>>;
@@ -224,11 +220,11 @@ export class ChartScriptEngine {
    * Scripts asked onto the chart whose first run has not landed — on its way, or failed (a dialog
    * pick, a restored layout): their chips show it, with the way to open or remove them.
    */
-  readonly pendingScripts: WritableSignal<ReadonlyMap<string, PendingScript>>;
+  readonly pendingScripts: Signal<ReadonlyMap<string, PendingScript>>;
   /** Explicit runs the engine refused as busy (C5), by key: sent again at this time (client ms). */
   readonly waitingScripts: WritableSignal<ReadonlyMap<string, number>>;
   /** "Update on chart" in flight, by the chart script it replaces: its chip shows it updating. */
-  readonly scriptUpdates: WritableSignal<ReadonlyMap<string, string>>;
+  readonly scriptUpdates: Signal<ReadonlyMap<string, string>>;
   /** Each script's warm session on the engine (PC-I1). */
   readonly warmSessions: WarmSessionBook;
   /** The scripts their warm session keeps current — the chip's live mark. */
@@ -266,10 +262,9 @@ export class ChartScriptEngine {
     this.runningKeys = state.runningKeys ?? signal<ReadonlyMap<string, number>>(new Map());
     this.scriptFailures =
       state.scriptFailures ?? signal<ReadonlyMap<string, ScriptFailure>>(new Map());
-    this.pendingScripts =
-      state.pendingScripts ?? signal<ReadonlyMap<string, PendingScript>>(new Map());
+    this.pendingScripts = host.attachments.pending;
     this.waitingScripts = state.waitingScripts ?? signal<ReadonlyMap<string, number>>(new Map());
-    this.scriptUpdates = state.scriptUpdates ?? signal<ReadonlyMap<string, string>>(new Map());
+    this.scriptUpdates = host.attachments.updates;
     this.warmSessions = state.warmSessions ?? new WarmSessionBook();
     this.warmKeys = state.warmKeys ?? signal<ReadonlySet<string>>(new Set());
     this.scriptRepaints = state.scriptRepaints ?? signal<ReadonlyMap<string, string>>(new Map());
@@ -319,6 +314,10 @@ export class ChartScriptEngine {
     }
     if (this.host.replayActive() && this.stepReplayRun(run, ticket)) return;
     this.runScript(run.item, run.values, true, undefined, ticket);
+  }
+
+  failedAddition(key: string): boolean {
+    return this.scriptFailures().get(key)?.kind === 'error' && !this.awaitingClose.has(key);
   }
 
   /** A close on the held series or an arrival with no close can change
@@ -419,19 +418,22 @@ export class ChartScriptEngine {
     if (explicit) {
       this.runningKeys.update((m) => new Map(m).set(key, ticket));
       if (!this.host.scriptRuns().some((r) => r.item.key === key))
-        this.pendingScripts.update((m) =>
-          new Map(m).set(key, {
+        this.host.attachments.request(
+          {
             item,
             values,
             symbol,
             resolution,
             ...(reader !== undefined ? { reader } : {}),
             ...(this.host.readability && update ? { update } : {}),
-          }),
+          },
+          update?.replaces,
         );
-      const target = update?.replaces;
-      if (target && target !== key) this.scriptUpdates.update((m) => new Map(m).set(target, key));
     }
+    const owner = this.host.attachments.find(key)?.attachment;
+    const target = update?.replaces
+      ? this.host.attachments.find(update.replaces)?.attachment
+      : undefined;
     // Never less than a full page: a run started while the chart is still loading would
     // otherwise cover only a sliver of history and stop short when the operator pans back.
     const requestedBars = Math.min(Math.max(this.host.bars().length, PAGE_BARS), MAX_SCRIPT_BARS);
@@ -449,7 +451,13 @@ export class ChartScriptEngine {
       this.clearRunning(key, ticket);
       this.clearWaiting(key);
       this.clearUpdatesBy(key);
-      return this.runScheduler.isCurrent(key, ticket);
+      return (
+        this.runScheduler.isCurrent(key, ticket) &&
+        (!this.host.readability ||
+          (this.host.attachments.find(key)?.attachment === owner &&
+            (!update?.replaces ||
+              this.host.attachments.find(update.replaces)?.attachment === target)))
+      );
     };
     // A retry is still the original request, including its saved source
     // and inputs. A response may beat the page's reader-change effect.
@@ -726,7 +734,9 @@ export class ChartScriptEngine {
       ...(on.reader !== undefined ? { reader: on.reader } : {}),
       result,
       values: fitting,
-      ...(this.host.diagnostics ? { landedInputs: fitting } : {}),
+      ...(this.host.diagnostics
+        ? { landedInputs: fitting, landedProperties: item.strategyProperties ?? null }
+        : {}),
       symbol,
       resolution,
       requestedBars,
@@ -745,17 +755,10 @@ export class ChartScriptEngine {
     // One strategy at a time (its tester owns the bottom panel), in place for a re-run.
     const placed = placeRun(runs, entry, update?.replaces ?? null);
     this.host.finishSavedRecovery?.(item);
-    this.host.scriptRuns.set(placed.runs);
-    if (placed.swapped) this.host.trackFocusReplacement?.(placed.swapped, entry);
-    else if (this.host.readability && update?.replaces) {
-      const target =
-        (update.replaces === key && before) || this.pendingScripts().get(update.replaces);
-      if (target) this.host.trackFocusReplacement?.(target, entry);
-    }
+    this.host.attachments.setRuns(placed.runs, update?.replaces === key ? key : undefined);
     // A strategy this one replaced is off the chart: its run in flight and its quiet re-runs go
     // with it — one landing late would put it back in place of this one.
     for (const r of placed.replaced) {
-      this.host.trackFocusReplacement?.(r, entry);
       if (this.host.readability) this.retireUpdatesOf(r.item.key, key);
       this.abortRun(r.item.key, 'Another strategy took its place on the chart.');
       this.runScheduler.cancel(r.item.key);
@@ -769,7 +772,6 @@ export class ChartScriptEngine {
     if (edited !== null && edited !== key) this.retireScript(edited, key);
     else if (update && edited === null && this.host.editorKey() === null)
       this.host.editorKey.set(key);
-    this.host.restoringScripts.update((l) => l.filter((w) => w.key !== key));
     this.dropPending(key);
     this.dropFailure(key);
     // Bar Replay's head moved, or replay ended, while it ran (PC-08): it runs again to where the
@@ -907,7 +909,20 @@ export class ChartScriptEngine {
     this.setWarmKey(key, false);
   }
 
+  // The first run back on restored candles may need fresh inputs.
+  // Leave retired session cleanup to maintenance or a later explicit run.
+  private restoringSeries = false;
+  restoreSeries(restart: () => void): void {
+    this.restoringSeries = true;
+    try {
+      restart();
+    } finally {
+      this.restoringSeries = false;
+    }
+  }
+
   private releaseRetired(): void {
+    if (this.restoringSeries) return;
     this.host.replayScripts.releaseRetired();
     for (const [id, reader] of this.retiredWarm) this.letGo(id, reader);
     this.retiredWarm.clear();
@@ -978,7 +993,7 @@ export class ChartScriptEngine {
     const folded = applyFrame(run.result, frame, this.warmSessions.get(key)?.drawings ?? null);
     if (!folded) return false;
     const next = this.truthful(key, folded.result, frame.lastBarForming, 'frame');
-    this.host.scriptRuns.update((runs) =>
+    this.host.attachments.updateRuns((runs) =>
       runs.map((r) => (r.item.key === key ? { ...r, result: next, landedAt: Date.now() } : r)),
     );
     this.warmSessions.applied(key, frame, Date.now(), folded.drawings);
@@ -1068,7 +1083,7 @@ export class ChartScriptEngine {
     this.runScheduler.cancel(oldKey);
     this.releaseWarm(oldKey);
     this.forgetTruth(oldKey);
-    this.host.restoringScripts.update((l) => l.filter((w) => w.key !== oldKey));
+    this.host.attachments.remove(oldKey);
     this.dropPending(oldKey);
     this.dropFailure(oldKey);
     this.clearWaiting(oldKey);
@@ -1098,11 +1113,7 @@ export class ChartScriptEngine {
 
   dropPending(key: string): void {
     if (!this.pendingScripts().has(key)) return;
-    this.pendingScripts.update((m) => {
-      const next = new Map(m);
-      next.delete(key);
-      return next;
-    });
+    this.host.attachments.clearPending(key);
   }
 
   clearWaiting(key: string): void {
@@ -1143,11 +1154,7 @@ export class ChartScriptEngine {
 
   /** Forget the "Update on chart" `key` is the run of (it ended), and any update OF `key`. */
   clearUpdatesBy(key: string): void {
-    const m = this.scriptUpdates();
-    if (![...m].some(([target, run]) => target === key || run === key)) return;
-    this.scriptUpdates.set(
-      new Map([...m].filter(([target, run]) => target !== key && run !== key)),
-    );
+    this.host.attachments.clearTarget(key);
   }
 
   /** Abort the run of `key` in flight, if any; whoever waits on it is told `why`. */
@@ -1206,9 +1213,13 @@ export class ChartScriptEngine {
   }
 
   /** Discard the temporary chart's work without sending a request from Return. */
-  retireForFocus(cancelAll: boolean, saved: readonly ChartScriptRun[]): void {
+  retireForFocus(
+    cancelAll: boolean,
+    saved: readonly ChartScriptRun[],
+    keep?: ReadonlySet<string>,
+  ): void {
     if (cancelAll || this.host.replayActive()) {
-      this.resetRuns('Returned from Focus.', true);
+      this.resetRuns('Returned from Focus.', true, keep);
       return;
     }
     // A live reselection can already have a valid request in flight.
@@ -1220,8 +1231,10 @@ export class ChartScriptEngine {
     for (const [key, request] of this.runsInFlight) {
       if (sameSeries(request, restored)) continue;
       this.runScheduler.cancel(key);
-      this.dropPending(key);
-      this.dropFailure(key);
+      if (!keep?.has(key)) {
+        this.dropPending(key);
+        this.dropFailure(key);
+      }
       this.cancelRequest(key, 'Returned from Focus.');
     }
     for (const run of this.host.scriptRuns()) {
@@ -1237,7 +1250,7 @@ export class ChartScriptEngine {
     }
   }
 
-  private resetRuns(why: string, local: boolean): void {
+  private resetRuns(why: string, local: boolean, keep?: ReadonlySet<string>): void {
     this.awaitingClose.clear();
     for (const key of [...this.runsInFlight.keys()]) {
       if (local) this.cancelRequest(key, why);
@@ -1251,9 +1264,8 @@ export class ChartScriptEngine {
     for (const s of this.warmSessions.all()) this.releaseWarm(s.key, local);
     this.runningKeys.set(new Map());
     this.waitingScripts.set(new Map());
-    this.scriptUpdates.set(new Map());
-    this.pendingScripts.set(new Map());
-    this.scriptFailures.set(new Map());
+    this.host.attachments.clearPending(undefined, keep);
+    this.scriptFailures.update((m) => new Map([...m].filter(([key]) => keep?.has(key))));
   }
 
   /** Destroying the page also cancels explicit busy retries. During backoff

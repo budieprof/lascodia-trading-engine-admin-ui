@@ -12,6 +12,7 @@ import type { RunOutcome, ScriptEngineHost } from './chart-script-engine';
 /** What Bar Replay's script runs read on the chart page (a part of the engine's host, by the page's names). */
 export type ReplayRunsHost = Pick<
   ScriptEngineHost,
+  | 'attachments'
   | 'scriptRuns'
   | 'bars'
   | 'barsFor'
@@ -159,7 +160,7 @@ export class ChartReplayRuns {
           this.runner.runScript(run.item, run.values, true, undefined, ticket);
           return;
         }
-        this.host.scriptRuns.update((list) =>
+        this.host.attachments.updateRuns((list) =>
           list.map((r) =>
             r === held ? { ...r, result, until: head.time, landedAt: Date.now() } : r,
           ),

@@ -9,7 +9,7 @@ import { LiveRerunScheduler } from '../../scripts/live-bar';
 import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysis-page.component';
 import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { dockPageState } from './chart-analysis-page.dock.testing';
-import { attachScriptEngine } from './chart-analysis-page.engine.testing';
+import { seedScriptAttachments, attachScriptEngine } from './chart-analysis-page.engine.testing';
 
 // The page's own runScript, run against just the state it touches (as the editor and dock specs
 // do): the component's prototype with the runs' signals, a scheduler, and an engine that answers
@@ -52,22 +52,22 @@ function page(runs: ChartScriptRun[] = []) {
   const runOnChart = vi.fn(
     (it: ChartScriptItem): Observable<ChartScriptResult> => held.get(it.key) ?? of(resultOf(it)),
   );
-  const scriptRuns = signal(runs);
+  const { scriptRuns } = seedScriptAttachments(p, runs);
   Object.assign(p, {
     // Warm sessions (PC-I1) and realtime truthfulness (PC-I9): no hub connected.
     ...realtimePageState(),
     scriptRuns,
     // The dock (U13 fu-ui: ChartDockState), its Pine Logs (PC-I6) closed.
     ...dockPageState(scriptRuns),
-    restoringScripts: signal([]),
+
     runsInFlight: new Map(),
     runningKeys: signal(new Map()),
     runScheduler: new LiveRerunScheduler(vi.fn()),
     scriptError: signal(null),
     scriptFailures: signal(new Map()),
-    pendingScripts: signal(new Map()),
+
     waitingScripts: signal(new Map()),
-    scriptUpdates: signal(new Map()),
+
     editorKey: signal(null),
     chartBasis: signal('standard'),
     symbol: signal('EURUSD'),

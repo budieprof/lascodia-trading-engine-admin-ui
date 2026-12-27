@@ -1,3 +1,5 @@
+import { MainScriptAttachments } from './main-script-attachments';
+import type { ChartScriptRun } from './chart-analysis-page.component';
 import {
   ChartScriptEngine,
   type ScriptEngineHost,
@@ -18,4 +20,26 @@ export function attachScriptEngine<P extends object>(p: P): P & { engine: ChartS
     p as unknown as Partial<ScriptEngineState>,
   );
   return Object.assign(p, { engine });
+}
+
+/** Prototype fixtures skip the page's class initialisers. Feed the same
+ * list as production, including after the engine has captured its host. */
+export function seedScriptAttachments(
+  page: object,
+  initial: ChartScriptRun[] | ((runs: ChartScriptRun[]) => ChartScriptRun[]) = [],
+) {
+  const attachments =
+    (page as { attachments?: MainScriptAttachments }).attachments ?? new MainScriptAttachments();
+  const state = {
+    attachments,
+    scriptRuns: attachments.runs,
+    restoringScripts: attachments.restoring,
+    pendingScripts: attachments.pending,
+    scriptUpdates: attachments.updates,
+  };
+  Object.assign(page, state);
+  const runs = typeof initial === 'function' ? initial(attachments.runs()) : initial;
+  attachments.setRuns(runs);
+  attachments.invalidate();
+  return state;
 }
