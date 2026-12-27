@@ -122,6 +122,27 @@ export function quoteAgeMs(quote: LiveQuote, now: number): number | null {
     : Math.max(0, now - at);
 }
 
+/** Why a quote cannot decide the side of the market (older than {@link QUOTE_MAX_AGE_MS}, or no time), or null. */
+export function oldQuoteProblem(quote: LiveQuote, now: number): string | null {
+  const age = quoteAgeMs(quote, now);
+  if (age === null)
+    return 'The live quote carries no usable time, so the side of the market cannot be checked.';
+  return age > QUOTE_MAX_AGE_MS
+    ? `The live quote is ${Math.round(age / 1000)} s old (over ${QUOTE_MAX_AGE_MS / 1000} s), so the side of the market cannot be checked.`
+    : null;
+}
+
+/** Over this an open P&L says that its price is old. */
+export const PNL_PRICE_MAX_AGE_MS = 10_000;
+
+/** What an open P&L says about the price it is read at, or null while that price is recent (or there is none). */
+export function pnlPriceNote(quote: LiveQuote | null, now: number): string | null {
+  if (!quote) return null;
+  const age = quoteAgeMs(quote, now);
+  if (age === null) return 'price time unknown';
+  return age > PNL_PRICE_MAX_AGE_MS ? `price over ${PNL_PRICE_MAX_AGE_MS / 1000} s old` : null;
+}
+
 /**
  * Every reason the edit cannot be offered, in the operator's words; empty when it passes. The engine checks again
  * (the ATR stop guard, the EA, the account); these are the checks the chart can make itself.
@@ -141,20 +162,9 @@ export function editProblems(check: EditCheck, specOrProblem: EditSpec | string)
 
   const tick = spec.tickSize;
   const raw = check.quote;
-  const quoteStale =
-    !!raw &&
-    check.now !== undefined &&
-    (raw.at == null ||
-      !Number.isFinite(raw.at) ||
-      check.now - raw.at > QUOTE_MAX_AGE_MS ||
-      // A time more than 2 s ahead counts as no time: it would never go stale.
-      raw.at - check.now > QUOTE_FUTURE_MS);
-  const q = quoteStale ? null : raw;
-  const noQuote = quoteStale
-    ? raw!.at == null || raw!.at - check.now! > QUOTE_FUTURE_MS
-      ? 'The live quote carries no usable time, so the side of the market cannot be checked.'
-      : `The live quote is ${Math.round((check.now! - raw!.at) / 1000)} s old (over ${QUOTE_MAX_AGE_MS / 1000} s), so the side of the market cannot be checked.`
-    : 'There is no live quote, so the side of the market cannot be checked.';
+  const old = raw && check.now !== undefined ? oldQuoteProblem(raw, check.now) : null;
+  const q = old ? null : raw;
+  const noQuote = old ?? 'There is no live quote, so the side of the market cannot be checked.';
   const bid = q && Number.isFinite(q.bid) && q.bid > 0 ? q.bid : null;
   // M2: never the bid in place of an unknown ask.
   const ask = q && q.ask != null && Number.isFinite(q.ask) && q.ask > 0 ? q.ask : null;

@@ -8,6 +8,7 @@ import {
   entryMoveRisk,
   onTick,
   orderLevelRisk,
+  pnlPriceNote,
   positionRisk,
   closeOutcomeFromAck,
   unknownFailure,
@@ -226,6 +227,17 @@ describe('live order editing: checks (P1-E)', () => {
 });
 
 describe('live order editing: staleness (P1-E)', () => {
+  it('an open P&L says when its price is over 10 s old or has no usable time', () => {
+    const now = 1_000_000;
+    const note = (at?: number) => pnlPriceNote({ bid: 1.1, ask: 1.1001, at }, now);
+    expect(note(now)).toBeNull();
+    expect(note(now - 10_000)).toBeNull();
+    expect(note(now - 10_001)).toBe('price over 10 s old');
+    expect(note()).toBe('price time unknown');
+    expect(note(now + 2_001)).toBe('price time unknown');
+    expect(pnlPriceNote(null, now)).toBeNull();
+  });
+
   const basis: EditBasis = { target: 'p', scope: '17', price: 1.1, at: 1_000 };
   const at = (over: Partial<EditBasis>) =>
     staleReason(basis, { ...basis, ...over }, SPEC, 'position');

@@ -675,6 +675,15 @@ describe('OrderTicketComponent (SP-I4)', () => {
       expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(false);
     });
 
+    it('is never said of a quote that just arrived, between two ticks of the ticket’s clock', () => {
+      render({ accountId: 17, stop: 1.0971, target: 1.1061 });
+      vi.advanceTimersByTime(900);
+      // Priced 1.5 s ahead of this clock is fine; read at the ticket's last tick it would be over 2 s: "no time".
+      quoteOf(1.1, Date.now() + 1_500);
+      expect(old()).toBe('');
+      http.match(`${BASE}/trade-signal/preview`);
+    });
+
     it('sets no entry, stop or target: the engine’s price does', () => {
       render({ accountId: 17, stop: 1.0971, target: 1.1061 });
       quoteOf(1.2, Date.now() - 60_000);

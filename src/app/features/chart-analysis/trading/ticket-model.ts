@@ -3,6 +3,7 @@ import type { ExecutionAlgorithm } from '@features/execution/execution.types';
 
 import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import type { LiveQuote } from '../overlays/trade-layer';
+import { oldQuoteProblem } from './live-order-edit';
 import { roundPrice, type TradeLine } from './trade-lines';
 import type {
   ManualTradePreview,
@@ -82,6 +83,18 @@ export function pendingKind(
 /** The ticket's entry: the market side of the quote, or the price the operator set. */
 export function ticketEntry(state: TicketState, quote: LiveQuote | null): number | null {
   return state.atMarket ? marketEntry(state.direction, quote) : state.entry;
+}
+
+/** {@link ticketEntry}, but at market on a quote that is old or has no time: the engine's entry, null until it checked. */
+export function ticketEntryNow(
+  state: TicketState,
+  quote: LiveQuote | null,
+  now: number,
+  preview: Pick<ManualTradePreview, 'direction' | 'entry'> | null,
+): number | null {
+  if (!state.atMarket || !quote || oldQuoteProblem(quote, now) === null)
+    return ticketEntry(state, quote);
+  return preview?.direction === state.direction ? (preview.entry ?? null) : null;
 }
 
 /**

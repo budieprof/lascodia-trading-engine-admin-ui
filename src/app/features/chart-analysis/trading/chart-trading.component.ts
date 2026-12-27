@@ -48,7 +48,7 @@ import {
 import {
   DEFAULT_TICKET,
   moveTicketLine,
-  ticketEntry,
+  ticketEntryNow,
   ticketLines,
   type TicketPrefill,
   type TicketState,
@@ -88,6 +88,7 @@ import {
   allowedEditAccounts,
   allowedRealAccounts,
   isRealAccount,
+  oldQuoteProblem,
   accountText,
   type EditAccount,
   MULTIPLE_TARGETS_UNAVAILABLE,
@@ -1700,12 +1701,18 @@ export class ChartTradingComponent {
     () => this.open() && !this.resolving() && !this.venueInstrument(),
   );
 
+  private readonly quoteTick = signal(0);
+  /** The entry the brackets are measured from: the same as the ticket's, also once the quote grows old. */
+  private readonly bracketEntry = computed(() => {
+    this.quoteTick();
+    return ticketEntryNow(this.ticket(), this.quote(), Date.now(), this.ticketPreview());
+  });
   /** The ticket's brackets as chart lines while it is open. */
   private readonly ticketBrackets = computed(() =>
     this.manualTicketVisible()
       ? ticketLines(
           this.ticket(),
-          ticketEntry(this.ticket(), this.quote()),
+          this.bracketEntry(),
           { distanceUnit: this.pipSize(), distanceLabel: this.unitLabel() },
           this.ticketPreview(),
         )
@@ -1916,6 +1923,7 @@ export class ChartTradingComponent {
     });
     const editTick = setInterval(() => {
       if (this.liveEditing()) this.editClock.set(Date.now());
+      if (this.manualTicketVisible()) this.quoteTick.update((n) => n + 1);
     }, 1_000);
     this.destroyRef.onDestroy(() => {
       clearInterval(editTick);
@@ -1997,7 +2005,8 @@ export class ChartTradingComponent {
       const long = isLong(p.direction);
       const q = this.quote();
       const trigger = q ? (long ? q.bid : (q.ask ?? q.bid)) : null;
-      const problem = dragSideProblem(line.kind, long, price, trigger);
+      const problem =
+        (q && oldQuoteProblem(q, Date.now())) ?? dragSideProblem(line.kind, long, price, trigger);
       if (problem) {
         this.notify.warning(problem);
         return;

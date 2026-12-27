@@ -45,7 +45,7 @@ import {
   flipBrackets,
   pendingKind,
   stopGuardProblem,
-  ticketEntry,
+  ticketEntryNow,
   ticketEntryProblem,
   ticketRequest,
   type TicketState,
@@ -714,18 +714,19 @@ export class OrderTicketComponent {
   readonly quoteWarning = computed(() => {
     const q = this.quote();
     if (!q) return null;
-    const age = quoteAgeMs(q, this.clock());
+    this.clock();
+    // Not the clock's value: it may lag a quote that just arrived.
+    const age = quoteAgeMs(q, Date.now());
     if (age === null) return 'The prices above carry no time: they may be old.';
     return age > QUOTE_MAX_AGE_MS
       ? `The prices above are ${Math.round(age / 1000)} s old. The engine uses its own price.`
       : null;
   });
   /** The entry on the chart's quote; at market on an old quote, the engine's (null until it has checked the ticket). */
-  private readonly entry = computed(() =>
-    this.state().atMarket && this.quoteWarning()
-      ? (this.currentPreview()?.entry ?? null)
-      : ticketEntry(this.state(), this.quote()),
-  );
+  private readonly entry = computed(() => {
+    this.clock();
+    return ticketEntryNow(this.state(), this.quote(), Date.now(), this.currentPreview());
+  });
 
   /** The guard, as the chart applies it before asking (the engine applies it again). */
   readonly guardProblem = computed(() => {

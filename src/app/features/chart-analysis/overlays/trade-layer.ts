@@ -96,6 +96,7 @@ export function pnlText(pnl: PositionPnl, currency: string | null, unitLabel: st
  * The lines open positions draw: entry (with its live P&L when a quote is known), stop, target.
  * Only `symbol`'s positions in the account scope — re-checked here: an engine that drops a filter
  * answers with the whole table, and another account's stop on this chart is a wrong chart.
+ * `quoteNote`: what to say beside each P&L about the age of `quote`.
  */
 export function positionLines(
   rows: readonly ChartPosition[],
@@ -104,6 +105,7 @@ export function positionLines(
   quote: LiveQuote | null,
   units: TradeUnits,
   currencyOf: (accountId: number) => string | null,
+  quoteNote: string | null = null,
 ): PriceOverlay[] {
   const pip = units.distanceUnit;
   const qtyDp = Math.min(8, Math.max(0, units.quantityDecimals));
@@ -121,7 +123,9 @@ export function positionLines(
       color: long ? GREEN : RED,
       ...(pnl
         ? {
-            pnl: pnlText(pnl, currencyOf(p.tradingAccountId), units.distanceLabel),
+            pnl:
+              pnlText(pnl, currencyOf(p.tradingAccountId), units.distanceLabel) +
+              (quoteNote ? ` · ${quoteNote}` : ''),
             pnlUp: pnl.pips >= 0,
           }
         : {}),
@@ -389,6 +393,7 @@ export function readableTradeLines(input: {
   external: readonly ExternalEntry[];
   inScope: (accountId: number | null | undefined) => boolean;
   quote: LiveQuote | null;
+  quoteNote?: string | null;
   units: TradeUnits;
   currencyOf: (accountId: number) => string | null;
 }): PriceOverlay[] {
@@ -418,7 +423,7 @@ export function readableTradeLines(input: {
   }
   for (const p of input.positions)
     add(
-      positionLines([p], symbol, inScope, quote, units, currencyOf),
+      positionLines([p], symbol, inScope, quote, units, currencyOf, input.quoteNote),
       'position',
       p.id,
       p.isPaper,

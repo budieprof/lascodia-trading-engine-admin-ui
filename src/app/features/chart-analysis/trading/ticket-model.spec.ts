@@ -10,6 +10,7 @@ import {
   pendingKind,
   stopGuardProblem,
   ticketEntry,
+  ticketEntryNow,
   ticketLines,
   ticketEntryProblem,
   ticketRequest,
@@ -42,6 +43,20 @@ describe('ticket model (SP-I4)', () => {
     expect(marketEntry('Buy', { bid: 1.1, ask: null })).toBe(1.1);
     expect(marketEntry('Buy', null)).toBeNull();
     expect(ticketEntry(state({ atMarket: false, entry: 1.095 }), quote)).toBe(1.095);
+  });
+
+  it('at market on an old or undated quote the entry is the engine’s, for the same side only', () => {
+    const now = 1_000_000;
+    const engine = { direction: 'Buy' as const, entry: 1.2 };
+    const at = (time?: number) => ({ ...quote, at: time });
+    expect(ticketEntryNow(state(), at(now - 5_000), now, engine)).toBe(1.1001);
+    expect(ticketEntryNow(state(), at(now - 5_001), now, engine)).toBe(1.2);
+    expect(ticketEntryNow(state(), at(), now, engine)).toBe(1.2);
+    expect(ticketEntryNow(state(), at(), now, null)).toBeNull();
+    expect(ticketEntryNow(state({ direction: 'Sell' }), at(), now, engine)).toBeNull();
+    expect(ticketEntryNow(state(), null, now, engine)).toBeNull();
+    // The person's own price does not depend on the quote.
+    expect(ticketEntryNow(state({ atMarket: false, entry: 1.095 }), at(), now, engine)).toBe(1.095);
   });
 
   it('asks for a market ticket without an entry price, and for nothing without an account', () => {

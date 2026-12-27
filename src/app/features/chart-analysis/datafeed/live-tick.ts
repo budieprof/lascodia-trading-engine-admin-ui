@@ -211,6 +211,34 @@ export function quoteClientMs(
   return at > nowClientMs + TICK_TIME_FUTURE_MS ? undefined : at;
 }
 
+/** When a price happened by its feed's own clock (UTC; undefined = no usable time), and which feed sent it. */
+export interface PriceStamp {
+  utc: number | undefined;
+  source: string;
+}
+
+export function priceStamp(tick: PriceTick | null | undefined, nowUtc: number): PriceStamp {
+  return {
+    utc: quoteClientMs(tick, 0, nowUtc),
+    source: (tick?.sourceId ?? '').trim().toLowerCase() || 'mt5',
+  };
+}
+
+/**
+ * Whether a price that just arrived may replace the one shown. A price that happened earlier never does; at the same
+ * instant the one that arrived last counts. One without a time replaces only a price that is itself older than
+ * `maxAgeMs`. Two feeds' clocks are not compared: the first price of another feed always counts.
+ */
+export function replacesPrice(
+  shown: PriceStamp | undefined,
+  next: PriceStamp,
+  nowUtc: number,
+  maxAgeMs: number,
+): boolean {
+  if (shown?.utc === undefined || shown.source !== next.source) return true;
+  return next.utc === undefined ? nowUtc - shown.utc > maxAgeMs : next.utc >= shown.utc;
+}
+
 /** An ISO time; one without a zone ("2026-12-25T10:00:00") is UTC, as the engine means it. */
 function parseUtc(raw: string): number {
   const s = raw.trim();

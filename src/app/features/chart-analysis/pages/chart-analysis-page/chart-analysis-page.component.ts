@@ -115,13 +115,16 @@ import {
 import { currentDayBars } from '../../datafeed/session-bars';
 import { TradingCalendar, type SessionSpec } from '../../datafeed/session-calendar';
 import {
+  priceStamp,
   quoteClientMs,
+  replacesPrice,
   tickPrice,
   tickRange,
   tickTimeMs,
+  type PriceStamp,
   type PriceTick,
 } from '../../datafeed/live-tick';
-import { QUOTE_MAX_AGE_MS } from '../../trading/live-order-edit';
+import { pnlPriceNote, QUOTE_MAX_AGE_MS } from '../../trading/live-order-edit';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ServerClock } from '@core/time/server-clock';
 import { tradingDateLabel } from '../../chart/trading-date';
@@ -1877,8 +1880,14 @@ export class ChartAnalysisPageComponent {
   });
   /** The chart symbol's live quote (bid and ask), for the open positions' P&L at the exit side. */
   protected readonly liveQuote = signal<LiveQuote | null>(null);
-  /** The feed's own UTC time of {@link liveQuote}: what a later push is ordered by. */
-  private liveQuoteUtc?: number;
+  /** The feed and its own time of {@link liveQuote}: what a later push is ordered by. */
+  private liveQuoteStamp?: PriceStamp;
+  private readonly quoteTick = signal(0);
+  /** Said beside every open P&L when the price it is read at may not be the market now; moves on with no new price. */
+  private readonly pnlNote = computed(() => {
+    this.quoteTick();
+    return pnlPriceNote(this.liveQuote(), Date.now());
+  });
 
   /** The account scope, as a filter: only the selected account's positions and orders are drawn. */
   private inTradeScope(): (accountId: number | null | undefined) => boolean {
@@ -1895,6 +1904,7 @@ export class ChartAnalysisPageComponent {
           this.liveQuote(),
           this.facts(),
           (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
+          this.pnlNote(),
         )
       : [],
   );
@@ -2152,6 +2162,7 @@ export class ChartAnalysisPageComponent {
             external: this.showPositions() ? (this.exposure()?.externalEntries ?? []) : [],
             inScope: this.inTradeScope(),
             quote: this.liveQuote(),
+            quoteNote: this.pnlNote(),
             units: this.facts(),
             currencyOf: (id) =>
               this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
@@ -2486,6 +2497,8 @@ export class ChartAnalysisPageComponent {
     };
   });
   readonly prices = signal<Record<string, { bid: number; prev: number }>>({});
+  /** The feed and its own time of each of {@link prices}. */
+  private readonly priceStamps = new Map<string, PriceStamp>();
 
   // ── Bar replay (CC-I4) ───────────────────────────────────────────────────
   //
@@ -3763,6 +3776,7 @@ export class ChartAnalysisPageComponent {
     // Ticking clock, and presets applied once their interval's bars are in.
     this.tickClock();
     this.scheduler.every('clock', 1_000, () => this.tickClock());
+    this.scheduler.every('quote-age', 1_000, () => this.quoteTick.update((n) => n + 1));
     effect(() => {
       this.bars();
       this.timezone();
@@ -4007,6 +4021,10 @@ export class ChartAnalysisPageComponent {
     // UD05: a venue's last trade (its bid/ask may be null); MT5 the bid, as before.
     const bid = tickPrice(tick);
     if (!symbol || typeof bid !== 'number' || !Number.isFinite(bid)) return;
+    const now = this.serverClock.now();
+    const stamp = priceStamp(tick, now);
+    if (!replacesPrice(this.priceStamps.get(symbol), stamp, now, QUOTE_MAX_AGE_MS)) return;
+    this.priceStamps.set(symbol, stamp);
     this.prices.update((map) => ({
       ...map,
       [symbol]: { bid, prev: map[symbol]?.prev ?? bid },
@@ -4348,15 +4366,11 @@ export class ChartAnalysisPageComponent {
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;
     // P1-E review 2 M5: the quote's age is the tick's own time (server clock), moved onto this browser's clock — not
     // when it arrived. No time on the tick = no age: live editing treats that quote as stale.
-    // The prices orders are judged on never go back in time: a push that happened before the quote shown is dropped, at
-    // the same instant the one that arrived last counts. One without a time only replaces a quote that is itself old.
-    const utc = quoteClientMs(tick, 0, now);
-    const shown = !legKey && this.liveQuote() ? this.liveQuoteUtc : undefined;
-    if (
-      shown === undefined ||
-      (utc === undefined ? now - shown > QUOTE_MAX_AGE_MS : utc >= shown)
-    ) {
-      this.liveQuoteUtc = utc;
+    // The prices orders are judged on never go back in time.
+    const stamp = priceStamp(tick, now);
+    const shown = !legKey && this.liveQuote() ? this.liveQuoteStamp : undefined;
+    if (replacesPrice(shown, stamp, now, QUOTE_MAX_AGE_MS)) {
+      this.liveQuoteStamp = stamp;
       this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
     }
 

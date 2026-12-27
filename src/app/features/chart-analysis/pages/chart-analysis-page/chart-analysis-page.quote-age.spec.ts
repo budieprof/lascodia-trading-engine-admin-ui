@@ -19,6 +19,8 @@ function page(skewMs: number) {
     serverClock: { now: () => Date.now() + skewMs, skewMs: () => skewMs },
     liveAt: signal<number | null>(null),
     liveQuote: signal<unknown>(null),
+    prices: signal<Record<string, { bid: number; prev: number }>>({}),
+    priceStamps: new Map(),
     feedAge: new FeedAgeClock(),
   });
   return p;
@@ -59,6 +61,45 @@ describe('live quote age (P1-E review 2 M5)', () => {
     p.liveQuote.set(null);
     push(1.5, 30_000);
     expect(p.liveQuote().bid).toBe(1.5);
+  });
+
+  it('the watchlist price never goes back either, symbol by symbol', () => {
+    const p = page(0);
+    const now = Date.now();
+    const push = (symbol: string, bid: number, timeUtc?: number) =>
+      p.recordQuote({ symbol, bid, timeUtc });
+    push('EURUSD', 1.1, now - 1_000);
+    push('EURUSD', 1.2, now - 1_001);
+    push('EURUSD', 1.25);
+    expect(p.prices()).toEqual({ EURUSD: { bid: 1.1, prev: 1.1 } });
+    push('GBPUSD', 1.3, now - 60_000);
+    push('EURUSD', 1.4, now - 1_000);
+    expect(p.prices()).toEqual({
+      EURUSD: { bid: 1.4, prev: 1.1 },
+      GBPUSD: { bid: 1.3, prev: 1.3 },
+    });
+  });
+
+  it('does not compare the clocks of two feeds: the first price of another feed counts', () => {
+    const p = page(0);
+    const now = Date.now();
+    const push = (bid: number, age: number, sourceId?: string) => {
+      const tick = { symbol: 'EURUSD', bid, ask: bid + 0.0001, timeUtc: now - age, sourceId };
+      p.applyTick(tick);
+      p.recordQuote(tick);
+    };
+    const shown = () => [p.liveQuote().bid, p.prices().EURUSD.bid];
+    push(1.1, 100, 'feed-a');
+    push(1.2, 3_000, 'Feed-A ');
+    expect(shown()).toEqual([1.1, 1.1]);
+    push(1.3, 3_000, 'feed-b');
+    expect(shown()).toEqual([1.3, 1.3]);
+    push(1.4, 4_000, 'feed-b');
+    expect(shown()).toEqual([1.3, 1.3]);
+    // No source and "mt5" are the same feed.
+    push(1.5, 5_000);
+    push(1.6, 6_000, 'mt5');
+    expect(shown()).toEqual([1.5, 1.5]);
   });
 
   it('orders pushes by the feed’s time, not by a clock estimate that moved between them', () => {

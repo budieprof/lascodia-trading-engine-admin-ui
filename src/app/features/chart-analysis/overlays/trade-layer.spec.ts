@@ -122,6 +122,37 @@ describe('positionLines / orderLines — the lines of this symbol and account on
     expect(entries[0].pnlUp).toBe(true);
   });
 
+  it('says beside the P&L, and nowhere else, that its price is old', () => {
+    const lines = (note?: string | null) =>
+      positionLines(
+        [position()],
+        'EURUSD',
+        inScope,
+        { bid: 1.0915, ask: 1.0916 },
+        FX_UNITS,
+        () => 'USD',
+        note,
+      );
+    const plain = lines();
+    expect(lines(null)).toEqual(plain);
+    const noted = lines('price over 10 s old');
+    expect(noted[0].pnl).toBe(`${plain[0].pnl} · price over 10 s old`);
+    expect(noted.slice(1)).toEqual(plain.slice(1));
+    const readable = readableTradeLines({
+      symbol: 'EURUSD',
+      positions: [position()],
+      orders: [],
+      paper: [],
+      external: [],
+      inScope,
+      quote: { bid: 1.0915, ask: 1.0916 },
+      quoteNote: 'price over 10 s old',
+      units: FX_UNITS,
+      currencyOf: () => 'USD',
+    });
+    expect(readable[0].pnl).toBe(noted[0].pnl);
+  });
+
   it('draws only working orders', () => {
     const order = (status: string): OrderDto =>
       ({

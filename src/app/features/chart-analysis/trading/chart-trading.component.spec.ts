@@ -217,7 +217,7 @@ describe('ChartTradingComponent (SP-I3)', () => {
     fixture.componentRef.setInput('symbol', 'EURUSD');
     fixture.componentRef.setInput('precision', 5);
     fixture.componentRef.setInput('facts', EURUSD_FACTS);
-    fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001 });
+    fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at: Date.now() });
     fixture.componentRef.setInput('positions', [POSITION]);
     fixture.componentRef.setInput('orders', [ORDER]);
     fixture.componentRef.setInput('accountIds', [17]);
@@ -312,6 +312,41 @@ describe('ChartTradingComponent (SP-I3)', () => {
     drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.1002);
     expect(notify.warning).toHaveBeenCalledWith(expect.stringContaining('below'));
     http.expectNone(`${BASE}/position/501/change-preview`);
+  });
+
+  it.each([
+    ['over 5 s old', 5_001, 's old'],
+    ['without a time', null, 'no usable time'],
+  ])(
+    'a stop or target dragged on a quote %s is not judged on it: nothing is asked',
+    (_, age, why) => {
+      const at = age === null ? undefined : Date.now() - age;
+      fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at });
+      drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      drag({ kind: 'positionTarget', refId: 501, price: 1.106 }, 1.108);
+      expect(notify.warning).toHaveBeenCalledTimes(2);
+      expect(notify.warning).toHaveBeenCalledWith(expect.stringContaining(why));
+      http.expectNone(`${BASE}/position/501/change-preview`);
+    },
+  );
+
+  it('measures the ticket’s brackets from the engine’s entry once the quote is old, with no new quote', () => {
+    const chart = fixture.componentInstance as any;
+    chart.manualTicketVisible = () => true;
+    chart.ticket.set({ ...chart.ticket(), direction: 'Buy', atMarket: true });
+    chart.ticketPreview.set({ direction: 'Buy', entry: 1.2 });
+    expect(chart.bracketEntry()).toBe(1.1001);
+    vi.advanceTimersByTime(6_000);
+    expect(chart.bracketEntry()).toBe(1.2);
+    chart.ticketPreview.set(null);
+    expect(chart.bracketEntry()).toBeNull();
+  });
+
+  it('an old quote does not hold back a close', () => {
+    fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at: Date.now() - 600_000 });
+    click({ kind: 'positionEntry', refId: 501, price: 1.1 });
+    http.expectOne(`${BASE}/position/501/change-preview`);
+    expect(notify.warning).not.toHaveBeenCalled();
   });
 
   it("snaps a partial close to the instrument step and sends it at the step's decimals (UI04)", () => {
