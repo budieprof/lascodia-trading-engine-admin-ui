@@ -804,9 +804,18 @@ export class ChartScriptEngine {
       .pipe(takeUntilDestroyed(this.host.destroyRef))
       .subscribe({
         next: (frame) => {
-          if (this.warmSessions.get(key)?.sessionId !== sessionId) return;
+          const current = this.warmSessions.get(key);
+          if (current?.sessionId !== sessionId) return;
+          if (this.host.readability && frame.sessionId !== sessionId) return;
           if (frame.reset) {
             this.endWarm(key);
+            return;
+          }
+          // Pushes can arrive while the GET is in flight. A catch-up
+          // covers a sequence gap, but never rolls the plot back or
+          // applies the same patch twice. A quiet session is still live.
+          if (this.host.readability && frame.seq <= current.seq) {
+            if (frame.seq === current.seq) this.warmSessions.touch(key, Date.now());
             return;
           }
           if (!this.applyWarmFrame(key, frame)) this.endWarm(key);

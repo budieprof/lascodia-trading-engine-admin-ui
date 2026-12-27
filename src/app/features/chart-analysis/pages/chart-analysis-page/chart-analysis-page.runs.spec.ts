@@ -765,6 +765,84 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     return { p, api, result, advance, runOnChart, frame, answers };
   }
 
+  it.each([
+    'older',
+    'duplicate',
+    'no change',
+    'foreign',
+    'foreign reset',
+    'gap',
+    'ended',
+    'flag off',
+  ])('reconciles a late warm read with a newer Pine push (%s)', (stage) => {
+    const m = item('rolling', 'indicator', 'plot(close)');
+    const { p, frame, runOnChart } = incremental(m);
+    p.readability = p.diagnostics = stage !== 'flag off';
+    p.replayActive.set(false);
+    const prior = p.scriptRuns()[0];
+    p.scriptRuns.set([{ ...prior, until: undefined }]);
+    p.warmSessions.attach(
+      m.key,
+      {
+        id: 'current',
+        warm: true,
+        seq: 3,
+        barIndex: 9,
+        lastBarForming: false,
+        delta: false,
+        fromBar: 0,
+      },
+      0,
+    );
+    const read = new Subject();
+    p.scriptingApi.sessionFrame = vi.fn(() => read);
+    const refresh = vi.spyOn(p.runScheduler, 'request');
+    const end = vi.spyOn(p.scriptingApi, 'endSession');
+    p.resyncWarm(m.key);
+    expect(p.scriptingApi.sessionFrame).toHaveBeenCalledExactlyOnceWith('current', 3);
+    const update = (seq: number, close: number) => {
+      const f = frame(10, 1, close);
+      return {
+        ...f,
+        bars: [{ ...f.bars[0], c: close, h: close }],
+        sessionId: 'current',
+        seq,
+        fromBar: 10,
+        lastBarForming: true,
+        reset: false,
+      };
+    };
+    p.onScriptFrame(update(4, 2));
+    p.onScriptFrame(update(5, 3));
+    const pushed = p.scriptRuns()[0];
+    expect(pushed.result.run.bars.at(-1).c).toBe(3);
+    expect(pushed.result.run.outputs.plots[0].values.at(-1)).toBe(3);
+    const received =
+      stage === 'gap' || stage.startsWith('foreign') ? 7 : stage === 'duplicate' ? 5 : 4;
+    read.next({
+      ...update(received, 9),
+      sessionId: stage.startsWith('foreign') ? 'previous' : 'current',
+      reset: stage.endsWith('reset') || stage === 'ended',
+      ...(stage === 'no change' ? { seq: 5, bars: [], outputsDelta: null } : {}),
+    });
+    read.complete();
+    expect(p.resyncing.size).toBe(0);
+    expect(runOnChart).not.toHaveBeenCalled();
+    if (stage === 'ended') {
+      expect(end).toHaveBeenCalledExactlyOnceWith('current');
+      expect(refresh).toHaveBeenCalledExactlyOnceWith(m.key);
+      return;
+    }
+    expect(end).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    const current = p.scriptRuns()[0];
+    if (stage === 'gap' || stage === 'flag off') {
+      expect(current.result.run.bars.at(-1).c).toBe(9);
+      expect(current.result.run.outputs.plots[0].values.at(-1)).toBe(9);
+    } else expect(current).toBe(pushed);
+    expect(p.warmSessions.get(m.key).seq).toBe(stage === 'gap' ? 7 : 5);
+  });
+
   it.each(['open', 'step', 'step refusal', 'next trade', 'hidden', 'flag off'])(
     'releases the live script on exit without a late replay fallback (%s)',
     async (stage) => {
