@@ -10,6 +10,8 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
+import { AuthService } from '@core/auth/auth.service';
+import { ROUTE_ACCESS, satisfies } from '@core/auth/route-access';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
@@ -304,6 +306,16 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
         }
         @if (commissionBlock(); as why) {
           <p class="side" data-testid="sd-commission-blocked">{{ why }}</p>
+        }
+        @if (canSendPrepared) {
+          <p class="side">
+            Were you given a prepared file?
+            <a
+              routerLink="/research-studio/discover/prepared-request"
+              data-testid="sd-prepared-link"
+              >Open the page for prepared requests</a
+            >.
+          </p>
         }
       </rk-section>
 
@@ -833,10 +845,17 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
 })
 export class SdStartPageComponent implements OnInit {
   readonly ctx = inject(SdContextService);
+  private readonly auth = inject(AuthService);
   private readonly api = inject(SdApiService);
   private readonly ri = inject(RiExposureApiService);
   private readonly activity = inject(SdActivityService);
   private readonly destroyRef = inject(DestroyRef);
+  /** The link to the prepared-request page: only for a person the page would let in. */
+  readonly canSendPrepared = satisfies(ROUTE_ACCESS['research-studio/discover/prepared-request'], {
+    hasPermission: (k) => this.auth.hasPermission(k),
+    bff: this.auth.mode === 'bff',
+    platformStaff: this.auth.isPlatformStaff(),
+  });
 
   readonly startingPoints = STARTING_POINTS;
   readonly switches = SWITCHES;

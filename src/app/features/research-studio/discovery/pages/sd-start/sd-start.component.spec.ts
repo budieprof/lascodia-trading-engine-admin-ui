@@ -186,6 +186,20 @@ describe('SdStartPageComponent', () => {
     expect(s.q('sd-c-refused')!.textContent).toContain('already answered');
   });
 
+  it('links to the page for prepared requests only for a person it lets in', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    expect(s.q('sd-prepared-link')).toBeNull();
+    teardownSd(s);
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign', 'intel.admin'] });
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    expect(s.q('sd-prepared-link')!.getAttribute('href')).toBe(
+      '/research-studio/discover/prepared-request',
+    );
+  });
+
   it('"Fill a portfolio need" is not commissioned here: it points to Portfolio Intelligence', async () => {
     s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
     flushReads(s, sdSettingsOn());

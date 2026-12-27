@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 
-import { scriptSourceHash, sha256Hex } from './sha256';
+import { scriptSourceHash, sha256Hex, sha256HexOfBytes } from './sha256';
 
 const nodeSha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 
@@ -21,6 +21,12 @@ describe('sha256Hex', () => {
     for (let n = 60; n <= 130; n++) samples.push('z'.repeat(n));
     samples.push('//@version=6\n' + 'plot(close)\n'.repeat(500));
     for (const s of samples) expect(sha256Hex(s)).toBe(nodeSha(s));
+  });
+
+  it('hashes raw bytes, valid UTF-8 or not', () => {
+    expect(sha256HexOfBytes(new Uint8Array([0x61, 0x62, 0x63]))).toBe(sha256Hex('abc'));
+    const raw = Uint8Array.from({ length: 300 }, (_, i) => i % 256);
+    expect(sha256HexOfBytes(raw)).toBe(createHash('sha256').update(raw).digest('hex'));
   });
 
   it('gives the engine’s 16-digit script source hash', () => {

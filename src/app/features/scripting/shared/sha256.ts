@@ -21,7 +21,11 @@ const K = new Uint32Array([
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
 export function sha256Hex(text: string): string {
-  const data = new TextEncoder().encode(text ?? '');
+  return sha256HexOfBytes(new TextEncoder().encode(text ?? ''));
+}
+
+/** SHA-256 of raw bytes (a file as it is on disk), as lowercase hex. */
+export function sha256HexOfBytes(data: Uint8Array): string {
   const bitLength = data.length * 8;
   // Message + 0x80 + zero padding + 64-bit big-endian length, to a multiple of 64 bytes.
   const total = Math.ceil((data.length + 9) / 64) * 64;
