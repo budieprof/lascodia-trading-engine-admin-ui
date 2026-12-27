@@ -1,6 +1,51 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 long interruptions and candle readers · current candidate `31773a14`
+## C39 synthetic recovery · current candidate `6318aebd`
+
+Pushed `6318aebd3e75b428133d6f6f76f5b0183705dad8` to `origin/wip/feat/chart-readability`. Includes the [04:23 fixes](#operator-regressions-and-reverse-proof) and [long interruption work](#long-interruption-checks). [READY-C39-synthetic-recovery.md](READY-C39-synthetic-recovery.md) records the measurements and request costs. The operator controls `chart-readability`. No flag, keyboard, order, alert, HEAP, P2, engine, style or picture edits.
+
+### Synthetic recovery checks
+
+The unit regressions use the real `CandleFeedService` and `ChartSessionStore` with local service doubles. Live-price tests also exercise the page handler. Each failure count uses the cases present at that step.
+
+| Commit | Spec and test | Reverse proof |
+| --- | --- | --- |
+| `e48f96b3` | `chart-synthetic-recovery.spec.ts` · `rebuilds a gap from the individual session tails with their own UTC boundaries`, `reports a current refusal of %s and cancels the unfinished sibling` | On `670ce365`, 11/13 failed. Session recovery requested the composite symbol. The replay and disabled paths passed. |
+| `d21c5af9` | Same spec · `folds each leg before taking the bounds and advances only the confirmed hour`, `uses the prior M1 close of the idle leg, never the future one, and never polls M1 on a timer` | On `e48f96b3`, 14/28 failed. The single minute request could neither recover the spread bounds nor hold the idle market's preceding close. |
+| `675e3526` | Same spec · `learns both session grids once for a guarded stored load, never on a timer or scroll back`, `keeps two equally sized holiday lists separate when the trading hours match` | On `d21c5af9`, 4/33 failed. The initial load skipped the calendars. Two venues could also reuse the same grid despite different closure dates. |
+| `edbb9f2d` | Same spec · `rejects a shorter B minute answer even while A advances (Focus %s)`, `rejects a shorter B session even when the join still ends at the same UTC instant` | On `675e3526`, 4/38 failed. A newer joined time masked a shorter leg, and a different symbol could supply session data. |
+| `49e63347` | `chart-analysis-page.live.spec.ts` · `uses the other leg’s recovered close on the first %s tick`, `rejoins a push during %s recovery without leaving an old-price wick`, `retires a pre-minute leg on a regular session poll without accepting an older replayed push` | On `edbb9f2d`, 5/25 failed. A price of 12 still used the old 2, giving 10 instead of 8. A further 2/27 failed before preserving a genuine high and expiring stale prints on routine polls. |
+| `3ca15c54` | `chart-synthetic-recovery.spec.ts` · `withdraws only the hour whose divisor crossed zero even when a newer valid hour exists`, `keeps the latest of two unbounded hours closed to pushes until a valid successor arrives` | On `49e63347`, 3/41 failed. Provisional bars remained after the history join omitted them. A further 1/42 failed for two successive omissions. |
+| `f9466f1c` | `e2e/chart-matrix.spec.ts` · `readability C39 a ratio recovers a gap from two real instruments without a trading action` | New isolated mock case for the combined gate. Syntax checked only. No browser result or browser reverse proof claimed. |
+| `6318aebd` | `chart-synthetic-recovery.spec.ts` · `keeps refusal handling local to each caller when the %s requests the calendar first`, `refuses a shared calendar for a different instrument before learning facts or reading bars`, `rejects a different instrument anywhere in the initial stored leg before caching it` | On `f9466f1c`, 4/47 failed. Request order determined whether both callers swallowed the refusal or both rejected it. A mismatched calendar or stored row could seed the wrong symbol. The disabled case passed. |
+
+**362/362 targeted default unit cases passed** across 19 files on the final source. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Scoped formatting, syntax parsing of eight TypeScript files and whitespace checks passed. No type, component, browser or build job ran here.
+
+| Spec under `src/app/features/chart-analysis/` | Passed |
+| --- | ---: |
+| `pages/chart-analysis-page/chart-synthetic-recovery.spec.ts` | 47 |
+| `pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 52 |
+| `pages/chart-analysis-page/chart-session-store.spec.ts` | 9 |
+| `pages/chart-analysis-page/chart-analysis-page.live.spec.ts` | 27 |
+| `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 26 |
+| `pages/chart-analysis-page/chart-analysis-page.quote-age.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-analysis-page.history.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-catch-up.spec.ts` | 8 |
+| `compare/synthetic.spec.ts` | 7 |
+| `datafeed/candle-feed.spec.ts` | 49 |
+| `datafeed/candle-reader.spec.ts` | 15 |
+| `datafeed/candle-recovery-pages.spec.ts` | 16 |
+| `datafeed/session-bars.spec.ts` | 32 |
+| `datafeed/session-calendar.spec.ts` | 20 |
+| `datafeed/aggregate.spec.ts` | 10 |
+| `datafeed/forming-bar.spec.ts` | 15 |
+| `datafeed/fx-golden.spec.ts` | 7 |
+| `datafeed/live-tick.spec.ts` | 7 |
+| `datafeed/live-tick.wick.spec.ts` | 7 |
+
+**Combined gate** · Use the isolated mock in `playwright.chart.config.ts` for `e2e/chart-matrix.spec.ts -g 'readability C39 a ratio recovers a gap'`. Expect three recovered H1 bars at the fixture UTC opens with prices 5, 4 and 3 on the chart and plotted series, volume 0, exactly two recovery reads (EURUSD/M1 and GBPUSD/M1), no composite request and no ticket. Check first-load calendar costs separately. Retain `e2e/chart-matrix.spec.ts -g 'readability C39|readability C40|readability C24|readability MODES'`, `e2e/order-safety.spec.ts -g 'chart readability order safety'`, `pages/chart-analysis-page/chart-analysis-page.routing.component.spec.ts`, `chart/chart-host.component.spec.ts` and earlier filters. Keep both flag states, complete history recovery, unchanged price and UTC anchors and Pine hashes under display changes, visible account and external exposure, zero unapproved requests or tickets, zero serious or critical axe findings, exact visuals and performance limits.
+
+## C39 long interruptions and candle readers · included candidate `31773a14`
 
 Pushed `31773a14f3d28b2c65a2f2f5f920c39ad836083e` to `origin/wip/feat/chart-readability`. Includes **both 04:23 fixes** `f9b4c133` and `116fcfc7` with [their test names and reverse proof](#operator-regressions-and-reverse-proof). See [READY-C39-long-gaps.md](READY-C39-long-gaps.md). The operator controls `chart-readability`. No change to flags, the keyboard handler, live orders, alerts, HEAP, P2, the engine, styles or baselines.
 
