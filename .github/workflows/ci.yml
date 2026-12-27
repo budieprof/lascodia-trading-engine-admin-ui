@@ -116,7 +116,7 @@ jobs:
       - name: Install Playwright browsers
         run: npm run e2e:install
 
-      - name: Run smoke tests
+      - name: Run smoke tests (without the 5 chart and 14 page pictures, which have their own jobs)
         # Every test except the pictures (five of the chart, 14 of pages), which the next two jobs compare in the setting
         # they were recorded in: this runner has other, wider fonts.
         # Playwright prints the error texts and writes its report only when it ends, and a job cancelled at its limit
@@ -213,7 +213,17 @@ jobs:
             sleep 5
           done
           curl -fsS -m 60 -o /dev/null http://localhost:4200/ || { tail -40 tmp/ng-serve.log; exit 1; }
-          E2E_BASE_URL=http://localhost:4200 npx playwright test e2e/v2-pages.visual.spec.ts
+          E2E_BASE_URL=http://localhost:4200 PLAYWRIGHT_JSON_OUTPUT_FILE=tmp/page-pictures.json \
+            npx playwright test e2e/v2-pages.visual.spec.ts --reporter=list,json
+
+      # Skipped or missing pictures do not count.
+      - name: All 14 pictures were compared
+        run: |
+          node -e "
+            const s = require('./tmp/page-pictures.json').stats;
+            console.log('compared and equal: ' + s.expected + ' of 14; skipped: ' + s.skipped + '; passed on a retry: ' + s.flaky);
+            process.exit(s.expected === 14 && s.skipped === 0 ? 0 : 1);
+          "
 
       - name: Upload pictures that differ
         if: failure()
