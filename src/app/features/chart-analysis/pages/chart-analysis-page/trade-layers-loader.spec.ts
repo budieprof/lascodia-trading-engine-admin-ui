@@ -217,6 +217,36 @@ describe('readability data independent of chart visibility', () => {
     expect(paper).toHaveLength(4);
   });
 
+  it.each(['account', 'symbol', 'identity', 'permission', 'replay'])(
+    'withdraws the previous book on a %s change before the reload effect runs',
+    (change) => {
+      const { loader, account, symbol, identity, allowed, open, paper, orders } = readable();
+      loader.load();
+      open[0].next(response);
+      paper[0].next({ status: true, data: [{ symbol: 'EURUSD', id: 12 }] });
+      expect(loader.positionFeed().kind).toBe('ready');
+      expect(loader.orderFeed().kind).toBe('ready');
+      expect(loader.paperTrades()).toHaveLength(1);
+      if (change === 'account') account.set(8);
+      if (change === 'symbol') symbol.set('GBPUSD');
+      if (change === 'identity') identity.set('other');
+      if (change === 'permission') allowed.set(false);
+      if (change === 'replay') identity.set('');
+
+      // Reactive consumers can read between the selection and the page's next load.
+      expect(loader.positionFeed()).toEqual({ kind: 'loading' });
+      expect(loader.orderFeed()).toEqual({ kind: 'loading' });
+      expect(loader.openPositions()).toEqual([]);
+      expect(loader.workingOrders()).toEqual([]);
+      expect(loader.paperTrades()).toEqual([]);
+      open[0].next(response);
+      expect(loader.openPositions()).toEqual([]);
+      expect(orders).toHaveBeenCalledTimes(3);
+      expect(loader.positionsReadSeq()).toBe(1);
+      expect(loader.ordersReadSeq()).toBe(1);
+    },
+  );
+
   it('accepts the new account’s own synchronous order even when the previous request also contained it', () => {
     const { loader, account } = readable();
     loader.load();
