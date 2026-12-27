@@ -5977,7 +5977,7 @@ export class ChartAnalysisPageComponent {
     if (item.kind === 'strategy' || item.kind === 'script') {
       const script = this.scriptItemByKey(item.id);
       // A saved script starts with its default inputs; one already on the chart keeps its own.
-      if (script && !this.waitForDialogRead(script))
+      if (script && !this.pickSavedProposal(script))
         this.runScript(
           script,
           this.scriptRuns().find((r) => r.item.key === script.key)?.values ??
@@ -5996,27 +5996,43 @@ export class ChartAnalysisPageComponent {
     this.addIndicator(item.id);
   }
 
-  /** Picking an attached script again keeps its inputs and number. A
-   * catalog copy cannot take precedence over a save already being read. */
-  private waitForDialogRead(script: ChartScriptItem): boolean {
+  /** A catalog copy cannot supersede an attached script's newer
+   * verification. Keep an open calculation or retry the failed proposal. */
+  private pickSavedProposal(script: ChartScriptItem): boolean {
     if (!this.readability) return false;
     const id = savedIdOfKey(script.key);
     if (id === null) return false;
     const row = this.attachments.find(script.key);
-    if (!row || (row.retry?.kind !== 'read' && row.requestedVersion === undefined)) return false;
+    if (!row || (!row.retry && row.requestedVersion === undefined)) return false;
     const current = row.run ?? row.pending;
     if (!current) return false;
     const reader = current.reader;
     if (!reader || reader !== this.readerIdentity()) return true;
-    const recovery = this.recoveryFor(current.item);
+    if (row.retry?.kind === 'calculate' && row.requestedVersion === undefined) {
+      if (
+        row.state === 'failed' &&
+        !this.engine.runsInFlight.has(row.key) &&
+        !this.scriptDenial(current.item) &&
+        !this.waitingPine &&
+        this.navigationReader()
+      )
+        this.calculateSavedScript(current.item, row.retry.request.item, reader, current.values);
+      return true;
+    }
+    this.joinSavedRead(current.item, id, reader);
+    return true;
+  }
+
+  private joinSavedRead(item: ChartScriptItem, id: number, reader: string): void {
+    const recovery = this.recoveryFor(item);
     // This explicit request must leave a retry on failure, even if
     // the previous result could have continued on a missed push.
     if (recovery) recovery.confirm = undefined;
     else if (this.entries?.get(id)?.reading && !this.waitingPine && this.navigationReader()) {
-      if (row.run) this.attachments.withhold(row.key, row.run.result, this.scriptAccess());
-      this.resumeSavedScript(current.item, id, reader);
+      const run = this.attachments.find(item.key)?.run;
+      if (run) this.attachments.withhold(item.key, run.result, this.scriptAccess());
+      this.resumeSavedScript(item, id, reader);
     }
-    return true;
   }
 
   // ── U13 (fu-ui): the script-run engine is ChartScriptEngine ({@link engine}); these delegate to it. ──
@@ -7735,6 +7751,15 @@ export class ChartAnalysisPageComponent {
   // ── One undo history (CC-I11) ────────────────────────────────────────────
 
   private restoreUndoScript(w: WorkspaceScript): void {
+    // An older first run or quiet refresh can still be in flight.
+    // Retire it locally without cancelling a shared detail subscription.
+    this.engine.pauseForPermission(w.key, 'The script inputs changed.');
+    const run = this.attachments.find(w.key)?.run;
+    if (run) {
+      const id = savedIdOfKey(w.key);
+      if (id !== null && run.reader) this.joinSavedRead(run.item, id, run.reader);
+      return;
+    }
     this.startDefinitions([w]);
     const pending = this.pendingScripts().get(w.key);
     if (!pending?.reader || !this.recoveryFor(pending.item)) return;

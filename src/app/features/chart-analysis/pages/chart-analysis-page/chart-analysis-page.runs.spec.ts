@@ -7211,6 +7211,340 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  function pickSavedIndicator(p: Page, text: string) {
+    p.indicatorMenuOpen = signal(true);
+    p.scriptCatalog = () => ({
+      mine: [item('mine:9', 'indicator', text)],
+      strategies: [],
+      examples: [],
+    });
+    p.onDialogPick({ kind: 'script', id: 'mine:9' });
+    expect(p.indicatorMenuOpen()).toBe(false);
+  }
+
+  for (const where of ['main', 'shared', 'layout', 'push', 'shared push'] as const) {
+    for (const catalog of ['older', 'verified'])
+      it.each(['open', 'failed'])(
+        `keeps the verified calculation on a dialog pick (${where}, ${catalog} catalog, %s)`,
+        (stage) => {
+          vi.useFakeTimers();
+          const shared = where.startsWith('shared');
+          const push = where.endsWith('push');
+          const { p, runOnChart, trigger, requests, send, values, display } = recoveringSavedScript(
+            shared ? 'shared' : where === 'layout' ? 'layout' : 'main',
+            true,
+          );
+          const key = 'mine:9';
+          const number = p.attachments.find(key).attachment;
+          if (push) {
+            send(0, 'older');
+            TestBed.tick();
+            trigger('push');
+            runOnChart.mockClear();
+          }
+          const count = push ? 2 : 1;
+          const first = new Subject<ChartScriptResult>();
+          runOnChart.mockReturnValueOnce(first);
+          send(count - 1, 'verified');
+          TestBed.tick();
+          expect(first.observed).toBe(true);
+          const verified = runOnChart.mock.calls[0][0];
+          const retry = new Subject<ChartScriptResult>();
+          const failed = stage === 'failed';
+          if (failed) {
+            first.error(new Error('Calculation failed'));
+            TestBed.tick();
+            expect(p.attachments.find(key).state).toBe('failed');
+            runOnChart.mockReturnValueOnce(retry);
+          }
+          pickSavedIndicator(p, catalog);
+          TestBed.tick();
+          const active = failed ? retry : first;
+          expect.soft(active.observed).toBe(true);
+          const expected = failed ? 2 : 1;
+          expect.soft(runOnChart).toHaveBeenCalledTimes(expected);
+          expect.soft(runOnChart.mock.calls.every(([it]) => it === verified)).toBe(true);
+          expect
+            .soft(runOnChart.mock.calls.map((call) => call.at(3)))
+            .toEqual(Array(expected).fill(values));
+          expect(requests).toHaveLength(count);
+          if (shared) expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+          active.next(ok(verified, ' accepted'));
+          active.complete();
+          TestBed.tick();
+          expect(p.attachments.find(key)).toMatchObject({
+            attachment: number,
+            state: 'current',
+            run: {
+              item: { pineSource: 'verified' },
+              result: { title: key + ' accepted' },
+              values,
+              display,
+            },
+          });
+          expect(p.pinePauseRows()).toEqual([]);
+          expect(p.scriptFailures().has(key)).toBe(false);
+          if (shared)
+            expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+          TestBed.runInInjectionContext(() => p.watchLivePine());
+          TestBed.tick();
+          p.bars.set([{ time: 1000, open: 1, low: 1, high: 2, close: 2 }]);
+          TestBed.tick();
+          vi.advanceTimersByTime(6000);
+          TestBed.tick();
+          expect(runOnChart).toHaveBeenCalledTimes(expected + 1);
+          expect(runOnChart.mock.calls.at(-1)![0]).toBe(verified);
+          expect(requests).toHaveLength(count);
+        },
+      );
+
+    if (where === 'push' || where === 'shared push') continue;
+    it(`keeps the failed dialog read when the earlier quiet result lands (${where})`, () => {
+      const { p, trigger, requests, send, runOnChart, values } = recoveringSavedScript(where);
+      send(0, 'first');
+      TestBed.tick();
+      const key = 'mine:9';
+      const current = p.scriptRuns()[0];
+      const quiet = new Subject<ChartScriptResult>();
+      runOnChart.mockClear();
+      runOnChart.mockReturnValueOnce(quiet);
+      p.runScript(current.item, values, true, undefined, p.runScheduler.begin(key));
+      trigger('push');
+      pickSavedIndicator(p, 'catalog');
+      TestBed.tick();
+      expect(quiet.observed).toBe(true);
+      expect(requests).toHaveLength(2);
+      requests[1].error(new Error('Offline'));
+      TestBed.tick();
+      const failure = p.scriptFailures().get(key);
+      expect(failure.message).toContain('Reload to retry');
+      quiet.next(ok(current.item, ' quiet'));
+      quiet.complete();
+      TestBed.tick();
+      expect.soft(p.scriptFailures().get(key)).toBe(failure);
+      expect.soft(p.attachments.find(key).state).toBe('failed');
+      expect.soft(p.pinePauseRows().join(' ')).toContain('Reload to retry');
+      expect.soft(requests).toHaveLength(2);
+      if (where === 'shared') expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      p.resumePine();
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      send(2, 'newest');
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first', 'newest']);
+      expect(p.pinePauseRows()).toEqual([]);
+      expect(p.scriptFailures().has(key)).toBe(false);
+      if (where === 'shared')
+        expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+    });
+  }
+
+  it.each(['verified', 'reading', 'editor', 'other reader'])(
+    'restores the step over an unfinished addition of the same key (%s)',
+    async (stage) => {
+      const { p, trigger, requests, send, runOnChart, values, display } =
+        recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.tick();
+      const editor = stage === 'editor';
+      const key = editor ? 'editor:local' : 'mine:9';
+      if (editor) {
+        p.removeScriptFromChart('mine:9');
+        p.runScript(item(key, 'indicator', 'accepted copy'), values);
+        p.setScriptDisplay(key, display);
+        TestBed.tick();
+      }
+      const undo = chartHistory(p);
+      const before = undo.undoableState();
+      const original = p.attachments.find(key).attachment;
+      if (!editor) trigger('push');
+      p.removeScriptFromChart(key);
+      undo.noteUndoable(undo.undoableState());
+      undo.commitUndoStep();
+      TestBed.tick();
+      if (!editor && stage !== 'reading') {
+        send(1, 'newest');
+        TestBed.tick();
+      }
+      const pending = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(pending);
+      const foreign = stage === 'other reader';
+      if (foreign) p.runReader = () => 'other';
+      const added = item(key, 'indicator', 'unfinished');
+      p.runScript(
+        added,
+        { len: 55 },
+        false,
+        undefined,
+        undefined,
+        editor ? { replaces: null } : undefined,
+      );
+      TestBed.tick();
+      const number = p.attachments.find(key).attachment;
+      expect(number).not.toBe(original);
+      expect(pending.observed).toBe(true);
+      expect(p.workspaceScripts()).toEqual([]);
+      runOnChart.mockClear();
+      undo.undo();
+      await Promise.resolve();
+      TestBed.tick();
+      if (foreign) {
+        expect(pending.observed).toBe(true);
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.workspaceScripts()).toEqual([]);
+        expect(p.attachments.find(key)).toMatchObject({
+          attachment: number,
+          pending: { reader: 'other', values: { len: 55 } },
+        });
+        expect(requests).toHaveLength(2);
+        return;
+      }
+      expect.soft(pending.observed).toBe(false);
+      expect.soft(p.workspaceScripts()[0]).toMatchObject({ key, values, display });
+      pending.next(ok(added, ' obsolete'));
+      pending.complete();
+      TestBed.tick();
+      if (stage === 'reading') {
+        expect.soft(p.workspaceScripts()).toEqual(before.scripts);
+        expect(runOnChart).not.toHaveBeenCalled();
+        send(1, 'newest');
+        TestBed.tick();
+      }
+      const source = editor ? 'accepted copy' : 'newest';
+      expect(requests).toHaveLength(editor ? 1 : 2);
+      expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, c.at(3)])).toEqual([
+        [source, values],
+      ]);
+      expect(p.attachments.find(key)).toMatchObject({
+        attachment: number,
+        state: 'current',
+        run: { item: { pineSource: source }, values, display },
+      });
+      undo.noteUndoable(undo.undoableState());
+      undo.commitUndoStep();
+      expect(undo.canRedo()).toBe(true);
+      undo.redo();
+      await Promise.resolve();
+      TestBed.tick();
+      expect(p.workspaceScripts()).toEqual([]);
+      expect(p.attachments.find(key)).toBeUndefined();
+      expect(runOnChart).toHaveBeenCalledTimes(1);
+      expect(requests).toHaveLength(editor ? 1 : 2);
+    },
+  );
+
+  for (const direction of ['Undo', 'Redo'] as const)
+    for (const stage of ['first calculation', 'completed', 'quiet', 'regrant'] as const)
+      it.each(['answer', 'failure', 'echo'])(
+        `applies ${direction} inputs before a saved read answers (${stage}, %s)`,
+        async (answer) => {
+          const { p, trigger, send, runOnChart, requests, permissions, values, display } =
+            recoveringSavedScript('main');
+          send(0, 'first');
+          TestBed.tick();
+          const key = 'mine:9';
+          const undo = chartHistory(p);
+          const before = undo.undoableState();
+          const inputs = { len: 31 };
+          const style = { precision: 5 };
+          const redo = direction === 'Redo';
+          if (redo)
+            undo.undoHistory.record({
+              kind: 'chart',
+              label: 'add',
+              before: { ...before, scripts: [] },
+              after: before,
+            });
+          restartSettings(p).apply(key, inputs);
+          p.setScriptDisplay(key, style);
+          TestBed.tick();
+          undo.noteUndoable(undo.undoableState());
+          undo.commitUndoStep();
+          if (redo) {
+            undo.undo();
+            await Promise.resolve();
+            undo.undo();
+            await Promise.resolve();
+          } else {
+            p.removeScriptFromChart(key);
+            undo.noteUndoable(undo.undoableState());
+            undo.commitUndoStep();
+          }
+          TestBed.tick();
+          expect(p.workspaceScripts()).toEqual([]);
+          trigger('push');
+          const step = () => (redo ? undo.redo() : undo.undo());
+          step();
+          await Promise.resolve();
+          TestBed.tick();
+          expect(requests).toHaveLength(2);
+          const number = p.attachments.find(key).attachment;
+          const first = new Subject<ChartScriptResult>();
+          if (stage === 'first calculation') runOnChart.mockReturnValueOnce(first);
+          send(1, 'intermediate');
+          TestBed.tick();
+          expect(first.observed).toBe(stage === 'first calculation');
+          if (stage === 'quiet') {
+            runOnChart.mockReturnValueOnce(first);
+            const active = p.scriptRuns()[0];
+            p.runScript(active.item, active.values, true, undefined, p.runScheduler.begin(key));
+            expect(first.observed).toBe(true);
+          }
+          if (stage === 'regrant') {
+            permissions.set([]);
+            TestBed.tick();
+            permissions.set([Permission.AccessViewer]);
+            TestBed.tick();
+          } else trigger('push');
+          expect(requests).toHaveLength(3);
+          expect(requests[2].observed).toBe(true);
+          runOnChart.mockClear();
+          const expected = { values: redo ? inputs : values, display: redo ? style : display };
+          step();
+          expect.soft(p.workspaceScripts()).toMatchObject([{ key, ...expected }]);
+          const row = p.attachments.find(key);
+          expect.soft((row.run ?? row.pending).values).toEqual(expected.values);
+          expect.soft(row.attachment).toBe(number);
+          expect.soft(first.observed).toBe(false);
+          first.next(ok(item(key, 'indicator', 'intermediate'), ' obsolete'));
+          first.complete();
+          await Promise.resolve();
+          TestBed.tick();
+          expect.soft(p.workspaceScripts()).toMatchObject([{ key, ...expected }]);
+          if (stage === 'first calculation') expect.soft(p.scriptRuns()).toEqual([]);
+          expect.soft(runOnChart).not.toHaveBeenCalled();
+          expect(requests).toHaveLength(3);
+          expect(requests[2].observed).toBe(true);
+          const failed = answer === 'failure';
+          if (failed) {
+            requests[2].error(new Error('Offline'));
+            TestBed.tick();
+            expect.soft(p.pinePauseRows().join(' ')).toContain('Reload');
+            expect.soft(p.workspaceScripts()).toMatchObject([{ key, ...expected }]);
+            expect.soft(runOnChart).not.toHaveBeenCalled();
+            expect(requests).toHaveLength(3);
+            p.resumePine();
+            TestBed.tick();
+            expect(requests).toHaveLength(4);
+          }
+          const newest = answer === 'echo' ? 'intermediate' : 'newest';
+          send(failed ? 3 : 2, newest);
+          TestBed.tick();
+          expect(requests).toHaveLength(failed ? 4 : 3);
+          expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, c.at(3)])).toEqual([
+            [newest, expected.values],
+          ]);
+          expect(p.attachments.find(key)).toMatchObject({
+            attachment: number,
+            state: 'current',
+            run: { item: { pineSource: newest }, ...expected },
+          });
+          expect(p.pinePauseRows()).toEqual([]);
+          expect(p.scriptFailures().has(key)).toBe(false);
+        },
+      );
+
   function restartSettings(p: Page) {
     return new ScriptSettings<ChartScriptRun>(p.attachments, {
       propertiesChanged: p.readability

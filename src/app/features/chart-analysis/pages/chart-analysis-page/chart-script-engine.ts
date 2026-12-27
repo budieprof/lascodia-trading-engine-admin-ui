@@ -766,6 +766,8 @@ export class ChartScriptEngine {
     const previous = placed.replaced[0];
     if (result.kind === 'strategy' && !replace && !update?.replaces && previous)
       this.host.offerUndoReplace(previous, entry);
+    // Only the owning landing clears a failure. A quiet result can
+    // update the plots while the same row still has a failed read.
     this.host.attachments.land(placed.runs, item, replaced);
     // A strategy this one replaced is off the chart: its run in flight and its quiet re-runs go
     // with it — one landing late would put it back in place of this one.
@@ -784,7 +786,6 @@ export class ChartScriptEngine {
     else if (update && edited === null && this.host.editorKey() === null)
       this.host.editorKey.set(key);
     this.dropPending(key);
-    this.dropFailure(key);
     // Bar Replay's head moved, or replay ended, while it ran (PC-08): it runs again to where the
     // chart is now. The head effect judged the run on the chart, not this one in flight, so it
     // may not have asked. A hidden indicator waits until it is shown, as every quiet re-run does.

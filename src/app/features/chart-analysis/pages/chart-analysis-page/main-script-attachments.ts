@@ -316,14 +316,21 @@ export class MainScriptAttachments {
         byKey.delete(key);
         if (prior?.run === run && key !== replaced) return prior;
         // A newer save can still be reading when a calculation lands.
-        const { attachment, requestedVersion, retry, withheld } =
+        const { attachment, requestedVersion, retry, withheld, failure, close } =
           prior && key !== replaced ? prior : create(key);
         const current: MainScript = { key, attachment, run, state: 'current' };
         // A live run can predate the verification of this occurrence.
         // Only the verified proposal's own landing ends its retry. The
         // engine already checked the attachment and scheduler ticket.
         if (retry && (retry.kind === 'read' || retry.request.item !== run.item)) {
-          const waiting = { ...current, requestedVersion, retry, withheld: withheld ?? {} };
+          const waiting = {
+            ...current,
+            requestedVersion,
+            retry,
+            withheld: withheld ?? {},
+            failure,
+            close,
+          };
           return { ...waiting, state: settled(waiting) };
         }
         return requestedVersion === undefined

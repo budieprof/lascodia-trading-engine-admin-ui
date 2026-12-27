@@ -41,7 +41,7 @@ export interface ChartUndoDeps {
   removeScriptFromChart: (key: string) => void;
   attachments: MainScriptAttachments;
   readerIdentity?: () => string;
-  /** Rejoin the current reader's shared source when history brings a saved row back. */
+  /** Rejoin the shared source on restoration or an input edit during verification. */
   restoreSavedScript?: (script: WorkspaceScript) => void;
 
   runScript: (item: ChartScriptItem, values: ScriptInputValues, replace: boolean) => void;
@@ -72,8 +72,8 @@ export class ChartUndoController {
       return new Set(
         this.deps.attachments
           .rows()
-          .flatMap(({ key, run, definition }) =>
-            reader && (run ?? definition)?.reader === reader ? [key] : [],
+          .flatMap(({ key, run, pending, definition }) =>
+            reader && (run ?? pending ?? definition)?.reader === reader ? [key] : [],
           ),
       );
     },
@@ -304,22 +304,40 @@ export class ChartUndoController {
       for (const w of d.workspaceScripts())
         if (!target.has(w.key) && this.ownsScript(w.key)) d.removeScriptFromChart(w.key);
       for (const w of u.scripts) {
-        if (d.attachments.find(w.key) && !this.ownsScript(w.key)) continue;
-        const run = d.attachments.runs().find((r) => r.item.key === w.key);
-        if (run && JSON.stringify(run.values) === JSON.stringify(w.values)) {
-          if (JSON.stringify(run.display ?? {}) !== JSON.stringify(w.display ?? {}))
+        const row = d.attachments.find(w.key);
+        if (row && !this.ownsScript(w.key)) continue;
+        const run = row?.run;
+        const restoreSaved = savedIdOfKey(w.key) !== null ? d.restoreSavedScript : undefined;
+        if (run) {
+          const sameInputs = restoreSaved
+            ? sameInputValues(run.values, w.values)
+            : JSON.stringify(run.values) === JSON.stringify(w.values);
+          const sameDisplay = JSON.stringify(run.display ?? {}) === JSON.stringify(w.display ?? {});
+          if (sameInputs && sameDisplay) continue;
+          // A pending read consumes the live inputs when it answers.
+          // Store the step before the engine can defer or dispatch it.
+          if (sameInputs || restoreSaved)
             d.attachments.updateRuns((list) =>
               list.map((r) =>
-                r === run ? { ...r, display: w.display ? { ...w.display } : undefined } : r,
+                r === run
+                  ? {
+                      ...r,
+                      values: sameInputs ? r.values : { ...w.values },
+                      display: w.display ? { ...w.display } : undefined,
+                    }
+                  : r,
               ),
             );
-          continue;
+          if (sameInputs) continue;
+          if (restoreSaved && (row.retry?.kind === 'read' || row.requestedVersion !== undefined)) {
+            restoreSaved(w);
+            continue;
+          }
         }
         // The catalogue and the history snapshot can both predate an
         // announced save. The new number must join its detail before
         // running, even if the old attachment was removed mid-read.
-        if (!run && d.restoreSavedScript && savedIdOfKey(w.key) !== null) {
-          const row = d.attachments.find(w.key);
+        if (!run && restoreSaved) {
           const reader = d.readerIdentity?.();
           // Another step may only change chart style or script display.
           // Leave the accepted definition and in-flight work together.
@@ -334,7 +352,7 @@ export class ChartUndoController {
           }
           d.attachments.stage(w, reader);
           d.attachments.updateDefinition(w, { refresh: true });
-          d.restoreSavedScript(w);
+          restoreSaved(w);
           continue;
         }
         const item = run?.item ?? restoredScriptItem(w, d.savedScripts());
