@@ -31,6 +31,7 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
     resolution: TvResolution,
     sinceMs: number,
     signal?: AbortSignal,
+    current?: () => boolean,
   ): Promise<SessionBar[] | null>;
 }
 
@@ -324,7 +325,7 @@ export class ChartSessionStore {
     const held = this.bars();
     if (held.length === 0 || !onScreen()) return;
 
-    const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
+    const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
     const tail = await this.deps.feed.sessionTail(
       symbol,
       resolution,

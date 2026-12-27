@@ -28,6 +28,7 @@ export interface ChartHistoryPagerDeps {
       to: number,
       limit: number,
       signal?: AbortSignal,
+      current?: () => boolean,
     ): Promise<{ bars: Bar[] }>;
   };
   replay: () => { shift(added: number): void };
@@ -79,8 +80,10 @@ export class ChartHistoryPager {
     const oldest = held[0].time;
     const request = d.recovery ? new AbortController() : undefined;
     this.pending = request;
-    const cancellation: [AbortSignal] | [] = request ? [request.signal] : [];
     const current = () => !request || (request === this.pending && scope === d.recovery?.scope());
+    const cancellation: [AbortSignal, () => boolean] | [] = request
+      ? [request.signal, current]
+      : [];
     d.loading.set(true);
     try {
       const { bars } = await d.feed.getBars(
