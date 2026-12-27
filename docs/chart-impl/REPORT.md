@@ -1,5 +1,14 @@
 # Chart integration handoff · 27 December 2026
 
+## Review of 56 and 57 · 27 December 2026
+
+Review these in branch order on `origin/wip/feat/chart-readability` after [54 and 55](#review-of-54-and-55--27-december-2026). The READY notes give the exact filters, counts, controls and risks. The existing `chart-readability` default is unchanged. No edit to `chart-keyboard.ts`, orders or the engine.
+
+- [56](READY-56.md#tests) · `ff54505b` · **615/615**. On `6aa375ef`, both directions in `F6 away from … cannot delete its drawing` lost the previous selection’s drawing and `nudges through the linked chart controller` failed. Nine scope failures and three cross-symbol pointer failures. Selecting before or after pane activation, one chart, sync off, locks and main shortcuts were controls. F6 followed by Delete now leaves both drawings intact.
+- [57](READY-57.md#tests) · `1bd2baa5` · **2,091/2,091**. On `ff54505b`, `takes back the linked … before the main edit and never changes scripts` undid the wrong step. Eight history failures and one list order failure. One chart, copies and same-symbol controls passed. The added snapshot boundary test found 53 entries for 51 available steps in the first fix. Now 50 linked undos reach the oldest retained linked snapshot and the next Undo restores the main edit. Hidden steps return with their pane.
+
+Across 59 and 54–57 the latest result per file totals **2,226/2,226 in 18 serial spec runs**. Scoped formatting, ESLint, both type checks and Git whitespace checks passed. No existing assertion or count changed. The [operator stop](OPERATOR.md#working-alone-until-tuesday-29-december-2026) is in place after 57. Review is scheduled for Tuesday 29 December. Include keyboard and pointer selection, linked history and the first-tick Reload risk below in the combined mocked browser checks. Item 58 awaits the console-9 note.
+
 ## Review of 54 and 55 · 27 December 2026
 
 The [attachment closeout](SCRIPT-ATTACHMENTS.md) is `c63f337d`. The [operator](OPERATOR.md#working-alone-until-tuesday-29-december-2026) deferred review until Tuesday. All hashes below are on `origin/wip/feat/chart-readability`. The linked notes list the individual specs, prior failures, controls and remaining risks.

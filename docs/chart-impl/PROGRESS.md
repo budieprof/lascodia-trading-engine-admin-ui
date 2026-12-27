@@ -1765,7 +1765,7 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · Awaiting the operator’s attachment review. Combined acceptance is still with the integrator. No build, browser, visual or sustained run this turn. The historical 30-minute heap sample in turn 86 still misses the no-monotonic-growth bar. HEAP owns current evidence. DONE.md remains absent.
 
-## Turn 88 · Attachment handoff and save recovery · 27 December 2026
+## Turn 88 · Attachment handoff, save recovery and linked drawings · 27 December 2026
 
 **Done** · The [operator accepted all 15 attachment commits](OPERATOR.md#closing-review-of-the-script-attachments-27-december-2026). [SCRIPT-ATTACHMENTS.md](SCRIPT-ATTACHMENTS.md) at `c63f337d` records their order, ownership, regressions, risks and combined checks. Verified 2,215 historical passes against 13 saved logs. The first-tick Reload after refusal remains an integration risk identified by reading.
 
@@ -1775,9 +1775,18 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **Measurements and blocked work** · 659 targeted passes in eight serial runs through 55. [Review evidence](REPORT.md#review-of-54-and-55--27-december-2026) includes prior failures and controls. Both type checks, scoped formatting, lint and diff checks passed. No combined build, browser, visual or sustained measurements. The historical 617,716-byte monotonic increase still misses the sustained bar. HEAP owns current evidence. No DONE.md.
 
+### Drawing selection and history
+
+- [56](READY-56.md) · `ff54505b` · **615/615**. `chart-drawing-scope.spec.ts` 15, `drawing-panes.spec.ts` 20, `chart-linked-charts.spec.ts` 74, `chart-keyboard.spec.ts` 42 and `chart-analysis-page.route.spec.ts` 464. F6 followed by Delete preserves both drawings. A click in the destination preserves that drawing’s selection. Arrow keys use its chart scale.
+- [57](READY-57.md) · `1bd2baa5` · **2,091/2,091**. The same five specs passed with 27, 20, 74, 42 and 464 cases respectively. Also `drawing-infra.spec.ts` 44, `undo-history.spec.ts` 6, `undo-list.spec.ts` 4, `undo-list.component.spec.ts` 7, `chart-save-reader.spec.ts` 60, `chart-undo-controller.spec.ts` 9 and `chart-analysis-page.runs.spec.ts` 1,334. Undo and Redo now use the step’s editable symbol. Closing a chart or entering Focus keeps its hidden steps. A main edit and 52 linked edits left 51 usable steps, with zero expired entries. Linked Undo and Redo made zero script or chart settings calls in the delete and move cases.
+
+**Measurements** · [Review evidence](REPORT.md#review-of-56-and-57--27-december-2026) covers the prior failures and controls. Across all five items, counting only the latest run of each spec, **2,226/2,226** passed in 18 files. Scoped formatting, ESLint, both type checks and Git whitespace checks passed. The historical mocked frame p95 was 18 ms against 20 ms. The [30-minute heap run](evidence/heap-instructions.json) at `c6db82d2` missed the no-monotonic-growth bar by rising 617,716 bytes from minute 10 to minute 30. HEAP owns current heap and subscription evidence.
+
+**In progress and blocked** · Items 54–57 await Tuesday review. The integrator owns the combined checks, including a refused Return followed by Reload before the first replay close, the linked keyboard and pointer flows, the flag off and the [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits). No build, browser, visual or sustained run this turn. No DONE.md.
+
 ## Next
 
-Continue with 56 then 57 under the [latest operator note](OPERATOR.md#working-alone-until-tuesday-29-december-2026). Report each increment for Tuesday review and stop the driver after 57. Hold 58 for the console-9 note. Preserve U185, chart-keyboard.ts, liveQuote, ticket, ladder and order lines. Leave P1-E, P2, HEAP and shipping to their owners.
+The [operator stop](OPERATOR.md#working-alone-until-tuesday-29-december-2026) is in place after `1bd2baa5`. No further chart work on this branch until a new operator note. Review of 54/55 and 56/57 is scheduled for Tuesday 29 December. Hold 58 until an explicit note confirms console-9 is on this branch. Preserve U185, `chart-keyboard.ts`, `liveQuote`, ticket, ladder and order lines. Leave P1-E, P2, HEAP and shipping to their owners.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
