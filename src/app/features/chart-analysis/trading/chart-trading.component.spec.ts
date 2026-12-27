@@ -246,6 +246,7 @@ describe('ChartTradingComponent (SP-I3)', () => {
 
     const pv = http.expectOne(`${BASE}/position/501/change-preview`);
     expect(pv.request.body).toEqual({ stopLoss: 1.0975 });
+    expect(byId('move-unchecked')).toBeNull();
     pv.flush(
       ok(
         preview({
@@ -318,14 +319,36 @@ describe('ChartTradingComponent (SP-I3)', () => {
     ['over 5 s old', 5_001, 's old'],
     ['without a time', null, 'no usable time'],
   ])(
-    'a stop or target dragged on a quote %s is not judged on it: nothing is asked',
+    'a stop dragged on a quote %s is not judged on it: the engine is asked, with the warning beside it',
     (_, age, why) => {
       const at = age === null ? undefined : Date.now() - age;
       fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at });
-      drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.0975);
+      // Through the old bid: the chart cannot say so, the engine decides.
+      drag({ kind: 'positionStop', refId: 501, price: 1.097 }, 1.1002);
+      fixture.detectChanges();
+      const pv = http.expectOne(`${BASE}/position/501/change-preview`);
+      expect(pv.request.body).toEqual({ stopLoss: 1.1002 });
+      expect(byId('move-unchecked').textContent).toContain(why);
+      pv.flush(ok(preview({ canApply: false, refusedReason: 'at or through the current bid' })));
+      fixture.detectChanges();
+      expect(byId('move-unchecked')).not.toBeNull();
+      expect(byId<HTMLButtonElement>('trade-action-apply').disabled).toBe(true);
+      expect(notify.warning).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['over 5 s old', 5_001],
+    ['without a time', null],
+  ])(
+    'a target dragged on a quote %s waits: the engine may not be able to check it either',
+    (_, age) => {
+      const at = age === null ? undefined : Date.now() - age;
+      fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001, at });
       drag({ kind: 'positionTarget', refId: 501, price: 1.106 }, 1.108);
-      expect(notify.warning).toHaveBeenCalledTimes(2);
-      expect(notify.warning).toHaveBeenCalledWith(expect.stringContaining(why));
+      expect(notify.warning).toHaveBeenCalledWith(
+        expect.stringContaining('engine may not be able to check'),
+      );
       http.expectNone(`${BASE}/position/501/change-preview`);
     },
   );

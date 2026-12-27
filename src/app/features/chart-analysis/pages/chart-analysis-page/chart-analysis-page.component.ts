@@ -4023,7 +4023,11 @@ export class ChartAnalysisPageComponent {
     if (!symbol || typeof bid !== 'number' || !Number.isFinite(bid)) return;
     const now = this.serverClock.now();
     const stamp = priceStamp(tick, now);
-    if (!replacesPrice(this.priceStamps.get(symbol), stamp, now, QUOTE_MAX_AGE_MS)) return;
+    const shown = this.priceStamps.get(symbol);
+    // The list does not say how old a price is. So once the one shown is old, whatever arrives counts, or a feed whose
+    // clock stepped back would leave the symbol standing still without a sign.
+    const old = shown?.utc !== undefined && now - shown.utc > QUOTE_MAX_AGE_MS;
+    if (!old && !replacesPrice(shown, stamp, now, QUOTE_MAX_AGE_MS)) return;
     this.priceStamps.set(symbol, stamp);
     this.prices.update((map) => ({
       ...map,

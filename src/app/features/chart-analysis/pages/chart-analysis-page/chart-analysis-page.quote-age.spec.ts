@@ -78,6 +78,9 @@ describe('live quote age (P1-E review 2 M5)', () => {
       EURUSD: { bid: 1.4, prev: 1.1 },
       GBPUSD: { bid: 1.3, prev: 1.3 },
     });
+    // The list shows no age: once its price is old, the one that arrives counts, also from a clock that stepped back.
+    push('GBPUSD', 1.31, now - 90_000);
+    expect(p.prices().GBPUSD.bid).toBe(1.31);
   });
 
   it('does not compare the clocks of two feeds: the first price of another feed counts', () => {
@@ -97,8 +100,8 @@ describe('live quote age (P1-E review 2 M5)', () => {
     push(1.4, 4_000, 'feed-b');
     expect(shown()).toEqual([1.3, 1.3]);
     // No source and "mt5" are the same feed.
-    push(1.5, 5_000);
-    push(1.6, 6_000, 'mt5');
+    push(1.5, 3_500);
+    push(1.6, 4_000, 'mt5');
     expect(shown()).toEqual([1.5, 1.5]);
   });
 

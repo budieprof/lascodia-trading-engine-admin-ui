@@ -118,6 +118,8 @@ type ChartAction =
       from: number;
       to: number;
       preview: PositionChangePreview | null;
+      /** Why the chart could not check the side of the market itself (an old or undated quote). */
+      unchecked?: string;
     }
   | {
       type: 'orderMove';
@@ -286,6 +288,9 @@ type ChartAction =
                 <span class="arrow" aria-hidden="true">→</span>
                 <strong class="to">{{ a.to | number: digits() }}</strong>
               </div>
+              @if (a.unchecked; as why) {
+                <p class="le-stale" role="alert" data-testid="move-unchecked">{{ why }}</p>
+              }
             }
             @case ('orderMove') {
               <p class="ta-lead">
@@ -2004,14 +2009,19 @@ export class ChartTradingComponent {
       if (!p) return;
       const long = isLong(p.direction);
       const q = this.quote();
-      const trigger = q ? (long ? q.bid : (q.ask ?? q.bid)) : null;
+      const kind = line.kind === 'positionStop' ? 'stop' : 'target';
+      // An old quote decides nothing. The engine checks a stop itself (without a price it only lets it move away), so a
+      // stop is still asked for; a target passes there unchecked when it has no price either, so that one waits.
+      const old = q && oldQuoteProblem(q, Date.now());
+      const trigger = q && !old ? (long ? q.bid : (q.ask ?? q.bid)) : null;
       const problem =
-        (q && oldQuoteProblem(q, Date.now())) ?? dragSideProblem(line.kind, long, price, trigger);
+        old && kind === 'target'
+          ? `${old} The engine may not be able to check a target either, so it was not moved. Wait for a new price, then try again.`
+          : dragSideProblem(line.kind, long, price, trigger);
       if (problem) {
         this.notify.warning(problem);
         return;
       }
-      const kind = line.kind === 'positionStop' ? 'stop' : 'target';
       this.openAction({
         type: 'move',
         kind,
@@ -2019,6 +2029,9 @@ export class ChartTradingComponent {
         from: line.price,
         to: price,
         preview: null,
+        unchecked: old
+          ? `${old} The engine checks this stop against its own price; without one it only lets the stop move further away.`
+          : undefined,
       });
       this.loadChangePreview(p.id, kind === 'stop' ? { stopLoss: price } : { takeProfit: price });
       return;
