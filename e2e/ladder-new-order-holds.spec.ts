@@ -275,6 +275,8 @@ test.describe('readability ladder new-order holds', () => {
     const b = await context.newPage();
     // The sending dialog gives up after 20 s of real time. That limit has its own unit test; here it is 2 s, because the
     // full wait used up almost the whole time limit of this test.
+    // The test clock brings its own setTimeout, so it has to be there first: this one goes on top of it.
+    await a.clock.setFixedTime(new Date(engine.now));
     await a.addInitScript((limit) => {
       const timer = window.setTimeout.bind(window);
       window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) =>
