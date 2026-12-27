@@ -21,7 +21,7 @@ interface InspectorScope<Run> {
  * changing a single plotted value. Compare only the selected source row. */
 function selectedRow<Run>(scope: InspectorScope<Run>, subject: TradeInspectorSubject) {
   if (subject.timelineFillId)
-    return scope.timeline?.find((fill) => fill.id === subject.timelineFillId);
+    return scope.timeline?.filter((fill) => fill.id === subject.timelineFillId);
   if (subject.paperExecutionId != null)
     return scope.paper?.find((row) => row.id === subject.paperExecutionId);
   if (subject.positionId != null && scope.closed) {

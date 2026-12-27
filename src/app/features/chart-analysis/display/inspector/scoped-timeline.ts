@@ -6,8 +6,10 @@ import type { ScriptParityTimeline } from '@features/scripting/api/scripting-api
 export function scopedTimeline(
   timeline: ScriptParityTimeline,
   accounts: ReadonlySet<number>,
-): ScriptParityTimeline {
+): { timeline: ScriptParityTimeline; ambiguous: boolean } {
   const fills = new Map<string, ScriptParityTimeline['fills'][number]>();
+  const ids = new Set<string>();
+  const ambiguous = new Set<string>();
   let excluded = false;
   for (const fill of timeline.fills) {
     if (
@@ -18,18 +20,31 @@ export function scopedTimeline(
       excluded = true;
       continue;
     }
-    fills.set(fill.id, fill);
+    const key = JSON.stringify([
+      fill.source,
+      fill.kind,
+      fill.source === 'broker' ? fill.accountId : null,
+      fill.id,
+    ]);
+    if (!fills.has(key) && ids.has(fill.id)) ambiguous.add(fill.id);
+    ids.add(fill.id);
+    fills.set(key, fill);
   }
   const pairs = new Map<string, ScriptParityTimeline['pairs'][number]>();
   for (const pair of timeline.pairs) {
-    if (fills.has(pair.fromFillId) && fills.has(pair.toFillId))
+    if (
+      ids.has(pair.fromFillId) &&
+      ids.has(pair.toFillId) &&
+      !ambiguous.has(pair.fromFillId) &&
+      !ambiguous.has(pair.toFillId)
+    )
       pairs.set(JSON.stringify([pair.fromFillId, pair.toFillId, pair.kind]), pair);
   }
+  // Free-text notes describe the whole response, including excluded rows.
+  const notes = excluded ? ['Only fills in the current scope are shown.'] : [...timeline.notes];
+  if (ambiguous.size) notes.push('Comparisons with ambiguous fill IDs are unavailable.');
   return {
-    ...timeline,
-    fills: [...fills.values()],
-    pairs: [...pairs.values()],
-    // Free-text notes describe the whole response, including excluded rows.
-    notes: excluded ? ['Only fills in the current scope are shown.'] : timeline.notes,
+    timeline: { ...timeline, fills: [...fills.values()], pairs: [...pairs.values()], notes },
+    ambiguous: ambiguous.size > 0,
   };
 }

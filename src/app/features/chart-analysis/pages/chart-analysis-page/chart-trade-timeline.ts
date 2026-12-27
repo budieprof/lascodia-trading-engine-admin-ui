@@ -122,7 +122,7 @@ export class ChartTradeTimeline {
               this.loadInfo.set('Trade timeline unavailable for the selected strategy and symbol.');
               return;
             }
-            const timeline = scopedTimeline(res.data, accounts);
+            const { timeline } = scopedTimeline(res.data, accounts);
             this.loaded.set(timeline);
             this.loadedMarkers.set(timelineMarkers(timeline, symbol));
             this.loadInfo.set([timelineSummary(timeline), ...timeline.notes].join(' — '));

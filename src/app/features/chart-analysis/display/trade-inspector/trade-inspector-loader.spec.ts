@@ -194,6 +194,19 @@ describe('trade inspector loader', () => {
     },
   );
 
+  it('does not guess a historical comparison when the same fill ID belongs to multiple sources', () => {
+    const [first, actual] = TIMELINE.fills;
+    const timeline = { ...TIMELINE, fills: [{ ...first, id: actual.id }, actual] };
+    const reads = fakeReads({ timeline: () => of(ok(timeline)) });
+    const loader = setup(reads);
+    loader.open({ source: 'account', symbol: 'EURUSD', positionId: 501, accountId: 17 }, NOW);
+    expect(loader.evidence().timeline).toMatchObject({
+      state: 'unavailable',
+      text: expect.stringContaining('ambiguous'),
+    });
+    expect(loader.evidence().position).toEqual(ok(CLOSED_POSITION));
+  });
+
   it('asks the engine nothing for a Strategy Tester or replay trade', () => {
     const reads = fakeReads();
     const loader = setup(reads);

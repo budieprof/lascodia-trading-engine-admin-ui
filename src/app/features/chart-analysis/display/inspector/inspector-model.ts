@@ -19,6 +19,7 @@ export interface InspectorRecord {
   readonly pnl?: number;
   readonly currency?: string;
   readonly accountId?: number;
+  readonly timelineSource?: string;
   readonly reason?: string;
   readonly tester?: { readonly scriptKey: string; readonly tradeIndex: number };
 }
