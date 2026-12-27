@@ -2183,6 +2183,106 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  for (const where of ['shared', 'both'] as const)
+    it.each([
+      'late same',
+      'late newer',
+      'early same',
+      'early newer',
+      'early failure',
+      'late failure',
+      'empty',
+      'early empty',
+      'before paint failure',
+      'before paint same',
+      'before paint newer',
+      'new save',
+      'new viewer',
+      'removed pane',
+      'new layout',
+    ])(
+      `checks one linked retry across a second Focus on the same series (${where}, %s)`,
+      (stage) => {
+        const { p, send, requests, runOnChart, trigger, reader, panels } =
+          recoveringSavedScript(where);
+        p.replayLimited = p.replayActive;
+        send(0, 'first');
+        if (where === 'both') send(1, 'first');
+        TestBed.tick();
+        const n = requests.length;
+        focusWithScripts(p, false);
+        trigger('push');
+        p.returnFromFocus();
+        TestBed.tick();
+        requests[n].error(new Error('unavailable'));
+        TestBed.tick();
+        const message = () => p.projectPanels()[0].scripts[0].error;
+        expect(message()).toContain('Reload');
+        p.resumePine();
+        TestBed.tick();
+        expect(requests).toHaveLength(n + 2);
+        runOnChart.mockClear();
+        // Detach the hosts and cancel their own reads as SplitPanelsController does.
+        p.linked.pausePanelRuns();
+        p.enterFocus();
+        const failed = stage.includes('failure') || stage.includes('empty');
+        const same = stage.endsWith('same');
+        const reply = () => {
+          if (stage.includes('empty')) requests[n + 1].complete();
+          else if (failed) requests[n + 1].error(new Error('offline'));
+          else send(n + 1, same ? 'first' : 'second');
+          TestBed.tick();
+        };
+        if (stage.startsWith('early')) reply();
+        if (stage === 'new viewer') reader.set('another');
+        if (stage === 'new save') trigger('push');
+        if (stage === 'new layout') replaceFocusedLayout(p);
+        const count = runOnChart.mock.calls.length;
+        p.returnFromFocus();
+        expect(runOnChart).toHaveBeenCalledTimes(count);
+        if (stage.startsWith('before paint')) reply();
+        TestBed.tick();
+        if (stage === 'removed pane') panels.set([]);
+        if (!stage.startsWith('early') && !stage.startsWith('before paint')) reply();
+        if (stage === 'new save') send(n + 2, 'newest');
+        TestBed.tick();
+        const calls = () =>
+          runOnChart.mock.calls.map((c) => [c[0].pineSource, (c as unknown[])[1]]);
+        if (stage === 'new layout' || stage === 'new viewer') {
+          expect(calls()).toEqual(stage === 'new layout' ? [['other layout', 'EURUSD']] : []);
+          expect(requests).toHaveLength(n + 2);
+          return;
+        }
+        if (stage === 'removed pane') {
+          expect(panels()).toEqual([]);
+          expect(calls()).toEqual([['second', 'EURUSD']]);
+          expect(requests).toHaveLength(n + 2);
+          return;
+        }
+        if (failed) {
+          expect.soft(p.pinePauseRows()).toEqual([]);
+          expect.soft(message()).toContain('Reload');
+          expect.soft(requests).toHaveLength(n + 2);
+          expect(calls()).toEqual([]);
+          p.resumePine();
+          TestBed.tick();
+          expect(requests).toHaveLength(n + 3);
+          send(n + 2, 'newest');
+          TestBed.tick();
+        }
+        const newer = failed || stage === 'new save';
+        expect(requests).toHaveLength(n + (newer ? 3 : 2));
+        const source = newer ? 'newest' : same ? 'first' : 'second';
+        expect(message()).toBeNull();
+        expect(p.scriptRuns()[0].item.pineSource).toBe(source);
+        expect(panels()[0].scripts[0].item.pineSource).toBe(source);
+        const expected = same ? [] : [[source, 'EURUSD']];
+        if (where === 'both') expected.push([source, 'GBPUSD']);
+        expect(calls().sort()).toEqual(expected);
+        expect(p.pinePauseRows()).toEqual([]);
+      },
+    );
+
   it.each([
     'before paint',
     'during run',

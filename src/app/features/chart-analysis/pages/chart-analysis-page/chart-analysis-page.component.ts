@@ -5046,6 +5046,7 @@ export class ChartAnalysisPageComponent {
       read: Subscription;
       access: object;
       confirm?: ChartScriptRun;
+      source: Observable<SavedSource>;
     }
   >;
 
@@ -5300,7 +5301,10 @@ export class ChartAnalysisPageComponent {
     }
     if (this.failedPermissionReads?.delete(item) || this.recoveryCalculations?.delete(item))
       this.engine.dropFailure(item.key);
-    const target = { item, read: new Subscription(), access, confirm };
+    const source = defer(() => replacement ?? this.chartScripts.latest(String(id))).pipe(
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    const target = { item, read: new Subscription(), access, confirm, source };
     reads.set(item, target);
     const attached = () =>
       reads.get(target.item) === target &&
@@ -5319,6 +5323,11 @@ export class ChartAnalysisPageComponent {
         this.navigationReader() &&
         !this.waitingPine
       ) {
+        // A second Focus may have detached the pane that requested
+        // this retry. Keep the failure with its original return point.
+        const held = this.focusScripts?.get(item.key);
+        if (held && !held.removed && held.access === access && held.latest === null)
+          held.readFailed = true;
         for (const panel of this.comparePanels()) {
           for (const script of panel.scripts) {
             const held = this.returningPanes?.get(script.item);
@@ -5354,9 +5363,6 @@ export class ChartAnalysisPageComponent {
         atMs: Date.now(),
       });
     };
-    const source = defer(() => replacement ?? this.chartScripts.latest(String(id))).pipe(
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
     this.shareReturningSource(item.key, source);
     target.read.add(
       source
@@ -8198,12 +8204,21 @@ export class ChartAnalysisPageComponent {
       const trusted = access === this.scriptAccess();
       const latest = trusted && snapshot.latest;
       const detail = latest ? of(latest) : trusted && pending?.source;
+      // The first Return can already be confirming a save when the
+      // pane is detached again. Rejoin that exact read if still live.
+      const ongoing =
+        !row && trusted && !snapshot.removed && !latest
+          ? this.scriptRuns().find((r) => r.reader === reader && r.item.key === key)
+          : undefined;
+      const reading = ongoing && this.permissionReads?.get(ongoing.item);
       const source = (
         confirm && trusted && snapshot.readFailed
           ? EMPTY
-          : detail
-            ? savedSource(id, detail, row?.item.kind)
-            : defer(() => this.chartScripts.latest(String(id)))
+          : reading?.access === access
+            ? reading.source
+            : detail
+              ? savedSource(id, detail, row?.item.kind)
+              : defer(() => this.chartScripts.latest(String(id)))
       ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
       const active =
         row &&
