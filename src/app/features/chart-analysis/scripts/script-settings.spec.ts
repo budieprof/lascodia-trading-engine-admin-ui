@@ -233,6 +233,31 @@ describe('ScriptSettings — a Pine chip’s Settings on the chart', () => {
     expect(settings.run()).toBeNull();
   });
 
+  it.each(['success', 'refusal'])(
+    'keeps default input feedback after operator loss (%s)',
+    (stage) => {
+      const canWrite = signal(true);
+      const saved = { ...runOf(item('mine:7')), reader: 'u1' };
+      const reply = new Subject<SavedChartScript>();
+      const { host, settings } = make([saved], {
+        reader: () => 'u1',
+        canWrite,
+        saveDefault: vi.fn(() => reply),
+      });
+      settings.saveDefault('mine:7', { len: 8 });
+      canWrite.set(false);
+      expect(settings.canSaveDefault(saved.item)).toBe(false);
+      if (stage === 'success') reply.next({ name: 'First' } as SavedChartScript);
+      else reply.error(new Error('Refused'));
+      expect(settings.saving()).toBe(false);
+      expect(host.notify).toHaveBeenCalledExactlyOnceWith(
+        stage === 'success' ? 'success' : 'error',
+        stage === 'success' ? expect.stringContaining('First') : 'Refused',
+      );
+      expect(host.saveDefault).toHaveBeenCalledOnce();
+    },
+  );
+
   it('discards default-save feedback on revocation and keeps bundled examples available', () => {
     const canRead = signal(true);
     const saved = { ...runOf(item('mine:7')), reader: 'u1' };

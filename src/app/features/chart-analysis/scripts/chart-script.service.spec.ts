@@ -815,6 +815,116 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
   });
   afterEach(() => select(null));
 
+  describe.each(['share', 'defaults', 'delete'])('%s after the write is sent', (action) => {
+    it.each(['success', 'refusal', 'cold', 'viewer', 'person', 'organisation'])(
+      'reports the outcome only to the sending viewer (%s)',
+      async (stage) => {
+        const permissions = signal<string[]>([Permission.AccessViewer, Permission.AccessOperator]);
+        const reply = new Subject<unknown>();
+        const sent = vi.fn(() => reply);
+        const write = () => defer(sent);
+        const read = vi.fn(() => of({ ...dto(7, 'First'), revision: 'r1' }));
+        const { svc } = make(
+          {
+            getChartScript: () => defer(read),
+            updateChartScript: write,
+            setChartScriptVisibility: write,
+            deleteChartScript: write,
+          },
+          identity,
+          permissions,
+        );
+        const original = { ...legacy('7', 'First'), kind: 'indicator' as const, revision: 'r1' };
+        svc.savedScripts.set([original]);
+        const request =
+          action === 'delete'
+            ? svc.deleteScript('7')
+            : action === 'share'
+              ? svc.setVisibility('7', 'Shared')
+              : svc.saveDefaultInputs('7', { len: 8 });
+        if (stage === 'cold') permissions.set([Permission.AccessViewer]);
+        const answer = firstValueFrom<unknown>(request);
+        permissions.set(stage === 'viewer' ? [] : [Permission.AccessViewer]);
+        if (stage === 'person') select({ ...first, userKey: 'u15' });
+        if (stage === 'organisation') select(other);
+        if (stage === 'refusal') reply.error(new ScriptingApiError('Write refused', '-11'));
+        else
+          reply.next(
+            action === 'delete'
+              ? undefined
+              : {
+                  ...dto(7, 'First', original.source, { len: 8 }),
+                  revision: 'r2',
+                  visibility: 'Shared',
+                },
+          );
+        expect(sent).toHaveBeenCalledTimes(stage === 'cold' ? 0 : 1);
+        expect(read).toHaveBeenCalledTimes(action === 'defaults' && stage !== 'cold' ? 1 : 0);
+        if (stage === 'success') {
+          if (action === 'delete') {
+            await expect(answer).resolves.toBeUndefined();
+            expect(svc.savedScripts()).toEqual([]);
+          } else {
+            const expected = action === 'share' ? { visibility: 'Shared' } : { inputs: { len: 8 } };
+            await expect(answer).resolves.toMatchObject({ id: '7', revision: 'r2', ...expected });
+            expect(svc.savedScripts()).toMatchObject([{ id: '7', revision: 'r2', ...expected }]);
+          }
+        } else {
+          await expect(answer).rejects.toThrow(
+            stage === 'cold'
+              ? 'access.operator'
+              : stage === 'refusal'
+                ? 'Write refused'
+                : 'reader changed',
+          );
+          expect(svc.savedScripts()).toEqual(['cold', 'refusal'].includes(stage) ? [original] : []);
+        }
+      },
+    );
+  });
+
+  it.each(['first read', 'first conflict', 'retry read', 'retry success', 'retry refusal'])(
+    'checks the writer again before every default update (%s)',
+    async (stage) => {
+      const permissions = signal<string[]>([Permission.AccessViewer, Permission.AccessOperator]);
+      const loseWrite = () => permissions.set([Permission.AccessViewer]);
+      const reads = [new Subject<unknown>(), new Subject<unknown>()];
+      const replies = [new Subject<unknown>(), new Subject<unknown>()];
+      const read = vi.fn().mockReturnValueOnce(reads[0]).mockReturnValueOnce(reads[1]);
+      const write = vi.fn().mockReturnValueOnce(replies[0]).mockReturnValueOnce(replies[1]);
+      const { svc } = make(
+        { getChartScript: () => defer(read), updateChartScript: () => defer(write) },
+        identity,
+        permissions,
+      );
+      const answer = firstValueFrom(svc.saveDefaultInputs('7', { len: 8 }));
+      if (stage === 'first read') loseWrite();
+      reads[0].next({ ...dto(7, 'First'), revision: 'r1' });
+      if (stage === 'first conflict') loseWrite();
+      replies[0].error(new ScriptingApiError('Newer version', '-409'));
+      if (stage === 'retry read') loseWrite();
+      reads[1].next({ ...dto(7, 'First'), revision: 'r2' });
+      loseWrite();
+      if (stage === 'retry refusal')
+        replies[1].error(new ScriptingApiError('Refused again', '-11'));
+      else replies[1].next({ ...dto(7, 'First'), revision: 'r3' });
+      expect(read).toHaveBeenCalledTimes(stage.startsWith('first') ? 1 : 2);
+      expect(write).toHaveBeenCalledTimes(
+        stage === 'first read' ? 0 : stage === 'first conflict' || stage === 'retry read' ? 1 : 2,
+      );
+      if (stage === 'retry success')
+        await expect(answer).resolves.toMatchObject({ revision: 'r3' });
+      else
+        await expect(answer).rejects.toThrow(
+          stage === 'first conflict'
+            ? 'Newer version'
+            : stage === 'retry refusal'
+              ? 'Refused again'
+              : 'access.operator',
+        );
+    },
+  );
+
   describe.each(['first', 'version'])('%s Save on loss of operator access', (action) => {
     it.each(['success', 'refusal', 'person', 'organisation', 'viewer', 'cold'])(
       'keeps the outcome only for the original viewer (%s)',

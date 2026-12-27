@@ -5510,17 +5510,21 @@ export class ChartAnalysisPageComponent {
     const script = this.scriptItemByKey(item.id);
     if (!script || script.source !== 'mine') return;
     const id = script.key.slice('mine:'.length);
+    const viewer = this.readability ? this.chartScripts.editorAccess() : undefined;
     this.chartScripts
       .deleteScript(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          if (viewer && !viewer()) return;
           this.scriptCatalog.update((cat) =>
             cat ? { ...cat, mine: cat.mine.filter((m) => m.key !== script.key) } : cat,
           );
           this.notify.success(`Deleted “${script.name}”.`);
         },
-        error: (e: Error) => this.notify.error(e?.message || 'Deleting the script failed.'),
+        error: (e: Error) => {
+          if (!viewer || viewer()) this.notify.error(e?.message || 'Deleting the script failed.');
+        },
       });
   }
 

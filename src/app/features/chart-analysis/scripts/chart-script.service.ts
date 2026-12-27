@@ -752,6 +752,7 @@ export class ChartScriptService {
       this.scripting.setChartScriptVisibility(Number(id), visibility),
       this.writer(),
       true,
+      this.reader(),
     ).pipe(
       map(fromDto),
       tap((s) => this.remember(s)),
@@ -780,24 +781,32 @@ export class ChartScriptService {
         () => new ScriptingApiError('Only a script saved in the engine can keep default inputs.'),
       );
     }
-    const reader = this.writer();
+    const writer = this.writer();
+    const viewer = this.reader();
+    // Every attempt must still own the write grant, including the read
+    // before a conflict retry. Only the original viewer gets the outcome.
     const attempt = (retry: boolean): Observable<ChartIndicatorScriptDetailDto> =>
-      this.forReader(this.scripting.getChartScript(Number(id)), reader, true).pipe(
+      this.forReader(this.scripting.getChartScript(Number(id)), writer, true).pipe(
         switchMap((latest) =>
-          this.scripting.updateChartScript(Number(id), {
-            name: latest.name,
-            pineSource: latest.pineSource,
-            inputs: Object.keys(inputs).length ? inputs : null,
-            ...(latest.revision ? { expectedRevision: latest.revision } : {}),
-          }),
+          this.forReader(
+            this.scripting.updateChartScript(Number(id), {
+              name: latest.name,
+              pineSource: latest.pineSource,
+              inputs: Object.keys(inputs).length ? inputs : null,
+              ...(latest.revision ? { expectedRevision: latest.revision } : {}),
+            }),
+            writer,
+            true,
+            viewer,
+          ),
         ),
         catchError((err: unknown) =>
-          retry && this.owns(reader) && err instanceof ScriptingApiError && err.isConflict
+          retry && this.owns(writer) && err instanceof ScriptingApiError && err.isConflict
             ? attempt(false)
             : throwError(() => err),
         ),
       );
-    return this.forReader(attempt(true), reader, true).pipe(
+    return attempt(true).pipe(
       map(fromDto),
       tap((saved) =>
         this.savedScripts.update((list) => list.map((s) => (s.id === saved.id ? saved : s))),
@@ -825,9 +834,12 @@ export class ChartScriptService {
       drop();
       return of(undefined);
     }
-    return this.forReader(this.scripting.deleteChartScript(Number(id)), this.writer(), true).pipe(
-      tap(drop),
-    );
+    return this.forReader(
+      this.scripting.deleteChartScript(Number(id)),
+      this.writer(),
+      true,
+      this.reader(),
+    ).pipe(tap(drop));
   }
 }
 

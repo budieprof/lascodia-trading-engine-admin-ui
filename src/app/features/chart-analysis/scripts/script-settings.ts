@@ -61,9 +61,12 @@ export class ScriptSettings<R extends SettingsRun> {
   // markers with their reader, including while the old runs are being retired.
   private readonly allowed = computed(() => this.host.canRead?.() ?? true);
   private readonly strategies = computed(() => this.host.canReadStrategy?.() ?? this.allowed());
+  // A sent default save belongs to its viewer even if write access
+  // changes. Only a new submission needs the operator grant.
+  private readonly writable = computed(() => this.allowed() && (this.host.canWrite?.() ?? true));
   private readonly writes = computed(() => ({
     reader: this.host.reader?.(),
-    allowed: this.allowed() && (this.host.canWrite?.() ?? true),
+    allowed: this.allowed(),
     saving: signal(false),
   }));
   private readonly state = computed(() => ({
@@ -214,7 +217,7 @@ export class ScriptSettings<R extends SettingsRun> {
 
   /** Only a script saved in the engine ("My scripts") can keep default inputs. */
   canSaveDefault(item: ChartScriptItem): boolean {
-    return this.writes().allowed && savedScriptId(item) !== null;
+    return this.writable() && savedScriptId(item) !== null;
   }
 
   /**
@@ -252,7 +255,7 @@ export class ScriptSettings<R extends SettingsRun> {
     const id = run ? savedScriptId(run.item) : null;
     if (id === null || this.saving()) return;
     const state = this.writes();
-    if (!state.allowed) {
+    if (!state.allowed || !this.writable()) {
       this.host.notify('error', 'Saving defaults needs access.operator.');
       return;
     }

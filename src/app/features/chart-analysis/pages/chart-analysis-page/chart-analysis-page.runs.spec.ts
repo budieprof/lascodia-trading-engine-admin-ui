@@ -1684,6 +1684,29 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     });
   });
 
+  it.each(['success', 'refusal', 'person', 'organisation', 'late refusal', 'viewer'])(
+    'keeps deletion feedback with the viewer who sent it (%s)',
+    (stage) => {
+      const { p } = page();
+      const mine = item('mine:9');
+      const reply = new Subject<void>();
+      const access = signal(true);
+      p.readability = true;
+      p.chartScripts.editorAccess = () => access;
+      p.chartScripts.deleteScript = vi.fn(() => reply);
+      p.scriptCatalog = signal({ mine: [mine], examples: [], strategies: [] });
+      p.onDialogDelete({ id: mine.key });
+      p.chartScripts.savedWriteAllowed.set(false);
+      if (!['success', 'refusal'].includes(stage)) access.set(false);
+      if (stage.includes('refusal')) reply.error(new Error('Delete refused'));
+      else reply.next();
+      expect(p.chartScripts.deleteScript).toHaveBeenCalledExactlyOnceWith('9');
+      expect(p.scriptCatalog().mine).toEqual(stage === 'success' ? [] : [mine]);
+      expect(p.notify.success).toHaveBeenCalledTimes(stage === 'success' ? 1 : 0);
+      expect(p.notify.error).toHaveBeenCalledTimes(stage === 'refusal' ? 1 : 0);
+    },
+  );
+
   it('retires an older source lookup so it cannot undo a newer saved script on either pane', () => {
     const { p, panels, read, send, requests, runOnChart } = refresh();
     read();
