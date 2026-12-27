@@ -1579,12 +1579,44 @@ The original design `a07598c1` and [correction](SCRIPT-ATTACHMENTS.md) `bb996ae6
 
 **Blocked** · The integrator owns the combined checks. No build, browser or visual runs here. The chart page was last measured at 21,492 bytes before the recovery menu against 28 kB. HEAP last recorded +617,716 bytes over 20 minutes. The 30-minute check still needs no monotonic growth and subscription counts back at baseline. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must reach 100%, price, UTC and Pine hashes stay unchanged, and p95 frame, placement and inspector times stay within 20/3/100 ms.
 
+## Turn 81 · C24, C25 and C39 · 27 December 2026
+
+**Done** · Three code commits on `origin/wip/feat/chart-readability` under `chart-readability`. The attachment set stays separate from the 38 accepted commits through `2d99c4f6`. No changes to feature flag defaults, live order paths, styles, prices, UTC or Pine calculation rules.
+
+- [Step 2 corrections](READY-SCRIPT-ATTACHMENTS-2-corrections.md) · `b2d3c1a1fd1e43e96fe8c7c685a601927756e214` covers [items 33–37](OPERATOR.md#review-of-script-attachments-step-2-27-december-2026). All 1,630 tests passed across the runs (1,128), route (450), editor (47) and strategy (5) specs. A failed addition retries on the next series change. A targetless editor addition survives Return. Reload restores the same reader’s definitions in order. Retired Updates stay gone. A new script takes the replaced script’s slot.
+- [Step 3](READY-SCRIPT-ATTACHMENTS-3.md) · `0af27ebd007076045221ca6eb24d8a912ca862cf` covers [item 32](OPERATOR.md#review-of-script-attachments-step-1-27-december-2026). A saved id has one versioned read per grant across main, linked and detached rows. [Additional read-count changes](REPORT.md#further-step-3-test-impact) were reported before editing in `254d3f0b`.
+- [Items 38 and 39](READY-SCRIPT-ATTACHMENTS-3.md#added-operator-cases) · `e26ff95c04348166a4e48efdc1cadae5f11b2283` completes step 3 under the [new operator instructions](OPERATOR.md#add-to-step-3). The review accepted `b2d3c1a1` and all five additional test groups with conditions. The strengthened cases failed 9/1,136 before the changes. Waiting scripts now keep open saves and the reader for Undo. Whether a save arrived before or after Reload, one calculation used the newest text and zero used the older text. All 1,773 checks in six specs passed. The [step 3 additions](REPORT.md#step-3-additions) include reverse proof, the extra save after pane recovery, cancellation before a second read and replay-exit checks.
+
+**Measurements** · The new correction probes first failed 10/1,127 runs and 2/450 route cases. The stricter item 32 checks then failed 2/1,131 runs before step 3. After the changes, the detached pane used only the newest text with three total reads including setup. A new attachment started its own read after the prior one finished, with at most one active read. No covered Return started a synchronous calculation. A refused or discarded candle snapshot yielded zero results until Reload, then one calculation per accepted definition, and zero retained scripts for a changed reader.
+
+The following totals use the last run of each spec. The commit totals overlap.
+
+**1,979/1,979 passed** across eleven targeted files using the operator’s direct single-spec command `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Scoped two-pass formatting, `git diff --check` and both app and spec `tsc --noEmit` checks passed before the code commits.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 450 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1137 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 72 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 8 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 20 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+**In progress** · Steps 4 and 5 remain. Move failure, replay wait and recovery state into the numbered rows, then remove the remaining Focus metadata and restart callbacks. Move writes to waiting definitions behind the list as directed in the [step 2 review](OPERATOR.md#review-of-script-attachments-step-2-27-december-2026).
+
+**Blocked** · The integrator owns combined acceptance. No builds, browser tests or visual checks ran here. The last recorded chart page size was 21,492 bytes before the recovery menu against 28 kB. HEAP recorded +617,716 bytes over 20 minutes. The 30-minute run still needs no monotonic growth and subscriptions back at baseline. The [remaining bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) require zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences, 100% history recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame, placement and inspector times within 20/3/100 ms.
+
 ## Next
 
-1. Read the [operator notes](OPERATOR.md), review feedback on `7835d8d5` and the combined results. Keep the release sets separate. Use one new commit per step, one spec file at a time and both no-emit checks before each commit.
-2. Follow the [step 3 test impact report](REPORT.md#step-3-test-impact) and confirm the specified changes to existing two-read expectations with the operator. Restore the item 32 cases and replace the separate saved-script, permission and pane reads with one shared entry per saved id, reader and grant. Cover changed inputs while main still calculates, a failed main run, a new grant, layout changes and stale answers. No standalone Focus fix.
-3. Continue [steps 4 and 5](SCRIPT-ATTACHMENTS.md) in order. Preserve exact result matching across Undo, input and property changes, replay rewind and first close. Keep the whole attachment set separate from the set ending at `2d99c4f6`.
-4. Carry the [turn 80 checks](REPORT.md#turn-80-checks) forward. Preserve U185 and leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until all P0 and P1 acceptance bars have evidence and the operator authorizes completion.
+1. Read the latest [operator notes](OPERATOR.md) and review feedback on `0af27ebd` and `e26ff95c`. Keep the attachment set separate. The integrator handles item 35 in the earlier releases. Run one spec file at a time and both no-emit checks before every commit.
+2. Continue [step 4](SCRIPT-ATTACHMENTS.md#commit-order) in one commit. Keep each result and its calculation context, failure and pending definition on its row. Move all page writes to waiting definitions into the list. Preserve the first-close, regrant, candle refusal and independent pane cases. Report any additional test impact before editing.
+3. Continue step 5 with result-only Focus storage and normal scheduled restarts. Verify repeated Focus, Undo, input and property edits, layout and reader changes, replay rewind and first close. No separate Focus patches.
+4. Carry the turn 81 checks forward. Preserve U185. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until all P0 and P1 acceptance bars have evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
