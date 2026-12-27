@@ -1,5 +1,6 @@
 import {
   ApplicationRef,
+  type DestroyRef,
   EnvironmentInjector,
   Injectable,
   createComponent,
@@ -42,7 +43,11 @@ export class ScriptDialogService {
     return this.open > 0;
   }
 
-  ask<T extends string>(options: ScriptDialogOptions<T>): Promise<ScriptDialogResult<T>> {
+  ask<T extends string>(
+    options: ScriptDialogOptions<T>,
+    owner?: DestroyRef,
+  ): Promise<ScriptDialogResult<T>> {
+    if (owner?.destroyed) return Promise.resolve({ choice: null, text: '' });
     const ref = createComponent(ScriptChoiceDialogComponent, {
       environmentInjector: this.injector,
     });
@@ -52,7 +57,11 @@ export class ScriptDialogService {
     document.body.appendChild(ref.location.nativeElement as HTMLElement);
     this.open++;
     return new Promise<ScriptDialogResult<T>>((resolve) => {
+      // A chart editor can be replaced while its comparison is attached to
+      // the body. Close only its own dialogs, as a cancellation.
+      const unregister = owner?.onDestroy(() => ref.instance.choose(null));
       const sub = ref.instance.closed.subscribe((result) => {
+        if (!owner?.destroyed) unregister?.();
         sub.unsubscribe();
         this.open--;
         this.appRef.detachView(ref.hostView);
@@ -65,23 +74,29 @@ export class ScriptDialogService {
   }
 
   /** A yes / no question: resolves true only for the confirm button. */
-  async confirm(options: {
-    title: string;
-    message: string;
-    details?: readonly string[];
-    confirmLabel: string;
-    cancelLabel?: string;
-    tone?: ScriptDialogTone;
-  }): Promise<boolean> {
+  async confirm(
+    options: {
+      title: string;
+      message: string;
+      details?: readonly string[];
+      confirmLabel: string;
+      cancelLabel?: string;
+      tone?: ScriptDialogTone;
+    },
+    owner?: DestroyRef,
+  ): Promise<boolean> {
     const tone = options.tone ?? 'primary';
-    const r = await this.ask({
-      title: options.title,
-      message: options.message,
-      details: options.details,
-      cancelLabel: options.cancelLabel,
-      tone: tone === 'danger' ? 'danger' : 'primary',
-      choices: [{ id: 'confirm', label: options.confirmLabel, tone }],
-    });
+    const r = await this.ask(
+      {
+        title: options.title,
+        message: options.message,
+        details: options.details,
+        cancelLabel: options.cancelLabel,
+        tone: tone === 'danger' ? 'danger' : 'primary',
+        choices: [{ id: 'confirm', label: options.confirmLabel, tone }],
+      },
+      owner,
+    );
     return r.choice === 'confirm';
   }
 }

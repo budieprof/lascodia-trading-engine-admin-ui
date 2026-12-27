@@ -718,6 +718,34 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
   });
   afterEach(() => select(null));
 
+  it.each(['versions', 'detail', 'import', 'compile'] as const)(
+    'rejects a stale editor %s result and does not subscribe to an old request again',
+    async (kind) => {
+      const reply = new Subject<unknown>();
+      const { svc } = make(
+        {
+          listChartScriptVersions: () => reply,
+          getChartScriptVersion: () => reply,
+          importTradingViewScript: () => reply,
+          compile: () => reply,
+        },
+        identity,
+      );
+      const request = {
+        versions: () => svc.versions('7'),
+        detail: () => svc.version('7', 2),
+        import: () => svc.importFromTradingView('test'),
+        compile: () => svc.compile('plot(low)'),
+      }[kind]();
+      const firstReply = firstValueFrom<unknown>(request);
+      select(other);
+      reply.next({ pineSource: 'private', name: 'First' });
+      reply.complete();
+      await expect(firstReply).rejects.toThrow('reader changed');
+      await expect(firstValueFrom<unknown>(request)).rejects.toThrow('reader changed');
+    },
+  );
+
   it.each(['timer', 'close', 'person', 'storage first', 'auth first', 'same reader', 'flag off'])(
     'keeps a scheduled chart draft with the editor that made it (%s)',
     (stage) => {

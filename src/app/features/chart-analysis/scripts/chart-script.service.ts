@@ -499,11 +499,13 @@ export class ChartScriptService {
     symbol?: string,
     resolution?: TvResolution,
   ): Observable<ScriptCompileResult> {
-    return this.scripting.compile({
-      source,
-      symbol: symbol ?? null,
-      timeframe: resolution ? runTimeframeFor(resolution) : null,
-    });
+    return this.forReader(
+      this.scripting.compile({
+        source,
+        symbol: symbol ?? null,
+        timeframe: resolution ? runTimeframeFor(resolution) : null,
+      }),
+    );
   }
 
   /**
@@ -624,12 +626,12 @@ export class ChartScriptService {
 
   /** A saved script's versions, newest first, without sources. */
   versions(id: string): Observable<ChartScriptVersionDto[]> {
-    return this.scripting.listChartScriptVersions(Number(id));
+    return this.forReader(this.scripting.listChartScriptVersions(Number(id)));
   }
 
   /** One version with its source. */
   version(id: string, versionId: number): Observable<ChartScriptVersionDetailDto> {
-    return this.scripting.getChartScriptVersion(Number(id), versionId);
+    return this.forReader(this.scripting.getChartScriptVersion(Number(id), versionId));
   }
 
   /** Makes an older version current (saved as the next version). `-409` when stale. */
@@ -656,7 +658,7 @@ export class ChartScriptService {
 
   /** Fetches an open-source TradingView script to open as an unsaved draft (nothing is stored). */
   importFromTradingView(url: string): Observable<TradingViewScriptImportDto> {
-    return this.scripting.importTradingViewScript(url.trim());
+    return this.forReader(this.scripting.importTradingViewScript(url.trim()));
   }
 
   private remember(saved: SavedChartScript): void {

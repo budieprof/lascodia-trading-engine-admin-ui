@@ -126,6 +126,39 @@ describe('ScriptEditorPanelComponent', () => {
     expect(readDraft(key)).toMatchObject(kept);
   });
 
+  it.each(['overwrite', 'rename', 'share', 'restore', 'import'])(
+    'stops at a confirmation answered by a different reader (%s)',
+    async (action) => {
+      let owned = true;
+      scripts['editorAccess'] = () => () => owned;
+      const { cmp } = render(SAVED.source);
+      dialogs.ask.mockImplementationOnce(async () => {
+        owned = false;
+        return { choice: action, text: 'Another name' };
+      });
+      dialogs.confirm.mockImplementationOnce(async () => {
+        owned = false;
+        return true;
+      });
+      if (action === 'share') await cmp.toggleShare();
+      else if (action === 'import') await cmp.importFromTradingView();
+      else if (action === 'restore') {
+        scripts['version'].mockReturnValue(of({ pineSource: 'plot(low)' }));
+        await cmp.viewVersion({ id: 2, versionNumber: 2 });
+      } else {
+        cmp.bound.set(null);
+        scripts['findOwnByName'].mockReturnValue(SAVED);
+        await cmp.save();
+      }
+      expect(owned).toBe(false);
+      expect(scripts['latest']).not.toHaveBeenCalled();
+      expect(scripts['saveScript']).not.toHaveBeenCalled();
+      expect(scripts['setVisibility']).not.toHaveBeenCalled();
+      expect(scripts['restore']).not.toHaveBeenCalled();
+      expect(scripts['importFromTradingView']).not.toHaveBeenCalled();
+    },
+  );
+
   describe('what a new panel starts from', () => {
     it('with nothing to load — the editor was cleared — the starter template, as a new script', () => {
       const { cmp, emitted, host } = render(null);

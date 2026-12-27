@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ApplicationRef } from '@angular/core';
+import {
+  ApplicationRef,
+  DestroyRef,
+  EnvironmentInjector,
+  createEnvironmentInjector,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { ScriptDialogService, confirmDiscard } from './script-dialog.service';
@@ -47,6 +52,23 @@ describe('ScriptDialogService — questions from anywhere', () => {
     expect(await answer).toEqual({ choice: 'copy', text: '' });
     expect(service.isOpen).toBe(false);
     expect(dialogEl()).toBeNull();
+  });
+
+  it('cancels only the detached editor’s dialog and cannot open it again', async () => {
+    const injector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const owner = injector.get(DestroyRef);
+    const prompt = { title: 'Private script', message: 'Restore?', confirmLabel: 'Restore' };
+    const other = service.ask({ title: 'Other', message: 'Keep editing?', choices: [] });
+    const answer = service.confirm(prompt, owner);
+    expect(document.body.textContent).toContain('Private script');
+    injector.destroy();
+    expect(await answer).toBe(false);
+    expect(document.body.textContent).not.toContain('Private script');
+    expect(await service.confirm(prompt, owner)).toBe(false);
+    expect(service.isOpen).toBe(true);
+    button('Cancel').click();
+    expect((await other).choice).toBeNull();
+    expect(service.isOpen).toBe(false);
   });
 
   it('ignores clicks inside the dialog and treats only its backdrop as cancellation', async () => {
