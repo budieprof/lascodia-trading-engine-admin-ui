@@ -1070,17 +1070,47 @@ Four linked retry cases kept the request count at one, with no shared plot or pr
 
 Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
 
+## Turn 68 · C15, C24, C25, C26 and C39 layout and Pine reader boundaries · 27 December 2026
+
+**Done** · Nine increments through `b0dc74d7d2fc40e84e547ec93abaaadea1deda8d` on `origin/wip/feat/chart-readability` cover whole-layout ownership, paused and explicit Pine scripts, waiting pairs, idle session cleanup, linked-pane lookups and the shared catalog. The first five address the 12:58 review. The 13:15 hub extension is covered in `863e3d3c`. The next three cover linked layouts, saved-script notifications and the removal-first choice for a paused duplicate. Service tests then exposed an additional cross-reader catalog problem, fixed in the last commit. All use `chart-readability`. No flag defaults, global styles, order code or storage keys changed. See [regression evidence](REPORT.md#turn-68-reverse-proof) and [combined filters](REPORT.md#turn-68-checks).
+
+**Review status** · [The 13:15 review](OPERATOR.md) accepted turn 67. Keep `8d4f9586`, `69dfd71e`, `05f36fa1`, `897ef802` and `4e891cc1` together in that order after `2dfd0d4f`. Keep the turn 66 group `1628047d`, `ad882aef`, `37d05833`, `678d52a9`, `40c6ef1c` and `2dfd0d4f` in order after `fbae73a5`. Preserve the prior review groups and holds for `03cdc973`, `b6089c77`, `85862a7e`, `fa4c8e6c`, the 11:17 group, the five commits after `6fd20ed1`, and the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C15 · Keep whole layouts with their reader](READY-C15-layout-reader.md) | `2fb816106c649f6bbcfd8180a3dbb15fdae6aeb0` | 134/134 in 1 file |
+| [C25 and C39 · Show paused scripts until Reload](READY-C25-C39-pause-rows.md) | `a4726cf4ce6eb6e1317623980d30163ab8264f35` | 480/480 in 3 files |
+| [C25 · Retain explicit Pine requests without candle access](READY-C25-explicit-pause.md) | `246450217d6eca3df7ee8d7d69ead81bc4eea494` | 647/647 in 5 files |
+| [C25 and C26 · Resume Pine on the first accepted synthetic bars](READY-C25-C26-synthetic-resume.md) | `8dbcbf720f45850390bd9ab1821c3c845a5cf8e0` | 634/634 in 3 files |
+| [C24 and C25 · Release idle Pine sessions and rooms](READY-C24-C25-idle-sessions.md) | `863e3d3c617e115a776c6a14493ce639310122b2` | 654/654 in 5 files |
+| [C15 · Verify linked script ownership through layout capture](READY-C15-linked-layout-reader.md) | `83cde651fbc9e512adf2307e63a9a49eeba4ce45` | 175/175 in 4 files |
+| [C25 and C39 · Limit saved-script refresh to the owning reader](READY-C25-C39-saved-script-lookup.md) | `c95b9d189da17e755e1af1015a57f742d5a74d7b` | 275/275 in 5 files |
+| [C25 · Explain a blocked linked script addition](READY-C25-linked-script-add.md) | `15e2960c7df469178ee138322e30116d8e0dd6fa` | 278/278 in 4 files |
+| [C25 · Keep the shared Pine catalog with its reader](READY-C25-script-catalog-reader.md) | `b0dc74d7d2fc40e84e547ec93abaaadea1deda8d` | 310/310 in 4 files |
+
+Each spec counts once at its latest tested revision. Per-commit totals overlap. Final verification at `b0dc74d7` passed 518/518 across Route, live, compare, warm sessions and catch-up.
+
+**1102/1102** targeted tests passed in 23 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/core/realtime/` · `scripting-realtime.service.spec.ts` 9.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.overlays-persist.spec.ts` 3, `chart-analysis-page.route.spec.ts` 446, `chart-analysis-page.runs.spec.ts` 201, `chart-analysis-page.split.spec.ts` 12, `chart-analysis-page.strategy.spec.ts` 5, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 61, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9.
+- `src/app/features/chart-analysis/replay/` · `replay-script-sessions.spec.ts` 10.
+- `src/app/features/chart-analysis/scripts/` · `chart-script.service.spec.ts` 38, `script-changes.spec.ts` 4, `script-renderer.spec.ts` 36, `script-settings.spec.ts` 14, `script-status.spec.ts` 5, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/` · `chart-panels.spec.ts` 4, `workspace-state.spec.ts` 24, `workspace-sync.service.spec.ts` 136.
+
+**Measurements** · Under the mock, tenant and person switches left the other cache byte-identical. No stale create, update, unload save, previous-version copy or foreign-only script lookup occurred. A mixed script id produced one lookup and updated only the owned row. A shared list request still serves a same-reader refresh. No second legacy upload, old-reader input write or cross-reader draft deletion occurred after the switch.
+
+Retained Pine results kept their object identity and serialized bytes. Paused status appeared on the retained layer and studies row and cleared on an accepted same-reader reload. Foreign names remained hidden. An explicit request without access sent zero runs and surfaced the error. Uncompiled updates wait in memory and a failed edit restores the original definition. The first accepted spread, ratio or session bars resumed once. Permission loss, reader change and a replacement request resumed zero times.
+
+The seven idle cases accepted zero late frames and retained zero old hub rooms. While Focus Return was restoring the view there were zero session requests. At the first settled one-second visible-page maintenance tick the owning reader unsubscribed, ended the warm session and stopped replay exactly once. A different reader sent zero prior ids. A hidden foreign room closed locally. Same-reader network maintenance waits for visibility in a hidden tab. Sessions that cannot be released under the current credentials must expire server-side. Heap retention was not measured.
+
+**In progress and blocked** · The integrator owns the combined build, component run including the new `chart-studies-strip.component.spec.ts` assertions and three previous preview cases, mocked browser checks, visual comparison, accessibility and performance. Operator review and sign-off remain open. Require zero future data, disallowed requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The prior compiled chart page was 21,492 bytes before the recovery menu, against 28 kB. No stylesheet changed this turn. HEAP still owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
 ## Next
 
-Read [OPERATOR.md](OPERATOR.md) first. Follow the new 12:58 instructions in this order, one commit per item, with the failing proof or the unchanged passing result for item 1.
-
-1. Test whether reader A’s whole layout, including suspended scripts, can be saved or cached under B without a page reload. Start with `workspace-sync.service.ts` and `workspaceScripts()`. If reproduced, stop the save at the reader change. Otherwise retain the passing regression test and record that result.
-2. Mark held plots and script rows “Paused; reload to update” on older-history refusal. State that scripts paused on a reader change wait for Reload. Test both messages and their removal on a successful reload.
-3. For an explicit Add, input change or Update on chart without a valid reader, show the access reason and preserve the requested definition and inputs as paused. Send no run.
-4. Resume Pine once on the first accepted bars after an empty, waiting synthetic load. Require the same reader and no intervening refusal.
-5. Release detached sessions promptly after a refusal, Focus Return or reader change settles. Keep the ownership checks and zero display writes. Verify zero accepted late frames. HEAP evidence remains separate.
-6. Retain [the turn 67 filters](REPORT.md#turn-67-checks), all prior checks and the review groups above. Use the 23:58 single-file command. Run `tsc --noEmit` for both app and spec before every commit. Keep U185 protection enabled. The integrator owns `chart-keyboard.ts` and the combined gates.
-7. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched. Keep DONE.md absent pending all P0 and P1 evidence and operator authorization. The operator reviews and ships.
+1. Read [OPERATOR.md](OPERATOR.md) for new review notes. The 12:58 and 13:15 groups have targeted evidence above. Retain [the turn 68 filters](REPORT.md#turn-68-checks) and all previous filters. Address any review findings in new commits with regression evidence.
+2. Check the combined result from the integrator. In particular verify the new paused strip with the component runner, the unchanged held history and exposure snapshot, the visible and hidden hub paths, and the strict network guard across Focus Return and lifecycle maintenance. Recheck the same script key in two organisations, including failed reads and stale replies.
+3. Keep the U185 replay-source check enabled until the operator clears it. Retain the 23:58 one-file rule, both no-emit checks before each commit and the operator’s review groups. Leave flag defaults, liveQuote, ticket, ladder, order lines, P1-E, HEAP, `chart-keyboard.ts` and P2 to their owners. No DONE.md until all acceptance bars have evidence and the operator authorizes it.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

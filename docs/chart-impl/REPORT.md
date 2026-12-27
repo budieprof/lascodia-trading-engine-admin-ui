@@ -1,6 +1,66 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 67 · current candidate `4e891cc1`
+## Turn 68 · current candidate `b0dc74d7`
+
+**Done** · Nine increments through `b0dc74d7d2fc40e84e547ec93abaaadea1deda8d` on `origin/wip/feat/chart-readability` cover whole-layout ownership, paused and explicit Pine scripts, waiting pairs, idle session cleanup, linked-pane lookups and the shared catalog. The first five address the 12:58 review. The 13:15 hub extension is covered in `863e3d3c`. The next three cover linked layouts, saved-script notifications and the removal-first choice for a paused duplicate. Service tests then exposed an additional cross-reader catalog problem, fixed in the last commit. All use `chart-readability`. No flag defaults, global styles, order code or storage keys changed.
+
+**Review status** · [The 13:15 review](OPERATOR.md) accepted turn 67. Keep `8d4f9586`, `69dfd71e`, `05f36fa1`, `897ef802` and `4e891cc1` together in that order after `2dfd0d4f`. Keep the turn 66 group `1628047d`, `ad882aef`, `37d05833`, `678d52a9`, `40c6ef1c` and `2dfd0d4f` in order after `fbae73a5`. Preserve the prior review groups and holds for `03cdc973`, `b6089c77`, `85862a7e`, `fa4c8e6c`, the 11:17 group, the five commits after `6fd20ed1`, and the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C15 · Keep whole layouts with their reader](READY-C15-layout-reader.md) | `2fb816106c649f6bbcfd8180a3dbb15fdae6aeb0` | 134/134 in 1 file |
+| [C25 and C39 · Show paused scripts until Reload](READY-C25-C39-pause-rows.md) | `a4726cf4ce6eb6e1317623980d30163ab8264f35` | 480/480 in 3 files |
+| [C25 · Retain explicit Pine requests without candle access](READY-C25-explicit-pause.md) | `246450217d6eca3df7ee8d7d69ead81bc4eea494` | 647/647 in 5 files |
+| [C25 and C26 · Resume Pine on the first accepted synthetic bars](READY-C25-C26-synthetic-resume.md) | `8dbcbf720f45850390bd9ab1821c3c845a5cf8e0` | 634/634 in 3 files |
+| [C24 and C25 · Release idle Pine sessions and rooms](READY-C24-C25-idle-sessions.md) | `863e3d3c617e115a776c6a14493ce639310122b2` | 654/654 in 5 files |
+| [C15 · Verify linked script ownership through layout capture](READY-C15-linked-layout-reader.md) | `83cde651fbc9e512adf2307e63a9a49eeba4ce45` | 175/175 in 4 files |
+| [C25 and C39 · Limit saved-script refresh to the owning reader](READY-C25-C39-saved-script-lookup.md) | `c95b9d189da17e755e1af1015a57f742d5a74d7b` | 275/275 in 5 files |
+| [C25 · Explain a blocked linked script addition](READY-C25-linked-script-add.md) | `15e2960c7df469178ee138322e30116d8e0dd6fa` | 278/278 in 4 files |
+| [C25 · Keep the shared Pine catalog with its reader](READY-C25-script-catalog-reader.md) | `b0dc74d7d2fc40e84e547ec93abaaadea1deda8d` | 310/310 in 4 files |
+
+### Turn 68 reverse proof
+
+Runs, Route and Split refer to `chart-analysis-page.runs.spec.ts`, `chart-analysis-page.route.spec.ts` and `chart-analysis-page.split.spec.ts`. Failure counts below are from the named regression runs before the corresponding change.
+
+| Commit | Spec and filter | Before the fix |
+| --- | --- | --- |
+| `2fb81610` | `workspace-sync.service.spec.ts` · `never caches or saves A’s chart`, `does not recreate a deleted layout under B`, `drops a late active layout` | At `8a4dfdbf`, 5/130 failed before changing the service. A’s source reached B’s cache. The debounce, flush and unload paths could send it. Late deletion and active-layout replies could recreate or reopen it. |
+| `a4726cf4` | Route · `isolates main Pine work across a candle history read (%s)` | At `2fb81610`, 9/439 failed. No paused rows existed, and four retained plots lacked the status note. |
+| `24645021` | Runs · `keeps an explicit Pine request paused without candle access (%s)` | At `a4726cf4`, 8/179 failed. No reason appeared and a new definition, inputs or editor change could be lost. The quiet control passed. |
+| `8dbcbf72` | Route · `resumes paused Pine only on the first accepted synthetic bars (%s)` | At `24645021`, with the original live effect extracted unchanged and the mock clock set to the join, 7/446 failed. Four resumes were missed and all seven reached the ordinary rerun callback instead of consuming the pending join. |
+| `863e3d3c` | Runs · `releases idle Pine sessions on the first settled maintenance tick (%s)` and `scripting-realtime.service.spec.ts` · `discards a pending hub ticket when the last guarded room is forgotten (%s)` | At `8dbcbf72`, 7/186 failed with a room still registered. The existing hub separately failed 2/9. A pending ticket could reopen the idle connection or serve another reader. |
+| `83cde651` | `workspace-sync.service.spec.ts` · `keeps panelStates source and inputs with A across a %s switch` and Split · `tracks the reader of a restored linked script` | Both tenant and person cases passed unchanged against `2fb81610` after factoring out the original serialization. The split fixture now uses the production projection. |
+| `c95b9d18` | Runs · `checks the owner before a saved script lookup on %s (%s)` | At `83cde651`, 7/198 failed. Reconnect and push could look up a foreign id or update both owners of a shared key. A permission loss still let the push refresh the picker. |
+| `15e2960c` | `chart-linked-charts.spec.ts` · `explains how to add the same script over a paused linked row (%s)` and Runs · `does not offer a stale script catalog after a reader switch (%s)` | At `c95b9d18`, 2/61 linked cases failed. A duplicate under a new person or organisation silently did nothing. Additional tests check fresh and late picker results. |
+| `b0dc74d7` | `chart-script.service.spec.ts` · `boundaries of the saved script catalog` | At `15e2960c`, 7/37 failed. A previous source could cross readers in a pending load, cached fallback or save. A migration could continue uploading, a defaults update could start, and a same-named draft could be deleted. A further 1/38 failed before guarding late subscribers after `shareReplay`. |
+
+### Turn 68 checks
+
+Each spec counts once at its latest tested revision. Per-commit totals overlap. Final verification at `b0dc74d7` passed 518/518 across Route, live, compare, warm sessions and catch-up. Keep [turn 67 checks](#turn-67-checks) and the earlier filters.
+
+**1102/1102** targeted tests passed in 23 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/core/realtime/` · `scripting-realtime.service.spec.ts` 9.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.overlays-persist.spec.ts` 3, `chart-analysis-page.route.spec.ts` 446, `chart-analysis-page.runs.spec.ts` 201, `chart-analysis-page.split.spec.ts` 12, `chart-analysis-page.strategy.spec.ts` 5, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 61, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9.
+- `src/app/features/chart-analysis/replay/` · `replay-script-sessions.spec.ts` 10.
+- `src/app/features/chart-analysis/scripts/` · `chart-script.service.spec.ts` 38, `script-changes.spec.ts` 4, `script-renderer.spec.ts` 36, `script-settings.spec.ts` 14, `script-status.spec.ts` 5, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/` · `chart-panels.spec.ts` 4, `workspace-state.spec.ts` 24, `workspace-sync.service.spec.ts` 136.
+
+**Measurements** · Under the mock, tenant and person switches left the other cache byte-identical. No stale create, update, unload save, previous-version copy or foreign-only script lookup occurred. A mixed script id produced one lookup and updated only the owned row. A shared list request still serves a same-reader refresh. No second legacy upload, old-reader input write or cross-reader draft deletion occurred after the switch.
+
+Retained Pine results kept their object identity and serialized bytes. Paused status appeared on the retained layer and studies row and cleared on an accepted same-reader reload. Foreign names remained hidden. An explicit request without access sent zero runs and surfaced the error. Uncompiled updates wait in memory and a failed edit restores the original definition. The first accepted spread, ratio or session bars resumed once. Permission loss, reader change and a replacement request resumed zero times.
+
+The seven idle cases accepted zero late frames and retained zero old hub rooms. While Focus Return was restoring the view there were zero session requests. At the first settled one-second visible-page maintenance tick the owning reader unsubscribed, ended the warm session and stopped replay exactly once. A different reader sent zero prior ids. A hidden foreign room closed locally. Same-reader network maintenance waits for visibility in a hidden tab. Sessions that cannot be released under the current credentials must expire server-side. Heap retention was not measured.
+
+**Combined checks** · Keep the existing request guard and mocked engine in `e2e/chart-matrix.spec.ts`. Use both flag states where parameterized. Add `chart-studies-strip.component.spec.ts` to the integrator’s component filters for the paused row, absence of active controls and clearing the last row.
+
+- `readability C39 a history refusal retires export without changing candles, Pine or exposure` · verify the paused text and exact held snapshot with zero downloads.
+- `readability MODES Focus holds the layout and returns to the series, drawings, range, panes and scroll` · check no display writes, no late session output and no previous reader’s room on an idle chart. Same-reader lifecycle cleanup uses the existing end-session APIs. Keep the display allow-list unchanged.
+- `readability C24 replay in linked panes and assistant context` and `readability PINE plot, source, history and repaint` · check the replay boundary, same-key replacement, saved sources, UTC and Pine output. Retain turn 67’s delayed and reconnect checks.
+
+**In progress and blocked** · The integrator owns the combined build, component run including the new `chart-studies-strip.component.spec.ts` assertions and three previous preview cases, mocked browser checks, visual comparison, accessibility and performance. Operator review and sign-off remain open. Require zero future data, disallowed requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The prior compiled chart page was 21,492 bytes before the recovery menu, against 28 kB. No stylesheet changed this turn. HEAP still owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
+## Turn 67 · included through `4e891cc1`
 
 **Done** · Five fixes through `4e891cc17f3516c7f57b6512e9f916ce9b74a2fd` on `origin/wip/feat/chart-readability` cover live Pine frames, replay steps, session cleanup, reconnects and manual retries on linked charts. All use `chart-readability`. Flag defaults, order paths, storage and styles are unchanged.
 
