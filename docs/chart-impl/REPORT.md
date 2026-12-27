@@ -1,5 +1,33 @@
 # Chart integration handoff · 27 December 2026
 
+## Step 4 and item 43
+
+Review `939797a44c1cfaa1f23ee66c0085a67039c9612a` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-4.md) lists the 15 new cases and risks. The [operator](OPERATOR.md#review-of-the-step-3-corrections-27-december-2026) closed items 40–42 at `10ba6143`. Step 4 needs review before step 5. Keep the [attachment set](SCRIPT-ATTACHMENTS.md) together and separate from the accepted releases through `2d99c4f6`.
+
+**Item 43** · With save 1 calculating and save 2 still reading, fail calculation 1 and Reload on the same series. The row now hands the pending version to recovery. The notification remains available to linked panes. In both cases there were three reads including setup, one for each save. The response produced one EURUSD calculation with `len=14` and, when present, one independent EURUSD pane calculation with `len=8`. Both used the newest text. Zero requests were cancelled after dispatch. The main row kept its number through failure, reading, calculation and success.
+
+**Entry lifetime** · Main, linked and detached rows, an open Focus return point, strategy Undo and both sides of chart history count as users. Removing the final user retires the entry, clears its private answer and cancels an open detail read. A later addition waits for a fresh answer. Reusing an item on a different number carries over neither a failure nor a pending refresh.
+
+**Reverse proof** · Before implementation, `git diff 10ba6143 -- src` showed just the two test files. In `tmp/chart82-red-runs.log`, 6/1,159 cases failed. Both item 43 cases sent two main calculations and cancelled the first. With a linked pane there were three calculations in total. Three last-removal cases kept the verified entry and one layout case kept a previous failure. In `tmp/chart82-red-linked.log`, 1/73 failed because a new pane number inherited a pending refresh from the old item.
+
+**2,011/2,011 passed** in eleven targeted files, one file at a time with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Scoped two-pass formatting, `git diff --check` and both app and spec `tsc --noEmit` checks passed. The local logs are in `tmp/chart82-step4-*.log`.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 450 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1165 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 74 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 9 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 21 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+Targeted ESLint passed on all 15 files. The [approved setup edits and one whole-row argument](OPERATOR.md#step-4-test-impact-answer) are the only changes to existing tests. No existing expectation changed. The earlier checks caught regressions during development involving strategy Undo, replay cutoffs, a copied pane definition, a manual replacement and a later Focus save. All pass on this commit. The integrator owns the combined gate. No build or browser checks ran here.
+
 ## Step 3 corrections
 
 Review `10ba61437e5a9969c2b961b814982ca5265d271c` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-3-corrections.md) contains the test filters, counts and timing cases. The operator accepted step 3 through `e26ff95c` in `ebfdbb9d` and approved the fixture changes below for step 4, after review.
