@@ -4948,17 +4948,18 @@ export class ChartAnalysisPageComponent {
   >;
   private savedRefresh?: WeakSet<WorkspaceScript>;
 
-  // Candle suspension replaces runs with layout definitions. Remember
-  // which definitions missed a viewer grant, even when it returns before
-  // the next accepted candle page. Nothing is written into the layout.
-  private markSavedRefresh(scripts: WorkspaceScript[]): void {
+  // While candles are unavailable the layout owns these definitions.
+  // Keep missed grants and save notifications with that exact attachment.
+  // A reconnect can have missed any save. No private text is stored here.
+  private markSavedRefresh(scripts: WorkspaceScript[], changed?: string): void {
     const access = this.scriptAccess?.();
     if (!access || access.reader !== (this.pausedScriptReader ?? this.readerIdentity())) return;
-    const pausedKeys = access.allowed
-      ? new Set(Array.from(this.permissionPauses?.keys() ?? [], (item) => item.key))
-      : null;
+    const pausedKeys = new Set(Array.from(this.permissionPauses?.keys() ?? [], (item) => item.key));
     for (const w of scripts) {
-      if (savedIdOfKey(w.key) !== null && (!pausedKeys || pausedKeys.has(w.key)))
+      if (
+        savedIdOfKey(w.key) !== null &&
+        (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
+      )
         (this.savedRefresh ??= new WeakSet()).add(w);
     }
   }
@@ -5230,6 +5231,22 @@ export class ChartAnalysisPageComponent {
     if (scripts.length) {
       this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
       this.markSavedRefresh(scripts);
+      // A push may already have started a detail read. Its answer is
+      // tied to the retired row and cannot update a restored definition.
+      if (this.savedScriptReads?.size) {
+        for (const row of this.refreshableMainScripts()) {
+          const id = savedIdOfKey(row.item.key);
+          const target = id === null ? undefined : this.savedScriptReads.get(id)?.attachment;
+          if (
+            target?.main === row.item &&
+            !target.removed &&
+            row.reader === this.pausedScriptReader
+          ) {
+            target.removed = true;
+            this.markSavedRefresh(scripts, row.item.key);
+          }
+        }
+      }
       this.restoringScripts.set(scripts);
     }
     // A second outage can interrupt an Update that was already waiting
@@ -5783,6 +5800,8 @@ export class ChartAnalysisPageComponent {
   onChartScriptChanged(e: ChartScriptChanged): void {
     const key = changedScriptKey(e);
     if (!key) return;
+    if (this.readability && this.pausedScriptReader)
+      this.markSavedRefresh(this.restoringScripts(), key);
     if (
       this.readability &&
       !(savedIdOfKey(key) === null
@@ -5828,6 +5847,8 @@ export class ChartAnalysisPageComponent {
 
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
   private recheckSavedScripts(): void {
+    if (this.readability && this.pausedScriptReader)
+      this.markSavedRefresh(this.restoringScripts(), 'all');
     if (this.readability && !this.scriptAccess()?.allowed) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     const ids = new Set<number>();

@@ -1133,6 +1133,118 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     else expect(layer.result).toBe(p.scriptRuns()[0].result);
   });
 
+  function candleGap(
+    where: 'main' | 'layout' | 'shared' | 'shared layout' = 'main',
+    strategy = false,
+  ) {
+    const fixture = recoveringSavedScript(where, false, strategy);
+    const { p, reader } = fixture;
+    const candles = signal(true);
+    p.navigationReader = p.runReader = p.secondaryReader = () => (candles() ? reader() : null);
+    const suspend = () => {
+      candles.set(false);
+      p.suspendPine();
+      TestBed.tick();
+    };
+    const resume = () => {
+      candles.set(true);
+      p.resumePine();
+      TestBed.tick();
+    };
+    return { ...fixture, candles, suspend, resume };
+  }
+
+  it.each([
+    'push',
+    'reconnect',
+    'burst',
+    'in flight',
+    'later push',
+    'wrong id',
+    'switched reader',
+    'removed',
+    'replacement layout',
+    'no change',
+    'different reader push',
+    'new layout',
+    'failed calculation',
+    'failed lookup',
+    'editor copy',
+  ])('remembers saved changes across a candle outage (%s)', (stage) => {
+    const { p, reader, trigger, requests, runOnChart, send, suspend, resume, values, display } =
+      candleGap();
+    send(0, 'first');
+    TestBed.tick();
+    const key = 'mine:9';
+    const outstanding = stage === 'in flight' || stage === 'later push';
+    const failed = stage === 'failed calculation';
+    if (outstanding || failed) trigger('push');
+    if (failed) {
+      const run = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(run);
+      send(1, 'second');
+      run.error(new Error('Interrupted'));
+      TestBed.tick();
+      expect(p.pinePauseRows().join(' ')).toContain('Interrupted');
+    }
+    const prior = requests.length;
+    runOnChart.mockClear();
+    suspend();
+    if (stage === 'new layout' || stage === 'editor copy') {
+      const row =
+        stage === 'editor copy' ? { ...item('editor:copy'), editorSavedId: '9' } : item(key);
+      p.restorePine([{ ...row, values, display }]);
+    }
+    if (stage === 'different reader push') reader.set('other');
+    if (stage === 'wrong id') p.onChartScriptChanged({ chartScriptId: 91 });
+    else if (!['in flight', 'no change', 'failed calculation'].includes(stage))
+      trigger(stage === 'reconnect' ? 'reconnect' : 'push');
+    if (stage === 'burst') {
+      trigger('push');
+      trigger('reconnect');
+    }
+    if (stage === 'different reader push') reader.set('one');
+    if (stage === 'switched reader') reader.set('other');
+    if (stage === 'removed') p.removeScriptFromChart(key);
+    if (stage === 'replacement layout') p.restorePine([{ ...item('mine:8'), values, display }]);
+    if (outstanding) send(1, 'late');
+    TestBed.tick();
+    expect(requests).toHaveLength(prior);
+    expect(runOnChart).not.toHaveBeenCalled();
+    resume();
+    if (stage === 'removed' || stage === 'switched reader') {
+      expect(requests).toHaveLength(prior);
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    const expected =
+      stage === 'replacement layout'
+        ? '// mine:8'
+        : stage === 'editor copy'
+          ? '// editor:copy'
+          : ['wrong id', 'no change', 'different reader push'].includes(stage)
+            ? 'first'
+            : 'latest';
+    if (expected === 'latest') {
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(prior + 1);
+      if (stage === 'failed lookup') {
+        requests[prior].error(new Error('Lookup interrupted'));
+        TestBed.tick();
+        expect(p.pinePauseRows().join(' ')).toContain('Reload');
+        expect(runOnChart).not.toHaveBeenCalled();
+        resume();
+        expect(requests).toHaveLength(prior + 2);
+      }
+      send(requests.length - 1, expected);
+      TestBed.tick();
+    } else expect(requests).toHaveLength(prior);
+    resume();
+    expect(runOnChart.mock.calls.map(([s]) => s.pineSource)).toEqual([expected]);
+    expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: expected }, values, display }]);
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
   function recoveringReplay(where: 'main' | 'layout' | 'shared' | 'shared layout') {
     const fixture = recoveringSavedScript(where, true);
     const { p } = fixture;
