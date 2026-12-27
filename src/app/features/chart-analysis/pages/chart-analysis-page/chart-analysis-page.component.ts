@@ -449,7 +449,6 @@ interface HeldScript {
   access: { allowed: boolean };
   withheld?: boolean;
   removed?: boolean;
-  replacementKey?: string;
   afterReturn?: () => void;
   // No change, announced but unread, or verified for this reader.
   latest?: LatestChartScript | null;
@@ -6593,6 +6592,8 @@ export class ChartAnalysisPageComponent {
   });
 
   removeScript(key: string): void {
+    const main = this.focusMain?.get(key);
+    if (main) main.removed = true;
     const held = this.focusScripts?.get(key);
     if (held) held.removed = true;
     const id = savedIdOfKey(key);
@@ -7854,16 +7855,28 @@ export class ChartAnalysisPageComponent {
   // save. A newly attached script of the same id never inherits this state.
   private focusScripts?: Map<string, HeldScript>;
 
+  // Saved-revision tracking also covers linked panes. Keep the main
+  // chart's attachment history separately so drafts and strategies
+  // chosen before leaving the original series can be removed too.
+  private focusMain?: Map<
+    string,
+    { reader?: string | null; removed?: boolean; replacementKey?: string }
+  >;
+
+  private captureFocusMain(runs: ChartScriptRun[]): void {
+    const main = (this.focusMain ??= new Map());
+    // Keep a removal until Return in case the same script is added
+    // back after the switch. The new snapshot owns every present row.
+    for (const [key, held] of main) if (!held.removed) main.delete(key);
+    for (const row of runs) main.set(row.item.key, { reader: row.reader });
+  }
+
   // Only a successful swap owns the held slot. An unrelated addition
   // inside Focus is temporary and a removal leaves no replacement.
   private trackFocusReplacement(previous: ChartScriptRun, replacement: ChartScriptRun): void {
-    if (!this.focusScripts || previous.reader !== replacement.reader) return;
-    for (const [key, held] of this.focusScripts) {
-      if (
-        !held.removed &&
-        held.reader === previous.reader &&
-        (held.replacementKey ?? key) === previous.item.key
-      )
+    if (!this.focusMain || previous.reader !== replacement.reader) return;
+    for (const [key, held] of this.focusMain) {
+      if (held.reader === previous.reader && (held.replacementKey ?? key) === previous.item.key)
         held.replacementKey = replacement.item.key;
     }
   }
@@ -7906,7 +7919,8 @@ export class ChartAnalysisPageComponent {
     const id = savedIdOfKey(row.item.key);
     if (!access?.reader || access.reader !== row.reader || id === null) return;
     const attempt = this.recoveryCalculations?.get(row.item);
-    const unread = this.savedScriptReads?.has(id) || this.permissionReads?.has(row.item);
+    const lookup = this.savedScriptReads?.get(id);
+    const unread = (lookup && !lookup.attachment.removed) || this.permissionReads?.has(row.item);
     const latest = attempt?.item;
     return {
       reader: access.reader,
@@ -8127,10 +8141,12 @@ export class ChartAnalysisPageComponent {
     let runs = this.scriptRuns(),
       note = this.syntheticNote();
     this.holdFocusScripts(runs, charts);
+    this.captureFocusMain(runs);
     const resumeCandles = this.session.holdForFocus(() => {
       // Replay can move and a spread can refresh inside Focus. Keep the
       // results that went with these bars so Return never has to run Pine.
       runs = this.scriptRuns();
+      this.captureFocusMain(runs);
       note = this.syntheticNote();
       restoreReplay = this.replay.holdForFocus();
       // Snapshot both prices and their clocks alongside the departing
@@ -8191,6 +8207,8 @@ export class ChartAnalysisPageComponent {
       const foreign = !sameSeries(this.barsFor(), series);
       let restored: ChartScriptRun[] = [];
       const replacements = new Map<string, () => void>();
+      const main = this.focusMain;
+      this.focusMain = undefined;
       if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
@@ -8199,25 +8217,30 @@ export class ChartAnalysisPageComponent {
         const interrupted = this.loading();
         const allowed = restoreReader();
         const resumed = allowed && resumeCandles();
-        // A removal or a successful editor replacement also retires
-        // the old saved attachment. Otherwise keep the exact snapshot.
+        // Keep the original result only for a surviving attachment.
+        // Undo can put the original key back without removing it first.
+        const active = new Map(this.scriptRuns().map((row) => [row.item.key, row]));
         const retained = runs.filter((r) => {
-          const held = this.focusScripts?.get(r.item.key);
-          if (!held) return true;
-          if (held.removed) return false;
-          const active = this.scriptRuns().filter((row) => row.reader === r.reader);
-          if (active.some((row) => row.item.key === r.item.key)) return true;
-          const replacement = active.find((row) => row.item.key === held.replacementKey);
-          if (
-            resumed &&
-            replacement &&
-            replacement.reader === this.readerIdentity() &&
-            !replacements.has(replacement.item.key)
-          )
-            replacements.set(replacement.item.key, this.stageFocusReplacement(replacement));
-          return false;
+          const key = r.item.key;
+          const held = main?.get(key);
+          if (held?.removed || held?.replacementKey === key) return false;
+          if (!held?.replacementKey && !this.focusScripts?.has(key)) return true;
+          return active.has(key) && active.get(key)?.reader === r.reader;
         });
         if (retained.length !== runs.length) runs = retained;
+        if (resumed)
+          for (const [key, held] of main ?? []) {
+            if (!held.removed && !held.replacementKey) continue;
+            if (retained.some((row) => row.item.key === key)) continue;
+            const replacement = active.get(held.replacementKey ?? key);
+            if (
+              replacement?.reader &&
+              replacement.reader === held.reader &&
+              replacement.reader === this.readerIdentity() &&
+              !replacements.has(replacement.item.key)
+            )
+              replacements.set(replacement.item.key, this.stageFocusReplacement(replacement));
+          }
         // A pending live calculation can only survive reselection if
         // the reader is still allowed to resume the original candles.
         this.engine.retireForFocus(switched || !resumed, runs);

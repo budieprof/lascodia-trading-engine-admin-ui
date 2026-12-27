@@ -733,6 +733,8 @@ export class ChartScriptEngine {
     this.host.finishSavedRecovery?.(item);
     this.host.scriptRuns.set(placed.runs);
     if (placed.swapped) this.host.trackFocusReplacement?.(placed.swapped, entry);
+    else if (this.host.readability && before && update?.replaces === key)
+      this.host.trackFocusReplacement?.(before, entry);
     // A strategy this one replaced is off the chart: its run in flight and its quiet re-runs go
     // with it — one landing late would put it back in place of this one.
     for (const r of placed.replaced) {

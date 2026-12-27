@@ -2303,6 +2303,115 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       }
     });
 
+  it.each([
+    'before switch',
+    'after switch',
+    'across switch',
+    'same object',
+    'remove twice',
+    'new save',
+    'late original',
+    'temporary',
+    'remove original',
+    'replace then remove',
+    'replace twice',
+    'remove draft',
+    'edit draft',
+    'remove new draft',
+    'Undo',
+  ])(
+    'returns the surviving script attachments and layout after a Focus symbol switch (%s)',
+    (stage) => {
+      const { p, runOnChart, requests, trigger } = recoveringSavedScript('main', false, true);
+      const old = item('mine:9', 'strategy', 'old');
+      const answer = (n: number, source: string) => {
+        requests[n].next({ ...old, pineSource: source });
+        requests[n].complete();
+        TestBed.tick();
+      };
+      answer(0, 'old');
+      const update = (source: string) => p.onEditorAdd({ source, kind: 'strategy', name: 'mine' });
+      if (stage === 'remove draft' || stage === 'edit draft') {
+        p.editorKey.set(old.key);
+        update('draft');
+      }
+      const original = p.scriptRuns()[0].item;
+      const depart = focusWithScripts(p, false);
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      const values = { len: 23 };
+      const display = { precision: 4 };
+      const reattach = () => {
+        p.runScript(
+          stage === 'same object' ? original : item(old.key, 'strategy', 'chosen'),
+          values,
+        );
+        p.scriptRuns.update((rows: ChartScriptRun[]) => rows.map((r) => ({ ...r, display })));
+      };
+      const strategy = (key: string) => p.runScript(item(key, 'strategy', key), values);
+      if (stage === 'before switch' || stage === 'across switch') p.removeScriptFromChart(old.key);
+      if (stage === 'before switch') reattach();
+      if (stage === 'replace then remove' || stage === 'replace twice') strategy('mine:10');
+      if (stage === 'remove new draft') {
+        p.editorKey.set(old.key);
+        update('new draft');
+      }
+      TestBed.tick();
+      depart();
+      if (
+        ['after switch', 'same object', 'remove twice', 'new save', 'late original'].includes(stage)
+      ) {
+        if (stage === 'late original') trigger('push');
+        p.removeScriptFromChart(old.key);
+        reattach();
+        if (stage === 'new save') trigger('push');
+        if (stage === 'remove twice') p.removeScriptFromChart(old.key);
+      }
+      if (stage === 'across switch') reattach();
+      if (stage === 'remove original' || stage === 'remove draft')
+        p.removeScriptFromChart(original.key);
+      if (stage === 'replace then remove' || stage === 'remove new draft')
+        p.removeScriptFromChart(p.scriptRuns()[0].item.key);
+      if (stage === 'replace twice') strategy('mine:11');
+      if (stage === 'edit draft') update('changed draft');
+      if (stage === 'Undo') {
+        strategy('mine:12');
+        p.undoReplace();
+      }
+      const expected = p.workspaceScripts();
+      if (stage === 'temporary') p.runScript(item('mine:13', 'indicator', 'other symbol'), {});
+      TestBed.tick();
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect.soft(p.workspaceScripts()).toEqual(expected);
+      TestBed.tick();
+      TestBed.tick();
+      if (stage === 'new save' || stage === 'late original') {
+        expect(requests).toHaveLength(2);
+        answer(1, 'latest');
+      }
+      if (stage === 'new save') expected[0].pineSource = 'latest';
+      expect(p.workspaceScripts()).toEqual(expected);
+      expect(keys(p)).toEqual(expected.map((w: { key: string }) => w.key));
+      expect(p.scriptRuns().every((r: ChartScriptRun) => r.symbol === 'EURUSD')).toBe(true);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+        [
+          'after switch',
+          'across switch',
+          'same object',
+          'new save',
+          'late original',
+          'replace twice',
+          'edit draft',
+        ].includes(stage)
+          ? [expected[0].pineSource]
+          : [],
+      );
+      expect(p.pinePauseRows()).toEqual([]);
+    },
+  );
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
