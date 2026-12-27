@@ -86,7 +86,12 @@ import {
   resolveTradeTarget,
   type AccountChoice,
 } from '../workspace/linking/trade-target';
-import { ARM_IDLE_CHOICES, LadderArmingService, armingStaleReason } from './ladder-arming.service';
+import {
+  ARM_IDLE_CHOICES,
+  LadderArmingService,
+  ONE_CLICK_OFF_TEXT,
+  armingStaleReason,
+} from './ladder-arming.service';
 import { VenueTicketBus } from '../trading/venue-ticket-bus.service';
 import { unitWord, venueInstrumentFor } from '@features/venues/venues.logic';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
@@ -338,13 +343,17 @@ type LadderAction = { ctx?: ActionContext } & (
         } @else {
           <button
             type="button"
+            [class.lp-off]="!arming.available"
             [disabled]="!canArm()"
             (click)="askArm()"
             [title]="
-              mode() === 'Live'
-                ? 'Send ladder clicks without a confirmation'
-                : 'One-click trading is for live orders only'
+              !arming.available
+                ? oneClickOffText
+                : mode() === 'Live'
+                  ? 'Send ladder clicks without a confirmation'
+                  : 'One-click trading is for live orders only'
             "
+            [attr.aria-describedby]="arming.available ? null : 'ladder-one-click-off'"
             data-testid="ladder-arm"
           >
             One-click
@@ -527,6 +536,12 @@ type LadderAction = { ctx?: ActionContext } & (
       }
     </div>
     <p class="lp-foot">
+      <!-- Below the rows, so it never moves them. -->
+      @if (!arming.available) {
+        <strong id="ladder-one-click-off" data-testid="ladder-one-click-off">{{
+          oneClickOffText
+        }}</strong>
+      }
       Ticks = {{ tickNote() }}. Bid column: buy limit (Shift: sell stop) · Ask column: sell limit
       (Shift: buy stop) · drag a chip to move it · × cancels.
     </p>
@@ -893,6 +908,10 @@ type LadderAction = { ctx?: ActionContext } & (
       }
       .lp-mkt.sell {
         color: #f23645;
+      }
+      /* Struck out, not reworded: a wider button would wrap the line and move the rows. */
+      .lp-off {
+        text-decoration: line-through;
       }
       .lp-armed {
         background: #f23645 !important;
@@ -1312,7 +1331,10 @@ export class LadderPanelComponent {
   });
   readonly canPlace = computed(() => this.permitted() && this.accountId() !== null);
   readonly canOco = computed(() => this.canPlace() && this.mode() === 'Live');
-  readonly canArm = computed(() => this.canPlace() && this.mode() === 'Live');
+  readonly canArm = computed(
+    () => this.arming.available && this.canPlace() && this.mode() === 'Live',
+  );
+  readonly oneClickOffText = ONE_CLICK_OFF_TEXT;
 
   /** UF03: the registry (`md/sources`, cached), to name a venue's book as the venue's — never "one broker's MT5 depth". */
   private readonly mdSources = signal<MdSource[] | null>(null);
@@ -1892,6 +1914,7 @@ export class LadderPanelComponent {
 
   /** Armed for this account + symbol AND still fresh (idle and health checked now): the gate of every armed send. */
   private armedNow(): boolean {
+    if (!this.arming.available) return false;
     if (!this.armedHere()) return false;
     this.arming.checkIdle();
     const why = this.safety() ? this.oneClickProblem(this.accountId()) : null;
@@ -2702,7 +2725,7 @@ export class LadderPanelComponent {
           }
         }
         const account = this.accountId();
-        if (account !== null) this.arming.arm(account, this.symbol());
+        if (account !== null && this.arming.available) this.arming.arm(account, this.symbol());
         this.closeAction();
         return;
       }

@@ -1,7 +1,19 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 
 import { appStorage } from '@core/storage/app-storage';
+
+/**
+ * Whether one-click trading can be armed at all. OFF, on every account: the ladder's rows can move under a resting
+ * pointer, and an armed click then sent another price, or cancelled another order, than the one aimed at. A constant on
+ * purpose, not a setting: nothing in the browser, the config file or another tab can switch it on. Tests provide true.
+ */
+export const ONE_CLICK_AVAILABLE = new InjectionToken<boolean>('ladder one-click trading', {
+  providedIn: 'root',
+  factory: () => false,
+});
+export const ONE_CLICK_OFF_TEXT =
+  'One-click trading is switched off while a fault is being repaired. Every order asks first.';
 
 /** What one-click trading is armed for: one account, one symbol, live. */
 export interface LadderArming {
@@ -82,10 +94,12 @@ export function armingStaleReason(a: LadderArming, h: ArmingHealth, now: number)
  */
 @Injectable({ providedIn: 'root' })
 export class LadderArmingService {
+  /** {@link ONE_CLICK_AVAILABLE}: while false nothing arms, and nothing counts as armed. */
+  readonly available = inject(ONE_CLICK_AVAILABLE);
   private readonly doc = inject(DOCUMENT, { optional: true });
   private readonly state = signal<LadderArming | null>(null);
   readonly arming = this.state.asReadonly();
-  readonly armed = computed(() => this.state() !== null);
+  readonly armed = computed(() => this.available && this.state() !== null);
   private readonly disarmed = signal<LadderDisarm | null>(null);
   readonly lastDisarm = this.disarmed.asReadonly();
   private readonly idle = signal(restoredIdleMinutes(readStored()));
@@ -106,6 +120,7 @@ export class LadderArmingService {
   }
 
   arm(accountId: number, symbol: string, now = Date.now()): void {
+    if (!this.available) return;
     this.disarmed.set(null);
     this.state.set({ accountId, symbol: symbol.toUpperCase(), armedAt: now, lastActivityAt: now });
     this.schedule(now);
@@ -157,7 +172,11 @@ export class LadderArmingService {
   isArmedFor(accountId: number | null, symbol: string): boolean {
     const a = this.state();
     return (
-      !!a && accountId !== null && a.accountId === accountId && a.symbol === symbol.toUpperCase()
+      this.available &&
+      !!a &&
+      accountId !== null &&
+      a.accountId === accountId &&
+      a.symbol === symbol.toUpperCase()
     );
   }
 

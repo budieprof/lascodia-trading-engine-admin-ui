@@ -29,7 +29,12 @@ import type { StripOrder } from '../panels/side/chart-panels.types';
 import { ChartPendingService } from '../trading/chart-pending.service';
 import { ManualTradingService, SubmissionNotSent } from '../trading/manual-trading.service';
 import type { OcoGroup } from '../trading/manual-trading.types';
-import { ARM_IDLE_STORAGE_KEY, LadderArmingService } from './ladder-arming.service';
+import {
+  ARM_IDLE_STORAGE_KEY,
+  LadderArmingService,
+  ONE_CLICK_AVAILABLE,
+  ONE_CLICK_OFF_TEXT,
+} from './ladder-arming.service';
 import { LadderLiveEditService, ordersListKey } from './ladder-live-edit.service';
 import type { NewOrderScope } from './new-order-holds';
 import { fakeLocks } from './new-order-holds.testing';
@@ -116,6 +121,8 @@ interface Options {
   groups?: OcoGroup[];
   /** Replaces the ladder's own rule in the config (`null` = the key is missing). */
   rule?: unknown;
+  /** False: one-click trading as shipped, which cannot be armed. */
+  oneClick?: boolean;
 }
 
 function setup(o: Options = {}) {
@@ -156,6 +163,7 @@ function setup(o: Options = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideAuthWithPermissions(...(o.permissions ?? ALL)),
+      ...(o.oneClick === false ? [] : [{ provide: ONE_CLICK_AVAILABLE, useValue: true }]),
       {
         provide: RUNTIME_CONFIG,
         useValue: {
@@ -985,6 +993,83 @@ describe('LadderPanelComponent moves and cancels', () => {
       [...t.notify.warning.mock.calls.map((c) => c[0]), t.byId('ladder-hint')?.textContent]
         .filter(Boolean)
         .join(' ');
+
+    describe.each([
+      ['Demo', 17, true],
+      ['Demo', 17, false],
+      ['Real', 27, true],
+      ['Real', 27, false],
+    ])('one-click as shipped, on a %s account (#%s, safety switch %s)', (type, account, on) => {
+      const shipped = () => live({ on, account, type, oneClick: false });
+      /** The arming dialog, opened past its button, and its own confirm button. */
+      const confirmArming = async () => {
+        const ctx = (t.c as unknown as { context(): never }).context();
+        t.c.action.set({ type: 'arm', ctx });
+        await t.c.confirm();
+        await t.settle();
+      };
+      /** An arming that exists anyway, past the button and the service's own arm(). */
+      const forced = async () => {
+        const at = Date.now();
+        const s = TestBed.inject(LadderArmingService) as unknown as {
+          state: { set(a: object): void };
+        };
+        s.state.set({ accountId: account, symbol: 'EURUSD', armedAt: at, lastActivityAt: at });
+        await t.settle();
+      };
+
+      it('cannot be armed, and says why below the rows', async () => {
+        await shipped();
+        const button = t.byId('ladder-arm') as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        expect(button.title).toBe(ONE_CLICK_OFF_TEXT);
+        const text = t.byId('ladder-one-click-off')!;
+        expect(text.textContent).toBe(ONE_CLICK_OFF_TEXT);
+        expect(button.getAttribute('aria-describedby')).toBe(text.id);
+        const rows = t.byId('ladder-grid')!;
+        expect(rows.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        t.c.askArm();
+        await arm();
+        // Nor by the dialog's own button, were it open.
+        await confirmArming();
+        expect(TestBed.inject(LadderArmingService).arming()).toBeNull();
+        expect(t.byId('ladder-armed')).toBeNull();
+      });
+
+      it('were one-click available, the same steps would arm it', async () => {
+        await live({ on, account, type });
+        await confirmArming();
+        expect(TestBed.inject(LadderArmingService).isArmedFor(account, 'EURUSD')).toBe(true);
+      });
+
+      it('an arming that is there anyway sends nothing: every order, pair, cancel and move asks', async () => {
+        await shipped();
+        await forced();
+        expect(t.byId('ladder-armed')).toBeNull();
+        const asked = async (label: string) => {
+          await answerPreviews();
+          expect(t.byId('ladder-dialog'), label).not.toBeNull();
+          expect(submit, label).not.toHaveBeenCalled();
+          expect(t.writes(), label).toEqual([]);
+          t.c.closeAction();
+          await forced();
+        };
+        await cell(1.09985, 'bid');
+        await answerPreviews();
+        expect(t.byId('ladder-dialog')!.textContent).toContain('1.09985');
+        await asked('price');
+        await buyMarket();
+        await asked('market');
+        await ocoClicks();
+        await asked('pair');
+        await t.clickX();
+        await asked('cancel');
+        await t.drop(1.09985);
+        t.previewOf();
+        await t.settle();
+        await asked('move');
+      });
+    });
 
     describe.each([true, false])('with the switch %s', (on) => {
       it('limit and market orders: the dialog, or one click when armed on a listed account', async () => {
