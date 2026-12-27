@@ -396,7 +396,7 @@ export class CandleFeedService {
     symbol: string,
     sinceMs: number,
     signal?: AbortSignal,
-    join?: { current: () => boolean; now: number },
+    join?: { current: () => boolean; now: number; singlePage?: boolean },
   ): Promise<Bar[] | null> {
     const now = join?.now ?? Date.now();
     const reader = this.readerVersion;
@@ -450,7 +450,7 @@ export class CandleFeedService {
       // Use the inclusive oldest timestamp again. An identical overlap
       // proves continuity and checks duplicates split across the boundary.
       // Refuse a short page with outstanding records or a stalled cursor.
-      if (page.length < rows || span.oldest >= to) return null;
+      if (join?.singlePage || page.length < rows || span.oldest >= to) return null;
       to = span.oldest;
     }
     return null;

@@ -467,6 +467,82 @@ describe('C39 synthetic minute recovery', () => {
     },
   );
 
+  it.each(['1', '60'])(
+    'bounds a quiet %s poll to the missing bucket and still completes a late repair',
+    async (resolution) => {
+      const { store, a, b, listCandles } = stored(ratio, resolution);
+      const step = resolution === '1' ? M : H;
+      const at = T + step;
+      vi.setSystemTime(at + step + 1000);
+      a.splice(0, a.length, bar(T, 12), bar(at + step - M, 16));
+      b.splice(0, b.length, bar(T, 2));
+      listCandles.mockImplementation((r) =>
+        of(
+          minutes(
+            r.filter.symbol,
+            (r.filter.symbol === 'EURUSD' ? a : b).filter((c) => c.time <= Date.parse(r.filter.to)),
+          ),
+        ),
+      );
+      await store.syncFormingBars(true);
+      expect(store.waitingForLeg()).toContain('GBPUSD');
+      const original = store.bars();
+      for (const days of [2, 14, 60]) {
+        listCandles.mockClear();
+        vi.setSystemTime(at + days * 24 * H);
+        await store.syncFormingBars();
+        expect(store.bars()).toBe(original);
+        expect(store.lastStoredBarTime).toBe(T);
+        expect(listCandles).toHaveBeenCalledTimes(2);
+        for (const [request] of listCandles.mock.calls) {
+          expect(request.itemCountPerPage).toBe(2 * (step / M + 2));
+          expect(Date.parse(request.filter.to)).toBe(at + step - 1);
+        }
+      }
+      a.push(bar(at + 2 * step - M, 24));
+      b.push(bar(at + step - M, 4), bar(at + 2 * step - M, 8));
+      listCandles.mockClear();
+      await store.syncFormingBars();
+      expect(listCandles).toHaveBeenCalledTimes(4);
+      expect(store.waitingForLeg()).toBeNull();
+      expect(store.lastStoredBarTime).toBe(at + step);
+      expect(store.bars().slice(-2)).toEqual([bar(at, 4), bar(at + step, 3)]);
+    },
+  );
+  it('propagates denial during a bounded poll without starting the history read', async () => {
+    const { store, b, listCandles, failed } = stored(ratio, '1');
+    b.splice(1);
+    await store.syncFormingBars(true);
+    expect(store.waitingForLeg()).toContain('GBPUSD');
+    listCandles.mockClear();
+    vi.setSystemTime(T + 48 * H);
+    listCandles.mockImplementation((r) =>
+      r.filter.symbol === 'GBPUSD' ? throwError(() => denial) : new Subject(),
+    );
+    await store.syncFormingBars();
+    expect(listCandles.mock.calls.map(([r]) => r.itemCountPerPage)).toEqual([6, 6]);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(denial);
+  });
+
+  it('still reads to now on a real reconnect even when an older quiet minute is unresolved', async () => {
+    const { store, a, b, listCandles } = stored(ratio, '1');
+    a.splice(0, a.length, bar(T, 12), bar(T + M, 16));
+    b.splice(0, b.length, bar(T, 2));
+    await store.syncFormingBars(true);
+    listCandles.mockClear();
+    const latest = T + 48 * H;
+    vi.setSystemTime(latest + M);
+    a.push(bar(latest, 12));
+    b.push(bar(latest, 4));
+    await store.syncFormingBars(true);
+    expect(listCandles.mock.calls.map(([r]) => Date.parse(r.filter.to))).toEqual([
+      Date.now(),
+      Date.now(),
+    ]);
+    expect(store.bars().at(-1)).toEqual(bar(latest, 3));
+    expect(store.waitingForLeg()).toContain('08:01');
+    expect(store.lastStoredBarTime).toBe(T);
+  });
   it('keeps a wholly missing H1 bucket provisional across a newer bar until the other leg arrives', async () => {
     const { store, a, b } = stored(ratio);
     a.splice(0, a.length, bar(T, 10), bar(T + 2 * H - M, 12), bar(T + 3 * H - M, 15));

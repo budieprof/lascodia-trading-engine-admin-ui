@@ -308,7 +308,7 @@ export class ChartSessionStore {
     const current = () => !abort || (!abort.signal.aborted && series === this.liveScope());
     const read = session
       ? this.fetchSessionTail(current, catchUp, abort?.signal)
-      : this.fetchMinutes(current, abort?.signal);
+      : this.fetchMinutes(current, abort?.signal, catchUp);
     const guarded = this.deps.recovery
       ? read.catch((error: unknown) => {
           const active = current();
@@ -361,6 +361,7 @@ export class ChartSessionStore {
   private async fetchMinutes(
     current: () => boolean = () => true,
     signal?: AbortSignal,
+    catchUp = false,
   ): Promise<void> {
     const resolution = this.resolution();
     const symbol = this.symbol();
@@ -377,7 +378,15 @@ export class ChartSessionStore {
     const tickBefore = this.lastTickAt;
     const spec = signal && parseSynthetic(symbol);
     if (signal && spec) {
-      const result = await syntheticMinuteTail(feed, spec, resolution, stored, signal, current);
+      const result = await syntheticMinuteTail(
+        feed,
+        spec,
+        resolution,
+        stored,
+        signal,
+        current,
+        catchUp ? null : pending,
+      );
       if (
         !result ||
         !current() ||

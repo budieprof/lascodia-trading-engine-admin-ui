@@ -166,8 +166,15 @@ export function syntheticGrid(
     : a;
 }
 
-/** Fold each instrument before joining. Folding a spread of M1 candles
- * would lose the bounds when the legs' extrema occurred at different times. */
+type MinuteTail =
+  | ({ folded: Bar[]; open: number[]; waiting: MissingLeg | null } & RecoveredLegs)
+  | { waiting: MissingLeg }
+  | null;
+
+// A day of M1 plus space for duplicate rows fits one 5,000-row page.
+// Beyond it, first check only the missing bucket. This check never
+// publishes prices or coverage. Only a complete recovery can do that.
+const MAX_POLL_WINDOW = 24 * 60 * 60_000;
 export async function syntheticMinuteTail(
   feed: MinuteFeed,
   spec: SyntheticSpec,
@@ -175,15 +182,42 @@ export async function syntheticMinuteTail(
   stored: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<
-  | ({ folded: Bar[]; open: number[]; waiting: MissingLeg | null } & RecoveredLegs)
-  | { waiting: MissingLeg }
-  | null
-> {
-  const join = { current, now: Date.now() };
+  pending?: MissingLeg | null,
+): Promise<MinuteTail> {
+  const now = Date.now();
+  if (pending) {
+    if (now - stored <= MAX_POLL_WINDOW)
+      return readPair(feed, spec, resolution, stored, signal, { current, now, singlePage: true });
+    const end = pending.time + (resolutionMs(resolution) ?? 60_000) - 1;
+    const probe = await readPair(feed, spec, resolution, pending.time - 1, signal, {
+      current,
+      now: Math.min(now, end),
+      singlePage: true,
+    });
+    if (
+      !current() ||
+      !probe ||
+      !('folded' in probe) ||
+      !(probe.omitted.has(pending.time) || probe.folded.some((b) => b.time === pending.time))
+    )
+      return null;
+  }
+  return readPair(feed, spec, resolution, stored, signal, { current, now });
+}
+
+/** Fold each instrument before joining. Folding a spread of M1 candles
+ * would lose the bounds when the legs' extrema occurred at different times. */
+async function readPair(
+  feed: MinuteFeed,
+  spec: SyntheticSpec,
+  resolution: TvResolution,
+  stored: number,
+  signal: AbortSignal,
+  join: { current: () => boolean; now: number; singlePage?: boolean },
+): Promise<MinuteTail> {
   const read = (symbol: string) => feed.minuteBarsSince(symbol, stored + 1, signal, join);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
-  if (!current() || !a || !b) return null;
+  if (!join.current() || !a || !b) return null;
   const open: number[] = [];
   function fold(symbol: string, minutes: Bar[]) {
     const grid = feed.gridOf(symbol);
