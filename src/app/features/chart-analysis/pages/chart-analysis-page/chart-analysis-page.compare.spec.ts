@@ -177,7 +177,7 @@ describe('C39 comparison history', () => {
     expect(state.issue()).toContain('ABC');
     expect(work[3].signal?.aborted).toBe(true);
   });
-  it('discards prior data across account changes during Focus and never starts without permission', async () => {
+  it('discards prior data across reader changes during Focus and never starts without permission', async () => {
     const { state, work, access, loaded } = guarded();
     await loaded();
     const resume = state.holdForFocus();
