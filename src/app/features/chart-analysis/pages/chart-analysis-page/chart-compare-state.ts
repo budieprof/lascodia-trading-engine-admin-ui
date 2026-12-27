@@ -101,7 +101,7 @@ export class ChartCompareState {
     symbol: string,
     request: number,
     resolution: string,
-  ): [] | [AbortSignal, () => boolean] {
+  ): [signal?: AbortSignal, current?: () => boolean] {
     if (!this.deps.readScope) return [];
     const abort = this.reads.get(symbol) ?? new AbortController();
     this.reads.set(symbol, abort);

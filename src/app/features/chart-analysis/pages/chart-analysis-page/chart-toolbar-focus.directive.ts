@@ -25,7 +25,7 @@ export class ChartToolbarFocusDirective implements AfterViewInit {
   readonly appChartToolbarFocus = input.required<boolean>();
   readonly moreHidden = output<void>();
   readonly pickerStyles = signal<typeof WRAPPED_PICKER | null>(null);
-  private readonly bar = inject(ElementRef<HTMLElement>).nativeElement;
+  private readonly bar = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroy = inject(DestroyRef);
 
   ngAfterViewInit(): void {
