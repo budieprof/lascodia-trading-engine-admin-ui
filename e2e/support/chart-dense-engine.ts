@@ -535,6 +535,9 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       }
       return layout.id;
     },
+    setExternalSnapshot: (snapshot: typeof DENSE_EXTERNAL) => {
+      account.externalExposure = snapshot;
+    },
     staleSnapshot: () => {
       account.externalExposure = { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 74_000, isStale: true };
     },

@@ -7,7 +7,9 @@ import { normalizeOutputs } from '../src/app/shared/pine-chart/model/normalize';
 import { createHash } from 'node:crypto';
 import {
   DENSE_CANDLES,
+  DENSE_EXTERNAL,
   DENSE_LAYOUT,
+  DENSE_NOW,
   DENSE_ORDER,
   DENSE_PAPER,
   DENSE_POSITION,
@@ -806,6 +808,66 @@ for (const filteredHistory of [false, true]) {
     },
   );
 }
+
+test('readability C39 keeps the external strip, line and pin on the newest scoped snapshot', async ({
+  page, baseURL,
+}) => {
+  const { strip, dialog, setExternalSnapshot, errors } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const verify = await watchDisplayRequests(page);
+  const publish = async (snapshot: typeof DENSE_EXTERNAL) => {
+    setExternalSnapshot(snapshot);
+    await probe.evaluate(({ chartPage }) => {
+      // Exercise the normal account poll with a fixed clock and a mocked list.
+      (chartPage as unknown as { externalAccounts: { refresh(): void } }).externalAccounts.refresh();
+    });
+  };
+  const check = async (volume: number, age: number, stale: boolean) => {
+    await expect(strip).toContainText('ACCT 1 position · 0.3 lots long');
+    await expect(strip).toContainText('1 pending');
+    await expect(strip).toContainText('EXT 1 on EURUSD · ' + volume + ' lots short');
+    await expect(strip).toContainText('1 external on other symbols');
+    await expect(strip).toContainText('External snapshot ' + age + ' s old' + (stale ? ' · stale' : ''));
+    await expect(dialog).toContainText('External · not engine-managed');
+    await expect(dialog).toContainText('9002');
+    await expect(dialog).toContainText('1.14849');
+    await expect(dialog).toContainText('Sell ' + volume + ' lots');
+    await expect(dialog).toContainText(age + ' s ago' + (stale ? ' · stale' : ''));
+    await expect(dialog.getByRole('button')).toHaveText(['Close', 'Copy ID']);
+    await expect.poll(() => probe.evaluate(({ host }) =>
+      host.readable().hits.lines.filter(hit => hit.line.source === 'external')
+        .map(({ line }) => [line.overlayId, line.price, line.external?.asOfMs, line.label]),
+    )).toEqual([[
+      'external:71:9002', 1.14849, DENSE_NOW - age * 1000,
+      'EXT #9002 Sell ' + volume + ' · protection not reported' + (stale ? ' · stale' : ''),
+    ]]);
+  };
+  const tag = (await paintedLabels(page)).find(l => l.visible && l.text.startsWith('EXT #9002'));
+  expect(tag).toBeDefined();
+  await page.mouse.click(tag!.clientX, tag!.clientY);
+  await check(0.15, 5, false);
+  const [entry, elsewhere] = DENSE_EXTERNAL.positions;
+  const reduced = { ...entry, volume: 0.07 };
+  await publish({
+    ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 1000, grossLots: 0.27,
+    positions: [reduced, { ...reduced }, elsewhere],
+  });
+  await check(0.07, 1, false);
+  await publish({
+    ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 74_000, grossLots: 0, isStale: true, positions: [],
+  });
+  await expect(strip).toContainText('External snapshot 74 s old · stale ignored');
+  await check(0.07, 1, true);
+  await publish({ ...DENSE_EXTERNAL, asOfMs: DENSE_NOW });
+  await check(0.15, 0, false);
+  await expect(strip).not.toContainText('stale');
+  await expect(dialog).not.toContainText('stale');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await verify();
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
 
 test('readability refreshes scoped exposure and the book on new engine events', async ({
   page,
