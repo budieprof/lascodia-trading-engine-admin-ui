@@ -563,6 +563,10 @@ export class ChartLinkedCharts {
     this.superseded.add(result);
   }
 
+  confirmMain(result: MainRun['result']): void {
+    this.superseded.delete(result);
+  }
+
   followsMain(item: ChartScriptItem): boolean {
     return this.sharedAfterGrant.has(item);
   }

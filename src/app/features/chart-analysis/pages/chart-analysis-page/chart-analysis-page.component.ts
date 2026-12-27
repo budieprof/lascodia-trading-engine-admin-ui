@@ -5257,6 +5257,7 @@ export class ChartAnalysisPageComponent {
     id: number,
     reader: string,
     replacement?: Observable<SavedSource>,
+    confirm?: ChartScriptRun,
   ): void {
     const reads = (this.permissionReads ??= new Map<
       ChartScriptItem,
@@ -5324,6 +5325,24 @@ export class ChartAnalysisPageComponent {
             const detail = { name: saved.name, pineSource: saved.source, kind: saved.kind };
             this.recordHeldSave(row.item.key, detail);
             const latest = refreshedItem(row.item, detail) ?? row.item;
+            // A pending save can be an echo. Only an unchanged row at
+            // the same replay boundary can release the existing result.
+            if (
+              confirm &&
+              'result' in row &&
+              row.result === confirm.result &&
+              latest === confirm.item &&
+              row.values === confirm.values &&
+              sameSeries(row, { symbol: this.symbol(), resolution: this.resolution() }) &&
+              (row.chartType ?? 'standard') === (this.chartBasis() ?? 'standard') &&
+              (row.until ?? null) === this.scriptRunLimit()
+            ) {
+              this.permissionPauses?.delete(row.item);
+              this.earlierPlots?.delete(row.result);
+              this.linked.confirmMain(row.result);
+              this.scriptRuns.update((rows) => [...rows]);
+              return;
+            }
             this.calculateSavedScript(row.item, latest, reader, row.values);
           },
           error: failed,
@@ -7918,6 +7937,16 @@ export class ChartAnalysisPageComponent {
     const sameGrant = access === this.scriptAccess();
     const id = savedIdOfKey(key)!;
     const pending = this.savedScriptReads?.get(id);
+    // On a same-series Return the original read may still be pending.
+    // Its answer must either release the shared result or give both
+    // charts a failure and retry path, even when there is no next tick.
+    const confirm =
+      !row && sameGrant && !snapshot.withheld && snapshot.latest === null
+        ? this.scriptRuns().find(
+            (r) => r.reader === reader && r.item.key === key && this.canRestartScript(r),
+          )
+        : undefined;
+    row ??= confirm;
     if (row) {
       if (pending) pending.attachment.removed = true;
       this.permissionReads?.get(row.item)?.read.unsubscribe();
@@ -7969,7 +7998,7 @@ export class ChartAnalysisPageComponent {
           (r) => r.reader === reader && r.item.key === key && r.result === row.result,
         );
       if (active && !this.waitingPine && this.navigationReader())
-        this.resumeSavedScript(active.item, id, reader, source);
+        this.resumeSavedScript(active.item, id, reader, source, trusted ? confirm : undefined);
       for (const panel of this.comparePanels()) {
         const script = panel.scripts.find((s) => s.item.key === key && s.reader === reader);
         if (

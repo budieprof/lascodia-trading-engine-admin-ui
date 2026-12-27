@@ -1739,6 +1739,83 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       },
     );
 
+  for (const kind of ['strategy', 'indicator'] as const)
+    it.each([
+      'same',
+      'read before render',
+      'failure',
+      'empty',
+      'changed',
+      'denied',
+      'removed',
+      'newer',
+      'hidden',
+    ])(`settles a same-series Focus lookup in the linked ${kind} without a price (%s)`, (stage) => {
+      const { p, panels, requests, trigger, runOnChart, permissions } = recoveringSavedScript(
+        'shared',
+        false,
+        kind === 'strategy',
+      );
+      const answer = (n: number, text: string) => {
+        requests[n].next(item('mine:9', kind, text));
+        requests[n].complete();
+      };
+      answer(0, 'first');
+      TestBed.tick();
+      if (stage === 'hidden')
+        p.scriptRuns.update(([r]: ChartScriptRun[]) => [{ ...r, display: { visible: false } }]);
+      const current = p.scriptRuns()[0].result;
+      expect(p.linked.panelLayerMap().get('p')[0].result).toBe(current);
+      focusWithScripts(p, false);
+      trigger('push');
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      if (stage === 'read before render') answer(1, 'first');
+      TestBed.tick();
+      const layers = () => p.linked.panelLayerMap().get('p');
+      if (stage !== 'read before render') expect(layers()).toEqual([]);
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'removed') p.linked.removePanelScript('p', 'mine:9');
+      if (stage === 'denied') {
+        permissions.set([]);
+        TestBed.tick();
+      }
+      if (stage === 'newer') trigger('push');
+      const failed = stage === 'failure' || stage === 'empty';
+      if (stage === 'failure') requests[1].error(new Error('Offline'));
+      else if (stage === 'empty') requests[1].complete();
+      else if (stage !== 'read before render') answer(1, stage === 'changed' ? 'second' : 'first');
+      TestBed.tick();
+      if (stage === 'removed') {
+        expect(panels()[0].scripts).toEqual([]);
+        return;
+      }
+      if (stage === 'denied' || stage === 'newer' || failed) {
+        expect(layers()).toEqual([]);
+        expect(runOnChart).not.toHaveBeenCalled();
+        if (failed) {
+          expect(p.projectPanels()[0].scripts[0].error).toContain('Reload');
+          p.resumePine();
+        }
+        if (stage === 'denied') permissions.set([Permission.AccessViewer]);
+        TestBed.tick();
+        expect(requests).toHaveLength(3);
+        answer(2, 'second');
+        TestBed.tick();
+      } else expect(requests).toHaveLength(2);
+      if (stage === 'changed' || stage === 'newer' || stage === 'denied' || failed) {
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second']);
+        expect(p.scriptRuns()[0].result).not.toBe(current);
+      } else {
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.scriptRuns()[0].result).toBe(current);
+      }
+      expect(p.pinePauseRows()).toEqual([]);
+      expect(p.projectPanels()[0].scripts[0].error).toBeNull();
+      expect(layers()).toHaveLength(1);
+      expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
+    });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
