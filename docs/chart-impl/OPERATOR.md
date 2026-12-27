@@ -728,3 +728,19 @@ Independent review, by reading. **Accepted:** `10b175fe`, `28514715`, `b9e1179d`
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: 1, 2, 3, 4, then the next chart item of the plan.
+
+## Review of turn 71 (27 December 2026, 14:47 WAT)
+
+Turn 71's five code commits are accepted by reading. Nobody ran builds or tests for this review. `3bf678a7` and `ea07006d` do not ship before item 5 is fixed. `10b175fe` and everything after it on the release list wait for item 1.
+
+The four items of the 14:35 review are still open and come first, in their order. Then:
+
+5. **Keep the editor's saved script when its chart key changes.** This must land before `3bf678a7` ships. After Save, "Add to chart" gives the text a new `editor:` key and the editor loses its saved script (`scripts/script-editor-panel.component.ts:679-682`, `findBinding`), so the next Save creates a second one. Carry the saved script's id with the chart item explicitly; do not go back to matching by text.
+   - Tests: Save, Add to chart, edit, Save gives the next version of the same script and no create; the same after Update on chart, Save, and a switch to the tester tab and back; the same after a page reload; a different script with identical text is still never linked.
+   - Also: when a `mine:<id>` script opens before "My scripts" has loaded, link it once the list arrives, without replacing an edit.
+6. **A restore already sent must report its result** (`8bff19d7`). Closing History or opening another version must not cancel it. If the same script is still open, show the restored text, but never replace an edit made meanwhile. If another script is open, show only a notice.
+   - Tests: close History before the answer, for success and refusal; type before the answer; open another script before the answer.
+7. **A save refused after another script was opened must say so** (`ea07006d`). Show a notice naming the first script, keep its local draft, and leave the open script unchanged.
+   - Tests: a refusal and a conflict, each after switching script; no second request is sent. A change of person or organisation shows nothing.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
