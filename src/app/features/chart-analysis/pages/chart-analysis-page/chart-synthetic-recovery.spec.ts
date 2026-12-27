@@ -203,3 +203,185 @@ describe('C39 session recovery for spreads and ratios', () => {
     expect(chartBars.mock.calls.map(([r]) => r.symbol)).toEqual([spread]);
   });
 });
+
+function minutes(symbol: string, source: Bar[]) {
+  return {
+    status: true,
+    data: {
+      data: source
+        .slice()
+        .reverse()
+        .map((row, i) => ({
+          ...row,
+          symbol,
+          id: i,
+          timeframe: 'M1',
+          timestamp: new Date(row.time).toISOString(),
+          isClosed: true,
+        })),
+    },
+  };
+}
+function stored(symbol = spread, resolution = '60', readable = true) {
+  const state = setup(symbol, resolution, readable, [bar(T, 6)]);
+  const a = [
+    bar(T, 12),
+    bar(T + H, 14, 15, 13, 15),
+    bar(T + 2 * H - M, 15, 22, 14, 16),
+    bar(T + 2 * H, 17, 19, 16, 18),
+  ];
+  const b = [bar(T, 3), bar(T + H, 4, 6, 2, 5), bar(T + 2 * H - M, 5, 7, 5, 6), bar(T + 2 * H, 6)];
+  const reply = (leg: string) => minutes(leg, leg === 'EURUSD' ? a : b);
+  state.listCandles.mockImplementation((r) => of(reply(r.filter.symbol)));
+  return { ...state, a, b, reply };
+}
+
+describe('C39 synthetic minute recovery', () => {
+  it('folds each leg before taking the bounds and advances only the confirmed hour', async () => {
+    const { store, listCandles, chartBars } = stored();
+    await store.syncFormingBars(true);
+    expect(listCandles.mock.calls.map(([r]) => r.filter.symbol)).toEqual(['EURUSD', 'GBPUSD']);
+    expect(chartBars).not.toHaveBeenCalled();
+    expect(store.bars()).toEqual([bar(T, 6), bar(T + H, 6, 18, -1, 4), bar(T + 2 * H, 5, 7, 4, 6)]);
+    expect(store.lastStoredBarTime).toBe(T + H);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)).toEqual(bar(T + 2 * H, 5, 7, 4, 6));
+    expect(listCandles).toHaveBeenCalledTimes(4);
+  });
+  it('uses the prior M1 close of the idle leg, never the future one, and never polls M1 on a timer', async () => {
+    const { store, listCandles, a, b } = stored(ratio, '1');
+    a.splice(0, a.length, bar(T + M, 10), bar(T + 2 * M, 12), bar(T + 3 * M, 14));
+    b.splice(0, b.length, bar(T - 3 * H, 2), bar(T + 3 * M, 7));
+    await store.syncFormingBars();
+    expect(listCandles).not.toHaveBeenCalled();
+    await store.syncFormingBars(true);
+    expect(store.bars()).toEqual([bar(T, 6), bar(T + M, 5), bar(T + 2 * M, 6), bar(T + 3 * M, 2)]);
+    expect(store.lastStoredBarTime).toBe(T + 3 * M);
+    expect(listCandles).toHaveBeenCalledTimes(2);
+  });
+  it('holds a closed market across the whole interval on its last actual minute', async () => {
+    const { store, b } = stored();
+    b.splice(0, b.length, bar(T - 36 * H, 3));
+    await store.syncFormingBars(true);
+    expect(store.bars()).toEqual([
+      bar(T, 6),
+      bar(T + H, 8, 16, 7, 10),
+      bar(T + 2 * H, 11, 13, 10, 12),
+    ]);
+    expect(store.lastStoredBarTime).toBe(T + H);
+  });
+  it('uses a venue leg’s 09:30 anchor and keeps the other market on the hour', async () => {
+    const { store, a, b, chartBars, feed } = stored();
+    chartBars.mockReturnValueOnce(
+      of({
+        ...answer('GBPUSD', []),
+        timeframe: '1D',
+        session: '0930-1600:23456',
+        source: { kind: 'venue', id: 'nyse', label: 'NYSE' },
+      }),
+    );
+    await feed.learnSession('GBPUSD');
+    a.splice(0, a.length, bar(T + H, 12), bar(T + 2 * H, 16));
+    b.splice(
+      0,
+      b.length,
+      bar(T - 24 * H + 2 * H, 2),
+      bar(T + H + 30 * M, 3),
+      bar(T + 2 * H + M, 4),
+    );
+    await store.syncFormingBars(true);
+    expect(store.bars()).toEqual([
+      bar(T, 6),
+      bar(T + H, 8),
+      bar(T + H + 30 * M, 6, 6, 4, 4),
+      bar(T + 2 * H, 8),
+    ]);
+    expect(store.lastStoredBarTime).toBe(T + H);
+  });
+  it('rejects a missing predecessor instead of losing the start of a gap', async () => {
+    const { store, b } = stored();
+    b.splice(0, b.length, bar(T + 2 * H, 3));
+    const old = store.bars();
+    await store.syncFormingBars(true);
+    expect(store.bars()).toBe(old);
+  });
+  it.each(['EURUSD', 'GBPUSD'])(
+    'propagates a denied minute read on %s without publishing the other leg',
+    async (leg) => {
+      const { store, listCandles, failed, reply } = stored();
+      const error = {
+        status: false,
+        responseCode: '-403-entitlement',
+        message: 'Feed unavailable',
+      };
+      listCandles.mockImplementation((r) =>
+        of(r.filter.symbol === leg ? error : reply(r.filter.symbol)),
+      );
+      const old = store.bars();
+      await store.syncFormingBars(true);
+      expect(failed).toHaveBeenCalledExactlyOnceWith(error);
+      expect(store.bars()).toBe(old);
+      expect(store.lastStoredBarTime).toBe(T);
+    },
+  );
+  it.each(['empty', 'offline', 'wrong symbol', 'duplicate conflict'])(
+    'drops the pair when a minute leg is %s',
+    async (fault) => {
+      const { store, listCandles, failed, reply, b } = stored();
+      const old = store.bars();
+      listCandles.mockImplementation((r) => {
+        if (r.filter.symbol !== 'GBPUSD') return of(reply(r.filter.symbol));
+        if (fault === 'offline') return throwError(() => new Error('offline'));
+        if (fault === 'empty') return of(minutes('GBPUSD', []));
+        if (fault === 'wrong symbol') return of(minutes('USDJPY', b));
+        return of(minutes('GBPUSD', [...b, bar(T + H, 20)]));
+      });
+      await store.syncFormingBars(true);
+      expect(failed).not.toHaveBeenCalled();
+      expect(store.bars()).toBe(old);
+    },
+  );
+  it('ignores the old pair after an account switch even if the second leg replies late', async () => {
+    const { store, listCandles, access, reply, feed } = stored();
+    const old = store.bars();
+    const late = new Subject<unknown>();
+    listCandles.mockImplementation((r) =>
+      r.filter.symbol === 'GBPUSD' ? late : of(reply(r.filter.symbol)),
+    );
+    const pending = store.syncFormingBars(true);
+    expect(late.observed).toBe(true);
+    access.account = '8';
+    feed.selectReader(access.id, access.account);
+    late.next(reply('GBPUSD'));
+    await pending;
+    expect(store.bars()).toBe(old);
+    listCandles.mockImplementation((r) => of(reply(r.filter.symbol)));
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.close).toBe(6);
+  });
+  it('keeps a newer live close and refuses a later delivery of an earlier print', async () => {
+    const { store } = stored();
+    const pending = store.syncFormingBars(true);
+    store.applyPrice(11, T + 2 * H + 2 * M);
+    store.applyPrice(22, T + 2 * H + M);
+    await pending;
+    expect(store.bars().at(-1)).toEqual(bar(T + 2 * H, 5, 11, 4, 11));
+  });
+  it('does not freeze a partial fold when one leg is a minute behind the other', async () => {
+    const { store, b } = stored();
+    b.splice(2);
+    await store.syncFormingBars(true);
+    expect(store.lastStoredBarTime).toBe(T);
+    b.push(bar(T + 2 * H - M, 5, 7, 5, 6));
+    await store.syncFormingBars();
+    expect(store.bars()[1]).toEqual(bar(T + H, 6, 18, -1, 4));
+    expect(store.lastStoredBarTime).toBe(T + H);
+  });
+  it('keeps the legacy minute request intact when disabled', async () => {
+    const { store, feed, listCandles } = stored(spread, '60', false);
+    const read = vi.spyOn(feed, 'minuteBarsSince');
+    await store.syncFormingBars(true);
+    expect(read).toHaveBeenCalledExactlyOnceWith(spread, T + 1);
+    expect(listCandles.mock.calls.map(([r]) => r.filter.symbol)).toEqual([spread]);
+  });
+});

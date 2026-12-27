@@ -1,8 +1,12 @@
 import { computed, signal } from '@angular/core';
 
-import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
+import type { Bar, CandleFeedService, SessionBar } from '../../datafeed/candle-feed.service';
 import { parseSynthetic } from '../../compare/synthetic';
-import { syntheticSessionTail } from '../../datafeed/synthetic-recovery';
+import {
+  syntheticGrid,
+  syntheticMinuteTail,
+  syntheticSessionTail,
+} from '../../datafeed/synthetic-recovery';
 import {
   applyStoredTick,
   bucketStartFor,
@@ -31,7 +35,7 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
   invalidate(symbol?: string, resolution?: TvResolution): void;
   sessionOf(symbol: string): SessionSpec | null;
   gridOf(symbol: string): BarGrid;
-  minuteBarsSince(symbol: string, sinceMs: number, signal?: AbortSignal): Promise<Bar[] | null>;
+  minuteBarsSince: CandleFeedService['minuteBarsSince'];
   sessionTail(
     symbol: string,
     resolution: TvResolution,
@@ -300,6 +304,25 @@ export class ChartSessionStore {
 
     const feed = this.deps.feed;
     const tickBefore = this.lastTickAt;
+    const spec = signal && parseSynthetic(symbol);
+    if (signal && spec) {
+      const result = await syntheticMinuteTail(feed, spec, resolution, stored, signal, current);
+      if (
+        !result ||
+        !current() ||
+        stored !== this.lastStored ||
+        !this.isCurrent(symbol, resolution) ||
+        !onScreen()
+      )
+        return;
+      const tick = this.lastTickAt;
+      const bucket =
+        tick === null
+          ? null
+          : bucketStartFor(resolution, tick, syntheticGrid(feed, spec, resolution, tick));
+      this.mergeMinutes(stored, tickBefore, bucket, result.folded, result.through, result.open);
+      return;
+    }
     const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
     const minutes = await feed.minuteBarsSince(symbol, stored + 1, ...cancellation);
     if (!current() || !minutes || minutes.length === 0) return;
@@ -318,15 +341,35 @@ export class ChartSessionStore {
       return;
     }
     const through = minutes[minutes.length - 1].time + 60_000;
+    const tick = this.lastTickAt;
+    const bucket = tick === null ? null : bucketStartFor(resolution, tick, grid);
+    const open = bucketStartFor(resolution, through, grid);
+    this.mergeMinutes(
+      stored,
+      tickBefore,
+      bucket,
+      foldBars(minutes, resolution, grid, true),
+      through,
+      open === null ? [] : [open],
+    );
+  }
+
+  private mergeMinutes(
+    stored: number,
+    tickBefore: number | null,
+    bucket: number | null,
+    folded: Bar[],
+    through: number,
+    open: number[],
+  ): void {
     if (through < this.minuteThrough) return;
     this.minuteThrough = through;
     // A tick arriving during the poll can still move the open bucket.
     // Closed buckets (including M1 itself) belong to the recovered rows.
     const tick = this.lastTickAt;
-    const bucket = tick === null ? null : bucketStartFor(resolution, tick, grid);
-    const open = bucketStartFor(resolution, through, grid);
-    const newer = tick !== null && (tick >= through || (tick !== tickBefore && bucket === open));
-    const folded = foldBars(minutes, resolution, grid, true);
+    const newer =
+      tick !== null &&
+      (tick >= through || (tick !== tickBefore && bucket !== null && open.includes(bucket)));
     const merged = mergeForming(this.bars(), folded, stored, newer ? bucket : null);
     // A successor or the minute ending at the bucket boundary confirms a
     // fold. Stop before a held, tick-only bar absent from the M1 response.
@@ -335,7 +378,7 @@ export class ChartSessionStore {
     while (next > 0 && merged[next - 1].time > stored) next--;
     for (const bar of folded) {
       if (bar.time <= stored) continue;
-      if (bar.time === open || merged[next]?.time !== bar.time) break;
+      if (open.includes(bar.time) || merged[next]?.time !== bar.time) break;
       this.lastStored = bar.time;
       next++;
     }
@@ -414,12 +457,15 @@ export class ChartSessionStore {
     // The same bucketing the stored history uses — the UTC epoch grid, exact for 1m … 1h — on the
     // engine's clock, as the countdown and a run's live bar read it. A price past the newest bar's
     // bucket opens its own bucket's bar, so the chart never stalls a timeframe behind the market.
+    const spec = this.deps.recovery && parseSynthetic(this.symbol());
     const next = applyStoredTick(
       current,
       price,
       at,
       this.resolution(),
-      this.deps.feed.gridOf(this.symbol()),
+      spec
+        ? syntheticGrid(this.deps.feed, spec, this.resolution(), at)
+        : this.deps.feed.gridOf(this.symbol()),
     );
     if (this.deps.recovery) {
       // A stored candle is already closed. An older or out-of-session

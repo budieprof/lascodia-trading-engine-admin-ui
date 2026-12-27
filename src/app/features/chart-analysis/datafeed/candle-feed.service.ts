@@ -360,8 +360,9 @@ export class CandleFeedService {
     symbol: string,
     sinceMs: number,
     signal?: AbortSignal,
+    join?: { current: () => boolean; now: number },
   ): Promise<Bar[] | null> {
-    const now = Date.now();
+    const now = join?.now ?? Date.now();
     const reader = this.readerVersion;
     const needed = Math.ceil((now - sinceMs) / 60_000) + 2;
     if (needed <= 0) return [];
@@ -392,18 +393,24 @@ export class CandleFeedService {
     let to = now;
     while (!signal.aborted) {
       const res = await read(to);
-      if (signal.aborted || reader !== this.readerVersion) return null;
+      if (signal.aborted || reader !== this.readerVersion || join?.current() === false) return null;
       if (candleDenial(res)) throw res;
       if (!res?.status || !res.data) return null;
       const page = res.data.data ?? [];
-      const span = addRecoveryMinutes(minutes, page, symbol, sinceMs);
+      const span = addRecoveryMinutes(minutes, page, symbol, join ? -Infinity : sinceMs);
       if (!span || page.length > rows || span.newest > to || (to !== now && span.newest !== to))
         return null;
       const total = res.data.pager?.totalItemCount;
       if (total != null && total < page.length) return null;
       const exhausted = total == null ? page.length < rows : total === page.length;
-      if (exhausted || span.oldest < sinceMs)
-        return [...minutes.values()].sort((a, b) => a.time - b.time);
+      if (exhausted || span.oldest < sinceMs) {
+        const ordered = [...minutes.values()].sort((a, b) => a.time - b.time);
+        if (!join) return ordered;
+        // A closed leg may have no bar during the gap. Carry exactly the
+        // preceding closed minute, never the first one after the gap.
+        const start = ordered.findIndex((bar) => bar.time >= sinceMs);
+        return ordered.slice(start < 0 ? -1 : Math.max(0, start - 1));
+      }
       // Use the inclusive oldest timestamp again. An identical overlap
       // proves continuity and checks duplicates split across the boundary.
       // Refuse a short page with outstanding records or a stalled cursor.

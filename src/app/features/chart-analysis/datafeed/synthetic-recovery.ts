@@ -1,5 +1,6 @@
 import { syntheticBars, type SyntheticSpec } from '../compare/synthetic';
-import type { CandleFeedService, SessionBar } from './candle-feed.service';
+import { bucketStartFor, foldBars, type BarGrid } from './aggregate';
+import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
 import type { TvResolution } from './resolution';
 
 /** A spread or ratio exists only in the console. Recover the two real
@@ -23,4 +24,59 @@ export async function syntheticSessionTail(
   if (!newest || newest.time < since) return null;
   const forming = [a.at(-1), b.at(-1)].some((last) => last?.forming && last.time === newest.time);
   return bars.map((bar) => ({ ...bar, forming: forming && bar === newest }));
+}
+
+type MinuteFeed = Pick<CandleFeedService, 'minuteBarsSince' | 'gridOf'>;
+
+/** A synthetic opens at the union of the two markets' bar opens. Use
+ * the most recent active bucket for a tick between minute reads. */
+export function syntheticGrid(
+  feed: Pick<MinuteFeed, 'gridOf'>,
+  spec: SyntheticSpec,
+  resolution: TvResolution,
+  at: number,
+): BarGrid {
+  const a = feed.gridOf(spec.a),
+    b = feed.gridOf(spec.b);
+  return (bucketStartFor(resolution, at, b) ?? -Infinity) >
+    (bucketStartFor(resolution, at, a) ?? -Infinity)
+    ? b
+    : a;
+}
+
+/** Fold each instrument before joining. Folding a spread of M1 candles
+ * would lose the bounds when the legs' extrema occurred at different times. */
+export async function syntheticMinuteTail(
+  feed: MinuteFeed,
+  spec: SyntheticSpec,
+  resolution: TvResolution,
+  stored: number,
+  signal: AbortSignal,
+  current: () => boolean,
+): Promise<{ folded: Bar[]; through: number; open: number[] } | null> {
+  const join = { current, now: Date.now() };
+  const read = (symbol: string) => feed.minuteBarsSince(symbol, stored + 1, signal, join);
+  const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
+  if (!current() || !a?.length || !b?.length) return null;
+  const open: number[] = [];
+  function fold(symbol: string, minutes: Bar[]) {
+    const grid = feed.gridOf(symbol);
+    const bars = foldBars(minutes, resolution, grid);
+    const through = minutes[minutes.length - 1].time + 60_000;
+    const last = bars.at(-1);
+    if (last && last.time > stored && last.time === bucketStartFor(resolution, through, grid))
+      open.push(last.time);
+    return { bars, through };
+  }
+  const left = fold(spec.a, a),
+    right = fold(spec.b, b);
+  if (!left.bars.length || !right.bars.length) return null;
+  // If only one leg has started at the first missing instant, an as-of
+  // join would silently skip the beginning of the requested interval.
+  const start = Math.max(left.bars[0].time, right.bars[0].time);
+  if ([left, right].some((leg) => leg.bars.some((bar) => bar.time > stored && bar.time < start)))
+    return null;
+  const folded = syntheticBars(spec, left.bars, right.bars).bars.filter((bar) => bar.time > stored);
+  if (!folded.length) return null;
+  return { folded, through: Math.max(left.through, right.through), open };
 }
