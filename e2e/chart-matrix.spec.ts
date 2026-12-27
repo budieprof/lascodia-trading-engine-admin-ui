@@ -346,6 +346,7 @@ test('readability keyboard selection remains reachable across a resize', async (
   await page.setViewportSize(viewports[2]);
   const preview = await snapshot(probe);
   expect(preview.errors).toEqual([]);
+  expect(preview.selected, 'the keyboard preview is gone after the resize').toBeTruthy();
   await page.keyboard.press('Enter');
   await expect(dialog.locator('article')).toHaveCount(14);
   await page.setViewportSize(viewports[0]);

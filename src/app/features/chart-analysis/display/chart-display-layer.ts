@@ -522,6 +522,7 @@ export class ChartDisplayLayer {
         return;
       }
       this.consume(ev);
+      if (this.pinPreview()) return;
       const target = (this.navigation ?? navigationTargets(this.hits)).find(
         (t) => t.id === this.keyboardId,
       );
@@ -530,6 +531,25 @@ export class ChartDisplayLayer {
       this.consume(ev);
       this.close();
     }
+  }
+
+  /** Enter pins the marks the preview shows and announced. A resize solves the
+   * pane again, and the preview itself can then take its mark's place or the
+   * mark can join another group, so the hit list may no longer have this id. */
+  private pinPreview(): boolean {
+    const preview = this.inspection();
+    if (
+      !preview ||
+      preview.pinned ||
+      preview.exposureId ||
+      this.hoverId ||
+      this.historyPending ||
+      preview.focus !== this.keyboardId
+    )
+      return false;
+    const { ids, focus } = preview;
+    this.show(inspectorPage(ids, this.data.records, this.context()), ids, true, { focus });
+    return true;
   }
 
   private context() {

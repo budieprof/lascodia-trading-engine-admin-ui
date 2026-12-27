@@ -67,11 +67,11 @@ function setup(
   const chart = {
     priceScale: () => ({ width: () => 34 }),
     timeScale: () => ({
-      getVisibleLogicalRange: () => ({ from: 0, to: 1 }),
+      getVisibleLogicalRange: () => view.range,
       options: () => ({ barSpacing: 10 }),
       logicalToCoordinate: () => 270,
     }),
-    paneSize: () => pane,
+    paneSize: () => size,
   } as unknown as IChartApi;
   const price = {
     priceToCoordinate: (p: number) => 180 - (p - entry) * 10000,
@@ -84,7 +84,8 @@ function setup(
   const fitOrders = vi.fn();
   const obstacles = vi.fn(() => []);
   const start = Date.parse(DENSE_PAPER[0].entryAt);
-  const view = { cut: start + 3600000, zone: 'UTC' };
+  const size = { ...pane };
+  const view = { cut: start + 3600000, zone: 'UTC', range: { from: 0, to: 1 } };
   const layer = new ChartDisplayLayer({
     element,
     container,
@@ -104,7 +105,7 @@ function setup(
   });
   const target = {
     useMediaCoordinateSpace: (fn: (v: unknown) => void) =>
-      fn({ context: ctx.asCtx(), mediaSize: pane }),
+      fn({ context: ctx.asCtx(), mediaSize: size }),
   } as CanvasRenderingTarget2D;
   const draw = () => {
     for (const primitive of [overlay, layer.edges, layer.marks])
@@ -148,7 +149,7 @@ function setup(
         altKey: code.startsWith('Bracket'),
       }),
     );
-  return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw, view };
+  return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw, view, size };
 }
 function pinnedTester() {
   const fixture = setup();
@@ -212,6 +213,24 @@ describe('readable price pane', () => {
     key('Escape');
     expect(layer.inspection()).toBeNull();
     expect(document.activeElement).toBe(container);
+    layer.destroy();
+  });
+
+  it('pins the previewed cluster with Enter after a resize leaves no room for its own mark', () => {
+    const { layer, key, draw, ctx, size, view } = setup();
+    key('BracketRight');
+    const ids = layer.inspection()?.ids;
+    expect(ids).toHaveLength(14);
+    // The preview claims its space before the history marks, its own one included.
+    size.height = 60;
+    view.range = { from: 0, to: 2 };
+    ctx.ops.length = 0;
+    draw();
+    expect(ctx.ops.some((op) => op.op === 'fillText' && op.text === '14▲')).toBe(false);
+    expect(layer.inspection()?.pinned).toBe(false);
+    key('Enter');
+    expect(layer.inspection()?.pinned).toBe(true);
+    expect(layer.inspection()?.ids).toEqual(ids);
     layer.destroy();
   });
 
