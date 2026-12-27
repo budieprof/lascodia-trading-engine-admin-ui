@@ -140,6 +140,7 @@ function page(
     replayClosedHead: computed(() => (replayActive() ? (displayBars().at(-1) ?? null) : null)),
     replayHead: computed(() => (replayActive() ? (displayBars().at(-1)?.time ?? null) : null)),
     scriptRuns,
+    heldPinePlots: signal([]),
     restoringScripts: signal([]),
     runsInFlight: new Map(),
     runningKeys,

@@ -8,7 +8,7 @@ import { PAGE_BARS } from './chart-page.config';
 export interface CandleRecovery {
   scope: () => string | null;
   live: () => boolean;
-  failed: (error: unknown) => void;
+  failed: (error: unknown, source?: 'history') => void;
 }
 
 /** What the pager reads and writes on the chart page (accessors, so it can be built before the page's fields). */
@@ -125,7 +125,7 @@ export class ChartHistoryPager {
       }
     } catch (error) {
       // A transient failure leaves history intact. Only the current selection can lose access.
-      if (current()) d.recovery?.failed(error);
+      if (current()) d.recovery?.failed(error, 'history');
     } finally {
       if (this.pending === request) {
         this.pending = undefined;

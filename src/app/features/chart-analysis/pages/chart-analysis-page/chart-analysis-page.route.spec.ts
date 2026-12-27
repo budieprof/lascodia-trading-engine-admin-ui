@@ -64,7 +64,7 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
           reader: () => p['recoveryReader'](),
           navigationReader: () => p['navigationReader'](),
           live: () => !p.replayActive(),
-          failed: (error: unknown) => p['recoveryFailed'](error),
+          failed: (error, source) => p['recoveryFailed'](error, source),
         }
       : undefined,
     feed: feed as unknown as ChartSessionFeed,
@@ -121,6 +121,7 @@ function setup(url: { tf?: string } = {}, readable = false, tickData?: ReplayDep
     },
     active: signal([]),
     scriptRuns: signal([]),
+    heldPinePlots: signal([]),
     restoringScripts: signal([]),
     replacedNotice: signal(null),
     engine: { suspendForAccess: vi.fn() },
@@ -1397,7 +1398,19 @@ describe('C26 main candle selection', () => {
         title: 'old',
         error: null,
         inputs: [],
-        run: null,
+        run: {
+          bars: [{ t: bars[0].time, o: 1, h: 3, l: 1, c: 2, v: 1 }],
+          outputs: normalizeOutputs({
+            bars: { firstIndex: 0, times: [bars[0].time] },
+            plots: [{ id: 'p', values: [2] }],
+          }),
+          compile: null,
+          report: null,
+          trace: [],
+          profile: [],
+          runtimeError: null,
+          elapsedMs: null,
+        },
         overlay: true,
         compile: null,
         diagnostics: [],
@@ -1433,7 +1446,17 @@ describe('C26 main candle selection', () => {
       destroyRef: { destroyed: false, onDestroy: () => () => undefined },
     });
     const { engine } = attachScriptEngine(p);
-    Object.assign(p, { runsInFlight: engine.runsInFlight, runScheduler: engine.runScheduler });
+    Object.assign(p, {
+      runsInFlight: engine.runsInFlight,
+      runScheduler: engine.runScheduler,
+      scriptFailures: engine.scriptFailures,
+      scriptsUnavailable: () => null,
+      replayLimited: () => false,
+    });
+    const plots = () => p['pineLayers']().map((layer) => layer.result);
+    const originalPlots = plots();
+    const before = JSON.stringify(originalPlots);
+    expect(originalPlots).toEqual([run.result]);
     const layout = p['workspaceScripts']();
     engine.warmSessions.attach(
       run.item.key,
@@ -1494,6 +1517,24 @@ describe('C26 main candle selection', () => {
     expect.soft(engine.runsInFlight.size).toBe(keep ? 1 : 0);
     expect.soft(p.scriptRuns()).toEqual(keep ? [run] : []);
     expect(p['workspaceScripts']()).toEqual(layout);
+    // An older-page entitlement refusal keeps already painted output
+    // on the held candles. An identity change or a plain 403 does not.
+    const retained = ['entitlement', 'busy retry', 'history timer', 'layout replacement'].includes(
+      change,
+    );
+    expect.soft(plots()).toEqual(keep || retained ? originalPlots : []);
+    if (retained) {
+      expect(JSON.stringify(plots())).toBe(before);
+      expect.soft(plots()[0]).toBe(run.result);
+      identity.set('other');
+      expect(plots()).toEqual([]);
+      identity.set('org1');
+      Object.assign(p, {
+        displayAuth: { isAuthenticated: () => true, hasPermission: () => false },
+      });
+      expect(plots()).toEqual([]);
+      Object.assign(p, { displayAuth: { isAuthenticated: () => true, hasPermission: () => true } });
+    }
     TestBed.tick();
     vi.advanceTimersByTime(10_000);
     expect.soft(runOnChart).toHaveBeenCalledTimes(timer ? 0 : 1);
@@ -1506,6 +1547,7 @@ describe('C26 main candle selection', () => {
         const next = [{ ...layout[0], key: 'mine:10', values: { len: 25 } }];
         p['restorePine'](next);
         expect(p['workspaceScripts']()).toEqual(next);
+        expect(plots()).toEqual([]);
         const failed = p.reload();
         pending.at(-1)!.reject({ status: 500 });
         await failed;
@@ -1525,6 +1567,8 @@ describe('C26 main candle selection', () => {
       }
       const retry = p.reload();
       const sends = timer ? 0 : 1;
+      expect(plots()).toEqual([]);
+      expect(p['heldPinePlots']()).toEqual([]);
       expect.soft(runOnChart).toHaveBeenCalledTimes(sends);
       pending.at(-1)!.resolve({ bars });
       await retry;

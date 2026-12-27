@@ -958,7 +958,7 @@ export class ChartAnalysisPageComponent {
           delayMinutes: () => this.quoteDelay() ?? 0,
           feedNow: (minutes = this.quoteDelay() ?? 0) =>
             this.serverClock.now() - Math.max(0, minutes) * 60_000,
-          failed: (error) => this.recoveryFailed(error),
+          failed: (error, source) => this.recoveryFailed(error, source),
           reconcileLegs: (legs, staleBefore) => this.reconcileLegs(legs, staleBefore),
         }
       : undefined,
@@ -1028,6 +1028,9 @@ export class ChartAnalysisPageComponent {
 
   /** Pine runs on the chart (indicators and at most one strategy, like TradingView). */
   readonly scriptRuns = signal<ChartScriptRun[]>([]);
+  /** An older page can be refused while the current window is still
+   * displayed. Its plots are read-only, never shared or scheduled. */
+  private readonly heldPinePlots = signal<ChartScriptRun[]>([]);
   /**
    * U13 (fu-ui): which panel the dock shows (editor / tester / Pine Logs) and the tester / logs actions. The page's
    * members of the same names below are aliases of its signals.
@@ -1046,37 +1049,40 @@ export class ChartAnalysisPageComponent {
    * that series. Through a switch the previous runs' plots, drawings and tables go at once, and the
    * new runs wait for the new bars — "Running script…" shows meanwhile.
    */
-  readonly scriptResults = computed<ChartScriptLayer[]>(
-    () => {
-      const failures = this.scriptFailures();
-      const layers = chartScriptLayers(
-        this.scriptRuns(),
-        {
-          chart: { symbol: this.symbol(), resolution: this.resolution() },
-          bars: this.barsFor(),
-          basis: this.chartBasis(),
-          unavailable: this.scriptsUnavailable(),
-          replayHead: this.replayHead(),
-        },
-        // What each status line prints besides its values (PC-I2).
-        (run) => ({
-          title: run.result.title || run.item.name,
-          inputs: inputsSummary(run.result.inputs, run.values),
-          failure: failures.get(run.item.key) ?? null,
-        }),
-      );
-      return !this.replayLimited()
-        ? layers
-        : layers.map((layer) =>
-            this.replayingTrade()
-              ? { ...layer, suspended: 'Paused during trade replay', note: null }
-              : this.knownRun(layer.result)
-                ? layer
-                : { ...layer, suspended: REPLAY_AHEAD },
-          );
-    },
-    { equal: sameLayers },
-  );
+  readonly scriptResults = computed(() => this.pineLayers(), { equal: sameLayers });
+
+  private pineLayers(): ChartScriptLayer[] {
+    const failures = this.scriptFailures();
+    const active = this.scriptRuns();
+    const held =
+      this.readability && !active.length && this.candleRefusal() ? this.heldPinePlots() : [];
+    const reader = held.length ? this.secondaryReader() : null;
+    const layers = chartScriptLayers(
+      reader ? held.filter((r) => r.reader === reader) : active,
+      {
+        chart: { symbol: this.symbol(), resolution: this.resolution() },
+        bars: this.barsFor(),
+        basis: this.chartBasis(),
+        unavailable: this.scriptsUnavailable(),
+        replayHead: this.replayHead(),
+      },
+      // What each status line prints besides its values (PC-I2).
+      (run) => ({
+        title: run.result.title || run.item.name,
+        inputs: inputsSummary(run.result.inputs, run.values),
+        failure: failures.get(run.item.key) ?? null,
+      }),
+    );
+    return !this.replayLimited()
+      ? layers
+      : layers.map((layer) =>
+          this.replayingTrade()
+            ? { ...layer, suspended: 'Paused during trade replay', note: null }
+            : this.knownRun(layer.result)
+              ? layer
+              : { ...layer, suspended: REPLAY_AHEAD },
+        );
+  }
   /** The overlay scripts' status lines, for the price pane's legend (PC-I2). */
   readonly legendScriptRows = computed(
     () =>
@@ -4329,6 +4335,7 @@ export class ChartAnalysisPageComponent {
       this.selectCandleReader();
       this.candleAbort?.abort();
       this.candleAbort = new AbortController();
+      if (this.candleRefusal()) this.heldPinePlots.set([]);
       this.candleRefusal.set(null);
     }
     const selected = () =>
@@ -4492,14 +4499,18 @@ export class ChartAnalysisPageComponent {
     else if (symbol === this.focusSession.current()?.returnTo.symbol) this.session.discardFocus();
   }
 
-  private recoveryFailed(error: unknown): boolean {
+  private recoveryFailed(error: unknown, source?: 'history'): boolean {
     const denial = candleDenial(error);
     if (!denial) return false;
+    // An entitlement limit on older history does not retract the
+    // current reader's accepted window. A general denial still does.
+    const plots = source === 'history' && denial.entitlement ? this.scriptRuns() : null;
     // A panel losing a shared main result would otherwise start its
     // own calculation on the very instrument that was refused.
     this.split.deny(this.symbol(), denial.entitlement ?? undefined);
     this.compareState.deny(this.symbol());
     this.revokeCandleAccess(denial.entitlement);
+    if (plots?.length) this.heldPinePlots.set(plots);
     return true;
   }
 
@@ -4650,6 +4661,7 @@ export class ChartAnalysisPageComponent {
   private pausedScriptReader?: string;
 
   private suspendPine(): void {
+    this.heldPinePlots.set([]);
     const scripts = this.workspaceScripts();
     if (scripts.length) {
       this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
@@ -4661,6 +4673,7 @@ export class ChartAnalysisPageComponent {
   }
 
   private restorePine(scripts: WorkspaceScript[]): void {
+    if (this.readability) this.heldPinePlots.set([]);
     this.restoringScripts.set(scripts);
     // A different layout can be opened while the old candles are
     // refused. Only its definitions should resume after a successful read.
@@ -5424,6 +5437,8 @@ export class ChartAnalysisPageComponent {
     this.releaseWarm(key);
     this.forgetTruth(key);
     this.restoringScripts.update((l) => l.filter((w) => w.key !== key));
+    if (this.readability)
+      this.heldPinePlots.update((runs) => runs.filter((r) => r.item.key !== key));
     this.dropPending(key);
     this.dropFailure(key);
     this.clearWaiting(key);

@@ -365,6 +365,7 @@ describe('C39 · linked Pine runs', () => {
         candleRefusal: signal(null),
         loading: () => false,
         engine: { suspendForAccess },
+        heldPinePlots: signal([]),
         scriptRuns: mainRuns,
         restoringScripts: signal([]),
         replacedNotice: signal(null),
