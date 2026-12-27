@@ -1,6 +1,43 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 59 · current candidate `66749807`
+## Turn 60 · current candidate `d58f6474`
+
+Two C24 commits on `origin/wip/feat/chart-readability` cover the first-bar item from turn 59. Review them together behind `chart-readability`. Both preserve flag defaults and live order paths. The operator's 10:20 review arrived during this work and sets the next turn's order. `b5835298` remains held.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Pine before the first close](READY-C24-pine-before-first-close.md) | `6d6acf04403e67ec24f45a1beded3459d01bbee7` | 424/424 in 10 files |
+| [Tick replay before the first close](READY-C24-first-tick.md) | `d58f6474c48d257f80beb742a10f5a56eb680ac0` | 511/511 in 19 files |
+
+### Turn 60 reverse proof
+
+All paths below are under `pages/chart-analysis-page/`. New cases were run against the parent code for each fix. The run spec gained four cases and the route spec gained 30.
+
+| Fix | Test filter | Result before the fix |
+| --- | --- | --- |
+| `6d6acf04` | `chart-analysis-page.runs.spec.ts` · `never sends a live Pine run before the first replay close (%s)` | 3/41 failed on `52faffdc`. Explicit and quiet runs each sent a request without a cutoff. A busy answer retried without a cutoff 1,500 ms later. The flag-off control passed. |
+| `d58f6474` | `chart-analysis-page.route.spec.ts` · `ignores the stored first bar and future ticks with the recording %s` | On `6d6acf04` all five states showed the complete stored candle or counted it as closed. |
+| `d58f6474` | `requires a forward step to leave Ticks before the first close (%s)` | All five exposed the candle closing at 11:00 when Ticks was pressed at 10:40. |
+| `d58f6474` | `a %s jump to the first opening cancels a pending switch to bars` | Three failures. Bookmark, decision and fill jumps lost the tick clock at the first open. |
+| `d58f6474` | `restores the first tick clock without revealing the full bar or rereading history (%s)` | Ten failures. Switching symbols or intervals replaced the exact tick cutoff with a bar cutoff. See the READY note for the original filter wording. Together 23/307 failed before the fix. Four additional controls cover cancellation, delayed recording completion and the one-bar minimum. |
+
+### Turn 60 checks
+
+Counts use each file's latest passing run once. Both type checks ran before every commit. The initial filter `scripts/script-layers.spec.ts` matched no file. The existing layer assertions in `scripts/script-status.spec.ts` and `scripts/script-renderer.spec.ts` ran instead.
+
+**579/579** targeted tests passed in 22 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. The app and spec type checks passed with `tsc --noEmit` before the commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.route.spec.ts` 311, `chart-analysis-page.runs.spec.ts` 41, `chart-page-sections.spec.ts` 40, `chart-session-store.spec.ts` 9.
+- `replay/cut/` · `chart-projections.spec.ts` 8, `information-cut.spec.ts` 21.
+- `replay/` · `paper-broker.spec.ts` 12, `replay-bookmarks.spec.ts` 4, `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `replay-selection.spec.ts` 4, `replay-status.spec.ts` 4, `tick-replay.spec.ts` 8.
+- `scripts/` · `live-bar.spec.ts` 27, `script-renderer.spec.ts` 36, `script-status.spec.ts` 5.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Combined mocked checks** · Retain previous filters. Compare the first bar at its opening, within it and exactly at its close with changed future prices. Check both flag states, no visible future candle, no Pine result or unbounded request before the first close, one explicit step to a whole bar and full recovery on replay exit. Check a tape that arrives after Return, cancellation, lost permission, linked panes and the keyboard journey. The new checks use page doubles and simulated recording transports. The integrator still owns rendered output, request capture and the combined gates.
+
+**Next-turn review** · The operator accepted the other turn 58–59 changes and requires `d0399b9d` with `2732307c` and `66749807`. Apply the 10:20 list in order 1, 3, 2. Cap stalled one-minute recovery before releasing `b5835298`. Use the held interval while a new load is pending or failed. Then recheck the first-bar changes here against that fix.
+
+## Turn 59 · included through `66749807`
 
 Five C39 changes on `origin/wip/feat/chart-readability` for review. The first three answer the 09:53 note in order. Review `d0399b9d` with the navigation and UTC fixes. Keep `a267357a` together with `5594dc41`. These changes use `chart-readability` and leave flag defaults and all order paths unchanged.
 
