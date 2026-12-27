@@ -2127,6 +2127,15 @@ export class ChartAnalysisPageComponent {
   // ── BX-1 (trading): the chart strategy's trade timeline — backtest, live session, paper and broker fills ──
   /** b9-maint: {@link ChartTradeTimeline}. */
   private readonly tradeTimeline = new ChartTradeTimeline({
+    readability: this.readability
+      ? {
+          identity: this.readerIdentity,
+          strategies: () => this.displayAuth.hasPermission(Permission.StrategiesRead),
+          orders: () => this.displayAuth.hasPermission(Permission.OrdersRead),
+          accountIdsKey: () => this.accountScope.accountIdsKey(),
+          accountIds: () => this.accountScope.accountIds(),
+        }
+      : undefined,
     cut: this.informationCut,
     // A computed, as before: the timeline reloads when the strategy changes, not on every run of it.
     strategyId: computed(() => this.strategyRun()?.item.strategyId ?? null),
