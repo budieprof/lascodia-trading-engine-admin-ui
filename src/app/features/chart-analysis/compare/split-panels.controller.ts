@@ -3,6 +3,7 @@ import { computed, signal, untracked } from '@angular/core';
 import type { Bar } from '../datafeed/candle-feed.service';
 import { candleDenial } from '../datafeed/candle-access';
 import type { RecoverySeries } from '../datafeed/secondary-recovery';
+import { SecondaryLoad } from '../datafeed/secondary-load';
 import type { TvResolution } from '../datafeed/resolution';
 import type { TradingCalendar } from '../datafeed/session-calendar';
 import type { BarGrid } from '../datafeed/aggregate';
@@ -157,11 +158,13 @@ export class SplitPanelsController {
   }
 
   private readonly series = new Map<string, AbortController>();
+  private readonly initial = new Map<string, SecondaryLoad>();
   private readonly pages = new Map<string, { abort: AbortController; finish: () => void }>();
   private scope?: string | null;
   private generation = 0;
 
   private retire(id: string): void {
+    this.initial.delete(id);
     this.deps.retirePanel?.(id);
     this.series.get(id)?.abort();
     this.series.delete(id);
@@ -276,7 +279,9 @@ export class SplitPanelsController {
     const panel = this.panels().find((p) => p.id === id);
     if (!panel) return;
     const { symbol, resolution } = panel;
-    const land = (patch: Partial<ComparePanel>): void =>
+    let state = panel.load;
+    const land = (patch: Partial<ComparePanel>): void => {
+      state = patch.load;
       this.panels.update((list) =>
         list.map((p) =>
           p.id === id && p.symbol === symbol && p.resolution === resolution
@@ -284,7 +289,9 @@ export class SplitPanelsController {
             : p,
         ),
       );
+    };
     let guard: [signal?: AbortSignal, current?: () => boolean] = [];
+    let initial: SecondaryLoad | undefined;
     if (this.deps.readScope) {
       this.retire(id);
       if (this.scope === null) {
@@ -293,7 +300,12 @@ export class SplitPanelsController {
       }
       const abort = new AbortController();
       this.series.set(id, abort);
-      guard = [abort.signal, () => this.current(panel, abort)];
+      initial = new SecondaryLoad(symbol, resolution);
+      this.initial.set(id, initial);
+      guard = [
+        abort.signal,
+        () => this.current(panel, abort) && this.panels().find((p) => p.id === id)?.load === state,
+      ];
       land({
         bars: [],
         recoveryIssue: undefined,
@@ -314,12 +326,20 @@ export class SplitPanelsController {
         ...guard,
       );
       if (guard[1]?.() === false) return;
+      const accepted =
+        initial?.accept(
+          bars,
+          this.ticks,
+          this.deps.calendarOf(symbol),
+          this.deps.feed.gridOf(symbol),
+        ) ?? bars;
       land({
-        bars,
+        bars: accepted,
         load: bars.length
           ? { kind: 'ready' }
           : { kind: 'empty', message: this.deps.noDataMessage(symbol, resolution) },
       });
+      if (accepted.length) initial?.publish(() => this.readySeries(id)[0]);
     } catch (e) {
       if (guard[1]?.() === false) return;
       if (this.deps.readScope && candleDenial(e)) {
@@ -327,6 +347,8 @@ export class SplitPanelsController {
         return;
       }
       land({ bars: [], load: { kind: 'error', message: panelLoadError(e) } });
+    } finally {
+      if (initial && this.initial.get(id) === initial) this.initial.delete(id);
     }
   }
 
@@ -471,12 +493,20 @@ export class SplitPanelsController {
 
   private readonly ticks = new SecondaryTicks();
 
-  recoverySeries(): RecoverySeries[] {
+  recoverySeries(): (RecoverySeries | SecondaryLoad)[] {
+    return this.currentReader() ? [...this.readySeries(), ...this.initial.values()] : [];
+  }
+
+  private readySeries(newlyLoaded?: string): RecoverySeries[] {
     const reader = this.currentReader(),
       generation = this.generation;
     if (!reader) return [];
     const targets: RecoverySeries[] = [];
-    for (const panel of [...this.panels(), ...this.heldPanels()]) {
+    const panels =
+      newlyLoaded === undefined
+        ? [...this.panels(), ...this.heldPanels()]
+        : this.panels().filter((p) => p.id === newlyLoaded);
+    for (const panel of panels) {
       if (!panel.bars.length || (panel.load && panel.load.kind !== 'ready')) continue;
       const { symbol, resolution, id, load } = panel;
       const clock = this.ticks.clock(panel.bars[panel.bars.length - 1]);
@@ -520,6 +550,9 @@ export class SplitPanelsController {
     const symbol = tick?.symbol?.toUpperCase();
     const price = tickPrice(tick);
     if (!symbol || price === null) return;
+    for (const load of this.initial.values()) {
+      if (load.symbol.toUpperCase() === symbol) load.observe(tick, price, this.deps.now());
+    }
     const apply = (panels: ComparePanel[]) => {
       if (!panels.some((p) => p.symbol.toUpperCase() === symbol && p.bars.length)) return panels;
       const now = this.deps.now();

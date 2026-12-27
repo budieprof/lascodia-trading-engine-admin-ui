@@ -156,6 +156,359 @@ const minutes = () => [
   { ...bar(T + 3 * H + 10 * M, 14), spreadPoints: 6 },
 ];
 const flush = () => vi.advanceTimersByTimeAsync(0);
+function firstPages(resolution = '60', readable = true) {
+  const fixture = panes(resolution, readable);
+  const pages: { resolve: (data: { bars: Bar[] }) => void; reject: (error: unknown) => void }[] =
+    [];
+  fixture.feed.getBars.mockImplementation(
+    () => new Promise((resolve, reject) => pages.push({ resolve, reject })),
+  );
+  const answer = (index: number, bars = fixture.panel().bars) => pages[index].resolve({ bars });
+  return { ...fixture, pages, answer };
+}
+
+describe('C39 interrupted first secondary page', () => {
+  it.each(['split', 'comparison'])(
+    'recovers the %s after the first answer lands behind the push',
+    async (kind) => {
+      const { split, compare, p, answer, feed, work, catchUp, tick } = firstPages();
+      if (kind === 'comparison') split.panels.set([]);
+      const request = kind === 'split' ? split.load('p') : compare.loadBars(['GBPUSD'], '60');
+      p['interruptSecondary']();
+      tick(15);
+      catchUp();
+      tick(18, Date.now() + 100);
+      tick(80, Date.now() + 50);
+      expect(work).toHaveLength(0);
+      answer(0);
+      await request;
+      expect(work).toHaveLength(1);
+      expect(work[0]).toMatchObject({ symbol: 'GBPUSD', since: T + 1 });
+      work[0].resolve(minutes());
+      await flush();
+      tick(92);
+      const bars = kind === 'split' ? split.panels()[0].bars : compare.bars()['GBPUSD'];
+      expect(bars).toEqual([
+        bar(T - H, 7),
+        bar(T, 10),
+        bar(T + H, 11),
+        bar(T + 2 * H, 12),
+        { ...bar(T + 3 * H, 13), close: 18, high: 19, volume: 6, spreadPoints: 6 },
+      ]);
+      expect(feed.getBars).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['both pending', 'split first', 'comparison first'])(
+    'shares a live read across first-page timing with %s',
+    async (order) => {
+      const { p, split, compare, work, feed, answer, tick, catchUp } = firstPages();
+      const one = split.load('p'),
+        two = compare.loadBars(['GBPUSD'], '60');
+      p['interruptSecondary']();
+      if (order === 'split first') {
+        answer(0);
+        await one;
+      }
+      if (order === 'comparison first') {
+        answer(1);
+        await two;
+      }
+      catchUp('visible');
+      tick(18);
+      if (order !== 'split first') answer(0);
+      if (order !== 'comparison first') answer(1);
+      await Promise.all([one, two]);
+      expect(work).toHaveLength(1);
+      work[0].resolve(minutes());
+      await flush();
+      expect(split.panels()[0].bars.map((b) => b.close)).toEqual([7, 10, 11, 12, 18]);
+      expect(compare.bars()['GBPUSD']).toEqual(split.panels()[0].bars);
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('keeps a delivered push while another comparison still holds the first group open', async () => {
+    const { split, compare, answer, work, catchUp, tick } = firstPages();
+    split.panels.set([]);
+    const loading = compare.loadBars(['GBPUSD', 'USDJPY'], '60');
+    answer(0);
+    await flush();
+    tick(16);
+    catchUp();
+    expect(compare.bars()).toEqual({});
+    answer(1);
+    await loading;
+    expect(work.map((r) => r.symbol).sort()).toEqual(['GBPUSD', 'USDJPY']);
+    work.find((r) => r.symbol === 'GBPUSD')!.resolve(minutes());
+    work.find((r) => r.symbol === 'USDJPY')!.resolve([bar(T + 2 * H, 8)]);
+    await flush();
+    expect(compare.bars()['GBPUSD'].map((b) => b.close)).toEqual([7, 10, 11, 12, 16]);
+    expect(compare.bars()['USDJPY'].map((b) => b.close)).toEqual([7, 10, 8]);
+  });
+
+  it('preserves a print while the engine supplies the missing session boundaries', async () => {
+    const { split, answer, work, tick, catchUp } = firstPages('120');
+    vi.setSystemTime(T + 6 * H + 2 * M);
+    const loading = split.load('p');
+    catchUp();
+    tick(24);
+    answer(0);
+    await loading;
+    expect(work).toHaveLength(1);
+    expect(work[0].since).toBe(T);
+    work[0].resolve([
+      period(T, 10),
+      period(T + 2 * H, 11),
+      period(T + 4 * H, 15),
+      period(T + 6 * H, 17, true),
+    ]);
+    await flush();
+    expect(split.panels()[0].bars.map((b) => b.close)).toEqual([10, 11, 15, 24]);
+    expect(split.panels()[0].bars.at(-1)).toMatchObject({
+      time: T + 6 * H,
+      open: 17,
+      low: 17,
+      high: 25,
+      closeTime: T + 8 * H,
+    });
+  });
+});
+describe('C39 first-page price fidelity', () => {
+  it.each(['bid', 'trade'])(
+    'preserves the intervening %s highs and lows without carrying the first wick into a new hour',
+    async (kind) => {
+      const { split, answer, work, catchUp } = firstPages();
+      const start = split.load('p');
+      catchUp();
+      const push = (price: number, high: number, low: number, ms: number) => {
+        const venue =
+          kind === 'trade' ? { sourceId: 'exchange', last: price, bid: 1000 } : { bid: price };
+        split.applyTick({ symbol: 'GBPUSD', ...venue, high, low, timeUtc: Date.now() + ms });
+      };
+      push(15, 80, 1, 0);
+      push(28, 29, 27, 100);
+      push(8, 9, 7, 200);
+      push(18, 19, 17, 300);
+      push(99, 100, 98, 250);
+      answer(0);
+      await start;
+      work[0].resolve(minutes());
+      await flush();
+      expect(split.panels()[0].bars.at(-1)).toEqual({
+        ...bar(T + 3 * H, 13),
+        high: kind === 'bid' ? 29 : 28,
+        low: kind === 'bid' ? 7 : 8,
+        close: 18,
+        volume: 6,
+        spreadPoints: 6,
+      });
+    },
+  );
+  it('uses only prices within the newly confirmed session minute', async () => {
+    const { split, answer, tick, work, catchUp } = firstPages('120');
+    vi.setSystemTime(T + 6 * H + 5 * M);
+    const start = split.load('p');
+    catchUp();
+    tick(91, Date.now() - 10);
+    tick(26);
+    tick(14, Date.now() + 100);
+    tick(21, Date.now() + 200);
+    answer(0);
+    await start;
+    work[0].resolve([
+      period(T, 10),
+      period(T + 2 * H, 11),
+      period(T + 4 * H, 16),
+      period(T + 6 * H, 19, true),
+    ]);
+    await flush();
+    expect(split.panels()[0].bars.at(-1)).toMatchObject({ open: 19, high: 27, low: 13, close: 21 });
+  });
+  it('uses the clock when a deferred session read starts to expire an earlier push', async () => {
+    const { split, answer, tick, work, catchUp } = firstPages('120');
+    vi.setSystemTime(T + 6 * H + 5 * M);
+    const start = split.load('p');
+    catchUp();
+    tick(93);
+    vi.setSystemTime(Date.now() + 3 * M);
+    answer(0);
+    await start;
+    work[0].resolve([
+      period(T, 10),
+      period(T + 2 * H, 11),
+      period(T + 4 * H, 16),
+      period(T + 6 * H, 19, true),
+    ]);
+    await flush();
+    expect(split.panels()[0].bars.at(-1)).toMatchObject({ open: 19, close: 19, high: 19, low: 19 });
+  });
+});
+describe('C39 ownership before the first secondary page', () => {
+  it.each(['reader', 'organisation', 'permission', 'back', 'replay', 'destroy', 'cancel'])(
+    'discards deferred work on %s',
+    async (change) => {
+      const { split, compare, reader, p, answer, tick, catchUp, work, replay, feed } = firstPages();
+      const one = split.load('p'),
+        two = compare.loadBars(['GBPUSD'], '60');
+      catchUp();
+      tick(36);
+      if (change === 'replay') replay.set(true);
+      else if (change === 'destroy') Object.assign(p['destroyRef'], { destroyed: true });
+      else if (change === 'cancel') p['secondaryRecovery']!.cancel();
+      else if (change === 'back') {
+        for (const scope of ['elsewhere', 'org1/person']) {
+          reader.set(scope);
+          split.syncScope();
+          compare.syncScope();
+        }
+      } else
+        reader.set(
+          change === 'permission' ? null : change === 'reader' ? 'org1/other' : 'org2/person',
+        );
+      p['secondaryRecovery']!.prune();
+      replay.set(false);
+      answer(0);
+      answer(1);
+      await Promise.all([one, two]);
+      expect(work).toHaveLength(0);
+      expect(feed.invalidate).not.toHaveBeenCalled();
+      if (['destroy', 'cancel', 'replay'].includes(change)) {
+        expect(split.panels()[0].bars.map((b) => b.close)).toEqual([7, 10]);
+        expect(compare.bars()['GBPUSD'].map((b) => b.close)).toEqual([7, 10]);
+      } else {
+        expect(split.panels()[0].bars).toEqual([]);
+        expect(compare.bars()).toEqual({});
+      }
+    },
+  );
+  it.each(['scripting', 'replay', 'disabled', 'focus'])(
+    'does no deferred read on %s',
+    async (kind) => {
+      const { split, compare, p, answer, tick, catchUp, work, replay, feed, detach } = firstPages(
+        '60',
+        kind !== 'disabled',
+      );
+      const one = split.load('p'),
+        two = compare.loadBars(['GBPUSD'], '60');
+      tick(31);
+      if (kind === 'focus') detach()();
+      else if (kind === 'scripting') catchUp('scripting-reconnected');
+      else {
+        if (kind === 'replay') replay.set(true);
+        p['interruptSecondary']();
+        catchUp();
+      }
+      answer(0);
+      answer(1);
+      await Promise.all([one, two]);
+      expect(work).toHaveLength(0);
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+      expect(compare.bars()['GBPUSD'].map((b) => b.close)).toEqual([7, 10]);
+      expect(split.panels()[0].bars.map((b) => b.close)).toEqual(kind === 'focus' ? [] : [7, 10]);
+    },
+  );
+  it.each(['success', 'denial'])(
+    'rejects an initial %s after an in-place replacement using the same id and instrument',
+    async (result) => {
+      const { split, work, tick, catchUp, answer, pages, panel, feed } = firstPages();
+      const load = split.load('p');
+      catchUp();
+      tick(16);
+      const next = { ...panel(), bars: [bar(T + H, 37)] };
+      split.panels.set([next]);
+      if (result === 'success') answer(0);
+      else pages[0].reject({ status: 403 });
+      await load;
+      expect(work).toHaveLength(0);
+      expect(feed.invalidate).not.toHaveBeenCalled();
+      expect(split.panels()[0]).toBe(next);
+    },
+  );
+  it('never passes a quote or a deferred read to a retry or a replacement comparison', async () => {
+    const { split, compare, pages, answer, work, tick, catchUp, feed } = firstPages();
+    const old = split.load('p'),
+      oldCompare = compare.loadBars(['GBPUSD'], '60');
+    catchUp();
+    tick(99);
+    const current = split.load('p'),
+      currentCompare = compare.loadBars(['GBPUSD'], '60');
+    answer(2);
+    answer(3);
+    await Promise.all([current, currentCompare]);
+    pages[0].reject({ status: 403 });
+    answer(1);
+    await Promise.all([old, oldCompare]);
+    expect(work).toHaveLength(0);
+    expect(feed.invalidate).not.toHaveBeenCalled();
+    expect(split.panels()[0].bars.map((b) => b.close)).toEqual([7, 10]);
+    expect(compare.bars()['GBPUSD']).toEqual(split.panels()[0].bars);
+  });
+  it.each(['split', 'comparison'])(
+    'a first-page refusal on the %s cancels the other owner’s active tail',
+    async (kind) => {
+      const { split, compare, p, work, feed, pages, answer, catchUp } = firstPages();
+      const both = [split.load('p'), compare.loadBars(['GBPUSD'], '60')];
+      const denied = kind === 'split' ? 0 : 1;
+      catchUp();
+      answer(1 - denied);
+      await both[1 - denied];
+      expect(work).toHaveLength(1);
+      pages[denied].reject({ status: 403 });
+      await both[denied];
+      p['secondaryRecovery']!.prune();
+      expect(work[0].signal.aborted).toBe(true);
+      work[0].resolve(minutes());
+      await flush();
+      expect(split.panels()[0].bars).toEqual([]);
+      expect(compare.bars()).toEqual({});
+      expect(feed.invalidate).toHaveBeenCalledExactlyOnceWith('GBPUSD');
+    },
+  );
+  it('starts only one tail when a page completes across repeated interruptions', async () => {
+    const { p, split, work, catchUp, tick, answer } = firstPages();
+    const load = split.load('p');
+    catchUp();
+    tick(15);
+    p['interruptSecondary']();
+    catchUp('visible');
+    tick(18);
+    answer(0);
+    await load;
+    expect(work).toHaveLength(1);
+    work[0].resolve(minutes());
+    await flush();
+    expect(split.panels()[0].bars.map((b) => b.close)).toEqual([7, 10, 11, 12, 18]);
+  });
+  it('honours a closed minute in the delayed first page, including a later delivery of its push', async () => {
+    const { split, work, catchUp, tick, answer } = firstPages('1');
+    vi.setSystemTime(T + 2 * M);
+    const load = split.load('p');
+    catchUp();
+    tick(87, T + 2 * M - 500);
+    answer(0, [bar(T, 10), bar(T + M, 11)]);
+    await load;
+    expect(work[0].since).toBe(T + M + 1);
+    work[0].resolve([]);
+    await flush();
+    tick(81, T + 2 * M - 300);
+    expect(split.panels()[0].bars).toEqual([bar(T, 10), bar(T + M, 11)]);
+  });
+  it('leaves empty and failed first pages alone', async () => {
+    const { split, compare, work, catchUp, tick, answer, pages } = firstPages();
+    const one = split.load('p'),
+      two = compare.loadBars(['GBPUSD'], '60');
+    catchUp();
+    tick(29);
+    answer(0, []);
+    pages[1].reject(new Error('unavailable'));
+    await Promise.all([one, two]);
+    expect(work).toHaveLength(0);
+    expect(split.panels()[0].load?.kind).toBe('empty');
+    expect(compare.issue()).toContain('GBPUSD');
+    expect(compare.bars()).toEqual({});
+  });
+});
 describe('C39 secondary recovery at the live reconnect boundary', () => {
   it.each(['before reconnect', 'during the read', 'after the read'])(
     'restores the whole gap and newer wick on Return %s',

@@ -59,6 +59,8 @@ export interface PriceTick {
 }
 
 export interface SecondaryClock {
+  /** A price queued during the first read cannot revise a stored close. */
+  closed?: number;
   /** Latest accepted push and exclusive end of recovered prices, in UTC ms. */
   at?: number;
   through?: number;
@@ -131,6 +133,8 @@ export class SecondaryTicks {
         return null;
     }
     const moved = liveTick(bars, price, at ?? tickTimeMs(tick, now), resolution, calendar, grid);
+    if (state?.closed !== undefined && moved && moved[moved.length - 1].time <= state.closed)
+      return null;
     // An out-of-session print cannot contribute even its range.
     if (guarded && !moved) {
       if (
@@ -142,7 +146,21 @@ export class SecondaryTicks {
       ) {
         this.pin(last, resolution);
         state.delayMs = delayMs;
-        state.pending = { at, price, range: tickRange(tick, price) };
+        const previous = state.pending;
+        const range = tickRange(tick, price);
+        // The period is still unknown. Preserve observed extrema within
+        // this M1 bucket only, never across a break or session boundary.
+        const sameMinute = previous && Math.floor(previous.at / 60_000) === Math.floor(at / 60_000);
+        state.pending = {
+          at,
+          price,
+          range: sameMinute
+            ? {
+                high: Math.max(previous.range?.high ?? previous.price, range?.high ?? price),
+                low: Math.min(previous.range?.low ?? previous.price, range?.low ?? price),
+              }
+            : range,
+        };
       }
       return null;
     }

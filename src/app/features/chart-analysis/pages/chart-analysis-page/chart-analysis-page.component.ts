@@ -3230,7 +3230,11 @@ export class ChartAnalysisPageComponent {
         if (!this.canReadCandles()) untracked(() => this.revokeCandleAccess());
       });
       effect(() => {
-        if (this.replayActive()) untracked(() => this.session.cancelLiveRecovery());
+        if (this.replayActive())
+          untracked(() => {
+            this.session.cancelLiveRecovery();
+            this.secondaryRecovery?.cancel();
+          });
       });
       effect(() => this.secondaryRecovery?.prune());
       this.destroyRef.onDestroy(() => {
@@ -3939,6 +3943,10 @@ export class ChartAnalysisPageComponent {
   }
 
   private interruptSecondary(): void {
+    if (this.replayActive()) {
+      this.secondaryRecovery?.cancel();
+      return;
+    }
     this.secondaryRecovery?.interrupt(this.secondarySeries());
   }
 
@@ -3959,7 +3967,7 @@ export class ChartAnalysisPageComponent {
           !this.replayActive() &&
           !!this.secondaryScope?.() &&
           (typeof document === 'undefined' || !document.hidden),
-        this.serverClock.now(),
+        () => this.serverClock.now(),
       );
     }
     // Indicators: a warm session is asked for what changed (frames may have been missed); the others run again —

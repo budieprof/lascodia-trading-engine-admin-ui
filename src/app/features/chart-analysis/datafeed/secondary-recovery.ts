@@ -4,6 +4,7 @@ import { bucketStartFor, foldBars, mergeForming } from './aggregate';
 import { candleDenial } from './candle-access';
 import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
 import type { SecondaryClock, SecondaryTicks } from './live-tick';
+import { SecondaryLoad } from './secondary-load';
 import { isSessionResolution, resolutionMs, type TvResolution } from './resolution';
 import { isCurrentPeriod, MAX_CHART_BARS, mergeSessionTail } from './session-bars';
 import { syntheticMinuteTail, syntheticSessionTail } from './synthetic-recovery';
@@ -28,6 +29,7 @@ interface Read {
   resolution: TvResolution;
   since: number;
   owners: Owner[];
+  abort: AbortController;
 }
 
 type Feed = Pick<
@@ -45,8 +47,12 @@ function held({ series, clock }: Owner): Bar[] | undefined {
  * Focus starts work. One request serves all owners of the same gap. */
 export class SecondaryRecovery {
   private readonly jobs = signal(new Map<AbortController, () => boolean>());
+  private readonly waiting = signal<(() => boolean) | null>(null);
+  private generation = 0;
 
   cancel(): void {
+    this.generation++;
+    this.waiting.set(null);
     const jobs = this.jobs();
     if (!jobs.size) return;
     this.jobs.set(new Map());
@@ -55,39 +61,72 @@ export class SecondaryRecovery {
 
   /** In a page effect, observe only the lifetimes of outstanding reads. */
   prune(): void {
+    const live = this.waiting();
+    if (live && !live()) this.cancel();
     for (const [abort, current] of this.jobs()) {
       if (!current()) abort.abort();
     }
   }
 
-  interrupt(series: RecoverySeries[]): void {
+  interrupt(series: (RecoverySeries | SecondaryLoad)[]): void {
     this.cancel();
+    const generation = this.generation;
     for (const target of series) {
+      if (target instanceof SecondaryLoad) {
+        target.arm(() => generation === this.generation);
+        continue;
+      }
       const last = target.read()?.at(-1);
       if (last) target.ticks.pin(last, target.resolution);
     }
   }
 
-  recover(feed: Feed, series: RecoverySeries[], live: () => boolean, now: number): void {
+  recover(
+    feed: Feed,
+    series: (RecoverySeries | SecondaryLoad)[],
+    live: () => boolean,
+    now: () => number,
+  ): void {
     this.cancel();
     if (!live()) return;
+    const generation = this.generation;
+    const current = () => generation === this.generation && live();
     const reads = new Map<string, Read>();
-    for (const target of series) {
+    const start = (target: RecoverySeries) => {
+      if (!current()) return;
       const last = target.read()?.at(-1);
-      if (!last) continue;
+      if (!last) return;
       const { symbol, resolution, ticks } = target;
       const since = ticks.pin(last, resolution);
       const key = JSON.stringify([symbol, resolution, since]);
-      const read: Read = reads.get(key) ?? { symbol, resolution, since, owners: [] };
-      read.owners.push({ series: target, clock: ticks.clock(last) });
+      const owner = { series: target, clock: ticks.clock(last) };
+      const running = reads.get(key);
+      if (running && !running.abort.signal.aborted) {
+        running.owners.push(owner);
+        return;
+      }
+      const read: Read = {
+        symbol,
+        resolution,
+        since,
+        owners: [owner],
+        abort: new AbortController(),
+      };
       reads.set(key, read);
+      void this.fill(feed, read, current, now()).finally(() => {
+        if (reads.get(key) === read) reads.delete(key);
+      });
+    };
+    for (const target of series) {
+      if (target instanceof SecondaryLoad) {
+        this.waiting.set(live);
+        target.arm(current, start);
+      } else start(target);
     }
-    for (const read of reads.values()) void this.fill(feed, read, live, now);
   }
 
   private async fill(feed: Feed, read: Read, live: () => boolean, now: number): Promise<void> {
-    const { symbol, resolution, since, owners } = read;
-    const abort = new AbortController();
+    const { symbol, owners, abort } = read;
     const current = () => !abort.signal.aborted && live() && owners.some((owner) => !!held(owner));
     this.jobs.update((jobs) => new Map(jobs).set(abort, current));
     try {

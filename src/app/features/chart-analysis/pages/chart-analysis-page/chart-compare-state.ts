@@ -1,6 +1,7 @@
 import { computed, signal, type WritableSignal } from '@angular/core';
 import { candleDenial } from '../../datafeed/candle-access';
 import type { RecoverySeries } from '../../datafeed/secondary-recovery';
+import { SecondaryLoad } from '../../datafeed/secondary-load';
 
 import type { CompareSeriesSpec } from '../../compare/compare-series';
 import type { ScaleMode } from '../../chart/chart-host.component';
@@ -54,6 +55,7 @@ export class ChartCompareState {
   private scope?: string | null;
   private generation = 0;
   private readonly reads = new Map<string, AbortController>();
+  private readonly initial = new Map<string, SecondaryLoad>();
   private focusRefusals?: Set<string>;
   private paging?: { edge: number; done: Promise<void> };
   private selection?: string;
@@ -81,6 +83,7 @@ export class ChartCompareState {
     ++this.request;
     for (const read of this.reads.values()) read.abort();
     this.reads.clear();
+    this.initial.clear();
     this.paging = undefined;
   }
 
@@ -130,6 +133,7 @@ export class ChartCompareState {
 
   /** A panel using this instrument may have discovered the refusal first. */
   deny(symbol: string): void {
+    this.initial.delete(symbol);
     this.focusRefusals?.add(symbol);
     if (this.held?.bars[symbol]) {
       const copy = { ...this.held.bars };
@@ -253,6 +257,7 @@ export class ChartCompareState {
     await Promise.all(
       symbols.map(async (sym) => {
         const guard = this.guard(sym, request, resolution);
+        if (guard.length) this.initial.set(sym, new SecondaryLoad(sym, resolution));
         try {
           const { bars } = await this.deps.feed.getBars(
             sym,
@@ -276,9 +281,26 @@ export class ChartCompareState {
     );
     // Drop the result if the operator moved on while it loaded.
     if (!this.current(request, resolution)) return;
-    if (this.deps.readScope)
+    const initial = [...this.initial.values()];
+    this.initial.clear();
+    if (this.deps.readScope) {
       for (const sym of Object.keys(next)) if (!this.reads.has(sym)) delete next[sym];
+      for (const load of initial) {
+        const sym = load.symbol;
+        if (next[sym]?.length)
+          next[sym] = load.accept(
+            next[sym],
+            this.ticks,
+            this.deps.calendarOf(sym),
+            this.deps.gridOf?.(sym),
+          );
+      }
+    }
     this.bars.set(next);
+    for (const load of initial) {
+      if (next[load.symbol]?.length)
+        load.publish(() => this.readySeries().find((target) => target.symbol === load.symbol));
+    }
     const oldest = this.deps.oldestBarTime();
     if (oldest !== undefined) void this.extendBars(oldest);
   }
@@ -357,7 +379,14 @@ export class ChartCompareState {
 
   private readonly ticks = new SecondaryTicks();
 
-  recoverySeries(): RecoverySeries[] {
+  recoverySeries(): (RecoverySeries | SecondaryLoad)[] {
+    const pending = this.current(this.request, this.deps.resolution())
+      ? [...this.initial.values()]
+      : [];
+    return [...this.readySeries(), ...pending];
+  }
+
+  private readySeries(): RecoverySeries[] {
     const reader = this.deps.readScope?.(),
       generation = this.generation;
     if (!reader || reader !== this.scope) return [];
@@ -419,6 +448,9 @@ export class ChartCompareState {
     const price = tickPrice(tick);
     if (!symbol || price === null) return;
     if (this.deps.readScope && (!this.scope || this.scope !== this.deps.readScope())) return;
+    const initial = this.initial.get(symbol);
+    if (initial && this.current(this.request, initial.resolution))
+      initial.observe(tick, price, this.deps.now());
     const move = (bars: Bar[], resolution: TvResolution) =>
       this.ticks.apply(
         bars,
