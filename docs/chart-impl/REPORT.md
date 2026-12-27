@@ -1,6 +1,31 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 50 · current candidate `39f6ae8c`
+## Turn 51 · current candidate `3b38d5d6`
+
+Pushed to `origin/wip/feat/chart-readability` in order. The first two commits address the 07:26 review of `cbd123a7`. The next two cover related lost prices around reconnect and visibility. Keep the prior filters.
+
+1. `f5c5ee42af971026f70cc4fe5d385b3f8f1707a5` · 372/372 in 10 files.
+2. `b03efdb1d7f93a17c4c40aaa64090e44db59fe1b` · 418/418 in 14 files.
+3. `3142ef9e9358eef05cce12323eb2e0674048c1d0` · 533/533 in 16 files.
+4. `3b38d5d66611299a3a13820aafa4a9587c67aa7d` · 565/565 in 19 files.
+
+| Item | Commit | Test name in `chart-candle-recovery.spec.ts` and reverse proof |
+| --- | --- | --- |
+| 07:26 item 1 · [Real session close](READY-C39-session-close.md) | `f5c5ee42` | `keeps the current feed minute through repeated reads after %s`, `takes the engine close when a print expires %s`, `counts a tail restore once when the next answer is exactly 60 seconds later`. On `66652d72`, 16/87 failed across 120 and 240. A second answer erased the current 1.283741 with 1.169347. The expired price survived instead of the response, including when it expired during the read. A restored price lost its one read of priority at 60 s. |
+| 07:26 item 2 · [Equal times](READY-C39-equal-times.md) | `b03efdb1` | `keeps the later delivery when the rollover buffer and an applied push have equal UTC times`. On `f5c5ee42`, 1/89 failed. Hours became known during a read. The chart replayed earlier pushes over the later 1.26, closing at 0.75 with high 1.44. The separate equal-time buffer control kept the intended order. |
+| C39 · [Hub reconnects](READY-C39-hub-settlement.md) | `3142ef9e` | `keeps the real price when the page lands %s the hubs settle`, `keeps a fresh rollover price when a reconnect retires its first session read`. On `b03efdb1`, 9/98 failed. The page lost the close before settlement or lost the high and low afterwards on 1m, 1h, 2h and 4h. The replacement session read lost 1.34. |
+| C39 · [Tab return](READY-C39-tab-settlement.md) | `3b38d5d6` | `keeps only post-show prices when the %s page beats visibility recovery`. On `3142ef9e`, 4/109 failed. Without a hub reconnect, both stored intervals stayed a bar behind. Both session intervals lost the fresh close of 1.25. |
+
+**Final checks** · 43 new cases. The counts above overlap. Each linked READY file lists the filters for that commit. The final set below covers all four changes. All five changed TypeScript files parsed. Both TypeScript checks passed before each code commit.
+
+**565/565** targeted unit tests passed in 19 files. Ran `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Paths are relative to `src/app/features/chart-analysis/`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the commit.
+
+- `pages/chart-analysis-page/` · `chart-candle-recovery.spec.ts` 109, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 93, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 84, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.history.spec.ts` 4, `secondary-candle-reader.spec.ts` 3.
+- `datafeed/` · `session-bars.spec.ts` 32, `minute-prints.spec.ts` 3, `aggregate.spec.ts` 10, `candle-recovery-pages.spec.ts` 16, `session-calendar.spec.ts` 20, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `candle-reader.spec.ts` 21.
+
+For the combined mocked gate exercise repeated 120 and 240 session reads, a delayed venue, equal UTC pushes while hours arrive, both hub reconnects, a tab return without reconnecting, replay, access loss and both flag states. Verify one follow-up after both page acceptance and the 300 ms settle period, with no price from the hidden period. No new endpoint, timer or order action. This candidate awaits independent review.
+
+## Turn 50 · included candidate `39f6ae8c`
 
 Pushed `39f6ae8cf35f509cda3f60b770693ad81e3c067e` to `origin/wip/feat/chart-readability`. Review [C39 pending legs](READY-C39-pending-legs.md) behind `chart-readability`. Retain the prior filters. The 07:26 review accepted the rate limit, shared session and main history changes. It holds `cbd123a7` for the real-instrument session fix assigned to turn 51.
 
