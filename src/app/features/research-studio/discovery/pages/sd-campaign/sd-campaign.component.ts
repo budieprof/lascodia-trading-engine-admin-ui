@@ -32,6 +32,7 @@ import {
   STARTING_POINT_LABELS,
   campaignState,
   confirmationNeedsCapture,
+  notFullySearched,
   outcomeState,
   remaining,
   stageIndex,
@@ -157,7 +158,16 @@ import { SdContextService } from '../../services/sd-context.service';
               </div>
             </div>
           }
-          @if (v.status === 'Interrupted') {
+          @if (notSearched(); as n) {
+            <div class="notice notice--bad" role="status" data-testid="sd-campaign-not-searched">
+              <div>
+                <strong>Not fully searched.</strong> {{ n.text }}
+                @if (n.reason) {
+                  <p>The engine’s reason: {{ n.reason }}</p>
+                }
+              </div>
+            </div>
+          } @else if (v.status === 'Interrupted') {
             <div class="notice notice--bad" role="status" data-testid="sd-campaign-interrupted">
               <span
                 >Interrupted by a technical outage — this is not a scientific result. Resuming
@@ -327,6 +337,10 @@ export class SdCampaignPageComponent implements OnInit {
   readonly idx = computed(() => stageIndex(this.c.view()?.stage ?? ''));
   readonly statusState = computed(() => campaignState(this.c.view()?.status ?? ''));
   readonly outcome = computed(() => outcomeState(this.c.view()?.outcome ?? ''));
+  readonly notSearched = computed(() => {
+    const v = this.c.view();
+    return v ? notFullySearched(v) : null;
+  });
   readonly stop = computed(() => (this.c.view() ? stopReason(this.c.view()!) : null));
   /** sd-evidence/1: the missing evidence the engine named (null for any other outcome). */
   readonly evidence = computed(() => {

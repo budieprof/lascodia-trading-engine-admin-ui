@@ -58,7 +58,40 @@ describe('SdCampaignPageComponent', () => {
     expect(s.q('sd-campaign-capture')).toBeNull();
     expect(s.q('sd-campaign-stop')!.textContent).toContain('no trials left');
     expect(s.q('sd-campaign-interrupted')!.textContent).toContain('not a scientific result');
+    expect(s.q('sd-campaign-interrupted')!.textContent).toContain('last checkpoint');
+    expect(s.q('sd-campaign-not-searched')).toBeNull();
   });
+
+  it.each([
+    { attempts: 60, second: true },
+    { attempts: 0, second: false },
+  ])(
+    'ended by interruptions: "Not fully searched" on the page, no promise to resume ($attempts attempts)',
+    async ({ attempts, second }) => {
+      s = setupSd(SdCampaignPageComponent, { params: { id: '7' } });
+      s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettingsOn()));
+      const running = sdCampaign();
+      s.http.expectOne(`${SD_URL}/campaigns/7`).flush(
+        ok(
+          sdCampaign({
+            stage: 'Returned',
+            status: 'Interrupted',
+            outcome: 'Interrupted',
+            outcomeReason: 'made-up engine reason',
+            progress: { ...running.progress, attempts },
+          }),
+        ),
+      );
+      await s.render();
+      const text = s.q('sd-campaign-not-searched')!.textContent!;
+      expect(text).toContain('Not fully searched.');
+      expect(text).toContain('not a scientific result');
+      expect(text).toContain('made-up engine reason');
+      expect(text.includes('no right to a second search')).toBe(second);
+      expect(text.includes('technical outage')).toBe(second);
+      expect(s.q('sd-campaign-interrupted')).toBeNull();
+    },
+  );
 
   it('-14 is "not found, or not visible", with Retry', async () => {
     s = setupSd(SdCampaignPageComponent, { params: { id: '7' } });

@@ -268,7 +268,11 @@ export function outcomeState(outcome: string): RkState {
     case 'NeedsNewData':
       return { tone: 'warn', label };
     case 'Interrupted':
-      return { tone: 'bad', label, hint: 'A technical outage, not a scientific result.' };
+      return {
+        tone: 'bad',
+        label,
+        hint: 'Not fully searched: the campaign ended early. This is not a scientific result.',
+      };
     case 'InsufficientEvidence':
       // sd-evidence/1: never a pass and never a failure of the search — the evidence was too thin to judge.
       return {
@@ -432,6 +436,24 @@ export function replayable(c: Pick<CampaignView, 'status' | 'outcome'>): boolean
   );
 }
 
+/**
+ * The words for a campaign that ended before its search was complete; null while it can still be resumed. The engine keeps the
+ * status Interrupted after the end, so only the outcome tells the two apart. Without an attempt the campaign may also have ended
+ * for a reason that lets the question be asked again: nothing is then said about a second search.
+ */
+export function notFullySearched(
+  c: Pick<CampaignView, 'outcome' | 'outcomeReason' | 'progress'>,
+): { text: string; reason: string | null } | null {
+  if (c.outcome !== 'Interrupted') return null;
+  return {
+    text:
+      c.progress.attempts > 0
+        ? 'A technical outage ended the campaign. This is not a scientific result, and it gives no right to a second search.'
+        : 'The campaign ended before its first attempt. This is not a scientific result.',
+    reason: c.outcomeReason,
+  };
+}
+
 /** What a person holding (or not) `sd.campaign` may do to a campaign in its state. */
 export function campaignActions(
   c: CampaignView,
@@ -456,11 +478,13 @@ export function campaignActions(
             why: `Only an active campaign can be paused (this one is ${s.toLowerCase()}).`,
           },
     resume:
-      s === 'Paused' || s === 'Interrupted'
-        ? offWhy
-          ? { allowed: false, why: offWhy }
-          : { allowed: true, why: null }
-        : { allowed: false, why: 'Only a paused or interrupted campaign can be resumed.' },
+      s === 'Interrupted' && c.outcome === 'Interrupted'
+        ? { allowed: false, why: 'The campaign has ended and cannot be resumed.' }
+        : s === 'Paused' || s === 'Interrupted'
+          ? offWhy
+            ? { allowed: false, why: offWhy }
+            : { allowed: true, why: null }
+          : { allowed: false, why: 'Only a paused or interrupted campaign can be resumed.' },
     cancel: terminal
       ? { allowed: false, why: `The campaign is already ${s.toLowerCase()}.` }
       : { allowed: true, why: null },

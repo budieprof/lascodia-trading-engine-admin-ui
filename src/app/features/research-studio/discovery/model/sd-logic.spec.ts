@@ -37,6 +37,7 @@ import {
   isRejected,
   lockOf,
   moduleState,
+  notFullySearched,
   outcomeState,
   parseSideBySide,
   rangeSize,
@@ -95,6 +96,7 @@ describe('states', () => {
     expect(attemptState('RejectedScreening').tone).toBe('info');
     expect(attemptState('RefusedTiming').tone).toBe('bad');
     expect(outcomeState('ReturnedNoSurvivor').tone).toBe('info');
+    expect(outcomeState('Interrupted').hint).toContain('Not fully searched');
     expect(outcomeState('Interrupted').hint).toContain('not a scientific result');
     expect(isRejected('CompileFailed')).toBe(true);
     expect(isRejected('Shortlisted')).toBe(false);
@@ -138,6 +140,18 @@ describe('campaign actions', () => {
     const done = campaignActions(sdCampaign({ status: 'Cancelled' }), true, on);
     expect(done.cancel.allowed).toBe(false);
     expect(done.fork.allowed).toBe(true);
+  });
+  it('interrupted: resumable until the campaign has ended, although the status stays the same', () => {
+    const on = sdSettingsOn();
+    const waiting = sdCampaign({ status: 'Interrupted' });
+    expect(campaignActions(waiting, true, on).resume.allowed).toBe(true);
+    expect(notFullySearched(waiting)).toBeNull();
+    const ended = sdCampaign({ status: 'Interrupted', outcome: 'Interrupted' });
+    expect(campaignActions(ended, true, on).resume).toEqual({
+      allowed: false,
+      why: 'The campaign has ended and cannot be resumed.',
+    });
+    expect(notFullySearched(ended)!.text).toContain('no right to a second search');
   });
   it('stopping stays allowed while campaigns are switched off; resuming does not', () => {
     const a = campaignActions(sdCampaign({ status: 'Active' }), true, sdSettingsOff());
