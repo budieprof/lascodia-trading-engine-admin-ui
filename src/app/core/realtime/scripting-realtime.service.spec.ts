@@ -24,6 +24,40 @@ function connected() {
 }
 
 describe('Scripting hub session boundaries', () => {
+  it.each(['opening', 'reconnect', 'left', 'patch fallback', 'same reader', 'unguarded'])(
+    'checks the reader of a scripting room at every join (%s)',
+    async (stage) => {
+      const { service, invoke } = connected();
+      let current = true;
+      const guard = stage === 'unguarded' ? undefined : () => current;
+      if (stage === 'opening') {
+        const joining = service.subscribe('first', guard);
+        current = false;
+        await joining;
+      } else if (stage === 'patch fallback') {
+        invoke.mockImplementationOnce(async () => {
+          current = false;
+          throw new Error('Method does not exist');
+        });
+        await service.subscribe('first', guard);
+      } else {
+        await service.subscribe('other');
+        await service.subscribe('first', guard);
+        invoke.mockClear();
+        const joined = service['rejoin']();
+        if (stage === 'left') service.forget('first');
+        else if (stage !== 'same reader') current = false;
+        await joined;
+      }
+      const ids = invoke.mock.calls.filter(([, id]) => id === 'first');
+      expect(ids).toEqual(
+        ['same reader', 'unguarded', 'patch fallback'].includes(stage)
+          ? [['SubscribeScriptSessionPatches', 'first']]
+          : [],
+      );
+    },
+  );
+
   it('forgets a foreign room without sending its id and closes only an idle hub', async () => {
     const { service, invoke, stop } = connected();
     await service.subscribe('old');

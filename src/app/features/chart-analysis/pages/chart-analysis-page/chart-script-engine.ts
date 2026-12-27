@@ -754,7 +754,10 @@ export class ChartScriptEngine {
     this.setWarmKey(key, now !== null);
     if (!now) return;
     const id = now.sessionId;
-    void this.host.scriptHub.subscribe(id).then((sub) => {
+    const join = this.host.readability
+      ? this.host.scriptHub.subscribe(id, this.roomGuard(key, id))
+      : this.host.scriptHub.subscribe(id);
+    void join.then((sub) => {
       if (this.warmSessions.get(key)?.sessionId !== id || !this.canFollowWarm(key)) return;
       if (!sub) {
         this.releaseWarm(key);
@@ -763,6 +766,12 @@ export class ChartScriptEngine {
       // Frames went out before the room was joined: catch up.
       if (sub.seq > now.seq) this.resyncWarm(key);
     });
+  }
+
+  /** The hub retains this check across reconnects. Capture only the key
+   * and id here, never the old result or its drawings. */
+  private roomGuard(key: string, id: string): () => boolean {
+    return () => this.warmSessions.get(key)?.sessionId === id && this.canFollowWarm(key);
   }
 
   /** Lets go of `key`'s warm session (the script left, was re-run without one, or its session cannot be followed). */

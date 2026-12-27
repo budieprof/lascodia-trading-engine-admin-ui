@@ -34,7 +34,7 @@ export class ScriptingRealtimeService {
   private starting: Promise<void> | null = null;
   private readonly frames = new Subject<ScriptSessionFrame>();
   private readonly reconnects = new Subject<void>();
-  private readonly standing = new Set<string>();
+  private readonly standing = new Map<string, (() => boolean) | undefined>();
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private restartAttempt = 0;
   /** Until when warm sessions are not worth asking for: the hub could not be reached (client ms). */
@@ -75,17 +75,27 @@ export class ScriptingRealtimeService {
    * stands, or null when the engine does not know it (ended, another process, not connected yet — the standing join
    * is retried on connect).
    */
-  async subscribe(sessionId: string): Promise<ScriptSessionSubscription | null> {
-    this.standing.add(sessionId);
+  async subscribe(
+    sessionId: string,
+    current?: () => boolean,
+  ): Promise<ScriptSessionSubscription | null> {
+    this.standing.set(sessionId, current);
     await this.ensureConnected();
-    return this.join(sessionId);
+    return this.join(sessionId, current);
   }
 
   /**
    * SS-I5: joins asking for patch frames (only what changed); an engine without `SubscribeScriptSessionPatches` refuses
    * the call, and the plain join (full frames) is used from then on.
    */
-  private async join(sessionId: string): Promise<ScriptSessionSubscription | null> {
+  private async join(
+    sessionId: string,
+    current?: () => boolean,
+  ): Promise<ScriptSessionSubscription | null> {
+    // A connection, another room or the first join attempt can take
+    // longer than the chart's access to this particular calculation.
+    const stale = () => current && (this.standing.get(sessionId) !== current || !current());
+    if (stale()) return null;
     const c = this.connection;
     if (!c || c.state !== HubConnectionState.Connected) return null;
     if (this.patches) {
@@ -100,6 +110,7 @@ export class ScriptingRealtimeService {
         // An engine from before SS-I5 answers "Method does not exist": full frames from then on. Anything else (a
         // dropped connection) is a failed join, as for the plain one.
         if (!/does not exist/i.test(String((err as Error)?.message ?? err))) return null;
+        if (stale()) return null;
         this.patches = false;
       }
     }
@@ -184,7 +195,7 @@ export class ScriptingRealtimeService {
   }
 
   private async rejoin(): Promise<void> {
-    for (const id of [...this.standing]) await this.join(id);
+    for (const [id, current] of [...this.standing]) await this.join(id, current);
   }
 
   private async stop(): Promise<void> {

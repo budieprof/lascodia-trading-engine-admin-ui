@@ -2061,6 +2061,36 @@ describe('script lifetime across layouts', () => {
     expect(runOnChart).toHaveBeenCalledTimes(['new script', 'same reader'].includes(stage) ? 2 : 1);
   });
 
+  it.each(['reader', 'permission', 'detached', 'replacement', 'unchanged', 'flag off'])(
+    'keeps a scripting hub join tied to its warm calculation (%s)',
+    async (stage) => {
+      const { p, answers } = page();
+      const reader = signal<string | null>('user@tenant');
+      const m = item('mine:7');
+      p.readability = stage !== 'flag off';
+      if (p.readability) p.runReader = reader;
+      const subscribe = (p.scriptHub.subscribe = vi.fn(
+        async (_id: string, _guard?: () => boolean) => ({ seq: 3 }),
+      ));
+      answers.set(m.key, [() => of({ ...ok(m), session: session('mine') })]);
+      p.runScript(m, {});
+      await Promise.resolve();
+      const [id, guard] = subscribe.mock.calls[0];
+      expect(id).toBe('mine');
+      if (stage === 'flag off') {
+        expect(subscribe.mock.calls[0]).toEqual(['mine']);
+        return;
+      }
+      expect(guard?.()).toBe(true);
+      if (stage === 'reader') reader.set('user@other');
+      if (stage === 'permission') reader.set(null);
+      if (stage === 'detached') p.engine.suspendForAccess();
+      if (stage === 'replacement')
+        p.engine.attachWarm(m.key, { ...ok(m), session: session('replacement') });
+      expect(guard?.()).toBe(stage === 'unchanged');
+    },
+  );
+
   it('releases every layout key, session, resync and busy retry over 60 switches', () => {
     vi.useFakeTimers();
     const { p, answers, runOnChart } = page();
