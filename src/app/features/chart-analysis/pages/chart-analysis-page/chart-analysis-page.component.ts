@@ -3959,13 +3959,15 @@ export class ChartAnalysisPageComponent {
     // The forming bar, read now (the minute resync could be up to a minute away); on 1m the minutes closed meanwhile.
     void this.session.syncFormingBars(true);
     if (reasons.has('trading-reconnected') || reasons.has('visible')) {
+      const reader = this.secondaryScope?.();
       this.secondaryRecovery?.recover(
         this.feed,
         this.secondarySeries(),
         () =>
           !this.destroyRef.destroyed &&
           !this.replayActive() &&
-          !!this.secondaryScope?.() &&
+          !!reader &&
+          this.secondaryScope?.() === reader &&
           (typeof document === 'undefined' || !document.hidden),
         () => this.serverClock.now(),
       );

@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { parseSynthetic } from '../compare/synthetic';
 import { bucketStartFor, foldBars, mergeForming } from './aggregate';
 import { candleDenial } from './candle-access';
@@ -23,8 +23,12 @@ export interface RecoverySeries {
 interface Owner {
   series: RecoverySeries;
   clock: SecondaryClock;
+  since: number;
 }
 interface Read {
+  key: string;
+  slots: number;
+  running: boolean;
   symbol: string;
   resolution: TvResolution;
   since: number;
@@ -37,6 +41,16 @@ type Feed = Pick<
   'minuteBarsSince' | 'sessionTail' | 'gridOf' | 'sessionOf' | 'getBars'
 >;
 
+const MAX_READS = 2;
+const RECOVERY_INTERVAL_MS = 15_000;
+interface Batch {
+  feed: Feed;
+  live: () => boolean;
+  now: () => number;
+  reads: WritableSignal<Read[]>;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
 function held({ series, clock }: Owner): Bar[] | undefined {
   const bars = series.read();
   const last = bars?.at(-1);
@@ -46,26 +60,34 @@ function held({ series, clock }: Owner): Bar[] | undefined {
 /** Price interruptions only. Neither switching a panel nor returning from
  * Focus starts work. One request serves all owners of the same gap. */
 export class SecondaryRecovery {
-  private readonly jobs = signal(new Map<AbortController, () => boolean>());
-  private readonly waiting = signal<(() => boolean) | null>(null);
+  private readonly batch = signal<Batch | null>(null);
+  // Hiding the tab cancels work, but must not reset the rate limit.
+  // Keep only series keys and deadlines, never bars or reader handles.
+  private readonly nextStart = new Map<string, number>();
   private generation = 0;
 
   cancel(): void {
     this.generation++;
-    this.waiting.set(null);
-    const jobs = this.jobs();
-    if (!jobs.size) return;
-    this.jobs.set(new Map());
-    for (const abort of jobs.keys()) abort.abort();
+    const batch = this.batch();
+    if (!batch) return;
+    this.batch.set(null);
+    clearTimeout(batch.timer);
+    for (const read of batch.reads()) read.abort.abort();
+    batch.reads.set([]);
   }
 
-  /** In a page effect, observe only the lifetimes of outstanding reads. */
+  /** In a page effect, watch both running and queued owners. */
   prune(): void {
-    const live = this.waiting();
-    if (live && !live()) this.cancel();
-    for (const [abort, current] of this.jobs()) {
-      if (!current()) abort.abort();
+    const batch = this.batch();
+    if (!batch) return;
+    if (!batch.live()) return this.cancel();
+    let changed = false;
+    for (const read of batch.reads()) {
+      if (read.owners.some((owner) => !!held(owner))) continue;
+      read.abort.abort();
+      changed = true;
     }
+    if (changed) this.drain(batch);
   }
 
   interrupt(series: (RecoverySeries | SecondaryLoad)[]): void {
@@ -89,59 +111,123 @@ export class SecondaryRecovery {
   ): void {
     this.cancel();
     if (!live()) return;
-    const generation = this.generation;
-    const current = () => generation === this.generation && live();
-    const reads = new Map<string, Read>();
-    const start = (target: RecoverySeries) => {
-      if (!current()) return;
+    const batch: Batch = { feed, live, now, reads: signal<Read[]>([]) };
+    this.batch.set(batch);
+    const current = () => this.batch() === batch && live();
+    const enqueue = (target: RecoverySeries) => {
       const last = target.read()?.at(-1);
       if (!last) return;
       const { symbol, resolution, ticks } = target;
       const since = ticks.pin(last, resolution);
-      const key = JSON.stringify([symbol, resolution, since]);
-      const owner = { series: target, clock: ticks.clock(last) };
-      const running = reads.get(key);
-      if (running && !running.abort.signal.aborted) {
-        running.owners.push(owner);
+      const key = JSON.stringify([symbol, resolution]);
+      const owner = { series: target, clock: ticks.clock(last), since };
+      // A late first page can join a running read only if it covers
+      // that owner's gap. Otherwise queue it for the next interval.
+      const existing = batch
+        .reads()
+        .find(
+          (read) =>
+            read.key === key &&
+            !read.abort.signal.aborted &&
+            (!read.running || read.since <= since),
+        );
+      if (existing) {
+        existing.owners.push(owner);
         return;
       }
       const read: Read = {
+        key,
+        slots: parseSynthetic(symbol) ? 2 : 1,
+        running: false,
         symbol,
         resolution,
         since,
         owners: [owner],
         abort: new AbortController(),
       };
-      reads.set(key, read);
-      void this.fill(feed, read, current, now()).finally(() => {
-        if (reads.get(key) === read) reads.delete(key);
-      });
+      batch.reads.update((reads) => [...reads, read]);
     };
     for (const target of series) {
       if (target instanceof SecondaryLoad) {
-        this.waiting.set(live);
-        target.arm(current, start);
-      } else start(target);
+        target.arm(current, (owner) => {
+          if (!current()) return;
+          enqueue(owner);
+          this.drain(batch);
+        });
+      } else enqueue(target);
+    }
+    this.drain(batch);
+  }
+
+  /** Collect all owners before dispatch. Use the local clock for elapsed
+   * time only. The server clock still decides whether a quote is fresh. */
+  private drain(batch: Batch): void {
+    if (this.batch() !== batch) return;
+    if (!batch.live()) return this.cancel();
+    clearTimeout(batch.timer);
+    const time = Date.now();
+    for (const [key, deadline] of this.nextStart) {
+      if (time >= deadline) this.nextStart.delete(key);
+    }
+    const reads = batch.reads().filter((read) => {
+      if (read.abort.signal.aborted) return false;
+      read.owners = read.owners.filter((owner) => held(owner));
+      if (read.owners.length) return true;
+      read.abort.abort();
+      return false;
+    });
+    if (reads.length !== batch.reads().length) batch.reads.set(reads);
+    const active = new Set<string>();
+    let free = MAX_READS;
+    for (const read of reads) {
+      if (!read.running) continue;
+      active.add(read.key);
+      free -= read.slots;
+    }
+    let earliest = Infinity;
+    for (const read of reads) {
+      if (!free) break;
+      if (read.running || active.has(read.key)) continue;
+      const deadline = this.nextStart.get(read.key);
+      if (deadline !== undefined) {
+        earliest = Math.min(earliest, deadline);
+        continue;
+      }
+      // A synthetic series reads both legs together. Reserve both
+      // slots rather than starting half a pair or starving it.
+      if (read.slots > free) break;
+      free -= read.slots;
+      active.add(read.key);
+      read.running = true;
+      read.since = Math.min(...read.owners.map((owner) => owner.since));
+      this.nextStart.set(read.key, Date.now() + RECOVERY_INTERVAL_MS);
+      void this.fill(batch.feed, read, batch.live, batch.now()).finally(() => this.drain(batch));
+    }
+    // Completion releases capacity. A single alarm covers all series
+    // that could run sooner than the next completion.
+    if (earliest < Infinity) {
+      batch.timer = setTimeout(() => this.drain(batch), Math.max(0, earliest - Date.now()));
     }
   }
 
   private async fill(feed: Feed, read: Read, live: () => boolean, now: number): Promise<void> {
-    const { symbol, owners, abort } = read;
-    const current = () => !abort.signal.aborted && live() && owners.some((owner) => !!held(owner));
-    this.jobs.update((jobs) => new Map(jobs).set(abort, current));
+    const { symbol, abort } = read;
+    const current = () =>
+      !abort.signal.aborted && live() && read.owners.some((owner) => !!held(owner));
     try {
       const result = await recoverTail(feed, read, abort.signal, current);
       if (!current()) return;
-      for (const owner of owners) {
+      for (const owner of read.owners) {
         const bars = held(owner);
         if (!bars) continue;
-        const { series, clock } = owner;
-        if (result === 'quiet') {
+        const { series, clock, since } = owner;
+        if (result === 'quiet' || (result?.lastMinute !== undefined && result.lastMinute < since)) {
           series.land(bars);
           continue;
         }
         if (
           !result ||
+          result.through < since ||
           result.through < (clock.through ?? -Infinity) ||
           (result.coverage &&
             clock.coverage &&
@@ -150,21 +236,21 @@ export class SecondaryRecovery {
           series.land(bars, symbol + ' candle history may have gaps after reconnect.');
           continue;
         }
-        const merged = result.merge(bars, clock, now);
+        // The shared read starts at the oldest gap. A newer owner's
+        // already confirmed history must remain exactly as loaded.
+        const merged = result.merge(bars, clock, now, since);
         series.ticks.recovered(merged[merged.length - 1], clock, result.through);
         // The last folded bucket can still be open, even if there has
         // been no push since the response. Never seal its partial OHLC.
-        clock.since = result.resume;
+        clock.since = result.resume === undefined ? undefined : Math.max(since, result.resume);
         clock.coverage = result.coverage;
-        if (result.waiting) clock.since = Math.min(result.waiting.time, clock.since ?? Infinity);
-        series.land(
-          merged,
-          result.waiting ? 'Waiting for ' + result.waiting.symbol + ' candles.' : undefined,
-        );
+        const waiting = result.waiting && result.waiting.time >= since ? result.waiting : undefined;
+        if (waiting) clock.since = Math.min(waiting.time, clock.since ?? Infinity);
+        series.land(merged, waiting ? 'Waiting for ' + waiting.symbol + ' candles.' : undefined);
       }
     } catch (error) {
       if (!current()) return;
-      for (const owner of owners) {
+      for (const owner of read.owners) {
         const bars = held(owner);
         if (!bars) continue;
         if (candleDenial(error)) owner.series.refused(error);
@@ -172,22 +258,18 @@ export class SecondaryRecovery {
       }
     } finally {
       abort.abort();
-      this.jobs.update((jobs) => {
-        if (!jobs.has(abort)) return jobs;
-        const next = new Map(jobs);
-        next.delete(abort);
-        return next;
-      });
     }
   }
 }
 
 interface Tail {
   through: number;
+  /** A shared M1 response can be empty for just the more recent owner. */
+  lastMinute?: number;
   coverage?: readonly [number, number];
   resume?: number;
   waiting?: { symbol: string; time: number };
-  merge(bars: Bar[], clock: SecondaryClock, now: number): Bar[];
+  merge(bars: Bar[], clock: SecondaryClock, now: number, from: number): Bar[];
 }
 
 async function recoverTail(
@@ -219,11 +301,12 @@ async function recoverTail(
         ...tail,
         coverage: result.coverage,
         waiting: result.waiting,
-        merge: (bars, clock, now) =>
+        merge: (bars, clock, now, from) =>
           tail.merge(
-            bars.filter((b) => !removed.has(b.time)),
+            bars.filter((b) => b.time < from || !removed.has(b.time)),
             clock,
             now,
+            from,
           ),
       };
     }
@@ -239,11 +322,11 @@ async function recoverTail(
       coverage: result.coverage,
       resume: result.open.length ? Math.min(...result.open) : undefined,
       waiting: result.waiting ?? undefined,
-      merge: (bars) =>
+      merge: (bars, _clock, _now, from) =>
         mergeForming(
-          bars.filter((b) => !removed.has(b.time)),
+          bars.filter((b) => b.time < from || !removed.has(b.time)),
           result.folded,
-          since - 1,
+          from - 1,
           null,
         ),
     };
@@ -263,13 +346,14 @@ async function recoverTail(
         : last.time + 1;
   return {
     through,
+    lastMinute: minutes[minutes.length - 1].time,
     resume,
-    merge: (bars, clock) => {
+    merge: (bars, clock, _now, from) => {
       const live =
         clock.at !== undefined && clock.at >= through
           ? bucketStartFor(resolution, clock.at, grid)
           : null;
-      return mergeForming(bars, folded, since - 1, live);
+      return mergeForming(bars, folded, from - 1, live);
     },
   };
 }
@@ -339,10 +423,14 @@ function sessionRecovery(tail: SessionBar[], since: number): Tail | null {
   return {
     through: newest.forming ? newest.time : (newest.closeTime ?? newest.time + 1),
     resume: newest.time,
-    merge: (bars, clock, now) => {
+    merge: (bars, clock, now, from) => {
       const recent = (at: number) =>
         newest.forming && at >= now - (clock.delayMs ?? 0) - 60_000 && isCurrentPeriod(newest, at);
-      const merged = mergeSessionTail(bars, tail, clock.at !== undefined && recent(clock.at));
+      const merged = mergeSessionTail(
+        bars,
+        tail.filter((bar) => bar.time >= from),
+        clock.at !== undefined && recent(clock.at),
+      );
       const pending = clock.pending;
       if (pending && recent(pending.at)) {
         const bar = merged.find((b) => b.time === newest.time)!;

@@ -509,6 +509,270 @@ describe('C39 ownership before the first secondary page', () => {
     expect(compare.bars()).toEqual({});
   });
 });
+function manyPanes(count: number) {
+  const fixture = panes();
+  const symbols = [
+    'GBPUSD',
+    'USDJPY',
+    'NZDUSD',
+    'AUDUSD',
+    'AUDNZD',
+    'USDCHF',
+    'USDCAD',
+    'EURJPY',
+  ].slice(0, count);
+  fixture.split.panels.set(symbols.map((symbol, i) => fixture.panel(String(i), symbol)));
+  return { ...fixture, symbols };
+}
+
+describe('C39 secondary recovery rate', () => {
+  it('recovers eight series on one reconnect with at most two reads open', async () => {
+    const { catchUp, work, symbols, split } = manyPanes(8);
+    catchUp();
+    for (let i = 0; i < symbols.length; i++) {
+      const open = work.filter((w) => !w.signal.aborted);
+      expect(open.length).toBe(Math.min(2, symbols.length - i));
+      open[0].resolve(minutes());
+      await flush();
+    }
+    expect(work.map((w) => w.symbol)).toEqual(symbols);
+    for (const panel of split.panels())
+      expect(panel.bars.map((b) => b.close)).toEqual([7, 10, 11, 12, 14]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('coalesces five tab switches in ten seconds per series and recovers the last missed minute', async () => {
+    const { split, p, work, panel } = panes('1');
+    split.panels.set([panel(), panel('q', 'USDJPY')]);
+    vi.setSystemTime(T + 3 * M - 10_000);
+    let hidden = false;
+    let notify = () => {};
+    const tabs = new ChartCatchUp(
+      {
+        hidden: () => hidden,
+        onVisibility: (f) => {
+          notify = f;
+          return () => {};
+        },
+        setTimeout: (f, ms) => setTimeout(f, ms),
+        clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      },
+      (reasons) => p['runCatchUp'](reasons, vi.fn()),
+      () => {
+        if (hidden) p['interruptSecondary']();
+      },
+    );
+    const show = async () => {
+      hidden = true;
+      notify();
+      expect(vi.getTimerCount()).toBe(0);
+      hidden = false;
+      notify();
+      await vi.advanceTimersByTimeAsync(CATCH_UP_SETTLE_MS);
+    };
+    await show();
+    expect(work).toHaveLength(2);
+    for (const w of work) w.resolve([bar(T + M, 11)]);
+    await flush();
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(2000 - CATCH_UP_SETTLE_MS);
+      await show();
+    }
+    expect(work).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(work).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(work.map((w) => w.symbol)).toEqual(['GBPUSD', 'USDJPY', 'GBPUSD', 'USDJPY']);
+    for (const w of work.slice(2)) {
+      expect(w.since).toBe(T + M + 1);
+      w.resolve([bar(T + 2 * M, 12)]);
+    }
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(work).toHaveLength(4);
+    for (const pane of split.panels()) expect(pane.bars.at(-1)).toEqual(bar(T + 2 * M, 12));
+    expect(vi.getTimerCount()).toBe(0);
+    tabs.dispose();
+  });
+
+  it('sends nothing for a panel closed while waiting for a slot', async () => {
+    const { split, work, catchUp, symbols } = manyPanes(4);
+    catchUp();
+    split.panels.update((ps) => ps.filter((pane) => pane.symbol !== symbols[2]));
+    work[0].resolve(minutes());
+    await flush();
+    expect(work.map((w) => w.symbol)).toEqual([symbols[0], symbols[1], symbols[3]]);
+    work[1].resolve(minutes());
+    work[2].resolve(minutes());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(work).toHaveLength(3);
+    expect(split.panels().at(-1)?.bars.at(-1)?.close).toBe(14);
+  });
+
+  it('sends nothing for waiting series after leaving the page', async () => {
+    const { p, catchUp, work } = manyPanes(8);
+    catchUp();
+    Object.assign(p['destroyRef'], { destroyed: true });
+    p['secondaryRecovery']!.cancel();
+    for (const w of work) {
+      expect(w.signal.aborted).toBe(true);
+      w.resolve(minutes());
+    }
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(work).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('C39 secondary recovery scheduling across owners', () => {
+  it('uses the earliest opening once and keeps later confirmed candles on the other owner', async () => {
+    const { catchUp, work, compare, split } = panes();
+    await compare.loadBars(['GBPUSD'], '60');
+    split.panels.update(([p]) => [{ ...p, bars: [...p.bars, bar(T + H, 31)] }]);
+    catchUp();
+    expect(work.map((w) => w.since)).toEqual([T + 1]);
+    work[0].resolve(minutes());
+    await flush();
+    expect(split.panels()[0].bars.map((b) => b.close)).toEqual([7, 10, 31, 12, 14]);
+    expect(compare.bars()['GBPUSD'].map((b) => b.close)).toEqual([7, 10, 11, 12, 14]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('joins the queue with an earlier first page and keeps its cursor through a push', async () => {
+    const { split, compare, catchUp, work, answer, tick, p } = firstPages();
+    split.panels.update(([p]) => [{ ...p, bars: [...p.bars, bar(T + H, 31)] }]);
+    const initial = compare.loadBars(['GBPUSD'], '60');
+    catchUp();
+    expect(work[0].since).toBe(T + H + 1);
+    answer(0);
+    await initial;
+    tick(24);
+    expect(work).toHaveLength(1);
+    work[0].resolve(minutes().slice(1));
+    await flush();
+    await vi.advanceTimersByTimeAsync(10_000);
+    p['interruptSecondary']();
+    catchUp('visible');
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(work).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(work[1].since).toBe(T + 1);
+    work[1].resolve(minutes());
+    await flush();
+    expect(compare.bars()['GBPUSD'].map((b) => b.close)).toEqual([7, 10, 11, 12, 24]);
+    expect(split.panels()[0].bars.map((b) => b.close)).toEqual([7, 10, 31, 12, 24]);
+    expect(work).toHaveLength(2);
+  });
+
+  it('lets a different interval proceed during the cooldown without shifting the first deadline', async () => {
+    const { work, split, panel, catchUp } = panes();
+    catchUp();
+    work[0].resolve([]);
+    await vi.advanceTimersByTimeAsync(8_000);
+    split.panels.update((ps) => [
+      ...ps,
+      { ...panel('q'), resolution: '120', bars: [period(T, 11)] },
+    ]);
+    catchUp();
+    expect(work.map((w) => w.since)).toEqual([T + 1, T]);
+    work[1].resolve([period(T, 11), period(T + 2 * H, 17, true)]);
+    await vi.advanceTimersByTimeAsync(6999);
+    expect(work).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(work[2].since).toBe(T + 1);
+    work[2].resolve(minutes());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(work).toHaveLength(3);
+    expect(split.panels().map((p) => p.bars.at(-1)?.close)).toEqual([14, 17]);
+  });
+
+  it('counts both legs against capacity and releases both slots after a failed spread', async () => {
+    const { feed, split, panel, catchUp, work } = panes();
+    Object.assign(feed, { sessionOf: () => null });
+    split.panels.set([
+      panel('p', 'RATIO(EURUSD,GBPUSD)'),
+      panel('q', 'USDJPY'),
+      panel('r', 'AUDUSD'),
+    ]);
+    catchUp();
+    expect(work.map((w) => w.symbol)).toEqual(['EURUSD', 'GBPUSD']);
+    work[0].reject(new Error('unavailable'));
+    await flush();
+    expect(work[1].signal.aborted).toBe(true);
+    expect(work.slice(2).map((w) => w.symbol)).toEqual(['USDJPY', 'AUDUSD']);
+    for (const w of work.slice(2)) w.resolve(minutes());
+    await flush();
+    expect(split.panels().map((p) => p.bars.at(-1)?.close)).toEqual([10, 14, 14]);
+  });
+
+  it('skips a retired first owner when the shared waiting series gets a slot', async () => {
+    const { split, compare, work, symbols, catchUp } = manyPanes(3);
+    await compare.loadBars([symbols[2]], '60');
+    compare.bars.update((all) => ({ [symbols[2]]: [...all[symbols[2]], bar(T + H, 31)] }));
+    catchUp();
+    split.panels.update((ps) => ps.slice(0, 2));
+    work[0].resolve(minutes());
+    await flush();
+    expect(work[2]).toMatchObject({ symbol: symbols[2], since: T + H + 1 });
+    work[1].resolve(minutes());
+    work[2].resolve(minutes().slice(1));
+    await flush();
+    expect(compare.bars()[symbols[2]].map((b) => b.close)).toEqual([7, 10, 31, 12, 14]);
+  });
+
+  it.each(['cancel', 'hidden', 'reader', 'replay', 'destroy', 'closed'])(
+    'clears the cooldown timer on %s',
+    async (reason) => {
+      const { work, p, replay, reader, split, catchUp } = panes();
+      catchUp();
+      work[0].resolve([]);
+      await flush();
+      catchUp();
+      expect(vi.getTimerCount()).toBe(1);
+      if (reason === 'hidden') p['interruptSecondary']();
+      if (reason === 'cancel') p['secondaryRecovery']!.cancel();
+      if (reason === 'reader') reader.set('org1/other');
+      if (reason === 'replay') replay.set(true);
+      if (reason === 'destroy') Object.assign(p['destroyRef'], { destroyed: true });
+      if (reason === 'closed') split.panels.set([]);
+      p['secondaryRecovery']!.prune();
+      expect(vi.getTimerCount()).toBe(0);
+      replay.set(false);
+      reader.set('org1/person');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(work).toHaveLength(1);
+    },
+  );
+});
+
+describe('C39 sharing different history depths', () => {
+  it('leaves a newer quiet series alone when only its peer has missing minutes', async () => {
+    const { catchUp, work, compare, split } = panes('1');
+    await compare.loadBars(['GBPUSD'], '1');
+    const panel = split.panels()[0];
+    const confirmed = [...panel.bars, bar(T + M, 11), bar(T + 2 * M, 31)];
+    split.panels.set([{ ...panel, bars: confirmed }]);
+    catchUp();
+    expect(work.map((w) => w.since)).toEqual([T + 1]);
+    work[0].resolve([bar(T + M, 11)]);
+    await flush();
+    expect(split.panels()[0].bars).toBe(confirmed);
+    expect(split.recoveryIssue()).toBe('');
+    expect(compare.bars()['GBPUSD'].at(-1)).toEqual(bar(T + M, 11));
+  });
+
+  it('shares a session read without replacing the newer pane’s earlier closed periods', async () => {
+    const { catchUp, work, compare, split } = panes('120');
+    await compare.loadBars(['GBPUSD'], '120');
+    split.panels.update(([p]) => [{ ...p, bars: [period(T, 31), period(T + 2 * H, 32)] }]);
+    catchUp();
+    expect(work.map((w) => w.since)).toEqual([T]);
+    work[0].resolve([period(T, 12), period(T + 2 * H, 13), period(T + 4 * H, 14, true)]);
+    await flush();
+    expect(split.panels()[0].bars.map((b) => b.close)).toEqual([31, 13, 14]);
+    expect(compare.bars()['GBPUSD'].map((b) => b.close)).toEqual([12, 13, 14]);
+  });
+});
+
 describe('C39 secondary recovery at the live reconnect boundary', () => {
   it.each(['before reconnect', 'during the read', 'after the read'])(
     'restores the whole gap and newer wick on Return %s',
@@ -733,9 +997,15 @@ describe('C39 secondary recovery at the live reconnect boundary', () => {
     expect(compare.issue()).toContain('GBPUSD');
     expect(feed.invalidate).not.toHaveBeenCalled();
     catchUp();
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(work).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
     p['interruptSecondary']();
     expect(work[1].signal.aborted).toBe(true);
     catchUp();
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(work).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
     expect(work.map((w) => w.since)).toEqual([T + 1, T + 1, T + 1]);
     split.panels.update((ps) => ps.map((p) => ({ ...p, bars: [bar(T - 2 * H, 4), ...p.bars] })));
     compare.bars.update((all) => ({ GBPUSD: [bar(T - 2 * H, 4), ...all['GBPUSD']] }));
@@ -875,6 +1145,9 @@ describe('C39 secondary recovery at the live reconnect boundary', () => {
     await flush();
     const original = split.panels()[0].bars;
     catchUp('visible');
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(work).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
     work[1].resolve([]);
     await flush();
     expect(split.recoveryIssue()).toBe('');
