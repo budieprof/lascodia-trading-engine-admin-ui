@@ -461,3 +461,21 @@ Two gaps seen at `540ce4ad` seem to be closed by turn 54. They need nothing more
 - A real price on the later leg did not show in the first open interval while the chart waited for that leg's history (`0617a58a`).
 
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+## 2026-12-27 09:15 · review of 3f5d234e, 0617a58a, 8162b0ff, 8b93bfa8, bd0b9413, eeaa71e7 (binding for turn 57; do not interrupt turn 56)
+
+Independent review, by reading, at `27cbe02f`. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** `3f5d234e`, `0617a58a`, `8162b0ff`, `8b93bfa8`, `bd0b9413`, `eeaa71e7`. Item 1 of the 08:45 section is closed by `8b93bfa8`. `d746e299`, `1374d1b7`, `648efbc2`, `50c7eb45` and `e3355896` are free and go to the integrator together with it; `d746e299` never without `8b93bfa8`.
+
+Two smaller gaps, for new commits. Neither holds the commits above.
+
+1. **A refresh inside Focus freezes the return point too early.** `beginLoad` in `chart-session-store.ts` saves the state once and sets `capturedAtSwitch`. A reload of the same symbol and interval inside Focus also goes through `beginLoad`, so it uses up that one save. If the reload succeeds, more prices arrive and the user then switches and returns, the chart shows the candles, confirmed cursor and leg prices from before the reload. The wording "replaces it once" in the 08:45 section was mine and was wrong.
+   - Rule: every `beginLoad` that finds an accepted state of the held symbol and interval replaces the snapshot; the last one wins. A failed or pending load never replaces it. The leg prices and their clocks move with the candles.
+   - Tests through the page's own `reload`, `enterFocus` and `returnFromFocus` on 1m, 1h, 4h and a spread, failing without the fix: enter Focus, reload the same series successfully, apply a newer price, switch, let the other symbol load, Return: the candles, cursor and last print are the ones from just before the switch, without a history request. Control: the same with the reload failing keeps the state from before the reload.
+
+2. **On 1m, minutes that closed while another symbol was shown stay missing after Return.** `syncFormingBars()` returns early on `'1'` for a real instrument unless `catchUp` is set. Return does not start a catch-up, so the next price opens the current minute and the gap stays until a reconnect, a hidden tab or a reload. This is older than the commits reviewed here.
+   - Rule: after a Return that restored a snapshot, the next routine poll on 1m reads from the confirmed cursor, as a catch-up does. Keep it pending until such a read succeeds; a newer load, symbol or reader drops it. No extra request at Return itself, so the existing tests that count requests stay as they are.
+   - Test on 1m, failing without the fix: Return after three minutes on another symbol, a new price arrives, then the routine poll: it asks from the confirmed cursor + 1, the missing minutes are filled in, and the newer live price stays the close of the current minute. Control: a second routine poll sends no request.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
