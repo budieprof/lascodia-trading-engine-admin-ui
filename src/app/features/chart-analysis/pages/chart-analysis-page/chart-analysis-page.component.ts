@@ -6184,6 +6184,7 @@ export class ChartAnalysisPageComponent {
         auth.hasPermission(Permission.StrategiesRead) &&
         !this.tradeLayers.paperNotice(),
     };
+    const painted = host.paintedRecords(display);
     return {
       host,
       context,
@@ -6198,6 +6199,9 @@ export class ChartAnalysisPageComponent {
         this.style(),
         this.workspace.active().id,
         display.preferences,
+        display.context,
+        display.strategiesReadable,
+        Array.from(display.unavailable ?? []).sort((a, b) => a - b),
         access.tradesVisible,
         access.closed,
         access.paper,
@@ -6205,7 +6209,8 @@ export class ChartAnalysisPageComponent {
         this.exportScriptsAllowed(),
         this.scriptResults().map((s) => [s.key, s.display, !!s.suspended]),
       ]),
-      fills: exportFills(context, access, host.paintedRecords(display)),
+      paintPending: painted === null,
+      fills: painted === null ? [] : exportFills(context, access, painted),
     };
   }
 

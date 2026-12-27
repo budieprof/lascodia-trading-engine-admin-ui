@@ -90,6 +90,43 @@ afterEach(() => {
 });
 
 describe('C39/C40 · a write needs a current review', () => {
+  it.each(['csv', 'copy', 'png'] as const)(
+    'blocks %s writes while paint is pending, even with no previous fills',
+    async (target) => {
+      const { review, scope, read, write, create, click } = setup();
+      read.set({ ...scope, fills: [] });
+      review.start(target);
+      const shown = review.preview()!;
+      read.set({ ...scope, fills: [], paintPending: true });
+      await review.confirm(shown);
+      expect(write).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+      expect(click).not.toHaveBeenCalled();
+      expect(review.preview()).toBe(shown);
+      read.set({ ...scope, fills: [], key: 'revoked', paintPending: true });
+      expect(review.preview()).toBeNull();
+      read.set({ ...scope, fills: [] });
+      expect(review.preview()).toBeNull();
+    },
+  );
+
+  it('blocks a new review while the first frame is pending', () => {
+    const { review, scope, read, capture } = setup();
+    read.set({ ...scope, fills: [], paintPending: true });
+    expect(review.start('csv').ok).toBe(false);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('does not copy if painting starts during clipboard preparation', async () => {
+    const { review, scope, read, prepare, write } = setup();
+    review.start('copy');
+    const shown = review.preview()!;
+    prepare.mockImplementation(() => read.set({ ...scope, paintPending: true }));
+    await review.confirm(shown);
+    expect(write).not.toHaveBeenCalled();
+    expect(review.preview()).toBe(shown);
+  });
+
   it.each([true, false])(
     'retires an old Pine column when the same layer key gets a new result (included %s)',
     async (included) => {

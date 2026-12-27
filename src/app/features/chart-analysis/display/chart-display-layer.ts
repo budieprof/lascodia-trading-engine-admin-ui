@@ -93,6 +93,7 @@ export class ChartDisplayLayer {
   private hits: DisplayHits = emptyHits();
   private retired?: (x: number, y: number) => boolean;
   private historyPending = true;
+  private readonly paintedDisplay = signal<ChartDisplayData | null>(null);
   private cutMs?: number;
   private zone?: string;
   private data!: ChartDisplayData;
@@ -130,6 +131,7 @@ export class ChartDisplayLayer {
         this.historyPending = false;
         this.retired = undefined;
         this.hits = { ...this.hits, marks };
+        this.paintedDisplay.set(this.data);
       },
     );
     this.edges = new EdgeIndicatorsPrimitive(
@@ -235,6 +237,7 @@ export class ChartDisplayLayer {
       this.opacity !== opacity
     )
       this.frame.setState(data.preferences, opacity, data.unavailable, data.eventOpacity);
+    if (this.historyPending || data !== this.data) this.paintedDisplay.set(null);
     this.data = data;
     this.cutMs = cutMs;
     this.zone = zone;
@@ -470,6 +473,14 @@ export class ChartDisplayLayer {
     clearTimeout(this.hoverTimer);
     if (this.hoverId && !this.inspection()?.pinned) this.close(false);
     this.hoverId = '';
+  }
+
+  /** A poll can deliver new inputs before the host or canvas has updated.
+   * Null waits for that paint. An empty painted frame really has no fills. */
+  exportRecords(data: ChartDisplayData): InspectorRecord[] | null {
+    if (this.paintedDisplay() !== data || this.historyPending || this.host.cut() !== this.cutMs)
+      return null;
+    return this.paintedRecords(data);
   }
 
   /** C40. An earlier paint can still be intercepting clicks. Never give
@@ -863,6 +874,7 @@ export class ChartDisplayLayer {
   }
 
   destroy(): void {
+    this.paintedDisplay.set(null);
     clearTimeout(this.hoverTimer);
     this.listeners.abort();
     this.metrics.destroy();

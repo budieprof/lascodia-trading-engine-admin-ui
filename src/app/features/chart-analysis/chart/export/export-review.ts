@@ -22,6 +22,8 @@ export interface ExportScope {
   runs: readonly object[];
   context: ExportContext;
   fills: readonly ExportFill[];
+  /** True only while waiting for the matching chart marks to paint. */
+  paintPending?: boolean;
 }
 export interface ExportPreview {
   target: ExportTarget;
@@ -40,7 +42,12 @@ interface Session {
   preview: ExportPreview;
 }
 
-function matches(a: ExportScope, b: ExportScope | null, hasScripts: boolean): boolean {
+function matches(
+  a: ExportScope,
+  b: ExportScope | null,
+  hasScripts: boolean,
+  allowPending = false,
+): boolean {
   return (
     !!b &&
     a.host === b.host &&
@@ -49,7 +56,7 @@ function matches(a: ExportScope, b: ExportScope | null, hasScripts: boolean): bo
     (!hasScripts ||
       (a.runs.length === b.runs.length && a.runs.every((run, i) => run === b.runs[i]))) &&
     structuralEqual(a.context, b.context) &&
-    structuralEqual(a.fills, b.fills)
+    (b.paintPending ? allowPending : structuralEqual(a.fills, b.fills))
   );
 }
 
@@ -89,11 +96,17 @@ const expired = 'Chart data or access changed. Open a new preview.';
  * change a document the operator has already reviewed. */
 export class ExportReview {
   readonly open = signal(false);
+  private readonly scope = computed(() => (this.open() ? this.read() : null));
+  readonly pending = computed(() => !!this.scope()?.paintPending);
   private readonly session = linkedSignal<ExportScope | null, Session | null>({
-    source: () => (this.open() ? this.read() : null),
+    source: this.scope,
     computation: (scope, previous) => {
       const active = previous?.value;
-      return active && matches(active.scope, scope, active.preview.hasScripts) ? active : null;
+      // Keep the approved bytes during an ordinary poll. Scope, access and
+      // selected runs still expire immediately, even before the next paint.
+      return active && matches(active.scope, scope, active.preview.hasScripts, true)
+        ? active
+        : null;
     },
   });
   readonly preview = computed(() => this.session()?.preview ?? null);
@@ -108,6 +121,8 @@ export class ExportReview {
     const scope = this.read();
     if (!scope)
       return this.refuse('A current chart and market data access are required to export.');
+    if (scope.paintPending)
+      return this.refuse('Wait for the chart marks to finish drawing before exporting.');
     try {
       const frame = this.capture(target);
       if (!frame?.bars.length) return this.refuse('There are no plotted bars available to export.');
@@ -135,26 +150,28 @@ export class ExportReview {
 
   private current(shown: ExportPreview): Session | null {
     const session = this.session();
-    return session &&
-      session.preview === shown &&
-      matches(session.scope, this.read(), shown.hasScripts)
-      ? session
-      : null;
+    // Always read again at the action boundary, including after a file or
+    // clipboard item is prepared. A pending paint never authorises a write.
+    const scope = this.read();
+    if (
+      !session ||
+      session.preview !== shown ||
+      !scope ||
+      !matches(session.scope, scope, shown.hasScripts, true)
+    ) {
+      this.refuse(expired);
+      return null;
+    }
+    return scope.paintPending ? null : session;
   }
 
   change(shown: ExportPreview, key: keyof ExportChoices): void {
     const session = this.current(shown);
-    if (!session) {
-      this.refuse(expired);
-      return;
-    }
+    if (!session) return;
     const options = choicesFor({ ...shown.options, [key]: !shown.options[key] });
     try {
       const prepared = preview(session.report, shown.target, options);
-      if (!this.current(shown)) {
-        this.refuse(expired);
-        return;
-      }
+      if (!this.current(shown)) return;
       this.session.set({ ...session, preview: prepared });
     } catch {
       this.refuse('The browser could not update the chart preview.');
@@ -162,10 +179,7 @@ export class ExportReview {
   }
 
   async confirm(shown: ExportPreview): Promise<void> {
-    if (!this.current(shown)) {
-      this.refuse(expired);
-      return;
-    }
+    if (!this.current(shown)) return;
     const copy = shown.target === 'copy';
     let url: string | undefined;
     try {
@@ -176,10 +190,7 @@ export class ExportReview {
           return;
         }
         const item = new ClipboardItem({ 'image/png': pngBlob(shown.content) });
-        if (!this.current(shown)) {
-          this.refuse(expired);
-          return;
-        }
+        if (!this.current(shown)) return;
         const writing = clipboard.write([item]);
         this.cancel();
         await writing;
@@ -190,10 +201,7 @@ export class ExportReview {
         const link = document.createElement('a');
         link.href = url ?? shown.content;
         link.download = shown.name;
-        if (!this.current(shown)) {
-          this.refuse(expired);
-          return;
-        }
+        if (!this.current(shown)) return;
         link.click();
         this.cancel();
       }

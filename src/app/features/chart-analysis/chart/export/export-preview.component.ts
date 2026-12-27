@@ -59,7 +59,7 @@ import { IMAGE_FILL_LIMIT } from './export-image';
               "
             />
           }
-          <fieldset>
+          <fieldset [disabled]="review().pending()">
             <legend>Include in this {{ csv ? 'file' : 'image' }}</legend>
             @if (doc.fills) {
               <label
@@ -143,8 +143,21 @@ import { IMAGE_FILL_LIMIT } from './export-image';
         </div>
         <footer>
           <span>{{ doc.target === 'copy' ? 'PNG image' : doc.name }}</span>
-          <button type="button" class="btn btn-sm btn-primary" (click)="review().confirm(doc)">
-            {{ doc.target === 'copy' ? 'Copy image' : csv ? 'Download CSV' : 'Download PNG' }}
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            [attr.aria-disabled]="review().pending()"
+            (click)="review().confirm(doc)"
+          >
+            {{
+              review().pending()
+                ? 'Checking visible fills…'
+                : doc.target === 'copy'
+                  ? 'Copy image'
+                  : csv
+                    ? 'Download CSV'
+                    : 'Download PNG'
+            }}
           </button>
         </footer>
       } @else {
