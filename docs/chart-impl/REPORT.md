@@ -1,6 +1,49 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 58 · current candidate `a1a72db1`
+## Turn 59 · current candidate `66749807`
+
+Five C39 changes on `origin/wip/feat/chart-readability` for review. The first three answer the 09:53 note in order. Review `d0399b9d` with the navigation and UTC fixes. Keep `a267357a` together with `5594dc41`. These changes use `chart-readability` and leave flag defaults and all order paths unchanged.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Date and replay loads](READY-C39-date-replay-navigation.md) | `2732307ce253937ec25f65820dcda69209e6984e` | 693/693 in 15 files |
+| [Focus results and spread note](READY-C39-focus-pine-note.md) | `058774db2500e79b64b952a7c0ff1dba0686abeb` | 443/443 in 9 files |
+| [Tick replay interval](READY-C39-focus-tick-interval.md) | `8cd849ee8a37fd337467b098542e9126e6e2067d` | 399/399 in 13 files |
+| [Delayed one-minute close](READY-C39-minute-delayed-close.md) | `b58352986e98d4a09df01d723bc4026cd3f76fd6` | 807/807 in 21 files |
+| [Queued calendar date](READY-C39-queued-date-clock.md) | `667498076a644cc5bd1defe017a654d7b90112cb` | **460/460** in 16 files |
+
+### Turn 59 reverse proof
+
+Each failure was observed in `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` with new tests on the parent revision before applying its fix. The file gained 41 cases.
+
+| Fix | Failing test filter | What failed |
+| --- | --- | --- |
+| `2732307c` | `uses retained candles for %s after a 500 refresh` | On `c27e0741`, date and replay ignored the retained bars. |
+| `2732307c` | `applies a queued %s once the first candles arrive`, `keeps the first date across %s` | No range applied after the first load or an account retry. |
+| `2732307c` | `continues %s paging when the account list fills and warns at the oldest bar` | Both actions stopped instead of applying a range and one warning. In all, 8/253 failed before the fix. Five more controls were added after this run. |
+| `058774db` | `restores the Pine result at the held replay head after %s inside Focus` | On `2732307c`, both series switches lost results on forward, back, start and reselect. The restored output could still end at 06:00 after stepping to 08:00 or back to 04:00. |
+| `058774db` | `keeps the last accepted spread note with the candles after a failed Focus refresh` | The note lost one carried GBPUSD bar. Together 9/267 failed. |
+| `8cd849ee` | `with the recording %s restores only closed bars from %sm after visiting %sm` | On `058774db`, 4/271 failed. At 10:40 a loading or failed recording exposed the hourly close at 11:00 or lost the 10:15 close in reverse. |
+| `b5835298` | `recovers a missing tick-only minute after a later close arrived first (%s)` | On `8cd849ee`, 5/279 failed. The retry stopped a poll early after a later closed row, including across replay and reconnect. |
+| `66749807` | `keeps the requested UTC instant when the chart clock changes before a queued %s` | On `b5835298`, 1/281 failed. Both range edges moved 14,400,000 ms early on a queued date. Replay kept the intended UTC. |
+
+### Turn 59 checks
+
+Counts use the latest successful run of each file once across the five commits. Both type checks ran before every commit.
+
+**961/961** targeted tests passed in 33 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json`. Paths start at `src/app/features/chart-analysis/`.
+
+- `compare/` · `synthetic.spec.ts` 7.
+- `datafeed/` · `aggregate.spec.ts` 10, `candle-feed.spec.ts` 49, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16, `forming-bar.spec.ts` 15, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `minute-prints.spec.ts` 3.
+- `datafeed/quality/` · `request-sequencer.spec.ts` 15.
+- `pages/chart-analysis-page/` · `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 281, `chart-analysis-page.runs.spec.ts` 37, `chart-candle-recovery.spec.ts` 132, `chart-catch-up.spec.ts` 9, `chart-page-sections.spec.ts` 40, `chart-scheduler.spec.ts` 3, `chart-secondary-recovery.spec.ts` 82, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `secondary-candle-reader.spec.ts` 3.
+- `replay/cut/` · `chart-projections.spec.ts` 8, `information-cut.spec.ts` 21.
+- `replay/` · `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `replay-status.spec.ts` 4, `tick-replay.spec.ts` 8.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Combined mocked checks** · Keep previous filters. Exercise both flag states. Choose a date and replay start on a slow first load, after a 500 and during account updates. Change the clock before the first bars arrive. Verify the UTC target and history warnings. In Focus, step replay both ways, switch and Return. Check exact Pine hashes, spread text and no new Pine, candle or recording requests from Return. Repeat 1h ↔ 15m with missing and loaded recordings. Withhold a real 1m close while showing its successor and then restore it. Verify the confirmed cursor, uninterrupted pricing, quiet polling and access loss. Keep the exposure, order, visual, accessibility and timing gates.
+
+## Turn 58 · included through `a1a72db1`
 
 Three C39 commits on `origin/wip/feat/chart-readability` for operator review, in order. All use `chart-readability`. The flag-off path and all trading controls remain unchanged.
 

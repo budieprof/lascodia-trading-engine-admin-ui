@@ -798,10 +798,36 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 **In progress and blocked** · Turns 56–58 await operator review. No new combined measurements. Builds, component tests, mocked browsers, accessibility, visuals, hashes and performance are with the integrator. Acceptance still requires 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence and operator approval remain open.
 
+## Turn 59 · C39 navigation, Focus snapshots and a delayed 1m close · 27 December 2026
+
+**Done for review** · Pushed through `667498076a644cc5bd1defe017a654d7b90112cb` on `origin/wip/feat/chart-readability`. [REPORT](REPORT.md) records the full SHAs, exact filters and failures on each parent. The first three commits answer the 09:53 note in order. The changes use `chart-readability`. Flag defaults, flag-off order behaviour, quote, ticket, ladder, order lines, storage and styles are unchanged.
+
+1. [Date and replay loads](READY-C39-date-replay-navigation.md) · `2732307c` · Retained bars survive a 500. Pending jumps wait for the first valid series and survive account updates. A replacement load or loss of the reader or permission stops them. Before the fix, 8/253 page cases failed. Passed 693/693 in 15 files.
+2. [Focus results and spread note](READY-C39-focus-pine-note.md) · `058774db` · Hold the latest landed results and note alongside each accepted snapshot. Return restores them even after an unsuccessful reselection. Before the fix, 9/267 failed. Passed 443/443 in 9 files.
+3. [Tick replay interval](READY-C39-focus-tick-interval.md) · `8cd849ee` · A tick recording that is loading or failed now uses the held chart's interval to find its last closed bar. Before the fix, 4/271 failed. Passed 399/399 in 13 files.
+4. [Delayed one-minute close](READY-C39-minute-delayed-close.md) · `b5835298` · A later closed row no longer ends a recovery while the confirmed cursor is behind a tick-only minute. Before the fix, 5/279 failed. Passed 807/807 in 21 files.
+5. [Queued calendar date](READY-C39-queued-date-clock.md) · `66749807` · The date retains its UTC instant when the display clock changes during the first load. Before the fix, 1/281 failed. Passed 460/460 in 16 files.
+
+**Tests** · 41 new cases in the route spec. Counts below use each file's latest passing run once.
+
+**961/961** targeted tests passed in 33 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json`. Paths start at `src/app/features/chart-analysis/`.
+
+- `compare/` · `synthetic.spec.ts` 7.
+- `datafeed/` · `aggregate.spec.ts` 10, `candle-feed.spec.ts` 49, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16, `forming-bar.spec.ts` 15, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `minute-prints.spec.ts` 3.
+- `datafeed/quality/` · `request-sequencer.spec.ts` 15.
+- `pages/chart-analysis-page/` · `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 281, `chart-analysis-page.runs.spec.ts` 37, `chart-candle-recovery.spec.ts` 132, `chart-catch-up.spec.ts` 9, `chart-page-sections.spec.ts` 40, `chart-scheduler.spec.ts` 3, `chart-secondary-recovery.spec.ts` 82, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `secondary-candle-reader.spec.ts` 3.
+- `replay/cut/` · `chart-projections.spec.ts` 8, `information-cut.spec.ts` 21.
+- `replay/` · `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8, `replay-cursor.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-navigation.spec.ts` 6, `replay-script-sessions.spec.ts` 7, `replay-status.spec.ts` 4, `tick-replay.spec.ts` 8.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Measurements** · Both navigation actions use one range and one warning at history exhaustion. A queued New York midnight remains 04:00 UTC after switching to UTC. Return restored the exact Pine array in eight cases with zero direct scheduler or Pine calls. At 10:40 UTC, a 1h return stopped at 10:00 and a 15m return at 10:15. No additional recording or candle reads at Return. In the mocked reader, the 1m cursor stayed at minute 5000 while 5001 was missing and 5002 was available, then reached 5003 with exact stored bars and the 1.31 live close intact. Zero additional requests over the next two polls. A permanently missing stored close can keep a retry due each visible live minute.
+
+**In progress and blocked** · The 09:53 review closed the 09:15 items and accepted `8eabd6b1`, `a267357a` together with `5594dc41`, `17464d0e` and `5a97bd36`. Review of `d0399b9d` with the navigation fixes and turns 58–59 remains open. No combined measurements this turn. The page doubles cannot prove the full effect graph or Pine hashes. The integrator owns builds, component tests, mocked browsers, visuals, accessibility, hashes and performance. Acceptance still requires 100% recoverable history and external counts, visible exposure, identical prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns +617,716 bytes over 20 minutes against no monotonic growth. P0 and P1 combined evidence and operator approval remain open.
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. Retain the [turn 46–58 filters](REPORT.md) in the combined gate. Unless the operator routes a failure, continue C39 with a delayed real 1m close. Test a tick-only bar missing from a successful response, a later closed row already present and the missing bar arriving on a later poll. Check the confirmed cursor, quiet-market behaviour, replay and reconnect timing through the mocked reader. Keep the trading-hours lookup and the 08:45 fallback independent. No candle reads from display actions.
+2. Retain the [turn 46–59 filters](REPORT.md) in the combined gate. Unless the operator routes a failure, continue C39 at the first loaded bar in tick replay. Check the case where the tick head is inside that first bar and there is no earlier closed bar. Verify the visible candle, replay cutoff and Pine head across Focus and Return with pending, failed and loaded recordings. The existing cursor clamps to at least one bar. Keep the flag-off path and trading behaviour intact. No candle reads from display actions.
 3. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
