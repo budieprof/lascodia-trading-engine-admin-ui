@@ -149,6 +149,12 @@ function setup(
     );
   return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw, view };
 }
+function clusterCentre(ctx: RecordingContext) {
+  const glyph = ctx.ops.find((op) => op.op === 'fillText' && op.text === '14▲');
+  if (glyph?.op !== 'fillText') throw new Error('Missing 14-entry cluster');
+  return glyph;
+}
+
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
@@ -257,6 +263,66 @@ describe('readable price pane', () => {
     expect(layer.announcement()).toBe('');
     layer.destroy();
   });
+
+  it('requires a fresh keyboard choice when the previous cluster is hidden during repaint', () => {
+    const { layer, key, draw } = setup();
+    key('BracketRight');
+    expect(layer.focusedTrade()?.mark.recordId).toBe(7001);
+    layer.update({ ...data, preferences: { density: { paper: 'off' } } }, [], 1);
+    key('Enter');
+    draw();
+    key('Enter', true);
+    expect(layer.focusedTrade()).toBeUndefined();
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    layer.update(data, [], 1);
+    draw();
+    key('Enter');
+    expect(layer.inspection()).toBeNull();
+    key('BracketRight');
+    expect(layer.focusedTrade()?.mark.recordId).toBe(7001);
+    layer.destroy();
+  });
+
+  it('does not start a delayed hover on pixels waiting for a new history paint', () => {
+    vi.useFakeTimers();
+    const { layer, pointer, draw, ctx } = setup();
+    const { x, y } = clusterCentre(ctx);
+    pointer('pointermove', x, y);
+    vi.advanceTimersByTime(149);
+    layer.update({ ...data, records: new Map(data.records) }, [], 1);
+    pointer('pointermove', x, y);
+    draw();
+    vi.advanceTimersByTime(150);
+    expect(layer.inspection()).toBeNull();
+    pointer('pointermove', x, y);
+    vi.advanceTimersByTime(150);
+    expect(layer.inspection()?.page.total).toBe(14);
+    layer.destroy();
+  });
+
+  it.each(['before', 'during'])(
+    'consumes a cluster touch begun %s refresh without opening reused IDs',
+    (when) => {
+      const { layer, touch, pointer, container, draw, ctx } = setup();
+      const { x, y } = clusterCentre(ctx);
+      const edit = vi.fn();
+      for (const event of ['pointerdown', 'pointerup', 'click'])
+        container.addEventListener(event, edit, true);
+      if (when === 'before') touch('pointerdown', x, y);
+      layer.update({ ...data, records: new Map(data.records) }, [], 1);
+      if (when === 'during') touch('pointerdown', x, y);
+      draw();
+      touch('pointerup', x, y);
+      pointer('click', x, y);
+      expect(edit).not.toHaveBeenCalled();
+      expect(layer.inspection()).toBeNull();
+      touch('pointerdown', x, y);
+      touch('pointerup', x, y);
+      expect(layer.inspection()?.pinned).toBe(true);
+      layer.destroy();
+    },
+  );
 
   it('keeps drawing previews over exposure and account lines out of both the inspector and editable listeners', () => {
     vi.useFakeTimers();

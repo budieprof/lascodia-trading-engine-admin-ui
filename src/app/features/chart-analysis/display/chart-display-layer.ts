@@ -205,6 +205,8 @@ export class ChartDisplayLayer {
       this.navigation = undefined;
       this.lastFrame = null;
       this.cancelHover();
+      const preview = this.inspection();
+      if (preview && !preview.pinned && !preview.exposureId) this.close(false);
     }
     if (this.inspection()?.testerRows && this.data?.tester?.strategy !== data.tester?.strategy)
       this.close(false);
@@ -225,6 +227,9 @@ export class ChartDisplayLayer {
     this.zone = zone;
     this.lines = lines;
     this.opacity = opacity;
+    // Cancel the target, retaining capture through release and synthetic click.
+    if (this.press && 'hit' in this.press && this.press.hit && !this.currentHit(this.press.hit))
+      this.press.hit = null;
     if (refreshRows) this.refreshHistory();
     this.refreshExposure();
     this.host.overlay.setFitMode(data.fit);
@@ -435,7 +440,7 @@ export class ChartDisplayLayer {
       return;
     }
     const hit = this.hit(ev.clientX, ev.clientY);
-    const id = hit && this.id(hit);
+    const id = hit && this.currentHit(hit) && this.id(hit);
     if (id && this.hoverId === id) return;
     this.cancelHover();
     if (!hit || !id) return;
@@ -551,7 +556,8 @@ export class ChartDisplayLayer {
 
   private currentHit(hit: DisplayHitRegion): boolean {
     if (hit.type === 'edge') return this.currentEdge(hit.indicator);
-    return hit.type !== 'exposure' || !!this.liveLine(hit.line.overlayId);
+    if (hit.type === 'exposure') return !!this.liveLine(hit.line.overlayId);
+    return !this.historyPending;
   }
 
   private refreshHistory(): void {
@@ -569,8 +575,6 @@ export class ChartDisplayLayer {
   }
 
   private refreshExposure(): void {
-    if (this.press && 'hit' in this.press && this.press.hit && !this.currentHit(this.press.hit))
-      this.press.hit = null;
     if (this.edgePreview && !this.currentEdge(this.edgePreview)) this.close(false);
     const current = this.inspection();
     if (!current?.exposureId) return;
