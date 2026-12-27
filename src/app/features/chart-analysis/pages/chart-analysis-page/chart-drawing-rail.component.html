@@ -1,5 +1,5 @@
 <!-- Left drawing rail, as on TradingView. -->
-<nav class="draw-rail" aria-label="Drawing tools">
+<nav class="draw-rail" [class.with-search]="toolSearch()" aria-label="Drawing tools">
   @if (toolSearch()) {
     <!-- C13: search the drawing tools (recents when empty). -->
     <button

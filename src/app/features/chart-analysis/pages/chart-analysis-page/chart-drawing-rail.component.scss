@@ -246,6 +246,36 @@ $rail-width: 52px;
   background: var(--tv-line);
 }
 
+// The buttons step down together when the rail is short. Shrinking put them on fractions of a pixel, and an icon there
+// can be painted a pixel higher or lower. Even heights keep the 24 and 28 px icons on whole pixels too. Below the last
+// step the rail scrolls. The query sees the rail without its padding: the buttons and three separators of 13 px.
+.draw-rail {
+  container: drawing-rail / size;
+
+  > .rail-tool,
+  > .rail-slot {
+    flex: none;
+  }
+}
+
+$rail-buttons: 13;
+$rail-separators: 39px;
+
+@each $height in 36px, 34px, 32px {
+  @container drawing-rail (height < #{$rail-buttons * ($height + 2px) + $rail-separators}) {
+    .rail-tool {
+      height: $height;
+    }
+  }
+
+  // The tool search is one more button.
+  @container drawing-rail (height < #{($rail-buttons + 1) * ($height + 2px) + $rail-separators}) {
+    .with-search .rail-tool {
+      height: $height;
+    }
+  }
+}
+
 .rail-tool:disabled {
   opacity: 0.35;
   cursor: default;
