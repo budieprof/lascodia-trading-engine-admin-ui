@@ -723,6 +723,7 @@ export class ChartLinkedCharts {
     id: string,
     key: string,
     replacement?: Observable<Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>>,
+    independent = false,
   ): void {
     const d = this.deps;
     // A saved source can trigger a direct rerun between page effects.
@@ -746,6 +747,7 @@ export class ChartLinkedCharts {
     }
     if (
       reader &&
+      !independent &&
       (this.needsSavedRefresh(script.item) || this.sharedAfterGrant.has(script.item)) &&
       this.recoverFromMain(panel, script, reader)
     )

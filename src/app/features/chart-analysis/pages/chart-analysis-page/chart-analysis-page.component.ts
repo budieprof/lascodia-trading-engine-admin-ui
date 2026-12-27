@@ -6211,16 +6211,18 @@ export class ChartAnalysisPageComponent {
     const row = reads
       ? this.refreshableMainScripts().find((r) => r.item.key === key && ownsPanelScript(r, reader))
       : undefined;
-    const held = this.returningFocus && this.focusScripts?.get(key);
+    const held = this.focusScripts?.get(key);
     if (held && reader && held.reader === reader) {
       const active = this.scriptRuns().find((r) => r.item === row?.item && r.reader === reader);
       // Removal retires the old attachment even if the user reuses its
       // item object. Only a new notification can stage the new row.
       const snapshot = active && held.removed && access ? { reader, access, latest: null } : held;
       if (snapshot !== held) this.focusScripts?.set(key, snapshot);
-      if (active) this.waitForSavedRead(active.item, reader);
-      this.stageFocusRecovery(key, snapshot, active);
-      return;
+      if (this.returningFocus) {
+        if (active) this.waitForSavedRead(active.item, reader);
+        this.stageFocusRecovery(key, snapshot, active);
+        return;
+      }
     }
     if (row && reader && this.waitingPine) {
       const prior = this.scriptRuns().find((r) => r.item === row.item);
@@ -8005,7 +8007,7 @@ export class ChartAnalysisPageComponent {
     // Its answer must either release the shared result or give both
     // charts a failure and retry path, even when there is no next tick.
     const confirm =
-      !row && sameGrant && !snapshot.withheld && snapshot.latest === null
+      !row && sameGrant && !snapshot.removed && !snapshot.withheld && snapshot.latest === null
         ? this.scriptRuns().find(
             (r) => r.reader === reader && r.item.key === key && this.canRestartScript(r),
           )
@@ -8024,7 +8026,7 @@ export class ChartAnalysisPageComponent {
     // When Focus stayed on the same chart, its current main result
     // may already cover a returning pane. Do not withhold that result.
     const current =
-      !row && sameGrant && snapshot.latest
+      !row && sameGrant && !snapshot.removed && snapshot.latest
         ? this.scriptRuns().find(
             (r) =>
               r.reader === reader &&
@@ -8076,6 +8078,9 @@ export class ChartAnalysisPageComponent {
             attached.has(script.item) && attached.get(script.item) === script.attachment
               ? source
               : undefined,
+            // A detail requested before the main row was removed
+            // still belongs to its original linked copy alone.
+            snapshot.removed,
           );
       }
     };

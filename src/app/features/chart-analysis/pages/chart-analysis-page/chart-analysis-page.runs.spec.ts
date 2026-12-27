@@ -2239,6 +2239,70 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       },
     );
 
+  for (const where of ['main', 'shared'] as const)
+    it.each([
+      'push',
+      'reuse item',
+      'reconnect',
+      'early',
+      'failure',
+      'empty',
+      'same text',
+      'removed twice',
+      'no new save',
+    ])(`follows only the new attachment saved inside same-series Focus (${where}, %s)`, (stage) => {
+      const { p, send, trigger, requests, runOnChart, values } = recoveringSavedScript(where);
+      send(0, 'first');
+      TestBed.tick();
+      const original = p.scriptRuns()[0].item;
+      focusWithScripts(p, false);
+      if (stage === 'no new save') trigger('push');
+      p.removeScriptFromChart(original.key);
+      const chosen =
+        stage === 'reuse item' || stage === 'no new save'
+          ? original
+          : item('mine:9', 'indicator', 're-added');
+      p.runScript(chosen, values);
+      if (stage !== 'no new save') trigger(stage === 'reconnect' ? 'reconnect' : 'push');
+      if (stage === 'removed twice') p.removeScriptFromChart(chosen.key);
+      expect(requests).toHaveLength(2);
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'early') send(1, 'newest');
+      TestBed.tick();
+      if (stage === 'failure') requests[1].error(new Error('offline'));
+      else if (stage === 'empty') requests[1].complete();
+      else if (stage !== 'early') send(1, stage === 'same text' ? chosen.pineSource! : 'newest');
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      const failed = ['failure', 'empty'].includes(stage);
+      const unchanged = failed || stage === 'same text' || stage === 'no new save';
+      const removed = stage === 'removed twice';
+      const source = unchanged ? chosen.pineSource : 'newest';
+      expect(p.scriptRuns().map((r: ChartScriptRun) => r.item.pineSource)).toEqual(
+        removed ? [] : [source],
+      );
+      expect(p.workspaceScripts().map((r: { pineSource?: string }) => r.pineSource)).toEqual(
+        removed ? [] : [source],
+      );
+      if (failed) {
+        expect(p.pinePauseRows().join(' ')).not.toContain('reading the saved script');
+        if (where === 'shared') expect(p.projectPanels()[0].scripts[0].error).toContain('Reload');
+        return;
+      }
+      expect(p.pinePauseRows()).toEqual([]);
+      if (where === 'shared' && (removed || stage === 'no new save')) {
+        expect(p.comparePanels()[0].scripts[0].item.pineSource).toBe('newest');
+      } else {
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          unchanged || removed ? [] : ['newest'],
+        );
+        if (where === 'shared')
+          expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+      }
+    });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
