@@ -7,7 +7,7 @@ import {
 import { writeFailure } from '@features/research-studio/model/panel-state';
 import { shortSha } from '@shared/components/research-kit';
 
-import { copyBundle } from '../../model/sd-logic';
+import { REPLAY_COST, copyBundle } from '../../model/sd-logic';
 import { SdApiService } from '../../services/sd-api.service';
 import type { DiscoveryRuleDesignDto } from '../../types/sd.types';
 
@@ -67,6 +67,8 @@ import type { DiscoveryRuleDesignDto } from '../../types/sd.types';
       <p class="sub">
         The package download needs the permission <code>sd.build</code>; Copy works with sd.read.
       </p>
+    } @else {
+      <p class="sub" data-testid="sd-export-cost">{{ cost }}</p>
     }
     @if (manifestDigest(); as m) {
       <p class="sub" data-testid="sd-export-manifest">
@@ -80,6 +82,7 @@ export class SdExportComponent {
   private readonly api = inject(SdApiService);
   readonly design = input.required<DiscoveryRuleDesignDto>();
   readonly canBuild = input(false);
+  readonly cost = REPLAY_COST;
   readonly downloading = signal(false);
   readonly copying = signal(false);
   readonly copied = signal(false);

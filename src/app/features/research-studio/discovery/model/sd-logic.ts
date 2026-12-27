@@ -705,6 +705,10 @@ export const MAX_WINDOW_DAYS = 3660;
 export const COMPARE_COST =
   'Comparing runs both designs. Each design not yet tested on these dates is recorded as one more look at price history, which makes later tests on that history stricter.';
 
+/** Shown beside the replay-package download, which runs the design too. */
+export const REPLAY_COST =
+  'The download runs the design. If it was not yet tested on those dates, that is recorded as one more look at price history, which makes later tests on that history stricter.';
+
 /** A window from two `YYYY-MM-DD` inputs (UTC midnights) → ISO strings, or the problem (mirrors `SdBuilder.WindowProblem`). */
 export function windowFromDates(
   from: string,
