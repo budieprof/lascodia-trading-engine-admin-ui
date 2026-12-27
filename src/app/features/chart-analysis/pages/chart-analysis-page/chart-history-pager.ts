@@ -81,7 +81,7 @@ export class ChartHistoryPager {
     const request = d.recovery ? new AbortController() : undefined;
     this.pending = request;
     const current = () => !request || (request === this.pending && scope === d.recovery?.scope());
-    const cancellation: [AbortSignal, () => boolean] | [] = request
+    const cancellation: [signal?: AbortSignal, current?: () => boolean] = request
       ? [request.signal, current]
       : [];
     d.loading.set(true);

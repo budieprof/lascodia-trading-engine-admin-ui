@@ -341,7 +341,9 @@ export class ChartSessionStore {
       now !== undefined && this.lastTickAt !== null && this.lastTickAt < now - 60_000
         ? this.ticksApplied
         : null;
-    const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
+    const cancellation: [signal?: AbortSignal, current?: () => boolean] = signal
+      ? [signal, current]
+      : [];
     const tail = await this.deps.feed.sessionTail(
       symbol,
       resolution,
