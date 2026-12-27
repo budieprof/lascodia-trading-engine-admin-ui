@@ -83,6 +83,7 @@ function setup(
   const fitOrders = vi.fn();
   const obstacles = vi.fn(() => []);
   const start = Date.parse(DENSE_PAPER[0].entryAt);
+  const view = { cut: start + 3600000, zone: 'UTC' };
   const layer = new ChartDisplayLayer({
     element,
     container,
@@ -95,8 +96,8 @@ function setup(
     bars: () => [
       { time: start, open: entry, high: entry + 0.001, low: entry - 0.001, close: entry } as Bar,
     ],
-    cut: () => start + 3600000,
-    zone: () => 'UTC',
+    cut: () => view.cut,
+    zone: () => view.zone,
     side: () => 'right',
     palette: () => ({ surface: 'white', ink: 'black', selection: 'blue' }),
   });
@@ -146,7 +147,7 @@ function setup(
         altKey: code.startsWith('Bracket'),
       }),
     );
-  return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw };
+  return { layer, key, pointer, touch, ctx, fitOrders, container, obstacles, draw, view };
 }
 afterEach(() => {
   document.body.replaceChildren();
@@ -186,6 +187,74 @@ describe('readable price pane', () => {
     expect(layer.focusedTrade()).toBeUndefined();
     key('Escape');
     expect(layer.focusedTrade()).toBeUndefined();
+    layer.destroy();
+  });
+
+  it('refreshes a pinned cluster and its announcement from corrected fills without moving focus', () => {
+    const { layer, key, view } = setup();
+    key('BracketRight');
+    key('Enter');
+    const id = 'paper:paper:7001:entry';
+    const original = data.records.get(id)!;
+    const records = new Map(data.records);
+    const corrected = {
+      ...original,
+      mark: { ...original.mark, quantity: 0.73, price: 1.123456, strategyName: 'Corrected' },
+      entry: { timeMs: original.mark.timeMs + 1, price: 1.123456 },
+    };
+    records.set(id, corrected);
+    const control = document.createElement('button');
+    document.body.append(control);
+    control.focus();
+    const next = { ...data, records };
+    layer.update(next, [], 1);
+    const row = layer.inspection()?.page.rows[0];
+    expect(row?.summary).toContain('0.73');
+    expect(row?.fields).toContainEqual({
+      name: 'Strategy',
+      value: expect.stringContaining('Corrected'),
+    });
+    expect(row?.fields).toContainEqual({
+      name: 'Entry',
+      value: expect.stringContaining('1.12346'),
+    });
+    expect(layer.announcement()).toContain(row!.summary);
+    view.zone = 'Europe/Paris';
+    layer.update(next, [], 1);
+    expect(layer.inspection()?.page.rows[0].fields).toContainEqual({
+      name: 'Entry',
+      value: expect.stringContaining('Europe/Paris'),
+    });
+    layer.update({ ...next, units: { ...units, precision: 6 } }, [], 1);
+    expect(layer.inspection()?.page.rows[0].fields).toContainEqual({
+      name: 'Entry',
+      value: expect.stringMatching(/1\.123456 .*Europe\/Paris/),
+    });
+    expect(layer.inspection()?.pinned).toBe(true);
+    expect(layer.inspection()?.page.total).toBe(14);
+    expect(document.activeElement).toBe(control);
+    expect(layer.record(id)).toBe(corrected);
+    expect(corrected.entry).toEqual({ timeMs: original.mark.timeMs + 1, price: 1.123456 });
+    layer.destroy();
+  });
+
+  it('clears the whole pin and live region when a cluster member vanishes or reaches the cut', () => {
+    const { layer, key, draw, view } = setup();
+    key('BracketRight');
+    key('Enter');
+    const records = new Map(data.records);
+    records.delete('paper:paper:7001:entry');
+    layer.update({ ...data, records }, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
+    draw();
+    key('BracketRight');
+    key('Enter');
+    expect(layer.inspection()?.page.total).toBe(13);
+    view.cut = records.get('paper:paper:7014:entry')!.mark.timeMs;
+    layer.update({ ...data, records }, [], 1);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.announcement()).toBe('');
     layer.destroy();
   });
 
