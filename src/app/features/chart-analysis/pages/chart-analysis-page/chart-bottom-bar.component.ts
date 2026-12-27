@@ -251,6 +251,14 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       color: var(--tv-blue);
     }
 
+    /* The blue alone has a contrast of 3.9 on the dark pane. */
+    :host-context(.dark) .bb-btn.on,
+    :host-context(.dark) .bb-btn.active,
+    :host-context([data-theme='dark']) .bb-btn.on,
+    :host-context([data-theme='dark']) .bb-btn.active {
+      color: #5b8cff;
+    }
+
     .bb-btn:disabled {
       opacity: 0.4;
       cursor: default;
