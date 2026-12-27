@@ -1,6 +1,36 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 57 · current candidate `5a97bd36`
+## Turn 58 · current candidate `a1a72db1`
+
+Three C39 commits on `origin/wip/feat/chart-readability` for operator review, in order. All use `chart-readability`. The flag-off path and all trading controls remain unchanged.
+
+1. [One scheduled read on wake](READY-C39-focus-wake.md) · `b3b4abef215a14d68041be81eb3d8ff90ee46c74` · 629/629 across 12 files.
+2. [Access between minute pages](READY-C39-minute-page-access.md) · `434a63966b71237f6a073e933fe826e28c37f842` · 830/830 across 25 files.
+3. [Retry after interruption](READY-C39-minute-reconnect-retry.md) · `a1a72db14c6dc61064d5bc8d74d325bfc2fb8456` · 860/860 across 27 files, including the preceding sets.
+
+| Finding | Commit | Test name and result before the change |
+| --- | --- | --- |
+| Overdue poll and wake | `b3b4abef` | `waits for one settled read when the minute poll coincides with %s` · On `686af3c0`, 4/216 failed. A minute read had already started at 299 ms for tab show, show with both hubs, and each reconnect separately. |
+| Main chart requesting another page | `434a6396` | `sends no second minute page if %s changes before the cancellation effect runs` · On `b3b4abef`, 6/230 failed. Changing reader, permission, destruction state, replay, symbol or interval produced four transport calls including both initial loads. Three were expected. |
+| Shared chart requesting another page | `434a6396` | `chart-secondary-recovery.spec.ts` · `rechecks the split and comparison before paging again after a change of %s` · On `b3b4abef`, 3/82 failed. Two requests left after permission loss, reader change or removal of both owners. One was expected. A remaining comparison still completed. |
+| A second interruption | `a1a72db1` | `retries a failed %s catch-up after the original Focus gap was already filled` · On `434a6396`, a 500 after tab show or either reconnect left the read count at two. The next minute now retries once at the original cursor. |
+| Account list | `a1a72db1` | `keeps a reconnect read across an account update after the Focus gap was filled` · The update unsubscribed the minute transport even though its reader still held access. |
+| First page without Focus | `a1a72db1` | `retries an incomplete 1m catch-up that began %s initial history without Focus` · The catch-up made one attempt whether it started before or after the main page. Both timings now retry on the next poll. Together 6/240 failed on `434a6396`. |
+
+Unless named otherwise the cases are in `chart-analysis-page.route.spec.ts`. There are 32 additional tests, 28 in that file and four in `chart-secondary-recovery.spec.ts`. The READY notes list exact filters for each commit.
+
+**860/860** targeted tests in 27 files passed. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 operator rule. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the code commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 240, `chart-candle-recovery.spec.ts` 132, `chart-catch-up.spec.ts` 9, `chart-scheduler.spec.ts` 3, `chart-secondary-recovery.spec.ts` 82, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `secondary-candle-reader.spec.ts` 3.
+- `datafeed/` · `aggregate.spec.ts` 10, `candle-feed.spec.ts` 49, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16, `feed-age.spec.ts` 10, `forming-bar.spec.ts` 15, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `minute-prints.spec.ts` 3, `session-bars.spec.ts` 32, `session-calendar.spec.ts` 20.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+- `datafeed/quality/` · `request-sequencer.spec.ts` 15.
+- `compare/` · `synthetic.spec.ts` 7.
+- `replay/` · `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8.
+
+**Combined mocked checks** · Retain earlier filters. With both flags, allow a tab to miss two minute deadlines, then show it as both hubs reconnect. Repeat around a minute boundary. With readability enabled verify zero candle reads from Return, one settled catch-up, uninterrupted live prices, no partial history and a retry on the next visible live poll after a 500. Change the signed-in reader or revoke access while the first full page is arriving. Check that no continuation starts. Separately change only the account list and close just one of two owners. Check exposure and trading hours independently. Retain the price, UTC, Pine, replay, order-safety, visual and timing checks.
+
+## Turn 57 · included through `5a97bd36`
 
 Both items in the operator’s 09:15 review are ready for review on `origin/wip/feat/chart-readability`. The earlier combined filters still apply.
 

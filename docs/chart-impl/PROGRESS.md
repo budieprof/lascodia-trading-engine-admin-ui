@@ -775,10 +775,33 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 **In progress and blocked** · Turn 56 and both 09:15 fixes await operator review. The integrator owns combined builds, component tests, mocked browsers, accessibility, visuals, hashes and performance. No new combined measurements. Both flags still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size was 21,492 bytes against 28 kB before the recovery menu. HEAP owns the outstanding +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence and approval remain open.
 
+## Turn 58 · C39 minute recovery on wake and between pages · 27 December 2026
+
+**Done for review** · Pushed through `a1a72db14c6dc61064d5bc8d74d325bfc2fb8456` on `origin/wip/feat/chart-readability`. [REPORT](REPORT.md) records the failing tests and exact commits. Flag defaults, flag-off behaviour, order quote, ticket, ladder, order lines, Pine, trading-hours lookup, storage and styles are unchanged.
+
+1. [Scheduled 1m recovery](READY-C39-focus-wake.md) · `b3b4abef` · The due Focus poll defers to the 300 ms catch-up, even if the scheduler receives visibility first. Before the fix 4/216 page cases failed. Passed 629/629 in 12 files.
+2. [Access between pages](READY-C39-minute-page-access.md) · `434a6396` · Main, split and comparison charts recheck eligibility before continuing. Before the fix 6/230 page and 3/82 secondary cases sent one extra request. Passed 830/830 in 25 files.
+3. [Retry after a reconnect](READY-C39-minute-reconnect-retry.md) · `a1a72db1` · Real 1m recovery stays pending after a failed or incomplete tab or hub catch-up, including before the first main load completes. An account-list update for the same reader preserves the read. A successful empty reply counts as quiet. Refusal, a new reader or a replacement load ends recovery. Before the fix 6/240 page cases failed.
+
+**Tests** · 32 new cases. Counts below include the two preceding sets once.
+
+**860/860** targeted tests in 27 files passed. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 operator rule. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the code commit. Paths start at `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 240, `chart-candle-recovery.spec.ts` 132, `chart-catch-up.spec.ts` 9, `chart-scheduler.spec.ts` 3, `chart-secondary-recovery.spec.ts` 82, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `secondary-candle-reader.spec.ts` 3.
+- `datafeed/` · `aggregate.spec.ts` 10, `candle-feed.spec.ts` 49, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16, `feed-age.spec.ts` 10, `forming-bar.spec.ts` 15, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `minute-prints.spec.ts` 3, `session-bars.spec.ts` 32, `session-calendar.spec.ts` 20.
+- `workspace/modes/` · `focus-session.spec.ts` 3.
+- `datafeed/quality/` · `request-sequencer.spec.ts` 15.
+- `compare/` · `synthetic.spec.ts` 7.
+- `replay/` · `replay-controller.c23.spec.ts` 10, `replay-controller.spec.ts` 8.
+
+**Measurements** · In four mocked timing cases, zero candle reads at Return and during the first 299 ms of settlement, one at 300 ms and no repeat on the following poll. One delayed two-page read recovered 5,002/5,002 missed rows with exact OHLC, UTC, volume and spread, preserving the 1.255 live close. Active 403 and entitlement refusals blocked export and further polls. Nine changes at a page boundary caused zero stale continuation requests. A later 500 retried on the next visible live poll and preserved the 1.27 close. Hidden tabs and replay can delay recovery. An ongoing outage may require another attempt each minute.
+
+**In progress and blocked** · Turns 56–58 await operator review. No new combined measurements. Builds, component tests, mocked browsers, accessibility, visuals, hashes and performance are with the integrator. Acceptance still requires 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence and operator approval remain open.
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. Retain the [turn 46–57 filters](REPORT.md) in the combined gate. Unless a new operator review routes a failure, continue C39 with the interaction between the deferred 1m poll and the live scheduler. Check a hidden tab, reconnect settling and a delayed or denied multi-page response with the real candle reader over mocked services. Verify that interrupted reads cannot consume a newer Return, and that no candle request originates from the display action. Preserve the independent trading-hours lookup and the 08:45 fallback.
+2. Retain the [turn 46–58 filters](REPORT.md) in the combined gate. Unless the operator routes a failure, continue C39 with a delayed real 1m close. Test a tick-only bar missing from a successful response, a later closed row already present and the missing bar arriving on a later poll. Check the confirmed cursor, quiet-market behaviour, replay and reconnect timing through the mocked reader. Keep the trading-hours lookup and the 08:45 fallback independent. No candle reads from display actions.
 3. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
