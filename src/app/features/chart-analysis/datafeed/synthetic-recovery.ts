@@ -10,6 +10,8 @@ export type LegCoverage = readonly [number, number];
 export interface RecoveredLegs {
   coverage: LegCoverage;
   prices: readonly [number, number];
+  /** Explicitly invalid ratios, distinct from missing market data. */
+  omitted: ReadonlySet<number>;
 }
 
 export interface JoinedPrint {
@@ -38,12 +40,14 @@ export async function syntheticSessionTail(
   // Both reads must reach the held bar. Otherwise a missing predecessor
   // would silently lose every bar before the later leg's first result.
   if (!current() || !a?.length || !b?.length || a[0].time > since || b[0].time > since) return null;
-  const { bars } = syntheticBars(spec, a, b);
-  const newest = bars.at(-1);
-  if (!newest || newest.time < since) return null;
-  const forming = [a.at(-1), b.at(-1)].some((last) => last?.forming && last.time === newest.time);
+  const newest = Math.max(a[a.length - 1].time, b[b.length - 1].time);
+  if (newest < since) return null;
+  const omitted = new Set<number>();
+  const { bars } = syntheticBars(spec, a, b, (time) => omitted.add(time));
+  const forming = [a.at(-1), b.at(-1)].some((last) => last?.forming && last.time === newest);
   return {
-    bars: bars.map((bar) => ({ ...bar, forming: forming && bar === newest })),
+    omitted,
+    bars: bars.map((bar) => ({ ...bar, forming: forming && bar.time === newest })),
     coverage: [sessionThrough(a[a.length - 1]), sessionThrough(b[b.length - 1])],
     prices: [a[a.length - 1].close, b[b.length - 1].close],
   };
@@ -99,9 +103,13 @@ export async function syntheticMinuteTail(
   const start = Math.max(left.bars[0].time, right.bars[0].time);
   if ([left, right].some((leg) => leg.bars.some((bar) => bar.time > stored && bar.time < start)))
     return null;
-  const folded = syntheticBars(spec, left.bars, right.bars).bars.filter((bar) => bar.time > stored);
-  if (!folded.length) return null;
+  const omitted = new Set<number>();
+  const folded = syntheticBars(spec, left.bars, right.bars, (time) => {
+    if (time > stored) omitted.add(time);
+  }).bars.filter((bar) => bar.time > stored);
+  if (!folded.length && !omitted.size) return null;
   return {
+    omitted,
     folded,
     coverage: [left.through, right.through],
     prices: [left.bars[left.bars.length - 1].close, right.bars[right.bars.length - 1].close],

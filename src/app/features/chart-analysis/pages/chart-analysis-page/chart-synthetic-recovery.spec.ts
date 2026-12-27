@@ -500,3 +500,58 @@ describe('C39 each leg must retain its confirmed coverage', () => {
     expect(store.bars().at(-1)).toEqual(bar(T + H, 6, 18, -1, 4));
   });
 });
+
+describe('C39 undefined ratios cannot survive as provisional candles', () => {
+  it('withdraws only the hour whose divisor crossed zero even when a newer valid hour exists', async () => {
+    const { store, b } = stored(ratio);
+    store.applyPrice(4, T + H + 10 * M);
+    b[1] = bar(T + H, 2, 4, -1, 3);
+    await store.syncFormingBars(true);
+    expect(store.bars().map((c) => c.time)).toEqual([T, T + 2 * H]);
+    expect(store.bars().at(-1)).toEqual(bar(T + 2 * H, 17 / 6, 19 / 6, 16 / 6, 3));
+  });
+  it('omits an unbounded forming ratio until a different hour opens, including after Focus', async () => {
+    const { store, a, b } = stored(ratio);
+    a.splice(0, a.length, bar(T + H, 10));
+    b.splice(0, b.length, bar(T + H, 3, 5, -1, 2));
+    store.applyPrice(5, T + H + 10 * M);
+    await store.syncFormingBars(true);
+    expect(store.bars()).toEqual([bar(T, 6)]);
+    const resume = store.holdForFocus();
+    store.resumeHeld(ratio, '60', [bar(T, 9)], null);
+    resume();
+    store.applyPrice(5, T + H + 11 * M);
+    expect(store.bars()).toEqual([bar(T, 6)]);
+    store.applyPrice(7, T + 2 * H);
+    expect(store.bars().at(-1)).toEqual(bar(T + 2 * H, 7));
+  });
+  it('discards an already displayed session period when its returned divisor spans zero', async () => {
+    const { store, a, b } = setup(ratio);
+    a[2] = period(T + 3 * H, 18, true);
+    b[1] = period(T + 4 * H, 5, true);
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.time).toBe(T + 4 * H);
+    b[1] = period(T + 4 * H, 1, true);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.time).toBe(T + 3 * H);
+    store.applyPrice(9, T + 4 * H + 11 * M);
+    expect(store.bars().at(-1)?.close).toBe(19 / 4);
+  });
+});
+
+describe('C39 consecutive invalid ratios', () => {
+  it('keeps the latest of two unbounded hours closed to pushes until a valid successor arrives', async () => {
+    const { store, a, b } = stored(ratio);
+    b[1] = bar(T + H, 4, 6, -1, 5);
+    b[3] = bar(T + 2 * H, 6, 8, 0, 6);
+    await store.syncFormingBars(true);
+    store.applyPrice(9, T + 2 * H + 10 * M);
+    expect(store.bars()).toEqual([bar(T, 6)]);
+    a.push(bar(T + 3 * H, 20));
+    b.push(bar(T + 3 * H, 5));
+    await store.syncFormingBars();
+    expect(store.bars()).toEqual([bar(T, 6), bar(T + 3 * H, 4)]);
+    store.applyPrice(5, T + 3 * H + 10 * M);
+    expect(store.bars().at(-1)).toEqual(bar(T + 3 * H, 4, 5, 4, 5));
+  });
+});

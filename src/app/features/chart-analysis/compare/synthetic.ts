@@ -119,6 +119,7 @@ export function syntheticBars(
   spec: SyntheticSpec,
   a: readonly Bar[],
   b: readonly Bar[],
+  onDrop?: (time: number) => void,
 ): SyntheticBuild {
   const rows = asOfJoin([a, b]);
   const bars: Bar[] = [];
@@ -144,6 +145,7 @@ export function syntheticBars(
       (spec.kind === 'ratio' && lb <= 0 && hb >= 0)
     ) {
       dropped++;
+      onDrop?.(r.time);
       continue;
     }
     const values = [open, close, ...(corners as number[])];

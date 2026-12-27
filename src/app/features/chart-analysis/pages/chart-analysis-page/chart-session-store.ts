@@ -135,6 +135,7 @@ export class ChartSessionStore {
   /** Exclusive end of the newest closed M1 row recovered for these bars. */
   private minuteThrough = -Infinity;
   private legCoverage?: LegCoverage;
+  private omittedFrom?: number;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
   private tailMergedAt = 0;
   /** A timer and a rollover can share a read. A catch-up needs a new one even for the same series. */
@@ -169,6 +170,7 @@ export class ChartSessionStore {
     this.lastTickAt = null;
     this.minuteThrough = -Infinity;
     this.legCoverage = undefined;
+    this.omittedFrom = undefined;
     this.historyStart.set(null);
     this.bars.set(bars);
     this.barsFor.set({ symbol, resolution });
@@ -184,6 +186,7 @@ export class ChartSessionStore {
     const stored = this.lastStored,
       through = this.minuteThrough,
       coverage = this.legCoverage,
+      omittedFrom = this.omittedFrom,
       tick = this.lastTickAt;
     const ticked = this.ticksApplied !== this.tailMergedAt;
     return () => {
@@ -192,6 +195,7 @@ export class ChartSessionStore {
       this.lastStored = stored;
       this.minuteThrough = through;
       this.legCoverage = coverage;
+      this.omittedFrom = omittedFrom;
       this.lastTickAt = tick;
       if (ticked) this.tailMergedAt = this.ticksApplied - 1;
     };
@@ -314,6 +318,23 @@ export class ChartSessionStore {
     return true;
   }
 
+  /** The merge retains unmatched ticks across missing minutes. A ratio
+   * explicitly dropped by the history join must retire those ticks too. */
+  private withoutOmissions(omitted: ReadonlySet<number>, recovered: readonly Bar[]): Bar[] {
+    this.omittedFrom = undefined;
+    if (!omitted.size) return this.bars();
+    const last = recovered.at(-1)?.time ?? -Infinity;
+    // The join visits UTC instants in order. Only the last stored-grid
+    // bucket can still be forming. For overlapping sessions, stop the
+    // previous period taking ticks from the first omitted opening.
+    for (const time of omitted) {
+      if (time <= last) continue;
+      this.omittedFrom = time;
+      if (isSessionResolution(this.resolution())) break;
+    }
+    return this.bars().filter((bar) => !omitted.has(bar.time));
+  }
+
   private async fetchMinutes(
     current: () => boolean = () => true,
     signal?: AbortSignal,
@@ -355,6 +376,7 @@ export class ChartSessionStore {
         Math.max(...result.coverage),
         result.open,
         live,
+        this.withoutOmissions(result.omitted, result.folded),
       );
       return;
     }
@@ -397,6 +419,7 @@ export class ChartSessionStore {
     through: number,
     open: number[],
     live?: JoinedPrint | null,
+    held = this.bars(),
   ): void {
     if (through < this.minuteThrough) return;
     this.minuteThrough = through;
@@ -406,8 +429,14 @@ export class ChartSessionStore {
     const newer =
       tick !== null &&
       (tick >= through || (tick !== tickBefore && bucket !== null && open.includes(bucket)));
-    const merged = mergeForming(this.bars(), folded, stored, newer ? bucket : null);
-    if (live && live.at >= through && bucket === merged.at(-1)?.time && bucket > stored) {
+    const merged = mergeForming(held, folded, stored, newer ? bucket : null);
+    if (
+      live &&
+      live.at >= through &&
+      bucket !== null &&
+      bucket === merged.at(-1)?.time &&
+      bucket > stored
+    ) {
       rejoinClose(merged, folded, live);
       this.lastTickAt = live.at;
     }
@@ -460,6 +489,7 @@ export class ChartSessionStore {
     const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
     const since = held[held.length - 1].time;
     let tail: SessionBar[] | null;
+    let kept: Bar[] | undefined;
     let live: JoinedPrint | null | undefined;
     if (signal && spec) {
       const result = await syntheticSessionTail(
@@ -472,6 +502,7 @@ export class ChartSessionStore {
       );
       if (!result || !current() || !onScreen() || !this.acceptCoverage(result.coverage)) return;
       tail = result.bars;
+      kept = this.withoutOmissions(result.omitted, tail);
       live = this.deps.recovery?.reconcileLegs?.(
         result,
         now === undefined ? undefined : now - 60_000,
@@ -483,7 +514,7 @@ export class ChartSessionStore {
     if (!current() || !tail || !onScreen()) return;
     const ticked = this.ticksApplied !== this.tailMergedAt && this.ticksApplied !== staleTicks;
     this.tailMergedAt = this.ticksApplied;
-    const merged = mergeSessionTail(this.bars(), tail, live === undefined ? ticked : false);
+    const merged = mergeSessionTail(kept ?? this.bars(), tail, live === undefined ? ticked : false);
     if (live && tail.at(-1)?.forming && isCurrentPeriod(merged.at(-1), live.at)) {
       rejoinClose(merged, tail, live);
       this.lastTickAt = live.at;
@@ -533,7 +564,9 @@ export class ChartSessionStore {
     if (this.deps.recovery) {
       // A stored candle is already closed. An older or out-of-session
       // print cannot lend its range to a later bar either.
-      if (!next || (this.lastStored !== null && next[next.length - 1].time <= this.lastStored))
+      if (!next) return;
+      const opened = next[next.length - 1].time;
+      if (opened === this.omittedFrom || (this.lastStored !== null && opened <= this.lastStored))
         return;
       this.lastTickAt = at;
     }
@@ -568,12 +601,17 @@ export class ChartSessionStore {
   private applyTickOnSessionGrid(current: Bar[], price: number, at: number): boolean {
     const calendar = this.tradingCalendar();
     const resolution = this.resolution();
-    const outcome = applySessionTick(
-      current,
-      price,
-      at,
-      calendar ? (last, now) => nextSessionPeriod(calendar, resolution, last, now) : undefined,
-    );
+    const outcome =
+      this.omittedFrom !== undefined && at >= this.omittedFrom
+        ? { kind: 'rollover' as const }
+        : applySessionTick(
+            current,
+            price,
+            at,
+            calendar
+              ? (last, now) => nextSessionPeriod(calendar, resolution, last, now)
+              : undefined,
+          );
     if (outcome.kind === 'update' || outcome.kind === 'open') {
       this.ticksApplied++;
       if (this.deps.recovery) this.lastTickAt = at;
