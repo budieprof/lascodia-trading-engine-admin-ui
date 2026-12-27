@@ -317,7 +317,9 @@ export class DrawingStore {
     const incoming = new Map<string, Drawing>();
     for (const row of rows) {
       const d = fromDto(row);
-      if (!d) continue;
+      // A local deletion has no row in the loop below. A refresh while
+      // the delete waits or retries must not add it back as a new drawing.
+      if (!d || (this.readability && this.outbox.get(d.id)?.op === 'delete')) continue;
       incoming.set(d.id, d);
       if (!this.outbox.has(d.id)) this.setVersion(d.id, row.updatedAt);
     }

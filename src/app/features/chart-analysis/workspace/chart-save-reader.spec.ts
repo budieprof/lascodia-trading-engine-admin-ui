@@ -131,6 +131,47 @@ describe('C15 and C39 · chart saves between a reader change and navigation', ()
     },
   );
 
+  it.each(['pending', 'refused', 'edit', 'undo', 'flag off'])(
+    'keeps the local drawing decision through a list before acknowledgement (%s)',
+    (stage) => {
+      const { store, remote, pushes } = make(stage !== 'flag off');
+      const refresh = () => {
+        pushes.next({ symbols: ['EURUSD'] });
+        vi.advanceTimersByTime(300);
+      };
+      const pending = new Subject<unknown>();
+      remote.sync.mockReturnValueOnce(pending);
+      store.setScope('EURUSD', '60');
+      if (stage === 'edit') store.update('line', { locked: true });
+      else store.remove('line');
+      if (stage === 'undo') store.undo();
+      vi.advanceTimersByTime(900);
+      expect(remote.sync).toHaveBeenCalledOnce();
+      if (stage === 'refused') pending.next({ status: false });
+      refresh();
+      expect(remote.list).toHaveBeenCalledTimes(2);
+      if (stage === 'edit' || stage === 'undo' || stage === 'flag off') {
+        expect(store.symbolDrawings()).toMatchObject([{ id: 'line', locked: stage === 'edit' }]);
+        expect(remote.sync.mock.calls[0][1][0].op).toBe(stage === 'flag off' ? 'delete' : 'upsert');
+        return;
+      }
+      expect.soft(store.symbolDrawings()).toEqual([]);
+      expect.soft(readSyncState().outbox['line']?.op).toBe('delete');
+      if (stage === 'refused') vi.advanceTimersByTime(2000);
+      else pending.next({ status: true, data: [{ clientId: 'line', code: '00', drawing: null }] });
+      pending.complete();
+      expect(store.pending()).toBe(0);
+      remote.list.mockReturnValue(of({ status: true, data: [] }));
+      refresh();
+      vi.advanceTimersByTime(3000);
+      expect.soft(store.symbolDrawings()).toEqual([]);
+      expect
+        .soft(remote.sync.mock.calls.map(([, ops]) => ops.map((op: ChartDrawingOp) => op.op)))
+        .toEqual(stage === 'refused' ? [['delete'], ['delete']] : [['delete']]);
+      expect.soft(appStorage.getItem(drawingsKey) ?? '').not.toContain('"line"');
+    },
+  );
+
   it.each(['list', 'alias', 'push', 'acknowledgement', 'conflict'])(
     'discards a deferred drawing %s after a reader change',
     (stage) => {
