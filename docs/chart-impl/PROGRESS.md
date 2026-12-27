@@ -1106,11 +1106,53 @@ The seven idle cases accepted zero late frames and retained zero old hub rooms. 
 
 **In progress and blocked** · The integrator owns the combined build, component run including the new `chart-studies-strip.component.spec.ts` assertions and three previous preview cases, mocked browser checks, visual comparison, accessibility and performance. Operator review and sign-off remain open. Require zero future data, disallowed requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The prior compiled chart page was 21,492 bytes before the recovery menu, against 28 kB. No stylesheet changed this turn. HEAP still owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
 
+## Turn 69 · C13, C15, C25 and C39 reader changes and pending saves · 27 December 2026
+
+**Done** · Eight increments through `cadddc95a362f77b570dfb3135adff103bb47b57` on `origin/wip/feat/chart-readability`. Five isolate Pine inputs, draft timers, editor buffers, dialogs and recovery requests. After those five, the three items from the [13:46 operator review](OPERATOR.md) were completed in order. The shared storage identity now follows a successful BFF switch before announcement and navigation. The chart checks use `chart-readability`. No flag defaults, live quotes, tickets, order lines, ladder, storage keys or styles changed.
+
+**Early release** · [`2a00dc90`](READY-C15-C39-tenant-switch.md) applies directly on `fa4c8e6c` plus `2fb81610`, without any later commit. A temporary Git index confirmed clean patch application. The auth and workspace services and the new spec matched the tested files byte for byte. The 166 tests for this increment ran on the working branch. The operator owns the release.
+
+**Review order** · The operator accepted the turn 68 sequence `2fb81610`, `a4726cf4`, `24645021`, `8dbcbf72`, `863e3d3c`, `83cde651`, `c95b9d18`, `15e2960c`, `b0dc74d7` after `4e891cc1`. Preserve earlier review groups and holds, with the early pair above as directed. The new commits await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C25 and C39 · Pine Settings after a reader change](READY-C25-C39-settings-reader.md) | `11142b137c30ba212a0c45bb0a7382cfc1bcc4f6` | 233/233 in 4 files |
+| [C25 and C39 · Editor draft autosave](READY-C25-C39-draft-owner.md) | `18b1082f5f4a61215747bc2ed1c30eda8f7cce4b` | 50/50 in 2 files |
+| [C25 and C39 · Editor source and buffer isolation](READY-C25-C39-editor-owner.md) | `90c131a349bce3c4c089394d5c800515d775f328` | 678/678 in 4 files |
+| [C25 and C39 · Retire Pine editor dialogs and replies](READY-C25-C39-editor-dialogs.md) | `0724021fe2f1d36eb5cbe825eb33c0b45d80fb9f` | 83/83 in 3 files |
+| [C25 and C39 · Pine input recovery requests](READY-C25-C39-input-recovery.md) | `abb6c6ee6f1bed0d481c64aa11e561324bc238df` | 346/346 in 4 files |
+| [C15 and C39 · Switch the storage reader before leaving](READY-C15-C39-tenant-switch.md) | `2a00dc904d38a10a62dedccdf962e1afa85f855e` | 166/166 in 4 files |
+| [C13, C15 and C39 · Drawing and preference saves](READY-C13-C15-chart-save-reader.md) | `3114c6ab8d579b485206d08e9a04639104948c4c` | 99/99 in 6 files |
+| [C15 · Resume a pending layout save after session recovery](READY-C15-session-save-recovery.md) | `cadddc95a362f77b570dfb3135adff103bb47b57` | 193/193 in 4 files |
+
+The per-commit counts overlap. The totals below count each file once at its latest tested revision. Final verification at `cadddc95` passed 560/560 in app storage, drawing groups, Settings, the chart script service, editor and route specs.
+
+**1188/1188** targeted tests passed across 24 files. Each ran alone under the 23:58 rule with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Both app and spec `tsc --noEmit` checks passed before each commit.
+
+- `src/app/core/auth/` · `auth.service.spec.ts` 15, `expected-tenant.interceptor.spec.ts` 12.
+- `src/app/core/storage/` · `app-storage.spec.ts` 11.
+- `src/app/features/chart-analysis/drawings/` · `drawing-infra.spec.ts` 44, `drawing-panes.spec.ts` 17.
+- `src/app/features/chart-analysis/drawings/ui/` · `drawing-groups.spec.ts` 7.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.dock.spec.ts` 11, `chart-analysis-page.editor.spec.ts` 20, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 446, `chart-analysis-page.runs.spec.ts` 201, `chart-analysis-page.strategy.spec.ts` 5, `chart-linked-charts.spec.ts` 61.
+- `src/app/features/chart-analysis/scripts/` · `chart-script.service.spec.ts` 54, `script-input-templates.spec.ts` 5, `script-settings.spec.ts` 22.
+- `src/app/features/chart-analysis/scripts/diagnostics/` · `revision-compare.spec.ts` 14.
+- `src/app/features/chart-analysis/workspace/` · `chart-prefs.service.spec.ts` 8, `chart-save-reader.spec.ts` 20, `tenant-switch.spec.ts` 3, `workspace-state.spec.ts` 24, `workspace-sync.service.spec.ts` 146.
+- `src/app/features/chart-analysis/workspace/modes/` · `mode-store.service.spec.ts` 7.
+- `src/app/features/scripting/shared/` · `draft-store.spec.ts` 5.
+
+**Measurements** · The real AuthService with mocked HTTP sent zero stale layout updates, creates or unload saves after a successful switch. Returning to the first organisation recovered the byte-identical dirty cache. A failed switch left the original save intact. Drawing and preference tests recorded zero stale sends or changes to the next reader’s cache. Reopening as the owner sent one batch containing the deletion and the new drawing. Session gaps of 1.6 and 35 seconds recovered once for the same reader. Display-only fit edits sent zero creates or updates across v1, v2, v3 and v4.
+
+Same-id Pine tests kept source, saved inputs, drafts and late failures with their reader. A stale recovery started zero further requests. A same-reader validation retry preserved the three expected requests. The last 800 ms of local typing can be lost on a switch. Previously sent requests can still finish on the server. Full navigation is the reset for drawing and preference stores. The layout retry uses a local timer backed off to at most 30 seconds while the session is unavailable.
+
+See [the failures before each fix](REPORT.md#turn-69-reverse-proof) and [combined filters](REPORT.md#turn-69-checks).
+
+**In progress and blocked** · No combined result for this candidate is recorded. The integrator owns the combined build, component runner, mocked browser safety, accessibility, Linux visual comparison and performance checks. The new component assertions were type-checked only. Require zero future data, disallowed requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, identical price, UTC and Pine hashes and p95 frame, placement and inspector ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. No stylesheet changed. HEAP retains the prior +617,716 bytes over 20 minutes against no monotonic growth. Operator sign-off is open. No new combined measurement or completion marker.
+
 ## Next
 
-1. Read [OPERATOR.md](OPERATOR.md) for new review notes. The 12:58 and 13:15 groups have targeted evidence above. Retain [the turn 68 filters](REPORT.md#turn-68-checks) and all previous filters. Address any review findings in new commits with regression evidence.
-2. Check the combined result from the integrator. In particular verify the new paused strip with the component runner, the unchanged held history and exposure snapshot, the visible and hidden hub paths, and the strict network guard across Focus Return and lifecycle maintenance. Recheck the same script key in two organisations, including failed reads and stale replies.
-3. Keep the U185 replay-source check enabled until the operator clears it. Retain the 23:58 one-file rule, both no-emit checks before each commit and the operator’s review groups. Leave flag defaults, liveQuote, ticket, ladder, order lines, P1-E, HEAP, `chart-keyboard.ts` and P2 to their owners. No DONE.md until all acceptance bars have evidence and the operator authorizes it.
+1. Check [OPERATOR.md](OPERATOR.md) and the integrator’s results. The 13:46 group has targeted evidence in `2a00dc90`, `3114c6ab` and `cadddc95`. Preserve [turn 69 filters](REPORT.md#turn-69-checks) and earlier filters. Address findings in new commits with regression evidence.
+2. Verify reader switches during editor prompts and draft flush, the old document’s layout, preferences and drawing saves before navigation, and the strict network guard on a session gap. Include the previous paused-strip, held history, exposure, hidden hub and preview checks. Keep the U185 replay-source guard until operator clearance.
+3. Continue C39 by checking editor history and Settings after a permission refresh with the same identity. Keep the 23:58 one-file rule and both no-emit checks before every commit. Leave P1-E, liveQuote, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipment to their owners. No DONE.md until all bars have evidence and the operator authorizes it.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

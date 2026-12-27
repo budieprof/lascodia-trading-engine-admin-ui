@@ -1,6 +1,61 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 68 · current candidate `b0dc74d7`
+## Turn 69 · current candidate `cadddc95`
+
+**Done** · Eight increments through `cadddc95a362f77b570dfb3135adff103bb47b57` on `origin/wip/feat/chart-readability`. Five isolate Pine inputs, draft timers, editor buffers, dialogs and recovery requests. After those five, the three items from the [13:46 operator review](OPERATOR.md) were completed in order. The shared storage identity now follows a successful BFF switch before announcement and navigation. The chart checks use `chart-readability`. No flag defaults, live quotes, tickets, order lines, ladder, storage keys or styles changed.
+
+**Early release** · [`2a00dc90`](READY-C15-C39-tenant-switch.md) applies directly on `fa4c8e6c` plus `2fb81610`, without any later commit. A temporary Git index confirmed clean patch application. The auth and workspace services and the new spec matched the tested files byte for byte. The 166 tests for this increment ran on the working branch. The operator owns the release.
+
+**Review order** · The operator accepted the turn 68 sequence `2fb81610`, `a4726cf4`, `24645021`, `8dbcbf72`, `863e3d3c`, `83cde651`, `c95b9d18`, `15e2960c`, `b0dc74d7` after `4e891cc1`. Preserve earlier review groups and holds, with the early pair above as directed. The new commits await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C25 and C39 · Pine Settings after a reader change](READY-C25-C39-settings-reader.md) | `11142b137c30ba212a0c45bb0a7382cfc1bcc4f6` | 233/233 in 4 files |
+| [C25 and C39 · Editor draft autosave](READY-C25-C39-draft-owner.md) | `18b1082f5f4a61215747bc2ed1c30eda8f7cce4b` | 50/50 in 2 files |
+| [C25 and C39 · Editor source and buffer isolation](READY-C25-C39-editor-owner.md) | `90c131a349bce3c4c089394d5c800515d775f328` | 678/678 in 4 files |
+| [C25 and C39 · Retire Pine editor dialogs and replies](READY-C25-C39-editor-dialogs.md) | `0724021fe2f1d36eb5cbe825eb33c0b45d80fb9f` | 83/83 in 3 files |
+| [C25 and C39 · Pine input recovery requests](READY-C25-C39-input-recovery.md) | `abb6c6ee6f1bed0d481c64aa11e561324bc238df` | 346/346 in 4 files |
+| [C15 and C39 · Switch the storage reader before leaving](READY-C15-C39-tenant-switch.md) | `2a00dc904d38a10a62dedccdf962e1afa85f855e` | 166/166 in 4 files |
+| [C13, C15 and C39 · Drawing and preference saves](READY-C13-C15-chart-save-reader.md) | `3114c6ab8d579b485206d08e9a04639104948c4c` | 99/99 in 6 files |
+| [C15 · Resume a pending layout save after session recovery](READY-C15-session-save-recovery.md) | `cadddc95a362f77b570dfb3135adff103bb47b57` | 193/193 in 4 files |
+
+The per-commit counts overlap. The totals below count each file once at its latest tested revision. Final verification at `cadddc95` passed 560/560 in app storage, drawing groups, Settings, the chart script service, editor and route specs.
+
+### Turn 69 reverse proof
+
+- `11142b13` · At `0dc36c38`, six of 22 cases in `script-settings.spec.ts` failed. The cases covered cached and pending inputs for strategy 7, late successes and failures, a failed second read, actions during detachment and save feedback. Tests now require an independent lookup for the new reader and no prior defaults or error messages. Same-reader and flag-off controls preserve reuse.
+- `18b1082f` · At `11142b13`, five of 45 cases in `chart-script.service.spec.ts` failed. The timer, close, person change, storage-first transition and session-first transition replaced the other draft. The new checks preserve the other source and base revision in all five cases.
+- `90c131a3` · At `18b1082f`, eight of 20 cases in `chart-analysis-page.editor.spec.ts` failed. Tests cover two organisations with strategy 7, old and new read failures, a round trip, a pending or active row before detachment and sign-out. The same-reader and flag-off controls keep the cached source.
+- `0724021f` · At `90c131a3`, four of 49 cases in `chart-script.service.spec.ts` accepted a private result after the switch. The tests now require rejection of stale replies and late subscriptions for all four methods.
+- `abb6c6ee` · At `0724021f`, four of 54 cases in `chart-script.service.spec.ts` failed. A cold subscription could issue all three requests for another reader. A refusal and a late defaults result triggered extra requests, and a late final result was accepted. Now zero additional requests cross the switch. The same reader still sends exactly the original overrides, defaults and compatible overrides in that order.
+- `2a00dc90` · At `abb6c6ee`, two of three `tenant-switch.spec.ts` tests failed with real authentication and layout services and mocked HTTP. Announcement and navigation still saw tenant 3 after switching to 4. The timer sent one update for an existing chart and one create in the new-layout case. After the fix both cases sent zero updates, creates and unload saves. The original dirty draft was byte-identical on return. A 403 still permits one original-reader update.
+- `3114c6ab` · At `2a00dc90`, `chart-save-reader.spec.ts` failed 18 of 20 cases. Both same-reader controls passed. After the fix the other reader’s stored values stay byte-identical, with zero stale writes or unload sends. Reopening as the first reader sends the original deletion and upsert together once.
+- `cadddc95` · At `3114c6ab`, the first six recovery cases reported “Saving…” through a session gap. The existing layout, first create and longer gap received zero automatic saves. The first retry implementation exposed one unintended update in each v1, v2 and v4 display-only case. The extended checks now require zero across all four versions. They also cover a manual flush, a newer edit and a different returning reader.
+
+**Measurements** · The real AuthService with mocked HTTP sent zero stale layout updates, creates or unload saves after a successful switch. Returning to the first organisation recovered the byte-identical dirty cache. A failed switch left the original save intact. Drawing and preference tests recorded zero stale sends or changes to the next reader’s cache. Reopening as the owner sent one batch containing the deletion and the new drawing. Session gaps of 1.6 and 35 seconds recovered once for the same reader. Display-only fit edits sent zero creates or updates across v1, v2, v3 and v4.
+
+Same-id Pine tests kept source, saved inputs, drafts and late failures with their reader. A stale recovery started zero further requests. A same-reader validation retry preserved the three expected requests. The last 800 ms of local typing can be lost on a switch. Previously sent requests can still finish on the server. Full navigation is the reset for drawing and preference stores. The layout retry uses a local timer backed off to at most 30 seconds while the session is unavailable.
+
+### Turn 69 checks
+
+**1188/1188** targeted tests passed across 24 files. Each ran alone under the 23:58 rule with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Both app and spec `tsc --noEmit` checks passed before each commit.
+
+- `src/app/core/auth/` · `auth.service.spec.ts` 15, `expected-tenant.interceptor.spec.ts` 12.
+- `src/app/core/storage/` · `app-storage.spec.ts` 11.
+- `src/app/features/chart-analysis/drawings/` · `drawing-infra.spec.ts` 44, `drawing-panes.spec.ts` 17.
+- `src/app/features/chart-analysis/drawings/ui/` · `drawing-groups.spec.ts` 7.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.dock.spec.ts` 11, `chart-analysis-page.editor.spec.ts` 20, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 446, `chart-analysis-page.runs.spec.ts` 201, `chart-analysis-page.strategy.spec.ts` 5, `chart-linked-charts.spec.ts` 61.
+- `src/app/features/chart-analysis/scripts/` · `chart-script.service.spec.ts` 54, `script-input-templates.spec.ts` 5, `script-settings.spec.ts` 22.
+- `src/app/features/chart-analysis/scripts/diagnostics/` · `revision-compare.spec.ts` 14.
+- `src/app/features/chart-analysis/workspace/` · `chart-prefs.service.spec.ts` 8, `chart-save-reader.spec.ts` 20, `tenant-switch.spec.ts` 3, `workspace-state.spec.ts` 24, `workspace-sync.service.spec.ts` 146.
+- `src/app/features/chart-analysis/workspace/modes/` · `mode-store.service.spec.ts` 7.
+- `src/app/features/scripting/shared/` · `draft-store.spec.ts` 5.
+
+**Combined runner** · Add `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` (discard on destroy, overwrite, rename, share, restore and import) and `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` (cancel just the detached editor’s prompt). Retain `chart-studies-strip.component.spec.ts`, the three previous Pine preview cases and the [turn 68 filters](#turn-68-checks). In the mocked chart verify the fresh editor, undo history, Settings and Tester defaults when two organisations use the same script id. Check a switch between debounce and navigation, with pagehide, late drawing replies and re-entry to the original reader. Retain strict request, exposure, replay and order-safety assertions.
+
+**In progress and blocked** · No combined result for this candidate is recorded. The integrator owns the combined build, component runner, mocked browser safety, accessibility, Linux visual comparison and performance checks. The new component assertions were type-checked only. Require zero future data, disallowed requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, identical price, UTC and Pine hashes and p95 frame, placement and inspector ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. No stylesheet changed. HEAP retains the prior +617,716 bytes over 20 minutes against no monotonic growth. Operator sign-off is open. No new combined measurement or completion marker.
+
+## Turn 68 · included through `b0dc74d7`
 
 **Done** · Nine increments through `b0dc74d7d2fc40e84e547ec93abaaadea1deda8d` on `origin/wip/feat/chart-readability` cover whole-layout ownership, paused and explicit Pine scripts, waiting pairs, idle session cleanup, linked-pane lookups and the shared catalog. The first five address the 12:58 review. The 13:15 hub extension is covered in `863e3d3c`. The next three cover linked layouts, saved-script notifications and the removal-first choice for a paused duplicate. Service tests then exposed an additional cross-reader catalog problem, fixed in the last commit. All use `chart-readability`. No flag defaults, global styles, order code or storage keys changed.
 
