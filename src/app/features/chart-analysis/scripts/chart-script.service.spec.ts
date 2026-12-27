@@ -3,6 +3,12 @@ import { Injector, signal, type Signal } from '@angular/core';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { AuthService } from '@core/auth/auth.service';
 import { appStorage, type StorageIdentity } from '@core/storage/app-storage';
+import {
+  DraftAutosaver,
+  draftKey,
+  readDraft,
+  writeDraft,
+} from '@features/scripting/shared/draft-store';
 import { firstValueFrom, of, throwError, Subject } from 'rxjs';
 
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
@@ -711,6 +717,33 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     appStorage.clear();
   });
   afterEach(() => select(null));
+
+  it.each(['timer', 'close', 'person', 'storage first', 'auth first', 'same reader', 'flag off'])(
+    'keeps a scheduled chart draft with the editor that made it (%s)',
+    (stage) => {
+      vi.useFakeTimers();
+      try {
+        const { svc } = make({}, stage === 'flag off' ? undefined : identity);
+        const key = draftKey('chart', 7);
+        const record = { source: 'plot(low)', baseRevision: 'one', savedAt: Date.now() };
+        const saver = new DraftAutosaver(800, svc.editorAccess());
+        saver.schedule(key, record);
+        if (stage === 'storage first') appStorage.setIdentity(other);
+        else if (stage === 'auth first') identity.set(other);
+        else if (stage === 'person') select({ ...first, userKey: 'u15' });
+        else select(stage === 'same reader' || stage === 'flag off' ? { ...first } : other);
+        const otherDraft = { ...record, source: 'plot(high)', baseRevision: 'two' };
+        writeDraft(key, otherDraft);
+        if (stage === 'close') saver.flush();
+        vi.advanceTimersByTime(1000);
+        expect(readDraft(key)).toMatchObject(
+          stage === 'same reader' || stage === 'flag off' ? record : otherDraft,
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it.each(['loaded', 'pending', 'failure', 'signed out', 'same reader'])(
     'keeps catalog requests and fallback sources with their reader (%s)',

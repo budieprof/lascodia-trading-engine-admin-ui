@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 
 import { ScriptingApiError } from '@core/services/scripting.service';
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
+import { draftKey, readDraft, writeDraft } from '@features/scripting/shared/draft-store';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { ChartScriptService, type SavedChartScript } from './chart-script.service';
 import { ScriptEditorPanelComponent } from './script-editor-panel.component';
@@ -53,6 +54,7 @@ describe('ScriptEditorPanelComponent', () => {
   beforeEach(() => {
     localStorage.clear();
     scripts = {
+      editorAccess: () => undefined,
       compile: () => of(null),
       savedScripts: signal<SavedChartScript[]>([SAVED]),
       saveScript: vi.fn((req: { name: string; source: string }) =>
@@ -108,6 +110,21 @@ describe('ScriptEditorPanelComponent', () => {
     fixture.detectChanges();
     return { cmp, emitted, host: fixture.nativeElement as HTMLElement };
   }
+
+  it('neither clears nor flushes an old panel’s buffer into another reader’s draft', () => {
+    let owned = true;
+    scripts['editorAccess'] = () => () => owned;
+    const { cmp } = render(SAVED.source);
+    cmp.onEdit('// an unsaved edit');
+    fixture.detectChanges();
+    owned = false;
+    const key = draftKey('chart', SAVED.id);
+    const kept = { source: 'plot(high)', baseRevision: 'other', savedAt: Date.now() };
+    writeDraft(key, kept);
+    cmp.discardLocalDraft();
+    fixture.destroy();
+    expect(readDraft(key)).toMatchObject(kept);
+  });
 
   describe('what a new panel starts from', () => {
     it('with nothing to load — the editor was cleared — the starter template, as a new script', () => {

@@ -474,7 +474,12 @@ export class ScriptEditorPanelComponent {
   private readonly scripts = inject(ChartScriptService);
   private readonly dialogs = inject(ScriptDialogService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly autosaver = new DraftAutosaver();
+  private readonly access = this.scripts.editorAccess();
+  private readonly autosaver = new DraftAutosaver(undefined, this.access);
+
+  private ownsBuffer(): boolean {
+    return !this.access || (!this.destroyRef.destroyed && this.access());
+  }
   private readonly editorRef = viewChild(PineEditorComponent);
 
   /** Source to load (e.g. "edit" on a saved script); null keeps the starter. */
@@ -607,6 +612,7 @@ export class ScriptEditorPanelComponent {
       const name = this.name();
       const dirty = this.dirty();
       untracked(() => {
+        if (!this.ownsBuffer()) return;
         const key = this.localKey();
         if (dirty) {
           this.autosaver.schedule(key, {
@@ -765,6 +771,7 @@ export class ScriptEditorPanelComponent {
           origin: o ? { sourceUrl: o.sourceUrl, licence: o.licence, author: o.author } : null,
         }),
       );
+      if (!this.ownsBuffer()) return;
       // The draft kept for the unsaved script is now the saved one.
       clearDraft(this.localKey());
       this.origin.set(null);
@@ -864,6 +871,7 @@ export class ScriptEditorPanelComponent {
   }
 
   private bindTo(s: SavedChartScript): void {
+    if (!this.ownsBuffer()) return;
     this.autosaver.cancel();
     clearDraft(this.localKey());
     this.bound.set(s);
@@ -1074,6 +1082,7 @@ export class ScriptEditorPanelComponent {
   }
 
   private offerLocalDraft(): void {
+    if (!this.ownsBuffer()) return;
     const key = this.localKey();
     const d = readDraft(key);
     if (d && d.source !== this.source()) this.restorable.set(d);
@@ -1084,6 +1093,7 @@ export class ScriptEditorPanelComponent {
   }
 
   restoreLocalDraft(): void {
+    if (!this.ownsBuffer()) return;
     const d = this.restorable();
     if (!d) return;
     this.restorable.set(null);
@@ -1092,6 +1102,7 @@ export class ScriptEditorPanelComponent {
   }
 
   discardLocalDraft(): void {
+    if (!this.ownsBuffer()) return;
     this.restorable.set(null);
     clearDraft(this.localKey());
   }

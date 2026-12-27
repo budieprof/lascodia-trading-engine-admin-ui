@@ -106,7 +106,11 @@ export class DraftAutosaver {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: { key: string; record: ScriptDraftRecord } | null = null;
 
-  constructor(private readonly delayMs = 800) {}
+  constructor(
+    private readonly delayMs = 800,
+    /** A chart editor may outlive its reader, including its final flush on destruction. */
+    private readonly canWrite?: () => boolean,
+  ) {}
 
   schedule(key: string, record: ScriptDraftRecord): void {
     this.pending = { key, record };
@@ -121,7 +125,7 @@ export class DraftAutosaver {
     }
     const p = this.pending;
     this.pending = null;
-    if (p) writeDraft(p.key, p.record);
+    if (p && (!this.canWrite || this.canWrite())) writeDraft(p.key, p.record);
   }
 
   /** Forgets a scheduled write (the edit was saved or discarded). */

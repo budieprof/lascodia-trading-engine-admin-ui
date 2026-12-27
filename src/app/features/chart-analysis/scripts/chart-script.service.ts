@@ -217,6 +217,13 @@ export class ChartScriptService {
       throw new ScriptingApiError('The script reader changed. Reload the chart.');
   }
 
+  /** Bind a mounted editor to the same reader as its catalog. Both the
+   * session and the browser namespace must still belong to that reader. */
+  editorAccess(): (() => boolean) | undefined {
+    const reader = this.reader();
+    return reader === undefined ? undefined : () => this.owns(reader);
+  }
+
   // Check cold requests both at subscription and before a reply or a
   // refusal can change the catalog, start another request or retry a save.
   private forReader<T>(request: Observable<T>, reader = this.reader()): Observable<T> {
