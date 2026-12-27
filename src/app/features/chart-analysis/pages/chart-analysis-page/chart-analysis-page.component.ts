@@ -5985,9 +5985,12 @@ export class ChartAnalysisPageComponent {
             (p, s) =>
               copies.some(
                 (c) =>
-                  !c.recovering &&
                   c.id === p.id &&
-                  c.item === s.item &&
+                  // A matching pane may have accepted the first main
+                  // result while this newer saved version was being read.
+                  (c.recovering
+                    ? c.attachment !== undefined && this.linked.followsMain(s.item)
+                    : c.item === s.item) &&
                   (c.attachment !== undefined
                     ? c.attachment === s.attachment
                     : c.values === s.values),

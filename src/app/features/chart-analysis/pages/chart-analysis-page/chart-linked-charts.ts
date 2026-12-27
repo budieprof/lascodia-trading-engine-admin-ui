@@ -511,16 +511,10 @@ export class ChartLinkedCharts {
             return s;
           const item = next(s.item);
           if (!item && !byId) return s;
-          // The notification can straddle the first successful main run.
-          // Let the same pane follow its replacement when it lands.
-          const reader = d.readScope?.();
-          if (
-            !byId &&
-            reader &&
-            this.sharedAfterGrant.has(s.item) &&
-            this.matchingMain(p, s, reader)
-          )
-            return s;
+          // Remember the revision immediately, even while this pane can
+          // wait for the main result. A series or input change may force
+          // it to calculate independently before that result arrives.
+          if (item && this.sharedAfterGrant.has(s.item)) this.sharedAfterGrant.add(item);
           touched = true;
           if (d.readScope)
             return {
@@ -564,6 +558,10 @@ export class ChartLinkedCharts {
 
   withholdMain(result: MainRun['result']): void {
     this.superseded.add(result);
+  }
+
+  followsMain(item: ChartScriptItem): boolean {
+    return this.sharedAfterGrant.has(item);
   }
 
   needsSavedRefresh(item: ChartScriptItem): boolean {

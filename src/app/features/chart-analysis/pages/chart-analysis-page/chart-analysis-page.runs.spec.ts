@@ -2079,6 +2079,55 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  it.each(['main inputs', 'pane inputs', 'symbol', 'removed', 'failed', 'third', 'during grant'])(
+    'uses the latest saved text when a matching pane needs an independent run (%s)',
+    (stage) => {
+      const { p, trigger, panels, send, requests, runOnChart } = recoveringSavedScript('shared');
+      const first = new Subject<ChartScriptResult>();
+      if (stage === 'during grant') runOnChart.mockReturnValueOnce(first);
+      send(0, 'first');
+      TestBed.tick();
+      trigger('push');
+      if (stage === 'during grant') {
+        first.next(ok(item('mine:9', 'indicator', 'first')));
+        first.complete();
+        TestBed.tick();
+      }
+      const pending = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(pending);
+      send(1, 'second');
+      TestBed.tick();
+      expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      if (stage === 'third') {
+        trigger('push');
+        runOnChart.mockReturnValueOnce(new Subject<ChartScriptResult>());
+        send(2, 'third');
+      }
+      if (stage === 'failed') pending.error(new Error('Interrupted'));
+      if (stage === 'main inputs') restartSettings(p).apply('mine:9', { len: 18 });
+      else if (stage === 'removed') p.removeScriptFromChart('mine:9');
+      else
+        panels.update(([panel]) => [
+          stage === 'symbol'
+            ? { ...panel, symbol: 'GBPUSD' }
+            : {
+                ...panel,
+                scripts: [{ ...panel.scripts[0], values: { len: 18 } }],
+              },
+        ]);
+      TestBed.tick();
+      const latest = stage === 'third' ? 'third' : 'second';
+      const expected = ['first', 'second'];
+      if (stage === 'third' || stage === 'main inputs') expected.push(latest);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([...expected, latest]);
+      expect(requests).toHaveLength(stage === 'third' ? 3 : 2);
+      const independent = panels()[0].scripts[0];
+      expect(independent.item.pineSource).toBe(latest);
+      expect(independent.result).toBeTruthy();
+      expect(p.linked.panelLayerMap().get('p')[0].result).toBe(independent.result);
+    },
+  );
+
   it.each(['calculating', 'failed', 'restarted'])(
     'a previously shared pane never adopts superseded main plots (%s)',
     (stage) => {
