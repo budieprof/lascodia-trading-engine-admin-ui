@@ -907,3 +907,45 @@ Independent review, by reading; no builds or tests were run for it. Range `e7bb7
     - Tests: main script only, same series, read fails before and after Return: it still updates on the next price. The same with a linked pane: the pane shows the failure and a retry.
 
 Order: 26, 27, 28, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+## Review of turn 79 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Items 26, 27 and 28 are closed. `872de315` is right. "Page" is `chart-analysis-page.component.ts` and "engine" is `chart-script-engine.ts`, both at `f19034b4`.
+
+**Accepted for the release after next**, as one set in branch order: `bd4f7f44`, `9c8a8241`, all code commits from `24fd0fd8` to `aeec99df`, then `94a2cf31` and `f4c9311b`. No commit of the set ships alone. `94a2cf31` and `f4c9311b` were read only for 29 and 30; the review of turn 80 follows.
+
+29. **A script waiting for its first result is lost through Focus.** (page:8257-8261, 8344-8346) Fixed in `94a2cf31`; nothing more to do.
+
+30. **Focus records survive a replaced layout.** (page:3527-3533, 7964, 7970-7973, 6692-6695) Fixed in `f4c9311b`; nothing more to do.
+
+31. **A failed Update of an editor copy leaves no result after an ordinary load.** (page:6494-6497, 6860-6869; engine:1043-1047) Small.
+    - **How it goes wrong:** open a layout with an editor copy. Select Update before its first result lands. The Update stops the first run. If the new text fails, the accepted text is not run again. The layout still has the script, but the chart shows no result until the layout is loaded again.
+    - **Since when:** older than turn 79. `c6636fd2` fixed it only for scripts returning from Focus or a candle outage.
+    - **What the fix must do:** use the layout's accepted definition as the fallback for every script waiting for its first result, whatever put it there. The same definition must survive Focus with a symbol change while the Update is pending.
+    - Tests: ordinary layout load, first run pending, same-key Update: rejected, connection failure, accepted, removed, changed reader, and Focus with a symbol change while the Update is pending. The rejected and connection cases must fail without the fix.
+
+## Script attachments: one record per script (ordered 27 December 2026)
+
+**Why.** About 18 separate records now describe the same script, and they find it in four different ways: by key, by item, by result and by layout entry. Each Focus fix adds a record, and the next fault is a record that was not cleared (item 30 is one). Finish and commit what you are working on now, then start no further single fix to the Focus rules, including those in the `READY-*` notes. List any known open case in the design note instead, so that the new design covers it.
+
+**The rule.**
+1. Each script on the chart has one record with its own number, which is never reused.
+2. The record holds the definition (text, inputs, display, properties) and the last result with its symbol, interval, replay position and text version.
+3. It has exactly one state: current, reading, calculating or failed.
+4. "Removed" means the record is not in the list. "Replaced" means its place holds a new number.
+5. "Paused" is never stored. It follows from access and candles.
+6. Each saved script has one shared entry with its newest text and the single read in progress. The main chart and linked copies both use it.
+7. Entering Focus, and leaving the original symbol, store the results only.
+8. Return takes the list as the user left it. It reuses a stored result only if definition, symbol, interval, replay position and access still match; otherwise it calculates once.
+9. A late answer counts only if the number and text version still match.
+10. A new layout discards the whole list, and all records with it.
+
+**Decided:** a script added on another symbol during Focus stays after Return. This replaces the older rule that such additions are temporary. Remove strategy A on the other symbol and add B there: B is on the original chart after Return.
+
+**How to work.**
+- First commit a short design note, `docs/chart-impl/SCRIPT-ATTACHMENTS.md`: which existing record goes away, what replaces it, the order of the commits, and the open cases it covers. It is reviewed independently. You need not wait for the review before the first step.
+- Work in steps that each leave the chart working. Delete the old record in the same step that replaces it, so that two sources never exist side by side at the end of a step.
+- The existing Focus, replay and saved-script tests are the safety net and stay. Only tests for temporary additions may change, each named in the note with the reason. Any other test that has to change is reported, not edited quietly.
+- It ships as one set of its own, after the set accepted above, and never mixed with it.
+
+Order: finish the current work, 31, the design note, then the steps. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item or step, new commits only.
