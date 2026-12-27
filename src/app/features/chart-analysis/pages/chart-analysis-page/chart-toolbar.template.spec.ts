@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  parseTemplate,
+  TmplAstRecursiveVisitor,
+  tmplAstVisitAll,
+  type TmplAstElement,
+} from '@angular/compiler';
+import { describe, expect, it } from 'vitest';
+
+import { SPLIT_LAYOUTS } from '../../compare/split-panels.controller';
+
+// Inspect the real bindings, including the controls behind @if and @for.
+// The mocked C11 journey checks the rendered accessibility tree at both breakpoints.
+function controls(file: string) {
+  const path = resolve(
+    process.cwd(),
+    'src/app/features/chart-analysis/pages/chart-analysis-page',
+    file,
+  );
+  const template = parseTemplate(readFileSync(path, 'utf8'), path);
+  expect(template.errors).toBeNull();
+  const elements: TmplAstElement[] = [];
+  class Collect extends TmplAstRecursiveVisitor {
+    override visitElement(node: TmplAstElement): void {
+      elements.push(node);
+      super.visitElement(node);
+    }
+  }
+  tmplAstVisitAll(new Collect(), template.nodes);
+  return elements;
+}
+
+const toolbar = controls('chart-analysis-page.component.html');
+const overlays = controls('chart-overlays-menu.component.html');
+const attr = (el: TmplAstElement, name: string) =>
+  el.attributes.find((a) => a.name === name)?.value ??
+  el.inputs
+    .find((i) => i.name === name)
+    ?.valueSpan?.toString()
+    .trim();
+const find = (name: string, value: string, items = toolbar) => {
+  const el = items.find((item) => attr(item, name) === value);
+  expect(el, value).toBeDefined();
+  return el!;
+};
+
+describe('C11 chart toolbar', () => {
+  it('gives folded actions a stable name independent of their text span or count badge', () => {
+    for (const [id, name] of [
+      ['open-analysis', 'Analyse'],
+      ['open-ticket', 'Trade'],
+      ['open-compare', 'Compare'],
+    ]) {
+      expect(attr(find('data-testid', id), 'aria-label')).toBe(`readability ? '${name}' : null`);
+    }
+    expect(attr(find('title', 'Bar replay'), 'aria-label')).toBe("readability ? 'Replay' : null");
+    expect(attr(find('title', 'Create price alert'), 'aria-label')).toBe(
+      "readability ? 'Alert' : null",
+    );
+    const layers = find('data-testid', 'overlays-button', overlays);
+    expect(attr(layers, 'aria-label')).toBe("strategyPicker() ? 'Chart overlays' : null");
+    expect(attr(layers, 'aria-expanded')).toBe('strategyPicker() ? open() : null');
+  });
+
+  it('announces each toolbar picker and the state already used to paint it', () => {
+    for (const key of ['interval', 'style', 'templates', 'split']) {
+      const open = `openMenu() === '${key}'`;
+      const trigger = find('open', open);
+      expect(attr(trigger, 'aria-expanded')).toBe(`readability ? ${open} : null`);
+    }
+    for (const selected of [
+      'resolution() === r.id',
+      'isStyleSelected(s.id)',
+      'splitLayout() === l.id',
+    ]) {
+      const button = find('selected', selected);
+      expect(attr(button, 'aria-pressed')).toBe(`readability ? ${selected} : null`);
+      if (selected !== 'splitLayout() === l.id') {
+        expect(attr(button, 'role')).toBe("readability ? null : 'menuitemradio'");
+      }
+    }
+    expect(attr(find('aria-pressed', 'isFavourite(r.id)'), 'aria-label')).toContain('r.name');
+  });
+
+  it('uses named groups for mixed controls including the single-chart layout picker', () => {
+    const groups = toolbar.filter((el) => attr(el, 'role') === "readability ? 'group' : 'menu'");
+    expect(groups.map((group) => attr(group, 'aria-label'))).toEqual([
+      "readability ? 'Chart interval' : null",
+      "readability ? 'Price style' : null",
+      "readability ? 'Indicator templates' : null",
+      "readability ? 'Chart layout and links' : null",
+    ]);
+  });
+
+  it('distinguishes every chart arrangement, including the two pairs', () => {
+    const names = SPLIT_LAYOUTS.map((layout) => layout.name);
+    expect(new Set(names).size).toBe(SPLIT_LAYOUTS.length);
+    expect(names).toContain('2 charts side by side');
+    expect(names).toContain('2 charts stacked');
+    const choice = find('class', 'tb-split');
+    expect(attr(choice, 'aria-label')).toBe("readability ? l.name : l.panels + 1 + ' chart(s)'");
+    expect(attr(choice, 'title')).toBe(attr(choice, 'aria-label'));
+  });
+});

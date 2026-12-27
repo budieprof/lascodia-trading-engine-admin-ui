@@ -6,6 +6,9 @@
     [class.open]="open()"
     [class.active]="overlayCount() > 0"
     title="Chart overlays"
+    [attr.aria-label]="strategyPicker() ? 'Chart overlays' : null"
+    [attr.aria-expanded]="strategyPicker() ? open() : null"
+    [attr.aria-haspopup]="strategyPicker() ? 'dialog' : null"
     data-testid="overlays-button"
   >
     <app-chart-icon name="layers" [size]="28" />
