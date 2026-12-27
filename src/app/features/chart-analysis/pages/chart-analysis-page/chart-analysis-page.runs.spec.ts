@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { computed, signal, Injector, runInInjectionContext } from '@angular/core';
+import { afterNextRender, computed, signal, Injector, runInInjectionContext } from '@angular/core';
 import { HubConnectionState } from '@microsoft/signalr';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
@@ -1866,6 +1866,90 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(p.scriptRuns()).toMatchObject([
         { item: { pineSource: 'third' }, values: { len: 25 } },
       ]);
+    }
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
+  it.each([
+    'pending',
+    'early reply',
+    'push',
+    'reconnect',
+    'grant',
+    'remove',
+    'first save',
+    'after render',
+    'after render again',
+    'early then save',
+    'after restart',
+    'candle outage',
+  ])('uses one current detail for a saved strategy replacing another in Focus (%s)', (stage) => {
+    const { p, requests, permissions, runOnChart } = recoveringSavedScript('main', false, true);
+    const answer = (i: number, key: string, source: string) => {
+      requests[i].next(item(key, 'strategy', source));
+      requests[i].complete();
+    };
+    answer(0, 'mine:9', 'original');
+    TestBed.tick();
+    focusWithScripts(p);
+    TestBed.runInInjectionContext(() => p.watchScriptSeries());
+    TestBed.tick();
+    const key = 'mine:10';
+    const push = () => p.onChartScriptChanged({ chartScriptId: 10 });
+    const values = { len: 21 };
+    p.runScript(item(key, 'strategy', 'chosen'), values);
+    TestBed.tick();
+    const pending = !['first save', 'after render'].includes(stage);
+    if (pending) push();
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    expect(runOnChart).not.toHaveBeenCalled();
+    if (stage === 'remove') p.removeScriptFromChart(key);
+    if (stage === 'grant') permissions.set([]);
+    if (stage === 'candle outage') p.navigationReader = () => null;
+    if (stage === 'early reply' || stage === 'early then save') answer(1, key, 'second');
+    // After Return has released Focus but before its series watcher restarts the replacement.
+    if (stage.startsWith('after render'))
+      TestBed.runInInjectionContext(() => afterNextRender(push));
+    if (stage === 'after restart') {
+      TestBed.tick();
+      push();
+    }
+    if (stage === 'reconnect') p.recheckSavedScripts();
+    if (['push', 'first save', 'early then save'].includes(stage)) push();
+    TestBed.tick();
+    TestBed.tick();
+    if (stage === 'grant') {
+      expect(requests).toHaveLength(2);
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+    }
+    if (stage === 'candle outage') {
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      answer(1, key, 'during outage');
+      p.navigationReader = p.readerIdentity;
+      p.resumePine();
+      TestBed.tick();
+    }
+    const newer = !['pending', 'early reply', 'remove'].includes(stage);
+    expect(requests).toHaveLength(pending && newer ? 3 : 2);
+    if (stage !== 'early reply') expect(runOnChart).not.toHaveBeenCalled();
+    if (pending) answer(1, key, 'second');
+    if (newer) answer(pending ? 2 : 1, key, 'third');
+    TestBed.tick();
+    const source = newer ? 'third' : 'second';
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      stage === 'remove' ? [] : [source],
+    );
+    if (stage === 'remove') {
+      expect(p.scriptRuns()).toEqual([]);
+      expect(p.workspaceScripts()).toEqual([]);
+    } else {
+      expect(p.scriptRuns()).toMatchObject([
+        { item: { key, pineSource: source }, values, symbol: 'EURUSD' },
+      ]);
+      expect(p.workspaceScripts()).toMatchObject([{ key, values, pineSource: source }]);
     }
     expect(p.pinePauseRows()).toEqual([]);
   });

@@ -6045,8 +6045,6 @@ export class ChartAnalysisPageComponent {
     const key = changedScriptKey(e);
     if (!key) return;
     this.recordHeldSave(key);
-    if (this.readability && (this.pausedScriptReader || this.returningFocus))
-      this.markSavedRefresh(this.restoringScripts(), key);
     if (
       this.readability &&
       !(savedIdOfKey(key) === null
@@ -6119,8 +6117,6 @@ export class ChartAnalysisPageComponent {
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
   private recheckSavedScripts(): void {
     this.recordHeldSave();
-    if (this.readability && (this.pausedScriptReader || this.returningFocus))
-      this.markSavedRefresh(this.restoringScripts(), 'all');
     if (this.readability && !this.scriptAccess()?.allowed) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     if (reader === null) {
@@ -6656,6 +6652,22 @@ export class ChartAnalysisPageComponent {
     });
   }
 
+  // A saved lookup follows only the original attachment and viewer
+  // grant through Undo or the move back to the original Focus series.
+  private pendingSavedSource(item: ChartScriptItem): Observable<SavedSource> | undefined {
+    const id = savedIdOfKey(item.key);
+    if (id === null) return;
+    const lookup = this.savedScriptReads?.get(id);
+    if (
+      lookup &&
+      lookup.access === this.scriptAccess() &&
+      lookup.attachment.main === item &&
+      !lookup.attachment.removed
+    )
+      return savedSource(id, lookup.source, item.kind);
+    return;
+  }
+
   /** The notice's Undo: the strategy that was replaced comes back, the one that replaced it goes. */
   undoReplace(): void {
     const notice = this.replacedNotice();
@@ -6672,19 +6684,7 @@ export class ChartAnalysisPageComponent {
       if (latest === null) {
         (this.savedRefresh ??= new WeakSet()).add(w);
         this.holdStrategyProperties(w, item, reader);
-        // Reuse the detail requested for this strategy only while
-        // both the original attachment and the viewer grant still match.
-        const id = savedIdOfKey(item.key);
-        const lookup = id === null ? undefined : this.savedScriptReads?.get(id);
-        const pending =
-          lookup &&
-          lookup.access === this.scriptAccess() &&
-          lookup.attachment.main === item &&
-          !lookup.attachment.removed &&
-          id !== null
-            ? savedSource(id, lookup.source, item.kind)
-            : undefined;
-        this.restorePineScript(w, undefined, pending);
+        this.restorePineScript(w, undefined, this.pendingSavedSource(item));
       } else this.runScript(next, values, true);
       return;
     }
@@ -7830,16 +7830,22 @@ export class ChartAnalysisPageComponent {
     const w = workspaceScriptOf({ item, values: row.values, display: row.display });
     this.holdStrategyProperties(w, item, reader);
     this.restoringScripts.update((rows) => [...rows.filter((s) => s.key !== w.key), w]);
-    if (held?.latest === null) (this.savedRefresh ??= new WeakSet()).add(w);
+    const pending = held?.latest === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {
       if (this.readerIdentity() !== reader || !this.restoringScripts().includes(w)) return;
+      // A new save or permission change since Return supersedes the
+      // captured read, even if it answered before the series watcher.
+      const sameGrant = held?.access === this.scriptAccess();
+      const source = sameGrant && !this.savedRefresh?.has(w) ? pending : undefined;
+      if (held && (!sameGrant || held.latest === null))
+        (this.savedRefresh ??= new WeakSet()).add(w);
       if (!this.navigationReader()) {
         this.pausedScriptReader ??= reader;
         this.markSavedRefresh([w]);
         return;
       }
-      if (held && held.access !== this.scriptAccess()) (this.savedRefresh ??= new WeakSet()).add(w);
-      if (this.savedRefresh?.has(w) || this.scriptDenial(item)) this.restorePineScript(w);
+      if (this.savedRefresh?.has(w) || this.scriptDenial(item))
+        this.restorePineScript(w, undefined, source);
       else this.runScript(item, row.values, true);
     };
   }
@@ -7867,6 +7873,11 @@ export class ChartAnalysisPageComponent {
 
   private recordHeldSave(key?: string, latest: LatestChartScript | null = null): void {
     if (!this.readability) return;
+    if (
+      !latest &&
+      (this.pausedScriptReader || this.returningFocus || this.returnedReplacements?.().length)
+    )
+      this.markSavedRefresh(this.restoringScripts(), key ?? 'all');
     const access = this.scriptAccess?.();
     if (!access?.reader) return;
     if (this.returningPanes) {
