@@ -2234,6 +2234,117 @@ describe('C26 main candle selection', () => {
       },
     );
 
+    async function stalledPoll(
+      { minutes, pages }: Awaited<ReturnType<typeof delayedClose>>,
+      result: number[] | 'failed' | 'null' = [5002],
+      wait = minute,
+    ) {
+      const count = minutes.mock.calls.length;
+      await advance(wait);
+      expect(minutes).toHaveBeenCalledTimes(count + 1);
+      const page = pages[count];
+      if (result === 'failed') page.error({ status: 500 });
+      else if (result === 'null') page.next(null);
+      else page.next(answer(result.map((i) => row(i))));
+      await advance(0);
+    }
+
+    it('stops after three unchanged reads without confirming 5001, then recovers on reconnect', async () => {
+      const fixture = await delayedClose();
+      const { p, hub, minutes, listCandles } = fixture;
+      const provisional = p.session.bars().at(-3);
+      for (const i of [5003, 5004, 5005]) {
+        p.session.applyPrice(1.31, start + (i + 1) * minute + 100);
+        await stalledPoll(
+          fixture,
+          Array.from({ length: i - 5001 }, (_, j) => i - j),
+        );
+        expect(p.session.bars().at(-1)?.close).toBe(1.31);
+      }
+      expect(minutes.mock.calls.slice(1).map((args) => args[1])).toEqual(
+        Array(3).fill(start + 5000 * minute + 1),
+      );
+      await advance(8 * 60 * minute);
+      expect(minutes).toHaveBeenCalledTimes(4);
+      expect(listCandles).toHaveBeenCalledTimes(6);
+      p.session.applyPrice(1.32, Date.now());
+      expect(p.session.lastStoredBarTime).toBe(start + 5000 * minute);
+      expect(p.session.bars()).toEqual([
+        toBar(row(0)),
+        toBar(row(5000)),
+        provisional,
+        ...[5002, 5003, 5004, 5005].map((i) => toBar(row(i))),
+        expect.objectContaining({ time: start + 5006 * minute, close: 1.31 }),
+        expect.objectContaining({ time: Date.now(), close: 1.32 }),
+      ]);
+      hub.reconnected('trading');
+      await stalledPoll(fixture, [5006, 5005, 5004, 5003, 5002, 5001], CATCH_UP_SETTLE_MS);
+      expect(minutes.mock.calls[4][1]).toBe(start + 5000 * minute + 1);
+      expect(p.session.lastStoredBarTime).toBe(start + 5006 * minute);
+      expect(p.session.bars()[2]).toEqual(toBar(row(5001)));
+      expect(p.session.bars().at(-1)?.close).toBe(1.32);
+      await advance(2 * minute);
+      expect(minutes).toHaveBeenCalledTimes(5);
+    });
+
+    it.each(['arrives', 'stays missing'])(
+      'counts only successful reads when 5001 %s on the third',
+      async (outcome) => {
+        const fixture = await delayedClose();
+        const { p, minutes } = fixture;
+        await stalledPoll(fixture);
+        await stalledPoll(fixture, 'failed');
+        await stalledPoll(fixture, []);
+        await stalledPoll(fixture, 'null');
+        const arrives = outcome === 'arrives';
+        await stalledPoll(fixture, arrives ? [5003, 5002, 5001] : [5003, 5002]);
+        await advance(3 * minute);
+        expect(minutes).toHaveBeenCalledTimes(6);
+        expect(p.session.lastStoredBarTime).toBe(start + (arrives ? 5003 : 5000) * minute);
+        expect(p.session.bars()[2]).toEqual(
+          arrives
+            ? toBar(row(5001))
+            : expect.objectContaining({ time: start + 5001 * minute, close: 1.28 }),
+        );
+        expect(p.session.bars().at(-1)).toEqual(toBar(row(5003)));
+      },
+    );
+
+    it.each(['progress', 'Return', 'show', 'trading', 'scripting'] as const)(
+      'allows three more unchanged reads after %s',
+      async (reset) => {
+        const fixture = await delayedClose();
+        const { p, hide, hub, minutes, switchAndReturn } = fixture;
+        await stalledPoll(fixture);
+        await stalledPoll(fixture);
+        let wait = minute;
+        if (reset === 'progress') {
+          // Close the first gap but leave the live 5003 provisional.
+          await stalledPoll(fixture, [5004, 5002, 5001]);
+        } else if (reset === 'Return') {
+          TestBed.tick();
+          await switchAndReturn();
+          expect(minutes).toHaveBeenCalledTimes(3);
+        } else {
+          if (reset === 'show') {
+            hide(true);
+            await advance(2 * minute);
+            hide(false);
+          } else hub.reconnected(reset);
+          wait = CATCH_UP_SETTLE_MS;
+        }
+        const cursor = start + (reset === 'progress' ? 5002 : 5000) * minute;
+        const rows = reset === 'progress' ? [5004] : [5002];
+        for (const delay of [wait, minute, minute]) {
+          await stalledPoll(fixture, rows, delay);
+          expect(minutes.mock.calls.at(-1)?.[1]).toBe(cursor + 1);
+        }
+        await advance(3 * minute);
+        expect(minutes).toHaveBeenCalledTimes(reset === 'progress' ? 7 : 6);
+        expect(p.session.lastStoredBarTime).toBe(cursor);
+      },
+    );
+
     async function nextInterruption(wake: 'show' | 'trading' | 'scripting') {
       const fixture = await returned();
       const { p, pages, minutes, hide, hub } = fixture;

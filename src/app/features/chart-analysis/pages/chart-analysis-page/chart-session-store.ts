@@ -45,6 +45,8 @@ import {
 
 type PendingPrice = CandlePrint & { delayMinutes?: number };
 
+const MAX_STALLED_MINUTE_READS = 3;
+
 /** What the main series reads of the candle feed. */
 export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'getBars'> {
   invalidate(symbol?: string, resolution?: TvResolution): void;
@@ -170,9 +172,9 @@ export class ChartSessionStore {
   private accepted = false;
   /** The catch-up timer finished before the current history request. */
   private catchUpOnAccept = false;
-  /** A real M1 chart otherwise runs on ticks alone. Keep missed history
-   * due until a live read succeeds for the same symbol and reader. */
-  private pendingMinutes?: { symbol: string; reader: string };
+  /** A real M1 chart otherwise runs on ticks alone. Each interruption
+   * starts a fresh recovery for the same symbol and reader. */
+  private pendingMinutes?: { symbol: string; reader: string; stalled: number };
   private pendingPrices?: MinutePrints<PendingPrice>;
   private focusSnapshot?: SeriesId & {
     restore: () => boolean;
@@ -367,7 +369,7 @@ export class ChartSessionStore {
     )
       return;
     const reader = this.minuteReader();
-    if (reader) this.pendingMinutes = { symbol, reader };
+    if (reader) this.pendingMinutes = { symbol, reader, stalled: 0 };
   }
 
   private pendingMinuteReader(): string | null {
@@ -686,7 +688,7 @@ export class ChartSessionStore {
       return;
 
     if (!minutes.length) {
-      this.finishMinuteRecovery();
+      this.finishMinuteRecovery(stored);
       return;
     }
     const grid = feed.gridOf(symbol);
@@ -706,19 +708,18 @@ export class ChartSessionStore {
       through,
       open === null ? [] : [open],
     );
-    this.finishMinuteRecovery();
+    this.finishMinuteRecovery(stored);
   }
 
-  /** On real M1, a later close can arrive before the history of a
-   * tick-only bar. Keep polling from the confirmed opening until it
-   * catches up. A quiet response with no known gap still finishes. */
-  private finishMinuteRecovery(): void {
-    if (
-      this.pendingMinutes &&
-      this.lastStored !== null &&
-      this.minuteThrough <= this.lastStored + 60_000
-    )
-      this.pendingMinutes = undefined;
+  /** A later close can precede a tick-only minute in storage. Bound the
+   * successful reads from the same cursor without confirming the gap.
+   * A quiet response with no known gap still finishes immediately. */
+  private finishMinuteRecovery(stored: number): void {
+    const pending = this.pendingMinutes;
+    if (!pending || this.lastStored === null) return;
+    if (this.minuteThrough <= this.lastStored + 60_000) this.pendingMinutes = undefined;
+    else if (this.lastStored !== stored) pending.stalled = 0;
+    else if (++pending.stalled >= MAX_STALLED_MINUTE_READS) this.pendingMinutes = undefined;
   }
 
   private mergeMinutes(
