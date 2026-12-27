@@ -896,7 +896,6 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
 
   function focusWithScripts(p: Page, switchSeries = true) {
     let capture: () => void;
-    const charts = p.comparePanels();
     const hold = { holdForFocus: () => vi.fn() };
     Object.assign(p, {
       returnedReplacements: signal([]),
@@ -922,7 +921,10 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       fundamentalPanes: hold,
       split: {
         currentReader: p.readerIdentity,
-        holdForFocus: () => () => p.comparePanels.set(charts),
+        holdForFocus: () => {
+          const charts = p.comparePanels();
+          return () => p.comparePanels.set(charts);
+        },
       },
       captureState: () => ({}),
       activeMode: () => null,
@@ -2082,6 +2084,101 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       );
       expect(p.pendingScripts().size).toBe(0);
       expect(p.pinePauseRows()).toEqual([]);
+    },
+  );
+
+  // A layout arriving from the workspace and a confirmed restore both go through applyState.
+  function replaceFocusedLayout(p: Page, edit = false) {
+    const active = { id: 2 };
+    Object.assign(p, {
+      workspace: { active: () => active, rebase: vi.fn(), markDirty: vi.fn() },
+      shell: { on: () => false },
+      restoreSplit: () => p.comparePanels.set([]),
+      chartUndo: { rebase: vi.fn() },
+      applyDock: vi.fn(),
+      flushPendingView: vi.fn(),
+    });
+    const next = {
+      ...item('mine:9', 'indicator', 'other layout'),
+      values: { len: 45 },
+      display: { precision: 1 },
+    };
+    p.applyState(
+      { v: 3, symbol: p.symbol(), resolution: p.resolution(), scripts: [next] },
+      false,
+      edit ? 'edit' : 'load',
+    );
+    return next;
+  }
+
+  it.each([
+    'inside',
+    'confirmed restore',
+    'before paint',
+    'after paint',
+    'retry',
+    'before switch',
+    'editor draft',
+    'flag off',
+  ])(
+    'retires the Focus return point and old lookups when applying the next layout (%s)',
+    async (stage) => {
+      const { p, runOnChart, requests, send, trigger, panels } = recoveringSavedScript('shared');
+      send(0, 'first');
+      TestBed.tick();
+      if (stage === 'editor draft') {
+        p.editorKey.set('mine:9');
+        p.onEditorAdd({ source: 'draft', kind: 'indicator', name: 'mine' });
+        TestBed.tick();
+      }
+      focusWithScripts(p, stage === 'inside' || stage === 'editor draft');
+      if (stage === 'flag off') {
+        p.returnFromFocus();
+        TestBed.tick();
+        p.readability = false;
+        p.holdCurrentRanges.mockClear();
+      } else if (stage !== 'editor draft') {
+        trigger('push');
+        if (!['inside', 'before switch', 'confirmed restore'].includes(stage)) p.returnFromFocus();
+        if (stage === 'after paint' || stage === 'retry') TestBed.tick();
+        if (stage === 'retry') {
+          requests[1].error(new Error('unavailable'));
+          TestBed.tick();
+          p.resumePine();
+          expect(requests).toHaveLength(3);
+        }
+      }
+      const old = requests.at(-1)!;
+      if (!['editor draft', 'flag off'].includes(stage)) expect(old.observed).toBe(true);
+      runOnChart.mockClear();
+      p.holdCurrentRanges.mockClear();
+      const next = replaceFocusedLayout(p, stage === 'confirmed restore');
+      p.returnFromFocus();
+      await Promise.resolve();
+      TestBed.tick();
+      TestBed.tick();
+      expect.soft(p.holdCurrentRanges).not.toHaveBeenCalled();
+      expect.soft(p.focusSession.active()).toBe(false);
+      expect.soft(panels()).toEqual([]);
+      expect.soft(old.observed).toBe(false);
+      if (stage !== 'flag off') {
+        // A same-key notification or a second Focus in the new layout
+        // cannot be satisfied by the old request.
+        p.enterFocus();
+        send(requests.length - 1, 'retired');
+        p.returnFromFocus();
+        TestBed.tick();
+        TestBed.tick();
+      }
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['other layout']);
+      expect(p.scriptRuns()).toMatchObject([
+        { item: { key: next.key, pineSource: next.pineSource }, values: next.values },
+      ]);
+      expect(p.workspaceScripts()).toMatchObject([
+        { key: next.key, pineSource: next.pineSource, display: next.display, values: next.values },
+      ]);
+      expect(p.pinePauseRows()).toEqual([]);
+      expect(p.workspace.markDirty).toHaveBeenCalledTimes(stage === 'confirmed restore' ? 1 : 0);
     },
   );
 

@@ -3526,13 +3526,6 @@ export class ChartAnalysisPageComponent {
       const incoming = this.workspace.incoming();
       if (incoming && incoming.seq > seenSeq)
         untracked(() => {
-          if (this.readability) {
-            // The server's new layout supersedes the return point, including on a conflict choice.
-            this.resumeFocus = null;
-            this.session.discardFocus();
-            this.focusSession.keep();
-            if (this.shell.on()) this.toggleImmersive();
-          }
           this.applyState(incoming.state);
         });
     });
@@ -7777,6 +7770,10 @@ export class ChartAnalysisPageComponent {
     let applied = false;
     this.applyingState = true;
     try {
+      if (this.readability) {
+        this.retireLayoutWork();
+        if (intent === 'load' && this.shell.on()) this.toggleImmersive();
+      }
       const symbolBefore = this.symbol();
       const resBefore = this.resolution();
       if (!keepSymbol) {
@@ -8239,6 +8236,28 @@ export class ChartAnalysisPageComponent {
 
   private returningFocus = false;
   private resumeFocus: (() => void) | null = null;
+  private focusRender?: ReturnType<typeof afterNextRender>;
+
+  // Both a server layout and a confirmed local restore supersede the
+  // return point. Cancel the render as well as the reads: a late reply
+  // could otherwise be recorded by a new Focus with the same script id.
+  private retireLayoutWork(): void {
+    if (this.focusSession.active()) {
+      this.session.discardFocus();
+      this.focusSession.keep();
+    }
+    this.resumeFocus = null;
+    this.focusRender?.destroy();
+    this.focusRender = undefined;
+    this.returningFocus = false;
+    this.focusMain = undefined;
+    this.focusScripts = undefined;
+    this.returningPanes = undefined;
+    if (this.returnedReplacements().length) this.returnedReplacements.set([]);
+    for (const { read } of this.savedScriptReads?.values() ?? []) read.unsubscribe();
+    for (const { read } of this.permissionReads?.values() ?? []) read.unsubscribe();
+    this.permissionPauses?.clear();
+  }
 
   /** A temporary, single-chart view. Hold the original data in memory. Applying a saved layout here
    * would re-read candles, compile Pine and replace the editor. None belongs to a display action. */
@@ -8422,8 +8441,9 @@ export class ChartAnalysisPageComponent {
       const present = new Set(this.drawings.symbolDrawings().map((d) => d.id));
       this.drawings.selectMany(drawings.filter((id) => present.has(id)));
       if (point.selection) this.drawings.focusInSelection(point.selection);
-      afterNextRender(
+      this.focusRender = afterNextRender(
         () => {
+          this.focusRender = undefined;
           this.holdCurrentRanges();
           this.host()?.applyViewState(point.view);
           this.host()?.restoreMark(mark);
