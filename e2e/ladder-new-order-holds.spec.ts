@@ -71,7 +71,13 @@ class Engine {
   async jump(page: Page, ms: number) {
     this.now += ms;
     // The clock belongs to the browser context, so to every tab. Timers keep running.
+    // The ladder starts no order on old prices, so wait until every tab has read the book at the new time.
+    const read = page
+      .context()
+      .pages()
+      .map((tab) => tab.waitForResponse((r) => r.url().includes('/order-book/latest/')));
     await page.clock.setFixedTime(new Date(this.now));
+    await Promise.all(read);
   }
 
   async tab(page: Page, baseURL: string) {

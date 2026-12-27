@@ -6,6 +6,8 @@
 
 export type TicketMode = 'Paper' | 'Live';
 export type TicketDirection = 'Buy' | 'Sell';
+/** What an order at a price is: it waits on the better side of the market (limit) or beyond it (stop). */
+export type PendingKind = 'Limit' | 'Stop';
 
 /** The preview fields; the service adds submissionId only for a manual POST. Lots come from the risk profile. */
 export interface ManualTradeRequest {
@@ -22,6 +24,11 @@ export interface ManualTradeRequest {
   algoDurationSeconds?: number | null;
   algoSlices?: number | null;
   algoDisplayQuantity?: number | null;
+  /**
+   * The order type the person saw, sent with every LIVE order at a price. The engine picks the type from its own quote
+   * and refuses the order when that is another one. An engine that does not know the field ignores it.
+   */
+  expectedEntryType?: PendingKind;
 }
 
 /** One check of a manual action. `blocking: false` = shown for information. */

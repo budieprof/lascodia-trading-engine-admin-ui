@@ -34,6 +34,7 @@ import { manualSubmissionWarning, ManualTradingService } from './manual-trading.
 import type {
   ManualTradePreview,
   ManualTradeResult,
+  PendingKind,
   TicketDirection,
   TicketMode,
 } from './manual-trading.types';
@@ -42,6 +43,7 @@ import {
   defaultBrackets,
   firstRefusal,
   flipBrackets,
+  pendingKind,
   stopGuardProblem,
   ticketEntry,
   ticketEntryProblem,
@@ -280,6 +282,10 @@ const PREVIEW_REFRESH_MS = 10_000;
 
       @if (preview(); as p) {
         <dl class="ticket-facts" data-testid="ticket-facts">
+          @if (orderKind(); as kind) {
+            <dt>Order type</dt>
+            <dd data-testid="ticket-order-type">{{ state().direction }} {{ kind }}</dd>
+          }
           <dt>Size</dt>
           <dd>
             @if (p.lotsAfterRiskCheck !== null) {
@@ -354,9 +360,10 @@ const PREVIEW_REFRESH_MS = 10_000;
         <small data-testid="ticket-context">{{ organisation() }} · {{ state().mode }} · MT5</small>
         @if (confirmLive(); as c) {
           <p class="ticket-live-warn" data-testid="ticket-live-confirm">
-            Live {{ c.direction }} {{ c.lots }} lots {{ symbol() }} on {{ c.accountType }} account
-            {{ c.account }}. {{ c.accountType === 'Real' ? 'Real money.' : '' }} The engine checks
-            it again, then Tier 1 and the account risk check.
+            Live {{ c.direction }}{{ c.kind ? ' ' + c.kind : '' }} {{ c.lots }} lots
+            {{ symbol() }} on {{ c.accountType }} account {{ c.account }}.
+            {{ c.accountType === 'Real' ? 'Real money.' : '' }} The engine checks it again, then
+            Tier 1 and the account risk check.
             @if ((state().algorithm ?? 'Direct') !== 'Direct') {
               Executed through {{ state().algorithm }}: child orders, each checked again before the
               EA sends it.
@@ -650,6 +657,8 @@ export class OrderTicketComponent {
   readonly submitting = signal(false);
   readonly confirmLive = signal<{
     direction: TicketDirection;
+    /** Limit or Stop as shown in this confirmation; null at market. */
+    kind: PendingKind | null;
     lots: number;
     account: string;
     accountType: string;
@@ -671,6 +680,11 @@ export class OrderTicketComponent {
   private readonly currentPreview = computed(() => {
     const key = this.ticketKey();
     return key !== null && this.previewKey() === key ? this.preview() : null;
+  });
+  /** What an "at price" ticket is on the engine's quote; null at market, or when that quote does not decide it. */
+  readonly orderKind = computed<PendingKind | null>(() => {
+    const p = this.currentPreview();
+    return p && !this.state().atMarket ? pendingKind(p.direction, p.entry, p.quote) : null;
   });
 
   /** Accounts a ticket can be for: those with a live EA (paper tickets too — they are priced on that account). */
@@ -717,7 +731,11 @@ export class OrderTicketComponent {
       return this.loading() || this.preview() !== null
         ? 'Checking the edited ticket…'
         : 'Waiting for the engine to check the ticket.';
-    return firstRefusal(p.gates)?.detail ?? p.refusedReason;
+    const refused = firstRefusal(p.gates)?.detail ?? p.refusedReason;
+    if (refused) return refused;
+    if (this.state().mode === 'Live' && !this.state().atMarket && this.orderKind() === null)
+      return 'The engine’s quote does not say whether this price is a limit or a stop. Change the entry price or wait for the next check.';
+    return null;
   });
 
   readonly canSubmit = computed(
@@ -898,6 +916,7 @@ export class OrderTicketComponent {
     if (this.state().mode === 'Live') {
       this.confirmLive.set({
         direction: p.direction,
+        kind: this.orderKind(),
         lots: p.lotsAfterRiskCheck ?? p.lots ?? 0,
         account: p.account.accountId,
         accountType: p.account.accountType,
@@ -922,6 +941,15 @@ export class OrderTicketComponent {
       this.confirmLive.set(null);
       return;
     }
+    // The kind the person confirmed. A check that answered after the confirm opened may say the price has crossed.
+    const kind = this.state().mode === 'Live' ? (this.confirmLive()?.kind ?? null) : null;
+    if (this.state().mode === 'Live' && kind !== this.orderKind()) {
+      this.confirmLive.set(null);
+      this.notify.warning(
+        `Nothing was sent: the price moved, so this is no longer a ${kind ?? 'market'} order. Check the ticket again.`,
+      );
+      return;
+    }
     const target = this.linkTarget();
     if (target) {
       // The last check before the request leaves: exactly the selected instrument and account.
@@ -934,7 +962,7 @@ export class OrderTicketComponent {
     }
     this.submitting.set(true);
     this.trading
-      .submit(request)
+      .submit(kind ? { ...request, expectedEntryType: kind } : request)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
