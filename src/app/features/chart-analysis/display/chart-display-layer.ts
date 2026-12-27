@@ -97,7 +97,8 @@ export class ChartDisplayLayer {
   private navigation?: ReturnType<typeof navigationTargets>;
   private navigationRange = '';
   private press?:
-    { id: number; x: number; y: number; hit: DisplayHitRegion } | { id: number; drawing: true };
+    | { id: number; x: number; y: number; hit: DisplayHitRegion | null }
+    | { id: number; drawing: true };
   private swallowClick = false;
   readonly inspection = signal<Inspection | null>(null);
   readonly announcement = signal('');
@@ -389,12 +390,15 @@ export class ChartDisplayLayer {
         this.host.drawing?.pointer(ev);
         return;
       }
+      // Keep capture until release, but a drag cannot become a tap by
+      // returning to the mark or the fit chip it started on.
+      const { x, y } = this.press;
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) > 5) this.press.hit = null;
       if (ev.type === 'pointermove') return;
-      const { hit, x, y } = this.press;
+      const { hit } = this.press;
       this.press = undefined;
       this.swallowClick = true;
-      if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) <= 5)
-        this.open(hit, true);
+      if (ev.type === 'pointerup' && hit) this.open(hit, true);
       return;
     }
     if (ev.type !== 'pointermove' || ev.buttons || this.inspection()?.pinned) return;
