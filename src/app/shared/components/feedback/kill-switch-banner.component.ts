@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, EMPTY, exhaustMap, filter, timer } from 'rxjs';
 import { RouterLink } from '@angular/router';
@@ -15,7 +22,7 @@ import { Permission } from '@core/auth/permissions.generated';
   template: `
     @let failure = service.globalReadFailure();
     @if (service.isGlobalEngaged()) {
-      <div class="banner" role="alert" aria-live="assertive">
+      <div class="banner" [class.open]="open()" role="alert" aria-live="assertive">
         <svg lucidePower [size]="16" [strokeWidth]="2"></svg>
         <span>
           <strong>Global Kill Switch is engaged.</strong>
@@ -28,11 +35,20 @@ import { Permission } from '@core/auth/permissions.generated';
             </span>
           }
         </span>
+        <button
+          type="button"
+          class="more"
+          [attr.aria-expanded]="open()"
+          (click)="open.set(!open())"
+        >
+          {{ open() ? 'Less' : 'Full text' }}
+        </button>
         <a routerLink="/kill-switches" class="action">Manage</a>
       </div>
     } @else if (failure) {
       <div
         class="banner unknown"
+        [class.open]="open()"
         role="status"
         aria-live="polite"
         data-testid="kill-switch-unknown"
@@ -43,6 +59,14 @@ import { Permission } from '@core/auth/permissions.generated';
           It could not be read since {{ sinceLabel(failure.since) }}: {{ failure.message }}
           Check it before relying on it.
         </span>
+        <button
+          type="button"
+          class="more"
+          [attr.aria-expanded]="open()"
+          (click)="open.set(!open())"
+        >
+          {{ open() ? 'Less' : 'Full text' }}
+        </button>
         <a routerLink="/kill-switches" class="action">Check</a>
       </div>
     }
@@ -87,6 +111,52 @@ import { Permission } from '@core/auth/permissions.generated';
       .action:hover {
         opacity: 0.9;
       }
+      .more {
+        display: none;
+      }
+
+      /* Beside the breadcrumbs of the chart page (LayoutComponent): one line, the full text on request. */
+      :host-context(.notices-beside) .banner {
+        padding: 2px 4px 2px 10px;
+        border: 1px solid currentColor;
+        border-radius: var(--radius-sm);
+        font-size: var(--text-xs);
+        line-height: 18px;
+      }
+      :host-context(.notices-beside) .banner > svg {
+        flex: none;
+      }
+      :host-context(.notices-beside) .banner > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      :host-context(.notices-beside) .stale {
+        display: inline;
+      }
+      :host-context(.notices-beside) .more {
+        display: block;
+        flex: none;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      :host-context(.notices-beside) .action {
+        flex: none;
+        margin-left: 0;
+        padding: 1px 8px;
+      }
+      :host-context(.notices-beside) .banner.open {
+        background: color-mix(in srgb, currentColor 12%, var(--bg-primary));
+      }
+      :host-context(.notices-beside) .banner.open > span {
+        overflow: visible;
+        white-space: normal;
+      }
     `,
   ],
 })
@@ -94,6 +164,7 @@ export class KillSwitchBannerComponent implements OnInit {
   private static readonly POLL_MS = 30_000;
 
   protected readonly service = inject(KillSwitchService);
+  protected readonly open = signal(false);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 

@@ -35,7 +35,9 @@ export class ChartShell {
   });
 
   constructor(private readonly beforeResize: () => void) {
+    this.navigation?.noticesBeside.set(true);
     inject(DestroyRef).onDestroy(() => {
+      this.navigation?.noticesBeside.set(false);
       if (this.on()) this.exit();
     });
   }
