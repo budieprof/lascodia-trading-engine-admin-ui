@@ -711,6 +711,76 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     ]);
   });
 
+  it.each(['advance', 'held symbol', 'held interval', 'last closed bar'])(
+    'bounds the incremental Pine window at the replay close (%s)',
+    async (state) => {
+      const m = item('rolling');
+      const bar = (k: number) => ({ t: T0 + k * H, o: 1, h: 1, l: 1, c: 1, v: 1 });
+      const frame = (from: number, count: number) => {
+        const bars = Array.from({ length: count }, (_, i) => bar(i + from));
+        return {
+          bars,
+          barIndex: from + count - 1,
+          outputsDelta: normalizeOutputs({
+            bars: { firstIndex: from, times: bars.map((b) => b.t) },
+            plots: [{ id: 'p', values: bars.map((b) => b.c) }],
+          }),
+        };
+      };
+      const prior = frame(0, 10);
+      const result = {
+        ...ok(m),
+        run: { bars: prior.bars, outputs: prior.outputsDelta },
+      } as unknown as ChartScriptResult;
+      const { p, runOnChart } = page([{ ...onChart(m), until: T0 + 9 * H, result }]);
+      const api = {
+        startReplay: vi.fn((_req: { toUtc?: string }) => of({ sessionId: 's', frame: prior })),
+        stepReplay: vi.fn(() => of(frame(10, 2))),
+        stopReplay: vi.fn(() => of(true)),
+      };
+      const bars = hours(state === 'last closed bar' ? 12 : 20);
+      const end = T0 + 12 * H;
+      Object.assign(p, {
+        readability: true,
+        serverClock: { now: () => T0 + 24 * H },
+        replay: { cursor: () => ({ index: 12, sub: null }) },
+        replayScripts: new ReplayScriptSessions(api),
+      });
+      p.bars.set(bars);
+      p.barsFor.set({
+        symbol: state === 'held symbol' ? 'USDJPY' : 'EURUSD',
+        resolution: state === 'held interval' ? '15' : '60',
+      });
+      p.displayBars.set(bars.slice(0, 12));
+      p.replayActive.set(true);
+      const settle = vi.spyOn(p.runScheduler, 'settle');
+      const ticket = p.runScheduler.begin(m.key);
+      p.rerunQuietly(m.key, ticket);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(settle).toHaveBeenCalledExactlyOnceWith(m.key, ticket);
+      if (state.startsWith('held')) {
+        expect.soft(api.startReplay).not.toHaveBeenCalled();
+        expect.soft(api.stepReplay).not.toHaveBeenCalled();
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(p.scriptRuns()[0].result).toBe(result);
+        return;
+      }
+      const ends = [
+        ...api.startReplay.mock.calls.map(([r]) => Date.parse(r.toUtc!)),
+        ...runOnChart.mock.calls.map((_, i) => optsOf(runOnChart, i).toMs),
+      ];
+      expect.soft(ends).toEqual([end]);
+      expect(p.scriptRuns()[0].until).toBe(T0 + 11 * H);
+      if (state === 'last closed bar') {
+        expect(api.startReplay).toHaveBeenCalledWith(
+          expect.objectContaining({ lastBars: 12, startBar: 9 }),
+        );
+        expect(api.stepReplay).toHaveBeenCalledExactlyOnceWith('s', { bars: 2 });
+        expect(runOnChart).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('a run that lands after the head moved on asks for another, to where the head is now', () => {
     const m = item('mine:5');
     const { p, answers } = page([onChart(m)]);

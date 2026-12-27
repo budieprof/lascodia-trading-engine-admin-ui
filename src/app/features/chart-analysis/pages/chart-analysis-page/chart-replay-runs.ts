@@ -2,7 +2,7 @@ import type { ScriptInputValues } from '@core/api/scripting.types';
 import type { PineRunRequest } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ChartScriptItem } from '../../scripts/chart-script.service';
 import { runTimeframeFor } from '../../scripts/chart-script.model';
-import { barCloseMs, type LiveRerunScheduler } from '../../scripts/live-bar';
+import { barCloseMs, sameSeries, type LiveRerunScheduler } from '../../scripts/live-bar';
 import type { ChartScriptRun } from './chart-analysis-page.component';
 import { MAX_SCRIPT_BARS } from './chart-page.config';
 import type { RunOutcome, ScriptEngineHost } from './chart-script-engine';
@@ -12,6 +12,8 @@ export type ReplayRunsHost = Pick<
   ScriptEngineHost,
   | 'scriptRuns'
   | 'bars'
+  | 'barsFor'
+  | 'readability'
   | 'replay'
   | 'replayClosedHead'
   | 'replayHead'
@@ -63,6 +65,10 @@ export class ChartReplayRuns {
       !runBars.length
     )
       return false;
+    // A queued step can outlive a switch. The ordinary run path waits
+    // for the held candles to match the selected series in that case.
+    const held = this.host.readability ? this.host.barsFor() : null;
+    if (held && !sameSeries(held, run)) return false;
     const bars = this.host.bars();
     const untilIdx = bars.findIndex((b) => b.time === until);
     const headIdx = this.host.replay.cursor().index - 1;
@@ -71,6 +77,9 @@ export class ChartReplayRuns {
     const now = this.host.serverClock.now();
     let lastClosed = bars.length - 1;
     while (lastClosed > headIdx && barCloseMs(bars[lastClosed], run.resolution) > now) lastClosed--;
+    // Sessions prefetch the entire window at start. If it would reach
+    // beyond replay, use the single run bounded by the current close.
+    if (this.host.readability && lastClosed > headIdx) return false;
     const lastBars = runBars.length + (lastClosed - untilIdx);
     const signature = JSON.stringify([
       run.item.strategyId ?? run.item.pineSource ?? '',
