@@ -390,3 +390,21 @@ Do these in this order, each its own commit with a test that fails without the f
 2. **Small, does not hold anything.** `refreshSavedScript` compares `panel.load`. If a script is saved while a split panel is still loading or being retried, the panel's load state changes before the answer arrives, the answer is skipped, and the panel keeps running the old source without saying so until the next save. The source does not depend on the panel's candles: the check on the script item is enough.
 
 The earlier rules still hold.
+
+## 2026-12-27 07:00 · review of f0d343ff, 8409ac8d, 427f67e2 (binding for the next turn; do not interrupt the present one)
+
+Independent review, by reading, at `427f67e2`. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** `f0d343ff` and `8409ac8d`. Both items of the 06:30 section are closed. With `f0d343ff` the interruption work is released: `e48f96b3..6318aebd`, `5492ea6c`, `70c87919`, `85a957fe`, `abaabf5e`, `c1a1a309`, `21ad7244`, `52fe5e28`. It goes into the console build after console-8.
+
+**`427f67e2`:** the recovery itself is right. Late answers cannot reach another series, panel or reader, and reads stop when their last owner goes. It waits for item 1.
+
+1. **Required: limit the rate.** `SecondaryRecovery.recover` (`datafeed/secondary-recovery.ts`) starts one read for every different series at the same moment (two for a spread), on every reconnect and every time the tab is shown. The only brake is the 300 ms settle time. With eight charts, comparisons and Focus that is many requests at once. It repeats at every switch of tabs, and every open console does it together after an engine restart.
+   - At most two series are read at a time; the others wait. A waiting series that has lost its owner is never asked for.
+   - A series is recovered at most once in 15 seconds. A trigger inside that time is not dropped: one recovery runs when the time is over, from the earliest missed opening.
+   - `cancel`, replay, a hidden tab, a change of reader and leaving the page also clear the waiting ones and that timer.
+   - Tests, each failing without the fix: eight different series and one reconnect never have more than two reads open, and all eight are recovered; five tab switches in ten seconds give at most two recoveries per series, and the last missed bar is there; a panel closed while waiting sends nothing; leaving the page while waiting sends nothing.
+
+2. **Small, own commit.** Two split panels on the same symbol and interval can hold the same `Bar` object, because `serveFromCache` returns the cached objects. They then share one clock. In `sessionRecovery().merge` the first panel clears `clock.pending`, so on 2h and longer the second panel does not get the price that arrived during the read; it stays on the engine's close until the next tick. Compute the pending price once for all owners of a read, and clear it after the last one. Test with two panels whose last bar is the same object.
+
+The earlier rules still hold.
