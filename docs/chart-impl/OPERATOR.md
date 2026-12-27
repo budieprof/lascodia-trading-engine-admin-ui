@@ -683,3 +683,25 @@ Independent review, by reading. **Accepted:** `2fb81610`, `a4726cf4`, `24645021`
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: 1, 2, 3, then the next chart item of the plan.
+
+## 2026-12-27 14:09 · review of turn 69 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. **Accepted:** `2a00dc90`, `11142b13`, `18b1082f`, `90c131a3`, `0724021f`, `abb6c6ee`, `3114c6ab`, `cadddc95`. `2a00dc90` and `3114c6ab` ship early with `2fb81610`; the others follow `b0dc74d7` in this order. Turn 66 item 1 and turn 68 items 1 to 3 are closed. New commits only; one commit per item.
+
+1. **Keep the last typing in the first reader's draft.** When a draft is scheduled, `DraftAutosaver` also fixes its full storage key (`appStorage.physicalKey(key)`), and the flush writes to that key. The old-draft cleanup must not run in the new reader's storage.
+   - Tests: a reader switch, a session gap and closing the editor each keep the last text in A's draft; B's draft stays byte-identical; nothing is sent.
+
+2. **Resume drawings and preferences after a session gap, as `cadddc95` does for layouts.** In `3114c6ab` a timer that fires while nobody is signed in stops for good: drawings wait for the next edit, page hide or reload, and a preference whose retry fires in the gap is dropped and replaced by the server's older value.
+   - Tests: the same reader returns and each is saved once; a different reader returns and nothing is sent.
+
+3. **Give watchlists the same reader check.** `watchlist.service.ts` has a 600 ms save timer and a flush when its panel closes, with no check. A first edit to the unsaved default list can create that list in the second organisation.
+   - Tests: as for drawings, with the timer and with the panel closing.
+
+4. **A deleted drawing must not come back.** In `mergeFromEngine` (`drawing-store.service.ts`), skip any listed drawing that has a deletion waiting, as `migrateAlias` already does.
+   - Tests: the list arrives before the deletion is confirmed, and the drawing stays off the chart and is not created again by the next load; the same while the deletion is refused and retried; a waiting edit still keeps the local copy; undoing the delete still brings the drawing back.
+
+Also run the two component test files not run in turn 69 (`script-editor-panel`, `script-choice-dialog`) if a permitted run is available; otherwise say in the READY file that they have not been run.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: 4, 1, 2, 3, then the next chart item of the plan.
