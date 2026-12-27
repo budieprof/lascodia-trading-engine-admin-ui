@@ -504,6 +504,7 @@ export class ScriptEditorPanelComponent {
   // and retire their callbacks, even when the same script is opened again.
   private renewBuffer(): void {
     if (!this.buffer) return;
+    this.restoredDraft = undefined;
     this.buffer.abort();
     this.buffer = new AbortController();
     this.cancelHistory();
@@ -553,7 +554,7 @@ export class ScriptEditorPanelComponent {
   }
   chartBinding() {
     const editorSavedId = this.bound()?.id ?? this.waitingId();
-    const revision = this.bound() ? this.bound()?.revision : this.editorSavedRevision();
+    const revision = this.editRevision();
     return this.access?.() && editorSavedId
       ? { editorSavedId, ...(revision ? { editorSavedRevision: revision } : {}) }
       : undefined;
@@ -730,7 +731,7 @@ export class ScriptEditorPanelComponent {
           this.autosaver.schedule(key, {
             source,
             name,
-            baseRevision: this.bound()?.revision ?? null,
+            baseRevision: this.editRevision() ?? null,
             savedAt: Date.now(),
           });
         } else {
@@ -801,12 +802,26 @@ export class ScriptEditorPanelComponent {
     this.offerLocalDraft();
   }
 
+  // Keep a restored draft's base through a late library or detail read.
+  // A missing base on the draft is distinct from no restored draft.
+  private restoredDraft?: ScriptDraftRecord;
+
+  private editRevision(): string | null | undefined {
+    const b = this.bound();
+    if (b || !this.access) return b?.revision;
+    return this.inlineRevision();
+  }
+
+  private inlineRevision(): string | null {
+    if (this.restoredDraft) return this.restoredDraft.baseRevision;
+    return this.scriptKey()?.startsWith('editor:') ? this.editorSavedRevision() : null;
+  }
+
   // The catalog can be newer than the inline source from a chart or a
   // layout. Never lend that text a revision it was not edited from.
   private atCopyRevision(saved: SavedChartScript, source: string): SavedChartScript {
-    if (!this.access || !this.scriptKey()?.startsWith('editor:') || source === saved.source)
-      return saved;
-    return { ...saved, revision: this.editorSavedRevision() || null };
+    if (!this.access || (this.restoredDraft?.source ?? source) === saved.source) return saved;
+    return { ...saved, revision: this.inlineRevision() || null };
   }
 
   private findBinding(
@@ -1339,7 +1354,17 @@ export class ScriptEditorPanelComponent {
     try {
       const s = await firstValueFrom(this.scripts.setVisibility(b.id, next));
       if (!this.ownsBuffer(owner)) return;
-      this.bound.set({ ...b, visibility: s.visibility, revision: s.revision ?? b.revision });
+      // Sharing changes the saved record. A different local text still
+      // belongs to the base it was edited from, including an unknown one.
+      const current = this.bound() ?? b;
+      this.bound.set({
+        ...current,
+        visibility: s.visibility,
+        revision:
+          !this.access || s.source === this.source()
+            ? (s.revision ?? current.revision)
+            : current.revision,
+      });
       this.savedNote.set(
         next === 'Shared' ? `“${b.name}” is shared.` : `“${b.name}” is private again.`,
       );
@@ -1433,6 +1458,16 @@ export class ScriptEditorPanelComponent {
     const d = this.restorable();
     if (!d) return;
     this.restorable.set(null);
+    if (this.access) {
+      this.restoredDraft = d;
+      const bound = this.bound();
+      if (bound) {
+        const matching = this.scripts
+          .savedScripts()
+          .find((s) => s.id === bound.id && s.source === d.source);
+        this.bound.set(this.atCopyRevision(matching ?? bound, d.source));
+      }
+    }
     this.replaceBuffer(d.source);
     if (d.name) this.name.set(d.name);
   }

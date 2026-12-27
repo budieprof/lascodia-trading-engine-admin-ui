@@ -585,7 +585,15 @@ describe('ScriptEditorPanelComponent', () => {
     fixture.detectChanges();
     if (stage.endsWith('returned')) {
       expect(cmp.restorable()?.source).toBe('kept draft');
+      expect(cmp.restorable()?.baseRevision).toBeNull();
       cmp.restoreLocalDraft();
+      // The earlier session ended before the list arrived. Saving
+      // this unversioned draft needs an explicit comparison first.
+      dialogs.ask.mockImplementationOnce(async (options) => {
+        expect(options.compare).toMatchObject({ before: SAVED.source, after: 'plot(open)' });
+        expect(scripts['saveScript']).not.toHaveBeenCalled();
+        return { choice: 'overwrite', text: '' };
+      });
     }
     cmp.onEdit('plot(open)');
     fixture.detectChanges();
@@ -609,6 +617,7 @@ describe('ScriptEditorPanelComponent', () => {
       pending.next(stage === 'older copy' ? { ...SAVED, source: 'newer', revision: 'r5' } : SAVED);
     await saving;
     expect(scripts['latest']).toHaveBeenCalledOnce();
+    if (stage.endsWith('returned')) expect(dialogs.ask).toHaveBeenCalledOnce();
     if (stage === 'confirm new') {
       expect(dialogs.confirm).toHaveBeenCalledOnce();
       expect(scripts['saveScript']).toHaveBeenCalledOnce();
@@ -643,6 +652,101 @@ describe('ScriptEditorPanelComponent', () => {
     expect(cmp.bound()?.id).toBe(SAVED.id);
     await cmp.save();
     expect(scripts['saveScript'].mock.calls[0][0].target.id).toBe(SAVED.id);
+  });
+
+  it.each(['loaded', 'failed', 'late', 'late with typing', 'matching original'])(
+    'does not borrow a newer revision for inline mine text (%s)',
+    async (stage) => {
+      scripts['editorAccess'] = () => () => true;
+      const saved = { ...SAVED, source: 'newest saved', revision: 'r2' };
+      scripts['savedScripts'].set(stage === 'loaded' ? [saved] : []);
+      scripts['latest'].mockReturnValue(of(saved));
+      const { cmp } = render(null);
+      cmp.scriptKey.set('mine:7');
+      cmp.initialName.set(saved.name);
+      cmp.initialSource.set(stage === 'matching original' ? saved.source : 'older layout');
+      fixture.detectChanges();
+      if (stage === 'late with typing' || stage === 'matching original') cmp.onEdit('my edit');
+      if (stage.startsWith('late')) scripts['savedScripts'].set([saved]);
+      if (stage === 'failed') scripts['savedScriptsError'] = signal('offline');
+      fixture.detectChanges();
+      await cmp.save();
+      if (stage === 'matching original') {
+        expect(dialogs.ask).not.toHaveBeenCalled();
+        expect(scripts['saveScript']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ target: expect.objectContaining({ id: '7', revision: 'r2' }) }),
+        );
+        return;
+      }
+      expect(scripts['saveScript']).not.toHaveBeenCalled();
+      expect(dialogs.ask).toHaveBeenCalledOnce();
+      expect(dialogs.ask.mock.calls[0][0].compare).toMatchObject({
+        before: saved.source,
+        after: stage === 'late with typing' ? 'my edit' : 'older layout',
+      });
+    },
+  );
+
+  it.each(['old', 'unknown', 'current', 'old before list', 'unknown late list', 'equal late list'])(
+    'keeps the restored local draft on its own base revision (%s)',
+    async (stage) => {
+      scripts['editorAccess'] = () => () => true;
+      const saved = { ...SAVED, source: 'newest saved', revision: 'r2' };
+      const baseRevision = stage.startsWith('unknown') ? null : stage === 'current' ? 'r2' : 'r1';
+      const source = stage.startsWith('equal') ? saved.source : 'my draft';
+      writeDraft(draftKey('chart', '7'), { source, baseRevision, savedAt: Date.now() });
+      scripts['savedScripts'].set(stage.includes('list') ? [] : [saved]);
+      scripts['latest'].mockReturnValue(of(saved));
+      scripts['saveScript'].mockImplementation((req: any) =>
+        req.target?.revision === 'r1'
+          ? throwError(() => new ScriptingApiError('changed', '-409'))
+          : of(saved),
+      );
+      const { cmp } = render(null);
+      cmp.scriptKey.set('mine:7');
+      cmp.initialName.set(saved.name);
+      cmp.initialSource.set(stage.includes('list') ? 'older layout' : saved.source);
+      fixture.detectChanges();
+      expect(cmp.restorable()?.source).toBe(source);
+      cmp.restoreLocalDraft();
+      if (stage.includes('late')) scripts['savedScripts'].set([saved]);
+      fixture.detectChanges();
+      expect(cmp.source()).toBe(source);
+      await cmp.save();
+      if (stage.startsWith('unknown')) expect(scripts['saveScript']).not.toHaveBeenCalled();
+      else {
+        expect(scripts['saveScript']).toHaveBeenCalledOnce();
+        expect(scripts['saveScript'].mock.calls[0][0].target.revision).toBe(
+          stage.startsWith('old') ? 'r1' : 'r2',
+        );
+      }
+      if (stage === 'current' || stage.startsWith('equal'))
+        expect(dialogs.ask).not.toHaveBeenCalled();
+      else {
+        expect(dialogs.ask).toHaveBeenCalledOnce();
+        expect(dialogs.ask.mock.calls[0][0].compare).toMatchObject({
+          before: saved.source,
+          after: source,
+        });
+        expect(cmp.chartBinding()?.editorSavedRevision ?? null).toBe(baseRevision);
+      }
+    },
+  );
+
+  it('keeps an unknown mine base unknown through a visibility change', async () => {
+    scripts['editorAccess'] = () => () => true;
+    const { cmp } = render(null);
+    cmp.scriptKey.set('mine:7');
+    cmp.initialSource.set('earlier copy');
+    fixture.detectChanges();
+    scripts['setVisibility'].mockReturnValue(
+      of({ ...SAVED, revision: 'r3', visibility: 'Shared' }),
+    );
+    await cmp.toggleShare();
+    expect(cmp.bound().visibility).toBe('Shared');
+    await cmp.save();
+    expect(scripts['saveScript']).not.toHaveBeenCalled();
+    expect(dialogs.ask).toHaveBeenCalledOnce();
   });
 
   it.each(['tester', 'reload', 'late list', 'unknown', 'equal'])(
