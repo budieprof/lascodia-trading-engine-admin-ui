@@ -1,6 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import { instrumentChart } from './support/chart-matrix';
+import { DENSE_NOW } from '../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
 
 /**
  * Nothing that comes or goes by itself may move the plot or the ladder: a click then lands on another price than the
@@ -243,6 +244,36 @@ test.describe('readability chart rows stay', () => {
           await expect(slot).toContainText('Buy/Sell MKT');
           expect(await places(page), 'the longest message').toEqual(narrow);
         });
+
+      // Fresh to stale, at 60 s, is another text and may still wrap the strip once.
+      test('the age of the account snapshot counts on without a jump', async ({
+        page,
+        baseURL,
+      }) => {
+        await new Shell().open(page, baseURL!);
+        const strip = page.getByTestId('exposure-strip');
+        // The fixture's snapshot was taken 5 s before its clock.
+        const at = async (age: number) => {
+          await page.clock.setFixedTime(new Date(DENSE_NOW - 5_000 + age * 1_000));
+          // The exact age is in the text, or in the title once the text says "99+".
+          await expect
+            .poll(() => strip.evaluate((e) => e.textContent + e.innerHTML), { timeout: 15_000 })
+            .toMatch(new RegExp(`snapshot\\s+${age} s old`, 'i'));
+          const words = strip.locator('span, strong').filter({ hasText: /\d\+? s old/ });
+          const width = await words.last().evaluate((e) => e.getBoundingClientRect().width);
+          return { width, places: await places(page) };
+        };
+        // The width too: at some sizes the strip has room to spare and would not wrap anyway.
+        for (const [a, b] of [
+          [9, 10],
+          [70, 100],
+          [999, 1000],
+        ]) {
+          const [before, after] = [await at(a), await at(b)];
+          expect.soft(after.width, `width, ${a} s to ${b} s`).toBeCloseTo(before.width, 1);
+          expect.soft(after.places, `places, ${a} s to ${b} s`).toEqual(before.places);
+        }
+      });
 
       test('offline and connection notices come and go', async ({ page, baseURL }) => {
         const shell = new Shell();
