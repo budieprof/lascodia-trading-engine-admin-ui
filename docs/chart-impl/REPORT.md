@@ -1,6 +1,61 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 65 · current candidate `fbae73a5`
+## Turn 66 · current candidate `2dfd0d4f`
+
+**Done** · Six fixes through `2dfd0d4fdc369f313c12095cca18d451846cdd42` on `origin/wip/feat/chart-readability`. Review `ad882aef` with `2dfd0d4f` to preserve already displayed plots when older history is refused. These fixes use `chart-readability`. No flag defaults, order paths, storage or styles changed.
+
+**Review status** · Under the [11:35 and 11:50 instructions](OPERATOR.md), keep `03cdc973` and `b6089c77` on hold pending review of `85862a7e`. Review the independent preview guard `fa4c8e6c` separately. Keep the 11:17 group of twelve together, then `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2` and `9c08ecfb` together after `6fd20ed1`. Preserve the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C25 and C39 · Bind full Pine runs to the original reader](READY-C25-C39-pine-request-reader.md) | `1628047dd9d8f6da2a23ecab7b9666c1f9b63e9b` | 245/245 in 5 files |
+| [C25 and C39 · Suspend main chart Pine work on lost candle access](READY-C25-C39-pine-candle-access.md) | `ad882aef38d010e12006f1e72139103c2612747f` | 644/644 in 7 files |
+| [C25 and C39 · Share a candle refusal across matching charts](READY-C25-C39-linked-pine-refusal.md) | `37d058334815e88e7783af52f54fcf03681ca800` | 662/662 in 6 files |
+| [C39 · Keep delayed minutes when the account list changes](READY-C39-wake-account-refresh.md) | `678d52a93278e84181fef30d84cca88b7e0205ec` | 487/487 in 6 files |
+| [C39 · Require a fresh page after a reader round trip](READY-C39-wake-reader-return.md) | `40c6ef1c6f4cccc553dd955e40784895761ee980` | 625/625 in 7 files |
+| [C25 and C39 · Preserve Pine plots when older history is refused](READY-C25-C39-held-pine-plots.md) | `2dfd0d4fdc369f313c12095cca18d451846cdd42` | 676/676 in 7 files |
+
+### Turn 66 reverse proof
+
+Runs and Route refer to `chart-analysis-page.runs.spec.ts` and `chart-analysis-page.route.spec.ts`. Each fraction below counts failures in that file before correction.
+
+| Commit | Spec and filter | Before the fix |
+| --- | --- | --- |
+| `1628047d` | Runs · `keeps the original reader through a full Pine request and retry (%s)` | At `cd5d5820`, 8/133 failed. A late result, error or busy retry crossed a change of person, organisation or permission. Starting without a reader sent a request. |
+| `ad882aef` | Route · `isolates main Pine work across a candle history read (%s)` | At `1628047d`, 7/430 failed. Warm reads, requests, results, retries or the 600 ms history extension survived access loss. The initial correction failed 1/431 when a replacement layout stayed paused after recovery. |
+| `37d05833` | `chart-linked-charts.spec.ts` · `isolates linked Pine calculations on a candle refusal from %s` | At `ad882aef` with refusal callbacks extracted intact, 4/51 failed. A matching linked or main chart remained active, or Focus could restore the refused instrument. |
+| `678d52a9` | Route · `recovers both delayed minutes across staggered wake events (%s)` | At `37d05833`, 2/433 failed. Account list changes during the reconnect delay lost minute 5006 or stopped before the required third read. |
+| `40c6ef1c` | Route · `drops delayed recovery when access changes between visibility and reconnect (%s)` and `requires a fresh candle response for the new reader before reviewing the same series` | At `678d52a9`, 2/438 failed, then 3/438 including the export case. Returning to the original reader without new bars revived the old grant. |
+| `2dfd0d4f` | Route · `isolates main Pine work across a candle history read (%s)` | At `40c6ef1c` with the layer computation extracted intact, 4/438 failed. The original reader lost the existing plot on a refusal limited to older history. The final checks compare a normalized plot by identity and serialized value. |
+
+### Turn 66 checks
+
+Count each file once at its latest tested revision. Per-commit totals overlap. Keep all [turn 65 checks](#turn-65-checks) and prior filters.
+
+**848/848** targeted tests passed in 18 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/features/chart-analysis/compare/` · `split-panel-recovery.spec.ts` 24.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 438, `chart-analysis-page.runs.spec.ts` 133, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 51, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9, `secondary-candle-reader.spec.ts` 3.
+- `src/app/features/chart-analysis/replay/cut/` · `chart-projections.spec.ts` 9.
+- `src/app/features/chart-analysis/scripts/` · `live-bar.spec.ts` 27, `script-renderer.spec.ts` 36, `script-status.spec.ts` 5, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/` · `workspace-state.spec.ts` 24.
+
+**Measurements** · In the refusal and reader-change cases no active main results or warm reads survive. Over ten simulated seconds the cancelled work adds zero retry, history, end-session or hub unsubscribe calls. A successful reload by the original reader restores length 14 and precision 3, or length 25 after selecting a replacement layout. A different reader makes zero runs from the old layout. Matching linked calculations stop while an unrelated USDJPY result still lands.
+
+Four older-history entitlement cases preserve the original reader’s displayed Pine result byte for byte, with close 2 and plot value 2. A general 403, lost permission or another reader sees zero held plots. The snapshot is discarded on reload. The browser comparison of the complete candle, price, Pine and exposure snapshot remains with the integrator. Detached session cleanup may wait until a later full run or disposal.
+
+With a three-minute delay, account changes around visibility and reconnect at 59.900 and 0.050 seconds recover both stored minutes 5006 and 5007. Minute 5008 keeps close 1.37. Four further minutes add zero reads. With a reader change, refusal or failed retry, the cursor stays at 5003 for four minutes with zero recovery reads. An accepted page establishes 5012. Export review requires fresh candles after A → B → A.
+
+**Combined checks** · Run these filters in `e2e/chart-matrix.spec.ts` with the mocked engine and existing network guard. Keep both flag states where parameterized.
+
+- `readability C39 a history refusal retires export without changing candles, Pine or exposure` · verify one requested history read, identical snapshot, zero downloads and all account and external counts.
+- `readability C24 replay in linked panes and assistant context` · check the close-time boundary on the main chart and every linked pane.
+- `readability MODES Focus holds the layout and returns to the series, drawings, range, panes and scroll` · check the retained layout and the original candle reader on Return.
+- `readability PINE plot, source, history and repaint` · compare the script output, diagnostics and access after history loads.
+
+**In progress and blocked** · Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
+## Turn 65 · included through `fbae73a5`
 
 Seven code commits through `fbae73a56cc9add909ff3286ed613f00a8d529b4` are on `origin/wip/feat/chart-readability`. These fixes use `chart-readability`. Flag defaults, live order paths, storage and styles are unchanged.
 

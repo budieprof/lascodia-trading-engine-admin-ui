@@ -1005,11 +1005,42 @@ After Return, four replacement warm sessions with pending or failed candle loads
 
 **In progress and blocked** · Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
 
+## Turn 66 · C25 Pine access and C39 delayed recovery · 27 December 2026
+
+**Done** · Six fixes through `2dfd0d4fdc369f313c12095cca18d451846cdd42` on `origin/wip/feat/chart-readability`. Review `ad882aef` with `2dfd0d4f` to preserve already displayed plots when older history is refused. These fixes use `chart-readability`. No flag defaults, order paths, storage or styles changed. See [failing cases](REPORT.md#turn-66-reverse-proof) and [combined filters](REPORT.md#turn-66-checks).
+
+**Review status** · Under the [11:35 and 11:50 instructions](OPERATOR.md), keep `03cdc973` and `b6089c77` on hold pending review of `85862a7e`. Review the independent preview guard `fa4c8e6c` separately. Keep the 11:17 group of twelve together, then `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2` and `9c08ecfb` together after `6fd20ed1`. Preserve the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C25 and C39 · Bind full Pine runs to the original reader](READY-C25-C39-pine-request-reader.md) | `1628047dd9d8f6da2a23ecab7b9666c1f9b63e9b` | 245/245 in 5 files |
+| [C25 and C39 · Suspend main chart Pine work on lost candle access](READY-C25-C39-pine-candle-access.md) | `ad882aef38d010e12006f1e72139103c2612747f` | 644/644 in 7 files |
+| [C25 and C39 · Share a candle refusal across matching charts](READY-C25-C39-linked-pine-refusal.md) | `37d058334815e88e7783af52f54fcf03681ca800` | 662/662 in 6 files |
+| [C39 · Keep delayed minutes when the account list changes](READY-C39-wake-account-refresh.md) | `678d52a93278e84181fef30d84cca88b7e0205ec` | 487/487 in 6 files |
+| [C39 · Require a fresh page after a reader round trip](READY-C39-wake-reader-return.md) | `40c6ef1c6f4cccc553dd955e40784895761ee980` | 625/625 in 7 files |
+| [C25 and C39 · Preserve Pine plots when older history is refused](READY-C25-C39-held-pine-plots.md) | `2dfd0d4fdc369f313c12095cca18d451846cdd42` | 676/676 in 7 files |
+
+**848/848** targeted tests passed in 18 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/features/chart-analysis/compare/` · `split-panel-recovery.spec.ts` 24.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.history.spec.ts` 4, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 438, `chart-analysis-page.runs.spec.ts` 133, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 51, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9, `secondary-candle-reader.spec.ts` 3.
+- `src/app/features/chart-analysis/replay/cut/` · `chart-projections.spec.ts` 9.
+- `src/app/features/chart-analysis/scripts/` · `live-bar.spec.ts` 27, `script-renderer.spec.ts` 36, `script-status.spec.ts` 5, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/` · `workspace-state.spec.ts` 24.
+
+**Measurements** · In the refusal and reader-change cases no active main results or warm reads survive. Over ten simulated seconds the cancelled work adds zero retry, history, end-session or hub unsubscribe calls. A successful reload by the original reader restores length 14 and precision 3, or length 25 after selecting a replacement layout. A different reader makes zero runs from the old layout. Matching linked calculations stop while an unrelated USDJPY result still lands.
+
+Four older-history entitlement cases preserve the original reader’s displayed Pine result byte for byte, with close 2 and plot value 2. A general 403, lost permission or another reader sees zero held plots. The snapshot is discarded on reload. The browser comparison of the complete candle, price, Pine and exposure snapshot remains with the integrator. Detached session cleanup may wait until a later full run or disposal.
+
+With a three-minute delay, account changes around visibility and reconnect at 59.900 and 0.050 seconds recover both stored minutes 5006 and 5007. Minute 5008 keeps close 1.37. Four further minutes add zero reads. With a reader change, refusal or failed retry, the cursor stays at 5003 for four minutes with zero recovery reads. An accepted page establishes 5012. Export review requires fresh candles after A → B → A.
+
+**In progress and blocked** · Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. Retain the [turn 46–65 filters](REPORT.md) and review groups above. Check for operator findings on the held pair with `85862a7e`, the independent preview guard `fa4c8e6c` and the remaining changes through `fbae73a5`. Give each routed correction its own commit and failing proof. Keep U185 protection enabled.
-3. For C24, C25 and C39 check pending Pine results, busy retries and history extensions outside Focus when the reader changes or a history read is refused. Cover the main chart and linked panes. Confirm an account list refresh under the same reader preserves valid work. Check delayed recovery when access changes between a visibility event and reconnect. Compare close times and diagnostics with the integrator’s replay and linked-pane hashes.
+2. Retain the [turn 46–66 filters](REPORT.md) and review groups above. Check for operator findings on the held pair with `85862a7e`, the independent preview guard `fa4c8e6c` and the remaining changes through `2dfd0d4f`. Give each routed correction its own commit and failing proof. Keep U185 protection enabled.
+3. For C24, C25 and C39 check the time between a reader or permission change and the page effect that cancels Pine work. Exercise late warm frames, replay steps and linked results in that interval. Check a manual reload with a replacement layout and a different reader, including cleanup of detached sessions. Compare the held-history snapshot, delayed recovery and linked replay hashes with the integrator’s results.
 4. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and new P2 features untouched. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
