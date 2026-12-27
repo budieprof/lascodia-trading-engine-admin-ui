@@ -4158,8 +4158,8 @@ export class ChartAnalysisPageComponent {
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);
       if (this.replayActive() && replayAnchor !== null)
         void this.timeNav.reanchorReplay(replayAnchor);
-      if (ticket && synthetic?.waiting)
-        this.session.resetFormingState(bars, resolution, synthetic.waiting);
+      if (ticket && (synthetic?.waiting || synthetic?.gaps?.length))
+        this.session.resetFormingState(bars, resolution, synthetic.waiting, synthetic.gaps);
       else this.session.resetFormingState(bars, resolution);
       // After the bars, so the calendar window matches what is on screen.
       this.loadEvents();

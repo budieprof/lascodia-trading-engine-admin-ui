@@ -9,6 +9,7 @@ import { TradingCalendar, tradingMsBetween } from './session-calendar';
 export type LegCoverage = readonly [number, number];
 
 export interface RecoveredLegs {
+  gaps?: number[];
   coverage: LegCoverage;
   prices: readonly [number | null, number | null];
   /** Explicitly invalid ratios, distinct from missing market data. */
@@ -53,7 +54,7 @@ export async function syntheticSessionTail(
   const newest = Math.max(a[a.length - 1].time, b[b.length - 1].time);
   if (newest < since) return null;
   const omitted = new Set<number>();
-  const { bars, waiting, lastA, lastB } = checkedSyntheticBars(
+  const { bars, waiting, gaps, lastA, lastB } = checkedSyntheticBars(
     feed,
     spec,
     resolution,
@@ -65,6 +66,7 @@ export async function syntheticSessionTail(
   return {
     omitted,
     waiting,
+    gaps,
     bars: bars.map((bar) => ({ ...bar, forming: forming && bar.time === newest })),
     coverage: [sessionThrough(a[a.length - 1]), sessionThrough(b[b.length - 1])],
     latestOpens: [a.at(-1)!.time, b.at(-1)!.time],
@@ -115,6 +117,7 @@ export function checkedSyntheticBars(
     return { symbol, grid, calendar };
   });
   let waiting: MissingLeg | undefined;
+  const gaps: number[] = [];
   if (!a.length && b.length) waiting = { symbol: spec.a, time: b[0].time };
   if (!b.length && a.length) waiting = { symbol: spec.b, time: a[0].time };
   const behind = [false, false];
@@ -140,11 +143,16 @@ export function checkedSyntheticBars(
       tradingMsBetween(calendar, row.time, Math.min(end, nextTime ?? end)) === 0
     )
       return true;
-    waiting ??= { symbol, time: row.time };
-    if (previous === (i === 0 ? a : b).at(-1)) behind[i] = true;
+    // A later actual price on this leg makes the omission historical.
+    // Only a trailing leg affects the live cursor and the price seed.
+    if (previous === (i === 0 ? a : b).at(-1)) {
+      waiting ??= { symbol, time: row.time };
+      behind[i] = true;
+    } else gaps.push(row.time);
     return false;
   });
   if (waiting) build.waiting = waiting;
+  if (gaps.length) build.gaps = gaps;
   if (behind[0]) build.lastA = null;
   if (behind[1]) build.lastB = null;
   return build;
@@ -171,9 +179,8 @@ type MinuteTail =
   | { waiting: MissingLeg }
   | null;
 
-// A day of M1 plus space for duplicate rows fits one 5,000-row page.
-// Beyond it, first check only the missing bucket. This check never
-// publishes prices or coverage. Only a complete recovery can do that.
+// A genuinely trailing market can stay quiet for days. Always ask for
+// the latest buckets, even if an old provisional opening never trades.
 const MAX_POLL_WINDOW = 24 * 60 * 60_000;
 export async function syntheticMinuteTail(
   feed: MinuteFeed,
@@ -186,21 +193,17 @@ export async function syntheticMinuteTail(
 ): Promise<MinuteTail> {
   const now = Date.now();
   if (pending) {
-    if (now - stored <= MAX_POLL_WINDOW)
-      return readPair(feed, spec, resolution, stored, signal, { current, now, singlePage: true });
-    const end = pending.time + (resolutionMs(resolution) ?? 60_000) - 1;
-    const probe = await readPair(feed, spec, resolution, pending.time - 1, signal, {
+    const width = resolutionMs(resolution) ?? 60_000;
+    const from =
+      now - stored <= MAX_POLL_WINDOW ? stored : Math.floor(now / width) * width - 2 * width - 1;
+    const result = await readPair(feed, spec, resolution, from, signal, {
       current,
-      now: Math.min(now, end),
+      now,
       singlePage: true,
     });
-    if (
-      !current() ||
-      !probe ||
-      !('folded' in probe) ||
-      !(probe.omitted.has(pending.time) || probe.folded.some((b) => b.time === pending.time))
-    )
-      return null;
+    if (from > stored && result && 'folded' in result && result.folded.length)
+      result.gaps = [pending.time, ...(result.gaps ?? [])];
+    return result;
   }
   return readPair(feed, spec, resolution, stored, signal, { current, now });
 }
@@ -255,6 +258,7 @@ async function readPair(
   if (!build.bars.length && !omitted.size && !build.waiting) return null;
   return {
     waiting: build.waiting ?? null,
+    gaps: build.gaps,
     omitted,
     folded: build.bars,
     coverage: [left.through, right.through],

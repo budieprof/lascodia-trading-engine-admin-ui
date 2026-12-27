@@ -2,6 +2,7 @@ import { computed, signal } from '@angular/core';
 
 import type { Bar, CandleFeedService, SessionBar } from '../../datafeed/candle-feed.service';
 import { parseSynthetic } from '../../compare/synthetic';
+import { SyntheticRepairs } from '../../datafeed/synthetic-repairs';
 import {
   syntheticGrid,
   syntheticMinuteTail,
@@ -20,7 +21,7 @@ import {
   mergeForming,
   type BarGrid,
 } from '../../datafeed/aggregate';
-import { isSessionResolution, type TvResolution } from '../../datafeed/resolution';
+import { isSessionResolution, resolutionMs, type TvResolution } from '../../datafeed/resolution';
 import {
   SessionRollover,
   applySessionTick,
@@ -46,6 +47,7 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
   sessionOf(symbol: string): SessionSpec | null;
   gridOf(symbol: string): BarGrid;
   minuteBarsSince: CandleFeedService['minuteBarsSince'];
+  sessionBucket?: CandleFeedService['sessionBucket'];
   sessionTail(
     symbol: string,
     resolution: TvResolution,
@@ -82,6 +84,8 @@ export class ChartSessionStore {
   readonly resolution = signal<TvResolution>('60');
   readonly bars = signal<Bar[]>([]);
   private readonly missingLeg = signal<MissingLeg | null>(null);
+  private repairs = new SyntheticRepairs();
+  private repairAbort?: AbortController;
   readonly waitingForLeg = computed(() => {
     const pending = this.missingLeg();
     if (!pending) return null;
@@ -178,6 +182,7 @@ export class ChartSessionStore {
     this.lastTickAt = null;
     this.minuteThrough = -Infinity;
     this.legCoverage = undefined;
+    this.repairs = new SyntheticRepairs();
     this.omittedFrom = undefined;
     this.missingLeg.set(null);
     this.historyStart.set(null);
@@ -197,6 +202,7 @@ export class ChartSessionStore {
       coverage = this.legCoverage,
       omittedFrom = this.omittedFrom,
       missing = this.missingLeg(),
+      repairs = this.repairs,
       tick = this.lastTickAt;
     const ticked = this.ticksApplied !== this.tailMergedAt;
     return () => {
@@ -207,6 +213,7 @@ export class ChartSessionStore {
       this.legCoverage = coverage;
       this.omittedFrom = omittedFrom;
       this.missingLeg.set(missing);
+      this.repairs = repairs;
       this.lastTickAt = tick;
       if (ticked) this.tailMergedAt = this.ticksApplied - 1;
     };
@@ -223,7 +230,12 @@ export class ChartSessionStore {
   }
 
   /** After {@link acceptBars} (and the page's own steps): the tick/forming-bar state follows the new bars. */
-  resetFormingState(bars: Bar[], resolution: TvResolution, waiting?: MissingLeg): void {
+  resetFormingState(
+    bars: Bar[],
+    resolution: TvResolution,
+    waiting?: MissingLeg,
+    gaps?: number[],
+  ): void {
     this.tailMergedAt = this.ticksApplied;
     this.missingLeg.set(waiting ?? null);
     this.lastStored = lastCompleteBarTime(
@@ -233,6 +245,7 @@ export class ChartSessionStore {
     // The stored history ends at the last CLOSED bar; build the one still forming from real data
     // rather than from whatever tick happens to arrive first. (The session grid's came with it.)
     if (!isSessionResolution(resolution)) void this.syncFormingBars();
+    this.repairs.remember(gaps);
   }
 
   /** Scroll-back paging (CC-11, CC-14) — {@link ChartHistoryPager}. */
@@ -248,6 +261,8 @@ export class ChartSessionStore {
 
   cancelLiveRecovery(): void {
     if (!this.deps.recovery) return;
+    this.repairAbort?.abort();
+    this.repairAbort = undefined;
     this.tailInFlight?.abort?.abort();
     this.tailInFlight = null;
     // An old rollover can finish after a new one for the very same bar.
@@ -296,7 +311,8 @@ export class ChartSessionStore {
    */
   async syncFormingBars(catchUp = false): Promise<void> {
     const session = isSessionResolution(this.resolution());
-    if (!session && this.resolution() === '1' && !catchUp && !this.missingLeg()) return;
+    const spec = this.deps.recovery && parseSynthetic(this.symbol());
+    if (!session && this.resolution() === '1' && !catchUp && !this.missingLeg() && !spec) return;
     // Preserve the original unshared M1 polling path when readability is off.
     if (!session && !this.deps.recovery) return this.fetchMinutes();
     const series = this.liveScope();
@@ -304,13 +320,44 @@ export class ChartSessionStore {
     if (this.tailInFlight?.series === series && !(catchUp && this.deps.recovery))
       return this.tailInFlight.done;
     this.tailInFlight?.abort?.abort();
+    // An unanswered historical bucket must never delay a live poll.
+    this.repairAbort?.abort();
+    const repairs = this.repairs;
+    const gap = !catchUp && spec ? repairs.next(this.bars()) : undefined;
     const abort = this.deps.recovery ? new AbortController() : undefined;
     const current = () => !abort || (!abort.signal.aborted && series === this.liveScope());
     const read = session
       ? this.fetchSessionTail(current, catchUp, abort?.signal)
       : this.fetchMinutes(current, abort?.signal, catchUp);
+    const update =
+      gap !== undefined && abort && spec
+        ? read.then(async () => {
+            if (
+              !current() ||
+              repairs !== this.repairs ||
+              this.bars().some((bar) => bar.time === gap)
+            )
+              return;
+            this.tailInFlight = null;
+            this.repairAbort = abort;
+            const fixed = await repairs.repair(
+              this.deps.feed,
+              spec,
+              this.resolution(),
+              gap,
+              abort.signal,
+              current,
+            );
+            if (!fixed || !current() || repairs !== this.repairs) return;
+            this.bars.update((bars) => {
+              const i = bars.findIndex((bar) => bar.time >= gap);
+              if (i < 0 || bars[i].time === gap) return bars;
+              return [...bars.slice(0, i), fixed, ...bars.slice(i)];
+            });
+          })
+        : read;
     const guarded = this.deps.recovery
-      ? read.catch((error: unknown) => {
+      ? update.catch((error: unknown) => {
           const active = current();
           // A refusal on either leg releases its sibling immediately.
           abort?.abort();
@@ -318,6 +365,7 @@ export class ChartSessionStore {
         })
       : read;
     const done: Promise<void> = guarded.finally(() => {
+      if (this.repairAbort === abort) this.repairAbort = undefined;
       if (this.tailInFlight?.done === done) this.tailInFlight = null;
     });
     this.tailInFlight = { series, done, abort };
@@ -343,9 +391,13 @@ export class ChartSessionStore {
 
   /** The merge retains unmatched ticks across missing minutes. A ratio
    * explicitly dropped by the history join must retire those ticks too. */
-  private withoutOmissions(omitted: ReadonlySet<number>, recovered: readonly Bar[]): Bar[] {
+  private withoutOmissions(
+    omitted: ReadonlySet<number>,
+    recovered: readonly Bar[],
+    gaps?: number[],
+  ): Bar[] {
     this.omittedFrom = undefined;
-    if (!omitted.size) return this.bars();
+    if (!omitted.size && !gaps?.length) return this.bars();
     const last = recovered.at(-1)?.time ?? -Infinity;
     // The join visits UTC instants in order. Only the last stored-grid
     // bucket can still be forming. For overlapping sessions, stop the
@@ -355,7 +407,8 @@ export class ChartSessionStore {
       this.omittedFrom = time;
       if (isSessionResolution(this.resolution())) break;
     }
-    return this.bars().filter((bar) => !omitted.has(bar.time));
+    const withdrawn = new Set([...omitted, ...(gaps ?? [])]);
+    return this.bars().filter((bar) => !withdrawn.has(bar.time));
   }
 
   private async fetchMinutes(
@@ -400,6 +453,7 @@ export class ChartSessionStore {
         return;
       }
       if (!this.acceptCoverage(result.coverage)) return;
+      this.repairs.remember(result.gaps);
       this.missingLeg.set(result.waiting);
       const live = this.deps.recovery?.reconcileLegs?.(result);
       const tick = live?.at ?? this.lastTickAt;
@@ -415,7 +469,7 @@ export class ChartSessionStore {
         Math.max(...result.coverage),
         result.open,
         live,
-        this.withoutOmissions(result.omitted, result.folded),
+        this.withoutOmissions(result.omitted, result.folded, result.gaps),
       );
       return;
     }
@@ -515,8 +569,13 @@ export class ChartSessionStore {
       sameSeries(this.barsFor(), { symbol, resolution });
     const held = this.bars();
     const pending = this.missingLeg();
-    // A later complete pair does not seal a missing earlier period.
-    const since = pending?.time ?? held.at(-1)?.time;
+    // Only a leg still behind now can hold the live edge back.
+    const edge = pending?.time ?? held.at(-1)?.time;
+    const width = resolutionMs(resolution) ?? 0;
+    const since =
+      pending && !catchUp && width
+        ? Math.max(pending.time, Date.now() - Math.max(24 * 3600_000, 2 * width))
+        : edge;
     if (since === undefined || !onScreen()) return;
 
     // Session tails are folded from closed minutes. After a gap a print
@@ -553,15 +612,19 @@ export class ChartSessionStore {
       // A truncated pair that skips both bars cannot resolve the gap.
       if (
         pending &&
+        since === pending.time &&
+        !result.gaps?.includes(since) &&
         !result.omitted.has(since) &&
         !result.bars.some((bar) => bar.time === since) &&
         (result.waiting?.time ?? Infinity) > since
       )
         return;
       if (!this.acceptCoverage(result.coverage, result.latestOpens)) return;
+      if (pending && since > pending.time) this.repairs.remember([pending.time]);
+      this.repairs.remember(result.gaps);
       this.missingLeg.set(result.waiting ?? null);
       tail = result.bars;
-      kept = this.withoutOmissions(result.omitted, tail);
+      kept = this.withoutOmissions(result.omitted, tail, result.gaps);
       live = this.deps.recovery?.reconcileLegs?.(
         result,
         now === undefined ? undefined : now - 60_000,
@@ -578,6 +641,27 @@ export class ChartSessionStore {
       rejoinClose(merged, tail, live);
       this.lastTickAt = live.at;
     }
+    // A shorter pair can omit the same gap on both legs. Keep the
+    // published array when it provides no new prices or periods.
+    if (
+      spec &&
+      merged.length === this.bars().length &&
+      merged.every((b, i) => {
+        const old = this.bars()[i];
+        return (
+          b === old ||
+          (b.time === old.time &&
+            b.closeTime === old.closeTime &&
+            b.open === old.open &&
+            b.high === old.high &&
+            b.low === old.low &&
+            b.close === old.close &&
+            b.volume === old.volume &&
+            b.spreadPoints === old.spreadPoints)
+        );
+      })
+    )
+      return;
     this.bars.set(merged);
   }
 

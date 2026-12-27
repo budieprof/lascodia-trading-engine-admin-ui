@@ -705,6 +705,21 @@ export class CandleFeedService {
     return res.bars.map(toSessionBar);
   }
 
+  /** One historical opening, uncached. A cached span can cover a bar
+   * that was absent when the venue first reported this period. */
+  async sessionBucket(
+    symbol: string,
+    resolution: TvResolution,
+    time: number,
+    signal: AbortSignal,
+    current: () => boolean,
+  ): Promise<Bar | null> {
+    const selected = this.withinReader(current);
+    const rows = await this.fetchSession(symbol, resolution, time + 1, 1, signal, selected);
+    const row = rows[0];
+    return selected() && rows.length === 1 && row.time === time && !row.forming ? asBar(row) : null;
+  }
+
   /** The cached answer to a window, when one span of the cache covers it with no gap ({@link serveFromCache}). */
   private fromCache(
     symbol: string,

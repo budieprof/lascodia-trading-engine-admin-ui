@@ -118,7 +118,7 @@ describe('C39 session recovery for spreads and ratios', () => {
     ['1W', 168],
     ['1M', 720],
   ] as const)(
-    'returns to the first open gap on %s after later pairs arrive',
+    'keeps the newest %s period current when an earlier gap becomes historical',
     async (resolution, hours) => {
       const step = hours * H;
       const { store, chartBars, feed } = setup(ratio, resolution);
@@ -139,11 +139,12 @@ describe('C39 session recovery for spreads and ratios', () => {
       right.push(...left.slice(2).map((_, i) => row(i + 2, 4)));
       await store.syncFormingBars();
       expect.soft(store.bars().at(-1)?.close).toBe(4);
-      expect.soft(store.waitingForLeg()).toContain('GBPUSD');
+      expect.soft(store.waitingForLeg()).toBeNull();
+      expect(store.bars().map((b) => b.time)).toEqual([T, ...left.slice(2).map((b) => b.time)]);
       right.splice(1, 0, row(1, 9));
       await store.syncFormingBars();
-      expect(read.mock.calls.slice(-2).map((c) => c[2])).toEqual([T + step, T + step]);
-      expect(chartBars.mock.calls.at(-1)![0].count).toBeGreaterThan(6);
+      expect(read.mock.calls.slice(-2).map((c) => c[2])).toEqual([T + 6 * step, T + 6 * step]);
+      expect(chartBars.mock.calls.at(-1)![0].count).toBe(3);
       expect(store.waitingForLeg()).toBeNull();
       expect(store.bars().map((b) => b.close)).toEqual([5, 2, 4, 4, 4, 4, 4]);
     },
@@ -173,22 +174,25 @@ describe('C39 session recovery for spreads and ratios', () => {
     expect(store.bars().map((b) => b.close)).toEqual([13 / 4, 3, 19 / 5]);
   });
 
-  it('keeps waiting across a shorter answer and a pair missing both opening rows', async () => {
+  it('does not rewind a current pair when the two-hour gap is absent from a shorter answer', async () => {
     const { store, chartBars, a } = setup(ratio);
     const right = [period(T, 3), period(T + 4 * H, 4, true)];
-    chartBars.mockImplementation((r) => of(answer(r.symbol, r.symbol === 'EURUSD' ? a : right)));
+    chartBars.mockImplementation((r) =>
+      of(answer(r.symbol, r.to == null ? (r.symbol === 'EURUSD' ? a : right) : [])),
+    );
     await store.syncFormingBars();
     const heldBars = store.bars();
-    expect(store.waitingForLeg()).toContain('10:00');
+    expect(heldBars.map((b) => b.time)).toEqual([T, T + 4 * H]);
+    expect(store.waitingForLeg()).toBeNull();
     a.splice(1, 1);
     await store.syncFormingBars();
     expect(store.bars()).toBe(heldBars);
-    expect(store.waitingForLeg()).toContain('10:00');
+    expect(store.waitingForLeg()).toBeNull();
     a.splice(1, 0, period(T + 2 * H, 14));
     right.splice(1, 1, period(T + 2 * H, 4));
     await store.syncFormingBars();
     expect(store.bars()).toBe(heldBars);
-    expect(store.waitingForLeg()).toContain('10:00');
+    expect(store.waitingForLeg()).toBeNull();
     right.push(period(T + 4 * H, 4, true));
     await store.syncFormingBars();
     expect(store.waitingForLeg()).toBeNull();
@@ -338,6 +342,229 @@ function stored(symbol = spread, resolution = '60', readable = true) {
   return { ...state, a, b, reply };
 }
 
+describe('C39 isolated historical gaps', () => {
+  function history(resolution: string, age: number) {
+    const { feed, store, listCandles, chartBars } = setup(ratio, resolution);
+    const step = Number(resolution) * M;
+    const now = T + 10 * M;
+    vi.setSystemTime(now);
+    const gap = T - age;
+    const session = resolution === '120';
+    const at = resolution === '1' ? now - M : T;
+    const sources = [...new Set([gap - step, gap, gap + step, at - step, at])].sort(
+      (a, b) => a - b,
+    );
+    const a = sources.map((t) => bar(t, 12));
+    const b = sources.filter((t) => t !== gap).map((t) => bar(t, 3));
+    const rows = (sym: string) => (sym === 'EURUSD' ? a : b);
+    chartBars.mockImplementation((r) =>
+      of(
+        answer(
+          r.symbol,
+          session
+            ? rows(r.symbol)
+                .filter((b) => r.to == null || b.time < r.to)
+                .slice(-r.count!)
+                .map((row) => ({ ...row, closeTime: row.time + step, forming: row.time === at }))
+            : [],
+        ),
+      ),
+    );
+    listCandles.mockImplementation((r) =>
+      of(
+        minutes(
+          r.filter.symbol,
+          rows(r.filter.symbol)
+            .filter((b) => b.time <= Date.parse(r.filter.to))
+            .slice(-r.itemCountPerPage!),
+        ),
+      ),
+    );
+    function clear() {
+      listCandles.mockClear();
+      chartBars.mockClear();
+    }
+    const first = async () => {
+      const result = await feed.getBars(
+        ratio,
+        resolution,
+        0,
+        Date.now(),
+        1500,
+        new AbortController().signal,
+        () => true,
+      );
+      store.acceptBars(ratio, resolution, result.bars);
+      store.resetFormingState(
+        result.bars,
+        resolution,
+        result.synthetic?.waiting,
+        result.synthetic?.gaps,
+      );
+      if (!session) await store.syncFormingBars();
+      clear();
+    };
+    return { first, store, listCandles, chartBars, a, b, at, gap, now, step, session, clear };
+  }
+
+  it('limits repairs to four recent gaps, three attempts each and a single pair per poll', async () => {
+    const { first, store, a, listCandles, now, gap } = history('1', 72 * H);
+    const extras = Array.from({ length: 6 }, (_, i) => gap + (i + 1) * H);
+    a.push(...extras.map((time) => bar(time, 16)));
+    a.sort((a, b) => a.time - b.time);
+    await first();
+    const attempted: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      listCandles.mockClear();
+      await store.syncFormingBars();
+      const endpoints = listCandles.mock.calls.map(([r]) => Date.parse(r.filter.to));
+      expect(endpoints.slice(0, 2)).toEqual([now, now]);
+      if (i >= 12) expect(endpoints).toHaveLength(2);
+      else {
+        expect(endpoints).toHaveLength(4);
+        expect(endpoints[2]).toBe(endpoints[3]);
+        attempted.push(endpoints[2] - M + 1);
+      }
+    }
+    expect(attempted).toEqual(Array(3).fill(extras.slice(-4).reverse()).flat());
+    expect(store.waitingForLeg()).toBeNull();
+    expect(store.bars().some((b) => attempted.includes(b.time))).toBe(false);
+  });
+
+  it('expires an old gap after seven days without a repair read', async () => {
+    const { first, store, listCandles, now } = history('1', 7 * 24 * H);
+    await first();
+    await store.syncFormingBars();
+    expect(listCandles.mock.calls.map(([r]) => Date.parse(r.filter.to))).toEqual([now, now]);
+    expect(store.waitingForLeg()).toBeNull();
+  });
+
+  it('cancels a stalled repair before reading the next minute and never lands its stale answer', async () => {
+    const { first, store, a, b, listCandles, now, gap } = history('1', 72 * H);
+    await first();
+    const waiting = new Subject<unknown>();
+    const normal = listCandles.getMockImplementation()!;
+    listCandles.mockImplementation((r) => (Date.parse(r.filter.to) < now ? waiting : normal(r)));
+    const previous = store.syncFormingBars();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(waiting.observed).toBe(true);
+    listCandles.mockImplementation(normal);
+    a.push(bar(now, 21));
+    b.push(bar(now, 3));
+    vi.setSystemTime(now + M);
+    await store.syncFormingBars();
+    expect(waiting.observed).toBe(false);
+    waiting.next(minutes('EURUSD', [bar(gap, 10)]));
+    await previous;
+    expect(store.bars().at(-1)).toEqual(bar(now, 7));
+    expect(store.bars().some((bar) => bar.time === gap)).toBe(false);
+  });
+
+  it('retains a gap on Return without reading it until the timer and never inserts a zero divisor', async () => {
+    const { first, store, listCandles, gap, b } = history('1', 72 * H);
+    await first();
+    const restore = store.holdForFocus();
+    store.resumeHeld('X', '1', [bar(T, 30)], null);
+    store.symbol.set(ratio);
+    restore();
+    expect(listCandles).not.toHaveBeenCalled();
+    b.push(bar(gap, 2, 3, -1, 1));
+    b.sort((a, b) => a.time - b.time);
+    await store.syncFormingBars();
+    expect(listCandles).toHaveBeenCalledTimes(4);
+    expect(store.bars().some((row) => row.time === gap)).toBe(false);
+    expect(store.waitingForLeg()).toBeNull();
+  });
+
+  for (const resolution of ['1', '60', '120']) {
+    it.each([72, 2])(
+      'keeps ' +
+        resolution +
+        ' current with an internal gap %i hours ago, then repairs only that opening',
+      async (age) => {
+        const { first, store, listCandles, chartBars, a, b, at, gap, now, step, session, clear } =
+          history(resolution, age * H);
+        // Only closed bars are stored on the hourly grid.
+        if (resolution === '60') {
+          a.pop();
+          b.pop();
+        }
+        await first();
+        expect.soft(store.waitingForLeg()).toBeNull();
+        expect.soft(store.bars().some((bar) => bar.time === gap)).toBe(false);
+        if (!session) expect.soft(store.lastStoredBarTime).toBe(resolution === '1' ? at : T - H);
+        const newest = resolution === '1' ? now : T;
+        if (session) a[a.length - 1] = bar(at, 21);
+        else {
+          a.push(bar(newest, 21));
+          b.push(bar(newest, 3));
+          vi.setSystemTime(now + M);
+        }
+        await store.syncFormingBars();
+        expect.soft(store.waitingForLeg()).toBeNull();
+        expect.soft(store.bars().at(-1)).toMatchObject({ time: newest, close: 7 });
+        if (!session)
+          expect.soft(store.lastStoredBarTime).toBe(resolution === '1' ? newest : T - H);
+        if (session) {
+          expect(chartBars.mock.calls.filter(([r]) => r.to === null).map(([r]) => r.count)).toEqual(
+            [3, 3],
+          );
+        } else {
+          const head = listCandles.mock.calls.filter(
+            ([r]) => Date.parse(r.filter.to) === Date.now(),
+          );
+          expect(head).toHaveLength(2);
+          expect(Math.max(...head.map(([r]) => r.itemCountPerPage!))).toBeLessThanOrEqual(
+            2 * (step / M + 14),
+          );
+        }
+        const before = structuredClone(store.bars());
+        b.push(bar(gap, 2));
+        b.sort((a, b) => a.time - b.time);
+        clear();
+        await store.syncFormingBars();
+        const fixed = { ...bar(gap, 6), ...(session ? { closeTime: gap + step } : {}) };
+        expect(store.bars()).toEqual([...before, fixed].sort((l, r) => l.time - r.time));
+        expect(store.waitingForLeg()).toBeNull();
+        if (session)
+          expect(
+            chartBars.mock.calls.filter(([r]) => r.to === gap + 1).map(([r]) => r.count),
+          ).toEqual(age === 2 ? [] : [1, 1]);
+        else
+          expect(
+            listCandles.mock.calls
+              .filter(([r]) => Date.parse(r.filter.to) === gap + step - 1)
+              .map(([r]) => r.itemCountPerPage!),
+          ).toEqual([2 * (step / M + 2), 2 * (step / M + 2)]);
+      },
+    );
+    it(
+      'starts a two-hour ' +
+        resolution +
+        ' reconnect at the current edge and skips the historical repair',
+      async () => {
+        const { first, store, listCandles, chartBars, at, now, session, a, b } = history(
+          resolution,
+          72 * H,
+        );
+        await first();
+        vi.setSystemTime(now + 2 * H);
+        a.push(bar(at + 2 * H, 24));
+        b.push(bar(at + 2 * H, 4));
+        await store.syncFormingBars(true);
+        expect(store.bars().at(-1)).toMatchObject({ time: at + 2 * H, close: 6 });
+        expect(store.waitingForLeg()).toBeNull();
+        if (session) expect(chartBars.mock.calls.map(([r]) => r.count)).toEqual([4, 4]);
+        else {
+          expect(listCandles).toHaveBeenCalledTimes(2);
+          expect(
+            Math.max(...listCandles.mock.calls.map(([r]) => r.itemCountPerPage!)),
+          ).toBeLessThanOrEqual(264);
+        }
+      },
+    );
+  }
+});
 describe('C39 first synthetic load', () => {
   it.each(['1', '60'])(
     'keeps the first %s load provisional until the open leg arrives on the timer',
@@ -462,13 +689,17 @@ describe('C39 synthetic minute recovery', () => {
       );
       expect(store.lastStoredBarTime).toBe(T + M);
       expect(store.waitingForLeg()).toBeNull();
+      a.push(bar(T + 2 * M, 20));
+      b.push(bar(T + 2 * M, 5));
       await store.syncFormingBars();
-      expect(listCandles).toHaveBeenCalledTimes(4);
+      expect(listCandles).toHaveBeenCalledTimes(6);
+      expect(store.lastStoredBarTime).toBe(T + 2 * M);
+      expect(store.bars().at(-1)?.close).toBe(symbol === ratio ? 4 : 10);
     },
   );
 
   it.each(['1', '60'])(
-    'bounds a quiet %s poll to the missing bucket and still completes a late repair',
+    'bounds a quiet %s poll to the newest buckets when a delayed price never arrives',
     async (resolution) => {
       const { store, a, b, listCandles } = stored(ratio, resolution);
       const step = resolution === '1' ? M : H;
@@ -492,21 +723,22 @@ describe('C39 synthetic minute recovery', () => {
         vi.setSystemTime(at + days * 24 * H);
         await store.syncFormingBars();
         expect(store.bars()).toBe(original);
+        expect(store.waitingForLeg()).toContain('GBPUSD');
         expect(store.lastStoredBarTime).toBe(T);
         expect(listCandles).toHaveBeenCalledTimes(2);
         for (const [request] of listCandles.mock.calls) {
-          expect(request.itemCountPerPage).toBe(2 * (step / M + 2));
-          expect(Date.parse(request.filter.to)).toBe(at + step - 1);
+          expect(request.itemCountPerPage).toBe(2 * ((2 * step) / M + 2));
+          expect(Date.parse(request.filter.to)).toBe(Date.now());
         }
       }
-      a.push(bar(at + 2 * step - M, 24));
-      b.push(bar(at + step - M, 4), bar(at + 2 * step - M, 8));
+      a.push(bar(Date.now() - M, 24));
+      b.push(bar(Date.now() - M, 8));
       listCandles.mockClear();
       await store.syncFormingBars();
-      expect(listCandles).toHaveBeenCalledTimes(4);
+      expect(listCandles).toHaveBeenCalledTimes(2);
       expect(store.waitingForLeg()).toBeNull();
-      expect(store.lastStoredBarTime).toBe(at + step);
-      expect(store.bars().slice(-2)).toEqual([bar(at, 4), bar(at + step, 3)]);
+      expect(store.lastStoredBarTime).toBe(Date.now() - step);
+      expect(store.bars()).toEqual([bar(T, 6), bar(Date.now() - step, 3)]);
     },
   );
   it('propagates denial during a bounded poll without starting the history read', async () => {
@@ -520,7 +752,7 @@ describe('C39 synthetic minute recovery', () => {
       r.filter.symbol === 'GBPUSD' ? throwError(() => denial) : new Subject(),
     );
     await store.syncFormingBars();
-    expect(listCandles.mock.calls.map(([r]) => r.itemCountPerPage)).toEqual([6, 6]);
+    expect(listCandles.mock.calls.map(([r]) => r.itemCountPerPage)).toEqual([8, 8]);
     expect(failed).toHaveBeenCalledExactlyOnceWith(denial);
   });
 
@@ -540,17 +772,26 @@ describe('C39 synthetic minute recovery', () => {
       Date.now(),
     ]);
     expect(store.bars().at(-1)).toEqual(bar(latest, 3));
-    expect(store.waitingForLeg()).toContain('08:01');
-    expect(store.lastStoredBarTime).toBe(T);
+    expect(store.waitingForLeg()).toBeNull();
+    expect(store.lastStoredBarTime).toBe(latest);
+    expect(store.bars().some((bar) => bar.time === T + M)).toBe(false);
   });
-  it('keeps a wholly missing H1 bucket provisional across a newer bar until the other leg arrives', async () => {
-    const { store, a, b } = stored(ratio);
+  it('confirms later hours independently and inserts only the missing H1 bucket when it arrives', async () => {
+    const { store, a, b, listCandles } = stored(ratio);
+    listCandles.mockImplementation((r) =>
+      of(
+        minutes(
+          r.filter.symbol,
+          (r.filter.symbol === 'EURUSD' ? a : b).filter((c) => c.time <= Date.parse(r.filter.to)),
+        ),
+      ),
+    );
     a.splice(0, a.length, bar(T, 10), bar(T + 2 * H - M, 12), bar(T + 3 * H - M, 15));
     b.splice(0, b.length, bar(T, 2), bar(T + 3 * H - M, 5));
     await store.syncFormingBars(true);
-    expect(store.lastStoredBarTime).toBe(T);
+    expect(store.lastStoredBarTime).toBe(T + 2 * H);
     expect(store.bars().slice(1)).toEqual([bar(T + 2 * H, 3)]);
-    expect(store.waitingForLeg()).toContain('GBPUSD');
+    expect(store.waitingForLeg()).toBeNull();
     b.splice(1, 0, bar(T + 2 * H - M, 4));
     await store.syncFormingBars();
     expect(store.bars().slice(1)).toEqual([bar(T + H, 3), bar(T + 2 * H, 3)]);
@@ -609,7 +850,7 @@ describe('C39 synthetic minute recovery', () => {
     expect(store.bars().at(-1)).toEqual(bar(T + 2 * H, 5, 7, 4, 6));
     expect(listCandles).toHaveBeenCalledTimes(4);
   });
-  it('uses the prior M1 close of the idle leg, never the future one, and never polls M1 on a timer', async () => {
+  it('uses the prior M1 close of the idle leg, never the future one, on the timer and reconnect', async () => {
     const { store, listCandles, a, b, chartBars, feed } = stored(ratio, '1');
     chartBars.mockReturnValueOnce(
       of({ ...answer('GBPUSD', []), session: '0803-1600:23456', timeframe: '1D' }),
@@ -618,7 +859,9 @@ describe('C39 synthetic minute recovery', () => {
     a.splice(0, a.length, bar(T + M, 10), bar(T + 2 * M, 12), bar(T + 3 * M, 14));
     b.splice(0, b.length, bar(T - 3 * H, 2), bar(T + 3 * M, 7));
     await store.syncFormingBars();
-    expect(listCandles).not.toHaveBeenCalled();
+    expect(listCandles).toHaveBeenCalledTimes(2);
+    expect(store.bars()).toEqual([bar(T, 6), bar(T + M, 5), bar(T + 2 * M, 6), bar(T + 3 * M, 2)]);
+    listCandles.mockClear();
     await store.syncFormingBars(true);
     expect(store.bars()).toEqual([bar(T, 6), bar(T + M, 5), bar(T + 2 * M, 6), bar(T + 3 * M, 2)]);
     expect(store.lastStoredBarTime).toBe(T + 3 * M);

@@ -95,6 +95,8 @@ export interface SyntheticBuild {
   bars: Bar[];
   /** Earliest open bucket still awaiting a price on the guarded live chart. */
   waiting?: { symbol: string; time: number };
+  /** Missing openings followed by real prices on both instruments. */
+  gaps?: number[];
   /** Rows where each leg had no bar of its own and held its last close. */
   carriedA: number;
   carriedB: number;
