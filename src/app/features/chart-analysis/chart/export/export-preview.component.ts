@@ -59,14 +59,14 @@ import { IMAGE_FILL_LIMIT } from './export-image';
               "
             />
           }
-          <fieldset [disabled]="review().pending()">
+          <fieldset [attr.aria-disabled]="review().pending()">
             <legend>Include in this {{ csv ? 'file' : 'image' }}</legend>
             @if (doc.fills) {
               <label
                 ><input
                   type="checkbox"
                   [checked]="opts.fills"
-                  (change)="review().change(doc, 'fills')"
+                  (click)="review().change(doc, 'fills', $event)"
                 />
                 Visible fills ({{ doc.fills }})</label
               >
@@ -76,21 +76,21 @@ import { IMAGE_FILL_LIMIT } from './export-image';
                     ><input
                       type="checkbox"
                       [checked]="opts.accounts"
-                      (change)="review().change(doc, 'accounts')"
+                      (click)="review().change(doc, 'accounts', $event)"
                     />Account IDs</label
                   >
                   <label
                     ><input
                       type="checkbox"
                       [checked]="opts.sizes"
-                      (change)="review().change(doc, 'sizes')"
+                      (click)="review().change(doc, 'sizes', $event)"
                     />Position sizes</label
                   >
                   <label
                     ><input
                       type="checkbox"
                       [checked]="opts.money"
-                      (change)="review().change(doc, 'money')"
+                      (click)="review().change(doc, 'money', $event)"
                     />Money amounts</label
                   >
                   <label
@@ -98,7 +98,7 @@ import { IMAGE_FILL_LIMIT } from './export-image';
                       type="checkbox"
                       [checked]="opts.notes"
                       [disabled]="!opts.accounts || !opts.sizes || !opts.money"
-                      (change)="review().change(doc, 'notes')"
+                      (click)="review().change(doc, 'notes', $event)"
                     />Exit notes</label
                   >
                 </div>
@@ -121,7 +121,7 @@ import { IMAGE_FILL_LIMIT } from './export-image';
                 ><input
                   type="checkbox"
                   [checked]="opts.scripts"
-                  (change)="review().change(doc, 'scripts')"
+                  (click)="review().change(doc, 'scripts', $event)"
                 />
                 Visible Pine plots (raw numbers, which may contain private values)</label
               >

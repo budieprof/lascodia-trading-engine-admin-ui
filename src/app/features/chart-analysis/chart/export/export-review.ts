@@ -165,15 +165,18 @@ export class ExportReview {
     return scope.paintPending ? null : session;
   }
 
-  change(shown: ExportPreview, key: keyof ExportChoices): void {
+  change(shown: ExportPreview, key: keyof ExportChoices, activation?: Event): void {
     const session = this.current(shown);
-    if (!session) return;
+    // Cancelling the native click rolls back the checkbox for Space and pointer
+    // alike. Disabling it on every repaint would move focus out of the review.
+    if (!session) return activation?.preventDefault();
     const options = choicesFor({ ...shown.options, [key]: !shown.options[key] });
     try {
       const prepared = preview(session.report, shown.target, options);
-      if (!this.current(shown)) return;
+      if (!this.current(shown)) return activation?.preventDefault();
       this.session.set({ ...session, preview: prepared });
     } catch {
+      activation?.preventDefault();
       this.refuse('The browser could not update the chart preview.');
     }
   }
