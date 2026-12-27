@@ -3713,6 +3713,7 @@ export class ChartAnalysisPageComponent {
       const wanted = new Set<string>([
         this.symbol().toUpperCase(),
         ...this.comparePanels().map((p) => p.symbol.toUpperCase()),
+        ...(this.readability ? this.split.focusSymbols() : []),
         // A compare study's other symbol follows its live price (CC-13).
         ...this.compareSymbols(),
         ...(this.watchlistOpen() ? this.watchlistSymbols() : []),

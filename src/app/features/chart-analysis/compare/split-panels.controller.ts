@@ -1,4 +1,4 @@
-import { signal, untracked } from '@angular/core';
+import { computed, signal, untracked } from '@angular/core';
 
 import type { Bar } from '../datafeed/candle-feed.service';
 import { candleDenial } from '../datafeed/candle-access';
@@ -109,6 +109,14 @@ export class SplitPanelsController {
   constructor(private readonly deps: SplitPanelsDeps) {}
 
   private focusRefusals?: Set<string>;
+  // Keep the existing rooms and prices while the hosts are detached.
+  // A temporary layout can reuse a pane id, so never merge by id on Return.
+  private readonly heldPanels = signal<ComparePanel[]>([]);
+  readonly focusSymbols = computed(() =>
+    this.heldPanels()
+      .filter((p) => p.bars.length)
+      .map((p) => p.symbol.toUpperCase()),
+  );
 
   /** Focus detaches the hosts. Neither a pending scroll nor a temporary
    * pane reusing an id may publish into their replacements on Return. */
@@ -117,13 +125,16 @@ export class SplitPanelsController {
     const charts = this.panels();
     const generation = this.generation;
     const refused = (this.focusRefusals = new Set<string>());
+    if (this.deps.readScope && this.scope !== null) this.heldPanels.set(charts);
     this.cancelReads();
     return () => {
       this.syncScope();
       this.cancelReads();
       this.focusRefusals = undefined;
+      const held = this.heldPanels();
+      this.heldPanels.set([]);
       this.panels.set(
-        charts.map((c) => {
+        (held.length ? held : charts).map((c) => {
           if (generation !== this.generation || this.scope === null || refused.has(c.symbol))
             return this.unavailable(
               c,
@@ -187,6 +198,7 @@ export class SplitPanelsController {
     this.scope = scope;
     if (initial && scope !== null) return;
     this.generation++;
+    this.heldPanels.set([]);
     this.cancelReads();
     this.calendars.set({});
     const message =
@@ -314,6 +326,10 @@ export class SplitPanelsController {
 
   deny(symbol: string, message = 'Candle access is unavailable.'): void {
     this.focusRefusals?.add(symbol);
+    if (this.focusRefusals)
+      this.heldPanels.update((list) =>
+        list.map((p) => (p.symbol === symbol ? this.unavailable(p, message) : p)),
+      );
     if (!this.panels().some((p) => p.symbol === symbol)) return;
     for (const p of this.panels()) if (p.symbol === symbol) this.retire(p.id);
     this.panels.update((list) =>
@@ -443,11 +459,10 @@ export class SplitPanelsController {
     const symbol = tick?.symbol?.toUpperCase();
     const price = tickPrice(tick);
     if (!symbol || price === null) return;
-    const panels = this.panels();
-    if (!panels.some((p) => p.symbol.toUpperCase() === symbol && p.bars.length)) return;
-    const now = this.deps.now();
-    this.panels.set(
-      panels.map((p) => {
+    const apply = (panels: ComparePanel[]) => {
+      if (!panels.some((p) => p.symbol.toUpperCase() === symbol && p.bars.length)) return panels;
+      const now = this.deps.now();
+      return panels.map((p) => {
         if (p.symbol.toUpperCase() !== symbol || !p.bars.length) return p;
         // Chart live v2: the bid range since the previous push widens the bar the panel already had.
         const next = this.ticks.apply(
@@ -461,8 +476,10 @@ export class SplitPanelsController {
           !!this.deps.readScope,
         );
         return next ? { ...p, bars: next } : p;
-      }),
-    );
+      });
+    };
+    this.panels.update(apply);
+    if (this.focusRefusals && this.deps.readScope) this.heldPanels.update(apply);
   }
 
   /** US03: a panel symbol's Pre / Regular / Post sessions, once its calendar has loaded. */
