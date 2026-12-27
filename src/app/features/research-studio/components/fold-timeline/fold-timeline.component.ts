@@ -67,59 +67,61 @@ import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
       </figure>
       <details class="tab" [open]="showTable()">
         <summary>Fold plan as a table</summary>
-        <table class="tbl" [id]="tableId">
-          <caption class="sr-only">
-            Validation folds: fit, calibration and test windows (UTC)
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Fold</th>
-              <th scope="col">Fit</th>
-              <th scope="col">Calibration</th>
-              <th scope="col">Test</th>
-              <th scope="col"></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (f of folds(); track f.index) {
-              <tr [class.sel]="f.index === selected()">
-                <th scope="row">{{ f.index | rsFold: 'n' }}</th>
-                <td>
-                  {{ f.fitStartUtc | rsUtc: 'd MMM y' }} –
-                  {{ f.calibrationStartUtc | rsUtc: 'd MMM y' }}
-                </td>
-                <td>
-                  {{ f.calibrationStartUtc | rsUtc: 'd MMM y' }} –
-                  {{ f.testStartUtc | rsUtc: 'd MMM y' }}
-                </td>
-                <td>
-                  {{ f.testStartUtc | rsUtc: 'd MMM y' }} –
-                  {{ f.testEndUtc | rsUtc: 'd MMM y' }}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="foldSelected.emit(f.index)"
-                    [attr.aria-pressed]="f.index === selected()"
-                  >
-                    Select
-                  </button>
-                </td>
-              </tr>
-            }
-            @if (holdoutFromUtc(); as h) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Fold plan table">
+          <table class="tbl" [id]="tableId">
+            <caption class="sr-only">
+              Validation folds: fit, calibration and test windows (UTC)
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">Holdout</th>
-                <td colspan="3">
-                  {{ h | rsUtc: 'd MMM y' }} – {{ toUtc() | rsUtc: 'd MMM y' }} (never read during
-                  development)
-                </td>
-                <td></td>
+                <th scope="col">Fold</th>
+                <th scope="col">Fit</th>
+                <th scope="col">Calibration</th>
+                <th scope="col">Test</th>
+                <th scope="col"></th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (f of folds(); track f.index) {
+                <tr [class.sel]="f.index === selected()">
+                  <th scope="row">{{ f.index | rsFold: 'n' }}</th>
+                  <td>
+                    {{ f.fitStartUtc | rsUtc: 'd MMM y' }} –
+                    {{ f.calibrationStartUtc | rsUtc: 'd MMM y' }}
+                  </td>
+                  <td>
+                    {{ f.calibrationStartUtc | rsUtc: 'd MMM y' }} –
+                    {{ f.testStartUtc | rsUtc: 'd MMM y' }}
+                  </td>
+                  <td>
+                    {{ f.testStartUtc | rsUtc: 'd MMM y' }} –
+                    {{ f.testEndUtc | rsUtc: 'd MMM y' }}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="link"
+                      (click)="foldSelected.emit(f.index)"
+                      [attr.aria-pressed]="f.index === selected()"
+                    >
+                      Select
+                    </button>
+                  </td>
+                </tr>
+              }
+              @if (holdoutFromUtc(); as h) {
+                <tr>
+                  <th scope="row">Holdout</th>
+                  <td colspan="3">
+                    {{ h | rsUtc: 'd MMM y' }} – {{ toUtc() | rsUtc: 'd MMM y' }} (never read during
+                    development)
+                  </td>
+                  <td></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </details>
     } @else {
       <p class="muted">

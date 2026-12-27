@@ -79,33 +79,35 @@ interface Side {
       }
       <h5>Settings that changed</h5>
       @if (c.planChanges.length) {
-        <table class="tbl">
-          <caption class="sr-only"> Resolved study settings that differ </caption>
-          <thead>
-            <tr>
-              <th scope="col">Setting</th>
-              <th scope="col">Change</th>
-              <th scope="col">{{ fromSide()?.label }}</th>
-              <th scope="col">{{ toSide()?.label }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (ch of c.planChanges; track ch.path) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Changed settings table">
+          <table class="tbl">
+            <caption class="sr-only"> Resolved study settings that differ </caption>
+            <thead>
               <tr>
-                <td>
-                  <code>{{ ch.path }}</code>
-                </td>
-                <td>{{ ch.kind }}</td>
-                <td>
-                  <code>{{ show(ch.before) }}</code>
-                </td>
-                <td>
-                  <code>{{ show(ch.after) }}</code>
-                </td>
+                <th scope="col">Setting</th>
+                <th scope="col">Change</th>
+                <th scope="col">{{ fromSide()?.label }}</th>
+                <th scope="col">{{ toSide()?.label }}</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (ch of c.planChanges; track ch.path) {
+                <tr>
+                  <td>
+                    <code>{{ ch.path }}</code>
+                  </td>
+                  <td>{{ ch.kind }}</td>
+                  <td>
+                    <code>{{ show(ch.before) }}</code>
+                  </td>
+                  <td>
+                    <code>{{ show(ch.after) }}</code>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       } @else {
         <p class="muted small">
           No resolved setting differs{{

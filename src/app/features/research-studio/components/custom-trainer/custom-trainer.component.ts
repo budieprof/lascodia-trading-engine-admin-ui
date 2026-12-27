@@ -224,7 +224,12 @@ const PREVIEW_ROWS = 20;
                   <code>{{ fd.fitRowsDigest }}</code>
                 </dd>
               </dl>
-              <div class="tbl-wrap">
+              <div
+                class="tbl-wrap rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Fit rows table"
+              >
                 <table class="tbl">
                   <caption>
                     First
@@ -266,7 +271,12 @@ const PREVIEW_ROWS = 20;
           engine calibrates each on the fold’s calibration rows (Platt) and scores the test rows
           with its own inference.
         </p>
-        <div class="tbl-wrap">
+        <div
+          class="tbl-wrap rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Models per fold table"
+        >
           <table class="tbl">
             <caption class="sr-only"> Model per fold </caption>
             <thead>
@@ -377,7 +387,12 @@ const PREVIEW_ROWS = 20;
           (retry)="loadTrials()"
         />
         @if (trials().data?.length) {
-          <div class="tbl-wrap">
+          <div
+            class="tbl-wrap rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Custom trials table"
+          >
             <table class="tbl" data-testid="rs-ct-trials">
               <caption class="sr-only"> Custom trials </caption>
               <thead>
@@ -431,60 +446,74 @@ const PREVIEW_ROWS = 20;
                             {{ pct(m.pooled.brierSkill) }} · AUC {{ num(m.pooled.auc, 3) }} · log
                             loss {{ num(m.pooled.logLoss, 4) }} · n {{ m.pooled.n }}
                           </p>
-                          <table class="tbl">
-                            <caption class="small">
-                              Per fold (engine calibration and scoring)
-                            </caption>
-                            <thead>
-                              <tr>
-                                <th scope="col">Fold</th>
-                                <th scope="col">Import</th>
-                                <th scope="col">Event rate</th>
-                                <th scope="col">Brier</th>
-                                <th scope="col">Skill</th>
-                                <th scope="col">AUC</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              @for (f of m.folds; track f.fold) {
-                                <tr>
-                                  <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
-                                  <td>#{{ f.importId }}</td>
-                                  <td>{{ pct(f.trainingEventRate) }}</td>
-                                  <td>{{ num(f.calibrated.brier, 4) }}</td>
-                                  <td>{{ pct(f.calibrated.brierSkill) }}</td>
-                                  <td>{{ num(f.calibrated.auc, 3) }}</td>
-                                </tr>
-                              }
-                            </tbody>
-                          </table>
-                          @if (m.comparisons.length) {
+                          <div
+                            class="rk-table-wrap"
+                            tabindex="0"
+                            role="region"
+                            aria-label="Results per fold table"
+                          >
                             <table class="tbl">
                               <caption class="small">
-                                Paired against the run's Studio trials (Brier, candidate − Studio)
+                                Per fold (engine calibration and scoring)
                               </caption>
                               <thead>
                                 <tr>
-                                  <th scope="col">Studio trial</th>
-                                  <th scope="col">Common rows</th>
-                                  <th scope="col">Δ Brier</th>
-                                  <th scope="col">95% CI</th>
+                                  <th scope="col">Fold</th>
+                                  <th scope="col">Import</th>
+                                  <th scope="col">Event rate</th>
+                                  <th scope="col">Brier</th>
+                                  <th scope="col">Skill</th>
+                                  <th scope="col">AUC</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                @for (c of m.comparisons; track c.studioTrialId) {
+                                @for (f of m.folds; track f.fold) {
                                   <tr>
-                                    <th scope="row">{{ c.studioTrial }}</th>
-                                    <td>{{ c.common }}</td>
-                                    <td>{{ num(c.brierDelta.pooledDelta, 4) }}</td>
-                                    <td>
-                                      [{{ num(c.brierDelta.ciLow, 4) }},
-                                      {{ num(c.brierDelta.ciHigh, 4) }}]
-                                    </td>
+                                    <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
+                                    <td>#{{ f.importId }}</td>
+                                    <td>{{ pct(f.trainingEventRate) }}</td>
+                                    <td>{{ num(f.calibrated.brier, 4) }}</td>
+                                    <td>{{ pct(f.calibrated.brierSkill) }}</td>
+                                    <td>{{ num(f.calibrated.auc, 3) }}</td>
                                   </tr>
                                 }
                               </tbody>
                             </table>
+                          </div>
+                          @if (m.comparisons.length) {
+                            <div
+                              class="rk-table-wrap"
+                              tabindex="0"
+                              role="region"
+                              aria-label="Comparison with Studio trials table"
+                            >
+                              <table class="tbl">
+                                <caption class="small">
+                                  Paired against the run's Studio trials (Brier, candidate − Studio)
+                                </caption>
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Studio trial</th>
+                                    <th scope="col">Common rows</th>
+                                    <th scope="col">Δ Brier</th>
+                                    <th scope="col">95% CI</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (c of m.comparisons; track c.studioTrialId) {
+                                    <tr>
+                                      <th scope="row">{{ c.studioTrial }}</th>
+                                      <td>{{ c.common }}</td>
+                                      <td>{{ num(c.brierDelta.pooledDelta, 4) }}</td>
+                                      <td>
+                                        [{{ num(c.brierDelta.ciLow, 4) }},
+                                        {{ num(c.brierDelta.ciHigh, 4) }}]
+                                      </td>
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
                           }
                           <p class="small">
                             Replay at {{ m.replay.threshold }}: {{ m.replay.model.trades }} trades,

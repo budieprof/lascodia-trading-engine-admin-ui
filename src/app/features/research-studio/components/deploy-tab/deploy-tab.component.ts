@@ -133,7 +133,12 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
           (retry)="retryTrials.emit()"
         />
       } @else if (releasable().length) {
-        <div class="scroll" tabindex="0" role="region" aria-label="Releasable trials table">
+        <div
+          class="scroll rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Releasable trials table"
+        >
           <table class="tbl" data-testid="rs-deploy-trials">
             <caption class="sr-only"> Releasable trials of this study </caption>
             <thead>
@@ -222,7 +227,7 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
         }
       }
       @if (releases().length) {
-        <div class="scroll" tabindex="0" role="region" aria-label="Candidates table">
+        <div class="scroll rk-table-wrap" tabindex="0" role="region" aria-label="Candidates table">
           <table class="tbl" data-testid="rs-deploy-candidates-table">
             <caption class="sr-only">
               Candidates (releases) of this study; open one to read its digests and observed bounds
@@ -364,7 +369,12 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       />
       @if (bindingsState().status === 'ready') {
         @if (serving().length) {
-          <div class="scroll" tabindex="0" role="region" aria-label="Bindings serving table">
+          <div
+            class="scroll rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Bindings serving table"
+          >
             <table class="tbl" data-testid="rs-deploy-serving">
               <thead>
                 <tr>
