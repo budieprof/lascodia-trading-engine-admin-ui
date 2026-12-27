@@ -759,6 +759,10 @@ export class ChartSessionStore {
     this.pendingPrices = undefined;
     const last = this.bars().at(-1);
     if (!last || !this.liveScope()) return;
+    // An already applied price arrived after the buffered ones. Keep
+    // this cutoff fixed so equal-time deliveries in the buffer still run
+    // in order, including their highs and lows.
+    const appliedAt = this.lastTickAt;
     const now = this.deps.recovery?.feedNow?.();
     const prints = prices.ordered().filter((p) => now === undefined || p.at >= now - 60_000);
     const latest = prints.at(-1);
@@ -772,6 +776,7 @@ export class ChartSessionStore {
       if (sessionAnswer && (!sessionAnswer.forming || sessionAnswer.time !== last.time)) return;
     }
     for (const print of prints) {
+      if (appliedAt !== null && print.at <= appliedAt) continue;
       if (session && !isCurrentPeriod(last, print.at)) continue;
       // The first range can straddle the start of a newly discovered period.
       this.applyPrice(

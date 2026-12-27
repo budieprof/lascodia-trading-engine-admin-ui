@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { EPOCH_GRID, type BarGrid } from '../../datafeed/aggregate';
 import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
@@ -235,6 +236,43 @@ describe('C39 prices delivered before the main history page', () => {
 });
 
 describe('C39 unconfirmed main session opening', () => {
+  it('keeps the later delivery when the rollover buffer and an applied push have equal UTC times', async () => {
+    const { store, feed, access } = sessionGrid();
+    const known = signal(false);
+    Object.assign(feed, {
+      sessionOf: () => (known() ? { session: '24x7', timeZone: 'UTC' } : null),
+    });
+    const reply = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(reply.promise);
+    access.now = 4 * H + 500;
+    store.applyPrice(1.44, access.now);
+    store.applyPrice(0.75, access.now);
+    const read = store.syncFormingBars();
+    expect(store.bars().at(-1)?.time).toBe(2 * H);
+
+    // The trading hours arrive while the tail is still in flight. The
+    // next delivery can now open the new period directly.
+    known.set(true);
+    store.applyPrice(1.26, access.now);
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, close: 1.26 });
+    reply.finish([{ ...period(2), forming: false }, period(4)]);
+    await read;
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, high: 1.26, low: 1, close: 1.26 });
+    store.applyPrice(1.18, access.now);
+    expect(store.bars().at(-1)?.close).toBe(1.18);
+  });
+
+  it('keeps the extremes and last delivery within one equal-time rollover buffer', async () => {
+    const { store, feed, access } = sessionGrid();
+    access.now = 4 * H + 500;
+    feed.sessionTail.mockResolvedValue([period(4)]);
+    for (const price of [1.15, 1.44, 0.75, 1.26]) store.applyPrice(price, access.now);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, high: 1.44, low: 0.75, close: 1.26 });
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+  });
+
   it.each(['fresh', 'cancel', 'stale', 'closed', 'later'])(
     'checks a %s first push during the session read',
     async (kind) => {
