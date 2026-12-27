@@ -2013,7 +2013,7 @@
             [showVolume]="look.showVolume"
             [indicators]="panel.indicators"
             (crosshairSync)="linked.onChartCrosshair(panel.id, $event)"
-            (rangeSync)="linked.onChartRange(panel.id, $event)"
+            (rangeSync)="linked.onChartRange(panel.id, $event, panelHost)"
             [scriptResults]="visiblePanelLayers().get(panel.id) ?? linked.noLayers"
             [precision]="panelPrecision(panel.symbol)"
             [facts]="panelFacts(panel.symbol)"
