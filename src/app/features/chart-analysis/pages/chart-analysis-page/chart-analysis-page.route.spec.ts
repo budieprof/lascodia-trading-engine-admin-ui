@@ -2676,9 +2676,11 @@ describe('C26 main candle selection', () => {
       'second read',
       'first stored',
       'both stored',
+      'account list',
+      'account list after reconnect',
       'missing',
     ])('recovers both delayed minutes across staggered wake events (%s)', async (state) => {
-      const { p, pages, minutes, hide, hub } = await returned();
+      const { p, pages, minutes, hide, hub, account } = await returned();
       await advance(minute);
       pages[0].next(answer([row(5003), row(0)]));
       await advance(0);
@@ -2696,8 +2698,14 @@ describe('C26 main candle selection', () => {
       const stagger = separate ? 450 : 150;
       await advance(stagger);
       expect(minutes).toHaveBeenCalledTimes(separate ? 2 : 1);
+      const updateAccounts = () => {
+        account.set('7,9');
+        p['followCandleScope']();
+      };
+      if (state === 'account list') updateAccounts();
       hub.reconnected(state === 'trading' ? 'scripting' : 'trading');
       if (show) hub.reconnected('scripting');
+      if (state === 'account list after reconnect') updateAccounts();
       if (separate) expect(pages[1].observed).toBe(false);
       await advance(CATCH_UP_SETTLE_MS - (separate ? 0 : stagger));
       const settled = separate ? 2 : 1;

@@ -406,7 +406,10 @@ export class ChartSessionStore {
   followCandleScope(): boolean {
     const navigating = this._historyPager?.navigating ?? false;
     if (!navigating) this._historyPager?.cancel(false);
-    if (!this.pendingMinuteReader()) this.cancelLiveRecovery('scope');
+    // During the settle delay there is no pending poll yet. A change
+    // of accounts must preserve the valid reader's wake minutes too.
+    const settling = this.wakeMinutes.size > 0 && this.minuteReader();
+    if (!this.pendingMinuteReader() && !settling) this.cancelLiveRecovery('scope');
     return navigating;
   }
 
