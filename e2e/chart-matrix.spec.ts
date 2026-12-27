@@ -971,9 +971,10 @@ test.describe('readability C37 touch inspection', () => {
       const { strip, plot, dialog, errors } = await openReadableChart(page, baseURL!);
       await paintedLabels(page);
       const probe = await instrumentChart(page, true);
-      await probe.evaluate(({ host }) =>
-        host.chart.timeScale().applyOptions({ barSpacing: 8, rightOffset: 5 }),
-      );
+      expect(await probe.evaluate(({ host }) => host.displayData()!.records.has('paper:paper:7001:entry'))).toBe(true);
+      // On the phone the bars from the shared trades to the last close are in view together only a little closer.
+      const view = size.width === 390 ? { barSpacing: 6, rightOffset: 1 } : { barSpacing: 8, rightOffset: 5 };
+      await probe.evaluate(({ host }, view) => host.chart.timeScale().applyOptions(view), view);
       const guard = await watchDisplayRequests(page);
       const session = await page.context().newCDPSession(page);
       const records = () => probe.evaluate(({ host }) => JSON.stringify([
@@ -986,7 +987,7 @@ test.describe('readability C37 touch inspection', () => {
         expect(frame.errors).toEqual([]);
         expect(frame.recovered).toEqual(frame.expected);
         expect(frame.prices).toEqual([1.1468, 1.14832, 1.14845, 1.14849, 1.16645]);
-        expect(frame.spacing).toBeCloseTo(8, 3);
+        expect(frame.spacing).toBeCloseTo(view.barSpacing, 3);
         await expect(strip).toBeInViewport({ ratio: 1 });
         await expect(strip).toContainText('ACCT 1 position');
         await expect(strip).toContainText('1 pending');
@@ -995,6 +996,15 @@ test.describe('readability C37 touch inspection', () => {
         return frame;
       };
       const close = dialog.getByRole('button', { name: 'Close', exact: true });
+      // The layer opens at once, Angular draws the dialog later: a look straight after the gesture proves nothing.
+      const staysClosed = async () => {
+        await page.waitForTimeout(1000);
+        expect(await probe.evaluate(async ({ host, settle }) => {
+          await settle();
+          return host.readable().inspection();
+        })).toBeNull();
+        await expect(dialog).toHaveCount(0);
+      };
       // The chart's editable listener is on the container in capture phase.
       // Check for even a transient press there and for touch moves bubbling out of the list.
       const leaks = await plot.evaluateHandle(el => {
@@ -1016,9 +1026,9 @@ test.describe('readability C37 touch inspection', () => {
         const tag = external!;
         // A second finger outside the mark must neither take it over nor start a line edit.
         await gesture(session, [tag, first], [[tag, { ...first, x: first.x + 24 }]]);
-        await expect(dialog).toHaveCount(0);
+        await staysClosed();
         await gesture(session, [tag], [[{ ...tag, x: tag.x - 36 }], [tag]]);
-        await expect(dialog).toHaveCount(0);
+        await staysClosed();
         await gesture(session, [tag], [], 800);
         await expect(dialog).toContainText('External · not engine-managed');
         await expect(dialog).toContainText('Not reported');
@@ -2302,8 +2312,7 @@ for (const [name, start, sizes, spacing] of [
   });
 }
 
-// The bottom bar wraps where it is narrow. The last three are widths of the bar itself, just under the one it has at
-// 1280 x 720; there the window is made to fit.
+// The bottom bar wraps where it is narrow. The last three are widths of the bar itself; there the window is made to fit.
 for (const [name, touch, size, barWidth] of [
   ['a phone', true, { width: 390, height: 844 }, 0],
   ['a zoomed laptop', false, { width: 640, height: 360 }, 0],
@@ -2387,6 +2396,93 @@ for (const [name, touch, size, barWidth] of [
         await expect(menu).toHaveCount(0);
       }
       expect(errors).toEqual([]);
+    });
+  });
+}
+
+// At 1280 x 720 a second row in the bar takes the height the price labels need, also with the longest mode name.
+test('readability bottom bar keeps one row at 1280 x 720 with auto in view', async ({ page, baseURL }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { errors } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const bar = page.locator('app-chart-bottom-bar');
+  const oneRow = async (name: string) => {
+    await info.attach(name, { body: await page.screenshot({ path: info.outputPath(name + '.png') }), contentType: 'image/png' });
+    const seen = await bar.evaluate(el => {
+      const box = el.querySelector('.bottom-bar')!.getBoundingClientRect();
+      const auto = el.querySelector('button[title="Auto (fits data to screen)"]')!.getBoundingClientRect();
+      const middles = [...el.querySelectorAll('button, select')].map(b => b.getBoundingClientRect())
+        .filter(r => r.width).map(r => (r.top + r.bottom) / 2);
+      const hit = document.elementFromPoint(auto.right - 2, (auto.top + auto.bottom) / 2);
+      return {
+        width: box.width, height: box.height, spread: Math.max(...middles) - Math.min(...middles),
+        auto: auto.left >= box.left && auto.right <= box.right && !!hit?.closest('button[title="Auto (fits data to screen)"]'),
+      };
+    });
+    console.log('BAR ' + name + ' ' + JSON.stringify(seen));
+    expect.soft(seen.spread, name + ': one row').toBeLessThan(8);
+    expect.soft(seen.auto, name + ': auto in view').toBe(true);
+  };
+  await oneRow('no mode');
+  const longest = 'W'.repeat(40);
+  await probe.evaluate(async ({ chartPage, settle }, name) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    const { bundle } = chart.modeStore.modes().find(m => m.id === 'clean')!;
+    chart.modeStore.library.update(lib => ({
+      ...lib,
+      custom: [{ id: 'u_long', name, origin: bundle, bundle }],
+      activeByLayout: { ...lib.activeByLayout, [String(chart.workspace.active().id)]: 'u_long' },
+    }));
+    await settle();
+  }, longest);
+  await expect(page.getByTestId('mode-modified')).toBeVisible();
+  await expect(page.getByTestId('mode-picker-trigger')).toHaveAttribute('title', longest);
+  await expect(page.getByTestId('mode-picker-trigger')).toHaveAccessibleName(new RegExp(longest));
+  await oneRow('longest mode name');
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
+for (const touch of [false, true]) {
+  test.describe('readability folded date ranges by ' + (touch ? 'touch' : 'keyboard'), () => {
+    test.use({ hasTouch: touch, isMobile: touch, viewport: touch ? { width: 1180, height: 820 } : { width: 1280, height: 720 } });
+
+    test('each of the nine can be chosen', async ({ page, baseURL }) => {
+      const { errors } = await openReadableChart(page, baseURL!);
+      const probe = await instrumentChart(page);
+      // Only what the bar asks for is checked here, so no other interval has to be loaded.
+      const chosen = await probe.evaluateHandle(({ chartPage }) => {
+        const ids: string[] = [];
+        (chartPage as unknown as ChartAnalysisPageComponent).timeNav.applyRangePreset = id => void ids.push(id);
+        return ids;
+      });
+      const opener = page.locator('app-chart-bottom-bar button[title="Date range"]');
+      const menu = page.locator('app-chart-bottom-bar .bb-range-anchor .bb-menu');
+      const entries = menu.getByRole('menuitem');
+      const ranges = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All'];
+      for (const [i, id] of ranges.entries()) {
+        await expect(opener).toHaveText(/^\s*Range\s*$/);
+        if (touch) await opener.tap();
+        else {
+          await opener.focus();
+          await page.keyboard.press('Enter');
+        }
+        await expect(entries).toHaveCount(ranges.length);
+        await expect(entries.nth(i).locator('b')).toHaveText(id);
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        if (touch) await entries.nth(i).tap();
+        else {
+          await expect(entries.first()).toBeFocused();
+          for (let n = 0; n < i; n++) await page.keyboard.press('Tab');
+          await expect(entries.nth(i)).toBeFocused();
+          await page.keyboard.press('Enter');
+        }
+        await expect(menu).toHaveCount(0);
+      }
+      expect(await chosen.jsonValue()).toEqual(ranges);
+      expect(errors).toEqual([]);
+      await chosen.dispose();
+      await probe.dispose();
     });
   });
 }

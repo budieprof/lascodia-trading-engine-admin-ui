@@ -720,6 +720,20 @@ describe('readable price pane', () => {
     expect(order).toHaveBeenCalledOnce();
   });
 
+  it('never pins a mouse drag that returns to the external line, then opens on a plain click', () => {
+    const { layer, pointer } = setup([{ ...external, price: entry }]);
+    pointer('pointerdown', 75, 180);
+    pointer('pointermove', 72, 300);
+    pointer('pointermove', 75, 180);
+    pointer('pointerup', 75, 180);
+    pointer('click', 75, 180);
+    expect(layer.inspection()).toBeNull();
+    pointer('pointerdown', 75, 180);
+    pointer('pointerup', 75, 180);
+    expect(layer.inspection()?.page.rows[0].recordId).toBe('9002');
+    layer.destroy();
+  });
+
   it('never pins a touch drag that returns to the external line, but still inspects a hold', () => {
     vi.useFakeTimers();
     const { layer, touch, pointer, container } = setup([{ ...external, price: entry }]);

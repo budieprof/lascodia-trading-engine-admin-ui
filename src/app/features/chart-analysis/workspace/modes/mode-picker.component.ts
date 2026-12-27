@@ -30,6 +30,7 @@ import type { ChartMode, ModeDifference } from './chart-mode';
       aria-haspopup="menu"
       [attr.aria-expanded]="open()"
       [attr.aria-label]="triggerLabel()"
+      [attr.title]="active()?.name ?? null"
       (click)="toggle()"
     >
       <span class="mp-name">{{ active()?.name ?? 'No mode' }}</span>
@@ -214,6 +215,12 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         .mp-menu {
           max-width: 100%;
           box-sizing: border-box;
+        }
+        /* A name may have 40 letters; the label for screen readers and the tooltip hold all of it. */
+        .mp-name {
+          max-width: 12em;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
       }
       .mp-trigger {
@@ -403,7 +410,11 @@ export class ModePickerComponent {
       if (page)
         trigger.style.setProperty(
           '--mode-room',
-          Math.max(60, (anchor ?? trigger).getBoundingClientRect().top - page.top - 8) + 'px',
+          // The page may be scrolled: the menu must not start above the window either.
+          Math.max(
+            60,
+            (anchor ?? trigger).getBoundingClientRect().top - Math.max(page.top, 0) - 8,
+          ) + 'px',
         );
     }
     this.open.update((o) => !o);

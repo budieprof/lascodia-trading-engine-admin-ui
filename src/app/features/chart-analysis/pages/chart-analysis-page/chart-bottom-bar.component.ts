@@ -22,8 +22,8 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
  * price scale's modes. It holds no state of its own; the page owns every value and acts on every
  * event.
  *
- * <p>Narrow, it gives up what matters least first (TradingView's narrow layout): the bar count,
- * then the nine presets, which fold behind one "Range" button. The bar itself is the container, so
+ * <p>Narrow, it gives up what matters least (TradingView's narrow layout): the bar count goes and
+ * the nine presets fold behind one "Range" button. The bar itself is the container, so
  * its own width decides — the sidebar takes 0, 72 or 260px of the window. What still does not fit goes
  * to another row, so every control stays in reach on a phone, zoomed in or with large text.</p>
  */
@@ -388,8 +388,10 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       display: none;
     }
 
-    /* 948px, just under the bar at 1280 x 720 with the sidebar open. The menus hang on the bar
-       itself here: a button may stand at either end of any row. */
+    /* 948px: the bar at 1280 x 720 with the sidebar open is narrower, at 1366 x 768 it is wider.
+       The bar count and the nine presets make room here, so the bar keeps to one row at 1280 and
+       takes no height from the chart; narrower or with large text it wraps. The menus hang on the
+       bar itself: a button may stand at either end of any row. */
     @container bottom-bar (max-width: 79em) {
       .bottom-bar {
         position: relative;
@@ -404,12 +406,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
         max-width: 100%;
       }
 
-      .bb-status {
-        display: none;
-      }
-    }
-
-    @container bottom-bar (max-width: 739px) {
+      .bb-status,
       .bb-ranges {
         display: none;
       }
