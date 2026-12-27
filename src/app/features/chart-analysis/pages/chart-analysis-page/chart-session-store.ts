@@ -62,6 +62,7 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
 /** The page's members the store calls back into (accessors, so it can be built before the page's fields). */
 export interface ChartSessionStoreDeps {
   recovery?: CandleRecovery & {
+    settling?: () => boolean;
     feedNow?: () => number;
     reconcileLegs?: (legs: RecoveredLegs, staleBefore?: number) => JoinedPrint | null;
   };
@@ -156,9 +157,8 @@ export class ChartSessionStore {
   private tailInFlight: { series: string; done: Promise<void>; abort?: AbortController } | null =
     null;
   private accepted = false;
-  /** The first page and the hub settle timer can finish in either order.
-   * Only the second to finish starts the catch-up read. */
-  private catchUpOnAccept: 'settling' | 'ready' | null = null;
+  /** The catch-up timer finished before the current history request. */
+  private catchUpOnAccept = false;
   private pendingPrices?: MinutePrints;
   private pendingLegs?: Map<string, { price: number; at: number; delayMs: number; minute?: Bar }>;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
@@ -251,11 +251,13 @@ export class ChartSessionStore {
     );
     // The stored history ends at the last CLOSED bar; build the one still forming from real data
     // rather than from whatever tick happens to arrive first. (The session grid's came with it.)
-    const catchUp = this.catchUpOnAccept;
-    this.catchUpOnAccept = null;
-    if (catchUp) {
+    // A tab can return without a reconnect. If the page arrives first,
+    // apply its prices now and let the scheduled catch-up read the tail.
+    const settling = this.deps.recovery?.settling?.() && !parseSynthetic(this.symbol());
+    if (this.catchUpOnAccept || settling) {
+      this.catchUpOnAccept = false;
       this.restorePendingPrices();
-      if (catchUp === 'ready') void this.syncFormingBars(true);
+      if (!settling) void this.syncFormingBars(true);
     } else {
       this.pendingPrices = undefined;
       if (!isSessionResolution(resolution)) void this.syncFormingBars();
@@ -278,16 +280,11 @@ export class ChartSessionStore {
     if (!this.deps.recovery) return;
     // A visible reconnect retires reads, but prices still belong to the
     // current history request or to the session opening it is waiting for.
-    const settling =
-      reason === 'reconnect' &&
-      this.awaitingHistory &&
-      this.awaitingLivePage() &&
-      !parseSynthetic(this.symbol());
-    this.catchUpOnAccept = settling ? 'settling' : null;
+    this.catchUpOnAccept = false;
     if (reason !== 'reconnect') {
       this.pendingPrices = undefined;
       this.pendingLegs = undefined;
-    } else if (this.pendingPrices && !settling && !this.liveScope()) {
+    } else if (this.pendingPrices && !this.awaitingLivePage() && !this.liveScope()) {
       this.pendingPrices = undefined;
     }
     this.repairAbort?.abort();
@@ -377,7 +374,7 @@ export class ChartSessionStore {
       // The previous bars may still be on screen. Wait for the initial
       // page to give us the right cursor, even on M1 and the session grid
       // where there would normally be no follow-up read.
-      if (this.awaitingLivePage()) this.catchUpOnAccept = 'ready';
+      if (this.awaitingLivePage()) this.catchUpOnAccept = true;
       return;
     }
     const session = isSessionResolution(this.resolution());

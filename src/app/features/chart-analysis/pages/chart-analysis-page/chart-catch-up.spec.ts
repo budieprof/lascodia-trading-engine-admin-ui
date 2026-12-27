@@ -76,6 +76,25 @@ describe('ChartCatchUp', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('reports settlement only while a visible catch-up is scheduled', () => {
+    const { f, catchUp, runs } = setup();
+    expect(catchUp.settling).toBe(false);
+    catchUp.reconnected('trading');
+    expect(catchUp.settling).toBe(true);
+    f.setHidden(true);
+    expect(catchUp.settling).toBe(false);
+    f.advance(CATCH_UP_SETTLE_MS);
+    expect(runs).toEqual([]);
+    f.setHidden(false);
+    expect(catchUp.settling).toBe(true);
+    f.advance(CATCH_UP_SETTLE_MS);
+    expect(catchUp.settling).toBe(false);
+    expect(runs).toEqual([['trading-reconnected', 'visible']]);
+    catchUp.reconnected('scripting');
+    catchUp.dispose();
+    expect(catchUp.settling).toBe(false);
+  });
+
   it('a hub reconnect catches up once things settle', () => {
     const { f, runs, catchUp } = setup();
     catchUp.reconnected('trading');

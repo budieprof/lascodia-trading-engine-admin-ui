@@ -51,6 +51,11 @@ export class ChartCatchUp {
     this.unsubscribe = env.onVisibility(() => this.onVisibility());
   }
 
+  /** A visible return or reconnect already has a catch-up scheduled. */
+  get settling(): boolean {
+    return this.timer !== null && !this.env.hidden();
+  }
+
   /** A hub came back: what it pushed meanwhile is lost. */
   reconnected(hub: 'trading' | 'scripting'): void {
     if (this.disposed) return;

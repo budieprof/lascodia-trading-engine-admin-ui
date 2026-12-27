@@ -238,12 +238,19 @@ describe('C39 prices delivered before the main history page', () => {
 
 describe('C39 real prices across hub settlement', () => {
   function reconnect(store: ChartSessionStore) {
+    let hidden = false;
+    let visibility: (() => void) | undefined;
     let fire: (() => void) | undefined;
     let read: Promise<void> | undefined;
     const hub = new ChartCatchUp(
       {
-        hidden: () => false,
-        onVisibility: () => () => {},
+        hidden: () => hidden,
+        onVisibility: (fn) => {
+          visibility = fn;
+          return () => {
+            visibility = undefined;
+          };
+        },
         setTimeout: (fn, ms) => {
           expect(ms).toBe(CATCH_UP_SETTLE_MS);
           fire = fn;
@@ -256,10 +263,20 @@ describe('C39 real prices across hub settlement', () => {
       () => {
         read = store.syncFormingBars(true);
       },
-      () => store.cancelLiveRecovery('reconnect'),
+      () => store.cancelLiveRecovery(hidden ? undefined : 'reconnect'),
     );
+    const recovery = store['deps'].recovery;
+    if (recovery) {
+      const live = recovery.live;
+      recovery.live = () => !hidden && live();
+      recovery.settling = () => hub.settling;
+    }
     return {
       hub,
+      setHidden(value: boolean) {
+        hidden = value;
+        visibility?.();
+      },
       async settle() {
         expect(fire).toBeDefined();
         fire!();
@@ -314,6 +331,36 @@ describe('C39 real prices across hub settlement', () => {
       },
     );
   });
+
+  it.each(['1', '60', '120', '240'] as const)(
+    'keeps only post-show prices when the %s page beats visibility recovery',
+    async (resolution) => {
+      const { store, feed, access } = setup();
+      const { setHidden, settle } = reconnect(store);
+      const width = Number(resolution) * 60_000;
+      const session = Number(resolution) >= 120;
+      access.now = 8 * H + 500;
+      store.resolution.set(resolution);
+      store.beginLoad('EURUSD', resolution);
+      store.applyPrice(9, access.now - 400);
+      setHidden(true);
+      store.applyPrice(7, access.now - 300);
+      setHidden(false);
+      store.applyPrice(1.32, access.now - 200);
+      store.applyPrice(1.25, access.now - 100);
+      const period = { ...bar(8), closeTime: 8 * H + width, forming: true };
+      const page = session ? [period] : [{ ...bar(7), time: 8 * H - width }];
+      feed.sessionTail.mockResolvedValue([period]);
+      feed.minuteBarsSince.mockResolvedValue([]);
+      store.acceptBars('EURUSD', resolution, page);
+      store.resetFormingState(page, resolution);
+      expect.soft(store.bars().at(-1)).toMatchObject({ time: 8 * H, high: 1.32, close: 1.25 });
+      await settle();
+      expect(store.bars().at(-1)).toMatchObject({ time: 8 * H, high: 1.32, close: 1.25 });
+      expect(feed.sessionTail).toHaveBeenCalledTimes(session ? 1 : 0);
+      expect(feed.minuteBarsSince).toHaveBeenCalledTimes(session ? 0 : 1);
+    },
+  );
 
   it.each(['hidden', 'reader', 'denied', 'replay', 'expired', 'closed', 'flag off'])(
     'drops ineligible prices during hub settlement on %s',
