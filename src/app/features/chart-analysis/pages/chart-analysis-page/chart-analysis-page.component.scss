@@ -30,7 +30,8 @@ $pane-gap: 4px;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  // Scrolls only when the bars around the chart leave it less than its minimum height.
+  overflow: hidden auto;
 }
 
 .toolbar {
@@ -114,7 +115,9 @@ $pane-gap: 4px;
   // the chart area is once again the only thing deciding the height.
   position: relative;
   flex: 1 1 auto;
-  min-height: 0;
+  // Large text or many exposure messages must not squeeze the prices away: the page scrolls instead. The dock leaves
+  // the same 200px.
+  min-height: 200px;
   overflow: hidden;
 }
 
@@ -465,6 +468,10 @@ $pane-gap: 4px;
 @media (max-width: 900px) {
   .chart-page.dock-side {
     display: flex;
+
+    > .chart-body {
+      min-height: 200px;
+    }
 
     > .bottom-panel {
       height: min(var(--dock-h, 340px), calc(100% - 200px));
