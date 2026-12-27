@@ -1,6 +1,48 @@
 # Chart integration handoff · 27 December 2026
 
-## Operator review 04:23 · current candidate `116fcfc7`
+## C39 long interruptions and candle readers · current candidate `31773a14`
+
+Pushed `31773a14f3d28b2c65a2f2f5f920c39ad836083e` to `origin/wip/feat/chart-readability`. Includes **both 04:23 fixes** `f9b4c133` and `116fcfc7` with [their test names and reverse proof](#operator-regressions-and-reverse-proof). See [READY-C39-long-gaps.md](READY-C39-long-gaps.md). The operator controls `chart-readability`. No change to flags, the keyboard handler, live orders, alerts, HEAP, P2, the engine, styles or baselines.
+
+### Long interruption checks
+
+| Commit | Test | Evidence before the fix |
+| --- | --- | --- |
+| `60ca2f62` | `recovers exactly %i closed minutes, newest page first`, `uses one page across a long weekend without synthesising a closed-market minute` | On `ea3b44f3`, 13/15 failed. Recovery stopped at 4,998 elapsed minutes. A further run failed 1/16 before rejecting a total smaller than the page. |
+| `665c6127` | `moves the next resync to the last complete H1 bucket and folds the open one from its start` | On `60ca2f62`, 5/49 failed. The reader kept starting from the original bar after confirmed H1, M30, early-close and M1 folds. |
+| `bbeed31d` | `restores the open H1 bar as forming and preserves its last recovered minute without a read` | With the old Focus resume extracted on `665c6127`, 3/52 failed. The open bar became stored, print precedence was lost and the wrong series could resume. |
+| `9347c2f9` | `does not satisfy a refused leg from another reader’s cache`, `drops both pending legs even on A → B → A`, `selects the actual candle reader before any request, retires it on refusal and leaves the flag-off path alone` | With a selector that recorded the change but left cache and in-flight reads intact on `bbeed31d`, 11/12 initial reader cases failed. Before page wiring 1/25 route cases failed. The final matrix separates account and organisation changes. |
+| `e2a9fbc0` | `waits for both fresh spread legs across a change of %s`, `restores the live spread and both UTC clocks after Focus even if older history replaced the cached build` | On `9347c2f9` with the existing Focus callback extracted, 5/19 failed. Cached live prices survived a switch or refusal. Focus could restore unrelated closes. |
+| `31773a14` | `keeps the accepted leg prices with their bars when another build finishes before delivery`, `seeds the first live ratio from the accepted answer even after a different history join` | On `e2a9fbc0`, 1/15 reader and 1/26 route cases failed. The shared last build had already changed. The first tick gave 1.5 instead of 3. |
+
+**377/377 targeted default unit cases passed** across 20 files in this turn, including the review fixes below. Each used `LASCODIA_HEAVY_HELD=1 npm test -- <one file>` separately. Counts use the final passing version of each file once. Scoped formatting, syntax parsing of 15 changed TypeScript files and two Angular templates and whitespace checks passed. Type checking remains with the integrator.
+
+| Spec under `src/app/features/chart-analysis/` | Passed |
+| --- | ---: |
+| `chart/export/export-access.spec.ts` | 14 |
+| `chart/export/export-data.spec.ts` | 18 |
+| `chart/export/export-plots.spec.ts` | 4 |
+| `chart/export/export-review.spec.ts` | 34 |
+| `compare/synthetic.spec.ts` | 7 |
+| `datafeed/aggregate.spec.ts` | 10 |
+| `datafeed/bar-cache.spec.ts` | 3 |
+| `datafeed/candle-feed.spec.ts` | 49 |
+| `datafeed/candle-reader.spec.ts` | 15 |
+| `datafeed/candle-recovery-pages.spec.ts` | 16 |
+| `datafeed/forming-bar.spec.ts` | 15 |
+| `datafeed/fx-golden.spec.ts` | 7 |
+| `display/chart-display-layer.spec.ts` | 41 |
+| `pages/chart-analysis-page/chart-analysis-page.history.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-analysis-page.live.spec.ts` | 19 |
+| `pages/chart-analysis-page/chart-analysis-page.quote-age.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 26 |
+| `pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 52 |
+| `pages/chart-analysis-page/chart-layout-actions.spec.ts` | 30 |
+| `pages/chart-analysis-page/chart-session-store.spec.ts` | 9 |
+
+**Combined gate** · Retain [the operator review filters](#operator-regressions-and-reverse-proof) and [earlier C39 checks](#c39-candle-recovery-checks). Include `e2e/chart-matrix.spec.ts -g 'readability MODES'` under the isolated mock configuration. Check a hidden tab across a weekend, reader and account changes on cached ratio legs, held candles on Focus return and permission loss. Only normal recovery may page M1. Display controls must cause zero unapproved requests and zero tickets. Preserve all price and UTC anchors and Pine hashes under display changes, account and external exposure, 100% history recovery, zero serious or critical axe findings, exact visuals, both flag states, style and performance limits. The single-symbol M1 page tests establish no result for background reconstruction of a synthetic chart across different trading calendars.
+
+## Operator review 04:23 · included candidate `116fcfc7`
 
 Pushed `116fcfc74a15286a1f6671dcba18aa8488cfa5c6` to `origin/wip/feat/chart-readability`. Both required fixes use `chart-readability`. See [READY-C39-C40-review.md](READY-C39-C40-review.md). The console integrator owns the keyboard rewrite. This branch has no new changes to `chart-keyboard.ts`.
 
