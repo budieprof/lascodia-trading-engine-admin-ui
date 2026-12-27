@@ -1057,3 +1057,35 @@ The four groups of test changes in "Step 3 test impact" are approved, under thes
 Item 32: the changed-inputs case is reproduced and must pass after step 3. In the failed-main case also check that the pane has the newest text, then change the pane inputs and expect one calculation with the newest text. The absence of the older text is not enough.
 
 Order: the correction commit (33 to 37), then step 3. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
+
+## Review of the step 2 corrections and the further step 3 test changes (27 December 2026)
+
+Reviewed by reading: `b2d3c1a1`, `254d3f0b` and the saved test logs. No tests were run for this review.
+
+**Accepted: `b2d3c1a1`.** Items 33 to 37 are closed. The logs show the new cases failing before the fix, 10 of 1,127 and 2 of 450. The changed-reader case is a control. No existing expectation changed. `7835d8d5` and `b2d3c1a1` ship only together, in the attachment set. Step 3 can continue.
+
+### Add to step 3
+
+38. **A save still being read at a Return without candles.** `suspendPine` marks a script whose saved text is still being read, so that it is read again. The new branch for a Return without candles does not. The answer then finds no row, and Reload can calculate the older text.
+    - With the shared entry, a waiting definition must use the entry's newest text, or wait for its read.
+    - Test: save during Focus, the read is open, Return without candles. Let the answer arrive once before and once after Reload. Expect one calculation with the newest text and none with the older one.
+
+39. **Chart Undo and the reader.** The chart Undo stages a script without a reader. If its calculation is still running at a Return without candles, `acceptedScripts(reader)` drops it.
+    - Stage it with the current reader.
+    - Test: Undo restores a script, its calculation is open, Return without candles, Reload. The script is still in the list and is calculated once.
+
+### Further step 3 test changes: approved, with conditions
+
+For all five groups: only the read counts change. The number of calculations, their text, inputs and separate results, and all refusal and cancellation checks stay. A new grant never reuses an earlier answer.
+
+- `shares only a fresh main result after the saved-script grant returns`: `new inputs` one read. `removed` stays at two, and the first is cancelled before the second starts.
+- `keeps matching panes in sync through a push during the first calculation`: `different series` two reads. No read starts when the pane moves. Calculations stay original, newest, newest. `new grant` stays at three.
+- `waits for the matching first layout calculation after regrant`: `moved`, `inputs` and `removed` one read. Check that the pane's calculation starts before the main one answers. `push`, `retry` and `reconnect` stay at two.
+- `keeps a saved notification with the surviving pane during a candle outage`: `changed pane` and `pane first` prior plus one. Add a case: the pane has its answer, another save arrives, then the main chart recovers. Expect one further read, and both charts end on the newest text.
+- `shares only the matching live result on exit`: `removed`, `different inputs` and `hidden` one read. Check in these cases too that every calculation after exit has `toMs` null and that the result from replay is not shown.
+
+### Item 35 in the earlier sets
+
+It came with `1374d1b7`, so it is also in the set closed at `31f863cf` and in the one closed at `2d99c4f6`. The console integrator writes a separate small fix for those sets. Nothing to do here; the attachment set already has its own solution.
+
+Order: step 3 with 38 and 39, then steps 4 and 5. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
