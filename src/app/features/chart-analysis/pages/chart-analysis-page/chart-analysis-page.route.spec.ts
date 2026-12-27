@@ -2231,6 +2231,92 @@ describe('C26 main candle selection', () => {
     },
   );
 
+  for (const kind of ['SPREAD', 'RATIO'] as const)
+    it.each(['accepted', 'first leg', 'second leg', 'both legs'])(
+      `keeps only authorised ${kind} leg prices and clocks through Focus Return and Reload (%s)`,
+      async (stage) => {
+        const { p, feed, pending, start, clock, seed, finish, push, bar, cached } = firstPair(kind);
+        prepareFocus(p);
+        const price = (a: number, b: number) => (kind === 'SPREAD' ? a - b : a / b);
+        const initial = p.reload();
+        seed();
+        await initial;
+        await finish();
+        push('EURUSD', 15, 400);
+        push('GBPUSD', 5, 300);
+        const before = clock.now;
+        const held = p.session.bars();
+        expect(held.at(-1)?.close).toBe(price(15, 5));
+        expect(p.feedAge.ageMs(before)).toBe(400);
+        p.enterFocus();
+        p.symbol.set('USDJPY');
+        p.resolution.set('240');
+        const away = async () => {
+          const load = p.reload();
+          pending.at(-1)!.resolve({ bars: [bar(start, 80)] });
+          await load;
+        };
+        await away();
+        if (stage !== 'accepted') {
+          let allowed = false;
+          Object.assign(p, { canReadCandles: () => allowed });
+          await p.reload();
+          allowed = true;
+          await away();
+        }
+        clock.now += 10_000;
+        p.returnFromFocus();
+        expect(p.symbol()).toBe(kind + '(EURUSD,GBPUSD)');
+        expect(p.resolution()).toBe('60');
+        if (stage === 'accepted') {
+          expect(p.session.bars()).toBe(held);
+          expect(p['syntheticTicks']).toMatchObject({ a: 15, b: 5 });
+          expect(p['legPrints']?.get('EURUSD')?.quotedAt).toBe(before - 400);
+          expect(p['legPrints']?.get('GBPUSD')?.quotedAt).toBe(before - 300);
+          expect(p.feedAge.ageMs(clock.now)).toBe(10_400);
+          expect(p.feedAge.olderLeg).toBe('EURUSD');
+          expect(feed.getBars).toHaveBeenCalledTimes(2);
+          return;
+        }
+
+        const empty = () => {
+          expect(p.session.bars()).toEqual([]);
+          expect(p['syntheticTicks']).toMatchObject({ a: null, b: null });
+          expect(p['legPrints']).toBeUndefined();
+          expect(p.feedAge.ageMs(clock.now)).toBeNull();
+          expect(p.feedAge.olderLeg).toBeNull();
+        };
+        empty();
+        push('EURUSD', 90, 500);
+        push('GBPUSD', 30, 450);
+        empty();
+
+        // During Reload the two pushes can arrive independently. A missing
+        // leg must come from the new page (10 and 2), with no quote time.
+        const reload = p.reload();
+        const first = stage !== 'second leg';
+        const second = stage !== 'first leg';
+        if (first) push('EURUSD', 24, 100);
+        if (second) push('GBPUSD', 4, 200);
+        empty();
+        seed(3);
+        await reload;
+        expect(feed.getBars).toHaveBeenCalledTimes(4);
+        expect(cached).not.toHaveBeenCalled();
+        expect(p['syntheticTicks'].value()).toBe(price(first ? 24 : 10, second ? 4 : 2));
+        expect(p['legPrints']?.get('EURUSD')?.quotedAt).toBe(first ? clock.now - 100 : undefined);
+        expect(p['legPrints']?.get('GBPUSD')?.quotedAt).toBe(second ? clock.now - 200 : undefined);
+        expect(p.feedAge.ageMs(clock.now)).toBe(first && second ? 200 : null);
+        expect(p.session.bars().at(-1)?.close).toBe(first && second ? price(24, 4) : price(10, 2));
+        if (!first) push('EURUSD', 24, 100);
+        if (!second) push('GBPUSD', 4, 200);
+        await finish();
+        expect(p.session.bars().at(-1)?.close).toBe(price(24, 4));
+        expect(p.feedAge.olderLeg).toBe('GBPUSD');
+        expect(p.feedAge.ageMs(clock.now)).toBe(200);
+      },
+    );
+
   it('keeps the displayed spread on Return if its refresh had already failed', async () => {
     const { p, feed, pending, start, bar, work, seed, finish } = firstPair();
     prepareFocus(p);
