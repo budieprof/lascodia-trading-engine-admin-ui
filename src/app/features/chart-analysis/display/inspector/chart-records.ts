@@ -50,8 +50,10 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
     kind: 'entry' | 'exit',
     price: number | null,
     details: Omit<InspectorRecord, 'mark'>,
+    owner?: number,
   ) {
-    const id = [trade.source, trade.sourceClass, trade.recordId, kind].join(':');
+    const key = owner == null ? trade.recordId : owner + '/' + trade.recordId;
+    const id = [trade.source, trade.sourceClass, key, kind].join(':');
     const mark: DisplayMark = {
       ...trade,
       id,
@@ -75,6 +77,7 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
     exitPrice: number | null,
     details: Omit<InspectorRecord, 'mark'>,
     pip: number,
+    owner?: number,
   ) {
     const [first, last] = glyphs;
     if (!first) return;
@@ -85,8 +88,8 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
         ? ((exitPrice - entryPrice) * (trade.side === 'buy' ? 1 : -1)) / pip
         : undefined;
     const data = { ...details, entry, exit, pips };
-    add(trade, first, 'entry', entryPrice, data);
-    if (last) add(trade, last, 'exit', exitPrice, data);
+    add(trade, first, 'entry', entryPrice, data, owner);
+    if (last) add(trade, last, 'exit', exitPrice, data, owner);
   }
 
   if (input.replay !== null) {
@@ -195,27 +198,45 @@ export function chartRecords(input: SourceRows): ReadonlyMap<string, InspectorRe
       units.distanceUnit > 0 ? units.distanceUnit : row.pipSize,
     );
   }
+  // Resolve repeated positions before making legs. Replacing just the
+  // entry could otherwise leave an earlier exit attached to a correction.
+  const positions = new Map<string, Map<number, ChartPosition>>();
   for (const row of input.closed) {
-    const marks = closedTradeMarkers([row], symbol, inScope, units);
-    if (!marks.length) continue;
-    pair(
-      {
-        recordId: row.id,
-        source: 'closed',
-        sourceClass: row.isPaper ? 'paper' : 'broker',
-        quantity: row.tradedLots ?? undefined,
-        side: marks[0].position === 'belowBar' ? 'buy' : 'sell',
-        open: false,
-      },
-      marks,
-      row.averageEntryPrice,
-      row.closePrice ?? null,
-      {
-        pnl: row.pnlUnreconciledAt ? undefined : row.realizedPnL,
-        currency: input.currencyOf(row.tradingAccountId) ?? undefined,
-      },
-      units.distanceUnit,
-    );
+    if (row.symbol?.toUpperCase() !== symbol.toUpperCase() || !inScope(row.tradingAccountId))
+      continue;
+    const key = (row.isPaper ? 'paper:' : 'broker:') + row.id;
+    let accounts = positions.get(key);
+    if (!accounts) {
+      accounts = new Map();
+      positions.set(key, accounts);
+    }
+    accounts.set(row.tradingAccountId, row);
+  }
+  for (const accounts of positions.values()) {
+    for (const row of accounts.values()) {
+      const marks = closedTradeMarkers([row], symbol, inScope, units);
+      if (!marks.length) continue;
+      pair(
+        {
+          recordId: row.id,
+          source: 'closed',
+          sourceClass: row.isPaper ? 'paper' : 'broker',
+          quantity: row.tradedLots ?? undefined,
+          side: marks[0].position === 'belowBar' ? 'buy' : 'sell',
+          open: false,
+        },
+        marks,
+        row.averageEntryPrice,
+        row.closePrice ?? null,
+        {
+          pnl: row.pnlUnreconciledAt ? undefined : row.realizedPnL,
+          currency: input.currencyOf(row.tradingAccountId) ?? undefined,
+          accountId: row.tradingAccountId,
+        },
+        units.distanceUnit,
+        accounts.size > 1 ? row.tradingAccountId : undefined,
+      );
+    }
   }
   if (timeline && timeline.symbol.toUpperCase() === symbol.toUpperCase()) {
     const sources: Record<string, SourceClass> = {

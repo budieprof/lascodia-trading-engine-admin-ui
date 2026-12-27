@@ -70,7 +70,13 @@ export function subjectFromRecord(
       const positionId = id(mark.recordId);
       return positionId === null
         ? null
-        : { ...base, source: 'account', positionId, accountCurrency: record.currency ?? null };
+        : {
+            ...base,
+            source: 'account',
+            positionId,
+            accountId: record.accountId,
+            accountCurrency: record.currency ?? null,
+          };
     }
     case 'timeline': {
       const fill = sources.timeline?.fills.find((f) => f.id === String(mark.recordId));
