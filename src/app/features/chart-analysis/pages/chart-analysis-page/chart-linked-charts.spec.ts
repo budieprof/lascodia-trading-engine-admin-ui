@@ -9,6 +9,7 @@ import { SplitPanelsController, type ComparePanel } from '../../compare/split-pa
 import { noDataMessage } from '../../datafeed/data-availability';
 import type { ChartSync, ResolvedChartSync } from '../../workspace/workspace-state';
 import { ChartLinkedCharts, type ChartLinkedChartsDeps } from './chart-linked-charts';
+import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { DEFAULT_STYLE, type Drawing } from '../../drawings/model';
 import { toRenko } from '../../chart/price-transforms';
 
@@ -333,6 +334,72 @@ describe('C39 · linked Pine runs', () => {
     run();
     expect(requests).toHaveLength(4);
   });
+
+  it.each(['main', 'panel', 'compare', 'other symbol', 'held in Focus', 'network'])(
+    'isolates linked Pine calculations on a candle refusal from %s',
+    async (source) => {
+      const { split, shared, requests, run, mainRuns, panel, layers, linked } = runs();
+      const other = source === 'other symbol' || source === 'held in Focus';
+      const symbol = panel().symbol;
+      const primary = other ? 'EURUSD' : symbol;
+      const comparison = vi.fn();
+      const discardFocus = vi.fn();
+      const suspendForAccess = vi.fn();
+      const page = Object.create(
+        ChartAnalysisPageComponent.prototype,
+      ) as ChartAnalysisPageComponent;
+      Object.assign(page, {
+        readability: true,
+        split,
+        compareState: { deny: comparison },
+        symbol: () => primary,
+        selectedCandleReader: 'person@org',
+        focusSession: {
+          current: () => (source === 'held in Focus' ? { returnTo: { symbol } } : null),
+        },
+        session: { cancelRecovery: vi.fn(), discardFocus },
+        feed: { selectReader: vi.fn() },
+        exportReader: signal('person@org'),
+        error: signal(null),
+        candleAccessVersion: 0,
+        candleRefusal: signal(null),
+        loading: () => false,
+        engine: { suspendForAccess },
+        scriptRuns: mainRuns,
+        restoringScripts: signal([]),
+        replacedNotice: signal(null),
+      });
+      split['deps'].refused = (s) => page['secondaryRefusal'](s, 'panel');
+      split.panels.set([panel(), { ...panel(), id: 'b', symbol: 'USDJPY' }]);
+      run();
+      linked.runPanelScript('b', key);
+      mainRuns.set([{ ...shared(), symbol: primary }]);
+      const refusal = { status: 403 };
+      if (source === 'main') expect(page['recoveryFailed'](refusal)).toBe(true);
+      else if (source === 'compare') page['secondaryRefusal'](symbol, 'compare');
+      else {
+        vi.mocked(split['deps'].feed.getBars).mockRejectedValueOnce(
+          source === 'network' ? { status: 500 } : refusal,
+        );
+        await split.loadOlder('a');
+      }
+      const refused = source !== 'network';
+      expect.soft(requests[0].observed).toBe(!refused);
+      expect.soft(panel().bars.length).toBe(refused ? 0 : 3);
+      expect.soft(mainRuns()).toHaveLength(other || !refused ? 1 : 0);
+      expect.soft(suspendForAccess).toHaveBeenCalledTimes(other || !refused ? 0 : 1);
+      expect.soft(comparison).toHaveBeenCalledTimes(refused && source !== 'compare' ? 1 : 0);
+      expect.soft(discardFocus).toHaveBeenCalledTimes(source === 'held in Focus' ? 1 : 0);
+      run();
+      requests[0].next(result('late'));
+      if (refused) expect.soft(layers()).toEqual([]);
+      else expect(layers()[0].result.title).toBe('main');
+      expect(requests).toHaveLength(2);
+      expect(requests[1].observed).toBe(true);
+      requests[1].next(result('other panel'));
+      expect(linked.panelLayerMap().get('b')?.[0].result.title).toBe('other panel');
+    },
+  );
 
   it('never accepts a reply from another reader even before its cancellation effect runs', () => {
     const { reader, run, requests, script, split, layers } = runs();

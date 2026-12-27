@@ -1682,7 +1682,7 @@ export class ChartAnalysisPageComponent {
     selection: this.readability
       ? () => JSON.stringify([this.symbol(), this.resolution(), this.compareSymbols()])
       : undefined,
-    refused: (symbol) => this.split.deny(symbol),
+    refused: (symbol) => this.secondaryRefusal(symbol, 'compare'),
     resolution: () => this.resolution(),
     oldestBarTime: () => this.bars()[0]?.time,
     now: () => this.serverClock.now(),
@@ -3024,7 +3024,7 @@ export class ChartAnalysisPageComponent {
   readonly split = new SplitPanelsController({
     readScope: this.secondaryScope,
     retirePanel: this.readability ? (id) => this.linked.retirePanel(id) : undefined,
-    refused: (symbol) => this.compareState.deny(symbol),
+    refused: (symbol) => this.secondaryRefusal(symbol, 'panel'),
     feed: this.feed,
     isSessionResolution: (r) => isSessionResolution(r),
     noDataMessage: (symbol, r) =>
@@ -4483,9 +4483,22 @@ export class ChartAnalysisPageComponent {
     );
   }
 
+  private secondaryRefusal(symbol: string, source: 'panel' | 'compare'): void {
+    if (source === 'panel') this.compareState.deny(symbol);
+    else this.split.deny(symbol);
+    // The secondary reader already invalidated this symbol in the
+    // feed. Do not retire other instruments' pending candle reads.
+    if (symbol === this.symbol()) this.suspendMainCandles(null);
+    else if (symbol === this.focusSession.current()?.returnTo.symbol) this.session.discardFocus();
+  }
+
   private recoveryFailed(error: unknown): boolean {
     const denial = candleDenial(error);
     if (!denial) return false;
+    // A panel losing a shared main result would otherwise start its
+    // own calculation on the very instrument that was refused.
+    this.split.deny(this.symbol(), denial.entitlement ?? undefined);
+    this.compareState.deny(this.symbol());
     this.revokeCandleAccess(denial.entitlement);
     return true;
   }
@@ -4608,6 +4621,10 @@ export class ChartAnalysisPageComponent {
 
   private revokeCandleAccess(entitlement: string | null = null): void {
     this.feed.selectReader(null);
+    this.suspendMainCandles(entitlement);
+  }
+
+  private suspendMainCandles(entitlement: string | null): void {
     this.syntheticTicks = new SyntheticTicks();
     if (this.legPrints) this.feedAge.reset();
     this.legPrints = undefined;
