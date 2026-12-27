@@ -109,6 +109,7 @@ export interface ScriptEngineHost {
   readonly diagnostics?: boolean;
   readonly runReader?: () => string | null;
   scriptDenial?(item: ChartScriptItem): string | null;
+  finishSavedRecovery?(item: ChartScriptItem): void;
   pauseRun?(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void;
   /** Session cleanup can outlive the chart's navigation grant. */
   readonly sessionReader?: () => string | null;
@@ -709,6 +710,7 @@ export class ChartScriptEngine {
       !this.host.restoringScripts().some((w) => w.key === key);
     // One strategy at a time (its tester owns the bottom panel), in place for a re-run.
     const placed = placeRun(runs, entry, update?.replaces ?? null);
+    this.host.finishSavedRecovery?.(item);
     this.host.scriptRuns.set(placed.runs);
     // A strategy this one replaced is off the chart: its run in flight and its quiet re-runs go
     // with it — one landing late would put it back in place of this one.

@@ -941,6 +941,80 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  describe.each(['shared', 'layout'] as const)('failed first calculation on %s', (where) => {
+    it.each([
+      'Reload',
+      'push',
+      'same text',
+      'revert',
+      'removed',
+      'other reader',
+      'revoked',
+      'compile',
+    ])('keeps recovery until a fresh result arrives (%s)', (stage) => {
+      const { p, requests, reader, permissions, send, trigger, runOnChart, values, display } =
+        recoveringSavedScript(where);
+      const source = stage === 'same text' ? '// mine:9' : 'plot(low)';
+      const first = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(first);
+      send(0, source);
+      TestBed.tick();
+      p.resumePine();
+      expect(requests).toHaveLength(1);
+      if (stage === 'compile') first.next(compileError(item('mine:9')));
+      else first.error(new Error('Calculation interrupted'));
+      TestBed.tick();
+      const paused = p.pinePauseRows().join(' ');
+      expect
+        .soft(paused)
+        .toContain(stage === 'compile' ? 'Unexpected token' : 'Calculation interrupted');
+      expect.soft(paused).toContain('Reload');
+      const quiet = vi.spyOn(p.runScheduler, 'request');
+      p.rerunScripts(() => true);
+      expect.soft(quiet).not.toHaveBeenCalledWith('mine:9');
+      p.scriptRuns.update((rows: ChartScriptRun[]) => [...rows]);
+      TestBed.tick();
+      expect(requests).toHaveLength(1);
+      if (where === 'shared') expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      if (stage === 'removed') {
+        p.comparePanels.set([]);
+        p.removeScriptFromChart('mine:9');
+      }
+      if (stage === 'other reader') reader.set('two');
+      if (stage === 'revoked') permissions.set([]);
+      TestBed.tick();
+      if (['push', 'same text', 'revert'].includes(stage)) trigger('push');
+      else {
+        p.resumePine();
+        p.resumePine();
+      }
+      TestBed.tick();
+      if (['removed', 'other reader', 'revoked'].includes(stage)) {
+        expect(requests).toHaveLength(1);
+        expect(runOnChart).toHaveBeenCalledOnce();
+        return;
+      }
+      expect(requests).toHaveLength(2);
+      const next = stage === 'revert' ? '// mine:9' : stage === 'push' ? 'plot(high)' : source;
+      send(1, next);
+      TestBed.tick();
+      p.resumePine();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([source, next]);
+      expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: next }, values, display }]);
+      expect(p.pinePauseRows()).toEqual([]);
+      expect(p.scriptFailures().size).toBe(0);
+      if (where === 'shared') {
+        expect(p.projectPanels()[0].scripts[0]).toMatchObject({
+          item: { pineSource: next },
+          values,
+          error: null,
+        });
+        expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+      }
+    });
+  });
+
   describe.each(['main', 'layout'] as const)('recovering a paused %s row', (where) => {
     it.each(['failure', 'outage', 'empty', 'invalid', 'deleted', 'unshared', 'regrant'])(
       'retires the read after %s and waits for a reason to retry',
