@@ -1,6 +1,24 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 47 · current candidate `427f67e2`
+## Turn 48 · current candidate `530f9b01`
+
+Pushed `530f9b01fc1dfe4ae530f3ff1c550524e4c13272` to `origin/wip/feat/chart-readability`. Include the turn 46 and 47 filters and [turn 45 checks](#turn-45-checks) below. The 07:00 review accepted `f0d343ff` and `8409ac8d` and released the interruption group. Keep secondary recovery under review with `427f67e2` pending the required scheduling change.
+
+| Item | Commit | Test and reverse proof |
+| --- | --- | --- |
+| C39 · Trading reconnect or tab show before first history arrives | `530f9b01` | `chart-secondary-recovery.spec.ts` · `recovers the %s after the first answer lands behind the push`, `shares a live read across first-page timing with %s`, `keeps a delivered push while another comparison still holds the first group open`, `preserves a print while the engine supplies the missing session boundaries`. All seven new cases failed on `4939eb0b` (7/36). A pending series made zero recovery reads or kept just two of five bars when its peer recovered. |
+
+In intermediate runs 4/55 failed on replay, same-id replacement (success and refusal) and a closed M1 price. Another 3/59 failed on intervening venue trades, session extrema and stale pushes. The final 59 include all 30 added cases. While the first request is pending, keep at most four actual prints from the newest minute per load. First, high, low and latest preserve the opening wick rule and the venue's last trade. The candle service supplies older minutes. The comparison group publishes together. Matching symbol, interval and starting instant share a read while it is active.
+
+**355/355 passed** in 15 default unit files via `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`, one at a time. Paths are relative to `src/app/features/chart-analysis/`.
+
+- `pages/chart-analysis-page/` · `chart-secondary-recovery.spec.ts` 59, `chart-analysis-page.compare.spec.ts` 20, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.live.spec.ts` 30, `chart-catch-up.spec.ts` 8, `chart-analysis-page.route.spec.ts` 36, `chart-analysis-page.runs.spec.ts` 37, `chart-linked-charts.spec.ts` 45.
+- `compare/split-panel-recovery.spec.ts` 24.
+- `datafeed/` · `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16.
+
+Seven TS files parsed. App and spec type checks passed. Feed-level assertions only. For the combined gate, delay initial history on the mocked engine, reconnect with a newer push, then release the first response. Verify UTC opens, newest price, room ownership, flag off and the display request allowlist. No build, component, browser, visual or performance job ran here. The 07:00 review assigns the two-series concurrency limit, 15-second per-series recovery interval and separate shared-clock fix to the next turn.
+
+## Turn 47 · included candidate `427f67e2`
 
 Pushed through `427f67e26f658c02bed35c8048ec213661ffae43` to `origin/wip/feat/chart-readability`. Includes both 06:30 fixes below. Keep the turn 46 and earlier filters in the combined gate.
 
