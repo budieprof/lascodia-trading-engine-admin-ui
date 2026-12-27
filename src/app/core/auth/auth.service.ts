@@ -486,6 +486,9 @@ export class AuthService {
       }
       throw err;
     }
+    // The old page can still flush a draft before navigation completes.
+    // Its storage reader must change with the accepted BFF session.
+    this.syncStorageIdentity();
     this.idle.stop();
     // Every other tab now shares a session in the new organisation: tell them before leaving.
     this.sessionSync.announceTenantSwitch(tenantId, switched.user.id);
