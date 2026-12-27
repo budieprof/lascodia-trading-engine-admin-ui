@@ -4091,7 +4091,7 @@ export class ChartAnalysisPageComponent {
       this.session.isCurrent(symbol, resolution) &&
       (!ticket || (requests!.isCurrent(ticket) && ticket.key === this.candleScope()));
     // Preserve even the argument list for the legacy feed.
-    const cancellation: [AbortSignal, () => boolean] | [] = this.candleAbort
+    const cancellation: [signal?: AbortSignal, current?: () => boolean] = this.candleAbort
       ? [this.candleAbort.signal, () => current() && this.canReadCandles()]
       : [];
     this.session.beginLoad(symbol, resolution);

@@ -504,7 +504,9 @@ export class ChartSessionStore {
       now !== undefined && this.lastTickAt !== null && this.lastTickAt < now - 60_000
         ? this.ticksApplied
         : null;
-    const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
+    const cancellation: [signal?: AbortSignal, current?: () => boolean] = signal
+      ? [signal, current]
+      : [];
     const since = held[held.length - 1].time;
     let tail: SessionBar[] | null;
     let kept: Bar[] | undefined;
