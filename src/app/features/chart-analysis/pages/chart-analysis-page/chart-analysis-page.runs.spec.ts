@@ -941,6 +941,53 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  it.each(['granted', 'denied', 'running', 'failed', 'Reload', 'other reader', 'flag off'])(
+    'keeps unverified saved results out of main plots, logs and quiet runs (%s)',
+    (stage) => {
+      const { p, reader, permissions, requests, send, runOnChart } = recoveringSavedScript('main');
+      p.barsFor.set({ symbol: p.symbol(), resolution: p.resolution() });
+      p.scriptsUnavailable = () => null;
+      p.replayLimited = () => false;
+      p.knownRun = () => true;
+      p.dock = { logsRun: () => p.scriptRuns()[0] };
+      const layers = computed(() => p.pineLayers());
+      const logs = computed(() => p.currentLogsRun());
+      const old = p.scriptRuns()[0];
+      const first = new Subject<ChartScriptResult>();
+      if (stage === 'denied') permissions.set([]);
+      if (stage === 'other reader') reader.set('next');
+      if (stage === 'flag off') p.readability = false;
+      if (stage === 'running') {
+        runOnChart.mockReturnValueOnce(first);
+        send(0, 'plot(low)');
+      }
+      if (stage === 'failed' || stage === 'Reload') requests[0].error(new Error('unavailable'));
+      if (stage === 'Reload') p.resumePine();
+      TestBed.tick();
+      if (stage === 'flag off') {
+        expect(layers()[0].result).toBe(old.result);
+        expect(logs()).toBe(old);
+        return;
+      }
+      expect.soft(layers()).toEqual([]);
+      expect.soft(logs()).toBeNull();
+      if (stage !== 'running') {
+        p.rerunQuietly('mine:9', p.runScheduler.begin('mine:9'));
+        expect.soft(runOnChart).not.toHaveBeenCalled();
+      }
+      if (['denied', 'other reader', 'failed'].includes(stage)) return;
+      if (stage === 'running') {
+        first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+        first.complete();
+      } else send(requests.length - 1, 'plot(low)');
+      TestBed.tick();
+      expect(layers()).toHaveLength(1);
+      expect(layers()[0].result).not.toBe(old.result);
+      expect(logs()?.item.pineSource).toBe('plot(low)');
+      expect(runOnChart).toHaveBeenCalledOnce();
+    },
+  );
+
   describe.each(['shared', 'layout'] as const)('failed first calculation on %s', (where) => {
     it.each([
       'Reload',

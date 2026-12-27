@@ -110,6 +110,7 @@ export interface ScriptEngineHost {
   readonly runReader?: () => string | null;
   scriptDenial?(item: ChartScriptItem): string | null;
   finishSavedRecovery?(item: ChartScriptItem): void;
+  canRestartScript?(run: ChartScriptRun): boolean;
   pauseRun?(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void;
   /** Session cleanup can outlive the chart's navigation grant. */
   readonly sessionReader?: () => string | null;
@@ -287,7 +288,10 @@ export class ChartScriptEngine {
    */
   rerunQuietly(key: string, ticket: number): void {
     const run = this.host.scriptRuns().find((r) => r.item.key === key);
-    if (run && this.host.scriptDenial?.(run.item)) {
+    if (
+      run &&
+      (this.host.scriptDenial?.(run.item) || this.host.canRestartScript?.(run) === false)
+    ) {
       if (this.runScheduler.isCurrent(key, ticket)) this.runScheduler.cancel(key);
       return;
     }

@@ -1119,8 +1119,9 @@ export class ChartAnalysisPageComponent {
     const held =
       this.readability && !active.length && this.candleRefusal() ? this.heldPinePlots() : [];
     const reader = held.length ? this.secondaryReader() : null;
+    const runs = reader ? held.filter((r) => r.reader === reader) : active;
     const layers = chartScriptLayers(
-      reader ? held.filter((r) => r.reader === reader) : active,
+      this.readability ? runs.filter((run) => this.canRestartScript(run)) : runs,
       {
         chart: { symbol: this.symbol(), resolution: this.resolution() },
         bars: this.barsFor(),
@@ -1415,7 +1416,7 @@ export class ChartAnalysisPageComponent {
 
   private currentLogsRun(): ChartScriptRun | null {
     const run = this.dock.logsRun();
-    if (run && this.scriptDenial(run.item)) return null;
+    if (run && !this.canRestartScript(run)) return null;
     return run && this.knownRun(run.result, run) ? run : null;
   }
   /** P1-PINE (C25): the console's digest of the logged run's source text (undefined while it is computed). */
@@ -5557,6 +5558,7 @@ export class ChartAnalysisPageComponent {
         : undefined,
       sessionReader: this.readability ? () => this.secondaryReader() : undefined,
       finishSavedRecovery: this.readability ? (item) => this.finishSavedRecovery(item) : undefined,
+      canRestartScript: this.readability ? (run) => this.canRestartScript(run) : undefined,
       scriptDenial: this.readability ? (item) => this.scriptDenial(item) : undefined,
       pauseRun: (item, values, update) => this.pauseRun(item, values, update),
       scheduler: this.scheduler,
