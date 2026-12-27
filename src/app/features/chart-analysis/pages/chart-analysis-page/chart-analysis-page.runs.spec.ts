@@ -943,6 +943,162 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     } else expect(done).toHaveBeenCalledWith({ error: 'Candle access changed. Reload the chart.' });
   });
 
+  describe('pending layout scripts across a series switch', () => {
+    afterEach(() => TestBed.resetTestingModule());
+
+    it.each(['accepted', 'new reader', 'superseded', 'refused'])(
+      'waits for the selected synthetic series after the grant returns (%s)',
+      (stage) => {
+        ensureTestBed();
+        const { p, viewer, candles, runOnChart } = heldEditorUpdate();
+        viewer.set(false);
+        candles.set(true);
+        p.resumePine();
+        const request = { symbol: 'EURUSD-GBPUSD', resolution: '60' };
+        p.symbol.set(request.symbol);
+        p.session = { requested: request };
+        p.waitingPine = { request, grant: p.navigationReader() };
+        p.recoveryReader = p.navigationReader;
+        TestBed.runInInjectionContext(() => {
+          p.watchScriptSeries();
+          p.watchLivePine();
+        });
+        TestBed.tick();
+        viewer.set(true);
+        p.syncPinePermissions();
+        expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'new reader') p.readerIdentity.set('other@org');
+        if (stage === 'superseded') p.session.requested = { ...request };
+        if (stage === 'refused') candles.set(false);
+        p.bars.set([{ time: 1000, open: 3, high: 4, low: 1, close: 2 }]);
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(stage === 'accepted' ? 1 : 0);
+        if (stage === 'accepted') {
+          expect(p.workspaceScripts()).toMatchObject([
+            { pineSource: 'plot(high)', values: { len: 12 }, display: { precision: 4 } },
+          ]);
+          expect(p.scriptRuns()[0].symbol).toBe(request.symbol);
+        }
+      },
+    );
+
+    it.each(['saved', 'strategy', 'other reader', 'denied', 'remove'])(
+      'carries a pending layout definition to the selected interval (%s)',
+      (stage) => {
+        ensureTestBed();
+        const { p, runOnChart } = page();
+        const reader = () => p.readerIdentity();
+        p.readability = true;
+        p.runReader = p.navigationReader = reader;
+        const viewer = signal(stage !== 'denied');
+        p.chartScripts.savedReadAllowed = viewer;
+        p.chartScripts.strategyReadAllowed = signal(true);
+        p.scriptAccess = p.createScriptAccess();
+        const script =
+          stage === 'strategy'
+            ? { ...item('strategy:3', 'strategy'), source: 'strategy', strategyId: 3 }
+            : item('mine:9');
+        const row = { ...script, values: { len: 7 }, display: { precision: 3 } };
+        const slow = new Subject<ChartScriptResult>();
+        if (viewer()) runOnChart.mockImplementationOnce(() => slow);
+        p.restorePine([row]);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        expect(slow.observed).toBe(viewer());
+        runOnChart.mockClear();
+        if (stage === 'remove') p.removeScriptFromChart(row.key);
+        if (stage === 'other reader') p.readerIdentity.set('second@org');
+        p.resolution.set('240');
+        TestBed.tick();
+        if (stage === 'other reader' || stage === 'remove') {
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        if (!viewer()) {
+          expect(p.notify.error).not.toHaveBeenCalled();
+          expect(runOnChart).not.toHaveBeenCalled();
+          expect(p.pinePauseRows().join(' ')).toContain('access.viewer');
+          viewer.set(true);
+          p.syncPinePermissions();
+        }
+        expect(slow.observed).toBe(false);
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(p.scriptRuns()).toMatchObject([
+          { item: script, values: row.values, display: row.display, resolution: '240' },
+        ]);
+        expect(p.workspaceScripts()).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      'symbol',
+      'interval',
+      'refusal',
+      'reader',
+      'permission',
+      'regrant and switch',
+      'permission before candles',
+      'removed',
+    ])('keeps the Update on the selected series and with its original reader (%s)', (stage) => {
+      ensureTestBed();
+      const { p, runOnChart, original, run, candles, viewer, showCompile } = heldEditorUpdate();
+      const slow = new Subject<ChartScriptResult>();
+      const denied = ['permission', 'regrant and switch', 'permission before candles'].includes(
+        stage,
+      );
+      if (denied) viewer.set(false);
+      else runOnChart.mockImplementationOnce(() => slow);
+      runOnChart.mockImplementation((it) =>
+        of(stage === 'refusal' && it.pineSource === 'plot(high)' ? compileError(it) : ok(it)),
+      );
+      candles.set(true);
+      p.resumePine();
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      expect(slow.observed).toBe(!denied);
+      runOnChart.mockClear();
+      if (stage === 'removed') p.removeScriptFromChart(original.key);
+      if (stage === 'reader') p.readerIdentity.set('other@org');
+      if (stage === 'regrant and switch') viewer.set(true);
+      if (stage === 'interval') p.resolution.set('15');
+      else p.symbol.set('USDJPY');
+      TestBed.tick();
+      if (stage === 'reader' || stage === 'removed') {
+        expect(runOnChart).not.toHaveBeenCalled();
+        return;
+      }
+      if (denied) {
+        if (stage !== 'regrant and switch') expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'permission before candles') candles.set(false);
+        viewer.set(true);
+        p.syncPinePermissions();
+        if (!candles()) {
+          expect(runOnChart).not.toHaveBeenCalled();
+          candles.set(true);
+          p.resumePine();
+        }
+      }
+      expect.soft(p.notify.error).not.toHaveBeenCalled();
+      expect.soft(slow.observed).toBe(false);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+        stage === 'refusal' ? ['plot(high)', original.pineSource] : ['plot(high)'],
+      );
+      const landed = p.scriptRuns()[0];
+      expect(landed).toMatchObject({
+        symbol: p.symbol(),
+        resolution: p.resolution(),
+        values: run.values,
+        display: run.display,
+        item: { pineSource: stage === 'refusal' ? original.pineSource : 'plot(high)' },
+      });
+      expect(p.editorDraft()).toEqual({ key: landed.item.key, text: 'plot(high)' });
+      expect(p.editorKey()).toBe(landed.item.key);
+      expect(p.workspaceScripts()).toHaveLength(1);
+      expect(p.pendingScripts().size).toBe(0);
+      expect(showCompile).toHaveBeenCalledTimes(stage === 'refusal' ? 1 : 0);
+    });
+  });
+
   function heldEditorUpdate(sameKey = false) {
     const original = sameKey ? { ...item('editor:copy'), editorSavedId: '9' } : item('mine:9');
     const run = {

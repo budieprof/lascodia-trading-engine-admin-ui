@@ -4085,7 +4085,7 @@ export class ChartAnalysisPageComponent {
             !this.recoveryReader()
           )
             return;
-          if (this.pausedScriptReader !== undefined) {
+          if (this.pausedScriptReader !== undefined || this.permissionPauses?.size) {
             this.resumePine();
             return;
           }
@@ -4166,6 +4166,17 @@ export class ChartAnalysisPageComponent {
     });
   }
 
+  /** Series changes can race the reader and permission effects. A paused
+   * row gets exactly one restart from permission recovery. */
+  private canRestartScript(row: { item: ChartScriptItem; reader?: string | null }): boolean {
+    if (!this.readability) return true;
+    return (
+      ownsPanelScript(row, this.scriptAccess?.()?.reader) &&
+      !this.scriptDenial(row.item) &&
+      !this.permissionPauses?.has(row.item)
+    );
+  }
+
   private watchScriptSeries(): void {
     // A Pine run describes ONE symbol+timeframe; re-run on a switch rather than paint
     // another instrument's plots over this one. Its outputs leave the chart at once
@@ -4175,14 +4186,17 @@ export class ChartAnalysisPageComponent {
       const resolution = this.resolution();
       if (this.returningFocus) return;
       untracked(() => {
+        const chart = { symbol, resolution };
         const runs = this.scriptRuns();
-        if (runs.some((r) => r.symbol !== symbol || r.resolution !== resolution)) {
-          for (const r of runs) this.runScript(r.item, r.values, true);
+        if (runs.some((r) => !sameSeries(r, chart))) {
+          for (const r of runs)
+            if ((!this.readability || !sameSeries(r, chart)) && this.canRestartScript(r))
+              this.runScript(r.item, r.values, true);
         }
         // Scripts whose first run was for the series the chart left start over on this one.
         for (const p of this.pendingScripts().values())
-          if (p.symbol !== symbol || p.resolution !== resolution)
-            this.runScript(p.item, p.values, true);
+          if (!sameSeries(p, chart) && this.canRestartScript(p))
+            this.resumeScript(p.item, p.values, p.update);
       });
     });
   }
@@ -4537,7 +4551,9 @@ export class ChartAnalysisPageComponent {
       this.loadEvents();
       if (ticket) {
         const grant =
-          !bars.length && synthetic?.waiting && this.pausedScriptReader
+          !bars.length &&
+          synthetic?.waiting &&
+          (this.pausedScriptReader || this.permissionPauses?.size)
             ? this.navigationReader()
             : null;
         this.waitingPine = grant && load ? { request: load, grant } : undefined;
@@ -4847,7 +4863,7 @@ export class ChartAnalysisPageComponent {
           held.set(item, reader);
           this.engine.pauseForPermission(item.key, reason);
         }
-      } else if (held.has(item) && this.navigationReader()) {
+      } else if (held.has(item) && !this.waitingPine && this.navigationReader()) {
         held.delete(item);
         this.resumeScript(item, row.values, 'update' in row ? row.update : undefined);
       }
@@ -4958,6 +4974,12 @@ export class ChartAnalysisPageComponent {
   /** Only an accepted candle page for the same reader can resume a layout.
    * A retry that is pending or failed must not replay an old calculation. */
   private resumePine(): void {
+    // Pine permission may have returned while the first candle read was
+    // still pending. Its effect cannot restart a row without candle access.
+    if (this.pausedScriptReader === undefined && this.permissionPauses?.size) {
+      this.syncPinePermissions();
+      return;
+    }
     if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity()) return;
     this.restorePine(this.restoringScripts(), this.pausedEdits);
   }
