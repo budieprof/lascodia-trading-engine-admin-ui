@@ -2,6 +2,7 @@ import { computed, signal, untracked } from '@angular/core';
 
 import type { Bar } from '../datafeed/candle-feed.service';
 import { candleDenial } from '../datafeed/candle-access';
+import type { RecoverySeries } from '../datafeed/secondary-recovery';
 import type { TvResolution } from '../datafeed/resolution';
 import type { TradingCalendar } from '../datafeed/session-calendar';
 import type { BarGrid } from '../datafeed/aggregate';
@@ -31,6 +32,7 @@ export interface ComparePanel {
   view?: PanelView;
   /** US03: loading, on screen, nothing to show (and why), or failed. */
   load?: PanelLoad;
+  recoveryIssue?: string;
 }
 
 export type SplitLayoutId = '1' | '2h' | '2v' | '4' | '6' | '8';
@@ -112,6 +114,12 @@ export class SplitPanelsController {
   // Keep the existing rooms and prices while the hosts are detached.
   // A temporary layout can reuse a pane id, so never merge by id on Return.
   private readonly heldPanels = signal<ComparePanel[]>([]);
+  readonly recoveryIssue = computed(() =>
+    this.panels()
+      .map((p) => p.recoveryIssue)
+      .filter(Boolean)
+      .join(' '),
+  );
   readonly focusSymbols = computed(() =>
     this.heldPanels()
       .filter((p) => p.bars.length)
@@ -184,6 +192,7 @@ export class SplitPanelsController {
       ...p,
       bars: [],
       scripts: freshRuns(p.scripts),
+      recoveryIssue: undefined,
       historyComplete: false,
       load: { kind: 'error', message },
     };
@@ -285,7 +294,12 @@ export class SplitPanelsController {
       const abort = new AbortController();
       this.series.set(id, abort);
       guard = [abort.signal, () => this.current(panel, abort)];
-      land({ bars: [], historyComplete: false, load: { kind: 'loading' } });
+      land({
+        bars: [],
+        recoveryIssue: undefined,
+        historyComplete: false,
+        load: { kind: 'loading' },
+      });
     } else land({ load: { kind: 'loading' } });
     // As on the main chart: the stored grid's candles carry no session (nor the C1 facts), so they are asked for once.
     if (!this.deps.isSessionResolution(resolution))
@@ -319,9 +333,13 @@ export class SplitPanelsController {
   private refused(id: string, error: unknown): void {
     const panel = this.panels().find((p) => p.id === id);
     if (!panel) return;
-    this.deps.feed.invalidate?.(panel.symbol);
-    this.deny(panel.symbol, candleDenial(error)?.entitlement ?? undefined);
-    this.deps.refused?.(panel.symbol);
+    this.refuseSymbol(panel.symbol, error);
+  }
+
+  private refuseSymbol(symbol: string, error: unknown): void {
+    this.deps.feed.invalidate?.(symbol);
+    this.deny(symbol, candleDenial(error)?.entitlement ?? undefined);
+    this.deps.refused?.(symbol);
   }
 
   deny(symbol: string, message = 'Candle access is unavailable.'): void {
@@ -452,6 +470,49 @@ export class SplitPanelsController {
   }
 
   private readonly ticks = new SecondaryTicks();
+
+  recoverySeries(): RecoverySeries[] {
+    const reader = this.currentReader(),
+      generation = this.generation;
+    if (!reader) return [];
+    const targets: RecoverySeries[] = [];
+    for (const panel of [...this.panels(), ...this.heldPanels()]) {
+      if (!panel.bars.length || (panel.load && panel.load.kind !== 'ready')) continue;
+      const { symbol, resolution, id, load } = panel;
+      const clock = this.ticks.clock(panel.bars[panel.bars.length - 1]);
+      const find = () => {
+        if (this.currentReader() !== reader || generation !== this.generation) return;
+        for (const list of [this.panels, this.heldPanels]) {
+          const match = list().find(
+            (p) =>
+              p.id === id &&
+              p.load === load &&
+              p.symbol === symbol &&
+              p.resolution === resolution &&
+              p.bars.length &&
+              this.ticks.clock(p.bars[p.bars.length - 1]) === clock,
+          );
+          if (match) return { list, match };
+        }
+        return;
+      };
+      targets.push({
+        symbol,
+        resolution,
+        ticks: this.ticks,
+        read: () => find()?.match.bars,
+        land: (bars, recoveryIssue) => {
+          const owner = find();
+          if (owner)
+            owner.list.update((list) =>
+              list.map((p) => (p === owner.match ? { ...p, bars, recoveryIssue } : p)),
+            );
+        },
+        refused: (error) => this.refuseSymbol(symbol, error),
+      });
+    }
+    return targets;
+  }
   /** A live price moves the split panels that show its symbol (CC-12: they were static). */
   applyTick(tick: PriceTick): void {
     if (this.deps.readScope && (this.scope === null || this.scope !== this.deps.readScope()))

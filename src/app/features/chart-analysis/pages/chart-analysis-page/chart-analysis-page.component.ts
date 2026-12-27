@@ -499,6 +499,7 @@ import { ChartAnnouncer } from './chart-announcer';
 import { TradeLayersLoader } from './trade-layers-loader';
 import { ChartScheduler, browserSchedulerEnv } from './chart-scheduler';
 import { ChartCatchUp, browserCatchUpEnv, type CatchUpReason } from './chart-catch-up';
+import { SecondaryRecovery } from '../../datafeed/secondary-recovery';
 import {
   ASSET_CLASS_NAME,
   AssetClassDefaultsService,
@@ -1647,7 +1648,11 @@ export class ChartAnalysisPageComponent {
     notify: (text) => this.notify.info(text),
   });
   readonly compareBars = this.compareState.bars;
-  readonly compareIssue = this.compareState.issue;
+  readonly compareIssue = this.readability
+    ? computed(() =>
+        [this.compareState.issue(), this.split.recoveryIssue()].filter(Boolean).join(' '),
+      )
+    : this.compareState.issue;
   readonly observedCompare = computed(() => {
     const others = this.compareBars();
     return !this.replayLimited()
@@ -3227,7 +3232,9 @@ export class ChartAnalysisPageComponent {
       effect(() => {
         if (this.replayActive()) untracked(() => this.session.cancelLiveRecovery());
       });
+      effect(() => this.secondaryRecovery?.prune());
       this.destroyRef.onDestroy(() => {
+        this.secondaryRecovery?.cancel();
         this.split.cancelReads();
         this.compareState.cancelReads();
         this.session.cancelRecovery(true);
@@ -3421,7 +3428,12 @@ export class ChartAnalysisPageComponent {
     this.catchUp = new ChartCatchUp(
       browserCatchUpEnv(),
       (reasons) => this.runCatchUp(reasons, rerunScripts),
-      this.readability ? () => this.session.cancelLiveRecovery() : undefined,
+      this.readability
+        ? () => {
+            this.session.cancelLiveRecovery();
+            if (typeof document !== 'undefined' && document.hidden) this.interruptSecondary();
+          }
+        : undefined,
     );
     this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 
@@ -3752,6 +3764,7 @@ export class ChartAnalysisPageComponent {
         this.symbol().toUpperCase(),
         ...this.comparePanels().map((p) => p.symbol.toUpperCase()),
         ...(this.readability ? this.split.focusSymbols() : []),
+        ...(this.readability ? this.compareState.focusSymbols() : []),
         // A compare study's other symbol follows its live price (CC-13).
         ...this.compareSymbols(),
         ...(this.watchlistOpen() ? this.watchlistSymbols() : []),
@@ -3847,6 +3860,7 @@ export class ChartAnalysisPageComponent {
     effect(() => {
       const connected = this.realtime.isConnected();
       untracked(() => {
+        if (this.readability && !connected && wasConnected) this.interruptSecondary();
         if (connected && !wasConnected) {
           this.recheckSavedScripts();
           // Chart live v2: prices and trade events pushed while it was down are lost — catch up (not on the first
@@ -3918,6 +3932,15 @@ export class ChartAnalysisPageComponent {
 
   /** Chart live v2: reconnect / tab-shown catch-up ({@link ChartCatchUp}). */
   private catchUp: ChartCatchUp | null = null;
+  private readonly secondaryRecovery = this.readability ? new SecondaryRecovery() : null;
+
+  private secondarySeries() {
+    return [...this.split.recoverySeries(), ...this.compareState.recoverySeries()];
+  }
+
+  private interruptSecondary(): void {
+    this.secondaryRecovery?.interrupt(this.secondarySeries());
+  }
 
   /** What a catch-up does ({@link ChartCatchUp}); `rerunScripts` is the constructor's quiet re-run of scripts. */
   private runCatchUp(
@@ -3927,6 +3950,18 @@ export class ChartAnalysisPageComponent {
     if (this.replayActive()) return;
     // The forming bar, read now (the minute resync could be up to a minute away); on 1m the minutes closed meanwhile.
     void this.session.syncFormingBars(true);
+    if (reasons.has('trading-reconnected') || reasons.has('visible')) {
+      this.secondaryRecovery?.recover(
+        this.feed,
+        this.secondarySeries(),
+        () =>
+          !this.destroyRef.destroyed &&
+          !this.replayActive() &&
+          !!this.secondaryScope?.() &&
+          (typeof document === 'undefined' || !document.hidden),
+        this.serverClock.now(),
+      );
+    }
     // Indicators: a warm session is asked for what changed (frames may have been missed); the others run again —
     // through the run scheduler, one at a time per script.
     for (const s of this.warmSessions.all()) this.resyncWarm(s.key);

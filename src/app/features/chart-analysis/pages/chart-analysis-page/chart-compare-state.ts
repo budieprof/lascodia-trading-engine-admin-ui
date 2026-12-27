@@ -1,5 +1,6 @@
 import { computed, signal, type WritableSignal } from '@angular/core';
 import { candleDenial } from '../../datafeed/candle-access';
+import type { RecoverySeries } from '../../datafeed/secondary-recovery';
 
 import type { CompareSeriesSpec } from '../../compare/compare-series';
 import type { ScaleMode } from '../../chart/chart-host.component';
@@ -56,10 +57,27 @@ export class ChartCompareState {
   private focusRefusals?: Set<string>;
   private paging?: { edge: number; done: Promise<void> };
   private selection?: string;
+  // One identity per loaded selection, independent of changing prices.
+  private owner = Symbol();
+  private held?: {
+    owner: symbol;
+    resolution: TvResolution;
+    bars: Record<string, Bar[]>;
+    warnings: Record<string, string>;
+  };
+  readonly focusSymbols = signal<string[]>([]);
 
   constructor(private readonly deps: ChartCompareStateDeps) {}
 
   cancelReads(): void {
+    if (this.held?.owner === this.owner) {
+      // The layout stayed live until the switch. Preserve any initial
+      // answers, history and pushes that landed after entering Focus.
+      this.held.bars = this.bars();
+      this.held.warnings = { ...this.warnings() };
+      this.focusSymbols.set(Object.keys(this.held.bars));
+    }
+    this.owner = Symbol();
     ++this.request;
     for (const read of this.reads.values()) read.abort();
     this.reads.clear();
@@ -74,6 +92,8 @@ export class ChartCompareState {
     this.scope = scope;
     if (initial && scope !== null) return;
     this.generation++;
+    this.held = undefined;
+    this.focusSymbols.set([]);
     const affected = this.reads.size > 0 || !!this.issue() || Object.keys(this.bars()).length > 0;
     this.cancelReads();
     this.bars.set({});
@@ -111,6 +131,13 @@ export class ChartCompareState {
   /** A panel using this instrument may have discovered the refusal first. */
   deny(symbol: string): void {
     this.focusRefusals?.add(symbol);
+    if (this.held?.bars[symbol]) {
+      const copy = { ...this.held.bars };
+      delete copy[symbol];
+      this.held.bars = copy;
+      this.held.warnings[symbol] = symbol + ' comparison access is unavailable.';
+      this.focusSymbols.set(Object.keys(copy));
+    }
     const read = this.reads.get(symbol);
     if (!read && !this.bars()[symbol]) return;
     read?.abort();
@@ -169,20 +196,35 @@ export class ChartCompareState {
     // can still be absent from the held snapshot when a switch cancels it.
     const pending = [...this.reads.keys()].filter((symbol) => !held[symbol] && !warnings[symbol]);
     const selection = this.selection;
+    const snapshot = {
+      bars: held,
+      warnings,
+      owner: this.owner,
+      resolution: this.deps.resolution(),
+    };
+    if (this.deps.readScope && this.scope !== null) {
+      this.held = snapshot;
+      this.focusSymbols.set(Object.keys(held));
+    }
     const refused = (this.focusRefusals = new Set<string>());
     return () => {
       this.syncScope();
+      this.held = undefined;
+      this.focusSymbols.set([]);
       this.focusRefusals = undefined;
       // Keep ticks and pending reads on an unchanged series.
       if (this.request === request || this.generation !== generation) return;
       this.cancelReads();
       this.selection = selection;
-      this.bars.set(held);
-      for (const symbol of pending)
-        warnings[symbol] = refused.has(symbol)
+      this.owner = snapshot.owner;
+      this.bars.set(snapshot.bars);
+      for (const symbol of pending) {
+        if (snapshot.bars[symbol]) continue;
+        snapshot.warnings[symbol] = refused.has(symbol)
           ? symbol + ' comparison access is unavailable.'
           : symbol + ' comparison stopped during Focus. Remove and add the comparison to retry.';
-      this.warnings.set(warnings);
+      }
+      this.warnings.set(snapshot.warnings);
       for (const symbol of refused) this.deny(symbol);
     };
   }
@@ -314,26 +356,91 @@ export class ChartCompareState {
   }
 
   private readonly ticks = new SecondaryTicks();
+
+  recoverySeries(): RecoverySeries[] {
+    const reader = this.deps.readScope?.(),
+      generation = this.generation;
+    if (!reader || reader !== this.scope) return [];
+    const targets: RecoverySeries[] = [];
+    const collect = (owner: symbol, resolution: TvResolution, bars: Record<string, Bar[]>) => {
+      for (const symbol of Object.keys(bars)) {
+        if (!bars[symbol]?.length) continue;
+        const read = () => {
+          if (this.deps.readScope?.() !== reader || generation !== this.generation) return;
+          if (
+            owner === this.owner &&
+            (this.current(this.request, resolution) || this.held?.owner === owner)
+          )
+            return this.bars()[symbol];
+          if (owner === this.held?.owner && this.focusSymbols().includes(symbol))
+            return this.held.bars[symbol];
+          return;
+        };
+        targets.push({
+          symbol,
+          resolution,
+          ticks: this.ticks,
+          read,
+          refused: (error) => this.failed(symbol, error),
+          land: (next, issue) => {
+            if (!read()) return;
+            const update = (warnings: Record<string, string>) => {
+              const copy = { ...warnings };
+              const key = 'recovery|' + symbol;
+              if (issue) copy[key] = issue;
+              else delete copy[key];
+              return copy;
+            };
+            if (owner === this.owner) {
+              this.bars.update((all) => ({ ...all, [symbol]: next }));
+              this.warnings.update(update);
+            } else if (this.held?.owner === owner) {
+              this.held.bars = { ...this.held.bars, [symbol]: next };
+              this.held.warnings = update(this.held.warnings);
+            }
+          },
+        });
+      }
+    };
+    collect(
+      this.owner,
+      this.held?.owner === this.owner ? this.held.resolution : this.deps.resolution(),
+      this.bars(),
+    );
+    if (this.held && this.held.owner !== this.owner)
+      collect(this.held.owner, this.held.resolution, this.held.bars);
+    return targets;
+  }
+
   /** A live price of a compare study's other symbol moves its bars (CC-13). */
   applyTick(tick: PriceTick): void {
     const symbol = tick?.symbol?.toUpperCase();
     // UD05: a venue's last trade / mid, MT5's bid (`tickPrice`).
     const price = tickPrice(tick);
     if (!symbol || price === null) return;
+    if (this.deps.readScope && (!this.scope || this.scope !== this.deps.readScope())) return;
+    const move = (bars: Bar[], resolution: TvResolution) =>
+      this.ticks.apply(
+        bars,
+        tick,
+        price,
+        this.deps.now(),
+        resolution,
+        this.deps.calendarOf(symbol),
+        this.deps.gridOf?.(symbol),
+        !!this.deps.readScope,
+      );
+    const focus = this.held;
+    if (focus && focus.owner !== this.owner && focus.bars[symbol]?.length) {
+      const moved = move(focus.bars[symbol], focus.resolution);
+      if (moved) focus.bars = { ...focus.bars, [symbol]: moved };
+    }
     const held = this.bars()[symbol];
     if (!held?.length) return;
-    if (this.deps.readScope && !this.current(this.request, this.deps.resolution())) return;
-    // Chart live v2: the bid range since the previous push widens the bar the series already had, as on the main chart.
-    const next = this.ticks.apply(
-      held,
-      tick,
-      price,
-      this.deps.now(),
-      this.deps.resolution(),
-      this.deps.calendarOf(symbol),
-      this.deps.gridOf?.(symbol),
-      !!this.deps.readScope,
-    );
+    const retained = focus?.owner === this.owner;
+    if (!retained && this.deps.readScope && !this.current(this.request, this.deps.resolution()))
+      return;
+    const next = move(held, retained ? focus.resolution : this.deps.resolution());
     if (next) this.bars.update((all) => ({ ...all, [symbol]: next }));
   }
 }

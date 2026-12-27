@@ -1,6 +1,6 @@
-import { applyStoredTick, EPOCH_GRID, type BarGrid } from './aggregate';
+import { applyStoredTick, EPOCH_GRID, lastCompleteBarTime, type BarGrid } from './aggregate';
 import type { Bar } from './candle-feed.service';
-import { isSessionResolution, type TvResolution } from './resolution';
+import { isSessionResolution, resolutionMs, type TvResolution } from './resolution';
 import { applySessionTick } from './session-bars';
 import { nextSessionPeriod, type TradingCalendar } from './session-calendar';
 
@@ -9,8 +9,7 @@ import { nextSessionPeriod, type TradingCalendar } from './session-calendar';
  * split panel (CC-12): the newest bar moves, or the next one opens, by the same rules as the main
  * chart's (`applyStoredTick` on 1m … 1h, on the symbol's {@link BarGrid}, `applySessionTick` on the session grid, the symbol's
  * session laying out the next period when known). Null when the price changes nothing — or when only
- * the engine can say where the next period opens: these series have no resync of their own, and
- * catch up on their next load.
+ * the engine can say where the next period opens. A guarded reconnect rechecks that period.
  */
 export function liveTick(
   bars: readonly Bar[],
@@ -59,11 +58,47 @@ export interface PriceTick {
   serverUtc?: string | number | null;
 }
 
+export interface SecondaryClock {
+  /** Latest accepted push and exclusive end of recovered prices, in UTC ms. */
+  at?: number;
+  through?: number;
+  coverage?: readonly [number, number];
+  /** Used for freshness only. The exchange timestamp always places the tick. */
+  delayMs?: number;
+  /** Do not let a push that jumps the gap advance the starting instant. */
+  since?: number;
+  /** A session push can arrive before the engine reports the period containing it. */
+  pending?: { at: number; price: number; range: ReturnType<typeof tickRange> };
+}
+
 /** Compare lines and split panes share the same live price rules. Keep
  * each clock with the updated candle: a prepend and a Focus return keep
  * that candle, while a new load of the same symbol starts a new clock. */
 export class SecondaryTicks {
-  private readonly observed = new WeakMap<Bar, number>();
+  private readonly clocks = new WeakMap<Bar, SecondaryClock>();
+
+  clock(bar: Bar): SecondaryClock {
+    let state = this.clocks.get(bar);
+    if (!state) this.clocks.set(bar, (state = {}));
+    return state;
+  }
+
+  /** Revisit a tick-built or aggregated bar from its open. The engine's
+   * stored, closed history can only be extended past its last bar. */
+  pin(last: Bar, resolution: TvResolution): number {
+    const state = this.clock(last);
+    return (state.since ??=
+      state.at !== undefined || isSessionResolution(resolution)
+        ? last.time
+        : (lastCompleteBarTime([last], resolution) ?? last.time) + 1);
+  }
+
+  recovered(last: Bar, clock: SecondaryClock, through: number): void {
+    clock.through = through;
+    clock.since = undefined;
+    if ((clock.at ?? -Infinity) < through) clock.at = undefined;
+    this.clocks.set(last, clock);
+  }
 
   apply(
     bars: Bar[],
@@ -77,18 +112,49 @@ export class SecondaryTicks {
   ): Bar[] | null {
     const last = bars.at(-1);
     const at = guarded ? quoteClientMs(tick, 0, now) : undefined;
+    const state = guarded && last ? this.clock(last) : undefined;
+    const delayMs =
+      guarded && tick.delayedMinutes && Number.isFinite(tick.delayedMinutes)
+        ? Math.max(0, tick.delayedMinutes) * 60_000
+        : 0;
     if (at !== undefined && last) {
-      if (at < (this.observed.get(last) ?? -Infinity)) return null;
+      if (
+        at <
+        Math.max(
+          state?.at ?? -Infinity,
+          state?.through ?? -Infinity,
+          state?.pending?.at ?? -Infinity,
+        )
+      )
+        return null;
       if (!(Number(tick.delayedMinutes) > 0) && tickTimeMs({ timeUtc: at }, now) !== at)
         return null;
     }
     const moved = liveTick(bars, price, at ?? tickTimeMs(tick, now), resolution, calendar, grid);
     // An out-of-session print cannot contribute even its range.
-    if (guarded && !moved) return null;
+    if (guarded && !moved) {
+      if (
+        state &&
+        last?.closeTime !== undefined &&
+        at !== undefined &&
+        at >= last.closeTime &&
+        isSessionResolution(resolution)
+      ) {
+        this.pin(last, resolution);
+        state.delayMs = delayMs;
+        state.pending = { at, price, range: tickRange(tick, price) };
+      }
+      return null;
+    }
     const next = withWick(bars, moved, tickRange(tick, price));
-    if (guarded && next && last) {
-      const stamp = at ?? this.observed.get(last);
-      if (stamp !== undefined) this.observed.set(next[next.length - 1], stamp);
+    if (state && next && last) {
+      const latest = next[next.length - 1];
+      const end = last.closeTime ?? last.time + (resolutionMs(resolution) ?? 0);
+      if (latest.time > end) this.pin(last, resolution);
+      state.at = at ?? state.at;
+      state.delayMs = delayMs;
+      state.pending = undefined;
+      this.clocks.set(latest, state);
     }
     return next;
   }
