@@ -5,14 +5,7 @@ import { candleDenial } from '../datafeed/candle-access';
 import type { TvResolution } from '../datafeed/resolution';
 import type { TradingCalendar } from '../datafeed/session-calendar';
 import type { BarGrid } from '../datafeed/aggregate';
-import {
-  liveTick,
-  tickPrice,
-  tickRange,
-  tickTimeMs,
-  withWick,
-  type PriceTick,
-} from '../datafeed/live-tick';
+import { SecondaryTicks, tickPrice, type PriceTick } from '../datafeed/live-tick';
 import type { LegendSnapshot } from '../chart/chart-host.component';
 import type { ExchangeSessions } from '../indicators/exchange-sessions';
 import type { PanelScript } from '../workspace/chart-panels';
@@ -430,30 +423,30 @@ export class SplitPanelsController {
     );
   }
 
+  private readonly ticks = new SecondaryTicks();
   /** A live price moves the split panels that show its symbol (CC-12: they were static). */
   applyTick(tick: PriceTick): void {
+    if (this.deps.readScope && (this.scope === null || this.scope !== this.deps.readScope()))
+      return;
     const symbol = tick?.symbol?.toUpperCase();
     const price = tickPrice(tick);
     if (!symbol || price === null) return;
     const panels = this.panels();
     if (!panels.some((p) => p.symbol.toUpperCase() === symbol && p.bars.length)) return;
-    const now = tickTimeMs(tick, this.deps.now());
-    const range = tickRange(tick, price);
+    const now = this.deps.now();
     this.panels.set(
       panels.map((p) => {
         if (p.symbol.toUpperCase() !== symbol || !p.bars.length) return p;
         // Chart live v2: the bid range since the previous push widens the bar the panel already had.
-        const next = withWick(
+        const next = this.ticks.apply(
           p.bars,
-          liveTick(
-            p.bars,
-            price,
-            now,
-            p.resolution,
-            this.deps.calendarOf(symbol),
-            this.deps.feed.gridOf(symbol),
-          ),
-          range,
+          tick,
+          price,
+          now,
+          p.resolution,
+          this.deps.calendarOf(symbol),
+          this.deps.feed.gridOf(symbol),
+          !!this.deps.readScope,
         );
         return next ? { ...p, bars: next } : p;
       }),

@@ -59,6 +59,41 @@ export interface PriceTick {
   serverUtc?: string | number | null;
 }
 
+/** Compare lines and split panes share the same live price rules. Keep
+ * each clock with the updated candle: a prepend and a Focus return keep
+ * that candle, while a new load of the same symbol starts a new clock. */
+export class SecondaryTicks {
+  private readonly observed = new WeakMap<Bar, number>();
+
+  apply(
+    bars: Bar[],
+    tick: PriceTick,
+    price: number,
+    now: number,
+    resolution: TvResolution,
+    calendar: TradingCalendar | null,
+    grid: BarGrid | undefined,
+    guarded: boolean,
+  ): Bar[] | null {
+    const last = bars.at(-1);
+    const at = guarded ? quoteClientMs(tick, 0, now) : undefined;
+    if (at !== undefined && last) {
+      if (at < (this.observed.get(last) ?? -Infinity)) return null;
+      if (!(Number(tick.delayedMinutes) > 0) && tickTimeMs({ timeUtc: at }, now) !== at)
+        return null;
+    }
+    const moved = liveTick(bars, price, at ?? tickTimeMs(tick, now), resolution, calendar, grid);
+    // An out-of-session print cannot contribute even its range.
+    if (guarded && !moved) return null;
+    const next = withWick(bars, moved, tickRange(tick, price));
+    if (guarded && next && last) {
+      const stamp = at ?? this.observed.get(last);
+      if (stamp !== undefined) this.observed.set(next[next.length - 1], stamp);
+    }
+    return next;
+  }
+}
+
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** Whether the tick came from a venue feed (C3) rather than the MT5 EA. */
