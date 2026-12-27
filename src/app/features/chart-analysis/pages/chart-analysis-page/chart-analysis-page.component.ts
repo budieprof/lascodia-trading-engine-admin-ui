@@ -6640,7 +6640,7 @@ export class ChartAnalysisPageComponent {
 
   // A strategy returning from another series already owns its layout
   // slot before its first result exists. placeRun can only see results.
-  private returningStrategy?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
+  private returningDefinition?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
 
   private replaceRestoringStrategy(replacement: ChartScriptRun): void {
     const reader = replacement.reader;
@@ -6648,7 +6648,7 @@ export class ChartAnalysisPageComponent {
     for (const w of this.restoringScripts()) {
       if (w.kind !== 'strategy' || w.key === replacement.item.key) continue;
       const pending = this.pendingScripts().get(w.key);
-      const prior = pending ?? this.returningStrategy?.get(w);
+      const prior = pending ?? this.returningDefinition?.get(w);
       if (!prior || prior.reader !== reader) continue;
       this.offerUndoReplace(
         {
@@ -6747,13 +6747,14 @@ export class ChartAnalysisPageComponent {
   }
 
   private pausedDefinition(key: string | null | undefined): WorkspaceScript | null {
-    if (
-      !this.readability ||
-      !this.pausedScriptReader ||
-      this.pausedScriptReader !== this.readerIdentity()
-    )
+    if (!this.readability || !key || (!this.pausedScriptReader && !this.returningDefinition))
       return null;
-    return this.restoringScripts().find((w) => w.key === key) ?? null;
+    const w = this.restoringScripts().find((w) => w.key === key);
+    if (!w) return null;
+    // The editor can submit between Return and the series watcher's
+    // first run. Its target and inputs already belong to this layout.
+    const owner = this.returningDefinition?.get(w)?.reader ?? this.pausedScriptReader;
+    return owner && owner === this.readerIdentity() ? w : null;
   }
 
   /** A script's input overrides on the chart, or on its way there (none when it is neither). */
@@ -7862,8 +7863,7 @@ export class ChartAnalysisPageComponent {
     // symbol must never become the original chart's plots or report.
     const w = workspaceScriptOf({ item, values: row.values, display: row.display });
     this.holdStrategyProperties(w, item, reader);
-    if (item.kind === 'strategy')
-      (this.returningStrategy ??= new WeakMap()).set(w, { reader, item });
+    (this.returningDefinition ??= new WeakMap()).set(w, { reader, item });
     this.restoringScripts.update((rows) => [...rows.filter((s) => s.key !== w.key), w]);
     const pending = held?.latest === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {

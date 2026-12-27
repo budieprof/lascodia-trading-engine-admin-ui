@@ -403,6 +403,7 @@ export class ChartScriptEngine {
     // a price-based style, where it is not drawn but ready for the operator's way back (PC-09).
     const basis: ScriptBasis = this.host.chartBasis() ?? 'standard';
     if (explicit) {
+      if (this.host.readability && update?.replaces) this.retireUpdatesOf(update.replaces, key);
       this.abortRun(key, SUPERSEDED);
       // A new attempt: what failed before is not what this run will say. An edit's failure goes to
       // the editor, so the chip it would update keeps its own state meanwhile.
@@ -701,7 +702,11 @@ export class ChartScriptEngine {
       (update?.replaces ? runs.find((r) => r.item.key === update.replaces)?.display : undefined) ??
       this.host
         .restoringScripts()
-        .find((w) => w.key === key || (update?.rejected && w.key === update.replaces))?.display;
+        .find(
+          (w) =>
+            w.key === key ||
+            ((this.host.readability || update?.rejected) && w.key === update?.replaces),
+        )?.display;
     const entry: ChartScriptRun = {
       item,
       ...(on.reader !== undefined ? { reader: on.reader } : {}),
@@ -732,6 +737,7 @@ export class ChartScriptEngine {
     // with it — one landing late would put it back in place of this one.
     for (const r of placed.replaced) {
       this.host.trackFocusReplacement?.(r, entry);
+      if (this.host.readability) this.retireUpdatesOf(r.item.key, key);
       this.abortRun(r.item.key, 'Another strategy took its place on the chart.');
       this.runScheduler.cancel(r.item.key);
       this.releaseWarm(r.item.key);
@@ -1087,6 +1093,19 @@ export class ChartScriptEngine {
       next.delete(key);
       return next;
     });
+  }
+
+  // Two submissions for a saved target can have different editor keys.
+  // The older one must not replace a later edit or a new strategy. The
+  // target's own first result may already have cleared its busy marker.
+  private retireUpdatesOf(target: string, except: string): void {
+    for (const [key, row] of this.pendingScripts()) {
+      if (key === target || key === except || row.update?.replaces !== target) continue;
+      this.runScheduler.cancel(key);
+      this.abortRun(key, SUPERSEDED);
+      this.dropPending(key);
+      this.dropFailure(key);
+    }
   }
 
   /** Forget the "Update on chart" `key` is the run of (it ended), and any update OF `key`. */

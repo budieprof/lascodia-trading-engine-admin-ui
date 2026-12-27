@@ -2052,6 +2052,82 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(p.pinePauseRows()).toEqual([]);
   });
 
+  it.each([
+    'before paint',
+    'pending',
+    'landed',
+    'first failed',
+    'edit failed',
+    'remove',
+    'undo',
+    'second strategy',
+    'second Update',
+    'reload',
+  ])('keeps exactly one definition through Update on a returning strategy (%s)', (stage) => {
+    const { p, chosen, values, display, runOnChart } = returnWithStrategy();
+    const firstRun = new Subject<ChartScriptResult>();
+    if (stage !== 'before paint') {
+      runOnChart.mockReturnValueOnce(
+        stage === 'first failed' ? of(compileError(chosen)) : firstRun,
+      );
+      TestBed.tick();
+      TestBed.tick();
+    }
+    const reply = new Subject<ChartScriptResult>();
+    p.editorKey.set(chosen.key);
+    runOnChart.mockReturnValueOnce(reply);
+    p.onEditorAdd({ source: 'strategy("edit")', kind: 'strategy', name: 'edit' });
+    const edited = runOnChart.mock.calls.at(-1)![0];
+    expect(edited.pineSource).toBe('strategy("edit")');
+    expect(p.workspaceScripts()).toMatchObject([{ key: chosen.key, values, display }]);
+    if (stage === 'remove') p.removeScriptFromChart(chosen.key);
+    if (stage === 'undo') p.undoReplace();
+    if (stage === 'landed' || stage === 'second strategy') firstRun.next(ok(chosen));
+    if (stage === 'second strategy') p.runScript(item('mine:11', 'strategy', 'last'), { len: 8 });
+    if (stage === 'second Update')
+      p.onEditorAdd({ source: 'strategy("later")', kind: 'strategy', name: 'later' });
+    reply.next(stage === 'edit failed' ? compileError(edited) : ok(edited));
+    reply.complete();
+    TestBed.tick();
+    TestBed.tick();
+    firstRun.next(ok(chosen, ' late'));
+    firstRun.complete();
+    TestBed.tick();
+    if (stage === 'remove') {
+      expect(p.workspaceScripts()).toEqual([]);
+      expect(p.scriptRuns()).toEqual([]);
+      return;
+    }
+    const [expected, text] =
+      stage === 'undo'
+        ? ['mine:9', 'original']
+        : stage === 'second strategy'
+          ? ['mine:11', 'last']
+          : stage === 'edit failed'
+            ? [chosen.key, 'chosen']
+            : stage === 'second Update'
+              ? [p.editorKey(), 'strategy("later")']
+              : [edited.key, edited.pineSource];
+    const layout = p.workspaceScripts();
+    expect(keys(p)).toEqual([expected]);
+    expect(layout).toMatchObject([{ key: expected, pineSource: text }]);
+    expect(p.pendingScripts().size).toBe(0);
+    if (stage === 'undo' || stage === 'second strategy') return;
+    expect(p.scriptRuns()).toMatchObject([
+      { item: { key: expected, pineSource: text }, symbol: 'EURUSD', values, display },
+    ]);
+    expect(layout).toMatchObject([{ values, display }]);
+    if (stage === 'reload') {
+      p.scriptRuns.set([]);
+      p.restorePine(JSON.parse(JSON.stringify(layout)));
+      TestBed.tick();
+      expect(p.scriptRuns()).toMatchObject([
+        { item: { key: expected, pineSource: text }, values, display },
+      ]);
+      expect(p.workspaceScripts()).toEqual(layout);
+    }
+  });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
