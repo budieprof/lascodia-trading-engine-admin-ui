@@ -4019,6 +4019,28 @@ export class ChartAnalysisPageComponent {
     this.secondaryRecovery?.interrupt(this.secondarySeries());
   }
 
+  // Before a restored layout lands it has no result for sharedRun to
+  // match. Defer only this reader's equivalent saved calculation. The
+  // completed result still has to pass the full sharing checks.
+  private waitsForLayoutRun(panel: ComparePanel, script: ComparePanel['scripts'][number]): boolean {
+    const pending = this.pendingScripts().get(script.item.key);
+    return (
+      !!pending &&
+      !pending.update &&
+      !!this.permissionPauses?.has(pending.item) &&
+      !!pending.reader &&
+      pending.reader === script.reader &&
+      pending.symbol.toUpperCase() === panel.symbol.toUpperCase() &&
+      pending.resolution === panel.resolution &&
+      this.chartBasis() === 'standard' &&
+      pending.item.source === script.item.source &&
+      pending.item.strategyId === script.item.strategyId &&
+      JSON.stringify(pending.item.strategyProperties) ===
+        JSON.stringify(script.item.strategyProperties) &&
+      JSON.stringify(pending.values) === JSON.stringify(script.values)
+    );
+  }
+
   private watchPanelScripts(): void {
     // The other charts' scripts (CC-I5) run when their chart has bars and again at each new bar — not per tick —
     // unless the main chart's identical run covers them.
@@ -4036,25 +4058,25 @@ export class ChartAnalysisPageComponent {
       }
       const panels = this.comparePanels();
       const main = this.scriptRuns();
+      if (this.readability && panels.length) {
+        this.pendingScripts();
+        this.chartBasis();
+      }
       if (this.returningFocus) return;
       untracked(() => {
         for (const p of panels) {
           const last = p.bars.at(-1)?.time;
           if (last === undefined) continue;
-          for (const s of p.scripts)
-            if (
-              !this.scriptDenial(s.item) &&
-              s.ranTo !== last &&
-              ((this.readability && this.linked.needsSavedRefresh(s.item)) ||
-                !sharedRun(
-                  main,
-                  s,
-                  p.symbol,
-                  p.resolution,
-                  this.readability ? this.split.currentReader() : undefined,
-                ))
-            )
-              this.linked.runPanelScript(p.id, s.item.key);
+          for (const s of p.scripts) {
+            if (this.scriptDenial(s.item) || s.ranTo === last) continue;
+            if (this.readability && this.linked.needsSavedRefresh(s.item)) {
+              if (this.waitsForLayoutRun(p, s)) continue;
+            } else {
+              const reader = this.readability ? this.split.currentReader() : undefined;
+              if (sharedRun(main, s, p.symbol, p.resolution, reader)) continue;
+            }
+            this.linked.runPanelScript(p.id, s.item.key);
+          }
         }
       });
     });
@@ -5725,12 +5747,16 @@ export class ChartAnalysisPageComponent {
       ? this.comparePanels().flatMap((panel) =>
           panel.scripts
             .filter((s) => s.item.key === key && ownsPanelScript(s, reader))
-            .map((s) => ({
-              id: panel.id,
-              item: s.item,
-              values: s.values,
-              recovering: this.linked.needsSavedRefresh(s.item),
-            })),
+            .map((s) => {
+              const recovering = this.linked.needsSavedRefresh(s.item);
+              return {
+                id: panel.id,
+                item: s.item,
+                values: s.values,
+                recovering,
+                waiting: recovering && this.waitsForLayoutRun(panel, s),
+              };
+            }),
         )
       : null;
     // A newer notification supersedes the recovery lookup immediately.
@@ -5746,7 +5772,7 @@ export class ChartAnalysisPageComponent {
       if (recovering && reader && !this.waitingPine && this.navigationReader())
         this.resumeSavedScript(row.item, id, reader, row.values, recovery);
       for (const copy of copies ?? [])
-        if (copy.recovering) this.linked.runPanelScript(copy.id, key, recovery);
+        if (copy.recovering && !copy.waiting) this.linked.runPanelScript(copy.id, key, recovery);
     }
     if (reads && !main && !copies?.some((copy) => !copy.recovering)) return;
     const source = recovery

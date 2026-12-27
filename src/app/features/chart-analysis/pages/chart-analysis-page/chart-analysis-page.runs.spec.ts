@@ -824,7 +824,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { p, panels, panel, reader, read, send, requests, runOnChart, permissions };
   }
 
-  function recoveringSavedScript(where: 'main' | 'layout' | 'linked' | 'both' | 'shared') {
+  function recoveringSavedScript(
+    where: 'main' | 'layout' | 'linked' | 'both' | 'shared' | 'shared layout',
+  ) {
     ensureTestBed();
     onTestFinished(() => {
       TestBed.resetTestingModule();
@@ -850,17 +852,18 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const mine = item('mine:9');
     const values = { len: 14 };
     const display = { precision: 3 };
-    const hasPanel = where === 'linked' || where === 'both' || where === 'shared';
+    const hasPanel = where === 'linked' || where === 'both' || where.startsWith('shared');
     if (!hasPanel) panels.set([]);
-    else if (where === 'shared') {
+    else if (where.startsWith('shared')) {
       panels()[0].symbol = 'EURUSD';
       panels()[0].scripts[0].values = { ...values };
       p.replayLimited = () => false;
     } else panels()[0].scripts[0].values = { len: 8 };
     permissions.set([]);
-    if (where === 'layout' || where === 'linked') p.scriptRuns.set([]);
+    const layout = where === 'layout' || where === 'shared layout';
+    if (layout || where === 'linked') p.scriptRuns.set([]);
     else p.scriptRuns.set([{ ...onChart(mine, values), reader: reader(), display }]);
-    if (where === 'layout') p.restorePine([{ ...mine, values, display }]);
+    if (layout) p.restorePine([{ ...mine, values, display }]);
     TestBed.runInInjectionContext(() => {
       p.watchPinePermissions();
       p.watchPanelScripts();
@@ -1053,6 +1056,73 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(p.pinePauseRows()).toEqual([]);
     const layer = p.linked.panelLayerMap().get('p')[0];
     if (stage === 'different series') expect(layer.result).not.toBe(p.scriptRuns()[0].result);
+    else expect(layer.result).toBe(p.scriptRuns()[0].result);
+  });
+
+  it.each([
+    'changed',
+    'identical',
+    'push',
+    'retry',
+    'reconnect',
+    'moved',
+    'inputs',
+    'removed',
+    'different reader',
+  ])('waits for the matching first layout calculation after regrant (%s)', (stage) => {
+    const { p, panels, requests, runOnChart, send, trigger, reader, values, display } =
+      recoveringSavedScript('shared layout');
+    const visible = () => p.projectPanels()[0].scripts[0];
+    expect.soft(visible().item.pineSource).toBeUndefined();
+    expect(requests).toHaveLength(1);
+    const first = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(first);
+    const source = stage === 'identical' ? '// mine:9' : 'plot(low)';
+    send(0, source);
+    TestBed.tick();
+    expect(runOnChart).toHaveBeenCalledOnce();
+    if (stage === 'moved') panels.update(([panel]) => [{ ...panel, symbol: 'GBPUSD' }]);
+    if (stage === 'inputs')
+      panels.update(([panel]) => [
+        { ...panel, scripts: [{ ...panel.scripts[0], values: { len: 8 } }] },
+      ]);
+    if (stage === 'removed') p.removeScriptFromChart('mine:9');
+    if (stage === 'different reader') reader.set('second');
+    if (stage === 'push') trigger('push');
+    if (stage === 'retry' || stage === 'reconnect') {
+      first.error(new Error('Calculation interrupted'));
+      TestBed.tick();
+      expect(visible().item.pineSource).toBeUndefined();
+      expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      if (stage === 'retry') p.resumePine();
+      else trigger('reconnect');
+    }
+    TestBed.tick();
+    const separate = ['removed', 'inputs', 'moved'].includes(stage);
+    const replaced = ['push', 'retry', 'reconnect'].includes(stage);
+    expect(requests).toHaveLength(separate || replaced ? 2 : 1);
+    const latest = stage === 'push' || stage === 'reconnect' ? 'plot(open)' : source;
+    if (separate || replaced) send(1, latest);
+    first.next(ok(item('mine:9', 'indicator', source)));
+    first.complete();
+    TestBed.tick();
+    if (stage === 'different reader') {
+      expect(p.scriptRuns()).toEqual([]);
+      expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      return;
+    }
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      separate || replaced ? [source, latest] : [source],
+    );
+    if (stage !== 'removed')
+      expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: latest }, display, values }]);
+    expect(visible()).toMatchObject({
+      item: { pineSource: latest },
+      values: stage === 'inputs' ? { len: 8 } : values,
+      error: null,
+    });
+    const layer = p.linked.panelLayerMap().get('p')[0];
+    if (separate) expect(layer.result).toBe(visible().result);
     else expect(layer.result).toBe(p.scriptRuns()[0].result);
   });
 
