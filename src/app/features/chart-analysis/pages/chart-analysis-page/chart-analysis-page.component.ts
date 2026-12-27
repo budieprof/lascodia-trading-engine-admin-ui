@@ -922,7 +922,9 @@ export class ChartAnalysisPageComponent {
           scope: () => this.recoveryScope(),
           live: () => !this.replayActive() && !document.hidden,
           settling: () => this.catchUp?.settling ?? false,
-          feedNow: () => this.serverClock.now() - Math.max(0, this.quoteDelay() ?? 0) * 60_000,
+          delayMinutes: () => this.quoteDelay() ?? 0,
+          feedNow: (minutes = this.quoteDelay() ?? 0) =>
+            this.serverClock.now() - Math.max(0, minutes) * 60_000,
           failed: (error) => this.recoveryFailed(error),
           reconcileLegs: (legs, staleBefore) => this.reconcileLegs(legs, staleBefore),
         }

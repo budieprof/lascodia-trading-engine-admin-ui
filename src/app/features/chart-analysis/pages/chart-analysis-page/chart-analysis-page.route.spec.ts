@@ -1148,13 +1148,16 @@ describe('C26 main candle selection', () => {
   }
 
   describe('C39 main session opening on Return', () => {
-    async function away() {
+    async function away(resolution: '120' | '240' = '240', delayedMinutes = 0, open = false) {
       const fixture = controlled();
       const { p, feed, pending } = fixture;
       const start = Date.UTC(2026, 8, 18, 8);
-      const width = 4 * 3_600_000;
+      const width = Number(resolution) * 60_000;
+      p.resolution.set(resolution);
       const opening = { ...bars[0], time: start, closeTime: start + width, forming: true };
-      const held = [{ ...opening, time: start - width, closeTime: start, forming: false }];
+      const held = open
+        ? [opening]
+        : [{ ...opening, time: start - width, closeTime: start, forming: false }];
       let finish!: (rows: SessionBar[]) => void;
       const obsolete = new Promise<SessionBar[]>((resolve) => (finish = resolve));
       const tail = vi
@@ -1162,16 +1165,35 @@ describe('C26 main candle selection', () => {
         .mockReturnValueOnce(obsolete)
         .mockResolvedValue([opening]);
       Object.assign(feed, { sessionTail: tail });
-      Object.assign(p.session['deps'].recovery!, { feedNow: () => start + 500 });
+      const clock = { now: start + 500 + delayedMinutes * 60_000 };
+      const quote = signal<{ bid: number; ask: number; at: number } | null>(null);
+      const delay = signal<number | null>(null);
+      Object.assign(p, {
+        serverClock: { now: () => clock.now, skewMs: () => 0 },
+        liveAt: signal(null),
+        liveSourceId: signal(null),
+        liveQuote: quote,
+        quoteDelay: delay,
+      });
+      Object.assign(p.session['deps'].recovery!, {
+        delayMinutes: () => delay() ?? 0,
+        feedNow: (minutes = delay() ?? 0) => clock.now - minutes * 60_000,
+      });
       prepareFocus(p);
       const first = p.reload();
       pending[0].resolve({ bars: held });
       await first;
       const original = p.symbol();
-      p.session.applyPrice(3.125, start + 200);
+      p['applyTick']({ symbol: original, bid: 3.125, timeUtc: start + 200, delayedMinutes });
+      expect(quote()?.bid).toBe(3.125);
+      expect(delay()).toBe(delayedMinutes);
       const read = p.session.syncFormingBars();
       p.enterFocus();
       p.symbol.set('USDJPY');
+      // The page's symbol effects clear quote state before the next load.
+      quote.set(null);
+      delay.set(null);
+      p['latestPrint'] = undefined;
       const other = p.reload();
       pending[1].resolve({ bars: [{ ...opening, high: 100, close: 100 }] });
       await other;
@@ -1186,8 +1208,78 @@ describe('C26 main candle selection', () => {
         expect(feed.learnSession).not.toHaveBeenCalled();
         expect(tail).toHaveBeenCalledOnce();
       };
-      return { ...fixture, back, held, tail, opening };
+      return { ...fixture, back, held, tail, opening, clock, quote, delay };
     }
+
+    describe.each(['120', '240'] as const)('delayed %s session', (resolution) => {
+      it.each([false, true])(
+        'keeps the price on the feed clock across Return (already open = %s)',
+        async (open) => {
+          const { p, tail, back, clock, opening, quote, delay } = await away(resolution, 15, open);
+          await back();
+          expect(quote()).toBeNull();
+          expect(delay()).toBeNull();
+          if (open) expect(p.session.bars().at(-1)?.close).toBe(3.125);
+          await p.session.syncFormingBars();
+          expect(p.session.bars().at(-1)).toMatchObject({
+            time: opening.time,
+            high: 3.125,
+            close: 3.125,
+          });
+          await p.session.syncFormingBars(true);
+          expect(p.session.bars().at(-1)?.close).toBe(3.125);
+          expect(tail).toHaveBeenCalledTimes(3);
+          expect(quote()).toBeNull();
+          expect(delay()).toBeNull();
+          // The next undelayed print owns its own clock. A stale saved
+          // offset would give it another 15 minutes of priority.
+          p['applyTick']({ symbol: p.symbol(), bid: 3.25, timeUtc: clock.now });
+          expect(p.session.bars().at(-1)?.close).toBe(3.25);
+          clock.now += 60_001;
+          await p.session.syncFormingBars();
+          expect(p.session.bars().at(-1)).toMatchObject({
+            time: opening.time,
+            high: 3.25,
+            close: opening.close,
+          });
+        },
+      );
+
+      it('ignores an older delivery with a different delay while the opening is still pending', async () => {
+        const { p, back, clock, opening, quote, tail } = await away(resolution, 15);
+        await back();
+        p['applyTick']({
+          symbol: p.symbol(),
+          bid: 8,
+          timeUtc: opening.time + 100,
+          delayedMinutes: 5,
+        });
+        await p.session.syncFormingBars();
+        expect(tail).toHaveBeenCalledTimes(2);
+        expect(quote()?.bid).toBe(8);
+        expect(p.session.bars().at(-1)).toMatchObject({
+          time: opening.time,
+          high: 3.125,
+          close: 3.125,
+        });
+        clock.now += 1_000;
+        await p.session.syncFormingBars();
+        expect(p.session.bars().at(-1)?.close).toBe(3.125);
+      });
+
+      it('expires the pending price by elapsed feed time while away', async () => {
+        const { p, back, clock, opening, quote } = await away(resolution, 15);
+        clock.now += 60_001;
+        await back();
+        await p.session.syncFormingBars();
+        expect(p.session.bars().at(-1)).toMatchObject({
+          time: opening.time,
+          high: opening.high,
+          close: opening.close,
+        });
+        expect(quote()).toBeNull();
+      });
+    });
 
     it.each(['reader', 'reader round trip', 'permission', 're-granted', 'refusal'])(
       'does not restore a different or revoked reader’s candles after %s',

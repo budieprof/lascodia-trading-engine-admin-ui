@@ -36,12 +36,14 @@ import {
 } from '../../datafeed/session-calendar';
 import { sameSeries, type SeriesId } from '../../scripts/live-bar';
 import { widenLastBar } from '../../datafeed/live-tick';
-import { MinutePrints } from '../../datafeed/minute-prints';
+import { MinutePrints, type CandlePrint } from '../../datafeed/minute-prints';
 import {
   ChartHistoryPager,
   type ChartHistoryPagerDeps,
   type CandleRecovery,
 } from './chart-history-pager';
+
+type PendingPrice = CandlePrint & { delayMinutes?: number };
 
 /** What the main series reads of the candle feed. */
 export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'getBars'> {
@@ -63,7 +65,8 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
 export interface ChartSessionStoreDeps {
   recovery?: CandleRecovery & {
     settling?: () => boolean;
-    feedNow?: () => number;
+    feedNow?: (delayMinutes?: number) => number;
+    delayMinutes?: () => number;
     reconcileLegs?: (legs: RecoveredLegs, staleBefore?: number) => JoinedPrint | null;
   };
   feed: ChartSessionFeed;
@@ -147,6 +150,8 @@ export class ChartSessionStore {
   /** Ticks applied to the chart's newest bar, ever; against {@link tailMergedAt}: any since the last merge. */
   private ticksApplied = 0;
   private lastTickAt: number | null = null;
+  /** A real session price can outlive the symbol's current quote in Focus. */
+  private sessionDelayMinutes?: number;
   /** Exclusive end of the newest closed M1 row recovered for these bars. */
   private minuteThrough = -Infinity;
   private legCoverage?: { through: LegCoverage; latestOpens?: LegCoverage };
@@ -159,8 +164,8 @@ export class ChartSessionStore {
   private accepted = false;
   /** The catch-up timer finished before the current history request. */
   private catchUpOnAccept = false;
-  private pendingPrices?: MinutePrints;
-  private focusOpening?: SeriesId & { restore?: () => void; prices?: MinutePrints };
+  private pendingPrices?: MinutePrints<PendingPrice>;
+  private focusOpening?: SeriesId & { restore?: () => void; prices?: MinutePrints<PendingPrice> };
   private pendingLegs?: Map<string, { price: number; at: number; delayMs: number; minute?: Bar }>;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
   private rollover = new SessionRollover(() => Date.now());
@@ -183,6 +188,7 @@ export class ChartSessionStore {
       held.prices = this.pendingPrices;
     }
     this.cancelRecovery(true);
+    this.sessionDelayMinutes = undefined;
     this.accepted = false;
     this.requested = { symbol, resolution };
     this.loading.set(true);
@@ -238,6 +244,7 @@ export class ChartSessionStore {
       omittedFrom = this.omittedFrom,
       missing = this.missingLeg(),
       repairs = this.repairs,
+      delay = this.sessionDelayMinutes,
       tick = this.lastTickAt;
     const ticked = this.ticksApplied !== this.tailMergedAt;
     return () => {
@@ -249,6 +256,7 @@ export class ChartSessionStore {
       this.omittedFrom = omittedFrom;
       this.missingLeg.set(missing);
       this.repairs = repairs;
+      this.sessionDelayMinutes = delay;
       this.lastTickAt = tick;
       if (ticked) this.tailMergedAt = this.ticksApplied - 1;
     };
@@ -782,7 +790,7 @@ export class ChartSessionStore {
   private keepSessionClose(ticked: boolean): boolean {
     const at = this.lastTickAt;
     if (at === null || !this.deps.recovery) return ticked;
-    const now = this.deps.recovery.feedNow?.();
+    const now = this.deps.recovery.feedNow?.(this.sessionDelayMinutes);
     if (now === undefined) return ticked;
     if (at >= Math.floor(now / 60_000) * 60_000) return true;
     return ticked && at >= now - 60_000;
@@ -801,8 +809,12 @@ export class ChartSessionStore {
     // this cutoff fixed so equal-time deliveries in the buffer still run
     // in order, including their highs and lows.
     const appliedAt = this.lastTickAt;
-    const now = this.deps.recovery?.feedNow?.();
-    const prints = prices.ordered().filter((p) => now === undefined || p.at >= now - 60_000);
+    // A late delivery can have a different delay. Age the retained
+    // prints on their own feed clocks, even after a symbol switch.
+    const prints = prices.ordered().filter((p) => {
+      const now = this.deps.recovery?.feedNow?.(p.delayMinutes);
+      return now === undefined || p.at >= now - 60_000;
+    });
     const latest = prints.at(-1);
     if (!latest) return;
     const session = isSessionResolution(this.resolution());
@@ -821,6 +833,7 @@ export class ChartSessionStore {
         print.price,
         print.at,
         sessionAnswer && print === prints[0] ? null : print.range,
+        print.delayMinutes,
       );
     }
   }
@@ -829,10 +842,23 @@ export class ChartSessionStore {
    * A live price of the chart's symbol (already resolved to the price the bars are built from, at the
    * tick's own time on the engine's clock) onto the newest bar.
    */
-  applyPrice(price: number, at: number, range: { high: number; low: number } | null = null): void {
+  applyPrice(
+    price: number,
+    at: number,
+    range: { high: number; low: number } | null = null,
+    delayMinutes?: number,
+  ): void {
     if (this.deps.recovery && !this.accepted) {
-      if (this.awaitingLivePage() && !parseSynthetic(this.symbol()))
-        (this.pendingPrices ??= new MinutePrints()).observe({ price, at, range });
+      if (this.awaitingLivePage() && !parseSynthetic(this.symbol())) {
+        if (isSessionResolution(this.resolution()))
+          delayMinutes = this.deps.recovery.delayMinutes?.();
+        (this.pendingPrices ??= new MinutePrints<PendingPrice>()).observe({
+          price,
+          at,
+          range,
+          delayMinutes,
+        });
+      }
       return;
     }
     // Right after a switch the bars on screen are still the previous series': not this tick's.
@@ -850,13 +876,23 @@ export class ChartSessionStore {
       return;
 
     if (isSessionResolution(this.resolution())) {
+      // Buffered prints keep the original feed delay. The first new push
+      // supplies its own delay, including zero on a live source.
+      const real = this.deps.recovery && !parseSynthetic(this.symbol());
+      if (real) delayMinutes ??= this.deps.recovery?.delayMinutes?.();
       const applied = this.applyTickOnSessionGrid(current, price, at);
       if (this.deps.recovery && !applied) {
         const close = current.at(-1)?.closeTime;
-        if (close !== undefined && at >= close && !parseSynthetic(this.symbol()))
-          (this.pendingPrices ??= new MinutePrints()).observe({ price, at, range });
+        if (real && close !== undefined && at >= close)
+          (this.pendingPrices ??= new MinutePrints<PendingPrice>()).observe({
+            price,
+            at,
+            range,
+            delayMinutes,
+          });
         return;
       }
+      if (real) this.sessionDelayMinutes = delayMinutes;
       this.widenWick(current, range);
       return;
     }
