@@ -6520,12 +6520,12 @@ export class ChartAnalysisPageComponent {
           this.candleAbort?.abort();
           this.candleRequests?.select(this.candleScope());
         }
-        // A reselected chart can still hold the temporary replay's
-        // candles, queued steps and inputs until its replacement lands.
-        this.engine.retireForFocus(switched, runs);
         const interrupted = this.loading();
         const allowed = restoreReader();
         const resumed = allowed && resumeCandles();
+        // A pending live calculation can only survive reselection if
+        // the reader is still allowed to resume the original candles.
+        this.engine.retireForFocus(switched || !resumed, runs);
         if (resumed) {
           this.candleRefusal.set(null);
           this.scriptRuns.set(runs);

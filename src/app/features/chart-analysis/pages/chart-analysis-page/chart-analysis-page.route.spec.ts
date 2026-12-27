@@ -4465,6 +4465,69 @@ describe('C26 main candle selection', () => {
       expect(unsubscribe).toHaveBeenCalledTimes(warm ? 1 : 0);
     });
 
+    it.each([
+      'reader changed',
+      'licence refused',
+      'busy reader changed',
+      'busy licence refused',
+      'busy same reader',
+      'busy account list changed',
+    ])('keeps only an authorised Pine request on Focus reselection (%s)', async (state) => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { p, feed, identity, account, pending, switchSeries } = await focused((p) => {
+        p.scriptRuns.set(pineAtHead(p));
+      });
+      const saved = p.scriptRuns();
+      await switchSeries();
+      const response = new Subject();
+      const retry = new Subject();
+      const runOnChart = vi.fn().mockReturnValueOnce(response).mockReturnValue(retry);
+      Object.assign(p, {
+        ...realtimePageState(),
+        chartBasis: () => 'standard',
+        replayingTrade: () => false,
+        bars: p.session.bars,
+        serverClock: { now: () => candle(16).time },
+        chartScripts: { runOnChart },
+        destroyRef: { destroyed: false, onDestroy: () => () => undefined },
+      });
+      const { engine } = attachScriptEngine(p);
+      const run = pineAtHead(p)[0];
+      p.scriptRuns.set([run]);
+      p.symbol.set(saved[0].symbol);
+      p.resolution.set(saved[0].resolution);
+      const reload = p.reload();
+      engine.runScript(run.item, {}, true);
+      expect(response.observed).toBe(true);
+      if (state.startsWith('busy')) {
+        response.error(new ScriptingApiError('Script runs are busy.', '-429', null, 200, 1500));
+        expect(engine.waitingScripts().size).toBe(1);
+      }
+
+      if (state.endsWith('reader changed')) identity.set('org2');
+      if (state.endsWith('account list changed')) account.set('7,9');
+      if (state.endsWith('licence refused')) {
+        pending.at(-1)!.reject(new ScriptingApiError('No venue licence', '-403-entitlement'));
+        await reload;
+      }
+      const authorised = state === 'busy same reader' || state === 'busy account list changed';
+      p.returnFromFocus();
+      TestBed.tick();
+      expect(p.session.bars()).toEqual(authorised ? original : []);
+      expect(p.scriptRuns()).toEqual(authorised ? saved : []);
+      expect.soft(response.observed).toBe(false);
+      expect.soft(engine.runsInFlight.size).toBe(authorised ? 1 : 0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect.soft(runOnChart).toHaveBeenCalledTimes(authorised ? 2 : 1);
+      expect.soft(retry.observed).toBe(authorised);
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+      expect(p.scriptRuns()).toEqual(authorised ? saved : []);
+      engine.disposeRuns();
+    });
+
     it.each(['queued', 'waiting for a run'])(
       'drops a temporary history extension on Focus Return (%s)',
       async (state) => {

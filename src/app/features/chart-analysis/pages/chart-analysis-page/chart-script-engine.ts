@@ -951,8 +951,8 @@ export class ChartScriptEngine {
   }
 
   /** Discard the temporary chart's work without sending a request from Return. */
-  retireForFocus(switched: boolean, saved: readonly ChartScriptRun[]): void {
-    if (switched || this.host.replayActive()) {
+  retireForFocus(cancelAll: boolean, saved: readonly ChartScriptRun[]): void {
+    if (cancelAll || this.host.replayActive()) {
       this.resetRuns('Returned from Focus.', true);
       return;
     }
