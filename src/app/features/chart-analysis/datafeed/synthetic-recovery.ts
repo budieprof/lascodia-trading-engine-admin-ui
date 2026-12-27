@@ -178,6 +178,11 @@ export function checkedSyntheticBars(
     // A later actual price on this leg makes the omission historical.
     // Only a trailing leg affects the live cursor and the price seed.
     if (previous === (i === 0 ? a : b).at(-1)) {
+      // A missing numerator delays confirmation, but no numerator
+      // can make this divisor valid. Retire any tick-only candle now.
+      const divisor = row.legs[1];
+      if (i === 0 && spec.kind === 'ratio' && divisor.low <= 0 && divisor.high >= 0)
+        onDrop?.(row.time);
       waiting ??= { symbol, time: row.time };
       behind[i] = true;
     } else gaps.push(row.time);

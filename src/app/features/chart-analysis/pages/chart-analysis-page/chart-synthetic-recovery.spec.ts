@@ -1227,6 +1227,32 @@ describe('C39 each leg must retain its confirmed coverage', () => {
 });
 
 describe('C39 undefined ratios cannot survive as provisional candles', () => {
+  it('removes a tick-only M1 with a zero divisor before the numerator catches up', async () => {
+    const { store, a, b } = stored(ratio, '1');
+    a.splice(0, a.length, bar(T, 10));
+    b.splice(0, b.length, bar(T, 2), bar(T + M, 0));
+    store.applyPrice(3, T + M + 10);
+    expect(store.bars().at(-1)?.time).toBe(T + M);
+    await store.syncFormingBars(true);
+    expect(store.waitingForLeg()).toContain('EURUSD');
+    expect(store.bars()).toEqual([bar(T, 6)]);
+    a.push(bar(T + M, 12), bar(T + 2 * M, 15));
+    b.push(bar(T + 2 * M, 3));
+    await store.syncFormingBars();
+    expect(store.waitingForLeg()).toBeNull();
+    expect(store.bars()).toEqual([bar(T, 6), bar(T + 2 * M, 5)]);
+  });
+
+  it('withdraws a 2h ratio with a missing numerator as soon as the divisor reaches zero', async () => {
+    const provisional = period(T + 3 * H, 5, true);
+    const { store, a, b } = setup(ratio, '120', true, [held, provisional]);
+    a.splice(1);
+    b[1] = period(T + 3 * H, 1, true);
+    await store.syncFormingBars(true);
+    expect(store.waitingForLeg()).toContain('EURUSD');
+    expect(store.bars().map((c) => c.time)).toEqual([T]);
+  });
+
   it('withdraws only the hour whose divisor crossed zero even when a newer valid hour exists', async () => {
     const { store, b } = stored(ratio);
     store.applyPrice(4, T + H + 10 * M);

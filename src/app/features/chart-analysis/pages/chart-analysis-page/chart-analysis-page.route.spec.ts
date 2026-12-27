@@ -876,6 +876,26 @@ describe('C26 main candle selection', () => {
     },
   );
 
+  it('withdraws an unbounded hourly ratio even while the numerator is late', async () => {
+    const { p, push, seed, clock, work, bar, start, quote } = firstPair('RATIO');
+    const next = start + 60 * 60_000;
+    const initial = p.reload();
+    seed();
+    await initial;
+    const read = p.session.syncFormingBars();
+    clock.now = next + 60_500;
+    push('EURUSD', 12, 15_500);
+    const lastQuote = quote();
+    work[0].resolve([bar(start, 10), bar(next - 60_000, 10)]);
+    work[1].resolve([bar(start, 4), { ...bar(next, 2), low: -1 }]);
+    await read;
+    expect(quote()).toBe(lastQuote);
+    expect(p.session.waitingForLeg()).toContain('EURUSD');
+    expect(p.session.bars().at(-1)).toMatchObject({ time: start, close: 2.5 });
+    push('EURUSD', 14, 100);
+    expect(p.session.bars().at(-1)).toMatchObject({ time: start, close: 2.5 });
+  });
+
   it('keeps a complete spread minute immutable while waiting for the next leg', async () => {
     const { p, push, seed, reconnect, clock, work, bar, start, quote, original } = firstPair(
       'SPREAD',
