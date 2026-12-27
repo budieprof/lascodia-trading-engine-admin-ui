@@ -109,6 +109,12 @@ export async function instrumentChart(page: Page, measureAxis = false) {
         axis.delete(this.canvas);
       fill.call(this, x, y, w, h);
     };
+    // The upper canvas, which holds the crosshair's label, is wiped with clearRect instead.
+    const clear = context.clearRect;
+    context.clearRect = function (x, y, w, h) {
+      if (!x && !y && w === this.canvas.width && h === this.canvas.height) axis.delete(this.canvas);
+      clear.call(this, x, y, w, h);
+    };
     const paint = context.fillText;
     context.fillText = function (text, x, y, ...rest) {
       paint.call(this, text, x, y, ...rest);

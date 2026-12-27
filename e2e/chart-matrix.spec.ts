@@ -93,6 +93,55 @@ test('readability geometry and history matrix', async ({ page, baseURL }, info) 
   });
 });
 
+// The recorder behind every "axis collision": one label painted twice is no collision, two labels in one place are.
+test('readability the price label recorder forgets a wiped label and reports two that overlap', async ({ page, baseURL }) => {
+  const { errors } = await openReadableChart(page, baseURL!, true);
+  await paintedLabels(page);
+  const probe = await instrumentChart(page, true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const upper = await probe.evaluateHandle(async ({ host, settle }) => {
+    await settle();
+    const plot = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
+    const right = plot.left + host.chart.priceScale('left').width() + host.chart.paneSize(0).width;
+    return [...document.querySelectorAll<HTMLCanvasElement>('app-chart-host canvas')].find((c) => {
+      const box = c.getBoundingClientRect();
+      return c.style.zIndex === '2' && box.left >= right - 1 && box.height > 100;
+    })!;
+  });
+  const label = () => probe.evaluate(({ axis }, canvas) => (axis.get(canvas)?.rows ?? []).map((r) => r.text), upper);
+
+  // The crosshair stands on the stop's price; the library then paints twice within one frame.
+  const frames = await probe.evaluate(async ({ host, settle }) => {
+    const bars = host.price.data();
+    host.chart.setCrosshairPosition(1.1468, bars[bars.length - 20].time, host.price);
+    await settle();
+    const box = document.querySelector('app-chart-host .tv-lightweight-charts')!.getBoundingClientRect();
+    const at: unknown[] = [];
+    for (const height of [box.height - 1, box.height]) {
+      host.chart.resize(box.width, height, true);
+      at.push(document.timeline.currentTime);
+    }
+    return at;
+  });
+  expect(frames[0], 'both paints fall in one frame').toBe(frames[1]);
+  // Soft: with a recorder that misses the wipe, both the record and the false collision show.
+  expect.soft(await label(), 'the crosshair label once').toEqual(['1.14680']);
+  expect.soft((await snapshot(probe)).errors, 'one label painted twice').toEqual([]);
+
+  // Two different prices over each other in one paint.
+  await probe.evaluate((_, canvas) => {
+    const ctx = canvas.getContext('2d')!;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillText('1.14680', 4, 200);
+    ctx.fillText('1.14845', 4, 203);
+    ctx.restore();
+  }, upper);
+  expect((await snapshot(probe)).errors, 'two labels in one place').toEqual(['axis collision 1.14680 1.14845 at 200/203']);
+  expect(errors).toEqual([]);
+});
+
 function hash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -2371,15 +2420,31 @@ for (const [name, touch, size, barWidth] of [
         if (size.height > 360) for (const entry of entries) expect(await inside(entry)).toBe(true);
         else if (touch) {
           const session = await page.context().newCDPSession(page);
+          // The menu may roll on once the finger is lifted: read nothing until it has stood still for six frames.
+          const atRest = async (el: Locator) => {
+            const rests = await el.evaluate(async node => {
+              const end = performance.now() + 3000;
+              for (let last = node.scrollTop, still = 0; performance.now() < end; ) {
+                await new Promise(requestAnimationFrame);
+                still = node.scrollTop === last ? still + 1 : 0;
+                last = node.scrollTop;
+                if (still === 6) return true;
+              }
+              return false;
+            });
+            expect(rests, 'the menu comes to rest after a swipe').toBe(true);
+          };
+          console.log('MENU ' + (await menu.evaluate(el => `${el.clientHeight} of ${el.scrollHeight} px, page at ${scrollY}`)));
           for (const entry of [...entries].reverse()) {
             for (let swipes = 0; swipes < 12 && !(await inside(entry)); swipes++) {
               const box = (await menu.boundingBox())!;
               const top = Math.max(box.y, 0), bottom = Math.min(box.y + box.height, size.height);
               const y = (top + bottom) / 2;
               const up = (await entry.boundingBox())!.y < y;
-              await session.send('Input.synthesizeScrollGesture', {
-                x: box.x + box.width / 2, y, yDistance: up ? 60 : -60, gestureSourceType: 'touch', preventFling: true,
-              });
+              // Not Input.synthesizeScrollGesture: on Linux it lifts the finger without having moved it.
+              const x = box.x + box.width / 2, step = up ? 6 : -6;
+              await gesture(session, [{ x, y }], Array.from({ length: 10 }, (_, i) => [{ x, y: y + step * (i + 1) }]), 100);
+              await atRest(menu);
             }
             expect(await inside(entry), 'by touch: ' + (await entry.innerText())).toBe(true);
           }
