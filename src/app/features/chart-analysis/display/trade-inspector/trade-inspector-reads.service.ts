@@ -197,6 +197,8 @@ export function fromEnvelope<W, T>(
   if (res.status === false) {
     if (res.responseCode === '-14')
       return unavailable('hidden', `${what}: hidden from you or does not exist`);
+    if (res.responseCode === '-401' || res.responseCode === '401')
+      return unavailable('not-entitled', `${what}: session expired`);
     if (res.responseCode === '-403' || res.responseCode === '403')
       return unavailable('not-entitled', `${what}: refused for your access`);
     const msg = typeof res.message === 'string' && res.message.trim() ? res.message.trim() : '';
@@ -212,6 +214,8 @@ export function fromError<T>(
   key: string,
   routeIsEstablished = false,
 ): ReadState<T> {
+  if (err instanceof HttpErrorResponse && err.status === 401)
+    return unavailable('not-entitled', `${what}: session expired`);
   if (err instanceof HttpErrorResponse && err.status === 404)
     return routeIsEstablished
       ? unavailable('not-found', `${what}: not found`)
