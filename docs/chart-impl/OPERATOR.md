@@ -787,3 +787,23 @@ Line numbers are at `ec8fc6f0`.
     - Tests: failed read, then Reload with success: one more read and one run with the new source. Failure while candles are away, then candles return: the same. Deleted script: its own message, no run and no loop.
 
 Order: 13, 14, 15, 16, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+## Review of turn 74 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Items 13, 14, 15 and 16 are closed. **Accepted for the next-release list:** `6d606f0e`, `c08f01ec`, `1eea0dc1`, `0135839a`. With them the hold ends on `c64a50c5`, `72fcc499`, `3bf678a7`, `ea07006d`, `e08575b5`, and `10b175fe` with `b1ba3bc3`.
+
+**Held until turn 75 is reviewed:** `cc795f0b`, `41642f78`, `bd092b21`, `e46a2dd4`, `6282a5e8`, `ca14cb9e`. `resumeSavedScript` ends the pause (`chart-analysis-page.component.ts:4979`) before the new calculation has landed (`:4986`). If that calculation fails, the row keeps its old source and result, and later ticks calculate the old source again. A linked pane can then take that new result of old source for a fresh one (`chart-linked-charts.ts:640`). `54b16819`, `5e6f750d` and `da149c72` address this and are reviewed with turn 75.
+
+Line numbers are at `f4f75db9`. Neither item below holds a commit.
+
+17. **A newer saved version can be lost while the previous one is still calculating.** (`pages/chart-analysis-page/chart-analysis-page.component.ts:5677`, `:5723`, `:5735`)
+    - **How it goes wrong:** the chart shows r1 and r2 is calculating. The row keeps the r1 item until r2 lands. Now r3 is saved: `refreshSavedScript` remembers the r1 item as `main` and reads r3. If r2 lands before that answer, the row holds the r2 item, `r.item !== main` is true and r3 is skipped. The chart stays on r2 without a word until the next save or reconnect. A linked pane has the same gap when its inputs change during the read, because `c.values === s.values` is then false.
+    - **Since when:** the check came with `8b228221`. `da149c72` closes it only for a row that is recovering from a permission pause.
+    - **What the fix must do:** an answer applies to the script that is still attached for the same reader, also when its item was replaced by this page's own saved-script refresh, and with its current inputs. A row that was removed, added again, or replaced by an editor Update is still skipped. An older answer never replaces a newer source.
+    - Tests: r2 calculating, r3 pushed, r2 lands before the r3 answer: one run of r3. The same in the other order, on the main chart and in a linked pane. Inputs changed during the read: r3 with the new inputs. Removed and added again during the read: the old answer does nothing.
+18. **Three more actions report a success as a failure when `access.operator` is lost before the answer.** (`scripts/chart-script.service.ts:750`, `:800`, `:828`)
+    - **How it goes wrong:** sharing, "Save as default" and deleting still check the write right on the answer. The engine has done the work, but the reader sees "Changing My scripts needs access.operator." and the list keeps the old state: a deleted script stays listed, a shared one still shows as private. The fault is older than this turn.
+    - **What the fix must do:** as for Save and Restore, check the write right before sending and only the original viewer on the answer. "Save as default" makes several requests: check the write right again before each write, including the retry after a conflict. Send nothing a second time.
+    - Tests: each action, success and refusal, with the operator right lost while the write is out. "Save as default" with the right lost during its first read: no write. A change of person or organisation shows nothing.
+
+Order: 17, 18, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
