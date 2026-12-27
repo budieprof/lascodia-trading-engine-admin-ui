@@ -214,7 +214,7 @@ export class ChartScriptEngine {
    * run may have no chart entry yet, or a replacement may have new inputs. */
   private readonly awaitingClose = new Map<
     string,
-    Pick<PendingScript, 'item' | 'values' | 'reader'>
+    Pick<PendingScript, 'item' | 'values' | 'reader'> & { replace: boolean }
   >();
   /**
    * Scripts asked onto the chart whose first run has not landed — on its way, or failed (a dialog
@@ -341,7 +341,9 @@ export class ChartScriptEngine {
         this.host.scriptDenial?.(pending.item)
       )
         continue;
-      this.runScript(pending.item, pending.values, true);
+      // An explicit addition still replaces the returning strategy and
+      // offers Undo, even when both had to wait for the first close.
+      this.runScript(pending.item, pending.values, pending.replace);
     }
     return resumed;
   }
@@ -493,7 +495,7 @@ export class ChartScriptEngine {
           if (update) this.host.notify.error(message);
           else {
             this.runScheduler.cancel(key);
-            this.awaitingClose.set(key, { item, values, reader });
+            this.awaitingClose.set(key, { item, values, reader, replace });
           }
         }
         done?.({ error: current ? message : SUPERSEDED });

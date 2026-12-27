@@ -2614,6 +2614,89 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       },
     );
 
+  it.each([
+    'first close',
+    'exit',
+    'replacement first',
+    'original first',
+    'failure',
+    'Undo',
+    'remove',
+    'revoke',
+    'viewer',
+    'new save',
+    'undo original',
+  ])('honours a later strategy through the returning chart’s first replay close (%s)', (stage) => {
+    vi.useFakeTimers();
+    const { p, runOnChart, chosen, requests, values, display, reader, permissions } =
+      returnWithStrategy();
+    const open = Date.UTC(2026, 8, 1);
+    p.replayingTrade = signal(false);
+    p.replayActive.set(true);
+    p.displayBars.set([]);
+    TestBed.runInInjectionContext(() => p.watchReplayRuns());
+    TestBed.tick();
+    TestBed.tick();
+    const next = item('mine:11', 'strategy', 'next');
+    const replacing = ['replacement first', 'original first', 'failure', 'Undo'].includes(stage);
+    if (replacing) p.runScript(next, { len: 11 });
+    if (stage === 'remove') p.removeScriptFromChart(chosen.key);
+    if (stage === 'revoke') permissions.set([]);
+    if (stage === 'viewer') reader.set('other');
+    if (stage === 'new save') p.onChartScriptChanged({ chartScriptId: 10 });
+    if (stage === 'undo original') p.undoReplace();
+    TestBed.tick();
+    if (stage === 'new save') {
+      requests[1].next({ ...chosen, pineSource: 'latest' });
+      requests[1].complete();
+      TestBed.tick();
+    }
+    expect(runOnChart).not.toHaveBeenCalled();
+    const first = new Subject<ChartScriptResult>();
+    const second = new Subject<ChartScriptResult>();
+    if (replacing)
+      runOnChart.mockImplementationOnce(() => first).mockImplementationOnce(() => second);
+    if (stage === 'exit') p.replayActive.set(false);
+    else p.displayBars.set([{ time: open }]);
+    TestBed.tick();
+    if (stage === 'remove' || stage === 'viewer' || stage === 'revoke') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    if (replacing) {
+      expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([chosen.key, next.key]);
+      if (stage === 'original first') first.next(ok(chosen));
+      second.next(stage === 'failure' ? compileError(next) : ok(next));
+      second.complete();
+      first.next(ok(chosen, ' late'));
+      first.complete();
+      TestBed.tick();
+      if (stage !== 'failure') expect(p.replacedNotice()?.previous.item.key).toBe(chosen.key);
+      if (stage === 'Undo') p.undoReplace();
+    }
+    TestBed.tick();
+    vi.advanceTimersByTime(5000);
+    TestBed.tick();
+    const winner =
+      replacing && !['failure', 'Undo'].includes(stage)
+        ? next.key
+        : stage === 'undo original'
+          ? 'mine:9'
+          : chosen.key;
+    expect(keys(p)).toEqual([winner]);
+    expect(p.workspaceScripts().map((w: { key: string }) => w.key)).toEqual([winner]);
+    if (winner === chosen.key)
+      expect(p.scriptRuns()[0]).toMatchObject({
+        item: { pineSource: stage === 'new save' ? 'latest' : 'chosen' },
+        values,
+        display,
+      });
+    expect(runOnChart).toHaveBeenCalledTimes(replacing ? (stage === 'Undo' ? 3 : 2) : 1);
+    for (let i = 0; i < runOnChart.mock.calls.length; i++) {
+      expect(optsOf(runOnChart, i).toMs).toBe(stage === 'exit' ? null : open + 3600000);
+    }
+  });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
