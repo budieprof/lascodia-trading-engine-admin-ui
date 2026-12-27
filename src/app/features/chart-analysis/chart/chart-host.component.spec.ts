@@ -287,31 +287,90 @@ describe('a linked chart asks this one for a time range', () => {
     expect(saved).toHaveBeenCalledOnce();
   });
 
-  it('neither keeps nor saves the zoom of a chart that was too narrow for a moment', async () => {
-    const { c, chart } = await host(hourly(400));
-    const scale = chart.timeScale();
-    scale.applyOptions({ barSpacing: 8 });
-    scale.scrollToPosition(5, false);
-    await frames();
-    const before = c.viewState()!;
-    // The price scale takes its part of these.
-    for (let width = 760; width > 0 && scale.options().barSpacing === 8; width -= 1) {
-      chart.resize(width, 400);
-      await frames(1);
+  describe('too narrow for its zoom', () => {
+    async function narrow(barSpacing: number, rightOffset: number, start = 700) {
+      const made = await host(hourly(400));
+      const scale = made.chart.timeScale();
+      /** The time scale at exactly this width: the price scale takes its part of the chart's. */
+      const plot = async (width: number, n = 4) => {
+        made.chart.resize(width + 800 - scale.width(), 400);
+        // Three passes: the library may need another width for its price labels.
+        for (let i = 0; i < 3; i++) {
+          await frames(1);
+          const chartWidth = made.chart.options().width;
+          if (scale.width() !== width) made.chart.resize(chartWidth + width - scale.width(), 400);
+        }
+        await frames(n);
+        expect(scale.width()).toBe(width);
+      };
+      await plot(start);
+      made.c.applyViewState({ barSpacing, rightOffset, paneHeights: [] });
+      await frames();
+      return { ...made, scale, plot, axis: made.chart.options().width - scale.width() };
     }
-    expect(scale.options().barSpacing).toBeLessThan(8);
-    expect(c.viewState()).toMatchObject({
-      barSpacing: before.barSpacing,
-      rightOffset: before.rightOffset,
+    const spacing = (c: ChartHostComponent) => c.viewState()!.barSpacing;
+
+    it('keeps and saves the zoom through 10, 2, 40 and 400 px', async () => {
+      const { c, chart, scale, axis, plot } = await narrow(8, 5);
+      const before = c.viewState()!;
+      for (const width of [10, 2, 40]) {
+        // One frame: as fast as the sidebar slides.
+        chart.resize(width + axis, 400);
+        await frames(1);
+        expect(c.viewState()).toMatchObject({ barSpacing: 8, rightOffset: before.rightOffset });
+      }
+      expect(scale.width()).toBeLessThan(100);
+      await plot(400);
+      expect(scale.options().barSpacing).toBeCloseTo(8, 6);
+      expect(scale.scrollPosition()).toBeCloseTo(5, 6);
+      expect(c.viewState()).toMatchObject({ barSpacing: 8, rightOffset: before.rightOffset });
     });
-    chart.resize(400, 400);
-    await frames(6);
-    expect(scale.options().barSpacing).toBeCloseTo(8, 6);
-    expect(scale.scrollPosition()).toBeCloseTo(5, 6);
-    // The operator's own zoom still counts.
-    scale.applyOptions({ barSpacing: 12 });
-    await frames();
-    expect(c.viewState()!.barSpacing).toBeCloseTo(12, 6);
+
+    it('keeps the widest zoom', async () => {
+      const { c, scale, plot } = await narrow(350, 0);
+      await plot(182);
+      expect(scale.options().barSpacing).toBeCloseTo(91, 6);
+      expect(spacing(c)).toBeCloseTo(350, 6);
+      await plot(700);
+      expect(scale.options().barSpacing).toBeCloseTo(350, 6);
+    });
+
+    it('keeps 200 px a bar at 182, 176 and 844 px', async () => {
+      const { c, scale, plot } = await narrow(200, 0);
+      for (const width of [182, 176]) {
+        await plot(width);
+        expect(scale.options().barSpacing).toBeCloseTo(width / 2, 6);
+        expect(spacing(c)).toBeCloseTo(200, 6);
+      }
+      await plot(844);
+      expect(scale.options().barSpacing).toBeCloseTo(200, 6);
+    });
+
+    it('saves a layout as it was, opened where it does not fit', async () => {
+      const { c, scale, plot } = await narrow(8, 5, 182);
+      c.applyViewState({ barSpacing: 200, rightOffset: 5, paneHeights: [] });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(scale.options().barSpacing).toBeCloseTo(91, 6);
+      expect(c.viewState()).toMatchObject({ barSpacing: 200, rightOffset: 5 });
+      await plot(844);
+      // Two bars must stay on screen, so here the scroll is cut too; the layout keeps it.
+      expect(scale.options().barSpacing).toBeCloseTo(200, 6);
+      expect(c.viewState()).toMatchObject({ barSpacing: 200, rightOffset: 5 });
+    });
+
+    it('takes a scroll, and a zoom, made on the narrow chart', async () => {
+      const { c, scale, plot } = await narrow(200, 0);
+      await plot(182);
+      scale.scrollToPosition(-20, false);
+      await frames();
+      expect(c.viewState()).toMatchObject({ rightOffset: -20 });
+      expect(spacing(c)).toBeCloseTo(200, 6);
+      scale.applyOptions({ barSpacing: 12 });
+      await frames();
+      expect(spacing(c)).toBeCloseTo(12, 6);
+      await plot(700);
+      expect(scale.options().barSpacing).toBeCloseTo(12, 6);
+    });
   });
 
   it('names its instrument and interval', async () => {

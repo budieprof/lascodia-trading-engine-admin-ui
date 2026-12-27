@@ -2375,20 +2375,36 @@ export class ChartHostComponent implements OnDestroy {
     return { spacing: scale.options().barSpacing, position: scale.scrollPosition() };
   }
 
+  /** Sets zoom and scroll in one go: the ranges reported in between are nobody's view. */
+  private putView(view: TimeView, wanted = view): void {
+    const scale = this.chart?.timeScale();
+    if (!scale) return;
+    this.restoringView = true;
+    scale.applyOptions({ barSpacing: view.spacing });
+    scale.scrollToPosition(view.position, false);
+    this.restoringView = false;
+    this.resizeView.put(wanted, this.timeView(scale), scale.width(), this.plotted.length);
+  }
+
   /** Puts back the zoom and scroll a narrower chart cut, once there is room for them again. */
   private followWidth(): void {
     const scale = this.chart?.timeScale();
-    if (!scale || this.restoringView) return;
-    const back = this.resizeView.changed(this.timeView(scale), scale.width(), this.plotted.length);
+    if (!scale || this.restoringView || this.plotted.length === 0) return;
+    if (this.resizeView.changed(this.timeView(scale), scale.width(), this.plotted.length))
+      this.scheduleFollowWidth();
+  }
+
+  private scheduleFollowWidth(): void {
     cancelAnimationFrame(this.resizeFrame);
-    if (!back) return;
     this.resizeFrame = requestAnimationFrame(() => {
-      if (!this.chart) return;
-      this.restoringView = true;
-      scale.applyOptions({ barSpacing: back.spacing });
-      scale.scrollToPosition(back.position, false);
-      this.restoringView = false;
-      this.followWidth();
+      const scale = this.chart?.timeScale();
+      if (!scale || this.plotted.length === 0) return;
+      const back = this.resizeView.changed(
+        this.timeView(scale),
+        scale.width(),
+        this.plotted.length,
+      );
+      if (back) this.putView(back, this.resizeView.held ?? back);
     });
   }
 
@@ -2429,13 +2445,16 @@ export class ChartHostComponent implements OnDestroy {
     // paging. Its eventual response can extend history but must not move this view.
     if (this.linkFeedback()) this.clearLinkedRange();
     const scale = this.chart.timeScale();
-    if (Number.isFinite(v.barSpacing) && v.barSpacing > 0)
-      scale.applyOptions({ barSpacing: v.barSpacing });
-    if (Number.isFinite(v.rightOffset)) {
-      const position = restoredRightOffset(v.rightOffset, scale.options().rightOffset);
-      scale.scrollToPosition(position, false);
-      if (Number.isFinite(v.barSpacing) && v.barSpacing > 0)
-        this.resizeView.want({ spacing: v.barSpacing, position });
+    const zoomed = Number.isFinite(v.barSpacing) && v.barSpacing > 0;
+    const scrolled = Number.isFinite(v.rightOffset);
+    if (zoomed || scrolled) {
+      const now = this.resizeView.held ?? this.timeView(scale);
+      this.putView({
+        spacing: zoomed ? v.barSpacing : now.spacing,
+        position: scrolled
+          ? restoredRightOffset(v.rightOffset, scale.options().rightOffset)
+          : now.position,
+      });
     }
     if (this.displayData()) {
       const heights = v.paneHeights;
@@ -3018,6 +3037,10 @@ export class ChartHostComponent implements OnDestroy {
     // Infinite history: when the left edge reaches the oldest bar we hold, ask
     // the page for more. The pending flag matters — the range fires on every
     // frame of a drag, and without it one flick queues dozens of fetches.
+    this.chart.timeScale().subscribeSizeChange((width) => {
+      this.resizeView.resized(width, this.plotted.length);
+      this.scheduleFollowWidth();
+    });
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range || this.plotted.length === 0) return;
       this.followWidth();
