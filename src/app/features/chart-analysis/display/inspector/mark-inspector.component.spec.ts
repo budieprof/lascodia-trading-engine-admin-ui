@@ -162,6 +162,28 @@ describe('MarkInspectorComponent', () => {
     }
   });
 
+  it.each([
+    [324, 290, 'rows'],
+    [170, 120, 'body'],
+    [230, 82, 'dialog'],
+  ] as const)(
+    'returns to the top of the %s × %s inspector on paging or focus',
+    (width, height, area) => {
+      const { fixture, root, button } = setup(true, { ...page, total: 60, lastPage: 1 });
+      fixture.componentRef.setInput('box', { width, height, x: 0, y: 0 });
+      fixture.detectChanges();
+      const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog.dataset['scroll']).toBe(area);
+      const scroll = area === 'dialog' ? dialog : dialog.querySelector<HTMLElement>('.' + area)!;
+      for (const action of ['Show all 60', 'Focus #2']) {
+        scroll.scrollTop = 80;
+        button(action).click();
+        expect(scroll.scrollTop).toBe(0);
+        expect(document.activeElement).toBe(button('Close'));
+      }
+    },
+  );
+
   it('lets a cluster member take focus and requests the remaining rows without rendering more than 50', () => {
     const rows = Array.from({ length: 50 }, (_, i) => ({
       ...row,
