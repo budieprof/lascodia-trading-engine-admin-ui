@@ -1730,6 +1730,7 @@ export class ChartAnalysisPageComponent {
   private readonly candleRefusal = signal<string | null>(null);
   private readonly exportReader = signal('');
   private candleAccessVersion = 0;
+  private selectedCandleReader?: string;
   private readonly liveSourceId = signal<string | null>(null);
   private latestPrint?: number;
   // The order cutoff may include closed minutes. Only a real push dates a quote.
@@ -4308,7 +4309,13 @@ export class ChartAnalysisPageComponent {
   }
 
   private selectCandleReader(): void {
-    if (this.feed.selectReader(this.readerIdentity(), this.accountScope.accountIdsKey())) {
+    const reader = this.readerIdentity();
+    // Even a switch back to the original reader must not revive an old
+    // return point. The account list can change under the same reader.
+    if (this.selectedCandleReader !== undefined && this.selectedCandleReader !== reader)
+      this.candleAccessVersion++;
+    this.selectedCandleReader = reader;
+    if (this.feed.selectReader(reader, this.accountScope.accountIdsKey())) {
       // Switching accounts does not re-read an already loaded series. Its
       // next live join must wait for a fresh print on each leg.
       this.syntheticTicks = new SyntheticTicks();
@@ -4435,10 +4442,20 @@ export class ChartAnalysisPageComponent {
 
   // A refusal while in Focus also invalidates the reader of the held bars,
   // even if a different series loaded successfully in the meantime.
-  private holdCandleReader(): () => void {
+  private holdCandleReader(): () => boolean {
     const version = this.candleAccessVersion;
-    const reader = this.exportReader();
-    return () => this.exportReader.set(version === this.candleAccessVersion ? reader : '');
+    const reader = this.readerIdentity();
+    const loaded = this.exportReader() === reader && this.canReadCandles();
+    return () => {
+      const allowed =
+        loaded &&
+        !!reader &&
+        reader === this.readerIdentity() &&
+        version === this.candleAccessVersion &&
+        this.canReadCandles();
+      this.exportReader.set(allowed ? reader : '');
+      return allowed;
+    };
   }
 
   private recoveryScope(): string | null {
@@ -6282,14 +6299,25 @@ export class ChartAnalysisPageComponent {
       if (switched) {
         this.candleAbort?.abort();
         this.candleRequests?.select(this.candleScope());
-        this.candleRefusal.set(null);
         this.abortAllRuns('Returned from Focus.');
-        this.scriptRuns.set(runs);
-        resumeCandles();
-        restoreReader();
-        this.relearnSession();
+        if (restoreReader()) {
+          this.candleRefusal.set(null);
+          this.scriptRuns.set(runs);
+          resumeCandles();
+          this.relearnSession();
+          this.syntheticNote.set(note);
+        } else {
+          // Neither series belongs on the restored axes. Leave the
+          // explicit reload to the current reader, including after denial.
+          this.session.discardFocus();
+          this.session.resumeHeld(point.symbol, resolution, [], null);
+          this.error.set(
+            this.candleRefusal() ?? 'Candle access changed. Reload to read this chart.',
+          );
+          this.scriptRuns.set([]);
+          this.syntheticNote.set(null);
+        }
         restoreTicks();
-        this.syntheticNote.set(note);
         this.drawings.setScope(point.symbol, resolution);
         resumeBook();
       } else this.session.discardFocus();

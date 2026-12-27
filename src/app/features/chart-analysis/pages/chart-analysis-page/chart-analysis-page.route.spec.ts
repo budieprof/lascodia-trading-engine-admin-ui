@@ -1097,6 +1097,145 @@ describe('C26 main candle selection', () => {
     expect(review()).toBeNull();
   });
 
+  function prepareFocus(p: Page) {
+    const hold = { holdForFocus: () => vi.fn() };
+    const resumeSplit = vi.fn();
+    Object.assign(p, {
+      restored: true,
+      pageElement: { nativeElement: document.createElement('div') },
+      pageInjector: TestBed.inject(Injector),
+      focusSession: new FocusSession(),
+      barsFor: p['session'].barsFor,
+      host: () => ({
+        historyLoaded: vi.fn(),
+        selectedMark: () => null,
+        viewState: () => null,
+        focusChart: vi.fn(),
+      }),
+      linked: { activePaneChosen: () => false },
+      drawings: {
+        setScope: vi.fn(),
+        selectedIds: () => [],
+        selectedId: () => null,
+        symbolDrawings: () => [],
+        selectMany: vi.fn(),
+      },
+      chartPanels: { open: signal(null) },
+      overlaySettings: { previousStrategyFilter: signal(null) },
+      eventsState: hold,
+      tradeLayers: hold,
+      compareState: hold,
+      split: { holdForFocus: () => resumeSplit },
+      fundamentalPanes: hold,
+      captureState: () => ({}),
+      activeMode: () => null,
+      modeTarget: () => null,
+      syntheticTicks: new SyntheticTicks(),
+      synthetic: () => parseSynthetic(p.symbol()),
+      holdDisplayRanges: vi.fn(),
+      applyChartSettings: vi.fn(),
+      applyModeTarget: vi.fn(),
+      abortAllRuns: vi.fn(),
+    });
+    const signals = { layoutMenuOpen: false, comparePanels: [], splitLayout: '1', mainLink: 0 };
+    for (const [name, value] of Object.entries({
+      ...signals,
+      ...{ chartSync: {}, watchlistOpen: false, scriptRuns: [], focusMode: null },
+      ...{ dockWidth: 300, calendarAll: false, calendarMinImpact: 'Low', sidePane: 'none' },
+    }))
+      Object.assign(p, { [name]: signal<unknown>(value) });
+    return resumeSplit;
+  }
+
+  describe('C39 main session opening on Return', () => {
+    async function away() {
+      const fixture = controlled();
+      const { p, feed, pending } = fixture;
+      const start = Date.UTC(2026, 8, 18, 8);
+      const width = 4 * 3_600_000;
+      const opening = { ...bars[0], time: start, closeTime: start + width, forming: true };
+      const held = [{ ...opening, time: start - width, closeTime: start, forming: false }];
+      let finish!: (rows: SessionBar[]) => void;
+      const obsolete = new Promise<SessionBar[]>((resolve) => (finish = resolve));
+      const tail = vi
+        .fn<ChartSessionFeed['sessionTail']>()
+        .mockReturnValueOnce(obsolete)
+        .mockResolvedValue([opening]);
+      Object.assign(feed, { sessionTail: tail });
+      Object.assign(p.session['deps'].recovery!, { feedNow: () => start + 500 });
+      prepareFocus(p);
+      const first = p.reload();
+      pending[0].resolve({ bars: held });
+      await first;
+      const original = p.symbol();
+      p.session.applyPrice(3.125, start + 200);
+      const read = p.session.syncFormingBars();
+      p.enterFocus();
+      p.symbol.set('USDJPY');
+      const other = p.reload();
+      pending[1].resolve({ bars: [{ ...opening, high: 100, close: 100 }] });
+      await other;
+      expect(tail.mock.calls[0][3]?.aborted).toBe(true);
+      const back = async () => {
+        p.returnFromFocus();
+        expect(p.symbol()).toBe(original);
+        expect(p.loading()).toBe(false);
+        finish([{ ...opening, high: 42, close: 42 }]);
+        await read;
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+        expect(feed.learnSession).not.toHaveBeenCalled();
+        expect(tail).toHaveBeenCalledOnce();
+      };
+      return { ...fixture, back, held, tail, opening };
+    }
+
+    it.each(['reader', 'reader round trip', 'permission', 're-granted', 'refusal'])(
+      'does not restore a different or revoked reader’s candles after %s',
+      async (change) => {
+        const { p, identity, refusal, back, tail, feed, pending, opening } = await away();
+        if (change === 'reader') identity.set('org2');
+        if (change === 'reader round trip') {
+          for (const id of ['org2', 'org1']) {
+            identity.set(id);
+            p['followCandleScope']();
+          }
+        }
+        if (change === 'permission') p['displayAuth'].hasPermission = () => false;
+        if (change === 're-granted') p['revokeCandleAccess']();
+        if (change === 'refusal') p['revokeCandleAccess']('No venue licence');
+        await back();
+        expect(p['exportReader']()).toBe('');
+        expect(p['recoveryScope']()).toBeNull();
+        expect(p.session.bars()).toEqual([]);
+        expect(refusal()).toBe(change === 'refusal' ? 'No venue licence' : null);
+        if (change === 'refusal') expect(p.error()).toBe('No venue licence');
+        else expect(p.error()).toMatch(/reload/i);
+        await p.session.syncFormingBars(true);
+        expect(tail).toHaveBeenCalledOnce();
+        p['displayAuth'].hasPermission = () => true;
+        const retry = p.reload();
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+        pending[2].resolve({ bars: [opening] });
+        await retry;
+        expect(p['exportReader']()).toBe(identity());
+        expect(p['recoveryScope']()).toBe(p['candleScope']());
+        expect(p.session.bars()).toEqual([opening]);
+      },
+    );
+
+    it('keeps the market opening through an account-only change without reading on Return', async () => {
+      const { p, account, back, held, tail } = await away();
+      account.set('7,8');
+      expect(p['followCandleScope']()).toBe(false);
+      await back();
+      expect(p.session.bars()).toBe(held);
+      expect(p['recoveryScope']()).toBe(p['candleScope']());
+      await p.session.syncFormingBars();
+      expect(p.session.bars().at(-1)).toMatchObject({ high: 3.125, low: 1, close: 3.125 });
+      expect(tail).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('when the account list fills after the page has opened', () => {
     /** The page on 1h with the real feed: the lookup of the session is still pending. */
     async function opened() {
@@ -1162,51 +1301,7 @@ describe('C26 main candle selection', () => {
       const { p, chartBars, answer } = await opened();
       const symbol = p.symbol();
       if (known) await answer(0);
-      const hold = { holdForFocus: () => vi.fn() };
-      const resumeSplit = vi.fn();
-      Object.assign(p, {
-        restored: true,
-        pageElement: { nativeElement: document.createElement('div') },
-        pageInjector: TestBed.inject(Injector),
-        focusSession: new FocusSession(),
-        barsFor: p['session'].barsFor,
-        host: () => ({
-          historyLoaded: vi.fn(),
-          selectedMark: () => null,
-          viewState: () => null,
-          focusChart: vi.fn(),
-        }),
-        linked: { activePaneChosen: () => false },
-        drawings: {
-          setScope: vi.fn(),
-          selectedIds: () => [],
-          selectedId: () => null,
-          symbolDrawings: () => [],
-          selectMany: vi.fn(),
-        },
-        chartPanels: { open: signal(null) },
-        overlaySettings: { previousStrategyFilter: signal(null) },
-        eventsState: hold,
-        tradeLayers: hold,
-        compareState: hold,
-        split: { holdForFocus: () => resumeSplit },
-        fundamentalPanes: hold,
-        captureState: () => ({}),
-        activeMode: () => null,
-        modeTarget: () => null,
-        holdSyntheticTicks: () => vi.fn(),
-        holdDisplayRanges: vi.fn(),
-        applyChartSettings: vi.fn(),
-        applyModeTarget: vi.fn(),
-        abortAllRuns: vi.fn(),
-      });
-      const signals = { layoutMenuOpen: false, comparePanels: [], splitLayout: '1', mainLink: 0 };
-      for (const [name, value] of Object.entries({
-        ...signals,
-        ...{ chartSync: {}, watchlistOpen: false, scriptRuns: [], focusMode: null },
-        ...{ dockWidth: 300, calendarAll: false, calendarMinImpact: 'Low', sidePane: 'none' },
-      }))
-        Object.assign(p, { [name]: signal<unknown>(value) });
+      const resumeSplit = prepareFocus(p);
       p.enterFocus();
       p.symbol.set('USDJPY');
       void p.reload();
