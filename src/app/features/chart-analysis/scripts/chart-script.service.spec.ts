@@ -949,6 +949,58 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     },
   );
 
+  it.each([
+    'timer',
+    'close',
+    'signed out',
+    'session first',
+    'storage first',
+    'same reader',
+    'cancel',
+  ])('flushes only the final scheduled text to the first reader’s physical draft (%s)', (stage) => {
+    vi.useFakeTimers();
+    try {
+      const key = draftKey('chart', 7);
+      const expired = draftKey('chart', 8);
+      select(other);
+      const theirs = JSON.stringify({
+        source: 'plot(high)',
+        savedAt: Date.now(),
+        baseRevision: 'B',
+      });
+      const stale = JSON.stringify({ source: 'old', savedAt: 1, baseRevision: null });
+      appStorage.setItem(key, theirs);
+      appStorage.setItem(expired, stale);
+      select(first);
+      const createChartScript = vi.fn();
+      const updateChartScript = vi.fn();
+      const { svc } = make({ createChartScript, updateChartScript }, identity);
+      const initial = { source: 'initial', savedAt: Date.now() - 10, baseRevision: 'A' };
+      const final = { ...initial, source: 'plot(low)', savedAt: Date.now() };
+      writeDraft(key, initial);
+      const saver = new DraftAutosaver(800, svc.editorAccess());
+      saver.schedule(key, { ...final, source: 'plot(l' });
+      saver.schedule(key, final);
+      if (stage === 'cancel') saver.cancel();
+      if (stage === 'signed out') select(null);
+      else if (stage === 'session first') identity.set(null);
+      else if (stage === 'storage first') appStorage.setIdentity(other);
+      else if (stage !== 'same reader') select(other);
+      if (stage === 'close') saver.flush();
+      if (stage !== 'same reader') saver.schedule(key, { ...final, source: 'late edit' });
+      vi.advanceTimersByTime(1000);
+      select(other);
+      expect.soft(appStorage.getItem(key)).toBe(theirs);
+      expect.soft(appStorage.getItem(expired)).toBe(stale);
+      select(first);
+      expect.soft(readDraft(key)).toMatchObject(stage === 'cancel' ? initial : final);
+      expect(createChartScript).not.toHaveBeenCalled();
+      expect(updateChartScript).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['timer', 'close', 'person', 'storage first', 'auth first', 'same reader', 'flag off'])(
     'keeps a scheduled chart draft with the editor that made it (%s)',
     (stage) => {

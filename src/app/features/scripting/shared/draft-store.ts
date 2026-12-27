@@ -60,11 +60,15 @@ export function readDraft(key: string): ScriptDraftRecord | null {
 
 /** Stores the draft; false when it is too large or storage refused it. */
 export function writeDraft(key: string, record: ScriptDraftRecord): boolean {
+  return storeDraft(key, record, true);
+}
+
+function storeDraft(key: string, record: ScriptDraftRecord, prune: boolean): boolean {
   if (record.source.length > MAX_DRAFT_CHARS) return false;
   const s = storage();
   if (!s) return false;
   try {
-    pruneDrafts(record.savedAt);
+    if (prune) pruneDrafts(record.savedAt);
     s.setItem(key, JSON.stringify(record));
     return true;
   } catch {
@@ -104,7 +108,11 @@ export function pruneDrafts(now = Date.now()): void {
  */
 export class DraftAutosaver {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private pending: { key: string; record: ScriptDraftRecord } | null = null;
+  private pending: {
+    key: string;
+    record: ScriptDraftRecord;
+    target?: { physical: string; previous: string | null };
+  } | null = null;
 
   constructor(
     private readonly delayMs = 800,
@@ -113,7 +121,19 @@ export class DraftAutosaver {
   ) {}
 
   schedule(key: string, record: ScriptDraftRecord): void {
-    this.pending = { key, record };
+    if (this.canWrite) {
+      // A detached panel must neither schedule new text nor replace its
+      // last authorised edit. Capture the destination once per typing burst.
+      if (!this.canWrite()) return;
+      const physical = appStorage.physicalKey(key);
+      if (!physical) return;
+      const queued = this.pending?.target;
+      const target =
+        queued?.physical === physical
+          ? queued
+          : { physical, previous: appStorage.getItem(physical) };
+      this.pending = { key, record, target };
+    } else this.pending = { key, record };
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.delayMs);
   }
@@ -125,7 +145,17 @@ export class DraftAutosaver {
     }
     const p = this.pending;
     this.pending = null;
-    if (p && (!this.canWrite || this.canWrite())) writeDraft(p.key, p.record);
+    if (!p) return;
+    if (!p.target) {
+      writeDraft(p.key, p.record);
+      return;
+    }
+    const { physical, previous } = p.target;
+    const current = this.canWrite?.() === true && appStorage.physicalKey(p.key) === physical;
+    // During a switch another editor may already have written the same
+    // draft. Never overwrite that edit or prune the active reader's store.
+    if (!current && appStorage.getItem(physical) !== previous) return;
+    storeDraft(physical, p.record, current);
   }
 
   /** Forgets a scheduled write (the edit was saved or discarded). */
