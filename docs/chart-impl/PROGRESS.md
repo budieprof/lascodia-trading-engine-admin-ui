@@ -1458,11 +1458,49 @@ See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined fil
 
 **Blocked** · The integrator owns combined checks. No combined result or completion approval is recorded for this candidate. The last reported chart page size was 21,492 bytes before the recovery menu against 28 kB. No SCSS changed this turn. HEAP’s previous +617,716 bytes over 20 minutes does not establish the required 30 minutes with no monotonic growth and subscriptions back at baseline. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GET requests, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must be 100%, price, UTC and Pine hashes unchanged, and p95 frame, placement and inspector times ≤20/3/100 ms.
 
+## Turn 78 · C24, C25 and C39 · 27 December 2026
+
+**Done** · Nine code commits through `56e18cd0380856044bb285e6b3900d635198feaf` on `origin/wip/feat/chart-readability`. C25 and C39 now recover saved Pine scripts across Focus, Undo, permission changes, a second notification, independent pane inputs and interrupted calculations. C24 coverage includes a rewind while a newer save is pending. After a successful strategy replacement or editor Update, the user’s chosen definition and inputs stay in the chart layout. A confirmed result can return to a linked pane without a price tick. These changes use `chart-readability`. Flag defaults, live order paths, global styles, workspace format, prices, UTC and Pine calculation rules are unchanged.
+
+**Operator review** · The [turn 77 review](OPERATOR.md#review-of-turn-77-27-december-2026) arrived during this turn. The operator closed 21 and 22 and accepted the eight turn 77 code commits as a set with turn 76 from `24fd0fd8` onward for the release after next. That set requires 23 (`1e028dfd`) and 24 (`66d24f74`). Item 25 (`0c6d0a34`) may follow separately. Turn 78 awaits review. The combined release list remains closed at `31f863cf`.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Recover the newest save after Focus Return](READY-C25-C39-focus-first-render.md) | `64b9b9bbe559cf893c824fd5246c575932494362` | 1223/1223 in 3 files |
+| [Reuse only the current lookup on strategy Undo](READY-C25-C39-undo-current-read.md) | `51e1e42c4f122bdaee7b429969e75e9c7d626885` | 1247/1247 in 5 files |
+| [Keep the saved revision when linked inputs diverge](READY-C25-C39-focus-independent-inputs.md) | `a7b2d97e768c09747c6b2f5d677a538db42e4633` | 1280/1280 in 4 files |
+| [Use the pending save after a replay rewind or series change](READY-C25-C39-pending-save-replay.md) | `3d25a0d85b2240ee5ce83fd442e863f1962c32cd` | 1291/1291 in 3 files |
+| [23 · Retain the replacement in the chart and layout](READY-C25-C39-focus-replacement.md) | `1e028dfde28d2577a58349e5a99bcc04d5dccdfd` | 1315/1315 in 5 files |
+| [24 · Keep a result verified before the symbol switch](READY-C25-C39-focus-current-result.md) | `66d24f7462c67e83e659ff9af029d2511ec80041` | 1324/1324 in 4 files |
+| [25 · Settle the linked pane without a tick](READY-C25-C39-focus-linked-confirmation.md) | `0c6d0a34916ee95f0994b70f8cdd77d11c8cfc39` | 1342/1342 in 4 files |
+| [Recover a re-added main script after a new save](READY-C25-C39-focus-reattach.md) | `a79f4992e70b2c52659bf33850d7f28a64110e3a` | 1391/1391 in 4 files |
+| [Use the current saved source for a returning replacement](READY-C25-C39-focus-replacement-save.md) | `56e18cd0380856044bb285e6b3900d635198feaf` | 1364/1364 in 5 files |
+
+**1,465/1,465 passed** across 7 distinct unit files at their latest tested revisions. Increment counts overlap. Each file ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 operator rule. Both app and spec `tsc --noEmit` passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 839 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | Unit | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 31 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+
+**Measurements** · The chart-run spec grew from 674 to 839 cases. In the mocked cases Return started zero synchronous calculations. A matching linked pane shared the main result. Diverging inputs used one source read and separate calculations. A replay rewind during a newer lookup started zero extra runs of the older revision. Undo and a returning replacement reused the current lookup under the same grant. Re-adding the same id produced zero runs from the previous attachment’s late answer. A new notification triggered one fresh read and one calculation with the new inputs.
+
+For 23, same-series and switched-series replacements, editor Updates, explicit removals and Undo kept chart and layout definitions aligned. For 24, a verified result captured on the original series required zero new calculations and no earlier-version notice. A changed grant required one fresh read. For 25, an unchanged answer released the existing result with zero price ticks and zero new calculations. Failed and empty reads displayed a retry in the linked pane.
+
+**In progress** · [Regression evidence](REPORT.md#turn-78-reverse-proof) and [exact filters](REPORT.md#turn-78-checks) are ready for integration. Combined display, replay, keyboard, accessibility, visual and performance checks remain open.
+
+**Blocked** · The integrator owns the combined checks. No combined result or completion approval is recorded for this candidate. No build, browser or visual run was started here. The chart page last measured 21,492 bytes before the recovery menu against 28 kB. No SCSS changed this turn. HEAP’s previous +617,716 bytes over 20 minutes leaves the 30-minute test with no monotonic growth and subscriptions back at baseline outstanding. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GET requests, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must be 100%, price, UTC and Pine hashes unchanged, and p95 frame, placement and inspector times ≤20/3/100 ms.
+
 ## Next
 
-1. Check [operator notes](OPERATOR.md) and combined results for `e7bb74f4`. Address review findings in order with failing tests first, separate commits and both no-emit checks before each commit.
-2. Check C25/C39 where Focus or Undo recovery meets a second save and an interrupted candle load. Cover the gap between Return and the first render, a pending detail replaced during Undo, permission loss and regrant, a pane changing inputs, a removed and re-added script and the replay head. Verify one recovery per surviving calculation and zero stale plots or runs.
-3. Carry [turn 77 checks](REPORT.md#turn-77-checks) and earlier filters forward. Keep the single-file test rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every acceptance bar has evidence and the operator authorizes completion.
+1. Check [operator notes](OPERATOR.md) and combined results for `56e18cd0`. Address review findings in order with failing tests first, separate commits and both no-emit checks before each commit.
+2. Check C24/C25/C39 when the first calculation of a replacement or an editor Update is still in flight at Return. Exercise failure, a second replacement, Undo, a viewer change, layout capture and reload, and the first replay close. Verify one current definition with its inputs and display, no result from a different viewer or series, and no lost or stale calculation.
+3. Carry [turn 78 checks](REPORT.md#turn-78-checks) and earlier filters forward. Keep the single-file test rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every acceptance bar has evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
